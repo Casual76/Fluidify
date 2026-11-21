@@ -2,6 +2,7 @@
 package dev.lelonio.square.airpods.runtime.media
 
 import dev.lelonio.square.airpods.*
+import dev.lelonio.square.airpods.protocol.CONFIRMATION_WINDOW_MS
 import dev.lelonio.square.airpods.runtime.AirPodsMediaGesture
 import dev.lelonio.square.airpods.runtime.automation.*
 import dev.lelonio.square.airpods.runtime.storage.HostSettings
@@ -77,6 +78,11 @@ class MediaRuntimeCore(
     private var observer: Closeable? = null
     private var tick: Closeable? = null
     private var previous: MediaCandidate? = null
+    // Session-local: a fresh voice start can stand in for setting RX on firmware that omits it.
+    private var conversationBlocked = false
+    private var conversationRequestAt = Long.MIN_VALUE
+    private var conversationSettingAt = Long.MIN_VALUE
+    private var conversationOffAwaitingReport = false
     private var cancelledThrough = -1L
     private val cancelledEffects = mutableSetOf<Long>()
 
@@ -183,13 +189,47 @@ class MediaRuntimeCore(
         scheduleTick()
     }
 
-    fun conversation(active: Boolean) {
+    fun conversation(active: Boolean) = conversation(active, detectorDisabled = false)
+
+    private fun conversation(active: Boolean, detectorDisabled: Boolean) {
         val s = session ?: return
         val input = coordinator.status().inputEpoch
         refresh(input)
-        coordinator.onConversation(s, active, expectedInputEpoch = input)
+        coordinator.onConversation(s, active, expectedInputEpoch = input, detectorDisabled = detectorDisabled)
         publishRetention()
         scheduleTick()
+    }
+
+    internal fun conversationSettingRequested(enabled: Boolean, atMs: Long) {
+        if (session == null || atMs < maxOf(conversationRequestAt, conversationSettingAt)) return
+        conversationRequestAt = atMs
+        conversationOffAwaitingReport = !enabled
+        setConversationBlocked(!enabled)
+    }
+
+    internal fun conversationSettingObserved(enabled: Boolean, atMs: Long) {
+        if (session == null || atMs < maxOf(conversationRequestAt, conversationSettingAt)) return
+        conversationSettingAt = atMs
+        // A snapshot of the previous ON setting can arrive before the OFF echo.
+        if (enabled && conversationOffAwaitingReport && atMs - conversationRequestAt < CONFIRMATION_WINDOW_MS) return
+        conversationOffAwaitingReport = false
+        setConversationBlocked(!enabled)
+    }
+
+    internal fun conversationActivity(rawStatus: Int, atMs: Long) {
+        if (conversationBlocked || atMs < maxOf(conversationRequestAt, conversationSettingAt)) return
+        when (rawStatus) {
+            1, 2 -> conversation(true)
+            6, 8, 9 -> conversation(false)
+        }
+    }
+
+    private fun setConversationBlocked(blocked: Boolean) {
+        if (conversationBlocked == blocked) return
+        conversationBlocked = blocked
+        // A disable ends the owned conversation even if the earbuds omit the end event.
+        // The usual pause ownership, volume receipts and media guards still govern cleanup.
+        if (blocked) conversation(false, detectorDisabled = true)
     }
 
     private fun scheduleTick() {
@@ -305,6 +345,10 @@ class MediaRuntimeCore(
         environment.configureExternal(false)
         tick?.close(); tick = null
         coordinator.stop()
+        conversationBlocked = false
+        conversationRequestAt = Long.MIN_VALUE
+        conversationSettingAt = Long.MIN_VALUE
+        conversationOffAwaitingReport = false
         environment.retainAutomation(null)
         session = null; previous = null
         cancelledEffects.clear()

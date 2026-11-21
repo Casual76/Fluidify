@@ -80,11 +80,14 @@ internal fun AirPodsQuickContent(state: AirPodsUiState, dispatch: (AirPodsUiActi
                 SetupButton(state, SetupAction.CONNECT, R.string.airpods_feature_connect, dispatch)
             }
         }
-        MainSettingsFailure(state)
-        if (state.modes.isNotEmpty()) ModeControl(state, dispatch, "airpods-quick-MODE")
+        if (state.modes.isNotEmpty()) {
+            ModeControl(state, dispatch, "airpods-quick-MODE")
+            SettingsPageFailure(state, AirPodsSettingsPage.Main, property = CommandProperty.MODE)
+        }
         val conversation = AirPodsProperties.spec(CommandProperty.CONVERSATION)
-        if (conversation != null && state.identity?.let(conversation::candidate) == true) FluidListGroup {
-            MainSwitchRow(state, conversation, dispatch)
+        if (conversation != null && state.identity?.let(conversation::candidate) == true) {
+            FluidListGroup { MainSwitchRow(state, conversation, dispatch) }
+            SettingsPageFailure(state, AirPodsSettingsPage.Main, property = conversation.property)
         }
         if (!state.pair.host.automationsEnabled)
             Text(stringResource(R.string.airpods_reason_automations_off), style = MaterialTheme.typography.bodySmall)
@@ -99,9 +102,13 @@ internal fun AirPodsQuickContent(state: AirPodsUiState, dispatch: (AirPodsUiActi
     // by RX, and NOT_CONFIRMED expiry rolls it back); a request the device has not
     // yet reported back is ringed as awaiting instead of posing as settled fact.
     val known = s.domain.requestedOrObserved(CommandProperty.MODE) as? PropertyValue.Number
-    val observed = s.domain.propertyObserved(CommandProperty.MODE)?.value as? PropertyValue.Number
     val effective = s.modes.firstOrNull { s.controlsReady && it.wire == known?.value }
-    val awaiting = effective?.takeIf { it.wire != observed?.value }
+    val request = s.domain.desired[CommandProperty.MODE]?.takeIf {
+        it.wasRequestedIn(s.domain.generation) &&
+            it.status in setOf(DesiredStatus.QUEUED, DesiredStatus.WRITING, DesiredStatus.SENT)
+    }
+    // A retry can match the previous RX, which still cannot confirm this request.
+    val awaiting = effective?.takeIf { (request?.requested as? PropertyValue.Number)?.value == it.wire }
     key(s.domain.generation) {
         AirPodsNoiseControl(
             modes = s.modes,

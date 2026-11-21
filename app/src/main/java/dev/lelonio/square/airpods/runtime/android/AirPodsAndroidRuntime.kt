@@ -846,7 +846,23 @@ class AirPodsAndroidController internal constructor(
             armTracking()
         }
     }
-    fun setProperty(property: CommandProperty, value: PropertyValue): Boolean = property != CommandProperty.STEM_CONFIG && writable() && repository.setProperty(property, value)
+    fun setProperty(property: CommandProperty, value: PropertyValue): Boolean {
+        if (property == CommandProperty.STEM_CONFIG || !writable()) return false
+        if (property != CommandProperty.CONVERSATION) return repository.setProperty(property, value)
+        val requested = (value as? PropertyValue.Number)?.value ?: return false
+        val admitted = ticket ?: return false
+        val generation = state.value.generation
+        val requestedAt = SystemClock.elapsedRealtime()
+        if (ticket !== admitted || state.value.generation != generation || !writable() ||
+            !repository.setProperty(property, value)) return false
+        processScope.launch(Dispatchers.Main.immediate) {
+            val current = state.value
+            if (sessionCurrent(admitted) && current.generation == generation &&
+                current.desired[property]?.requested == value)
+                media?.onConversationSettingRequested(requested == 1, requestedAt)
+        }
+        return true
+    }
     fun rename(name: String): Boolean = writable() && repository.rename(name)
     /** Reissues the verified bootstrap subscription; receipt of information is not guaranteed. */
     fun requestInformation(): Boolean {
@@ -1524,6 +1540,21 @@ class AirPodsAndroidController internal constructor(
         if (media === port) port.setUiVisible(visibility.value)
         if (media === port && sessionCurrent(a) && baselineEar?.generation == generation && baselineEar.value is AacpEvent.Ear)
             port.onEvent(baselineEar)
+        if (media === port && sessionCurrent(a)) {
+            val snapshot = state.value
+            snapshot.conversation?.takeIf { it.generation == generation }?.let {
+                port.onEvent(Received(AacpEvent.ConversationSetting(it.value), it.atMs, generation))
+            }
+            // A setting may be requested during bootstrap, before there was a media port.
+            snapshot.desired[CommandProperty.CONVERSATION]?.takeIf {
+                it.generation == generation && it.sequence > 0 && it.status in setOf(
+                    DesiredStatus.QUEUED, DesiredStatus.WRITING, DesiredStatus.SENT, DesiredStatus.NOT_CONFIRMED)
+            }?.let {
+                (it.requested as? PropertyValue.Number)?.let { number ->
+                    port.onConversationSettingRequested(number.value == 1, it.startedMs)
+                }
+            }
+        }
         if (media === port) scope.launch(Dispatchers.Main) {
             port.volume.collect { value ->
                 // On main, like the teardown and the next publication: a callback that outlived

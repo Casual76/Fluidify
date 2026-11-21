@@ -66,8 +66,20 @@ import kotlinx.coroutines.launch
 /** Inner margin of a pane that is not a list row; the same sixteen a row keeps for its text. */
 internal val PaneInset = 16.dp
 
+/** Pro 3 reports these switches on opening the channel and can apply changes silently
+ * thereafter. Show the last transmitted choice, explicitly labelled, until fresh RX.
+ * This is only for rendering the control. It never becomes an observed setting. */
+internal fun AirPodsUiState.unreportedAudioSwitch(property: CommandProperty): PropertyValue.Number? {
+    if (!controlsReady || property !in setOf(CommandProperty.CONVERSATION, CommandProperty.ADAPTIVE_VOLUME_CONFIG)) return null
+    val choice = domain.desired[property] ?: return null
+    return (choice.requested as? PropertyValue.Number)?.takeIf {
+        choice.wasRequestedIn(domain.generation) && choice.writeAfterRx != null &&
+            choice.status in setOf(DesiredStatus.SENT, DesiredStatus.NOT_CONFIRMED)
+    }
+}
+
 internal fun effectiveNumber(s: AirPodsUiState, property: CommandProperty): Int? =
-    (s.domain.propertyEffective(property)?.value as? PropertyValue.Number)?.value
+    s.unreportedAudioSwitch(property)?.value ?: (s.domain.propertyEffective(property)?.value as? PropertyValue.Number)?.value
 
 // ---------------------------------------------------------------------------------------------
 // Shared pieces
@@ -121,7 +133,8 @@ internal fun effectiveNumber(s: AirPodsUiState, property: CommandProperty): Int?
 }
 
 /** Host preferences of one group, as switches. A blocked switch says why in its second line. */
-@Composable internal fun LocalToggleRows(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit, toggles: List<LocalToggle>) {
+@Composable internal fun LocalToggleRows(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit,
+    toggles: List<LocalToggle>, parentEnabled: Boolean = true, parentReason: Int? = null) {
     toggles.forEachIndexed { index, toggle ->
         if (index > 0) FluidListDivider()
         val saved = state.pair.localToggleValue(toggle)
@@ -130,8 +143,9 @@ internal fun effectiveNumber(s: AirPodsUiState, property: CommandProperty): Int?
             (toggle in automationToggles || toggle == LocalToggle.HEAD_GESTURES)
         // Stored consents must remain revocable without first enabling automation.
         val revokeConsent = saved && toggle in setOf(LocalToggle.OTHER_APPS, LocalToggle.BACKGROUND)
-        val enabled = state.allowed("local.$toggle") && (!childInactive || revokeConsent)
+        val enabled = parentEnabled && state.allowed("local.$toggle") && (!childInactive || revokeConsent)
         val reason = state.availability["local.$toggle"]?.reason
+            ?: parentReason?.takeUnless { parentEnabled }?.let { stringResource(it) }
             ?: if (childInactive || (masterOff && toggle == LocalToggle.AUTOMATIONS))
                 stringResource(R.string.airpods_reason_automations_off) else null
         FluidToggleRow(stringResource(toggleLabels.getValue(toggle)), saved,

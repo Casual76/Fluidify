@@ -139,6 +139,47 @@ class CorrectiveMediaRuntimeTest {
             assertEquals(listOf(20, 50), f.volumes())
         }
     }
+
+    @Test fun conversationMasterStopsOwnedEffectsAndRejectsDelayedActivityUntilReenabled() {
+        for (external in listOf(false, true)) {
+            val f = Rig(external, enabled.copy(conversationPause = true, conversationDuck = true))
+            f.core.conversationActivity(1, 10) // This firmware has not echoed its setting.
+            f.queue.drain(); f.step(300)
+            assertEquals(Playback.PAUSED, f.env.candidate.playback)
+            assertEquals(listOf(20), f.volumes())
+
+            f.core.conversationSettingRequested(false, 20)
+            f.core.conversationSettingObserved(true, 19) // Ingress predated the request.
+            f.core.conversationSettingObserved(true, 21) // Previous setting while OFF is in flight.
+            f.core.conversationActivity(2, 22)
+            f.queue.drain(); f.step(300)
+            assertEquals(Playback.PLAYING, f.env.candidate.playback)
+            assertEquals(listOf(20, 50), f.volumes())
+            assertEquals(1, f.env.sent.count { it.first == MediaAction.PAUSE })
+
+            f.core.conversationSettingObserved(false, 23)
+            f.core.conversationSettingRequested(true, 24)
+            f.core.conversationActivity(1, 23)
+            f.queue.drain(); f.step(300)
+            assertEquals(Playback.PLAYING, f.env.candidate.playback)
+            f.core.conversationActivity(1, 25)
+            f.queue.drain(); f.step(300)
+            assertEquals(Playback.PAUSED, f.env.candidate.playback)
+            assertEquals(listOf(20, 50, 20), f.volumes())
+        }
+    }
+
+    @Test fun observedConversationDisableCancelsQueuedAttenuationBeforeItTouchesVolume() {
+        val f = Rig(false, enabled.copy(conversationDuck = true))
+        f.core.conversationActivity(2, 10)
+        f.step(300, dispatch = false)
+        f.core.conversationSettingObserved(false, 11)
+        f.queue.drain(); f.step(300)
+        f.core.conversationActivity(1, 12)
+        f.step(300)
+        assertTrue(f.env.sent.isEmpty())
+        assertEquals(50, f.env.candidate.volume?.current)
+    }
     private fun Rig.queueNextStepThenApply(change: (MediaCandidate) -> MediaCandidate) {
         core.conversation(true); step(150)
         step(150, dispatch = false)

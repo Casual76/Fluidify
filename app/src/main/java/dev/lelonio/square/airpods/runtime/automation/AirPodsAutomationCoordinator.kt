@@ -42,6 +42,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         val target: MediaTarget, var initial: Int, val maximum: Int,
         var lastWrite: Int, var goal: Int, var from: Int, var started: Long,
         var awaiting: MediaEffect? = null, var deadline: Long = 0,
+        var awaitingDispatched: Boolean = false,
         var restoring: Boolean = false,
         var observedWrite: Boolean = false,
         // A manual transport command forfeits pause/resume, not this volume baseline.
@@ -112,7 +113,9 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         pending?.takeIf { it.effect.id == effect.id }?.let { p ->
             pending = if (accepted) p.copy(dispatched = true) else null
         }
-        if (!accepted) duck?.takeIf { it.awaiting?.id == effect.id }?.let { it.awaiting = null }
+        duck?.takeIf { it.awaiting?.id == effect.id }?.let {
+            if (accepted) it.awaitingDispatched = true else it.awaiting = null
+        }
         val r = pendingResume?.takeIf { it.effect.id == effect.id } ?: return
         pendingResume = if (accepted) r.copy(dispatchedUntil = clock.nowMillis() + c.observationTimeoutMillis)
             else null
@@ -380,9 +383,9 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         }
     }
 
-    /** Hardware CA config is intentionally absent: this consumes validated voice events only. */
+    /** Live voice events, or an explicit detector disable ending the current conversation. */
     @Synchronized fun onConversation(eventSession: AutomationSession, active: Boolean, live: Boolean = true,
-        expectedInputEpoch: Long = inputEpoch) {
+        expectedInputEpoch: Long = inputEpoch, detectorDisabled: Boolean = false) {
         val c = config ?: return
         if (expectedInputEpoch != inputEpoch || eventSession != session || !c.enabled || !c.conversationEnabled) return
         val before = conversation
@@ -400,6 +403,12 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
             if (c.conversationDuck) startDuck()
         } else {
             if (c.conversationPause) release(PauseReason.CONVERSATION)
+            if (detectorDisabled) duck?.let { volume ->
+                volume.awaiting?.takeUnless { volume.awaitingDispatched }?.let {
+                    host.cancelEffect(it)
+                    volume.awaiting = null
+                }
+            }
             finishDuck()
         }
     }
@@ -518,6 +527,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         val e = effect(MediaAction.SET_VOLUME, next) ?: run { duck = null; return }
         if (host.submit(e)) {
             d.awaiting = e
+            d.awaitingDispatched = false
             d.stepIds.addLast(e.id); while (d.stepIds.size > 8) d.stepIds.removeFirst()
             d.deadline = now + c.observationTimeoutMillis
         } else duck = null

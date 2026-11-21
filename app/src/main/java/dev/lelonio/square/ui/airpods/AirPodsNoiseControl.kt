@@ -13,8 +13,8 @@
 // by 10 dp that disappear beside the thumb, the labels under the pill, the horizontal `draggable`
 // clamped to the pill with the release rounding to the nearest slot, and a low-bounce spring.
 //
-// Changed here: shared effective state owns selection (local accepted intent, then RX), with no
-// waiting ring. The draggable stays on the containing pill, above the clickable marks in the
+// Changed here: shared effective state owns selection (local accepted intent, then RX), with a
+// waiting ring for the in-flight request. The draggable stays on the pill, above clickable marks in the
 // pointer ancestry. During a drag the thumb follows the finger directly; after release it follows
 // the effective state. A later contradictory RX animates it to the newly effective slot.
 // Model filtering, theme colours, FluidMotion and the capsule shape remain Fluidify's adapters.
@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -102,7 +103,7 @@ internal fun AirPodsNoiseControl(
     onRequest: (ListeningMode) -> (() -> Unit)?,
     tagPrefix: String,
     modifier: Modifier = Modifier,
-    // Asked for but not yet reported by the device: ringed, never drawn as selected.
+    // The selected local request carries a ring and an accessible pending state until settled.
     awaiting: ListeningMode? = null,
 ) {
     val shown = remember(modes) { noiseControlOrder.filter { it in modes } }
@@ -201,6 +202,8 @@ internal fun AirPodsNoiseControl(
                         val label = modeLabel(mode.wire)
                         val ask = onRequest(mode)
                         val isEffective = mode == effective
+                        val pending = mode == awaiting
+                        val pendingDescription = if (pending) stringResource(R.string.airpods_state_awaiting_confirmation) else null
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -210,12 +213,13 @@ internal fun AirPodsNoiseControl(
                                     text = AnnotatedString(label)
                                     role = Role.RadioButton
                                     selected = isEffective
+                                    if (pendingDescription != null) stateDescription = pendingDescription
                                     // The effective mode has nothing to ask for; that is not "disabled".
                                     if (ask == null && !isEffective) disabled()
                                 }
                                 // The effective mode stays legible while nothing can be asked for.
                                 .alpha(if (ask != null || isEffective) 1f else 0.5f)
-                                .then(if (mode == awaiting) Modifier.border(1.5.dp, ink.copy(alpha = 0.7f), FluidCapsuleShape) else Modifier)
+                                .then(if (pending) Modifier.border(1.5.dp, ink.copy(alpha = 0.7f), FluidCapsuleShape) else Modifier)
                                 .fluidRowPressable(onClick = ask, shape = FluidCapsuleShape),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,

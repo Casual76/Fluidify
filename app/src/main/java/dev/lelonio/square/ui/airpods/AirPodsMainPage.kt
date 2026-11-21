@@ -59,6 +59,9 @@ internal fun ColumnScope.MainPage(state: AirPodsUiState, dispatch: (AirPodsUiAct
     val device = identity?.takeIf { state.controlsReady }
 
     DeviceHeader(state)
+    if (state.suppressed && state.allowed("setup.RESUME")) {
+        Pane { SetupButton(state, SetupAction.RESUME, R.string.airpods_ui_resume, dispatch) }
+    }
     AudioRequestOutcome(state, dispatch)
     // The gate is said once, at the top, in the tone of a warning.
     if (!state.productGatePassed) FluidInlineMessage(
@@ -163,6 +166,10 @@ private fun ColumnScope.DeviceGroups(state: AirPodsUiState, identity: AirPodsIde
         audio.forEach { spec ->
             MainSwitchRow(state, spec, dispatch)
             FluidListDivider()
+            if (spec.property == CommandProperty.CONVERSATION) {
+                ConversationOptions(state, dispatch)
+                FluidListDivider()
+            }
         }
         strength.forEach { spec ->
             AdaptiveStrengthSlider(state, spec, dispatch)
@@ -198,16 +205,7 @@ private fun ColumnScope.DeviceGroups(state: AirPodsUiState, identity: AirPodsIde
 
 /** The phone's side of the automations, and the two phone-side preferences the quick pane used to carry. */
 @Composable internal fun ColumnScope.AutomationsPage(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit) {
-    Pane {
-        LocalToggleRows(state, dispatch, automationToggles)
-        FluidListDivider()
-        key(state.domain.generation) {
-            AirPodsLiveSlider(state.pair.host.conversationVolumePercent,
-                { dispatch(AirPodsUiAction.ConversationVolume(it)) }, range = 10..85,
-                title = stringResource(R.string.airpods_feature_setting_host_ca_volume),
-                enabled = state.allowed("host.ca_volume") && state.pair.host.automationsEnabled)
-        }
-    }
+    Pane { LocalToggleRows(state, dispatch, automationToggles - conversationToggles.toSet()) }
     Pane { PaneBlock { HostAutomationSummary(state) } }
 
     Pane {
@@ -219,6 +217,30 @@ private fun ColumnScope.DeviceGroups(state: AirPodsUiState, identity: AirPodsIde
                     title = stringResource(R.string.airpods_feature_setting_host_volume),
                     enabled = state.allowed("host.volume"))
             }
+        }
+    }
+}
+
+internal val conversationToggles = listOf(LocalToggle.CA_PAUSE, LocalToggle.CA_DUCK, LocalToggle.CA_RELATIVE)
+
+internal fun AirPodsUiState.conversationControlsEnabled(): Boolean = controlsReady &&
+    effectiveNumber(this, CommandProperty.CONVERSATION) == 1 && pair.host.automationsEnabled
+
+@Composable private fun ConversationOptions(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit) {
+    val enabled = state.conversationControlsEnabled()
+    val reason = if (effectiveNumber(state, CommandProperty.CONVERSATION) == 1 && state.controlsReady) {
+        R.string.airpods_reason_automations_off
+    } else R.string.airpods_reason_conversation_off
+    LocalToggleRows(state, dispatch, conversationToggles.take(2), parentEnabled = enabled, parentReason = reason)
+    if (state.pair.host.conversationDuck) {
+        FluidListDivider()
+        LocalToggleRows(state, dispatch, listOf(LocalToggle.CA_RELATIVE), parentEnabled = enabled, parentReason = reason)
+        FluidListDivider()
+        key(state.domain.generation) {
+            AirPodsLiveSlider(state.pair.host.conversationVolumePercent,
+                { dispatch(AirPodsUiAction.ConversationVolume(it)) }, range = 10..85,
+                title = stringResource(R.string.airpods_feature_setting_host_ca_volume),
+                enabled = enabled && state.allowed("host.ca_volume"))
         }
     }
 }
@@ -254,17 +276,23 @@ private fun ColumnScope.DeviceGroups(state: AirPodsUiState, identity: AirPodsIde
     }
 }
 
-/** No per-command receipt UI: only a real local/save/write failure gets a message. */
+/** Show the most recent write problem for this session and scope. */
 @Composable internal fun MainSettingsFailure(state: AirPodsUiState) =
     SettingsPageFailure(state, AirPodsSettingsPage.Main)
 
-@Composable internal fun SettingsPageFailure(state: AirPodsUiState, page: AirPodsSettingsPage) {
-    val failedWrite = state.domain.desired.entries.firstOrNull { (property, desired) ->
-        airPodsSettingsPageOf(property) == page &&
-            desired.generation == state.domain.generation &&
+@Composable internal fun SettingsPageFailure(
+    state: AirPodsUiState,
+    page: AirPodsSettingsPage,
+    property: CommandProperty? = null,
+) {
+    val failedWrite = state.domain.desired.entries.filter { (candidate, desired) ->
+        airPodsSettingsPageOf(candidate) == page && (property == null || candidate == property) &&
+            desired.wasRequestedIn(state.domain.generation) && state.unreportedAudioSwitch(candidate) == null &&
             desired.status in setOf(DesiredStatus.FAILED, DesiredStatus.NOT_CONFIRMED, DesiredStatus.CONTRADICTED)
+    }.maxByOrNull { it.value.sequence }
+    val issue = state.mainToggleIssue?.takeIf {
+        page == AirPodsSettingsPage.Main && (property == null || it.property == property)
     }
-    val issue = state.mainToggleIssue?.takeIf { page == AirPodsSettingsPage.Main }
     val message = when (issue?.failure) {
         AirPodsMainToggleFailure.UNAVAILABLE -> R.string.airpods_ui_unavailable
         AirPodsMainToggleFailure.LOCAL_SAVE_FAILED -> R.string.airpods_c4_save_failed
@@ -276,22 +304,27 @@ private fun ColumnScope.DeviceGroups(state: AirPodsUiState, identity: AirPodsIde
             else -> return
         }
     }
-    val property = issue?.property ?: failedWrite?.key
-    val title = property?.let { AirPodsProperties.spec(it)?.catalogId }?.let(featureTitles::get)
+    val failedProperty = issue?.property ?: failedWrite?.key
+    val title = failedProperty?.let { AirPodsProperties.spec(it)?.catalogId }?.let(featureTitles::get)
+    val tag = when {
+        property != null -> "airpods-failure-$property"
+        page == AirPodsSettingsPage.Main -> "airpods-main-failure"
+        else -> "airpods-failure-$page"
+    }
     FluidInlineMessage(
         message = stringResource(message), title = title?.let { stringResource(it) },
         tone = FluidTone.Warning, glass = true,
-        modifier = Modifier.testTag(if (page == AirPodsSettingsPage.Main) "airpods-main-failure" else "airpods-failure-$page"),
+        modifier = Modifier.testTag(tag),
     )
 }
 
 @Composable internal fun MainSwitchRow(state: AirPodsUiState, spec: PropertySpec, dispatch: (AirPodsUiAction) -> Unit) {
     val checked = effectiveNumber(state, spec.property) == 1
     val canToggle = state.mainToggleAllowed(spec.property, !checked)
-    val desired = state.domain.desired[spec.property]
-    // Awaiting beats description; a disabled reason beats both. The switch never
-    // sits grey or in-flight without the page saying why.
+    val desired = state.domain.desired[spec.property]?.takeIf { it.wasRequestedIn(state.domain.generation) }
+    // The current request gets priority, followed by availability and then the feature description.
     val subtitle = when {
+        state.unreportedAudioSwitch(spec.property) != null -> stringResource(R.string.airpods_state_last_sent)
         desired?.status in setOf(DesiredStatus.QUEUED, DesiredStatus.WRITING, DesiredStatus.SENT) ->
             stringResource(R.string.airpods_state_awaiting_confirmation)
         !canToggle -> state.availability["property.${spec.property}"]?.reason ?: ""

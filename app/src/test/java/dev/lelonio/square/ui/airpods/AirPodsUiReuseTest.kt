@@ -122,6 +122,56 @@ class AirPodsUiReuseTest {
         assertEquals(behindRows + AirPodsSettingsPage.LongPressLeft + AirPodsSettingsPage.LongPressRight, opened)
     }
 
+    @Test fun conversationOptionsLiveUnderDetectorAndRetainTheirSavedValuesWhileOff() {
+        val off = received(CommandProperty.CONVERSATION to 2)
+        var page by mutableStateOf(AirPodsSettingsPage.Main)
+        var state by mutableStateOf(off.copy(
+            pair = off.pair.copy(host = HostSettings(automationsEnabled = true, conversationDuck = true)),
+            availability = mapOf("local.CA_DUCK" to UiAvailability(true), "local.CA_PAUSE" to UiAvailability(true))))
+        val actions = mutableListOf<AirPodsUiAction>()
+        mount { AirPodsSettingsContent(state, actions::add, page = page) }
+        val duck = compose.onNodeWithText(label(R.string.airpods_ui_ca_duck))
+        val pause = compose.onNodeWithText(label(R.string.airpods_ui_ca_pause))
+        duck.assertIsOn().assertIsNotEnabled()
+        pause.assertIsOff().assertIsNotEnabled()
+
+        compose.runOnIdle { state = state.copy(domain = received(CommandProperty.CONVERSATION to 1).domain) }
+        duck.assertIsOn().assertIsEnabled()
+        pause.assertIsOff().assertIsEnabled().performScrollTo().performClick()
+        assertEquals(listOf(AirPodsUiAction.Toggle(LocalToggle.CA_PAUSE, true)), actions)
+
+        compose.runOnIdle { page = AirPodsSettingsPage.Automations }
+        duck.assertDoesNotExist()
+        pause.assertDoesNotExist()
+    }
+
+    @Test fun silentConversationWriteRemainsReversibleUntilADeviceReportArrives() {
+        val ca = CommandProperty.CONVERSATION
+        val initial = received(ca to 2)
+        val choice = DesiredProperty(PropertyValue.Number(1), 12, initial.domain.generation,
+            DesiredStatus.NOT_CONFIRMED, 10, writeAfterRx = 4)
+        var state by mutableStateOf(initial.copy(domain = initial.domain.copy(desired = mapOf(ca to choice)),
+            availability = listOf(LocalToggle.CA_DUCK, LocalToggle.CA_PAUSE).associate { "local.$it.disable" to UiAvailability(true) }))
+        val actions = mutableListOf<AirPodsUiAction>()
+        mount { AirPodsSettingsContent(state, actions::add) }
+        val toggle = compose.onNodeWithTag("airpods-switch-CONVERSATION")
+        toggle.performScrollTo().assertIsOn().performClick()
+        assertEquals(listOf(AirPodsUiAction.Write(initial.domain.generation, ca, PropertyValue.Number(2))), actions)
+        toggle.assert(hasContentDescription(label(R.string.airpods_state_last_sent), substring = true))
+        compose.onNodeWithTag("airpods-main-failure").assertDoesNotExist()
+        compose.runOnIdle { state = state.copy(domain = state.domain.copy(desired = mapOf(ca to choice.copy(status = DesiredStatus.CONTRADICTED)))) }
+        toggle.assertIsOff()
+        compose.onNodeWithTag("airpods-main-failure").assertExists()
+    }
+
+    @Test fun stoppedSessionCanBeResumedFromMainPage() {
+        val state = uiFixture().copy(suppressed = true, availability = mapOf("setup.RESUME" to UiAvailability(true)))
+        val actions = mutableListOf<AirPodsUiAction>()
+        mount { AirPodsSettingsContent(state, actions::add) }
+        compose.onNodeWithTag("airpods-setup-RESUME").performScrollTo().performClick()
+        assertEquals(listOf(AirPodsUiAction.Setup(SetupAction.RESUME)), actions)
+    }
+
     @Test fun largeFontNameKeepsTitleAndValueReadableAndStillOpensRename() {
         val opened = mutableListOf<AirPodsSettingsPage>()
         val state = received(CommandProperty.MODE to 2).let {

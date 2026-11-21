@@ -312,6 +312,12 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
         val key = if (action is AirPodsUiAction.Toggle)
             "local.${action.toggle}.${if (action.enabled) "enable" else "disable"}" else actionKey(action)
         if(key?.let { !s.allowed(it) } == true) { failure = s.availability[key]?.reason ?: text(R.string.airpods_host_requirements); refresh(); return@withLock }
+        if ((action is AirPodsUiAction.ConversationVolume ||
+                action is AirPodsUiAction.Toggle && action.toggle in conversationToggles) && !s.conversationControlsEnabled()) {
+            failure = text(R.string.airpods_host_requirements)
+            refresh()
+            return@withLock
+        }
         var actionFailure: String? = null
         val accepted = when(action) {
             is AirPodsUiAction.SelectPair -> ids.resolve(action.candidateId)?.takeIf { it in candidates }?.let { o.selectPair(it).isSuccess } == true

@@ -99,6 +99,7 @@
     <string name="airpods_feature_setting_extra_qs">Riquadro Impostazioni rapide Android</string>
     <string name="airpods_feature_setting_extra_diagnostics">Diagnostica</string>
     <string name="airpods_state_awaiting_confirmation">In attesa di conferma dalle AirPods…</string>
+    <string name="airpods_state_last_sent">Scelta inviata. Fluidify ricontrolla lo stato alla prossima connessione.</string>
     <string name="airpods_state_not_confirmed">Le AirPods non hanno confermato questa modifica. Tocca di nuovo per riprovare.</string>
     <string name="airpods_state_contradicted">Le AirPods hanno riportato un valore diverso.</string>
     <string name="airpods_audio_moved_other_device">Audio spostato su un altro dispositivo</string>
@@ -110,7 +111,8 @@
     <string name="airpods_desc_allow_off">Aggiunge Off alle modalità di ascolto. Con Off i suoni forti non vengono ridotti.</string>
     <string name="airpods_desc_ppe">Riduce i suoni forti sopra 82 dBA.</string>
     <string name="airpods_desc_adaptive_strength">Quanto rumore esterno lascia passare la modalità Adattiva.</string>
-    <string name="airpods_desc_conversation">Abbassa la musica e potenzia le voci quando parli.</string>
+    <string name="airpods_desc_conversation">Quando parli, Fluidify può mettere in pausa la musica, abbassare il volume o fare entrambe le cose.</string>
+    <string name="airpods_reason_conversation_off">Attiva il rilevamento conversazione per usare questa opzione.</string>
     <string name="airpods_desc_ear_detection">Mette in pausa l\'audio quando le togli e riprende quando le rimetti.</string>
     <string name="airpods_desc_auto_connection">Si connette a questo dispositivo in automatico.</string>
     <string name="airpods_desc_one_bud_anc">Consente la cancellazione del rumore con una sola AirPod nell\'orecchio.</string>

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -138,6 +139,51 @@ class AirPodsListeningModeEffectiveTest {
         compose.mainClock.advanceTimeBy(1500)
         compose.onNodeWithTag("page-2").assertIsSelected()
         assertThumbAt("page", ListeningMode.ANC)
+    }
+
+    @Test fun resendingObservedModeShowsPendingUntilTheNewRequestSettles() {
+        mount(twoSurfaces = true)
+        val modes = listOf("page-2", "airpods-quick-MODE-2").map { compose.onNodeWithTag(it) }
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+        val awaiting = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+            context.getString(R.string.airpods_state_awaiting_confirmation))
+        modes.forEach { it.assertIsSelected().assert(!awaiting) }
+
+        modes.first().performClick()
+        modes.forEach { it.assertIsSelected().assert(awaiting) }
+        compose.runOnIdle {
+            val s = state.value
+            val property = CommandProperty.MODE
+            val settled = s.domain.desired.getValue(property).copy(status = DesiredStatus.CONFIRMED)
+            state.value = s.copy(domain = s.domain.copy(desired = mapOf(property to settled),
+                mode = Received(ListeningMode.ANC, s.nowMs + 1, s.domain.generation)))
+        }
+        modes.forEach { it.assertIsSelected().assert(!awaiting) }
+        assertEquals(listOf(ListeningMode.ANC), writes)
+    }
+
+    @Test fun quickDisplaysOnlyCurrentSessionFailuresForItsOwnControls() {
+        val initial = state.value
+        val generation = initial.domain.generation
+        val fullOnly = CommandProperty.ADAPTIVE_VOLUME_CONFIG
+        val mode = CommandProperty.MODE
+        val restored = DesiredProperty(PropertyValue.Number(3), 0, generation, DesiredStatus.NOT_CONFIRMED, 0)
+        val otherFailure = DesiredProperty(PropertyValue.Number(1), 1, generation, DesiredStatus.FAILED, 1001)
+        state.value = initial.copy(domain = initial.domain.copy(desired = mapOf(
+            mode to restored, fullOnly to otherFailure,
+        )))
+        mount(twoSurfaces = true)
+        val warning = compose.onNodeWithTag("airpods-failure-MODE")
+        warning.assertDoesNotExist()
+        compose.onNodeWithTag("airpods-main-failure").assertDoesNotExist()
+        compose.onNodeWithTag("airpods-failure-$fullOnly").assertDoesNotExist()
+
+        compose.runOnIdle {
+            val current = state.value
+            state.value = current.copy(domain = current.domain.copy(desired = current.domain.desired +
+                (mode to restored.copy(sequence = 2, startedMs = 1002))))
+        }
+        warning.assertExists()
     }
 
     @Test fun explicitTransparencySendsForDefaultAndCacheAndResendsKnownValue() {

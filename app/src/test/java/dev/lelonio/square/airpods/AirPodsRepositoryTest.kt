@@ -164,6 +164,31 @@ class AirPodsRepositoryTest {
             assertEquals(PropertyValue.Number(3), repository.state.value.propertyEffective(CommandProperty.MODE)?.value)
         } finally { repository.close(); timers.cancel() }
     }
+    @Test fun silentModeRequestsReadbackAndOnlyMatchingRxConfirms() = runBlocking {
+        val timers = TestScope()
+        val socket = FakeTransport()
+        val repository = AirPodsRepository(timers, AirPodsClock { timers.testScheduler.currentTime })
+        try {
+            ready(repository, socket)
+            val flags = AacpCodec.featureFlags()
+            val before = socket.count(flags)
+            assertTrue(repository.setConversation(true))
+            repository.sent(CommandProperty.CONVERSATION)
+            assertTrue(repository.setMode(ListeningMode.TRANSPARENCY))
+            repository.sent(CommandProperty.MODE)
+            timers.runCurrent()
+            timers.advanceTimeBy(CONFIRMATION_WINDOW_MS / 2)
+            assertEquals(before, socket.count(flags))
+            timers.runCurrent()
+            withTimeout(2_000) { while (socket.count(flags) == before) delay(1) }
+            assertEquals(before + 1, socket.count(flags))
+            assertEquals(DesiredStatus.SENT, repository.state.value.desired[CommandProperty.CONVERSATION]?.status)
+            socket.deliver(byteArrayOf(4, 0, 4, 0, 9, 0, 0x0d, 3, 0, 0, 0))
+            withTimeout(2_000) { repository.state.first { it.outcomes[CommandProperty.MODE] == CommandOutcome.OBSERVED_MATCH } }
+            assertNull(repository.state.value.outcomes[CommandProperty.CONVERSATION])
+        } finally { repository.close(); timers.cancel() }
+    }
+
     @Test fun notConfirmedWithoutAnyRxFallsBackToUnknownForASwitch() = runBlocking {
         val timers = TestScope()
         val repository = AirPodsRepository(timers, AirPodsClock { timers.testScheduler.currentTime })
@@ -475,6 +500,28 @@ class AirPodsRepositoryTest {
         } finally { release.countDown(); repository.close(); scope.cancel() }
     }
 
+    @Test fun matchingConversationNotificationAfterContrarySnapshotConfirmsWithinWindow() = runBlocking {
+        val scope = TestScope()
+        val now = java.util.concurrent.atomic.AtomicLong(100)
+        val repository = AirPodsRepository(scope, AirPodsClock(now::get))
+        val socket = FakeTransport()
+        try {
+            ready(repository, socket)
+            assertTrue(repository.setConversation(true))
+            repository.sent(CommandProperty.CONVERSATION)
+            fun notification(value: Int) = byteArrayOf(4, 0, 4, 0, 9, 0, 0x28, value.toByte(), 0, 0, 0)
+            socket.deliver(notification(2))
+            withTimeout(2_000) { repository.state.first {
+                it.outcomes[CommandProperty.CONVERSATION] == CommandOutcome.OBSERVED_OTHER
+            } }
+            now.addAndGet(250)
+            socket.deliver(notification(1))
+            val matched = withTimeout(2_000) { repository.state.first { it.conversation?.value == true } }
+            assertEquals(CommandOutcome.OBSERVED_MATCH, matched.outcomes[CommandProperty.CONVERSATION])
+            assertEquals(DesiredStatus.CONFIRMED, matched.desired[CommandProperty.CONVERSATION]?.status)
+        } finally { repository.close(); scope.cancel() }
+    }
+
     @Test fun oldSendMustNotMaskCurrentContraryRx() = runBlocking {
         val scope = TestScope()
         val now = java.util.concurrent.atomic.AtomicLong(100)
@@ -724,6 +771,8 @@ class AirPodsRepositoryTest {
             assertTrue(synchronized(socket.writes) { socket.writes.none { it.getOrNull(4) == 9 } })
             repository.receive(g, AacpEvent.Mode(ListeningMode.TRANSPARENCY))
             assertEquals(PropertyValue.Number(3), repository.state.value.propertyEffective(CommandProperty.MODE)?.value)
+            assertNull(repository.state.value.outcomes[CommandProperty.MODE])
+            assertEquals(DesiredStatus.UNCERTAIN, repository.state.value.desired[CommandProperty.MODE]?.status)
         } finally { repository.close(); scope.cancel() }
     }
 
@@ -953,7 +1002,9 @@ class AirPodsRepositoryTest {
             SavedChoice(PropertyValue.Number(2), 7, DesiredStatus.NOT_CONFIRMED)))
         store.save(pair, values).getOrThrow()
         assertEquals(values, store.load(pair).getOrThrow())
-        assertEquals(DesiredStatus.NOT_CONFIRMED, values.restoredChoices(4)[CommandProperty.MODE]?.status)
+        val restored = values.restoredChoices(4).getValue(CommandProperty.MODE)
+        assertEquals(DesiredStatus.NOT_CONFIRMED, restored.status)
+        assertFalse(restored.wasRequestedIn(4))
     }
 
     /** FIX-22(a): 0x2C carries the received enrolled byte and leaves with 0x33, as pinned upstream. */

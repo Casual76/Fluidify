@@ -515,7 +515,10 @@ class AirPodsRepository(
                                 val updated = if (!written) intent.copy(status = DesiredStatus.FAILED)
                                     else if (intent.status == DesiredStatus.WRITING) intent.copy(status = DesiredStatus.SENT) else intent
                                 // Armed before SENT is published: whoever sees SENT also has its deadline.
-                                if (updated.status == DesiredStatus.SENT) scheduleConfirmationDeadline(g, property, updated.sequence)
+                                if (updated.status == DesiredStatus.SENT) {
+                                    scheduleConfirmationDeadline(g, property, updated.sequence)
+                                    if (property == CommandProperty.MODE) requestModeReadback(g, socket, updated.sequence)
+                                }
                                 mutable.value = rememberChoice(s.copy(pending = s.pending - property,
                                     desired = s.desired + (property to updated),
                                     outcomes = when (updated.status) {
@@ -542,6 +545,24 @@ class AirPodsRepository(
                 }
                 fail(g, "command write", e)
                 return
+            }
+        }
+    }
+
+    /** On Pro 3 the same feature flags used at bootstrap elicit a fresh 0x0D mode report.
+     * Give the spontaneous echo priority. A retired or superseded write never sends a refresh. */
+    private fun requestModeReadback(g: Long, socket: AacpTransport, sequence: Long) {
+        val job = session ?: return
+        scope.launch(job) {
+            // Worn Pro 3 took up to 1.5 s to switch modes. An earlier snapshot reports
+            // the previous mode even on a successful change.
+            delay(CONFIRMATION_WINDOW_MS / 2)
+            refreshWrite(g) {
+                write(g, socket, AacpCodec.featureFlags()) {
+                    val s = mutable.value
+                    val mode = s.desired[CommandProperty.MODE]
+                    s.stage == AacpStage.SUBSCRIBED && mode?.sequence == sequence && mode.status == DesiredStatus.SENT
+                }
             }
         }
     }
@@ -705,20 +726,24 @@ class AirPodsRepository(
             s = s.copy(properties = s.properties + (property to Received(value, now, g)),
                 cachedValues = s.cachedValues.copy(observed = s.cachedValues.observed +
                     (property to SavedProperty(value, wallClock.nowMs().coerceAtLeast(0)))))
-            s.desired[property]?.let { intent ->
+            s.desired[property]?.takeIf { it.wasRequestedIn(g) }?.let { intent ->
                 val afterWrite = intent.writeAfterRx?.let { ordinal > it } == true
+                val history = sentHistory[property]
+                val latest = history?.firstOrNull { it.command.sequence == intent.sequence }
                 val reconcilable = when (intent.status) {
                     // A late RX still settles an intent whose 5s window expired.
                     DesiredStatus.UNCERTAIN, DesiredStatus.FAILED, DesiredStatus.NOT_CONFIRMED ->
                         intent.writeAfterRx == null || afterWrite
                     DesiredStatus.WRITING, DesiredStatus.SENT -> afterWrite
+                    // A snapshot of the old setting may precede the new value on the socket.
+                    // Keep showing that observation until the requested value actually arrives.
+                    DesiredStatus.CONTRADICTED -> afterWrite && value == intent.requested &&
+                        latest != null && now - latest.atMs in 0..CONFIRMATION_WINDOW_MS
                     else -> false
                 }
                 // AACP has no sequence. Each unobserved physical send can explain at most ONE
                 // late echo within 1s of that physical send (never queue time). Silence
                 // alone changes nothing. Consumed/expired evidence cannot hide a later contrary RX.
-                val history = sentHistory[property]
-                val latest = history?.firstOrNull { it.command.sequence == intent.sequence }
                 val earlier = if (reconcilable && afterWrite && value != intent.requested &&
                     intent.status in setOf(DesiredStatus.WRITING, DesiredStatus.SENT) && latest != null &&
                     now - latest.atMs in 0..LATE_ECHO_WINDOW_MS)

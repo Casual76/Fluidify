@@ -157,7 +157,7 @@ fun dev.lelonio.square.airpods.AirPodsState.propertyView(property: CommandProper
         excluded -> PropertyStatus.DEPENDENCY_EXCLUDED
         request != null -> PropertyStatus.PENDING
         observed != null -> PropertyStatus.OBSERVED
-        desired[property]?.takeIf { it.generation == generation }?.status == DesiredStatus.NOT_CONFIRMED ->
+        desired[property]?.takeIf { it.wasRequestedIn(generation) }?.status == DesiredStatus.NOT_CONFIRMED ->
             PropertyStatus.NOT_CONFIRMED
         else -> PropertyStatus.CANDIDATE
     }

@@ -72,15 +72,17 @@ class AndroidAirPodsMediaRuntime(
         if (revoked || event.generation != session?.generation) return
         when (val value = event.value) {
             is AacpEvent.Ear -> core.ear(EarState.valueOf(value.sample.normalized.name))
-            is AacpEvent.ConversationActivity -> when (value.rawStatus) {
-                1, 2 -> core.conversation(true)
-                6, 8, 9 -> core.conversation(false)
-            }
+            is AacpEvent.ConversationSetting -> core.conversationSettingObserved(value.enabled, event.atMs)
+            is AacpEvent.ConversationActivity -> core.conversationActivity(value.rawStatus, event.atMs)
             // Another host took the audio (smart routing): pause exactly like a removal.
             is AacpEvent.AudioMovedToOtherDevice -> core.ear(EarState.NONE)
-            // CA setting is not voice activity. Hardware stem defaults must not be duplicated.
+            // Hardware stem defaults must not be duplicated.
             else -> Unit
         }
+    }
+    override fun onConversationSettingRequested(enabled: Boolean, atMs: Long) {
+        serial()
+        if (!revoked) core.conversationSettingRequested(enabled, atMs)
     }
     override fun setUserVolume(value: Int): Boolean { serial(); return !revoked && core.manualVolume(value) }
     override fun setUserVolume(value: Int, stillCurrent: () -> Boolean): Boolean {

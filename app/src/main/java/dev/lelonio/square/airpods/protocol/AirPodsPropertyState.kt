@@ -20,7 +20,10 @@ data class DesiredProperty(
     val startedMs: Long,
     /** Latest SDU ingress ordinal at entry to the physical writer. */
     val writeAfterRx: Long? = null,
-)
+) {
+    /** Restored choices carry sequence zero and describe an earlier socket session. */
+    fun wasRequestedIn(sessionGeneration: Long) = generation == sessionGeneration && sequence > 0
+}
 
 /** Restoring a saved choice preserves its record without creating a new write. A restored intent
  * is never QUEUED/WRITING/SENT and has sequence 0, so it can neither win [propertyEffective] over
@@ -107,7 +110,7 @@ internal fun PropertyValue.shownFor(property: CommandProperty): PropertyValue =
 
 /** Only a current-session request or RX can make another explicit request redundant. */
 internal fun AirPodsState.requestedOrObserved(property: CommandProperty): PropertyValue? =
-    desired[property]?.takeIf { it.generation == generation && it.sequence > 0 &&
+    desired[property]?.takeIf { it.wasRequestedIn(generation) &&
         it.status in setOf(DesiredStatus.QUEUED, DesiredStatus.WRITING, DesiredStatus.SENT) }?.requested?.shownFor(property)
         ?: propertyObserved(property)?.value
 
