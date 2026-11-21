@@ -23,15 +23,24 @@
       "sizeBytes": 19849925
     },
     "beta": {
-      "version": "2.1.0-beta.6",
+      "version": "2.1.0-beta.7",
       "releaseDate": "2026-11-21",
-      "changelog": "Nuova beta di Fluidify, dedicata agli AirPods.\n\n- Comandi AirPods molto più affidabili, allineati al comportamento di LibrePods: ogni tocco riscrive davvero l'impostazione, i controlli funzionano appena connessi e anche quando l'audio sta uscendo da un'altra parte. Niente più interruttori che sembrano accesi prima di qualsiasi lettura: finché il dispositivo non risponde, lo stato è mostrato come sconosciuto.\n- Sessione che si riprende da sola: dopo riavvio del telefono, chiusura dell'app o aggiornamento di sistema i controlli tornano senza rifare la configurazione. Nuovo avvio automatico all'accensione per le coppie abilitate.\n- Automazioni più fedeli: pausa e ripresa all'orecchio decidono all'invio come in LibrePods, un play premuto a mano con gli auricolari fuori resta in riproduzione, il volume abbassato durante una conversazione viene sempre ripristinato.\n- Equalizzatore: il reset scrive sempre e conserva accensione nota e curva ricevuta; le bande seguono lo stato reale degli auricolari. Handling dei pacchetti più tollerante verso le variazioni dei firmware (batteria, consapevolezza conversazione, gesti della testa).\n- Motivi dei controlli non disponibili più precisi: si vede subito se manca l'accesso alle notifiche media, invece di un generico errore di sessione. Le preferenze locali si possono preparare anche da scollegati.\n\nLa compatibilità AirPods continua a essere verificata sui dispositivi reali; questa beta è installata e provata su Galaxy Tab S9 con AirPods Pro. Non comprende un nuovo rilascio dell'app Wear OS.",
-      "releaseTag": "beta-fluidify-v2.1.0-beta.6",
-      "apkAsset": "fluidify-2.1.0-beta.6.apk",
-      "sizeBytes": 23472905,
-      "sha256": "843bb773091b61e503ef5d08ede13f190c90b4c411725f5b62e9649be0ba5e36"
+      "changelog": "- Rilevamento conversazione riunisce pausa e riduzione del volume. Puoi usarle insieme o separatamente e conservare le tue preferenze quando disattivi il rilevamento.\n- Rilevamento conversazione e volume personalizzato mantengono la scelta inviata anche quando le AirPods la comunicano solo alla connessione successiva.\n- Le modalità di ascolto gestiscono meglio le risposte in ritardo. Se hai arrestato i controlli AirPods, ora puoi riattivarli dalla schermata principale delle cuffie.",
+      "releaseTag": "beta-fluidify-v2.1.0-beta.7",
+      "apkAsset": "fluidify-2.1.0-beta.7.apk",
+      "sizeBytes": 23474096,
+      "sha256": "a265e06520fdce95721d685aba085ce4cd1feea86214e84522914a52a96f5999"
     },
     "history": [
+      {
+        "version": "2.1.0-beta.6",
+        "releaseDate": "2026-11-21",
+        "changelog": "Nuova beta di Fluidify, dedicata agli AirPods.\n\n- Comandi AirPods molto più affidabili, allineati al comportamento di LibrePods: ogni tocco riscrive davvero l'impostazione, i controlli funzionano appena connessi e anche quando l'audio sta uscendo da un'altra parte. Niente più interruttori che sembrano accesi prima di qualsiasi lettura: finché il dispositivo non risponde, lo stato è mostrato come sconosciuto.\n- Sessione che si riprende da sola: dopo riavvio del telefono, chiusura dell'app o aggiornamento di sistema i controlli tornano senza rifare la configurazione. Nuovo avvio automatico all'accensione per le coppie abilitate.\n- Automazioni più fedeli: pausa e ripresa all'orecchio decidono all'invio come in LibrePods, un play premuto a mano con gli auricolari fuori resta in riproduzione, il volume abbassato durante una conversazione viene sempre ripristinato.\n- Equalizzatore: il reset scrive sempre e conserva accensione nota e curva ricevuta; le bande seguono lo stato reale degli auricolari. Handling dei pacchetti più tollerante verso le variazioni dei firmware (batteria, consapevolezza conversazione, gesti della testa).\n- Motivi dei controlli non disponibili più precisi: si vede subito se manca l'accesso alle notifiche media, invece di un generico errore di sessione. Le preferenze locali si possono preparare anche da scollegati.\n\nLa compatibilità AirPods continua a essere verificata sui dispositivi reali; questa beta è installata e provata su Galaxy Tab S9 con AirPods Pro. Non comprende un nuovo rilascio dell'app Wear OS.",
+        "releaseTag": "beta-fluidify-v2.1.0-beta.6",
+        "apkAsset": "fluidify-2.1.0-beta.6.apk",
+        "sizeBytes": 23472905,
+        "sha256": "843bb773091b61e503ef5d08ede13f190c90b4c411725f5b62e9649be0ba5e36"
+      },
       {
         "version": "2.1.0-beta.5",
         "releaseDate": "2026-11-18",
