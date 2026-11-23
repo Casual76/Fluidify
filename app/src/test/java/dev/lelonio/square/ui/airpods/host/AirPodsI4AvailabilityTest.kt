@@ -87,7 +87,8 @@ class AirPodsI4AvailabilityTest {
             domain = ReflectionHelpers.getField(repository, "mutable")
             val identity = AirPodsIdentity("A3063", "Apple Inc.", "synthetic")
             domain.value = AirPodsState(generation = 7, stage = AacpStage.SUBSCRIBED,
-                identity = identity, identityReceived = Received(identity, 1, 7), activePacketFormat = HeadPacketFormat.STANDARD)
+                identity = identity, identityReceived = Received(identity, 1, 7), activePacketFormat = HeadPacketFormat.STANDARD,
+                sessionPair = pair)
             host = AirPodsHost(context, owner)
             val bluetooth = ReflectionHelpers.getField<HostBluetooth>(host, "bluetooth")
             val profile = java.lang.reflect.Proxy.newProxyInstance(BluetoothProfile::class.java.classLoader,
@@ -141,7 +142,7 @@ class AirPodsI4AvailabilityTest {
         val f = Fixture()
         try {
             f.preferences(head = true, automations = false, background = false)
-            f.host.refresh(); page = AirPodsSettingsPage.HeadGestures; mount(f)
+            f.host.refresh(); page = AirPodsSettingsPage.Diagnostics; mount(f)
             assertEquals(TrackingBlockReason.AUTOMATIONS_DISABLED, f.owner.trackingUnavailableReason(true))
             reason("tracking.start", f.text(R.string.airpods_reason_automations_off))
             compose.onNodeWithTag("airpods-tracking-start").performScrollTo().assertIsNotEnabled().performTouchInput { click() }
@@ -177,7 +178,7 @@ class AirPodsI4AvailabilityTest {
             reason("property.CHIME_VOLUME", f.text(R.string.airpods_reason_bluetooth_permission))
             show(AirPodsSettingsPage.Calls)
             reason("property.MIC_MODE", f.text(R.string.airpods_reason_bluetooth_permission))
-            show(AirPodsSettingsPage.HeadGestures)
+            show(AirPodsSettingsPage.Diagnostics)
             reason("tracking.start", f.text(R.string.airpods_reason_bluetooth_permission))
             show(AirPodsSettingsPage.Automations)
             reason("local.preferredMode", f.text(R.string.airpods_reason_bluetooth_permission))

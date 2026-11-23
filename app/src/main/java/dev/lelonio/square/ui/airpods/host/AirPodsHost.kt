@@ -42,7 +42,7 @@ internal class HostBluetooth(
         requested = true
         val accepted = runCatching { requestProfile(object: BluetoothProfile.ServiceListener {
             override fun onServiceConnected(p: Int, proxy: BluetoothProfile) {
-                if (closed || p != BluetoothProfile.A2DP) releaseProfile(p, proxy) else profile = proxy
+                if (closed || p != BluetoothProfile.A2DP) runCatching { releaseProfile(p, proxy) } else profile = proxy
             }
             override fun onServiceDisconnected(p: Int) {
                 if (p == BluetoothProfile.A2DP) { profile = null; requested = false }
@@ -55,7 +55,7 @@ internal class HostBluetooth(
         adapter?.isEnabled == true && profile?.connectedDevices?.any { it.address.equals(pair.value, true) } == true
     }.getOrDefault(false)
     fun label(pair: PairAddress): String? = if (!granted()) null else runCatching { adapter?.getRemoteDevice(pair.value)?.name }.getOrNull()
-    fun close() { closed = true; profile?.let { releaseProfile(BluetoothProfile.A2DP, it) }; profile = null }
+    fun close() { closed = true; profile?.let { runCatching { releaseProfile(BluetoothProfile.A2DP, it) } }; profile = null }
 }
 
 internal class AirPodsHost(private val context: Context, val owner: AirPodsAndroidController?,
@@ -70,10 +70,8 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
     private val bluetooth = HostBluetooth(context)
     private val commands = Mutex()
     private var candidates = emptyList<PairAddress>()
-    private var historyGeneration = -1L
-    private val headHistory = ArrayDeque<HeadSample>()
-    private var lastHead: Received<HeadSample>? = null
     private var failure: String? = null
+    private var mainToggleIssue: Pair<HostStamp, AirPodsMainToggleIssue>? = null
     @Volatile private var closed = false
     private fun text(id: Int) = context.getString(id)
     fun close() { closed = true; stamp = null; bluetooth.close() }
@@ -91,6 +89,7 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
     }
     suspend fun refresh() {
         val o = owner
+        val revision = o?.store?.revision
         val data = withContext(Dispatchers.IO) { o?.store?.snapshot()?.getOrNull() }
         if (closed || !ingressCurrent() || o == null || data == null) {
             state.value = AirPodsUiState(diagnostics = listOf(text(if(o == null) R.string.airpods_host_absent else R.string.airpods_host_storage)))
@@ -98,11 +97,24 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
             return
         }
         bluetooth.prepare()
-        val domain = o.state.value
+        val observed = o.state.value
+        val selectedPair = data.selectedPair
+        val cached = selectedPair?.takeUnless { it == observed.sessionPair }?.let { o.cachedPairValues(it) }
+        val domain = if (observed.sessionPair == selectedPair) observed else o.state.value
         val runtime = o.runtime.value
         val mapped = mapAirPodsUiState(domain, data, bluetooth.connected(data.selectedPair), bluetooth.granted(),
-            runtime.productConformance, Build.FINGERPRINT, SystemClock.elapsedRealtime())
-        val base = mapped.copy(enabled = mapped.enabled && runtime.active && !runtime.verifying, functionalAuthority = functionalAuthority)
+            runtime.productConformance, Build.FINGERPRINT, SystemClock.elapsedRealtime(), cached)
+        val callAccess = CallGestureAccess(
+            readPhoneState = context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED,
+            answerPhoneCalls = context.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED,
+        )
+        val base = mapped.copy(
+            enabled = mapped.enabled && runtime.active && !runtime.verifying,
+            functionalAuthority = functionalAuthority,
+            controlRecovery = runtime.controlRecovery,
+            callAccess = callAccess,
+            audioResult = o.audioResult.value,
+        )
         val nls = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
         val notifications = Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         val selected = data.selectedPair != null
@@ -122,8 +134,8 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
         val liveReason = commonReason ?: when {
             base.suppressed -> R.string.airpods_reason_resume
             !data.start.enabled -> R.string.airpods_reason_enable
-            !notifications -> R.string.airpods_reason_notifications
-            !base.profileConnected -> R.string.airpods_reason_connection
+            // POST_NOTIFICATIONS and the A2DP profile state never gate device actions:
+            // the foreground service runs without the grant, and writes ride the AACP socket.
             !ready -> R.string.airpods_reason_session
             else -> null
         }
@@ -140,6 +152,7 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
         fun reasonFor(key: String): String {
             val specific = when (key) {
                 "host.select" -> R.string.airpods_reason_bluetooth_permission
+                "setup.CALL_PERMISSION" -> R.string.wf_i03_call_access_granted
                 "setup.BLUETOOTH_PERMISSION" -> R.string.airpods_reason_access_granted
                 "setup.NOTIFICATION_PERMISSION" -> R.string.airpods_reason_access_granted
                 "setup.MEDIA_ACCESS" -> R.string.airpods_reason_access_granted
@@ -200,11 +213,11 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
                 val allowed = when(action) {
                     SetupAction.BLUETOOTH_PERMISSION -> !base.bluetoothGranted
                     SetupAction.NOTIFICATION_PERMISSION -> Build.VERSION.SDK_INT >= 33 && !notifications
-                    SetupAction.CALL_PERMISSION -> true
+                    SetupAction.CALL_PERMISSION -> !callAccess.granted
                     SetupAction.MEDIA_ACCESS -> !nls
                     SetupAction.COMPANION_ASSOCIATION -> selected && base.bluetoothGranted && companionFeature && associations != null && !alreadyAssociated
-                    SetupAction.VERIFY_SELECTED -> !o.isFunctionalTest && selected && base.bluetoothGranted && base.profileConnected && notifications && !runtime.verifying
-                    SetupAction.ENABLE, SetupAction.RESUME -> !o.isFunctionalTest && configured && base.profileConnected && notifications
+                    SetupAction.VERIFY_SELECTED -> !o.isFunctionalTest && selected && base.bluetoothGranted && base.profileConnected && !runtime.verifying
+                    SetupAction.ENABLE, SetupAction.RESUME -> !o.isFunctionalTest && configured && base.profileConnected
                     SetupAction.CONNECT -> configured && !base.suppressed && data.start.enabled && !base.profileConnected
                     SetupAction.DISCONNECT -> configured && !base.suppressed && data.start.enabled && base.profileConnected
                     SetupAction.DISABLE, SetupAction.STOP -> selected
@@ -219,9 +232,12 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
                 putAllowed("setup.$action", allowed)
             }
             LocalToggle.entries.forEach { toggle ->
-                val canEnable = configured && when(toggle) {
-                LocalToggle.OTHER_APPS -> nls && runtime.mediaAvailable
-                LocalToggle.HEAD_GESTURES, LocalToggle.ALTERNATE_PACKETS -> base.identity?.modelDeclared?.contains(Capability.HEAD_GESTURES) == true
+                // Local preferences can be preconfigured while disconnected; they take
+                // effect at the next connection. Readiness stays reported via status.*.
+                val canEnable = selected && when(toggle) {
+                LocalToggle.OTHER_APPS -> true
+                LocalToggle.HEAD_GESTURES, LocalToggle.ALTERNATE_PACKETS -> base.identity == null ||
+                    base.identity?.modelDeclared?.contains(Capability.HEAD_GESTURES) == true
                 LocalToggle.DISCONNECT_UNWORN -> true
                 else -> true
                 }
@@ -232,15 +248,17 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
             }
             // Readiness is observational, never a receipt of an external media action or route.
             for (toggle in listOf(LocalToggle.AUTOMATIONS, LocalToggle.BACKGROUND, LocalToggle.OTHER_APPS)) {
-                val reason = liveReason?.let(::text) ?: when {
+                // Family-specific blockers first: a missing listener grant is what the
+                // user can fix, and must not hide behind a generic session reason.
+                val reason = when {
                     !base.pair.host.automationsEnabled -> text(R.string.airpods_reason_automations_off)
                     toggle == LocalToggle.OTHER_APPS && !nls -> text(R.string.airpods_reason_nls)
                     toggle == LocalToggle.OTHER_APPS && !runtime.mediaAvailable -> text(R.string.airpods_reason_media)
-                    else -> null
+                    else -> liveReason?.let(::text)
                 }
                 putAllowed("status.$toggle", reason == null, reason ?: "")
             }
-            putAllowed("host.ca_volume", configured)
+            putAllowed("host.ca_volume", selected)
             putAllowed("host.volume", ready && o.volume.value != null)
             putAllowed("local.preferredMode", configured && base.modes.isNotEmpty())
             GestureSide.entries.forEach { side -> putAllowed("gesture.$side", configured && when(side) {
@@ -255,28 +273,26 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
             putAllowed("tracking.start", ready && trackingStartBlock == null && base.identity?.modelDeclared?.contains(Capability.HEAD_GESTURES) == true)
             putAllowed("tracking.stop", ready && trackingStopBlock == null && domain.activePacketFormat != null)
             AirPodsProperties.controls.forEach { spec ->
-                val reason = liveReason ?: when {
-                    base.identity?.recognized != true -> R.string.airpods_reason_information
-                    !spec.candidate(base.identity!!) -> R.string.airpods_reason_capability
-                    spec.property in domain.pending -> R.string.airpods_ui_pending
-                    else -> null
-                }
+                // Capability is a visibility rule (pages filter candidates), never a
+                // write refusal: an unknown model still gets its packets sent.
+                val reason = liveReason
                 putAllowed("property.${spec.property}", reason == null, reason?.let(::text) ?: "")
             }
         }
-        if (historyGeneration != domain.generation) { headHistory.clear(); lastHead = null; historyGeneration = domain.generation }
-        domain.head?.takeIf { it.generation == domain.generation && it != lastHead }?.let {
-            lastHead = it; headHistory.addLast(it.value); while(headHistory.size > 120) headHistory.removeFirst()
-        }
         val p = base.pair
-        val assignments = mapOf(GestureSide.LEFT to gestureName(p.leftLongPress), GestureSide.RIGHT to gestureName(p.rightLongPress),
+        val hardwareStemCycle = base.domain.usesHardwareStemCycle()
+        fun stemName(action: LongPressAction) = gestureName(
+            if (hardwareStemCycle) LongPressAction.CYCLE_NOISE_CONTROL_MODES else action)
+        val assignments = mapOf(GestureSide.LEFT to stemName(p.leftLongPress), GestureSide.RIGHT to stemName(p.rightLongPress),
             GestureSide.NOD to gestureName(p.nodAction), GestureSide.SHAKE to gestureName(p.shakeAction))
             .mapNotNull { (side, name) -> GestureAction.entries.firstOrNull { it.name == name }?.let { side to it } }.toMap()
+        if (closed || !ingressCurrent() || o.store.revision != revision) return
         state.value = base.copy(pendingCleanupCount = data.pendingCleanup.size,
+            mainToggleIssue = mainToggleIssue?.takeIf { it.first.matches(data, domain.generation) }?.second,
             candidates = candidates.mapIndexed { index, address -> PairCandidate(ids.id(address),
-            bluetooth.label(address) ?: context.getString(R.string.airpods_host_candidate, index + 1), text(R.string.airpods_host_label_only)) },
+            bluetooth.label(address) ?: context.getString(R.string.airpods_host_candidate, index + 1), "") },
             selectedCandidateId = data.selectedPair?.takeIf { it in candidates }?.let(ids::id), availability = availability,
-            gestureAssignments = assignments, headHistory = headHistory.toList(),
+            gestureAssignments = assignments, headSamples = (o as? AirPodsHeadSampleSource)?.headSamples,
             localVolumePercent = o.volume.value?.let { it.current * 100 / it.maximum },
             diagnostics = listOfNotNull(failure, runtime.failure, o.sanitizedDiagnostics()) + o.diagnostics.records.value.map { "${it.id} ${it.atMillis} ${it.kind} ${it.stage}" })
         stamp = HostStamp.capture(data, domain.generation)
@@ -296,13 +312,53 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
         val key = if (action is AirPodsUiAction.Toggle)
             "local.${action.toggle}.${if (action.enabled) "enable" else "disable"}" else actionKey(action)
         if(key?.let { !s.allowed(it) } == true) { failure = s.availability[key]?.reason ?: text(R.string.airpods_host_requirements); refresh(); return@withLock }
+        if ((action is AirPodsUiAction.ConversationVolume ||
+                action is AirPodsUiAction.Toggle && action.toggle in conversationToggles) && !s.conversationControlsEnabled()) {
+            failure = text(R.string.airpods_host_requirements)
+            refresh()
+            return@withLock
+        }
         var actionFailure: String? = null
         val accepted = when(action) {
             is AirPodsUiAction.SelectPair -> ids.resolve(action.candidateId)?.takeIf { it in candidates }?.let { o.selectPair(it).isSuccess } == true
-            is AirPodsUiAction.Write -> action.generation == o.state.value.generation && s.writeAllowed(action.property, action.value) && when(action.property) {
-                CommandProperty.NAME -> (action.value as? PropertyValue.Name)?.let { o.rename(it.value) } == true
-                CommandProperty.EQ -> (action.value as? PropertyValue.Eq)?.let(o::setEq) == true
-                else -> o.setProperty(action.property, action.value)
+            is AirPodsUiAction.Write -> if (action.property in coordinatedMainProperties) {
+                val number = (action.value as? PropertyValue.Number)?.value
+                val enabled = number == 1
+                val problem = if ((number != 1 && number != 2) ||
+                    action.generation != o.state.value.generation ||
+                    !s.mainToggleAllowed(action.property, enabled)) AirPodsMainToggleFailure.UNAVAILABLE
+                else coordinateMainToggle(action.property, enabled,
+                    saveLocal = { update ->
+                        if (closed || !ingressCurrent()) false else o.configure { pair ->
+                            // configure runs on IO: selection/consent can change after host admission.
+                            // The store holds its transaction lock while invoking this transform.
+                            val current = o.store.snapshot().getOrThrow()
+                            // Avoid taking controller/ingress locks while holding the store lock.
+                            check(!closed && captured.matches(current, o.state.value.generation))
+                            update(pair)
+                        }.isSuccess
+                    },
+                    send = { value ->
+                        val current = o.store.snapshot().getOrNull()
+                        !closed && ingressCurrent() && current != null &&
+                            captured.matches(current, o.state.value.generation) &&
+                            o.setProperty(action.property, value)
+                    })
+                mainToggleIssue = problem?.let { captured to AirPodsMainToggleIssue(action.property, it) }
+                problem == null
+            } else {
+                val admitted = action.generation == o.state.value.generation && s.writeAllowed(action.property, action.value) && when(action.property) {
+                    CommandProperty.NAME -> (action.value as? PropertyValue.Name)?.let { o.rename(it.value) } == true
+                    CommandProperty.EQ -> (action.value as? PropertyValue.Eq)?.let(o::setEq) == true
+                    // Hearing aid is a paired write (0x2C+0x33) owned by the repository.
+                    CommandProperty.HEARING_AID -> (action.value as? PropertyValue.Number)?.let { o.setHearingAid(it.value == 1) } == true
+                    else -> o.setProperty(action.property, action.value)
+                }
+                if (airPodsSettingsPageOf(action.property) == AirPodsSettingsPage.Main) {
+                    mainToggleIssue = if (admitted) null else captured to
+                        AirPodsMainToggleIssue(action.property, AirPodsMainToggleFailure.UNAVAILABLE)
+                }
+                admitted
             }
             is AirPodsUiAction.Toggle -> o.configure { toggleSettings(it, action.toggle, action.enabled) }.isSuccess
             is AirPodsUiAction.ConversationVolume -> action.percent in 10..85 && o.configure { it.copy(host = it.host.copy(conversationVolumePercent = action.percent)) }.isSuccess
@@ -327,8 +383,10 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
                         actionFailure = admissionFailureMessage(it.reason); false
                     } else true
                 }
-                SetupAction.CONNECT -> o.requestAudio(AudioOperation.CONNECT).let { it is PlatformResult.RequestAccepted || it is PlatformResult.Queued || it is PlatformResult.SettingsRequired }
-                SetupAction.DISCONNECT -> o.requestAudio(AudioOperation.DISCONNECT).let { it is PlatformResult.RequestAccepted || it is PlatformResult.Queued || it is PlatformResult.SettingsRequired }
+                // SettingsRequired is handled by the visible audioResult recovery, including the
+                // deferred profile callback. It is never a receipt of a connected audio profile.
+                SetupAction.CONNECT -> o.requestAudio(AudioOperation.CONNECT).let { it !is PlatformResult.Denied }
+                SetupAction.DISCONNECT -> o.requestAudio(AudioOperation.DISCONNECT).let { it !is PlatformResult.Denied }
                 SetupAction.DISABLE -> o.stopControls(SuppressReason.DISABLED).let { it !is dev.lelonio.square.airpods.runtime.lifecycle.GateResult.Denied }
                 SetupAction.STOP -> o.stopControls().let { it !is dev.lelonio.square.airpods.runtime.lifecycle.GateResult.Denied }
                 SetupAction.FORGET -> o.forget().let { it !is dev.lelonio.square.airpods.runtime.lifecycle.GateResult.Denied }

@@ -51,8 +51,9 @@ class AirPodsPresentationTest {
         assertEquals(ordered, ordered.distinct())
         val main = airPodsPageSpecs(AirPodsSettingsPage.Main).map { it.property }
         assertTrue(ordered.all { it in main })
-        // The mode is the selector; everything else on the main page is in the order.
-        assertEquals((main - CommandProperty.MODE).toSet(), ordered.toSet())
+        assertEquals(1, main.count { it == CommandProperty.AUTO_ANC_STRENGTH })
+        // Mode and adaptive strength have unique inline controls, separate from switch groups.
+        assertEquals((main - CommandProperty.MODE - CommandProperty.AUTO_ANC_STRENGTH).toSet(), ordered.toSet())
     }
 
     @Test fun theSelectorReleasesOnTheNearestSlotInsideThePill() {
@@ -79,7 +80,6 @@ class AirPodsPresentationTest {
         // Each of these is a profile that is up with something missing: none may read "Connected".
         val short = listOf(
             ready.copy(productGatePassed = false),
-            ready.copy(conformanceMatches = false),
             ready.copy(enabled = false),
             ready.copy(domain = ready.domain.copy(stage = AacpStage.CLOSED)),
         )

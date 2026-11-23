@@ -139,42 +139,167 @@ class CorrectiveMediaRuntimeTest {
             assertEquals(listOf(20, 50), f.volumes())
         }
     }
-    @Test fun incompatibleChangesRevokeQueuedNextStepAndLateReceiptCannotRestore() {
+
+    @Test fun conversationMasterStopsOwnedEffectsAndRejectsDelayedActivityUntilReenabled() {
+        for (external in listOf(false, true)) {
+            val f = Rig(external, enabled.copy(conversationPause = true, conversationDuck = true))
+            f.core.conversationActivity(1, 10) // This firmware has not echoed its setting.
+            f.queue.drain(); f.step(300)
+            assertEquals(Playback.PAUSED, f.env.candidate.playback)
+            assertEquals(listOf(20), f.volumes())
+
+            f.core.conversationSettingRequested(false, 20)
+            f.core.conversationSettingObserved(true, 19) // Ingress predated the request.
+            f.core.conversationSettingObserved(true, 21) // Previous setting while OFF is in flight.
+            f.core.conversationActivity(2, 22)
+            f.queue.drain(); f.step(300)
+            assertEquals(Playback.PLAYING, f.env.candidate.playback)
+            assertEquals(listOf(20, 50), f.volumes())
+            assertEquals(1, f.env.sent.count { it.first == MediaAction.PAUSE })
+
+            f.core.conversationSettingObserved(false, 23)
+            f.core.conversationSettingRequested(true, 24)
+            f.core.conversationActivity(1, 23)
+            f.queue.drain(); f.step(300)
+            assertEquals(Playback.PLAYING, f.env.candidate.playback)
+            f.core.conversationActivity(1, 25)
+            f.queue.drain(); f.step(300)
+            assertEquals(Playback.PAUSED, f.env.candidate.playback)
+            assertEquals(listOf(20, 50, 20), f.volumes())
+        }
+    }
+
+    @Test fun observedConversationDisableCancelsQueuedAttenuationBeforeItTouchesVolume() {
+        val f = Rig(false, enabled.copy(conversationDuck = true))
+        f.core.conversationActivity(2, 10)
+        f.step(300, dispatch = false)
+        f.core.conversationSettingObserved(false, 11)
+        f.queue.drain(); f.step(300)
+        f.core.conversationActivity(1, 12)
+        f.step(300)
+        assertTrue(f.env.sent.isEmpty())
+        assertEquals(50, f.env.candidate.volume?.current)
+    }
+    private fun Rig.queueNextStepThenApply(change: (MediaCandidate) -> MediaCandidate) {
+        core.conversation(true); step(150)
+        step(150, dispatch = false)
+        val original = env.candidate
+        env.candidate = change(original); queue.drain()
+        env.candidate = original; observe()
+        core.conversation(false); step(300); core.stop(); queue.drain()
+    }
+    @Test fun identityPermissionForeignDuckAndDomainChangesRevokeQueuedNextStepAndLateReceiptCannotRestore() {
         val changes: List<(MediaCandidate) -> MediaCandidate> = listOf(
-            { it.copy(volume = MediaVolume(34, 100)) },
-            { it.copy(volumeRevision = 1) },
-            { it.copy(volume = MediaVolume(35, 101)) },
             { it.copy(target = it.target.copy(routeId = "different-domain")) },
             { it.copy(target = it.target.copy(sessionGeneration = 2)) },
             { it.copy(permitted = false) },
             { it.copy(foreignDuckActive = true) },
-            { it.copy(observedVolumeEffect = -99, correlatedVolumeEffect = -99) },
         )
-        for (external in listOf(false, true)) for (change in changes) {
+        for (external in listOf(false, true)) for (change in changes.indices) {
             val f = Rig(external, enabled.copy(conversationDuck = true))
-            f.core.conversation(true); f.step(150)
-            f.step(150, dispatch = false)
-            val original = f.env.candidate
-            f.env.candidate = change(original); f.queue.drain()
-            f.env.candidate = original; f.observe()
-            f.core.conversation(false); f.step(300); f.core.stop(); f.queue.drain()
-            assertEquals(listOf(35), f.volumes())
+            f.queueNextStepThenApply(changes[change])
+            assertEquals("external=$external change=$change", listOf(35), f.volumes())
         }
     }
-    @Test fun timeoutWrongReceiptAndMatchingLevelAloneCannotAcquireOrRestore() {
-        for (external in listOf(false, true)) for (failure in 0..2) {
+    @Test fun volumeRangeChangeRevokesQueuedNextStepAndLateReceiptCannotRestore() {
+        for (external in listOf(false, true)) {
+            val f = Rig(external, enabled.copy(conversationDuck = true))
+            f.queueNextStepThenApply { it.copy(volume = MediaVolume(35, 101)) }
+            assertEquals("external=$external", listOf(35), f.volumes())
+        }
+    }
+    @Test fun foreignOrManualLevelChangesRebaseTheDuckAndNeverRestoreThePreDuckLevel() {
+        val changes: List<(MediaCandidate) -> MediaCandidate> = listOf(
+            { it.copy(volume = MediaVolume(34, 100)) },
+            { it.copy(volumeRevision = 1) },
+            { it.copy(observedVolumeEffect = -99, correlatedVolumeEffect = -99) },
+        )
+        for (external in listOf(false, true)) for (change in changes.indices) {
+            val f = Rig(external, enabled.copy(conversationDuck = true))
+            f.queueNextStepThenApply(changes[change])
+            assertEquals("external=$external change=$change", 35, f.volumes().first())
+            assertTrue("external=$external change=$change: the pre-duck 50 is never written back over it",
+                f.volumes().none { it == 50 })
+        }
+    }
+    @Test fun foreignReceiptRebasesAndAnAlreadyExecutedStepStillRestores() {
+        for (external in listOf(false, true)) {
             val f = Rig(external, enabled.copy(conversationDuck = true))
             f.env.autoApply = false; f.env.receipt(-44)
             f.core.conversation(true); f.step(300)
             val write = f.env.sent.single()
-            when (failure) {
-                0 -> f.step(2_000) // old receipt at unchanged level waits, then times out
-                1 -> { f.env.receipt(-99); f.observe() }
-                2 -> { f.env.candidate = f.env.candidate.copy(volume = MediaVolume(20, 100)); f.observe() }
-            }
+            f.env.receipt(-99); f.observe()
             f.env.apply(write.first, write.second, write.third); f.queue.drain()
             f.core.conversation(false); f.step(300)
+            // The foreign receipt rebased at the then-current level; our already-executed
+            // step is recognized on landing and the pre-duck level is still restored.
+            assertEquals(listOf(20, 50), f.volumes())
+        }
+    }
+    @Test fun expiredStepIsAcceptedAndTheRampContinuesWithoutWaitingForAReceipt() {
+        for (external in listOf(false, true)) {
+            val f = Rig(external, enabled.copy(conversationDuck = true))
+            f.env.autoApply = false; f.env.receipt(-44)
+            f.core.conversation(true); f.step(300)
             assertEquals(listOf(20), f.volumes())
+            f.step(2_000) // old receipt at unchanged level: the step times out, the next one is issued
+            assertEquals(listOf(20, 20), f.volumes())
+        }
+    }
+    @Test fun lateReceiptOfAnExpiredStepCannotLeaveTheVolumeDuckedAfterConversationEnd() {
+        for (external in listOf(false, true)) {
+            val f = Rig(external, enabled.copy(conversationDuck = true))
+            f.env.autoApply = false; f.env.receipt(-44)
+            f.core.conversation(true); f.step(300)
+            val write = f.env.sent.single()
+            f.step(2_000)
+            f.env.apply(write.first, write.second, write.third); f.queue.drain()
+            f.core.conversation(false); f.step(300); f.step(2_000)
+            // The restore at conversation end is unconditional: it must put the pre-duck level back.
+            assertEquals("external=$external", 50, f.volumes().last())
+        }
+    }
+    @Test fun matchingLevelAloneDoesNotAcknowledgeAStepButItsDeadlineStillRestoresAndALateReceiptAddsNothing() {
+        for (external in listOf(false, true)) {
+            val f = Rig(external, enabled.copy(conversationDuck = true))
+            f.env.autoApply = false; f.env.receipt(-44)
+            f.core.conversation(true); f.step(300)
+            val write = f.env.sent.single()
+            f.env.candidate = f.env.candidate.copy(volume = MediaVolume(20, 100)); f.observe()
+            f.core.conversation(false); f.step(1_500)
+            assertEquals("a matching level is not an acknowledgement: the step is still pending", listOf(20), f.volumes())
+            f.step(500) // Original step deadline, without extension by matching reads or CA end: restore proceeds.
+            assertEquals("external=$external", listOf(20, 50), f.volumes())
+            f.env.apply(write.first, write.second, write.third); f.queue.drain(); f.step(300)
+            assertEquals("a late receipt adds no further write", listOf(20, 50), f.volumes())
+        }
+    }
+    @Test fun matchingLevelReadThenLegitimateOwnReceiptBeforeDeadlineCanRestore() {
+        for (external in listOf(false, true)) {
+            val f = Rig(external, enabled.copy(conversationDuck = true))
+            f.env.autoApply = false; f.env.receipt(-44)
+            f.core.conversation(true); f.step(300)
+            val write = f.env.sent.single()
+            f.env.candidate = f.env.candidate.copy(volume = MediaVolume(20, 100)); f.observe()
+            f.core.conversation(false); f.step(100)
+            assertEquals("no restore before receipt", listOf(20), f.volumes())
+            f.env.autoApply = true
+            f.env.apply(write.first, write.second, write.third); f.queue.drain(); f.step(300)
+            assertEquals("external=$external", listOf(20, 50), f.volumes())
+            assertEquals(50, f.env.candidate.volume!!.current)
+        }
+    }
+    @Test fun matchingLevelReadThenWrongReceiptPermanentlyRevokesEvenBeforeDeadline() {
+        for (external in listOf(false, true)) {
+            val f = Rig(external, enabled.copy(conversationDuck = true))
+            f.env.autoApply = false; f.env.receipt(-44)
+            f.core.conversation(true); f.step(300)
+            val write = f.env.sent.single()
+            f.env.candidate = f.env.candidate.copy(volume = MediaVolume(20, 100)); f.observe()
+            f.env.receipt(-99); f.observe()
+            f.env.apply(write.first, write.second, write.third); f.queue.drain()
+            f.core.conversation(false); f.step(300)
+            assertEquals("foreign evidence cannot be replaced by a later own receipt", listOf(20), f.volumes())
         }
     }
     @Test fun cleanupAndRevocationAfterOwnedDuckNeverRollBackOrPlay() {

@@ -23,6 +23,7 @@ interface AirPodsMediaPort : Closeable {
     fun updateSettings(settings: HostSettings)
     fun setUiVisible(visible: Boolean)
     fun onEvent(event: Received<AacpEvent>)
+    fun onConversationSettingRequested(enabled: Boolean, atMs: Long) {}
     /** Explicit user volume/gesture actions invalidate conflicting automation ownership. */
     fun setUserVolume(value: Int): Boolean
     /** Owner captures its ticket before handler dispatch and rechecks current admission and
@@ -31,7 +32,10 @@ interface AirPodsMediaPort : Closeable {
     fun setUserVolume(value: Int, stillCurrent: () -> Boolean): Boolean =
         stillCurrent() && setUserVolume(value)
     fun gestureContext(): Any? = null
-    fun gesture(action: AirPodsMediaGesture): Boolean
+    /** Any-thread invalidation fence. No I/O or main dispatch in this getter. */
+    val gestureContextRevision: Long get() = 0
+    /** Execute only for the target the owner just verified through [gestureContext]. */
+    fun gesture(action: AirPodsMediaGesture, expectedTarget: Any): Boolean
     /** Immediate source-side revocation, callable from ANY thread. Must not block, wait for the
      * serial domain or call back into the owner. Once it returns no method, including work
      * already queued on the serial domain, may start a platform/media effect, and the port is
@@ -45,3 +49,8 @@ interface AirPodsMediaPort : Closeable {
 }
 
 enum class AirPodsMediaGesture { TOGGLE_PLAYBACK, NEXT, PREVIOUS, PAUSE, PLAY }
+
+/** Apply before dispatching to main; never apply to the ordered gesture input collector. */
+internal fun AacpEvent.isMediaRuntimeEvent(): Boolean =
+    this is AacpEvent.Ear || this is AacpEvent.ConversationSetting ||
+        this is AacpEvent.ConversationActivity || this is AacpEvent.AudioMovedToOtherDevice

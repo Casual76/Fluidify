@@ -5,6 +5,8 @@ package dev.lelonio.square.ui.airpods
 
 
 import dev.lelonio.square.airpods.*
+import dev.lelonio.square.airpods.runtime.android.ControlChannelRecovery
+import dev.lelonio.square.airpods.runtime.android.platform.PlatformResult
 
 import dev.lelonio.square.airpods.protocol.*
 
@@ -54,15 +56,32 @@ data class AirPodsUiState(
 
     val functionalAuthority: dev.lelonio.square.airpods.runtime.android.AirPodsFunctionalUiAuthority? = null,
 
+    val controlRecovery: ControlChannelRecovery = ControlChannelRecovery.NONE,
+
+    val callAccess: CallGestureAccess = CallGestureAccess(),
+
+    /** An Android request outcome, never proof that the audio profile changed. */
+    val audioResult: PlatformResult? = null,
+
+    /** Collected only inside the tracking graph, never by the global host projection. */
+    val headSamples: kotlinx.coroutines.flow.StateFlow<Received<HeadSample>?>? = null,
+
+    /** Local transaction/admission failure, never a missing firmware acknowledgement. */
+    val mainToggleIssue: AirPodsMainToggleIssue? = null,
+
 ) {
 
-    val verified get() = pair.verification != null && conformanceMatches
+    // A verification recorded on an older build still counts: the first session after
+    // an OTA re-records it with the current fingerprint (silent re-verification).
+    val verified get() = pair.verification != null
 
     val testAuthorized get() = functionalAuthority?.permits(domain.generation) == true
 
     val surfaceAuthorized get() = (verified && productGatePassed) || testAuthorized
 
-    val homeVisible get() = surfaceAuthorized && enabled && !suppressed && profileConnected && bluetoothGranted
+    // The A2DP profile state never gates AACP surfaces: battery samples and controls
+    // live on the control channel, which is independent of the audio profile.
+    val homeVisible get() = surfaceAuthorized && enabled && !suppressed && bluetoothGranted
 
     val playerVisible get() = surfaceAuthorized && enabled && !suppressed && bluetoothGranted
 
@@ -72,7 +91,7 @@ data class AirPodsUiState(
 
     val modes get() = identity?.modes.orEmpty().filter { mode ->
 
-        mode != ListeningMode.OFF || (domain.propertyObserved(CommandProperty.ALLOW_OFF_OPTION)?.value as? PropertyValue.Number)?.value != 2
+        mode != ListeningMode.OFF || (domain.propertyEffective(CommandProperty.ALLOW_OFF_OPTION)?.value as? PropertyValue.Number)?.value != 2
 
     }
 
@@ -88,11 +107,17 @@ data class AirPodsUiState(
 
     }.takeIf { it in modes }
 
-    val currentMode get() = domain.mode?.takeIf { controlsReady && it.generation == domain.generation }?.value
+    val currentMode get() = if (controlsReady) (domain.propertyEffective(CommandProperty.MODE)?.value as? PropertyValue.Number)
+        ?.let { value -> ListeningMode.entries.firstOrNull { it.wire == value.value && it in modes } } else null
+
+    val effectiveName get() = (domain.propertyEffective(CommandProperty.NAME)?.value as? PropertyValue.Name)?.value
+
+    /** Last valid reading for this pair; never evidence of current charging. */
+    val lastKnownCasePercent get() = domain.cachedValues.casePercent
 
     val quickTarget get() = (if(currentMode == ListeningMode.ANC) preferredMode else ListeningMode.ANC)
 
-        ?.takeIf { controlsReady && it in modes && CommandProperty.MODE !in domain.pending }
+        ?.takeIf { controlsReady && it in modes }
 
     fun allowed(id: String) = availability[id]?.enabled == true
 
@@ -100,6 +125,11 @@ data class AirPodsUiState(
 
         domain.canAttemptWrite(property, value)
 
+}
+
+/** Both effective Android grants are required by AndroidOrdinaryCallPort. */
+data class CallGestureAccess(val readPhoneState: Boolean = false, val answerPhoneCalls: Boolean = false) {
+    val granted get() = readPhoneState && answerPhoneCalls
 }
 
 data class PairCandidate(val id: String, val displayName: String, val identityHint: String)
@@ -156,11 +186,19 @@ sealed interface AirPodsUiAction {
 
 fun mapAirPodsUiState(domain: AirPodsState, data: AirPodsRuntimeData, profileConnected: Boolean,
 
-    bluetoothGranted: Boolean, productGatePassed: Boolean, conformanceBuild: String, nowMs: Long): AirPodsUiState {
+    bluetoothGranted: Boolean, productGatePassed: Boolean, conformanceBuild: String, nowMs: Long,
+    selectedPairValues: AirPodsPairValues? = null): AirPodsUiState {
 
     val pair = data.pairs[data.selectedPair] ?: PairSettings()
 
-    return AirPodsUiState(domain, pair, data.start.enabled, data.start.suppressUntilExplicitResume,
+    // An old transport can remain the repository's last state after selection changes.
+    val scoped = if (domain.sessionPair == data.selectedPair) domain else {
+        val cached = selectedPairValues ?: AirPodsPairValues()
+        AirPodsState(generation = domain.generation, cachedValues = cached,
+            desired = cached.restoredChoices(domain.generation))
+    }
+
+    return AirPodsUiState(scoped, pair, data.start.enabled, data.start.suppressUntilExplicitResume,
 
         profileConnected, bluetoothGranted, productGatePassed,
 

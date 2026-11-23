@@ -2,6 +2,7 @@
 package dev.lelonio.square.airpods.runtime.media
 
 import dev.lelonio.square.airpods.*
+import dev.lelonio.square.airpods.protocol.CONFIRMATION_WINDOW_MS
 import dev.lelonio.square.airpods.runtime.AirPodsMediaGesture
 import dev.lelonio.square.airpods.runtime.automation.*
 import dev.lelonio.square.airpods.runtime.storage.HostSettings
@@ -21,7 +22,7 @@ data class MediaCandidate(
     val permitted: Boolean,
     val routedToPair: Boolean,
     val callActive: Boolean,
-    val foreignDuckActive: Boolean = true,
+    val foreignDuckActive: Boolean = false,
     val transportRevision: Long = 0,
     val volumeRevision: Long = 0,
     // Only a corroborated origin receipt, never inferred from matching state/value.
@@ -41,6 +42,8 @@ data class MediaCandidate(
 data class PhoneStreamVolume(val domain: String, val volume: MediaVolume)
 
 interface MediaRuntimeEnvironment {
+    /** Publish actual policy ownership to an existing provider; no acquisition or new receipt. */
+    fun retainAutomation(target: MediaTarget?) {}
     /** Fresh pair/permission/mode/range read. No candidate, NLS, route proof or C6 receipt. */
     fun readPhoneVolume(): PhoneStreamVolume? = null
     /** Reread and reject changed domain/range or lost authority immediately before platform write. */
@@ -75,6 +78,11 @@ class MediaRuntimeCore(
     private var observer: Closeable? = null
     private var tick: Closeable? = null
     private var previous: MediaCandidate? = null
+    // Session-local: a fresh voice start can stand in for setting RX on firmware that omits it.
+    private var conversationBlocked = false
+    private var conversationRequestAt = Long.MIN_VALUE
+    private var conversationSettingAt = Long.MIN_VALUE
+    private var conversationOffAwaitingReport = false
     private var cancelledThrough = -1L
     private val cancelledEffects = mutableSetOf<Long>()
 
@@ -131,8 +139,12 @@ class MediaRuntimeCore(
         return selectMediaCandidate(candidates, previous?.target)
     }
 
+    // A2DP route proof is not a play/pause condition for the local candidate
+    // (LibrePods sends the global media key); for an external candidate,
+    // routedToPair carries the C6 provider's validity verdict, not a route claim.
+    // it remains enforced by the runtime for destructive route operations (disconnect).
     private fun accessible(c: MediaCandidate): Boolean = authority() && c.permitted &&
-        c.routedToPair && !c.callActive && (visible || settings.fluidifyBackgroundEnabled) &&
+        (c.local || c.routedToPair || c.routeEvidence != RouteEvidence.UNAVAILABLE) && !c.callActive && (visible || settings.fluidifyBackgroundEnabled) &&
         (if (c.local) true else
             settings.automationsEnabled && settings.otherAppsEnabled && c.evidence == MediaEvidence.EXTERNAL_BEST_EFFORT)
 
@@ -158,11 +170,12 @@ class MediaRuntimeCore(
             c != null, c?.routedToPair == true, c?.callActive == true,
             old?.target == c?.target && old?.transportRevision != c?.transportRevision,
             old?.target == c?.target && old?.volumeRevision != c?.volumeRevision,
-            c?.observedPauseEffect, c?.observedVolumeEffect, c?.foreignDuckActive ?: true,
+            c?.observedPauseEffect, c?.observedVolumeEffect, c?.foreignDuckActive ?: false,
             c?.evidence ?: MediaEvidence.LOCAL_CORROBORATED,
             settings.automationsEnabled && settings.otherAppsEnabled,
             c?.correlatedPauseEffect, c?.correlatedVolumeEffect,
             c?.routeEvidence ?: RouteEvidence.UNAVAILABLE), input)
+        publishRetention()
         scheduleTick()
         return c
     }
@@ -172,15 +185,51 @@ class MediaRuntimeCore(
         val input = coordinator.status().inputEpoch
         refresh(input)
         coordinator.onEar(s, value, expectedInputEpoch = input)
+        publishRetention()
         scheduleTick()
     }
 
-    fun conversation(active: Boolean) {
+    fun conversation(active: Boolean) = conversation(active, detectorDisabled = false)
+
+    private fun conversation(active: Boolean, detectorDisabled: Boolean) {
         val s = session ?: return
         val input = coordinator.status().inputEpoch
         refresh(input)
-        coordinator.onConversation(s, active, expectedInputEpoch = input)
+        coordinator.onConversation(s, active, expectedInputEpoch = input, detectorDisabled = detectorDisabled)
+        publishRetention()
         scheduleTick()
+    }
+
+    internal fun conversationSettingRequested(enabled: Boolean, atMs: Long) {
+        if (session == null || atMs < maxOf(conversationRequestAt, conversationSettingAt)) return
+        conversationRequestAt = atMs
+        conversationOffAwaitingReport = !enabled
+        setConversationBlocked(!enabled)
+    }
+
+    internal fun conversationSettingObserved(enabled: Boolean, atMs: Long) {
+        if (session == null || atMs < maxOf(conversationRequestAt, conversationSettingAt)) return
+        conversationSettingAt = atMs
+        // A snapshot of the previous ON setting can arrive before the OFF echo.
+        if (enabled && conversationOffAwaitingReport && atMs - conversationRequestAt < CONFIRMATION_WINDOW_MS) return
+        conversationOffAwaitingReport = false
+        setConversationBlocked(!enabled)
+    }
+
+    internal fun conversationActivity(rawStatus: Int, atMs: Long) {
+        if (conversationBlocked || atMs < maxOf(conversationRequestAt, conversationSettingAt)) return
+        when (rawStatus) {
+            1, 2 -> conversation(true)
+            6, 8, 9 -> conversation(false)
+        }
+    }
+
+    private fun setConversationBlocked(blocked: Boolean) {
+        if (conversationBlocked == blocked) return
+        conversationBlocked = blocked
+        // A disable ends the owned conversation even if the earbuds omit the end event.
+        // The usual pause ownership, volume receipts and media guards still govern cleanup.
+        if (blocked) conversation(false, detectorDisabled = true)
     }
 
     private fun scheduleTick() {
@@ -194,6 +243,7 @@ class MediaRuntimeCore(
                 tick = null
                 refresh(input)
                 coordinator.tick(input)
+                publishRetention()
                 scheduleTick()
             }
         }
@@ -204,15 +254,20 @@ class MediaRuntimeCore(
         val input = coordinator.status().inputEpoch
         trace.observe(QualificationEvent(QualificationStep.MEDIA_REQUEST, QualificationPhase.REQUESTED,
             effect.session.generation, sequence = effect.lease, token = effect.id, value = effect.action.ordinal))
+        // Synchronous pre-validation: submit() must not claim acceptance for an effect
+        // already known dead (upstream dispatches synchronously and reports the truth).
+        val statusNow = coordinator.status()
+        if (!authority() || effect.session != session || effect.lease != statusNow.lease ||
+            effect.lease <= cancelledThrough || effect.id in cancelledEffects) return false
         queue.post {
             if (!authority() || captured != epoch || effect.lease <= cancelledThrough || effect.id in cancelledEffects ||
                 effect.session != session || effect.lease != coordinator.status().lease ||
-                input != coordinator.status().inputEpoch) return@post
+                input != coordinator.status().inputEpoch) { coordinator.onDispatched(effect, false, input); return@post }
             val c = refresh(input)
             // refresh may revoke the lease on account/route/permission/target/override change.
             if (c == null || !allowed(c) || c.target != effect.target ||
-                effect.lease != coordinator.status().lease) return@post
-            if (effect.action == MediaAction.SET_VOLUME && c.foreignDuckActive) return@post
+                effect.lease != coordinator.status().lease || effect.id in cancelledEffects) { coordinator.onDispatched(effect, false, input); return@post }
+            if (effect.action == MediaAction.SET_VOLUME && c.foreignDuckActive) { coordinator.onDispatched(effect, false, input); return@post }
             val accepted = environment.execute(effect.target, effect.action, effect.volume, effect.id)
             trace.observe(QualificationEvent(QualificationStep.MEDIA_RESULT, QualificationPhase.UNCONFIRMED,
                 effect.session.generation, sequence = effect.lease, token = effect.id,
@@ -220,6 +275,7 @@ class MediaRuntimeCore(
             // A read is not an acknowledgement. Origin receipts must arrive through observe.
             // Dispatch only opens the bounded transitional window of our own PLAY.
             coordinator.onDispatched(effect, accepted, input)
+            publishRetention()
         }
         return true
     }
@@ -241,15 +297,18 @@ class MediaRuntimeCore(
      */
     fun manualVolume(value: Int, stillCurrent: () -> Boolean = { true }): Boolean {
         val admitted = session ?: return false
-        if (!visible || !stillCurrent()) return false
+        // No visibility requirement: tile/quick-settings volume is a background user
+        // action too. The caller's stillCurrent guard remains the authority fence.
+        if (!stillCurrent()) return false
         val before = phoneVolume() ?: return false
         if (value !in 0..before.volume.maximum) return false
         revokeManual()
         val now = phoneVolume()
-        val accepted = authority() && session == admitted && visible && stillCurrent() && now != null &&
+        val accepted = authority() && session == admitted && stillCurrent() && now != null &&
             now.domain == before.domain && now.volume.maximum == before.volume.maximum &&
             value in 0..now.volume.maximum &&
             runCatching { environment.writePhoneVolume(now, value) }.getOrDefault(false)
+        if (accepted) coordinator.onManualVolumeLevel(value)
         // Publish a fresh platform read, including after a rejected/failed set. No callback echo.
         publishPhoneVolume()
         trace.observe(QualificationEvent(QualificationStep.MEDIA_RESULT, QualificationPhase.UNCONFIRMED,
@@ -257,10 +316,12 @@ class MediaRuntimeCore(
         return accepted
     }
 
-    fun gesture(action: AirPodsMediaGesture): Boolean {
+    fun gesture(action: AirPodsMediaGesture, expectedTarget: MediaTarget? = null): Boolean {
         val c = selected() ?: return false
-        if (!accessible(c)) return false
-        revokeManual()
+        if ((expectedTarget != null && c.target != expectedTarget) || !accessible(c)) return false
+        coordinator.onManualTransportIntent()
+        publishRetention()
+        scheduleTick()
         val now = selected() ?: return false
         val accepted = now.target == c.target && accessible(now) && environment.gesture(now.target, action)
         trace.observe(QualificationEvent(QualificationStep.MEDIA_RESULT, QualificationPhase.UNCONFIRMED,
@@ -269,8 +330,12 @@ class MediaRuntimeCore(
     }
 
     private fun revokeManual() {
-        coordinator.onManualIntent()
-        tick?.close(); tick = null
+        // Manual volume revokes pause transport authority, but the duck keeps living:
+        // the next snapshot rebases it onto the level the user just chose, so the
+        // conversation-end restore targets that level instead of orphaning volume.
+        coordinator.onManualTransportIntent()
+        publishRetention()
+        scheduleTick()
     }
 
     fun stop() {
@@ -280,10 +345,21 @@ class MediaRuntimeCore(
         environment.configureExternal(false)
         tick?.close(); tick = null
         coordinator.stop()
+        conversationBlocked = false
+        conversationRequestAt = Long.MIN_VALUE
+        conversationSettingAt = Long.MIN_VALUE
+        conversationOffAwaitingReport = false
+        environment.retainAutomation(null)
         session = null; previous = null
         cancelledEffects.clear()
         onVolume(null)
         targetAliases.clear()
         trace.observe(QualificationEvent(QualificationStep.MEDIA_CLOSE, QualificationPhase.COMPLETED))
+    }
+
+    private fun publishRetention() {
+        val status = coordinator.status()
+        val retained = status.pausePending || status.ownsPause || status.volumeOwned || status.rampActive
+        environment.retainAutomation(previous?.takeIf { retained && allowed(it) }?.target)
     }
 }

@@ -19,6 +19,15 @@ internal data class ScalarHostCase(
     val needsCapability: Boolean,
     val inputs: List<ScalarInput>,
 ) {
+    // Independent product page map: a misplaced control must fail the full-page tests.
+    val expectedPage get() = when(property) {
+        CommandProperty.MIC_MODE, CommandProperty.CALL_MANAGEMENT_CONFIG -> dev.lelonio.square.ui.airpods.AirPodsSettingsPage.Calls
+        CommandProperty.LISTENING_MODE_CONFIGS -> dev.lelonio.square.ui.airpods.AirPodsSettingsPage.LongPressLeft
+        CommandProperty.DOUBLE_CLICK_INTERVAL, CommandProperty.CLICK_HOLD_INTERVAL,
+        CommandProperty.ONE_BUD_ANC_MODE, CommandProperty.CHIME_VOLUME,
+        CommandProperty.VOLUME_SWIPE_INTERVAL, CommandProperty.VOLUME_SWIPE_MODE -> dev.lelonio.square.ui.airpods.AirPodsSettingsPage.Controls
+        else -> dev.lelonio.square.ui.airpods.AirPodsSettingsPage.Main
+    }
     val initial get() = inputs.first()
     val requested get() = inputs.last()
     val different get() = inputs.dropLast(1).last()
@@ -98,6 +107,9 @@ internal object ScalarHostCases {
         ScalarHostCase(CommandProperty.DYNAMIC_END_OF_CHARGE, "aacp.dynamic_end_of_charge", ScalarEditorKind.OPTIONS, 1..2, false, listOf(
             input(2, "04 00 04 00 09 00 3b 02 00 00 00", "off"),
             input(1, "04 00 04 00 09 00 3b 01 00 00 00", "on"))),
+        ScalarHostCase(CommandProperty.HPS_GAIN_SWIPE, "aacp.hps_gain_swipe", ScalarEditorKind.OPTIONS, 1..2, true, listOf(
+            input(2, "04 00 04 00 09 00 2f 02 00 00 00", "off"),
+            input(1, "04 00 04 00 09 00 2f 01 00 00 00", "on"))),
     )
     fun get(property: CommandProperty) = all.single { it.property == property }
 
@@ -135,7 +147,7 @@ internal fun HostProtocolFixture.receiveScalar(hex: String, property: CommandPro
     val previousEvents = matchingEvents()
     transport.deliver(hex)
     await("new scalar RX $property") {
-        matchingEvents() > previousEvents && observed(property) == value && property !in owner.state.value.pending
+        matchingEvents() > previousEvents && observed(property) == value && property !in owner.state.value.pending && reconciled(property)
     }
     refresh()
 }
