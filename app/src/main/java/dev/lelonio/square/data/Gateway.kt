@@ -35,39 +35,201 @@ class Gateway(private val keys: PathfinderKeys) {
     /**
      * How many people listened to this artist in the last month, or null.
      *
-     * Null is the ordinary answer rather than a fault, and there are three ways
-     * to get it: nobody has published a hash, so nothing is asked; Spotify has
-     * retired the hash, so the gateway answers 200 with `PersistedQueryNotFound`
-     * and no data; or the artist has no figure. The caller shows the follower
-     * count in all three, which is why none of them is logged as a failure.
-     *
-     * This number exists nowhere else. The access point's own metadata — which
-     * serves the portrait and the biography, and outlives every client Spotify
-     * ships — has no field for it, and neither does any of the 195 extension
-     * kinds nor the public Web API. The gateway is the only source, and a
-     * persisted-query hash is the only way in, so this is deliberately the one
-     * thing on the artist page that is allowed to be missing.
+     * Read from the same page as everything else about the artist
+     * ([artistOverview]); null when the gateway will not answer, when Spotify
+     * has retired the hash, or when the artist has no figure. The caller shows
+     * nothing then, which is why none of them is logged as a failure.
      */
-    suspend fun monthlyListeners(artistUri: String): Int? {
-        val hash = keys.artistOverview ?: return null
-        val id = artistUri.substringAfterLast(':')
-        if (id.isEmpty()) return null
+    suspend fun monthlyListeners(artistUri: String): Int? =
+        artistOverview(artistUri)?.let { ArtistOverview.parse(it)?.monthlyListeners }
+
+    /**
+     * An artist's whole page as the web player reads it, as raw JSON: top songs
+     * in Spotify's order, albums, singles and EPs, the newest release, the
+     * playlists built around them, listeners, followers and biography; see
+     * [ArtistOverview.parse].
+     *
+     * The artist page's first road since Spotify took `artists/{id}/top-tracks`
+     * away from the applications listeners register (March 2026). It answers
+     * anyone signed in, through the engine's own session, so it works with
+     * librespot alone. Null when the gateway will not answer.
+     *
+     * Square `f915b407`, `53e50d63`.
+     */
+    suspend fun artistOverview(artistUri: String): String? {
+        if (!artistUri.startsWith("spotify:artist:")) return null
+        if (SpotifyNetworkPolicy.manual.value) return null
+        keys.refresh()
+        // The web player's own variables. Its locale is a path segment, which
+        // English does without.
+        val language = java.util.Locale.getDefault().language
+        val locale = if (language == "en" || language.isEmpty()) "" else "intl-$language"
         return runCatching {
-            val raw = query(
+            query(
                 operation = "queryArtistOverview",
-                hash = hash,
-                variables = """{"uri":"$artistUri","locale":"","includePrerelease":true}""",
+                hash = keys.artistOverview,
+                variables = """{"uri":"$artistUri","locale":"$locale","preReleaseV2":true,""" +
+                    """"includeMusicVideoPreviews":false}""",
             )
-            org.json.JSONObject(raw)
-                .optJSONObject("data")
-                ?.optJSONObject("artistUnion")
-                ?.optJSONObject("stats")
-                // Absent rather than zero: a zero here would be printed, and
-                // "0 monthly listeners" under a working artist is worse than
-                // saying nothing at all.
-                ?.let { stats -> if (stats.has("monthlyListeners")) stats.optInt("monthlyListeners") else null }
-                ?.takeIf { it > 0 }
-        }.getOrNull()
+        }
+            .onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                android.util.Log.i(TAG, "artist page unavailable: ${it.message}")
+            }
+            .getOrNull()
+    }
+
+    /**
+     * One page of an artist's discography, newest first: [shelf] is "Albums",
+     * "Singles" or "Compilations", as the web player's own shelves are asked.
+     * The raw answer, or null when the gateway will not give it; see
+     * [ArtistOverview.parseDiscography].
+     */
+    suspend fun artistDiscography(artistUri: String, shelf: String, offset: Int, limit: Int): String? {
+        if (SpotifyNetworkPolicy.manual.value) return null
+        keys.refresh()
+        return runCatching {
+            query(
+                operation = "queryArtistDiscography$shelf",
+                hash = keys.artistDiscography,
+                variables = """{"uri":"$artistUri","offset":$offset,"limit":$limit,"order":"DATE_DESC"}""",
+            )
+        }
+            .onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                android.util.Log.i(TAG, "discography unavailable: ${it.message}")
+            }
+            .getOrNull()
+    }
+
+    /**
+     * Puts [uris] in the account's library, or takes them out: albums, artists
+     * (which is following them) and songs, as the web player keeps them. True
+     * when the gateway took it.
+     *
+     * Not playlists: the gateway refuses them, and Spotify's own clients keep a
+     * playlist in the rootlist instead (NativeBridge.setInRootlist).
+     *
+     * Square `53e50d63`.
+     */
+    suspend fun setInLibrary(uris: List<String>, keep: Boolean): Boolean {
+        if (uris.isEmpty()) return true
+        if (SpotifyNetworkPolicy.manual.value) return false
+        keys.refresh()
+        val list = uris.joinToString(",") { org.json.JSONObject.quote(it) }
+        return runCatching {
+            val answer = query(
+                operation = if (keep) "addToLibrary" else "removeFromLibrary",
+                hash = keys.libraryEdit,
+                variables = if (keep) {
+                    """{"libraryItemUris":[$list],"interactionId":null}"""
+                } else {
+                    """{"libraryItemUris":[$list]}"""
+                },
+            )
+            GatewayAnswers.accepted(answer)
+        }
+            .onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                android.util.Log.i(TAG, "library edit refused: ${it.message}")
+            }
+            .getOrDefault(false)
+    }
+
+    /** Follows or unfollows people by username, as the web player does; true when it took. */
+    suspend fun followUsers(usernames: List<String>, follow: Boolean): Boolean {
+        if (usernames.isEmpty()) return true
+        if (SpotifyNetworkPolicy.manual.value) return false
+        keys.refresh()
+        val list = usernames.joinToString(",") { org.json.JSONObject.quote(it) }
+        return runCatching {
+            GatewayAnswers.accepted(
+                query(
+                    operation = if (follow) "followUsers" else "unfollowUsers",
+                    hash = keys.followUsers,
+                    variables = """{"usernames":[$list]}""",
+                ),
+            )
+        }
+            .onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                android.util.Log.i(TAG, "follow refused: ${it.message}")
+            }
+            .getOrDefault(false)
+    }
+
+    /**
+     * The artists the account follows, all of them, as the web player's
+     * "Artists" chip reads them from the library. Null when the gateway will
+     * not answer, and the caller goes to the Web API then. Square `314ec10a`.
+     */
+    suspend fun followedArtists(): List<SearchItem>? =
+        libraryPages("Artists", GatewayLibrary::parseArtists)
+
+    /** The albums the account has saved, all of them; the same way as [followedArtists]. */
+    suspend fun savedAlbums(): List<CatalogPlaylist>? =
+        libraryPages("Albums", GatewayLibrary::parseAlbums)
+
+    private suspend fun <T> libraryPages(
+        filter: String,
+        parse: (String) -> GatewayLibrary.Page<T>?,
+    ): List<T>? {
+        if (SpotifyNetworkPolicy.manual.value) return null
+        keys.refresh()
+        val gathered = mutableListOf<T>()
+        var offset = 0
+        while (true) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            val raw = runCatching {
+                query(
+                    operation = "libraryV3",
+                    hash = keys.libraryContents,
+                    variables = """{"filters":["$filter"],"order":null,"textFilter":"",""" +
+                        """"features":["LIKED_SONGS","YOUR_EPISODES_V2","PRERELEASES","PRERELEASES_V2","CLIPS","EVENTS"],""" +
+                        """"limit":$LIBRARY_PAGE,"offset":$offset,"flatten":false,"expandedFolders":[],""" +
+                        """"folderUri":null,"includeFoldersWhenFlattening":true}""",
+                )
+            }
+                .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    android.util.Log.i(TAG, "library $filter unavailable: ${it.message}")
+                }
+                .getOrNull() ?: return null
+            val page = parse(raw) ?: return null
+            gathered += page.items
+            offset += LIBRARY_PAGE
+            if (page.rows == 0 || offset >= page.total || offset >= LIBRARY_MAX) break
+        }
+        return gathered
+    }
+
+    /**
+     * One of Spotify's own browse pages, as raw JSON; [uri] names the page (see
+     * [GatewayBrowse.NEW_RELEASES]). Null when the gateway will not answer.
+     *
+     * The home's row of new releases reads it since Spotify took
+     * `browse/new-releases` away from the applications listeners register.
+     * Square reads the same page for its New tab.
+     */
+    suspend fun browsePage(uri: String): String? {
+        if (SpotifyNetworkPolicy.manual.value) return null
+        keys.refresh()
+        return runCatching {
+            query(
+                operation = "browsePage",
+                hash = keys.browsePage,
+                // Exactly the shape the web player sends; see the note on search.
+                variables = """{"pagePagination":{"offset":0,"limit":$BROWSE_SECTIONS},""" +
+                    """"sectionPagination":{"offset":0,"limit":$BROWSE_ITEMS},""" +
+                    """"uri":"$uri","browseEndUserIntegration":"INTEGRATION_WEB_PLAYER",""" +
+                    """"includeEpisodeContentRatingsV2":true}""",
+            )
+        }
+            .onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                android.util.Log.i(TAG, "browse page unavailable: ${it.message}")
+            }
+            .getOrNull()
     }
 
     /** One page of a playlist; see [PlaylistContents]. */
@@ -234,5 +396,15 @@ class Gateway(private val keys: PathfinderKeys) {
 
         /** And how many of the best of everything it asks for; see [search]. */
         const val TOP_RESULTS = 5
+
+        /** Library rows a page: the web player's own size for its chips. */
+        const val LIBRARY_PAGE = 50
+
+        /** And a ceiling, so a page that keeps answering cannot be read for ever. */
+        const val LIBRARY_MAX = 5000
+
+        /** Rows of a browse page, and cards of each, as the web player asks. */
+        const val BROWSE_SECTIONS = 10
+        const val BROWSE_ITEMS = 10
     }
 }

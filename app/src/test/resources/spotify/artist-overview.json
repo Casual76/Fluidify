@@ -1,0 +1,157 @@
+{
+  "data": {
+    "artistUnion": {
+      "__typename": "Artist",
+      "id": "0TestArtist00000000000",
+      "uri": "spotify:artist:0TestArtist00000000000",
+      "saved": true,
+      "profile": {
+        "name": "Artista di Prova",
+        "verified": true,
+        "biography": {
+          "type": "AUTOBIOGRAPHY",
+          "text": "Ha suonato con <a href=\"spotify:artist:1OtherArtist0000000000\">Altro Artista</a> &amp; amici.\n\n\n\nSecondo paragrafo."
+        }
+      },
+      "stats": {
+        "followers": 123456,
+        "monthlyListeners": 7654321,
+        "worldRank": 0
+      },
+      "visuals": {
+        "avatarImage": {
+          "sources": [
+            { "url": "https://i.scdn.co/image/avatar160", "width": 160, "height": 160 },
+            { "url": "https://i.scdn.co/image/avatar640", "width": 640, "height": 640 },
+            { "url": "https://i.scdn.co/image/avatar320", "width": 320, "height": 320 }
+          ]
+        },
+        "headerImage": {
+          "sources": [
+            { "url": "https://i.scdn.co/image/header", "maxWidth": 2660, "maxHeight": 1140 }
+          ]
+        }
+      },
+      "discography": {
+        "latest": {
+          "id": "1Latest000000000000000",
+          "uri": "spotify:album:1Latest000000000000000",
+          "name": "Ultimo Singolo",
+          "type": "SINGLE",
+          "date": { "year": 2026, "month": 11, "day": 20, "precision": "DAY" },
+          "tracks": { "totalCount": 1 },
+          "coverArt": { "sources": [ { "url": "https://i.scdn.co/image/latest300", "width": 300, "height": 300 } ] }
+        },
+        "topTracks": {
+          "items": [
+            {
+              "uid": "a",
+              "track": {
+                "id": "2SecondMost00000000000",
+                "uri": "spotify:track:2SecondMost00000000000",
+                "name": "Canzone Più Ascoltata",
+                "playcount": "100000000",
+                "playability": { "playable": true },
+                "contentRating": { "label": "EXPLICIT" },
+                "duration": { "totalMilliseconds": 201000 },
+                "artists": {
+                  "items": [
+                    { "uri": "spotify:artist:0TestArtist00000000000", "profile": { "name": "Artista di Prova" } },
+                    { "uri": "spotify:artist:1OtherArtist0000000000", "profile": { "name": "Altro Artista" } }
+                  ]
+                },
+                "albumOfTrack": {
+                  "uri": "spotify:album:3AlbumOne0000000000000",
+                  "coverArt": { "sources": [ { "url": "https://i.scdn.co/image/album64", "width": 64 }, { "url": "https://i.scdn.co/image/album640", "width": 640 } ] }
+                }
+              }
+            },
+            {
+              "uid": "b",
+              "track": {
+                "id": "4Blocked0000000000000",
+                "uri": "spotify:track:4Blocked0000000000000",
+                "name": "Non Disponibile Qui",
+                "playability": { "playable": false },
+                "contentRating": { "label": "NONE" },
+                "duration": { "totalMilliseconds": 180000 },
+                "artists": { "items": [ { "uri": "spotify:artist:0TestArtist00000000000", "profile": { "name": "Artista di Prova" } } ] },
+                "albumOfTrack": { "uri": "spotify:album:3AlbumOne0000000000000", "coverArt": { "sources": [] } }
+              }
+            },
+            {
+              "uid": "c",
+              "track": {
+                "id": "5Second000000000000000",
+                "uri": "spotify:track:5Second000000000000000",
+                "name": "Seconda Canzone",
+                "playability": { "playable": true },
+                "contentRating": { "label": "NONE" },
+                "duration": { "totalMilliseconds": 175500 },
+                "artists": { "items": [ { "uri": "spotify:artist:0TestArtist00000000000", "profile": { "name": "Artista di Prova" } } ] },
+                "albumOfTrack": { "uri": "spotify:album:6AlbumTwo0000000000000", "coverArt": { "sources": [ { "url": "https://i.scdn.co/image/two300", "width": 300 } ] } }
+              }
+            }
+          ]
+        },
+        "albums": {
+          "totalCount": 3,
+          "items": [
+            { "releases": { "items": [ {
+              "id": "6AlbumTwo0000000000000", "uri": "spotify:album:6AlbumTwo0000000000000", "name": "Secondo Album", "type": "ALBUM",
+              "date": { "year": 2022, "isoString": "2022-05-06T00:00:00Z" }, "tracks": { "totalCount": 12 },
+              "coverArt": { "sources": [ { "url": "https://i.scdn.co/image/two300", "width": 300 } ] } } ] } },
+            { "releases": { "items": [ {
+              "id": "3AlbumOne0000000000000", "uri": "spotify:album:3AlbumOne0000000000000", "name": "Primo Album", "type": "ALBUM",
+              "date": { "year": 2019 }, "tracks": { "totalCount": 10 },
+              "coverArt": { "sources": [ { "url": "https://i.scdn.co/image/one300", "width": 300 } ] } } ] } },
+            { "releases": { "items": [ {
+              "id": "7AlbumOneDup0000000000", "uri": "spotify:album:7AlbumOneDup0000000000", "name": "Primo Album", "type": "ALBUM",
+              "date": { "year": 2019 }, "tracks": { "totalCount": 10 },
+              "coverArt": { "sources": [] } } ] } }
+          ]
+        },
+        "singles": {
+          "totalCount": 40,
+          "items": [
+            { "releases": { "items": [ {
+              "uri": "spotify:album:1Latest000000000000000", "name": "Ultimo Singolo", "type": "SINGLE",
+              "date": { "year": 2026, "month": 11, "day": 20 }, "tracks": { "totalCount": 1 },
+              "coverArt": { "sources": [ { "url": "https://i.scdn.co/image/latest300", "width": 300 } ] } } ] } },
+            { "releases": { "items": [ {
+              "uri": "spotify:album:8EpRelease000000000000", "name": "Un EP", "type": "SINGLE",
+              "date": { "year": 2025 }, "tracks": { "totalCount": 4 },
+              "coverArt": { "sources": [ { "url": "https://i.scdn.co/image/ep300", "width": 300 } ] } } ] } }
+          ]
+        },
+        "compilations": { "totalCount": 0, "items": [] }
+      },
+      "relatedContent": {
+        "appearsOn": {
+          "totalCount": 1,
+          "items": [ { "releases": { "items": [ {
+            "uri": "spotify:album:9Guest0000000000000000", "name": "Disco di un Altro",
+            "type": "ALBUM", "date": { "year": 2024 },
+            "artists": { "items": [ { "uri": "spotify:artist:1OtherArtist0000000000", "profile": { "name": "Altro Artista" } } ] },
+            "coverArt": { "sources": [ { "url": "https://i.scdn.co/image/guest300", "width": 300 } ] } } ] } } ]
+        },
+        "featuringV2": {
+          "totalCount": 3,
+          "items": [
+            { "data": { "__typename": "Playlist", "uri": "spotify:playlist:37i9dQZF1DXradio000000", "name": "Radio di Artista di Prova",
+              "description": "Con <a href=\"spotify:artist:x\">Altro Artista</a>", "images": { "items": [ { "sources": [ { "url": "https://i.scdn.co/image/radio" } ] } ] } } },
+            { "data": { "__typename": "GenericError" } },
+            { "data": { "__typename": "Playlist", "uri": "spotify:playlist:37i9dQZF1DZ06thisis000", "name": "This Is Artista di Prova",
+              "description": "Il meglio.", "images": { "items": [ { "sources": [ { "url": "https://i.scdn.co/image/thisis" } ] } ] } } }
+          ]
+        },
+        "relatedArtists": {
+          "totalCount": 1,
+          "items": [ { "id": "1OtherArtist0000000000", "uri": "spotify:artist:1OtherArtist0000000000", "profile": { "name": "Altro Artista" },
+            "visuals": { "avatarImage": { "sources": [ { "url": "https://i.scdn.co/image/other320", "width": 320 } ] } } } ]
+        }
+      }
+    }
+  },
+  "extensions": {}
+}
