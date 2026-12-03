@@ -4,7 +4,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## Ultimo aggiornamento
 
-2026-12-03 16:31 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-03 16:26 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -18,11 +18,11 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 | Lavoro | Modello | Partito | Stato | Dove consegna |
 |---|---|---|---|---|
-| A. Engine 4.0 | GPT-6.2 Sol ultra (Codex), worktree | 15:35 | al lavoro; 15:41 decisione sul colore; 16:28 chiesto di consegnare a tappe (A1+A2+A4, poi A3 su mio messaggio) | ramo `t3/fluidify-engine-4`, `docs/piano-4.0/engine/INTEGRAZIONE.md`, `RICHIESTE-FY.md` |
+| A. Engine 4.0 | GPT-6.2 Sol ultra (Codex), worktree | 15:35 | al lavoro; 15:41 decisione sul colore; 16:25 chiesto di consegnare a tappe (A1+A2+A4, poi A3 su mio messaggio) | ramo `t3/fluidify-engine-4`, `docs/piano-4.0/engine/INTEGRAZIONE.md`, `RICHIESTE-FY.md` |
 | B. Piano Soloist | Opus 5.5 xhigh (Claude terziario), cartella condivisa | 15:35 | **finito** 16:05, commit `353e2639` | `docs/piano-4.0/soloist/PIANO-SOLOIST.md` |
 | C. Novità di Square | Sonnet 5.5 xhigh (Claude terziario), cartella condivisa | 15:41 | **finito** 16:04, commit `4d3eafb8` | `docs/piano-4.0/square/NOVITA-SQUARE.md` |
-| W1a. Correzioni del core | Opus 5.5 high (Claude terziario), worktree da `c74e51a8` | 16:29 | al lavoro | ramo `t3/fluidify-correzioni-core`, `docs/piano-4.0/correzioni/W1a.md` |
-| W1b. Dati di Spotify | Opus 5.5 xhigh (Claude terziario), worktree da `c74e51a8` | 16:29 | al lavoro | ramo `t3/fluidify-dati-spotify`, `docs/piano-4.0/correzioni/W1b.md` |
+| W1a. Correzioni del core | Opus 5.5 high (Claude terziario), worktree da `c74e51a8` | 16:25 | al lavoro | ramo `t3/fluidify-correzioni-core`, `docs/piano-4.0/correzioni/W1a.md` |
+| W1b. Dati di Spotify | Opus 5.5 xhigh (Claude terziario), worktree da `c74e51a8` | 16:25 | al lavoro | ramo `t3/fluidify-dati-spotify`, `docs/piano-4.0/correzioni/W1b.md` |
 
 Task id (per `task_status` / `task_cancel`):
 - A: `node:delegated-task:command%3Amcp%3A5eb44abd-3934-4b01-a4c9-34d0f7d1935c%3Adelegate-task%3A6bfeb36a-30f6-46db-a1ab-26350a015502`
