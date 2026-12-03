@@ -20,6 +20,9 @@ Soloist in Square comes from commits `fa0666d7` (16 November 2026) to `6c5b0f28`
 | `soloist/runtime/glibc/arm64-v8a/libsq*.so` | `app/src/soloist/jniLibs/arm64-v8a/libsq*.so` (`1649147f`) | Not copied: rebuilt from Debian's packages by `soloist/runtime/tools/rebuild_glibc.py`, byte for byte the same as Square's (SHA-256 in `soloist/runtime/glibc/SHA256SUMS`). |
 | `soloist/src/main/java/.../SoloistRuntime.kt` | `SoloistRuntime.kt` | Adapted: no copy from the external files dir (Square makes anything staged there executable, release builds included); no key in clear; runtime checked whole before Soloist is offered. |
 | `soloist/src/main/java/.../SoloistQuality.kt` | `SoloistRuntime.writeQuality` (`fa0666d7`, `6de91320`) | The prefs keys; Wi-Fi and mobile policy is Fluidify's. |
+| `soloist/src/main/java/.../SoloistDownload.kt` | `SoloistDownload.kt` (`1e8b5716`, `82820389`) | Adapted: address, tar read and rename kept; every check of the plan's section 4.4 added. |
+| `soloist/src/main/java/.../ZeroConf.kt` | `ZeroConf.kt` (`1e8b5716`) | Adapted: announced only while pairing. |
+| `soloist/src/main/java/.../SoloistOutput.kt` | `HiFi.kt` (`1e8b5716`) | Adapted: the bit-perfect USB path, chosen per stream, never released for an effect. |
 
 Ideas followed without copying code (written again for Fluidify): the engine's restart and
 fallback rules (`82820389`, `6de91320`, `45a76710`), the FIFO protocol and the position on the

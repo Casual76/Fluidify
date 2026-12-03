@@ -132,9 +132,24 @@ class Soloist private constructor(context: Context) {
     @Volatile
     var appUsername: () -> String? = { null }
 
-    /** The audio bridge (S3). */
+    /**
+     * Soloist's audio: libsqpulse's FIFO to an output of its own, untouched
+     * (S3). Its music clock gives the player the position on the music.
+     */
+    val audioBridge: SoloistAudio by lazy { SoloistAudio(app) }
+
+    /** Soloist's volume and Android's media volume kept as one while Soloist runs. */
+    val volumeBridge: SoloistVolumeBridge by lazy { SoloistVolumeBridge(app, engine, audioBridge) }
+
+    /** The audio port the engine opens at each start; replaceable for a probe. */
     @Volatile
-    var audio: SoloistAudioPort? = null
+    var audio: SoloistAudioPort? = object : SoloistAudioPort {
+        override fun open(): File? = audioBridge.open()?.also { volumeBridge.start() }
+        override fun close() {
+            volumeBridge.stop()
+            audioBridge.close()
+        }
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var cachedKey: String? = null
