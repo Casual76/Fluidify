@@ -4,13 +4,13 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## Ultimo aggiornamento
 
-2026-12-03 16:36 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-03 16:42 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
 - Ramo `t3/fluidify-4` creato da `master` `215d59aa`; primo commit `d596cba5` (scheletro di piano e stato).
 - Upstream (Lelonio/Square) scaricato: 2.12.0 `62633757`.
-- Engine: si parte dalla R22 `068bfe1b27a7a8539463c5f33a1063244891fe71`; si passa alla R23 quando arriva l'hash.
+- Engine: partiti dalla R22 `068bfe1b27a7a8539463c5f33a1063244891fe71`. **R23 `15ac8e6eeb3891f71d9a436782b1df32a145730a`** arrivata e girata ad A alle 16:42 (lotto verde: 15.135 prove, 0 cadute). R24 porterà F8.91 (indaco) e F8.92 (FY-01).
 - Orchestratore dell'engine avvisato alle 15:36 (thread `de03f6aa-4554-40f4-8fd1-abdcf2ed6bd5`).
 - Dall'engine (~15:45): la **R23** finisce le prove verso le 17 (hash in arrivo); l'**indaco F8.91** entra nella **R24**. Per l'accento dinamico: `FluidTheme` + `AccentPreset`, aspetto comune di Pampa Store (F10.8, F8.78). Girato al subagente A.
 
@@ -33,7 +33,7 @@ Task id (per `task_status` / `task_cancel`):
 
 ## Prossimi passi dell'orchestratore
 
-1. Quando arriva l'hash della R23 (verso le 17): girarlo ad A.
+1. ~~R23 ad A~~ fatto.
 2. Quando A consegna A1+A2+A4: controllare, aggiornare l'engine; lanciare **Soloist S1→S3** (Opus xhigh, worktree da `t3/fluidify-engine-4`); rimettere A su A3.
 3. Quando W1a / W1b consegnano: controllare; unirli più avanti in `t3/fluidify-4` insieme all'engine.
 4. Finestre sui dispositivi: chiederle all'engine solo quando una build di prova `.e4` è pronta.
