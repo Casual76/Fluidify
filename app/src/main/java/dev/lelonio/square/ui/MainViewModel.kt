@@ -281,12 +281,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         throw dev.lelonio.square.auth.WebApiAccount.IdentityMismatch()
                     }
                 },
-                releases = {
-                    container.api.newReleases().albums?.items.orEmpty().mapNotNull { album ->
-                        SearchItem(album.uri ?: return@mapNotNull null, album.name,
-                            album.artists.joinToString(", ") { it.name }, album.images.firstOrNull()?.url)
-                    }
-                },
+                releases = { newReleases() },
                 artists = {
                     container.api.topArtists().items.mapNotNull { artist ->
                         SearchItem(artist.uri ?: return@mapNotNull null, artist.name,
@@ -297,6 +292,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 fromArtists = { freshFromArtists(it, proof) }, recentContexts = { jumpBackIn() },
             ), force)
         }.getOrNull()
+    }
+
+    /**
+     * The home's row of new releases (C6).
+     *
+     * Spotify's own new-releases page through the gateway first, as Square
+     * reads it for its New tab: `browse/new-releases` is gone for applications
+     * in development mode since March 2026, with nothing in its place. The Web
+     * API is asked only when the gateway will not answer, for the credential it
+     * may still answer.
+     */
+    private suspend fun newReleases(): List<SearchItem> {
+        container.gateway.browsePage(dev.lelonio.square.data.GatewayBrowse.NEW_RELEASES)
+            ?.let(dev.lelonio.square.data.GatewayBrowse::releases)
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { return it.take(FEED_ROW) }
+        return container.api.newReleases().albums?.items.orEmpty().mapNotNull { album ->
+            SearchItem(album.uri ?: return@mapNotNull null, album.name,
+                album.artists.joinToString(", ") { it.name }, album.images.firstOrNull()?.url)
+        }
     }
 
     private suspend fun topTracks(range: String): List<CatalogTrack> =
