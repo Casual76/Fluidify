@@ -1,0 +1,6 @@
+# Byte for byte: the glibc runtime is checked against SHA256SUMS, and its
+# C and tools are compared with Square's.
+*.so binary
+*.c text eol=lf
+*.py text eol=lf
+SHA256SUMS text eol=lf
