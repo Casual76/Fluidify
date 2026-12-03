@@ -518,6 +518,9 @@ class DownloadQueue internal constructor(
         // to it, so a second playlist asked for halfway through lengthens the
         // same count rather than starting another one.
         run.addAll(store.pending())
+        // A playlist or song taken off the downloads during the run leaves the
+        // count too, or "3 of 30" waited for ever on tracks nobody wants.
+        run.retainAll(store.owners.value.values.flatten().toSet())
         val files = store.files.value
         _status.value = Status(
             running = true,

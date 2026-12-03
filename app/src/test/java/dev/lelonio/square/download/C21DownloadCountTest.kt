@@ -55,4 +55,35 @@ class C21DownloadCountTest {
             assertTrue(store.isDownloaded(track.uri))
         } finally { queue.stop() }
     }
+
+    // A song taken off the downloads during the run leaves the count too.
+    @Test fun aSongRemovedDuringTheRunLeavesTheCount() = runTest {
+        val context = accountDataTestContext()
+        val fixture = AccountLocalDataFixture()
+        val access = fixture.connect()
+        val settings = DownloadSettingsStore(context, fixture.accounts)
+        val store = DownloadStore(context, StandardTestDispatcher(testScheduler),
+            { f, s -> f.parentFile?.mkdirs(); f.writeText(s) }, fixture.accounts)
+        val songs = (1..3).map { CatalogTrack("spotify:track:run$it", "Song $it", "Synthetic") }
+        songs.forEach { store.addSingle(access, it) }
+
+        val seen = mutableListOf<Pair<String, DownloadQueue.Status>>()
+        lateinit var queue: DownloadQueue
+        queue = DownloadQueue(context, store, settings, backgroundScope,
+            { uri, _ -> seen += uri to queue.status.value; sidecar }, {}, { true }, { DownloadQueue.Link.UNMETERED },
+            extrasOverride = { _, _ -> }, transferDispatcher = StandardTestDispatcher(testScheduler))
+        try {
+            queue.wake(); runCurrent()
+            assertEquals(1, seen.size)
+            assertEquals(3, seen.single().second.total)
+            // Between two songs: the queue is in its pause before the next one.
+            val removed = songs.first { it.uri != seen.single().first }
+            store.removeSingle(access, removed.uri)
+            advanceTimeBy(5_000); runCurrent()
+            val last = seen.last()
+            assertNotEquals(removed.uri, last.first)
+            assertEquals("${seen.map { it.first }}", 2, last.second.total)
+            assertEquals(1, last.second.done)
+        } finally { queue.stop() }
+    }
 }
