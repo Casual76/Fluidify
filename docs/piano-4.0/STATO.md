@@ -4,7 +4,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## Ultimo aggiornamento
 
-2026-12-03 16:26 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-03 16:36 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -40,7 +40,11 @@ Task id (per `task_status` / `task_cancel`):
 
 ## Richieste all'engine (FY-xx)
 
-Nessuna ancora.
+| FY | Cosa | Stato |
+|---|---|---|
+| FY-01 | Funzioni sperimentali dell'utente: sezione «Funzioni sperimentali» nelle impostazioni, uguale in tutte le app; l'app dichiara le funzioni (titolo/descrizione in due lingue, avviso, default spento, requisiti come solo arm64, conferma all'accensione); spegnimento remoto per funzione senza perdere la scelta; funzioni accese nella diagnostica e nel feedback | aperta dall'engine stesso come **F8.92** (Opus high), entra nella **R24**; Alessio alle 16:36 ha detto «va bene così» (scelta per dispositivo, niente sincronizzazione con l'account). Il subagente A numera da FY-02 |
+
+Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`), da adottare in A3.
 
 ## Finestre sui dispositivi
 
