@@ -37,7 +37,7 @@ Per vedere il colore di Pampa Store su una copia E4, serve uno Store compatibile
 
 La R22 ha già il **Laboratorio** locale (F8.24). Un’app dichiara un `FluidExperiment` con chiave stabile, titolo e descrizione. Si crea un solo `FluidLab.create(context, esperimenti)` nell’applicazione. `FluidLabRow` apre `FluidLabPage` dalle impostazioni e l’engine salva la scelta sul telefono. Il codice legge `lab.isEnabled(esperimento)`. Per una scelta fissata per l’intero processo, `FluidExperimentApplies.NextLaunch` la applica all’avvio successivo e la pagina lo dice. Il Laboratorio funziona senza rete. [Scheda Laboratorio](../../../engine/skill/fluid-engine/references/componenti/impostazioni.md#il-laboratorio-fluidlab-fluidlabpage-fluidlabrow-f824)
 
-La sezione **Funzioni sperimentali** con spegnimento remoto è assegnata a F8.92 (FY-01) per la R24. Il punto per `fluidExperimentsSection(lab)` è Impostazioni → App, dopo le impostazioni del tema e del vetro. Il lavoro Soloist dichiarerà `experiment.soloist`, spento di serie, solo ARM64 e con conferma all’accensione. La dichiarazione avrà parole in inglese e italiano. L’engine offre anche `EngineFlag` ed `EngineRemoteConfig` per il controllo remoto da manifesto. [Scheda configurazione remota](../../../engine/skill/fluid-engine/references/moduli/config.md)
+La sezione **Funzioni sperimentali** con spegnimento remoto è assegnata a F8.92 (FY-01) per la R24. Il punto per `fluidExperimentsSection(lab)` è Impostazioni → App, dopo le impostazioni del tema e del vetro. Il lavoro Soloist dichiarerà la funzione spenta di serie, solo ARM64 e con conferma all’accensione. Il Laboratorio della R24 usa `soloist` come chiave Kotlin e aggiunge il prefisso `experiment.soloist` alle opzioni remote, per esempio `experiment.soloist.off`. La dichiarazione avrà parole in inglese e italiano. [Scheda configurazione remota](../../../engine/skill/fluid-engine/references/moduli/config.md)
 
 ## Report dei problemi per A3
 
@@ -62,6 +62,7 @@ La sezione **Funzioni sperimentali** con spegnimento remoto è assegnata a F8.92
 | `fy-r23-semantica-eseguita` | PASS | Eseguite e confermate dai risultati XML tutte e tre le prove. Tempo di esecuzione 2 min 36 s con Java 21. |
 | Verifica dei due APK R23 | PASS | Identità E4 su entrambi, stesso certificato di firma verificato con `apksigner`, filtri Spotify assenti. Verificate le tre scorciatoie E4 e la presenza delle librerie native previste per i dispositivi ARM. |
 | `fy-a3-r23-cablaggio` | PASS | Compilate app e Wear con feedback e diagnostica. Verificato il manifesto debug. Test dei moduli engine con Java 21, feedback 14/14 e diagnostica 44/44. |
+| `fy-a3-r23-ui` | PASS | Quattro prove dell’app. La riga apre il report, il testo abilita «Prepara il file ZIP» e l’opzione GitHub è assente. Passano anche ricerca di Libreria in griglia ed elenco e comandi del mese. |
 
 Gli APK locali sono [telefono](../../../app/build/outputs/apk/debug/app-debug.apk) e [orologio](../../../wear/build/outputs/apk/debug/wear-debug.apk). L’APK del telefono include il core nativo ARM64. Quello Wear include il core ARM64 e ARMv7. Il controllo della firma conferma il requisito per il collegamento al polso. Il collegamento effettivo si verifica sui dispositivi.
 
