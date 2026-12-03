@@ -78,6 +78,7 @@ android {
         // symbols in native/src/ffi.rs are bound to the Java package, not to
         // the application id.
         applicationId = "dev.pampa.fluidify"
+        manifestPlaceholders["fluidifyAppLabel"] = "@string/app_name"
         // cpal's Android host is AAudio, which the ndk crate gates at API 26.
         minSdk = 26
         targetSdk = 35
@@ -116,9 +117,10 @@ android {
 
     buildTypes {
         debug {
+            applicationIdSuffix = ".e4"
+            manifestPlaceholders["fluidifyAppLabel"] = "@string/app_name_engine_test"
             isMinifyEnabled = false
-            // Explicit device-test opt-in: retain installed app data by using its existing key.
-            // The normal debug signing configuration is unchanged.
+            // Optional matching signature for the paired debug watch.
             if (providers.gradleProperty("signDebugWithRelease").orNull == "true") {
                 signingConfig = signingConfigs.findByName("release")
                     ?: error("signDebugWithRelease requires the existing release signing configuration")
@@ -161,6 +163,8 @@ android {
          */
         create("dev") {
             initWith(getByName("release"))
+            applicationIdSuffix = ".e4"
+            manifestPlaceholders["fluidifyAppLabel"] = "@string/app_name_engine_test"
             isMinifyEnabled = false
             isShrinkResources = false
             // Added to the shipped set rather than replacing it: these are
@@ -200,6 +204,10 @@ android {
         // Off by default since AGP 8; SquareApplication reads BuildConfig.DEBUG.
         buildConfig = true
     }
+
+    // Static shortcut intents carry literal package IDs in their resources.
+    sourceSets["debug"].res.srcDir("src/engineTest/res")
+    sourceSets["dev"].res.srcDir("src/engineTest/res")
 
     // Bungee and its JNI wrapper. The Rust core is not built here — :core
     // cross-compiles it and its jniLibs reach this APK through the dependency.
@@ -283,6 +291,7 @@ dependencies {
     // e aggiornamento in-app via Pampa Store.
     implementation(project(":engine-ui"))
     implementation(project(":engine-update"))
+    implementation(project(":engine-account-ui"))
     implementation(project(":engine-ai-bridge"))
 
     // The watch companion: what the two apps say to each other, and the Data Layer that carries it.
@@ -294,12 +303,13 @@ dependencies {
     implementation(libs.libadb.android) {
         // libadb 3.0.0's old SPAKE2 artifact ships 4 KB-aligned native libraries.
         exclude(group = "com.github.MuntashirAkon.spake2-java", module = "android")
+        // Use the same provider as engine-account for the pairing certificate.
+        exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
     }
     // Same pairing API, with 16 KB-aligned arm64/x86_64 ELF LOAD segments.
     implementation("com.github.MuntashirAkon.spake2-java:spake2-android:2.2.1")
     implementation(libs.conscrypt.android)
-    // Already libadb's own, at runtime; named here because the phone's key and certificate
-    // for the pairing are made with it.
+    // The phone makes the key and certificate for Wear pairing with Bouncy Castle.
     implementation(libs.bouncycastle.prov)
 
     coreLibraryDesugaring(libs.desugaring)

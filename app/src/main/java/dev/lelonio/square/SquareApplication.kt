@@ -1,6 +1,7 @@
 package dev.lelonio.square
 
 import android.app.Application
+import dev.antigravity.fluidengine.storage.EngineSettingsStore
 import dev.lelonio.square.auth.TokenStore
 import dev.lelonio.square.auth.WebApiAccount
 import dev.lelonio.square.data.ContextCacheStore
@@ -10,7 +11,17 @@ import dev.lelonio.square.data.PreferencesStore
 import dev.lelonio.square.data.RecentStore
 import dev.lelonio.square.data.ApiFactory
 import dev.lelonio.square.data.SpotifyApi
+import dev.lelonio.square.ui.theme.FluidifyDefaultAccentSettings
+import dev.lelonio.square.ui.theme.accentSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import dev.lelonio.square.nativecore.NativeBridge
 
@@ -82,7 +93,7 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
         kotlinx.coroutines.CoroutineScope(
             kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default,
         ).launch {
-            preferences.themeMode.drop(1).collect {
+            combine(preferences.themeMode, fallbackAccent, ::Pair).drop(1).collect {
                 dev.lelonio.square.widget.media.NowPlayingWidgetBridge
                     .redraw(this@SquareApplication)
             }
@@ -143,6 +154,16 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
         dev.lelonio.square.data.LibraryViewStore(this)
     }
     val preferences: PreferencesStore by lazy { PreferencesStore(this) }
+    val fallbackAccent by lazy {
+        val store = EngineSettingsStore(this)
+        store.settings.map { it.accentSettings() }
+            .distinctUntilChanged()
+            .stateIn(
+                CoroutineScope(SupervisorJob() + Dispatchers.Default),
+                SharingStarted.Lazily,
+                store.lastKnown()?.accentSettings() ?: FluidifyDefaultAccentSettings,
+            )
+    }
     val audioLightPreferences by lazy { dev.lelonio.square.playback.AudioLightPreferences(this) }
 
     /**

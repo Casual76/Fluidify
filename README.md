@@ -34,6 +34,8 @@ sdkmanager --install "platforms;android-37" "ndk;28.2.13676358"
 
 On Windows use `gradlew.bat` instead of `./gradlew`. The build fetches Bungee for audio processing and cross-compiles the Rust core with `:core:cargoBuild`, placing native libraries in `core/src/main/jniLibs`. By default the core builds ARM64, ARMv7 and x86-64; a phone-only build can narrow this with `-Pfluidify.coreAbis=arm64-v8a,x86_64`. Phone debug builds package ARM64 and x86-64; phone release builds package ARM64.
 
+The `debug` and `dev` builds install as `dev.pampa.fluidify.e4` on phone and watch. Build both APKs with the same build type and signing key to pair them. Spotify links are registered by the `release` build.
+
 Release builds use the root `keystore.properties` when present, with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Otherwise they use the debug signing key. Keep the properties file and keystore private. Android requires the same signing key to update an existing installation.
 
 ## Project structure

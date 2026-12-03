@@ -39,17 +39,22 @@ include(":wear")
 // --- fluid-engine (inizio) ---
 val engineDir = file("engine")
 if (engineDir.exists()) {
-  listOf(
-  "engine-foundation",
-  "engine-ui",
-  "engine-net",
-  "engine-update",
-  "engine-wear",
-  "engine-ai",
-  "engine-ai-bridge"
-  ).forEach { name ->
-    include(":$name")
-    project(":$name").projectDir = engineDir.resolve(name)
-  }
+    listOf(
+        "engine-foundation",
+        "engine-ui",
+        "engine-storage",
+        "engine-net",
+        "engine-update",
+        "engine-account",
+        "engine-account-ui",
+        "engine-vault",
+        "engine-ai",
+        "engine-ai-bridge",
+        "engine-wear-sync",
+        "engine-wear",
+    ).forEach { name ->
+        include(":$name")
+        project(":$name").projectDir = engineDir.resolve(name)
+    }
 }
 // --- fluid-engine (fine) ---

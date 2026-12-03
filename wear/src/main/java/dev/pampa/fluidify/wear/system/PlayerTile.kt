@@ -39,9 +39,7 @@ import androidx.wear.protolayout.types.LayoutColor
 import androidx.wear.protolayout.types.argb
 import androidx.wear.protolayout.DimensionBuilders.dp
 import androidx.wear.protolayout.types.layoutString
-import dev.antigravity.fluidengine.ui.theme.fluidColorScheme
-import dev.antigravity.fluidengine.wear.theme.FluidWearDefaults
-import dev.antigravity.fluidengine.wear.theme.fluidWearColorScheme
+import dev.antigravity.fluidengine.wear.tiles.fluidTileColors
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.playback.NowPlaying
 import dev.pampa.fluidify.wear.ui.theme.FluidifyWearBrand
@@ -319,47 +317,8 @@ private fun MaterialScope.centreButton(
     )
 }
 
-/**
- * The app's palette, for a surface the app does not draw.
- *
- * The same derivation the watch theme uses (brand → phone scheme → Wear
- * scheme), so the tile's purple is the player's purple and not Material's.
- */
-fun fluidifyTileColors(): ColorScheme {
-    val wear = fluidWearColorScheme(fluidColorScheme(FluidWearDefaults.settings, isDark = true, brand = FluidifyWearBrand))
-    fun Color.layout() = toArgb().argb
-    return ColorScheme(
-        primary = wear.primary.layout(),
-        primaryDim = wear.primaryDim.layout(),
-        primaryContainer = wear.primaryContainer.layout(),
-        onPrimary = wear.onPrimary.layout(),
-        onPrimaryContainer = wear.onPrimaryContainer.layout(),
-        secondary = wear.secondary.layout(),
-        secondaryDim = wear.secondaryDim.layout(),
-        secondaryContainer = wear.secondaryContainer.layout(),
-        onSecondary = wear.onSecondary.layout(),
-        onSecondaryContainer = wear.onSecondaryContainer.layout(),
-        tertiary = wear.tertiary.layout(),
-        tertiaryDim = wear.tertiaryDim.layout(),
-        tertiaryContainer = wear.tertiaryContainer.layout(),
-        onTertiary = wear.onTertiary.layout(),
-        onTertiaryContainer = wear.onTertiaryContainer.layout(),
-        surfaceContainerLow = wear.surfaceContainerLow.layout(),
-        surfaceContainer = wear.surfaceContainer.layout(),
-        surfaceContainerHigh = wear.surfaceContainerHigh.layout(),
-        onSurface = wear.onSurface.layout(),
-        onSurfaceVariant = wear.onSurfaceVariant.layout(),
-        outline = wear.outline.layout(),
-        outlineVariant = wear.outlineVariant.layout(),
-        background = wear.background.layout(),
-        onBackground = wear.onBackground.layout(),
-        error = wear.error.layout(),
-        errorDim = wear.errorDim.layout(),
-        errorContainer = wear.errorContainer.layout(),
-        onError = wear.onError.layout(),
-        onErrorContainer = wear.onErrorContainer.layout(),
-    )
-}
+/** The app's palette for the Tile rendered by Wear OS. */
+fun fluidifyTileColors(): ColorScheme = fluidTileColors(brand = FluidifyWearBrand).scheme
 
 internal const val COVER_PX = 160
 /** The cover's corners against its side: 22 dp on the 80 dp cover. */

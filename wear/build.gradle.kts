@@ -14,7 +14,7 @@ plugins {
  * Three things here are not choices but requirements of the Wearable Data Layer,
  * which silently drops traffic between two apps that are not "the same app":
  *
- *  - the application id is the phone's, `dev.pampa.fluidify`;
+ *  - the application id is the phone's (`dev.pampa.fluidify.e4` for debug/dev);
  *  - the signing key is the phone's, read from the same `keystore.properties`;
  *  - every build type signs exactly like its phone counterpart, so a `dev` watch
  *    talks to a `dev` phone.
@@ -46,6 +46,7 @@ android {
 
     defaultConfig {
         applicationId = "dev.pampa.fluidify"
+        manifestPlaceholders["fluidifyAppLabel"] = "@string/app_name"
         // Wear OS 6, the first with Material 3 Expressive across the system and the
         // floor the companion was designed against.
         minSdk = 36
@@ -75,7 +76,13 @@ android {
 
     buildTypes {
         debug {
+            applicationIdSuffix = ".e4"
+            manifestPlaceholders["fluidifyAppLabel"] = "@string/app_name_engine_test"
             isMinifyEnabled = false
+            if (providers.gradleProperty("signDebugWithRelease").orNull == "true") {
+                signingConfig = signingConfigs.findByName("release")
+                    ?: error("signDebugWithRelease requires the existing release signing configuration")
+            }
             // The Wear emulator's architecture too.
             ndk { abiFilters += "x86_64" }
         }
@@ -89,6 +96,8 @@ android {
         // Release without the shrinker, as on the phone: what to install while working.
         create("dev") {
             initWith(getByName("release"))
+            applicationIdSuffix = ".e4"
+            manifestPlaceholders["fluidifyAppLabel"] = "@string/app_name_engine_test"
             isMinifyEnabled = false
             isShrinkResources = false
             matchingFallbacks += "release"
