@@ -47,7 +47,7 @@ object LrcLib {
             val exact = get(url(cleaned, artist, durationMs))
                 ?: lead.takeIf { it != artist }?.let { get(url(cleaned, it, durationMs)) }
                 ?: get(url(cleaned, lead, durationMs = null))
-            exact?.let(::parseRecord)?.let { return@withContext it }
+            exact?.let { parseRecord(it, durationMs) }?.let { return@withContext it }
 
             // And the search, which forgives a title written differently.
             get(searchUrl(cleaned, lead))?.let { pickFromSearch(it, durationMs) }
@@ -79,10 +79,15 @@ object LrcLib {
         }
     }.getOrNull()
 
-    /** One record of `/api/get`: its synced lyrics, or its plain ones; null for an instrumental. */
-    internal fun parseRecord(body: String): Lyrics? {
+    /**
+     * One record of `/api/get`: its synced lyrics, or its plain ones; null for
+     * an instrumental, and null for another recording of the song when its
+     * length is known (the lookup without a duration accepts any of them).
+     */
+    internal fun parseRecord(body: String, durationMs: Long = 0): Lyrics? {
         val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
         if (json.optBoolean("instrumental")) return null
+        if (!sameLength(json.optDouble("duration", 0.0), durationMs)) return null
         json.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }
             ?.let(::parseLrc)?.let { return it }
         return json.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }?.let(::parsePlain)
@@ -105,12 +110,23 @@ object LrcLib {
             val plain = item.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
             if (synced == null && plain == null) return@mapNotNull null
             val length = item.optDouble("duration", 0.0)
-            val diff = if (target > 0 && length > 0) kotlin.math.abs(length - target) else 0.0
-            if (diff > MAX_LENGTH_DIFFERENCE_S) return@mapNotNull null
+            if (!sameLength(length, durationMs)) return@mapNotNull null
+            val diff = if (target > 0) kotlin.math.abs(length - target) else 0.0
             Candidate(diff, synced, plain)
         }.sortedBy { it.diff }
         candidates.firstNotNullOfOrNull { it.synced?.let(::parseLrc) }?.let { return it }
         return candidates.firstNotNullOfOrNull { it.plain?.let(::parsePlain) }
+    }
+
+    /**
+     * Whether a record of [lengthS] seconds is the recording of [durationMs].
+     * Unknown song length: any. Known: within a few seconds, and a record that
+     * does not say its length is not taken on trust.
+     */
+    private fun sameLength(lengthS: Double, durationMs: Long): Boolean {
+        if (durationMs <= 0) return true
+        if (lengthS.isNaN() || lengthS <= 0) return false
+        return kotlin.math.abs(lengthS - durationMs / 1000.0) <= MAX_LENGTH_DIFFERENCE_S
     }
 
     private fun parsePlain(plain: String): Lyrics? = plain.lines()

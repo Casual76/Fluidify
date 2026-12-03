@@ -104,10 +104,13 @@
             { "releases": { "items": [ {
               "id": "3AlbumOne0000000000000", "uri": "spotify:album:3AlbumOne0000000000000", "name": "Primo Album", "type": "ALBUM",
               "date": { "year": 2019 }, "tracks": { "totalCount": 10 },
-              "coverArt": { "sources": [ { "url": "https://i.scdn.co/image/one300", "width": 300 } ] } } ] } },
-            { "releases": { "items": [ {
+              "coverArt": { "sources": [ { "url": "https://i.scdn.co/image/one300", "width": 300 } ] } }, {
               "id": "7AlbumOneDup0000000000", "uri": "spotify:album:7AlbumOneDup0000000000", "name": "Primo Album", "type": "ALBUM",
               "date": { "year": 2019 }, "tracks": { "totalCount": 10 },
+              "coverArt": { "sources": [] } } ] } },
+            { "releases": { "items": [ {
+              "id": "7AlbumSameName0000000", "uri": "spotify:album:7AlbumSameName0000000", "name": "Primo Album", "type": "ALBUM",
+              "date": { "year": 2012 }, "tracks": { "totalCount": 8 },
               "coverArt": { "sources": [] } } ] } }
           ]
         },

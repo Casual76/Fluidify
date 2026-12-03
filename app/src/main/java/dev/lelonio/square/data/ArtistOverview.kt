@@ -103,7 +103,8 @@ data class ArtistOverview(
                 ),
                 followers = stats?.positiveInt("followers"),
                 monthlyListeners = stats?.positiveInt("monthlyListeners"),
-                following = if (artist.has("saved")) artist.optBoolean("saved") else null,
+                // Only a plain yes or no: `"saved": null` is "not said", not "no".
+                following = artist.opt("saved") as? Boolean,
                 topTracks = topTracks(discography?.optJSONObject("topTracks")?.optJSONArray("items")),
                 latest = discography?.optJSONObject("latest")?.let(::release),
                 albums = shelf(discography?.optJSONObject("albums")),
@@ -112,9 +113,7 @@ data class ArtistOverview(
                 singlesTotal = discography?.optJSONObject("singles")?.optInt("totalCount") ?: 0,
                 compilations = shelf(discography?.optJSONObject("compilations")),
                 compilationsTotal = discography?.optJSONObject("compilations")?.optInt("totalCount") ?: 0,
-                appearsOn = shelf(related?.optJSONObject("appearsOn"))
-                    // A record and its reissue under the same name read as one.
-                    .distinctBy { "${it.title.lowercase()}|${it.artists.lowercase()}" },
+                appearsOn = shelf(related?.optJSONObject("appearsOn")),
                 playlists = playlists(related?.optJSONObject("featuringV2")?.optJSONArray("items")),
                 relatedArtists = relatedArtists(related?.optJSONObject("relatedArtists")?.optJSONArray("items")),
             )
@@ -133,27 +132,26 @@ data class ArtistOverview(
         }.getOrNull()
 
         /**
-         * The releases of one shelf, newest first, one per title: Spotify lists
-         * the same record more than once, a release per market or edition.
+         * The releases of one shelf, newest first, one per record.
+         *
+         * Spotify groups the editions of one record (a release per market, a
+         * deluxe, a reissue) and the web player shows a group as one card: its
+         * first release, which is what is read here. Told apart by address, not
+         * by title, so two different records with the same name both stay.
          */
         private fun shelf(section: JSONObject?): List<ArtistRelease> {
             val groups = section?.optJSONArray("items") ?: return emptyList()
             val found = mutableListOf<ArtistRelease>()
             for (i in 0 until groups.length()) {
                 val group = groups.optJSONObject(i) ?: continue
-                // Discography shelves wrap each record in a group of its
-                // releases; some rows carry the release directly.
+                // Some rows carry the release directly rather than a group.
                 val releases = group.optJSONObject("releases")?.optJSONArray("items")
-                if (releases == null) {
-                    release(group)?.let { found += it }
-                    continue
-                }
-                for (j in 0 until releases.length()) {
-                    releases.optJSONObject(j)?.let(::release)?.let { found += it }
-                }
+                val first = if (releases == null) release(group)
+                else (0 until releases.length()).firstNotNullOfOrNull { j -> releases.optJSONObject(j)?.let(::release) }
+                first?.let { found += it }
             }
             return found
-                .distinctBy { it.title.lowercase() }
+                .distinctBy { it.uri }
                 .sortedByDescending { it.releaseDate }
         }
 

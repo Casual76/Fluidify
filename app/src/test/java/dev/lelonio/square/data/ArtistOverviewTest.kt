@@ -46,9 +46,15 @@ class ArtistOverviewTest {
         assertFalse(songs[1].explicit)
     }
 
-    @Test fun shelvesAreNewestFirstAndOneRecordPerTitle() {
+    @Test fun shelvesAreNewestFirstAndOneCardPerRecord() {
         val page = ArtistOverview.parse(json)!!
-        assertEquals(listOf("Secondo Album", "Primo Album"), page.albums.map { it.title })
+        // The edition in the same group is left out; another record with the
+        // same title, in a group of its own, stays.
+        assertEquals(
+            listOf("spotify:album:6AlbumTwo0000000000000", "spotify:album:3AlbumOne0000000000000",
+                "spotify:album:7AlbumSameName0000000"),
+            page.albums.map { it.uri },
+        )
         assertEquals("2022-05-06", page.albums.first().releaseDate)
         assertEquals(3, page.albumsTotal)
         assertEquals(listOf("Ultimo Singolo", "Un EP"), page.singles.map { it.title })
@@ -103,6 +109,16 @@ class ArtistOverviewTest {
         assertNull(page.monthlyListeners)
         assertNull(page.following)
         assertFalse(page.hasContent)
+    }
+
+    @Test fun aFollowThatIsNotSaidIsUnknown() {
+        val page = ArtistOverview.parse(
+            """{"data":{"artistUnion":{"__typename":"Artist","uri":"spotify:artist:x","saved":null}}}""",
+        )!!
+        assertNull(page.following)
+        assertEquals(false, ArtistOverview.parse(
+            """{"data":{"artistUnion":{"__typename":"Artist","uri":"spotify:artist:x","saved":false}}}""",
+        )!!.following)
     }
 
     @Test fun aDiscographyPageAndItsCount() {

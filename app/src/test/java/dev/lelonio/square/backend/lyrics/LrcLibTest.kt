@@ -38,6 +38,16 @@ class LrcLibTest {
         assertNull(LrcLib.parseRecord("not json"))
     }
 
+    @Test fun anExactRecordOfAnotherRecordingIsNotTaken() {
+        val record = """{"duration":240,"syncedLyrics":"[00:01.00] Versione lunga"}"""
+        assertNull(LrcLib.parseRecord(record, durationMs = 180_000))
+        assertEquals("Versione lunga", LrcLib.parseRecord(record, durationMs = 241_500)!!.lines.single().text)
+        // Without its length a record is taken only when the song's is unknown too.
+        val noLength = """{"syncedLyrics":"[00:01.00] Senza durata"}"""
+        assertNull(LrcLib.parseRecord(noLength, durationMs = 180_000))
+        assertEquals("Senza durata", LrcLib.parseRecord(noLength)!!.lines.single().text)
+    }
+
     @Test fun theSearchPicksTheClosestLengthAndPrefersSynced() {
         val answers = """[
             {"duration":240,"syncedLyrics":"[00:01.00] Troppo lunga"},
@@ -53,6 +63,7 @@ class LrcLibTest {
                 .lines.single().text,
         )
         assertNull(LrcLib.pickFromSearch("""[{"duration":300,"syncedLyrics":"[00:01.00] No"}]""", 180_000))
+        assertNull(LrcLib.pickFromSearch("""[{"duration":0,"syncedLyrics":"[00:01.00] No"},{"syncedLyrics":"[00:01.00] No"}]""", 180_000))
         assertNull(LrcLib.pickFromSearch("[]", 180_000))
     }
 

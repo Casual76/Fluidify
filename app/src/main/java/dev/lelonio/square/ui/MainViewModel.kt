@@ -934,7 +934,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         dev.lelonio.square.data.SpotifyLibraryWrites(
                             gatewayKeep = { _, _ -> false },
                             gatewayFollowUser = { _, _ -> false },
-                            rootlist = { playlist, keep -> keepInRootlist(access, permission(), playlist, keep) },
+                            rootlist = { playlist, keep ->
+                                // The same guard as the Web API's writer below.
+                                check(container.activeBackend === backend) { "Playlist source changed" }
+                                keepInRootlist(access, permission(), playlist, keep)
+                            },
                             writer = { scopes ->
                                 val permit = permission()
                                 accounts.requireOnline(access)
@@ -3820,13 +3824,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (gathered.size <= first.size) return first
         val listed = gathered.mapTo(mutableSetOf()) { it.uri }
         return (gathered + first.filter { it.uri !in listed })
-            .distinctBy { it.title.lowercase() }
+            .distinctBy { it.uri }
             .sortedByDescending { it.releaseDate }
     }
 
     /** A shelf of records as rows; [byArtist] for records that are somebody else's. */
     private fun List<dev.lelonio.square.data.ArtistRelease>.toShelf(byArtist: Boolean = false): List<SearchItem> =
-        distinctBy { it.title.lowercase() + if (byArtist) "|" + it.artists.lowercase() else "" }
+        distinctBy { it.uri }
             .sortedByDescending { it.releaseDate }
             .map { release ->
                 val year = release.year.takeIf { it > 0 }?.toString().orEmpty()
@@ -3889,7 +3893,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 trackCount = album.totalTracks,
                 artists = album.artists.joinToString(", ") { it.name },
             )
-        }.toShelf(byArtist)
+        }
+            // The Web API lists one record once per market and edition, with
+            // no group to tell them by: the same title, day and length is the
+            // same record. Two records that share only a title both stay.
+            .distinctBy { "${it.title.lowercase()}|${it.releaseDate}|${it.trackCount}|${it.artists.lowercase()}" }
+            .toShelf(byArtist)
 
         ArtistPage(
             playlists = artistPlaylists(found?.name.orEmpty()),
@@ -4105,6 +4114,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Reads a list of the library through the gateway, publishes it for the
      * account it was read for, and goes to [fallback] when the gateway will
      * not answer. Null when there is no online account to read for.
+     *
+     * [fallback] stores the job it starts as the loader's current one
+     * (`savedAlbumsJob`, `followedArtistsJob`), so a change of account or of
+     * Web API cancels it; and this job waits on it and cancels it when it is
+     * cancelled itself, so cancelling the load stops both roads.
      */
     private fun <T> libraryFromGateway(
         read: suspend () -> List<T>?,
@@ -4119,7 +4133,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                 .getOrNull()
             if (found == null) {
-                if (container.accountLocalData.isOnlineCurrent(access)) fallback()
+                if (!container.accountLocalData.isOnlineCurrent(access)) return@launch
+                val web = fallback() ?: return@launch
+                try {
+                    web.join()
+                } finally {
+                    if (!web.isCompleted) web.cancel()
+                }
                 return@launch
             }
             runCatching {
