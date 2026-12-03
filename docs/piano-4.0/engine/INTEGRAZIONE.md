@@ -4,7 +4,7 @@
 - **Base** `d596cba5`, con gli stessi sorgenti e test di `master` `215d59aa`
 - **Engine** R23, `15ac8e6eeb3891f71d9a436782b1df32a145730a`
 
-La consegna dell’ondata 0 riguarda A1 (aggancio dell’engine), A2 (compilazione e test) e A4 (APK separati). Le prime adozioni emerse durante l’integrazione sono già nel ramo. Il resto di A3 riparte su indicazione dell’orchestratore, con W1a sul core e W1b sui dati Spotify in parallelo.
+A1 (aggancio dell’engine) e A4 (APK separati) sono verificati. Per A2 i tre moduli compilano e tutte le differenze osservate rispetto alla base sono state verificate con prove mirate. Il lotto completo conserva 36 fallimenti riprodotti sulla base. Le prime adozioni sono già nel ramo. Il resto di A3 riparte su indicazione dell’orchestratore, con W1a sul core e W1b sui dati Spotify in parallelo.
 
 ## Cosa cambia
 
@@ -56,7 +56,10 @@ La futura sezione **Funzioni sperimentali** con spegnimento remoto è assegnata 
 | `fy-r23-apk-test` | FAIL per i test del telefono | APK `debug` E4 e archivio di core prodotti. I sei manifest sono verificati. Wear 199/199, core 58/58, protocollo 95/95. Sul telefono 2.256 prove passate e 39 rosse, comprese 18 prove con catture di schermata. Le quattro prove dei frammenti di Aria passano. Il lotto usa Java 21 di Android Studio e limita Rust ad ARM64 e ARMv7. |
 | `fy-base-306-confronto` | FAIL atteso | Ripetute sulla base 3.0.6, con Java 21, le 39 prove rosse del telefono. 36 cadono con lo stesso tipo di errore e nello stesso punto del codice. Tre passano. |
 | `fy-r23-tre-prove` | FAIL | La prova di invio volume `I5VolumeDispatchTest` passa nella riesecuzione. Si ripetono gli altri due errori, entrambi dovuti al modo in cui i test leggono i controlli 4.0. |
-| `fy-r23-semantica` | In coda | Riesecuzione delle tre prove sulla R23 dopo l’aggiornamento dei due test UI. |
+| `fy-r23-semantica` | Scaduta in coda | La richiesta è scaduta prima dell’avvio di Gradle. |
+| `fy-r23-semantica-ripresa` | Abbandonata dal runner | Il coordinatore ha perso il processo prima dei risultati di test. Controllato che il worktree non avesse processi Java residui. |
+| `fy-r23-semantica-finale` | PASS dal runner, esito di test da verificare | Gradle ha riusato il risultato precedente. I tre XML risultano illeggibili, perciò questa corsa non viene contata come esecuzione dei test. |
+| `fy-r23-semantica-eseguita` | PASS | Eseguite e confermate dai risultati XML tutte e tre le prove. Tempo di esecuzione 2 min 36 s con Java 21. |
 | Verifica dei due APK R23 | PASS | Identità E4 su entrambi, stesso certificato di firma verificato con `apksigner`, filtri Spotify assenti. Verificate le tre scorciatoie E4 e la presenza delle librerie native previste per i dispositivi ARM. |
 
 Gli APK locali sono [telefono](../../../app/build/outputs/apk/debug/app-debug.apk) e [orologio](../../../wear/build/outputs/apk/debug/wear-debug.apk). L’APK del telefono include il core nativo ARM64. Quello Wear include il core ARM64 e ARMv7. Il controllo della firma conferma il requisito per il collegamento al polso. Il collegamento effettivo si verifica sui dispositivi.
@@ -78,6 +81,8 @@ Le corse passano dalla coda Gradle condivisa. Il confronto usa `d596cba5` in mod
 - `I5VolumeDispatchTest` ha fallito nella suite completa e ha passato la prova isolata sulla R23. La prova attende che un secondo filo riesca ad accodare il comando entro 500 ms. L’esito è intermittente nelle corse osservate.
 - `ListeningStatsPageTest` cerca il pulsante mese sul nodo marcato. Nella 4.0 quel nodo contiene direttamente l’azione e lo stato di accessibilità, che il test verifica ancora con il pulsante successivo disattivato.
 - `AirPodsC4MainPageTest` verifica il valore trascinato dal comando inviato al rilascio, dopo aver iniettato un nuovo valore in ingresso. Nella 4.0 il valore leggibile da TalkBack si aggiorna quando il gesto si assesta. Il test continua a verificare anche il valore accessibile dopo il rilascio.
+
+La corsa finale ha confermato tutti e tre i casi. Il risultato del lotto completo riporta i conteggi della prima esecuzione. Le due correzioni successive riguardano il codice dei test.
 
 ## Richieste e parti ancora da chiudere
 
