@@ -53,7 +53,10 @@ La futura sezione **Funzioni sperimentali** con spegnimento remoto è assegnata 
 | Lettura dei sorgenti XML e Gradle | PASS | Filtri limitati al manifesto di release, tre scorciatoie E4, etichette inglese e italiano, moduli coerenti. |
 | `fy-r22-compila` | PASS | Kotlin di app, Wear e core. La corsa è durata 5 min 36 s dopo 21 min 24 s in coda. Verificati tutti e sei i manifest generati. Gli APK di prova hanno l’identità E4 e i filtri Spotify sono solo nel telefono release. |
 | `fy-r22-apk-test` | FAIL parziale, corsa interrotta al passaggio alla R23 | Prodotto l’APK Wear `dev` e l’archivio di core. Sul telefono si sovrapponevano due varianti di Bouncy Castle. Java 17 ha fermato l’avvio delle prove Robolectric su Android 36. La coda ha confermato il rilascio del posto dopo 42 minuti. |
-| `fy-r23-apk-test` | In coda | APK `debug` E4 per telefono e Wear, archivio di core, sei manifest e quattro suite di test. Usa la Java 21 di Android Studio e limita Rust ad ARM64 e ARMv7. |
+| `fy-r23-apk-test` | In corso | APK `debug` E4 e archivio di core prodotti. I sei manifest sono verificati. Wear 199/199, core 58/58, protocollo 95/95. La suite del telefono è ancora in esecuzione. Il lotto usa Java 21 di Android Studio e limita Rust ad ARM64 e ARMv7. |
+| Verifica dei due APK R23 | PASS | Identità E4 su entrambi, stesso certificato di firma verificato con `apksigner`, filtri Spotify assenti. Verificate le tre scorciatoie E4 e la presenza delle librerie native previste per i dispositivi ARM. |
+
+Gli APK locali sono [telefono](../../../app/build/outputs/apk/debug/app-debug.apk) e [orologio](../../../wear/build/outputs/apk/debug/wear-debug.apk). L’APK del telefono include il core nativo ARM64. Quello Wear include il core ARM64 e ARMv7. Il controllo della firma conferma il requisito per il collegamento al polso. Il collegamento effettivo si verifica sui dispositivi.
 
 Le corse di questo lavoro passano dalla coda Gradle condivisa. La base di confronto differisce da `master` solo per i documenti del piano. Le eventuali prove rosse della base vanno confermate eseguendo gli stessi test con la 3.0.6.
 
