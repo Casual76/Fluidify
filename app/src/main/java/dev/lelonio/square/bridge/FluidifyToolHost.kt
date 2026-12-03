@@ -264,7 +264,12 @@ internal class MusicTool(override val name: String, override val parameters: Jso
                 while (true) {
                     fence(); val p = api.playlistTracks(playlistId, 100, offset); fence()
                     rows += p.items.mapIndexed { index, item -> buildJsonObject {
-                        put("position", offset + index); put("item", Json.encodeToJsonElement(PlaylistTrackDto.serializer(), item))
+                        // The shape the bridge has always answered with, `track` and
+                        // `added_at`, whatever Spotify now calls them (C8: `item`).
+                        put("position", offset + index); put("item", buildJsonObject {
+                            item.track?.let { put("track", Json.encodeToJsonElement(TrackDto.serializer(), it)) }
+                            item.addedAt?.let { put("added_at", it) }
+                        })
                     } }
                     if (rows.size > 2000) throw BridgeFailure("snapshot_limit")
                     if (p.next == null) break
@@ -293,7 +298,9 @@ internal class MusicTool(override val name: String, override val parameters: Jso
             val fingerprint = digest(query)
             val actual = ctx.operations.run(key, fingerprint, name == "playlist_create", id, network, dispatch = {
                 authenticate(); fence()
-                if (name == "playlist_create") api.createPlaylist(account, PlaylistDetailsDto(title)).id
+                // me/playlists (C4), private said out loud (C9): the readback
+                // below has always demanded a private playlist.
+                if (name == "playlist_create") api.createPlaylist(PlaylistDetailsDto(title, isPublic = false)).id
                 else if (append) {
                     val snapshot = api.playlistSnapshot(id!!)
                     if (snapshot.snapshotId != args.string("expectedSnapshotId") || snapshot.tracks?.total != baseCount) throw BridgeFailure("precondition_failed")

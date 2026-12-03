@@ -890,7 +890,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         permission()
                         accounts.requireOnline(access)
                         check(user.id == access.account.id) { "Spotify profile belongs to another account" }
-                        val created = writer().createPlaylist(user.id, dev.lelonio.square.data.PlaylistDetailsDto(name))
+                        // me/playlists (C4), and private said out loud (C9).
+                        val created = writer().createPlaylist(
+                            dev.lelonio.square.data.PlaylistDetailsDto(name, isPublic = false))
                         return dev.lelonio.square.backend.createdSpotifyPlaylist(created, user.id)
                     }
                     override suspend fun rename(uri: String, name: String) {

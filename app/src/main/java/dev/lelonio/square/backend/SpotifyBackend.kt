@@ -273,7 +273,8 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
         check(userId == access.account.id) { "Spotify profile belongs to another account" }
         val writer = dev.lelonio.square.data.accountWriteApi(container.accountLocalData, access,
             container.webApi.tokens, dev.lelonio.square.data.PLAYLIST_EDIT_SCOPES, network)
-        val created = writer.createPlaylist(userId, PlaylistDetailsDto(name))
+        // me/playlists (C4), and private said out loud (C9).
+        val created = writer.createPlaylist(PlaylistDetailsDto(name, isPublic = false))
         checkCurrent()
         return createdSpotifyPlaylist(created, userId)
     }
