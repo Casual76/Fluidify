@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package dev.lelonio.square.playback.soloist
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SoloistPolicyTest {
+
+    private val ready = SoloistFacts(wanted = true, supported = true, hasKey = true, hasBinary = true, signedIn = true, account = AccountMatch.SAME)
+
+    @Test
+    fun `Soloist plays only with everything in place, librespot says why otherwise`() {
+        assertTrue(SoloistFallback.decide(ready).soloist)
+        assertTrue(SoloistFallback.decide(ready.copy(account = AccountMatch.UNKNOWN)).soloist)
+        val cases = mapOf(
+            ready.copy(wanted = false) to FallbackReason.NOT_WANTED,
+            ready.copy(supported = false) to FallbackReason.UNSUPPORTED,
+            ready.copy(suspended = true) to FallbackReason.SUSPENDED,
+            ready.copy(hasKey = false) to FallbackReason.NO_KEY,
+            ready.copy(hasBinary = false) to FallbackReason.NO_BINARY,
+            ready.copy(expired = true) to FallbackReason.EXPIRED,
+            ready.copy(gaveUp = true) to FallbackReason.GAVE_UP,
+            ready.copy(signedIn = false) to FallbackReason.NOT_SIGNED_IN,
+            ready.copy(account = AccountMatch.DIFFERENT) to FallbackReason.OTHER_ACCOUNT,
+            ready.copy(online = false) to FallbackReason.OFFLINE,
+        )
+        cases.forEach { (facts, reason) ->
+            val decision = SoloistFallback.decide(facts)
+            assertEquals(SoloistEngineChoice.LIBRESPOT, decision.engine)
+            assertEquals(reason, decision.reason)
+        }
+    }
+
+    @Test
+    fun `downloads and local files go to librespot, the rest stays on Soloist`() {
+        val soloist = SoloistFallback.decide(ready)
+        assertEquals(FallbackReason.DOWNLOADED_TRACK, SoloistFallback.forTrack(soloist, TrackKind.DOWNLOADED).reason)
+        assertEquals(FallbackReason.LOCAL_FILE, SoloistFallback.forTrack(soloist, TrackKind.LOCAL_FILE).reason)
+        assertTrue(SoloistFallback.forTrack(soloist, TrackKind.STREAM).soloist)
+        val offline = SoloistFallback.decide(ready.copy(online = false))
+        assertEquals(FallbackReason.OFFLINE, SoloistFallback.forTrack(offline, TrackKind.STREAM).reason)
+    }
+
+    @Test
+    fun `Soloist runs before its sign-in only while pairing`() {
+        assertFalse(SoloistFallback.shouldRun(ready.copy(signedIn = false), pairing = false))
+        assertTrue(SoloistFallback.shouldRun(ready.copy(signedIn = false), pairing = true))
+        assertTrue(SoloistFallback.shouldRun(ready.copy(online = false), pairing = false))
+        assertFalse(SoloistFallback.shouldRun(ready.copy(gaveUp = true), pairing = true))
+    }
+
+    @Test
+    fun `two exits soon after starting give up, one restarts, an expired build gives up at once`() {
+        val policy = SoloistCrashPolicy()
+        assertEquals(ExitAction.Restart(2_000), policy.onExit(1, ranForMs = 5_000, expiredSaid = false))
+        assertEquals(ExitAction.GiveUp(expired = false), policy.onExit(1, ranForMs = 5_000, expiredSaid = false))
+        policy.reset()
+        assertEquals(ExitAction.Restart(2_000), policy.onExit(1, ranForMs = 5_000, expiredSaid = false))
+        assertEquals(ExitAction.Restart(2_000), policy.onExit(1, ranForMs = 600_000, expiredSaid = false))
+        assertEquals(ExitAction.GiveUp(expired = true), policy.onExit(10, ranForMs = 600_000, expiredSaid = false))
+        assertEquals(ExitAction.GiveUp(expired = true), SoloistCrashPolicy().onExit(0, ranForMs = 1, expiredSaid = true))
+    }
+
+    @Test
+    fun `a sign-in without network is tried again after 10 s, then at most once a minute`() {
+        var now = 100_000L
+        val retry = SignInRetry { now }
+        assertEquals(10_000L, retry.onNetworkError())
+        assertNull(retry.onNetworkError())
+        now += 10_000
+        retry.onRestarted()
+        now += 5_000
+        assertEquals(55_000L, retry.onNetworkError())
+    }
+
+    @Test
+    fun `the account check follows the log name or the app's device list`() {
+        assertEquals(AccountMatch.SAME, SoloistAccountCheck.match("Alice", "alice"))
+        assertEquals(AccountMatch.DIFFERENT, SoloistAccountCheck.match("bob", "alice"))
+        assertEquals(AccountMatch.UNKNOWN, SoloistAccountCheck.match(null, "alice"))
+        assertEquals(AccountMatch.SAME, SoloistAccountCheck.match(null, "alice", seenInAppDevices = true))
+        assertEquals(AccountMatch.DIFFERENT, SoloistAccountCheck.match(null, null, seenInAppDevices = false))
+    }
+
+    @Test
+    fun `Soloist has a Connect name of its own`() {
+        assertEquals("Galaxy S25 · Soloist (Fluidify)", SoloistConnectName.of("Galaxy S25", testBuild = false))
+        assertEquals("Galaxy S25 · Soloist (Fluidify prova)", SoloistConnectName.of(" Galaxy S25\n", testBuild = true))
+        assertEquals("Android · Soloist (Fluidify)", SoloistConnectName.of(null, testBuild = false))
+        assertTrue(SoloistConnectName.of("x".repeat(200), testBuild = false).length <= SoloistConnectName.MAX_LENGTH)
+    }
+
+    @Test
+    fun `renewal steps follow the days left`() {
+        val day = SoloistBuildStore.DAY_MS
+        fun step(left: Long?, newer: Boolean, asked: Boolean = false, accepted: Boolean = false, checked: Long = 0, has: Boolean = true) =
+            SoloistRenewal.step(now = 100 * day, hasBinary = has, expiresAt = left?.let { 100 * day + it * day }, checkedAt = checked,
+                newerAvailable = newer, asked = asked, accepted = accepted)
+        assertEquals(RenewalStep.RENEW_NOW, step(10, newer = false, has = false))
+        assertEquals(RenewalStep.RENEW_NOW, step(0, newer = false))
+        assertEquals(RenewalStep.CHECK, step(30, newer = false))
+        assertEquals(RenewalStep.NOTHING, step(30, newer = false, checked = 100 * day))
+        assertEquals(RenewalStep.NOTHING, step(30, newer = true, checked = 100 * day))
+        assertEquals(RenewalStep.ASK, step(7, newer = true, checked = 100 * day))
+        assertEquals(RenewalStep.NOTHING, step(7, newer = true, asked = true, checked = 100 * day))
+        assertEquals(RenewalStep.RENEW, step(7, newer = true, asked = true, accepted = true, checked = 100 * day))
+        assertEquals(RenewalStep.RENEW, step(2, newer = true, asked = true, checked = 100 * day))
+        assertEquals(RenewalStep.CHECK, step(2, newer = false))
+        assertEquals(3, SoloistRenewal.daysLeft(0, 2 * day + 1))
+        assertNull(SoloistRenewal.daysLeft(0, null))
+    }
+
+    @Test
+    fun `the cache is a tenth of the free space, between 300 MB and 2 GB`() {
+        val mb = 1024L * 1024
+        assertEquals(300L, SoloistCache.sizeMb(100 * mb))
+        assertEquals(1000L, SoloistCache.sizeMb(10_000 * mb))
+        assertEquals(2048L, SoloistCache.sizeMb(1_000_000 * mb))
+    }
+}
