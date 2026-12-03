@@ -12,6 +12,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 - Upstream (Lelonio/Square) scaricato: 2.12.0 `62633757`.
 - Engine: si parte dalla R22 `068bfe1b27a7a8539463c5f33a1063244891fe71`; si passa alla R23 quando arriva l'hash.
 - Orchestratore dell'engine avvisato alle 15:36 (thread `de03f6aa-4554-40f4-8fd1-abdcf2ed6bd5`).
+- Dall'engine (~15:45): la **R23** finisce le prove verso le 17 (hash in arrivo); l'**indaco F8.91** entra nella **R24**. Per l'accento dinamico: `FluidTheme` + `AccentPreset`, aspetto comune di Pampa Store (F10.8, F8.78). Girato al subagente A.
 
 ## Subagenti
 
