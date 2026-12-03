@@ -183,6 +183,7 @@ import dev.lelonio.square.ui.player.PlayerScreen
 import dev.lelonio.square.ui.player.progressOf
 import dev.lelonio.square.ui.player.rememberPlaybackState
 import dev.lelonio.square.ui.player.rememberPositionMs
+import dev.lelonio.square.ui.player.seekToPreviousOrRestart
 import dev.lelonio.square.playback.rememberDisplayedPlaybackQueue
 import dev.lelonio.square.ui.library.PlaylistPlaybackActions
 import dev.lelonio.square.ui.search.SearchScreen
@@ -948,7 +949,7 @@ fun SquareApp(
                     if (spotifyVideoOn) {
                         dev.lelonio.square.backend.spotify.SpotifyVideoMode.skip(forward = false)
                     } else {
-                        player.seekToPreviousMediaItem()
+                        player.seekToPreviousOrRestart()
                     }
                 },
                 onSeek = { player.seekTo(it) },
@@ -2177,7 +2178,7 @@ fun SquareApp(
                                 onPrevious = {
                                     viewModel.cancelRadio()
                                     if (remote != null) onRemote(RemoteConnect::previous)
-                                    else player?.seekToPreviousMediaItem()
+                                    else player?.seekToPreviousOrRestart()
                                 },
                                 onSeek = { positionMillis -> player?.seekTo(positionMillis) },
                             )
@@ -2611,7 +2612,7 @@ fun SquareApp(
                                 onPrevious = {
                                     viewModel.cancelRadio()
                                     if (remote != null) onRemote(RemoteConnect::previous)
-                                    else player?.seekToPreviousMediaItem()
+                                    else player?.seekToPreviousOrRestart()
                                 },
                             )
                         }
@@ -2832,7 +2833,7 @@ fun SquareApp(
                                         dev.lelonio.square.backend.spotify
                                             .SpotifyVideoMode.skip(forward = false)
                                     } else {
-                                        player?.seekToPreviousMediaItem()
+                                        player?.seekToPreviousOrRestart()
                                     }
                                 },
                                 onSeek = onSeekAction,

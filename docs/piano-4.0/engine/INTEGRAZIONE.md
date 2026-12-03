@@ -27,6 +27,8 @@ A1 (aggancio dell’engine) e A4 (APK separati) sono verificati. Per A2 i tre mo
 
 Il codice AirPods e quello Rust non richiedono modifiche per questa integrazione. Le attività di ascolto, sincronizzazione e controllo del volume vanno confermate sul dispositivo.
 
+C20 riprende da Square `f915b407` il comportamento di «Precedente» sul primo brano. Il tasto e lo scorrimento all’indietro su copertina e mini player usano la stessa disponibilità e lo stesso comando locale. Con un brano precedente il comando salta a quello, sul primo riporta la posizione a zero. Il collaudo dei gesti sui dispositivi è nella lista E4.
+
 ## Accesso Spotify nella prova
 
 Spotify torna a un indirizzo locale del telefono, `http://127.0.0.1:5588/login`. L’app che ha iniziato l’accesso tiene aperta la porta per il tempo necessario. I filtri Spotify sono indipendenti da questo passaggio. Le due app possono quindi restare installate e l’accesso nella copia E4 si fa mentre l’app vera è già collegata. Avviare due accessi contemporaneamente causerebbe una contesa sulla stessa porta. L’accesso effettivo, anche quello con l’app Spotify personale per le funzioni Web API, lo fa Alessio. Se occorre la configurazione personale, la copia E4 la riceve dal suo schermo di configurazione. [Regole di Spotify per gli indirizzi di ritorno](https://developer.spotify.com/documentation/web-api/concepts/redirect_uri)
@@ -63,6 +65,7 @@ La sezione **Funzioni sperimentali** con spegnimento remoto è assegnata a F8.92
 | Verifica dei due APK R23 | PASS | Identità E4 su entrambi, stesso certificato di firma verificato con `apksigner`, filtri Spotify assenti. Verificate le tre scorciatoie E4 e la presenza delle librerie native previste per i dispositivi ARM. |
 | `fy-a3-r23-cablaggio` | PASS | Compilate app e Wear con feedback e diagnostica. Verificato il manifesto debug. Test dei moduli engine con Java 21, feedback 14/14 e diagnostica 44/44. |
 | `fy-a3-r23-ui` | PASS | Quattro prove dell’app. La riga apre il report, il testo abilita «Prepara il file ZIP» e l’opzione GitHub è assente. Passano anche ricerca di Libreria in griglia ed elenco e comandi del mese. |
+| `fy-a3-c20` | PASS | Tre prove del comando del player. Primo brano riavviato, brano successivo riportato al precedente, coda vuota senza richiesta di salto. |
 
 Gli APK locali sono [telefono](../../../app/build/outputs/apk/debug/app-debug.apk) e [orologio](../../../wear/build/outputs/apk/debug/wear-debug.apk). L’APK del telefono include il core nativo ARM64. Quello Wear include il core ARM64 e ARMv7. Il controllo della firma conferma il requisito per il collegamento al polso. Il collegamento effettivo si verifica sui dispositivi.
 
