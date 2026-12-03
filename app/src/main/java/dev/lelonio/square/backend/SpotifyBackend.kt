@@ -258,21 +258,39 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
     }
 
     /**
-     * lossless.wtf first, Spotify's own behind it; see [Catalog.lyrics].
+     * lossless.wtf first, Spotify's own behind it; see [Catalog.lyrics]; and
+     * LRCLIB last.
      *
      * Spotify's are line-synced and only cover what Spotify itself holds. The
      * TTML archive is timed to the word where it has a track, so it is asked
      * first here for the same reason it is on the other backend, and the access
-     * point answers for everything it does not have.
+     * point answers for everything it does not have. What none of them has,
+     * the open LRCLIB database often does.
      */
     override suspend fun lyrics(
         uri: String,
         title: String,
         artist: String,
         durationMs: Long,
-    ) = dev.lelonio.square.backend.lyrics.Amll.lyrics(uri)
-        ?: Lossless.lyrics(title, artist, durationMs)
-        ?: Catalog.lyrics(uri)
+    ): dev.lelonio.square.data.Lyrics? {
+        dev.lelonio.square.backend.lyrics.Amll.lyrics(uri)?.let { return it }
+        Lossless.lyrics(title, artist, durationMs)?.let { return it }
+        val spotify = Catalog.lyrics(uri)
+        if (spotify?.synced == true) return spotify
+        // LRCLIB last (T1): for the songs nobody above has lyrics for, and for
+        // the ones Spotify has only unsynced. Not while the app is kept
+        // offline, where only what is already on the phone is asked.
+        if (dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value ||
+            dev.lelonio.square.playback.OfflineMode.active.value) return spotify
+        val open = runCatching { dev.lelonio.square.backend.lyrics.LrcLib.lyrics(title, artist, durationMs) }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrNull()
+        return when {
+            open?.synced == true -> open
+            spotify != null -> spotify
+            else -> open
+        }
+    }
 
     /**
      * Whether playlists can be made and changed.
