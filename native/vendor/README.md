@@ -136,6 +136,21 @@ earlier in the session costs no request at all: going back and forth between
 two songs asks once for each. The memory is per session and never written to
 disk. It holds keys, so it goes when the session does.
 
+#### 9. `src/audio_key.rs` — a refusal is reported
+
+From Square (`a9d42238`, `e71a746c`, `15f53cb6`). A refusal is reported through
+`on_playback_refusal`, so the app can say why a song is not starting instead of
+leaving it at the start with no time on it. Only refusals that land within
+ninety seconds of the player asking for a key (`note_playback_request`, called
+from `librespot-playback`'s loader) are reported, once for a run of them, and
+the next key that comes back is reported as the end of it. Downloads refused
+while nothing is playing say nothing. When no key at all has come back since
+the app started and the refusals have gone on for seventy seconds, the refusal
+is reported as the account's instead: Spotify refuses every key to some
+accounts (librespot#1649), and for those waiting a few minutes is the wrong
+advice. `native/src/engine.rs` hands the report to the app as a `key_refused`
+event (0 over, 1 refused, 2 the account's).
+
 ### Maintenance
 
 Re-apply this patch when bumping `librespot-core`. If the whole file is replaced,

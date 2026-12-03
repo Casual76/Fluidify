@@ -1,6 +1,10 @@
 use std::{
     collections::HashMap,
     io::Write,
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -64,6 +68,124 @@ component! {
 ///
 /// Sixty-four of them is a few kilobytes and further back than anybody skips.
 const KEYS_REMEMBERED: usize = 64;
+
+/// LOCAL PATCH: when playback last asked for a key.
+///
+/// So a refusal can be told apart: one that lands while a song is waiting to
+/// start is the listener's business, one that only the download queue ran into
+/// with nothing playing is not. Only playback writes here.
+static PLAYBACK_AT: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Called by the player before it asks for a key.
+pub fn note_playback_request() {
+    if let Ok(mut at) = PLAYBACK_AT.lock() {
+        *at = Some(Instant::now());
+    }
+}
+
+/// How long ago playback last asked, or `None` if it never has.
+pub fn since_playback_request() -> Option<Duration> {
+    PLAYBACK_AT
+        .lock()
+        .ok()?
+        .map(|at| Instant::now().saturating_duration_since(at))
+}
+
+/// LOCAL PATCH: told when a key playback asked for is refused, and when one
+/// comes back after that.
+///
+/// So the app can say why nothing is starting. Without it a refused song sits
+/// at the start with no time on it and nothing else happens, which to the
+/// listener is the app broken rather than Spotify saying no. Downloads refused
+/// on their own, with playback quiet, are not reported: nobody is waiting on a
+/// song then.
+///
+/// The hook is given a [Refusal] as a number: 0 over, 1 refused, 2 refused to
+/// the account.
+static ON_PLAYBACK_REFUSAL: OnceLock<fn(i64)> = OnceLock::new();
+static PLAYBACK_REFUSED: AtomicBool = AtomicBool::new(false);
+static ACCOUNT_REPORTED: AtomicBool = AtomicBool::new(false);
+static EVER_GRANTED: AtomicBool = AtomicBool::new(false);
+static FIRST_REFUSED: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// What a refusal is reported as.
+///
+/// Spotify refuses these keys for two reasons that look the same on the wire.
+/// A burst of requests is refused for a minute or so, and waiting fixes it.
+/// Some accounts, mostly newer ones, are refused every key, all the time,
+/// whatever device they are on (librespot#1649), and waiting fixes nothing:
+/// telling them to try again in a few minutes sends them round in circles. An
+/// account that has not had a single key since the app started, over a few
+/// minutes of asking, is taken to be the second.
+#[repr(i64)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    Over = 0,
+    Refused = 1,
+    Account = 2,
+}
+
+/// How recent a playback request has to be for a refusal to be its.
+///
+/// Longer than one load's own retries take: three refusals with the hold
+/// doubling between them, plus the player trying the load again, run past a
+/// minute.
+const PLAYBACK_WAITING: Duration = Duration::from_secs(90);
+
+/// How long refusals with no key in between make it the account's.
+///
+/// A burst of requests is refused for about a minute; seventy seconds is past
+/// that, and short enough that the refusals one press of play produces get
+/// there.
+const ACCOUNT_AFTER: Duration = Duration::from_secs(70);
+
+/// Sets where refusals are reported; see [ON_PLAYBACK_REFUSAL]. Only the first
+/// call counts.
+pub fn on_playback_refusal(hook: fn(i64)) {
+    let _ = ON_PLAYBACK_REFUSAL.set(hook);
+}
+
+fn report_refusal(refused: bool) {
+    if let Some(what) = refusal_to_report(refused) {
+        if let Some(hook) = ON_PLAYBACK_REFUSAL.get() {
+            hook(what as i64);
+        }
+    }
+}
+
+/// What, if anything, a key refused (`true`) or granted (`false`) is to be
+/// reported as: once for a run of refusals, once more if the run turns out to
+/// be the account's, and once when it is over.
+fn refusal_to_report(refused: bool) -> Option<Refusal> {
+    if !refused {
+        EVER_GRANTED.store(true, Ordering::SeqCst);
+        ACCOUNT_REPORTED.store(false, Ordering::SeqCst);
+        if let Ok(mut first) = FIRST_REFUSED.lock() {
+            *first = None;
+        }
+        return PLAYBACK_REFUSED
+            .swap(false, Ordering::SeqCst)
+            .then_some(Refusal::Over);
+    }
+    if !since_playback_request().is_some_and(|ago| ago < PLAYBACK_WAITING) {
+        return None;
+    }
+    let refused_for = FIRST_REFUSED
+        .lock()
+        .map(|mut first| first.get_or_insert_with(Instant::now).elapsed())
+        .unwrap_or_default();
+    if !EVER_GRANTED.load(Ordering::SeqCst)
+        && refused_for >= ACCOUNT_AFTER
+        && !ACCOUNT_REPORTED.swap(true, Ordering::SeqCst)
+    {
+        PLAYBACK_REFUSED.store(true, Ordering::SeqCst);
+        Some(Refusal::Account)
+    } else if !PLAYBACK_REFUSED.swap(true, Ordering::SeqCst) {
+        Some(Refusal::Refused)
+    } else {
+        None
+    }
+}
 
 /// LOCAL PATCH: remembers a key that came back, the newest last, the oldest
 /// dropped past [KEYS_REMEMBERED].
@@ -180,6 +302,8 @@ impl AudioKeyManager {
                         inner.cool_off_until = None;
                         inner.cool_off = FIRST_COOL_OFF;
                     });
+                    // LOCAL PATCH: the end of a run of refusals, if there was one.
+                    report_refusal(false);
                     return Ok(key);
                 }
                 Err(e) => {
@@ -200,6 +324,8 @@ impl AudioKeyManager {
                             inner.cool_off = (wait * 2).min(MAX_COOL_OFF);
                             warn!("audio key refused, holding off for {wait:?}");
                         });
+                        // LOCAL PATCH: told to the app; see ON_PLAYBACK_REFUSAL.
+                        report_refusal(true);
                     }
                     if !transient || attempt + 1 == ATTEMPTS {
                         return Err(e);
@@ -344,6 +470,39 @@ mod tests {
         assert_eq!(known.len(), KEYS_REMEMBERED);
         assert_eq!(known.last().unwrap().0, (track(1), file(1)));
         assert_eq!(known.iter().filter(|((id, _), _)| *id == track(1)).count(), 1);
+    }
+
+    // C18: what a refusal is reported as. One test, since the state is the
+    // process's: once per run, only while playback waits, the account's after
+    // ACCOUNT_AFTER with no key ever granted, and over when a key comes back.
+    #[test]
+    fn refusals_are_reported_once_per_run_and_only_to_a_waiting_listener() {
+        // Nothing playing: a download's refusal says nothing.
+        if let Ok(mut at) = PLAYBACK_AT.lock() {
+            *at = None;
+        }
+        assert_eq!(refusal_to_report(true), None);
+
+        note_playback_request();
+        assert_eq!(refusal_to_report(true), Some(Refusal::Refused));
+        assert_eq!(refusal_to_report(true), None);
+
+        // Refused long enough, and never a key: the account's, said once more.
+        if let Ok(mut first) = FIRST_REFUSED.lock() {
+            *first = Instant::now().checked_sub(ACCOUNT_AFTER + Duration::from_secs(1));
+        }
+        assert_eq!(refusal_to_report(true), Some(Refusal::Account));
+        assert_eq!(refusal_to_report(true), None);
+
+        // A key: the run is over, and an account that got one is not refused.
+        assert_eq!(refusal_to_report(false), Some(Refusal::Over));
+        assert_eq!(refusal_to_report(false), None);
+        assert_eq!(refusal_to_report(true), Some(Refusal::Refused));
+        if let Ok(mut first) = FIRST_REFUSED.lock() {
+            *first = Instant::now().checked_sub(ACCOUNT_AFTER + Duration::from_secs(1));
+        }
+        assert_eq!(refusal_to_report(true), None);
+        assert_eq!(refusal_to_report(false), Some(Refusal::Over));
     }
 
     #[test]

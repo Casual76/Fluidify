@@ -1947,6 +1947,10 @@ class LibrespotPlayer(
         // handler, where a progress tick several times a second would queue
         // behind whatever the player is in the middle of.
         if (dev.lelonio.square.download.DownloadEvents.accept(type, uri, positionMs)) return
+        if (type == "key_refused") {
+            handler.post { if (!released) onKeyRefused(positionMs) }
+            return
+        }
         val rxSequence = airPodsRxSequence.incrementAndGet()
         if (type == "playing" || type == "paused" || type == "stopped") {
             receivedPlaybackIntent.updateAndGet { previous ->
@@ -2005,8 +2009,52 @@ class LibrespotPlayer(
         }
     }
 
+    /** Whether the listener has been told Spotify is refusing songs. */
+    private var refusalShown = false
+
+    /**
+     * Where it is remembered that Spotify refuses this account every song,
+     * across restarts: a fresh start would otherwise tell them to try again in
+     * a few minutes all over again. Forgotten when a song plays.
+     */
+    private val keyNotes by lazy {
+        context.applicationContext.getSharedPreferences(KEY_NOTES, android.content.Context.MODE_PRIVATE)
+    }
+
+    /**
+     * Spotify refusing the key a song needs to play, or giving them again: 0
+     * over, 1 refused, 2 refused to this account whatever is tried; see
+     * audio_key.rs (C18, from Square a9d42238, e71a746c and 15f53cb6).
+     *
+     * Said through [CoreHost.onPlaybackRefused], in words for the listener
+     * rather than the reason: otherwise the song sits at the start with no time
+     * on it, and what that looks like is the app broken. Once for a run of
+     * refusals, and once more if the run turns out to be the account's, since
+     * the advice is not the same.
+     */
+    private fun onKeyRefused(what: Long) {
+        if (what == 0L) {
+            refusalShown = false
+            keyNotes.edit().remove(ACCOUNT_REFUSED).apply()
+            return
+        }
+        val account = what == 2L || keyNotes.getBoolean(ACCOUNT_REFUSED, false)
+        if (what == 2L) {
+            keyNotes.edit().putBoolean(ACCOUNT_REFUSED, true).apply()
+        } else if (refusalShown) {
+            return
+        }
+        refusalShown = true
+        runCatching { host.onPlaybackRefused(account) }
+            .onFailure { android.util.Log.w("SquarePlayer", "could not say that Spotify refused the song", it) }
+    }
+
     private fun applyEvent(type: String, uri: String, eventPositionMs: Long, rxSequence: Long) {
         if (released) return
+        // A song playing is the account being given keys after all.
+        if (type == "playing" && keyNotes.contains(ACCOUNT_REFUSED)) {
+            keyNotes.edit().remove(ACCOUNT_REFUSED).apply()
+        }
         // The engine executing our own dispatched PLAY is not an application or remote command:
         // only a later event for the same track, with no intervening command, can be it.
         val ownPlay = airPodsPendingPlay?.takeIf {
@@ -2419,6 +2467,12 @@ class LibrespotPlayer(
             .build()
 
     private companion object {
+        /** Where [ACCOUNT_REFUSED] is kept; see onKeyRefused. */
+        const val KEY_NOTES = "square_keys"
+
+        /** Set while Spotify is refusing this account every song; see onKeyRefused. */
+        const val ACCOUNT_REFUSED = "account_refused"
+
         /**
          * How long the music may go without reporting progress before the
          * buffer is taken to have run dry.

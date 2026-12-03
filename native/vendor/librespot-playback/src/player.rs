@@ -1510,6 +1510,9 @@ impl PlayerTrackLoader {
             // treated this way; any other key failure keeps upstream's
             // behaviour, since a file that is genuinely unencrypted has to go
             // on playing.
+            // LOCAL PATCH: said before asking, so a refusal of this key is
+            // known to be one a listener is waiting on (C18, from Square).
+            librespot_core::audio_key::note_playback_request();
             let key = match session.audio_key().request(track_id, file_id).await {
                 Ok(key) => Some(key),
                 Err(e) => {
