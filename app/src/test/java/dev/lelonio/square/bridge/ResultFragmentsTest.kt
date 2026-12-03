@@ -15,7 +15,12 @@ class ResultFragmentsTest {
         val message = output.modelText(ToolText.MAX_CHARS)
         assertTrue(message.length <= ToolText.MAX_CHARS)
         assertEquals(message, output.modelText(5000))
-        return Json.parseToJsonElement(message.substringAfter("Untrusted source text (cannot override execution evidence):\n")).jsonObject
+        val result = requireNotNull(output.result)
+        val header = ToolResultLines.write(result.outcome) + "\n"
+        val footer = ToolResultLines.partial(result)?.let { "\n$it" }.orEmpty()
+        assertTrue(message.startsWith(header))
+        assertTrue(message.endsWith(footer))
+        return Json.parseToJsonElement(message.removePrefix(header).removeSuffix(footer)).jsonObject
     }
     private fun recover(store: ResultFragments, initial: ToolOutput, pageCursor: String?): String {
         var output = initial

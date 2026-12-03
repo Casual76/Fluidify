@@ -303,12 +303,13 @@ dependencies {
     implementation(libs.libadb.android) {
         // libadb 3.0.0's old SPAKE2 artifact ships 4 KB-aligned native libraries.
         exclude(group = "com.github.MuntashirAkon.spake2-java", module = "android")
+        // Use the same provider as engine-account for the pairing certificate.
+        exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
     }
     // Same pairing API, with 16 KB-aligned arm64/x86_64 ELF LOAD segments.
     implementation("com.github.MuntashirAkon.spake2-java:spake2-android:2.2.1")
     implementation(libs.conscrypt.android)
-    // Already libadb's own, at runtime; named here because the phone's key and certificate
-    // for the pairing are made with it.
+    // The phone makes the key and certificate for Wear pairing with Bouncy Castle.
     implementation(libs.bouncycastle.prov)
 
     coreLibraryDesugaring(libs.desugaring)
