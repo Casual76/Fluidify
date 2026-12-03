@@ -12,7 +12,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 - Upstream (Lelonio/Square) scaricato: 2.12.0 `62633757`.
 - Engine:
   - **R23 `15ac8e6eeb3891f71d9a436782b1df32a145730a`** in uso (lotto verde: 15.135 prove, 0 cadute).
-  - **R24** nel lotto dell'engine (fine stimata verso le 22) con **F8.92 = FY-01**, le funzioni sperimentali (rapporto nel repository `fluid-engine`: `artifacts/liquid-glass/sessioni/fluidify/f8-92/rapporto.md`). Quando arriva l'hash: girarlo ad A per A3.
+  - **R24** nel lotto dell'engine (fine stimata verso le 23:40, detto alle 21:55: il riavvio di T3 delle 19:30 l'aveva tolta dalla coda, poi il PC pieno di build) con **F8.92 = FY-01**, le funzioni sperimentali (rapporto nel repository `fluid-engine`: `artifacts/liquid-glass/sessioni/fluidify/f8-92/rapporto.md`). Quando arriva l'hash: girarlo ad A per A3.
   - **R25**: l'indaco F8.91 (più blu, voluto da Alessio: `#504CC7` chiaro / `#8A89E2` scuro) con F8.93.
 - Orchestratore dell'engine: thread `de03f6aa-4554-40f4-8fd1-abdcf2ed6bd5`.
 
@@ -42,7 +42,7 @@ Task id (per `task_status` / `task_cancel`):
 
 ## Prossimi passi dell'orchestratore
 
-1. Hash della R24 (verso le 22) → ad A3, per il Laboratorio (`fluidExperimentsSection(lab)`).
+1. Hash della R24 (verso le 23:40) → ad A3, per il Laboratorio (`fluidExperimentsSection(lab)`).
 2. Quando W1a / W1b consegnano: revisione indipendente (le scritture sull'account Spotify sono delicate), poi unire in `t3/fluidify-4`. W1b: dopo le correzioni, ricontrollare il difetto della rootlist prima di unire.
 3. Quando A3 consegna: controllare, unire; poi l'ondata 3 (Soloist S4–S8, interfaccia delle novità di Square, Wrapped, R10/R12/R13, C24/C25/C26).
 4. S1–S3 consegnato: dopo la revisione di sicurezza, correzioni allo stesso agente, poi unire in `t3/fluidify-4`. S4–S6 partono dopo A3 (S4 = il servizio che avvia davvero Soloist; la prova di Soloist sul telefono si fa dopo S4, ~1 h 45 sul S25 e 45 min sul Tab S9, con la chiave Soloist creata da Alessio).
