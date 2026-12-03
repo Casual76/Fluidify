@@ -65,6 +65,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.coroutineScope
 
 /**
  * Login gate and library browsing.
@@ -168,6 +169,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         /** How many accounts follow them, and what Spotify files them under. */
         val followers: Int = 0,
         val genres: List<String> = emptyList(),
+        /**
+         * The rest of an artist's page as Spotify's own player has it (L9): the
+         * newest record, the biography, last month's listeners and artists like
+         * them. Read with everything else (see ArtistOverview) and kept here for
+         * the full artist page that comes with the new interface; today's page
+         * does not draw them yet.
+         */
+        val latestRelease: dev.lelonio.square.data.ArtistRelease? = null,
+        val biography: String = "",
+        val monthlyListeners: Int? = null,
+        val relatedArtists: List<SearchItem> = emptyList(),
         /**
          * Whether this account follows them.
          *
@@ -1082,10 +1094,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun webApiReadyForArtist(): Boolean = container.webApi.isReady
 
+    /**
+     * Whether opening this artist has to ask for the Web API first.
+     *
+     * No longer, for anyone signed in to Spotify (C1): the page reads Spotify's
+     * own artist page through the engine's session (Gateway.artistOverview),
+     * and the Web API is only its fallback.
+     */
     fun artistNeedsWebApi(uri: String): Boolean = dev.lelonio.square.ui.library.i09ArtistNeedsWebApi(
-        uri, container.webApi.isReady,
+        uri, artistReaderReady(),
         if (container.accountLocalData.capture() != null) container.downloads.owners.value.keys else emptySet(),
     )
+
+    /** An artist page can be read online: through the engine's session, or the Web API. */
+    private fun artistReaderReady(): Boolean = container.spotifySignedIn || container.webApi.isReady
 
     private val _webApi = MutableStateFlow(
         WebApiState(
@@ -1497,10 +1519,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     .onFailure { android.util.Log.i(TAG, "artist $id: ${describe(it)}") }
                     .getOrNull()
             }
-            // The one figure with no durable source, asked for last and never
-            // waited on: see Gateway.monthlyListeners.
+            // The artist's page as Spotify's own player reads it: the only
+            // source of last month's listeners, and of the follower count since
+            // the Web API stopped sending it (March 2026). Never waited on.
             val fromGateway = async {
-                runCatching { container.gateway.monthlyListeners(artistUri) }.getOrNull()
+                runCatching {
+                    container.gateway.artistOverview(artistUri)
+                        ?.let(dev.lelonio.square.data.ArtistOverview::parse)
+                }.getOrNull()
             }
 
             val engine = fromEngine.await().getOrNull()
@@ -1528,11 +1554,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
             _artistLoading.value = false
 
-            val listeners = fromGateway.await()
-            if (artistFor != artistUri || listeners == null) return@launch
+            val overview = fromGateway.await()
+            if (artistFor != artistUri || overview == null) return@launch
             _artistInfo.value = _artistInfo.value
                 ?.takeIf { it.uri == artistUri }
-                ?.copy(monthlyListeners = listeners)
+                ?.let { info ->
+                    info.copy(
+                        name = info.name.ifBlank { overview.name },
+                        imageUrl = info.imageUrl ?: overview.avatarUrl,
+                        biography = info.biography.ifBlank { overview.biography },
+                        monthlyListeners = overview.monthlyListeners ?: info.monthlyListeners,
+                        followers = info.followers.takeIf { it > 0 } ?: overview.followers ?: 0,
+                    )
+                }
         }
     }
 
@@ -2575,7 +2609,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             savedAlbums.value.map { it.uri } + followedArtists.value.map { it.uri }).toSet()
         if (!forceOnline && dev.lelonio.square.ui.library.i09ShouldOpenStoredCollection(
                 playlist.uri, container.downloads.owners.value.keys, knownCollectionUris,
-                artistWebApiReady = container.webApi.isReady)) {
+                artistWebApiReady = artistReaderReady())) {
             openDownloadedContext(playlist)
             playlistEntries.completed(playlistEntries.pending())
             return
@@ -2739,6 +2773,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             followers = page.followers,
                             genres = page.genres,
                             following = _playlist.value.following,
+                            latestRelease = page.latest,
+                            biography = page.biography,
+                            monthlyListeners = page.monthlyListeners,
+                            relatedArtists = page.relatedArtists,
                         ),
                     )
                 } else if (cached.isNotEmpty() && isUnchanged(playlist.uri, entry?.snapshotId)) {
@@ -3624,14 +3662,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return loaded
     }
 
-    /**
-     * Top tracks and albums for an artist.
-     *
-     * Web API rather than the access point: an artist is not a playable context,
-     * so there is no track list to resolve there. That also means this is the one
-     * screen which cannot work until the user has registered their own
-     * application, hence the explicit message rather than a raw 401.
-     */
     /** Everything an artist page shows, gathered in one go. */
     private data class ArtistPage(
         val tracks: List<CatalogTrack>,
@@ -3641,78 +3671,252 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val playlists: List<SearchItem>,
         val followers: Int,
         val genres: List<String>,
+        val latest: dev.lelonio.square.data.ArtistRelease? = null,
+        val biography: String = "",
+        val monthlyListeners: Int? = null,
+        val relatedArtists: List<SearchItem> = emptyList(),
     )
 
+    /**
+     * Top tracks, records and the rest of an artist's page.
+     *
+     * Spotify's own page first (C1): the gateway's `queryArtistOverview`, which
+     * the web player reads and which answers anyone signed in through the
+     * engine's session, so it needs no application of the listener's own and
+     * works with librespot alone. Since March 2026 the Web API no longer gives
+     * those applications an artist's top tracks, nor followers, nor which shelf
+     * a record belongs on, so it is only the fallback for when the gateway will
+     * not answer (a retired query hash). Square `f915b407`, `53e50d63`.
+     */
     private suspend fun loadArtist(uri: String, ticket: PlaylistReadTicket): ArtistPage {
-        if (!container.webApi.isReady) {
-            error(string(R.string.wf_i10_artist_requirement))
-        }
         val id = uri.substringAfterLast(':')
-        val tracks = container.api.artistTopTracks(id).tracks.map { it.toCatalogTrack() }
+        // The gateway goes through the engine. Opened as the app starts, the
+        // page would ask before the engine is up and fall to the fallback.
+        if (container.spotifySignedIn) withTimeoutOrNull(ENGINE_WAIT_MS) { awaitEngine() }
+        val overview = container.gateway.artistOverview(uri)
+            ?.let(dev.lelonio.square.data.ArtistOverview::parse)
+            ?.takeIf { it.hasContent }
+        android.util.Log.i(TAG, "artist $id from the gateway: " + (overview?.let {
+            "${it.topTracks.size} songs, ${it.albums.size}/${it.albumsTotal} albums, " +
+                "${it.singles.size}/${it.singlesTotal} singles"
+        } ?: "none"))
+        if (overview != null) return artistPageFrom(uri, overview, ticket)
 
-        // One request for every kind of record rather than three. Spotify says
-        // which shelf each one belongs on, and asking per shelf would spend the
-        // account's quota three times for the same answer.
-        val releases = container.api.artistAlbums(
-            id,
-            groups = "album,single,compilation,appears_on",
-            limit = 50,
-        ).items
+        if (!container.webApi.isReady) error(string(R.string.wf_i10_artist_requirement))
+        return webApiArtistPage(uri, ticket)
+    }
 
-        fun shelf(vararg groups: String): List<SearchItem> = releases
-            .filter { it.albumGroup in groups }
-            .mapNotNull { album ->
-                SearchItem(
-                    uri = album.uri ?: return@mapNotNull null,
-                    title = album.name,
-                    subtitle = album.releaseDate?.take(4).orEmpty(),
-                    artworkUrl = album.images.firstOrNull()?.url,
-                )
+    private suspend fun artistPageFrom(
+        uri: String,
+        overview: dev.lelonio.square.data.ArtistOverview,
+        ticket: PlaylistReadTicket,
+    ): ArtistPage = coroutineScope {
+        val id = uri.substringAfterLast(':')
+        // The genres are the Web API's alone, and it still sends them; asked
+        // alongside, never waited on for long.
+        val genres = async {
+            if (!container.webApi.isReady) emptyList()
+            else withTimeoutOrNull(WEB_EXTRA_MS) {
+                runCatching { container.api.artist(id).genres }
+                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                    .getOrNull()
+            }.orEmpty()
+        }
+        // The gateway names a song's record by address and little else; the
+        // engine fills in the rest, in the same order.
+        val tracks = async {
+            val top = overview.topTracks.take(TOP_TRACKS)
+            if (top.isEmpty()) return@async top
+            val resolved = withTimeoutOrNull(ENRICH_MS) {
+                runCatching { Catalog.tracks(top.map { it.uri }) }
+                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                    .getOrNull()
+            }?.associateBy { it.uri }
+            if (resolved == null) top else top.map { song ->
+                resolved[song.uri]?.let { full ->
+                    full.copy(artworkUrl = full.artworkUrl ?: song.artworkUrl,
+                        durationMs = full.durationMs.takeIf { it > 0 } ?: song.durationMs)
+                } ?: song
             }
-            // The same record is often listed several times, once per market.
-            .distinctBy { it.title.lowercase() }
-            .sortedByDescending { it.subtitle }
-
-        // Not fatal, either of them. The page is worth showing without the
-        // number under the name, and an account whose application predates the
-        // follow permissions still gets everything else.
-        val artist = runCatching { container.api.artist(id) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
-        val following = runCatching { container.api.isFollowing(ids = id).firstOrNull() }
-            .onFailure { android.util.Log.w(TAG, "cannot tell if followed: ${describe(it)}") }
-            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+        }
+        // One page of each shelf comes with the overview, with the count of
+        // the whole; the rest is read as the web player reads its discography
+        // pages (Square `658ba2b4`).
+        val albums = async { allReleases(uri, "albums", overview.albums, overview.albumsTotal) }
+        val singles = async { allReleases(uri, "singles", overview.singles, overview.singlesTotal) }
+        val playlists = async {
+            overview.playlists.take(ARTIST_PLAYLISTS).ifEmpty {
+                if (container.webApi.isReady) artistPlaylists(overview.name) else emptyList()
+            }
+        }
+        // Whether the account follows them comes with the page; asked of the
+        // library only when it does not.
+        val following = overview.following ?: followsSpotify("artist", id)
 
         currentCoroutineContext().ensureActive()
         ensurePlaylistRequest(ticket)
-        if (artist != null || following != null) {
-            ticket.update { current -> current.copy(
-                name = current.name.ifEmpty { artist?.name.orEmpty() },
-                artworkUrl = current.artworkUrl ?: artist?.images?.firstOrNull()?.url,
-                following = following ?: current.following,
-            ) }
-        }
+        ticket.update { current -> current.copy(
+            name = current.name.ifEmpty { overview.name },
+            artworkUrl = current.artworkUrl ?: overview.avatarUrl,
+            following = following ?: current.following,
+        ) }
 
-        return ArtistPage(
-            playlists = artistPlaylists(artist?.name.orEmpty()),
-            tracks = tracks,
-            albums = shelf("album", "compilation"),
-            singles = shelf("single"),
-            appearsOn = shelf("appears_on"),
-            followers = artist?.followers?.total ?: 0,
-            genres = artist?.genres.orEmpty(),
+        ArtistPage(
+            tracks = tracks.await(),
+            albums = (albums.await() + overview.compilations).toShelf(),
+            singles = singles.await().toShelf(),
+            appearsOn = overview.appearsOn.toShelf(byArtist = true),
+            playlists = playlists.await(),
+            followers = overview.followers ?: 0,
+            genres = genres.await(),
+            latest = overview.latest,
+            biography = overview.biography,
+            monthlyListeners = overview.monthlyListeners,
+            relatedArtists = overview.relatedArtists,
         )
     }
 
     /**
-     * The playlists Spotify built around one artist.
+     * Every release on one shelf ("albums" or "singles"), where the overview
+     * gave only its first page. Stops at a ceiling and a time limit: a page
+     * worth drawing is better than a complete one that never arrives.
+     */
+    private suspend fun allReleases(
+        uri: String,
+        shelf: String,
+        first: List<dev.lelonio.square.data.ArtistRelease>,
+        total: Int,
+    ): List<dev.lelonio.square.data.ArtistRelease> {
+        if (total <= first.size) return first
+        val gathered = mutableListOf<dev.lelonio.square.data.ArtistRelease>()
+        withTimeoutOrNull(DISCOGRAPHY_MS) {
+            var offset = 0
+            while (offset < minOf(total, DISCOGRAPHY_MAX)) {
+                val raw = container.gateway.artistDiscography(
+                    uri, shelf.replaceFirstChar { it.uppercase() }, offset, DISCOGRAPHY_PAGE,
+                ) ?: break
+                val page = dev.lelonio.square.data.ArtistOverview.parseDiscography(raw, shelf)?.first ?: break
+                if (page.isEmpty()) break
+                gathered += page
+                offset += DISCOGRAPHY_PAGE
+            }
+        }
+        if (gathered.size <= first.size) return first
+        val listed = gathered.mapTo(mutableSetOf()) { it.uri }
+        return (gathered + first.filter { it.uri !in listed })
+            .distinctBy { it.title.lowercase() }
+            .sortedByDescending { it.releaseDate }
+    }
+
+    /** A shelf of records as rows; [byArtist] for records that are somebody else's. */
+    private fun List<dev.lelonio.square.data.ArtistRelease>.toShelf(byArtist: Boolean = false): List<SearchItem> =
+        distinctBy { it.title.lowercase() + if (byArtist) "|" + it.artists.lowercase() else "" }
+            .sortedByDescending { it.releaseDate }
+            .map { release ->
+                val year = release.year.takeIf { it > 0 }?.toString().orEmpty()
+                SearchItem(
+                    uri = release.uri,
+                    title = release.title,
+                    subtitle = when {
+                        byArtist -> release.artists.ifEmpty { year }
+                        release.isEp -> if (year.isEmpty()) "EP" else "EP • $year"
+                        else -> year
+                    },
+                    artworkUrl = release.artworkUrl,
+                )
+            }
+
+    /**
+     * The same page from the Web API, for when the gateway will not answer.
      *
-     * There is no endpoint for this. The desktop client reads it from the
-     * gateway that answers the personalised pages, addressed by a hash of a
-     * query this app does not have, so the way in is the search: "This Is" and
-     * the rest are ordinary public playlists, and what makes them Spotify's own
-     * rather than a stranger's copy is the owner.
+     * Thinner since March 2026: the top tracks are refused to an application
+     * in development mode, the follower count is gone, and records no longer
+     * say which shelf they are on, so each shelf is asked for on its own. The
+     * top tracks then come from the access point, as the engine lists the
+     * artist.
+     */
+    private suspend fun webApiArtistPage(uri: String, ticket: PlaylistReadTicket): ArtistPage = coroutineScope {
+        val id = uri.substringAfterLast(':')
+        suspend fun <T> quietly(block: suspend () -> T): T? = runCatching { block() }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .onFailure { android.util.Log.i(TAG, "artist $id from the Web API: ${describe(it)}") }
+            .getOrNull()
+
+        val artist = async { quietly { container.api.artist(id) } }
+        val top = async { quietly { container.api.artistTopTracks(id).tracks.map { it.toCatalogTrack() } } }
+        suspend fun shelf(groups: String) = quietly { artistAlbumsPaged(id, groups) }.orEmpty()
+        val albums = async { shelf("album,compilation") }
+        val singles = async { shelf("single") }
+        val appearsOn = async { shelf("appears_on") }
+        val following = async { followsSpotify("artist", id) }
+
+        val tracks = top.await()?.takeIf { it.isNotEmpty() }
+            ?: quietly { Catalog.tracks(Catalog.contextTrackUris(uri).take(TOP_TRACKS)) }.orEmpty()
+        val found = artist.await()
+
+        currentCoroutineContext().ensureActive()
+        ensurePlaylistRequest(ticket)
+        val follows = following.await()
+        ticket.update { current -> current.copy(
+            name = current.name.ifEmpty { found?.name.orEmpty() },
+            artworkUrl = current.artworkUrl ?: found?.images?.firstOrNull()?.url,
+            following = follows ?: current.following,
+        ) }
+
+        fun rows(records: List<dev.lelonio.square.data.AlbumDto>, byArtist: Boolean = false) = records.mapNotNull { album ->
+            dev.lelonio.square.data.ArtistRelease(
+                uri = album.uri ?: return@mapNotNull null,
+                title = album.name,
+                artworkUrl = album.images.firstOrNull()?.url,
+                type = "",
+                releaseDate = album.releaseDate.orEmpty(),
+                trackCount = album.totalTracks,
+                artists = album.artists.joinToString(", ") { it.name },
+            )
+        }.toShelf(byArtist)
+
+        ArtistPage(
+            playlists = artistPlaylists(found?.name.orEmpty()),
+            tracks = tracks,
+            albums = rows(albums.await()),
+            singles = rows(singles.await()).map { row ->
+                // Without the shelf word, more than one song is what the
+                // overview calls an EP too.
+                val record = singles.await().firstOrNull { it.uri == row.uri }
+                if (record != null && record.totalTracks > 1 && !row.subtitle.startsWith("EP")) {
+                    row.copy(subtitle = if (row.subtitle.isEmpty()) "EP" else "EP • ${row.subtitle}")
+                } else row
+            },
+            appearsOn = rows(appearsOn.await(), byArtist = true),
+            followers = found?.followers?.total ?: 0,
+            genres = found?.genres.orEmpty(),
+        )
+    }
+
+    /**
+     * One shelf of an artist's records from the Web API: fifty a page, or ten
+     * when the application is held to the smaller pages Spotify now gives
+     * applications in development mode.
+     */
+    private suspend fun artistAlbumsPaged(id: String, groups: String): List<dev.lelonio.square.data.AlbumDto> =
+        try {
+            container.api.artistAlbums(id, groups = groups, limit = 50).items
+        } catch (refused: retrofit2.HttpException) {
+            if (refused.code() != 400) throw refused
+            container.api.artistAlbums(id, groups = groups, limit = 10).items
+        }
+
+    /**
+     * The playlists Spotify built around one artist, by searching for them.
      *
-     * Named after the artist too, because searching a name returns everything
-     * anybody ever titled after them.
+     * The fallback for the overview's own row (ArtistOverview.playlists), which
+     * comes with the page and needs nothing else: "This Is" and the rest are
+     * ordinary public playlists, and what makes them Spotify's own rather than
+     * a stranger's copy is the owner. Named after the artist too, because
+     * searching a name returns everything anybody ever titled after them.
+     *
+     * Ten at most: the most Spotify's search gives an application in
+     * development mode since March 2026 (C5).
      */
     private suspend fun artistPlaylists(name: String): List<SearchItem> {
         if (name.isEmpty()) return emptyList()
@@ -3721,7 +3925,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             container.api.search(
                 query = "\"This Is $name\"",
                 type = "playlist",
-                limit = 20,
+                limit = dev.lelonio.square.data.WEB_SEARCH_LIMIT,
             ).playlists?.items.orEmpty()
                 .filterNotNull()
                 .filter { it.owner?.id == "spotify" && it.name.lowercase().contains(needle) }
@@ -3736,7 +3940,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // "This Is" first when it is there: it is the one everybody
                 // means by "the artist's playlist".
                 .sortedBy { if (it.title.lowercase().startsWith("this is")) 0 else 1 }
-                .take(10)
+                .take(ARTIST_PLAYLISTS)
         }
             .onFailure { android.util.Log.w(TAG, "no playlists for $name: ${describe(it)}") }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())

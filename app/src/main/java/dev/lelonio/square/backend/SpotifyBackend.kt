@@ -170,11 +170,7 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
      * and needs the loop itself. This is for callers that just want the list.
      */
     override suspend fun tracksOf(uri: String): List<CatalogTrack> = when {
-        uri.startsWith("spotify:artist:") -> {
-            check(container.webApi.isReady) { "un artista richiede la tua applicazione Spotify" }
-            container.api.artistTopTracks(uri.substringAfterLast(':')).tracks
-                .map { it.toCatalogTrack() }
-        }
+        uri.startsWith("spotify:artist:") -> artistTopTracks(uri)
 
         // Spotify's own gateway first, for both of the lists it answers for:
         // it needs nothing of the listener beyond being logged in, and hands
@@ -201,6 +197,39 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
             }
 
         else -> Catalog.tracks(Catalog.contextTrackUris(uri))
+    }
+
+    /**
+     * An artist's top songs, which is what playing an artist plays (C1).
+     *
+     * Spotify's own artist page first, through the gateway, in Spotify's order:
+     * it needs only the engine's session. Then the artist as the access point
+     * lists it as a context. The Web API's top tracks last: since March 2026
+     * they are refused to an application in development mode, which is every
+     * listener's own. Square `53e50d63`.
+     */
+    private suspend fun artistTopTracks(uri: String): List<CatalogTrack> {
+        suspend fun <T> quietly(block: suspend () -> T): T? = runCatching { block() }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .onFailure { android.util.Log.i(TAG, "artist songs: ${it.message}") }
+            .getOrNull()
+
+        val top = quietly {
+            container.gateway.artistOverview(uri)?.let(dev.lelonio.square.data.ArtistOverview::parse)?.topTracks
+        }.orEmpty().take(ARTIST_TOP_TRACKS)
+        if (top.isNotEmpty()) {
+            // The gateway names a song's record by address and little else;
+            // the engine fills in the rest, in the same order.
+            val resolved = quietly { Catalog.tracks(top.map { it.uri }) }?.associateBy { it.uri }
+            return if (resolved == null) top else top.map { resolved[it.uri] ?: it }
+        }
+        quietly { Catalog.tracks(Catalog.contextTrackUris(uri).take(ARTIST_TOP_TRACKS)) }
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { return it }
+        check(container.webApi.isReady) {
+            container.getString(dev.lelonio.square.R.string.wf_i10_artist_requirement)
+        }
+        return container.api.artistTopTracks(uri.substringAfterLast(':')).tracks.map { it.toCatalogTrack() }
     }
 
     /** Everything the account has saved, newest first, a page at a time. */
@@ -357,6 +386,9 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
          * reported the second failure.
          */
         const val WEB_API_LIBRARY_PAGE = 50
+
+        /** The songs playing an artist plays: the ten of its page. */
+        const val ARTIST_TOP_TRACKS = 10
 
         /** The same tag the rest of the library load writes under. */
         private const val TAG = "SquareUi"
