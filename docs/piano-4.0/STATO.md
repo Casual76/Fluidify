@@ -4,7 +4,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## Ultimo aggiornamento
 
-2026-12-03 22:27 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-03 22:34 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -24,7 +24,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 | A3. Adozione vera della 4.0 | stesso thread di A (Sol ultra) | 20:00 | al lavoro (report dei problemi, punto per il Laboratorio, punto per togliere il ripiego indaco, lista unica delle prove E4) | ramo `t3/fluidify-engine-4` |
 | B. Piano Soloist | Opus 5.5 xhigh (Claude terziario), cartella condivisa | 15:35 | **finito** 16:05, `353e2639` | `docs/piano-4.0/soloist/PIANO-SOLOIST.md` |
 | C. Novità di Square | Sonnet 5.5 xhigh (Claude terziario), cartella condivisa | 15:41 | **finito** 16:04, `4d3eafb8` | `docs/piano-4.0/square/NOVITA-SQUARE.md` |
-| W1a. Correzioni del core | Opus 5.5 high (Claude terziario), worktree da `c74e51a8` | 16:25 | al lavoro | ramo `t3/fluidify-correzioni-core`, `docs/piano-4.0/correzioni/W1a.md` |
+| W1a. Correzioni del core | Opus 5.5 high (Claude terziario), worktree da `c74e51a8` | 16:25 | **consegnato** `a842284d` su origin: C10, C11, C16, C15, C17, C18, C21, C12 fatte; C20 bloccata (tocca l'interfaccia) → passata ad A3 alle 22:34. Test JVM 63/64 (il rosso `I04…DuringFadeUsesTheLatestPlay` c'era già su `c74e51a8`), Rust 9/9, build Android arm64 verde. **Revisione** (Opus high) partita alle 22:34. Non ancora unito |
 | W1b. Dati di Spotify | Opus 5.5 xhigh (Claude terziario), worktree da `c74e51a8` | 16:25 | **finito e unito** alle 22:02 (merge `bc287b5a`): C1–C9, C22, dati L9, LRCLIB; dopo la revisione corretto il difetto della rootlist (`6021cbce`, ricontrollato dall'orchestratore), i minori, home personale e crea playlist senza l'app di Alessio. Corsa `fy-w1b-final` PASS (201 test). Prove sul telefono in `docs/piano-4.0/correzioni/W1b.md` (~30 min) |
 | S1–S3. Soloist runtime, motore, audio | Opus 5.5 xhigh (Claude terziario), worktree da `fbf010e0` | 20:00 | **finito** ~21:45, `f19fcef9` su origin. glibc/libgcc/libatomic ricostruite da Debian 13.8 e identiche a Square; C compilato con l'NDK; `pulse.c` senza crossfade né volume sui campioni; uscita audio propria (non `AudioOutput`, che è a 16 bit). Test 56/56. **Revisione di sicurezza** (Opus xhigh): 11 problemi veri (il più grave: il volume del telefono può saltare al massimo all'apertura di uno stream; poi rinnovo che non scatta senza la riga di scadenza, Soloist acceso con un altro account, binario alterato non riparato, concorrenza dei download…). Rimandato a correggere alle 22:08; **tutti e 11 corretti** (`4bd9f3c7..e53882a2`, 75 test, `fy-soloist-rev1` PASS; volume ricontrollato dall'orchestratore). **Unito alle 22:27** (merge `d867cc66`). Prove sul telefono dopo S4: ~2 h sul S25, 45 min sul Tab S9. Rischio residuo annotato: il server ZeroConf di Soloist resta in ascolto sulla Wi-Fi (nessuna opzione documentata per spegnerlo); limitato dal fermo con account diverso | ramo `t3/fluidify-soloist`, `docs/piano-4.0/soloist/S1-S3.md`, `soloist/RICHIESTE-FY.md` (FY-04…) |
 
@@ -38,6 +38,7 @@ Task id (per `task_status` / `task_cancel`):
 - W1b correzioni: `node:delegated-task:command%3Amcp%3A4f86b7e9-126f-4fa0-ac7d-248b683152db%3Athread-send%3Aa8020254-c84c-445b-81f5-84d18d836c03`
 - S1–S3: `node:delegated-task:command%3Amcp%3Adba55029-b212-4b17-b617-c638bbb3ab0c%3Adelegate-task%3A9a8b0801-ffce-47b5-a265-d4c735bf77ee` (finito)
 - Revisione sicurezza S1–S3: `node:delegated-task:command%3Amcp%3A81e3da39-1b43-400f-bd67-1eb94b6e9066%3Adelegate-task%3A77ed779a-0a73-4ee6-9e85-7871c7e69748`
+- Revisione W1a: `node:delegated-task:command%3Amcp%3A401dfe6a-045d-48c4-800f-4ab1272f9d2d%3Adelegate-task%3Aa1700309-be14-40e6-920a-b3c2a7cab7a1`
 - S1–S3 correzioni dalla revisione: `node:delegated-task:command%3Amcp%3A83eafc6c-66ba-4778-88a7-76a087d75621%3Athread-send%3A66708626-cfe3-413f-b456-3ecb305ebc33`
 - W1b ripreso perché aveva chiuso il turno con la build in coda: `node:delegated-task:command%3Amcp%3A81e3da39-1b43-400f-bd67-1eb94b6e9066%3Athread-send%3A46bdc66a-035d-4e5a-9ac1-bc0281d1ac9e`
 
@@ -71,4 +72,8 @@ Dispositivi per quella sessione:
 
 ## Domande aperte per Alessio
 
-Nessuna. Ultime decisioni alle 20:00: orologio col player vuoto sempre indaco; una sola sessione di prova sui dispositivi più avanti. Tutte le decisioni sono in PIANO.md, «Decisioni di Alessio».
+Scritte di notte (22:34), da fare domani dalle 14 con domande a scelta:
+
+1. **C18 sull'orologio**: quando Spotify rifiuta i brani, il telefono ora mostra un avviso breve («Spotify al momento non permette di riprodurre i brani…»). Vuoi lo stesso avviso anche sull'orologio quando suona da solo, o basta il telefono? (Proposta: anche sull'orologio, è poco lavoro, ma servono testi e un posto dove mostrarlo.)
+
+Già decise stasera: vedi PIANO.md, «Decisioni di Alessio». C20 («precedente» sul primo brano) la fa A3 insieme all'interfaccia (scelta tecnica dell'orchestratore, nessun cambio per l'utente rispetto a Square).
