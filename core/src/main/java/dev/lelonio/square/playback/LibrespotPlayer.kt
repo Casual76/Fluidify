@@ -1281,9 +1281,13 @@ class LibrespotPlayer(
             // listener came back to the track the engine already holds.
             if (deferredSkip) {
                 deferredSkip = false
+                // A skip to the next item arrives as "its default position",
+                // C.TIME_UNSET, which as a number is very negative.
+                positionMs = positionMs.coerceAtLeast(0)
                 if (!engineQueueStale && engineIndex == queue.currentIndex) {
                     skipPending = false
-                    engine("seek") { NativeBridge.seek(positionMs) }
+                    val at = positionMs
+                    engine("seek") { NativeBridge.seek(at) }
                 } else {
                     playbackState = Player.STATE_BUFFERING
                     skipInFlight = true
