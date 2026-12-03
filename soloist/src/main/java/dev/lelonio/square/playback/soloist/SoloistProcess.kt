@@ -13,8 +13,15 @@ data class SoloistLaunchSpec(
     val environment: Map<String, String>,
     val directory: File,
 ) {
-    /** The command as it may be shown or logged: the key masked. */
-    fun printable(key: String?): String = SoloistKeys.redact(command.joinToString(" "), key)
+    /**
+     * Soloist's own arguments (after the launcher's `@BIN`) as they may be
+     * shown or logged: the key masked, the home written `~`, short enough for
+     * one line of the diagnostics.
+     */
+    fun printable(key: String?): String = SoloistKeys.redact(
+        command.dropWhile { it != "@BIN" }.drop(1).joinToString(" ").replace(directory.path, "~"),
+        key,
+    )
 }
 
 /** A running Soloist. */

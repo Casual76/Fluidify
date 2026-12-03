@@ -114,6 +114,7 @@ class SoloistEngine(
     private val lock = Any()
     private var process: SoloistProcess? = null
     private var launching = false
+    @Volatile
     private var channel: SoloistChannel? = null
     private var startedAt = 0L
     private var expiredSaid = false
@@ -149,7 +150,11 @@ class SoloistEngine(
     /** Who plays now; see [SoloistFallback.decide]. */
     fun decision(): EngineDecision = SoloistFallback.decide(facts())
 
-    private fun hasKey(): Boolean = key != null || runBlocking { keys.get() } != null
+    /** Whether there is a key, read from the vault once and then kept (the vault is not read on every question). */
+    @Volatile
+    private var keyPresent: Boolean? = null
+
+    private fun hasKey(): Boolean = key != null || (keyPresent ?: (runBlocking { keys.get() } != null).also { keyPresent = it })
 
     // ------------------------------------------------------------- lifecycle
 
@@ -208,6 +213,7 @@ class SoloistEngine(
     suspend fun setKey(value: String?) {
         keys.set(value)
         key = null
+        keyPresent = null
         retry()
     }
 

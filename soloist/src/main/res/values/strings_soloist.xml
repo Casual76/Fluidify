@@ -5,7 +5,7 @@
     <string name="soloist_renewal_title">Update Soloist</string>
     <string name="soloist_renewal_update">Update</string>
     <plurals name="soloist_renewal_text">
-        <item quantity="one">Spotify's Soloist build in Fluidify stops working in %d day. Update it now?</item>
-        <item quantity="other">Spotify's Soloist build in Fluidify stops working in %d days. Update it now?</item>
+        <item quantity="one">Spotify\'s Soloist build in Fluidify stops working in %d day. Update it now?</item>
+        <item quantity="other">Spotify\'s Soloist build in Fluidify stops working in %d days. Update it now?</item>
     </plurals>
 </resources>

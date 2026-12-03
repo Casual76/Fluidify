@@ -154,13 +154,13 @@ class SoloistEngineTest {
         assertEquals("glibc.pthread.rseq=0", spec.environment["GLIBC_TUNABLES"])
         assertTrue(spec.environment["SQUARE_PCM_FIFO"]!!.endsWith("pcm"))
         assertFalse(key in s.engine.diagnostics.dump())
-        assertTrue("‹chiave›" in s.engine.diagnostics.dump())
-        // Lossless written for Soloist to read at its start, once it has an account dir.
+        assertTrue("-k ${SoloistKeys.MASK}" in s.engine.diagnostics.dump())
+        assertTrue("-D ~" in s.engine.diagnostics.dump())
         assertEquals(listOf(39001), s.socket.ports)
     }
 
     @Test
-    fun `what Soloist says is read: account, expiry, device, sign-in`() {
+    fun `what Soloist says is read, account, expiry, device and sign-in`() {
         val s = setup(listOf(running to 0))
         s.engine.start()
         val status = s.engine.status.value
