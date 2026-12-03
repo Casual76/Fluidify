@@ -170,9 +170,27 @@ commit a parte, col codice (C10…) e il commit di Square da cui viene: il codic
 ## Build e test
 
 - **Rust** (`librespot-core`, toolchain MSVC, solo i moduli toccati):
-  9 test su 9 verdi (`cache::`, `audio_key::`).
-- **JVM e Android:** vedi il riassunto finale dell'agente (corse `fy-w1a-test`
-  e `fy-w1a-build`).
+  9 test su 9 verdi (`cache::`, `audio_key::`). Il crate `native/` intero
+  compila sul PC (`cargo check`), `engine.rs` compreso.
+- **JVM** (corsa `fy-w1a-test`, su JDK 21): 64 test, 63 verdi.
+  - Nuovi, tutti verdi: `EngineCredentialsTest` 4/4, `OAuthLoopbackReceiverTest`
+    7/7 (3 nuovi per C12), `C15PausedSkipTest` 3/3, `C18KeyRefusedTest` 2/2,
+    `C21DownloadCountTest` 1/1, `WatchAuthTest` 6/6 (orologio).
+  - Già esistenti, verdi: `LocalSpotifyAuthorityTest` 12/12,
+    `ManualOfflineDownloadQueueTest` 4/4, `I04PlaybackIntentRegressionTest` 24/25.
+  - **Uno rosso, ma c'era già prima:**
+    `I04PlaybackIntentRegressionTest.pauseThenAConfirmedNewPlayDuringFadeUsesTheLatestPlay`
+    (pausa e play premuti mentre il player cambia brano). Sembrava toccato da
+    C15, quindi l'ho rifatto girare col player com'era prima di questo lavoro
+    (commit `c74e51a8`, corsa `fy-w1a-base-i04`): fallisce uguale. Non è
+    causato da queste correzioni e qui non l'ho sistemato.
+- **Android** (corsa `fy-w1a-build`, solo `arm64-v8a`): vedi il riassunto finale
+  dell'agente.
+- **Per far girare le build in questo worktree** sono serviti: il sottomodulo
+  `engine` scaricato al commit già registrato (`d4ac0351`, nessuna modifica),
+  un `local.properties` con il solo `sdk.dir` (ignorato da git) e `JAVA_HOME`
+  sul JDK 21 di Android Studio per i test che usano Android 36 (come in
+  `docs/listening-history-S1-R1.md`).
 
 ## Cosa provare sul telefono
 
