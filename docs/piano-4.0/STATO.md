@@ -4,7 +4,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## Ultimo aggiornamento
 
-2026-12-03 21:55 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-03 22:02 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -25,7 +25,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 | B. Piano Soloist | Opus 5.5 xhigh (Claude terziario), cartella condivisa | 15:35 | **finito** 16:05, `353e2639` | `docs/piano-4.0/soloist/PIANO-SOLOIST.md` |
 | C. Novità di Square | Sonnet 5.5 xhigh (Claude terziario), cartella condivisa | 15:41 | **finito** 16:04, `4d3eafb8` | `docs/piano-4.0/square/NOVITA-SQUARE.md` |
 | W1a. Correzioni del core | Opus 5.5 high (Claude terziario), worktree da `c74e51a8` | 16:25 | al lavoro | ramo `t3/fluidify-correzioni-core`, `docs/piano-4.0/correzioni/W1a.md` |
-| W1b. Dati di Spotify | Opus 5.5 xhigh (Claude terziario), worktree da `c74e51a8` | 16:25 | consegnato `bb17d505` (C1–C9, C22, dati L9, LRCLIB); **revisione** (Opus high) ha trovato un difetto grave: la spunta delle playlist dice sempre «non salvata» e il + duplica la playlist nella libreria a ogni tocco. **Non unito.** Rimandato a correggere alle 21:26, con i punti minori e le due decisioni di Alessio (home personale e crea playlist senza la sua app) | ramo `t3/fluidify-dati-spotify`, `docs/piano-4.0/correzioni/W1b.md` |
+| W1b. Dati di Spotify | Opus 5.5 xhigh (Claude terziario), worktree da `c74e51a8` | 16:25 | **finito e unito** alle 22:02 (merge `bc287b5a`): C1–C9, C22, dati L9, LRCLIB; dopo la revisione corretto il difetto della rootlist (`6021cbce`, ricontrollato dall'orchestratore), i minori, home personale e crea playlist senza l'app di Alessio. Corsa `fy-w1b-final` PASS (201 test). Prove sul telefono in `docs/piano-4.0/correzioni/W1b.md` (~30 min) |
 | S1–S3. Soloist runtime, motore, audio | Opus 5.5 xhigh (Claude terziario), worktree da `fbf010e0` | 20:00 | **finito** ~21:45, `f19fcef9` su origin. glibc/libgcc/libatomic ricostruite da Debian 13.8 e identiche a Square; C compilato con l'NDK; `pulse.c` senza crossfade né volume sui campioni; uscita audio propria (non `AudioOutput`, che è a 16 bit). Test 56/56. **Revisione di sicurezza** (Opus xhigh) partita alle 21:5x. Non ancora unito | ramo `t3/fluidify-soloist`, `docs/piano-4.0/soloist/S1-S3.md`, `soloist/RICHIESTE-FY.md` (FY-04…) |
 
 Task id (per `task_status` / `task_cancel`):
@@ -43,7 +43,7 @@ Task id (per `task_status` / `task_cancel`):
 ## Prossimi passi dell'orchestratore
 
 1. Hash della R24 (verso le 23:40) → ad A3, per il Laboratorio (`fluidExperimentsSection(lab)`).
-2. Quando W1a / W1b consegnano: revisione indipendente (le scritture sull'account Spotify sono delicate), poi unire in `t3/fluidify-4`. W1b: dopo le correzioni, ricontrollare il difetto della rootlist prima di unire.
+2. Quando W1a consegna: revisione indipendente, poi unire in `t3/fluidify-4`. **Poi una build d'integrazione** di `t3/fluidify-4` (compila + test unitari), perché W1a/W1b partono da prima dell'engine 4.0: la fusione è pulita nel testo ma va verificata compilando.
 3. Quando A3 consegna: controllare, unire; poi l'ondata 3 (Soloist S4–S8, interfaccia delle novità di Square, Wrapped, R10/R12/R13, C24/C25/C26).
 4. S1–S3 consegnato: dopo la revisione di sicurezza, correzioni allo stesso agente, poi unire in `t3/fluidify-4`. S4–S6 partono dopo A3 (S4 = il servizio che avvia davvero Soloist; la prova di Soloist sul telefono si fa dopo S4, ~1 h 45 sul S25 e 45 min sul Tab S9, con la chiave Soloist creata da Alessio).
 5. **Sessione unica sui dispositivi** (decisa da Alessio alle 20:00) quando A3 e W1 sono uniti: chiedere le finestre all'engine con la durata (S25 ~35 min, Tab S9 15, orologio 20, AirPods/Auto 15). Per la prova del colore di Pampa Store, la copia E4 si firma con la chiave di rilascio (`-PsignDebugWithRelease=true`) e si compila dalla cartella principale, dove sta `keystore.properties` (scelta tecnica dell'orchestratore).
