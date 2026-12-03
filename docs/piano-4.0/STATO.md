@@ -4,7 +4,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## Ultimo aggiornamento
 
-2026-12-03 20:02 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-03 20:04 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -57,6 +57,11 @@ Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`),
 ## Finestre sui dispositivi
 
 Nessuna chiesta. Una sola sessione più avanti (vedi «Prossimi passi», punto 5).
+
+Dispositivi per quella sessione:
+- **Galaxy S25** `RFCY61FZDHW` (Android 17; override di densità 420 di Alessio: non toccarlo).
+- **Tab S9** `R52X50DKRBW` (esce con Alessio verso le 7:20, torna verso le 14).
+- **Galaxy Watch7 `SM-L310`** (Wear OS, API 36): **adb via Wi-Fi col debug wireless dell'orologio**. Associazione con IP:porta + codice a 6 cifre di «Associa nuovo dispositivo» (il codice lo legge Alessio → `request_secret`), poi connessione all'IP:porta di «Debug wireless», che cambia a ogni riaccensione. Vedi `tools/install-wear.ps1`, `docs/manual-qa-watch-2026-10-03.md`. Mai usato con l'engine: l'orchestratore dell'engine ne fotografa lo stato prima. Anche sull'orologio c'è Fluidify vero (`dev.pampa.fluidify`): non si tocca; la prova usa la coppia E4.
 
 ## Domande aperte per Alessio
 
