@@ -1,0 +1,63 @@
+# Fluidify e Fluid Engine 4.0
+
+- **Ramo** `t3/fluidify-engine-4`
+- **Base** `d596cba5`, con gli stessi sorgenti e test di `master` `215d59aa`
+- **Engine** R22, `068bfe1b27a7a8539463c5f33a1063244891fe71`
+
+## Cosa cambia
+
+- I due file di versione, il sottomodulo e Gradle identificano lo stesso commit di Fluid Engine. La 4.0 è ancora una versione di sviluppo. I moduli aggiunti portano l’Account Pampa e le dipendenze ora richieste dal ponte Aria e da Wear.
+- Il telefono e l’orologio di prova usano `dev.pampa.fluidify.e4`. Le varianti sono `debug` e `dev`, con il nome «Fluidify E4 Prova» in italiano. Per il collegamento al polso si usa la stessa variante e la stessa firma su entrambi. La variante `release` conserva l’identità usata dall’app pubblicata.
+- I filtri per `spotify:`, `open.spotify.com` e `link.tospotify.com` sono nel manifesto di `release`. Anche le scorciatoie sull’icona e l’installazione dal telefono all’orologio scelgono il pacchetto della coppia corretta. Sulla copia di prova si sceglie il file APK Wear `e4` con firma corrispondente. I controlli di installazione rifiutano gli APK di un altro pacchetto.
+- La riga «Account Pampa» dell’engine è in Impostazioni → Account. Apre Pampa Store e tiene distinti i due accessi. Spotify continua a gestire musica, libreria e download. Il telefono usa il colore gestito dallo Store quando disponibile e parte dall’indaco quando non c’è una scelta. La copertina del brano ha la precedenza appena ne è disponibile il colore. Il widget segue lo stesso criterio e si aggiorna al cambio di colore nello Store. La riga usa le parole dell’engine. La nuova etichetta dell’APK di prova è in inglese e in italiano. Spagnolo, francese, tedesco, portoghese, turco e hindi usano il ripiego inglese per le nuove parole quando nel modulo manca la traduzione.
+
+## Adozione della 4.0
+
+| Area | Uso in Fluidify |
+|---|---|
+| Pagine, barre e menu | Pagine eseguite dal `FluidNavHost` 4.0 e menu dal relativo host, mantenendo la pila di navigazione e il lettore incorporato. La pillola usa l’accento della scheda scelta della R22 e lascia all’engine il colore di testo e icone. I menu esistenti ricevono le voci su più righe e lo scorrimento a testo grande dalla stessa R22. |
+| Tema e impostazioni | `EngineSettingsStore` legge l’accento comune e `FluidTheme` lo applica dove manca l’accento della copertina. Fluidify mantiene la scelta chiaro, scuro e nero assoluto. L’accento della copertina cambia dentro lo stesso albero delle schermate, con l’animazione di Fluidify. La riga di collegamento allo Store è `PampaAccountRow`. |
+| Widget | Il disegno del widget esistente usa `fluidColorScheme` anche per l’accento da Store e per la copertina. La regolazione di temi e colori si vede al prossimo disegno del widget. |
+| Aggiornamenti | Il controllore e il foglio degli aggiornamenti della 4.0 continuano a usare i manifest già pubblicati. Il telefono e l’orologio verificano il pacchetto dell’APK prima di installarlo. |
+| Wear | Il tema Wear 4.0 parte dall’indaco quando manca la copertina. La Tile adotta `fluidTileColors`, mantenendo comandi e avanzamento dal player. I moduli generici 4.0 per Tile, complicazioni e scambio di eventi coprono stati semplici. Fluidify continua a usare il proprio scambio per trasferire riproduzione, coda e download e per mostrare avanzamento e copertina sul quadrante. Si veda FY-02 per il colore sul polso. |
+| Playback, media e audio | Il servizio Media3 di Fluidify coordina librespot, Connect, file locali, Canvas, Bungee, riproduzione dal polso e Android Auto. Il servizio generico dell’engine ha un suo ExoPlayer. Affiancarlo aggiungerebbe una seconda sessione con gli stessi comandi di sistema. La migrazione conserva il servizio di Fluidify. |
+
+Il codice AirPods e quello Rust non richiedono modifiche per questa integrazione. Le attività di ascolto, sincronizzazione e controllo del volume vanno confermate sul dispositivo.
+
+## Accesso Spotify nella prova
+
+Spotify torna a un indirizzo locale del telefono, `http://127.0.0.1:5588/login`. L’app che ha iniziato l’accesso tiene aperta la porta per il tempo necessario. I filtri Spotify sono indipendenti da questo passaggio. Le due app possono quindi restare installate e l’accesso nella copia E4 si fa mentre l’app vera è già collegata. Avviare due accessi contemporaneamente causerebbe una contesa sulla stessa porta. L’accesso effettivo, anche quello con l’app Spotify personale per le funzioni Web API, lo fa Alessio. Se occorre la configurazione personale, la copia E4 la riceve dal suo schermo di configurazione. [Regole di Spotify per gli indirizzi di ritorno](https://developer.spotify.com/documentation/web-api/concepts/redirect_uri)
+
+Per vedere il colore di Pampa Store su una copia E4, serve uno Store compatibile con la stessa firma. Il client dell’engine controlla la firma del provider. Gli APK con la firma di debug permettono di provare il ripiego indaco. Il collegamento allo Store con la firma di pubblicazione è da confermare sui dispositivi.
+
+## Verifiche sul PC
+
+| Corsa | Esito | Verifica |
+|---|---|---|
+| `engine-doctor.ps1 -AppRoot .` | PASS | Versioni, commit R22, moduli e cartella engine pulita. |
+| Lettura dei sorgenti XML e Gradle | PASS | Filtri limitati al manifesto di release, tre scorciatoie E4, etichette inglese e italiano, moduli coerenti. |
+| `fy-r22-compila` | PASS | Kotlin di app, Wear e core. La corsa è durata 5 min 36 s dopo 21 min 24 s in coda. Verificati tutti e sei i manifest generati. Gli APK di prova hanno l’identità E4 e i filtri Spotify sono solo nel telefono release. |
+| `fy-r22-apk-test` | In coda | APK `dev` telefono e Wear, archivio di core e test unitari di app, Wear, core e protocollo. Le librerie Rust del lotto sono limitate ad ARM64 e ARMv7. |
+
+Le corse di questo lavoro passano dalla coda Gradle condivisa. La base di confronto differisce da `master` solo per i documenti del piano. Le eventuali prove rosse della base vanno confermate eseguendo gli stessi test con la 3.0.6.
+
+## Richieste e parti ancora da chiudere
+
+- [FY-01 e FY-02](RICHIESTE-FY.md) descrivono l’indaco di serie in arrivo nella R24 e l’accento di ripiego sul polso.
+- Agganciare R23 quando l’orchestratore consegna il commit, rileggere il delta e ripetere i controlli. F8.91 è prevista nella R24.
+- Lo stato sui dispositivi si chiude con le finestre organizzate dall’orchestratore.
+
+## Prove sui dispositivi da organizzare
+
+| Dove | Passi | Durata |
+|---|---|---|
+| Galaxy S25 Ultra | Affiancare l’APK E4 a Fluidify. Aprire un URI Spotify e ciascuno dei due domini da un’altra app e controllare che E4 sia assente dalle opzioni. Provare le tre scorciatoie dall’icona E4. Alessio accede a Spotify nella copia di prova con l’altra app già collegata. Provare ricerca, coda, trasferimento Connect, testi, Canvas e un file locale con gli effetti usati da Fluidify. | 20 min |
+| Galaxy S25 Ultra, widget e offline | Con lettore vuoto vedere l’indaco, poi scegliere un accento nello Store e controllare app e widget. Avviare due brani con copertine diverse, cambiare brano con menu aperto e verificare che menu e posizione restino sul posto. Scaricare un brano di prova, mettere offline, ascoltarlo e poi tornare online. | 15 min |
+| Tab S9 | Provare Home, Libreria, Cerca, impostazioni annidate, back da bordo e di sistema con menu aperto. Controllare il pannello laterale del player, rotazione e modalità chiara, scura e nero assoluto, poi le voci dei menu e le barre con caratteri grandi. | 15 min |
+| Orologio e telefono | Affiancare i due APK E4 con la stessa firma. Controllare libreria, comandi play e salto, Tile, complicazione con copertina e progresso, passaggio al player autonomo, download e ascolto con cuffie. Provare il collegamento dopo la riapertura di entrambe le app. | 20 min |
+| AirPods e Android Auto | Verificare su AirPods l’attivazione già prevista nelle impostazioni, volume, modalità di ascolto e riaggancio. Verificare su Android Auto libreria, comandi della sessione e ritorno al telefono. | 15 min |
+
+## Scelte per Alessio
+
+- Per la prova con Pampa Store, indicare all’orchestratore quale coppia di app e Store con la stessa firma può usare. Alessio gestisce i due accessi dai dispositivi.
+- Confermare se l’accento comune di Pampa Store deve comparire anche al polso quando il lettore è vuoto. La copia attuale usa l’indaco in quel caso e la copertina quando disponibile.
