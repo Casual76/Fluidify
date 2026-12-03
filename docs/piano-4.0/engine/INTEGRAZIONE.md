@@ -53,12 +53,31 @@ La futura sezione **Funzioni sperimentali** con spegnimento remoto è assegnata 
 | Lettura dei sorgenti XML e Gradle | PASS | Filtri limitati al manifesto di release, tre scorciatoie E4, etichette inglese e italiano, moduli coerenti. |
 | `fy-r22-compila` | PASS | Kotlin di app, Wear e core. La corsa è durata 5 min 36 s dopo 21 min 24 s in coda. Verificati tutti e sei i manifest generati. Gli APK di prova hanno l’identità E4 e i filtri Spotify sono solo nel telefono release. |
 | `fy-r22-apk-test` | FAIL parziale, corsa interrotta al passaggio alla R23 | Prodotto l’APK Wear `dev` e l’archivio di core. Sul telefono si sovrapponevano due varianti di Bouncy Castle. Java 17 ha fermato l’avvio delle prove Robolectric su Android 36. La coda ha confermato il rilascio del posto dopo 42 minuti. |
-| `fy-r23-apk-test` | In corso | APK `debug` E4 e archivio di core prodotti. I sei manifest sono verificati. Wear 199/199, core 58/58, protocollo 95/95. La suite del telefono è ancora in esecuzione. Il lotto usa Java 21 di Android Studio e limita Rust ad ARM64 e ARMv7. |
+| `fy-r23-apk-test` | FAIL per i test del telefono | APK `debug` E4 e archivio di core prodotti. I sei manifest sono verificati. Wear 199/199, core 58/58, protocollo 95/95. Sul telefono 2.256 prove passate e 39 rosse, comprese 18 prove con catture di schermata. Le quattro prove dei frammenti di Aria passano. Il lotto usa Java 21 di Android Studio e limita Rust ad ARM64 e ARMv7. |
+| `fy-base-306-confronto` | FAIL atteso | Ripetute sulla base 3.0.6, con Java 21, le 39 prove rosse del telefono. 36 cadono con lo stesso tipo di errore e nello stesso punto del codice. Tre passano. |
+| `fy-r23-tre-prove` | FAIL | La prova di invio volume `I5VolumeDispatchTest` passa nella riesecuzione. Si ripetono gli altri due errori, entrambi dovuti al modo in cui i test leggono i controlli 4.0. |
+| `fy-r23-semantica` | In coda | Riesecuzione delle tre prove sulla R23 dopo l’aggiornamento dei due test UI. |
 | Verifica dei due APK R23 | PASS | Identità E4 su entrambi, stesso certificato di firma verificato con `apksigner`, filtri Spotify assenti. Verificate le tre scorciatoie E4 e la presenza delle librerie native previste per i dispositivi ARM. |
 
 Gli APK locali sono [telefono](../../../app/build/outputs/apk/debug/app-debug.apk) e [orologio](../../../wear/build/outputs/apk/debug/wear-debug.apk). L’APK del telefono include il core nativo ARM64. Quello Wear include il core ARM64 e ARMv7. Il controllo della firma conferma il requisito per il collegamento al polso. Il collegamento effettivo si verifica sui dispositivi.
 
-Le corse di questo lavoro passano dalla coda Gradle condivisa. La base di confronto differisce da `master` solo per i documenti del piano. Le eventuali prove rosse della base vanno confermate eseguendo gli stessi test con la 3.0.6.
+Le corse passano dalla coda Gradle condivisa. Il confronto usa `d596cba5` in modalità staccata nel worktree, con gli stessi sorgenti e test di `master`. A fine confronto il worktree è tornato sul ramo R23.
+
+### Prove già rosse sulla base 3.0.6
+
+| Area | Prove |
+|---|---|
+| Libreria Spotify e download (3) | `I08SpotifyLibraryTest`, `DownloadOwnerRefreshTest`, `PlaylistWriteClientTest`. |
+| Player (5) | `ExoResumeAuthorityRuntimeTest`, `I04PlaybackIntentRegressionTest` e tre casi di `I05PlaybackPersistenceRegressionTest`. |
+| Schermate Spotify (7) | Un caso di `I10DiscoveryAccessUiTest`, due di `I09CollectionSearchUiTest` e quattro di `I09DownloadStatusUiTest`. |
+| Catture di schermata (18) | Due casi di `AudioLightScreenshots`, uno di `ListeningStatsScreenshots` e tutti i 15 di `FluidifyPageLayeringTest`. Nelle due corse il file PNG atteso dalle prove non viene letto. |
+| Sessioni account e Wear (3) | Due casi di `AccountAccessTransitionsTest` e uno di `I11WearRequestSessionTest`. |
+
+### Le tre differenze rispetto alla base
+
+- `I5VolumeDispatchTest` ha fallito nella suite completa e ha passato la prova isolata sulla R23. La prova attende che un secondo filo riesca ad accodare il comando entro 500 ms. L’esito è intermittente nelle corse osservate.
+- `ListeningStatsPageTest` cerca il pulsante mese sul nodo marcato. Nella 4.0 quel nodo contiene direttamente l’azione e lo stato di accessibilità, che il test verifica ancora con il pulsante successivo disattivato.
+- `AirPodsC4MainPageTest` verifica il valore trascinato dal comando inviato al rilascio, dopo aver iniettato un nuovo valore in ingresso. Nella 4.0 il valore leggibile da TalkBack si aggiorna quando il gesto si assesta. Il test continua a verificare anche il valore accessibile dopo il rilascio.
 
 ## Richieste e parti ancora da chiudere
 
