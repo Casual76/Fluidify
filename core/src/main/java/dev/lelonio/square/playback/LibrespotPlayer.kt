@@ -1026,6 +1026,29 @@ class LibrespotPlayer(
     private var skipInFlight = false
 
     /**
+     * A skip made while paused, held until play is pressed (C15, from Square
+     * 24c12e9a).
+     *
+     * Every load is an audio key, and Spotify meters those per account: a
+     * listener paging through the queue with the music paused was spending
+     * one on every song they passed, none of which they heard, and the
+     * refusals that followed landed on the song they finally pressed play on.
+     * The screen moves at once; the engine is told when there is something to
+     * hear: on play, or when another device starts this one playing.
+     */
+    private var deferredSkip = false
+
+    /** Sends a held skip now; see [deferredSkip]. The engine is about to play. */
+    private fun sendDeferredSkip() {
+        deferredSkip = false
+        skipInFlight = true
+        handler.removeCallbacks(skipGaveUp)
+        handler.postDelayed(skipGaveUp, SKIP_CONFIRM_MS)
+        handler.removeCallbacks(settleSkip)
+        handler.post(settleSkip)
+    }
+
+    /**
      * Moves to a track, without making the user wait for the engine.
      *
      * Every skip used to be a command of its own: ten taps were ten loads, each
@@ -1056,6 +1079,22 @@ class LibrespotPlayer(
         // C.TIME_UNSET for "wherever it starts", which as a number is very
         // negative and made the bar draw itself backwards.
         this.positionMs = positionMs.coerceAtLeast(0)
+
+        // Paused on a loaded track: nothing is loaded until play; see
+        // deferredSkip. Held as a pending skip so what the engine says about
+        // the track it is still on does not pull the screen back to it.
+        if (!wantPlay && !playWhenReady && !deviceGone && engineIndex >= 0 &&
+            (deferredSkip || playbackState == Player.STATE_READY)
+        ) {
+            deferredSkip = true
+            skipPending = true
+            handler.removeCallbacks(settleSkip)
+            handler.removeCallbacks(skipGaveUp)
+            playbackState = Player.STATE_READY
+            invalidateState()
+            return
+        }
+
         playbackState = Player.STATE_BUFFERING
         skipPending = true
         invalidateState()
@@ -1182,6 +1221,7 @@ class LibrespotPlayer(
         cancelQueueLoad()
         handler.removeCallbacks(settleSkip)
         skipPending = false
+        deferredSkip = false
         skipInFlight = false
         engine("stop") { NativeBridge.stop() }
         // Dismissing playback answers the account's last track as well: leaving
@@ -1236,6 +1276,24 @@ class LibrespotPlayer(
                 return Futures.immediateVoidFuture()
             }
             onPlaybackActive(true)
+            // A skip made while paused goes out now; see deferredSkip. One load
+            // for however many songs were passed, and none at all when the
+            // listener came back to the track the engine already holds.
+            if (deferredSkip) {
+                deferredSkip = false
+                if (!engineQueueStale && engineIndex == queue.currentIndex) {
+                    skipPending = false
+                    engine("seek") { NativeBridge.seek(positionMs) }
+                } else {
+                    playbackState = Player.STATE_BUFFERING
+                    skipInFlight = true
+                    invalidateState()
+                    handler.removeCallbacks(skipGaveUp)
+                    handler.postDelayed(skipGaveUp, SKIP_CONFIRM_MS)
+                    pushQueue(positionMs = positionMs.toInt())
+                    return Futures.immediateVoidFuture()
+                }
+            }
             // A player with nothing loaded cannot be played, only given the
             // queue: after a stop, or a queue that never reached it. Anything
             // else is a play, whether or not there is a Connect device at that
@@ -1419,6 +1477,7 @@ class LibrespotPlayer(
         // A new queue: whatever the engine was playing is no longer at any
         // index of this one.
         engineIndex = -1
+        deferredSkip = false
         sounding = false
         // Shuffle before picking the track to load: with the mode on, the tapped
         // track moves to the front and the rest are reordered behind it.
@@ -1550,6 +1609,7 @@ class LibrespotPlayer(
         dropStandby()
         setPlaybackIntent(false)
         engineIndex = -1
+        deferredSkip = false
         sounding = false
         engineQueueStale = false
         skipPending = false
@@ -1627,6 +1687,7 @@ class LibrespotPlayer(
 
         queue.replace(tracks, 0)
         engineIndex = -1
+        deferredSkip = false
         sounding = false
         shuffleOrder?.let(queue::applyShuffleOrder)
         queue.currentIndex = index.coerceIn(0, queue.items.lastIndex)
@@ -1734,6 +1795,11 @@ class LibrespotPlayer(
         // learned of it.
         engineIndex = queue.currentIndex
         engineQueueStale = false
+        // Whatever was held while paused belonged to the queue just replaced.
+        if (deferredSkip) {
+            deferredSkip = false
+            skipPending = false
+        }
 
         this.positionMs = positionMs
         playWhenReady = playing
@@ -1808,6 +1874,13 @@ class LibrespotPlayer(
      */
     private fun pushOrder() {
         if (queue.items.isEmpty()) return
+        // A skip held while paused: the engine is still on another track than
+        // the screen, and telling it this index is where it is would be a lie.
+        // The whole queue goes over with the skip, on play; see deferredSkip.
+        if (deferredSkip) {
+            engineQueueStale = true
+            return
+        }
         engineIndex = queue.currentIndex
         runCatching {
             NativeBridge.setQueueOrder(queue.items.map { it.uri }, queue.currentIndex)
@@ -2111,6 +2184,9 @@ class LibrespotPlayer(
                 if (uri.isNotEmpty()) bandwidth.playing(uri)
                 loadInFlight = false
                 expectProgress()
+                // Started from elsewhere (another device, a headset) with a
+                // skip still held: the listener chose the track on screen.
+                if (deferredSkip) sendDeferredSkip()
                 if (!skipInFlight) positionMs = eventPositionMs
                 // Here as well as in handleSetPlayWhenReady: a pause can arrive
                 // from the notification, from a headset button or from another
@@ -2126,7 +2202,8 @@ class LibrespotPlayer(
                 focus.onPlaybackPaused()
                 // A pause is not a stall.
                 handler.removeCallbacks(stallWatch)
-                if (!skipInFlight) positionMs = eventPositionMs
+                // A held skip's position is the screen's, not the old track's.
+                if (!skipInFlight && !deferredSkip) positionMs = eventPositionMs
                 onPlaybackActive(false)
             }
             "position" -> {
