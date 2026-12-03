@@ -229,7 +229,9 @@ second, the engine moves to the next one, and that one is refused too. Nothing
 in the log says the word key.
 
 A refusal or a timeout now ends the load, which puts it on the retry path with
-the rest, and says so if it still cannot be played. Any other key failure keeps
+the rest, and says so if it still cannot be played. So does a key lost because
+the session dropped mid-request ("channel closed"): the file is no less
+encrypted for it (from Square, `15f53cb6`). Any other key failure keeps
 upstream's behaviour, since a genuinely unencrypted file has to go on playing.
 See also the retry in `librespot-core`'s `audio_key.rs`, which is what tries a
 refused key again before it gets this far.
