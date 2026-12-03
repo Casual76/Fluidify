@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package dev.lelonio.square.playback.soloist
+
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.EOFException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SoloistPcmTest {
+
+    private fun packet(type: Char, payload: ByteArray = ByteArray(0)): ByteArray =
+        ByteBuffer.allocate(12 + payload.size).order(ByteOrder.LITTLE_ENDIAN)
+            .put("SQPC".toByteArray()).put(type.code.toByte()).put(0).put(0).put(0).putInt(payload.size).put(payload).array()
+
+    private fun ints(vararg v: Int) = ByteBuffer.allocate(4 * v.size).order(ByteOrder.LITTLE_ENDIAN).apply { v.forEach { putInt(it) } }.array()
+
+    private fun floats(vararg v: Float) = ByteBuffer.allocate(4 * v.size).order(ByteOrder.LITTLE_ENDIAN).apply { v.forEach { putFloat(it) } }.array()
+
+    @Test
+    fun `packets are read as libsqpulse writes them, and found again after garbage`() {
+        val stream = ByteArrayOutputStream().apply {
+            write(packet('H', ints(44100, 2, 2)))
+            write("junk!".toByteArray())
+            write(packet('A', floats(0.5f, -0.25f)))
+            write(packet('P')); write(packet('R')); write(packet('F'))
+            write(packet('L', ints(1500)))
+            write(packet('V', ints(32768)))
+            write(packet('N'))
+        }.toByteArray()
+        val reader = PcmPacketReader(ByteArrayInputStream(stream))
+        assertEquals(PcmPacket.Format(44100, 2, 2), reader.next())
+        val audio = reader.next() as PcmPacket.Audio
+        assertEquals(8, audio.length)
+        assertEquals(0.5f, ByteBuffer.wrap(audio.data).order(ByteOrder.LITTLE_ENDIAN).getFloat(0))
+        assertEquals(PcmPacket.Pause, reader.next())
+        assertEquals(PcmPacket.Resume, reader.next())
+        assertEquals(PcmPacket.Flush, reader.next())
+        assertEquals(PcmPacket.Ahead(1500), reader.next())
+        assertEquals(PcmPacket.Volume(32768), reader.next())
+        assertEquals(PcmPacket.Unknown('N'), reader.next())
+        assertFalse(runCatching { reader.next() }.exceptionOrNull() !is EOFException)
+    }
+
+    @Test
+    fun `a 24-bit sample in float comes out as the very integer it was`() {
+        val values = intArrayOf(0, 1, -1, 8388607, -8388608, 1234567, -7654321)
+        val input = floats(*values.map { (it / 8388608.0).toFloat() }.toFloatArray())
+        val s24 = ByteArray(values.size * 3)
+        PcmConvert.convert(input, input.size, PcmEncoding.FLOAT, PcmEncoding.S24_PACKED, s24)
+        values.forEachIndexed { i, v ->
+            val x = (s24[i * 3].toInt() and 0xff) or ((s24[i * 3 + 1].toInt() and 0xff) shl 8) or (s24[i * 3 + 2].toInt() shl 16)
+            assertEquals(v, x)
+        }
+        val s32 = ByteArray(values.size * 4)
+        PcmConvert.convert(input, input.size, PcmEncoding.FLOAT, PcmEncoding.S32, s32)
+        val b = ByteBuffer.wrap(s32).order(ByteOrder.LITTLE_ENDIAN)
+        values.forEachIndexed { i, v -> assertEquals(v.toLong() * 256, b.getInt(i * 4).toLong()) }
+        // Square's 2^n - 1 and truncation gave 8388606 for the largest; here it stays itself.
+        assertEquals(8388607, values[3])
+    }
+
+    @Test
+    fun `down to 16 bits, a 16-bit sample passes as it is and a 24-bit one is dithered`() {
+        val exact = floats(0.5f, (-12345 / 32768.0).toFloat(), (32767 / 32768.0).toFloat(), -1f)
+        val out = ByteArray(8)
+        PcmConvert.convert(exact, exact.size, PcmEncoding.FLOAT, PcmEncoding.S16, out)
+        val s = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(listOf(16384, -12345, 32767, -32768), (0 until 4).map { s.getShort(it * 2).toInt() })
+        // Between two 16-bit steps: dithered to one of the neighbours, both seen.
+        val between = floats(*FloatArray(400) { (1000.5 / 32768.0).toFloat() })
+        val dithered = ByteArray(800)
+        PcmConvert.convert(between, between.size, PcmEncoding.FLOAT, PcmEncoding.S16, dithered)
+        val seen = (0 until 400).map { ByteBuffer.wrap(dithered).order(ByteOrder.LITTLE_ENDIAN).getShort(it * 2).toInt() }.toSet()
+        assertTrue(seen.all { it in 999..1002 })
+        assertTrue(seen.size >= 2)
+        // Clipped, never wrapped.
+        val loud = floats(1.5f, -1.5f)
+        val clipped = ByteArray(4)
+        PcmConvert.convert(loud, 8, PcmEncoding.FLOAT, PcmEncoding.S16, clipped)
+        assertEquals(32767, ByteBuffer.wrap(clipped).order(ByteOrder.LITTLE_ENDIAN).getShort(0).toInt())
+    }
+
+    @Test
+    fun `the lattice tells lossless music from lossy`() {
+        val lattice = PcmLattice()
+        val cd = floats(*FloatArray(50_000) { ((it % 200 - 100) / 32768.0).toFloat() })
+        lattice.count(cd, cd.size, PcmEncoding.FLOAT)
+        assertEquals("16-bit", lattice.verdict())
+        lattice.reset()
+        val hires = floats(*FloatArray(50_000) { ((it % 2000 - 1000 + 0.5) * 2 / 8388608.0).toFloat() })
+        lattice.count(hires, hires.size, PcmEncoding.FLOAT)
+        assertEquals("24-bit", lattice.verdict())
+        lattice.reset()
+        val lossy = floats(*FloatArray(50_000) { (Math.sin(it * 0.0123) * 0.3).toFloat() })
+        lattice.count(lossy, lossy.size, PcmEncoding.FLOAT)
+        assertNull(lattice.verdict())
+    }
+
+    @Test
+    fun `the position runs on the music heard, stops in a pause and survives a flush`() {
+        var t = 1_000L
+        val clock = MusicClock({ t })
+        // 1 s written at t=1000; the output has played 200 ms of it.
+        clock.onReceived(44_100, 44_100)
+        clock.onPlayed(200.0)
+        // Soloist: at t=1000 the song was at 30 s, moving.
+        val at = SoloistPosition(30_000, 1_000, 1.0)
+        assertEquals(29_200L, clock.positionNow(at))
+        assertEquals(800.0, clock.latencyMs(), 0.001)
+        t = 1_500
+        clock.onPlayed(700.0)
+        assertEquals(29_700L, clock.positionNow(at))
+        // Paused: nothing more is heard, the place stays.
+        t = 9_000
+        assertEquals(29_700L, clock.positionNow(at))
+        assertEquals(42_000L, clock.positionNow(SoloistPosition(42_000, 9_000, 0.0)))
+        // Flushed for a seek: what was waiting is dropped, the output counts from 0 again.
+        clock.onFlush()
+        clock.onReceived(4_410, 44_100)
+        clock.onPlayed(50.0)
+        assertEquals(60_000L - 50L, clock.positionNow(SoloistPosition(60_000, 9_000, 1.0)))
+    }
+
+    @Test
+    fun `volumes follow each other without echo, and a start never jumps the phone's volume`() {
+        var t = 0L
+        val volume = SoloistVolume({ t })
+        // Before Android's volume is told to Soloist (10 of 15), its word is answered, not obeyed.
+        assertEquals(SoloistVolume.Action.SetSoloist(67), volume.onSoloist(100, androidIndex = 10, maxIndex = 15))
+        // The send did not go through (no WebSocket yet): still not obeyed, asked again.
+        volume.sent(false)
+        assertEquals(SoloistVolume.Action.SetSoloist(67), volume.onSoloist(100, androidIndex = 10, maxIndex = 15))
+        volume.sent(true)
+        // Its echo is not news.
+        assertEquals(SoloistVolume.Action.None, volume.onSoloist(67, androidIndex = 10, maxIndex = 15))
+        assertEquals(SoloistVolume.Action.None, volume.sync(10, 15))
+        // A PC turns the phone down: Android's volume moves, the samples do not.
+        t = 5_000
+        assertEquals(SoloistVolume.Action.SetAndroid(3), volume.onSoloist(20, androidIndex = 10, maxIndex = 15))
+        // Android's own echo of that change is not sent back.
+        assertEquals(SoloistVolume.Action.None, volume.onAndroid(3, maxIndex = 15))
+        // The phone's keys: Soloist is told.
+        t = 9_000
+        assertEquals(SoloistVolume.Action.SetSoloist(27), volume.onAndroid(4, maxIndex = 15))
+        assertEquals(50, SoloistVolume.percentOfPulse(32768))
+        assertEquals(15, SoloistVolume.indexFor(100, 15))
+    }
+
+    @Test
+    fun `at the start of a stream a word of 100 percent raises the phone two steps at most`() {
+        var t = 0L
+        val volume = SoloistVolume({ t })
+        volume.sync(4, 15)
+        volume.sent(true)
+        t = 10_000
+        volume.onStream()
+        t = 11_000
+        assertEquals(SoloistVolume.Action.SetAndroid(6), volume.onSoloist(100, androidIndex = 4, maxIndex = 15))
+        // Lowering is never held back.
+        assertEquals(SoloistVolume.Action.SetAndroid(1), volume.onSoloist(6, androidIndex = 6, maxIndex = 15))
+        // Past the first seconds, the listener's word from a PC is followed.
+        t = 20_000
+        assertEquals(SoloistVolume.Action.SetAndroid(15), volume.onSoloist(100, androidIndex = 1, maxIndex = 15))
+        // A new run: told again before anything is obeyed.
+        volume.reset()
+        assertEquals(SoloistVolume.Action.SetSoloist(100), volume.onSoloist(30, androidIndex = 15, maxIndex = 15))
+    }
+
+    @Test
+    fun `the level is read, not changed`() {
+        val data = floats(0.1f, -0.8f, 0.3f, 0f)
+        val before = data.copyOf()
+        assertEquals(0.8f, PcmLevel.peak(data, data.size, PcmEncoding.FLOAT, stride = 1), 0.0001f)
+        assertTrue(before.contentEquals(data))
+    }
+}

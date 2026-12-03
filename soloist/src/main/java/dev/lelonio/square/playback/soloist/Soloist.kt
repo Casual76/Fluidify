@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package dev.lelonio.square.playback.soloist
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
+import android.os.StatFs
+import android.provider.Settings
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/**
+ * The listener's Soloist choices, kept on the phone.
+ *
+ * [experiment] is the experimental switch, off by default. Until the engine's
+ * Lab (FluidLab, F8.92, engine R24) is in this branch it is a plain internal
+ * flag with no interface; the Lab will own it then (S6).
+ */
+class SoloistSettings(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("soloist", Context.MODE_PRIVATE)
+
+    var experiment: Boolean
+        get() = prefs.getBoolean(EXPERIMENT, false)
+        set(value) = prefs.edit().putBoolean(EXPERIMENT, value).apply()
+
+    var quality: QualitySettings
+        get() = QualitySettings(wifi = choice(WIFI), mobile = choice(MOBILE))
+        set(value) = prefs.edit().putString(WIFI, encode(value.wifi)).putString(MOBILE, encode(value.mobile)).apply()
+
+    /** Soloist's own loudness normalisation; off keeps lossless bit-perfect. Follows the app's setting (S4). */
+    var normalize: Boolean
+        get() = prefs.getBoolean(NORMALIZE, false)
+        set(value) = prefs.edit().putBoolean(NORMALIZE, value).apply()
+
+    private fun choice(key: String): QualityChoice =
+        prefs.getString(key, null)?.toIntOrNull()?.let(SoloistQuality::ofLevel)?.let { QualityChoice.Fixed(it) } ?: QualityChoice.Automatic
+
+    private fun encode(choice: QualityChoice): String = when (choice) {
+        QualityChoice.Automatic -> "auto"
+        is QualityChoice.Fixed -> choice.quality.level.toString()
+    }
+
+    private companion object {
+        const val EXPERIMENT = "experiment"
+        const val WIFI = "quality.wifi"
+        const val MOBILE = "quality.mobile"
+        const val NORMALIZE = "normalize"
+    }
+}
+
+/** The engine's view of Android: files, network, the phone's name. */
+class AndroidSoloistHost(
+    private val context: Context,
+    private val settings: SoloistSettings,
+    private val policySource: () -> SoloistRemotePolicy,
+    private val username: () -> String?,
+    private val audio: SoloistAudioPort?,
+    /** The renewal, now: the build has expired, or none usable is left. */
+    private val renewNow: () -> Unit = {},
+) : SoloistHost {
+    override val home: File = SoloistRuntime.home(context)
+    override val nativeDir: File = SoloistRuntime.nativeDir(context)
+    override val tmpDir: File = context.cacheDir
+    override val testBuild: Boolean = context.packageName.endsWith(".e4")
+
+    override fun openAudio(): File? = audio?.open()
+    override fun closeAudio() {
+        audio?.close()
+    }
+
+    override fun supported() = SoloistRuntime.isSupported(context)
+    override fun wanted() = settings.experiment
+    override fun online() = network()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+
+    override fun deviceName(): String? =
+        runCatching { Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull()
+            ?.takeIf { it.isNotBlank() } ?: Build.MODEL
+
+    override fun appUsername(): String? = username()
+    override fun prepareRuntime() {
+        SoloistRuntime.install(context)
+    }
+
+    override fun writeResolver() = SoloistRuntime.writeResolver(context, home)
+
+    override fun quality(): SoloistQuality = SoloistQualityPolicy.effective(settings.quality, qualityNetwork())
+    override fun normalize() = settings.normalize
+    override fun freeBytes(): Long = runCatching { StatFs(home.apply { mkdirs() }.path).availableBytes }.getOrDefault(0L)
+    override fun policy() = policySource()
+    override fun onExpired() = renewNow()
+    override fun onBinaryUnusable() = renewNow()
+
+    /** The network as the quality sees it (metered, roaming, data saver). */
+    override fun qualityNetwork(): QualityNetwork {
+        val caps = network()
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val metered = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != true
+        return QualityNetwork(
+            metered = metered,
+            roaming = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING) == false,
+            dataSaver = connectivity?.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED,
+        )
+    }
+
+    private fun network(): NetworkCapabilities? = runCatching {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        connectivity?.getNetworkCapabilities(connectivity.activeNetwork)
+    }.getOrNull()
+}
+
+/** Where the audio bridge plugs in (S3): it makes the FIFO Soloist writes to, and reads it. */
+interface SoloistAudioPort {
+    fun open(): File?
+    fun close()
+}
+
+/**
+ * Soloist's pieces for the whole process: one engine, one updater, one
+ * diagnostics record. The playback service (S4) asks it which engine plays
+ * and drives it; until then nothing starts Soloist.
+ */
+class Soloist private constructor(context: Context) {
+    private val app = context.applicationContext
+    val settings = SoloistSettings(app)
+    val keys: SoloistKeyStore = VaultSoloistKeyStore(app)
+    val store = SoloistBuildStore(SoloistRuntime.home(app))
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private val policyFile = SoloistPolicyFile(SoloistRuntime.home(app))
+
+    /**
+     * The remote brake, from the app's update manifest (S4 sets it each time
+     * the manifest is read). Kept on disk, so the daily renewal and a fresh
+     * process apply the last one read; a change is applied at once (a
+     * Soloist suspended or running a blocked build is stopped).
+     */
+    @Volatile
+    var policy: SoloistRemotePolicy = policyFile.read()
+        set(value) {
+            if (value == field) return
+            field = value
+            policyFile.write(value)
+            scope.launch { engine.reevaluate() }
+        }
+
+    /** The account librespot is signed in to, for the account check (S4 wires it). */
+    @Volatile
+    var appUsername: () -> String? = { null }
+
+    /**
+     * Soloist's audio: libsqpulse's FIFO to an output of its own, untouched
+     * (S3). Its music clock gives the player the position on the music.
+     */
+    val audioBridge: SoloistAudio by lazy {
+        SoloistAudio(app).also { bridge -> bridge.onProblem = { diagnostics.add(SoloistDiagnostics.Kind.AUDIO, it) } }
+    }
+
+    /** Soloist's volume and Android's media volume kept as one while Soloist runs. */
+    val volumeBridge: SoloistVolumeBridge by lazy { SoloistVolumeBridge(app, engine, audioBridge) }
+
+    /** The audio port the engine opens at each start; replaceable for a probe. */
+    @Volatile
+    var audio: SoloistAudioPort? = object : SoloistAudioPort {
+        override fun open(): File? = audioBridge.open()?.also { volumeBridge.start() }
+        override fun close() {
+            volumeBridge.stop()
+            audioBridge.close()
+        }
+    }
+
+    private var cachedKey: String? = null
+
+    val diagnostics = SoloistDiagnostics(key = { cachedKey })
+
+    val engine: SoloistEngine by lazy {
+        SoloistEngine(
+            host = AndroidSoloistHost(
+                app, settings, { policy }, { appUsername() },
+                object : SoloistAudioPort {
+                    override fun open(): File? = audio?.open()
+                    override fun close() {
+                        audio?.close()
+                    }
+                },
+                renewNow = { SoloistRenewalWorker.runNow(app, accept = false) },
+            ),
+            keys = object : SoloistKeyStore {
+                override suspend fun get(): String? = keys.get().also { cachedKey = it }
+                override suspend fun set(key: String?) {
+                    keys.set(key)
+                    cachedKey = SoloistKeys.normalize(key)
+                }
+            },
+            store = store,
+            launcher = ProcessLauncher,
+            connector = OkHttpConnector(),
+            announcer = NsdAnnouncer(app),
+            strays = { SoloistStrays().killAll(it) },
+            diagnostics = diagnostics,
+            scope = scope,
+        )
+    }
+
+    val updater: SoloistUpdater by lazy {
+        SoloistUpdater(
+            home = SoloistRuntime.home(app),
+            store = store,
+            downloader = SoloistDownloader(store, File(app.cacheDir, "soloist-download"), policy = { policy }),
+            asker = NotificationAsker(app),
+            diagnostics = diagnostics,
+            onInstalled = { engine.onBuildInstalled() },
+            policy = { policy },
+        )
+    }
+
+    companion object {
+        @Volatile
+        private var instance: Soloist? = null
+
+        fun get(context: Context): Soloist = instance ?: synchronized(this) {
+            instance ?: Soloist(context).also { instance = it }
+        }
+    }
+}

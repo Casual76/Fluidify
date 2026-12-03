@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Soloist (experimental): the renewal of Spotify's binary, every 90 days. -->
+    <string name="soloist_channel">Soloist</string>
+    <string name="soloist_renewal_title">Update Soloist</string>
+    <string name="soloist_renewal_update">Update</string>
+    <plurals name="soloist_renewal_text">
+        <item quantity="one">Spotify\'s Soloist build in Fluidify stops working in %d day. Update it now?</item>
+        <item quantity="other">Spotify\'s Soloist build in Fluidify stops working in %d days. Update it now?</item>
+    </plurals>
+</resources>

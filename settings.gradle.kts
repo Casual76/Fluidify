@@ -35,6 +35,8 @@ include(":app")
 include(":core")
 include(":wear-protocol")
 include(":wear")
+// Spotify's Soloist as the phone's player (experimental); see soloist/build.gradle.kts.
+include(":soloist")
 
 // --- fluid-engine (inizio) ---
 val engineDir = file("engine")
