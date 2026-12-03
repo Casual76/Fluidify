@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Soloist's home stays on this phone: see the :soloist manifest. Everything else as before. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="soloist/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="soloist/" />
+    </device-transfer>
+</data-extraction-rules>
