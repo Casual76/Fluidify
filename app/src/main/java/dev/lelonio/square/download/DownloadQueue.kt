@@ -100,6 +100,13 @@ class DownloadQueue internal constructor(
     /** Set when the last attempt was turned away by the key limiter. */
     private var throttled = false
 
+    /**
+     * The tracks this run is fetching, which is what its progress is of (C21,
+     * from Square 81538f0d). Only touched from [drain] and [publish], which
+     * run one after the other on the pump.
+     */
+    private val run = mutableSetOf<String>()
+
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             _link.value = link()
@@ -150,6 +157,7 @@ class DownloadQueue internal constructor(
         extrasTried.clear()
         coversTried.clear()
         runningAccess = access
+        run.clear()
         holdWatch()
         // Progress ticks come off the engine's event channel; see DownloadEvents.
         val ticks = launch {
@@ -500,12 +508,21 @@ class DownloadQueue internal constructor(
     }
 
     private fun publish(access: AccountLocalDataCoordinator.Access, waiting: Waiting?) = store.read(access) {
-        val wanted = store.owners.value.values.flatten().toSet()
+        // What this run set out to fetch, not everything the phone holds.
+        //
+        // The count used to be every track claimed by every playlist kept
+        // offline, downloaded or not, so someone with five hundred songs on
+        // the phone who added one playlist watched "500 of 530": a bar that
+        // begins nearly full and a number that says nothing about the wait
+        // they are actually in. What is added while the run is going is added
+        // to it, so a second playlist asked for halfway through lengthens the
+        // same count rather than starting another one.
+        run.addAll(store.pending())
         val files = store.files.value
         _status.value = Status(
             running = true,
-            done = wanted.count(files::containsKey),
-            total = wanted.size,
+            done = run.count(files::containsKey),
+            total = run.size,
             waiting = waiting,
         )
     }
