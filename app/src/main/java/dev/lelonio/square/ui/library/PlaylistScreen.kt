@@ -605,7 +605,8 @@ fun PlaylistScreen(
 
             if (state.kind == MainViewModel.DetailKind.ARTIST) {
                 item(contentType = "artistAbout") {
-                    ArtistAbout(followers = state.followers, genres = state.genres)
+                    ArtistAbout(followers = state.followers, monthlyListeners = state.monthlyListeners,
+                        genres = state.genres)
                 }
             }
 
@@ -2078,11 +2079,15 @@ private fun formatTotal(ms: Long): String {
 @Composable
 private fun ArtistAbout(
     followers: Int,
+    monthlyListeners: Int?,
     genres: List<String>,
 ) {
     Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 14.dp)) {
+        // Last month's listeners when Spotify says (C22), as the player's Info
+        // panel already reads; the followers otherwise. Same caption, same look.
         val line = listOfNotNull(
-            followers.takeIf { it > 0 }?.let { stringResource(R.string.followers_count, compact(it)) },
+            monthlyListeners?.takeIf { it > 0 }?.let { stringResource(R.string.monthly_listeners, compact(it)) }
+                ?: followers.takeIf { it > 0 }?.let { stringResource(R.string.followers_count, compact(it)) },
             genres.take(2).joinToString(" · ") { it.replaceFirstChar(Char::uppercase) }
                 .takeIf { it.isNotEmpty() },
         ).joinToString(" · ")

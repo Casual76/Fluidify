@@ -35,6 +35,13 @@ private const val LIBRARY_WRITE = "user-library-modify"
 /** Following and unfollowing artists. */
 private const val FOLLOW_WRITE = "user-follow-modify"
 
+/**
+ * The most one search page holds for an application in development mode, which
+ * every listener's own is: Spotify cut it from 50 to 10 in March 2026 and
+ * answers 400 to more (C5). Ten is also the gateway's own page.
+ */
+const val WEB_SEARCH_LIMIT = 10
+
 interface SpotifyApi {
 
     @GET("v1/me")
@@ -77,7 +84,11 @@ interface SpotifyApi {
      * market Spotify relinks each track to the copy licensed for this account,
      * and `is_playable` becomes meaningful.
      */
-    @GET("v1/playlists/{id}/tracks")
+    // `/items` since Spotify's migration of March 2026, which took `/tracks`
+    // away from applications in development mode (C8); see PlaylistTrackDto
+    // for the field that moved with it. Answers only for playlists the
+    // account owns or collaborates on.
+    @GET("v1/playlists/{id}/items")
     suspend fun playlistTracks(
         @Path("id") playlistId: String,
         @Query("limit") limit: Int = 100,
@@ -97,7 +108,9 @@ interface SpotifyApi {
     @GET("v1/playlists/{id}")
     suspend fun playlistSnapshot(
         @Path("id") playlistId: String,
-        @Query("fields") fields: String = "snapshot_id,tracks(total)",
+        // Both spellings of the count: `items` since March 2026 for an
+        // application in development mode, `tracks` for every other caller.
+        @Query("fields") fields: String = "snapshot_id,items(total),tracks(total)",
     ): PlaylistSnapshotDto
 
     /**
@@ -109,6 +122,8 @@ interface SpotifyApi {
      * personal is what surrounds it: their own top artists, their playlists and
      * what they actually played.
      */
+    // Gone for applications in development mode since March 2026 (C6); kept
+    // for the one case it still answers, behind the gateway's browse page.
     @GET("v1/browse/new-releases")
     suspend fun newReleases(@Query("limit") limit: Int = 12): NewReleasesDto
 
@@ -153,6 +168,8 @@ interface SpotifyApi {
      * `from_token` picks the market from the logged-in account; without a market
      * the endpoint answers 400.
      */
+    // Gone for applications in development mode since March 2026 (C1): the
+    // artist page reads Spotify's own page through the gateway first.
     @GET("v1/artists/{id}/top-tracks")
     suspend fun artistTopTracks(
         @Path("id") artistId: String,
@@ -221,7 +238,7 @@ interface SpotifyApi {
      * caller's, so both are asked for.
      */
     @Headers("${ApiFactory.SESSION_AUTH}: $PLAYLIST_WRITE")
-    @POST("v1/playlists/{id}/tracks")
+    @POST("v1/playlists/{id}/items")
     suspend fun addToPlaylist(
         @Path("id") playlistId: String,
         @Body request: AddTracksRequestDto,
@@ -238,7 +255,7 @@ interface SpotifyApi {
      * Retrofit's `@DELETE` does not allow.
      */
     @Headers("${ApiFactory.SESSION_AUTH}: $PLAYLIST_WRITE")
-    @HTTP(method = "DELETE", path = "v1/playlists/{id}/tracks", hasBody = true)
+    @HTTP(method = "DELETE", path = "v1/playlists/{id}/items", hasBody = true)
     suspend fun removeFromPlaylist(
         @Path("id") playlistId: String,
         @Body request: RemoveTracksRequestDto,
@@ -247,15 +264,15 @@ interface SpotifyApi {
     /**
      * Creates a playlist owned by the signed-in account.
      *
-     * Private by default: a playlist made from a phone in the middle of
-     * listening is a working list, not a publication.
+     * `me/playlists` since March 2026: `users/{id}/playlists` is gone for
+     * applications in development mode (C4). Private unless asked otherwise: a
+     * playlist made from a phone in the middle of listening is a working list,
+     * not a publication, and [PlaylistDetailsDto.isPublic] has to be written
+     * out for that to hold (C9).
      */
     @Headers("${ApiFactory.SESSION_AUTH}: $PLAYLIST_WRITE")
-    @POST("v1/users/{userId}/playlists")
-    suspend fun createPlaylist(
-        @Path("userId") userId: String,
-        @Body request: PlaylistDetailsDto,
-    ): PlaylistDto
+    @POST("v1/me/playlists")
+    suspend fun createPlaylist(@Body request: PlaylistDetailsDto): PlaylistDto
 
     /** Renames one; the same endpoint changes description and visibility. */
     @Headers("${ApiFactory.SESSION_AUTH}: $PLAYLIST_WRITE")
@@ -358,13 +375,36 @@ interface SpotifyApi {
     @GET("v1/me/albums/contains")
     suspend fun albumsAreSaved(@Query("ids") ids: String): List<Boolean>
 
+    /**
+     * The library since March 2026, one address for everything (C2, C3):
+     * songs, albums, artists (following them), people, and playlists, named by
+     * URI. What replaced `me/tracks`, `me/albums`, `me/following` and
+     * `playlists/{id}/followers` for applications in development mode, which
+     * answer 403 or 404 there now. The scope is the kind's own, so the session
+     * credential is asked for with all of them.
+     */
+    @Headers("${ApiFactory.SESSION_AUTH}: $LIBRARY_ANY_WRITE")
+    @PUT("v1/me/library")
+    suspend fun saveToLibrary(@Query("uris") uris: String)
+
+    @Headers("${ApiFactory.SESSION_AUTH}: $LIBRARY_ANY_WRITE")
+    @DELETE("v1/me/library")
+    suspend fun removeFromLibrary(@Query("uris") uris: String)
+
+    /** Whether each of these URIs is in the library, in the order asked. */
+    @GET("v1/me/library/contains")
+    suspend fun libraryContains(@Query("uris") uris: String): List<Boolean>
+
     @GET("v1/search")
     suspend fun search(
         @Query("q") query: String,
         @Query("type") type: String = "track,album,artist,playlist",
-        @Query("limit") limit: Int = 20,
+        @Query("limit") limit: Int = WEB_SEARCH_LIMIT,
     ): SearchDto
 }
+
+/** Every scope a change to `me/library` can need, whatever kind it is about. */
+private const val LIBRARY_ANY_WRITE = "$LIBRARY_WRITE,$FOLLOW_WRITE,$PLAYLIST_WRITE"
 
 @Serializable
 data class AddTracksRequestDto(val uris: List<String>)
@@ -373,14 +413,21 @@ data class AddTracksRequestDto(val uris: List<String>)
 @Serializable
 data class PlaylistDetailsDto(
     val name: String,
-    @SerialName("public") val isPublic: Boolean = false,
+    /**
+     * Null to leave it as it is. Not a plain false with a default of false: a
+     * value equal to its default is not written out, Spotify reads a missing
+     * `public` on a new playlist as true, and "private" made public playlists
+     * (C9, Square `d4feef0e`). Creating one passes false explicitly.
+     */
+    @SerialName("public") val isPublic: Boolean? = null,
 )
 
 @Serializable
 data class PlaylistNameDto(val name: String)
 
+/** `items` on the wire since `/tracks` became `/items` (C8); `tracks` before. */
 @Serializable
-data class RemoveTracksRequestDto(val tracks: List<TrackUriDto>)
+data class RemoveTracksRequestDto(@SerialName("items") val tracks: List<TrackUriDto>)
 
 @Serializable
 data class TrackUriDto(val uri: String)
@@ -410,16 +457,27 @@ data class SavedTrackDto(
 @Serializable
 data class PlaylistSnapshotDto(
     @SerialName("snapshot_id") val snapshotId: String? = null,
-    val tracks: TotalDto? = null,
-)
+    @SerialName("tracks") val legacyTracks: TotalDto? = null,
+    /** The same count under its name since March 2026; see SpotifyApi.playlistSnapshot. */
+    val items: TotalDto? = null,
+) {
+    /** The count, whichever name it came under. */
+    val tracks: TotalDto? get() = items ?: legacyTracks
+}
 
 @Serializable
 data class TotalDto(val total: Int = 0)
 
 @Serializable
 data class PlaylistTrackDto(
-    /** Null for episodes and for tracks removed from the catalogue. */
-    val track: TrackDto? = null,
+    /**
+     * Null for episodes and for tracks removed from the catalogue.
+     *
+     * `item` on the wire since `/tracks` became `/items` (C8), where `track`
+     * was left behind as a boolean saying whether the item is one; reading
+     * `track` here would fail the whole page. Square 2.12 reads it the same way.
+     */
+    @SerialName("item") val track: TrackDto? = null,
     /** ISO-8601, and absent on playlists old enough to predate the field. */
     @SerialName("added_at") val addedAt: String? = null,
 )

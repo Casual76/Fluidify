@@ -10,6 +10,7 @@ mod catalog;
 mod collection;
 mod downloads;
 mod playlists;
+mod rootlist_rules;
 mod engine;
 mod local_player;
 #[cfg(test)]

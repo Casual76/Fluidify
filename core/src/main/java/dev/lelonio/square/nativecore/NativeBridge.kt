@@ -536,6 +536,30 @@ object NativeBridge {
      */
     fun setLiked(trackUri: String, liked: Boolean) = nativeSetLiked(trackUri, liked)
 
+    /**
+     * Puts a playlist in the account's library or takes it out, as a change to
+     * the rootlist, the way Spotify's own clients keep one. Over the access
+     * point: the Web API's follow endpoints are gone for registered
+     * applications since March 2026. Blocking; throws when it is refused.
+     * See `native/src/playlists.rs`.
+     */
+    fun setInRootlist(playlistUri: String, keep: Boolean) = nativeSetInRootlist(playlistUri, keep)
+
+    /**
+     * Makes a new playlist with the playlist service, as Spotify's own clients
+     * do, and answers its URI; it is not yet in the library ([keepNewPlaylist])
+     * and is named by [setPlaylistName]. Sent once. Throws; a message starting
+     * with `unsent:` means nothing left the phone, and only then may another
+     * road make the playlist. Blocking.
+     */
+    fun createPlaylist(name: String): String = nativeCreatePlaylist(name)
+
+    /** Puts a playlist just made into the library, public or not; never twice. Blocking. */
+    fun keepNewPlaylist(playlistUri: String, public: Boolean) = nativeKeepNewPlaylist(playlistUri, public)
+
+    /** Renames a playlist through the playlist service; the description stays. Blocking. */
+    fun setPlaylistName(playlistUri: String, name: String) = nativeSetPlaylistName(playlistUri, name)
+
     /** URI of the account's "Liked Songs" pseudo-playlist. */
     fun collectionUri(): String = nativeCollectionUri()
 
@@ -773,6 +797,10 @@ object NativeBridge {
     private external fun nativeWebToken(scopes: String): String
     private external fun nativeAddToPlaylist(playlistUri: String, trackUri: String)
     private external fun nativeSetLiked(trackUri: String, liked: Boolean)
+    private external fun nativeSetInRootlist(playlistUri: String, keep: Boolean)
+    private external fun nativeCreatePlaylist(name: String): String
+    private external fun nativeKeepNewPlaylist(playlistUri: String, public: Boolean)
+    private external fun nativeSetPlaylistName(playlistUri: String, name: String)
     private external fun nativeRemoveFromPlaylist(
         playlistUri: String,
         trackUri: String,

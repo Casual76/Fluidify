@@ -22,7 +22,6 @@ import dev.lelonio.square.data.Catalog
 import dev.lelonio.square.data.AccountLocalDataCoordinator.Access
 import dev.lelonio.square.data.AccountRequestCache
 import dev.lelonio.square.data.CatalogTrack
-import dev.lelonio.square.data.toCatalogTrack
 import dev.lelonio.square.nativecore.NativeBridge
 import dev.lelonio.square.ui.EXTRA_CONTEXT_LABEL
 import dev.lelonio.square.ui.EXTRA_CONTEXT_ORDERED
@@ -672,10 +671,12 @@ class MediaBrowseTree private constructor(
     }
 
     /**
-     * Search runs on the Web API, which is the only place Spotify exposes it —
-     * the access point has no search endpoint at all. It therefore needs the
-     * user's own registered application: without it the car gets nothing rather
-     * than an error it has no way to show.
+     * Search as the app's own search box runs it (C5): Spotify's own search
+     * through the gateway first, which needs no application of the listener's
+     * own, and the Web API only after it, at the ten results a page Spotify
+     * allows a registered application since March 2026 (thirty answered 400).
+     * The car gets nothing rather than an error it has no way to show.
+     * Square `53e50d63`.
      */
     private suspend fun search(access: Access, query: String): List<CatalogTrack> {
         accounts.requireOnline(access)
@@ -683,9 +684,14 @@ class MediaBrowseTree private constructor(
         trackCache.get(access, node)?.let { return it }
 
         val tracks = runCatching {
-            app.api.search(query, type = "track", limit = SEARCH_LIMIT)
-                .tracks?.items.orEmpty().map { it.toCatalogTrack() }
+            val labels = dev.lelonio.square.backend.SearchLabels(
+                artist = strings.getString(R.string.artist),
+                album = strings.getString(R.string.album),
+                playlist = strings.getString(R.string.playlist),
+            )
+            app.spotifyBackend.search(query, labels).tracks.take(SEARCH_LIMIT)
         }.getOrElse {
+            if (it is kotlinx.coroutines.CancellationException) throw it
             android.util.Log.w(TAG, "search failed: $it")
             emptyList()
         }
@@ -931,7 +937,8 @@ class MediaBrowseTree private constructor(
         const val SEARCH_PREFIX = "sq/q/"
 
         const val TRACK_LIMIT = 100
-        const val SEARCH_LIMIT = 30
+        /** What the gateway's page holds, and the most the Web API now gives a registered application. */
+        const val SEARCH_LIMIT = 10
 
         const val CONNECT_TRIES = 40
         const val CONNECT_POLL_MS = 250L

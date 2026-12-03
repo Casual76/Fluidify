@@ -1,4 +1,5 @@
 {
-  "_": "Hash di persisted query che upstream (Lelonio/Square) non porta. Vuoto e uno stato completo: senza hash la richiesta non parte e la pagina artista mostra i follower. Vedi PathfinderKeys.artistOverview.",
-  "artistOverview": ""
+  "_": "Hash di persisted query letti da Fluidify oltre a quelli del file di upstream (Lelonio/Square). Un valore vuoto e uno stato completo: vale quello di upstream o quello compilato nell'app. artistOverview, se pieno, scavalca quello di upstream; browsePage upstream non lo pubblica. Vedi PathfinderKeys.",
+  "artistOverview": "",
+  "browsePage": ""
 }

@@ -170,11 +170,7 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
      * and needs the loop itself. This is for callers that just want the list.
      */
     override suspend fun tracksOf(uri: String): List<CatalogTrack> = when {
-        uri.startsWith("spotify:artist:") -> {
-            check(container.webApi.isReady) { "un artista richiede la tua applicazione Spotify" }
-            container.api.artistTopTracks(uri.substringAfterLast(':')).tracks
-                .map { it.toCatalogTrack() }
-        }
+        uri.startsWith("spotify:artist:") -> artistTopTracks(uri)
 
         // Spotify's own gateway first, for both of the lists it answers for:
         // it needs nothing of the listener beyond being logged in, and hands
@@ -203,6 +199,39 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
         else -> Catalog.tracks(Catalog.contextTrackUris(uri))
     }
 
+    /**
+     * An artist's top songs, which is what playing an artist plays (C1).
+     *
+     * Spotify's own artist page first, through the gateway, in Spotify's order:
+     * it needs only the engine's session. Then the artist as the access point
+     * lists it as a context. The Web API's top tracks last: since March 2026
+     * they are refused to an application in development mode, which is every
+     * listener's own. Square `53e50d63`.
+     */
+    private suspend fun artistTopTracks(uri: String): List<CatalogTrack> {
+        suspend fun <T> quietly(block: suspend () -> T): T? = runCatching { block() }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .onFailure { android.util.Log.i(TAG, "artist songs: ${it.message}") }
+            .getOrNull()
+
+        val top = quietly {
+            container.gateway.artistOverview(uri)?.let(dev.lelonio.square.data.ArtistOverview::parse)?.topTracks
+        }.orEmpty().take(ARTIST_TOP_TRACKS)
+        if (top.isNotEmpty()) {
+            // The gateway names a song's record by address and little else;
+            // the engine fills in the rest, in the same order.
+            val resolved = quietly { Catalog.tracks(top.map { it.uri }) }?.associateBy { it.uri }
+            return if (resolved == null) top else top.map { resolved[it.uri] ?: it }
+        }
+        quietly { Catalog.tracks(Catalog.contextTrackUris(uri).take(ARTIST_TOP_TRACKS)) }
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { return it }
+        check(container.webApi.isReady) {
+            container.getString(dev.lelonio.square.R.string.wf_i10_artist_requirement)
+        }
+        return container.api.artistTopTracks(uri.substringAfterLast(':')).tracks.map { it.toCatalogTrack() }
+    }
+
     /** Everything the account has saved, newest first, a page at a time. */
     private suspend fun savedTracks(): List<CatalogTrack> {
         val network = dev.lelonio.square.data.SpotifyNetworkPolicy.capture()
@@ -229,36 +258,52 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
     }
 
     /**
-     * lossless.wtf first, Spotify's own behind it; see [Catalog.lyrics].
+     * lossless.wtf first, Spotify's own behind it; see [Catalog.lyrics]; and
+     * LRCLIB last.
      *
      * Spotify's are line-synced and only cover what Spotify itself holds. The
      * TTML archive is timed to the word where it has a track, so it is asked
      * first here for the same reason it is on the other backend, and the access
-     * point answers for everything it does not have.
+     * point answers for everything it does not have. What none of them has,
+     * the open LRCLIB database often does.
      */
     override suspend fun lyrics(
         uri: String,
         title: String,
         artist: String,
         durationMs: Long,
-    ) = dev.lelonio.square.backend.lyrics.Amll.lyrics(uri)
-        ?: Lossless.lyrics(title, artist, durationMs)
-        ?: Catalog.lyrics(uri)
+    ): dev.lelonio.square.data.Lyrics? {
+        dev.lelonio.square.backend.lyrics.Amll.lyrics(uri)?.let { return it }
+        Lossless.lyrics(title, artist, durationMs)?.let { return it }
+        val spotify = Catalog.lyrics(uri)
+        if (spotify?.synced == true) return spotify
+        // LRCLIB last (T1): for the songs nobody above has lyrics for, and for
+        // the ones Spotify has only unsynced. Not while the app is kept
+        // offline, where only what is already on the phone is asked.
+        if (dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value ||
+            dev.lelonio.square.playback.OfflineMode.active.value) return spotify
+        val open = runCatching { dev.lelonio.square.backend.lyrics.LrcLib.lyrics(title, artist, durationMs) }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrNull()
+        return when {
+            open?.synced == true -> open
+            spotify != null -> spotify
+            else -> open
+        }
+    }
 
     /**
      * Whether playlists can be made and changed.
      *
-     * The listener's own registered application is what does the writing, so
-     * that is what this asks about. It used to ask for the app's own OAuth
-     * session as well, and that session lapses while everything else goes on
-     * working — playback holds the access point's credential and does not need
-     * it. What the listener saw was the long press on a playlist doing nothing
-     * and the button for a new one gone, on an account that was signed in and
-     * could perfectly well edit.
+     * Signed in is enough: making, renaming and deleting go through the
+     * engine first, as Spotify's own clients do, and the listener's own
+     * application is only their fallback (Alessio, 3/12). Adding and taking out
+     * songs already went through the engine.
      */
     override val canEditPlaylists: Boolean
-        get() = container.spotifySignedIn && container.webApi.isReady
+        get() = container.spotifySignedIn
 
+    /** The engine first, the Web API only when the engine certainly made nothing; see SpotifyPlaylistCreation. */
     override suspend fun createPlaylist(name: String): CatalogPlaylist {
         val access = checkNotNull(container.accountLocalData.captureOnline()) { "Spotify account not ready" }
         val network = dev.lelonio.square.data.SpotifyNetworkPolicy.capture()
@@ -268,28 +313,86 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
             container.accountLocalData.requireOnline(access)
         }
         checkCurrent()
-        val userId = container.api.me().id
-        checkCurrent()
-        check(userId == access.account.id) { "Spotify profile belongs to another account" }
-        val writer = dev.lelonio.square.data.accountWriteApi(container.accountLocalData, access,
-            container.webApi.tokens, dev.lelonio.square.data.PLAYLIST_EDIT_SCOPES, network)
-        val created = writer.createPlaylist(userId, PlaylistDetailsDto(name))
-        checkCurrent()
-        return createdSpotifyPlaylist(created, userId)
+        suspend fun engine(step: () -> Unit) = withContext(Dispatchers.IO) {
+            checkCurrent()
+            network.dispatch(step)
+        }
+        return dev.lelonio.square.data.SpotifyPlaylistCreation(
+            engineReady = { NativeBridge.isConnected },
+            engineCreate = { title ->
+                withContext(Dispatchers.IO) {
+                    try { checkCurrent() } catch (refused: Exception) {
+                        if (refused is kotlinx.coroutines.CancellationException) throw refused
+                        throw IllegalStateException("unsent: ${refused.message}", refused)
+                    }
+                    network.dispatch { NativeBridge.createPlaylist(title) }
+                }
+            },
+            engineKeep = { uri -> engine { NativeBridge.keepNewPlaylist(uri, public = false) } },
+            engineName = { uri, title -> engine { NativeBridge.setPlaylistName(uri, title) } },
+            webCreate = { title ->
+                val userId = container.api.me().id
+                checkCurrent()
+                check(userId == access.account.id) { "Spotify profile belongs to another account" }
+                val writer = dev.lelonio.square.data.accountWriteApi(container.accountLocalData, access,
+                    container.webApi.tokens, dev.lelonio.square.data.PLAYLIST_EDIT_SCOPES, network)
+                // me/playlists (C4), and private said out loud (C9).
+                val created = writer.createPlaylist(PlaylistDetailsDto(title, isPublic = false))
+                checkCurrent()
+                createdSpotifyPlaylist(created, userId)
+            },
+            accountId = access.account.id,
+        ).create(name)
     }
 
+    /** Through the playlist service first; the Web API, which sets the same name, after it. */
     override suspend fun renamePlaylist(uri: String, name: String) {
         val access = checkNotNull(container.accountLocalData.captureOnline()) { "Spotify account not ready" }
+        val network = dev.lelonio.square.data.SpotifyNetworkPolicy.capture()
+        val renamed = withContext(Dispatchers.IO) {
+            runCatching {
+                container.accountLocalData.requireOnline(access)
+                network.dispatch { NativeBridge.setPlaylistName(uri, name) }
+            }
+                .onFailure { android.util.Log.w(TAG, "playlist service refused the name: ${it.message}") }
+                .isSuccess
+        }
+        if (renamed) return
         dev.lelonio.square.data.accountWriteApi(container.accountLocalData, access,
-            container.webApi.tokens, dev.lelonio.square.data.PLAYLIST_EDIT_SCOPES)
+            container.webApi.tokens, dev.lelonio.square.data.PLAYLIST_EDIT_SCOPES, network)
             .updatePlaylistDetails(uri.substringAfterLast(':'), PlaylistDetailsDto(name))
     }
 
+    /**
+     * Out of the library, which is all "delete" ever is on Spotify: out of the
+     * rootlist as Spotify's own clients do it, then `me/library`, then the old
+     * `playlists/{id}/followers`, gone for registered applications since March
+     * 2026 (C3). See SpotifyLibraryWrites.
+     */
     override suspend fun deletePlaylist(uri: String) {
         val access = checkNotNull(container.accountLocalData.captureOnline()) { "Spotify account not ready" }
-        dev.lelonio.square.data.accountWriteApi(container.accountLocalData, access,
-            container.webApi.tokens, dev.lelonio.square.data.PLAYLIST_EDIT_SCOPES)
-            .unfollowPlaylist(uri.substringAfterLast(':'))
+        val network = dev.lelonio.square.data.SpotifyNetworkPolicy.capture()
+        dev.lelonio.square.data.SpotifyLibraryWrites(
+            gatewayKeep = { _, _ -> false },
+            gatewayFollowUser = { _, _ -> false },
+            rootlist = { playlist, keep ->
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        container.accountLocalData.requireOnline(access)
+                        network.dispatch { NativeBridge.setInRootlist(playlist, keep) }
+                    }.onFailure { android.util.Log.w(TAG, "rootlist refused the delete: ${it.message}") }.isSuccess
+                }
+            },
+            writer = { scopes ->
+                dev.lelonio.square.data.accountWriteApi(container.accountLocalData, access,
+                    container.webApi.tokens, scopes, network)
+            },
+            rootlistHas = { playlist ->
+                runCatching { Catalog.playlists().any { it.uri == playlist } }
+                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                    .getOrNull()
+            },
+        ).set(uri, keep = false)
     }
 
     override fun owns(uri: String) = uri.startsWith("spotify:")
@@ -336,6 +439,9 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
          * reported the second failure.
          */
         const val WEB_API_LIBRARY_PAGE = 50
+
+        /** The songs playing an artist plays: the ten of its page. */
+        const val ARTIST_TOP_TRACKS = 10
 
         /** The same tag the rest of the library load writes under. */
         private const val TAG = "SquareUi"

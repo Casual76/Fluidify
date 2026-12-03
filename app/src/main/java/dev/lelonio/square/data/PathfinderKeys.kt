@@ -59,17 +59,52 @@ class PathfinderKeys(context: Context) {
     val search: String get() = prefs.getString(KEY_SEARCH, null) ?: DEFAULT_SEARCH
 
     /**
-     * The hash for `queryArtistOverview`, or null when nobody has published one.
+     * The hash for `queryArtistOverview`: an artist's whole page as the web
+     * player reads it — top songs, albums, singles and EPs, the newest release,
+     * the playlists built around them, listeners, followers and biography.
      *
-     * Nullable on purpose, and with no compiled-in default. Every other key here
-     * ships with the last value known to work, because the pages they serve are
-     * pages the app cannot do without and a stale hash is better than none. This
-     * one serves a single line — the monthly listener count — and the caller has
-     * a follower count to fall back on, so a wrong hash would buy nothing and
-     * cost a request per artist. No hash, no request: the fallback is not an
-     * error path, it is the ordinary one until this file says otherwise.
+     * Once nullable and empty, when it served only the monthly listener count.
+     * Since Spotify took the artist's top tracks away from the Web API (March
+     * 2026) it is the artist page itself, so it ships with the last value known
+     * to work like every other key here. Upstream publishes it in its file
+     * (Square `f915b407`); this fork's own file can still override it.
      */
-    val artistOverview: String? get() = prefs.getString(KEY_ARTIST, null)
+    val artistOverview: String
+        get() = prefs.getString(KEY_FORK_ARTIST, null)
+            ?: prefs.getString(KEY_ARTIST, null)
+            ?: DEFAULT_ARTIST_OVERVIEW
+
+    /** And for `queryArtistDiscography*`, an artist's shelves past their first page. */
+    val artistDiscography: String
+        get() = prefs.getString(KEY_DISCOGRAPHY, null) ?: DEFAULT_ARTIST_DISCOGRAPHY
+
+    /** And for `libraryV3`, the account's library by kind: followed artists, saved albums. */
+    val libraryContents: String
+        get() = prefs.getString(KEY_LIBRARY_CONTENTS, null) ?: DEFAULT_LIBRARY_CONTENTS
+
+    /** And for `addToLibrary` / `removeFromLibrary`, one document for both. */
+    val libraryEdit: String
+        get() = prefs.getString(KEY_LIBRARY_EDIT, null) ?: DEFAULT_LIBRARY_EDIT
+
+    /** And for `followUsers` / `unfollowUsers`: adding a friend. */
+    val followUsers: String
+        get() = prefs.getString(KEY_FOLLOW_USERS, null) ?: DEFAULT_FOLLOW_USERS
+
+    /** And for `userTopContent`: the account's most played artists and songs, for the home. */
+    val userTopContent: String
+        get() = prefs.getString(KEY_USER_TOP_CONTENT, null) ?: DEFAULT_USER_TOP_CONTENT
+
+    /** And for `recents`: what the account played lately, on any device, for "Jump back in". */
+    val recents: String
+        get() = prefs.getString(KEY_RECENTS, null) ?: DEFAULT_RECENTS
+
+    /**
+     * And for `browsePage`, one of Spotify's own browse pages; the home's row of
+     * new releases reads the new-releases page with it. Upstream's file does not
+     * carry it, so this fork's file can, and the binary has the last known one.
+     */
+    val browsePage: String
+        get() = prefs.getString(KEY_BROWSE_PAGE, null) ?: DEFAULT_BROWSE_PAGE
 
     /** The web client version the gateway is told about. */
     val appVersion: String get() = prefs.getString(KEY_VERSION, null) ?: DEFAULT_VERSION
@@ -103,6 +138,22 @@ class PathfinderKeys(context: Context) {
                     ?.let { edit.putString(KEY_LIBRARY, it) }
                 body.optString("search").takeIf { it.length == HASH_LENGTH }
                     ?.let { edit.putString(KEY_SEARCH, it) }
+                body.optString("artistOverview").takeIf { it.length == HASH_LENGTH }
+                    ?.let { edit.putString(KEY_ARTIST, it) }
+                body.optString("artistDiscography").takeIf { it.length == HASH_LENGTH }
+                    ?.let { edit.putString(KEY_DISCOGRAPHY, it) }
+                body.optString("libraryContents").takeIf { it.length == HASH_LENGTH }
+                    ?.let { edit.putString(KEY_LIBRARY_CONTENTS, it) }
+                body.optString("libraryEdit").takeIf { it.length == HASH_LENGTH }
+                    ?.let { edit.putString(KEY_LIBRARY_EDIT, it) }
+                body.optString("followUsers").takeIf { it.length == HASH_LENGTH }
+                    ?.let { edit.putString(KEY_FOLLOW_USERS, it) }
+                body.optString("browsePage").takeIf { it.length == HASH_LENGTH }
+                    ?.let { edit.putString(KEY_BROWSE_PAGE, it) }
+                body.optString("userTopContent").takeIf { it.length == HASH_LENGTH }
+                    ?.let { edit.putString(KEY_USER_TOP_CONTENT, it) }
+                body.optString("recents").takeIf { it.length == HASH_LENGTH }
+                    ?.let { edit.putString(KEY_RECENTS, it) }
                 body.optString("appVersion").takeIf { it.isNotEmpty() }
                     ?.let { edit.putString(KEY_VERSION, it) }
                 edit.apply()
@@ -124,8 +175,16 @@ class PathfinderKeys(context: Context) {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) error("HTTP ${response.code}")
                 val body = JSONObject(response.body?.string().orEmpty())
-                body.optString("artistOverview").takeIf { it.length == HASH_LENGTH }
-                    ?.let { prefs.edit().putString(KEY_ARTIST, it).apply() }
+                val edit = prefs.edit()
+                // An empty value takes back an override: upstream's hash, or
+                // the one in the binary, is then what is asked with again.
+                body.optString("artistOverview").let { hash ->
+                    if (hash.length == HASH_LENGTH) edit.putString(KEY_FORK_ARTIST, hash)
+                    else edit.remove(KEY_FORK_ARTIST)
+                }
+                body.optString("browsePage").takeIf { it.length == HASH_LENGTH }
+                    ?.let { edit.putString(KEY_BROWSE_PAGE, it) }
+                edit.apply()
             }
         }.onFailure { android.util.Log.i(TAG, "no fork hashes today: $it") }
     }
@@ -139,7 +198,17 @@ class PathfinderKeys(context: Context) {
         const val KEY_LIBRARY = "library"
         const val KEY_SEARCH = "search"
         const val KEY_VERSION = "app_version"
-        const val KEY_ARTIST = "artist_overview"
+        /** Upstream's hash. Kept apart from the fork's own so each file can change only its own. */
+        const val KEY_ARTIST = "artist_overview_upstream"
+        /** The fork's override; the key the empty file used to write, so an old value is still read. */
+        const val KEY_FORK_ARTIST = "artist_overview"
+        const val KEY_DISCOGRAPHY = "artist_discography"
+        const val KEY_LIBRARY_CONTENTS = "library_contents"
+        const val KEY_LIBRARY_EDIT = "library_edit"
+        const val KEY_FOLLOW_USERS = "follow_users"
+        const val KEY_BROWSE_PAGE = "browse_page"
+        const val KEY_USER_TOP_CONTENT = "user_top_content"
+        const val KEY_RECENTS = "recents"
         const val KEY_CHECKED = "checked_at"
 
         /** Once a day: these change with Spotify's releases, not with ours. */
@@ -165,11 +234,9 @@ class PathfinderKeys(context: Context) {
             "https://raw.githubusercontent.com/$PATHFINDER_REPO/master/pathfinder.json"
 
         /**
-         * The fork's own file, for hashes upstream has no reason to carry.
-         *
-         * Empty in the repository until somebody puts a working hash in it, and
-         * that is a complete state rather than a placeholder: see
-         * [artistOverview].
+         * The fork's own file, for hashes upstream has no reason to carry, and
+         * for overriding one of upstream's when Fluidify needs a different one
+         * first. Empty values are a complete state: they leave upstream's.
          */
         const val FLUIDIFY_URL =
             "https://raw.githubusercontent.com/Casual76/Fluidify/master/pathfinder-fluidify.json"
@@ -179,12 +246,31 @@ class PathfinderKeys(context: Context) {
             "76243c78b0e20ecdbe41b794dec8cbe73f75e585b0a7201b8d2e84578412847a"
         const val DEFAULT_LIKED =
             "c2c53c28f71da143c0753c22dc84d98b315cb4275472ea5a597c29338ae20b23"
+        /** Square `b785e156`: the playlist query was rebuilt and the old hash retired. */
         const val DEFAULT_PLAYLIST =
-            "86dde7b9d9356e2369414647cf6950cfed96e778e129cfdfc99aea6c1613b3b0"
+            "8964e8eafb21aa992a7d951d256d83285c04be2105d209262901de70cb97584a"
         const val DEFAULT_LIBRARY =
             "134337999233cc6fdd6b1e6dbf94841409f04a946c5c7b744b09ba0dfe5a85ed"
         const val DEFAULT_SEARCH =
             "db61238974d27839a136c9dc02bfdbe3fab7635f21cf85976ebff9a1ee281345"
+        /** The rest from upstream's pathfinder.json at Square 2.12.0. */
+        const val DEFAULT_ARTIST_OVERVIEW =
+            "eafb1620d783ece118e72fbfede2b0064483e029d3c1aafafa1c2de0e25a89e7"
+        const val DEFAULT_ARTIST_DISCOGRAPHY =
+            "5e07d323febb57b4a56a42abbf781490e58764aa45feb6e3dc0591564fc56599"
+        const val DEFAULT_LIBRARY_CONTENTS =
+            "390c78e5b951029bad359785e69b07b536a509c581cbcd0aded5e5067f187455"
+        const val DEFAULT_LIBRARY_EDIT =
+            "896ebcb47815681340860d121cb5d494e157e2a78d3950385cd54e0393c67148"
+        const val DEFAULT_FOLLOW_USERS =
+            "c00e0cb6c7766e7230fc256cf4fe07aec63b53d1160a323940fce7b664e95596"
+        const val DEFAULT_USER_TOP_CONTENT =
+            "61b7353d3625780022dbc63d459eb64cd609e7e5e2a820f9160d65030efe2e15"
+        const val DEFAULT_RECENTS =
+            "94be830be40f0f3759ef83a4ea6e4dd1bef1f6108f7502c11ee1fa7fb1bb1658"
+        /** Compiled into Square 2.12.0 (PathfinderKeys.DEFAULT_BROWSE_PAGE); not in its file. */
+        const val DEFAULT_BROWSE_PAGE =
+            "f5c4e6d668f5716464a231c1cc8b22c1cbf6ad68b09929fd7de813a30581298b"
         const val DEFAULT_VERSION = "1.2.97.155.g5dd0dcaf-development"
     }
 }
