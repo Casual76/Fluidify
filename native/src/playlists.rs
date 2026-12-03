@@ -62,6 +62,7 @@
 use crate::engine::{with_session, EngineResult};
 use http::Method;
 use librespot_core::spclient::RequestOptions;
+use librespot_core::Session;
 use librespot_core::spotify_uri::SpotifyUri;
 use librespot_protocol::playlist4_external::{
     op::Kind as OpKind, Add, Delta, Item, ItemAttributes, ListChanges, Op, Rem, SelectedListContent,
@@ -133,7 +134,23 @@ pub fn remove_track(playlist_uri: &str, track_uri: &str, index: u32) -> EngineRe
 /// position, so neither needs the list's current revision. Sent once, for the
 /// same reason as [`apply`]: the default re-sends on a 5xx, and an add that
 /// lands twice is the playlist twice in the library.
+///
+/// Read first, and nothing is sent when the playlist is already where it is
+/// meant to be: adding is not idempotent on Spotify's side, and a plus that
+/// showed the wrong state put a second copy in the library on every tap. A
+/// rootlist that cannot be read is an error rather than a blind write.
 pub fn set_in_rootlist(playlist_uri: &str, keep: bool) -> EngineResult<()> {
+    change_rootlist(playlist_uri, keep, None)
+}
+
+/// Puts a playlist just made into the account's library, public or not: the
+/// second step of [`create_playlist`], as Spotify's own clients make one. The
+/// same read-first rule as [`set_in_rootlist`], so a retry never adds it twice.
+pub fn keep_new_playlist(playlist_uri: &str, public: bool) -> EngineResult<()> {
+    change_rootlist(playlist_uri, true, Some(public))
+}
+
+fn change_rootlist(playlist_uri: &str, keep: bool, public: Option<bool>) -> EngineResult<()> {
     if !playlist_uri.starts_with("spotify:playlist:") {
         return Err(format!("not a playlist: {playlist_uri}"));
     }
@@ -168,10 +185,16 @@ pub fn set_in_rootlist(playlist_uri: &str, keep: bool) -> EngineResult<()> {
     changes.deltas.push(delta);
 
     let handle = crate::engine::runtime_handle()?;
+    let wanted = playlist_uri.to_string();
     handle.block_on(crate::engine::within(crate::engine::CALL_TIMEOUT, "the library change", async move {
         let user = session.username();
         if user.is_empty() {
             return Err("no account to change the library of".into());
+        }
+        let present = rootlist_holds(&session, &wanted).await?;
+        if !crate::rootlist_rules::change_needed(keep, present) {
+            log::info!("rootlist: playlist already {}", if keep { "there" } else { "gone" });
+            return Ok(());
         }
         let endpoint = format!("/playlist/v2/user/{user}/rootlist/changes");
         session
@@ -189,6 +212,34 @@ pub fn set_in_rootlist(playlist_uri: &str, keep: bool) -> EngineResult<()> {
         Ok(())
     }))?
 }
+
+/// Whether the account's rootlist holds `uri`, read a page at a time to its end.
+async fn rootlist_holds(session: &Session, uri: &str) -> EngineResult<bool> {
+    let mut from = 0usize;
+    loop {
+        let bytes = session
+            .spclient()
+            .get_rootlist(from, Some(ROOTLIST_PAGE))
+            .await
+            .map_err(|e| format!("rootlist read failed: {e}"))?;
+        let list = SelectedListContent::parse_from_bytes(&bytes)
+            .map_err(|e| format!("rootlist was not a SelectedListContent: {e}"))?;
+        let contents = &list.contents;
+        if contents.pos() < 0 || contents.pos() as usize != from {
+            return Err("rootlist incomplete: unexpected page offset".into());
+        }
+        if crate::rootlist_rules::page_holds(contents.items.iter().map(|item| item.uri()), uri) {
+            return Ok(true);
+        }
+        match crate::recovery_policy::next_page(from, contents.items.len(), contents.truncated())? {
+            Some(next) => from = next,
+            None => return Ok(false),
+        }
+    }
+}
+
+/// Raw rootlist entries per page, as `catalog::rootlist` reads them.
+const ROOTLIST_PAGE: usize = 250;
 
 /// Sends one operation, once, and works out whether it took.
 ///

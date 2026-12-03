@@ -942,6 +942,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 dev.lelonio.square.data.accountWriteApi(accounts, access, container.webApi.tokens,
                                     scopes, permit)
                             },
+                            rootlistHas = { playlist -> rootlistUris()?.let { playlist in it } },
                         ).set(uri, keep = false)
                     }
                     override suspend fun remove(uri: String, trackUri: String, index: Int) {
@@ -4014,8 +4015,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 dev.lelonio.square.data.accountWriteApi(container.accountLocalData, access,
                     container.webApi.tokens, scopes, network)
             },
+            rootlistHas = { uri -> rootlistUris()?.let { uri in it } },
         )
     }
+
+    /**
+     * The playlists in the account's rootlist, read whole from the engine; null
+     * when it cannot be read. This, not the gateway, is where a kept playlist
+     * is (see SpotifyLibraryReads).
+     */
+    private suspend fun rootlistUris(): List<String>? =
+        runCatching { Catalog.playlists().map { it.uri } }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .onFailure { android.util.Log.w(TAG, "rootlist not read: ${describe(it)}") }
+            .getOrNull()
 
     /** A playlist into the rootlist or out of it, over the engine; false when it was refused. */
     private suspend fun keepInRootlist(
@@ -4035,29 +4048,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Whether the account follows this artist or person, or keeps this album or
      * playlist; null when nobody will say, which leaves the button off rather
-     * than wrong.
-     *
-     * The gateway first, as the web player asks; then the Web API's
-     * `me/library/contains`, which replaced the per-kind questions in March
-     * 2026; then the old question, for a credential it still answers.
+     * than wrong. A playlist is asked of the rootlist and never of the gateway;
+     * see SpotifyLibraryReads for the order.
      */
-    private suspend fun keptInSpotify(uri: String): Boolean? {
-        val kind = dev.lelonio.square.data.SpotifyLibraryWrites.kindOf(uri) ?: return null
-        val id = uri.substringAfterLast(':')
-        if (kind != "user") container.gateway.inLibrary(listOf(uri))?.firstOrNull()?.let { return it }
-        if (!container.webApi.isReady) return null
-        suspend fun <T> quietly(block: suspend () -> T): T? = runCatching { block() }
-            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-            .onFailure { android.util.Log.i(TAG, "cannot tell if $kind is kept: ${describe(it)}") }
-            .getOrNull()
-        quietly { container.api.libraryContains(uri).firstOrNull() }?.let { return it }
-        return when (kind) {
-            "artist", "user" -> quietly { container.api.isFollowing(type = kind, ids = id).firstOrNull() }
-            "album" -> quietly { container.api.albumsAreSaved(id).firstOrNull() }
-            "playlist" -> quietly { container.api.playlistIsFollowed(id, container.api.me().id).firstOrNull() }
-            else -> null
-        }
-    }
+    private suspend fun keptInSpotify(uri: String): Boolean? = dev.lelonio.square.data.SpotifyLibraryReads(
+        rootlist = ::rootlistUris,
+        gatewayLookup = { uris -> container.gateway.inLibrary(uris) },
+        webApiReady = { container.webApi.isReady },
+        webContains = { container.api.libraryContains(it) },
+        legacy = { kind, id ->
+            when (kind) {
+                "artist", "user" -> container.api.isFollowing(type = kind, ids = id).firstOrNull()
+                "album" -> container.api.albumsAreSaved(id).firstOrNull()
+                "playlist" -> container.api.playlistIsFollowed(id, container.api.me().id).firstOrNull()
+                else -> null
+            }
+        },
+    ).kept(uri)
 
     /** [keptInSpotify] for a follow, with the library already on this phone as the last word. */
     private suspend fun followsSpotify(kind: String, id: String): Boolean? {

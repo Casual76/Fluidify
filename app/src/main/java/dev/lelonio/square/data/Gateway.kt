@@ -249,8 +249,12 @@ class Gateway(private val keys: PathfinderKeys) {
      * which is the shape that matters here as much as the count: a question
      * asked once a song, all day, is a pattern nothing but a machine makes.
      *
-     * Null when the gateway will not answer, or when it answers about a
-     * different number of things than it was asked about.
+     * Null when the gateway will not answer, when it answers about a
+     * different number of things than it was asked about, or when any of its
+     * answers is not a plain yes or no; see [GatewayAnswers.libraryLookup].
+     *
+     * Not for playlists: this does not look in the rootlist, where a kept
+     * playlist is, and says no for every one (Square `f915b407`).
      */
     suspend fun inLibrary(uris: List<String>): List<Boolean>? {
         if (uris.isEmpty()) return emptyList()
@@ -263,13 +267,7 @@ class Gateway(private val keys: PathfinderKeys) {
                 hash = keys.library,
                 variables = """{"uris":[${uris.joinToString(",") { "\"$it\"" }}]}""",
             )
-            val lookup = org.json.JSONObject(raw)
-                .getJSONObject("data")
-                .getJSONArray("lookup")
-            if (lookup.length() != uris.size) return null
-            (0 until lookup.length()).map { index ->
-                lookup.optJSONObject(index)?.optJSONObject("data")?.optBoolean("saved") == true
-            }
+            GatewayAnswers.libraryLookup(raw, uris.size)
         }
             .onFailure { android.util.Log.i(TAG, "library lookup unavailable: ${it.message}") }
             .getOrNull()

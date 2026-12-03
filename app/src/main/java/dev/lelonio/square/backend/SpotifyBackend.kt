@@ -357,6 +357,11 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
                 dev.lelonio.square.data.accountWriteApi(container.accountLocalData, access,
                     container.webApi.tokens, scopes, network)
             },
+            rootlistHas = { playlist ->
+                runCatching { Catalog.playlists().any { it.uri == playlist } }
+                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                    .getOrNull()
+            },
         ).set(uri, keep = false)
     }
 

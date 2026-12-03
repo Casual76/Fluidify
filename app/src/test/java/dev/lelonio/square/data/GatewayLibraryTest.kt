@@ -51,6 +51,19 @@ class GatewayLibraryTest {
         assertNull(GatewayLibrary.parseAlbums("""{"errors":[{"message":"nope"}]}"""))
     }
 
+    @Test fun theLibraryLookupIsYesNoOrNothing() {
+        val answer = """{"data":{"lookup":[
+            {"__typename":"LibraryLookupResult","data":{"saved":true}},
+            {"__typename":"LibraryLookupResult","data":{"saved":false}}]}}"""
+        assertEquals(listOf(true, false), GatewayAnswers.libraryLookup(answer, 2))
+        assertNull(GatewayAnswers.libraryLookup(answer, 3))
+        // An entry without a plain yes or no is not a no.
+        assertNull(GatewayAnswers.libraryLookup("""{"data":{"lookup":[{"data":{}}]}}""", 1))
+        assertNull(GatewayAnswers.libraryLookup("""{"data":{"lookup":[{"data":{"saved":null}}]}}""", 1))
+        assertNull(GatewayAnswers.libraryLookup("""{"data":{"lookup":[{"__typename":"GenericError"}]}}""", 1))
+        assertNull(GatewayAnswers.libraryLookup("""{"errors":[{"message":"PersistedQueryNotFound"}]}""", 1))
+    }
+
     @Test fun aChangeTookOnlyWithDataAndNoErrors() {
         assertTrue(GatewayAnswers.accepted("""{"data":{"addToLibrary":{"__typename":"AddToLibraryResponse"}}}"""))
         assertFalse(GatewayAnswers.accepted("""{"errors":[{"message":"PersistedQueryNotFound"}]}"""))

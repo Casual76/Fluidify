@@ -61,6 +61,22 @@ object GatewayLibrary {
 object GatewayAnswers {
 
     /**
+     * `areEntitiesInLibrary`'s answer, one yes or no per thing asked, in order.
+     *
+     * Null rather than a guess when any entry has no `saved` boolean, or the
+     * answer is about a different number of things: a missing answer read as
+     * "no" is what put a plus on everything, and null lets the caller ask
+     * somewhere else.
+     */
+    fun libraryLookup(json: String, expected: Int): List<Boolean>? = runCatching {
+        val lookup = JSONObject(json).getJSONObject("data").getJSONArray("lookup")
+        if (lookup.length() != expected) return null
+        (0 until lookup.length()).map { index ->
+            lookup.optJSONObject(index)?.optJSONObject("data")?.opt("saved") as? Boolean ?: return null
+        }
+    }.getOrNull()
+
+    /**
      * Whether a mutation took: an answer with data and no `errors`.
      *
      * The gateway answers 200 to almost everything, a retired hash and a

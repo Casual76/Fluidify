@@ -33,11 +33,22 @@ internal class SpotifyLibraryWrites(
     private val rootlist: suspend (uri: String, keep: Boolean) -> Boolean,
     /** A Web API client able to write with [scopes]. */
     private val writer: suspend (scopes: String) -> SpotifyApi,
+    /**
+     * Whether the rootlist already holds this playlist; null when it could not
+     * be read. Asked before a playlist is kept or let go, so a second tap, or
+     * a tick that was wrong, never adds the playlist to the library twice. The
+     * engine checks the same before it writes (native/src/playlists.rs).
+     */
+    private val rootlistHas: suspend (uri: String) -> Boolean? = { null },
 ) {
 
     suspend fun set(uri: String, keep: Boolean) {
         val kind = kindOf(uri) ?: throw IllegalArgumentException("not a Spotify URI: $uri")
         val id = uri.substringAfterLast(':')
+        if (kind == "playlist" && rootlistHas(uri) == keep) {
+            android.util.Log.i(TAG, "playlist already ${if (keep) "kept" else "gone"}; nothing to change")
+            return
+        }
         val own = when (kind) {
             "user" -> gatewayFollowUser(id, keep)
             "playlist" -> rootlist(uri, keep)
@@ -77,7 +88,14 @@ internal class SpotifyLibraryWrites(
         /** What a removed or refused address answers; anything else is a real error to report. */
         private val LEGACY_WORTH_TRYING = setOf(400, 403, 404, 405, 410)
 
-        fun kindOf(uri: String): String? = uri.split(':').takeIf { it.size >= 3 && it[0] == "spotify" }?.get(1)
+        /**
+         * The kind of a plain `spotify:kind:id`, and nothing else: a longer one
+         * such as `spotify:user:X:playlist:Y` would otherwise read as "follow
+         * the person Y".
+         */
+        fun kindOf(uri: String): String? = uri.split(':')
+            .takeIf { it.size == 3 && it[0] == "spotify" && it[1].isNotEmpty() && it[2].isNotEmpty() }
+            ?.get(1)
 
         fun scopesFor(kind: String): String = when (kind) {
             "playlist" -> PLAYLIST_EDIT_SCOPES

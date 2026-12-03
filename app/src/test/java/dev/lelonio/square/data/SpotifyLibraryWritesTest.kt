@@ -38,12 +38,36 @@ class SpotifyLibraryWritesTest {
         own: Boolean = false,
         roads: MutableList<String> = mutableListOf(),
         scopes: MutableList<String> = mutableListOf(),
+        inRootlist: Boolean? = null,
     ) = SpotifyLibraryWrites(
         gatewayKeep = { uri, keep -> roads += "gateway $uri $keep"; own },
         gatewayFollowUser = { name, follow -> roads += "friend $name $follow"; own },
         rootlist = { uri, keep -> roads += "rootlist $uri $keep"; own },
         writer = { scope -> scopes += scope; api.api },
+        rootlistHas = { roads += "has $it"; inRootlist },
     )
+
+    @Test fun aPlaylistAlreadyKeptIsNotAddedAgainAnywhere() = runBlocking {
+        val api = FakeApi()
+        val roads = mutableListOf<String>()
+        writes(api, own = true, roads = roads, inRootlist = true).set("spotify:playlist:p", keep = true)
+        writes(api, own = true, roads = roads, inRootlist = false).set("spotify:playlist:q", keep = false)
+        assertEquals(listOf("has spotify:playlist:p", "has spotify:playlist:q"), roads)
+        assertTrue(api.calls.isEmpty())
+    }
+
+    @Test fun aPlaylistNotYetKeptIsAddedOnce() = runBlocking {
+        val api = FakeApi()
+        val roads = mutableListOf<String>()
+        writes(api, own = true, roads = roads, inRootlist = false).set("spotify:playlist:p", keep = true)
+        // An unreadable rootlist does not stop the change; the engine reads it again before it writes.
+        writes(api, own = true, roads = roads, inRootlist = null).set("spotify:playlist:q", keep = true)
+        assertEquals(
+            listOf("has spotify:playlist:p", "rootlist spotify:playlist:p true",
+                "has spotify:playlist:q", "rootlist spotify:playlist:q true"),
+            roads,
+        )
+    }
 
     @Test fun spotifysOwnRoadIsEnoughWhenItTakes() = runBlocking {
         val api = FakeApi()
@@ -53,7 +77,7 @@ class SpotifyLibraryWritesTest {
         writes(api, own = true, roads = roads).set("spotify:user:someone", keep = true)
         writes(api, own = true, roads = roads).set("spotify:album:b", keep = true)
         assertEquals(
-            listOf("gateway spotify:artist:a true", "rootlist spotify:playlist:p false",
+            listOf("gateway spotify:artist:a true", "has spotify:playlist:p", "rootlist spotify:playlist:p false",
                 "friend someone true", "gateway spotify:album:b true"),
             roads,
         )
@@ -111,6 +135,8 @@ class SpotifyLibraryWritesTest {
     @Test fun kindsAndScopes() {
         assertEquals("playlist", SpotifyLibraryWrites.kindOf("spotify:playlist:x"))
         assertEquals(null, SpotifyLibraryWrites.kindOf("downloads:liked"))
+        assertEquals(null, SpotifyLibraryWrites.kindOf("spotify:user:someone:playlist:x"))
+        assertEquals(null, SpotifyLibraryWrites.kindOf("spotify:artist:"))
         assertSame(PLAYLIST_EDIT_SCOPES, SpotifyLibraryWrites.scopesFor("playlist"))
         assertEquals("user-library-modify", SpotifyLibraryWrites.scopesFor("track"))
     }
