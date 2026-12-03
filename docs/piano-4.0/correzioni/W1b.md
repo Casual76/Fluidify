@@ -196,6 +196,7 @@ Tutte le corse sono passate dalla coda condivisa del PC.
   - `I08SpotifyLibraryTest` e `PlaylistWriteClientTest`: già rossi, più vecchi del codice (confermato dall'orchestratore); lasciati così.
   - 4 classi non partono per l'ambiente (Robolectric vuole Java 21 per l'SDK 36, la build usa Java 17): `FluidifyPageLayeringTest`, `PlaylistContextCachesTest`, `PlaylistNavigationUiTest`, `I07DiscoveryRequestsTest`.
   - `DownloadOwnerRefreshTest` (1) e `AccountAccessTransitionsTest` (2): entrati nella corsa perché questa volta ho lanciato tutto `data.*` e `ui.requests.*`; provano `DownloadStore`, `AccountAccessTransitions` e il coordinatore degli account, che questo ramo non tocca. Non li ho rilanciati sul commit di partenza.
+- Corsa di conferma sul commit pubblicato (`fy-w1b-final`): **PASS**. 201 test in 28 classi (i test nuovi e quelli vicini: ponte con Aria, modifiche alle playlist, home, navigazione artista), **0 falliti**; il core Rust risulta già aggiornato perché il codice nativo è lo stesso compilato in `fy-w1b-r2`.
 
 ## Da provare sul telefono (circa 30 minuti)
 
