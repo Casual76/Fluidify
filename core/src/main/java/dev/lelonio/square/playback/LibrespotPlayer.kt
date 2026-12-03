@@ -181,8 +181,12 @@ class LibrespotPlayer(
         onResume = {
             if (!released && !isRemotePlayback) {
                 setPlaybackIntent(true)
-                if (engineQueueStale) pushQueue(positionMs = positionMs.toInt())
-                else engine("play", playCommand)
+                // A skip held while paused (C15) goes out here too: otherwise
+                // the end of a call played the old track for a moment.
+                if (!playHeldSkip()) {
+                    if (engineQueueStale) pushQueue(positionMs = positionMs.toInt())
+                    else engine("play", playCommand)
+                }
                 onPlaybackActive(true)
             }
         },
@@ -443,6 +447,11 @@ class LibrespotPlayer(
         queue: dev.lelonio.square.data.RemoteQueue = dev.lelonio.square.data.RemoteQueue(),
     ) {
         if (released) return
+        // Another device has the music now: a skip held here while paused
+        // (C15) belongs to a queue that is no longer the one playing, and sent
+        // later it would pull the engine back to a track left behind. First,
+        // whatever else this report leads to.
+        if (playback != null) dropDeferredSkip()
         if (dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value) {
             retireRemoteProjection(); invalidateState(); return
         }
@@ -1038,9 +1047,64 @@ class LibrespotPlayer(
      */
     private var deferredSkip = false
 
+    /**
+     * The track the engine was paused on when the skip was held: only that one
+     * starting to play (from another device, a headset) is the listener going
+     * on with the queue on screen. Anything else playing is a choice made
+     * elsewhere, and the held skip is dropped rather than sent over it.
+     */
+    private var deferredHeldUri: String? = null
+
+    /** Forgets a held skip; the screen follows the engine again. */
+    private fun dropDeferredSkip() {
+        if (!deferredSkip) return
+        deferredSkip = false
+        deferredHeldUri = null
+        skipPending = false
+    }
+
+    /**
+     * Play pressed with a skip held: the skip goes out now. One load for
+     * however many songs were passed, and none at all when the listener came
+     * back to the track the engine already holds (then only a seek, and the
+     * caller plays as usual).
+     *
+     * The load is the whole queue ([pushQueue]) rather than a step with next
+     * or previous: the engine is paused on a track that may be several away,
+     * and the queue may have been edited meanwhile ([pushOrder] holds off while
+     * a skip waits), so a single load with the queue as it is now is the one
+     * command that lands on the right track whatever happened in between.
+     *
+     * @return true when the queue was loaded, which starts playing by itself.
+     */
+    private fun playHeldSkip(): Boolean {
+        if (!deferredSkip) return false
+        deferredSkip = false
+        deferredHeldUri = null
+        // A skip to the next item arrives as "its default position",
+        // C.TIME_UNSET, which as a number is very negative.
+        positionMs = positionMs.coerceAtLeast(0)
+        if (!engineQueueStale && engineIndex == queue.currentIndex) {
+            skipPending = false
+            val at = positionMs
+            engine("seek") { NativeBridge.seek(at) }
+            return false
+        }
+        playbackState = Player.STATE_BUFFERING
+        skipInFlight = true
+        invalidateState()
+        handler.removeCallbacks(skipGaveUp)
+        handler.postDelayed(skipGaveUp, SKIP_CONFIRM_MS)
+        pushQueue(positionMs = positionMs.toInt())
+        return true
+    }
+
     /** Sends a held skip now; see [deferredSkip]. The engine is about to play. */
     private fun sendDeferredSkip() {
         deferredSkip = false
+        deferredHeldUri = null
+        // See playHeldSkip: a skip's "default position" is very negative.
+        positionMs = positionMs.coerceAtLeast(0)
         skipInFlight = true
         handler.removeCallbacks(skipGaveUp)
         handler.postDelayed(skipGaveUp, SKIP_CONFIRM_MS)
@@ -1086,6 +1150,7 @@ class LibrespotPlayer(
         if (!wantPlay && !playWhenReady && !deviceGone && engineIndex >= 0 &&
             (deferredSkip || playbackState == Player.STATE_READY)
         ) {
+            if (!deferredSkip) deferredHeldUri = queue.items.getOrNull(engineIndex)?.uri
             deferredSkip = true
             skipPending = true
             handler.removeCallbacks(settleSkip)
@@ -1276,28 +1341,8 @@ class LibrespotPlayer(
                 return Futures.immediateVoidFuture()
             }
             onPlaybackActive(true)
-            // A skip made while paused goes out now; see deferredSkip. One load
-            // for however many songs were passed, and none at all when the
-            // listener came back to the track the engine already holds.
-            if (deferredSkip) {
-                deferredSkip = false
-                // A skip to the next item arrives as "its default position",
-                // C.TIME_UNSET, which as a number is very negative.
-                positionMs = positionMs.coerceAtLeast(0)
-                if (!engineQueueStale && engineIndex == queue.currentIndex) {
-                    skipPending = false
-                    val at = positionMs
-                    engine("seek") { NativeBridge.seek(at) }
-                } else {
-                    playbackState = Player.STATE_BUFFERING
-                    skipInFlight = true
-                    invalidateState()
-                    handler.removeCallbacks(skipGaveUp)
-                    handler.postDelayed(skipGaveUp, SKIP_CONFIRM_MS)
-                    pushQueue(positionMs = positionMs.toInt())
-                    return Futures.immediateVoidFuture()
-                }
-            }
+            // A skip made while paused goes out now; see playHeldSkip.
+            if (playHeldSkip()) return Futures.immediateVoidFuture()
             // A player with nothing loaded cannot be played, only given the
             // queue: after a stop, or a queue that never reached it. Anything
             // else is a play, whether or not there is a Connect device at that
@@ -1354,6 +1399,8 @@ class LibrespotPlayer(
         // Refusing focus means something else owns the output, exactly as it
         // does for a play on this phone's own queue.
         if (!focus.requestFocus()) return
+        // The account's track is what plays now, not a skip held here (C15).
+        dropDeferredSkip()
         needsFocusOnEnginePlay = true
         setPlaybackIntent(true)
         playbackState = Player.STATE_BUFFERING
@@ -2016,14 +2063,11 @@ class LibrespotPlayer(
     /** Whether the listener has been told Spotify is refusing songs. */
     private var refusalShown = false
 
-    /**
-     * Where it is remembered that Spotify refuses this account every song,
-     * across restarts: a fresh start would otherwise tell them to try again in
-     * a few minutes all over again. Forgotten when a song plays.
-     */
-    private val keyNotes by lazy {
-        context.applicationContext.getSharedPreferences(KEY_NOTES, android.content.Context.MODE_PRIVATE)
-    }
+    /** For [KeyRefusalNotes]: whether Spotify refuses this account every song. */
+    private val appContext: android.content.Context = context.applicationContext
+
+    private fun rememberAccountRefused(refused: Boolean) =
+        KeyRefusalNotes.setAccountRefused(appContext, refused)
 
     /**
      * Spotify refusing the key a song needs to play, or giving them again: 0
@@ -2039,12 +2083,17 @@ class LibrespotPlayer(
     private fun onKeyRefused(what: Long) {
         if (what == 0L) {
             refusalShown = false
-            keyNotes.edit().remove(ACCOUNT_REFUSED).apply()
+            rememberAccountRefused(false)
             return
         }
-        val account = what == 2L || keyNotes.getBoolean(ACCOUNT_REFUSED, false)
+        // Said only while a song is waiting to start: play wanted, and the
+        // track on screen not sounding yet. A refusal that lands while music is
+        // coming out of the speaker, or with nothing wanted at all (a download
+        // on its own), is not something the listener is waiting on.
+        if (!wantPlay || sounding) return
+        val account = what == 2L || KeyRefusalNotes.accountRefused(appContext)
         if (what == 2L) {
-            keyNotes.edit().putBoolean(ACCOUNT_REFUSED, true).apply()
+            rememberAccountRefused(true)
         } else if (refusalShown) {
             return
         }
@@ -2056,9 +2105,11 @@ class LibrespotPlayer(
     private fun applyEvent(type: String, uri: String, eventPositionMs: Long, rxSequence: Long) {
         if (released) return
         // A song playing is the account being given keys after all.
-        if (type == "playing" && keyNotes.contains(ACCOUNT_REFUSED)) {
-            keyNotes.edit().remove(ACCOUNT_REFUSED).apply()
-        }
+        if (type == "playing") rememberAccountRefused(false)
+        // Something other than the track the engine was paused on is playing:
+        // chosen elsewhere (C15). The held skip is dropped, before the index
+        // below is read, so the screen follows what is actually playing.
+        if (type == "playing" && deferredSkip && uri != deferredHeldUri) dropDeferredSkip()
         // The engine executing our own dispatched PLAY is not an application or remote command:
         // only a later event for the same track, with no intervening command, can be it.
         val ownPlay = airPodsPendingPlay?.takeIf {
@@ -2269,6 +2320,8 @@ class LibrespotPlayer(
                 positionMs = eventPositionMs
             }
             "stopped" -> {
+                // Nothing loaded any more: a held skip has nothing to step from.
+                dropDeferredSkip()
                 playbackState = Player.STATE_IDLE
                 playWhenReady = false
                 wantPlay = false
@@ -2471,12 +2524,6 @@ class LibrespotPlayer(
             .build()
 
     private companion object {
-        /** Where [ACCOUNT_REFUSED] is kept; see onKeyRefused. */
-        const val KEY_NOTES = "square_keys"
-
-        /** Set while Spotify is refusing this account every song; see onKeyRefused. */
-        const val ACCOUNT_REFUSED = "account_refused"
-
         /**
          * How long the music may go without reporting progress before the
          * buffer is taken to have run dry.
