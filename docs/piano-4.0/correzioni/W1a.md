@@ -184,8 +184,12 @@ commit a parte, col codice (C10…) e il commit di Square da cui viene: il codic
     C15, quindi l'ho rifatto girare col player com'era prima di questo lavoro
     (commit `c74e51a8`, corsa `fy-w1a-base-i04`): fallisce uguale. Non è
     causato da queste correzioni e qui non l'ho sistemato.
-- **Android** (corsa `fy-w1a-build`, solo `arm64-v8a`): vedi il riassunto finale
-  dell'agente.
+- **Android** (corsa `fy-w1a-build`, solo `arm64-v8a`): **verde**.
+  `:app:assembleDebug` e `:wear:assembleDebug` compilano, core Rust compreso
+  (`cargoBuild`); escono `app-debug.apk` e `wear-debug.apk`. Nessuna
+  installazione e nessuna pubblicazione. Non è una build di prova con
+  suffisso `.e4`: per provare sul telefono senza toccare l'app vera serve
+  quella.
 - **Per far girare le build in questo worktree** sono serviti: il sottomodulo
   `engine` scaricato al commit già registrato (`d4ac0351`, nessuna modifica),
   un `local.properties` con il solo `sdk.dir` (ignorato da git) e `JAVA_HOME`
