@@ -22,44 +22,12 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
-import dev.antigravity.fluidengine.foundation.AccentMode
-import dev.antigravity.fluidengine.foundation.EngineSettings
 import dev.antigravity.fluidengine.foundation.ThemeMode as EngineThemeMode
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidSurfaceSide
-import dev.antigravity.fluidengine.ui.theme.AccentPoles
-import dev.antigravity.fluidengine.ui.theme.AccentPreset
 import dev.antigravity.fluidengine.ui.theme.FluidTheme
 import dev.lelonio.square.SquareApplication
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lelonio.square.data.AppThemeMode
-
-/**
- * Fluidify's own colour: amethyst, in a light and a dark cut.
- *
- * With poles, and they are not optional here: violet sits next to the palette's
- * indigo pole, and without them the derived secondary family collapses into the
- * primary — the exact case the engine's colour tests exercise under this name.
- */
-/**
- * The app's own colour.
- *
- * Internal rather than private since the widget needs it too: the home screen and the app being the
- * same colour is not a coincidence to be arranged twice.
- */
-internal val Amethyst = AccentPreset(
-    name = "amethyst",
-    label = "Ametista",
-    light = Color(0xFF9966CC),
-    dark = Color(0xFFB88CE8),
-    poles = AccentPoles(
-        secondaryLight = Color(0xFF007AFF),
-        secondaryDark = Color(0xFF0A84FF),
-        tertiaryLight = Color(0xFFFF2D55),
-        tertiaryDark = Color(0xFFFF375F),
-        secondaryBlend = 0.45f,
-        tertiaryBlend = 0.40f,
-    ),
-)
 
 /**
  * Which side the app is on, said plainly.
@@ -106,14 +74,12 @@ val LocalInkOverride = compositionLocalOf<Color?> { null }
  * translucent films every screen here is drawn with, and `background` stays
  * transparent for the backdrop to show through.
  *
- * The accent is the app's own. It used to follow the playing artwork
- * everywhere; now amethyst is the identity — chrome, buttons, the light — and
- * the artwork's colour lives where the artwork is: pass [seed] and the content
- * is wrapped in [ArtworkAccentTheme], which the player and the detail pages do.
+ * The playing cover supplies the accent. With no artwork, the theme uses the
+ * shared Pampa Store accent and falls back to indigo.
  */
 @Composable
 fun SquareTheme(
-    /** Dominant colour of the content on screen, or null to stay amethyst. */
+    /** Dominant colour of the content on screen, or null to use the fallback accent. */
     seed: Color? = null,
     /**
      * Forces a side. Left alone it is the setting, and the setting is read
@@ -135,20 +101,25 @@ fun SquareTheme(
     systemBars: Boolean = true,
     content: @Composable () -> Unit,
 ) = FluidMotionPolicyProvider {
+    val app = LocalContext.current.applicationContext as? SquareApplication
+    val accentSettings = if (seed == null && app != null) {
+        app.fallbackAccent.collectAsStateWithLifecycle().value
+    } else {
+        FluidifyDefaultAccentSettings
+    }
+    val brand = remember(seed) { seed?.let(::artworkAccentPreset) ?: FluidifyDefaultBrand }
     FluidTheme(
         // Handed through, not only applied above: FluidTheme sets the bars itself, so a theme that
         // does not claim them has to say so twice or the engine claims them on its behalf.
         systemBars = systemBars,
-        settings = EngineSettings(
+        settings = accentSettings.copy(
             themeMode = when {
                 !darkTheme -> EngineThemeMode.LIGHT
                 amoled -> EngineThemeMode.AMOLED
                 else -> EngineThemeMode.DARK
             },
-            accentMode = AccentMode.BRAND,
-            dynamicColorEnabled = false,
         ),
-        brand = Amethyst,
+        brand = brand,
     ) {
         val engine = MaterialTheme.colorScheme
         // The ink and the film are the two things that change side, and both are
@@ -224,7 +195,7 @@ fun SquareTheme(
                 LocalFluidSurfaceSide provides darkTheme,
             ) {
                 // The engine's own words (back, clear, close, the update phrases) in the app's language.
-                EngineWords { if (seed == null) content() else ArtworkAccentTheme(seed, content) }
+                EngineWords { ArtworkAccentTheme(seed, content) }
             }
         }
     }
@@ -277,7 +248,7 @@ fun rememberThemeIsDark(): Boolean {
  */
 @Composable
 fun ArtworkAccentTheme(
-    /** Null before the artwork has said anything; amethyst holds the fort. */
+    /** Null while there is no artwork colour, using the surrounding theme. */
     seed: Color?,
     content: @Composable () -> Unit,
 ) {
@@ -295,7 +266,7 @@ fun ArtworkAccentTheme(
 
     val base = MaterialTheme.colorScheme
     val scheme = remember(base, animatedAccent) {
-        base.copy(primary = animatedAccent)
+        if (base.primary == animatedAccent) base else base.copy(primary = animatedAccent)
     }
     MaterialTheme(colorScheme = scheme, content = content)
 }

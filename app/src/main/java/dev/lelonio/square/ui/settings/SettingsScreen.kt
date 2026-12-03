@@ -313,6 +313,12 @@ fun SettingsScreen(
             }
         }
 
+        if (open == SettingsPage.Account) item("pampa-account") {
+            Section(null) {
+                dev.antigravity.fluidengine.account.ui.PampaAccountRow()
+            }
+        }
+
         if (open == SettingsPage.Account) item("listening-history") {
             ListeningHistorySection(app)
         }

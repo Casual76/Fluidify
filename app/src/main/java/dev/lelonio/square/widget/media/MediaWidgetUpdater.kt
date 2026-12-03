@@ -44,11 +44,13 @@ import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
-import dev.antigravity.fluidengine.foundation.EngineSettings
+import dev.antigravity.fluidengine.foundation.AccentMode
 import dev.antigravity.fluidengine.ui.fluid.FluidSystemContrast
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.theme.fluidColorScheme
-import dev.lelonio.square.ui.theme.Amethyst
+import dev.lelonio.square.ui.theme.FluidifyDefaultAccentSettings
+import dev.lelonio.square.ui.theme.FluidifyDefaultBrand
+import dev.lelonio.square.ui.theme.artworkAccentPreset
 import dev.lelonio.square.ui.MainActivity
 import dev.lelonio.square.R
 
@@ -1182,11 +1184,13 @@ private data class MediaWidgetStyle(
         kotlin.math.ceil(Layout.getDesiredWidth(it, sceneTextPaint(context, layout.metaSp,
           "sans-serif-medium", tracking = -0.02f)).toDouble()).toInt()
       } else null
-      val key = "${artwork?.generationId}:${artwork?.hashCode()}:${settings}:$layout:${context.resources.configuration}:" +
+      val paletteSettings = if (artwork == null) settings.fallbackAccent else FluidifyDefaultAccentSettings
+      val visualSettings = settings.copy(fallbackAccent = paletteSettings)
+      val key = "${artwork?.generationId}:${artwork?.hashCode()}:${visualSettings}:$layout:${context.resources.configuration}:" +
         "${snapshot.availability}:${snapshot.canPlayPause}:${snapshot.canSkipPrevious}:${snapshot.canSkipNext}:" +
         "$textKey:${snapshot.isPlaying}:${snapshot.isBuffering}:$glassControls:$timeWidthKey:photo-v4.2:$systemContrast"
       synchronized(cache) { cache.get(key)?.let { return it } }
-      val foregroundIdentity = if (photo) "photo-v4.2:${artwork?.generationId}:${artwork?.hashCode()}:$settings:$layout:" +
+      val foregroundIdentity = if (photo) "photo-v4.2:${artwork?.generationId}:${artwork?.hashCode()}:$visualSettings:$layout:" +
         "${context.resources.configuration}:$textKey:${snapshot.availability}:$systemContrast" else null
       // Reuse the SAME LRU8, not a second polarity cache. Cold selection below also uses
       // canonical status geometry, so eviction cannot make play/pause pick another ink.
@@ -1199,8 +1203,19 @@ private data class MediaWidgetStyle(
         MediaWidgetTheme.LightGlass -> false
         else -> systemDark
       }
-      val scheme = fluidColorScheme(EngineSettings(dynamicColorEnabled = false, amoledEnabled = settings.amoled), dark, Amethyst)
-      val accent = artwork?.let { extractPalette(it).vibrant } ?: scheme.primary.toArgb()
+      val artworkAccent = artwork?.let { extractPalette(it).vibrant }
+      val brand = artworkAccent?.let { artworkAccentPreset(androidx.compose.ui.graphics.Color(it)) }
+        ?: FluidifyDefaultBrand
+      fun schemeFor(dark: Boolean): androidx.compose.material3.ColorScheme {
+        val dynamic = if (paletteSettings.accentMode == AccentMode.DYNAMIC &&
+          paletteSettings.dynamicColorEnabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+          if (dark) androidx.compose.material3.dynamicDarkColorScheme(context)
+          else androidx.compose.material3.dynamicLightColorScheme(context)
+        } else null
+        return fluidColorScheme(paletteSettings.copy(amoledEnabled = settings.amoled), dark, brand, dynamicScheme = dynamic)
+      }
+      val scheme = schemeFor(dark)
+      val accent = artworkAccent ?: scheme.primary.toArgb()
       val base = scheme.surfaceContainerLow.toArgb().blendWith(accent, 0.04f)
       val primary = scheme.primaryContainer.toArgb()
       val tokens = mediaWidgetColorTokens(accent, if (dark) MediaWidgetTheme.DarkGlass else MediaWidgetTheme.LightGlass).copy(
@@ -1217,8 +1232,8 @@ private data class MediaWidgetStyle(
       val backgroundSize = WidgetBitmapSize((requested.width * ratio).toInt().coerceAtLeast(1),
         (requested.height * ratio).toInt().coerceAtLeast(1))
       val textMetrics = if (layout.showText) measureSceneText(context, snapshot, settings, layout, stableClock = photo) else SceneTextMetrics(emptyList(), null, null)
-      val lightScheme = if (photo) fluidColorScheme(EngineSettings(dynamicColorEnabled = false, amoledEnabled = settings.amoled), false, Amethyst) else scheme
-      val darkScheme = if (photo) fluidColorScheme(EngineSettings(dynamicColorEnabled = false, amoledEnabled = settings.amoled), true, Amethyst) else scheme
+      val lightScheme = if (photo) schemeFor(false) else scheme
+      val darkScheme = if (photo) schemeFor(true) else scheme
       val composed = if (photo) photoScene(context, artwork!!, layout, textMetrics, backgroundSize, tokens,
         lightInk = darkScheme.onSurface.toArgb(), darkInk = lightScheme.onSurface.toArgb(),
         lightSurface = lightScheme.surfaceContainerLow.toArgb(), darkSurface = darkScheme.surfaceContainerLow.toArgb(),

@@ -1,8 +1,10 @@
 package dev.lelonio.square.widget.media
 
 import android.content.Context
+import dev.antigravity.fluidengine.foundation.EngineSettings
 import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.data.AppThemeMode
+import dev.lelonio.square.ui.theme.FluidifyDefaultAccentSettings
 
 /**
  * The handful of choices the renderer asks about.
@@ -39,6 +41,7 @@ data class AppSettings(
      * not work.
      */
     val mediaWidgetInstantControls: Boolean = true,
+    val fallbackAccent: EngineSettings = FluidifyDefaultAccentSettings,
 )
 
 enum class MediaWidgetTheme {
@@ -65,9 +68,8 @@ enum class MediaWidgetArtworkSize {
  * is a hole, not a surface.
  */
 fun widgetSettings(context: Context): AppSettings {
-    val mode = runCatching {
-        (context.applicationContext as SquareApplication).preferences.readThemeMode()
-    }.getOrDefault(AppThemeMode.System)
+    val app = context.applicationContext as? SquareApplication
+    val mode = runCatching { app?.preferences?.readThemeMode() }.getOrNull() ?: AppThemeMode.System
     return AppSettings(
         amoled = mode == AppThemeMode.Amoled,
         mediaWidgetTheme = when (mode) {
@@ -75,5 +77,6 @@ fun widgetSettings(context: Context): AppSettings {
             AppThemeMode.Light -> MediaWidgetTheme.LightGlass
             AppThemeMode.Dark, AppThemeMode.Amoled -> MediaWidgetTheme.DarkGlass
         },
+        fallbackAccent = app?.fallbackAccent?.value ?: FluidifyDefaultAccentSettings,
     )
 }

@@ -991,7 +991,7 @@ fun SquareApp(
         dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop provides groundGlass,
         LocalFluidifyPageAmbient provides pageAmbient,
     ) {
-    SquareTheme {
+    SquareTheme(seed = accent.takeIf { playback.hasItem }) {
         // Material's default content colour is black, and it used to arrive from
         // the Surface that wrapped this tree. That Surface is gone — it painted
         // an opaque page over the backdrop — so the colour has to be provided
@@ -2254,7 +2254,6 @@ fun SquareApp(
                         // The bar lives in the engine now, and a surface can only
                         // sample a layer the same stack recorded.
                         backdrop = pageGlass,
-                        accentColor = Ink,
                         searchMode = searching,
                         searchBarContent = if (searching) {
                             { fieldModifier ->
@@ -2277,7 +2276,6 @@ fun SquareApp(
                                     if (activeTab == Routes.HOME) PhosphorIcons.Fill.House
                                     else PhosphorIcons.Regular.House,
                                     contentDescription = stringResource(R.string.home),
-                                    tint = Ink,
                                     modifier = Modifier.size(30.dp),
                                 )
                             },
@@ -2291,7 +2289,6 @@ fun SquareApp(
                                     if (activeTab == Routes.LIBRARY) PhosphorIcons.Fill.MusicNotes
                                     else PhosphorIcons.Regular.MusicNotes,
                                     contentDescription = stringResource(R.string.library),
-                                    tint = Ink,
                                     modifier = Modifier.size(30.dp),
                                 )
                             },
@@ -2739,6 +2736,7 @@ fun SquareApp(
                         // own side it put a paper border round a player that had just gone dark.
                         background = {
                             SquareTheme(
+                                seed = accent,
                                 darkTheme = playerDark,
                                 amoled = themeIsAmoled && !canvasVisible,
                             ) {
@@ -2746,15 +2744,11 @@ fun SquareApp(
                             }
                         },
                         expandedContent = {
-                         // Outside ArtworkAccentTheme on purpose. The accent is derived for the side
-                         // it is about to be read on — lifted towards the light on a dark page,
-                         // deepened on a paper one — so the order matters: the side is settled
-                         // first, and the cover's colour is worked out against it.
                          SquareTheme(
+                             seed = accent,
                              darkTheme = playerDark,
                              amoled = themeIsAmoled && !canvasVisible,
                          ) {
-                         dev.lelonio.square.ui.theme.ArtworkAccentTheme(seed = accent) {
                           // The player is the largest glass surface in the app by
                           // a wide margin, so the settings' switch for it is the
                           // one that buys the most. Off leaves the film every
@@ -2915,7 +2909,6 @@ fun SquareApp(
                                 videoAttachKey = spotifyVideoGeneration,
                             )
                           }
-                         }
                          }
                         },
                     )
