@@ -256,7 +256,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             feedRequests.unavailable(I07FeedAvailability.OFFLINE)
             return
         }
-        if (!container.webApi.isReady) {
+        // Spotify's own home reads need only the engine's session (Alessio, 3/12:
+        // the personal home without his own application); the Web API is
+        // their fallback. Without either there is nothing to read.
+        if (!container.spotifySignedIn && !container.webApi.isReady) {
             feedRequests.unavailable(I07FeedAvailability.NEEDS_SETUP)
             return
         }
@@ -270,29 +273,62 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val proof = I07RequestProof.online(accounts, access, permit) {
             container.webApi.tokens.generation == webGeneration
         }
+        // One gateway request answers both the artists and the songs of a
+        // range; asked once per load and shared by the two rows.
+        val ranges = mutableMapOf<String, dev.lelonio.square.data.GatewayProfile.TopContent?>()
+        suspend fun top(range: String): dev.lelonio.square.data.GatewayProfile.TopContent? =
+            if (ranges.containsKey(range)) ranges[range]
+            else container.gateway.topContent(range, artists = FEED_ROW, tracks = TOP_TRACKS_ROW)
+                ?.let(dev.lelonio.square.data.GatewayProfile::parseTopContent)
+                .also { ranges[range] = it }
         feedJob = runCatching {
             feedRequests.load(proof, I07FeedRequests.Readers(
                 verify = {
-                    // Separate Web API credentials must also belong to this listener.
-                    val profile = container.api.me()
-                    proof.ensureCurrent()
-                    if (profile.id != access.account.id) {
-                        rejectWebApiIdentity()
-                        throw dev.lelonio.square.auth.WebApiAccount.IdentityMismatch()
+                    // Separate Web API credentials must also belong to this
+                    // listener. Without them there is nothing to verify: the
+                    // gateway answers with the engine's own session.
+                    if (container.webApi.isReady) {
+                        val profile = container.api.me()
+                        proof.ensureCurrent()
+                        if (profile.id != access.account.id) {
+                            rejectWebApiIdentity()
+                            throw dev.lelonio.square.auth.WebApiAccount.IdentityMismatch()
+                        }
                     }
                 },
                 releases = { newReleases() },
                 artists = {
-                    container.api.topArtists().items.mapNotNull { artist ->
-                        SearchItem(artist.uri ?: return@mapNotNull null, artist.name,
-                            string(R.string.artist), artist.images.firstOrNull()?.url)
+                    gatewayFirst(top("SHORT_TERM")?.artists?.map { it.copy(subtitle = string(R.string.artist)) }) {
+                        container.api.topArtists().items.mapNotNull { artist ->
+                            SearchItem(artist.uri ?: return@mapNotNull null, artist.name,
+                                string(R.string.artist), artist.images.firstOrNull()?.url)
+                        }
                     }
                 },
-                topTracks = { topTracks("short_term") }, allTime = { topTracks("long_term") },
+                topTracks = { gatewayFirst(top("SHORT_TERM")?.tracks) { topTracks("short_term") } },
+                allTime = { gatewayFirst(top("LONG_TERM")?.tracks) { topTracks("long_term") } },
                 fromArtists = { freshFromArtists(it, proof) }, recentContexts = { jumpBackIn() },
             ), force)
         }.getOrNull()
     }
+
+    /**
+     * The Web API's answer for a row the gateway did not give, or a failure
+     * the row shows as such when there is no application to ask.
+     */
+    private suspend fun <T> webApiOnly(read: suspend () -> T): T {
+        check(container.webApi.isReady) { "the gateway did not answer and there is no Web API to ask" }
+        return read()
+    }
+
+    /**
+     * A home row from the gateway when it answered, an empty one included: an
+     * account too new to have favourites has an empty row, not a failed one.
+     * The Web API is asked only when the gateway gave nothing, or gave an
+     * empty row and there is an application that may know better.
+     */
+    private suspend fun <T> gatewayFirst(found: List<T>?, web: suspend () -> List<T>): List<T> =
+        if (found != null && (found.isNotEmpty() || !container.webApi.isReady)) found else webApiOnly(web)
 
     /**
      * The home's row of new releases (C6).
@@ -303,12 +339,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * API is asked only when the gateway will not answer, for the credential it
      * may still answer.
      */
-    private suspend fun newReleases(): List<SearchItem> {
+    private suspend fun newReleases(): List<SearchItem> = gatewayFirst(
         container.gateway.browsePage(dev.lelonio.square.data.GatewayBrowse.NEW_RELEASES)
             ?.let(dev.lelonio.square.data.GatewayBrowse::releases)
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { return it.take(FEED_ROW) }
-        return container.api.newReleases().albums?.items.orEmpty().mapNotNull { album ->
+            ?.take(FEED_ROW),
+    ) {
+        container.api.newReleases().albums?.items.orEmpty().mapNotNull { album ->
             SearchItem(album.uri ?: return@mapNotNull null, album.name,
                 album.artists.joinToString(", ") { it.name }, album.images.firstOrNull()?.url)
         }
@@ -324,27 +360,46 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * home page's first load and a dozen round trips would be felt. Anything
      * older than a year is dropped — "new from artists you listen to" that
      * opens on a 2019 album is just a discography.
+     *
+     * Each artist's page through the gateway first (its newest release and the
+     * first page of its records, in one request); the Web API for an artist
+     * the gateway will not answer for, when there is one to ask.
      */
     private suspend fun freshFromArtists(artists: List<SearchItem>, proof: I07RequestProof): List<SearchItem> {
         val cutoff = java.time.LocalDate.now().minusMonths(12).toString()
+        data class Fresh(val item: SearchItem, val date: String)
         return artists.take(FRESH_ARTISTS).flatMap { artist ->
             currentCoroutineContext().ensureActive()
             proof.ensureCurrent()
-            container.api.artistAlbums(artist.uri.substringAfterLast(':'), limit = 6).items
-                .also { proof.ensureCurrent() }
+            val overview = container.gateway.artistOverview(artist.uri)
+                ?.let(dev.lelonio.square.data.ArtistOverview::parse)
+            proof.ensureCurrent()
+            if (overview != null) {
+                (listOfNotNull(overview.latest) + overview.albums + overview.singles).map { release ->
+                    Fresh(SearchItem(release.uri, release.title, release.artists.ifBlank { artist.title },
+                        release.artworkUrl), release.releaseDate)
+                }
+            } else if (container.webApi.isReady) {
+                container.api.artistAlbums(artist.uri.substringAfterLast(':'), limit = 6).items
+                    .also { proof.ensureCurrent() }
+                    .mapNotNull { album ->
+                        Fresh(
+                            SearchItem(
+                                uri = album.uri ?: return@mapNotNull null,
+                                title = album.name,
+                                subtitle = album.artists.joinToString(", ") { it.name }
+                                    .ifBlank { album.releaseDate?.take(4).orEmpty() },
+                                artworkUrl = album.images.firstOrNull()?.url,
+                            ),
+                            album.releaseDate.orEmpty(),
+                        )
+                    }
+            } else emptyList()
         }
-            .filter { (it.releaseDate ?: "") >= cutoff }
-            .sortedByDescending { it.releaseDate }
-            .distinctBy { it.uri }
-            .mapNotNull { album ->
-                SearchItem(
-                    uri = album.uri ?: return@mapNotNull null,
-                    title = album.name,
-                    subtitle = album.artists.joinToString(", ") { it.name }
-                        .ifBlank { album.releaseDate?.take(4).orEmpty() },
-                    artworkUrl = album.images.firstOrNull()?.url,
-                )
-            }
+            .filter { it.date >= cutoff }
+            .sortedByDescending { it.date }
+            .distinctBy { it.item.uri }
+            .map { it.item }
     }
 
     /**
@@ -358,7 +413,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun jumpBackIn(): List<SearchItem> {
         val mine = (_state.value as? UiState.Ready)?.playlists.orEmpty().associateBy { it.uri }
-        return container.api.recentlyPlayed().items.mapNotNull { play ->
+        // The gateway's recent list first: it names and pictures each context
+        // itself, editorial playlists and artists included, and needs no
+        // application of the listener's own.
+        container.gateway.recents(FEED_ROW * 2)
+            ?.let(dev.lelonio.square.data.GatewayProfile::parseRecents)
+            ?.takeIf { it.isNotEmpty() || !container.webApi.isReady }
+            ?.let { recent ->
+                return recent.map { item ->
+                    when {
+                        item.uri.startsWith("spotify:playlist:") -> item.copy(
+                            subtitle = string(R.string.playlist),
+                            artworkUrl = item.artworkUrl ?: mine[item.uri]?.artworkUrl,
+                        )
+                        item.uri.startsWith("spotify:artist:") -> item.copy(subtitle = string(R.string.artist))
+                        else -> item
+                    }
+                }.take(FEED_ROW)
+            }
+        return webApiOnly { container.api.recentlyPlayed() }.items.mapNotNull { play ->
             val context = play.context?.uri
             when {
                 context != null && mine.containsKey(context) -> mine[context]?.let {
@@ -4534,6 +4607,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         /** How long a home row gets before it stops being worth scrolling. */
         const val FEED_ROW = 12
+
+        /** The songs of the home's "on repeat" and "all time" rows, as the Web API gave them. */
+        const val TOP_TRACKS_ROW = 20
 
         const val ENGINE_TIMEOUT_MS = 30_000L
         const val POLL_INTERVAL_MS = 250L

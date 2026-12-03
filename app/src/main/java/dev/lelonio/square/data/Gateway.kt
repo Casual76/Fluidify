@@ -204,6 +204,55 @@ class Gateway(private val keys: PathfinderKeys) {
     }
 
     /**
+     * The account's most played artists and songs over [timeRange]
+     * ("SHORT_TERM", about a month; "LONG_TERM", years), as its profile page
+     * shows them, raw; see [GatewayProfile.parseTopContent]. The home reads
+     * them here without an application of the listener's own (Square
+     * `53e50d63`). Null when the gateway will not answer.
+     */
+    suspend fun topContent(timeRange: String, artists: Int, tracks: Int): String? {
+        if (SpotifyNetworkPolicy.manual.value) return null
+        keys.refresh()
+        return runCatching {
+            query(
+                operation = "userTopContent",
+                hash = keys.userTopContent,
+                variables = """{"includeTopArtists":${artists > 0},""" +
+                    """"topArtistsInput":{"offset":0,"limit":${artists.coerceAtLeast(1)},"sortBy":"AFFINITY","timeRange":"$timeRange"},""" +
+                    """"includeTopTracks":${tracks > 0},""" +
+                    """"topTracksInput":{"offset":0,"limit":${tracks.coerceAtLeast(1)},"sortBy":"AFFINITY","timeRange":"$timeRange"}}""",
+            )
+        }
+            .onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                android.util.Log.i(TAG, "top content unavailable: ${it.message}")
+            }
+            .getOrNull()
+    }
+
+    /**
+     * What the account played lately, on any device, as the web player's
+     * "Recents" list has it, raw; see [GatewayProfile.parseRecents]. Null when
+     * the gateway will not answer.
+     */
+    suspend fun recents(limit: Int): String? {
+        if (SpotifyNetworkPolicy.manual.value) return null
+        keys.refresh()
+        return runCatching {
+            query(
+                operation = "recents",
+                hash = keys.recents,
+                variables = """{"uris":["spotify:list:recents:page"],"offset":0,"limit":$limit}""",
+            )
+        }
+            .onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                android.util.Log.i(TAG, "recents unavailable: ${it.message}")
+            }
+            .getOrNull()
+    }
+
+    /**
      * One of Spotify's own browse pages, as raw JSON; [uri] names the page (see
      * [GatewayBrowse.NEW_RELEASES]). Null when the gateway will not answer.
      *

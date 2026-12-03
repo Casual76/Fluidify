@@ -90,6 +90,14 @@ class PathfinderKeys(context: Context) {
     val followUsers: String
         get() = prefs.getString(KEY_FOLLOW_USERS, null) ?: DEFAULT_FOLLOW_USERS
 
+    /** And for `userTopContent`: the account's most played artists and songs, for the home. */
+    val userTopContent: String
+        get() = prefs.getString(KEY_USER_TOP_CONTENT, null) ?: DEFAULT_USER_TOP_CONTENT
+
+    /** And for `recents`: what the account played lately, on any device, for "Jump back in". */
+    val recents: String
+        get() = prefs.getString(KEY_RECENTS, null) ?: DEFAULT_RECENTS
+
     /**
      * And for `browsePage`, one of Spotify's own browse pages; the home's row of
      * new releases reads the new-releases page with it. Upstream's file does not
@@ -142,6 +150,10 @@ class PathfinderKeys(context: Context) {
                     ?.let { edit.putString(KEY_FOLLOW_USERS, it) }
                 body.optString("browsePage").takeIf { it.length == HASH_LENGTH }
                     ?.let { edit.putString(KEY_BROWSE_PAGE, it) }
+                body.optString("userTopContent").takeIf { it.length == HASH_LENGTH }
+                    ?.let { edit.putString(KEY_USER_TOP_CONTENT, it) }
+                body.optString("recents").takeIf { it.length == HASH_LENGTH }
+                    ?.let { edit.putString(KEY_RECENTS, it) }
                 body.optString("appVersion").takeIf { it.isNotEmpty() }
                     ?.let { edit.putString(KEY_VERSION, it) }
                 edit.apply()
@@ -195,6 +207,8 @@ class PathfinderKeys(context: Context) {
         const val KEY_LIBRARY_EDIT = "library_edit"
         const val KEY_FOLLOW_USERS = "follow_users"
         const val KEY_BROWSE_PAGE = "browse_page"
+        const val KEY_USER_TOP_CONTENT = "user_top_content"
+        const val KEY_RECENTS = "recents"
         const val KEY_CHECKED = "checked_at"
 
         /** Once a day: these change with Spotify's releases, not with ours. */
@@ -250,6 +264,10 @@ class PathfinderKeys(context: Context) {
             "896ebcb47815681340860d121cb5d494e157e2a78d3950385cd54e0393c67148"
         const val DEFAULT_FOLLOW_USERS =
             "c00e0cb6c7766e7230fc256cf4fe07aec63b53d1160a323940fce7b664e95596"
+        const val DEFAULT_USER_TOP_CONTENT =
+            "61b7353d3625780022dbc63d459eb64cd609e7e5e2a820f9160d65030efe2e15"
+        const val DEFAULT_RECENTS =
+            "94be830be40f0f3759ef83a4ea6e4dd1bef1f6108f7502c11ee1fa7fb1bb1658"
         /** Compiled into Square 2.12.0 (PathfinderKeys.DEFAULT_BROWSE_PAGE); not in its file. */
         const val DEFAULT_BROWSE_PAGE =
             "f5c4e6d668f5716464a231c1cc8b22c1cbf6ad68b09929fd7de813a30581298b"
