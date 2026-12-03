@@ -633,7 +633,15 @@ fun LibraryScreen(
                 }
             }
 
-            // Last, so it stands over the shelves rather than under them.
+            val newPlaylistLabel = stringResource(R.string.new_playlist)
+            val changeLayoutLabel = stringResource(R.string.change_layout)
+            val gridLayoutLabel = stringResource(R.string.library_layout_grid)
+            val listLayoutLabel = stringResource(R.string.library_layout_list)
+            val chooseLayout: (Layout) -> Unit = {
+                layout = it
+                view.grid = it == Layout.GRID
+            }
+
             FluidCollapsingTopBar(
                 title = title,
                 collapse = collapse,
@@ -644,36 +652,36 @@ fun LibraryScreen(
                 // holds the other side of that argument.
                 barTint = dev.lelonio.square.ui.theme.pageBarTint(),
                 modifier = Modifier.align(Alignment.TopCenter),
-            ) {
-                // In the bar rather than in the header, and that is the whole
-                // reason the bar has an actions slot: the heading scrolls away
-                // now, and a control that goes with it is a control you have to
-                // scroll back for. Making a playlist and changing the shelf are
-                // not that kind of control.
-                //
-                // Only where a playlist can actually be made: on a source with
-                // no account signed in, a plus that always failed would be
-                // worse than no plus at all.
-                if (canEdit) {
-                    dev.antigravity.fluidengine.ui.fluid.FluidBarAction(
-                        icon = PhosphorIcons.Regular.Plus,
-                        contentDescription = stringResource(R.string.new_playlist),
-                        onClick = onCreatePlaylist,
+                toolbar = {
+                    if (canEdit) {
+                        button(
+                            id = "library.new-playlist",
+                            icon = PhosphorIcons.Regular.Plus,
+                            label = newPlaylistLabel,
+                            onClick = onCreatePlaylist,
+                        )
+                    }
+                    action(
+                        id = "library.layout",
+                        icon = if (layout == Layout.GRID) PhosphorIcons.Regular.ListBullets
+                        else PhosphorIcons.Regular.SquaresFour,
+                        label = changeLayoutLabel,
+                        onClick = { chooseLayout(if (layout == Layout.GRID) Layout.LIST else Layout.GRID) },
+                        menu = {
+                            listOf(
+                                dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
+                                    label = gridLayoutLabel,
+                                    selected = layout == Layout.GRID,
+                                ) { chooseLayout(Layout.GRID) },
+                                dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
+                                    label = listLayoutLabel,
+                                    selected = layout == Layout.LIST,
+                                ) { chooseLayout(Layout.LIST) },
+                            )
+                        },
                     )
-                }
-                // One button that swaps between the two arrangements rather
-                // than a pair of them: with two options, a toggle showing the
-                // *other* one is both smaller and unambiguous.
-                dev.antigravity.fluidengine.ui.fluid.FluidBarAction(
-                    icon = if (layout == Layout.GRID) PhosphorIcons.Regular.ListBullets
-                    else PhosphorIcons.Regular.SquaresFour,
-                    contentDescription = stringResource(R.string.change_layout),
-                    onClick = {
-                        layout = if (layout == Layout.GRID) Layout.LIST else Layout.GRID
-                        view.grid = layout == Layout.GRID
-                    },
-                )
-            }
+                },
+            )
             }
         }
     }

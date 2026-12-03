@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
@@ -47,7 +48,7 @@ fun UpdatePrompt() {
     val prefs = app.preferences
     val update = LocalUpdateController.current
     val strings = rememberFluidifyUpdateStrings()
-    var later by remember { mutableStateOf<String?>(null) }
+    var later by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         val now = System.currentTimeMillis()

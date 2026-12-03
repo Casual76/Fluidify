@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_local_subtitle">Save or share a problem report as a ZIP file</string>
+    <string name="feedback_prepare_zip">Prepare ZIP file</string>
+    <string name="feedback_save_or_share">Choose where to save it or how to share it.</string>
+    <string name="diagnostics_local_title">Collect diagnostics on this device</string>
+    <string name="diagnostics_local_subtitle">Record crashes, freezes and slow screens</string>
+    <string name="diagnostics_local_on">Reports stay on this device. You can include recent crashes in a problem report you save or share.</string>
+    <string name="diagnostics_local_off">Diagnostic collection is off.</string>
+    <string name="diagnostics_local_empty">No reports on this device</string>
+    <string name="diagnostics_local_empty_detail">When collection is on, crash and performance reports appear here.</string>
+</resources>

@@ -5,7 +5,7 @@ import dev.antigravity.fluidengine.foundation.EngineSettings
 import dev.antigravity.fluidengine.ui.theme.AccentPreset
 import dev.antigravity.fluidengine.ui.theme.fluidAccentPresets
 
-// R22: use the existing indigo preset until F8.91 makes it the common brand.
+// FY-02: switch this to FluidDefaultBrand with the common indigo in R25.
 internal val FluidifyDefaultBrand = fluidAccentPresets.first { it.name == "ocean" }
 internal val FluidifyDefaultAccentSettings = EngineSettings()
 

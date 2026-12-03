@@ -292,6 +292,8 @@ dependencies {
     implementation(project(":engine-ui"))
     implementation(project(":engine-update"))
     implementation(project(":engine-account-ui"))
+    implementation(project(":engine-diagnostics"))
+    implementation(project(":engine-feedback"))
     implementation(project(":engine-ai-bridge"))
 
     // The watch companion: what the two apps say to each other, and the Data Layer that carries it.
