@@ -4,7 +4,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## Ultimo aggiornamento
 
-2026-12-03 22:08 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-03 22:27 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -26,7 +26,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 | C. Novità di Square | Sonnet 5.5 xhigh (Claude terziario), cartella condivisa | 15:41 | **finito** 16:04, `4d3eafb8` | `docs/piano-4.0/square/NOVITA-SQUARE.md` |
 | W1a. Correzioni del core | Opus 5.5 high (Claude terziario), worktree da `c74e51a8` | 16:25 | al lavoro | ramo `t3/fluidify-correzioni-core`, `docs/piano-4.0/correzioni/W1a.md` |
 | W1b. Dati di Spotify | Opus 5.5 xhigh (Claude terziario), worktree da `c74e51a8` | 16:25 | **finito e unito** alle 22:02 (merge `bc287b5a`): C1–C9, C22, dati L9, LRCLIB; dopo la revisione corretto il difetto della rootlist (`6021cbce`, ricontrollato dall'orchestratore), i minori, home personale e crea playlist senza l'app di Alessio. Corsa `fy-w1b-final` PASS (201 test). Prove sul telefono in `docs/piano-4.0/correzioni/W1b.md` (~30 min) |
-| S1–S3. Soloist runtime, motore, audio | Opus 5.5 xhigh (Claude terziario), worktree da `fbf010e0` | 20:00 | **finito** ~21:45, `f19fcef9` su origin. glibc/libgcc/libatomic ricostruite da Debian 13.8 e identiche a Square; C compilato con l'NDK; `pulse.c` senza crossfade né volume sui campioni; uscita audio propria (non `AudioOutput`, che è a 16 bit). Test 56/56. **Revisione di sicurezza** (Opus xhigh): 11 problemi veri (il più grave: il volume del telefono può saltare al massimo all'apertura di uno stream; poi rinnovo che non scatta senza la riga di scadenza, Soloist acceso con un altro account, binario alterato non riparato, concorrenza dei download…). **Rimandato a correggere alle 22:08**. Non unito | ramo `t3/fluidify-soloist`, `docs/piano-4.0/soloist/S1-S3.md`, `soloist/RICHIESTE-FY.md` (FY-04…) |
+| S1–S3. Soloist runtime, motore, audio | Opus 5.5 xhigh (Claude terziario), worktree da `fbf010e0` | 20:00 | **finito** ~21:45, `f19fcef9` su origin. glibc/libgcc/libatomic ricostruite da Debian 13.8 e identiche a Square; C compilato con l'NDK; `pulse.c` senza crossfade né volume sui campioni; uscita audio propria (non `AudioOutput`, che è a 16 bit). Test 56/56. **Revisione di sicurezza** (Opus xhigh): 11 problemi veri (il più grave: il volume del telefono può saltare al massimo all'apertura di uno stream; poi rinnovo che non scatta senza la riga di scadenza, Soloist acceso con un altro account, binario alterato non riparato, concorrenza dei download…). Rimandato a correggere alle 22:08; **tutti e 11 corretti** (`4bd9f3c7..e53882a2`, 75 test, `fy-soloist-rev1` PASS; volume ricontrollato dall'orchestratore). **Unito alle 22:27** (merge `d867cc66`). Prove sul telefono dopo S4: ~2 h sul S25, 45 min sul Tab S9. Rischio residuo annotato: il server ZeroConf di Soloist resta in ascolto sulla Wi-Fi (nessuna opzione documentata per spegnerlo); limitato dal fermo con account diverso | ramo `t3/fluidify-soloist`, `docs/piano-4.0/soloist/S1-S3.md`, `soloist/RICHIESTE-FY.md` (FY-04…) |
 
 Task id (per `task_status` / `task_cancel`):
 - A (e A3, stesso thread): `node:delegated-task:command%3Amcp%3A5eb44abd-3934-4b01-a4c9-34d0f7d1935c%3Adelegate-task%3A6bfeb36a-30f6-46db-a1ab-26350a015502`; A3: `node:delegated-task:command%3Amcp%3Adba55029-b212-4b17-b617-c638bbb3ab0c%3Athread-send%3A98f2b2db-4b40-4739-bbb7-f43dc5f00cc1`
@@ -46,7 +46,7 @@ Task id (per `task_status` / `task_cancel`):
 1. Hash della R24 (verso le 23:40) → ad A3, per il Laboratorio (`fluidExperimentsSection(lab)`).
 2. Quando W1a consegna: revisione indipendente, poi unire in `t3/fluidify-4`. **Poi una build d'integrazione** di `t3/fluidify-4` (compila + test unitari), perché W1a/W1b partono da prima dell'engine 4.0: la fusione è pulita nel testo ma va verificata compilando.
 3. Quando A3 consegna: controllare, unire; poi l'ondata 3 (Soloist S4–S8, interfaccia delle novità di Square, Wrapped, R10/R12/R13, C24/C25/C26).
-4. S1–S3 consegnato: dopo la revisione di sicurezza, correzioni allo stesso agente, poi unire in `t3/fluidify-4`. S4–S6 partono dopo A3 (S4 = il servizio che avvia davvero Soloist; la prova di Soloist sul telefono si fa dopo S4, ~1 h 45 sul S25 e 45 min sul Tab S9, con la chiave Soloist creata da Alessio).
+4. S1–S3 **unito**. S4–S6 partono dopo A3. In S4: chiamare `stop()`/`restart()`/prima lettura della chiave fuori dal thread principale; collegare la discesa automatica della qualità e il riavvio al cambio di rete; il freno remoto. In S8: nuova revisione di sicurezza indipendente prima di qualunque uscita (S4 = il servizio che avvia davvero Soloist; la prova di Soloist sul telefono si fa dopo S4, ~1 h 45 sul S25 e 45 min sul Tab S9, con la chiave Soloist creata da Alessio).
 5. **Sessione unica sui dispositivi** (decisa da Alessio alle 20:00) quando A3 e W1 sono uniti: chiedere le finestre all'engine con la durata (S25 ~35 min, Tab S9 15, orologio 20, AirPods/Auto 15). Per la prova del colore di Pampa Store, la copia E4 si firma con la chiave di rilascio (`-PsignDebugWithRelease=true`) e si compila dalla cartella principale, dove sta `keystore.properties` (scelta tecnica dell'orchestratore).
 
 ## Richieste all'engine (FY-xx)
