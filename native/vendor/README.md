@@ -127,6 +127,15 @@ number is now an unexpected packet, and a key of the wrong length is answered
 as a refused key. (The retry and the session-wide hold after a refusal in the
 same file are Fluidify's own, older patches; see `request`.)
 
+#### 8. `src/audio_key.rs` — keys are remembered for the session
+
+From Square (`4f579578`). Every file needs a decryption key, and the account is
+allowed only so many requests in a stretch. The keys already answered for are
+now kept in the component, the last sixty-four of them, so a track heard
+earlier in the session costs no request at all: going back and forth between
+two songs asks once for each. The memory is per session and never written to
+disk. It holds keys, so it goes when the session does.
+
 ### Maintenance
 
 Re-apply this patch when bumping `librespot-core`. If the whole file is replaced,

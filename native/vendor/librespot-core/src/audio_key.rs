@@ -50,6 +50,28 @@ component! {
         pending: HashMap<u32, oneshot::Sender<Result<AudioKey, Error>>> = HashMap::new(),
         cool_off_until: Option<Instant> = None,
         cool_off: Duration = FIRST_COOL_OFF,
+        known: Vec<((SpotifyId, FileId), AudioKey)> = Vec::new(),
+    }
+}
+
+/// LOCAL PATCH: how many keys are remembered for the life of the session.
+///
+/// A key belongs to a file of a track and does not change, so a track played
+/// again asks for nothing. Worth remembering because the thing that runs into
+/// Spotify's limit is a listener going back and forth over the same handful of
+/// songs: without this, every pass spent another request, and the refusals
+/// that followed held up the song they actually stopped on.
+///
+/// Sixty-four of them is a few kilobytes and further back than anybody skips.
+const KEYS_REMEMBERED: usize = 64;
+
+/// LOCAL PATCH: remembers a key that came back, the newest last, the oldest
+/// dropped past [KEYS_REMEMBERED].
+fn remember(known: &mut Vec<((SpotifyId, FileId), AudioKey)>, track: SpotifyId, file: FileId, key: AudioKey) {
+    known.retain(|((id, of), _)| !(*id == track && *of == file));
+    known.push(((track, file), key));
+    if known.len() > KEYS_REMEMBERED {
+        known.remove(0);
     }
 }
 
@@ -128,6 +150,11 @@ impl AudioKeyManager {
     /// a broken channel or an unexpected packet is structural and repeating it
     /// would just add latency to an error that is not going to change.
     pub async fn request(&self, track: SpotifyId, file: FileId) -> Result<AudioKey, Error> {
+        // LOCAL PATCH: asked for before, and the answer does not change.
+        if let Some(key) = self.known(track, file) {
+            return Ok(key);
+        }
+
         const ATTEMPTS: usize = 3;
 
         let mut last = None;
@@ -147,6 +174,9 @@ impl AudioKeyManager {
             match self.request_once(track, file).await {
                 Ok(key) => {
                     self.lock(|inner| {
+                        // LOCAL PATCH: remembered, so the next pass over this
+                        // track costs nothing; see KEYS_REMEMBERED.
+                        remember(&mut inner.known, track, file, key);
                         inner.cool_off_until = None;
                         inner.cool_off = FIRST_COOL_OFF;
                     });
@@ -181,6 +211,17 @@ impl AudioKeyManager {
         }
 
         Err(last.unwrap_or_else(|| AudioKeyError::Timeout.into()))
+    }
+
+    /// LOCAL PATCH: the key this session already has for that file, if any.
+    fn known(&self, track: SpotifyId, file: FileId) -> Option<AudioKey> {
+        self.lock(|inner| {
+            inner
+                .known
+                .iter()
+                .find(|((id, of), _)| *id == track && *of == file)
+                .map(|(_, key)| *key)
+        })
     }
 
     async fn request_once(&self, track: SpotifyId, file: FileId) -> Result<AudioKey, Error> {
@@ -267,6 +308,42 @@ mod tests {
         let mut rx = waiting(&keys, 8);
         assert!(keys.dispatch(PacketType::AesKeyError, packet(8, &[])).is_ok());
         assert!(rx.try_recv().expect("answered").is_err());
+    }
+
+    fn track(n: u8) -> SpotifyId {
+        SpotifyId::from_raw(&[n; 16]).unwrap()
+    }
+
+    fn file(n: u8) -> FileId {
+        FileId([n; 20])
+    }
+
+    // C16: a key already had is answered without asking Spotify again. The
+    // manager has no session, so reaching the network would panic.
+    #[tokio::test]
+    async fn a_key_already_had_is_not_asked_for_again() {
+        let keys = manager();
+        keys.lock(|inner| remember(&mut inner.known, track(1), file(1), AudioKey([3; 16])));
+        assert_eq!(keys.request(track(1), file(1)).await.unwrap(), AudioKey([3; 16]));
+        assert_eq!(keys.known(track(1), file(2)), None);
+        assert_eq!(keys.known(track(2), file(1)), None);
+    }
+
+    // C16: only the newest KEYS_REMEMBERED are kept, and one heard again moves
+    // to the front of the line rather than being kept twice.
+    #[test]
+    fn the_oldest_keys_are_forgotten_first() {
+        let mut known = Vec::new();
+        for n in 0..=KEYS_REMEMBERED as u8 {
+            remember(&mut known, track(n), file(n), AudioKey([n; 16]));
+        }
+        assert_eq!(known.len(), KEYS_REMEMBERED);
+        assert!(!known.iter().any(|((id, _), _)| *id == track(0)));
+
+        remember(&mut known, track(1), file(1), AudioKey([1; 16]));
+        assert_eq!(known.len(), KEYS_REMEMBERED);
+        assert_eq!(known.last().unwrap().0, (track(1), file(1)));
+        assert_eq!(known.iter().filter(|((id, _), _)| *id == track(1)).count(), 1);
     }
 
     #[test]
