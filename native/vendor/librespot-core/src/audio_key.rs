@@ -69,6 +69,11 @@ const MAX_COOL_OFF: Duration = Duration::from_secs(30);
 
 impl AudioKeyManager {
     pub(crate) fn dispatch(&self, cmd: PacketType, mut data: Bytes) -> Result<(), Error> {
+        // LOCAL PATCH: `split_to` and `read_u32` panic under four bytes; see
+        // the key below.
+        if data.len() < 4 {
+            return Err(AudioKeyError::Packet(cmd as u8).into());
+        }
         let seq = BigEndian::read_u32(data.split_to(4).as_ref());
 
         let sender = self
@@ -77,18 +82,25 @@ impl AudioKeyManager {
 
         match cmd {
             PacketType::AesKey => {
-                let mut key = [0u8; 16];
-                key.copy_from_slice(data.as_ref());
+                // LOCAL PATCH: a key of the wrong length is refused rather than
+                // copied. `copy_from_slice` panics on a short packet, and the
+                // panic is on the task that reads every packet of the session,
+                // so one bad answer took the whole connection down with it.
+                // After go-librespot 287a478, which found the same packet
+                // being taken as a zero-padded, wrong key.
+                let Ok(key) = <[u8; 16]>::try_from(data.as_ref()) else {
+                    error!("audio key of {} bytes, expected 16", data.len());
+                    let _ = sender.send(Err(AudioKeyError::AesKey.into()));
+                    return Ok(());
+                };
                 sender
                     .send(Ok(AudioKey(key)))
                     .map_err(|_| AudioKeyError::Channel)?
             }
             PacketType::AesKeyError => {
-                error!(
-                    "error audio key {:x} {:x}",
-                    data.as_ref()[0],
-                    data.as_ref()[1]
-                );
+                // LOCAL PATCH: read with get(), for the same reason as above.
+                let code = |at: usize| data.get(at).copied().unwrap_or_default();
+                error!("error audio key {:x} {:x}", code(0), code(1));
                 sender
                     .send(Err(AudioKeyError::AesKey.into()))
                     .map_err(|_| AudioKeyError::Channel)?
@@ -202,5 +214,66 @@ impl AudioKeyManager {
         data.write_u16::<BigEndian>(0x0000)?;
 
         self.session().send_packet(PacketType::RequestKey, data)
+    }
+}
+
+// LOCAL PATCH: tests for the patches above, on a manager with no session.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::SessionWeak;
+
+    fn manager() -> AudioKeyManager {
+        AudioKeyManager::new(SessionWeak::detached())
+    }
+
+    fn waiting(keys: &AudioKeyManager, seq: u32) -> oneshot::Receiver<Result<AudioKey, Error>> {
+        let (tx, rx) = oneshot::channel();
+        keys.lock(|inner| inner.pending.insert(seq, tx));
+        rx
+    }
+
+    fn packet(seq: u32, rest: &[u8]) -> Bytes {
+        let mut data = seq.to_be_bytes().to_vec();
+        data.extend_from_slice(rest);
+        Bytes::from(data)
+    }
+
+    // C11: a reply too short to carry even its sequence number is refused.
+    #[test]
+    fn a_reply_without_a_sequence_is_refused_not_a_panic() {
+        let keys = manager();
+        assert!(keys.dispatch(PacketType::AesKey, Bytes::from_static(&[0, 1])).is_err());
+        assert!(keys.dispatch(PacketType::AesKeyError, Bytes::new()).is_err());
+    }
+
+    // C11: a key of the wrong length is a refused key, not a copied one.
+    #[test]
+    fn a_short_key_is_a_refusal() {
+        let keys = manager();
+        let mut rx = waiting(&keys, 7);
+        assert!(keys.dispatch(PacketType::AesKey, packet(7, &[1, 2, 3])).is_ok());
+        let answer = rx.try_recv().expect("answered");
+        assert!(matches!(
+            answer.unwrap_err().error.downcast_ref::<AudioKeyError>(),
+            Some(AudioKeyError::AesKey)
+        ));
+    }
+
+    // C11: an error with no code in it is still read as an error.
+    #[test]
+    fn an_error_without_its_code_is_a_refusal() {
+        let keys = manager();
+        let mut rx = waiting(&keys, 8);
+        assert!(keys.dispatch(PacketType::AesKeyError, packet(8, &[])).is_ok());
+        assert!(rx.try_recv().expect("answered").is_err());
+    }
+
+    #[test]
+    fn a_whole_key_is_handed_over() {
+        let keys = manager();
+        let mut rx = waiting(&keys, 9);
+        assert!(keys.dispatch(PacketType::AesKey, packet(9, &[5; 16])).is_ok());
+        assert_eq!(rx.try_recv().expect("answered").unwrap(), AudioKey([5; 16]));
     }
 }

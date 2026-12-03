@@ -117,6 +117,16 @@ is offline. The new contents are written to a file beside it and renamed over
 it, so the old one stays whole until the new one is. The app and the watch also
 stop taking an empty or unreadable file for a credential.
 
+#### 7. `src/audio_key.rs` — a reply of the wrong size is refused
+
+From Square (`999ba7b7`). Upstream copies the key with `copy_from_slice` and
+reads the error code by index, both of which panic on a short packet, and the
+panic is on the task that reads every packet of the session: one malformed
+answer took the whole connection down. A reply too short for its sequence
+number is now an unexpected packet, and a key of the wrong length is answered
+as a refused key. (The retry and the session-wide hold after a refusal in the
+same file are Fluidify's own, older patches; see `request`.)
+
 ### Maintenance
 
 Re-apply this patch when bumping `librespot-core`. If the whole file is replaced,
