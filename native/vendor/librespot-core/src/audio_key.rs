@@ -145,6 +145,12 @@ pub fn on_playback_refusal(hook: fn(i64)) {
     let _ = ON_PLAYBACK_REFUSAL.set(hook);
 }
 
+/// LOCAL PATCH: a refusal Spotify sent (`AesKeyError`, or a reply of the
+/// wrong size), as opposed to a timeout or a broken channel.
+fn is_refusal(e: &Error) -> bool {
+    matches!(e.error.downcast_ref::<AudioKeyError>(), Some(AudioKeyError::AesKey))
+}
+
 fn report_refusal(refused: bool) {
     if let Some(what) = refusal_to_report(refused) {
         if let Some(hook) = ON_PLAYBACK_REFUSAL.get() {
@@ -325,7 +331,13 @@ impl AudioKeyManager {
                             warn!("audio key refused, holding off for {wait:?}");
                         });
                         // LOCAL PATCH: told to the app; see ON_PLAYBACK_REFUSAL.
-                        report_refusal(true);
+                        // Only a refusal Spotify actually sent. A timeout is
+                        // as likely a network half gone as a limit, and
+                        // reported as one it told the listener their account
+                        // was refused, and remembered it, on a bad signal.
+                        if is_refusal(&e) {
+                            report_refusal(true);
+                        }
                     }
                     if !transient || attempt + 1 == ATTEMPTS {
                         return Err(e);
@@ -503,6 +515,15 @@ mod tests {
         }
         assert_eq!(refusal_to_report(true), None);
         assert_eq!(refusal_to_report(false), Some(Refusal::Over));
+    }
+
+    // C18: only a refusal Spotify sent is told to the app; a timeout (a weak
+    // signal as often as a limit) keeps its retries and says nothing.
+    #[test]
+    fn only_a_refusal_spotify_sent_counts_as_one() {
+        assert!(is_refusal(&AudioKeyError::AesKey.into()));
+        assert!(!is_refusal(&AudioKeyError::Timeout.into()));
+        assert!(!is_refusal(&AudioKeyError::Channel.into()));
     }
 
     #[test]

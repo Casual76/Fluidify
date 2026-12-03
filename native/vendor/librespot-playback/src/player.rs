@@ -1089,6 +1089,10 @@ struct PlayerTrackLoader {
     session: Session,
     config: PlayerConfig,
     local_file_lookup: Arc<LocalFileLookup>,
+    /// LOCAL PATCH (C18): a load of the song to play now, as opposed to a head
+    /// start on the next one. Only the former tells `audio_key` that a
+    /// listener is waiting, so a refused preload says nothing.
+    for_playback: bool,
 }
 
 impl PlayerTrackLoader {
@@ -1512,7 +1516,9 @@ impl PlayerTrackLoader {
             // on playing.
             // LOCAL PATCH: said before asking, so a refusal of this key is
             // known to be one a listener is waiting on (C18, from Square).
-            librespot_core::audio_key::note_playback_request();
+            if self.for_playback {
+                librespot_core::audio_key::note_playback_request();
+            }
             let key = match session.audio_key().request(track_id, file_id).await {
                 Ok(key) => Some(key),
                 Err(e) => {
@@ -1893,7 +1899,7 @@ impl Future for PlayerInternal {
                                 // reading of the answer, and the network was
                                 // asked again the instant the last one failed.
                                 let loader =
-                                    Box::pin(self.load_track_after(track_id.clone(), position_ms, backoff));
+                                    Box::pin(self.load_track_after(track_id.clone(), position_ms, backoff, true));
                                 self.state = PlayerState::Loading {
                                     track_id,
                                     play_request_id,
@@ -3122,7 +3128,7 @@ impl PlayerInternal {
 
         // schedule the preload of the current track if desired.
         if preload_track {
-            let loader = self.load_track(track_id.clone(), 0);
+            let loader = self.load_track_ahead(track_id.clone(), 0);
             self.preload = PlayerPreload::Loading {
                 track_id,
                 loader: Box::pin(loader),
@@ -3370,7 +3376,7 @@ impl PlayerInternal {
             position_ms,
         });
 
-        let loader = Box::pin(self.load_track_after(track_id.clone(), position_ms, LOAD_RETRY_BACKOFF));
+        let loader = Box::pin(self.load_track_after(track_id.clone(), position_ms, LOAD_RETRY_BACKOFF, true));
         self.state = PlayerState::Loading {
             track_id,
             play_request_id,
@@ -3384,7 +3390,17 @@ impl PlayerInternal {
         spotify_uri: SpotifyUri,
         position_ms: u32,
     ) -> impl FusedFuture<Output = Result<PlayerLoadedTrackData, LoadFailure>> + Send + 'static {
-        self.load_track_after(spotify_uri, position_ms, Duration::ZERO)
+        self.load_track_after(spotify_uri, position_ms, Duration::ZERO, true)
+    }
+
+    /// LOCAL PATCH (C18): [`load_track`] for a head start on the next track,
+    /// which nobody is waiting on yet.
+    fn load_track_ahead(
+        &mut self,
+        spotify_uri: SpotifyUri,
+        position_ms: u32,
+    ) -> impl FusedFuture<Output = Result<PlayerLoadedTrackData, LoadFailure>> + Send + 'static {
+        self.load_track_after(spotify_uri, position_ms, Duration::ZERO, false)
     }
 
     /// LOCAL PATCH: [`load_track`], started after `delay`.
@@ -3397,6 +3413,7 @@ impl PlayerInternal {
         spotify_uri: SpotifyUri,
         position_ms: u32,
         delay: Duration,
+        for_playback: bool,
     ) -> impl FusedFuture<Output = Result<PlayerLoadedTrackData, LoadFailure>> + Send + 'static {
         // This method creates a future that returns the loaded stream and associated info.
         // Ideally all work should be done using asynchronous code. However, seek() on the
@@ -3410,6 +3427,7 @@ impl PlayerInternal {
             session: self.session.clone(),
             config: self.config.clone(),
             local_file_lookup: self.local_file_lookup.clone(),
+            for_playback,
         };
 
         let (result_tx, result_rx) = oneshot::channel();

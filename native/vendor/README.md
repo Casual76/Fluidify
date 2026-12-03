@@ -142,8 +142,11 @@ From Square (`a9d42238`, `e71a746c`, `15f53cb6`). A refusal is reported through
 `on_playback_refusal`, so the app can say why a song is not starting instead of
 leaving it at the start with no time on it. Only refusals that land within
 ninety seconds of the player asking for a key (`note_playback_request`, called
-from `librespot-playback`'s loader) are reported, once for a run of them, and
-the next key that comes back is reported as the end of it. Downloads refused
+from `librespot-playback`'s loader for the track to play now, not for a
+preload) are reported, once for a run of them, and only refusals Spotify sent:
+a timeout is retried and held off like a refusal but not reported, since on a
+weak signal it said the account was refused. The next key that comes back is
+reported as the end of the run. Downloads refused
 while nothing is playing say nothing. When no key at all has come back since
 the app started and the refusals have gone on for seventy seconds, the refusal
 is reported as the account's instead: Spotify refuses every key to some
