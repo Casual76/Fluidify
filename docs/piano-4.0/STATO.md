@@ -4,7 +4,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## Ultimo aggiornamento
 
-2026-12-03 20:04 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-03 21:26 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -25,7 +25,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 | B. Piano Soloist | Opus 5.5 xhigh (Claude terziario), cartella condivisa | 15:35 | **finito** 16:05, `353e2639` | `docs/piano-4.0/soloist/PIANO-SOLOIST.md` |
 | C. Novità di Square | Sonnet 5.5 xhigh (Claude terziario), cartella condivisa | 15:41 | **finito** 16:04, `4d3eafb8` | `docs/piano-4.0/square/NOVITA-SQUARE.md` |
 | W1a. Correzioni del core | Opus 5.5 high (Claude terziario), worktree da `c74e51a8` | 16:25 | al lavoro | ramo `t3/fluidify-correzioni-core`, `docs/piano-4.0/correzioni/W1a.md` |
-| W1b. Dati di Spotify | Opus 5.5 xhigh (Claude terziario), worktree da `c74e51a8` | 16:25 | al lavoro | ramo `t3/fluidify-dati-spotify`, `docs/piano-4.0/correzioni/W1b.md` |
+| W1b. Dati di Spotify | Opus 5.5 xhigh (Claude terziario), worktree da `c74e51a8` | 16:25 | consegnato `bb17d505` (C1–C9, C22, dati L9, LRCLIB); **revisione** (Opus high) ha trovato un difetto grave: la spunta delle playlist dice sempre «non salvata» e il + duplica la playlist nella libreria a ogni tocco. **Non unito.** Rimandato a correggere alle 21:26, con i punti minori e le due decisioni di Alessio (home personale e crea playlist senza la sua app) | ramo `t3/fluidify-dati-spotify`, `docs/piano-4.0/correzioni/W1b.md` |
 | S1–S3. Soloist runtime, motore, audio | Opus 5.5 xhigh (Claude terziario), worktree da `fbf010e0` | 20:00 | al lavoro | ramo `t3/fluidify-soloist`, `docs/piano-4.0/soloist/S1-S3.md`, `soloist/RICHIESTE-FY.md` (FY-04…) |
 
 Task id (per `task_status` / `task_cancel`):
@@ -34,12 +34,14 @@ Task id (per `task_status` / `task_cancel`):
 - C: `node:delegated-task:command%3Amcp%3A5eb44abd-3934-4b01-a4c9-34d0f7d1935c%3Adelegate-task%3A1ec8fff4-8c1a-4bb4-851b-4834970bef3a`
 - W1a: `node:delegated-task:command%3Amcp%3A95682e7c-99b5-40bc-96e4-12ea845d4347%3Adelegate-task%3A2a93dd12-7b4c-4ed6-a1e9-9fb5ad4fa9e3`
 - W1b: `node:delegated-task:command%3Amcp%3A95682e7c-99b5-40bc-96e4-12ea845d4347%3Adelegate-task%3A575c0dad-8833-4b38-96bf-6506ac6f1329`
+- Revisione W1b: `node:delegated-task:command%3Amcp%3A4f86b7e9-126f-4fa0-ac7d-248b683152db%3Adelegate-task%3A41d02662-2c5e-4aef-82c6-88870b36faf3` (finita)
+- W1b correzioni: `node:delegated-task:command%3Amcp%3A4f86b7e9-126f-4fa0-ac7d-248b683152db%3Athread-send%3Aa8020254-c84c-445b-81f5-84d18d836c03`
 - S1–S3: `node:delegated-task:command%3Amcp%3Adba55029-b212-4b17-b617-c638bbb3ab0c%3Adelegate-task%3A9a8b0801-ffce-47b5-a265-d4c735bf77ee`
 
 ## Prossimi passi dell'orchestratore
 
 1. Hash della R24 (verso le 22) → ad A3, per il Laboratorio (`fluidExperimentsSection(lab)`).
-2. Quando W1a / W1b consegnano: controllare, unire in `t3/fluidify-4`.
+2. Quando W1a / W1b consegnano: revisione indipendente (le scritture sull'account Spotify sono delicate), poi unire in `t3/fluidify-4`. W1b: dopo le correzioni, ricontrollare il difetto della rootlist prima di unire.
 3. Quando A3 consegna: controllare, unire; poi l'ondata 3 (Soloist S4–S8, interfaccia delle novità di Square, Wrapped, R10/R12/R13, C24/C25/C26).
 4. Quando S1–S3 consegna (o si ferma a una fase): controllare, riprenderlo per la fase dopo.
 5. **Sessione unica sui dispositivi** (decisa da Alessio alle 20:00) quando A3 e W1 sono uniti: chiedere le finestre all'engine con la durata (S25 ~35 min, Tab S9 15, orologio 20, AirPods/Auto 15). Per la prova del colore di Pampa Store, la copia E4 si firma con la chiave di rilascio (`-PsignDebugWithRelease=true`) e si compila dalla cartella principale, dove sta `keystore.properties` (scelta tecnica dell'orchestratore).

@@ -76,6 +76,12 @@ Alessio ha scelto (3/12, 15:40) «Lista completa, scelgo io». Consegna: `docs/p
 - **Orologio col player vuoto**: «al polso basta l'indaco» (FY-03 ritirata). Col brano in riproduzione, la copertina.
 - **Prove sui dispositivi**: una sola sessione, più avanti, quando ci sono A3 e le correzioni W1 (un solo login a Spotify sulla copia E4).
 
+### Senza l'app Spotify di Alessio (3/12, sera, prima delle 21:26)
+
+- Dopo W1b, due cose dipendevano ancora dall'app Spotify per sviluppatori di Alessio. Alessio: **sì a tutte e due**, come Square:
+  - la **home personale** (artisti più ascoltati, brani in ripetizione) letta dal gateway;
+  - **crea playlist** col motore, con la Web API come riserva.
+
 ### Via al codice (3/12, 16:25)
 
 «Sì, a scaglioni» →
