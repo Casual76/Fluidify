@@ -84,16 +84,7 @@ class WatchDownloadAuthority internal constructor(
         tmp.writeText(json.encodeToString(Receipt.serializer(), value))
         check(tmp.renameTo(stateFile)) { "Watch download authority not persisted" }
     }
-    private fun identity(): Pair<String, String>? = runCatching {
-        if (!credentialFile.isFile || credentialFile.length() !in 1L..65_536L) return null
-        val bytes = credentialFile.readBytes()
-        val obj = Json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)).jsonObject
-        if (obj["auth_type"]?.jsonPrimitive?.intOrNull != 1) return null
-        val name = obj["username"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
-        val blob = (obj["auth_data"] ?: obj["encoded_auth_blob"])?.jsonPrimitive?.contentOrNull ?: return null
-        if (Base64.getDecoder().decode(blob).isEmpty() || !credentialFile.readBytes().contentEquals(bytes)) return null
-        name to hash(bytes)
-    }.getOrNull()
+    private fun identity(): Pair<String, String>? = readCredential(credentialFile)
 
     // Credential replacement/deletion revokes even with a screen sitting idle.
     private val watches = mutableListOf<FileObserver>()
@@ -113,6 +104,23 @@ class WatchDownloadAuthority internal constructor(
         add(root.parentFile!!); add(root); add(credentialFile.parentFile!!)
     }
     companion object {
+        /**
+         * The account and a hash of a stored credential the engine can log in
+         * with; null for anything else (missing, empty, cut, `{}`, no blob).
+         * Also what [dev.pampa.fluidify.wear.standalone.WatchAuth.hasCredential]
+         * asks, so "signed in" and "downloads allowed" agree (C10).
+         */
+        internal fun readCredential(file: File): Pair<String, String>? = runCatching {
+            if (!file.isFile || file.length() !in 1L..65_536L) return null
+            val bytes = file.readBytes()
+            val obj = Json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)).jsonObject
+            if (obj["auth_type"]?.jsonPrimitive?.intOrNull != 1) return null
+            val name = obj["username"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+            val blob = (obj["auth_data"] ?: obj["encoded_auth_blob"])?.jsonPrimitive?.contentOrNull ?: return null
+            if (Base64.getDecoder().decode(blob).isEmpty() || !file.readBytes().contentEquals(bytes)) return null
+            name to hash(bytes)
+        }.getOrNull()
+
         private val instances = mutableMapOf<String, WatchDownloadAuthority>()
         fun forContext(context: Context): WatchDownloadAuthority = synchronized(instances) {
             val app = context.applicationContext

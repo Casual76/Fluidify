@@ -26,6 +26,11 @@ class EngineCredentialsTest {
     @Test fun aTruncatedFileIsNoCredential() =
         assertFalse(EngineCredentials.readable(file("""{"username":"account-a","auth_ty""")))
 
+    @Test fun anEmptyObjectIsNoCredential() = assertFalse(EngineCredentials.readable(file("{}")))
+
+    @Test fun aCredentialWithoutItsBlobIsNoCredential() =
+        assertFalse(EngineCredentials.readable(file("""{"username":"account-a","auth_type":1,"auth_data":""}""")))
+
     @Test fun aWholeFileIsACredential() =
         assertTrue(EngineCredentials.readable(file("""{"username":"account-a","auth_type":1,"auth_data":"c3ludGhldGlj"}""")))
 }

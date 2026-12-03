@@ -32,14 +32,17 @@ object EngineCredentials {
      */
     fun exist(context: Context): Boolean = readable(dir(context).resolve(KEPT).resolve(FILE))
 
-    /** A file that is there, not empty, and a JSON object: what the engine can log in with. */
-    internal fun readable(file: File): Boolean {
-        if (!file.isFile || file.length() == 0L) return false
-        return runCatching { org.json.JSONObject(file.readText()) }.isSuccess
-    }
+    /**
+     * A stored credential the engine can log in with: the same full check the
+     * account authority makes (stored-credential type, a username, a blob that
+     * is not empty), so an empty, cut or `{}` file is no credential.
+     */
+    internal fun readable(file: File): Boolean = LocalSpotifyAuthority.readKeptIdentity(file) != null
 
     /** Dropped along with the OAuth session, so signing out really signs out. */
     fun clear(context: Context) {
+        // C18: "Spotify refuses this account" was about the account going away.
+        dev.lelonio.square.playback.KeyRefusalNotes.forget(context)
         LocalSpotifyAuthority.forContext(context).invalidateBefore {
             val location = dir(context)
             check(!location.exists() || location.deleteRecursively()) { "Could not remove native credential" }
