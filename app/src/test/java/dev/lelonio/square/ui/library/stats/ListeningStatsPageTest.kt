@@ -23,8 +23,7 @@ import org.robolectric.annotation.GraphicsMode
 class ListeningStatsPageTest {
     @get:Rule val compose = createComposeRule()
 
-    /** A month step is a glass lens inside its 48 dp target: the tag is on the target, the action on the lens. */
-    private fun monthStep(tag: String) = compose.onNode(hasClickAction() and hasAnyAncestor(hasTestTag(tag)))
+    private fun monthStep(tag: String) = compose.onNodeWithTag(tag)
 
     private fun showReady(fontScale: Float = 1f) = compose.setContent {
         val density = LocalDensity.current

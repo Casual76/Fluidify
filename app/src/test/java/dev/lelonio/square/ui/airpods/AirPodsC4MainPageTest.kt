@@ -119,15 +119,17 @@ class AirPodsC4MainPageTest {
             down(Offset(width * 0.2f, centerY))
             moveTo(Offset(width * 0.8f, centerY), delayMillis = 20)
         }
-        val draft = slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
-        assertTrue(draft > 60f)
         compose.runOnIdle { effective = 5 }
-        assertEquals(draft, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current)
-        val beforeRelease = sent.toList()
-        assertTrue(beforeRelease.isEmpty() || beforeRelease == listOf(draft.toInt()))
+        // The slider publishes accessibility progress when the gesture settles. The
+        // command on release shows whether the draft survived the incoming value.
+        val beforeRelease = compose.runOnIdle { sent.toList() }
         slider.performTouchInput { up() }
-        compose.waitForIdle()
-        assertEquals(beforeRelease + listOf(draft.toInt()), sent)
+        val commands = compose.runOnIdle { sent.toList() }
+        assertFalse("Release must send the dragged value", commands.isEmpty())
+        val draft = commands.last()
+        assertTrue("The incoming value must not replace the draft", draft > 60)
+        assertTrue(beforeRelease.isEmpty() || beforeRelease == listOf(draft))
+        assertEquals(beforeRelease + draft, commands)
         assertEquals(5f, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current)
     }
 
