@@ -44,6 +44,8 @@ internal class OAuthLoopbackReceiver(
     doneMessage: String,
     private val onAccept: () -> Unit = {},
     private val requestTimeoutMs: Int = REQUEST_TIMEOUT_MS,
+    /** The whole wait, however many connections come and go in it. */
+    private val redirectTimeoutMs: Int = REDIRECT_TIMEOUT_MS,
 ) : AutoCloseable {
     private val lock = Any()
     private var closed = false
@@ -54,7 +56,6 @@ internal class OAuthLoopbackReceiver(
             // A backlog of several, so a browser's spare connections queue
             // rather than being refused.
             it.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), BACKLOG)
-            it.soTimeout = REDIRECT_TIMEOUT_MS
         } catch (error: Exception) {
             runCatching { it.close() }
             throw error
@@ -71,13 +72,18 @@ internal class OAuthLoopbackReceiver(
         append(page)
     }
 
-    suspend fun awaitRequest(): String = withContext(Dispatchers.IO) {
+    /**
+     * The target of the redirect to `/login`. With [expectedState], one whose
+     * `state` is not that one is answered 404 and the wait goes on: another
+     * app on the phone reaching this port cannot end the sign-in.
+     */
+    suspend fun awaitRequest(expectedState: String? = null): String = withContext(Dispatchers.IO) {
         suspendCancellableCoroutine { continuation ->
             // Registered before any blocking I/O. The cancelling caller closes
             // sockets directly; it need not wait for an IO dispatcher thread.
             continuation.invokeOnCancellation { close() }
             try {
-                continuation.resume(readRequest())
+                continuation.resume(readRequest(expectedState))
             } catch (error: Exception) {
                 continuation.resumeWithException(error)
             }
@@ -85,8 +91,15 @@ internal class OAuthLoopbackReceiver(
     }
 
     /** The redirect's target, however many other connections come first; see the class. */
-    private fun readRequest(): String {
+    private fun readRequest(expectedState: String?): String {
+        // One deadline for the whole wait. Given afresh to every accept, a
+        // stream of connections (a browser retrying, anything else on the
+        // phone) kept the port open and the sign-in waiting for ever.
+        val deadline = System.currentTimeMillis() + redirectTimeoutMs
         while (true) {
+            val left = deadline - System.currentTimeMillis()
+            if (left <= 0) throw java.net.SocketTimeoutException("OAuth redirect did not arrive")
+            server.soTimeout = left.toInt()
             val socket = server.accept()
             val accepted = synchronized(lock) {
                 if (closed) false else { peer = socket; true }
@@ -96,7 +109,8 @@ internal class OAuthLoopbackReceiver(
                 throw SocketException("OAuth receiver closed")
             }
             try {
-                serve(socket)?.let { return it }
+                val wait = minOf(requestTimeoutMs.toLong(), deadline - System.currentTimeMillis())
+                serve(socket, wait.coerceAtLeast(1).toInt(), expectedState)?.let { return it }
             } finally {
                 synchronized(lock) { if (peer === socket) peer = null }
                 socket.close()
@@ -105,11 +119,11 @@ internal class OAuthLoopbackReceiver(
     }
 
     /** The target if [socket] carried the redirect; null for anything else, answered or let go. */
-    private fun serve(socket: Socket): String? {
-        socket.soTimeout = requestTimeoutMs
+    private fun serve(socket: Socket, timeoutMs: Int, expectedState: String?): String? {
+        socket.soTimeout = timeoutMs
         onAccept()
         val line = try {
-            socket.getInputStream().bufferedReader(Charsets.UTF_8).readLine()
+            readRequestLine(socket.getInputStream())
         } catch (error: java.io.IOException) {
             // Closed by cancellation: that is the answer. A silent or broken
             // spare connection is not; the next one may be the redirect.
@@ -119,13 +133,42 @@ internal class OAuthLoopbackReceiver(
         // "GET /login?code=...&state=... HTTP/1.1"
         val target = line.split(' ').getOrNull(1) ?: return null
         val writer = socket.getOutputStream().writer(Charsets.UTF_8)
-        if (!target.startsWith("/login")) {
+        val path = target.substringBefore('?')
+        if (path != "/login" ||
+            (expectedState != null && queryParameter(target, "state") != expectedState)
+        ) {
             writer.apply { write(NOT_FOUND); flush() }
             return null
         }
         writer.apply { write(response); flush() }
         return target
     }
+
+    /**
+     * The first line of a request, at most [MAX_REQUEST_LINE] bytes; null when
+     * it is longer, or the peer closed before ending it. `readLine()` had no
+     * limit: anything on the phone could feed it an endless line.
+     */
+    private fun readRequestLine(input: java.io.InputStream): String? {
+        val bytes = java.io.ByteArrayOutputStream()
+        while (true) {
+            val b = input.read()
+            if (b == -1) return null
+            if (b == '\n'.code) break
+            if (bytes.size() >= MAX_REQUEST_LINE) return null
+            bytes.write(b)
+        }
+        return bytes.toString(Charsets.UTF_8.name()).removeSuffix("\r")
+    }
+
+    /** Null when absent or malformed (a bad `%` escape is not a reason to fail the wait). */
+    private fun queryParameter(target: String, name: String): String? = runCatching {
+        target.substringAfter('?', "").split('&').firstNotNullOfOrNull { pair ->
+            val key = pair.substringBefore('=')
+            if (java.net.URLDecoder.decode(key, "UTF-8") != name) null
+            else java.net.URLDecoder.decode(pair.substringAfter('=', ""), "UTF-8")
+        }
+    }.getOrNull()
 
     override fun close() {
         val active = synchronized(lock) {
@@ -144,6 +187,9 @@ internal class OAuthLoopbackReceiver(
         const val REQUEST_TIMEOUT_MS = 5_000
 
         const val BACKLOG = 8
+
+        /** A redirect's request line is a few hundred bytes; this is room and to spare. */
+        const val MAX_REQUEST_LINE = 8 * 1024
 
         const val NOT_FOUND = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
     }

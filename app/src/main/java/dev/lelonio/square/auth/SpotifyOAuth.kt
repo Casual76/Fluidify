@@ -232,7 +232,9 @@ object SpotifyOAuth {
                 }.launchUrl(context, authUri)
             }
 
-            val target = receiver.awaitRequest()
+            // A redirect carrying another state is answered and ignored, so
+            // nothing else reaching the port can end this sign-in (C12).
+            val target = receiver.awaitRequest(expectedState = state)
             val callback = Uri.parse("http://127.0.0.1$target")
             android.util.Log.i(TAG, "redirect received")
             check(callback.getQueryParameter("state") == state) { "OAuth state mismatch — request was not ours" }

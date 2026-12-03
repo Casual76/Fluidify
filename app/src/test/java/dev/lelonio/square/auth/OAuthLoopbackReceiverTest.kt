@@ -117,6 +117,60 @@ class OAuthLoopbackReceiverTest {
         } finally { receiver.close(); target.cancelAndJoin() }
     }
 
+    // C12: a redirect with another state (another app on the phone) is
+    // answered and ignored; the sign-in goes on waiting for its own.
+    @Test fun aRedirectWithAnotherStateDoesNotEndTheWait() = runBlocking {
+        val receiver = OAuthLoopbackReceiver(0, "Done")
+        val target = async(Dispatchers.IO) { receiver.awaitRequest(expectedState = "expected") }
+        try {
+            val stranger = withContext(Dispatchers.IO) { redirect(receiver.boundPort, "/login?code=x&state=other") }
+            assertTrue(stranger.startsWith("HTTP/1.1 404 Not Found\r\n"))
+            val missing = withContext(Dispatchers.IO) { redirect(receiver.boundPort, "/login?code=x") }
+            assertTrue(missing.startsWith("HTTP/1.1 404 Not Found\r\n"))
+            assertFalse(target.isCompleted)
+            withContext(Dispatchers.IO) { redirect(receiver.boundPort) }
+            assertEquals("/login?code=ok&state=expected", withTimeout(3_000) { target.await() })
+        } finally { receiver.close(); target.cancelAndJoin() }
+    }
+
+    // C12: one deadline for the whole wait. A steady trickle of silent
+    // connections used to restart it with every accept, for ever.
+    @Test fun aStreamOfConnectionsDoesNotStretchTheDeadline() = runBlocking {
+        val receiver = OAuthLoopbackReceiver(0, "Done", requestTimeoutMs = 200, redirectTimeoutMs = 600)
+        val trickle = launch(Dispatchers.IO) {
+            while (isActive) {
+                runCatching { Socket("127.0.0.1", receiver.boundPort).close() }
+                delay(50)
+            }
+        }
+        try {
+            val failure = withTimeout(3_000) {
+                runCatching { receiver.awaitRequest() }.exceptionOrNull()
+            }
+            assertTrue("expected a timeout, got $failure", failure is java.net.SocketTimeoutException)
+        } finally { trickle.cancelAndJoin(); receiver.close() }
+    }
+
+    // C12: the request line is read up to a limit, not for as long as a peer
+    // cares to send; the real redirect still gets through afterwards.
+    @Test fun anEndlessRequestLineIsLetGo() = runBlocking {
+        val receiver = OAuthLoopbackReceiver(0, "Done", requestTimeoutMs = 2_000)
+        val target = async(Dispatchers.IO) { receiver.awaitRequest() }
+        try {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    Socket("127.0.0.1", receiver.boundPort).use { flood ->
+                        flood.soTimeout = 2_000
+                        flood.getOutputStream().apply { write(("GET /" + "a".repeat(20_000)).toByteArray()); flush() }
+                        flood.getInputStream().read()
+                    }
+                }
+                redirect(receiver.boundPort)
+            }
+            assertEquals("/login?code=ok&state=expected", withTimeout(3_000) { target.await() })
+        } finally { receiver.close(); target.cancelAndJoin() }
+    }
+
     @Test fun completedRedirectReturnsTargetAndServesUtf8Response() = runBlocking {
         val receiver = OAuthLoopbackReceiver(0, "Puoi tornare all’app")
         val target = async(Dispatchers.IO) { receiver.awaitRequest() }
