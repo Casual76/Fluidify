@@ -50,7 +50,14 @@ class WatchAuth(
 
     /** True when the engine can sign in by itself. Same file the phone checks for its own. */
     val hasCredential: Boolean
-        get() = credentialsDir.resolve("reusable").resolve("credentials.json").isFile
+        get() {
+            // Read, not only found: a file left empty by a process killed while
+            // writing it (an update does that) is no credential, and taking it
+            // for one kept the watch "offline" for good with no way to sign in.
+            val file = credentialsDir.resolve("reusable").resolve("credentials.json")
+            if (!file.isFile || file.length() == 0L) return false
+            return runCatching { org.json.JSONObject(file.readText()) }.isSuccess
+        }
 
     /**
      * Something for the engine to log in with: an empty token when it already

@@ -43,6 +43,13 @@ class WatchAuthTest {
     }
 
     @Test
+    fun anEmptyCredentialFileIsNoCredential() {
+        // C10: what an update killing the process mid-write used to leave behind.
+        auth.credentialsDir.resolve("reusable").resolve("credentials.json").writeText("")
+        assertFalse(auth.hasCredential)
+    }
+
+    @Test
     fun thePhoneSigningOutDropsTheCredential() {
         auth.onAccount(AccountState(signedIn = false))
         assertFalse(auth.hasCredential)

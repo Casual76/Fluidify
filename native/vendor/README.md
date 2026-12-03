@@ -107,6 +107,16 @@ Retries that remain (a 5xx or a timeout) now wait 200 ms per attempt so far
 before going again, instead of re-sending at once into a server that has just
 said it is struggling.
 
+#### 6. `src/cache.rs` — credentials are replaced, never emptied
+
+From Square (`91a446eb`). Upstream writes the credentials file with
+`File::create`, which empties it before the new contents are written. A process
+killed between the two, which installing an update does, leaves an empty file,
+and with it a device (phone or watch) that cannot log in and says only that it
+is offline. The new contents are written to a file beside it and renamed over
+it, so the old one stays whole until the new one is. The app and the watch also
+stop taking an empty or unreadable file for a credential.
+
 ### Maintenance
 
 Re-apply this patch when bumping `librespot-core`. If the whole file is replaced,

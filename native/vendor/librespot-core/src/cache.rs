@@ -336,10 +336,19 @@ impl Cache {
 
     pub fn save_credentials(&self, cred: &Credentials) {
         if let Some(location) = &self.credentials_location {
-            let result = File::create(location).and_then(|mut file| {
-                let data = serde_json::to_string(cred)?;
-                write!(file, "{data}")
-            });
+            // LOCAL PATCH: written beside the file and renamed over it.
+            // `File::create` empties the file before a byte of the new one is
+            // written, so a process killed in between, which an app update
+            // does, left an empty file and a device that could no longer log
+            // in. A rename replaces the old file whole or not at all.
+            let staging = location.with_extension("json.tmp");
+            let result = File::create(&staging)
+                .and_then(|mut file| {
+                    let data = serde_json::to_string(cred)?;
+                    write!(file, "{data}")?;
+                    file.sync_all()
+                })
+                .and_then(|_| fs::rename(&staging, location));
 
             if let Err(e) = result {
                 warn!("Cannot save credentials to cache: {e}")
@@ -490,5 +499,35 @@ mod test {
         limiter.add(Path::new("f"), 500, ordered_time(2));
         assert!(limiter.remove(Path::new("c")));
         assert!(!limiter.exceeds_limit());
+    }
+
+    // LOCAL PATCH: the credentials file is replaced, never left half written.
+    #[test]
+    fn saving_credentials_replaces_the_file_and_leaves_nothing_beside_it() {
+        let dir = std::env::temp_dir().join(format!(
+            "librespot-cache-credentials-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        let cache = Cache::new(Some(&dir), None, None, None).unwrap();
+
+        let first = Credentials::with_password("alice", "one");
+        cache.save_credentials(&first);
+        assert_eq!(cache.credentials(), Some(first));
+
+        let second = Credentials::with_password("alice", "two");
+        cache.save_credentials(&second);
+        assert_eq!(cache.credentials(), Some(second));
+
+        let names: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        assert_eq!(names, vec!["credentials.json".to_string()]);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }
