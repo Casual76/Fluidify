@@ -32,9 +32,9 @@ SQUARE_C = {
     "guard.c": "soloist/seccomp/guard.c",
 }
 GLIBC = ["libsqld.so", "libsqc.so", "libsqm.so", "libsqpthread.so", "libsqdl.so", "libsqrt.so", "libsqgcc.so", "libsqatomic.so"]
-# Fluidify's pulse.c is meant to differ (no crossfade, volume to the app);
-# the other three are Square's sources as they are.
-SAME_SOURCE = {"launch.c", "audit.c", "guard.c"}
+# Fluidify's pulse.c (no crossfade, volume to the app) and launch.c
+# (MAP_FIXED_NOREPLACE) are meant to differ; the other two are Square's.
+SAME_SOURCE = {"audit.c", "guard.c"}
 
 
 def git_show(repo, ref, path):

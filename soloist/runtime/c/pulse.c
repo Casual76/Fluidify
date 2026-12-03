@@ -703,7 +703,11 @@ EXPORT int pa_stream_connect_playback(pa_stream *s, const char *dev, const void 
     const char *path = getenv("SQUARE_PCM_PATH");
     if (fifo() >= 0) {
         s->to_app = 1;
-        s->clocked = 0;
+        /* Paced by the reader, which blocks when Android's track is full; a
+         * format that is not sent (encoding 0) has no reader to pace it, and
+         * unpaced Soloist decoded its songs as fast as it could, each one
+         * "played" in a moment of silence: then the clock paces it. */
+        s->clocked = s->encoding ? 0 : 1;
         uint32_t h[3] = { s->spec.rate, s->spec.channels, s->encoding };
         send('H', h, sizeof h);
         tell_volume(s);

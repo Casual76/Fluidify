@@ -43,6 +43,10 @@ extern char **environ;
 
 static uintptr_t page;
 
+#ifndef MAP_FIXED_NOREPLACE
+#define MAP_FIXED_NOREPLACE 0x100000
+#endif
+
 #define DOWN(x) ((uintptr_t)(x) & ~(page - 1))
 #define UP(x) DOWN((uintptr_t)(x) + page - 1)
 
@@ -87,11 +91,23 @@ static int map_elf(int fd, const char *what, struct image *out) {
         return -1;
     }
 
-    /* The whole span reserved first, so the segments land together. */
+    /* The whole span reserved first, so the segments land together.
+     * Fluidify: a fixed-address (ET_EXEC) image is placed with
+     * MAP_FIXED_NOREPLACE, not MAP_FIXED as in Square: MAP_FIXED would map it
+     * silently over whatever the launcher itself has there (its own code, its
+     * heap). A kernel older than 4.17 takes the flag as a hint and answers
+     * elsewhere, which is caught below. Soloist is a PIE (ET_DYN), so this is
+     * a guard, not a path it takes. */
     void *span = mmap(eh.e_type == ET_EXEC ? (void *)lo : NULL, hi - lo, PROT_NONE,
-                      MAP_PRIVATE | MAP_ANONYMOUS | (eh.e_type == ET_EXEC ? MAP_FIXED : 0), -1, 0);
+                      MAP_PRIVATE | MAP_ANONYMOUS | (eh.e_type == ET_EXEC ? MAP_FIXED_NOREPLACE : 0), -1, 0);
     if (span == MAP_FAILED) {
         fprintf(stderr, "SQLAUNCH %s: no room: %s\n", what, strerror(errno));
+        return -1;
+    }
+    if (eh.e_type == ET_EXEC && (uintptr_t)span != lo) {
+        munmap(span, hi - lo);
+        fprintf(stderr, "SQLAUNCH %s: its fixed address is taken\n", what);
+        errno = ENOMEM;
         return -1;
     }
     uintptr_t bias = eh.e_type == ET_EXEC ? 0 : (uintptr_t)span - lo;
