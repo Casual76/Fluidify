@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The download from Spotify's CDN and the local WebSocket to Soloist. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The DNS servers of the active network, written for Soloist's resolver. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+</manifest>

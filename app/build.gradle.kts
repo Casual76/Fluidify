@@ -231,6 +231,14 @@ android {
         // The Rust cdylib is already stripped by the release profile; letting
         // Gradle re-strip it with the wrong tool breaks the arm64 build.
         jniLibs.keepDebugSymbols += "**/libsquarecore.so"
+        // Soloist's runtime (-Pfluidify.soloist=true, see soloist/): the patched
+        // glibc goes in byte for byte, and every native library is extracted at
+        // install into the native library dir, the one place an app targeting
+        // API 29+ may run code from (its launcher and glibc's loader).
+        if (providers.gradleProperty("fluidify.soloist").orNull == "true") {
+            jniLibs.keepDebugSymbols += "**/libsq*.so"
+            jniLibs.useLegacyPackaging = true
+        }
     }
 }
 
@@ -286,6 +294,8 @@ dependencies {
 
     // The engine: librespot, its bridge and the player, shared with the watch.
     implementation(project(":core"))
+    // Soloist (experimental): its runtime is packaged only with -Pfluidify.soloist=true.
+    implementation(project(":soloist"))
 
     // Fluid Engine: design system (porta con sé Compose e engine-foundation)
     // e aggiornamento in-app via Pampa Store.
