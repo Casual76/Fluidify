@@ -70,7 +70,8 @@ object SoloistKeys {
     fun redact(text: String, key: String?): String {
         var out = text
         if (!key.isNullOrEmpty() && key.length >= 4) out = out.replace(key, MASK)
-        return out.replace(Regex("""(-k|--api-key)(\s+|=)\S+"""), "$1$2$MASK")
+        // Only as an argument of its own: not "-k" inside a longer word.
+        return out.replace(Regex("""(?<!\S)(-k|--api-key)(\s+|=)\S+"""), "$1$2$MASK")
     }
 
     const val MASK = "‹chiave›"

@@ -11,6 +11,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * The listener's Soloist choices, kept on the phone.
@@ -58,6 +59,8 @@ class AndroidSoloistHost(
     private val policySource: () -> SoloistRemotePolicy,
     private val username: () -> String?,
     private val audio: SoloistAudioPort?,
+    /** The renewal, now: the build has expired, or none usable is left. */
+    private val renewNow: () -> Unit = {},
 ) : SoloistHost {
     override val home: File = SoloistRuntime.home(context)
     override val nativeDir: File = SoloistRuntime.nativeDir(context)
@@ -88,9 +91,11 @@ class AndroidSoloistHost(
     override fun normalize() = settings.normalize
     override fun freeBytes(): Long = runCatching { StatFs(home.apply { mkdirs() }.path).availableBytes }.getOrDefault(0L)
     override fun policy() = policySource()
+    override fun onExpired() = renewNow()
+    override fun onBinaryUnusable() = renewNow()
 
     /** The network as the quality sees it (metered, roaming, data saver). */
-    fun qualityNetwork(): QualityNetwork {
+    override fun qualityNetwork(): QualityNetwork {
         val caps = network()
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         val metered = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != true
@@ -123,10 +128,24 @@ class Soloist private constructor(context: Context) {
     val settings = SoloistSettings(app)
     val keys: SoloistKeyStore = VaultSoloistKeyStore(app)
     val store = SoloistBuildStore(SoloistRuntime.home(app))
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** The remote brake, from the app's update manifest (S4 wires it; nothing stopped until then). */
+    private val policyFile = SoloistPolicyFile(SoloistRuntime.home(app))
+
+    /**
+     * The remote brake, from the app's update manifest (S4 sets it each time
+     * the manifest is read). Kept on disk, so the daily renewal and a fresh
+     * process apply the last one read; a change is applied at once (a
+     * Soloist suspended or running a blocked build is stopped).
+     */
     @Volatile
-    var policy: SoloistRemotePolicy = SoloistRemotePolicy.NONE
+    var policy: SoloistRemotePolicy = policyFile.read()
+        set(value) {
+            if (value == field) return
+            field = value
+            policyFile.write(value)
+            scope.launch { engine.reevaluate() }
+        }
 
     /** The account librespot is signed in to, for the account check (S4 wires it). */
     @Volatile
@@ -136,7 +155,9 @@ class Soloist private constructor(context: Context) {
      * Soloist's audio: libsqpulse's FIFO to an output of its own, untouched
      * (S3). Its music clock gives the player the position on the music.
      */
-    val audioBridge: SoloistAudio by lazy { SoloistAudio(app) }
+    val audioBridge: SoloistAudio by lazy {
+        SoloistAudio(app).also { bridge -> bridge.onProblem = { diagnostics.add(SoloistDiagnostics.Kind.AUDIO, it) } }
+    }
 
     /** Soloist's volume and Android's media volume kept as one while Soloist runs. */
     val volumeBridge: SoloistVolumeBridge by lazy { SoloistVolumeBridge(app, engine, audioBridge) }
@@ -151,19 +172,22 @@ class Soloist private constructor(context: Context) {
         }
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var cachedKey: String? = null
 
     val diagnostics = SoloistDiagnostics(key = { cachedKey })
 
     val engine: SoloistEngine by lazy {
         SoloistEngine(
-            host = AndroidSoloistHost(app, settings, { policy }, { appUsername() }, object : SoloistAudioPort {
-                override fun open(): File? = audio?.open()
-                override fun close() {
-                    audio?.close()
-                }
-            }),
+            host = AndroidSoloistHost(
+                app, settings, { policy }, { appUsername() },
+                object : SoloistAudioPort {
+                    override fun open(): File? = audio?.open()
+                    override fun close() {
+                        audio?.close()
+                    }
+                },
+                renewNow = { SoloistRenewalWorker.runNow(app, accept = false) },
+            ),
             keys = object : SoloistKeyStore {
                 override suspend fun get(): String? = keys.get().also { cachedKey = it }
                 override suspend fun set(key: String?) {
@@ -188,7 +212,8 @@ class Soloist private constructor(context: Context) {
             downloader = SoloistDownloader(store, File(app.cacheDir, "soloist-download"), policy = { policy }),
             asker = NotificationAsker(app),
             diagnostics = diagnostics,
-            onInstalled = { engine.retry() },
+            onInstalled = { engine.onBuildInstalled() },
+            policy = { policy },
         )
     }
 

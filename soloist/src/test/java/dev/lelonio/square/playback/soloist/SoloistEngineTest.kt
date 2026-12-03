@@ -40,12 +40,34 @@ class SoloistEngineTest {
         }
     }
 
-    private class FakeSoloist(val runs: MutableList<Pair<List<String>, Int>>) : SoloistLauncher {
+    private class HoldingProcess(lines: List<String>) : SoloistProcess {
+        private val gone = java.util.concurrent.CountDownLatch(1)
+        private val head = ByteArrayInputStream(lines.joinToString("\n", postfix = "\n").toByteArray())
+        override val output: InputStream = object : InputStream() {
+            override fun read(): Int = head.read().takeIf { it >= 0 } ?: run { gone.await(); -1 }
+            override fun read(b: ByteArray, off: Int, len: Int): Int = head.read(b, off, len).takeIf { it > 0 } ?: run { gone.await(); -1 }
+        }
+        override val pid: Int = 4343
+        @Volatile var alive = true
+        override fun isAlive() = alive
+        override fun waitFor(): Int = 143.also { gone.await() }
+        override fun waitFor(ms: Long) = gone.await(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+        override fun terminate() {
+            alive = false
+            gone.countDown()
+        }
+        override fun kill() = terminate()
+    }
+
+    private class FakeSoloist(val runs: MutableList<Pair<List<String>, Int>>, val holding: Boolean = false) : SoloistLauncher {
         val specs = mutableListOf<SoloistLaunchSpec>()
+        val processes = mutableListOf<SoloistProcess>()
+        var onStart: (() -> Unit)? = null
         override fun start(spec: SoloistLaunchSpec): SoloistProcess {
             specs += spec
+            onStart?.invoke()
             val (lines, code) = if (runs.size > 1) runs.removeAt(0) else runs.first()
-            return FakeProcess(lines, code)
+            return (if (holding) HoldingProcess(lines) else FakeProcess(lines, code)).also { processes += it }
         }
     }
 
@@ -82,6 +104,14 @@ class SoloistEngineTest {
         override val tmpDir = File(home, "tmp")
         override val testBuild = false
         var audioOpened = 0
+        var expired = 0
+        var unusable = 0
+        override fun onExpired() {
+            expired++
+        }
+        override fun onBinaryUnusable() {
+            unusable++
+        }
         override fun openAudio(): File = File(home, "pcm").also { audioOpened++ }
         override fun closeAudio() = Unit
         override fun supported() = true
@@ -99,25 +129,27 @@ class SoloistEngineTest {
         override fun policy() = SoloistRemotePolicy.NONE
     }
 
-    private class Setup(val engine: SoloistEngine, val launcher: FakeSoloist, val socket: FakeSocket, val announcer: FakeAnnouncer, val scope: TestScope, val store: SoloistBuildStore)
+    private class Setup(val engine: SoloistEngine, val launcher: FakeSoloist, val socket: FakeSocket, val announcer: FakeAnnouncer, val scope: TestScope, val store: SoloistBuildStore, val host: SoloistHost)
 
     private fun setup(
         runs: List<Pair<List<String>, Int>>,
         paired: Boolean = true,
         user: String? = "alice",
         answers: (String) -> List<String> = { if (it == "open") listOf("""{"type":"auth_state","logged_in":true,"is_active":false}""") else emptyList() },
+        holding: Boolean = false,
     ): Setup {
         val home = Files.createTempDirectory("soloist").toFile().apply { deleteOnExit() }
         val store = SoloistBuildStore(home)
         val binary = File(home, "candidate").apply { writeBytes(ByteArray(64) { it.toByte() }) }
         store.install(binary, SoloistBuildStore.sha256(binary), "L0")
         if (paired) File(home, "engine.json").writeText("""{"paired":true}""")
-        val launcher = FakeSoloist(runs.toMutableList())
+        val launcher = FakeSoloist(runs.toMutableList(), holding)
         val socket = FakeSocket(answers)
         val announcer = FakeAnnouncer()
         val scope = TestScope()
+        val host = Host(home, user)
         val engine = SoloistEngine(
-            host = Host(home, user),
+            host = host,
             keys = MemorySoloistKeyStore(key),
             store = store,
             launcher = launcher,
@@ -127,9 +159,10 @@ class SoloistEngineTest {
             diagnostics = SoloistDiagnostics(key = { key }),
             scope = scope,
             clock = { scope.testScheduler.currentTime },
-            background = { _, work -> work() },
+            // The log is read on a thread of its own when Soloist stays up; all else inline.
+            background = { name, work -> if (holding && name == "soloist-log") kotlin.concurrent.thread(isDaemon = true) { work() } else work() },
         )
-        return Setup(engine, launcher, socket, announcer, scope, store)
+        return Setup(engine, launcher, socket, announcer, scope, store, host)
     }
 
     private val running = listOf(
@@ -206,6 +239,8 @@ class SoloistEngineTest {
         s.engine.start()
         assertTrue(s.engine.status.value.expired)
         assertEquals(FallbackReason.EXPIRED, s.engine.decision().reason)
+        assertEquals("the renewal is asked at once", 1, (s.host as Host).expired)
+        assertTrue(s.store.read().current!!.expiry() <= System.currentTimeMillis())
         s.scope.advanceTimeBy(10_000)
         s.scope.runCurrent()
         assertEquals(1, s.launcher.specs.size)
@@ -215,8 +250,11 @@ class SoloistEngineTest {
     fun `a binary changed after its download is never started`() {
         val s = setup(listOf(running to 0))
         s.store.binary.appendBytes(byteArrayOf(1))
+        assertEquals(FallbackReason.NO_BINARY, s.engine.decision().reason)
         s.engine.start()
         assertTrue(s.launcher.specs.isEmpty())
+        // No build before it to go back to: the renewal is asked for a new one.
+        assertEquals(1, (s.host as Host).unusable)
     }
 
     @Test
@@ -282,5 +320,77 @@ class SoloistEngineTest {
         assertEquals(35, s.engine.status.value.volume)
         assertTrue(s.engine.diagnostics.dump().contains("command requires authentication"))
         assertFalse(s.engine.send(SoloistMessages.pause()))
+    }
+
+    private fun waitFor(what: String, condition: () -> Boolean) {
+        val until = System.currentTimeMillis() + 5_000
+        while (!condition()) {
+            check(System.currentTimeMillis() < until) { "timed out waiting for $what" }
+            Thread.sleep(10)
+        }
+    }
+
+    @Test
+    fun `a build expired while a newer one was installed starts with the newer one`() {
+        val s = setup(listOf(listOf("I [core] client expires in 0 days") to 10))
+        s.launcher.onStart = {
+            if (s.launcher.specs.size == 1) {
+                val newer = File(s.store.binary.parentFile, "newer").apply { writeBytes(ByteArray(80) { 7 }) }
+                s.store.install(newer, SoloistBuildStore.sha256(newer), "L1")
+            }
+        }
+        s.engine.start()
+        assertFalse(s.engine.status.value.gaveUp)
+        assertEquals(0, (s.host as Host).expired)
+        s.scope.advanceTimeBy(SoloistCrashPolicy.RESTART_AFTER_MS + 1)
+        s.scope.runCurrent()
+        assertEquals(2, s.launcher.specs.size)
+    }
+
+    @Test
+    fun `Soloist found signed in to another account is stopped`() {
+        val s = setup(listOf(running.map { it.replace("as alice", "as bob") } to 0), holding = true)
+        s.engine.start()
+        waitFor("the account") { s.engine.status.value.otherAccount }
+        s.scope.runCurrent()
+        assertFalse(s.launcher.processes.single().isAlive())
+        assertFalse(s.engine.status.value.running)
+        assertEquals(FallbackReason.OTHER_ACCOUNT, s.engine.decision().reason)
+    }
+
+    @Test
+    fun `a pairing that ends without a sign-in stops Soloist`() {
+        val s = setup(listOf(listOf("I [zeroconf] ZeroConf service on port 43210 path /zc") to 0), paired = false, answers = { emptyList() }, holding = true)
+        s.engine.startPairing()
+        waitFor("the announcement") { s.engine.status.value.announced }
+        assertTrue(s.launcher.processes.single().isAlive())
+        s.scope.advanceTimeBy(SoloistEngine.PAIRING_TIMEOUT_MS + 1)
+        s.scope.runCurrent()
+        assertFalse(s.launcher.processes.single().isAlive())
+        assertFalse(s.engine.status.value.announced)
+        assertFalse(s.engine.status.value.pairing)
+    }
+
+    @Test
+    fun `a stop that comes during the start leaves nothing running`() {
+        val s = setup(listOf(running to 0), holding = true)
+        s.launcher.onStart = { s.engine.stop() }
+        s.engine.start()
+        assertEquals(1, s.launcher.specs.size)
+        assertFalse(s.launcher.processes.single().isAlive())
+        assertFalse(s.engine.status.value.running)
+        assertTrue(s.engine.diagnostics.dump().contains("a stop came during the start"))
+    }
+
+    @Test
+    fun `a new build starts Soloist again when nothing plays`() {
+        val s = setup(listOf(running to 0), holding = true)
+        s.engine.start()
+        waitFor("the start") { s.engine.status.value.running }
+        s.engine.onBuildInstalled()
+        assertEquals(2, s.launcher.specs.size)
+        assertFalse(s.launcher.processes.first().isAlive())
+        assertTrue(s.launcher.processes.last().isAlive())
+        s.engine.stop()
     }
 }

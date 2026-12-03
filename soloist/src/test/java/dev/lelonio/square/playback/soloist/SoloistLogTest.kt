@@ -103,6 +103,8 @@ class SoloistLogTest {
         assertFalse(key in masked)
         assertFalse("other" in masked)
         assertEquals("-k ${SoloistKeys.MASK} x", SoloistKeys.redact("-k anything x", null))
+        // Not "-k" inside a word.
+        assertEquals("make-k files", SoloistKeys.redact("make-k files", null))
     }
 
     @Test
