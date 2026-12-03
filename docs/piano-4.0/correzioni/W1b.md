@@ -145,7 +145,8 @@ Tutte le corse sono passate dalla coda condivisa del PC.
 - `fy-w1b-test2`: un errore di compilazione (tipo generico in `GatewayLibrary.kt`), corretto nel commit «tipo generico del lettore della libreria».
 - `fy-w1b-test3`: compilazione dell'app **riuscita**; 150 test, **147 passati, 3 falliti**. I test nuovi passano tutti (31): `ArtistOverviewTest` (10), `GatewayLibraryTest` (5), `SpotifyLibraryWritesTest` (6), `WebApiMigrationTest` (5), `LrcLibTest` (5). Passano anche i test esistenti vicini: tutto `bridge.*` (ponte con Aria, 86), `RootArtistNavigationPolicyTest`, `PlaylistEntriesTest`, `RootAccountWriteApiTest`, `SearchFailureTest`.
   - I 3 falliti **non toccano il codice cambiato qui**: `I08SpotifyLibraryTest.interruptedSecondPage…` e `PlaylistWriteClientTest.receiptRevocation…` provano `I08SpotifyLibrary.kt` e `PlaylistWriteApi.kt`, che non ho modificato; `I10DiscoveryAccessUiTest` non parte perché Robolectric vuole Java 21 per l'SDK 36 e la build usa Java 17 (ambiente). Non li ho rilanciati sul commit di partenza.
-- Core Rust: vedi sotto.
+- Core Rust (`:core:cargoBuild`, solo arm64): `fy-w1b-core-arm64` e `fy-w1b-core-arm64b` interrotte a metà dal riavvio del server di T3 (nessun errore del codice); `fy-w1b-core-arm64c` **riuscita** (PASS, 2 min 25 s dopo 72 min di coda). La nuova `set_in_rootlist` compila senza avvisi; gli unici due avvisi sono in codice che c'era già (`vendor/librespot-core`, `engine.rs`).
+- Per compilare nel worktree ho preparato il sottomodulo `engine` al commit già fissato (`d4ac035`, solo lettura) e copiato `local.properties` (percorso dell'SDK, ignorato da git).
 
 ## Da provare sul telefono (circa 20 minuti)
 
