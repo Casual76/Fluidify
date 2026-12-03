@@ -79,6 +79,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
+    // The daily check of Soloist's build and its renewal, app open or not.
+    implementation(libs.androidx.work.runtime)
     // The Soloist key, sealed with the Keystore (engine-vault).
     implementation(project(":engine-vault"))
     testImplementation(libs.junit)

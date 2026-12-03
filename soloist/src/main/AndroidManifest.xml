@@ -5,4 +5,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- The DNS servers of the active network, written for Soloist's resolver. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application>
+        <!-- The renewal notification's «Update» button; only the app's own notification reaches it. -->
+        <receiver
+            android:name="dev.lelonio.square.playback.soloist.SoloistRenewalReceiver"
+            android:exported="false" />
+    </application>
 </manifest>
