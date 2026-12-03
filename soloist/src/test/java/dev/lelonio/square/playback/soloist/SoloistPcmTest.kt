@@ -107,7 +107,7 @@ class SoloistPcmTest {
         var t = 1_000L
         val clock = MusicClock({ t })
         // 1 s written at t=1000; the output has played 200 ms of it.
-        clock.onWritten(44_100, 44_100)
+        clock.onReceived(44_100, 44_100)
         clock.onPlayed(200.0)
         // Soloist: at t=1000 the song was at 30 s, moving.
         val at = SoloistPosition(30_000, 1_000, 1.0)
@@ -122,7 +122,7 @@ class SoloistPcmTest {
         assertEquals(42_000L, clock.positionNow(SoloistPosition(42_000, 9_000, 0.0)))
         // Flushed for a seek: what was waiting is dropped, the output counts from 0 again.
         clock.onFlush()
-        clock.onWritten(4_410, 44_100)
+        clock.onReceived(4_410, 44_100)
         clock.onPlayed(50.0)
         assertEquals(60_000L - 50L, clock.positionNow(SoloistPosition(60_000, 9_000, 1.0)))
     }
@@ -131,10 +131,15 @@ class SoloistPcmTest {
     fun `volumes follow each other without echo, and a start never jumps the phone's volume`() {
         var t = 0L
         val volume = SoloistVolume({ t })
-        // Soloist's first word: Android's volume (10 of 15) is told to it instead.
+        // Before Android's volume is told to Soloist (10 of 15), its word is answered, not obeyed.
         assertEquals(SoloistVolume.Action.SetSoloist(67), volume.onSoloist(100, androidIndex = 10, maxIndex = 15))
+        // The send did not go through (no WebSocket yet): still not obeyed, asked again.
+        volume.sent(false)
+        assertEquals(SoloistVolume.Action.SetSoloist(67), volume.onSoloist(100, androidIndex = 10, maxIndex = 15))
+        volume.sent(true)
         // Its echo is not news.
         assertEquals(SoloistVolume.Action.None, volume.onSoloist(67, androidIndex = 10, maxIndex = 15))
+        assertEquals(SoloistVolume.Action.None, volume.sync(10, 15))
         // A PC turns the phone down: Android's volume moves, the samples do not.
         t = 5_000
         assertEquals(SoloistVolume.Action.SetAndroid(3), volume.onSoloist(20, androidIndex = 10, maxIndex = 15))
@@ -145,6 +150,26 @@ class SoloistPcmTest {
         assertEquals(SoloistVolume.Action.SetSoloist(27), volume.onAndroid(4, maxIndex = 15))
         assertEquals(50, SoloistVolume.percentOfPulse(32768))
         assertEquals(15, SoloistVolume.indexFor(100, 15))
+    }
+
+    @Test
+    fun `at the start of a stream a word of 100 percent raises the phone two steps at most`() {
+        var t = 0L
+        val volume = SoloistVolume({ t })
+        volume.sync(4, 15)
+        volume.sent(true)
+        t = 10_000
+        volume.onStream()
+        t = 11_000
+        assertEquals(SoloistVolume.Action.SetAndroid(6), volume.onSoloist(100, androidIndex = 4, maxIndex = 15))
+        // Lowering is never held back.
+        assertEquals(SoloistVolume.Action.SetAndroid(1), volume.onSoloist(6, androidIndex = 6, maxIndex = 15))
+        // Past the first seconds, the listener's word from a PC is followed.
+        t = 20_000
+        assertEquals(SoloistVolume.Action.SetAndroid(15), volume.onSoloist(100, androidIndex = 1, maxIndex = 15))
+        // A new run: told again before anything is obeyed.
+        volume.reset()
+        assertEquals(SoloistVolume.Action.SetSoloist(100), volume.onSoloist(30, androidIndex = 15, maxIndex = 15))
     }
 
     @Test

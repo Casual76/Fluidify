@@ -49,15 +49,19 @@ class SoloistOutput(context: Context) {
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
         .build()
 
-    /** A stream begins: a track for its rate, channels and encoding. */
+    /**
+     * A stream begins: a track for its rate, channels and encoding. True when
+     * a new track was made (what the old one held is gone: the music clock
+     * counts it as heard).
+     */
     @Synchronized
-    fun configure(rate: Int, channels: Int, encoding: Int) {
+    fun configure(rate: Int, channels: Int, encoding: Int): Boolean {
         val from = when (encoding) {
             1 -> PcmEncoding.S16
             3 -> PcmEncoding.S32
             else -> PcmEncoding.FLOAT
         }
-        if (track != null && rate == this.rate && channels == this.channels && from == source) return
+        if (track != null && rate == this.rate && channels == this.channels && from == source) return false
         release()
         this.rate = rate
         this.channels = channels
@@ -80,11 +84,34 @@ class SoloistOutput(context: Context) {
             .also { it.play() }
         playedBase = 0L
         lastHead = 0L
+        return true
     }
 
-    /** Writes Soloist's PCM, converted exactly if the output takes another format; blocks while the track is full. Returns frames. */
+    /** A track for the format already set, after the last one died (an audio server restart, a route lost). */
+    @Synchronized
+    private fun remake(): AudioTrack? {
+        if (rate <= 0) return null
+        val (r, c, e) = Triple(rate, channels, source)
+        runCatching { track?.release() }
+        track = null
+        return runCatching {
+            configure(r, c, if (e == PcmEncoding.S16) 1 else if (e == PcmEncoding.S32) 3 else 2)
+            track
+        }.getOrNull()
+    }
+
+    /**
+     * Writes Soloist's PCM, converted exactly if the output takes another
+     * format; blocks while the track is full, which is what paces Soloist.
+     * Returns the frames that went out.
+     *
+     * A track that refuses the write (dead, or never made) is made again once;
+     * if that fails too, the call still takes as long as the music would have
+     * played, so Soloist is never let run through its songs in silence.
+     */
     fun write(data: ByteArray, length: Int): Long {
-        val out = synchronized(this) { track } ?: return 0
+        val frameBytes = source.bytesPerSample * channels.coerceAtLeast(1)
+        val frames = (length / frameBytes.coerceAtLeast(1)).toLong()
         val bytes: ByteArray
         val count: Int
         if (output == source) {
@@ -96,12 +123,26 @@ class SoloistOutput(context: Context) {
             count = PcmConvert.convert(data, length, source, output, scratch, dither)
             bytes = scratch
         }
-        // A ByteBuffer: the byte[] write refuses float tracks. Native order, as the FIFO's.
-        val buffer = java.nio.ByteBuffer.wrap(bytes, 0, count).order(java.nio.ByteOrder.nativeOrder())
-        while (buffer.hasRemaining()) {
-            if (out.write(buffer, buffer.remaining(), AudioTrack.WRITE_BLOCKING) <= 0) break
+        val outFrameBytes = output.bytesPerSample * channels.coerceAtLeast(1)
+        var written = 0
+        for (attempt in 0..1) {
+            val out = synchronized(this) { track } ?: (if (attempt == 1) remake() else null) ?: continue
+            // A ByteBuffer: the byte[] write refuses float tracks. Native order, as the FIFO's.
+            val buffer = java.nio.ByteBuffer.wrap(bytes, written, count - written).order(java.nio.ByteOrder.nativeOrder())
+            while (buffer.hasRemaining()) {
+                if (out.write(buffer, buffer.remaining(), AudioTrack.WRITE_BLOCKING) <= 0) break
+            }
+            written = buffer.position()
+            if (written >= count) break
+            if (attempt == 0) remake()
         }
-        return (buffer.position() / (output.bytesPerSample * channels.coerceAtLeast(1))).toLong()
+        val playedFrames = (written / outFrameBytes.coerceAtLeast(1)).toLong()
+        val missing = frames - playedFrames
+        if (missing > 0 && rate > 0) {
+            // What could not be played still takes its time.
+            runCatching { Thread.sleep(missing * 1000 / rate) }
+        }
+        return playedFrames
     }
 
     @Synchronized

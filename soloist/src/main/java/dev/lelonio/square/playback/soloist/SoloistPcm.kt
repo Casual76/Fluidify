@@ -243,8 +243,14 @@ class MusicClock(private val now: () -> Long, private val historyMs: Long = 8_00
     private var flushedMs = 0.0
     private val history = ArrayDeque<Pair<Long, Double>>()
 
+    /**
+     * [frames] taken from the FIFO, counted as they are read and before they
+     * are written (the write blocks while the track is full): Soloist's word
+     * on the position is about what it has handed to the FIFO, and the pipe
+     * itself is kept small (SoloistAudio), so this is as close as it gets.
+     */
     @Synchronized
-    fun onWritten(frames: Long, rate: Int) {
+    fun onReceived(frames: Long, rate: Int) {
         if (rate <= 0) return
         writtenMs += frames * 1000.0 / rate
         val t = now()
@@ -272,7 +278,7 @@ class MusicClock(private val now: () -> Long, private val historyMs: Long = 8_00
     @Synchronized
     fun latencyMs(): Double = writtenMs - heardMs
 
-    /** The music written by the moment [atMs] (wall clock), from the last few seconds. */
+    /** The music received by the moment [atMs] (wall clock), from the last few seconds. */
     @Synchronized
     fun writtenAt(atMs: Long): Double {
         if (history.isEmpty()) return writtenMs
@@ -295,14 +301,32 @@ class MusicClock(private val now: () -> Long, private val historyMs: Long = 8_00
 /**
  * Soloist's volume and Android's, kept as one: a phone's volume moved from a
  * PC moves Android's media volume, never Soloist's samples (which would end a
- * bit-perfect path), and the phone's volume keys move Soloist's (so the PC
- * shows it). The echo of a change made here is not taken for a new one.
+ * bit-perfect path), and the phone's keys move Soloist's (so the PC shows it).
+ *
+ * One source for Soloist's side: its WebSocket (`volume_changed`, the
+ * `volume` of `playback_state`, 0..100). libsqpulse's 'V' is only for the
+ * diagnostics: every new stream starts at full volume there, and taken as
+ * the listener's word it put the phone at full volume at each song.
+ *
+ * Guards against a loud surprise:
+ * - until Android's volume has been told to Soloist (a send that went
+ *   through: [sent]), Soloist's word is not obeyed, it is answered with
+ *   Android's;
+ * - for the first seconds of a stream ([onStream]), a word of Soloist's
+ *   raises Android's volume by at most [capSteps] steps (lowering is free);
+ * - the echo of a change made here is not taken for a new one.
  */
-class SoloistVolume(private val now: () -> Long, private val echoMs: Long = 1_500L) {
+class SoloistVolume(
+    private val now: () -> Long,
+    private val echoMs: Long = 1_500L,
+    private val capWindowMs: Long = 5_000L,
+    private val capSteps: Int = 2,
+) {
     private var lastSetIndex: Int? = null
     private var lastSetAt = Long.MIN_VALUE / 2
     private var lastSentPercent: Int? = null
     private var lastSentAt = Long.MIN_VALUE / 2
+    private var streamAt = Long.MIN_VALUE / 2
     private var synced = false
 
     sealed interface Action {
@@ -313,21 +337,36 @@ class SoloistVolume(private val now: () -> Long, private val echoMs: Long = 1_50
         data object None : Action
     }
 
-    /**
-     * Soloist's volume changed ([percent] 0..100, from its WebSocket or a 'V'
-     * packet). The first word after a start is not obeyed: Android's volume
-     * is told to Soloist instead, so starting Soloist never jumps the phone's
-     * volume.
-     */
+    /** A stream begins (a format packet): the cap applies for a few seconds. */
+    @Synchronized
+    fun onStream() {
+        streamAt = now()
+    }
+
+    /** Android's volume, to tell Soloist when it has not been told yet (a new run, a new connection). */
+    @Synchronized
+    fun sync(androidIndex: Int, maxIndex: Int): Action =
+        if (synced) Action.None else send(SoloistVolume.percentFor(androidIndex, maxIndex), force = true)
+
+    /** How the last [Action.SetSoloist] went: only a send that went through counts as told. */
+    @Synchronized
+    fun sent(ok: Boolean) {
+        if (ok) {
+            synced = true
+        } else {
+            synced = false
+            lastSentPercent = null
+        }
+    }
+
+    /** Soloist's volume changed ([percent] 0..100, from its WebSocket). */
     @Synchronized
     fun onSoloist(percent: Int, androidIndex: Int, maxIndex: Int): Action {
+        if (!synced) return sync(androidIndex, maxIndex)
         val p = percent.coerceIn(0, 100)
-        if (!synced) {
-            synced = true
-            return sendSoloist(percentFor(androidIndex, maxIndex), force = true)
-        }
         if (p == lastSentPercent && now() - lastSentAt < echoMs) return Action.None
-        val index = indexFor(p, maxIndex)
+        var index = indexFor(p, maxIndex)
+        if (index > androidIndex && now() - streamAt < capWindowMs) index = minOf(index, androidIndex + capSteps)
         if (index == androidIndex) return Action.None
         lastSetIndex = index
         lastSetAt = now()
@@ -338,17 +377,17 @@ class SoloistVolume(private val now: () -> Long, private val echoMs: Long = 1_50
     @Synchronized
     fun onAndroid(index: Int, maxIndex: Int): Action {
         if (index == lastSetIndex && now() - lastSetAt < echoMs) return Action.None
-        return sendSoloist(percentFor(index, maxIndex), force = false)
+        return send(percentFor(index, maxIndex), force = false)
     }
 
-    /** A new run of Soloist: its first word is answered with Android's again. */
+    /** A new run of Soloist: Android's volume is told to it again before anything is obeyed. */
     @Synchronized
     fun reset() {
         synced = false
         lastSentPercent = null
     }
 
-    private fun sendSoloist(percent: Int, force: Boolean): Action {
+    private fun send(percent: Int, force: Boolean): Action {
         if (!force && percent == lastSentPercent) return Action.None
         lastSentPercent = percent
         lastSentAt = now()
@@ -359,7 +398,7 @@ class SoloistVolume(private val now: () -> Long, private val echoMs: Long = 1_50
         fun indexFor(percent: Int, maxIndex: Int): Int = (percent.coerceIn(0, 100) * maxIndex / 100.0).roundToInt()
         fun percentFor(index: Int, maxIndex: Int): Int = if (maxIndex <= 0) 0 else (index.coerceIn(0, maxIndex) * 100.0 / maxIndex).roundToInt()
 
-        /** libsqpulse's 'V' (0..65536) as Soloist's percent. */
+        /** libsqpulse's 'V' (0..65536) as a percent, for the diagnostics. */
         fun percentOfPulse(value: Int): Int = (value.coerceIn(0, 65536) * 100.0 / 65536).roundToInt()
     }
 }

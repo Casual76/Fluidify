@@ -24,6 +24,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -31,7 +32,7 @@ import kotlinx.coroutines.launch
 data class SoloistAudioState(
     val rate: Int = 0,
     val channels: Int = 0,
-    /** What Soloist gives: "float", "s16", "s32". */
+    /** What Soloist gives: "float", "s16", "s32", or "unsupported". */
     val source: String? = null,
     /** What goes to Android. */
     val output: String? = null,
@@ -41,6 +42,8 @@ data class SoloistAudioState(
     val aheadMs: Int = 0,
     /** The lattice test: "16-bit" or "24-bit" when every sample sits on that grid. */
     val lattice: String? = null,
+    /** The stream volume libsqpulse last said ('V'), for the diagnostics only: never obeyed. */
+    val pulseVolume: Int? = null,
 )
 
 /**
@@ -48,7 +51,9 @@ data class SoloistAudioState(
  *
  * Read on a thread of its own: the output's blocking writes pace it, and
  * through the FIFO they pace Soloist. When Soloist exits the FIFO ends; the
- * thread waits for the next run on the same FIFO until [close].
+ * thread waits for the next run on the same FIFO until [close]. A packet that
+ * cannot be handled is dropped, never the FIFO: closed while Soloist writes,
+ * it would kill Soloist (SIGPIPE).
  */
 class SoloistAudio(
     private val context: Context,
@@ -76,9 +81,13 @@ class SoloistAudio(
     @Volatile
     var level: ((Float) -> Unit)? = null
 
-    /** Soloist's stream volume ('V', 0..100): see [SoloistVolumeBridge]. */
+    /** A stream begins (see [SoloistVolume.onStream]). */
     @Volatile
-    var onVolume: ((Int) -> Unit)? = null
+    var onStream: (() -> Unit)? = null
+
+    /** Something went wrong on the way (for the diagnostics). */
+    @Volatile
+    var onProblem: ((String) -> Unit)? = null
 
     val audioSessionId get() = output.audioSessionId
 
@@ -121,16 +130,28 @@ class SoloistAudio(
         while (open) {
             try {
                 FileInputStream(fifo).use { input ->
-                    val packets = PcmPacketReader(input.buffered(64 * 1024))
-                    while (open) handle(packets.next())
+                    // A small pipe: what waits in it is music Soloist counts as
+                    // played and nobody has heard (64 KB by default, a fifth of
+                    // a second of float stereo). Not buffered here either.
+                    runCatching { Os.fcntlInt(input.fd, F_SETPIPE_SZ, PIPE_BYTES) }
+                    val packets = PcmPacketReader(input)
+                    while (open) {
+                        val packet = packets.next()
+                        try {
+                            handle(packet)
+                        } catch (e: Exception) {
+                            onProblem?.invoke("audio packet dropped: ${e.javaClass.simpleName}: ${e.message}")
+                        }
+                    }
                 }
             } catch (_: EOFException) {
                 // Soloist has gone; the next run opens the FIFO again.
-                output.pause()
+                runCatching { output.pause() }
                 _state.update { it.copy(playing = false) }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 if (!open) return
-                Thread.sleep(200)
+                onProblem?.invoke("audio reader: ${e.javaClass.simpleName}: ${e.message}")
+                runCatching { Thread.sleep(200) }
             }
         }
     }
@@ -138,8 +159,17 @@ class SoloistAudio(
     private fun handle(packet: PcmPacket) {
         when (packet) {
             is PcmPacket.Format -> {
-                output.configure(packet.rate, packet.channels, packet.encoding)
+                onStream?.invoke()
                 lattice.reset()
+                if (packet.encoding !in 1..3) {
+                    // libsqpulse sends nothing for it and paces Soloist by the clock.
+                    output.release()
+                    onProblem?.invoke("stream format not supported (encoding ${packet.encoding})")
+                    _state.update { it.copy(rate = packet.rate, channels = packet.channels, source = "unsupported", output = null, lattice = null) }
+                    return
+                }
+                // A new track drops what the old one held: counted as heard.
+                if (output.configure(packet.rate, packet.channels, packet.encoding)) clock.onFlush()
                 _state.update {
                     it.copy(
                         rate = packet.rate, channels = packet.channels,
@@ -149,10 +179,11 @@ class SoloistAudio(
                 }
             }
             is PcmPacket.Audio -> {
+                val frames = packet.length / (output.source.bytesPerSample * output.channels.coerceAtLeast(1))
+                clock.onReceived(frames.toLong(), output.rate)
                 level?.let { it(PcmLevel.peak(packet.data, packet.length, output.source)) }
                 lattice.count(packet.data, packet.length, output.source)
-                val frames = output.write(packet.data, packet.length)
-                clock.onWritten(frames, output.rate)
+                output.write(packet.data, packet.length)
                 clock.onPlayed(output.playedMs())
                 val t = now()
                 if (!_state.value.playing || t - toldAt >= 500) {
@@ -173,7 +204,7 @@ class SoloistAudio(
                 clock.onFlush()
             }
             is PcmPacket.Ahead -> _state.update { it.copy(aheadMs = packet.ms) }
-            is PcmPacket.Volume -> onVolume?.invoke(SoloistVolume.percentOfPulse(packet.value))
+            is PcmPacket.Volume -> _state.update { it.copy(pulseVolume = SoloistVolume.percentOfPulse(packet.value)) }
             is PcmPacket.Unknown -> Unit
         }
     }
@@ -184,12 +215,21 @@ class SoloistAudio(
         PcmEncoding.S24_PACKED -> "s24"
         PcmEncoding.S32 -> "s32"
     }
+
+    private companion object {
+        /** Linux's F_SETPIPE_SZ (not in OsConstants). */
+        const val F_SETPIPE_SZ = 1031
+
+        /** 16 KB: under 50 ms of float stereo at 44.1 kHz. */
+        const val PIPE_BYTES = 16 * 1024
+    }
 }
 
 /**
  * Keeps Soloist's volume and Android's media volume as one while Soloist runs
  * (see [SoloistVolume]): a PC that turns the phone down moves Android's
  * volume, the phone's keys move Soloist's. Soloist's samples are never scaled.
+ * Soloist's side is read from its WebSocket only.
  */
 class SoloistVolumeBridge(
     private val context: Context,
@@ -199,36 +239,47 @@ class SoloistVolumeBridge(
     private val manager = context.applicationContext.getSystemService(AudioManager::class.java)
     private val volume = SoloistVolume(System::currentTimeMillis)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var job: Job? = null
+    private var jobs: List<Job> = emptyList()
     private var observer: ContentObserver? = null
 
+    @Synchronized
     fun start() {
-        if (job != null || manager == null) return
+        val m = manager ?: return
+        if (jobs.isNotEmpty()) return
         volume.reset()
-        audio.onVolume = { onSoloist(it) }
-        job = scope.launch {
-            engine.events.collect { event ->
-                when (event) {
-                    is SoloistEvent.VolumeChanged -> onSoloist(event.volume)
-                    is SoloistEvent.PlaybackState -> event.volume?.let(::onSoloist)
-                    else -> Unit
+        audio.onStream = { volume.onStream() }
+        jobs = listOf(
+            scope.launch {
+                engine.events.collect { event ->
+                    when (event) {
+                        is SoloistEvent.VolumeChanged -> onSoloist(event.volume)
+                        is SoloistEvent.PlaybackState -> event.volume?.let(::onSoloist)
+                        else -> Unit
+                    }
                 }
-            }
-        }
+            },
+            // Each new connection: Android's volume told to Soloist (again, if it was lost).
+            scope.launch { engine.connected.drop(1).collect { sync() } },
+        )
         observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
-                val m = manager ?: return
                 perform(volume.onAndroid(m.getStreamVolume(AudioManager.STREAM_MUSIC), m.getStreamMaxVolume(AudioManager.STREAM_MUSIC)))
             }
         }.also { context.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, it) }
     }
 
+    @Synchronized
     fun stop() {
-        job?.cancel()
-        job = null
-        audio.onVolume = null
+        jobs.forEach { it.cancel() }
+        jobs = emptyList()
+        audio.onStream = null
         observer?.let { context.contentResolver.unregisterContentObserver(it) }
         observer = null
+    }
+
+    private fun sync() {
+        val m = manager ?: return
+        perform(volume.sync(m.getStreamVolume(AudioManager.STREAM_MUSIC), m.getStreamMaxVolume(AudioManager.STREAM_MUSIC)))
     }
 
     private fun onSoloist(percent: Int) {
@@ -239,7 +290,7 @@ class SoloistVolumeBridge(
     private fun perform(action: SoloistVolume.Action) {
         when (action) {
             is SoloistVolume.Action.SetAndroid -> runCatching { manager?.setStreamVolume(AudioManager.STREAM_MUSIC, action.index, 0) }
-            is SoloistVolume.Action.SetSoloist -> engine.send(SoloistMessages.setVolume(action.percent))
+            is SoloistVolume.Action.SetSoloist -> volume.sent(engine.send(SoloistMessages.setVolume(action.percent)))
             SoloistVolume.Action.None -> Unit
         }
     }
