@@ -82,6 +82,16 @@ Alessio ha scelto (3/12, 15:40) «Lista completa, scelgo io». Consegna: `docs/p
   - la **home personale** (artisti più ascoltati, brani in ripetizione) letta dal gateway;
   - **crea playlist** col motore, con la Web API come riserva.
 
+### Soloist dopo S1–S3 (3/12, 21:5x, risposte prima delle 21:53)
+
+- **Normalizzazione con Soloist**: «come nell'app» (segue l'impostazione di Fluidify; se è accesa il lossless non è più perfetto al bit).
+- **Qualità automatica**: sì: lossless su Wi-Fi, «molto alta» sui dati, «normale» in roaming o col risparmio dati. In più: «si tiene il sistema che in automatico abbassa la qualità se non si riesce a raggiungere quella impostata» → anche con Soloist, se la rete non regge la qualità scelta, si scende da soli.
+- **Prova di Soloist sul telefono**: si aspetta la fase completa (S4), niente strumento di prova prima.
+
+Scelte tecniche dell'orchestratore (stesso momento):
+- **Freno d'emergenza**: lo spegnimento di tutto Soloist usa il flag remoto dell'engine `experiment.soloist.off` (F8.92); il blocco di singole build per SHA-256 resta in `SoloistRemotePolicy`, che può leggere un campo `soloist` del `manifest.json` di Fluidify. Il file `manifest.json` **non** si modifica ora (è il canale delle uscite): il campo si aggiunge solo quando Alessio pubblica.
+- **Annuncio in rete durante il collegamento**: si ritira dopo 10 minuti se nessuno sceglie il telefono (come proposto da S1–S3).
+
 ### Via al codice (3/12, 16:25)
 
 «Sì, a scaglioni» →

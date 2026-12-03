@@ -4,7 +4,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## Ultimo aggiornamento
 
-2026-12-03 21:26 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-03 21:53 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -26,7 +26,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 | C. Novità di Square | Sonnet 5.5 xhigh (Claude terziario), cartella condivisa | 15:41 | **finito** 16:04, `4d3eafb8` | `docs/piano-4.0/square/NOVITA-SQUARE.md` |
 | W1a. Correzioni del core | Opus 5.5 high (Claude terziario), worktree da `c74e51a8` | 16:25 | al lavoro | ramo `t3/fluidify-correzioni-core`, `docs/piano-4.0/correzioni/W1a.md` |
 | W1b. Dati di Spotify | Opus 5.5 xhigh (Claude terziario), worktree da `c74e51a8` | 16:25 | consegnato `bb17d505` (C1–C9, C22, dati L9, LRCLIB); **revisione** (Opus high) ha trovato un difetto grave: la spunta delle playlist dice sempre «non salvata» e il + duplica la playlist nella libreria a ogni tocco. **Non unito.** Rimandato a correggere alle 21:26, con i punti minori e le due decisioni di Alessio (home personale e crea playlist senza la sua app) | ramo `t3/fluidify-dati-spotify`, `docs/piano-4.0/correzioni/W1b.md` |
-| S1–S3. Soloist runtime, motore, audio | Opus 5.5 xhigh (Claude terziario), worktree da `fbf010e0` | 20:00 | al lavoro | ramo `t3/fluidify-soloist`, `docs/piano-4.0/soloist/S1-S3.md`, `soloist/RICHIESTE-FY.md` (FY-04…) |
+| S1–S3. Soloist runtime, motore, audio | Opus 5.5 xhigh (Claude terziario), worktree da `fbf010e0` | 20:00 | **finito** ~21:45, `f19fcef9` su origin. glibc/libgcc/libatomic ricostruite da Debian 13.8 e identiche a Square; C compilato con l'NDK; `pulse.c` senza crossfade né volume sui campioni; uscita audio propria (non `AudioOutput`, che è a 16 bit). Test 56/56. **Revisione di sicurezza** (Opus xhigh) partita alle 21:5x. Non ancora unito | ramo `t3/fluidify-soloist`, `docs/piano-4.0/soloist/S1-S3.md`, `soloist/RICHIESTE-FY.md` (FY-04…) |
 
 Task id (per `task_status` / `task_cancel`):
 - A (e A3, stesso thread): `node:delegated-task:command%3Amcp%3A5eb44abd-3934-4b01-a4c9-34d0f7d1935c%3Adelegate-task%3A6bfeb36a-30f6-46db-a1ab-26350a015502`; A3: `node:delegated-task:command%3Amcp%3Adba55029-b212-4b17-b617-c638bbb3ab0c%3Athread-send%3A98f2b2db-4b40-4739-bbb7-f43dc5f00cc1`
@@ -36,14 +36,16 @@ Task id (per `task_status` / `task_cancel`):
 - W1b: `node:delegated-task:command%3Amcp%3A95682e7c-99b5-40bc-96e4-12ea845d4347%3Adelegate-task%3A575c0dad-8833-4b38-96bf-6506ac6f1329`
 - Revisione W1b: `node:delegated-task:command%3Amcp%3A4f86b7e9-126f-4fa0-ac7d-248b683152db%3Adelegate-task%3A41d02662-2c5e-4aef-82c6-88870b36faf3` (finita)
 - W1b correzioni: `node:delegated-task:command%3Amcp%3A4f86b7e9-126f-4fa0-ac7d-248b683152db%3Athread-send%3Aa8020254-c84c-445b-81f5-84d18d836c03`
-- S1–S3: `node:delegated-task:command%3Amcp%3Adba55029-b212-4b17-b617-c638bbb3ab0c%3Adelegate-task%3A9a8b0801-ffce-47b5-a265-d4c735bf77ee`
+- S1–S3: `node:delegated-task:command%3Amcp%3Adba55029-b212-4b17-b617-c638bbb3ab0c%3Adelegate-task%3A9a8b0801-ffce-47b5-a265-d4c735bf77ee` (finito)
+- Revisione sicurezza S1–S3: `node:delegated-task:command%3Amcp%3A81e3da39-1b43-400f-bd67-1eb94b6e9066%3Adelegate-task%3A77ed779a-0a73-4ee6-9e85-7871c7e69748`
+- W1b ripreso perché aveva chiuso il turno con la build in coda: `node:delegated-task:command%3Amcp%3A81e3da39-1b43-400f-bd67-1eb94b6e9066%3Athread-send%3A46bdc66a-035d-4e5a-9ac1-bc0281d1ac9e`
 
 ## Prossimi passi dell'orchestratore
 
 1. Hash della R24 (verso le 22) → ad A3, per il Laboratorio (`fluidExperimentsSection(lab)`).
 2. Quando W1a / W1b consegnano: revisione indipendente (le scritture sull'account Spotify sono delicate), poi unire in `t3/fluidify-4`. W1b: dopo le correzioni, ricontrollare il difetto della rootlist prima di unire.
 3. Quando A3 consegna: controllare, unire; poi l'ondata 3 (Soloist S4–S8, interfaccia delle novità di Square, Wrapped, R10/R12/R13, C24/C25/C26).
-4. Quando S1–S3 consegna (o si ferma a una fase): controllare, riprenderlo per la fase dopo.
+4. S1–S3 consegnato: dopo la revisione di sicurezza, correzioni allo stesso agente, poi unire in `t3/fluidify-4`. S4–S6 partono dopo A3 (S4 = il servizio che avvia davvero Soloist; la prova di Soloist sul telefono si fa dopo S4, ~1 h 45 sul S25 e 45 min sul Tab S9, con la chiave Soloist creata da Alessio).
 5. **Sessione unica sui dispositivi** (decisa da Alessio alle 20:00) quando A3 e W1 sono uniti: chiedere le finestre all'engine con la durata (S25 ~35 min, Tab S9 15, orologio 20, AirPods/Auto 15). Per la prova del colore di Pampa Store, la copia E4 si firma con la chiave di rilascio (`-PsignDebugWithRelease=true`) e si compila dalla cartella principale, dove sta `keystore.properties` (scelta tecnica dell'orchestratore).
 
 ## Richieste all'engine (FY-xx)
@@ -53,6 +55,7 @@ Task id (per `task_status` / `task_cancel`):
 | FY-01 | Funzioni sperimentali dell'utente (sezione nelle impostazioni uguale in tutte le app; funzioni dichiarate dall'app con requisiti e conferma; spegnimento remoto; funzioni accese in diagnostica e feedback) | Presa dall'engine come **F8.92**, **pronta nella R24**. Alessio (16:36): «va bene così», scelta per dispositivo. Uso: completa il Laboratorio (F8.24, `FluidLab`); sezione `fluidExperimentsSection(lab)`; spegnimento remoto `"experiment.soloist.off": true` (o `.hidden`); l'invio della diagnostica al server è spento (`sendExperiments`) finché Alessio non pubblica il server aggiornato. |
 | FY-02 | Indaco di serie condiviso quando Pampa Store non ha una scelta | Coperta da **F8.91** (R25). Intanto Fluidify usa il preset indaco della R22 (`#5856D6` / `#7D7AFF`). |
 | FY-03 | Colore di Pampa Store sull'orologio col player vuoto | **Ritirata** (Alessio, 20:00: «al polso basta l'indaco»). |
+| FY-04 | Un testo diagnostico dell'app dentro «Segnala un problema» (es. `FluidDiagnostics.addSection("soloist") { … }`, con limite di dimensione e filtri dei dati personali) per il registro di Soloist | Bassa (serve in S6/S8). Ripiego: registro nella pagina di Soloist con «copia». Inoltrata all'engine. Dettagli: `docs/piano-4.0/soloist/RICHIESTE-FY.md` nel ramo `t3/fluidify-soloist`. |
 
 Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`), adottati in A3.
 
