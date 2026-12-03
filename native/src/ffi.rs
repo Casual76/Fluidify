@@ -505,6 +505,58 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSet
 }
 
 #[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeCreatePlaylist(
+    mut env: JNIEnv,
+    _class: JClass,
+    name: JString,
+) -> jstring {
+    let name = match read_string(&mut env, &name) {
+        Ok(value) => value,
+        Err(message) => {
+            let _ = env.throw_new(EXCEPTION, format!("unsent: {message}"));
+            return JObject::null().into_raw() as jstring;
+        }
+    };
+    guard_string(&mut env, "CreatePlaylist", || playlists::create_playlist(&name))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeKeepNewPlaylist(
+    mut env: JNIEnv,
+    _class: JClass,
+    playlist_uri: JString,
+    public: jboolean,
+) {
+    let playlist = match read_string(&mut env, &playlist_uri) {
+        Ok(value) => value,
+        Err(message) => {
+            let _ = env.throw_new(EXCEPTION, message);
+            return;
+        }
+    };
+    guard(&mut env, "KeepNewPlaylist", || {
+        playlists::keep_new_playlist(&playlist, public == JNI_TRUE)
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSetPlaylistName(
+    mut env: JNIEnv,
+    _class: JClass,
+    playlist_uri: JString,
+    name: JString,
+) {
+    let (playlist, name) = match (read_string(&mut env, &playlist_uri), read_string(&mut env, &name)) {
+        (Ok(playlist), Ok(name)) => (playlist, name),
+        (Err(message), _) | (_, Err(message)) => {
+            let _ = env.throw_new(EXCEPTION, message);
+            return;
+        }
+    };
+    guard(&mut env, "SetPlaylistName", || playlists::set_playlist_name(&playlist, &name))
+}
+
+#[no_mangle]
 pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSetLiked(
     mut env: JNIEnv,
     _class: JClass,

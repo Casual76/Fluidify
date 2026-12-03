@@ -166,6 +166,9 @@ fn change_rootlist(playlist_uri: &str, keep: bool, public: Option<bool>) -> Engi
             .unwrap_or_default();
         let mut attributes = ItemAttributes::new();
         attributes.set_timestamp(now);
+        if let Some(public) = public {
+            attributes.set_public(public);
+        }
         item.attributes = MessageField::some(attributes);
         let mut add = Add::new();
         add.set_add_first(true);
@@ -209,6 +212,96 @@ fn change_rootlist(playlist_uri: &str, keep: bool, public: Option<bool>) -> Engi
             .await
             .map_err(|e| format!("rootlist change refused: {e}"))?;
         log::info!("rootlist: playlist {}", if keep { "added" } else { "removed" });
+        Ok(())
+    }))?
+}
+
+/// Makes a new playlist with the playlist service, as Spotify's own clients
+/// do, and answers its URI. Only the playlist itself: it is put into the
+/// library by [`keep_new_playlist`] and named by [`set_playlist_name`], each
+/// of which can be retried on the URI without making another one.
+///
+/// Sent once: a re-send after a 5xx that had in fact gone through would be a
+/// second playlist. An error that happens before the request leaves starts
+/// with `unsent:`, and only that one lets the caller try another road; any
+/// other error may mean the playlist exists.
+pub fn create_playlist(name: &str) -> EngineResult<String> {
+    use librespot_protocol::playlist4_external::{CreateListReply, ListAttributes, ListUpdateRequest};
+
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err("unsent: a playlist needs a name".into());
+    }
+    let session = with_session(|s| s.clone()).map_err(|e| format!("unsent: {e}"))?;
+    let handle = crate::engine::runtime_handle().map_err(|e| format!("unsent: {e}"))?;
+
+    let mut attributes = ListAttributes::new();
+    attributes.set_name(name);
+    let mut request = ListUpdateRequest::new();
+    request.attributes = MessageField::some(attributes);
+
+    handle.block_on(crate::engine::within(crate::engine::CALL_TIMEOUT, "the new playlist", async move {
+        let reply = session
+            .spclient()
+            .request_with_protobuf_and_options(
+                &Method::POST,
+                "/playlist/v2/playlist",
+                None,
+                &request,
+                &RequestOptions::once(),
+            )
+            .await
+            .map_err(|e| format!("playlist not created: {e}"))?;
+        let created = CreateListReply::parse_from_bytes(&reply)
+            .map_err(|e| format!("the new playlist's answer was unreadable: {e}"))?;
+        let uri = created.uri().to_string();
+        if !uri.starts_with("spotify:playlist:") {
+            return Err(format!("the playlist service answered {uri}"));
+        }
+        log::info!("playlist created");
+        Ok(uri)
+    }))?
+}
+
+/// Renames a playlist through the playlist service, as Spotify's own clients
+/// do; the description is left as it is. Setting a name is the same change
+/// however often it is sent, so the default retries are kept.
+pub fn set_playlist_name(playlist_uri: &str, name: &str) -> EngineResult<()> {
+    use librespot_protocol::playlist4_external::{ListAttributes, ListAttributesPartialState, UpdateListAttributes};
+
+    let SpotifyUri::Playlist { id, .. } =
+        SpotifyUri::from_uri(playlist_uri).map_err(|e| format!("bad playlist uri: {e}"))?
+    else {
+        return Err(format!("not a playlist: {playlist_uri}"));
+    };
+    let base62 = id.to_base62().map_err(|e| format!("bad playlist id: {e}"))?;
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err("a playlist needs a name".into());
+    }
+    let session = with_session(|s| s.clone())?;
+
+    let mut values = ListAttributes::new();
+    values.set_name(name);
+    let mut state = ListAttributesPartialState::new();
+    state.values = MessageField::some(values);
+    let mut update = UpdateListAttributes::new();
+    update.new_attributes = MessageField::some(state);
+    let mut op = Op::new();
+    op.set_kind(OpKind::UPDATE_LIST_ATTRIBUTES);
+    op.update_list_attributes = MessageField::some(update);
+    let mut delta = Delta::new();
+    delta.ops.push(op);
+    let mut changes = ListChanges::new();
+    changes.deltas.push(delta);
+
+    let handle = crate::engine::runtime_handle()?;
+    handle.block_on(crate::engine::within(crate::engine::CALL_TIMEOUT, "the playlist's name", async move {
+        session
+            .spclient()
+            .request_with_protobuf(&Method::POST, &format!("/playlist/v2/playlist/{base62}/changes"), None, &changes)
+            .await
+            .map_err(|e| format!("playlist name refused: {e}"))?;
         Ok(())
     }))?
 }

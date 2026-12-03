@@ -983,20 +983,55 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         return dev.lelonio.square.data.accountWriteApi(accounts, access, container.webApi.tokens,
                             dev.lelonio.square.data.PLAYLIST_EDIT_SCOPES, permit)
                     }
+                    /** The engine's playlist service, so no own application is needed; see SpotifyPlaylistCreation. */
+                    private suspend fun engine(step: () -> Unit) = withContext(Dispatchers.IO) {
+                        val permit = permission()
+                        accounts.requireOnline(access)
+                        check(container.activeBackend === backend) { "Playlist source changed" }
+                        permit.dispatch(step)
+                    }
                     override suspend fun create(name: String): CatalogPlaylist {
                         permission()
                         accounts.requireOnline(access)
-                        val user = container.api.me()
-                        permission()
-                        accounts.requireOnline(access)
-                        check(user.id == access.account.id) { "Spotify profile belongs to another account" }
-                        // me/playlists (C4), and private said out loud (C9).
-                        val created = writer().createPlaylist(
-                            dev.lelonio.square.data.PlaylistDetailsDto(name, isPublic = false))
-                        return dev.lelonio.square.backend.createdSpotifyPlaylist(created, user.id)
+                        return dev.lelonio.square.data.SpotifyPlaylistCreation(
+                            engineReady = { NativeBridge.isConnected },
+                            engineCreate = { title ->
+                                withContext(Dispatchers.IO) {
+                                    val permit = try {
+                                        permission().also {
+                                            accounts.requireOnline(access)
+                                            check(container.activeBackend === backend) { "Playlist source changed" }
+                                        }
+                                    } catch (refused: Exception) {
+                                        if (refused is kotlinx.coroutines.CancellationException) throw refused
+                                        throw IllegalStateException("unsent: ${refused.message}", refused)
+                                    }
+                                    permit.dispatch { NativeBridge.createPlaylist(title) }
+                                }
+                            },
+                            engineKeep = { uri -> engine { NativeBridge.keepNewPlaylist(uri, public = false) } },
+                            engineName = { uri, title -> engine { NativeBridge.setPlaylistName(uri, title) } },
+                            webCreate = { title ->
+                                val user = container.api.me()
+                                permission()
+                                accounts.requireOnline(access)
+                                check(user.id == access.account.id) { "Spotify profile belongs to another account" }
+                                // me/playlists (C4), and private said out loud (C9).
+                                val created = writer().createPlaylist(
+                                    dev.lelonio.square.data.PlaylistDetailsDto(title, isPublic = false))
+                                dev.lelonio.square.backend.createdSpotifyPlaylist(created, user.id)
+                            },
+                            accountId = access.account.id,
+                        ).create(name)
                     }
                     override suspend fun rename(uri: String, name: String) {
                         accounts.requireOnline(access)
+                        // The playlist service first; the Web API sets the same name after it.
+                        val renamed = runCatching { engine { NativeBridge.setPlaylistName(uri, name) } }
+                            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                            .onFailure { android.util.Log.w(TAG, "playlist service refused the name: ${describe(it)}") }
+                            .isSuccess
+                        if (renamed) return
                         writer().renamePlaylist(uri.substringAfterLast(':'), dev.lelonio.square.data.PlaylistNameDto(name))
                     }
                     override suspend fun delete(uri: String) {
