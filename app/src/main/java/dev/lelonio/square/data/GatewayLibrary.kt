@@ -44,7 +44,7 @@ object GatewayLibrary {
         )
     }
 
-    private fun <T> parse(json: String, read: (JSONObject) -> T?): Page<T>? = runCatching {
+    private fun <T : Any> parse(json: String, read: (JSONObject) -> T?): Page<T>? = runCatching {
         val library = JSONObject(json).getJSONObject("data")
             .getJSONObject("me")
             .getJSONObject("libraryV3")

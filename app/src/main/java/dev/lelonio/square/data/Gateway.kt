@@ -170,7 +170,7 @@ class Gateway(private val keys: PathfinderKeys) {
     suspend fun savedAlbums(): List<CatalogPlaylist>? =
         libraryPages("Albums", GatewayLibrary::parseAlbums)
 
-    private suspend fun <T> libraryPages(
+    private suspend fun <T : Any> libraryPages(
         filter: String,
         parse: (String) -> GatewayLibrary.Page<T>?,
     ): List<T>? {
