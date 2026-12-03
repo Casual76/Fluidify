@@ -39,6 +39,15 @@ Consegna: `docs/piano-4.0/soloist/PIANO-SOLOIST.md`, con fonti (commit, file, re
 Il piano risponde a: come Square ottiene, aggiorna e fa girare Soloist; cosa cambia in Fluidify (Connect, offline, effetti e DSP, testi, Canvas, Wear, widget, batteria, fallback); cosa si prende da upstream e cosa si rifà; rischi; come sfruttarlo davvero; come provarlo.
 Poi le scelte ad Alessio, a domande; il codice dopo il suo sì.
 
+### C. Novità di Square oltre a Soloist (subagente Sonnet 5.5 xhigh, Claude terziario)
+
+Alessio ha scelto (3/12, 15:40) «Lista completa, scelgo io». Consegna: `docs/piano-4.0/square/NOVITA-SQUARE.md`, con le novità di Square 2.0.0 → 2.12.0 che Fluidify non ha, per area, con lavoro stimato e consiglio, più le correzioni di difetti da prendere. Poi le porto ad Alessio a domande, a blocchi.
+
+## Decisioni di Alessio
+
+- **3/12 15:40 — Colore.** «Seguiamo le regole delle app Pampa: lo store e l'account Pampa gestiscono i colori, senza account il default resta l'indaco. In ogni caso si continua a seguire la regola di Fluidify del colore che segue la canzone in riproduzione, come è già oggi, quindi il colore di default resta solo nel raro caso in cui il player sia vuoto.» → L'Ametista fisso esce come colore di serie; vale il meccanismo dell'engine 4.0 (account Pampa / Store, indaco senza account); il colore della copertina in riproduzione ha la precedenza, come oggi.
+- **3/12 15:40 — Novità di Square.** «Lista completa, scelgo io» → lavoro C.
+
 ## Scelte tecniche prese dall'orchestratore
 
 - 3/12: ramo dell'orchestratore `t3/fluidify-4`; il lavoro sull'engine in un worktree a parte, ramo `t3/fluidify-engine-4`.
