@@ -117,6 +117,46 @@ Lavoro del 3 dicembre 2026, ramo `t3/fluidify-dati-spotify` (partito da `c74e51a
 - Niente richieste a LRCLIB quando l'app è offline. Tempi brevi (5–8 secondi). Nessuna impostazione nuova.
 - Test: `LrcLibTest`.
 
+## Secondo giro (3 dicembre, sera): revisione e decisioni di Alessio
+
+Un revisore indipendente ha letto il lavoro e ha trovato un difetto grave e alcuni minori. Alessio ha detto sì alla home senza la sua app e a «crea playlist» col motore.
+
+### Il difetto grave: la spunta delle playlist e le copie in più
+
+- **Cosa succedeva**: per sapere se una playlist è nella libreria, Fluidify chiedeva prima al gateway. Il gateway però **non guarda nella lista delle playlist** (la rootlist) e risponde «no» per tutte, anche per le tue (lo dice anche Square in `f915b407`). Quel «no» fermava le altre domande: sulle playlist compariva sempre il +, e ogni tocco **aggiungeva un'altra copia** della playlist alla libreria.
+- **Corretto**:
+  - per le playlist si legge **prima la rootlist** (come Square); il gateway resta solo per album e artisti (`SpotifyLibraryReads.kt`, nuovo);
+  - se il gateway non dà un sì/no chiaro per una voce, la risposta ora è «non si sa» (non «no»), così partono le domande di riserva (`GatewayAnswers.libraryLookup`);
+  - **niente doppioni**: prima di aggiungere o togliere una playlist, sia l'app sia il motore leggono la rootlist e non scrivono se la playlist è già dove deve essere (`SpotifyLibraryWrites`, `native/src/playlists.rs` con la regola in `native/src/rootlist_rules.rs`).
+- Test: `SpotifyLibraryReadsTest` (7), `SpotifyLibraryWritesTest` (le scritture idempotenti), `GatewayLibraryTest` (la risposta «non si sa»), e 3 test Rust della regola (`rustc --test native/src/rootlist_rules.rs`: passano).
+
+### I difetti minori
+
+- **Elimina playlist**: anche la strada della rootlist ora controlla che la sorgente della musica non sia cambiata nel frattempo, come già la Web API.
+- **LRCLIB**: quando la durata della canzone è nota, si scartano i testi di un'incisione che dura più di 4 secondi in più o in meno, e quelli senza durata (prima la ricerca «senza durata» poteva prendere un'altra versione).
+- **Indirizzi strani**: `spotify:user:X:playlist:Y` non viene più letto come «segui l'utente Y» (si accettano solo indirizzi di tre parti).
+- **Pagina artista**: `"saved": null` vuol dire «non si sa», non «non lo segui».
+- **Libreria**: se il gateway non risponde e parte la riserva Web API, cambiare account o Web API ferma anche la riserva.
+- **Discografia**: una sola scheda per disco (Spotify raggruppa le edizioni: si prende la prima), e due dischi diversi con lo stesso titolo restano entrambi (si distingue per indirizzo, non per titolo). Nota: le **raccolte** si leggono solo dalla prima pagina della pagina artista; per gli artisti con molte raccolte ne mancherebbero alcune. Non l'ho allargato: oggi la pagina non le distingue dagli album.
+
+### Home personale senza la tua app (decisione di Alessio)
+
+- Prima la home «personale» si caricava solo con la tua app collegata. Ora legge dal gateway, come Square (`53e50d63`):
+  - **artisti più ascoltati** e **brani in ripetizione** (ultimo mese) e **di sempre**: `userTopContent`, una richiesta per periodo;
+  - **riprendi da qui**: la lista «Recenti» di Spotify (`recents`), che dà già nome e copertina di album, playlist e artisti;
+  - **nuovo dai tuoi artisti**: la pagina di ognuno dei primi 6 artisti (ultima uscita e primi dischi), una richiesta per artista;
+  - **nuove uscite**: come prima (pagina «Nuove uscite»).
+- La Web API resta come riserva per ogni fila; il controllo «la tua app è dello stesso account» si fa solo se la tua app è collegata.
+- File: `GatewayProfile.kt` (nuovo), `Gateway.kt`, `PathfinderKeys.kt` (codici `userTopContent` e `recents` dal file di Square), `MainViewModel.kt`. Test: `GatewayProfileTest`.
+
+### Crea playlist col motore (decisione di Alessio)
+
+- Ora una playlist si crea **col motore**, come l'app ufficiale (Square `53e50d63`), quindi **anche senza la tua app**: il servizio playlist la crea, poi la si mette nella libreria come **privata**, poi le si dà il nome. Anche **rinomina** passa prima dal motore. Il pulsante «nuova playlist» e il menu (rinomina, elimina) ora ci sono per chiunque sia collegato a Spotify.
+- **Regola anti-doppione** (richiesta dall'orchestratore): la riserva Web API crea una playlist **solo se il motore sicuramente non ha creato niente** (motore assente, o errore prima che la richiesta parta: il codice nativo li segnala con `unsent:`). Se la richiesta è partita e poi è andata male (rifiuto, tempo scaduto, risposta illeggibile), la playlist potrebbe esistere: si segnala l'errore invece di crearne un'altra. Una volta che la playlist esiste, i passi dopo (libreria, nome) si **ripetono sulla stessa** e mai creandone un'altra; anche il passo «nella libreria» non aggiunge doppioni.
+- Codice nativo nuovo: `create_playlist`, `keep_new_playlist`, `set_playlist_name` in `native/src/playlists.rs`; la creazione è spedita **una sola volta** (senza i ripetuti automatici).
+- Non cambia: il ponte con **Aria** crea ancora con la Web API (ha il suo controllo dopo la scrittura, già verificato dal revisore).
+- File: `SpotifyPlaylistCreation.kt` (nuovo), `SpotifyBackend.kt`, `MainViewModel.kt`, `native/src/playlists.rs`, `native/src/ffi.rs`, `NativeBridge.kt`. Test: `SpotifyPlaylistCreationTest` (6).
+
 ## Altre correzioni trovate per strada
 
 - **Cuore dei brani**: la domanda di riserva «è tra i preferiti?» usava `me/tracks/contains` (tolto): ora `me/library/contains` prima.
@@ -124,8 +164,8 @@ Lavoro del 3 dicembre 2026, ramo `t3/fluidify-dati-spotify` (partito da `c74e51a
 
 ## Cosa resta com'era (e perché)
 
-- **Home personale e libreria dell'orologio**: ancora legate alla tua app (Web API), con indirizzi che però **esistono ancora** (`me/top`, `me/albums`, `me/following` in lettura). Non si rompono; passarle al gateway è un lavoro a parte.
-- **Crea playlist col motore** (Square): non portato, vedi C4.
+- **Libreria dell'orologio**: ancora legata alla tua app (Web API), con indirizzi che però **esistono ancora** (`me/albums`, `me/following` in lettura). Non si rompe; passarla al gateway è un lavoro a parte.
+- Home personale e crea playlist: fatti nel secondo giro (sopra).
 - Il riquadro «collega la Web API» per l'artista resta nel codice, ma compare solo senza sessione Spotify.
 
 ## Dove Soloist potrebbe dare di più
@@ -148,17 +188,31 @@ Tutte le corse sono passate dalla coda condivisa del PC.
 - Core Rust (`:core:cargoBuild`, solo arm64): `fy-w1b-core-arm64` e `fy-w1b-core-arm64b` interrotte a metà dal riavvio del server di T3 (nessun errore del codice); `fy-w1b-core-arm64c` **riuscita** (PASS, 2 min 25 s dopo 72 min di coda). La nuova `set_in_rootlist` compila senza avvisi; gli unici due avvisi sono in codice che c'era già (`vendor/librespot-core`, `engine.rs`).
 - Per compilare nel worktree ho preparato il sottomodulo `engine` al commit già fissato (`d4ac035`, solo lettura) e copiato `local.properties` (percorso dell'SDK, ignorato da git).
 
-## Da provare sul telefono (circa 20 minuti)
+**Secondo giro** (`fy-w1b-r2`: core Rust arm64 + test JVM, con `--continue`):
+
+- Core Rust: **compilato** (codice nativo nuovo senza avvisi). Test Rust della regola anti-doppione: `rustc --test native/src/rootlist_rules.rs`, **3 su 3**.
+- Test JVM: 359, **350 passati, 9 falliti**. Passano tutti i test nuovi o toccati (51): `ArtistOverviewTest` 11, `GatewayLibraryTest` 6, `GatewayProfileTest` 2, `SpotifyLibraryReadsTest` 7, `SpotifyLibraryWritesTest` 8, `SpotifyPlaylistCreationTest` 6, `WebApiMigrationTest` 5, `LrcLibTest` 6. Passano anche quelli vicini: `PlaylistEditsTest` 23, `I08PlaylistCreationTest`, `PlaylistEditUiTest`, `I10HomePresentationTest`, `PlaylistEntriesTest`, `RootArtistNavigationPolicyTest`, tutto `bridge.*` (ponte con Aria).
+- I 9 falliti non dipendono da questo lavoro:
+  - `I08SpotifyLibraryTest` e `PlaylistWriteClientTest`: già rossi, più vecchi del codice (confermato dall'orchestratore); lasciati così.
+  - 4 classi non partono per l'ambiente (Robolectric vuole Java 21 per l'SDK 36, la build usa Java 17): `FluidifyPageLayeringTest`, `PlaylistContextCachesTest`, `PlaylistNavigationUiTest`, `I07DiscoveryRequestsTest`.
+  - `DownloadOwnerRefreshTest` (1) e `AccountAccessTransitionsTest` (2): entrati nella corsa perché questa volta ho lanciato tutto `data.*` e `ui.requests.*`; provano `DownloadStore`, `AccountAccessTransitions` e il coordinatore degli account, che questo ramo non tocca. Non li ho rilanciati sul commit di partenza.
+
+## Da provare sul telefono (circa 30 minuti)
 
 Con una build di prova (non quella vera: serve l'`applicationId` di prova dell'engine 4.0).
 
 1. **Pagina artista senza la tua app** (5 min): in Impostazioni scollega la Web API (o prova prima di collegarla). Apri 3 artisti diversi (uno grande, uno piccolo, uno con molti singoli). Devono comparire: brani top, album, singoli ed EP (anche oltre i primi 10), «appare in», playlist con «This Is» per prima, la riga con gli **ascoltatori mensili**. Premi play sulla pagina e «suona artista» da un menu.
 2. **Stessa cosa con la tua app collegata** (2 min): la pagina deve essere uguale, con in più i generi nella riga.
 3. **Segui / smetti di seguire** un artista (2 min): la spunta deve restare; chiudi e riapri la pagina, poi controlla nell'app ufficiale di Spotify.
-4. **+ su un album e su una playlist non tua** (3 min): salva, controlla la spunta, riapri; controlla nell'app ufficiale; poi togli. **Elimina** una tua playlist di prova.
-5. **Crea una playlist «privata»** (2 min) e controlla nell'app ufficiale che sia privata.
+4. **Il + e la spunta delle playlist** (5 min):
+   - apri **una tua playlist**: deve avere la **spunta**, non il +;
+   - apri una playlist **non tua che hai già salvato**: spunta;
+   - apri una playlist **non tua e non salvata**: +. Toccalo **due volte di seguito** velocemente, poi riapri la pagina: deve avere la spunta, e nella libreria (qui e nell'app ufficiale) la playlist deve comparire **una volta sola**. Togli la spunta e controlla che sparisca;
+   - stessa cosa con un **album** (+, spunta, togli);
+   - **Elimina** una tua playlist di prova dal menu: sparisce dalla libreria, una volta.
+5. **Crea playlist** (3 min): scollega la tua app (o prova prima di collegarla) e crea una playlist dal pulsante «nuova playlist»: deve aprirsi col **nome giusto**, comparire **una sola volta** nella libreria, ed essere **privata** nell'app ufficiale. Rinominala dal menu. Poi rifallo con la tua app collegata.
 6. **Aggiungi un amico** dal link del suo profilo (1 min).
-7. **Home** (1 min): la fila «Nuove uscite» deve avere dischi (con la tua app collegata).
+7. **Home** (2 min): **senza la tua app** devono comparire artisti più ascoltati, brani in ripetizione e di sempre, «riprendi da qui», «nuovo dai tuoi artisti» e «nuove uscite»; poi lo stesso con la tua app collegata.
 8. **Android Auto o l'emulatore DHU** (2 min): cerca una canzone a voce o con la tastiera; devono uscire risultati.
 9. **Testi** (2 min): una canzone poco nota o italiana di nicchia che prima non aveva testi; una che su Spotify ha solo il testo semplice.
 10. **Aria** (opzionale, 2 min): chiedi ad Aria di leggere una tua playlist e di aggiungere un brano.
@@ -167,7 +221,4 @@ Se qualcosa non va, basta dirmi quale passo e cosa si vede; nel log di Android l
 
 ## Domande per Alessio
 
-Nessuna bloccante. Due scelte facoltative per dopo:
-
-1. **Home personale senza la tua app**: vuoi che la home (artisti più ascoltati, brani in ripetizione, «nuovo dai tuoi artisti») funzioni anche senza la tua app Spotify, leggendola dal gateway come Square? È un lavoro a parte, medio.
-2. **Crea playlist col motore** come Square, così si può creare una playlist anche senza la tua app?
+Le due del primo giro hanno avuto risposta (sì a entrambe, 3/12 20:10) e sono fatte. Nessuna domanda nuova.
