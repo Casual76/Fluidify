@@ -4,7 +4,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## Ultimo aggiornamento
 
-2026-12-04 00:18 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-04 00:42 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -59,7 +59,7 @@ Task id (per `task_status` / `task_cancel`):
 | FY-01 | Funzioni sperimentali dell'utente (sezione nelle impostazioni uguale in tutte le app; funzioni dichiarate dall'app con requisiti e conferma; spegnimento remoto; funzioni accese in diagnostica e feedback) | Presa dall'engine come **F8.92**, **pronta nella R24**. Alessio (16:36): «va bene così», scelta per dispositivo. Uso: completa il Laboratorio (F8.24, `FluidLab`); sezione `fluidExperimentsSection(lab)`; spegnimento remoto `"experiment.soloist.off": true` (o `.hidden`); l'invio della diagnostica al server è spento (`sendExperiments`) finché Alessio non pubblica il server aggiornato. |
 | FY-02 | Indaco di serie condiviso quando Pampa Store non ha una scelta | Coperta da **F8.91** (R25). Intanto Fluidify usa il preset indaco della R22 (`#5856D6` / `#7D7AFF`). |
 | FY-03 | Colore di Pampa Store sull'orologio col player vuoto | **Ritirata** (Alessio, 20:00: «al polso basta l'indaco»). |
-| FY-04 | Un testo diagnostico dell'app dentro «Segnala un problema» (es. `FluidDiagnostics.addSection("soloist") { … }`, con limite di dimensione e filtri dei dati personali) per il registro di Soloist | Bassa (serve in S6/S8). Ripiego: registro nella pagina di Soloist con «copia». Presa dall'engine come **F8.94** (Sonnet xhigh, alle 21:55): sezione dell'app chiesta solo all'invio, limiti di dimensione e tempo, filtri dei dati personali, niente invii nuovi al server; arriva nella R25 o R26. Dettagli: `docs/piano-4.0/soloist/RICHIESTE-FY.md` nel ramo `t3/fluidify-soloist`. |
+| FY-04 | Un testo diagnostico dell'app dentro «Segnala un problema» (es. `FluidDiagnostics.addSection("soloist") { … }`, con limite di dimensione e filtri dei dati personali) per il registro di Soloist | Bassa (serve in S6/S8). Ripiego: registro nella pagina di Soloist con «copia». Presa dall'engine come **F8.94**: **pronta** (2026-12-04 00:42), entra nella **R25**. Uso e cose da fare dal lato di Soloist (SHA a 12 caratteri, niente nome dell'account, niente numeri lunghi nudi) in `docs/piano-4.0/soloist/RICHIESTE-FY.md`, per S6. |
 
 Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`), adottati in A3.
 
@@ -77,5 +77,7 @@ Dispositivi per quella sessione:
 Scritte di notte (22:34), da fare domani dalle 14 con domande a scelta:
 
 1. **C18 sull'orologio**: quando Spotify rifiuta i brani, il telefono ora mostra un avviso breve («Spotify al momento non permette di riprodurre i brani…»). Vuoi lo stesso avviso anche sull'orologio quando suona da solo, o basta il telefono? (Proposta: anche sull'orologio, è poco lavoro, ma servono testi e un posto dove mostrarlo.)
+
+2. **Anteprima di «Segnala un problema»** (F8.94): oggi l'anteprima mostra il nome della sezione «Registro di Soloist» ma non il testo, che si legge solo all'invio (e si può escludere con un interruttore). Vuoi vedere tutto il testo prima di mandare? (Se sì, l'engine lo chiede anche all'apertura dell'anteprima; risposta da girare all'orchestratore dell'engine.)
 
 Già decise stasera: vedi PIANO.md, «Decisioni di Alessio». C20 («precedente» sul primo brano) la fa A3 insieme all'interfaccia (scelta tecnica dell'orchestratore, nessun cambio per l'utente rispetto a Square).

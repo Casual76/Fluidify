@@ -10,6 +10,24 @@ Richieste nate dal lavoro su Soloist (fasi S1–S3, ramo `t3/fluidify-soloist`).
 - **Dove si vede**: «Segnala un problema» con Soloist acceso; la pagina di Soloist (S6) mostrerà il registro anche da sola.
 - **Ripiego**: il registro resta nella pagina di Soloist (S6), con un tasto per copiarlo. La chiave non c'è mai (`SoloistKeys.redact` su ogni riga).
 
+### Risposta dell'engine (2026-12-04 00:42): F8.94, nella R25
+
+Rapporto nel repository `fluid-engine`: `artifacts/liquid-glass/sessioni/fluidify/f8-94/rapporto.md`. Una riga all'avvio:
+
+```kotlin
+FluidDiagnostics.addSection("soloist", title = "Soloist log", titleItalian = "Registro di Soloist") {
+  soloist.diagnostics.dump()
+}
+```
+
+- Il testo si chiede solo all'invio; nel foglio c'è un interruttore con il nome della sezione (spento → il registro non si legge).
+- Va nello ZIP e nella issue su GitHub, non nei rapporti automatici né al server.
+- Limiti: 24.000 caratteri per sezione, 64.000 in tutto, 2 secondi.
+- Passa dal filtro dei dati personali dell'engine. **Da fare dal lato di Soloist (S6):**
+  - SHA-256 scritti coi soli primi 12 caratteri (quelli interi il filtro li nasconde);
+  - togliere il nome dell'account (il filtro non riconosce nomi utente né titoli dei brani);
+  - niente numeri lunghi nudi (per esempio i millisecondi), che il filtro scambia per numeri di telefono: usare durate leggibili o separatori.
+
 ## Da usare quando arriva (non sono richieste nuove)
 
 - **FY-01, spegnimento remoto per funzione** (`"experiment.soloist.off": true`): è un freno d'emergenza per tutto Soloist, in più a quello di `SoloistRemotePolicy` (che sa anche bloccare singole build per SHA-256). In S6 l'engine li legge entrambi: spento da remoto → `SoloistRemotePolicy(suspended = true)`.
