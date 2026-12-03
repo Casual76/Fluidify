@@ -78,6 +78,7 @@ android {
         // symbols in native/src/ffi.rs are bound to the Java package, not to
         // the application id.
         applicationId = "dev.pampa.fluidify"
+        manifestPlaceholders["fluidifyAppLabel"] = "@string/app_name"
         // cpal's Android host is AAudio, which the ndk crate gates at API 26.
         minSdk = 26
         targetSdk = 35
@@ -116,9 +117,10 @@ android {
 
     buildTypes {
         debug {
+            applicationIdSuffix = ".e4"
+            manifestPlaceholders["fluidifyAppLabel"] = "@string/app_name_engine_test"
             isMinifyEnabled = false
-            // Explicit device-test opt-in: retain installed app data by using its existing key.
-            // The normal debug signing configuration is unchanged.
+            // Optional matching signature for the paired debug watch.
             if (providers.gradleProperty("signDebugWithRelease").orNull == "true") {
                 signingConfig = signingConfigs.findByName("release")
                     ?: error("signDebugWithRelease requires the existing release signing configuration")
@@ -161,6 +163,8 @@ android {
          */
         create("dev") {
             initWith(getByName("release"))
+            applicationIdSuffix = ".e4"
+            manifestPlaceholders["fluidifyAppLabel"] = "@string/app_name_engine_test"
             isMinifyEnabled = false
             isShrinkResources = false
             // Added to the shipped set rather than replacing it: these are
@@ -200,6 +204,10 @@ android {
         // Off by default since AGP 8; SquareApplication reads BuildConfig.DEBUG.
         buildConfig = true
     }
+
+    // Static shortcut intents carry literal package IDs in their resources.
+    sourceSets["debug"].res.srcDir("src/engineTest/res")
+    sourceSets["dev"].res.srcDir("src/engineTest/res")
 
     // Bungee and its JNI wrapper. The Rust core is not built here — :core
     // cross-compiles it and its jniLibs reach this APK through the dependency.

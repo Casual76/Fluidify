@@ -269,7 +269,8 @@ class WatchInstaller(private val context: Context) {
                 _step.value = Step.Finishing
                 // Wear OS has no "install unknown apps" screen: this is what lets the watch
                 // install the updates the phone sends it from now on.
-                val permission = exec(adb, "appops set $PACKAGE REQUEST_INSTALL_PACKAGES allow")
+                val watchPackage = context.packageName
+                val permission = exec(adb, "appops set $watchPackage REQUEST_INSTALL_PACKAGES allow")
                 if (!permission.ok) {
                     // Installed, but the watch would refuse every update the phone sends it: not
                     // "done", and said so, where the answer used to be thrown away.
@@ -277,7 +278,7 @@ class WatchInstaller(private val context: Context) {
                     _step.value = Step.Failed(Reason.INSTALL_FAILED, "appops: ${permission.output.take(MAX_DETAIL)}")
                     return@launch
                 }
-                val opened = exec(adb, "am start -n $PACKAGE/$ACTIVITY")
+                val opened = exec(adb, "am start -n $watchPackage/$ACTIVITY")
                 // The app is on the watch and allowed to update itself: that it did not open on its
                 // own is worth the log, not a failed installation.
                 if (!opened.ok) Log.w(TAG, "the app was not opened: ${opened.output.take(MAX_DETAIL)}")
@@ -316,7 +317,7 @@ class WatchInstaller(private val context: Context) {
      */
     private suspend fun installApk(adb: WatchAdb, apk: File): String = withContext(Dispatchers.IO) {
         val size = apk.length()
-        adb.openStream("exec:cmd package install -r -g -i $PACKAGE -S $size").use { stream ->
+        adb.openStream("exec:cmd package install -r -g -i ${context.packageName} -S $size").use { stream ->
             // Not closed after writing: closing the write side closes the stream, and the
             // answer ("Success", or why not) comes back on it after the last byte.
             val out = stream.openOutputStream()
@@ -354,7 +355,6 @@ class WatchInstaller(private val context: Context) {
 
     private companion object {
         const val TAG = "WatchInstaller"
-        const val PACKAGE = "dev.pampa.fluidify"
         const val ACTIVITY = "dev.pampa.fluidify.wear.MainActivity"
         const val BUFFER = 64 * 1024
         const val MAX_DETAIL = 200
