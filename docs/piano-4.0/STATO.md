@@ -4,52 +4,60 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## Ultimo aggiornamento
 
-2026-12-03 18:40 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-03 20:02 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
-- Ramo `t3/fluidify-4` creato da `master` `215d59aa`; primo commit `d596cba5` (scheletro di piano e stato).
+- Ramo d'integrazione `t3/fluidify-4` (da `master` `215d59aa`), su `origin`. Contiene piano, stato, piano di Soloist, elenco delle novità di Square e, dal merge **`fbf010e0`** (20:00), l'**engine 4.0 R23** con le tappe A1+A2+A4. Sottomodulo `engine` della cartella principale aggiornato alla R23.
 - Upstream (Lelonio/Square) scaricato: 2.12.0 `62633757`.
-- Engine: partiti dalla R22 `068bfe1b27a7a8539463c5f33a1063244891fe71`. **R23 `15ac8e6eeb3891f71d9a436782b1df32a145730a`** arrivata e girata ad A alle 16:42 (lotto verde: 15.135 prove, 0 cadute). Dall'engine alle 18:40: **R24** nel lotto (fine stimata verso le 22) con **F8.92 = FY-01** (rapporto: `fluid-engine` → `artifacts\liquid-glass\sessioniluidify8-92apporto.md`). L'**indaco F8.91** slitta alla **R25** (con F8.93): Alessio l'ha voluto più blu, `#504CC7` chiaro / `#8A89E2` scuro.
-- Orchestratore dell'engine avvisato alle 15:36 (thread `de03f6aa-4554-40f4-8fd1-abdcf2ed6bd5`).
-- Dall'engine (~15:45): la **R23** finisce le prove verso le 17 (hash in arrivo); l'**indaco F8.91** entra nella **R24**. Per l'accento dinamico: `FluidTheme` + `AccentPreset`, aspetto comune di Pampa Store (F10.8, F8.78). Girato al subagente A.
+- Engine:
+  - **R23 `15ac8e6eeb3891f71d9a436782b1df32a145730a`** in uso (lotto verde: 15.135 prove, 0 cadute).
+  - **R24** nel lotto dell'engine (fine stimata verso le 22) con **F8.92 = FY-01**, le funzioni sperimentali (rapporto nel repository `fluid-engine`: `artifacts/liquid-glass/sessioni/fluidify/f8-92/rapporto.md`). Quando arriva l'hash: girarlo ad A per A3.
+  - **R25**: l'indaco F8.91 (più blu, voluto da Alessio: `#504CC7` chiaro / `#8A89E2` scuro) con F8.93.
+- Orchestratore dell'engine: thread `de03f6aa-4554-40f4-8fd1-abdcf2ed6bd5`.
 
 ## Subagenti
 
 | Lavoro | Modello | Partito | Stato | Dove consegna |
 |---|---|---|---|---|
-| A. Engine 4.0 | GPT-6.2 Sol ultra (Codex), worktree | 15:35 | al lavoro; 15:41 decisione sul colore; 16:25 chiesto di consegnare a tappe (A1+A2+A4, poi A3 su mio messaggio) | ramo `t3/fluidify-engine-4`, `docs/piano-4.0/engine/INTEGRAZIONE.md`, `RICHIESTE-FY.md` |
-| B. Piano Soloist | Opus 5.5 xhigh (Claude terziario), cartella condivisa | 15:35 | **finito** 16:05, commit `353e2639` | `docs/piano-4.0/soloist/PIANO-SOLOIST.md` |
-| C. Novità di Square | Sonnet 5.5 xhigh (Claude terziario), cartella condivisa | 15:41 | **finito** 16:04, commit `4d3eafb8` | `docs/piano-4.0/square/NOVITA-SQUARE.md` |
+| A. Engine 4.0 (A1+A2+A4) | GPT-6.2 Sol ultra (Codex), worktree | 15:35 | **finito** ~19:55, `cfb67647` su origin, unito in `fbf010e0` | ramo `t3/fluidify-engine-4`, `docs/piano-4.0/engine/INTEGRAZIONE.md`, `RICHIESTE-FY.md` |
+| A3. Adozione vera della 4.0 | stesso thread di A (Sol ultra) | 20:00 | al lavoro (report dei problemi, punto per il Laboratorio, punto per togliere il ripiego indaco, lista unica delle prove E4) | ramo `t3/fluidify-engine-4` |
+| B. Piano Soloist | Opus 5.5 xhigh (Claude terziario), cartella condivisa | 15:35 | **finito** 16:05, `353e2639` | `docs/piano-4.0/soloist/PIANO-SOLOIST.md` |
+| C. Novità di Square | Sonnet 5.5 xhigh (Claude terziario), cartella condivisa | 15:41 | **finito** 16:04, `4d3eafb8` | `docs/piano-4.0/square/NOVITA-SQUARE.md` |
 | W1a. Correzioni del core | Opus 5.5 high (Claude terziario), worktree da `c74e51a8` | 16:25 | al lavoro | ramo `t3/fluidify-correzioni-core`, `docs/piano-4.0/correzioni/W1a.md` |
 | W1b. Dati di Spotify | Opus 5.5 xhigh (Claude terziario), worktree da `c74e51a8` | 16:25 | al lavoro | ramo `t3/fluidify-dati-spotify`, `docs/piano-4.0/correzioni/W1b.md` |
+| S1–S3. Soloist runtime, motore, audio | Opus 5.5 xhigh (Claude terziario), worktree da `fbf010e0` | 20:00 | al lavoro | ramo `t3/fluidify-soloist`, `docs/piano-4.0/soloist/S1-S3.md`, `soloist/RICHIESTE-FY.md` (FY-04…) |
 
 Task id (per `task_status` / `task_cancel`):
-- A: `node:delegated-task:command%3Amcp%3A5eb44abd-3934-4b01-a4c9-34d0f7d1935c%3Adelegate-task%3A6bfeb36a-30f6-46db-a1ab-26350a015502`
+- A (e A3, stesso thread): `node:delegated-task:command%3Amcp%3A5eb44abd-3934-4b01-a4c9-34d0f7d1935c%3Adelegate-task%3A6bfeb36a-30f6-46db-a1ab-26350a015502`; A3: `node:delegated-task:command%3Amcp%3Adba55029-b212-4b17-b617-c638bbb3ab0c%3Athread-send%3A98f2b2db-4b40-4739-bbb7-f43dc5f00cc1`
 - B: `node:delegated-task:command%3Amcp%3A5eb44abd-3934-4b01-a4c9-34d0f7d1935c%3Adelegate-task%3A0b8821a5-9eef-496a-a857-a2acdee04577`
 - C: `node:delegated-task:command%3Amcp%3A5eb44abd-3934-4b01-a4c9-34d0f7d1935c%3Adelegate-task%3A1ec8fff4-8c1a-4bb4-851b-4834970bef3a`
 - W1a: `node:delegated-task:command%3Amcp%3A95682e7c-99b5-40bc-96e4-12ea845d4347%3Adelegate-task%3A2a93dd12-7b4c-4ed6-a1e9-9fb5ad4fa9e3`
 - W1b: `node:delegated-task:command%3Amcp%3A95682e7c-99b5-40bc-96e4-12ea845d4347%3Adelegate-task%3A575c0dad-8833-4b38-96bf-6506ac6f1329`
+- S1–S3: `node:delegated-task:command%3Amcp%3Adba55029-b212-4b17-b617-c638bbb3ab0c%3Adelegate-task%3A9a8b0801-ffce-47b5-a265-d4c735bf77ee`
 
 ## Prossimi passi dell'orchestratore
 
-1. ~~R23 ad A~~ fatto.
-2. Quando A consegna A1+A2+A4: controllare, aggiornare l'engine; lanciare **Soloist S1→S3** (Opus xhigh, worktree da `t3/fluidify-engine-4`); rimettere A su A3.
-3. Quando W1a / W1b consegnano: controllare; unirli più avanti in `t3/fluidify-4` insieme all'engine.
-4. Finestre sui dispositivi: chiederle all'engine solo quando una build di prova `.e4` è pronta.
+1. Hash della R24 (verso le 22) → ad A3, per il Laboratorio (`fluidExperimentsSection(lab)`).
+2. Quando W1a / W1b consegnano: controllare, unire in `t3/fluidify-4`.
+3. Quando A3 consegna: controllare, unire; poi l'ondata 3 (Soloist S4–S8, interfaccia delle novità di Square, Wrapped, R10/R12/R13, C24/C25/C26).
+4. Quando S1–S3 consegna (o si ferma a una fase): controllare, riprenderlo per la fase dopo.
+5. **Sessione unica sui dispositivi** (decisa da Alessio alle 20:00) quando A3 e W1 sono uniti: chiedere le finestre all'engine con la durata (S25 ~35 min, Tab S9 15, orologio 20, AirPods/Auto 15). Per la prova del colore di Pampa Store, la copia E4 si firma con la chiave di rilascio (`-PsignDebugWithRelease=true`) e si compila dalla cartella principale, dove sta `keystore.properties` (scelta tecnica dell'orchestratore).
 
 ## Richieste all'engine (FY-xx)
 
 | FY | Cosa | Stato |
 |---|---|---|
-| FY-01 | Funzioni sperimentali dell'utente: sezione «Funzioni sperimentali» nelle impostazioni, uguale in tutte le app; l'app dichiara le funzioni (titolo/descrizione in due lingue, avviso, default spento, requisiti come solo arm64, conferma all'accensione); spegnimento remoto per funzione senza perdere la scelta; funzioni accese nella diagnostica e nel feedback | aperta dall'engine stesso come **F8.92** (Opus high), entra nella **R24**; Alessio alle 16:36 ha detto «va bene così» (scelta per dispositivo, niente sincronizzazione con l'account). Il subagente A numera da FY-02. **Pronto, nella R24**: completa il Laboratorio dell'engine (F8.24, `FluidLab`, già collegato a «Segnala un problema»). Uso: funzione dichiarata (titolo/descrizione en+it, avviso, requisiti come arm64, conferma; spenta di serie; letta dal primo fotogramma o come `Flow<Boolean>`); sezione con `fluidExperimentsSection(lab)`; spegnimento remoto `"experiment.soloist.off": true` (o `.hidden`), la scelta dell'utente resta; funzioni accese in crash, diagnostica e «Segnala un problema». L'invio della diagnostica al server è spento (`sendExperiments`) finché Alessio non pubblica il server aggiornato |
+| FY-01 | Funzioni sperimentali dell'utente (sezione nelle impostazioni uguale in tutte le app; funzioni dichiarate dall'app con requisiti e conferma; spegnimento remoto; funzioni accese in diagnostica e feedback) | Presa dall'engine come **F8.92**, **pronta nella R24**. Alessio (16:36): «va bene così», scelta per dispositivo. Uso: completa il Laboratorio (F8.24, `FluidLab`); sezione `fluidExperimentsSection(lab)`; spegnimento remoto `"experiment.soloist.off": true` (o `.hidden`); l'invio della diagnostica al server è spento (`sendExperiments`) finché Alessio non pubblica il server aggiornato. |
+| FY-02 | Indaco di serie condiviso quando Pampa Store non ha una scelta | Coperta da **F8.91** (R25). Intanto Fluidify usa il preset indaco della R22 (`#5856D6` / `#7D7AFF`). |
+| FY-03 | Colore di Pampa Store sull'orologio col player vuoto | **Ritirata** (Alessio, 20:00: «al polso basta l'indaco»). |
 
-Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`), da adottare in A3.
+Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`), adottati in A3.
 
 ## Finestre sui dispositivi
 
-Nessuna chiesta ancora.
+Nessuna chiesta. Una sola sessione più avanti (vedi «Prossimi passi», punto 5).
 
 ## Domande aperte per Alessio
 
-Nessuna. Tutte le scelte su colore, Square e Soloist prese fra le 15:40 e le 16:25 (vedi PIANO.md, «Decisioni di Alessio»); via al codice a scaglioni alle 16:25.
+Nessuna. Ultime decisioni alle 20:00: orologio col player vuoto sempre indaco; una sola sessione di prova sui dispositivi più avanti. Tutte le decisioni sono in PIANO.md, «Decisioni di Alessio».

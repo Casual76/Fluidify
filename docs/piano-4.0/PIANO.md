@@ -70,6 +70,12 @@ Alessio ha scelto (3/12, 15:40) «Lista completa, scelgo io». Consegna: `docs/p
 - **D6 Account delle prove**: **l'account principale di Alessio**, accettando il rischio.
 - **D7 Dove gira**: **dentro Fluidify**, con le protezioni sul download.
 
+### Funzioni sperimentali, orologio, prove (3/12, 16:36 e 20:00)
+
+- **Funzioni sperimentali**: va bene la sezione comune dell'engine (F8.92), scelta per dispositivo.
+- **Orologio col player vuoto**: «al polso basta l'indaco» (FY-03 ritirata). Col brano in riproduzione, la copertina.
+- **Prove sui dispositivi**: una sola sessione, più avanti, quando ci sono A3 e le correzioni W1 (un solo login a Spotify sulla copia E4).
+
 ### Via al codice (3/12, 16:25)
 
 «Sì, a scaglioni» →
