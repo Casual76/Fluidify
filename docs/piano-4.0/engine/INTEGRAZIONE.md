@@ -2,11 +2,14 @@
 
 - **Ramo** `t3/fluidify-engine-4`
 - **Base** `d596cba5`, con gli stessi sorgenti e test di `master` `215d59aa`
-- **Engine** R22, `068bfe1b27a7a8539463c5f33a1063244891fe71`
+- **Engine** R23, `15ac8e6eeb3891f71d9a436782b1df32a145730a`
+
+La consegna dell’ondata 0 riguarda A1 (aggancio dell’engine), A2 (compilazione e test) e A4 (APK separati). Le prime adozioni emerse durante l’integrazione sono già nel ramo. Il resto di A3 riparte su indicazione dell’orchestratore, con W1a sul core e W1b sui dati Spotify in parallelo.
 
 ## Cosa cambia
 
 - I due file di versione, il sottomodulo e Gradle identificano lo stesso commit di Fluid Engine. La 4.0 è ancora una versione di sviluppo. I moduli aggiunti portano l’Account Pampa e le dipendenze ora richieste dal ponte Aria e da Wear.
+- La R23 aggiunge correzioni alle barre su tablet, ai controlli disattivati e alla lingua del ponte Aria. Fluidify usa la stessa variante di Bouncy Castle dell’Account Pampa per evitare classi e risorse doppie nell’APK. La prova dei frammenti di Aria legge il JSON tra le nuove righe di esito dell’engine e verifica ancora il limite e il recupero dei dati.
 - Il telefono e l’orologio di prova usano `dev.pampa.fluidify.e4`. Le varianti sono `debug` e `dev`, con il nome «Fluidify E4 Prova» in italiano. Per il collegamento al polso si usa la stessa variante e la stessa firma su entrambi. La variante `release` conserva l’identità usata dall’app pubblicata.
 - I filtri per `spotify:`, `open.spotify.com` e `link.tospotify.com` sono nel manifesto di `release`. Anche le scorciatoie sull’icona e l’installazione dal telefono all’orologio scelgono il pacchetto della coppia corretta. Sulla copia di prova si sceglie il file APK Wear `e4` con firma corrispondente. I controlli di installazione rifiutano gli APK di un altro pacchetto.
 - La riga «Account Pampa» dell’engine è in Impostazioni → Account. Apre Pampa Store e tiene distinti i due accessi. Spotify continua a gestire musica, libreria e download. Il telefono usa il colore gestito dallo Store quando disponibile e parte dall’indaco quando non c’è una scelta. La copertina del brano ha la precedenza appena ne è disponibile il colore. Il widget segue lo stesso criterio e si aggiorna al cambio di colore nello Store. La riga usa le parole dell’engine. La nuova etichetta dell’APK di prova è in inglese e in italiano. Spagnolo, francese, tedesco, portoghese, turco e hindi usano il ripiego inglese per le nuove parole quando nel modulo manca la traduzione.
@@ -19,7 +22,7 @@
 | Tema e impostazioni | `EngineSettingsStore` legge l’accento comune e `FluidTheme` lo applica dove manca l’accento della copertina. Fluidify mantiene la scelta chiaro, scuro e nero assoluto. L’accento della copertina cambia dentro lo stesso albero delle schermate, con l’animazione di Fluidify. La riga di collegamento allo Store è `PampaAccountRow`. |
 | Widget | Il disegno del widget esistente usa `fluidColorScheme` anche per l’accento da Store e per la copertina. La regolazione di temi e colori si vede al prossimo disegno del widget. |
 | Aggiornamenti | Il controllore e il foglio degli aggiornamenti della 4.0 continuano a usare i manifest già pubblicati. Il telefono e l’orologio verificano il pacchetto dell’APK prima di installarlo. |
-| Wear | Il tema Wear 4.0 parte dall’indaco quando manca la copertina. La Tile adotta `fluidTileColors`, mantenendo comandi e avanzamento dal player. I moduli generici 4.0 per Tile, complicazioni e scambio di eventi coprono stati semplici. Fluidify continua a usare il proprio scambio per trasferire riproduzione, coda e download e per mostrare avanzamento e copertina sul quadrante. Si veda FY-02 per il colore sul polso. |
+| Wear | Il tema Wear 4.0 parte dall’indaco quando manca la copertina. La Tile adotta `fluidTileColors`, mantenendo comandi e avanzamento dal player. I moduli generici 4.0 per Tile, complicazioni e scambio di eventi coprono stati semplici. Fluidify continua a usare il proprio scambio per trasferire riproduzione, coda e download e per mostrare avanzamento e copertina sul quadrante. Si veda FY-03 per il colore sul polso. |
 | Playback, media e audio | Il servizio Media3 di Fluidify coordina librespot, Connect, file locali, Canvas, Bungee, riproduzione dal polso e Android Auto. Il servizio generico dell’engine ha un suo ExoPlayer. Affiancarlo aggiungerebbe una seconda sessione con gli stessi comandi di sistema. La migrazione conserva il servizio di Fluidify. |
 
 Il codice AirPods e quello Rust non richiedono modifiche per questa integrazione. Le attività di ascolto, sincronizzazione e controllo del volume vanno confermate sul dispositivo.
@@ -30,21 +33,34 @@ Spotify torna a un indirizzo locale del telefono, `http://127.0.0.1:5588/login`.
 
 Per vedere il colore di Pampa Store su una copia E4, serve uno Store compatibile con la stessa firma. Il client dell’engine controlla la firma del provider. Gli APK con la firma di debug permettono di provare il ripiego indaco. Il collegamento allo Store con la firma di pubblicazione è da confermare sui dispositivi.
 
+## Interruttore sperimentale di Soloist
+
+La R22 ha già il **Laboratorio** locale (F8.24). Un’app dichiara un `FluidExperiment` con chiave stabile, titolo e descrizione. Si crea un solo `FluidLab.create(context, esperimenti)` nell’applicazione. `FluidLabRow` apre `FluidLabPage` dalle impostazioni e l’engine salva la scelta sul telefono. Il codice legge `lab.isEnabled(esperimento)`. Per una scelta fissata per l’intero processo, `FluidExperimentApplies.NextLaunch` la applica all’avvio successivo e la pagina lo dice. Il Laboratorio funziona senza rete. [Scheda Laboratorio](../../../engine/skill/fluid-engine/references/componenti/impostazioni.md#il-laboratorio-fluidlab-fluidlabpage-fluidlabrow-f824)
+
+La futura sezione **Funzioni sperimentali** con spegnimento remoto è assegnata a F8.92 (FY-01) per la R24. Soloist sarà dichiarato dall’app, con chiave stabile, parole in inglese e italiano e interruttore spento di serie. Per S1 si può tenere la scelta dietro un unico punto nel codice del motore, a cui collegare la nuova API quando arriva. La R22 offre già `EngineFlag` ed `EngineRemoteConfig` per il controllo remoto da manifesto. [Scheda configurazione remota](../../../engine/skill/fluid-engine/references/moduli/config.md)
+
+## Report dei problemi per A3
+
+`engine-feedback` offre «Segnala un problema» dalle informazioni dell’app o dal Laboratorio. Si collega alla radice con `rememberFluidFeedbackState` e `FluidFeedbackHost`, poi si aggiunge `FluidFeedbackRow` nelle impostazioni. La persona scrive cosa è successo, può allegare uno screenshot e vede cosa entra nello ZIP prima di condividerlo. `FluidFeedbackFile.writeToFile` genera lo ZIP. Per un tasto «Salva» si può copiare quel file nella destinazione scelta dalla persona attraverso il selettore di Android, oltre all’opzione di invio con il foglio Condividi. [Scheda feedback](../../../engine/skill/fluid-engine/references/moduli/feedback.md)
+
+`engine-diagnostics` è facoltativo e aggiunge gli ultimi arresti e gli eventi del registro filtrati. Con `endpoint = null` mantiene i dati sul telefono. `engine-ink` aggiunge la possibilità di segnare o coprire lo screenshot. A3 può partire dallo ZIP salvabile e condivisibile e decidere quali di questi allegati servono a Fluidify. [Scheda diagnostica](../../../engine/skill/fluid-engine/references/moduli/diagnostics.md)
+
 ## Verifiche sul PC
 
 | Corsa | Esito | Verifica |
 |---|---|---|
-| `engine-doctor.ps1 -AppRoot .` | PASS | Versioni, commit R22, moduli e cartella engine pulita. |
+| `engine-doctor.ps1 -AppRoot .` | PASS | Versioni, moduli e cartella engine pulita sia su R22, sia dopo il passaggio a R23. |
 | Lettura dei sorgenti XML e Gradle | PASS | Filtri limitati al manifesto di release, tre scorciatoie E4, etichette inglese e italiano, moduli coerenti. |
 | `fy-r22-compila` | PASS | Kotlin di app, Wear e core. La corsa è durata 5 min 36 s dopo 21 min 24 s in coda. Verificati tutti e sei i manifest generati. Gli APK di prova hanno l’identità E4 e i filtri Spotify sono solo nel telefono release. |
-| `fy-r22-apk-test` | In coda | APK `dev` telefono e Wear, archivio di core e test unitari di app, Wear, core e protocollo. Le librerie Rust del lotto sono limitate ad ARM64 e ARMv7. |
+| `fy-r22-apk-test` | FAIL parziale, corsa interrotta al passaggio alla R23 | Prodotto l’APK Wear `dev` e l’archivio di core. Sul telefono si sovrapponevano due varianti di Bouncy Castle. Java 17 ha fermato l’avvio delle prove Robolectric su Android 36. La coda ha confermato il rilascio del posto dopo 42 minuti. |
+| `fy-r23-apk-test` | In coda | APK `debug` E4 per telefono e Wear, archivio di core, sei manifest e quattro suite di test. Usa la Java 21 di Android Studio e limita Rust ad ARM64 e ARMv7. |
 
 Le corse di questo lavoro passano dalla coda Gradle condivisa. La base di confronto differisce da `master` solo per i documenti del piano. Le eventuali prove rosse della base vanno confermate eseguendo gli stessi test con la 3.0.6.
 
 ## Richieste e parti ancora da chiudere
 
-- [FY-01 e FY-02](RICHIESTE-FY.md) descrivono l’indaco di serie in arrivo nella R24 e l’accento di ripiego sul polso.
-- Agganciare R23 quando l’orchestratore consegna il commit, rileggere il delta e ripetere i controlli. F8.91 è prevista nella R24.
+- [FY-02 e FY-03](RICHIESTE-FY.md) descrivono l’indaco di serie in arrivo nella R24 e l’accento di ripiego sul polso.
+- Alla R24 verificare F8.91 per l’indaco di serie e F8.92 per il Laboratorio di Soloist con spegnimento remoto.
 - Lo stato sui dispositivi si chiude con le finestre organizzate dall’orchestratore.
 
 ## Prove sui dispositivi da organizzare
