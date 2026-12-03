@@ -27,11 +27,23 @@ internal suspend fun <T> withOAuthLoopbackReceiver(
     }
 }
 
-/** Single request, IPv4 loopback only. Cancellation closes both accept and peer reads. */
+/**
+ * Waits for the one request that matters, IPv4 loopback only. Cancellation
+ * closes both accept and peer reads.
+ *
+ * C12, from Square 1ba78d02: browsers often open a spare connection ahead of
+ * the real one and send nothing on it, and ask for `/favicon.ico` beside the
+ * page. Taking the first connection as the redirect left this reading a socket
+ * that would never speak while the real request waited behind it, and the
+ * browser stood still on 127.0.0.1. Each connection now has a few seconds to
+ * say something, anything but `/login` is answered and closed, and only the
+ * redirect ends the wait.
+ */
 internal class OAuthLoopbackReceiver(
     port: Int,
     doneMessage: String,
     private val onAccept: () -> Unit = {},
+    private val requestTimeoutMs: Int = REQUEST_TIMEOUT_MS,
 ) : AutoCloseable {
     private val lock = Any()
     private var closed = false
@@ -39,7 +51,9 @@ internal class OAuthLoopbackReceiver(
     private val server = ServerSocket().also {
         try {
             it.reuseAddress = true
-            it.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 1)
+            // A backlog of several, so a browser's spare connections queue
+            // rather than being refused.
+            it.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), BACKLOG)
             it.soTimeout = REDIRECT_TIMEOUT_MS
         } catch (error: Exception) {
             runCatching { it.close() }
@@ -70,27 +84,47 @@ internal class OAuthLoopbackReceiver(
         }
     }
 
+    /** The redirect's target, however many other connections come first; see the class. */
     private fun readRequest(): String {
-        val socket = server.accept()
-        val accepted = synchronized(lock) {
-            if (closed) false else { peer = socket; true }
+        while (true) {
+            val socket = server.accept()
+            val accepted = synchronized(lock) {
+                if (closed) false else { peer = socket; true }
+            }
+            if (!accepted) {
+                socket.close()
+                throw SocketException("OAuth receiver closed")
+            }
+            try {
+                serve(socket)?.let { return it }
+            } finally {
+                synchronized(lock) { if (peer === socket) peer = null }
+                socket.close()
+            }
         }
-        if (!accepted) {
-            socket.close()
-            throw SocketException("OAuth receiver closed")
+    }
+
+    /** The target if [socket] carried the redirect; null for anything else, answered or let go. */
+    private fun serve(socket: Socket): String? {
+        socket.soTimeout = requestTimeoutMs
+        onAccept()
+        val line = try {
+            socket.getInputStream().bufferedReader(Charsets.UTF_8).readLine()
+        } catch (error: java.io.IOException) {
+            // Closed by cancellation: that is the answer. A silent or broken
+            // spare connection is not; the next one may be the redirect.
+            if (synchronized(lock) { closed }) throw error
+            null
+        } ?: return null
+        // "GET /login?code=...&state=... HTTP/1.1"
+        val target = line.split(' ').getOrNull(1) ?: return null
+        val writer = socket.getOutputStream().writer(Charsets.UTF_8)
+        if (!target.startsWith("/login")) {
+            writer.apply { write(NOT_FOUND); flush() }
+            return null
         }
-        try {
-            socket.soTimeout = REDIRECT_TIMEOUT_MS
-            onAccept()
-            val line = socket.getInputStream().bufferedReader(Charsets.UTF_8).readLine()
-                ?: error("empty redirect request")
-            val target = line.split(' ').getOrNull(1) ?: error("malformed redirect request")
-            socket.getOutputStream().writer(Charsets.UTF_8).apply { write(response); flush() }
-            return target
-        } finally {
-            synchronized(lock) { if (peer === socket) peer = null }
-            socket.close()
-        }
+        writer.apply { write(response); flush() }
+        return target
     }
 
     override fun close() {
@@ -105,5 +139,12 @@ internal class OAuthLoopbackReceiver(
 
     private companion object {
         const val REDIRECT_TIMEOUT_MS = 5 * 60 * 1000
+
+        /** How long a connection may stay silent before it is let go. */
+        const val REQUEST_TIMEOUT_MS = 5_000
+
+        const val BACKLOG = 8
+
+        const val NOT_FOUND = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
     }
 }

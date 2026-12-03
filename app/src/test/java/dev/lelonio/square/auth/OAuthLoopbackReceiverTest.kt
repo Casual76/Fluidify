@@ -68,6 +68,55 @@ class OAuthLoopbackReceiverTest {
         } finally { releaseCleanup.complete(Unit); old.cancelAndJoin(); replacement.cancelAndJoin() }
     }
 
+    private fun redirect(port: Int, path: String = "/login?code=ok&state=expected"): String =
+        Socket("127.0.0.1", port).use { browser ->
+            browser.soTimeout = 3_000
+            browser.getOutputStream().apply { write("GET $path HTTP/1.1\r\n\r\n".toByteArray()); flush() }
+            browser.getInputStream().bufferedReader(Charsets.UTF_8).readText()
+        }
+
+    // C12: a browser's spare connection that never speaks no longer holds the
+    // real redirect behind it.
+    @Test fun aSilentSpareConnectionDoesNotHoldUpTheRedirect() = runBlocking {
+        val receiver = OAuthLoopbackReceiver(0, "Done", requestTimeoutMs = 300)
+        val target = async(Dispatchers.IO) { receiver.awaitRequest() }
+        try {
+            withContext(Dispatchers.IO) {
+                Socket("127.0.0.1", receiver.boundPort).use { _ ->
+                    val response = redirect(receiver.boundPort)
+                    assertTrue(response.startsWith("HTTP/1.1 200 OK\r\n"))
+                }
+            }
+            assertEquals("/login?code=ok&state=expected", withTimeout(3_000) { target.await() })
+        } finally { receiver.close(); target.cancelAndJoin() }
+    }
+
+    // C12: a spare connection closed without a word is not a failed sign-in.
+    @Test fun aSpareConnectionClosedEmptyIsNotAFailure() = runBlocking {
+        val receiver = OAuthLoopbackReceiver(0, "Done", requestTimeoutMs = 300)
+        val target = async(Dispatchers.IO) { receiver.awaitRequest() }
+        try {
+            withContext(Dispatchers.IO) {
+                Socket("127.0.0.1", receiver.boundPort).close()
+                redirect(receiver.boundPort)
+            }
+            assertEquals("/login?code=ok&state=expected", withTimeout(3_000) { target.await() })
+        } finally { receiver.close(); target.cancelAndJoin() }
+    }
+
+    // C12: the favicon beside the page is answered and the wait goes on.
+    @Test fun anythingButLoginIsAnsweredAndTheWaitGoesOn() = runBlocking {
+        val receiver = OAuthLoopbackReceiver(0, "Done")
+        val target = async(Dispatchers.IO) { receiver.awaitRequest() }
+        try {
+            val favicon = withContext(Dispatchers.IO) { redirect(receiver.boundPort, "/favicon.ico") }
+            assertTrue(favicon.startsWith("HTTP/1.1 404 Not Found\r\n"))
+            assertFalse(target.isCompleted)
+            withContext(Dispatchers.IO) { redirect(receiver.boundPort) }
+            assertEquals("/login?code=ok&state=expected", withTimeout(3_000) { target.await() })
+        } finally { receiver.close(); target.cancelAndJoin() }
+    }
+
     @Test fun completedRedirectReturnsTargetAndServesUtf8Response() = runBlocking {
         val receiver = OAuthLoopbackReceiver(0, "Puoi tornare all’app")
         val target = async(Dispatchers.IO) { receiver.awaitRequest() }
