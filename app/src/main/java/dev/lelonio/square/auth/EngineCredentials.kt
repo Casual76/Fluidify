@@ -22,12 +22,27 @@ object EngineCredentials {
     /** Where librespot keeps its own copy; the native side is given this path. */
     fun dir(context: Context): File = context.filesDir.resolve("librespot")
 
-    /** True when the engine has a credential of its own to log in with. */
-    fun exist(context: Context): Boolean =
-        dir(context).resolve(KEPT).resolve(FILE).isFile
+    /**
+     * True when the engine has a credential of its own to log in with.
+     *
+     * Read, not only found. A file left empty by a process killed while
+     * writing it is there and holds nothing, and taking it for a credential
+     * kept the app out of the login screen with no way in: offline, for good,
+     * with nothing saying why.
+     */
+    fun exist(context: Context): Boolean = readable(dir(context).resolve(KEPT).resolve(FILE))
+
+    /**
+     * A stored credential the engine can log in with: the same full check the
+     * account authority makes (stored-credential type, a username, a blob that
+     * is not empty), so an empty, cut or `{}` file is no credential.
+     */
+    internal fun readable(file: File): Boolean = LocalSpotifyAuthority.readKeptIdentity(file) != null
 
     /** Dropped along with the OAuth session, so signing out really signs out. */
     fun clear(context: Context) {
+        // C18: "Spotify refuses this account" was about the account going away.
+        dev.lelonio.square.playback.KeyRefusalNotes.forget(context)
         LocalSpotifyAuthority.forContext(context).invalidateBefore {
             val location = dir(context)
             check(!location.exists() || location.deleteRecursively()) { "Could not remove native credential" }

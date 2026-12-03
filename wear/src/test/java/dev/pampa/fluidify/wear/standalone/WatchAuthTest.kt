@@ -33,13 +33,27 @@ class WatchAuthTest {
     private fun keepCredential() {
         val file = auth.credentialsDir.resolve("reusable").resolve("credentials.json")
         file.parentFile!!.mkdirs()
-        file.writeText("{}")
+        // Synthetic: a stored credential's shape, no real account or blob.
+        file.writeText("""{"auth_type":1,"username":"alice","auth_data":"AQ=="}""")
     }
 
     @Test
     fun aKeptCredentialMeansSignedIn() {
         assertTrue(auth.hasCredential)
         assertEquals(AuthState.SIGNED_IN, WatchAuth(app, app.link, prefs).state.value)
+    }
+
+    @Test
+    fun anEmptyCredentialFileIsNoCredential() {
+        // C10: what an update killing the process mid-write used to leave behind.
+        auth.credentialsDir.resolve("reusable").resolve("credentials.json").writeText("")
+        assertFalse(auth.hasCredential)
+    }
+
+    @Test
+    fun anEmptyObjectIsNoCredential() {
+        auth.credentialsDir.resolve("reusable").resolve("credentials.json").writeText("{}")
+        assertFalse(auth.hasCredential)
     }
 
     @Test

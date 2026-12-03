@@ -257,6 +257,8 @@
     <string name="quality_auto_note">Automática parte da estimativa da ligação e depois segue a música: uma faixa que trava ou que demora a começar baixa um degrau, e várias rápidas seguidas voltam a subir.</string>
     <string name="quality_restarts">Ao mudá-la, a faixa em curso é recarregada.</string>
     <string name="premium_required">O Fluidify precisa de Spotify Premium. Uma conta gratuita consegue entrar, mas o Spotify não transmite para um cliente como este.</string>
+    <string name="playback_refused">O Spotify não está deixando tocar músicas agora. Tente de novo em alguns minutos. Se continuar, saia e entre de novo na conta.</string>
+    <string name="playback_refused_account">O Spotify não deixa esta conta tocar músicas em apps como o Fluidify. Isso não depende do app; com outra conta Premium pode funcionar.</string>
     <string name="new_playlist">Nova playlist</string>
     <string name="rename">Renomear</string>
     <string name="delete">Eliminar</string>

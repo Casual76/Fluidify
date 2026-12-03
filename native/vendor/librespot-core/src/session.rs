@@ -699,6 +699,13 @@ impl Session {
 pub struct SessionWeak(Weak<SessionInternal>);
 
 impl SessionWeak {
+    /// LOCAL PATCH: a handle to no session, so a component can be tested on
+    /// its own (see the tests in `audio_key.rs`).
+    #[cfg(test)]
+    pub(crate) fn detached() -> Self {
+        SessionWeak(Weak::new())
+    }
+
     fn try_upgrade(&self) -> Option<Session> {
         self.0.upgrade().map(Session)
     }

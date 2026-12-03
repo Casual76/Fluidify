@@ -15,6 +15,15 @@ interface CoreHost {
      * ([BandwidthWatch]); a fixed choice is the listener's to make.
      */
     val qualityIsAutomatic: Boolean
+
+    /**
+     * Spotify is refusing the keys songs need to play (C18), said once for a
+     * run of refusals. [accountWide] when it has refused this account every key
+     * since the app started, where waiting will not help. The player has no
+     * words of its own; the app says it, the way it says its other playback
+     * errors. Nothing by default.
+     */
+    fun onPlaybackRefused(accountWide: Boolean) {}
 }
 
 /** The three bitrates Spotify offers this client, in kbps. */

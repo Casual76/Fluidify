@@ -273,6 +273,8 @@
     <string name="quality_auto_note">Automatic starts from the connection\'s own estimate and then follows the music: a track that stalls or is slow to start drops it a step, and several quick ones in a row raise it again.</string>
     <string name="quality_restarts">Changing this reloads what is playing.</string>
     <string name="premium_required">Fluidify needs Spotify Premium. A free account can sign in, but Spotify does not stream to a client like this one.</string>
+    <string name="playback_refused">Spotify isn\'t letting songs play right now. Try again in a few minutes. If it keeps happening, sign out and sign in again.</string>
+    <string name="playback_refused_account">Spotify doesn\'t let this account play songs in apps like Fluidify. It isn\'t something the app can fix; another Premium account may work.</string>
     <string name="new_playlist">New playlist</string>
     <string name="rename">Rename</string>
     <string name="delete">Delete</string>

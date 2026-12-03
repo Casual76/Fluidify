@@ -178,6 +178,20 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
     override val qualityIsAutomatic: Boolean
         get() = quality.quality.value == dev.lelonio.square.data.Quality.Auto
 
+    /**
+     * Spotify refusing the songs (C18): said the way the app says its other
+     * playback errors, so a song that never starts is not taken for the app
+     * being broken. The player has already made it once per run of refusals.
+     */
+    override fun onPlaybackRefused(accountWide: Boolean) {
+        val message = getString(
+            if (accountWide) R.string.playback_refused_account else R.string.playback_refused,
+        )
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     /** Which file the engine asks Spotify for. */
     val quality: dev.lelonio.square.data.QualityStore by lazy {
         dev.lelonio.square.data.QualityStore(this)

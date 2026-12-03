@@ -258,6 +258,8 @@
     <string name="quality_auto_note">Automatica parte dalla stima della connessione e poi segue la musica: un brano che si inceppa o che tarda a partire la fa scendere di un gradino, e diversi brani rapidi di fila la fanno risalire.</string>
     <string name="quality_restarts">Cambiandola, la canzone in corso viene ricaricata.</string>
     <string name="premium_required">Fluidify richiede Spotify Premium. Un account free riesce ad accedere, ma Spotify non trasmette a un client come questo.</string>
+    <string name="playback_refused">Spotify al momento non permette di riprodurre i brani. Riprova tra qualche minuto. Se continua, esci e accedi di nuovo.</string>
+    <string name="playback_refused_account">Spotify non permette a questo account di riprodurre brani in app come Fluidify. Non dipende dall\'app: con un altro account Premium potrebbe funzionare.</string>
     <string name="new_playlist">Nuova playlist</string>
     <string name="rename">Rinomina</string>
     <string name="delete">Elimina</string>

@@ -931,6 +931,10 @@ fn start_impl(
     // the listener reference, and that must be dropped on a thread still
     // attached to the JVM.
     let (events_tx, events_rx) = std::sync::mpsc::channel();
+    // Spotify refusing the keys a song needs, told to the app so it can say so
+    // rather than sit on a song that never starts. See the patch in audio_key
+    // (C18, from Square a9d42238 and e71a746c).
+    librespot_core::audio_key::on_playback_refusal(report_key_refusal);
     spawn_event_pump(
         events_rx,
         listener,
@@ -2148,6 +2152,23 @@ pub fn emit_online(lease: &NetworkLease, kind: &str, uri: &str, value: i64) {
         uri: uri.to_string(),
         value,
     });
+}
+
+/// Hands a key refusal to the app as a `key_refused` event: 0 over, 1 refused,
+/// 2 refused to the account (see `audio_key::Refusal`).
+///
+/// On a thread of its own. The hook is called from inside a key request, and
+/// reaching the listener takes the engine lock; a caller that happens to hold
+/// that lock while waiting on a key must not be made to wait on itself. It is
+/// said at most a few times per run of refusals, so a thread each is nothing.
+fn report_key_refusal(what: i64) {
+    let _ = std::thread::Builder::new()
+        .name("key-refusal".into())
+        .spawn(move || {
+            if let Ok(lease) = online_lease() {
+                emit_online(&lease, "key_refused", "", what);
+            }
+        });
 }
 
 /// Invoke `NativeEvents.onEvent` from a tokio worker thread.

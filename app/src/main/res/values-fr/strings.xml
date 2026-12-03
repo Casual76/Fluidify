@@ -257,6 +257,8 @@
     <string name="quality_auto_note">Automatique part de l\'estimation de la connexion puis suit la musique : un morceau qui se coupe ou qui tarde à démarrer la fait descendre d\'un cran, et plusieurs morceaux rapides la font remonter.</string>
     <string name="quality_restarts">La changer recharge le titre en cours.</string>
     <string name="premium_required">Fluidify demande Spotify Premium. Un compte gratuit peut se connecter, mais Spotify ne diffuse pas vers un client comme celui-ci.</string>
+    <string name="playback_refused">Spotify n\'autorise pas la lecture de morceaux pour le moment. Réessayez dans quelques minutes. Si cela persiste, déconnectez-vous puis reconnectez-vous.</string>
+    <string name="playback_refused_account">Spotify n\'autorise pas ce compte à lire des morceaux dans des applications comme Fluidify. L\'application ne peut pas corriger cela ; un autre compte Premium pourrait fonctionner.</string>
     <string name="new_playlist">Nouvelle playlist</string>
     <string name="rename">Renommer</string>
     <string name="delete">Supprimer</string>

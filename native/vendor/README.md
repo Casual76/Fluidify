@@ -107,6 +107,53 @@ Retries that remain (a 5xx or a timeout) now wait 200 ms per attempt so far
 before going again, instead of re-sending at once into a server that has just
 said it is struggling.
 
+#### 6. `src/cache.rs` — credentials are replaced, never emptied
+
+From Square (`91a446eb`). Upstream writes the credentials file with
+`File::create`, which empties it before the new contents are written. A process
+killed between the two, which installing an update does, leaves an empty file,
+and with it a device (phone or watch) that cannot log in and says only that it
+is offline. The new contents are written to a file beside it and renamed over
+it, so the old one stays whole until the new one is. The app and the watch also
+stop taking an empty or unreadable file for a credential.
+
+#### 7. `src/audio_key.rs` — a reply of the wrong size is refused
+
+From Square (`999ba7b7`). Upstream copies the key with `copy_from_slice` and
+reads the error code by index, both of which panic on a short packet, and the
+panic is on the task that reads every packet of the session: one malformed
+answer took the whole connection down. A reply too short for its sequence
+number is now an unexpected packet, and a key of the wrong length is answered
+as a refused key. (The retry and the session-wide hold after a refusal in the
+same file are Fluidify's own, older patches; see `request`.)
+
+#### 8. `src/audio_key.rs` — keys are remembered for the session
+
+From Square (`4f579578`). Every file needs a decryption key, and the account is
+allowed only so many requests in a stretch. The keys already answered for are
+now kept in the component, the last sixty-four of them, so a track heard
+earlier in the session costs no request at all: going back and forth between
+two songs asks once for each. The memory is per session and never written to
+disk. It holds keys, so it goes when the session does.
+
+#### 9. `src/audio_key.rs` — a refusal is reported
+
+From Square (`a9d42238`, `e71a746c`, `15f53cb6`). A refusal is reported through
+`on_playback_refusal`, so the app can say why a song is not starting instead of
+leaving it at the start with no time on it. Only refusals that land within
+ninety seconds of the player asking for a key (`note_playback_request`, called
+from `librespot-playback`'s loader for the track to play now, not for a
+preload) are reported, once for a run of them, and only refusals Spotify sent:
+a timeout is retried and held off like a refusal but not reported, since on a
+weak signal it said the account was refused. The next key that comes back is
+reported as the end of the run. Downloads refused
+while nothing is playing say nothing. When no key at all has come back since
+the app started and the refusals have gone on for seventy seconds, the refusal
+is reported as the account's instead: Spotify refuses every key to some
+accounts (librespot#1649), and for those waiting a few minutes is the wrong
+advice. `native/src/engine.rs` hands the report to the app as a `key_refused`
+event (0 over, 1 refused, 2 the account's).
+
 ### Maintenance
 
 Re-apply this patch when bumping `librespot-core`. If the whole file is replaced,
@@ -200,7 +247,9 @@ second, the engine moves to the next one, and that one is refused too. Nothing
 in the log says the word key.
 
 A refusal or a timeout now ends the load, which puts it on the retry path with
-the rest, and says so if it still cannot be played. Any other key failure keeps
+the rest, and says so if it still cannot be played. So does a key lost because
+the session dropped mid-request ("channel closed"): the file is no less
+encrypted for it (from Square, `15f53cb6`). Any other key failure keeps
 upstream's behaviour, since a genuinely unencrypted file has to go on playing.
 See also the retry in `librespot-core`'s `audio_key.rs`, which is what tries a
 refused key again before it gets this far.

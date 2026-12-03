@@ -50,7 +50,13 @@ class WatchAuth(
 
     /** True when the engine can sign in by itself. Same file the phone checks for its own. */
     val hasCredential: Boolean
-        get() = credentialsDir.resolve("reusable").resolve("credentials.json").isFile
+        // Read, not only found (C10): a file left empty by a process killed
+        // while writing it (an update does that) is no credential, and taking
+        // it for one kept the watch "offline" for good with no way to sign in.
+        // The full check, the same the download authority makes.
+        get() = dev.pampa.fluidify.wear.downloads.WatchDownloadAuthority.readCredential(
+            credentialsDir.resolve("reusable").resolve("credentials.json"),
+        ) != null
 
     /**
      * Something for the engine to log in with: an empty token when it already
@@ -108,6 +114,8 @@ class WatchAuth(
     fun signOut() {
         dev.pampa.fluidify.wear.downloads.WatchDownloadAuthority.forContext(context).revoke()
         credentialsDir.deleteRecursively()
+        // C18: what the shared player learnt about this account's refusals.
+        dev.lelonio.square.playback.KeyRefusalNotes.forget(context)
         prefs.username = null
         _state.value = AuthState.SIGNED_OUT
     }
