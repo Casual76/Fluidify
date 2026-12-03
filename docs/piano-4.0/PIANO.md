@@ -48,6 +48,42 @@ Alessio ha scelto (3/12, 15:40) «Lista completa, scelgo io». Consegna: `docs/p
 - **3/12 15:40 — Colore.** «Seguiamo le regole delle app Pampa: lo store e l'account Pampa gestiscono i colori, senza account il default resta l'indaco. In ogni caso si continua a seguire la regola di Fluidify del colore che segue la canzone in riproduzione, come è già oggi, quindi il colore di default resta solo nel raro caso in cui il player sia vuoto.» → L'Ametista fisso esce come colore di serie; vale il meccanismo dell'engine 4.0 (account Pampa / Store, indaco senza account); il colore della copertina in riproduzione ha la precedenza, come oggi.
 - **3/12 15:40 — Novità di Square.** «Lista completa, scelgo io» → lavoro C.
 
+### Square: correzioni e novità (3/12, 16:10 e 16:20; codici di `square/NOVITA-SQUARE.md`)
+
+- **Correzioni**: «per il resto sistemerei insieme all'engine 4.0» → entrano nel lavoro 4.0, **riprendendo il codice di Lelonio** quando l'ha già sistemato. Alessio **non ha mai visto** il login fermo su 127.0.0.1 (C12) né «senza accesso dopo un aggiornamento» (C10): priorità bassa, si prendono solo se il codice conferma il difetto. **«Ripeti uno» che resta acceso (C19) è voluto**, come in Spotify: **non** si cambia.
+- **Indirizzi tolti da Spotify (C1–C8)**: Alessio conferma che **la pagina artista non funziona più**; il resto gli sembra andare. «Quanto più riusciamo a fare una versione via Soloist, che potrebbe essere meglio» → le pagine si rifanno sulle risposte interne di Spotify (come Square, per esempio `9ba54733`), che funzionano anche col solo librespot; dove Soloist dà di più, lo si usa.
+- **Ascolto**: **Smart Shuffle** e **DJ** di Spotify; il DJ «non invasivo, solo tanto per dire di averlo, quindi integrato, ma senza metterci risorse infinite». No a «già ascoltati offline + radio», coda rifatta, equalizzatore per cuffia.
+- **Libreria e pagine**: «le piccole utili» (vai all'album e all'artista, data di uscita, segno «E», album intero in una playlist, ricerca migliore, ordinamento per playlist, pagina artista completa).
+- **Testi**: «più testi e basta» (nuova fonte LRCLIB); niente ritardo per cuffia, pronuncia, testi dei file.
+- **Piccoli aiuti**: **report dei problemi** (dall'engine 4.0 se c'è, come nelle altre app Pampa), **Connect migliore** (tasti del volume e nome «(Fluidify)»), **continua se chiudi l'app** (interruttore, spento di serie). No a «non fermarsi per altre app».
+- **Podcast**: no, Fluidify resta per la musica.
+- **Copertine e artisti animati (Apple Music)**: no, basta il Canvas.
+- **Wrapped**: **sì, completo**, con animazioni e musica.
+
+### Soloist (3/12, 16:15–16:20; domande di `soloist/PIANO-SOLOIST.md`, sezione 8)
+
+- **D1 Come**: sperimentale, da attivare. «Con l'engine 4.0 dovrebbero anche arrivare le funzioni sperimentali "native"» → l'interruttore usa il meccanismo delle funzioni sperimentali dell'engine 4.0.
+- **D2 Effetti**: **niente effetti con Soloist**. Con Soloist suona lossless puro: velocità, pitch, riverbero, karaoke e il nostro crossfade non si applicano (vanno spenti o nascosti nel player mentre suona Soloist, con una spiegazione). La fase S3 si semplifica: niente catena in float.
+- **D3 Rinnovo**: **con conferma**, «notificata 7 giorni prima, e installazione fatta da 2 giorni prima della scadenza, così che qualora l'app venga aperta in ritardo non si blocca tutto da solo… Il rischio c'è comunque, ma non per un utente abituale». Interpretazione dell'orchestratore: a 7 giorni dalla scadenza una notifica chiede di aggiornare; se non c'è risposta, da 2 giorni prima l'aggiornamento si fa da solo. I controlli sul download (sezione 4.4 del piano di Soloist) valgono sempre.
+- **D4 Qualità**: scelta **manuale o automatica**, **separata per dati mobili e Wi-Fi** come in Spotify; il lossless si può scegliere per tutto, **Bluetooth compreso**.
+- **D5 Funzioni in più**: **Mix con transizioni** e **Jam** (oltre a Smart Shuffle e DJ leggero già scelti).
+- **D6 Account delle prove**: **l'account principale di Alessio**, accettando il rischio.
+- **D7 Dove gira**: **dentro Fluidify**, con le protezioni sul download.
+
+### Via al codice (3/12, 16:25)
+
+«Sì, a scaglioni» →
+
+| Ondata | Quando | Lavori | Ramo |
+|---|---|---|---|
+| **0** | in corso | A. Engine 4.0 (A1 sottomodulo, A2 compila e test, A4 build di prova) | `t3/fluidify-engine-4` |
+| **1** | subito, in parallelo ad A | **W1a** correzioni del core (C10, C11, C15, C16, C17, C18, C20, C21, C12 se il codice lo conferma) — Opus high | `t3/fluidify-correzioni-core` |
+| | | **W1b** dati di Spotify (C1–C8 via le risposte interne di Spotify come Square, C9, C22, dati della pagina artista completa L9, testi LRCLIB T1) — Opus xhigh | `t3/fluidify-dati-spotify` |
+| **2** | appena A2 è verde | **Soloist S1→S3** (runtime, motore, audio senza effetti) — Opus xhigh | da `t3/fluidify-engine-4` |
+| **3** | dopo A3 (engine adottato) | Soloist S4–S8 (player, Connect e Wear, interfaccia, Mix/Jam/Smart Shuffle/DJ leggero, prove); interfaccia delle novità (L1, L5, L7, L8, L9, L10, L11, C14); Wrapped completo (H1); R10, R12, R13; report dei problemi (I1, dall'engine); Media3 (C24), tasto cuffie (C25), C26 | da decidere |
+
+Ondata 1 non tocca file di Gradle né l'interfaccia Compose (salvo ritocchi minimi annotati), per non scontrarsi con A.
+
 ## Scelte tecniche prese dall'orchestratore
 
 - 3/12: ramo dell'orchestratore `t3/fluidify-4`; il lavoro sull'engine in un worktree a parte, ramo `t3/fluidify-engine-4`.
