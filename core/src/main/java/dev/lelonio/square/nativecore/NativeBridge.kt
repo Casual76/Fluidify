@@ -536,6 +536,15 @@ object NativeBridge {
      */
     fun setLiked(trackUri: String, liked: Boolean) = nativeSetLiked(trackUri, liked)
 
+    /**
+     * Puts a playlist in the account's library or takes it out, as a change to
+     * the rootlist, the way Spotify's own clients keep one. Over the access
+     * point: the Web API's follow endpoints are gone for registered
+     * applications since March 2026. Blocking; throws when it is refused.
+     * See `native/src/playlists.rs`.
+     */
+    fun setInRootlist(playlistUri: String, keep: Boolean) = nativeSetInRootlist(playlistUri, keep)
+
     /** URI of the account's "Liked Songs" pseudo-playlist. */
     fun collectionUri(): String = nativeCollectionUri()
 
@@ -773,6 +782,7 @@ object NativeBridge {
     private external fun nativeWebToken(scopes: String): String
     private external fun nativeAddToPlaylist(playlistUri: String, trackUri: String)
     private external fun nativeSetLiked(trackUri: String, liked: Boolean)
+    private external fun nativeSetInRootlist(playlistUri: String, keep: Boolean)
     private external fun nativeRemoveFromPlaylist(
         playlistUri: String,
         trackUri: String,

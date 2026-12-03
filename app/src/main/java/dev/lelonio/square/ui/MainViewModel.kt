@@ -901,7 +901,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     override suspend fun delete(uri: String) {
                         accounts.requireOnline(access)
-                        writer().unfollowPlaylist(uri.substringAfterLast(':'))
+                        // Out of the rootlist first, as Spotify's own clients
+                        // delete one; `playlists/{id}/followers` is gone for
+                        // registered applications since March 2026 (C3).
+                        dev.lelonio.square.data.SpotifyLibraryWrites(
+                            gatewayKeep = { _, _ -> false },
+                            gatewayFollowUser = { _, _ -> false },
+                            rootlist = { playlist, keep -> keepInRootlist(access, permission(), playlist, keep) },
+                            writer = { scopes ->
+                                val permit = permission()
+                                accounts.requireOnline(access)
+                                check(container.activeBackend === backend) { "Playlist source changed" }
+                                dev.lelonio.square.data.accountWriteApi(accounts, access, container.webApi.tokens,
+                                    scopes, permit)
+                            },
+                        ).set(uri, keep = false)
                     }
                     override suspend fun remove(uri: String, trackUri: String, index: Int) {
                         val permit = permission()
@@ -1296,16 +1310,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _addFriend.value = AddFriend.FAILED
             return@launch
         }
-        if (!container.webApi.isReady) {
-            _addFriend.value = AddFriend.UNSUPPORTED
-            return@launch
-        }
-        _addFriend.value = AddFriend.WORKING
         val access = container.accountLocalData.captureOnline() ?: return@launch
-        runCatching {
-            dev.lelonio.square.data.accountWriteApi(container.accountLocalData, access,
-                container.webApi.tokens, "user-follow-modify").followArtists(type = "user", ids = id)
-        }
+        _addFriend.value = AddFriend.WORKING
+        // C2: the gateway's followUsers first, as the web player adds a friend,
+        // which needs no application of the listener's own; me/library and the
+        // old me/following after it (see SpotifyLibraryWrites).
+        runCatching { libraryWrites(access).set("spotify:user:$id", keep = true) }
             .onSuccess {
                 container.accountLocalData.use(access) { _addFriend.value = AddFriend.DONE; loadFriends() }
             }
@@ -2207,21 +2217,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * than showing a state nobody checked.
      */
     private suspend fun savedState(uri: String): Boolean? {
-        if (!container.webApi.isReady) return null
-        val id = uri.substringAfterLast(':')
-        return runCatching {
-            when {
-                uri.startsWith("spotify:album:") ->
-                    container.api.albumsAreSaved(id).firstOrNull()
-
-                uri.startsWith("spotify:playlist:") ->
-                    container.api.playlistIsFollowed(id, container.api.me().id).firstOrNull()
-
-                else -> null
-            }
+        if (!uri.startsWith("spotify:album:") && !uri.startsWith("spotify:playlist:")) return null
+        // C3: the gateway first, then me/library/contains, then the old
+        // per-kind question; and last the library already on this phone, so
+        // the plus is there even when nobody else will say.
+        return keptInSpotify(uri) ?: when {
+            uri.startsWith("spotify:album:") ->
+                _savedAlbums.value.takeIf { it.isNotEmpty() }?.any { it.uri == uri }
+            else -> (_state.value as? UiState.Ready)?.playlists?.takeIf { it.isNotEmpty() }?.any { it.uri == uri }
         }
-            .onFailure { android.util.Log.w(TAG, "cannot tell if kept: ${describe(it)}") }
-            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
     }
 
     /**
@@ -2237,21 +2241,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val page = target.value
         val uri = page.uri ?: return@launch
         val was = page.saved ?: return@launch
-        val id = uri.substringAfterLast(':')
 
         container.accountLocalData.use(access) { target.value = page.copy(saved = !was) }
-        runCatching {
-            val api = dev.lelonio.square.data.accountWriteApi(container.accountLocalData, access,
-                container.webApi.tokens, if (uri.startsWith("spotify:album:")) "user-library-modify"
-                    else dev.lelonio.square.data.PLAYLIST_EDIT_SCOPES)
-            when {
-                uri.startsWith("spotify:album:") ->
-                    if (was) api.removeAlbums(id) else api.saveAlbums(id)
-
-                else ->
-                    if (was) api.unfollowPlaylist(id) else api.followPlaylist(id)
-            }
-        }
+        // C3: an album through the gateway's library, a playlist through the
+        // rootlist, as Spotify's own clients keep them; me/library after.
+        runCatching { libraryWrites(access).set(uri, keep = !was) }
             .onSuccess {
                 // The library is what this button is about, so it is the library
                 // that has to show the answer.
@@ -2512,7 +2506,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun webApiSaved(uris: List<String>): List<Boolean>? {
         if (!container.webApi.isReady) return null
         return runCatching {
-            container.api.tracksAreSaved(uris.joinToString(",") { it.substringAfterLast(':') })
+            // me/library/contains since March 2026; me/tracks/contains is gone
+            // for applications in development mode.
+            runCatching { container.api.libraryContains(uris.joinToString(",")) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrNull()
+                ?.takeIf { it.size == uris.size }
+                ?: container.api.tracksAreSaved(uris.joinToString(",") { it.substringAfterLast(':') })
         }
             .onFailure { android.util.Log.i(TAG, "cannot tell what is saved: ${describe(it)}") }
             .getOrNull()
@@ -3759,23 +3759,94 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val id = uri.substringAfterLast(':')
 
         container.accountLocalData.use(access) { target.value = page.copy(following = !was) }
-        runCatching {
-            val api = dev.lelonio.square.data.accountWriteApi(container.accountLocalData, access,
-                container.webApi.tokens, "user-follow-modify")
-            if (was) api.unfollowArtists(ids = id) else api.followArtists(ids = id)
-        }
+        // Through Spotify's own library first (C2), so it reaches the account
+        // with or without an application of the listener's own; see
+        // SpotifyLibraryWrites for the roads after it.
+        runCatching { libraryWrites(access).set("spotify:artist:$id", keep = !was) }
             .onSuccess { container.accountLocalData.use(access) { loadFollowedArtists() } }
             .onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 container.accountLocalData.use(access) {
                     android.util.Log.e(TAG, "follow failed: ${chain(it)}", it)
-                    target.value = target.value.copy(following = was)
-                    // Almost always the same cause: an application connected before
-                    // this feature existed, whose token carries no permission to
-                    // follow anybody. Saying so is more use than the error itself.
-                    _webApi.value = _webApi.value.copy(expired = true)
+                    if (target.value.uri == uri) target.value = target.value.copy(following = was)
+                    // Only a refused token is a session to sign back into. A 429
+                    // or a 403 used to say "session expired" too, and signing in
+                    // again changed nothing (Square `e7effb36`).
+                    if ((it as? retrofit2.HttpException)?.code() == 401) {
+                        _webApi.value = _webApi.value.copy(expired = true)
+                    }
                 }
             }
+    }
+
+    /**
+     * The roads for changing the account's library, in their order (C2, C3);
+     * see SpotifyLibraryWrites.
+     */
+    private fun libraryWrites(
+        access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access,
+    ): dev.lelonio.square.data.SpotifyLibraryWrites {
+        val network = SpotifyNetworkPolicy.capture()
+        return dev.lelonio.square.data.SpotifyLibraryWrites(
+            gatewayKeep = { uri, keep -> container.gateway.setInLibrary(listOf(uri), keep) },
+            gatewayFollowUser = { name, follow -> container.gateway.followUsers(listOf(name), follow) },
+            rootlist = { uri, keep -> keepInRootlist(access, network, uri, keep) },
+            writer = { scopes ->
+                dev.lelonio.square.data.accountWriteApi(container.accountLocalData, access,
+                    container.webApi.tokens, scopes, network)
+            },
+        )
+    }
+
+    /** A playlist into the rootlist or out of it, over the engine; false when it was refused. */
+    private suspend fun keepInRootlist(
+        access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access,
+        network: SpotifyNetworkPolicy.Permit,
+        uri: String,
+        keep: Boolean,
+    ): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            container.accountLocalData.requireOnline(access)
+            network.dispatch { NativeBridge.setInRootlist(uri, keep) }
+        }
+            .onFailure { android.util.Log.w(TAG, "rootlist refused: ${describe(it)}") }
+            .isSuccess
+    }
+
+    /**
+     * Whether the account follows this artist or person, or keeps this album or
+     * playlist; null when nobody will say, which leaves the button off rather
+     * than wrong.
+     *
+     * The gateway first, as the web player asks; then the Web API's
+     * `me/library/contains`, which replaced the per-kind questions in March
+     * 2026; then the old question, for a credential it still answers.
+     */
+    private suspend fun keptInSpotify(uri: String): Boolean? {
+        val kind = dev.lelonio.square.data.SpotifyLibraryWrites.kindOf(uri) ?: return null
+        val id = uri.substringAfterLast(':')
+        if (kind != "user") container.gateway.inLibrary(listOf(uri))?.firstOrNull()?.let { return it }
+        if (!container.webApi.isReady) return null
+        suspend fun <T> quietly(block: suspend () -> T): T? = runCatching { block() }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .onFailure { android.util.Log.i(TAG, "cannot tell if $kind is kept: ${describe(it)}") }
+            .getOrNull()
+        quietly { container.api.libraryContains(uri).firstOrNull() }?.let { return it }
+        return when (kind) {
+            "artist", "user" -> quietly { container.api.isFollowing(type = kind, ids = id).firstOrNull() }
+            "album" -> quietly { container.api.albumsAreSaved(id).firstOrNull() }
+            "playlist" -> quietly { container.api.playlistIsFollowed(id, container.api.me().id).firstOrNull() }
+            else -> null
+        }
+    }
+
+    /** [keptInSpotify] for a follow, with the library already on this phone as the last word. */
+    private suspend fun followsSpotify(kind: String, id: String): Boolean? {
+        val uri = "spotify:$kind:$id"
+        return keptInSpotify(uri)
+            ?: if (kind == "artist" && _followedArtists.value.isNotEmpty()) {
+                _followedArtists.value.any { it.uri == uri }
+            } else null
     }
 
     private val _savedAlbums = MutableStateFlow<List<CatalogPlaylist>>(emptyList())
@@ -3793,7 +3864,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadSavedAlbums(): Job? {
         savedAlbumsJob?.cancel()
-        if (!container.webApi.isReady) { _savedAlbums.value = emptyList(); return null }
+        // The library as the web player reads it first (C3): it answers anyone
+        // signed in, with or without an application of the listener's own.
+        val gatewayJob = libraryFromGateway(
+            read = { container.gateway.savedAlbums() },
+            publish = { _savedAlbums.value = it },
+            fallback = ::loadSavedAlbumsFromWebApi,
+        )
+        if (gatewayJob != null) return gatewayJob.also { savedAlbumsJob = it }
+        return loadSavedAlbumsFromWebApi()
+    }
+
+    /**
+     * Reads a list of the library through the gateway, publishes it for the
+     * account it was read for, and goes to [fallback] when the gateway will
+     * not answer. Null when there is no online account to read for.
+     */
+    private fun <T> libraryFromGateway(
+        read: suspend () -> List<T>?,
+        publish: (List<T>) -> Unit,
+        fallback: () -> Job?,
+    ): Job? {
+        val access = container.accountLocalData.captureOnline() ?: return null
+        val network = runCatching { SpotifyNetworkPolicy.capture() }.getOrNull() ?: return null
+        return viewModelScope.launch {
+            if (container.spotifySignedIn) withTimeoutOrNull(ENGINE_WAIT_MS) { awaitEngine() }
+            val found = runCatching { read() }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrNull()
+            if (found == null) {
+                if (container.accountLocalData.isOnlineCurrent(access)) fallback()
+                return@launch
+            }
+            runCatching {
+                container.accountLocalData.use(access) {
+                    network.admit { container.accountLocalData.requireOnline(access); publish(found) }
+                }
+            }
+        }
+    }
+
+    private fun loadSavedAlbumsFromWebApi(): Job? {
+        if (!container.webApi.isReady) return null
         val proof = dev.lelonio.square.auth.I10WebReadProof.capture(container.accountLocalData, container.webApi.tokens)
             ?: return null
         return viewModelScope.launch {
@@ -3840,7 +3952,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadFollowedArtists(): Job? {
         followedArtistsJob?.cancel()
-        if (!container.webApi.isReady) { _followedArtists.value = emptyList(); return null }
+        // The library as the web player reads it first (C2, Square `314ec10a`).
+        val gatewayJob = libraryFromGateway(
+            read = { container.gateway.followedArtists()?.sortedBy { it.title.lowercase() } },
+            publish = { _followedArtists.value = it },
+            fallback = ::loadFollowedArtistsFromWebApi,
+        )
+        if (gatewayJob != null) return gatewayJob.also { followedArtistsJob = it }
+        return loadFollowedArtistsFromWebApi()
+    }
+
+    private fun loadFollowedArtistsFromWebApi(): Job? {
+        if (!container.webApi.isReady) return null
         val proof = dev.lelonio.square.auth.I10WebReadProof.capture(container.accountLocalData, container.webApi.tokens)
             ?: return null
         return viewModelScope.launch {
@@ -4216,5 +4339,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         /** Spotify acknowledges a transfer before it has taken effect. */
         const val TRANSFER_SETTLE_MS = 700L
+
+        /** How long an artist page waits for the engine before its first road. */
+        const val ENGINE_WAIT_MS = 8_000L
+
+        /** The ten songs the artist page has always shown, as Spotify's own page does. */
+        const val TOP_TRACKS = 10
+
+        /** And at most this many of the playlists built around them. */
+        const val ARTIST_PLAYLISTS = 10
+
+        /** What the engine gets to fill in the top songs, and the Web API the genres. */
+        const val ENRICH_MS = 3_000L
+        const val WEB_EXTRA_MS = 3_000L
+
+        /** A shelf of records past its first page: page size, ceiling, time limit. */
+        const val DISCOGRAPHY_PAGE = 50
+        const val DISCOGRAPHY_MAX = 300
+        const val DISCOGRAPHY_MS = 6_000L
     }
 }

@@ -486,6 +486,25 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeRem
 }
 
 #[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSetInRootlist(
+    mut env: JNIEnv,
+    _class: JClass,
+    playlist_uri: JString,
+    keep: jboolean,
+) {
+    let playlist = match read_string(&mut env, &playlist_uri) {
+        Ok(value) => value,
+        Err(message) => {
+            let _ = env.throw_new(EXCEPTION, message);
+            return;
+        }
+    };
+    guard(&mut env, "SetInRootlist", || {
+        playlists::set_in_rootlist(&playlist, keep == JNI_TRUE)
+    })
+}
+
+#[no_mangle]
 pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSetLiked(
     mut env: JNIEnv,
     _class: JClass,

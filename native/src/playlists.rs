@@ -64,7 +64,7 @@ use http::Method;
 use librespot_core::spclient::RequestOptions;
 use librespot_core::spotify_uri::SpotifyUri;
 use librespot_protocol::playlist4_external::{
-    op::Kind as OpKind, Add, Delta, Item, ListChanges, Op, Rem, SelectedListContent,
+    op::Kind as OpKind, Add, Delta, Item, ItemAttributes, ListChanges, Op, Rem, SelectedListContent,
 };
 use protobuf::{Message, MessageField};
 
@@ -118,6 +118,76 @@ pub fn remove_track(playlist_uri: &str, track_uri: &str, index: u32) -> EngineRe
     op.rem = MessageField::some(rem);
 
     apply(playlist_uri, op, track_uri)
+}
+
+/// Puts a playlist in the account's library, or takes it out.
+///
+/// The way Spotify's own clients do it: a change to the rootlist, the list of
+/// lists. Neither other road works for everyone. The gateway's `addToLibrary`
+/// takes records, artists and songs but refuses a playlist (the web player
+/// never sends it one), and since March 2026 the Web API's
+/// `PUT/DELETE /playlists/{id}/followers` is gone for the applications
+/// listeners register. Square `314ec10a`.
+///
+/// Added at the top, as a client adds one, and removed by URI rather than by
+/// position, so neither needs the list's current revision. Sent once, for the
+/// same reason as [`apply`]: the default re-sends on a 5xx, and an add that
+/// lands twice is the playlist twice in the library.
+pub fn set_in_rootlist(playlist_uri: &str, keep: bool) -> EngineResult<()> {
+    if !playlist_uri.starts_with("spotify:playlist:") {
+        return Err(format!("not a playlist: {playlist_uri}"));
+    }
+    let session = with_session(|s| s.clone())?;
+
+    let mut item = Item::new();
+    item.set_uri(playlist_uri.to_string());
+    let mut op = Op::new();
+    if keep {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|since| since.as_millis() as i64)
+            .unwrap_or_default();
+        let mut attributes = ItemAttributes::new();
+        attributes.set_timestamp(now);
+        item.attributes = MessageField::some(attributes);
+        let mut add = Add::new();
+        add.set_add_first(true);
+        add.items.push(item);
+        op.set_kind(OpKind::ADD);
+        op.add = MessageField::some(add);
+    } else {
+        let mut rem = Rem::new();
+        rem.set_items_as_key(true);
+        rem.items.push(item);
+        op.set_kind(OpKind::REM);
+        op.rem = MessageField::some(rem);
+    }
+    let mut delta = Delta::new();
+    delta.ops.push(op);
+    let mut changes = ListChanges::new();
+    changes.deltas.push(delta);
+
+    let handle = crate::engine::runtime_handle()?;
+    handle.block_on(crate::engine::within(crate::engine::CALL_TIMEOUT, "the library change", async move {
+        let user = session.username();
+        if user.is_empty() {
+            return Err("no account to change the library of".into());
+        }
+        let endpoint = format!("/playlist/v2/user/{user}/rootlist/changes");
+        session
+            .spclient()
+            .request_with_protobuf_and_options(
+                &Method::POST,
+                &endpoint,
+                None,
+                &changes,
+                &RequestOptions::once(),
+            )
+            .await
+            .map_err(|e| format!("rootlist change refused: {e}"))?;
+        log::info!("rootlist: playlist {}", if keep { "added" } else { "removed" });
+        Ok(())
+    }))?
 }
 
 /// Sends one operation, once, and works out whether it took.

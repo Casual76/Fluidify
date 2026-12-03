@@ -286,11 +286,31 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
             .updatePlaylistDetails(uri.substringAfterLast(':'), PlaylistDetailsDto(name))
     }
 
+    /**
+     * Out of the library, which is all "delete" ever is on Spotify: out of the
+     * rootlist as Spotify's own clients do it, then `me/library`, then the old
+     * `playlists/{id}/followers`, gone for registered applications since March
+     * 2026 (C3). See SpotifyLibraryWrites.
+     */
     override suspend fun deletePlaylist(uri: String) {
         val access = checkNotNull(container.accountLocalData.captureOnline()) { "Spotify account not ready" }
-        dev.lelonio.square.data.accountWriteApi(container.accountLocalData, access,
-            container.webApi.tokens, dev.lelonio.square.data.PLAYLIST_EDIT_SCOPES)
-            .unfollowPlaylist(uri.substringAfterLast(':'))
+        val network = dev.lelonio.square.data.SpotifyNetworkPolicy.capture()
+        dev.lelonio.square.data.SpotifyLibraryWrites(
+            gatewayKeep = { _, _ -> false },
+            gatewayFollowUser = { _, _ -> false },
+            rootlist = { playlist, keep ->
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        container.accountLocalData.requireOnline(access)
+                        network.dispatch { NativeBridge.setInRootlist(playlist, keep) }
+                    }.onFailure { android.util.Log.w(TAG, "rootlist refused the delete: ${it.message}") }.isSuccess
+                }
+            },
+            writer = { scopes ->
+                dev.lelonio.square.data.accountWriteApi(container.accountLocalData, access,
+                    container.webApi.tokens, scopes, network)
+            },
+        ).set(uri, keep = false)
     }
 
     override fun owns(uri: String) = uri.startsWith("spotify:")
