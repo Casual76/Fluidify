@@ -16,10 +16,14 @@ import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
+import kotlin.concurrent.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -63,9 +67,14 @@ object SoloistSource {
  */
 object SoloistArchive {
 
-    /** Copies the binary out of the tar stream [tar] to [out]; returns its size. */
+    /**
+     * Copies the binary out of the tar stream [tar] to [out]; returns its size.
+     * A GNU long name (`L`) or a pax `path` (`x`) is the name of the entry that
+     * follows: a header that says `soloist` under another real name is not it.
+     */
     fun extract(tar: InputStream, out: OutputStream, maxBytes: Long = SoloistSource.MAX_BINARY_BYTES): Long {
         val header = ByteArray(512)
+        var longName: String? = null
         while (true) {
             if (!readFully(tar, header)) throw SoloistBuildRejected("no soloist in the archive")
             if (header.all { it == 0.toByte() }) throw SoloistBuildRejected("no soloist in the archive")
@@ -73,14 +82,30 @@ object SoloistArchive {
             val prefix = String(header, 345, 155, Charsets.US_ASCII).substringBefore('\u0000')
             val size = parseSize(header) ?: throw SoloistBuildRejected("unreadable tar header")
             val type = header[156].toInt().toChar()
-            val full = (if (prefix.isNotEmpty()) "$prefix/$name" else name).removePrefix("./")
+            val padded = (size + 511) / 512 * 512
+            if (type == 'L' || type == 'x') {
+                if (size > 64 * 1024) throw SoloistBuildRejected("tar extension too large")
+                val data = ByteArray(size.toInt())
+                if (!readFully(tar, data)) throw SoloistBuildRejected("archive cut short")
+                skip(tar, padded - size)
+                val text = String(data, Charsets.UTF_8)
+                longName = if (type == 'L') {
+                    text.substringBefore('\u0000')
+                } else {
+                    text.lines().firstNotNullOfOrNull { line -> line.substringAfter(' ', "").takeIf { it.startsWith("path=") }?.removePrefix("path=") }
+                        ?: longName
+                }
+                continue
+            }
+            val full = (longName ?: if (prefix.isNotEmpty()) "$prefix/$name" else name).removePrefix("./")
+            longName = null
             if (full == "soloist") {
                 if (type != '0' && type != '\u0000') throw SoloistBuildRejected("soloist is not a regular file")
                 if (size > maxBytes) throw SoloistBuildRejected("soloist is too large ($size bytes)")
                 copy(tar, out, size)
                 return size
             }
-            skip(tar, (size + 511) / 512 * 512)
+            skip(tar, padded)
         }
     }
 
@@ -190,9 +215,30 @@ data class SoloistBuild(
     val lastModified: String? = null,
     /** When it was downloaded (ms since the epoch). */
     val downloadedAt: Long,
-    /** When it stops working, from Soloist's own word on its days left; null until it has run once. */
+    /** When it stops working, from Soloist's own word on its days left; null until it has said. */
     val expiresAt: Long? = null,
-)
+) {
+    /**
+     * When it stops working: Soloist's word when it has given it, else
+     * Spotify's rule (90 days from the build's date) from the CDN's
+     * Last-Modified, else from the download. So the week's question and the
+     * two days' renewal come even for a build that never said its days.
+     */
+    fun expiry(): Long = expiresAt ?: ((httpDate(lastModified) ?: downloadedAt) + SoloistRenewal.LIFETIME_DAYS * SoloistBuildStore.DAY_MS)
+
+    /** Whether the expiry is Soloist's word or an estimate. */
+    val expiryKnown: Boolean get() = expiresAt != null
+
+    companion object {
+        /** An HTTP date (RFC 1123), as Last-Modified carries it; null when it is not one. */
+        fun httpDate(text: String?): Long? = text?.let {
+            runCatching {
+                java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", java.util.Locale.US)
+                    .apply { timeZone = java.util.TimeZone.getTimeZone("GMT") }.parse(it)?.time
+            }.getOrNull()
+        }
+    }
+}
 
 /** The builds on the phone: the one in use and the one before it, kept to go back to. */
 @Serializable
@@ -218,6 +264,15 @@ data class SoloistRemotePolicy(
 ) {
     fun allows(sha256: String?): Boolean = !suspended && (sha256 == null || sha256.lowercase() !in blockedSha256)
 
+    /** As the manifest says it, for [parse] to read back. */
+    fun toManifest(): String = buildJsonObject {
+        put("soloist", buildJsonObject {
+            put("suspended", suspended)
+            put("blockedSha256", JsonArray(blockedSha256.sorted().map { JsonPrimitive(it) }))
+            message?.let { put("message", it) }
+        })
+    }.toString()
+
     companion object {
         val NONE = SoloistRemotePolicy()
 
@@ -240,15 +295,41 @@ data class SoloistRemotePolicy(
 }
 
 /**
+ * The last brake read, kept on disk: the daily renewal (WorkManager, perhaps
+ * with no screen of the app open since the phone started) and the engine
+ * apply it before anything has read the manifest again.
+ */
+class SoloistPolicyFile(private val home: File) {
+    private val file get() = File(home, "policy.json")
+
+    fun read(): SoloistRemotePolicy = runCatching { SoloistRemotePolicy.parse(file.readText()) }.getOrDefault(SoloistRemotePolicy.NONE)
+
+    @Synchronized
+    fun write(policy: SoloistRemotePolicy) {
+        home.mkdirs()
+        val tmp = File(home, "policy.json.tmp")
+        tmp.writeText(policy.toManifest())
+        if (!tmp.renameTo(file)) {
+            file.delete()
+            tmp.renameTo(file)
+        }
+    }
+}
+
+/**
  * Soloist's binary on the phone: `soloist` (in use), `soloist.previous` (the
  * build before, kept to go back to if the new one does not start), and
- * `builds.json` (their SHA-256, size, dates).
+ * `builds.json` (their SHA-256, size, dates). One store per home: every
+ * reading and writing of the record goes through its lock.
  */
 class SoloistBuildStore(private val home: File, private val now: () -> Long = System::currentTimeMillis) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     val binary get() = File(home, "soloist")
     val previousBinary get() = File(home, "soloist.previous")
     private val record get() = File(home, "builds.json")
+
+    /** The last file found whole: its size, time and SHA-256, so a check does not hash 40 MB each time. */
+    private var checked: Triple<Long, Long, String>? = null
 
     @Synchronized
     fun read(): SoloistBuilds = runCatching { json.decodeFromString(SoloistBuilds.serializer(), record.readText()) }
@@ -265,51 +346,76 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
         }
     }
 
-    /** The binary in use, if its bytes are still those recorded: anything else is not run. */
+    /**
+     * The binary in use, if its bytes are still those recorded: anything else
+     * is not run, and is no binary for the choice of engine either. Hashed
+     * again whenever its size or time changes.
+     */
+    @Synchronized
     fun verifiedBinary(): File? {
         val current = read().current ?: return null
         val file = binary
         if (!file.isFile || file.length() != current.size) return null
-        return file.takeIf { sha256(it) == current.sha256 }
+        val stamp = file.lastModified()
+        checked?.let { (size, time, sha) ->
+            if (size == file.length() && time == stamp && sha == current.sha256) return file
+        }
+        val sha = sha256(file)
+        if (sha != current.sha256) return null
+        checked = Triple(file.length(), stamp, sha)
+        return file
     }
+
+    /** A build is recorded but its file is missing or changed. */
+    fun isBroken(): Boolean = read().current != null && verifiedBinary() == null
 
     /**
      * Puts the checked [candidate] in place: the build in use becomes the
      * previous one, the candidate (renamed over it) the current. A Soloist
-     * running keeps the file it opened.
+     * running keeps the file it opened. False when it is the build in use
+     * already (nothing changes but the dates).
      */
     @Synchronized
-    fun install(candidate: File, sha256: String, lastModified: String?) {
+    fun install(candidate: File, sha256: String, lastModified: String?): Boolean {
         val builds = read()
-        if (builds.current?.sha256 == sha256) {
+        if (builds.current?.sha256 == sha256 && verifiedBinary() != null) {
             candidate.delete()
             write(builds.copy(current = builds.current.copy(lastModified = lastModified ?: builds.current.lastModified), checkedAt = now()))
-            return
+            return false
         }
+        val keepPrevious = builds.current != null && verifiedBinary() != null
         if (binary.isFile) {
             previousBinary.delete()
-            if (!binary.renameTo(previousBinary)) throw IOException("could not keep the previous build")
+            if (keepPrevious) {
+                if (!binary.renameTo(previousBinary)) throw IOException("could not keep the previous build")
+            } else {
+                binary.delete()
+            }
         }
         if (!candidate.renameTo(binary)) throw IOException("could not put the binary in place")
         binary.setReadable(true, true)
         binary.setWritable(true, true)
         // Not executable: the launcher copies it into a memfd and maps it from there.
         binary.setExecutable(false, false)
+        checked = null
         write(
             SoloistBuilds(
                 current = SoloistBuild(sha256, binary.length(), lastModified, now()),
-                previous = builds.current?.takeIf { previousBinary.isFile },
+                previous = if (keepPrevious) builds.current else builds.previous?.takeIf { previousBinary.isFile },
                 checkedAt = now(),
             ),
         )
+        return true
     }
 
-    /** Back to the build before, when the new one would not start. False when there is none. */
+    /** Back to the build before (a new one that does not start, a blocked one, a broken file). False when there is none. */
     @Synchronized
-    fun rollBack(): Boolean {
+    fun rollBack(allowed: (String) -> Boolean = { true }): Boolean {
         val builds = read()
         val previous = builds.previous ?: return false
+        if (!allowed(previous.sha256)) return false
         if (!previousBinary.isFile || sha256(previousBinary) != previous.sha256) return false
+        if (previous.expiry() <= now()) return false
         val failed = File(home, "soloist.failed")
         failed.delete()
         binary.renameTo(failed)
@@ -318,20 +424,46 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
             return false
         }
         failed.delete()
+        checked = null
         write(builds.copy(current = previous, previous = null))
         return true
     }
 
-    fun recordExpiry(daysLeft: Int) {
+    /** Soloist's word on the days left of the build [sha256] it was started with, onto that build's record only. */
+    @Synchronized
+    fun recordExpiry(sha256: String, daysLeft: Int) {
         val builds = read()
-        val current = builds.current ?: return
         val at = now() + daysLeft * DAY_MS
-        // Soloist says whole days: a second reading a few hours later is the same expiry.
-        if (current.expiresAt != null && kotlin.math.abs(current.expiresAt - at) < DAY_MS) return
-        write(builds.copy(current = current.copy(expiresAt = at)))
+        fun SoloistBuild.with(): SoloistBuild =
+            // Soloist says whole days: a second reading a few hours later is the same expiry.
+            if (expiresAt != null && kotlin.math.abs(expiresAt - at) < DAY_MS) this else copy(expiresAt = at)
+        when (sha256) {
+            builds.current?.sha256 -> write(builds.copy(current = builds.current.with()))
+            builds.previous?.sha256 -> write(builds.copy(previous = builds.previous.with()))
+        }
     }
 
-    fun recordChecked() = write(read().copy(checkedAt = now()))
+    /** The build [sha256] has run out (Soloist's exit 10): its expiry is now. */
+    @Synchronized
+    fun markExpired(sha256: String) {
+        val builds = read()
+        when (sha256) {
+            builds.current?.sha256 -> write(builds.copy(current = builds.current.copy(expiresAt = minOf(now(), builds.current.expiresAt ?: Long.MAX_VALUE))))
+            builds.previous?.sha256 -> write(builds.copy(previous = builds.previous.copy(expiresAt = now())))
+        }
+    }
+
+    @Synchronized
+    fun recordChecked(lastModified: String? = null) {
+        val builds = read()
+        val current = builds.current
+        write(
+            builds.copy(
+                checkedAt = now(),
+                current = if (current != null && lastModified != null) current.copy(lastModified = lastModified) else current,
+            ),
+        )
+    }
 
     companion object {
         const val DAY_MS = 24L * 60 * 60 * 1000
@@ -368,7 +500,9 @@ sealed interface SoloistFetch {
  * certificates (the app trusts no user-added ones), redirects followed by
  * hand and only to the same host, sizes capped, the binary checked as an ELF
  * for arm64 with glibc's loader, its SHA-256 recorded and checked against the
- * remote brake before it replaces anything.
+ * remote brake before it replaces anything. One call at a time in the whole
+ * process (two WorkManager runs may overlap), each download in a file of its
+ * own.
  */
 class SoloistDownloader(
     private val store: SoloistBuildStore,
@@ -376,45 +510,51 @@ class SoloistDownloader(
     private val policy: () -> SoloistRemotePolicy = { SoloistRemotePolicy.NONE },
     private val client: OkHttpClient = defaultClient(),
     private val progress: (Float?) -> Unit = {},
+    private val maxArchiveBytes: Long = SoloistSource.MAX_ARCHIVE_BYTES,
 ) {
     /** Asks (HEAD) whether there is a build newer than the one in use; downloads nothing. */
-    fun check(): SoloistFetch = try {
-        val since = store.read().current?.lastModified
-        val response = call("HEAD", since)
-        response.use {
-            store.recordChecked()
-            when {
-                it.code == 304 -> SoloistFetch.UpToDate
-                it.isSuccessful -> {
-                    val modified = it.header("Last-Modified")
-                    if (since != null && modified == since) SoloistFetch.UpToDate else SoloistFetch.Available(modified)
+    fun check(): SoloistFetch = LOCK.withLock {
+        try {
+            val since = store.read().current?.lastModified
+            call("HEAD", since).use {
+                when {
+                    it.code == 304 -> SoloistFetch.UpToDate.also { store.recordChecked() }
+                    it.isSuccessful -> {
+                        store.recordChecked()
+                        val modified = it.header("Last-Modified")
+                        if (since != null && modified == since) SoloistFetch.UpToDate else SoloistFetch.Available(modified)
+                    }
+                    else -> SoloistFetch.Failed("HTTP ${it.code}")
                 }
-                else -> SoloistFetch.Failed("HTTP ${it.code}")
             }
+        } catch (e: IOException) {
+            SoloistFetch.Failed(e.message ?: e.javaClass.simpleName)
         }
-    } catch (e: IOException) {
-        SoloistFetch.Failed(e.message ?: e.javaClass.simpleName)
     }
 
-    /** Downloads, checks and installs the build on the CDN ([force]: even if Last-Modified says it is the same). */
-    fun fetch(force: Boolean = false): SoloistFetch {
-        if (policy().suspended) return SoloistFetch.Failed("suspended by Fluidify")
+    /**
+     * Downloads, checks and installs the build on the CDN ([force]: without
+     * If-Modified-Since, for a build in use that is broken or blocked). The
+     * same bytes as the build in use are [SoloistFetch.UpToDate], not a new
+     * install (an expired build the CDN still serves is not "renewed" daily).
+     */
+    fun fetch(force: Boolean = false): SoloistFetch = LOCK.withLock {
+        if (policy().suspended) return@withLock SoloistFetch.Failed("suspended by Fluidify")
         scratch.mkdirs()
-        val tmp = File(scratch, "soloist.download")
-        tmp.delete()
-        return try {
+        val tmp = File.createTempFile("soloist-", ".download", scratch)
+        try {
             val since = if (force) null else store.read().current?.lastModified
             call("GET", since).use { response ->
                 if (response.code == 304) {
                     store.recordChecked()
-                    return SoloistFetch.UpToDate
+                    return@withLock SoloistFetch.UpToDate
                 }
-                if (!response.isSuccessful) return SoloistFetch.Failed("HTTP ${response.code}")
-                val body = response.body ?: return SoloistFetch.Failed("empty answer")
+                if (!response.isSuccessful) return@withLock SoloistFetch.Failed("HTTP ${response.code}")
+                val body = response.body ?: return@withLock SoloistFetch.Failed("empty answer")
                 val total = body.contentLength()
-                if (total > SoloistSource.MAX_ARCHIVE_BYTES) throw SoloistBuildRejected("archive too large ($total bytes)")
+                if (total > maxArchiveBytes) throw SoloistBuildRejected("archive too large ($total bytes)")
                 val digest = MessageDigest.getInstance("SHA-256")
-                val size = Capped(body.byteStream(), SoloistSource.MAX_ARCHIVE_BYTES) { read ->
+                val size = Capped(body.byteStream(), maxArchiveBytes) { read ->
                     progress(if (total > 0) (read.toFloat() / total).coerceIn(0f, 1f) else null)
                 }.use { capped ->
                     GZIPInputStream(capped).use { tar ->
@@ -425,12 +565,17 @@ class SoloistDownloader(
                 SoloistElf.check(tmp)
                 val sha = digest.digest().joinToString("") { "%02x".format(it) }
                 if (!policy().allows(sha)) throw SoloistBuildRejected("build $sha refused by Fluidify")
-                store.install(tmp, sha, response.header("Last-Modified"))
+                val modified = response.header("Last-Modified")
+                if (!store.install(tmp, sha, modified)) {
+                    store.recordChecked(modified)
+                    return@withLock SoloistFetch.UpToDate
+                }
                 SoloistFetch.Installed(store.read().current!!)
             }
         } catch (e: IOException) {
-            tmp.delete()
             SoloistFetch.Failed(e.message ?: e.javaClass.simpleName)
+        } finally {
+            tmp.delete()
         }
     }
 
@@ -452,11 +597,16 @@ class SoloistDownloader(
     }
 
     companion object {
+        /** One download or check at a time, whoever asks. */
+        private val LOCK = java.util.concurrent.locks.ReentrantLock()
+
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .followRedirects(false)
             .followSslRedirects(false)
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
+            // The whole call, so a CDN that trickles cannot hold the renewal forever.
+            .callTimeout(10, TimeUnit.MINUTES)
             .build()
     }
 }

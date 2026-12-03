@@ -79,10 +79,17 @@ object SoloistFallback {
         else -> engine
     }
 
-    /** Whether Soloist should be running (in the background) even while librespot plays. */
+    /**
+     * Whether Soloist should be running (in the background) even while
+     * librespot plays. Asked again at every change of these facts: what
+     * should not run is stopped (see SoloistEngine.reevaluate).
+     */
     fun shouldRun(facts: SoloistFacts, pairing: Boolean): Boolean =
         facts.wanted && facts.supported && !facts.suspended && facts.hasKey && facts.hasBinary &&
-            !facts.expired && !facts.gaveUp && (facts.signedIn || pairing)
+            !facts.expired && !facts.gaveUp && (facts.signedIn || pairing) &&
+            // Signed in to someone else's account, it is that account's speaker:
+            // its owner could play on this phone and turn it up from anywhere.
+            facts.account != AccountMatch.DIFFERENT
 }
 
 /** What to do after Soloist stopped without being asked to. */
@@ -204,7 +211,10 @@ enum class RenewalStep {
     /** Two days or less left, and still not renewed: renew without asking. */
     RENEW,
 
-    /** Expired (or no build at all while Soloist is wanted): renew now; librespot meanwhile. */
+    /**
+     * Renew now, librespot playing meanwhile: no build, a build expired, a
+     * build whose file is broken, or one the brake refuses.
+     */
     RENEW_NOW,
 }
 
@@ -219,8 +229,13 @@ object SoloistRenewal {
     const val AUTO_DAYS = 2
     const val CHECK_EVERY_MS = 24L * 60 * 60 * 1000
 
+    /** Spotify: "builds expire 90 days after their build date". */
+    const val LIFETIME_DAYS = 90L
+
     /**
-     * @param expiresAt when the build in use ends (null: not known yet, it has not run).
+     * @param expiresAt when the build in use ends: Soloist's word, or the estimate of [SoloistBuild.expiry].
+     * @param broken the build is recorded but its file is missing or changed.
+     * @param blocked the brake refuses the build in use.
      * @param newerAvailable the CDN said there is a newer build (since the last check).
      * @param asked the listener was already asked about this build.
      */
@@ -232,20 +247,85 @@ object SoloistRenewal {
         newerAvailable: Boolean,
         asked: Boolean,
         accepted: Boolean,
+        broken: Boolean = false,
+        blocked: Boolean = false,
     ): RenewalStep {
-        if (!hasBinary) return RenewalStep.RENEW_NOW
+        if (!hasBinary || broken || blocked) return RenewalStep.RENEW_NOW
         if (expiresAt != null && expiresAt <= now) return RenewalStep.RENEW_NOW
         val left = expiresAt?.let { it - now }
         if (newerAvailable && accepted) return RenewalStep.RENEW
         if (newerAvailable && left != null && left <= AUTO_DAYS * SoloistBuildStore.DAY_MS) return RenewalStep.RENEW
         if (newerAvailable && left != null && left <= ASK_DAYS * SoloistBuildStore.DAY_MS && !asked) return RenewalStep.ASK
-        if (now - checkedAt >= CHECK_EVERY_MS) return RenewalStep.CHECK
+        // A check "in the future" is a clock set back: asked again.
+        if (checkedAt > now || now - checkedAt >= CHECK_EVERY_MS) return RenewalStep.CHECK
         return RenewalStep.NOTHING
     }
 
     /** Whole days left, rounded up (what the Soloist page shows); null when not known. */
     fun daysLeft(now: Long, expiresAt: Long?): Int? =
         expiresAt?.let { ((it - now + SoloistBuildStore.DAY_MS - 1) / SoloistBuildStore.DAY_MS).toInt().coerceAtLeast(0) }
+}
+
+/**
+ * The quality Soloist actually streams at: what the listener chose for the
+ * network the phone is on, lowered a step at a time when the network does
+ * not keep up (Alessio: the quality goes down by itself if the network cannot
+ * hold the one chosen), and raised back after a quiet while or a change of
+ * network. Soloist reads its quality only when it starts, so a change waits
+ * for a moment when nothing plays ([restartNow]).
+ *
+ * Pure: the engine feeds it Soloist's status and the network, S4 the moments.
+ */
+class SoloistQualityWatch(private val now: () -> Long) {
+    private val stalls = ArrayDeque<Long>()
+    private var lowered = 0
+    private var loweredAt = 0L
+    private var network: QualityNetwork? = null
+
+    /** Soloist is buffering while it should play: a stall of the network. */
+    @Synchronized
+    fun onBuffering() {
+        val t = now()
+        stalls.addLast(t)
+        while (stalls.isNotEmpty() && stalls.first() < t - STALL_WINDOW_MS) stalls.removeFirst()
+        if (stalls.size >= STALLS_TO_LOWER && lowered < MAX_STEPS_DOWN) {
+            lowered++
+            loweredAt = t
+            stalls.clear()
+        }
+    }
+
+    /** Another network: the listener's choice for it, as it is. */
+    @Synchronized
+    fun onNetwork(network: QualityNetwork) {
+        if (network != this.network) {
+            this.network = network
+            lowered = 0
+            stalls.clear()
+        }
+    }
+
+    /** The quality to start Soloist with: [wanted] lowered by the stalls seen, never below normal. */
+    @Synchronized
+    fun effective(wanted: SoloistQuality): SoloistQuality {
+        if (lowered > 0 && now() - loweredAt >= RECOVER_MS) {
+            lowered--
+            loweredAt = now()
+        }
+        val levels = SoloistQuality.entries
+        return levels[(levels.indexOf(wanted) - lowered).coerceAtLeast(0)]
+    }
+
+    companion object {
+        const val STALL_WINDOW_MS = 5 * 60_000L
+        const val STALLS_TO_LOWER = 2
+        const val MAX_STEPS_DOWN = 3
+        const val RECOVER_MS = 30 * 60_000L
+
+        /** Whether Soloist, started at [running], should start again at [wanted]: only when nothing is playing. */
+        fun restartNow(running: SoloistQuality?, wanted: SoloistQuality, playing: Boolean): Boolean =
+            running != null && running != wanted && !playing
+    }
 }
 
 object SoloistCache {

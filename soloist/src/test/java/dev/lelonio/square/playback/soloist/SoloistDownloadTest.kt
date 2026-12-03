@@ -104,7 +104,7 @@ class SoloistDownloadTest {
         val home = tempDir()
         val store = SoloistBuildStore(home) { 0L }
         store.install(File(home, "b").apply { writeBytes(elf(4096)) }, "a".repeat(64), null)
-        store.recordExpiry(5)
+        store.recordExpiry("a".repeat(64), 5)
         assertEquals(5 * SoloistBuildStore.DAY_MS, store.read().current?.expiresAt)
     }
 
@@ -197,7 +197,7 @@ class SoloistDownloadTest {
         var now = 0L
         val store = SoloistBuildStore(home) { now }
         store.install(File(home, "b").apply { writeBytes(elf()) }, SoloistBuildStore.sha256(File(home, "b")), "L0")
-        store.recordExpiry(30)
+        store.recordExpiry(SoloistBuildStore.sha256(store.binary), 30)
         val asked = mutableListOf<Int>()
         var installs = 0
         val client = fakeCdn {
@@ -230,5 +230,187 @@ class SoloistDownloadTest {
         assertEquals(RenewalStep.RENEW, updater.run(wanted = true))
         assertEquals(1, installs)
         assertEquals(RenewalState(), updater.state())
+    }
+
+    // ------------------------------------------------------------ review fixes
+
+    private fun tarOf(vararg entries: Triple<String, ByteArray, Char>): ByteArray {
+        val out = ByteArrayOutputStream()
+        for ((name, data, type) in entries) {
+            val header = ByteArray(512)
+            name.toByteArray().copyInto(header)
+            String.format("%011o\u0000", data.size).toByteArray().copyInto(header, 124)
+            header[156] = type.code.toByte()
+            out.write(header)
+            out.write(data)
+            out.write(ByteArray((512 - data.size % 512) % 512))
+        }
+        out.write(ByteArray(1024))
+        return out.toByteArray()
+    }
+
+    private fun extracts(archive: ByteArray): Boolean =
+        runCatching { SoloistArchive.extract(ByteArrayInputStream(archive), ByteArrayOutputStream()) }.isSuccess
+
+    @Test
+    fun `a hard link, a GNU long name or a pax path is not taken for soloist`() {
+        val binary = elf(4096)
+        assertFalse(extracts(tarOf(Triple("soloist", ByteArray(0), '1'))))
+        assertFalse(extracts(tarOf(Triple("././@LongLink", "dir/soloist\u0000".toByteArray(), 'L'), Triple("soloist", binary, '0'))))
+        assertFalse(extracts(tarOf(Triple("PaxHeader/x", "24 path=other/soloist\n".toByteArray(), 'x'), Triple("soloist", binary, '0'))))
+        // A long name that is "soloist" is soloist, whatever the header's short one.
+        assertTrue(extracts(tarOf(Triple("././@LongLink", "soloist\u0000".toByteArray(), 'L'), Triple("soloist-truncated", binary, '0'))))
+    }
+
+    @Test
+    fun `the same bytes downloaded again are up to date, not a new install`() {
+        val home = tempDir()
+        val store = SoloistBuildStore(home)
+        val archive = gzip(tar("soloist" to elf()))
+        val downloader = SoloistDownloader(store, File(home, "tmp"), client = fakeCdn { response(it, 200, archive, listOf("Last-Modified" to "L1")) })
+        assertTrue(downloader.fetch() is SoloistFetch.Installed)
+        assertEquals(SoloistFetch.UpToDate, downloader.fetch(force = true))
+        assertNull("no previous build: it is the same one", store.read().previous)
+    }
+
+    @Test
+    fun `an archive past the cap is refused, by its length and by what really flows`() {
+        val home = tempDir()
+        val store = SoloistBuildStore(home)
+        val huge = fakeCdn {
+            Response.Builder().request(it).protocol(Protocol.HTTP_1_1).code(200).message("x")
+                .body(object : okhttp3.ResponseBody() {
+                    override fun contentType() = null
+                    override fun contentLength() = SoloistSource.MAX_ARCHIVE_BYTES + 1
+                    override fun source() = okio.Buffer().write(ByteArray(10))
+                }).build()
+        }
+        val refused = SoloistDownloader(store, File(home, "tmp"), client = huge).fetch()
+        assertTrue(refused is SoloistFetch.Failed && "too large" in refused.reason)
+        val archive = gzip(tar("soloist" to elf(3 * 1024 * 1024)))
+        val unknownLength = fakeCdn {
+            Response.Builder().request(it).protocol(Protocol.HTTP_1_1).code(200).message("x")
+                .body(object : okhttp3.ResponseBody() {
+                    override fun contentType() = null
+                    override fun contentLength() = -1L
+                    override fun source() = okio.Buffer().write(archive)
+                }).build()
+        }
+        val flowed = SoloistDownloader(store, File(home, "tmp"), client = unknownLength, maxArchiveBytes = 1024).fetch()
+        assertTrue(flowed is SoloistFetch.Failed && "larger than" in flowed.reason)
+        assertNull(store.read().current)
+    }
+
+    @Test
+    fun `a redirect to http or to another port of the same host is refused`() {
+        val home = tempDir()
+        val store = SoloistBuildStore(home)
+        for (place in listOf("http://${SoloistSource.HOST}/x.tar.gz", "https://${SoloistSource.HOST}:8443/x.tar.gz")) {
+            val client = fakeCdn { response(it, 302, headers = listOf("Location" to place)) }
+            val result = SoloistDownloader(store, File(home, "tmp"), client = client).fetch()
+            assertTrue(place, result is SoloistFetch.Failed && "refused address" in result.reason)
+        }
+    }
+
+    @Test
+    fun `two downloads at once install once and leave no file behind`() {
+        val home = tempDir()
+        val store = SoloistBuildStore(home)
+        val archive = gzip(tar("soloist" to elf()))
+        val client = fakeCdn {
+            Thread.sleep(150)
+            response(it, 200, archive, listOf("Last-Modified" to "L1"))
+        }
+        val downloader = SoloistDownloader(store, File(home, "tmp"), client = client)
+        val other = SoloistDownloader(store, File(home, "tmp"), client = client)
+        val results = java.util.Collections.synchronizedList(mutableListOf<SoloistFetch>())
+        val threads = listOf(downloader, other).map { d -> Thread { results += d.fetch() }.apply { start() } }
+        threads.forEach { it.join(20_000) }
+        assertEquals(1, results.count { it is SoloistFetch.Installed })
+        assertEquals(1, results.count { it == SoloistFetch.UpToDate })
+        assertTrue(File(home, "tmp").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `a build that never said its days is still asked about a week before, from Last-Modified`() {
+        val home = tempDir()
+        val built = SoloistBuild.httpDate("Tue, 01 Dec 2026 10:00:00 GMT")!!
+        var now = built
+        val store = SoloistBuildStore(home) { now }
+        val b = File(home, "b").apply { writeBytes(elf()) }
+        store.install(b, SoloistBuildStore.sha256(b), "Tue, 01 Dec 2026 10:00:00 GMT")
+        assertEquals(built + 90 * SoloistBuildStore.DAY_MS, store.read().current!!.expiry())
+        val asked = mutableListOf<Int>()
+        val client = fakeCdn { response(it, 200, headers = listOf("Last-Modified" to "L1")) }
+        val updater = SoloistUpdater(home, store, SoloistDownloader(store, File(home, "tmp"), client = client),
+            asker = { asked += it }, diagnostics = SoloistDiagnostics(), onInstalled = {}, now = { now })
+        now = built + 84 * SoloistBuildStore.DAY_MS
+        assertEquals(RenewalStep.ASK, updater.run(wanted = true))
+        assertEquals(listOf(6), asked)
+        assertEquals(RenewalStep.NOTHING, updater.run(wanted = true, supported = false))
+    }
+
+    @Test
+    fun `an expired build is renewed at once`() {
+        val home = tempDir()
+        var now = 0L
+        val store = SoloistBuildStore(home) { now }
+        val b = File(home, "b").apply { writeBytes(elf()) }
+        val sha = SoloistBuildStore.sha256(b)
+        store.install(b, sha, "L0")
+        now = 1_000
+        store.markExpired(sha)
+        var installed = 0
+        val client = fakeCdn { response(it, 200, gzip(tar("soloist" to elf(3 * 1024 * 1024))), listOf("Last-Modified" to "L1")) }
+        val updater = SoloistUpdater(home, store, SoloistDownloader(store, File(home, "tmp"), client = client),
+            asker = {}, diagnostics = SoloistDiagnostics(), onInstalled = { installed++ }, now = { now })
+        assertEquals(RenewalStep.RENEW_NOW, updater.run(wanted = true))
+        assertEquals(1, installed)
+        assertTrue(store.read().current!!.sha256 != sha)
+    }
+
+    @Test
+    fun `a broken or blocked build goes back to the one before, and a blocked build is never installed`() {
+        val home = tempDir()
+        val store = SoloistBuildStore(home) { 0L }
+        val a = File(home, "a").apply { writeBytes(elf(2 * 1024 * 1024)) }
+        val shaA = SoloistBuildStore.sha256(a)
+        store.install(a, shaA, "LA")
+        val b = File(home, "b").apply { writeBytes(elf(3 * 1024 * 1024)) }
+        val shaB = SoloistBuildStore.sha256(b)
+        store.install(b, shaB, "LB")
+        var installed = 0
+        var policy = SoloistRemotePolicy(blockedSha256 = setOf(shaB))
+        val sameB = fakeCdn { response(it, 200, gzip(tar("soloist" to elf(3 * 1024 * 1024))), listOf("Last-Modified" to "LB")) }
+        val updater = SoloistUpdater(home, store, SoloistDownloader(store, File(home, "tmp"), policy = { policy }, client = sameB),
+            asker = {}, diagnostics = SoloistDiagnostics(), onInstalled = { installed++ }, policy = { policy }, now = { 0L })
+        // Blocked: back to A at once; B is never fetched again.
+        updater.run(wanted = true)
+        assertEquals(shaA, store.read().current?.sha256)
+        assertEquals(1, installed)
+        // Broken: A changed on disk, no previous left: fetched anew (B, now allowed).
+        policy = SoloistRemotePolicy.NONE
+        store.binary.appendBytes(byteArrayOf(9))
+        assertTrue(store.isBroken())
+        assertEquals(RenewalStep.RENEW_NOW, updater.run(wanted = true))
+        assertEquals(shaB, store.read().current?.sha256)
+        // Suspended: nothing at all.
+        policy = SoloistRemotePolicy(suspended = true)
+        assertEquals(RenewalStep.NOTHING, updater.run(wanted = true))
+    }
+
+    @Test
+    fun `the brake read last is kept on disk`() {
+        val home = tempDir()
+        val policy = SoloistRemotePolicy(suspended = false, blockedSha256 = setOf("c".repeat(64)), message = "x")
+        SoloistPolicyFile(home).write(policy)
+        assertEquals(policy, SoloistPolicyFile(home).read())
+        assertEquals(SoloistRemotePolicy.NONE, SoloistPolicyFile(tempDir()).read())
+    }
+
+    @Test
+    fun `Capped stops a stream past its cap`() {
+        val capped = Capped(ByteArrayInputStream(ByteArray(1000)), 500) {}
+        assertFalse(runCatching { capped.readBytes() }.isSuccess)
     }
 }

@@ -60,7 +60,9 @@ class SoloistUpdater(
     private val downloader: SoloistDownloader,
     private val asker: RenewalAsker,
     private val diagnostics: SoloistDiagnostics,
+    /** A new build is in place (installed, or the previous one back): Soloist may run it. */
     private val onInstalled: () -> Unit,
+    private val policy: () -> SoloistRemotePolicy = { SoloistRemotePolicy.NONE },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -74,45 +76,88 @@ class SoloistUpdater(
     }
 
     /** The listener said yes (from the notification or the Soloist page). */
+    @Synchronized
     fun accept() = save(state().copy(accepted = true))
 
-    /** One pass; returns the step taken. [wanted]: Soloist chosen (nothing is fetched otherwise). */
-    fun run(wanted: Boolean): RenewalStep {
-        if (!wanted) return RenewalStep.NOTHING
+    /**
+     * One pass; returns the last step taken. Nothing happens unless Soloist is
+     * [wanted] and [supported] on this phone, or while Fluidify's brake
+     * suspends it. Two passes never overlap (two WorkManager runs may).
+     */
+    @Synchronized
+    fun run(wanted: Boolean, supported: Boolean = true): RenewalStep {
+        if (!wanted || !supported || policy().suspended) return RenewalStep.NOTHING
+        var last = RenewalStep.NOTHING
+        // A check that finds a newer build may lead straight to the question or
+        // the renewal: a few steps at most, never a loop.
+        repeat(3) {
+            val step = next()
+            if (step == RenewalStep.NOTHING) return last.takeIf { it != RenewalStep.NOTHING } ?: step
+            last = step
+            if (!take(step)) return step
+        }
+        return last
+    }
+
+    private fun next(): RenewalStep {
         val builds = store.read()
-        var state = state()
-        val step = SoloistRenewal.step(
+        val state = state()
+        val current = builds.current
+        return SoloistRenewal.step(
             now = now(),
-            hasBinary = builds.current != null,
-            expiresAt = builds.current?.expiresAt,
+            hasBinary = current != null,
+            expiresAt = current?.expiry(),
             checkedAt = builds.checkedAt,
             newerAvailable = state.newer != null,
             asked = state.asked,
             accepted = state.accepted,
+            broken = store.isBroken(),
+            blocked = current != null && !policy().allows(current.sha256),
         )
+    }
+
+    /** Takes [step]; true when another step may follow at once. */
+    private fun take(step: RenewalStep): Boolean {
+        val state = state()
         when (step) {
-            RenewalStep.NOTHING -> Unit
-            RenewalStep.CHECK -> when (val found = downloader.check()) {
+            RenewalStep.NOTHING -> return false
+            RenewalStep.CHECK -> return when (val found = downloader.check()) {
                 is SoloistFetch.Available -> {
-                    if (state.newer != found.lastModified) state = RenewalState(newer = found.lastModified ?: "unknown")
-                    save(state)
+                    if (state.newer != found.lastModified) save(RenewalState(newer = found.lastModified ?: "unknown"))
                     diagnostics.add(SoloistDiagnostics.Kind.DOWNLOAD, "a newer build is on the CDN (${found.lastModified})")
-                    // Already in the last week: the question can go now.
-                    return run(wanted).let { if (it == RenewalStep.NOTHING || it == RenewalStep.CHECK) step else it }
+                    true
                 }
-                is SoloistFetch.Failed -> diagnostics.add(SoloistDiagnostics.Kind.DOWNLOAD, "check failed: ${found.reason}")
-                else -> Unit
+                is SoloistFetch.Failed -> {
+                    diagnostics.add(SoloistDiagnostics.Kind.DOWNLOAD, "check failed: ${found.reason}")
+                    false
+                }
+                else -> false
             }
             RenewalStep.ASK -> {
-                SoloistRenewal.daysLeft(now(), builds.current?.expiresAt)?.let(asker::ask)
+                SoloistRenewal.daysLeft(now(), store.read().current?.expiry())?.let(asker::ask)
                 save(state.copy(asked = true))
                 diagnostics.add(SoloistDiagnostics.Kind.DOWNLOAD, "listener asked to update")
+                return false
             }
-            // Forced (no If-Modified-Since) only for the first build: an expired one
-            // is replaced by a newer one, not by the same bytes every day.
-            RenewalStep.RENEW, RenewalStep.RENEW_NOW -> renew(force = builds.current == null)
+            RenewalStep.RENEW -> {
+                renew(force = false)
+                return false
+            }
+            RenewalStep.RENEW_NOW -> {
+                val current = store.read().current
+                val unusable = current != null && (store.isBroken() || !policy().allows(current.sha256))
+                // A broken or blocked build: the one before, if it is whole, allowed and not expired.
+                if (unusable && store.rollBack { policy().allows(it) }) {
+                    diagnostics.add(SoloistDiagnostics.Kind.DOWNLOAD, "back to the previous build ${store.read().current?.sha256}")
+                    onInstalled()
+                    return true
+                }
+                // Forced (no If-Modified-Since) when there is nothing usable: an
+                // expired build is replaced by a newer one, not by the same bytes.
+                renew(force = current == null || unusable)
+                return false
+            }
         }
-        return step
     }
 
     private fun renew(force: Boolean) {
@@ -141,7 +186,7 @@ class SoloistRenewalWorker(context: Context, params: WorkerParameters) : Corouti
         val soloist = Soloist.get(applicationContext)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             if (inputData.getBoolean(ACCEPT, false)) soloist.updater.accept()
-            soloist.updater.run(soloist.settings.experiment)
+            soloist.updater.run(soloist.settings.experiment, SoloistRuntime.isSupported(applicationContext))
         }
         return Result.success()
     }

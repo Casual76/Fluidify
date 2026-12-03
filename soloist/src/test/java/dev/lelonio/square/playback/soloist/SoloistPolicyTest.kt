@@ -120,4 +120,53 @@ class SoloistPolicyTest {
         assertEquals(1000L, SoloistCache.sizeMb(10_000 * mb))
         assertEquals(2048L, SoloistCache.sizeMb(1_000_000 * mb))
     }
+
+    @Test
+    fun `Soloist signed in to another account does not run, even while pairing`() {
+        assertFalse(SoloistFallback.shouldRun(ready.copy(account = AccountMatch.DIFFERENT), pairing = false))
+        assertFalse(SoloistFallback.shouldRun(ready.copy(account = AccountMatch.DIFFERENT, signedIn = false), pairing = true))
+        assertTrue(SoloistFallback.shouldRun(ready.copy(account = AccountMatch.UNKNOWN), pairing = false))
+    }
+
+    @Test
+    fun `a check dated in the future is made again, a broken or blocked build is renewed now`() {
+        val day = SoloistBuildStore.DAY_MS
+        assertEquals(RenewalStep.CHECK, SoloistRenewal.step(now = 10 * day, hasBinary = true, expiresAt = 80 * day,
+            checkedAt = 11 * day, newerAvailable = false, asked = false, accepted = false))
+        assertEquals(RenewalStep.RENEW_NOW, SoloistRenewal.step(now = 10 * day, hasBinary = true, expiresAt = 80 * day,
+            checkedAt = 10 * day, newerAvailable = false, asked = false, accepted = false, broken = true))
+        assertEquals(RenewalStep.RENEW_NOW, SoloistRenewal.step(now = 10 * day, hasBinary = true, expiresAt = 80 * day,
+            checkedAt = 10 * day, newerAvailable = false, asked = false, accepted = false, blocked = true))
+    }
+
+    @Test
+    fun `the quality goes down a step when the network stalls, and back up after a quiet while or another network`() {
+        var now = 0L
+        val watch = SoloistQualityWatch { now }
+        watch.onNetwork(QualityNetwork(metered = false))
+        assertEquals(SoloistQuality.LOSSLESS, watch.effective(SoloistQuality.LOSSLESS))
+        watch.onBuffering()
+        assertEquals(SoloistQuality.LOSSLESS, watch.effective(SoloistQuality.LOSSLESS))
+        now += 60_000
+        watch.onBuffering()
+        assertEquals(SoloistQuality.VERY_HIGH, watch.effective(SoloistQuality.LOSSLESS))
+        // Two stalls far apart are not a network that cannot keep up.
+        now += 10 * 60_000
+        watch.onBuffering()
+        now += 10 * 60_000
+        watch.onBuffering()
+        assertEquals(SoloistQuality.VERY_HIGH, watch.effective(SoloistQuality.LOSSLESS))
+        now += SoloistQualityWatch.RECOVER_MS
+        assertEquals(SoloistQuality.LOSSLESS, watch.effective(SoloistQuality.LOSSLESS))
+        watch.onBuffering(); watch.onBuffering()
+        assertEquals(SoloistQuality.VERY_HIGH, watch.effective(SoloistQuality.LOSSLESS))
+        watch.onNetwork(QualityNetwork(metered = true))
+        assertEquals(SoloistQuality.LOSSLESS, watch.effective(SoloistQuality.LOSSLESS))
+        // Never below normal.
+        repeat(10) { watch.onBuffering() }
+        assertEquals(SoloistQuality.NORMAL, watch.effective(SoloistQuality.HIGH))
+        assertTrue(SoloistQualityWatch.restartNow(SoloistQuality.LOSSLESS, SoloistQuality.VERY_HIGH, playing = false))
+        assertFalse(SoloistQualityWatch.restartNow(SoloistQuality.LOSSLESS, SoloistQuality.VERY_HIGH, playing = true))
+        assertFalse(SoloistQualityWatch.restartNow(null, SoloistQuality.VERY_HIGH, playing = false))
+    }
 }
