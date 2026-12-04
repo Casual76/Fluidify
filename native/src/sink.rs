@@ -43,6 +43,23 @@ fn output() -> SinkResult<GlobalRef> {
         .ok_or_else(|| SinkError::NotConnected("no audio output attached".into()))
 }
 
+/// When librespot last handed sound to the output (ms since the epoch), so
+/// the app can tell when its tail has ended during a handover to Soloist.
+/// From Square 77de9f63. Muted ("stale") output does not count.
+static LAST_SOUND_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn now_millis() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Whether librespot has sounded in the last 1.5 s.
+pub fn sounding() -> bool {
+    now_millis().saturating_sub(LAST_SOUND_MS.load(std::sync::atomic::Ordering::Relaxed)) < 1_500
+}
+
 pub struct AndroidSink {
     /// Scratch buffer for interleaved PCM, reused across packets.
     pcm: Vec<u8>,
@@ -167,6 +184,7 @@ impl Sink for AndroidSink {
         if self.pcm.is_empty() {
             return Ok(());
         }
+        LAST_SOUND_MS.store(now_millis(), std::sync::atomic::Ordering::Relaxed);
 
         let output = output()?;
         let vm = JAVA_VM

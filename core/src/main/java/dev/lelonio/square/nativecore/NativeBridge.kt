@@ -201,6 +201,34 @@ object NativeBridge {
     fun next() = nativeNext()
     fun previous() = nativePrevious()
     fun setShuffle(shuffle: Boolean) = nativeSetShuffle(shuffle)
+
+    /**
+     * Spotify's Soloist plays the account's music on this phone: librespot
+     * reports no listen meanwhile (Soloist reports its own), not even of a song
+     * it goes on sounding during a handover. Wrapped: a core built before
+     * Soloist has no such function, and that is no reason to crash.
+     */
+    fun setSoloistOwns(on: Boolean) {
+        runCatching { nativeSetSoloistOwns(on) }
+    }
+
+    /**
+     * While the account moves to Soloist, the song librespot plays goes on
+     * (it does not move to the next one, and the device going inactive does
+     * not stop it) until the app hears Soloist and clears it. From Square
+     * 498ad164.
+     */
+    fun setKeepSounding(on: Boolean) {
+        runCatching { nativeSetKeepSounding(on) }
+    }
+
+    /** This phone's librespot device hidden from the account's lists: Soloist is the phone there. From Square d9e9ae8e. */
+    fun setConnectHidden(hidden: Boolean) {
+        runCatching { nativeSetConnectHidden(hidden) }
+    }
+
+    /** Whether librespot has sounded in the last 1.5 s (Square 77de9f63). */
+    val isSounding: Boolean get() = runCatching { nativeIsSounding() }.getOrDefault(false)
     fun setRepeat(repeatContext: Boolean, repeatTrack: Boolean) =
         nativeSetRepeat(repeatContext, repeatTrack)
 
@@ -729,6 +757,10 @@ object NativeBridge {
     private external fun nativeNext()
     private external fun nativePrevious()
     private external fun nativeSetShuffle(shuffle: Boolean)
+    private external fun nativeSetSoloistOwns(on: Boolean)
+    private external fun nativeSetKeepSounding(on: Boolean)
+    private external fun nativeSetConnectHidden(hidden: Boolean)
+    private external fun nativeIsSounding(): Boolean
     private external fun nativeSetRepeat(repeatContext: Boolean, repeatTrack: Boolean)
     private external fun nativePlay()
     private external fun nativePause()

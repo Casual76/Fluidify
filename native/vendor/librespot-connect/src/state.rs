@@ -158,7 +158,8 @@ impl ConnectState {
                 needs_full_player_state: true,
                 is_observable: true,
                 is_controllable: true,
-                hidden: false,
+                // LOCAL PATCH (Fluidify): see crate::HIDE_DEVICE.
+                hidden: crate::HIDE_DEVICE.load(std::sync::atomic::Ordering::Relaxed),
 
                 supports_gzip_pushes: true,
                 // todo: enable after logout handling is implemented, see spirc logout_request
@@ -474,6 +475,18 @@ impl ConnectState {
     ) -> SpClientResult {
         let prev_reason = self.request.put_state_reason;
 
+        // LOCAL PATCH (Fluidify, from Square d9e9ae8e): hidden or shown as the
+        // app says now, with every state sent.
+        let hide = crate::HIDE_DEVICE.load(std::sync::atomic::Ordering::Relaxed);
+        self.request
+            .device
+            .mut_or_insert_default()
+            .device_info
+            .mut_or_insert_default()
+            .capabilities
+            .mut_or_insert_default()
+            .hidden = hide;
+
         self.request.put_state_reason = EnumOrUnknown::new(reason);
         let res = self.send_state(session).await;
 
@@ -495,6 +508,21 @@ impl ConnectState {
 
     /// Sends the connect state for the connect session to the remote server
     pub async fn send_state(&self, session: &Session) -> SpClientResult {
+        // LOCAL PATCH (Fluidify, from Square d9e9ae8e): a change of
+        // HIDE_DEVICE since the request was built goes out with this one.
+        let hide = crate::HIDE_DEVICE.load(std::sync::atomic::Ordering::Relaxed);
+        if self.request.device.device_info.capabilities.hidden != hide {
+            let mut request = self.request.clone();
+            request
+                .device
+                .mut_or_insert_default()
+                .device_info
+                .mut_or_insert_default()
+                .capabilities
+                .mut_or_insert_default()
+                .hidden = hide;
+            return session.spclient().put_connect_state_request(&request).await;
+        }
         session
             .spclient()
             .put_connect_state_request(&self.request)

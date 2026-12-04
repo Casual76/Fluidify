@@ -71,6 +71,29 @@ fn device_type() -> DeviceType {
 /// whatever the account still believes this phone was playing.
 static PLAYBACK_ARMED: AtomicBool = AtomicBool::new(true);
 
+/// Spotify's Soloist plays the account's music on this phone (set by the app).
+/// Soloist is an official client and reports its own listens: librespot must
+/// report none meanwhile, not even of a song it goes on sounding during the
+/// handover (see `History::observe`).
+static SOLOIST_OWNS: AtomicBool = AtomicBool::new(false);
+
+/// See `SOLOIST_OWNS`.
+pub fn set_soloist_owns(on: bool) {
+    SOLOIST_OWNS.store(on, Ordering::SeqCst);
+}
+
+/// librespot goes on sounding while the account moves to Soloist; see
+/// `librespot_connect::KEEP_SOUNDING`.
+pub fn set_keep_sounding(on: bool) {
+    librespot_connect::KEEP_SOUNDING.store(on, Ordering::SeqCst);
+}
+
+/// This Connect device hidden from the account's lists; see
+/// `librespot_connect::HIDE_DEVICE`.
+pub fn set_connect_hidden(hidden: bool) {
+    librespot_connect::HIDE_DEVICE.store(hidden, Ordering::Relaxed);
+}
+
 /// What the output is waiting for, when it is waiting for something.
 ///
 /// A load knows the track it asked for, so it waits for that one. A skip does
@@ -1932,6 +1955,17 @@ impl History {
     }
 
     fn observe(&mut self, event: &PlayerEvent) {
+        // While Soloist owns playback, what librespot does is not a listen:
+        // the one open is closed where it is (as a stop would), and nothing
+        // more is reported until Soloist gives playback back. Without this, a
+        // song librespot went on sounding during a handover, or moved on to by
+        // itself, was counted twice: once here, once by Soloist.
+        if SOLOIST_OWNS.load(Ordering::SeqCst) {
+            if self.current.is_some() {
+                self.finish(EndReason::EndPlay);
+            }
+            return;
+        }
         match event {
             PlayerEvent::TrackChanged { audio_item } => {
                 // Kept for whenever this track starts; see `durations`. The map
