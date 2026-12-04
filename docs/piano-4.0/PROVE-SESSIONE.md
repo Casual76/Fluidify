@@ -1,0 +1,157 @@
+# Prove sui dispositivi — la lista unica della 4.0
+
+Scritta il 4 dicembre 2026 nella verifica d'integrazione 3 ([INTEGRAZIONE-3.md](INTEGRAZIONE-3.md)).
+Raccoglie in un posto solo le prove sul telefono, sul tablet e sull'orologio di tutti i lavori della
+4.0, senza doppioni. Le liste di partenza restano dove sono, con i dettagli:
+
+| Lavoro | Lista di partenza | Tempo dichiarato |
+|---|---|---|
+| Engine 4.0 e A3 | [engine/PROVE-E4.md](engine/PROVE-E4.md) | 90 min |
+| W1a (correzioni nel core) | [correzioni/W1a.md](correzioni/W1a.md), «Cosa provare sul telefono» | 35 min |
+| W1b (le strade di Spotify) | [correzioni/W1b.md](correzioni/W1b.md), «Da provare sul telefono» | 30 min |
+| Volume AirPods | [correzioni/VOLUME-AIRPODS.md](correzioni/VOLUME-AIRPODS.md), «La prova sul telefono» | 20 min |
+| Libreria e pagine | [square/LIBRERIA.md](square/LIBRERIA.md), «Da provare sul telefono» | 45 min |
+| Wrapped | [wrapped/WRAPPED.md](wrapped/WRAPPED.md), «Da provare sul telefono» | 45 min |
+| Soloist S4–S5 | [soloist/S4-S5.md](soloist/S4-S5.md), prove 1–18 | circa 3 h 45 min |
+| Soloist S6–S7 | [soloist/S6-S7.md](soloist/S6-S7.md), prove 19–28 | circa 2 h 5 min |
+
+Ogni prova si segna **PASS**, **FAIL** oppure **NV** (non verificabile: manca una condizione, per esempio
+Spotify non rifiuta mai i brani durante la sessione). Per un FAIL basta scrivere il numero della prova,
+il dispositivo e cosa si vede. Nel registro di Android le righe utili hanno i tag `SquareGateway`,
+`SquareUi`, `SpotifyLibrary`.
+
+## Una regola prima di tutto: il foglio di condivisione
+
+Il foglio di condivisione di Android mostra i **contatti veri** di Alessio. Le prove segnate con
+**⚠ foglio** si fanno così: si apre il foglio, si guarda che compaia, e si chiude con **Indietro**,
+**senza scegliere niente** (né un contatto, né un'app). Le prove che lo toccano sono due:
+
+- **A10** «Segnala un problema»: l'apertura del foglio Condividi dello ZIP (il salvataggio in File invece
+  si fa per intero);
+- **B21** Jam: «Condividi il link della Jam». Il QR sullo schermo basta all'altro telefono per entrare.
+
+## Gli APK
+
+Lo stesso APK del telefono serve per **tutti e due i blocchi**: è la copia di prova `.e4`
+(`dev.pampa.fluidify.e4`, si installa **accanto** a Fluidify vero, non sopra) fatta con Soloist dentro.
+Soloist resta spento finché non lo si accende nel Laboratorio, quindi il blocco A si fa prima di
+accenderlo. La coppia firmata la prepara l'orchestratore (comando in [engine/PROVE-E4.md](engine/PROVE-E4.md),
+da lanciare **con** `-Pfluidify.soloist=true`); lui fa anche l'installazione via adb.
+
+## Quanto dura, in breve
+
+| Blocco | Galaxy S25 | Tab S9 | Galaxy Watch7 | In tutto (a occhio) |
+|---|---|---|---|---|
+| **A, senza Soloist** | circa 4 h | circa 35 min | circa 25 min (insieme al telefono) | circa **4 h 35 min**: meglio in due mezze sessioni |
+| **B, Soloist** | circa 5 h 20 min | circa 1 h 30 min | circa 25 min (insieme al telefono) | circa **6 h 50 min**: meglio in tre sessioni |
+
+I tempi dell'orologio sono **dentro** quelli del telefono (si prova con tutti e due in mano). Il Tab S9
+si può fare in un momento diverso, perché le sue prove non dipendono da quelle del telefono, ma il Tab
+esce con Alessio la mattina e torna verso le 14.
+
+## Cosa serve da Alessio
+
+| Cosa | Blocco A | Blocco B |
+|---|---|---|
+| **Login a Spotify sulla copia `.e4`** (S25, Tab, e l'orologio che lo prende dal telefono) | sì, all'inizio | già fatto nel blocco A |
+| **Codice a 6 cifre dell'orologio** («Associa nuovo dispositivo» nel debug wireless): serve all'orchestratore per installare la copia `.e4` sull'orologio, prima della sessione | sì | solo se l'orologio è stato riavviato |
+| **App Spotify personale** (la Web API di W1b): per le prove «con la tua app collegata» | sì | no |
+| **PC con l'app Spotify** sulla stessa Wi-Fi | sì (W1a, W1b) | sì (collegamento, trasferimenti, volume) |
+| **AirPods** con «conversazione che abbassa il volume» accesa; un file locale lungo e un video sul telefono | sì (A8) | sì, AirPods Pro 3 (B14) |
+| **Auto** con Android Auto (o l'emulatore DHU sul PC) | sì (A12) | no |
+| **Una telefonata** (qualcuno che chiama, o un vocale in un'altra app) | sì (A5, A7) | sì (B15) |
+| **Chiave Soloist**: Alessio la crea su `developer.spotify.com/dashboard/soloist` e la incolla **sul telefono**, mai in chat | no | sì |
+| **Secondo account Spotify e un secondo telefono**, solo per la Jam | facoltativo (A7, prova 11 del Wrapped) | sì (B21), e facoltativo B24 |
+| Cuffie col filo o Bluetooth non-AirPods, un navigatore | no | sì (B15) |
+| DAC USB | no | facoltativo (B22) |
+| Poter spostare la data del telefono | no | sì, verso la fine (B23, B25) |
+
+---
+
+## Blocco A — senza Soloist
+
+Copia `.e4` con Soloist **spento**. Si fa su S25 salvo dove è scritto Tab o orologio. L'ordine consigliato
+è quello delle righe: prima installazione e accesso, poi le pagine (che non cambiano niente), poi la
+riproduzione, poi le cose che usano altri apparecchi, e alla fine «Segnala un problema», che serve anche
+a raccontare un difetto trovato prima.
+
+| # | Dove | Prova | Da | Tempo |
+|---|---|---|---|---|
+| A1 | S25, orologio, Tab | **Installazione e accesso.** La coppia `.e4` sta accanto alle copie vere. Le tre scorciatoie E4. Da un'altra app aprire un link `spotify:`, uno `open.spotify.com` e uno `link.tospotify.com`: la copia `.e4` **non** compare fra le scelte. Alessio accede a Spotify (un solo accesso in corso), poi si riavvia la copia: l'accesso resta. Login sul Tab. **C12**: esci e rientra; la pagina 127.0.0.1 si chiude da sola e torna all'app (se c'è, anche con un altro browser) | E4 riga 1, W1a 9 | 15 min (+5 Tab) |
+| A2 | S25 | **Colore e temi.** Lettore vuoto: indaco; accento scelto in Pampa Store, la riga in Impostazioni apre lo Store; due brani con copertine diverse, cambio di brano con un menu aperto, lettore svuotato; widget; chiaro, scuro, nero assoluto | E4 riga 2 | 15 min |
+| A3 | S25 | **Libreria e pagine** (LIBRERIA 1–8): libreria con doppioni (C14), «Vai all'album / all'artista» (L1), la «E» (L7), data d'uscita (L8), pagina artista (L9), album intero in una playlist con **playlist di prova vuota** (L5, con Ferma/Continua e modalità aereo), ricerca a pagine e ricerche recenti (L10), ordinamento per playlist (L11). Testo grande e TalkBack dove è scritto | LIBRERIA 1–8 | 37 min |
+| A4 | S25 | **Pagine senza e con la tua app** (W1b 1–10): pagina artista prima di collegare la Web API (brani top, singoli oltre i primi 10, «This Is», ascoltatori mensili, play), poi con l'app collegata (in più i generi); segui/smetti; il + e la spunta di playlist e album (doppio tocco, una volta sola in libreria); elimina una playlist di prova; crea playlist senza e con la tua app (nome giusto, privata, rinomina); aggiungi un amico dal link del suo profilo; home senza e con la tua app; testi (LRCLIB, una canzone di nicchia); Aria (facoltativo). In più dalla riga 5 di E4: **Canvas** su un brano che lo ha, e un passaggio con Connect | W1b 1–10 (meno 8), E4 riga 5 | 30 min |
+| A5 | S25, orologio, PC | **Riproduzione (W1a e C20).** C15: salti in pausa 6–8 volte, play parte il brano mostrato; avanti e indietro in pausa → riparte dall'inizio; play dal PC o dall'orologio dopo due salti; musica passata al PC e tornata (continua il brano del PC); telefonata con due salti durante la chiamata. C16: alternare due brani dieci volte. C17: modalità aereo 5–10 s subito dopo «successivo». C18 (facoltativo): 30–40 salti veloci, l'avviso compare **una volta**. C21: conteggio della notifica dei download, poi togliere la playlist mentre scarica. **C20**: sul primo brano, dopo qualche secondo, «Precedente», scorrimento a destra sulla copertina e sul mini player riportano all'inizio; sul secondo tornano al primo. Un file locale con gli effetti di Fluidify; ascolto offline e ritorno online | W1a 1–8, E4 riga 6 | 40 min |
+| A6 | Tab S9 | **Tablet.** Home, Libreria e Cerca con la posizione delle liste; griglia/elenco con tocco e pressione lunga, menu con testo grande, «nuova playlist»; pannello laterale del lettore, rotazione, ritorno dal bordo e da impostazioni annidate; navigazione a tre tasti e un foglio fino al bordo. Libreria: date e pagina artista in nero assoluto e in orizzontale, «Vai all'album» dal titolo nel lettore a due colonne | E4 riga 3, LIBRERIA 2 e 9 | 20 min |
+| A7 | S25, orologio, Tab | **Wrapped** (WRAPPED S25 1–13, Tab 1–3): chip «Wrapped» dopo «Tutto», card e «Solo per te», storie (la canzone di prima si ferma), tocchi e dito giù, «Pausa» e «musica no» (la canzone di prima riparte), play da notifica, cuffie e **orologio**, chiusura con X / trascinamento / Indietro (stessa coda e stesso punto), schermo spento, tocco sulla canzone in basso, **chiamata** durante le storie, altro account (facoltativo), temi e lingua, «Rimuovi animazioni» e TalkBack. Sul Tab: verticale e orizzontale, rotazione a metà storia, chiusura | WRAPPED S25 1–13, Tab 1–3 | 35 min (+10 Tab) |
+| A8 | S25, AirPods | **AirPods.** Riaggancio, volume, modalità di ascolto, ripresa. Poi il volume che restava basso: file locale e video con spostamento mentre si parla, volume cambiato a mano, uscita cambiata sull'altoparlante, secondo play durante la ripresa (difficile: se non riesce è NV), e il controllo con un brano di Spotify | E4 riga 7, VOLUME-AIRPODS 1–6 | 25 min |
+| A9 | orologio, S25 | **Orologio.** Indaco col lettore vuoto, colore della copertina col brano; comandi dall'orologio, Tile, complicazione con copertina e progresso; passaggio al lettore autonomo; download e ascolto con le cuffie, anche dopo aver riaperto le app | E4 riga 6 | 15 min |
+| A10 | S25 (o Tab) | **Segnala un problema.** Una frase innocua, cattura dall'app, anteprima, esclusione dello screenshot; ZIP anche offline; **salvataggio in File** e apertura dello ZIP salvato. **⚠ foglio**: aprire «Condividi», vedere che compare, chiudere con Indietro senza scegliere niente. Diagnostica locale accesa e spenta, pagina dei dati, si possono cancellare, nessun tasto «Invia». Funzioni sperimentali: la riga «Soloist» c'è (non accenderla ora) | E4 riga 4 | 10 min |
+| A11 | S25 | **Informazioni**: lo stato del controllo aggiornamenti e il canale si leggono | E4 riga 7 | 2 min |
+| A12 | auto (o DHU), S25 | **Android Auto.** Libreria, ricerca a voce o con la tastiera (escono risultati), comandi della sessione, ritorno al telefono | E4 riga 7, W1b 8 | 8 min |
+| A13 | S25, orologio | **Facoltativo — C10, aggiornamento.** Solo se l'orchestratore ha un secondo APK `.e4` con la stessa firma: installarlo sopra senza disinstallare. L'accesso resta (anche sull'orologio), con coda e download | W1a 10, E4 riga 1 | 5 min |
+
+Totale S25 circa **4 ore** (A1–A5 e A7–A13; con l'orologio dentro A5, A7, A9 e A13). Tab S9 circa
+**35 min** (login, A6, Wrapped sul Tab). Se serve dividere: **prima mezza sessione A1–A5** (circa
+2 h 20 min), **seconda A6–A13** (circa 1 h 40 min sul telefono, più il Tab).
+
+Doppioni tolti: la riga 5 di E4 (pagina artista, Segui, creare una playlist privata) è dentro A4; la riga 6
+di E4 (salti in pausa, rete che cade, rifiuti, download) è dentro A5; griglia/elenco del Tab (E4 riga 3 e
+LIBRERIA 1) contati una volta; la ricerca in Android Auto (E4 riga 7 e W1b 8) una volta; l'aggiornamento
+sopra la copia (E4 riga 1 e W1a 10) una volta, in A13.
+
+---
+
+## Blocco B — Soloist
+
+Stessa copia `.e4` (con Soloist dentro), stesso account. Si comincia accendendo Soloist dal Laboratorio.
+Serve la **chiave Soloist** che Alessio crea sul sito di Spotify e incolla sul telefono, e per la Jam un
+**secondo account con un secondo telefono**. L'ordine mette prima la guida e il suono, poi i comandi, poi
+gli altri apparecchi, poi le cose che rompono qualcosa apposta (guasti, data spostata, uscita
+dall'account, altro account), che vanno per ultime.
+
+Le prove 19–21 di S6–S7 (la guida) sostituiscono le prove 2–4 di S4–S5 (fatte con la pagina di prova):
+qui restano solo i controlli di 2 e 4 che la guida non copre.
+
+| # | Dove | Prova | Da | Tempo |
+|---|---|---|---|---|
+| B1 | S25 | Icona «Soloist (prova)»; la pagina di prova si apre. (Le 12 `libsq*.so` nell'APK le ha già controllate il PC: vedi INTEGRAZIONE-3) | S4–S5 1 | 3 min |
+| B2 | S25 | **Accendere Soloist**: Impostazioni → App → Funzioni sperimentali → riga «Soloist» con «Sperimentale» e l'avviso, conferma; la guida si apre da sola; testo grande (200 %) e TalkBack leggono i passi; «Più tardi» chiude. La pagina di prova mostra lo stesso interruttore, e spegnerlo lì lo spegne nelle impostazioni (poi riaccendere) | S6–S7 19, S4–S5 2 | 13 min |
+| B3 | S25 | **Guida, chiave e download.** Apri il sito, incolla, salva: il gestore di password **non** propone niente; la chiave sparisce dal campo e non compare da nessuna parte; pillola «Scarico Soloist», poi «Scaricato e controllato: build … giorni» (SHA a 12 caratteri); TalkBack legge la pillola | S6–S7 20, S4–S5 3 | 10 min |
+| B4 | S25, PC | **Guida, collegamento.** Il nome nella guida è identico a quello nell'app Spotify del PC; durante il collegamento il PC mostra **un solo** telefono, «S25 · Soloist (Fluidify prova)»; pillola «In attesa di Spotify», «Collegato», account giusto; entro 2–3 minuti nel registro «account same». (Il caso «altro account» si fa alla fine, B24) | S6–S7 21, S4–S5 4 | 15 min |
+| B5 | S25 | **Pagina di Soloist e suono.** Account, build a 12 caratteri, giorni, «Suona con: Soloist», bit-perfect «No: normalizzazione»; una playlist da Fluidify: suono, formato float, reticolo «16-bit» o «24-bit», nessun silenzio nel passaggio da librespot. «Copia il registro» incollato in una nota: nessun nome dell'account. Una playlist «Mix» di Spotify: «FLAC 24/44,1 · Mix» mentre mixa | S4–S5 5, S6–S7 22 | 25 min |
+| B6 | S25 | **Comandi.** Pausa, play, seek, avanti e indietro (anche 5 di fila), shuffle, ripeti: risposta rapida, nessun brano sbagliato, notifica e schermata di blocco giuste, gli effetti non cambiano niente. Badge del player, karaoke assente, luci che seguono la musica; con librespot torna tutto | S4–S5 6, S6–S7 23 | 25 min |
+| B7 | S25, PC | **Volume** dal PC e coi tasti del telefono: il suono non si «schiaccia», il PC vede il volume, nessun salto all'avvio | S4–S5 7 | 10 min |
+| B8 | S25, orologio, PC | **Smart Shuffle** su una playlist: spento → shuffle → Smart Shuffle → spento; badge «· Smart Shuffle»; stelline in coda; sul PC risulta acceso. Shuffle dall'orologio o dalla notifica: si accende e spegne alla lettera. Modalità aereo con lo Smart Shuffle: librespot riparte dalla playlist | S6–S7 24 | 15 min |
+| B9 | S25, orologio, PC | **Coda.** «Aggiungi in coda» da app e orologio, togliere e spostare un brano: il brano aggiunto suona dopo, la coda sul PC cambia uguale | S4–S5 16 | 10 min |
+| B10 | S25 | **Brano scaricato e rete.** Coda con un brano scaricato (va su librespot, poi si torna a Soloist); modalità aereo a metà brano: librespot riparte dallo stesso brano e dalla stessa posizione; con la rete la coda dopo torna a Soloist | S4–S5 8 | 20 min |
+| B11 | S25, PC | **Trasferimenti col PC**: dal PC si sceglie «S25 · Soloist» (il telefono lo mostra con Soloist); dal selettore si sceglie il PC; di nuovo «questo telefono» (anche dall'uscita audio di Android): stesso brano, quasi stessa posizione | S4–S5 9 | 20 min |
+| B12 | PC | Lista dei dispositivi e cronologia dopo 3 brani: il telefono **una volta**, ogni brano una volta | S4–S5 12 | 10 min |
+| B13 | orologio, S25 | **Orologio con Soloist**: play, pausa, salti e volume; la lista dei dispositivi dell'orologio non mostra Soloist a parte; musica sull'orologio da solo, poi «passa al telefono»: suona Soloist dal punto giusto | S4–S5 10 | 20 min |
+| B14 | S25, AirPods Pro 3 | Togliere un auricolare, gesti: pausa e ripresa giuste | S4–S5 11 | 10 min |
+| B15 | S25 | **Interruzioni**: telefonata (o video) mentre suona Soloist, pausa e ripresa; navigatore che abbassa il volume; staccare cuffie col filo o Bluetooth non-AirPods: pausa, niente musica dall'altoparlante | S4–S5 17 | 10 min |
+| B16 | S25 | **Wrapped con Soloist**: storie (la canzone si ferma), «Pausa» e «musica no» (riparte), chiusura (stessa coda e punto) | WRAPPED 14 | 5 min |
+| B17 | S25 | **DJ**: la riga «DJ» c'è in home solo con Soloist; il DJ parte e parla fra i brani | S6–S7 26 | 5 min |
+| B18 | S25 | **Licenze**: Informazioni → «Licenze di Soloist» con Square, glibc (con i sorgenti), GCC; ZXing nei crediti dell'engine | S6–S7 28 | 3 min |
+| B19 | S25 | Passare dal Wi-Fi ai dati a metà brano: nessun passaggio a librespot | S4–S5 18 (prima parte) | 5 min |
+| B20 | S25 | **DAC USB**, se c'è: bit-perfect **no** con la normalizzazione accesa (atteso), tasti del volume | S4–S5 14 | 10 min |
+| B21 | S25, secondo telefono | **Jam.** «Avvia una Jam», il **QR** sullo schermo, l'altro telefono entra inquadrandolo, si vede chi c'è, «Chiudi la Jam». **⚠ foglio**: «Condividi il link della Jam» si apre e si chiude con Indietro senza scegliere niente. Al contrario: «Entra in una Jam» col lettore di Google (nessun permesso della fotocamera; la prima volta Google Play può scaricarlo), «Esci dalla Jam»; un QR qualsiasi: «Questo codice non è una Jam». Durante una Jam ospitata chiudere Soloist a forza: niente QR, solo «Chiudi la Jam». Il controllo del registro (nessun token né id della sessione) lo fa l'orchestratore via adb | S6–S7 25 | 30 min |
+| B22 | S25 | Chiudere Fluidify dal multitasking con Soloist davanti: Soloist si ferma, il PC vede il telefono una volta | S4–S5 18 (seconda parte) | 5 min |
+| B23 | S25 | **Guasti**: chiudere Soloist a forza due volte (riavvio, poi rinuncia e librespot); spostare la data (codice 10 → rinnovo) | S4–S5 13 | 15 min |
+| B24 | S25 | **Rinnovo**: data spostata a 6 giorni dalla scadenza (o build vecchia): notifica «Soloist va aggiornato», il tocco apre la pagina, «Aggiorna» funziona. Rimettere la data giusta | S6–S7 27 | 10 min |
+| B25 | S25 | Uscire dall'account con Soloist davanti: la coda del vecchio account sparisce, i brani di librespot tornano nella cronologia di Spotify | S4–S5 18 (terza parte) | 5 min |
+| B26 | S25, PC | **Facoltativo — altro account.** Collegare Soloist a un altro account Spotify: entro 2–3 minuti Soloist si ferma e suona librespot (registro «another account»); nella guida il messaggio e «Dimentica e ricollega» | S4–S5 15, S6–S7 21 | 10 min |
+
+Totale S25 circa **5 h 20 min** (circa 5 h 10 min senza B26; 4 h 40 min senza Jam né B26). Conviene
+dividerlo: **B1–B12** (circa 3 h, la parte che serve per sapere se Soloist suona bene), poi **B13–B20**
+(circa 1 h 10 min), poi **B21–B26** (circa 1 h 15 min, con il secondo telefono e la data da spostare).
+
+**Tab S9 (circa 1 h 30 min**: le prove ripetute vanno più in fretta che sul telefono), con la stessa chiave e lo stesso collegamento (la chiave si incolla anche
+lì): B1, B2 (guida a tutta larghezza), B5 (pagina in chiaro, scuro e nero assoluto, anche in
+orizzontale), B6, B8, B9, B10, B18, B23.
+
+**Orologio (circa 25 min, dentro i tempi del telefono)**: B8 (shuffle), B9 (aggiungi in coda), B13.
+
+Doppioni tolti: le prove 2–4 di S4–S5 (accensione, chiave, collegamento dalla pagina di prova) sono dentro
+B2–B4 con la guida; la prova 18 di S4–S5 è divisa in tre (B19, B22, B25) per mettere l'uscita
+dall'account verso la fine; il caso «altro account» della prova 21 di S6–S7 è dentro B26.
