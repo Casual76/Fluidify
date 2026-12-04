@@ -12,6 +12,7 @@ activity dev.lelonio.square.ui.MainActivity
 provider androidx.startup.InitializationProvider
 provider dev.antigravity.fluidengine.ui.fluid.share.FluidShareFileProvider
 provider dev.lelonio.square.bridge.FluidifyToolHost
+receiver androidx.media3.session.MediaButtonReceiver
 receiver androidx.profileinstaller.ProfileInstallReceiver
 receiver androidx.work.impl.background.systemalarm.RescheduleReceiver
 receiver androidx.work.impl.diagnostics.DiagnosticsReceiver
