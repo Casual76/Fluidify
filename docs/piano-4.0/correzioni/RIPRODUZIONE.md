@@ -239,7 +239,9 @@ Nessuna: niente FY nuove.
 ## Prove sul telefono
 
 Aggiunte a [PROVE-SESSIONE.md](../PROVE-SESSIONE.md): **A14–A20** nel blocco A (senza
-Soloist, circa 1 h 30 min) e **B27–B30** nel blocco B (Soloist, circa 35 min).
+Soloist, circa 1 h 30 min) e **B27–B30** nel blocco B (Soloist, circa 35 min). L’interfaccia prosegue da
+A21 e B31. La prova del tasto delle cuffie ad app chiusa si fa in A17, anche per il controllo Media3
+di A20. Il passaggio da librespot e il tentativo Soloist senza audio sono nello stesso giro B27.
 
 In A16, con la copia `.e4`, cercare «Galaxy S25 (Fluidify prova)» in Spotify, nelle
 impostazioni di Fluidify e nell’elenco del polso. Facendo suonare l’orologio da solo,

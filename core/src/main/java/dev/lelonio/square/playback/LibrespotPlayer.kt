@@ -94,6 +94,7 @@ class LibrespotPlayer(
     /** C26: whether the account is playing on another device, and taking it back. Seams for the tests. */
     private val elsewhereCommand: () -> Boolean = { NativeBridge.playbackElsewhere },
     private val takeOverCommand: () -> Unit = { NativeBridge.takeOver() },
+    private val remoteQueueCommand: (String, String) -> Unit = { id, body -> NativeBridge.remoteCommand(id, body) },
 ) : SimpleBasePlayer(looper), NativeEvents {
 
     /** Revokes a deferred load when the queue is replaced, cleared or stopped. */
@@ -889,6 +890,26 @@ class LibrespotPlayer(
             uris.forEach { dev.lelonio.square.data.RemoteConnect.addToQueue(id, it) }
         }
         return Futures.immediateVoidFuture()
+    }
+
+    /** Submits once to the current mirror. Connect's receipt can precede its queue publication. */
+    fun enqueueOnRemote(
+        uri: String,
+        admit: (() -> Unit) -> Unit,
+    ): ListenableFuture<Boolean>? {
+        if (remote == null) return null
+        val target = checkNotNull(remoteTarget)
+        val permit = dev.lelonio.square.data.SpotifyNetworkPolicy.capture()
+        val admitBy = android.os.SystemClock.elapsedRealtime() + 5_000L
+        return Futures.submit(java.util.concurrent.Callable {
+            dev.lelonio.square.data.RemoteConnect.addToQueueWithReceipt(target.id, uri, permit, { enter ->
+                admit {
+                    check(remoteTarget === target) { "Connect destination changed" }
+                    check(android.os.SystemClock.elapsedRealtime() < admitBy) { "Connect dispatch expired" }
+                    enter()
+                }
+            }, remoteQueueCommand)
+        }, remoteCommands)
     }
 
     /** Takes a track out of the other device's queue; see [remoteQueueMove]. */

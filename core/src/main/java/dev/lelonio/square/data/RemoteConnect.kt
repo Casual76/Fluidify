@@ -468,11 +468,35 @@ object RemoteConnect {
      * something put there by hand rather than as part of the playlist.
      */
     fun addToQueue(deviceId: String, uri: String) {
+        send(deviceId, queueAddition(uri))
+    }
+
+    internal fun addToQueueWithReceipt(
+        deviceId: String,
+        uri: String,
+        permit: SpotifyNetworkPolicy.Permit,
+        admission: (() -> Unit) -> Unit,
+        send: (String, String) -> Unit,
+    ): Boolean {
+        var accepted = false
+        try {
+            permit.dispatchWithAdmission(admission, requireNativeScope = true) {
+                send(deviceId, queueAddition(uri))
+                accepted = true
+            }
+        } catch (failure: Exception) {
+            // A revocation after Connect accepted the write cannot undo it.
+            if (!accepted) throw failure
+        }
+        return accepted
+    }
+
+    private fun queueAddition(uri: String): String {
         val track = org.json.JSONObject()
             .put("uri", uri)
             .put("provider", "queue")
             .put("metadata", org.json.JSONObject().put("is_queued", "true"))
-        send(deviceId, """{"command":{"endpoint":"add_to_queue","track":$track}}""")
+        return """{"command":{"endpoint":"add_to_queue","track":$track}}"""
     }
 
     /**

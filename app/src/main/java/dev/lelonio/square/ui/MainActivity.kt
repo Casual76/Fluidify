@@ -13,7 +13,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
-import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import androidx.lifecycle.lifecycleScope
@@ -27,6 +26,7 @@ import dev.lelonio.square.playback.i06CurrentPlaybackAccess
 import dev.lelonio.square.playback.i06PlaybackSelection
 import dev.lelonio.square.playback.I06_ENQUEUE_CONFIRMED
 import dev.lelonio.square.playback.I06_QUEUE_ITEM
+import dev.lelonio.square.playback.i06AwaitEnqueueReply
 import dev.lelonio.square.playback.i06RequireEnqueueSource
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
@@ -642,10 +642,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
             if (reply != null) {
-                check(reply.await().resultCode == SessionResult.RESULT_SUCCESS) {
+                check(i06AwaitEnqueueReply(reply)) {
                     "Queue addition rejected by playback service"
                 }
-                confirmed = current()
+                confirmed = true
             }
         }
     }

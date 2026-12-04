@@ -240,11 +240,11 @@ sezione (`SoloistLabRow`). La pagina «Soloist» resta anche fra le pagine delle
 | Sol 3, Muse 1 — scelta di Soloist | **Corretto.** L'esperimento rimane registrato e le impostazioni nascondono la sua sezione quando manca un requisito. `ReviewSoloistLabChoiceTest` parte da una scelta già accesa e passa per una variante senza il motore e per una simulazione a 32 bit. |
 | Sol 4 — conferma della coda | **Corretto.** Il tasto attende che il servizio veda una nuova occorrenza del brano nella coda di destinazione. Al rifiuto torna attivo. `I06MediaBrowseIngressTest` prova il rifiuto sulla coda locale e l'inserimento Spotify. `WrappedSongQueueTest` prova attesa, rifiuto, riprova e conferma della pillola. |
 | Sol 5, Muse 4 — immagini e ZIP in cache | **Corretto.** All'avvio la pulizia dell'engine toglie i file di oltre un giorno. Le immagini annullate prima della consegna vengono rimosse e quelle passate a un'altra app hanno il tempo di essere lette. La prova di chiusura verifica che un'esportazione annullata durante il caricamento non produca un URI. |
-| Sol 6, Muse 7 — contrasto | **Corretto per il colore di fondo.** L'inchiostro di `FluidStory` e le barre di Android seguono lo stesso rapporto di contrasto. `WrappedSongQueueTest` copre tutti i grigi, incluso `#888888`. L'aurora in movimento e il ripristino delle barre vanno visti storia per storia nella A19. La soglia interna della R26 è un punto per l'engine. |
-| Muse 5 — ordine del tasto tondo | **Corretto.** `fluidPressable` precede il ritaglio. La pressione visiva è da osservare nella A19. |
-| Sol 7, Muse 6 — portoghese brasiliano | **Corretto.** La frase sulle playlist usa «conexão» e «conta conectada». La A17 include la frase completa. |
+| Sol 6, Muse 7 — contrasto | **Corretto per il colore di fondo.** L'inchiostro di `FluidStory` e le barre di Android seguono lo stesso rapporto di contrasto. `WrappedSongQueueTest` copre tutti i grigi, incluso `#888888`. L'aurora in movimento e il ripristino delle barre vanno visti storia per storia nella A26. La soglia interna della R26 è un punto per l'engine. |
+| Muse 5 — ordine del tasto tondo | **Corretto.** `fluidPressable` precede il ritaglio. La pressione visiva è da osservare nella A26. |
+| Sol 7, Muse 6 — portoghese brasiliano | **Corretto.** La frase sulle playlist usa «conexão» e «conta conectada». La A24 include la frase completa. |
 | Sol, sospetto su «Riprova» — normalizzazione Soloist | **Confermato e corretto.** Il punto comune legge sempre la normalizzazione attiva, anche con una vecchia preferenza spenta. `ReviewSoloistLabChoiceTest` interroga l'host Android prima di creare il collegamento al player. |
-| Muse 8 — il testo grande può prendere il gesto verso il basso | **Da verificare su telefono.** La A19 ora chiede di provare dalla zona di testo e da fuori, con il testo al 200%. |
+| Muse 8 — il testo grande può prendere il gesto verso il basso | **Da verificare su telefono.** La A26 ora chiede di provare dalla zona di testo e da fuori, con il testo al 200%. |
 | Muse 9 — prove mancanti | **Corretto.** Le tre prove della revisione sono nella suite JVM. Le verifiche coprono anche la ripresa della storia, il ritorno dal selettore, la lista vuota, la scelta a 32 bit e la pillola dopo un rifiuto. |
 
 ### Corse dopo la revisione
@@ -263,8 +263,9 @@ sezione (`SoloistLabRow`). La pagina «Soloist» resta anche fra le pagine delle
 
 ## Le prove sul telefono
 
-In [PROVE-SESSIONE.md](PROVE-SESSIONE.md), «Aggiunte dell'interfaccia»: blocco A (senza Soloist) e
-blocco B (Soloist).
+Nel [foglio delle prove](PROVE-SESSIONE.md), **A21–A27** coprono ricerche recenti, Wrapped,
+lingue e il passaggio facoltativo alla build senza Soloist. Nel blocco B, la pagina e il controllo
+della normalizzazione sono insieme in **B5**. Il Laboratorio è in **B31**.
 
 ## Richieste all'engine
 
