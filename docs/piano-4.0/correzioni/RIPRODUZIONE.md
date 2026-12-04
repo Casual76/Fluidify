@@ -13,10 +13,10 @@ Ramo `t3/fluidify-riproduzione`, partito da `e71fadfb` (`t3/fluidify-4`, engine 
 |---|---|---|
 | **R10** | Interruttore «Continua a suonare se chiudi l'app», **spento di serie** | **fatta** |
 | **R12** | Con la musica su un altro dispositivo, i tasti del volume del telefono muovono quel dispositivo | **fatta** |
-| **R13** | In Spotify il telefono si chiama «<telefono> (Fluidify)»; la copia di prova «(Fluidify prova)» | **fatta**, anche per l'orologio |
+| **R13** | In Spotify il telefono si chiama «<modello> (Fluidify)»; la copia di prova «(Fluidify prova)» | **fatta**, anche per l'orologio |
 | **C25** | Il tasto delle cuffie fa ripartire la musica anche ad app chiusa | **fatta** |
 | **C26** | Dopo «suona qui» la canzone scelta parte davvero | **fatta**, adattata |
-| **Soloist subito** | Se Soloist diventa pronto mentre suona una coda, la stessa coda passa subito a Soloist | **fatta**, con un difetto trovato e corretto |
+| **Soloist subito** | Quando Soloist è pronto, prende la coda del telefono anche in pausa | **fatta**, con conferma dell’audio prima della sfumatura |
 | **C18 orologio** | L'orologio dice «Spotify non permette i brani», come il telefono | **fatta** |
 | **C24** | Media3 1.11.1 (Android 17 che chiudeva l'app) | **fatta**: 3 ritocchi al codice, nessun rosso |
 
@@ -32,9 +32,10 @@ Chi non usa Soloist vede solo R10 (spento), R12, R13, C25, C26 e C24. Niente pub
   l'app», **spenta di serie**, con la spiegazione «Togliendo Fluidify dalle app recenti la
   musica va avanti. Dalla notifica si ferma come sempre.»
   - **spenta**: come prima, togliere Fluidify dalle recenti ferma la musica;
-  - **accesa**: se qualcosa suona (o sta per partire dopo un salto), il servizio resta e la
-    musica va avanti. Vale per librespot, i file del telefono, i video e Soloist. Dalla
-    notifica si ferma. In pausa, togliere l'app la chiude come prima.
+  - **accesa**: se il telefono suona o ha già accettato il play durante un caricamento,
+    il servizio resta e la musica va avanti. Vale per librespot, i file del telefono, i video e Soloist. Dalla
+    notifica si ferma. In pausa o con il telefono che mostra un altro dispositivo,
+    togliere l’app chiude il servizio.
 - **File**: `app/…/data/PreferencesStore.kt` (`keepPlayingOnClose`), `P/KeepPlayingOnClose.kt`
   (la regola), `P/PlaybackService.kt` (`onTaskRemoved`), `app/…/ui/settings/SettingsScreen.kt`
   (la riga), `app/src/main/res/values*/strings_riproduzione.xml` (8 lingue).
@@ -65,12 +66,12 @@ Chi non usa Soloist vede solo R10 (spento), R12, R13, C25, C26 e C24. Niente pub
 - **Test**: `R12RemoteVolumeKeysTest` (6: tasti al PC, ritorno al valore dell'account,
   Soloist resta di Android, dispositivo senza volume, telefono e ultimo brano, passi ↔ valore).
 
-### R13 — «<telefono> (Fluidify)» in Connect — fatta
+### R13 — «<modello> (Fluidify)» in Connect — fatta
 
 - **Da**: Square `cec76126` e `6de91320`.
 - **Cosa cambia**: il dispositivo di librespot non si chiama più col solo modello
   («SM-S931B», che può essere anche il nome dell'app Spotify sullo stesso telefono). Ora è
-  «Galaxy S25 (Fluidify)»: il nome del telefono, lo stesso che usa Soloist
+  «Galaxy S25 (Fluidify)»: il modello del telefono, lo stesso che usa Soloist
   («Galaxy S25 · Soloist (Fluidify)»). Così si vedono due player dello stesso telefono,
   distinguibili.
 - **Copia di prova `.e4`**: «Galaxy S25 (Fluidify prova)» e «… · Soloist (Fluidify prova)»,
@@ -79,12 +80,13 @@ Chi non usa Soloist vede solo R10 (spento), R12, R13, C25, C26 e C24. Niente pub
   - l'orologio quando suona da solo: «Galaxy Watch7 (Fluidify)» / «(Fluidify prova)»;
   - la riga «Dispositivo Connect» delle impostazioni;
   - la riga del telefono nell'elenco dei dispositivi dell'orologio.
-- **Nota**: il «nome del telefono» è quello delle impostazioni di Android (Info sul
-  telefono), se non c'è il modello. È lo stesso che Spotify vede già da Soloist.
+- **Modello**: viene da `Build.MODEL`. Su alcuni dispositivi Android restituisce il codice del
+  modello. Il nome personale nelle impostazioni non entra in Connect.
 - **File**: `P/ConnectName.kt`, `P/PlaybackService.kt`, `app/…/ui/SquareApp.kt` (una riga),
   `app/…/wear/WearRpcHandler.kt` (una riga), `W/standalone/WatchName.kt`, `WatchEngine.kt`,
   `LocalControls.kt`.
-- **Test**: `ConnectNameTest` (4), `WatchNameTest` (+1).
+- **Test**: `ConnectNameTest` prova nomi e suffissi, incluso il limite Unicode.
+  `WatchNameTest` verifica il modello anche con un altro nome nelle impostazioni.
 
 ### C25 — tasto delle cuffie ad app chiusa — fatta
 
@@ -93,17 +95,18 @@ Chi non usa Soloist vede solo R10 (spento), R12, R13, C25, C26 e C24. Niente pub
   servizio, e Android non avvia più un servizio dallo sfondo. Ad app chiusa il tasto delle
   cuffie o dell'auto non faceva niente. La categoria `APP_MUSIC` e la ripresa
   (`onPlaybackResumption` in `MediaBrowseTree`) c'erano già.
-- **Cosa cambia**: c'è il ricevitore di Media3 (`androidx.media3.session.MediaButtonReceiver`),
-  che avvia il servizio in primo piano col tasto. Il servizio riprende la coda salvata dal
-  punto in cui era.
+- Il ricevitore di Fluidify estende quello di Media3. Avvia il servizio in primo piano se
+  c’è una coda salvata e l’account locale può accedervi. Il servizio riprende dal punto
+  salvato e soddisfa subito la richiesta di primo piano di Android anche se il primo accesso
+  a Spotify poi fallisce.
 - **AirPods**: ad app aperta i tasti vanno alla sessione come prima, e il ponte AirPods coi
   suoi gesti non cambia. Ad app chiusa un tocco sullo stelo arriva ad Android come tasto
   play, e ora fa ripartire la musica.
 - **Controllo del manifest**: il ricevitore è aggiunto ai due elenchi
   (`app/manifest-baseline/release.txt` e `release-soloist.txt`).
 - **File**: `app/src/main/AndroidManifest.xml`, i due elenchi.
-- **Test**: `C25MediaButtonReceiverTest` (2: il tasto arriva al ricevitore di Media3, che
-  ha un solo servizio da avviare).
+- **Test**: `C25MediaButtonReceiverTest` verifica il manifest e l’avvio condizionato.
+  `PlaybackServiceReviewTest` verifica la revoca dell’accesso fra ricezione e avvio.
 
 ### C26 — coda rifiutata subito dopo «suona qui» — fatta, adattata
 
@@ -124,32 +127,19 @@ Chi non usa Soloist vede solo R10 (spento), R12, R13, C25, C26 e C24. Niente pub
 - **Test**: `C26TakeOverLoadTest` (4: aspetta l'attivazione, il play intanto parte con la
   coda, mai attivo → rifiutata e poi ripassata al play, senza presa nessuna attesa).
 
-### Soloist che subentra subito — fatta
+### Soloist che subentra subito
 
-- **Decisione di Alessio** (4/12): «quando si attiva Soloist viene ricaricata la stessa
-  coda, ma il punto non importa». `SoloistLink.TAKEOVER = AT_ONCE`.
-- **Cosa succede**: se Soloist diventa pronto mentre una coda **suona** su librespot, la
-  stessa coda (brano corrente compreso) passa subito a Soloist, dal punto salvato. librespot
-  continua finché Soloist non si sente, poi sfuma in 400 ms (S4).
-- **Difetto trovato e corretto**: il codice del passaggio subito, mai provato, non
-  funzionava. La coda arrivava a Soloist in pausa e nessuno dava il play: librespot suonava
-  ancora 8 secondi e poi sfumava nel silenzio. Ora `takeOverPlayingQueue` salva la coda,
-  mette davanti Soloist e dà il play, in quest'ordine.
-- **Restano su librespot** (`TakeoverState`, `SoloistTakeover.movesNow`):
-  - una coda **in pausa**: aspetta la coda dopo, come prima (vedi domande);
-  - librespot che mostra un altro dispositivo o l'ultimo brano dell'account;
-  - l'account che suona su un altro dispositivo (spostarla lo toglierebbe da lì);
-  - un brano scaricato, un file del telefono, niente rete (le regole di S4);
-  - un file del telefono o un video davanti.
-- **Buchi e doppio suono**: quando Soloist chiede l'audio, Android toglie l'audio a librespot,
-  che si mette in pausa. Il silenzio è il tempo che Soloist impiega a partire (di solito 1–2
-  secondi), come per una coda nuova avviata con Soloist pronto. Doppio suono: solo la
-  sfumatura di 400 ms, se librespot suona ancora. Da misurare sul telefono (B27).
-- **File**: `K/SoloistConnect.kt` (`TakeoverState`, `movesNow`, `takeOverPlayingQueue`),
-  `P/SoloistLink.kt`, `P/PlaybackService.kt`, `C/LibrespotPlayer.kt` (`isMirroring`).
-- **Test**: `SoloistTakeoverTest` (5: passa subito; i 6 casi in cui resta; ordine salva →
-  davanti → play; niente play se Soloist non è davanti; a Soloist va un solo «play» con la
-  stessa coda, lo stesso brano e lo stesso punto).
+Quando Soloist è pronto, il servizio rilegge la coda locale e l’ultima intenzione mentre
+ha il blocco del cambio di motore. Librespot continua a rispondere durante il tentativo.
+Soloist prende la coda quando conferma lo stesso brano e l’uscita audio. Se entro 8 secondi
+non arriva l’audio, il tentativo termina e librespot rimane davanti. Se la coda è in
+pausa, Soloist la prende subito in pausa e al primo play riceve una sola richiesta con
+la stessa lista. La lista è già nell’ordine di ascolto. Il comando a Spotify evita un
+secondo shuffle e conserva la ripetizione.
+
+Restano su librespot una coda di un altro dispositivo, l’ultimo brano dell’account mostrato
+da Connect, un brano scaricato e il caso senza rete. I file e i video del telefono mantengono
+il proprio lettore.
 
 ### C18 sull'orologio — fatta
 
@@ -200,8 +190,9 @@ Chi non usa Soloist vede solo R10 (spento), R12, R13, C25, C26 e C24. Niente pub
   - `LibrespotPlayer`, `SoloistPlayer`, il lettore-specchio dell'orologio (tutti
     `SimpleBasePlayer`) e i `ForwardingPlayer` (AirPods, I05) compilano senza ritocchi.
     `mute()`/`unmute()` nuovi li dà `SimpleBasePlayer`;
-  - la sessione del telefono ha il suo `onConnect`, che dà i comandi a tutti come prima
-    (Android Auto, orologio, Bluetooth);
+  - la sessione del telefono ammette ai comandi i controller fidati di Media3, Android Auto
+    verificato tramite Android e le app firmate con lo stesso certificato. Fluidify sul polso
+    passa per il suo ponte con il telefono. Gli altri controller leggono cosa suona;
   - le sessioni dell'orologio (`WatchPlaybackService`, `MirrorNowPlaying`) usano
     l'`onConnect` di serie di Media3 1.11. Bluetooth, i controlli di sistema e l'app stessa
     sono «fidati» e restano liberi. Un'app estranea che volesse comandare l'orologio ora
@@ -232,17 +223,18 @@ Chi non usa Soloist vede solo R10 (spento), R12, R13, C25, C26 e C24. Niente pub
 
 ## Gli APK
 
-Dalla corsa `fy-rip-tutto`, con Soloist e il core Rust `arm64-v8a` + `armeabi-v7a`, firmati con la
-chiave di **debug** del PC (come nelle integrazioni):
+La corsa `fy-rip-rev-con-soloist-finale` ha rigenerato entrambi gli APK con la chiave di
+**debug** del PC. Il core Rust è stato compilato per `arm64-v8a` e `armeabi-v7a`. L’APK
+del telefono include il core e le librerie Soloist per arm64. Quello dell’orologio
+include il core per entrambe le ABI.
 
 | APK | Percorso | Pacchetto |
 |---|---|---|
-| Telefono | `D:\t3-worktrees\Fluidify\t3-2aa84946-42307e8ba6677185\app\build\outputs\apk\debug\app-debug.apk` (65 MB) | `dev.pampa.fluidify.e4`, 2.1.0-beta.7 (31), «Fluidify E4 Test»; 12 librerie di Soloist più il core |
-| Orologio | `D:\t3-worktrees\Fluidify\t3-2aa84946-42307e8ba6677185\wear\build\outputs\apk\debug\wear-debug.apk` (149 MB) | `dev.pampa.fluidify.e4`, stesso certificato |
+| Telefono | `D:\t3-worktrees\Fluidify\t3-2aa84946-42307e8ba6677185\app\build\outputs\apk\debug\app-debug.apk` (70.252.657 byte) | `dev.pampa.fluidify.e4`, 2.1.0-beta.7 (31), «Fluidify E4 Test»; 12 librerie di Soloist più il core |
+| Orologio | `D:\t3-worktrees\Fluidify\t3-2aa84946-42307e8ba6677185\wear\build\outputs\apk\debug\wear-debug.apk` (158.821.649 byte) | `dev.pampa.fluidify.e4`, stesso certificato |
 
-Controlli (`aapt2`, `apksigner` del Build Tools 37): stesso certificato sui due APK (SHA-256
-`d7a409a3…12497e`); nessun filtro per i link di Spotify; nel manifest il ricevitore dei tasti
-(C25) e l'attività Bluetooth di Media3.
+Controllati con `aapt2` e `apksigner` dopo la ricompilazione. Hanno lo stesso pacchetto
+`dev.pampa.fluidify.e4`, la stessa versione e lo stesso certificato di debug.
 
 ## Richieste all'engine
 
@@ -251,14 +243,67 @@ Nessuna: niente FY nuove.
 ## Prove sul telefono
 
 Aggiunte a [PROVE-SESSIONE.md](../PROVE-SESSIONE.md): **A14–A20** nel blocco A (senza
-Soloist, circa 1 h 15 min) e **B27–B30** nel blocco B (Soloist, circa 30 min).
+Soloist, circa 1 h 30 min) e **B27–B30** nel blocco B (Soloist, circa 35 min).
 
-## Domande per Alessio
+## Dopo la revisione
 
-1. **Coda in pausa quando Soloist diventa pronto** (per esempio all'apertura dell'app, con
-   la coda di ieri in pausa): ora resta su librespot finché non avvii una coda nuova, e il
-   play la fa suonare con librespot. Va bene, o vuoi che passi a Soloist anche lei? Allora
-   al primo play suonerebbe Soloist.
-2. **Nome in Connect**: ora è il nome del telefono che hai scelto in Android (per esempio
-   «Galaxy S25 di Alessio (Fluidify)»), lo stesso che Spotify vede già da Soloist. Va bene,
-   o preferisci il modello («Galaxy S25 (Fluidify)») anche se hai dato un nome al telefono?
+La ripresa in pausa e il nome basato sul modello seguono le scelte di Alessio. A14–A20 e
+B27–B30 sono aggiornate nel [foglio delle prove](../PROVE-SESSIONE.md). Per le callback e il
+primo piano è stato verificato il [sorgente di Media3 1.11.1](https://github.com/androidx/media/tree/1.11.1/libraries/session/src/main/java/androidx/media3/session).
+
+### Revisione Sol
+
+| Punto | Esito e prova |
+|---|---|
+| 1 · C26, coda vecchia e comandi al PC | Il caricamento ha una generazione e una richiesta pendente. Il play e la pausa vengono letti quando parte il caricamento e lo specchio precedente non può riprendere i comandi durante la presa. `C26TakeOverLoadTest` riproduce anche il play fra l’attivazione e il controllo seguente |
+| 2 · Soloist, thread della sfumatura e silenzio | La fine della sfumatura torna sul looper di librespot e controlla chi possiede il player. Il tentativo con una coda che suona aspetta un riscontro dal brano e dall’uscita audio entro 8 secondi. `C26TakeOverLoadTest` verifica il vincolo del looper e `PlaybackServiceReviewTest` esercita conferma e scadenza nel servizio |
+| 3 · Soloist, selezione superata | La decisione e la conferma passano dallo stesso blocco dei cambi di motore. Librespot resta al comando durante il tentativo. Pausa, cambio coda e trasferimenti ritirano il tentativo precedente. `PlaybackServiceReviewTest` esercita la pausa seguita da una conferma tardiva. Il trasferimento va ripetuto in B27 |
+| 4 · R10, primo caricamento | Il player comunica a Media3 il play già accettato durante il caricamento. `PlaybackServiceReviewTest` chiama `onTaskRemoved` durante il primo caricamento e controlla che il servizio non si fermi |
+| 5 · Soloist, ordine dello shuffle | Soloist riceve l’ordine già scelto da librespot, con il brano corrente, il contesto e la ripetizione. `SoloistTakeoverTest` verifica il comando Connect e `PlaybackServiceReviewTest` verifica la lista inviata dal servizio |
+| 6 · R12, ritardi e volume assente | Le pressioni in attesa si fondono e ogni invio ricontrolla la destinazione. Il core esporta un valore assente quando il dispositivo non dichiara un volume utilizzabile. `R12RemoteVolumeKeysTest` trattiene un invio e cambia dispositivo prima di liberarlo |
+| 7 · C24, lettura dopo logout | La richiesta informativa verifica l’account anche dopo aver letto la coda e lascia il player intatto. `MediaBrowseAccountBoundaryTest` controlla sia la risposta valida sia la revoca durante la richiesta |
+| 8 · R13, nome personale nei log | Connect usa sempre il modello e l’avvio nativo registra un messaggio neutro. `ConnectNameTest` e `WatchNameTest` coprono il risultato. Il messaggio nativo è verificato nel sorgente |
+
+### Revisione Muse
+
+| Punto | Esito e prova |
+|---|---|
+| 1 · Soloist, decisione presa una volta | Il servizio rivaluta alla prontezza di Soloist, ai cambi della coda e del player e agli aggiornamenti di Connect e rete. `PlaybackServiceReviewTest` fa diventare Soloist pronto durante il caricamento e verifica il trasferimento della coda in pausa al termine |
+| 2 · Soloist, scadenza | Il servizio conserva il player e l’audio di librespot fino alla conferma. La prova del servizio porta avanti l’orologio di 8 secondi senza audio Soloist |
+| 3 · Soloist, pausa o trasferimento | Pausa e trasporto ritirano il tentativo. La scelta del dispositivo aspetta la chiusura del tentativo prima di inoltrare il trasferimento. La prova del servizio copre la pausa e B27 copre la scelta del dispositivo |
+| 4 · R10, specchio | `onTaskRemoved` chiude il servizio con la musica su un altro dispositivo. La prova del servizio parte da un vero player in specchio. A14 controlla anche che il PC resti in ascolto |
+| 5 · C24, ripresa informativa | Il controllo dell’account è lo stesso della ripresa effettiva. `MediaBrowseAccountBoundaryTest` verifica che la revoca chiuda anche una lettura già in attesa |
+| 6 · C24, accesso ai comandi | Media3 decide i controller fidati. Il telefono verifica identità e firma degli altri controller ammessi. `MediaBrowseTreeTrustTest` verifica lettura, comandi, certificato, UID e Android Auto |
+| 7 · C25, avvio senza coda o account | Il ricevitore blocca l’avvio a freddo senza coda o account locale. Il servizio prende il primo piano prima di aspettare Spotify, anche se la revoca arriva nel frattempo. `C25MediaButtonReceiverTest` esercita il ricevitore e `PlaybackServiceReviewTest` esercita la revoca fra ricevitore e avvio. Il comportamento di Android resta da verificare in A17 |
+| 8 · Orologio e fiducia | L’app sul polso usa il canale Wear Data Layer. Il telefono riceve i comandi in `PhoneWearBridge` e il controller che apre il servizio ha lo stesso UID di Fluidify. L’app autonoma sul polso usa il proprio controller Media3. A20 verifica entrambe le modalità e i controlli Bluetooth e Wear OS |
+| 9 · R12, comando mancante | Media3 1.11.1 non definisce `COMMAND_GET_DEVICE_INFO`. Il player pubblica `DeviceInfo` con `COMMAND_GET_DEVICE_VOLUME` e i comandi di variazione con flag. `R12RemoteVolumeKeysTest` legge il tipo remoto e il volume effettivo |
+| 10 · Media3, API deprecate | Aggiornati il costruttore della connessione, i pulsanti della sessione, la callback di ripresa e i comandi volume. Il fornitore di AudioTrack e i processori audio restano in [DEBITO.md](../DEBITO.md) |
+| 11 · R13, coerenza e caratteri | La riga telefono del polso e il nome di librespot usano lo stesso modello con lo stesso suffisso. Soloist conserva la propria etichetta. `ConnectNameTest` prova il limite con un’emoji composta e `WatchNameTest` imposta un nome personale diverso dal modello |
+| 12 · Test di comportamento | Le prove di C26 e R10 partono dal caso del revisore. Le prove del servizio, del ricevitore, del cambio di motore e del volume chiamano il codice di produzione. `C18WatchNoticeTest` resta una prova delle frasi. A19 copre la notifica sul polso |
+
+La prova del revisore sulla base `241fb7af` è partita nella corsa `fy-rip-rev-rosso`.
+Due test su sette sono falliti come atteso, C26 e R10. Il test del looper ha confermato
+che Media3 respinge il comando dal thread della sfumatura.
+
+Il volume di Connect arriva in un campo numerico del protocollo in cui zero può anche
+essere il valore predefinito. Il core usa l’indicazione sulle capacità del dispositivo
+per distinguere il volume a zero da un dispositivo che non offre il controllo.
+
+
+### Corse dopo la revisione
+
+| Corsa | Esito |
+|---|---|
+| `fy-rip-rev-rosso` | FAIL atteso sulla base. Due regressioni riprodotte su sette prove, prima della correzione |
+| `fy-rip-rev-mirati-a` | FAIL in compilazione. Media3 1.11.1 non contiene `COMMAND_GET_DEVICE_INFO` |
+| `fy-rip-rev-mirati-b` | FAIL in compilazione del controllo della firma. Corretto l’accesso al contesto |
+| `fy-rip-rev-mirati-c` | FAIL nelle prove di autorizzazione e del servizio. Corretto il controllo pacchetto–UID e precisate le condizioni della prova a freddo |
+| `fy-rip-rev-mirati-d` | FAIL nella configurazione delle prove Soloist e Wear. Alla prova del servizio mancava il percorso della libreria nativa simulata e il test SDK 36 richiedeva Java 21 |
+| `fy-rip-rev-mirati-e` | FAIL nella prova del servizio. La creazione del ponte dell’orologio anticipava il caricamento JNI sul PC e la pulizia del test lasciava una sessione Media3 aperta. Il ponte ora richiama JNI al momento di cancellare un trasferimento e la prova rilascia prima la sessione |
+| `fy-rip-rev-servizio` | PASS con Java 21. XML verificati, 23 test senza errori o salti, di cui 8 nel servizio, 10 sui controller, 4 sulla coda Soloist e 1 sul nome dell’orologio |
+| `fy-rip-rev-con-soloist` | FAIL. Generati entrambi gli APK, compilato il core Rust su arm64-v8a e armeabi-v7a e passato il manifest. Due fallimenti su 2.535 test del telefono in `I04PlaybackIntentRegressionTest`. Il ramo ora conserva lo stato audio confermato prima della pausa e il caricamento richiesto da un nuovo play. Verdi core 62, Soloist 149, Wear 202 e wear-protocol 97 |
+| `fy-rip-rev-sfumature` | PASS. XML verificati, 41 test senza errori o salti. Verdi i 25 casi di play e pausa di I04, gli 8 di C26 e gli 8 del servizio |
+| `fy-rip-rev-con-soloist-finale` | PASS in 22 min con Java 21. Entrambi gli APK e il manifest verificati. XML dei cinque moduli, 3.045 test senza errori o salti. Telefono 2.535, core 62, Soloist 149, Wear 202 e wear-protocol 97. Gli esiti Soloist e wear-protocol erano aggiornati per Gradle. Il core Rust era già compilato per le due ABI nella corsa precedente |
+| `fy-rip-rev-senza-soloist` | PASS in 2 min 8 s. Manifest della release senza Soloist verificato. XML contati per tutti i filtri. Telefono 98 in 11 classi, Soloist 35 in 4 classi e Wear 3 in 2 classi. Zero errori o salti. I 62 test del core erano aggiornati per Gradle |
+
+Sono da eseguire sui dispositivi le prove A14–A20 e B27–B30. In particolare, il PC non riproduce la dinamica della sfumatura e il comportamento di Android 17 all’avvio a freddo, né i comandi da Android Auto e Wear OS.
