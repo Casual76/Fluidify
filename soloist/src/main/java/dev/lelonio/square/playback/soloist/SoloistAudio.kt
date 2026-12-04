@@ -81,6 +81,14 @@ class SoloistAudio(
     @Volatile
     var level: ((Float) -> Unit)? = null
 
+    /**
+     * A read-only tap of the music, for the lights that follow it (S6): the
+     * app hands it to its own analyser. The bytes are lent for the call, never
+     * kept or changed; float and 16-bit streams only. Null: nothing is done.
+     */
+    @Volatile
+    var pcm: SoloistPcmTap? = null
+
     /** A stream begins (see [SoloistVolume.onStream]). */
     @Volatile
     var onStream: (() -> Unit)? = null
@@ -190,6 +198,12 @@ class SoloistAudio(
                 val frames = packet.length / (output.source.bytesPerSample * output.channels.coerceAtLeast(1))
                 clock.onReceived(frames.toLong(), output.rate)
                 level?.let { it(PcmLevel.peak(packet.data, packet.length, output.source)) }
+                pcm?.let { tap ->
+                    val float = output.source == PcmEncoding.FLOAT
+                    if (float || output.source == PcmEncoding.S16) {
+                        tap.onPcm(packet.data, packet.length, output.rate, output.channels, float, clock.latencyMs().toLong())
+                    }
+                }
                 lattice.count(packet.data, packet.length, output.source)
                 output.write(packet.data, packet.length)
                 clock.onPlayed(output.playedMs())
@@ -302,4 +316,10 @@ class SoloistVolumeBridge(
             SoloistVolume.Action.None -> Unit
         }
     }
+}
+
+/** See [SoloistAudio.pcm]. */
+fun interface SoloistPcmTap {
+    /** [queuedMs]: how long until this music is heard (written to the output, not played yet). */
+    fun onPcm(data: ByteArray, length: Int, rate: Int, channels: Int, float: Boolean, queuedMs: Long)
 }
