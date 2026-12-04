@@ -310,3 +310,29 @@ per distinguere il volume a zero da un dispositivo che non offre il controllo.
 | `fy-nome-connect-mirati` | PASS con Java 21 (necessario al test Wear su SDK 36). XML verificati, 20 test senza errori o salti. Telefono 7, Wear 1, Soloist 12 |
 
 Sono da eseguire sui dispositivi le prove A14–A20 e B27–B30. In particolare, il PC non riproduce la dinamica della sfumatura e il comportamento di Android 17 all’avvio a freddo, né i comandi da Android Auto e Wear OS.
+
+### Ricontrollo
+
+| Punto del ricontrollo | Correzione e prova |
+|---|---|
+| Pausa a fine sfumatura | Sul thread del player, subito prima della pausa, ricontrolliamo se librespot sta riproducendo in locale. La prova del servizio lo fa diventare specchio prima che scatti la pausa |
+| Pulizia del tentativo | La pulizia e chi aspetta per cambiare dispositivo hanno al massimo 2,5 secondi. Alla scadenza si toglie sempre `keepSounding` per il tentativo scaduto. Se il comando già inviato resta bloccato, il worker cancellato scarta i comandi successivi e la pulizia evita di inviare una pausa che potrebbe arrivare fuori tempo. La prova trattiene il worker fino a dopo la scadenza |
+| Tentativo già fallito | Un intervallo di buffering conserva il tentativo fallito. Un cambio di coda o un comando permette un nuovo tentativo. La prova del servizio ripete la conferma sulla stessa coda e poi invia un comando esplicito |
+| Trasferimento durante la pulizia | Un trasferimento verso Soloist arrivato durante la pulizia resta in attesa. Quando la pulizia finisce, il servizio ricontrolla quale dispositivo è attivo. La prova manda l’evento con il worker ancora fermo |
+| Coda in pausa | Se lo scambio fallisce, libera il candidato solo finché il servizio non lo ha installato. La prova forza un errore dopo l’installazione e fa partire la coda con Soloist |
+| Proiezioni di Soloist | Durante il tentativo si ignora soltanto il dispositivo Soloist di quel telefono, identificato dal suo ID Connect. Il servizio continua a rispettare le proiezioni degli altri dispositivi. La prova fa arrivare prima Soloist e poi un PC. B27 verifica il passaggio reale e annota cosa mostra l’app Spotify sul PC |
+| C25, avvio a freddo | La conferma di riproduzione locale disarma la scadenza. Senza conferma, il servizio chiude l’avvio dopo 15 secondi anche se ha ricevuto più comandi. Le prove del servizio verificano entrambi i casi |
+| C25, consegna del tasto | Il ricevitore segue la dichiarazione di Media3 senza richiedere `MEDIA_CONTENT_CONTROL`. Restano il filtro del tasto, la coda salvata e la verifica dell’account. `C25MediaButtonReceiverTest` controlla manifest e avvio. A17 e A20 controllano il tasto con cuffie vere. [Guida Media3 alla ripresa](https://developer.android.com/media/media3/session/background-playback#playback-resumption) |
+| R12, invii già partiti | Si accetta che due invii già in volo possano arrivare in ordine inverso e che il volume precedente possa comparire per circa due secondi |
+
+Le verifiche con Spotify sul PC, le cuffie e l’orologio restano in A17, A20 e B27.
+
+#### Corse del ricontrollo
+
+| Corsa | Esito |
+|---|---|
+| `fy-nome-connect-ricontrollo-mirati` | PASS con Java 21. XML verificati, 24 test senza errori o salti |
+| `fy-nome-connect-con-soloist` | PASS in 19 min 6 s con Java 21. APK debug del telefono e di Wear, manifest di rilascio, 3.055 test senza errori o salti. Questa corsa precede l’ultima prova sulla priorità del trasferimento durante la pulizia |
+| `fy-nome-connect-senza-soloist` | FAIL per un’aspettativa del nuovo test. La pulizia disattiva `keepSounding` e il nuovo trasferimento lo riattiva per la propria sfumatura. La prova finale controlla la sequenza dei due eventi |
+| `fy-nome-connect-senza-soloist-finale` | PASS in 70 s con Java 21. Manifest di rilascio verificato. XML dei test mirati, 69 telefono, 16 Soloist e 1 Wear. I 62 test del core erano aggiornati per Gradle. Zero errori o salti su 148 |
+| `fy-nome-connect-con-soloist-finale` | PASS in 15 min 55 s con Java 21, dopo 11 min 6 s di coda. APK debug del telefono e di Wear e manifest di rilascio verificati. XML dei cinque moduli, 3.056 test senza errori o salti. Telefono 2.546, Soloist 149, Wear 202, core 62 e protocollo Wear 97. Core, protocollo Wear e compilazione Rust per due ABI erano aggiornati per Gradle |
