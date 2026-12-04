@@ -3,14 +3,14 @@ package dev.lelonio.square.ui.search
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.data.SearchHistoryEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Taking one song out of the recent searches, with a few seconds to change
+ * Taking one song, artist, album or playlist out of the recent searches, with a few seconds to change
  * one's mind (L10, Square 9d6f7d33; "Undo" as the engine's swipe card asks).
  *
  * The row leaves the list at once and comes back where it was on [undo]; the
@@ -23,14 +23,14 @@ class HistoryRemoval(
     private val commit: (String) -> Unit,
     private val holdMillis: Long = HOLD_MILLIS,
 ) {
-    /** The song taken out and not yet forgotten, if any. */
-    var pending: CatalogTrack? by mutableStateOf(null)
+    /** The entry taken out and not yet forgotten, if any. */
+    var pending: SearchHistoryEntry? by mutableStateOf(null)
         private set
     private var timer: Job? = null
 
-    fun remove(track: CatalogTrack) {
+    fun remove(entry: SearchHistoryEntry) {
         flush()
-        pending = track
+        pending = entry
         timer = scope.launch {
             delay(holdMillis)
             flush()
@@ -53,7 +53,7 @@ class HistoryRemoval(
     }
 
     /** The list as it should be drawn. */
-    fun visible(history: List<CatalogTrack>): List<CatalogTrack> {
+    fun visible(history: List<SearchHistoryEntry>): List<SearchHistoryEntry> {
         val taken = pending ?: return history
         return history.filterNot { it.uri == taken.uri }
     }

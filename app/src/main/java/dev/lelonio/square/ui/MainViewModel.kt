@@ -1670,13 +1670,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /**
-     * Songs found by searching and played, newest first.
-     *
-     * Filtered by the source in use, like [recent]: a Spotify track is not
-     * something the YouTube Music backend can play, and offering it would be
-     * offering a row that does nothing.
+     * Songs found by searching and played, and artists, albums and playlists
+     * opened from the results, newest first.
      */
-    val searchHistory: StateFlow<List<CatalogTrack>> = container.searchHistory.tracks
+    val searchHistory: StateFlow<List<dev.lelonio.square.data.SearchHistoryEntry>> =
+        container.searchHistory.entries
 
     private val _credits =
         MutableStateFlow<dev.lelonio.square.backend.spotify.SpotifyCredits.Credits?>(null)
@@ -1825,6 +1823,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun recordSearchPlay(track: CatalogTrack): Job? {
         val access = container.accountLocalData.capture() ?: return null
         return viewModelScope.launch { container.searchHistory.record(access, track) }
+    }
+
+    /** Called when an artist, album or playlist is opened from the results or the recent searches. */
+    fun recordSearchOpen(item: SearchItem): Job? {
+        val access = container.accountLocalData.capture() ?: return null
+        return viewModelScope.launch { container.searchHistory.record(access, item) }
     }
 
     fun forgetSearchPlay(uri: String): Job? {

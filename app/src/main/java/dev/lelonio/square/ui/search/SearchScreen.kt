@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.lelonio.square.R
 import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.data.SearchHistoryEntry
 import dev.lelonio.square.data.SearchItem
 import dev.lelonio.square.data.SearchResultScope
 import dev.lelonio.square.data.countOf
@@ -101,12 +102,13 @@ fun SearchScreen(
     onConnectWebApi: () -> Unit,
     onPlayTrack: (List<CatalogTrack>, Int) -> Unit,
     /**
-     * Songs found by searching and played before, newest first.
+     * Songs found by searching and played before, and artists, albums and
+     * playlists opened from the results, newest first.
      *
      * Shown in place of the prompt on an empty box, which is where a list of
      * things somebody already wanted belongs.
      */
-    history: List<CatalogTrack>,
+    history: List<SearchHistoryEntry>,
     onClearHistory: () -> Unit,
     onEnqueue: (CatalogTrack) -> Unit,
     /** Opens the same track sheet the library rows open. */
@@ -118,11 +120,11 @@ fun SearchScreen(
     /** L10 (Square a08d90bb): the next page, asked for as the list nears its end. */
     onLoadMore: (dev.lelonio.square.data.SearchResultKind) -> Unit = {},
     /** L10 (Square 9d6f7d33): one recent search out, dragged off to the right. */
-    onRemoveHistory: (CatalogTrack) -> Unit = {},
+    onRemoveHistory: (SearchHistoryEntry) -> Unit = {},
     /** The one just taken out, while it can still be put back; see HistoryRemoval. */
-    removedHistory: CatalogTrack? = null,
+    removedHistory: SearchHistoryEntry? = null,
     onUndoRemoveHistory: () -> Unit = {},
-    /** The menu of a recent search, which can also take it out; the track menu otherwise. */
+    /** The menu of a recent song, which can also take it out; the track menu otherwise. */
     onHistoryMenu: ((CatalogTrack) -> Unit)? = null,
 ) {
     var kind by remember(state.query, state.resultScope) { mutableStateOf(Kind.ALL) }
@@ -239,16 +241,18 @@ fun SearchScreen(
                 }
                 // L10: a few seconds to put it back, in its own place.
                 if (removedHistory != null) item(key = "history-undo", contentType = "undo") {
-                    HistoryUndo(removedHistory.name, onUndoRemoveHistory)
+                    HistoryUndo(removedHistory.title, onUndoRemoveHistory)
                 }
+                // The songs alone are the queue a recent song plays in.
+                val historyTracks = history.mapNotNull { it.track }
                 items(
                     count = history.size,
                     key = { "history-${history[it].uri}" },
-                    contentType = { "track" },
+                    contentType = { if (history[it].track != null) "track" else "result" },
                 ) { index ->
-                    val track = history[index]
+                    val entry = history[index]
                     // L10 (Square 9d6f7d33): to the right takes it out of the
-                    // recent searches, to the left still queues it. The
+                    // recent searches, to the left still queues a song. The
                     // engine's gesture, so both are TalkBack actions too.
                     val swipe = rememberFluidSwipeState()
                     val removeAction = FluidSwipeAction(
@@ -256,28 +260,48 @@ fun SearchScreen(
                         icon = PhosphorIcons.Regular.Trash,
                         color = MaterialTheme.colorScheme.error,
                         removesItem = true,
-                    ) { onRemoveHistory(track) }
-                    val queueAction = FluidSwipeAction(
-                        label = queueLabel,
-                        icon = PhosphorIcons.Regular.Queue,
-                        color = MaterialTheme.colorScheme.primary,
-                    ) { onEnqueue(track) }
-                    ResultRow(
-                        title = track.name,
-                        subtitle = track.artist,
-                        artworkUrl = track.artworkUrl,
-                        highlighted = track.uri == nowPlayingUri,
-                        round = false,
-                        // The list itself is the queue, as a playlist would
-                        // be: playing the third song leaves the two after it
-                        // to follow.
-                        onClick = { onPlayTrack(history, index) },
-                        onMenu = { (onHistoryMenu ?: onTrackMenu)(track) },
-                        explicit = track.explicit,
-                        modifier = Modifier
-                            .testTag("search-history-row")
-                            .fluidSwipeActions(swipe, startAction = removeAction, endAction = queueAction),
-                    )
+                    ) { onRemoveHistory(entry) }
+                    val track = entry.track
+                    val opened = entry.context
+                    if (track != null) {
+                        val queueAction = FluidSwipeAction(
+                            label = queueLabel,
+                            icon = PhosphorIcons.Regular.Queue,
+                            color = MaterialTheme.colorScheme.primary,
+                        ) { onEnqueue(track) }
+                        ResultRow(
+                            title = track.name,
+                            subtitle = track.artist,
+                            artworkUrl = track.artworkUrl,
+                            highlighted = track.uri == nowPlayingUri,
+                            round = false,
+                            // The list itself is the queue, as a playlist would
+                            // be: playing the third song leaves the two after it
+                            // to follow.
+                            onClick = { onPlayTrack(historyTracks, historyTracks.indexOf(track).coerceAtLeast(0)) },
+                            onMenu = { (onHistoryMenu ?: onTrackMenu)(track) },
+                            explicit = track.explicit,
+                            modifier = Modifier
+                                .testTag("search-history-row")
+                                .fluidSwipeActions(swipe, startAction = removeAction, endAction = queueAction),
+                        )
+                    } else if (opened != null) {
+                        // An artist, album or playlist opened from the results
+                        // (Square): it opens again; there is nothing to queue.
+                        val kind = historyKindLabel(opened.uri)
+                        ResultRow(
+                            title = opened.title,
+                            subtitle = kind?.let { stringResource(it) } ?: opened.subtitle,
+                            artworkUrl = opened.artworkUrl,
+                            highlighted = false,
+                            round = opened.uri.startsWith(ARTIST_PREFIX),
+                            onClick = { onOpenContext(opened.toSearchItem()) },
+                            onMenu = null,
+                            modifier = Modifier
+                                .testTag("search-history-row")
+                                .fluidSwipeActions(swipe, startAction = removeAction),
+                        )
+                    }
                 }
                 item(contentType = "tail") { Box(Modifier.height(24.dp)) }
             }
@@ -611,6 +635,17 @@ private fun StatusBox(content: @Composable () -> Unit) {
 private val BadgeFilm: androidx.compose.ui.graphics.Color
     @androidx.compose.runtime.Composable get() =
         dev.lelonio.square.ui.theme.glassFilm(0.16f)
+
+/** What a recent artist, album or playlist is, from its address; null for a kind the app does not name. */
+@StringRes
+internal fun historyKindLabel(uri: String): Int? = when {
+    uri.startsWith(ARTIST_PREFIX) -> R.string.artist
+    uri.startsWith("spotify:album:") -> R.string.album
+    uri.startsWith("spotify:playlist:") -> R.string.playlist
+    else -> null
+}
+
+private const val ARTIST_PREFIX = "spotify:artist:"
 
 /** How many of each kind the combined page shows before the chips take over. */
 private const val TOP_RESULTS = 4

@@ -1518,7 +1518,9 @@ fun SquareApp(
                                     trackMenu = TrackMenuRequest(
                                         track = track,
                                         removable = false,
-                                        removeFromHistory = { historyRemoval.remove(track) },
+                                        removeFromHistory = {
+                                            historyRemoval.remove(dev.lelonio.square.data.SearchHistoryEntry.of(track))
+                                        },
                                     )
                                 },
                                 onEnqueue = onEnqueue,
@@ -1531,6 +1533,8 @@ fun SquareApp(
                                     )
                                 },
                                 onOpenContext = { item ->
+                                    // Remembered among the recent searches, as Square does (Alessio, 4/12).
+                                    viewModel.recordSearchOpen(item)
                                     openPlaylist(
                                         CatalogPlaylist(item.uri, item.title, item.artworkUrl))
                                 },
