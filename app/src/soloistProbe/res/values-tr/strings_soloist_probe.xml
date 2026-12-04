@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Soloist's test page: test builds (debug, dev) only. -->
+    <string name="soloist_probe_label">Soloist (test)</string>
+    <string name="soloist_probe_title">Soloist (test sayfası)</string>
+    <string name="soloist_probe_switch">Soloist\'i kullan (deneysel)</string>
+    <string name="soloist_probe_key_hint">Soloist anahtarı</string>
+    <string name="soloist_probe_key_save">Anahtarı kaydet</string>
+    <string name="soloist_probe_download">Soloist sürümünü indir</string>
+    <string name="soloist_probe_start">Soloist\'i başlat</string>
+    <string name="soloist_probe_pair">Spotify uygulamasıyla eşle</string>
+    <string name="soloist_probe_pair_cancel">Eşlemeyi iptal et</string>
+    <string name="soloist_probe_stop">Soloist\'i durdur</string>
+    <string name="soloist_probe_status" formatted="true">Sürüm: %1$s · kalan gün: %2$s\nHesap: %3$s\nÇalan: %4$s\nÇalışıyor/oturum açık/eşleniyor/duyuruldu: %5$s\nConnect adı: %6$s\nSes: %7$s\nSon hata: %8$s</string>
+</resources>
