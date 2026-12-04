@@ -30,7 +30,7 @@ Lista completa: [PROVE-SESSIONE.md](PROVE-SESSIONE.md).
 
 ## Ultimo aggiornamento
 
-2026-12-04 05:21 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-04 05:30 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -92,7 +92,7 @@ Task id (per `task_status` / `task_cancel`):
 
 ## Prossimi passi dell'orchestratore
 
-1. **R25** (indaco F8.91 + F8.94, fine prove verso le 6): girarla a un agente che sposti il sottomodulo, tolga il ripiego indaco (FY-02) e aggiunga `FluidDiagnostics.addSection("soloist", …)` (F8.94). Poi **R26** (F8.98 + FY-06): testi del Laboratorio e del foglio «Segnala un problema» in 8 lingue (`titleRes`…, `FluidifyExperimentsTest` da riscrivere).
+1. **R25** (indaco F8.91 + F8.94, fine prove verso le 6): girarla a un agente che sposti il sottomodulo, tolga il ripiego indaco (FY-02) e aggiunga `FluidDiagnostics.addSection("soloist", …)` (F8.94). Poi **R26** (F8.98 + FY-06): testi del Laboratorio e del foglio «Segnala un problema» in 8 lingue (`titleRes`/`summaryRes`/`warningRes`, `FluidLabLabelResources`, `FluidFeedbackLabelResources`, `addSection(…, titleRes)`, `fluidFeedbackLabels(…)` a Host e Row, `shareLabels`; `FluidifyExperimentsTest` da riscrivere).
 2. ~~Correzione del focus di Soloist~~: fatta (`d282988c`) e **unita alle 05:21** (merge `28123dee`); la prova è dentro B6 di `PROVE-SESSIONE.md`.
 3. **Dopo le 14**:
    - fare le domande ad Alessio;
@@ -118,7 +118,7 @@ Task id (per `task_status` / `task_cancel`):
 | FY-03 | Colore di Pampa Store sull'orologio col player vuoto | **Ritirata** (Alessio, 20:00: «al polso basta l'indaco»). |
 | FY-04 | Un testo diagnostico dell'app dentro «Segnala un problema» (es. `FluidDiagnostics.addSection("soloist") { … }`, con limite di dimensione e filtri dei dati personali) per il registro di Soloist | Bassa (serve in S6/S8). Ripiego: registro nella pagina di Soloist con «copia». Presa dall'engine come **F8.94**: **pronta** (2026-12-04 00:42), entra nella **R25**. Uso e cose da fare dal lato di Soloist (SHA a 12 caratteri, niente nome dell'account, niente numeri lunghi nudi) in `docs/piano-4.0/soloist/RICHIESTE-FY.md`, per S6. |
 | FY-05 | I testi di una funzione sperimentale (e le parole della sezione, `FluidLabLabels`) in tutte le lingue dell'app, non solo en/it (per esempio `@StringRes` o `(Locale) -> String`) | Media (prima della beta di Soloist). Inoltrata all'engine il 4/12 alle 02:31; presa come **F8.98** (Sonnet xhigh, alle 02:32): risorse Android `@StringRes` con i ripieghi di Android, en/it invariati, nei report la funzione si riconosce dalla chiave. **Pronta** (03:24), arriva nella **R26**: frasi nei nostri `strings.xml` per lingua, `titleRes`/`summaryRes`/`warningRes`, `FluidLabLabelResources`; da riscrivere `FluidifyExperimentsTest`. Istruzioni girate a S6–S7. Ripiego: inglese in de/es/fr/hi/pt/tr. Testi in `FluidifyExperiments.kt`. |
-| FY-06 | Il foglio «Segnala un problema» (`engine-feedback`) e i titoli di `addSection` in tutte le lingue dell'app (oggi solo it/en), con risorse Android come F8.98 | Bassa-media (prima della grande uscita). Inoltrata all'engine il 4/12 alle 03:24; **presa dentro F8.98** (stesso agente), arriva nella **R26**: `titleRes` per `addSection` e risorse per le parole del foglio, ripiego inglese. |
+| FY-06 | Il foglio «Segnala un problema» (`engine-feedback`) e i titoli di `addSection` in tutte le lingue dell'app (oggi solo it/en), con risorse Android come F8.98 | Bassa-media (prima della grande uscita). Inoltrata all'engine il 4/12 alle 03:24; presa dentro F8.98, **pronta** (05:30), arriva nella **R26**. Uso: `FluidFeedbackLabelResources`; `addSection(chiave, titleRes = …)`; passare `fluidFeedbackLabels(…)` sia a `FluidFeedbackHost` sia a `FluidFeedbackRow` (`SettingsScreen.kt:566`) e anche `shareLabels`. Limiti noti: parole composte lunghe a capo al 200%, schermata del disegno in it/en salvo il titolo, `sendFileDetail` non mostrato. |
 
 Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`), adottati in A3.
 
