@@ -74,7 +74,7 @@ val LocalInkOverride = compositionLocalOf<Color?> { null }
  * transparent for the backdrop to show through.
  *
  * The playing cover supplies the accent. With no artwork, the theme uses the
- * shared Pampa Store accent and falls back to indigo.
+ * shared Pampa Store accent and falls back to Iris.
  */
 @Composable
 fun SquareTheme(

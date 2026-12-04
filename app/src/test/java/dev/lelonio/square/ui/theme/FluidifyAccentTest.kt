@@ -12,14 +12,14 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 /**
- * FY-02 (engine R25, F8.91): the phone and the widget start from the engine's Pampa indigo, the
- * same object the engine knows (its dark side softens the aurora only for that one), and no longer
- * from the R22 «ocean» preset looked up by name (#5856D6 / #7D7AFF).
+ * F8.91d (engine R28): the phone and widget share the engine's Iris brand. Old Store colours and
+ * saved Indigo names must resolve to that same brand so an upgrade keeps the selection active.
  */
 class FluidifyAccentTest {
     @Test
-    fun `the empty player is the common Pampa indigo`() {
+    fun `the empty player starts from Iris`() {
         assertSame(FluidDefaultBrand, FluidifyDefaultBrand)
+        assertEquals("Iris", FluidifyDefaultBrand.label)
         assertEquals(Color(0xFF504CC7), FluidifyDefaultBrand.light)
         assertEquals(Color(0xFF8A89E2), FluidifyDefaultBrand.dark)
     }
@@ -30,34 +30,31 @@ class FluidifyAccentTest {
     }
 
     @Test
-    fun `Store colors at or near the brand select Pampa in both themes`() {
-        for (hex in listOf("#504CC7", "#8A89E2", "#514DC8")) {
-            val settings = EngineAppearanceLayer(accent = hex)
-                .applyTo(FluidifyDefaultAccentSettings)
-                .accentSettings()
-
-            val choice = FluidAppearance.accentChoice(settings, dynamicSupported = false)
-            assertEquals(hex, FluidAccentChoice.Brand, choice)
-            assertEquals("Pampa", FluidifyDefaultBrand.label)
-            assertEquals(hex, FluidifyDefaultBrand.light, fluidColorScheme(settings, false, FluidifyDefaultBrand).primary)
-            assertEquals(hex, FluidifyDefaultBrand.dark, fluidColorScheme(settings, true, FluidifyDefaultBrand).primary)
-        }
+    fun `Store colors at or near the brand select Iris in both themes`() {
+        listOf("#504CC7", "#8A89E2", "#514DC8").forEach(::assertIrisSelection)
     }
 
     @Test
-    fun `the exact iOS indigo still selects its own preset`() {
-        val settings = EngineAppearanceLayer(accent = "#5856D6")
+    fun `legacy Indigo values select the same Iris brand`() {
+        listOf("#5856D6", "#7D7AFF", "ocean", "indigo", "indaco", "iris").forEach(::assertIrisSelection)
+    }
+
+    private fun assertIrisSelection(value: String) {
+        val settings = EngineAppearanceLayer(accent = value)
             .applyTo(FluidifyDefaultAccentSettings)
             .accentSettings()
 
-        assertEquals(FluidAccentChoice.Preset("ocean"), FluidAppearance.accentChoice(settings, dynamicSupported = false))
-        assertEquals(Color(0xFF5856D6), fluidColorScheme(settings, false, FluidifyDefaultBrand).primary)
+        val choice = FluidAppearance.accentChoice(settings, dynamicSupported = false)
+        assertEquals(value, FluidAccentChoice.Brand, choice)
+        assertEquals(value, FluidifyDefaultBrand.light, fluidColorScheme(settings, false, FluidifyDefaultBrand).primary)
+        assertEquals(value, FluidifyDefaultBrand.dark, fluidColorScheme(settings, true, FluidifyDefaultBrand).primary)
     }
 
     @Test
     fun `the playing cover is its own preset`() {
-        val cover = artworkAccentPreset(Color(0xFF00AA55))
-        assertEquals(Color(0xFF00AA55), cover.light)
-        assertEquals(Color(0xFF00AA55), cover.dark)
+        val seed = Color(0xFF00AA55)
+        val cover = artworkAccentPreset(seed)
+        assertEquals(seed, fluidColorScheme(FluidifyDefaultAccentSettings, false, cover).primary)
+        assertEquals(seed, fluidColorScheme(FluidifyDefaultAccentSettings, true, cover).primary)
     }
 }

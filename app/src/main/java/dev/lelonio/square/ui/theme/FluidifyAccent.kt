@@ -6,10 +6,8 @@ import dev.antigravity.fluidengine.ui.theme.AccentPreset
 import dev.antigravity.fluidengine.ui.theme.FluidDefaultBrand
 
 /**
- * FY-02 (engine R25, F8.91): the Pampa indigo every Pampa app starts from, #504CC7 light and
- * #8A89E2 dark. The engine's own preset, not a copy: FluidTheme recognises it (the softer aurora
- * of the Pampa dark side), and a later change of the common indigo reaches Fluidify by itself.
- * The playing cover still wins; with nothing playing the Pampa Store choice does.
+ * The engine's shared Iris brand supplies the palette and its softer dark aurora. The playing
+ * cover takes precedence, then the Pampa Store choice, then Iris.
  */
 internal val FluidifyDefaultBrand: AccentPreset = FluidDefaultBrand
 internal val FluidifyDefaultAccentSettings = EngineSettings()
