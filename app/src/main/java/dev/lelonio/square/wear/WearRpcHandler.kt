@@ -224,7 +224,7 @@ class WearRpcHandler(private val app: SquareApplication, private val bridge: Pho
         }
         val thisPhone = if (phone.isThisPhone) phone else phone.copy(
             id = PhoneWearBridge.PHONE_DEVICE_ID,
-            name = android.os.Build.MODEL,
+            name = dev.lelonio.square.playback.ConnectName.of(app),
             isThisPhone = true,
         )
         val activeId = if (RemoteConnect.elsewhereActive.value) {

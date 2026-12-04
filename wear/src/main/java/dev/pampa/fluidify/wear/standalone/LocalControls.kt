@@ -77,7 +77,7 @@ class LocalControls(
 ) : PlaybackControls {
 
     /** How the watch appears in its own device row: the same name as in the account's list. */
-    private val watchName: String by lazy { WatchName.of(context) }
+    private val watchName: String by lazy { WatchName.connectName(context) }
 
     private val _nowPlaying = MutableStateFlow(NowPlaying(null, LinkStatus.CONNECTED))
     override val nowPlaying: StateFlow<NowPlaying> = _nowPlaying.asStateFlow()

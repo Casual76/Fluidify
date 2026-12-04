@@ -324,7 +324,7 @@ class WatchEngine(
         Route.PROXY, Route.NONE -> BitrateSteps.LOW
     }
 
-    private fun deviceName(): String = WatchName.of(context)
+    private fun deviceName(): String = WatchName.connectName(context)
 
     private companion object {
         const val TAG = "WatchEngine"

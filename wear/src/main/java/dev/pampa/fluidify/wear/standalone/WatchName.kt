@@ -34,6 +34,21 @@ object WatchName {
         return candidates.mapNotNull { it?.let(::clean) }.firstOrNull() ?: FALLBACK
     }
 
+    /**
+     * The name in the account's device list (R13): the watch's own name and the app's after it,
+     * "Galaxy Watch7 (Fluidify)", so it is not taken for Spotify's own watch app; the test copy
+     * (`.e4`) says "(Fluidify prova)", as the phone does.
+     */
+    fun connectName(context: Context): String = withApp(of(context), context.packageName.endsWith(".e4"))
+
+    fun withApp(name: String, testBuild: Boolean): String {
+        val suffix = if (testBuild) " (Fluidify prova)" else " (Fluidify)"
+        return name.take(MAX_LENGTH - suffix.length).trimEnd() + suffix
+    }
+
+    /** Spotify trims longer names; the suffix is kept whole. */
+    private const val MAX_LENGTH = 64
+
     /** "Galaxy Watch7 (L5LJ)" → "Galaxy Watch7"; blank → null. */
     fun clean(name: String): String? {
         val trimmed = name.trim()

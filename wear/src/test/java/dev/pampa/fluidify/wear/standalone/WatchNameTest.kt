@@ -21,4 +21,13 @@ class WatchNameTest {
     fun blankIsNoName() {
         assertNull(WatchName.clean("   "))
     }
+
+    @Test
+    fun theConnectNameSaysFluidifyAndTheTestCopySaysSo() {
+        assertEquals("Galaxy Watch7 (Fluidify)", WatchName.withApp("Galaxy Watch7", testBuild = false))
+        assertEquals("Galaxy Watch7 (Fluidify prova)", WatchName.withApp("Galaxy Watch7", testBuild = true))
+        val long = WatchName.withApp("w".repeat(100), testBuild = true)
+        assertEquals(64, long.length)
+        assertEquals(true, long.endsWith(" (Fluidify prova)"))
+    }
 }

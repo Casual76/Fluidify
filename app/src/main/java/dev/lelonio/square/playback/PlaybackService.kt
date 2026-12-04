@@ -1996,7 +1996,7 @@ class PlaybackService : MediaLibraryService() {
                     val initial = SpotifyNetworkPolicy.snapshot()
                     nativeHandle = NativeBridge.startLocal(
                         clientId = SpotifyOAuth.CLIENT_ID,
-                        deviceName = android.os.Build.MODEL ?: "Android",
+                        deviceName = ConnectName.of(this@PlaybackService),
                         deviceId = container.preferences.deviceId(),
                         credentialsDir = filesDir.resolve("librespot").absolutePath,
                         cacheDir = cacheDir.absolutePath,
