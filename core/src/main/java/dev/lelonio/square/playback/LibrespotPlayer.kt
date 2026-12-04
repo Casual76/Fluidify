@@ -2274,7 +2274,7 @@ class LibrespotPlayer(
             "playing" -> {
                 // Music this side did not start (see [takeFocusOnEnginePlay]): asked for now, and
                 // refused means something else has the output, so it stops rather than talk over it.
-                if (((takeFocusOnEnginePlay || needsFocusOnEnginePlay) && !focus.requestFocus()) ||
+                if (((takeFocusOnEnginePlay || needsFocusOnEnginePlay) && !focus.requestFocus(takeBack = false)) ||
                     focus.isPlaybackSuppressed
                 ) {
                     wantPlay = false

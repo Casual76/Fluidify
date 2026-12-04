@@ -571,7 +571,7 @@
     <string name="wrapped_subtitle">Revive tu año en Spotify.</string>
     <string name="wrapped_go">¡Vamos!</string>
     <string name="wrapped_for_you">Solo para ti</string>
-    <string name="wrapped_top_songs">Tus canciones favoritas de %1$d</string>
+    <string name="wrapped_playlist">Playlist de tu Wrapped %1$d</string>
     <string name="wrapped_playlist_n">Wrapped %1$d · playlist %2$d</string>
     <string name="wrapped_next">Historia siguiente</string>
     <string name="wrapped_previous">Historia anterior</string>
@@ -581,4 +581,5 @@
     <string name="wrapped_mute">Silenciar la música</string>
     <string name="wrapped_unmute">Activar la música</string>
     <string name="wrapped_play_song">Reproducir %1$s</string>
+    <string name="wrapped_queue_song">Añadir %1$s a la cola</string>
 </resources>

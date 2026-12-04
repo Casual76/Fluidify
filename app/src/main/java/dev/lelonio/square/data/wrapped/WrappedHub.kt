@@ -83,23 +83,23 @@ object WrappedHub {
     }
 
     /**
-     * The account's own Wrapped playlists as tiles, named and drawn from what the app already
-     * holds ([known]: the library, the home's rows, the browse page) and otherwise from
-     * [fallbackName] (the first one, "Your Top Songs 2026") or [otherName] (the rest).
+     * The account's own Wrapped playlists as tiles, with real names only: the answer's own
+     * ([WrappedFeed.Playlist.name]), else the one the app already holds ([known]: the library, the
+     * home's rows, the browse page), else a neutral one ([neutralName], given the tile's place
+     * from 1) that says what it is without guessing what is in it.
      *
-     * Fluidify has no query for one playlist's name without the Web API, and the Wrapped's own
-     * answer names none of them; a tile whose name is a guess is still the right playlist.
+     * The picture is the one the app holds, if any; otherwise the tile draws its own.
      */
     fun ownPlaylists(
-        uris: List<String>,
+        found: List<WrappedFeed.Playlist>,
         known: List<CatalogPlaylist>,
-        fallbackName: String,
-        otherName: (Int) -> String,
+        neutralName: (Int) -> String,
     ): List<CatalogPlaylist> {
-        val byUri = known.associateBy { it.uri }
-        return uris.distinct().mapIndexed { index, uri ->
-            byUri[uri]?.takeIf { it.name.isNotBlank() }
-                ?: CatalogPlaylist(uri = uri, name = if (index == 0) fallbackName else otherName(index + 1))
+        val byUri = known.filter { it.name.isNotBlank() }.associateBy { it.uri }
+        return found.distinctBy { it.uri }.mapIndexed { index, playlist ->
+            val held = byUri[playlist.uri]
+            val name = playlist.name?.takeIf { it.isNotBlank() } ?: held?.name ?: neutralName(index + 1)
+            held?.copy(name = name) ?: CatalogPlaylist(uri = playlist.uri, name = name)
         }
     }
 

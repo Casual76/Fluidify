@@ -263,28 +263,79 @@ object WrappedFeed {
         return stories
     }
 
+    /** One of the account's own Wrapped playlists, with its name when the answer gives one. */
+    data class Playlist(val uri: String, val name: String?)
+
     /**
-     * The account's own Wrapped playlists the stories point to ("Your Top Songs 2026"), in the
-     * order they first appear. Read from every string in the answer, wherever it sits.
+     * The account's own Wrapped playlists the stories point to, in the order they first appear,
+     * read from every string in the answer wherever it sits.
+     *
+     * The name is the answer's own when the message holding the link has one in field 1, where a
+     * track has its name ([song]); otherwise null, and the app names the tile itself. Never a
+     * guess from the order ("the first one is the top songs").
      */
-    fun playlists(bytes: ByteArray): List<String> {
-        val found = LinkedHashSet<String>()
+    fun playlists(bytes: ByteArray): List<Playlist> {
+        val found = LinkedHashMap<String, String?>()
         fun look(message: ByteArray, depth: Int) {
             if (depth > MAX_DEPTH) return
-            for (field in fields(message).orEmpty()) {
+            val parsed = fields(message) ?: return
+            for (field in parsed) {
                 val child = field.bytes ?: continue
                 // A link can sit inside a longer string (a deep link, a uri with a suffix).
                 val inString = text(child)?.let { string -> PLAYLIST.findAll(string).map { it.value }.toList() }
                 if (!inString.isNullOrEmpty()) {
-                    found += inString
+                    val name = parsed.firstOrNull { it.number == 1 && it !== field }?.bytes?.let(::text)
+                        ?.trim()?.takeIf(::readsAsAName)
+                    for (uri in inString) {
+                        if (found[uri] == null) found[uri] = name
+                    }
                     continue
                 }
                 look(child, depth + 1)
             }
         }
         look(bytes, 0)
-        return found.toList()
+        return found.map { (uri, name) -> Playlist(uri, name) }
     }
+
+    /** Words a person could have named a playlist with: not a link, not a code, not blank. */
+    private fun readsAsAName(text: String): Boolean =
+        text.length in 1..120 &&
+            text.any { it.isLetter() } &&
+            !text.contains("://") &&
+            !text.startsWith("spotify:") &&
+            !text.contains('\n')
+
+    /**
+     * The year the answer is the Wrapped of, read from the answer itself ("wrapped-2026" in the
+     * addresses of its pictures and animations, "Wrapped 2026" in its words): the one named most
+     * often. Null when it names none.
+     *
+     * The phone's clock only says which season it is; a feed that still serves last year's
+     * stories (before the new ones are out) must not be shown under this year's title.
+     */
+    fun year(bytes: ByteArray): Int? {
+        val counts = HashMap<Int, Int>()
+        fun look(message: ByteArray, depth: Int) {
+            if (depth > MAX_DEPTH) return
+            for (field in fields(message).orEmpty()) {
+                val child = field.bytes ?: continue
+                val string = text(child)
+                if (string != null) {
+                    for (match in YEAR.findAll(string)) {
+                        val year = match.groupValues[1].toInt()
+                        counts[year] = (counts[year] ?: 0) + 1
+                    }
+                    if (fields(child) == null || string.contains(' ')) continue
+                }
+                look(child, depth + 1)
+            }
+        }
+        look(bytes, 0)
+        return counts.maxWithOrNull(compareBy<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })?.key
+    }
+
+    private val YEAR = Regex("(?i)wrapped[-_ ]?(20\\d{2})(?!\\d)")
 
     private val PLAYLIST = Regex("spotify:playlist:[A-Za-z0-9]{22}(?![A-Za-z0-9])")
 
@@ -365,6 +416,8 @@ object WrappedFeed {
         )
     }
 
+    private val BLANK = Regex("\\$(\\d+)")
+
     /** The number in "1", "#1", "n. 1" or "N. 1", or null. */
     internal fun rankOf(text: String): Int? =
         RANK.find(text.trim())?.groupValues?.get(1)?.toIntOrNull()
@@ -396,9 +449,11 @@ object WrappedFeed {
         // A sentence with blanks, and the words that fill them.
         val template = message.firstOrNull { it.number == 1 }?.bytes?.let(::fields)?.let(::run)
         if (template != null && template.text.contains("$1")) {
-            var sentence = template.text
-            message.filter { it.number == 2 }.mapNotNull { it.bytes?.let(::fields)?.let(::run) }
-                .forEachIndexed { n, part -> sentence = sentence.replace("$${n + 1}", part.text) }
+            val parts = message.filter { it.number == 2 }.mapNotNull { it.bytes?.let(::fields)?.let(::run) }
+            // Each blank once, by its whole number: "$1" does not eat the start of "$10".
+            val sentence = BLANK.replace(template.text) { blank ->
+                parts.getOrNull(blank.groupValues[1].toInt() - 1)?.text ?: blank.value
+            }
             // Its alignment in 3: 3 centred, the rest from the start.
             val align = message.firstOrNull { it.number == 3 && it.bytes == null }?.varint
             runs += template.copy(text = sentence, centered = align == null || align == 3L)

@@ -1996,6 +1996,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Somebody else's library must not be sitting in the cache when the
         // next account signs in.
         contextCache.clear()
+        // Nor their year: the Wrapped is kept in memory for the account that asked.
+        dev.lelonio.square.data.wrapped.SpotifyWrapped.forget()
         val previousCleanup = accountCleanup
         accountCleanup = viewModelScope.launch {
             withContext(kotlinx.coroutines.NonCancellable) {

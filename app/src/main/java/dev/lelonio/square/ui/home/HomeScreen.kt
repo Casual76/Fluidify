@@ -195,11 +195,11 @@ fun HomeScreen(
     shelves: List<dev.lelonio.square.data.HomeShelf> = emptyList(),
     airPods: dev.lelonio.square.ui.airpods.AirPodsUiBinding? = null,
     onSetupWebApi: () -> Unit = onOpenSettings,
+    /** Adds a track to the queue; the Wrapped's song pill uses it when told to (see below). */
+    onEnqueue: (CatalogTrack) -> Unit = {},
 ) {
     when (state) {
         MainViewModel.UiState.LoggedOut -> Centered {
-            // Nothing of the account's year stays in the app once it has signed out.
-            LaunchedEffect(Unit) { dev.lelonio.square.data.wrapped.SpotifyWrapped.forget() }
             AppIcon(84.dp)
             FluidifyWordmark(height = 28.dp)
             Text(
@@ -263,9 +263,15 @@ fun HomeScreen(
             }
             val filter = chips.firstOrNull { it.name == filterName } ?: Feed.ALL
             var wrappedOpen by rememberSaveable { mutableStateOf(false) }
-            // A Wrapped that goes (the season closes, another account) takes its stories with it,
-            // rather than leaving them to open by themselves the next time there is one.
-            LaunchedEffect(wrapped == null) { if (wrapped == null) wrappedOpen = false }
+            // A Wrapped that goes (the season closes, another account) takes its stories and its
+            // chip with it, rather than leaving them to come back by themselves the next time
+            // there is one.
+            LaunchedEffect(wrapped == null) {
+                if (wrapped == null) {
+                    wrappedOpen = false
+                    if (filterName == Feed.WRAPPED.name) filterName = Feed.ALL.name
+                }
+            }
             val wrappedHub by dev.lelonio.square.data.wrapped.SpotifyWrapped.hub.collectAsState()
             val wrappedHubLoading by dev.lelonio.square.data.wrapped.SpotifyWrapped.hubLoading.collectAsState()
             val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -278,15 +284,14 @@ fun HomeScreen(
             }
             val wrappedLabel = stringResource(R.string.wrapped_chip)
             val wrappedOwnTitle = stringResource(R.string.wrapped_for_you)
-            val wrappedTopSongs = wrapped?.let { stringResource(R.string.wrapped_top_songs, it.year) }.orEmpty()
+            val wrappedFirstName = wrapped?.let { stringResource(R.string.wrapped_playlist, it.year) }.orEmpty()
             val wrappedOtherName = stringResource(R.string.wrapped_playlist_n)
             val wrappedShelves = remember(wrapped, wrappedHub, state.playlists, shelves) {
                 val offer = wrapped ?: return@remember emptyList()
                 val own = dev.lelonio.square.data.wrapped.WrappedHub.ownPlaylists(
-                    uris = offer.playlists,
+                    found = offer.playlists,
                     known = state.playlists + shelves.flatMap { it.items } + wrappedHub.orEmpty().flatMap { it.items },
-                    fallbackName = wrappedTopSongs,
-                    otherName = { n -> String.format(wrappedOtherName, offer.year, n) },
+                    neutralName = { n -> if (n == 1) wrappedFirstName else String.format(wrappedOtherName, offer.year, n) },
                 )
                 dev.lelonio.square.data.wrapped.WrappedHub.shelves(own, wrappedOwnTitle, wrappedHub.orEmpty())
             }
@@ -295,12 +300,14 @@ fun HomeScreen(
                     dev.lelonio.square.ui.wrapped.WrappedStories(
                         stories = offer.stories,
                         year = offer.year,
+                        songAddsToQueue = dev.lelonio.square.ui.wrapped.WRAPPED_SONG_ADDS_TO_QUEUE,
                         onPlaySong = { song ->
-                            onPlayFeed(
-                                listOf(CatalogTrack(uri = song.uri, name = song.name, artist = song.artist, artworkUrl = song.cover)),
-                                0,
-                                wrappedLabel,
-                            )
+                            val track = CatalogTrack(uri = song.uri, name = song.name, artist = song.artist, artworkUrl = song.cover)
+                            if (dev.lelonio.square.ui.wrapped.WRAPPED_SONG_ADDS_TO_QUEUE) {
+                                onEnqueue(track)
+                            } else {
+                                onPlayFeed(listOf(track), 0, wrappedLabel)
+                            }
                         },
                         onDismiss = { wrappedOpen = false },
                     )

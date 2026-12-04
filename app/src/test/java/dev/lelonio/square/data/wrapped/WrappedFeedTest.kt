@@ -225,17 +225,73 @@ class WrappedFeedTest {
 
     // ---- the playlists ----------------------------------------------------------------------
 
-    @Test fun findsTheAccountsWrappedPlaylistsOnceEachInOrder() {
+    @Test fun findsTheAccountsWrappedPlaylistsOnceEachInOrderWithTheirOwnNames() {
         val first = "spotify:playlist:0000000000000000000001"
         val second = "spotify:playlist:0000000000000000000002"
         val content = Message()
             .message(1, line("La tua playlist", style = 5, color = "#FFFFAA"))
             .message(2, Message().text(3, first))
-            .message(3, Message().text(3, "$second?si=abc"))
-            .message(4, Message().text(3, first))
+            .message(3, Message().text(1, "Wrapped Mix inventato").text(3, "$second?si=abc"))
+            .message(4, Message().text(1, "https://example.invalid/not-a-name").text(3, first))
         val bytes = feed(story("playlist", 40, content))
-        assertEquals(listOf(first, second), WrappedFeed.playlists(bytes))
+        assertEquals(
+            listOf(WrappedFeed.Playlist(first, null), WrappedFeed.Playlist(second, "Wrapped Mix inventato")),
+            WrappedFeed.playlists(bytes),
+        )
         assertTrue(WrappedFeed.playlists(ByteArray(0)).isEmpty())
+    }
+
+    @Test fun theYearComesFromTheAnswer() {
+        assertEquals(2026, WrappedFeed.year(WrappedProto.yearFeed(2026)))
+        assertEquals(2025, WrappedFeed.year(WrappedProto.yearFeed(2025)))
+        assertNull(WrappedFeed.year(WrappedProto.yearFeed(null)))
+        // Named most often wins: one mention of last year among this year's.
+        val content = Message()
+            .message(1, line("Il tuo Wrapped 2026 è qui", style = 5, color = "#FFFFAA"))
+            .message(2, Message().text(1, "https://campaigns.example.invalid/wrapped-2026/a.webp"))
+            .message(3, Message().text(1, "https://campaigns.example.invalid/wrapped-2025/old.webp"))
+        assertEquals(2026, WrappedFeed.year(feed(story("intro", 1, content))))
+    }
+
+    @Test fun aBlankIsFilledByItsWholeNumber() {
+        val sentence = Message()
+            .message(1, line("$1 e $10", style = 5, color = "#FFFFAA"))
+            .apply { (1..10).forEach { n -> message(2, line("p$n", style = 5, color = "#FFFFAA")) } }
+        val read = WrappedFeed.parse(feed(story("blanks", 9, Message().message(1, sentence)))).single()
+        assertEquals("p1 e p10", (read.blocks.single() as WrappedFeed.Block.Line).text)
+    }
+
+    @Test fun truncatedAnswersNeverFailOnlyLoseTheirEnd() {
+        val whole = WrappedProto.yearFeed(2026) + feed(
+            story("top", 5, Message().message(1, line("Le tue canzoni", style = 4, color = "#C9F24D"))),
+        )
+        for (cut in 0..whole.size) {
+            val part = whole.copyOf(cut)
+            WrappedFeed.parse(part)
+            WrappedFeed.playlists(part)
+            WrappedFeed.year(part)
+        }
+    }
+
+    @Test fun randomBytesNeverFail() {
+        val random = java.util.Random(20261204)
+        repeat(2_000) {
+            val bytes = ByteArray(random.nextInt(600)).also(random::nextBytes)
+            WrappedFeed.parse(bytes)
+            WrappedFeed.playlists(bytes)
+            WrappedFeed.year(bytes)
+        }
+    }
+
+    @Test fun deepNestingIsReadOnlyToALimit() {
+        var nested = Message().text(1, "spotify:playlist:0000000000000000000009")
+        repeat(5_000) { nested = Message().message(1, nested) }
+        val deep = Message().message(1, line("Profondo", style = 5, color = "#FFFFAA")).message(2, nested)
+        val bytes = feed(story("deep", 7, deep))
+        // No stack overflow; the link far below the limit is not reached.
+        assertEquals(listOf("Profondo"), WrappedFeed.parse(bytes).single().blocks.filterIsInstance<WrappedFeed.Block.Line>().map { it.text })
+        assertTrue(WrappedFeed.playlists(bytes).isEmpty())
+        assertNull(WrappedFeed.year(bytes))
     }
 
     // ---- small pieces -----------------------------------------------------------------------

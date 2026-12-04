@@ -14,7 +14,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,32 +38,56 @@ import dev.antigravity.fluidengine.ui.fluid.rememberCurrentDate
 import dev.lelonio.square.R
 import dev.lelonio.square.data.SpotifyNetworkPolicy
 import dev.lelonio.square.data.wrapped.SpotifyWrapped
+import dev.lelonio.square.data.wrapped.WrappedStatus
 import dev.lelonio.square.data.wrapped.WrappedSeason
+import kotlinx.coroutines.delay
 
 /**
- * The account's Wrapped, when there is one to show today: in season, read for this account, and
- * holding at least one story. Null otherwise, which hides the chip and everything under it.
+ * The account's Wrapped, when there is one to show today: in season, read for the account the
+ * session holds now, and holding at least one story. Null otherwise, which hides the chip and
+ * everything under it.
  *
- * Asks Spotify once a run, only inside the season ([WrappedSeason]) and never in manual offline
- * mode; the date is the engine's ([rememberCurrentDate]), so a page left open on 31 January loses
- * the chip at midnight by itself.
+ * Asks Spotify only inside the season ([WrappedSeason]), never in manual offline mode, and again
+ * by itself when the rules of `WrappedLoader` say so: a "nothing" after a few hours or the next
+ * day, a failure later and later, another language at once. The date is the engine's
+ * ([rememberCurrentDate]), so a page left open on 31 January loses the chip at midnight by itself.
  */
 @Composable
-fun rememberWrappedOffer(): State<SpotifyWrapped.Status.Ready?> {
+fun rememberWrappedOffer(): State<WrappedStatus.Ready?> {
     val today = rememberCurrentDate()
     val season = WrappedSeason.yearOn(today)
     val offline by SpotifyNetworkPolicy.manual.collectAsState()
     val language = LocalConfiguration.current.locales[0].toLanguageTag()
-    LaunchedEffect(season, offline, language) {
-        if (season != null && !offline) SpotifyWrapped.load(season, language)
+    LaunchedEffect(season, today, offline, language) {
+        if (season == null || offline) return@LaunchedEffect
+        while (true) {
+            SpotifyWrapped.load(season, today, language)
+            val wait = SpotifyWrapped.nextAttemptIn() ?: break
+            delay(wait.coerceAtLeast(MIN_RETRY_MS))
+        }
     }
-    return produceState<SpotifyWrapped.Status.Ready?>(null, season, today) {
-        SpotifyWrapped.status.collect { status ->
-            value = (status as? SpotifyWrapped.Status.Ready)
-                ?.takeIf { season != null && WrappedSeason.stillShown(it.year, today) && it.stories.isNotEmpty() }
+    val status by SpotifyWrapped.status.collectAsState()
+    // The account the session holds now. Taken on trust from the answer for the first frame (a
+    // sign-out empties the answer first, in MainViewModel.logOut), then checked with the session:
+    // an answer read for another account is never shown.
+    val account by produceState((status as? WrappedStatus.Ready)?.account, status) {
+        value = SpotifyWrapped.currentAccount()
+    }
+    return remember(season, today, language) {
+        derivedStateOf {
+            (status as? WrappedStatus.Ready)?.takeIf { ready ->
+                season != null &&
+                    ready.account == account &&
+                    ready.language == language &&
+                    WrappedSeason.stillShown(ready.year, today) &&
+                    ready.stories.isNotEmpty()
+            }
         }
     }
 }
+
+/** The shortest wait between two tries the page makes by itself. */
+private const val MIN_RETRY_MS = 30_000L
 
 /** The chip's own mark: a small sparkle, so it reads as an occasion and not one more filter. */
 @Composable

@@ -139,7 +139,13 @@ private val READING_WIDTH = 520.dp
  * - the stories can be paused and muted with a button, and stepped through with TalkBack's actions
  *   (with TalkBack on they do not move on by themselves; otherwise they wait as long as the
  *   system's "time to take action" asks);
- * - the music is [WrappedAudio], which never touches the queue.
+ * - the music is [WrappedAudio], which never touches the queue and holds the audio focus only
+ *   while it sounds;
+ * - out of sight (screen off, another app) the stories close: their music stops and gives the
+ *   focus back, so the song from before them is free to play again.
+ *
+ * [songAddsToQueue]: the song pill adds the song to the queue and the stories stay open, instead
+ * of closing them and playing it (see [WRAPPED_SONG_ADDS_TO_QUEUE]).
  */
 @Composable
 fun WrappedStories(
@@ -147,6 +153,7 @@ fun WrappedStories(
     year: Int,
     onPlaySong: (WrappedFeed.Song) -> Unit,
     onDismiss: () -> Unit,
+    songAddsToQueue: Boolean = WRAPPED_SONG_ADDS_TO_QUEUE,
 ) {
     if (stories.isEmpty()) return
     Dialog(
@@ -157,9 +164,16 @@ fun WrappedStories(
             dismissOnClickOutside = false,
         ),
     ) {
-        StoriesWindow(stories, year, onPlaySong, onDismiss)
+        StoriesWindow(stories, year, onPlaySong, onDismiss, songAddsToQueue)
     }
 }
+
+/**
+ * What the song pill at the foot of a story does. False (as now): it closes the stories and plays
+ * the song, replacing the queue like a song tapped anywhere else in the app. True: it adds the song
+ * to the queue and the stories go on. An open question for Alessio; the choice is this one line.
+ */
+const val WRAPPED_SONG_ADDS_TO_QUEUE = false
 
 @Composable
 private fun StoriesWindow(
@@ -167,6 +181,7 @@ private fun StoriesWindow(
     year: Int,
     onPlaySong: (WrappedFeed.Song) -> Unit,
     onDismiss: () -> Unit,
+    songAddsToQueue: Boolean,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -244,13 +259,22 @@ private fun StoriesWindow(
         audio.play(story.audio)
         audio.prefetch(stories.getOrNull(index + 1)?.audio)
     }
-    LaunchedEffect(paused, resumed) { audio.setPaused(paused || !resumed) }
+    LaunchedEffect(paused) { audio.setPaused(paused) }
     LaunchedEffect(muted) { audio.setMuted(muted) }
 
-    // Out of sight, everything waits: the clock and the music.
+    // Covered for a moment (the notification shade, a dialog), the clock waits. Out of sight
+    // (screen off, another app), the stories close: holding the music, and the focus with it,
+    // while nobody is reading them would keep the listener's own song from playing.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, _ -> resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
+        val observer = LifecycleEventObserver { _, event ->
+            resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            if (event == Lifecycle.Event.ON_STOP && !closing) {
+                closing = true
+                audio.release()
+                onDismiss()
+            }
+        }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
@@ -388,11 +412,16 @@ private fun StoriesWindow(
                 }
             }
             story.song?.let { song ->
-                SongPill(song = song, ink = ink, onPlay = {
-                    closing = true
-                    audio.handOver()
-                    onPlaySong(song)
-                    onDismiss()
+                SongPill(song = song, ink = ink, addsToQueue = songAddsToQueue, onPlay = {
+                    if (songAddsToQueue) {
+                        haptics.play(FluidHapticEvent.Confirm)
+                        onPlaySong(song)
+                    } else {
+                        closing = true
+                        audio.handOver()
+                        onPlaySong(song)
+                        onDismiss()
+                    }
                 })
             }
             // With TalkBack the taps on the sides are not there to be found: two buttons are.
@@ -504,15 +533,16 @@ private fun RoundButton(
     ink: Color,
     onClick: () -> Unit,
 ) {
+    // 48 dp: the smallest target Android's accessibility guidelines ask for.
     Box(
         Modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .fluidPressable(onClick = onClick, role = Role.Button, feedback = FluidPressFeedback.ExpandRound)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(36.dp).clip(CircleShape).background(ink.copy(alpha = 0.14f)))
+        Box(Modifier.size(38.dp).clip(CircleShape).background(ink.copy(alpha = 0.14f)))
         Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
     }
 }
@@ -715,8 +745,8 @@ private fun CountUp(value: Long, accent: Color, reduced: Boolean, modifier: Modi
 private const val COUNT_MS = 1_800
 
 @Composable
-private fun SongPill(song: WrappedFeed.Song, ink: Color, onPlay: () -> Unit) {
-    val playLabel = stringResource(R.string.wrapped_play_song, song.name)
+private fun SongPill(song: WrappedFeed.Song, ink: Color, addsToQueue: Boolean, onPlay: () -> Unit) {
+    val playLabel = stringResource(if (addsToQueue) R.string.wrapped_queue_song else R.string.wrapped_play_song, song.name)
     Row(
         Modifier
             .padding(horizontal = 16.dp, vertical = 12.dp)

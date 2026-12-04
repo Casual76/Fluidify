@@ -8,12 +8,16 @@ import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
-import dev.lelonio.square.data.SpotifyMediaClient
 import dev.lelonio.square.data.SpotifyNetworkPolicy
+import dev.lelonio.square.data.wrapped.SpotifyWrapped
+import dev.lelonio.square.ui.wrapped.WrappedFocusPolicy.Held
+import dev.lelonio.square.ui.wrapped.WrappedFocusPolicy.Step
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -24,25 +28,24 @@ import okhttp3.Request
  *
  * Each story names the stretch of its song Spotify plays under it (the song's 30-second preview,
  * or a sound of the Wrapped's own). Square plays it with a `MediaPlayer` of its own that holds the
- * audio focus while the stories are open (`StoryAudio`, `e5aff719`, Lelonio, GPL-3.0-or-later);
- * Fluidify does the same, for the same reason: its own player ([AudioFocusController] in `core`)
- * pauses on a transient loss of focus and resumes where it was when the focus comes back. So the
- * song that was playing stops at its second, the queue and the position stay as they were, and
- * closing the stories gives the focus back, which lets it go on.
+ * audio focus while the stories are open (`StoryAudio`, `e5aff719`, Lelonio, GPL-3.0-or-later).
+ * Fluidify holds the focus **only while the preview really sounds** ([WrappedFocusPolicy]): its own
+ * player (`AudioFocusController` in `core`) pauses on a transient loss and resumes where it was when
+ * the focus comes back, so the song that was playing stops at its second, the queue and the
+ * position stay as they were, and as soon as the stories are silent (paused, muted, a story
+ * without music, a preview still loading or failed) the song is free to play again.
  *
- * Differences from Square: the preview is fetched through the app's network policy (manual
- * offline mode stops it, like every request to Spotify) and played from memory; the focus is
- * asked only when a story really has music; the user can mute it; a pause of the stories pauses
- * it; a permanent loss (another app, or Fluidify's own player started from the song pill) stops it
- * for good; a call pauses it and gives it back afterwards.
+ * Also Fluidify's: the preview is fetched through the app's network policy (manual offline mode
+ * stops it) with one shared client, and played from memory; asked during a call, the focus comes
+ * when the call ends (delayed gain); a permanent loss (another player, Fluidify's own included)
+ * stops it for good; the song pill hands the focus to Fluidify's player ([handOver]).
  *
  * Main thread only, like the composition that owns it.
  */
 internal class WrappedAudio(context: Context, private val scope: CoroutineScope) {
 
-    private val appContext = context.applicationContext
-    private val audioManager = appContext.getSystemService(AudioManager::class.java)
-    private val http by lazy { SpotifyMediaClient.create() }
+    private val audioManager = context.applicationContext.getSystemService(AudioManager::class.java)
+    private val handler = Handler(Looper.getMainLooper())
 
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -51,29 +54,29 @@ internal class WrappedAudio(context: Context, private val scope: CoroutineScope)
 
     private val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         .setAudioAttributes(attributes)
-        .setOnAudioFocusChangeListener(::onFocusChange, Handler(Looper.getMainLooper()))
+        .setAcceptsDelayedFocusGain(true)
+        .setOnAudioFocusChangeListener(::onFocusChange, handler)
         .build()
 
-    private var holdsFocus = false
-    /** Given away for good: nothing here plays again until the stories are opened again. */
-    private var focusLost = false
-    /** Taken for a while (a call): back when the focus is. */
-    private var focusPaused = false
+    private var state = WrappedFocusPolicy.State(music = false, ready = false)
 
     private var player: MediaPlayer? = null
-    private var playing: String? = null
     private var wanted: String? = null
     private var loadJob: Job? = null
-    private var fadeJob: Job? = null
+    private var fades = 0
 
-    /** What the stories ask: paused by the user, or with the app out of sight. */
-    private var paused = false
-    private var muted = false
+    /** Bumped by [stopNow]: a fetch that lands afterwards is dropped, not kept. */
+    private var generation = 0
 
     /** The previews fetched in this opening of the stories, so going back does not fetch again. */
     private val kept = object : LinkedHashMap<String, ByteArray>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?) = size > KEPT
     }
+
+    /** Fetches on their way, so a prefetch and a play of the same preview fetch it once. */
+    private val inFlight = HashMap<String, Deferred<ByteArray?>>()
+
+    private val handOverTimeout = Runnable { finishHandOver() }
 
     /** The stretch for the story on screen; null for a story without music. */
     fun play(url: String?) {
@@ -81,83 +84,122 @@ internal class WrappedAudio(context: Context, private val scope: CoroutineScope)
         wanted = url
         loadJob?.cancel()
         fadeOutAndRelease()
-        if (url == null || focusLost || handingOver) return
+        state = state.copy(music = url != null, ready = false)
+        settle()
+        if (url == null || state.lost || state.handingOver) return
+        val at = generation
         loadJob = scope.launch {
-            val bytes = kept[url] ?: fetch(url)?.also { kept[url] = it } ?: return@launch
-            if (wanted != url) return@launch
-            start(url, bytes)
+            val bytes = bytesFor(url)
+            if (at != generation || wanted != url) return@launch
+            if (bytes == null) {
+                state = state.copy(music = false)
+                settle()
+                return@launch
+            }
+            prepare(bytes)
         }
     }
 
     /** Fetches the next story's stretch while this one is read. */
     fun prefetch(url: String?) {
-        if (url == null || url in kept || focusLost) return
-        scope.launch { fetch(url)?.let { kept[url] = it } }
+        if (url == null || state.lost || state.handingOver || url in kept || url in inFlight) return
+        scope.launch { bytesFor(url) }
     }
 
     fun setPaused(value: Boolean) {
-        paused = value
-        apply()
+        if (state.paused == value) return
+        state = state.copy(paused = value)
+        settle()
     }
 
     fun setMuted(value: Boolean) {
-        muted = value
-        apply()
+        if (state.muted == value) return
+        state = state.copy(muted = value)
+        settle()
     }
 
     /** The stories are closing: everything stops and the focus goes back to whoever had it. */
     fun release() {
         stopNow()
-        if (!handingOver) abandonFocus()
+        if (!state.handingOver) settle()
     }
 
     /**
      * The song pill was tapped: Fluidify's own player is about to play the song. The music stops
-     * now, but the focus is given back a moment later, once the new queue has reached the player.
-     *
-     * Given back at once, Fluidify's player would take the focus back and resume the song it was
-     * playing before the stories (it paused for them) for the moment the new queue takes to
-     * arrive. Held a moment longer, the new queue arrives while the player is still paused for the
-     * stories, and the returning focus starts the new song instead. If the player asks for the
-     * focus itself in the meantime, it simply takes it ([onFocusChange], a permanent loss).
+     * now and the focus stays until Fluidify's player takes it back (a permanent loss here), which
+     * it does when it plays; given back at once, the song from before the stories would resume for
+     * the moment the new queue takes to arrive. If nothing takes it (the song went to another
+     * device, or did not start) it is given back after [HANDOVER_TIMEOUT_MS].
      */
     fun handOver() {
         stopNow()
-        if (!holdsFocus || handingOver) return
-        handingOver = true
-        Handler(Looper.getMainLooper()).postDelayed({
-            handingOver = false
-            abandonFocus()
-        }, HANDOVER_MS)
+        if (state.held == Held.NONE) {
+            settle()
+            return
+        }
+        state = state.copy(handingOver = true)
+        handler.postDelayed(handOverTimeout, HANDOVER_TIMEOUT_MS)
     }
 
-    private var handingOver = false
-
-    private fun stopNow() {
-        loadJob?.cancel()
-        fadeJob?.cancel()
-        player?.let { runCatching { it.release() } }
-        player = null
-        playing = null
-        wanted = null
-        kept.clear()
+    private fun finishHandOver() {
+        handler.removeCallbacks(handOverTimeout)
+        if (!state.handingOver) return
+        state = state.copy(handingOver = false, music = false, ready = false)
+        settle()
     }
 
-    private fun apply() {
-        val current = player ?: return
-        runCatching {
-            if (paused || muted || focusPaused) {
-                if (current.isPlaying) current.pause()
-            } else if (!current.isPlaying && playing != null) {
-                if (requestFocus()) current.start()
+    /** Does what the focus rules say, then plays or pauses the preview to match. */
+    private fun settle() {
+        val step = WrappedFocusPolicy.step(state)
+        if (step == Step.REQUEST) request()
+        player?.let { current ->
+            runCatching {
+                if (WrappedFocusPolicy.audible(state)) {
+                    if (!current.isPlaying) current.start()
+                } else if (current.isPlaying) {
+                    current.pause()
+                }
             }
         }
+        if (step == Step.ABANDON) abandon()
     }
 
-    private fun start(url: String, bytes: ByteArray) {
+    private fun request() {
+        val result = audioManager?.requestAudioFocus(focusRequest)
+        state = state.copy(
+            held = when (result) {
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> Held.HELD
+                AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> Held.WAITING
+                else -> Held.NONE
+            },
+            interrupted = false,
+        )
+    }
+
+    private fun abandon() {
+        audioManager?.abandonAudioFocusRequest(focusRequest)
+        state = state.copy(held = Held.NONE, interrupted = false)
+    }
+
+    private fun onFocusChange(change: Int) {
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> state = state.copy(held = Held.HELD, interrupted = false)
+            // Another player for good, Fluidify's own included (the song pill plays the song).
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                handler.removeCallbacks(handOverTimeout)
+                stopNow()
+                state = state.copy(lost = true, held = Held.NONE, handingOver = false, interrupted = false)
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK,
+            -> state = state.copy(interrupted = true)
+        }
+        settle()
+    }
+
+    private fun prepare(bytes: ByteArray) {
         val next = MediaPlayer()
         player = next
-        playing = url
         runCatching {
             next.setAudioAttributes(attributes)
             next.setDataSource(BytesSource(bytes))
@@ -165,12 +207,14 @@ internal class WrappedAudio(context: Context, private val scope: CoroutineScope)
             next.setVolume(STORY_VOLUME, STORY_VOLUME)
             next.setOnPreparedListener { prepared ->
                 if (player !== prepared) return@setOnPreparedListener
-                if (!paused && !muted && !focusPaused && requestFocus()) prepared.start()
+                state = state.copy(ready = true)
+                settle()
             }
             next.setOnErrorListener { failed, _, _ ->
                 if (player === failed) {
                     player = null
-                    playing = null
+                    state = state.copy(music = false, ready = false)
+                    settle()
                 }
                 runCatching { failed.release() }
                 true
@@ -181,29 +225,62 @@ internal class WrappedAudio(context: Context, private val scope: CoroutineScope)
             runCatching { next.release() }
             if (player === next) {
                 player = null
-                playing = null
+                state = state.copy(music = false, ready = false)
+                settle()
             }
         }
     }
 
-    /** Out over a third of a second, rather than cut. */
+    /** Out over a third of a second, rather than cut; the focus stays until it is out. */
     private fun fadeOutAndRelease() {
         val old = player ?: return
         player = null
-        playing = null
-        fadeJob = scope.launch {
+        if (!runCatching { old.isPlaying }.getOrDefault(false)) {
+            runCatching { old.release() }
+            return
+        }
+        fades++
+        state = state.copy(fading = true)
+        scope.launch {
             try {
-                if (runCatching { old.isPlaying }.getOrDefault(false)) {
-                    for (step in FADE_STEPS - 1 downTo 0) {
-                        val volume = STORY_VOLUME * step / FADE_STEPS
-                        runCatching { old.setVolume(volume, volume) }
-                        delay(FADE_STEP_MS)
-                    }
+                for (step in FADE_STEPS - 1 downTo 0) {
+                    val volume = STORY_VOLUME * step / FADE_STEPS
+                    runCatching { old.setVolume(volume, volume) }
+                    delay(FADE_STEP_MS)
                 }
             } finally {
                 runCatching { old.release() }
+                fades--
+                if (fades == 0) {
+                    state = state.copy(fading = false)
+                    settle()
+                }
             }
         }
+    }
+
+    private fun stopNow() {
+        generation++
+        loadJob?.cancel()
+        player?.let { runCatching { it.release() } }
+        player = null
+        wanted = null
+        kept.clear()
+        inFlight.clear()
+        state = state.copy(music = false, ready = false)
+    }
+
+    private suspend fun bytesFor(url: String): ByteArray? {
+        kept[url]?.let { return it }
+        val at = generation
+        val job = inFlight.getOrPut(url) { scope.async { fetch(url) } }
+        val bytes = try {
+            job.await()
+        } finally {
+            if (job.isCompleted && inFlight[url] === job) inFlight.remove(url)
+        }
+        if (bytes != null && at == generation) kept[url] = bytes
+        return bytes
     }
 
     private suspend fun fetch(url: String): ByteArray? {
@@ -215,56 +292,17 @@ internal class WrappedAudio(context: Context, private val scope: CoroutineScope)
                     .url(url)
                     .tag(SpotifyNetworkPolicy.Permit::class.java, permit)
                     .build()
-                http.newCall(request).execute().use { response ->
+                SpotifyWrapped.http.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) return@use null
                     val body = response.body ?: return@use null
                     if (body.contentLength() > MAX_PREVIEW) return@use null
-                    val bytes = body.bytes()
-                    bytes.takeIf { it.size in 1..MAX_PREVIEW }
+                    body.bytes().takeIf { it.size in 1..MAX_PREVIEW }
                 }
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {
                 android.util.Log.i(TAG, "story music not fetched: ${failure.javaClass.simpleName}")
                 null
-            }
-        }
-    }
-
-    private fun requestFocus(): Boolean {
-        if (focusLost) return false
-        if (holdsFocus) return true
-        val granted = audioManager?.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        holdsFocus = granted
-        return granted
-    }
-
-    private fun abandonFocus() {
-        if (!holdsFocus) return
-        holdsFocus = false
-        audioManager?.abandonAudioFocusRequest(focusRequest)
-    }
-
-    private fun onFocusChange(change: Int) {
-        when (change) {
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                focusPaused = false
-                apply()
-            }
-            // Another player for good, Fluidify's own included (the song pill plays the song).
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                focusLost = true
-                holdsFocus = false
-                loadJob?.cancel()
-                player?.let { runCatching { it.release() } }
-                player = null
-                playing = null
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK,
-            -> {
-                focusPaused = true
-                apply()
             }
         }
     }
@@ -290,8 +328,8 @@ internal class WrappedAudio(context: Context, private val scope: CoroutineScope)
         /** A 30-second preview is about half a megabyte; anything far larger is not one. */
         const val MAX_PREVIEW = 3 * 1024 * 1024
         const val KEPT = 6
-        /** About as long as a new queue takes to reach the player from a tap. */
-        const val HANDOVER_MS = 800L
+        /** The longest the focus waits for Fluidify's player to take it after the song pill. */
+        const val HANDOVER_TIMEOUT_MS = 4_000L
         const val TAG = "FluidifyWrapped"
     }
 }

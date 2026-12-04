@@ -55,23 +55,32 @@ class WrappedHubTest {
         assertTrue(WrappedHub.parse("""{"data":{"browse":null}}""").isEmpty())
     }
 
-    @Test fun theAccountsPlaylistsTakeTheNamesTheAppAlreadyKnows() {
+    @Test fun theAccountsPlaylistsHaveRealNamesOrNeutralOnes() {
+        val neutral = { n: Int -> if (n == 1) "Playlist del tuo Wrapped 2026" else "Wrapped 2026 · playlist $n" }
         val own = WrappedHub.ownPlaylists(
-            uris = listOf("spotify:playlist:0000000000000000000001", "spotify:playlist:0000000000000000000002"),
-            known = listOf(CatalogPlaylist("spotify:playlist:0000000000000000000002", "Wrapped Mix", "https://i.scdn.co/image/mix")),
-            fallbackName = "I tuoi brani preferiti del 2026",
-            otherName = { n -> "Wrapped 2026 · playlist $n" },
+            found = listOf(
+                WrappedFeed.Playlist("spotify:playlist:0000000000000000000001", "Nome dalla risposta"),
+                WrappedFeed.Playlist("spotify:playlist:0000000000000000000002", null),
+                WrappedFeed.Playlist("spotify:playlist:0000000000000000000003", null),
+            ),
+            known = listOf(
+                CatalogPlaylist("spotify:playlist:0000000000000000000001", "Nome nella libreria", "https://i.scdn.co/image/one"),
+                CatalogPlaylist("spotify:playlist:0000000000000000000002", "Wrapped Mix", "https://i.scdn.co/image/mix"),
+            ),
+            neutralName = neutral,
         )
-        assertEquals(listOf("I tuoi brani preferiti del 2026", "Wrapped Mix"), own.map { it.name })
+        // The answer's own name first, then the one the app holds, then a neutral one: never a
+        // guess like "your top songs" for whatever comes first.
+        assertEquals(listOf("Nome dalla risposta", "Wrapped Mix", "Wrapped 2026 · playlist 3"), own.map { it.name })
+        assertEquals("https://i.scdn.co/image/one", own[0].artworkUrl)
         assertEquals("https://i.scdn.co/image/mix", own[1].artworkUrl)
 
-        val unknown = WrappedHub.ownPlaylists(
-            uris = listOf("spotify:playlist:0000000000000000000001", "spotify:playlist:0000000000000000000003"),
+        val alone = WrappedHub.ownPlaylists(
+            found = listOf(WrappedFeed.Playlist("spotify:playlist:0000000000000000000004", null)),
             known = emptyList(),
-            fallbackName = "I tuoi brani preferiti del 2026",
-            otherName = { n -> "Wrapped 2026 · playlist $n" },
+            neutralName = neutral,
         )
-        assertEquals(listOf("I tuoi brani preferiti del 2026", "Wrapped 2026 · playlist 2"), unknown.map { it.name })
+        assertEquals(listOf("Playlist del tuo Wrapped 2026"), alone.map { it.name })
     }
 
     @Test fun theAccountsOwnShelfComesFirstAndIsNotRepeatedBelow() {

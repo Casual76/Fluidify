@@ -5,50 +5,33 @@ import dev.lelonio.square.data.HomeShelf
 import dev.lelonio.square.data.SpotifyMediaClient
 import dev.lelonio.square.data.SpotifyNetworkPolicy
 import dev.lelonio.square.nativecore.NativeBridge
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
- * The year's Wrapped for the account signed in: asked once a run, inside the season only.
+ * The year's Wrapped for the account signed in: the network and the native session behind
+ * [WrappedLoader], whose rules say when to ask.
  *
  * Square by Lelonio asks the same feed the same way (`SpotifyWrapped.load`, `e5aff719`,
  * GPL-3.0-or-later). Fluidify's changes: the request goes through the app's network policy (manual
- * offline mode stops it, like every other request to Spotify), the answer is kept only in memory
- * and only for the account that asked (a sign-out or another account forgets it), nothing of it
- * is logged, and out of season ([WrappedSeason]) nothing is asked at all.
+ * offline mode stops it, like every other request to Spotify), the token goes to spclient only,
+ * the answer is kept only in memory and only for the account that asked ([forget] at sign-out,
+ * from `MainViewModel.logOut`), nothing of it is logged, out of season ([WrappedSeason]) nothing is
+ * asked at all, and "nothing" or a failure is asked again later.
  */
 object SpotifyWrapped {
 
-    sealed interface Status {
-        /** Not asked yet, or asked and failed in a way worth asking again (no token, no network). */
-        data object Unasked : Status
-
-        data object Asking : Status
-
-        /** The account's Wrapped for [year]. */
-        data class Ready(
-            val year: Int,
-            val stories: List<WrappedFeed.Story>,
-            /** The account's own Wrapped playlists the answer points to. */
-            val playlists: List<String>,
-        ) : Status
-
-        /** Spotify has no Wrapped for this account for [year] (or no longer serves it). */
-        data class Absent(val year: Int) : Status
-    }
-
-    private val _status = MutableStateFlow<Status>(Status.Unasked)
-    val status: StateFlow<Status> = _status.asStateFlow()
+    /** One client for the feed, the browse page and the stories' music. */
+    internal val http: OkHttpClient by lazy { SpotifyMediaClient.create() }
 
     private val _hub = MutableStateFlow<List<HomeShelf>?>(null)
 
@@ -58,82 +41,53 @@ object SpotifyWrapped {
     private val _hubLoading = MutableStateFlow(false)
     val hubLoading: StateFlow<Boolean> = _hubLoading.asStateFlow()
 
-    /** Whose Wrapped [status] holds: the native session's account name, never shown or kept. */
-    @Volatile private var account: String? = null
+    private val loader = WrappedLoader(
+        offline = { SpotifyNetworkPolicy.manual.value },
+        session = ::nativeSession,
+        fetch = { session, language -> withContext(Dispatchers.IO) { fetch(session.token, language) } },
+        onAccountChanged = { _hub.value = null },
+    )
 
-    private val lock = Mutex()
-    private val http by lazy { SpotifyMediaClient.create() }
+    val status: StateFlow<WrappedStatus> get() = loader.status
 
-    /**
-     * Reads [year]'s Wrapped if it has not been read for this account in this run.
-     *
-     * The native session's token comes a moment after the home does on a cold start, so a
-     * missing token is waited for (up to a minute) rather than taken as an answer. [language] is
-     * the app's own language: the stories are written in the one asked for.
-     */
-    suspend fun load(year: Int, language: String) {
-        repeat(TOKEN_TRIES) { attempt ->
-            when (loadOnce(year, language)) {
-                Outcome.DONE, Outcome.FAILED -> return
-                Outcome.NO_TOKEN -> if (attempt < TOKEN_TRIES - 1) delay(TOKEN_WAIT_MS)
-            }
-        }
+    /** Reads [season]'s Wrapped if the rules of [WrappedLoader] say so. */
+    suspend fun load(season: Int, today: LocalDate, language: String) = loader.load(season, today, language)
+
+    /** When to ask again by itself; see [WrappedLoader.nextAttemptIn]. */
+    fun nextAttemptIn(now: Long = System.currentTimeMillis()): Long? = loader.nextAttemptIn(now)
+
+    /** A sign-out: nothing of this account's year stays in the app. */
+    fun forget() {
+        loader.forget()
+        _hub.value = null
     }
 
-    private enum class Outcome { DONE, NO_TOKEN, FAILED }
+    /** The account the native session holds now, or null when there is none. */
+    suspend fun currentAccount(): String? = withContext(Dispatchers.IO) {
+        runCatching { NativeBridge.username() }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
 
-    private suspend fun loadOnce(year: Int, language: String): Outcome = lock.withLock {
-        val permit = runCatching { SpotifyNetworkPolicy.capture() }.getOrNull() ?: return Outcome.FAILED
-        val session = withContext(Dispatchers.IO) {
+    private suspend fun nativeSession(): WrappedLoader.Session? {
+        val permit = runCatching { SpotifyNetworkPolicy.capture() }.getOrNull() ?: return null
+        return withContext(Dispatchers.IO) {
             runCatching {
                 permit.dispatch {
                     val before = NativeBridge.username()
                     val token = NativeBridge.accessToken()
                     // A sign-in to another account between the two would hand one account's
-                    // token to the other's cache.
-                    if (token == null || before.isBlank() || NativeBridge.username() != before) null else before to token
+                    // token to the other's answer.
+                    if (token == null || before.isBlank() || NativeBridge.username() != before) {
+                        null
+                    } else {
+                        WrappedLoader.Session(before, token)
+                    }
                 }
             }.getOrNull()
-        } ?: return Outcome.NO_TOKEN
-        val (who, token) = session
-        if (who != account) {
-            account = who
-            _status.value = Status.Unasked
-            _hub.value = null
         }
-        when (val now = _status.value) {
-            is Status.Ready -> if (now.year == year) return Outcome.DONE
-            is Status.Absent -> if (now.year == year) return Outcome.DONE
-            else -> Unit
-        }
-        _status.value = Status.Asking
-        val answer = withContext(Dispatchers.IO) { fetch(permit, token, language) }
-        // The account may have changed while the answer travelled.
-        if (account != who) return Outcome.FAILED
-        _status.value = when (answer) {
-            is Answer.Bytes -> {
-                val stories = runCatching { WrappedFeed.parse(answer.bytes) }.getOrDefault(emptyList())
-                if (stories.isEmpty()) {
-                    Status.Absent(year)
-                } else {
-                    Status.Ready(year, stories, runCatching { WrappedFeed.playlists(answer.bytes) }.getOrDefault(emptyList()))
-                }
-            }
-            Answer.Refused -> Status.Absent(year)
-            Answer.Failed -> Status.Unasked
-        }
-        Outcome.DONE
     }
 
-    private sealed interface Answer {
-        class Bytes(val bytes: ByteArray) : Answer
-        /** Spotify said no: no Wrapped for this account, or the feed is closed. */
-        data object Refused : Answer
-        /** The network or the server failed: worth asking again on the next visit. */
-        data object Failed : Answer
-    }
-
-    private fun fetch(permit: SpotifyNetworkPolicy.Permit, token: String, language: String): Answer = try {
+    private fun fetch(token: String, language: String): WrappedLoader.Answer = try {
+        val permit = SpotifyNetworkPolicy.capture()
         val request = Request.Builder()
             .url(HOST + WrappedFeed.PATH)
             .post(WrappedFeed.request().toRequestBody(PROTOBUF))
@@ -145,18 +99,18 @@ object SpotifyWrapped {
         http.newCall(request).execute().use { response ->
             when {
                 response.isSuccessful -> {
-                    val body = response.body ?: return@use Answer.Refused
-                    if (body.contentLength() > MAX_ANSWER) return@use Answer.Refused
-                    val bytes = body.byteStream().use { stream -> stream.readNBytesCompat(MAX_ANSWER + 1) }
-                    if (bytes.size > MAX_ANSWER) Answer.Refused else Answer.Bytes(bytes)
+                    val body = response.body ?: return@use WrappedLoader.Answer.Refused
+                    if (body.contentLength() > MAX_ANSWER) return@use WrappedLoader.Answer.Refused
+                    val bytes = body.byteStream().use { stream -> stream.readAtMost(MAX_ANSWER + 1) }
+                    if (bytes.size > MAX_ANSWER) WrappedLoader.Answer.Refused else WrappedLoader.Answer.Bytes(bytes)
                 }
-                response.code in 400..499 && response.code != 401 && response.code != 429 -> {
+                response.code in 400..499 && response.code != 401 && response.code != 408 && response.code != 429 -> {
                     android.util.Log.i(TAG, "no Wrapped: HTTP ${response.code}")
-                    Answer.Refused
+                    WrappedLoader.Answer.Refused
                 }
                 else -> {
                     android.util.Log.i(TAG, "Wrapped not read: HTTP ${response.code}")
-                    Answer.Failed
+                    WrappedLoader.Answer.Failed
                 }
             }
         }
@@ -164,7 +118,7 @@ object SpotifyWrapped {
         throw failure
     } catch (failure: Exception) {
         android.util.Log.i(TAG, "Wrapped not read: ${failure.javaClass.simpleName}")
-        Answer.Failed
+        WrappedLoader.Answer.Failed
     }
 
     /** Spotify's hub for the year, once a run, when the chip is first chosen. */
@@ -181,14 +135,7 @@ object SpotifyWrapped {
         }
     }
 
-    /** A sign-out: nothing of this account's year stays in the app. */
-    fun forget() {
-        account = null
-        _status.value = Status.Unasked
-        _hub.value = null
-    }
-
-    private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+    private fun java.io.InputStream.readAtMost(limit: Int): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(16 * 1024)
         var total = 0
@@ -207,7 +154,5 @@ object SpotifyWrapped {
     /** Far above a year's stories (tens of kilobytes); a larger answer is not one. */
     private const val MAX_ANSWER = 4 * 1024 * 1024
 
-    private const val TOKEN_TRIES = 30
-    private const val TOKEN_WAIT_MS = 2_000L
     private const val TAG = "FluidifyWrapped"
 }
