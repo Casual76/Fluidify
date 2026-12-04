@@ -28,8 +28,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
-import com.github.takahirom.roborazzi.captureRoboImage
 import dev.antigravity.fluidengine.ui.fluid.*
+import dev.lelonio.square.captureForPixels
 import dev.antigravity.fluidengine.ui.fluidphysics.FluidMorphMenuButton
 import dev.antigravity.fluidengine.ui.fluidphysics.FluidMorphMenuHost
 import dev.antigravity.fluidengine.ui.fluidphysics.FluidMorphMenuState
@@ -262,7 +262,7 @@ class FluidifyPageLayeringTest {
     private fun capture(name: String): Bitmap {
         val file = File("build/fluidify-visual-layering/implementation/screenshots/$name.png")
         file.parentFile!!.mkdirs()
-        compose.onRoot().captureRoboImage(file.path)
+        compose.onRoot().captureForPixels(file.path)
         val bitmap = requireNotNull(BitmapFactory.decodeFile(file.path))
         assertTrue("Native capture must have real dimensions", bitmap.width > 100 && bitmap.height > 100)
         return bitmap
