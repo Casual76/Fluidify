@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_local_subtitle">समस्या की रिपोर्ट ZIP फ़ाइल के रूप में सहेजें या शेयर करें</string>
+    <string name="feedback_prepare_zip">ZIP फ़ाइल तैयार करें</string>
+    <string name="feedback_save_or_share">चुनें कि इसे कहाँ सहेजना है या कैसे शेयर करना है।</string>
+    <string name="diagnostics_local_title">इस डिवाइस पर जाँच की जानकारी इकट्ठा करें</string>
+    <string name="diagnostics_local_subtitle">क्रैश, अटकना और धीमी स्क्रीन दर्ज करें</string>
+    <string name="diagnostics_local_on">रिपोर्ट इसी डिवाइस पर रहती हैं। आप सहेजी या शेयर की जाने वाली समस्या रिपोर्ट में हाल के क्रैश जोड़ सकते हैं।</string>
+    <string name="diagnostics_local_off">जाँच की जानकारी इकट्ठा करना बंद है।</string>
+    <string name="diagnostics_local_empty">इस डिवाइस पर कोई रिपोर्ट नहीं</string>
+    <string name="diagnostics_local_empty_detail">जब जानकारी इकट्ठा करना चालू होगा, तब क्रैश और धीमेपन की रिपोर्ट यहाँ दिखेंगी।</string>
+</resources>

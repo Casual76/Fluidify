@@ -81,6 +81,8 @@
     <string name="recently_opened">Ouvertes récemment</string>
     <string name="spotify_order">Ordre de Spotify</string>
     <string name="change_layout">Changer la disposition</string>
+    <string name="library_layout_grid">Grille</string>
+    <string name="library_layout_list">Liste</string>
     <string name="sort_descending">Décroissant</string>
     <plurals name="playlist_count">
         <item quantity="one">%1$d playlist</item>

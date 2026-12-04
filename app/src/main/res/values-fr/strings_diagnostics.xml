@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_local_subtitle">Enregistrez ou partagez un rapport de problème au format ZIP</string>
+    <string name="feedback_prepare_zip">Préparer le fichier ZIP</string>
+    <string name="feedback_save_or_share">Choisissez où l\'enregistrer ou comment le partager.</string>
+    <string name="diagnostics_local_title">Collecter des diagnostics sur cet appareil</string>
+    <string name="diagnostics_local_subtitle">Enregistre les plantages, les blocages et les écrans lents</string>
+    <string name="diagnostics_local_on">Les rapports restent sur cet appareil. Vous pouvez inclure les derniers plantages dans un rapport de problème à enregistrer ou à partager.</string>
+    <string name="diagnostics_local_off">La collecte de diagnostics est désactivée.</string>
+    <string name="diagnostics_local_empty">Aucun rapport sur cet appareil</string>
+    <string name="diagnostics_local_empty_detail">Quand la collecte est activée, les rapports de plantage et de lenteur apparaissent ici.</string>
+</resources>

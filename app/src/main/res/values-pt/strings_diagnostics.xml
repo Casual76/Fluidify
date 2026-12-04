@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_local_subtitle">Salve ou compartilhe um relato de problema como arquivo ZIP</string>
+    <string name="feedback_prepare_zip">Preparar arquivo ZIP</string>
+    <string name="feedback_save_or_share">Escolha onde salvar ou como compartilhar.</string>
+    <string name="diagnostics_local_title">Coletar diagnóstico neste dispositivo</string>
+    <string name="diagnostics_local_subtitle">Registra falhas, travamentos e telas lentas</string>
+    <string name="diagnostics_local_on">Os relatórios ficam neste dispositivo. Você pode incluir as últimas falhas em um relato de problema que salvar ou compartilhar.</string>
+    <string name="diagnostics_local_off">A coleta de diagnóstico está desligada.</string>
+    <string name="diagnostics_local_empty">Nenhum relatório neste dispositivo</string>
+    <string name="diagnostics_local_empty_detail">Quando a coleta está ligada, os relatórios de falhas e lentidão aparecem aqui.</string>
+</resources>

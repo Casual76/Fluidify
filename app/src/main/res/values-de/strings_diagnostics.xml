@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_local_subtitle">Speichere oder teile einen Problembericht als ZIP-Datei</string>
+    <string name="feedback_prepare_zip">ZIP-Datei vorbereiten</string>
+    <string name="feedback_save_or_share">Wähle, wo du sie speicherst oder wie du sie teilst.</string>
+    <string name="diagnostics_local_title">Diagnosedaten auf diesem Gerät sammeln</string>
+    <string name="diagnostics_local_subtitle">Abstürze, Hänger und langsame Bildschirme aufzeichnen</string>
+    <string name="diagnostics_local_on">Die Berichte bleiben auf diesem Gerät. Du kannst die letzten Abstürze in einen Problembericht aufnehmen, den du speicherst oder teilst.</string>
+    <string name="diagnostics_local_off">Die Diagnoseerfassung ist ausgeschaltet.</string>
+    <string name="diagnostics_local_empty">Keine Berichte auf diesem Gerät</string>
+    <string name="diagnostics_local_empty_detail">Wenn die Erfassung eingeschaltet ist, erscheinen hier Berichte über Abstürze und Verlangsamungen.</string>
+</resources>

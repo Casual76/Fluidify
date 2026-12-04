@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_local_subtitle">Guarda o comparte un informe de problema como archivo ZIP</string>
+    <string name="feedback_prepare_zip">Preparar archivo ZIP</string>
+    <string name="feedback_save_or_share">Elige dónde guardarlo o cómo compartirlo.</string>
+    <string name="diagnostics_local_title">Recopilar diagnósticos en este dispositivo</string>
+    <string name="diagnostics_local_subtitle">Registra cierres inesperados, bloqueos y pantallas lentas</string>
+    <string name="diagnostics_local_on">Los informes se quedan en este dispositivo. Puedes incluir los últimos cierres inesperados en un informe de problema que guardes o compartas.</string>
+    <string name="diagnostics_local_off">La recopilación de diagnósticos está desactivada.</string>
+    <string name="diagnostics_local_empty">No hay informes en este dispositivo</string>
+    <string name="diagnostics_local_empty_detail">Cuando la recopilación está activa, aquí aparecen los informes de cierres inesperados y lentitud.</string>
+</resources>
