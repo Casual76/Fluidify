@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Soloist (experimental), S7: Jam, DJ, Mix, Smart Shuffle. -->
+<resources>
+    <string name="jam_title">Jam</string>
+    <string name="jam_start">Jam starten</string>
+    <string name="jam_start_note">Freunde treten über Spotify bei und fügen Songs hinzu; dieses Telefon spielt.</string>
+    <string name="jam_join">Einer Jam beitreten</string>
+    <string name="jam_join_note">Scanne den QR-Code der Jam mit dem Scanner von Google.</string>
+    <string name="jam_qr">QR-Code zum Beitreten</string>
+    <string name="jam_share">Link der Jam teilen</string>
+    <string name="jam_guest_of">In der Jam von %1$s</string>
+    <string name="jam_guest">In einer Jam</string>
+    <string name="jam_end">Jam beenden</string>
+    <string name="jam_leave">Jam verlassen</string>
+    <string name="jam_failed">Die Jam hat nicht geantwortet. Versuche es erneut.</string>
+    <string name="jam_scan_not_jam">Dieser Code ist keine Jam.</string>
+    <string name="soloist_dj_title">DJ</string>
+    <string name="soloist_dj_note">Der DJ von Spotify wählt die Musik und spricht zwischen den Songs. Nur mit Soloist.</string>
+    <string name="soloist_badge_mix">Mix</string>
+    <string name="soloist_smart_shuffle">Smart Shuffle</string>
+    <string name="soloist_recommended">Von Smart Shuffle empfohlen</string>
+    <plurals name="jam_members">
+        <item quantity="one">%1$d Person: %2$s</item>
+        <item quantity="other">%1$d Personen: %2$s</item>
+    </plurals>
+    <string name="soloist_guide_key_failed">Der Tresor des Telefons konnte den Schlüssel nicht speichern. Versuche es erneut.</string>
+    <string name="soloist_dj_failed">Der DJ ist nicht gestartet. Versuche es erneut.</string>
+    <string name="jam_no_soloist">Soloist spielt auf diesem Telefon nicht mehr, deshalb kann diese Jam hier nicht weitergehen.</string>
+    <string name="jam_scan_failed">Der Code-Scanner von Google hat sich nicht geöffnet.</string>
+    <string name="jam_scan_installing">Google Play bereitet den Code-Scanner vor: versuche es gleich noch einmal.</string>
+</resources>

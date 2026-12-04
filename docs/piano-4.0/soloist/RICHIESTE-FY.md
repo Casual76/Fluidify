@@ -36,6 +36,14 @@ FluidDiagnostics.addSection("soloist", title = "Soloist log", titleItalian = "Re
 - **Dove si vede**: Impostazioni → App → Funzioni sperimentali, con il telefono in una delle sei lingue.
 - **Ripiego**: inglese per quelle sei lingue (oggi). I testi italiani e inglesi sono in `app/src/main/java/dev/lelonio/square/FluidifyExperiments.kt`.
 
+## FY-30 — Una funzione sperimentale con una pagina sua
+
+- **Cosa**: un modo per dire a una `FluidExperiment` che ha delle impostazioni sue (per esempio `settingsLabel` e `onOpenSettings`), così la riga della sezione «Funzioni sperimentali» (`fluidExperimentsSection`, F8.92) mostra, quando la funzione è accesa, un collegamento «Impostazioni di Soloist ›» sotto il riassunto, dentro la stessa riga e con lo stesso TalkBack.
+- **Perché**: Soloist ha una pagina sua (account, build, giorni, registro, qualità). Oggi la riga del Laboratorio ha solo l'interruttore: per arrivare alla pagina serve una seconda riga dell'app sotto la sezione, che sembra un'altra cosa.
+- **Priorità**: bassa.
+- **Dove si vede**: Impostazioni → App → Funzioni sperimentali, con Soloist acceso.
+- **Ripiego (S6)**: una riga «Soloist ›» dell'app subito sotto la sezione, solo con Soloist acceso, e la pagina anche nell'elenco principale delle impostazioni (`U/settings/SoloistSettings.kt`, `SoloistLabRow`).
+
 ## Da usare quando arriva (non sono richieste nuove)
 
 - **FY-01, spegnimento remoto per funzione** (`"experiment.soloist.off": true`): è un freno d'emergenza per tutto Soloist, in più a quello di `SoloistRemotePolicy` (che sa anche bloccare singole build per SHA-256). **Collegato il 4/12** (prima di S6): spento da remoto → `SoloistRemotePolicy(suspended = true)`; vedi [S4-S5.md](S4-S5.md), «Laboratorio».

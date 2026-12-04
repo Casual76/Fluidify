@@ -258,7 +258,10 @@ class NotificationAsker(private val context: Context) : RenewalAsker {
             Intent(context, SoloistRenewalReceiver::class.java).setAction(SoloistRenewalReceiver.ACTION_UPDATE),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        // A tap opens Fluidify on the Soloist page (S6), where the days left and «Update» are:
+        // the app's own launcher activity, asked with an action of its own.
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+            it.setAction(ACTION_OPEN_PAGE)
             PendingIntent.getActivity(context, 1, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         val text = context.resources.getQuantityString(R.plurals.soloist_renewal_text, daysLeft, daysLeft)
@@ -277,6 +280,9 @@ class NotificationAsker(private val context: Context) : RenewalAsker {
     companion object {
         const val CHANNEL = "soloist"
         const val ID = 0x5010
+
+        /** The action the app's main activity takes as «open the Soloist page» (the renewal's tap). */
+        const val ACTION_OPEN_PAGE = "dev.pampa.fluidify.SOLOIST_PAGE"
     }
 }
 

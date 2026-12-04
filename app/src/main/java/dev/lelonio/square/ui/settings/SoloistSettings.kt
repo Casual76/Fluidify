@@ -1,0 +1,381 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The Soloist page and Soloist's rows elsewhere in the settings (S6). Square
+// had the account, «works for N more days» and the last error in its settings
+// (1e8b5716, 82820389); the rest (engine and why, lossless and bit-perfect,
+// the log that may leave the phone) is Fluidify's.
+package dev.lelonio.square.ui.settings
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.antigravity.fluidengine.ui.fluid.FluidAlert
+import dev.antigravity.fluidengine.ui.fluid.FluidAlertAction
+import dev.antigravity.fluidengine.ui.fluid.FluidToggleRow
+import dev.antigravity.fluidengine.ui.theme.FluidListDivider
+import dev.antigravity.fluidengine.ui.theme.FluidListRow
+import dev.lelonio.square.R
+import dev.lelonio.square.playback.soloist.BitPerfectBlock
+import dev.lelonio.square.playback.soloist.FallbackReason
+import dev.lelonio.square.playback.soloist.QualityChoice
+import dev.lelonio.square.playback.soloist.QualitySettings
+import dev.lelonio.square.playback.soloist.Soloist
+import dev.lelonio.square.playback.soloist.SoloistGuide
+import dev.lelonio.square.playback.soloist.SoloistPageState
+import dev.lelonio.square.playback.soloist.SoloistPlayingEngine
+import dev.lelonio.square.playback.soloist.SoloistQuality
+import dev.lelonio.square.playback.soloist.SoloistQualityPolicy
+import dev.lelonio.square.playback.soloist.SoloistRuntime
+import dev.lelonio.square.playback.soloist.SoloistSwitch
+import dev.lelonio.square.playback.soloist.SoloistUiOptions
+import dev.lelonio.square.ui.soloist.SoloistSetup
+import dev.lelonio.square.ui.soloist.rememberSoloistGuideState
+import dev.lelonio.square.ui.theme.InkDim
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/** Whether the Soloist rows are shown at all: a build that carries Soloist, and Soloist switched on in the Lab. */
+@Composable
+internal fun soloistOn(): Boolean {
+    val choice by SoloistSwitch.state.collectAsStateWithLifecycle()
+    return SoloistRuntime.packaged && choice.wanted
+}
+
+/** The row under the Lab's section that opens the Soloist page (the Lab's own row has no chevron). */
+@Composable
+internal fun SoloistLabRow(onOpen: () -> Unit) {
+    Section(null) {
+        FluidListRow(
+            title = stringResource(R.string.soloist_page_title),
+            subtitle = stringResource(R.string.soloist_page_summary),
+            onClick = onOpen,
+            subtitleMaxLines = 2,
+        )
+    }
+}
+
+/** The page's state, read again every two seconds while it is on screen (off the main thread). */
+@Composable
+private fun rememberSoloistPage(): SoloistPageState? {
+    val context = LocalContext.current
+    val page by produceState<SoloistPageState?>(null) {
+        while (true) {
+            value = withContext(Dispatchers.IO) { runCatching { SoloistSetup.page(context) }.getOrNull() }
+            delay(2_000)
+        }
+    }
+    return page
+}
+
+/** The Soloist page: who plays and why, lossless and bit-perfect, account and build, what to do, the log. */
+@Composable
+internal fun SoloistPageContent() {
+    val context = LocalContext.current
+    val page = rememberSoloistPage()
+    val guide = rememberSoloistGuideState(active = true)
+    var confirmForget by remember { mutableStateOf(false) }
+
+    Section(stringResource(R.string.soloist_section_now)) {
+        InfoRow(
+            stringResource(R.string.soloist_plays_with),
+            when (page?.engine) {
+                SoloistPlayingEngine.SOLOIST -> stringResource(R.string.soloist_engine_soloist)
+                SoloistPlayingEngine.BUILT_IN -> stringResource(R.string.soloist_engine_builtin)
+                null -> "…"
+            },
+        )
+        page?.takeIf { it.engine == SoloistPlayingEngine.BUILT_IN }?.reason?.let { reason ->
+            FluidListDivider()
+            InfoRow(stringResource(R.string.soloist_why), stringResource(reasonText(reason)))
+        }
+        FluidListDivider()
+        InfoRow(
+            stringResource(R.string.soloist_lossless),
+            if (page?.lossless == true) stringResource(R.string.soloist_yes) else stringResource(R.string.soloist_no),
+        )
+        FluidListDivider()
+        InfoRow(
+            stringResource(R.string.soloist_bit_perfect),
+            when {
+                page == null -> "…"
+                page.bitPerfect -> stringResource(R.string.soloist_yes)
+                else -> stringResource(R.string.soloist_no_because, stringResource(blockText(page.bitPerfectBlock)))
+            },
+        )
+    }
+
+    Section(stringResource(R.string.soloist_section_account)) {
+        InfoRow(stringResource(R.string.soloist_account), page?.account ?: "—")
+        FluidListDivider()
+        InfoRow(stringResource(R.string.soloist_build), page?.buildSha ?: stringResource(R.string.soloist_build_none))
+        FluidListDivider()
+        InfoRow(
+            stringResource(R.string.soloist_days_left),
+            page?.daysLeft?.let { days ->
+                pluralStringResource(
+                    if (page.daysEstimated) R.plurals.soloist_days_estimated else R.plurals.soloist_days,
+                    days,
+                    days,
+                )
+            } ?: "—",
+        )
+        page?.lastError?.let { error ->
+            FluidListDivider()
+            InfoRow(stringResource(R.string.soloist_last_error), error.take(200))
+        }
+    }
+
+    Section(null) {
+        var first = true
+        fun divider() {
+            first = false
+        }
+        if (guide != null && !guide.complete) {
+            ActionRow(stringResource(R.string.soloist_continue_setup), destructive = false) { SoloistSetup.openGuide() }
+            divider()
+        }
+        if (page?.canRetry == true || guide?.problem != null) {
+            if (!first) FluidListDivider()
+            ActionRow(stringResource(R.string.soloist_retry), destructive = false) { SoloistSetup.retry(context) }
+            divider()
+        }
+        if ((page?.daysLeft ?: Int.MAX_VALUE) <= dev.lelonio.square.playback.soloist.SoloistRenewal.ASK_DAYS) {
+            if (!first) FluidListDivider()
+            ActionRow(stringResource(R.string.soloist_update_now), destructive = false) { SoloistSetup.updateNow(context) }
+            divider()
+        }
+        if (page?.canForget == true) {
+            if (!first) FluidListDivider()
+            ActionRow(stringResource(R.string.soloist_forget), destructive = true) { confirmForget = true }
+        }
+    }
+
+    if (SoloistUiOptions.SHOW_PURE_LOSSLESS) {
+        // Ready, not shown (Alessio has not decided): Soloist without normalisation.
+        val settings = remember { Soloist.get(context).settings }
+        var pure by remember { mutableStateOf(settings.pureLossless) }
+        Section(null) {
+            FluidToggleRow(
+                title = stringResource(R.string.soloist_pure_lossless),
+                subtitle = stringResource(R.string.soloist_pure_lossless_note),
+                checked = pure,
+                onCheckedChange = {
+                    pure = it
+                    settings.pureLossless = it
+                    settings.normalize = !it
+                },
+            )
+        }
+    }
+
+    SoloistLogSection()
+
+    Text(
+        stringResource(R.string.soloist_page_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = InkDim,
+        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+    )
+
+    if (confirmForget) {
+        FluidAlert(
+            onDismissRequest = { confirmForget = false },
+            title = stringResource(R.string.soloist_forget_title),
+            message = stringResource(R.string.soloist_forget_message),
+            actions = listOf(
+                FluidAlertAction(stringResource(R.string.soloist_cancel), onClick = { confirmForget = false }),
+                FluidAlertAction(
+                    stringResource(R.string.soloist_forget),
+                    onClick = {
+                        confirmForget = false
+                        SoloistSetup.forget(context)
+                    },
+                    emphasis = FluidAlertAction.Emphasis.Destructive,
+                ),
+            ),
+        )
+    }
+}
+
+/** The log as it may leave the phone (no account, SHAs cut, long numbers grouped), with «Copy». */
+@Composable
+private fun SoloistLogSection() {
+    val context = LocalContext.current
+    val log by produceState("") {
+        while (true) {
+            value = withContext(Dispatchers.IO) { runCatching { SoloistSetup.shareableLog(context) }.getOrDefault("") }
+            delay(3_000)
+        }
+    }
+    Section(stringResource(R.string.soloist_log)) {
+        ActionRow(stringResource(R.string.soloist_log_copy), destructive = false) {
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            clipboard?.setPrimaryClip(ClipData.newPlainText("Soloist", log))
+        }
+        FluidListDivider()
+        Text(
+            log.lines().takeLast(40).joinToString("\n").ifEmpty { stringResource(R.string.soloist_log_empty) },
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            color = InkDim,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+        )
+    }
+}
+
+private fun reasonText(reason: FallbackReason): Int = when (reason) {
+    FallbackReason.NOT_WANTED -> R.string.soloist_reason_not_wanted
+    FallbackReason.UNSUPPORTED -> R.string.soloist_reason_unsupported
+    FallbackReason.SUSPENDED -> R.string.soloist_reason_suspended
+    FallbackReason.NO_KEY -> R.string.soloist_reason_no_key
+    FallbackReason.NO_BINARY -> R.string.soloist_reason_no_binary
+    FallbackReason.NOT_SIGNED_IN -> R.string.soloist_reason_not_signed_in
+    FallbackReason.OTHER_ACCOUNT -> R.string.soloist_problem_other_account
+    FallbackReason.GAVE_UP -> R.string.soloist_problem_not_starting
+    FallbackReason.EXPIRED -> R.string.soloist_reason_expired
+    FallbackReason.OFFLINE -> R.string.soloist_reason_offline
+    FallbackReason.DOWNLOADED_TRACK -> R.string.soloist_reason_downloaded
+    FallbackReason.LOCAL_FILE -> R.string.soloist_reason_local_file
+}
+
+private fun blockText(block: BitPerfectBlock?): Int = when (block) {
+    BitPerfectBlock.NOT_PLAYING, null -> R.string.soloist_block_not_playing
+    BitPerfectBlock.NOT_LOSSLESS -> R.string.soloist_block_not_lossless
+    BitPerfectBlock.NORMALIZATION -> R.string.soloist_block_normalization
+    BitPerfectBlock.MIXED_BY_ANDROID -> R.string.soloist_block_mixed
+}
+
+/** The choices offered for each network, in Spotify's order (the words are Spotify's too). */
+internal val SoloistQualityChoices: List<QualityChoice> =
+    listOf(QualityChoice.Automatic) + SoloistQuality.entries.map { QualityChoice.Fixed(it) }
+
+internal fun qualityLabel(choice: QualityChoice): Int = when (choice) {
+    QualityChoice.Automatic -> R.string.quality_auto
+    is QualityChoice.Fixed -> qualityLabel(choice.quality)
+}
+
+internal fun qualityLabel(quality: SoloistQuality): Int = when (quality) {
+    SoloistQuality.NORMAL -> R.string.soloist_quality_normal
+    SoloistQuality.HIGH -> R.string.soloist_quality_high
+    SoloistQuality.VERY_HIGH -> R.string.soloist_quality_very_high
+    SoloistQuality.LOSSLESS -> R.string.soloist_quality_lossless
+}
+
+/**
+ * Soloist's quality, on the Playback page above the built-in player's: one
+ * choice for Wi-Fi and one for mobile data, as in Spotify (Alessio, D4).
+ * Shown only while Soloist is on. The built-in player's quality stays below,
+ * and is what downloads, offline and the fallback play at.
+ */
+@Composable
+internal fun SoloistQualitySection() {
+    val context = LocalContext.current
+    val settings = remember { Soloist.get(context).settings }
+    var chosen by remember { mutableStateOf(settings.quality) }
+    val save: (QualitySettings) -> Unit = { next ->
+        chosen = next
+        settings.quality = next
+        // Soloist reads its quality when it starts: a new run when nothing plays (S4's rule).
+        Thread { runCatching { Soloist.get(context).engine.checkQuality() } }.start()
+    }
+    QualityGroup(R.string.soloist_quality_wifi, chosen.wifi, network = false) { save(chosen.copy(wifi = it)) }
+    QualityGroup(R.string.soloist_quality_mobile, chosen.mobile, network = true) { save(chosen.copy(mobile = it)) }
+}
+
+@Composable
+private fun QualityGroup(title: Int, chosen: QualityChoice, network: Boolean, onChoose: (QualityChoice) -> Unit) {
+    Section(stringResource(title)) {
+        SoloistQualityChoices.forEachIndexed { index, choice ->
+            if (index > 0) FluidListDivider()
+            ChoiceRow(stringResource(qualityLabel(choice)), selected = choice == chosen) { onChoose(choice) }
+        }
+        FluidListDivider()
+        // What «Automatic» means on this network, said rather than guessed.
+        val auto = SoloistQualityPolicy.effective(
+            QualitySettings(),
+            dev.lelonio.square.playback.soloist.QualityNetwork(metered = network),
+        )
+        Text(
+            stringResource(
+                if (network) R.string.soloist_quality_mobile_note else R.string.soloist_quality_wifi_note,
+                stringResource(qualityLabel(auto)),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = InkDim,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+        )
+    }
+}
+
+/**
+ * Soloist's credits, on the About page of a build that carries it: Square's
+ * code (GPL), the glibc and GCC runtime it ships (with where their sources
+ * are), and Soloist itself, which stays Spotify's and is never in the APK.
+ */
+@Composable
+internal fun SoloistLicencesSection() {
+    if (!SoloistRuntime.packaged) return
+    val uri = LocalUriHandler.current
+    Section(stringResource(R.string.soloist_licences)) {
+        FluidListRow(
+            title = "Square (Lelonio) — GPL-3.0-or-later",
+            subtitle = stringResource(R.string.soloist_licences_square),
+            onClick = { runCatching { uri.openUri(SOLOIST_LICENCE_URL) } },
+            subtitleMaxLines = 3,
+        )
+        FluidListDivider()
+        FluidListRow(
+            title = "GNU C Library 2.41 (Debian) — LGPL-2.1-or-later",
+            subtitle = stringResource(R.string.soloist_licences_glibc),
+            onClick = { runCatching { uri.openUri(GLIBC_SOURCE_URL) } },
+            subtitleMaxLines = 4,
+        )
+        FluidListDivider()
+        FluidListRow(
+            title = "GCC runtime (libgcc_s, libatomic) — GPL-3.0 + GCC RLE 3.1",
+            subtitle = stringResource(R.string.soloist_licences_gcc),
+            subtitleMaxLines = 3,
+            disclosure = false,
+        )
+        // Google's code scanner for the Jam, only in the builds that carry it (S7 review, point 1).
+        dev.lelonio.square.ui.player.JamScanner.licences.forEach { (name, licence) ->
+            FluidListDivider()
+            FluidListRow(title = name, subtitle = licence, disclosure = false, subtitleMaxLines = 2)
+        }
+        FluidListDivider()
+        Text(
+            stringResource(R.string.soloist_licences_spotify),
+            style = MaterialTheme.typography.bodySmall,
+            color = InkDim,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+        )
+    }
+}
+
+/**
+ * The attribution file, at a commit of the repository that has it (it is not
+ * on master yet): to move to master once Soloist is merged there.
+ */
+private const val SOLOIST_LICENCE_URL = "https://github.com/Casual76/Fluidify/blob/c893eb39/LICENSES/Square-Soloist.md"
+
+/** Debian's source package of the glibc Fluidify ships (LICENSES/Square-Soloist.md). */
+private const val GLIBC_SOURCE_URL = "https://snapshot.debian.org/package/glibc/2.41-12%2Bdeb13u5/"
+
+/** Where a Premium account makes its key: on the page too, for whoever needs it again. */
+internal const val SOLOIST_KEY_URL = SoloistGuide.KEY_URL

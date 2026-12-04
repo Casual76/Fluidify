@@ -670,6 +670,14 @@ class SoloistEngine(
         }
     }
 
+    /**
+     * A new list or context was sent to Soloist: whether it mixes it is said
+     * anew by its log (Mix, S7; Square 705e9176 resets it with each play).
+     */
+    fun onPlaySent() {
+        _status.update { it.copy(automix = false) }
+    }
+
     /** Sends [message] (from [SoloistMessages]); false without a connection. */
     fun send(message: String): Boolean = channel?.send(message) ?: false
 

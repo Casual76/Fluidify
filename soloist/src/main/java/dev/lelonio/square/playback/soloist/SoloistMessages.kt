@@ -33,7 +33,8 @@ data class SoloistEntity(
 
 data class SoloistOptions(val shuffle: Boolean?, val repeat: String?, val smartShuffle: Boolean?)
 
-data class SoloistQueueEntry(val uid: String?, val source: String?, val item: SoloistEntity?)
+/** One entry of Soloist's queue; [provider] is Spotify's mark (Smart Shuffle's recommendations, S7). */
+data class SoloistQueueEntry(val uid: String?, val source: String?, val item: SoloistEntity?, val provider: String? = null)
 
 /** One message from Soloist's WebSocket. Unknown types are [Other], never an error. */
 sealed interface SoloistEvent {
@@ -140,7 +141,7 @@ object SoloistMessages {
 
     private fun entries(element: JsonElement?): List<SoloistQueueEntry> =
         (element as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map {
-            SoloistQueueEntry(it.str("uid"), it.str("source"), it.obj("item")?.let(::entity))
+            SoloistQueueEntry(it.str("uid"), it.str("source"), it.obj("item")?.let(::entity), it.obj("metadata")?.str("provider"))
         }
 
     // ------------------------------------------------------------ commands

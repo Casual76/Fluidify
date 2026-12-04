@@ -192,6 +192,8 @@ fun DeviceList(
                 }
             }
         }
+        // S7: the Jam, only while Soloist plays here or the account is in one (JamSection.kt).
+        JamSection()
     }
 }
 

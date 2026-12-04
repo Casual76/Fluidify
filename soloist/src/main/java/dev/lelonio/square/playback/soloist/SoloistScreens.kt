@@ -1,0 +1,292 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What the Soloist screens (S6) show, worked out without Android: the guide's
+// three steps (Square 1e8b5716 and 8e847e28, with PR #277's exact device name
+// and «could not start», and the lesson of #261), the Soloist page, the player's
+// badge (Square d04a8883) and the log as it may leave the phone (FY-04/F8.94).
+package dev.lelonio.square.playback.soloist
+
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+// ---------------------------------------------------------------- the guide
+
+/** The guide's three steps, in order (Square's guide, 1e8b5716). */
+enum class SoloistGuideStep { KEY, DOWNLOAD, PAIR }
+
+/** What went wrong, said in the guide and on the Soloist page with a way out. */
+enum class SoloistGuideProblem {
+    /** Soloist signed in with another Spotify account than Fluidify's (Square #261): forget and pair again. */
+    OTHER_ACCOUNT,
+
+    /** Soloist does not start, or stops at once (two exits in 30 s, the launcher refused): «Retry». */
+    NOT_STARTING,
+
+    /** The build could not be fetched from Spotify: «Retry». */
+    DOWNLOAD_FAILED,
+
+    /** Nobody chose the phone in the Spotify app while it was announced: «Retry». */
+    PAIRING_TIMED_OUT,
+}
+
+/** Everything the guide depends on, read from the engine, the store and the guide's own actions. */
+data class SoloistGuideFacts(
+    val hasKey: Boolean,
+    val hasBinary: Boolean,
+    val downloading: Boolean = false,
+    val downloadFailed: Boolean = false,
+    val pairing: Boolean = false,
+    /** Signed in now, or once (Soloist keeps its session). */
+    val signedIn: Boolean = false,
+    val account: AccountMatch = AccountMatch.UNKNOWN,
+    val gaveUp: Boolean = false,
+    val expired: Boolean = false,
+    /** The guide asked for a pairing and Soloist was still not running a while later. */
+    val notRunningAfterStart: Boolean = false,
+    /** The guide asked for a pairing and it ended with nobody signed in. */
+    val pairingTimedOut: Boolean = false,
+)
+
+data class SoloistGuideState(
+    /** The first step not done yet (the last one once all are done). */
+    val step: SoloistGuideStep,
+    val keyDone: Boolean,
+    val downloadDone: Boolean,
+    val pairDone: Boolean,
+    val problem: SoloistGuideProblem?,
+) {
+    val complete: Boolean get() = keyDone && downloadDone && pairDone
+
+    fun done(step: SoloistGuideStep): Boolean = when (step) {
+        SoloistGuideStep.KEY -> keyDone
+        SoloistGuideStep.DOWNLOAD -> downloadDone
+        SoloistGuideStep.PAIR -> pairDone
+    }
+}
+
+object SoloistGuide {
+    /** Where a Premium account creates its Soloist key (Spotify's Authentication page). */
+    const val KEY_URL = "https://developer.spotify.com/dashboard/soloist"
+
+    /** How long after asking for a pairing a Soloist that is not running counts as «does not start». */
+    const val START_GRACE_MS = 20_000L
+
+    /**
+     * The guide as it stands. The pairing is done only when Soloist is signed
+     * in **and** not to another account than the app's: signed in somewhere
+     * else, the app cannot drive it (#261), and the guide says so instead of
+     * calling it done.
+     */
+    fun state(facts: SoloistGuideFacts): SoloistGuideState {
+        val keyDone = facts.hasKey
+        val downloadDone = facts.hasBinary
+        val pairDone = facts.signedIn && facts.account != AccountMatch.DIFFERENT
+        val problem = when {
+            facts.account == AccountMatch.DIFFERENT -> SoloistGuideProblem.OTHER_ACCOUNT
+            !facts.hasBinary && facts.downloadFailed && !facts.downloading -> SoloistGuideProblem.DOWNLOAD_FAILED
+            facts.hasBinary && facts.gaveUp && !facts.expired -> SoloistGuideProblem.NOT_STARTING
+            facts.hasBinary && !pairDone && facts.notRunningAfterStart -> SoloistGuideProblem.NOT_STARTING
+            !pairDone && facts.pairingTimedOut && !facts.pairing -> SoloistGuideProblem.PAIRING_TIMED_OUT
+            else -> null
+        }
+        val step = when {
+            !keyDone -> SoloistGuideStep.KEY
+            !downloadDone -> SoloistGuideStep.DOWNLOAD
+            else -> SoloistGuideStep.PAIR
+        }
+        return SoloistGuideState(step, keyDone, downloadDone, pairDone, problem)
+    }
+
+    /**
+     * Whether switching Soloist on in the Lab should open the guide: only when
+     * something is left to do. A listener who switches it off and on again,
+     * already set up, is not walked through it a second time.
+     */
+    fun opensOnSwitch(wasWanted: Boolean, wanted: Boolean, state: SoloistGuideState): Boolean =
+        !wasWanted && wanted && !state.complete
+}
+
+// ----------------------------------------------------------------- the page
+
+/** Who plays music on this phone now. */
+enum class SoloistPlayingEngine { SOLOIST, BUILT_IN }
+
+/** Why a lossless stream is not bit-perfect, first reason first. */
+enum class BitPerfectBlock {
+    /** Nothing plays through Soloist now. */
+    NOT_PLAYING,
+
+    /** The stream is not lossless (the quality chosen, the network, or the account). */
+    NOT_LOSSLESS,
+
+    /** Loudness normalisation changes the samples (it follows the app's setting). */
+    NORMALIZATION,
+
+    /** Android mixes the stream: bit-perfect takes a USB DAC and Android 14 or later. */
+    MIXED_BY_ANDROID,
+}
+
+data class SoloistPageState(
+    val engine: SoloistPlayingEngine,
+    /** Why Fluidify's own player plays, when it does. */
+    val reason: FallbackReason?,
+    /** The account Soloist is signed in to (shown on the page; never in the log that leaves the phone). */
+    val account: String?,
+    val otherAccount: Boolean,
+    /** The build's SHA-256, first 12 characters. */
+    val buildSha: String?,
+    val daysLeft: Int?,
+    /** No word from Soloist yet: the days come from the build's date plus 90. */
+    val daysEstimated: Boolean,
+    val lossless: Boolean,
+    val bitPerfect: Boolean,
+    val bitPerfectBlock: BitPerfectBlock?,
+    val lastError: String?,
+    /** «Forget the pairing» makes sense: Soloist was signed in at least once. */
+    val canForget: Boolean,
+    /** «Retry» makes sense: Soloist gave up, or the build expired, or it is another account. */
+    val canRetry: Boolean,
+)
+
+object SoloistPage {
+    /** The first characters of a SHA-256 shown anywhere: enough to tell builds apart, no more. */
+    const val SHA_SHOWN = 12
+
+    fun state(
+        status: SoloistStatus,
+        decision: EngineDecision?,
+        /** Soloist is the session's player now (SoloistFront). */
+        front: Boolean,
+        build: SoloistBuild?,
+        now: Long,
+        audio: SoloistAudioState,
+        normalize: Boolean,
+        signedInOnce: Boolean,
+    ): SoloistPageState {
+        val playing = front && status.running
+        val lossless = playing && SoloistBadges.lossless(status, audio)
+        val block = when {
+            !playing -> BitPerfectBlock.NOT_PLAYING
+            !lossless -> BitPerfectBlock.NOT_LOSSLESS
+            normalize -> BitPerfectBlock.NORMALIZATION
+            !audio.bitPerfect -> BitPerfectBlock.MIXED_BY_ANDROID
+            else -> null
+        }
+        val reason = if (playing) null else decision?.reason ?: if (decision?.soloist == true) FallbackReason.NOT_SIGNED_IN else null
+        return SoloistPageState(
+            engine = if (playing) SoloistPlayingEngine.SOLOIST else SoloistPlayingEngine.BUILT_IN,
+            reason = reason,
+            account = status.account,
+            otherAccount = status.otherAccount,
+            buildSha = build?.sha256?.take(SHA_SHOWN),
+            daysLeft = SoloistRenewal.daysLeft(now, build?.expiry()),
+            daysEstimated = build != null && !build.expiryKnown,
+            lossless = lossless,
+            bitPerfect = block == null,
+            bitPerfectBlock = block,
+            lastError = status.lastError,
+            canForget = signedInOnce || status.loggedIn || status.account != null,
+            canRetry = status.gaveUp || status.expired || status.otherAccount,
+        )
+    }
+}
+
+// ---------------------------------------------------------------- the badge
+
+/**
+ * The player's quality badge while Soloist plays (Square d04a8883 had «FLAC»
+ * and «OGG» in its player). Lossless says so («FLAC 24/44.1»), and whether it
+ * reaches the DAC untouched; anything else is just «Soloist», which is also
+ * why the effects are gone.
+ */
+data class SoloistBadge(
+    val lossless: Boolean,
+    /** 16 or 24 when the lattice test proved it, else null. */
+    val bits: Int?,
+    val rateHz: Int,
+    val bitPerfect: Boolean,
+)
+
+object SoloistBadges {
+    /** FLAC from Soloist's log, or samples proven lossless by the lattice test (S3). */
+    fun lossless(status: SoloistStatus, audio: SoloistAudioState): Boolean =
+        status.codec?.contains("flac", ignoreCase = true) == true || audio.lattice != null
+
+    /**
+     * Null while nothing plays through Soloist. Bit-perfect only when the
+     * stream is lossless, proven so by the lattice test, untouched by the
+     * normalisation ([normalize]) and opened bit-perfect on the DAC.
+     */
+    fun of(status: SoloistStatus, audio: SoloistAudioState, front: Boolean, normalize: Boolean): SoloistBadge? {
+        if (!front || !status.running) return null
+        val lossless = lossless(status, audio)
+        val bits = when (audio.lattice) {
+            "24-bit" -> 24
+            "16-bit" -> 16
+            else -> null
+        }
+        val bitPerfect = lossless && audio.bitPerfect && !normalize && audio.lattice != null
+        return SoloistBadge(lossless = lossless, bits = bits.takeIf { lossless }, rateHz = audio.rate, bitPerfect = bitPerfect)
+    }
+
+    /**
+     * «FLAC 24/44.1», «FLAC 16/44.1», «FLAC» (bits not proven yet), with the
+     * decimal separator of [locale]. Null when the badge is not lossless.
+     */
+    fun format(badge: SoloistBadge, locale: Locale): String? {
+        if (!badge.lossless) return null
+        val bits = badge.bits ?: return "FLAC"
+        if (badge.rateHz <= 0) return "FLAC $bits"
+        val khz = badge.rateHz / 1000.0
+        val rate = if (badge.rateHz % 1000 == 0) "${badge.rateHz / 1000}" else String.format(locale, "%.1f", khz)
+        return "FLAC $bits/$rate"
+    }
+}
+
+// ------------------------------------------------- the log, as it may leave
+
+/**
+ * Soloist's diagnostic record as it may leave the phone: the page's «Copy»
+ * and, with engine R25, «Report a problem» (`FluidDiagnostics.addSection`).
+ * The engine's filter of personal data does not know user names and takes
+ * long bare numbers for phone numbers (F8.94), so here:
+ *  - the account's name is never written ([account] and «logged in as …»);
+ *  - a SHA-256 or any long hex run keeps its first 12 characters;
+ *  - a run of 7 digits or more is grouped by threes with «_» (12_345_678).
+ * The key never got in to begin with (SoloistKeys.redact on every line).
+ */
+object SoloistShareableLog {
+    private val loggedIn = Regex("""(?i)(logged in as\s+)\S+""")
+    private val hex = Regex("""\b[0-9a-fA-F]{20,}\b""")
+    // Not inside a word: a SHA cut to 12 characters ("0123456789ab…") stays as it is.
+    private val digits = Regex("""(?<![0-9A-Za-z_])[0-9]{7,}(?![0-9A-Za-z_])""")
+
+    fun line(text: String, account: String?): String {
+        var out = loggedIn.replace(text) { it.groupValues[1] + "[account]" }
+        if (!account.isNullOrBlank() && account.length >= 2) {
+            out = out.replace(Regex(Regex.escape(account), RegexOption.IGNORE_CASE), "[account]")
+        }
+        out = hex.replace(out) { it.value.take(SoloistPage.SHA_SHOWN) + "…" }
+        out = digits.replace(out) { group(it.value) }
+        return out
+    }
+
+    /** Groups a long run of digits by threes from the right: 1234567 → 1_234_567. */
+    fun group(run: String): String = run.reversed().chunked(3).joinToString("_").reversed()
+
+    /** The whole record, oldest first, times in UTC to the second. */
+    fun dump(entries: List<SoloistDiagnostics.Entry>, account: String?, limitChars: Int = 24_000): String {
+        val format = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        val lines = entries.map { "${format.format(Date(it.at))} ${it.kind.name.lowercase()} ${line(it.message, account)}" }
+        // The newest lines matter most: what is cut is the oldest.
+        val kept = ArrayDeque<String>()
+        var size = 0
+        for (l in lines.asReversed()) {
+            if (size + l.length + 1 > limitChars) break
+            kept.addFirst(l)
+            size += l.length + 1
+        }
+        return kept.joinToString("\n")
+    }
+}

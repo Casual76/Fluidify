@@ -304,6 +304,9 @@ fun rememberQueue(player: Player?): State<List<QueueEntry>> {
                     queued = metadata.extras
                         ?.getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT) == true,
                     isCurrent = index == current,
+                    recommended = metadata.extras?.getBoolean(
+                        dev.lelonio.square.playback.soloist.SoloistContexts.RECOMMENDED_EXTRA,
+                    ) == true,
                 )
             }
         }

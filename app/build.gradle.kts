@@ -1,5 +1,8 @@
 import java.util.Properties
 
+/** A build that carries Soloist (`-Pfluidify.soloist=true`): its runtime, and Google's code scanner for the Jam. */
+val soloistBuild = providers.gradleProperty("fluidify.soloist").orNull == "true"
+
 plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.android.application)
@@ -208,6 +211,9 @@ android {
     // Static shortcut intents carry literal package IDs in their resources.
     sourceSets["debug"].res.srcDir("src/engineTest/res")
     sourceSets["dev"].res.srcDir("src/engineTest/res")
+    // The Jam's code scanner (Google Play services, ML Kit) only in the builds that carry
+    // Soloist; the others get a stub with no scanner at all (S7 review, point 1).
+    sourceSets["main"].java.srcDir(if (soloistBuild) "src/soloistScanner/java" else "src/noSoloistScanner/java")
     // Soloist's test page (a launcher entry of its own), in the test builds only.
     for (testBuild in listOf("debug", "dev")) {
         sourceSets[testBuild].java.srcDir("src/soloistProbe/java")
@@ -313,6 +319,12 @@ dependencies {
     implementation(project(":engine-diagnostics"))
     implementation(project(":engine-feedback"))
     implementation(project(":engine-ai-bridge"))
+    // Soloist's Jam (S7): the QR of the invitation (engine-qr, ZXing core), and Google's code
+    // scanner to join one, which scans in its own screen: no camera permission (as in Square).
+    // The scanner is proprietary and brings ML Kit's start-up provider and telemetry: only in
+    // the builds that carry Soloist, never in the others (S7 review, point 1).
+    implementation(project(":engine-qr"))
+    if (soloistBuild) implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
     // The watch companion: what the two apps say to each other, and the Data Layer that carries it.
     implementation(project(":wear-protocol"))
@@ -409,3 +421,64 @@ tasks.named("preBuild") { dependsOn(checkNoStaleJniLibs) }
 configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
     exclude(group = "org.conscrypt", module = "conscrypt-android")
 }
+
+/**
+ * The release's merged manifest against a list kept in the repository
+ * (S7 review, point 1): a provider, service, receiver, activity or permission
+ * that a dependency brings in by itself fails the build until it is looked at
+ * and added to the list on purpose. One list for the builds without Soloist
+ * (the same as at 6fbc4cdb), one for those with it.
+ */
+abstract class CheckManifestComponents : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val manifest: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val baseline: RegularFileProperty
+
+    @get:OutputFile
+    abstract val report: RegularFileProperty
+
+    @TaskAction
+    fun check() {
+        val android = "http://schemas.android.com/apk/res/android"
+        val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        val document = factory.newDocumentBuilder().parse(manifest.get().asFile)
+        val found = sortedSetOf<String>()
+        for (tag in listOf("activity", "activity-alias", "service", "receiver", "provider", "uses-permission")) {
+            val nodes = document.getElementsByTagName(tag)
+            for (i in 0 until nodes.length) {
+                val element = nodes.item(i) as org.w3c.dom.Element
+                found += "$tag ${element.getAttributeNS(android, "name")}"
+            }
+        }
+        report.get().asFile.apply { parentFile.mkdirs() }.writeText(found.joinToString("\n", postfix = "\n"))
+        val allowed = baseline.get().asFile.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toSet()
+        val added = found - allowed
+        if (added.isNotEmpty()) {
+            throw GradleException(
+                "The release manifest has components or permissions not in ${baseline.get().asFile.name}:\n" +
+                    added.joinToString("\n") + "\nLook at where they come from; if they are wanted, add them to the list.",
+            )
+        }
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        val name = variant.name.replaceFirstChar { it.uppercase() }
+        tasks.register<CheckManifestComponents>("check${name}ManifestComponents") {
+            group = "verification"
+            description = "Checks the merged $name manifest against app/manifest-baseline"
+            manifest.set(variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST))
+            baseline.set(layout.projectDirectory.file(if (soloistBuild) "manifest-baseline/release-soloist.txt" else "manifest-baseline/release.txt"))
+            report.set(layout.buildDirectory.file("manifest-components/${variant.name}.txt"))
+        }
+    }
+}
+
+// Every release APK or bundle, and `check`, go through it.
+tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" || it.name == "check" }
+    .configureEach { dependsOn("checkReleaseManifestComponents") }

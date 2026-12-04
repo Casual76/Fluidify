@@ -55,6 +55,7 @@ if (engineDir.exists()) {
         "engine-vault",
         "engine-ai",
         "engine-ai-bridge",
+        "engine-qr",
         "engine-wear-sync",
         "engine-wear",
     ).forEach { name ->

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Soloist (experimental), S7: Jam, DJ, Mix, Smart Shuffle. -->
+<resources>
+    <string name="jam_title">Jam</string>
+    <string name="jam_start">Start a Jam</string>
+    <string name="jam_start_note">Friends join from Spotify and add songs; this phone plays.</string>
+    <string name="jam_join">Join a Jam</string>
+    <string name="jam_join_note">Scan the Jam’s QR code with Google’s scanner.</string>
+    <string name="jam_qr">QR code to join the Jam</string>
+    <string name="jam_share">Share the Jam’s link</string>
+    <string name="jam_guest_of">In %1$s’s Jam</string>
+    <string name="jam_guest">In a Jam</string>
+    <string name="jam_end">End the Jam</string>
+    <string name="jam_leave">Leave the Jam</string>
+    <string name="jam_failed">The Jam did not answer. Try again.</string>
+    <string name="jam_scan_not_jam">That code is not a Jam.</string>
+    <string name="soloist_dj_title">DJ</string>
+    <string name="soloist_dj_note">Spotify’s DJ picks the music and talks between the songs. Only with Soloist.</string>
+    <string name="soloist_badge_mix">Mix</string>
+    <string name="soloist_smart_shuffle">Smart Shuffle</string>
+    <string name="soloist_recommended">Recommended by Smart Shuffle</string>
+    <plurals name="jam_members">
+        <item quantity="one">%1$d person: %2$s</item>
+        <item quantity="other">%1$d people: %2$s</item>
+    </plurals>
+    <string name="soloist_guide_key_failed">The phone’s vault could not keep the key. Try again.</string>
+    <string name="soloist_dj_failed">The DJ did not start. Try again.</string>
+    <string name="jam_no_soloist">Soloist no longer plays on this phone, so this Jam cannot go on here.</string>
+    <string name="jam_scan_failed">Google’s code scanner did not open.</string>
+    <string name="jam_scan_installing">Google Play is getting the code scanner ready: try again in a moment.</string>
+</resources>

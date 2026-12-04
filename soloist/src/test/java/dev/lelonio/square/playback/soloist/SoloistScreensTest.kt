@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package dev.lelonio.square.playback.soloist
+
+import java.util.Locale
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** S6: the guide, the Soloist page, the badge and the log that may leave the phone. */
+class SoloistScreensTest {
+
+    private val none = SoloistGuideFacts(hasKey = false, hasBinary = false)
+
+    // ------------------------------------------------------------------ guide
+
+    @Test
+    fun `the guide starts at the key and goes step by step`() {
+        assertEquals(SoloistGuideStep.KEY, SoloistGuide.state(none).step)
+        val key = none.copy(hasKey = true)
+        assertEquals(SoloistGuideStep.DOWNLOAD, SoloistGuide.state(key).step)
+        val build = key.copy(hasBinary = true)
+        val pair = SoloistGuide.state(build)
+        assertEquals(SoloistGuideStep.PAIR, pair.step)
+        assertFalse(pair.complete)
+        val done = SoloistGuide.state(build.copy(signedIn = true, account = AccountMatch.SAME))
+        assertTrue(done.complete)
+        assertNull(done.problem)
+    }
+
+    @Test
+    fun `signed in to another account is not done and says so`() {
+        val other = SoloistGuide.state(
+            none.copy(hasKey = true, hasBinary = true, signedIn = true, account = AccountMatch.DIFFERENT),
+        )
+        assertFalse(other.pairDone)
+        assertFalse(other.complete)
+        assertEquals(SoloistGuideProblem.OTHER_ACCOUNT, other.problem)
+    }
+
+    @Test
+    fun `an unknown account does not block the pairing`() {
+        val unknown = SoloistGuide.state(none.copy(hasKey = true, hasBinary = true, signedIn = true))
+        assertTrue(unknown.pairDone)
+    }
+
+    @Test
+    fun `a failed download is said, but not while it runs again`() {
+        val failed = none.copy(hasKey = true, downloadFailed = true)
+        assertEquals(SoloistGuideProblem.DOWNLOAD_FAILED, SoloistGuide.state(failed).problem)
+        assertNull(SoloistGuide.state(failed.copy(downloading = true)).problem)
+        assertNull(SoloistGuide.state(failed.copy(hasBinary = true)).problem)
+    }
+
+    @Test
+    fun `Soloist that gives up or never runs is «does not start», an expired build is not`() {
+        val ready = none.copy(hasKey = true, hasBinary = true)
+        assertEquals(SoloistGuideProblem.NOT_STARTING, SoloistGuide.state(ready.copy(gaveUp = true)).problem)
+        assertEquals(SoloistGuideProblem.NOT_STARTING, SoloistGuide.state(ready.copy(notRunningAfterStart = true)).problem)
+        assertNull(SoloistGuide.state(ready.copy(gaveUp = true, expired = true)).problem)
+    }
+
+    @Test
+    fun `a pairing that ended with nobody signed in is said, not while it waits`() {
+        val ready = none.copy(hasKey = true, hasBinary = true, pairingTimedOut = true)
+        assertEquals(SoloistGuideProblem.PAIRING_TIMED_OUT, SoloistGuide.state(ready).problem)
+        assertNull(SoloistGuide.state(ready.copy(pairing = true)).problem)
+        assertNull(SoloistGuide.state(ready.copy(signedIn = true)).problem)
+    }
+
+    @Test
+    fun `the guide opens when Soloist is switched on with something left to do`() {
+        val incomplete = SoloistGuide.state(none)
+        val complete = SoloistGuide.state(none.copy(hasKey = true, hasBinary = true, signedIn = true))
+        assertTrue(SoloistGuide.opensOnSwitch(wasWanted = false, wanted = true, state = incomplete))
+        assertFalse(SoloistGuide.opensOnSwitch(wasWanted = false, wanted = true, state = complete))
+        assertFalse(SoloistGuide.opensOnSwitch(wasWanted = true, wanted = true, state = incomplete))
+        assertFalse(SoloistGuide.opensOnSwitch(wasWanted = true, wanted = false, state = incomplete))
+    }
+
+    // ------------------------------------------------------------------- page
+
+    private val build = SoloistBuild(sha256 = "a".repeat(64), size = 13_000_000, downloadedAt = 0, expiresAt = 10 * DAY)
+    private val playing = SoloistStatus(running = true, loggedIn = true, playback = "playing", codec = "flac", account = "alessio")
+    private val float = SoloistAudioState(rate = 44_100, channels = 2, source = "float", output = "float", playing = true, lattice = "24-bit")
+
+    private fun page(
+        status: SoloistStatus = playing,
+        front: Boolean = true,
+        audio: SoloistAudioState = float,
+        normalize: Boolean = true,
+        decision: EngineDecision? = EngineDecision(SoloistEngineChoice.SOLOIST),
+        build: SoloistBuild? = this.build,
+    ) = SoloistPage.state(status, decision, front, build, now = 3 * DAY, audio = audio, normalize = normalize, signedInOnce = true)
+
+    @Test
+    fun `the page says Soloist plays, lossless, and why it is not bit-perfect`() {
+        val state = page()
+        assertEquals(SoloistPlayingEngine.SOLOIST, state.engine)
+        assertNull(state.reason)
+        assertTrue(state.lossless)
+        assertFalse(state.bitPerfect)
+        assertEquals(BitPerfectBlock.NORMALIZATION, state.bitPerfectBlock)
+        assertEquals(BitPerfectBlock.MIXED_BY_ANDROID, page(normalize = false).bitPerfectBlock)
+        val pure = page(normalize = false, audio = float.copy(bitPerfect = true))
+        assertTrue(pure.bitPerfect)
+        assertNull(pure.bitPerfectBlock)
+    }
+
+    @Test
+    fun `the page says the built-in player plays, and why`() {
+        val offline = page(front = false, decision = EngineDecision(SoloistEngineChoice.LIBRESPOT, FallbackReason.OFFLINE))
+        assertEquals(SoloistPlayingEngine.BUILT_IN, offline.engine)
+        assertEquals(FallbackReason.OFFLINE, offline.reason)
+        assertEquals(BitPerfectBlock.NOT_PLAYING, offline.bitPerfectBlock)
+        assertFalse(offline.lossless)
+        val notLossless = page(status = playing.copy(codec = "vorbis"), audio = float.copy(lattice = null))
+        assertEquals(BitPerfectBlock.NOT_LOSSLESS, notLossless.bitPerfectBlock)
+    }
+
+    @Test
+    fun `the build is shown by 12 characters, and its days`() {
+        val state = page()
+        assertEquals("a".repeat(12), state.buildSha)
+        assertEquals(7, state.daysLeft)
+        assertFalse(state.daysEstimated)
+        val estimated = page(build = build.copy(expiresAt = null, lastModified = null, downloadedAt = 0))
+        assertTrue(estimated.daysEstimated)
+        assertEquals(87, estimated.daysLeft)
+        assertNull(page(build = null).buildSha)
+    }
+
+    @Test
+    fun `retry and forget are offered when they mean something`() {
+        assertFalse(page().canRetry)
+        assertTrue(page(status = playing.copy(gaveUp = true)).canRetry)
+        assertTrue(page(status = playing.copy(accountMatch = AccountMatch.DIFFERENT)).canRetry)
+        assertTrue(page().canForget)
+    }
+
+    // ------------------------------------------------------------------ badge
+
+    @Test
+    fun `the badge says FLAC with bits and rate, and bit-perfect`() {
+        val badge = SoloistBadges.of(playing, float.copy(bitPerfect = true), front = true, normalize = false)!!
+        assertTrue(badge.lossless)
+        assertEquals(24, badge.bits)
+        assertTrue(badge.bitPerfect)
+        assertEquals("FLAC 24/44.1", SoloistBadges.format(badge, Locale.ENGLISH))
+        assertEquals("FLAC 24/44,1", SoloistBadges.format(badge, Locale.ITALIAN))
+        assertEquals("FLAC 16/48", SoloistBadges.format(badge.copy(bits = 16, rateHz = 48_000), Locale.ENGLISH))
+        assertEquals("FLAC", SoloistBadges.format(badge.copy(bits = null), Locale.ENGLISH))
+    }
+
+    @Test
+    fun `no lossless no FLAC, and nothing in front no badge`() {
+        val ogg = SoloistBadges.of(playing.copy(codec = "vorbis"), float.copy(lattice = null), front = true, normalize = false)!!
+        assertFalse(ogg.lossless)
+        assertFalse(ogg.bitPerfect)
+        assertNull(SoloistBadges.format(ogg, Locale.ENGLISH))
+        assertNull(SoloistBadges.of(playing, float, front = false, normalize = false))
+        assertNull(SoloistBadges.of(playing.copy(running = false), float, front = true, normalize = false))
+    }
+
+    @Test
+    fun `bit-perfect needs the normalisation off and the lattice proof`() {
+        val dac = float.copy(bitPerfect = true)
+        assertFalse(SoloistBadges.of(playing, dac, front = true, normalize = true)!!.bitPerfect)
+        assertTrue(SoloistBadges.of(playing, dac, front = true, normalize = false)!!.bitPerfect)
+        // FLAC said by the log, but the samples not proven: not bit-perfect yet.
+        assertFalse(SoloistBadges.of(playing, dac.copy(lattice = null), front = true, normalize = false)!!.bitPerfect)
+    }
+
+    @Test
+    fun `samples proven on the lattice count as lossless without the codec line`() {
+        val badge = SoloistBadges.of(playing.copy(codec = null), float.copy(lattice = "16-bit"), front = true, normalize = false)!!
+        assertTrue(badge.lossless)
+        assertEquals(16, badge.bits)
+    }
+
+    // -------------------------------------------------------------------- log
+
+    @Test
+    fun `the log leaves without the account, whole SHAs or long bare numbers`() {
+        val sha = "0123456789abcdef".repeat(4)
+        val line = SoloistShareableLog.line(
+            "logged in as Alessio_99; installed build $sha (13456789 bytes); account alessio_99 again; pid 12345",
+            account = "alessio_99",
+        )
+        assertFalse(line.contains("alessio_99", ignoreCase = true))
+        assertTrue(line.contains("logged in as [account]"))
+        assertFalse(line.contains(sha))
+        assertTrue(line.contains("0123456789ab…"))
+        assertTrue(line.contains("13_456_789 bytes"))
+        assertTrue(line.contains("pid 12345"))
+    }
+
+    @Test
+    fun `a device id is cut, times and short numbers stay`() {
+        val line = SoloistShareableLog.line("device_id=" + "f".repeat(40) + " port 51234 after 12 s", account = null)
+        assertTrue(line.contains("device_id=ffffffffffff…"))
+        assertTrue(line.contains("port 51234 after 12 s"))
+    }
+
+    @Test
+    fun `the dump keeps the newest lines within the limit`() {
+        val entries = (1..50).map { SoloistDiagnostics.Entry(it * 1_000L, SoloistDiagnostics.Kind.ENGINE, "line $it") }
+        val dump = SoloistShareableLog.dump(entries, account = null, limitChars = 200)
+        assertTrue(dump.length <= 200)
+        assertTrue(dump.endsWith("engine line 50"))
+        assertFalse(dump.contains("line 1\n"))
+        assertTrue(dump.startsWith("1970-01-01 00:00:"))
+    }
+
+    @Test
+    fun `digits are grouped by threes from the right`() {
+        assertEquals("1_234_567", SoloistShareableLog.group("1234567"))
+        assertEquals("12_345_678", SoloistShareableLog.group("12345678"))
+    }
+
+    private companion object {
+        const val DAY = 24L * 60 * 60 * 1000
+    }
+}
