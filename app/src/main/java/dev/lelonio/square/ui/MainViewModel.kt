@@ -821,6 +821,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val error: String? = null,
         internal val revision: Long = 0,
         internal val accountSession: String? = null,
+        /**
+         * L5 (Square 08efc670): a whole album or playlist being added, as its
+         * songs in order, instead of one track. Null for a single track.
+         */
+        val batch: List<String>? = null,
     )
 
     private val _addToPlaylist = MutableStateFlow(AddToPlaylistState())
@@ -860,6 +865,85 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
       }
     }
 
+    /**
+     * L5 (Square 08efc670 by Lelonio): the same sheet, for every song of an
+     * album or a playlist at once. The page the songs come from is left out of
+     * the destinations: adding a list to itself only doubles it.
+     */
+    fun openAddAllToPlaylist(tracks: List<CatalogTrack>, title: String, sourceUri: String?) {
+      container.accountLocalData.locked {
+        val account = container.accountLocalData.capture()
+        val uris = dev.lelonio.square.ui.library.batchTrackUris(tracks)
+        _addToPlaylist.update { previous -> AddToPlaylistState(
+            revision = previous.revision + 1,
+            accountSession = account?.requestSession,
+            open = true,
+            trackUri = null,
+            trackTitle = title,
+            playlists = (_state.value as? UiState.Ready)?.playlists.orEmpty()
+                .let { rows -> dev.lelonio.square.ui.library.editableCollectionDestinations(
+                    rows, account?.account?.id) }
+                .filterNot { it.uri == sourceUri }
+                .map { it.copy(name = it.name.ifBlank { string(R.string.unnamed) }) },
+            batch = uris,
+            error = if (uris.isEmpty()) string(R.string.track_cannot_be_added) else null,
+        ) }
+      }
+    }
+
+    /** [openAddAllToPlaylist]'s songs into [playlist], one by one, in order (L5). */
+    private fun addAllToPlaylist(current: AddToPlaylistState, playlist: CatalogPlaylist, uris: List<String>) {
+        if (uris.isEmpty() || current.busy != null || current.playlists.none { it.uri == playlist.uri }) return
+        val generation = current.revision + 1
+        val sameSession = current.accountSession != null &&
+            current.accountSession == container.accountLocalData.captureOnline()?.requestSession
+        val lease = if (sameSession) dev.lelonio.square.ui.library.CollectionWriteLease.capture(container.accountLocalData) else null
+        if (lease == null) {
+            _addToPlaylist.compareAndSet(current, current.copy(error = string(R.string.add_failed, playlist.name)))
+            return
+        }
+        val toLibrary = playlist.uri.endsWith(":collection")
+        if (!_addToPlaylist.compareAndSet(current,
+                current.copy(revision = generation, busy = playlist.uri, done = null, removed = null, error = null))) return
+        viewModelScope.launch {
+            try {
+                dev.lelonio.square.ui.library.addEachInOrder(uris) { uri ->
+                    withContext(Dispatchers.IO) {
+                        lease.dispatch {
+                            if (toLibrary) NativeBridge.setLiked(uri, true)
+                            else NativeBridge.addToPlaylist(playlist.uri, uri)
+                        }
+                    }
+                }
+                currentCoroutineContext().ensureActive()
+                lease.confirm {
+                    if (toLibrary) uris.forEach { container.likedTracks.recordConfirmed(it, true) }
+                    else _inPlaylists.value = _inPlaylists.value + uris
+                    _addToPlaylist.update { shown -> if (shown.revision == generation) shown.copy(
+                        busy = null, done = playlist.name, removed = null,
+                    ) else shown }
+                    invalidateContext(playlist.uri)
+                    if (_playlist.value.uri == playlist.uri) openPlaylist(playlist)
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                currentCoroutineContext().ensureActive()
+                if (!lease.accountCurrent()) return@launch
+                val said = spotifySays(failure)
+                android.util.Log.e(TAG, "add all to playlist failed: ${chain(failure)} / $said", failure)
+                // What went in stays in: Spotify has no batch to roll back.
+                invalidateContext(playlist.uri)
+                _addToPlaylist.update { shown -> if (shown.revision == generation) shown.copy(
+                    busy = null,
+                    error = string(R.string.add_failed, playlist.name),
+                ) else shown }
+            } finally {
+                _addToPlaylist.update { shown -> dev.lelonio.square.ui.library.finishCollectionPickerAttempt(
+                    shown, generation, playlist.uri, string(R.string.wf_root_collection_unconfirmed)) }
+            }
+        }
+    }
+
     fun closeAddToPlaylist() {
         _addToPlaylist.update { it.copy(open = false, busy = null, revision = it.revision + 1) }
     }
@@ -874,6 +958,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun addToPlaylist(playlist: CatalogPlaylist) {
         val current = _addToPlaylist.value
+        current.batch?.let { return addAllToPlaylist(current, playlist, it) }
         val trackUri = current.trackUri?.takeIf { it.startsWith("spotify:track:") } ?: return
         if (current.busy != null || current.playlists.none { it.uri == playlist.uri }) return
         val generation = current.revision + 1

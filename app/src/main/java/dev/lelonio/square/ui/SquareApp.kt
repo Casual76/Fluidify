@@ -1685,6 +1685,16 @@ fun SquareApp(
                                     R.string.wf_root_enqueue_album else R.string.wf_root_enqueue_collection,
                             )
                             val addToPlaylistLabel = stringResource(R.string.add_to_playlist)
+                            // L5: the whole page into another playlist.
+                            val addAllLabel = stringResource(
+                                if (playlist.kind == MainViewModel.DetailKind.ALBUM)
+                                    R.string.add_album_to_playlist else R.string.add_playlist_to_playlist,
+                            )
+                            val addAllTitle = playlist.name + " · " + androidx.compose.ui.res.pluralStringResource(
+                                R.plurals.release_song_count, playlist.tracks.size, playlist.tracks.size,
+                            )
+                            val goToAlbumLabel = stringResource(R.string.go_to_album)
+                            val goToArtistLabel = stringResource(R.string.go_to_artist)
                             val removeLabel = stringResource(R.string.remove_from_playlist)
                             val downloadLabel = stringResource(R.string.download)
                             val removeDownloadLabel = stringResource(R.string.remove_download)
@@ -1963,6 +1973,21 @@ fun SquareApp(
                                                     viewModel.enqueueReadyCollection(entry.id, onEnqueueAll)
                                                 },
                                             )
+                                            // L5 (Square 08efc670): the same
+                                            // readiness as the queue above: the
+                                            // whole list has arrived.
+                                            playlist.collectionQueueTracks()?.let { tracks ->
+                                                add(
+                                                    dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
+                                                        label = addAllLabel,
+                                                        icon = PhosphorIcons.Regular.Plus,
+                                                    ) {
+                                                        if (viewModel.isCurrentPlaylistEntry(entry.id)) {
+                                                            viewModel.openAddAllToPlaylist(tracks, addAllTitle, uri)
+                                                        }
+                                                    },
+                                                )
+                                            }
                                             add(
                                                 dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
                                                     label = shareLabel,

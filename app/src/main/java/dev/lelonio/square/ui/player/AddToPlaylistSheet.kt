@@ -164,8 +164,10 @@ fun PlaylistPicker(
                                 // Liked Songs is the one row that knows where
                                 // the track already is, and the one a second
                                 // press takes it out of.
-                                liked = state.liked && playlist.uri.endsWith(":collection"),
-                                enabled = state.trackUri != null && state.busy == null,
+                                liked = state.batch == null && state.liked && playlist.uri.endsWith(":collection"),
+                                // A whole album or playlist (L5) as well as one track.
+                                enabled = (state.trackUri != null || !state.batch.isNullOrEmpty()) &&
+                                    state.busy == null,
                                 onClick = { onSelect(playlist) },
                             )
                         }

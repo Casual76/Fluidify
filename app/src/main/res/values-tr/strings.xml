@@ -556,4 +556,6 @@
         <item quantity="one">%1$d şarkı</item>
         <item quantity="other">%1$d şarkı</item>
     </plurals>
+    <string name="add_album_to_playlist">Albümü bir çalma listesine ekle</string>
+    <string name="add_playlist_to_playlist">Tümünü bir çalma listesine ekle</string>
 </resources>

@@ -556,4 +556,6 @@
         <item quantity="one">%1$d गाना</item>
         <item quantity="other">%1$d गाने</item>
     </plurals>
+    <string name="add_album_to_playlist">एल्बम को प्लेलिस्ट में जोड़ें</string>
+    <string name="add_playlist_to_playlist">सब कुछ प्लेलिस्ट में जोड़ें</string>
 </resources>

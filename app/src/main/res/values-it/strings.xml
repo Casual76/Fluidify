@@ -553,4 +553,6 @@
         <item quantity="one">%1$d brano</item>
         <item quantity="other">%1$d brani</item>
     </plurals>
+    <string name="add_album_to_playlist">Aggiungi l\'album a una playlist</string>
+    <string name="add_playlist_to_playlist">Aggiungi tutto a una playlist</string>
 </resources>

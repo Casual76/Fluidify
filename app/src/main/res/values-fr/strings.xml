@@ -552,4 +552,6 @@
         <item quantity="one">%1$d titre</item>
         <item quantity="other">%1$d titres</item>
     </plurals>
+    <string name="add_album_to_playlist">Ajouter l\'album à une playlist</string>
+    <string name="add_playlist_to_playlist">Tout ajouter à une playlist</string>
 </resources>
