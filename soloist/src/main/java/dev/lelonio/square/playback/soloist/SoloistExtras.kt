@@ -276,3 +276,23 @@ object SoloistShuffle {
     var wanted = false
     val smart = kotlinx.coroutines.flow.MutableStateFlow(false)
 }
+
+/**
+ * How SoloistPlayer asks for Android's audio focus (INT-3, «Da guardare»):
+ * the listener's play takes a suspended focus back; Soloist's own word that
+ * it plays (a play pressed on a PC, a late state) never does, as librespot's
+ * echo (LibrespotPlayer, `requestFocus(takeBack = false)`): with the focus
+ * suspended (a call, navigation, the Wrapped stories) it is paused again, and
+ * the focus coming back resumes it. Without a focus everything plays.
+ */
+class SoloistFocusGate(private val focus: SoloistFocus?) {
+    /** The listener asked for play (a button, the notification, a headset, the watch). */
+    fun listenerPlays(): Boolean = focus?.request(takeBack = true) != false
+
+    /** Soloist says by itself that it plays: false when it must be paused again. */
+    fun echoPlays(): Boolean = focus?.request(takeBack = false) != false
+
+    fun paused() {
+        focus?.paused()
+    }
+}

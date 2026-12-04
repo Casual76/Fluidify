@@ -50,8 +50,15 @@ fun interface SoloistQueueSender {
  * pauses, and "may duck" lowers Soloist's own track ([SoloistAudio.duck]).
  */
 interface SoloistFocus {
-    /** Before playing; false when the system refuses (a call): nothing plays. */
-    fun request(): Boolean
+    /**
+     * Before playing; false when the system refuses (a call): nothing plays.
+     * [takeBack] true for a play the listener asked for (a button, the
+     * notification, a headset, the watch): a focus suspended for a while (a
+     * call, a navigation prompt, the Wrapped stories) is asked for again.
+     * False for Soloist's own word that it plays (an echo): a suspended focus
+     * is not taken back, and the answer is no while it is suspended.
+     */
+    fun request(takeBack: Boolean = true): Boolean
 
     /** Paused or stopped: given back, unless the pause was the focus's own (it may resume). */
     fun paused()
@@ -104,6 +111,9 @@ class SoloistPlayer(
     private var position: SoloistPosition? = null
     private var playingShown = false
     private var shuffle = false
+
+    /** Who asks for the audio focus, and how (the listener's play, or Soloist's echo). */
+    private val gate = SoloistFocusGate(focus)
 
     /** Smart Shuffle (S7), as Soloist says it is; [SoloistShuffle] for the screens. */
     private var smart = false
@@ -195,11 +205,12 @@ class SoloistPlayer(
         val playing = queue.playWhenReady
         if (playing == playingShown) return
         playingShown = playing
-        val focus = focus ?: return
         if (playing) {
-            if (!focus.request()) send(queue.setPlayWhenReady(false))
+            // An echo, as librespot's (LibrespotPlayer, takeBack = false): with the focus
+            // suspended Soloist is paused again, and plays when the focus comes back.
+            if (!gate.echoPlays()) send(queue.setPlayWhenReady(false))
         } else {
-            focus.paused()
+            gate.paused()
         }
     }
 
@@ -273,9 +284,10 @@ class SoloistPlayer(
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
-        // Focus first: a call in progress keeps the music off.
-        if (playWhenReady && focus?.request() == false) return Futures.immediateVoidFuture()
-        if (!playWhenReady) focus?.paused()
+        // Focus first: a call in progress keeps the music off. The listener's own play takes a
+        // suspended focus back.
+        if (playWhenReady && !gate.listenerPlays()) return Futures.immediateVoidFuture()
+        if (!playWhenReady) gate.paused()
         playingShown = playWhenReady
         send(queue.setPlayWhenReady(playWhenReady))
         return Futures.immediateVoidFuture()
