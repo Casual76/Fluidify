@@ -1,0 +1,27 @@
+package dev.lelonio.square
+
+import dev.antigravity.fluidengine.foundation.lab.FluidExperimentRequirement
+import dev.antigravity.fluidengine.foundation.lab.FluidLab
+import dev.antigravity.fluidengine.foundation.lab.FluidLabStore
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = android.app.Application::class)
+class ReviewSoloistLabChoiceTest {
+    @Test fun runningAnUnpackagedBuildDoesNotEraseThePreviouslySavedChoice() {
+        val key = FluidifyExperiments.SOLOIST_KEY
+        val arm64 = FluidExperimentRequirement.arm64 { listOf("arm64-v8a") }
+        val supported = FluidifyExperiments.soloist({ true }, arm64)
+        val unsupported = FluidifyExperiments.soloist({ false }, arm64)
+        val store = FluidLabStore.inMemory()
+        FluidLab(listOf(supported), store).setEnabled(supported, true)
+        assertTrue(store.readAll()[key] == true)
+        FluidLab(FluidifyExperiments.offered(listOf(unsupported)), store)
+        val upgraded = FluidLab(listOf(supported), store)
+        assertTrue(upgraded.state.value.isChosen(key))
+    }
+}

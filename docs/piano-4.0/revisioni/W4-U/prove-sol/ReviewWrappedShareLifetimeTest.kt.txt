@@ -1,0 +1,140 @@
+package dev.lelonio.square.ui.wrapped
+
+import android.app.ActivityManager
+import android.app.Application
+import android.content.Context
+import android.net.Uri
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import coil.Coil
+import coil.ImageLoader
+import coil.intercept.Interceptor
+import coil.request.ErrorResult
+import coil.request.ImageResult
+import coil.size.Size
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost
+import dev.antigravity.fluidengine.ui.fluid.FluidMotionPolicy
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassModalHostState
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
+import dev.antigravity.fluidengine.ui.fluid.LocalGlassBackdrop
+import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassModalHostState
+import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
+import dev.antigravity.fluidengine.ui.fluid.share.FluidShareFiles
+import dev.antigravity.fluidengine.ui.fluid.share.FluidShareSheetTags
+import dev.lelonio.square.R
+import dev.lelonio.square.data.wrapped.WrappedFeed
+import dev.lelonio.square.ui.theme.SquareTheme
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowLog
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = ReviewWrappedShareApplication::class, qualifiers = "w400dp-h900dp-xhdpi")
+class ReviewWrappedShareLifetimeTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun anExportCompletedAfterClosingTheViewerDoesNotOpenASheet() {
+        val app = RuntimeEnvironment.getApplication()
+        val shareLoading = AtomicBoolean()
+        val uriBuilt = AtomicBoolean()
+        val releaseCover = CompletableDeferred<Unit>()
+        Coil.setImageLoader(ImageLoader.Builder(app).components {
+            add(object : Interceptor {
+                override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+                    if (chain.size == Size(512, 512)) {
+                        shareLoading.set(true)
+                        releaseCover.await()
+                    }
+                    return ErrorResult(null, chain.request, IllegalStateException("Synthetic missing cover"))
+                }
+            })
+        }.build())
+        FluidShareFiles.overrideUrisForTesting {
+            uriBuilt.set(true)
+            Uri.parse("content://review.wrapped/synthetic.png")
+        }
+        try {
+            val visible = mutableStateOf(true)
+            val story = WrappedFeed.Story(
+                id = "synthetic",
+                title = "Synthetic story",
+                accent = null,
+                blocks = listOf(
+                    WrappedFeed.Block.Line("Synthetic story", style = 3, color = null),
+                    WrappedFeed.Block.Covers(listOf("https://example.invalid/synthetic.png")),
+                ),
+                song = null,
+            )
+            compose.mainClock.autoAdvance = false
+            compose.setContent {
+                SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
+                    val ground = rememberGlassBackdrop()
+                    val host = rememberFluidGlassModalHostState()
+                    CompositionLocalProvider(
+                        LocalGlassBackdrop provides ground,
+                        LocalFluidGlassModalHostState provides host,
+                        LocalFluidMotionPolicy provides FluidMotionPolicy(0f),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            Box(Modifier.fillMaxSize().glassBackdropSource(ground))
+                            WrappedStories(visible.value, listOf(story), 2026, {}, { visible.value = false })
+                            FluidGlassModalHost(host, ground)
+                        }
+                    }
+                }
+            }
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.onNodeWithContentDescription(app.getString(R.string.wrapped_share)).performClick()
+            compose.waitUntil(5_000) { shareLoading.get() }
+            compose.onNodeWithContentDescription(app.getString(R.string.wrapped_close)).performClick()
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.onNodeWithContentDescription(app.getString(R.string.wrapped_share)).assertDoesNotExist()
+            releaseCover.complete(Unit)
+            try {
+                compose.waitUntil(7_000) { uriBuilt.get() || ShadowLog.getLogsForTag("FluidifyWrapped").isNotEmpty() }
+            } catch (_: ComposeTimeoutException) {
+                // Report a failing fixture separately from an observable late sheet.
+            }
+            compose.mainClock.advanceTimeBy(1_000)
+            assertTrue("Probe did not reach URI creation. ${ShadowLog.getLogsForTag("FluidifyWrapped").map { it.msg }}", uriBuilt.get())
+            compose.onNodeWithTag(FluidShareSheetTags.Save).assertDoesNotExist()
+        } finally {
+            releaseCover.complete(Unit)
+            FluidShareFiles.overrideUrisForTesting(null)
+            Coil.reset()
+        }
+    }
+}
+class ReviewWrappedShareApplication : Application() {
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        val manager = shadowOf(getSystemService(ActivityManager::class.java)!!)
+        manager.setIsLowRamDevice(false)
+        manager.setMemoryClass(1024)
+        manager.setMemoryInfo(ActivityManager.MemoryInfo().apply {
+            totalMem = 8L shl 30
+            availMem = 4L shl 30
+            threshold = 128L shl 20
+        })
+    }
+}
