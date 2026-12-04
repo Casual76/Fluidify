@@ -175,6 +175,47 @@ object SoloistMessages {
     private fun repeatTrack(on: Boolean) = command("set_repeat_track") { field("enabled", JsonPrimitive(on)) }
     private fun repeatContext(on: Boolean) = command("set_repeat_context") { field("enabled", JsonPrimitive(on)) }
 
+    /**
+     * Spotify Connect's `play` for Soloist's device, sent through librespot
+     * (Square's SoloistEngine.playBody, fa0666d7): the list as the context's
+     * one page, the song to start at, where, and whether paused. A list of the
+     * app's own is the context [OWN_CONTEXT]. Commands say they come from
+     * Fluidify (`feature_identifier`), as the plan chose: honest, not passed
+     * off as Spotify's own apps.
+     */
+    fun connectPlay(request: SoloistPlayRequest): String {
+        val context = request.contextUri ?: OWN_CONTEXT
+        val index = request.index.coerceIn(0, (request.uris.size - 1).coerceAtLeast(0))
+        return buildJsonObject {
+            put("command", buildJsonObject {
+                put("endpoint", "play")
+                put("context", buildJsonObject {
+                    put("uri", context)
+                    put("url", "context://$context")
+                    put("metadata", buildJsonObject {})
+                    put("pages", JsonArray(listOf(buildJsonObject {
+                        put("tracks", JsonArray(request.uris.map { uri -> buildJsonObject { put("uri", uri) } }))
+                    })))
+                })
+                put("play_origin", buildJsonObject {
+                    put("feature_identifier", "fluidify")
+                    put("feature_version", "1")
+                })
+                put("options", buildJsonObject {
+                    put("skip_to", buildJsonObject {
+                        put("track_index", index)
+                        request.uris.getOrNull(index)?.let { put("track_uri", it) }
+                    })
+                    put("seek_to", request.positionMs.coerceAtLeast(0))
+                    put("initially_paused", request.paused)
+                })
+            })
+        }.toString()
+    }
+
+    /** The context of a list the app made itself (Square's was `spotify:internal:square`). */
+    const val OWN_CONTEXT = "spotify:internal:fluidify"
+
     fun addToQueue(uri: String) = command("add_to_queue") { field("uri", JsonPrimitive(uri)) }
     fun activate() = command("activate")
     fun deactivate() = command("deactivate")

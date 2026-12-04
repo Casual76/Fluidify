@@ -27,6 +27,20 @@ import android.os.Build
 class SoloistOutput(context: Context) {
     private val audio = context.applicationContext.getSystemService(AudioManager::class.java)
     private var track: AudioTrack? = null
+
+    /**
+     * The track's own gain while another app speaks over the music (navigation,
+     * a notification: audio focus "may duck"). Not the samples: the mixer's
+     * volume, back to 1 when the other app is done. Bit-perfect output ignores
+     * it, as Android does.
+     */
+    @Volatile
+    private var duckVolume = 1f
+
+    fun duck(on: Boolean) {
+        duckVolume = if (on) DUCK_VOLUME else 1f
+        runCatching { track?.setVolume(duckVolume) }
+    }
     private var bitPerfectDevice: Int? = null
     private var scratch = ByteArray(0)
     private val dither = PcmConvert.Dither()
@@ -40,6 +54,20 @@ class SoloistOutput(context: Context) {
     var output = PcmEncoding.FLOAT
         private set
     val bitPerfect get() = bitPerfectDevice != null
+
+    /**
+     * Who follows the track (the AirPods bridge): told when one is made, plays,
+     * pauses and goes. Called on the audio thread.
+     */
+    interface TrackWatcher {
+        fun created(track: AudioTrack)
+        fun played()
+        fun paused()
+        fun reset()
+    }
+
+    @Volatile
+    var watcher: TrackWatcher? = null
 
     /** The track's audio session, for whoever follows it (the AirPods bridge, in S4). */
     val audioSessionId: Int get() = track?.audioSessionId ?: 0
@@ -81,9 +109,10 @@ class SoloistOutput(context: Context) {
             .setBufferSizeInBytes(maxOf(min * 2, quarterSecond))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
-            .also { it.play() }
+            .also { it.setVolume(duckVolume); it.play() }
         playedBase = 0L
         lastHead = 0L
+        track?.let { made -> watcher?.run { created(made); played() } }
         return true
     }
 
@@ -148,11 +177,13 @@ class SoloistOutput(context: Context) {
     @Synchronized
     fun pause() {
         track?.pause()
+        watcher?.paused()
     }
 
     @Synchronized
     fun play() {
         track?.play()
+        watcher?.played()
     }
 
     /** Drops what is buffered (a seek, a skip): the head starts again from 0. */
@@ -183,6 +214,7 @@ class SoloistOutput(context: Context) {
     @Synchronized
     fun release() {
         track?.let { runCatching { it.pause(); it.flush(); it.release() } }
+        if (track != null) watcher?.reset()
         track = null
         releaseBitPerfect()
     }
@@ -222,6 +254,8 @@ class SoloistOutput(context: Context) {
     }
 
     private companion object {
+        /** About -14 dB, as Android's own ducking. */
+        const val DUCK_VOLUME = 0.2f
         /** Best first: float and 32-bit carry a 24-bit FLAC whole, as does packed 24-bit. */
         val ORDER = listOf(PcmEncoding.FLOAT, PcmEncoding.S32, PcmEncoding.S24_PACKED, PcmEncoding.S16)
         val PREFERRED = mapOf(

@@ -28,6 +28,14 @@ FluidDiagnostics.addSection("soloist", title = "Soloist log", titleItalian = "Re
   - togliere il nome dell'account (il filtro non riconosce nomi utente né titoli dei brani);
   - niente numeri lunghi nudi (per esempio i millisecondi), che il filtro scambia per numeri di telefono: usare durate leggibili o separatori.
 
+## FY-05 — I testi di una funzione sperimentale nelle lingue dell'app
+
+- **Cosa**: un modo per dare a una `FluidExperiment` (titolo, riassunto, avviso, motivo di un requisito) i testi in tutte le lingue dell'app, non solo in inglese e in italiano. Per esempio da risorse Android (`@StringRes` per titolo, riassunto e avviso) o con una funzione `(Locale) -> String`; lo stesso per le parole della sezione (`FluidLabLabels`: «Funzioni sperimentali», «Sperimentale», «Spenta per ora dallo sviluppatore», la conferma).
+- **Perché**: Fluidify è in 8 lingue (inglese, italiano, tedesco, spagnolo, francese, hindi, portoghese, turco). Oggi la riga «Soloist» del Laboratorio e la sua conferma con l'avviso escono in inglese per chi usa l'app in tedesco, spagnolo, francese, hindi, portoghese o turco, mentre il resto delle impostazioni è nella sua lingua. L'avviso di Soloist è proprio il testo che va capito prima di accendere.
+- **Priorità**: media (prima della beta di Soloist, S8).
+- **Dove si vede**: Impostazioni → App → Funzioni sperimentali, con il telefono in una delle sei lingue.
+- **Ripiego**: inglese per quelle sei lingue (oggi). I testi italiani e inglesi sono in `app/src/main/java/dev/lelonio/square/FluidifyExperiments.kt`.
+
 ## Da usare quando arriva (non sono richieste nuove)
 
-- **FY-01, spegnimento remoto per funzione** (`"experiment.soloist.off": true`): è un freno d'emergenza per tutto Soloist, in più a quello di `SoloistRemotePolicy` (che sa anche bloccare singole build per SHA-256). In S6 l'engine li legge entrambi: spento da remoto → `SoloistRemotePolicy(suspended = true)`.
+- **FY-01, spegnimento remoto per funzione** (`"experiment.soloist.off": true`): è un freno d'emergenza per tutto Soloist, in più a quello di `SoloistRemotePolicy` (che sa anche bloccare singole build per SHA-256). **Collegato il 4/12** (prima di S6): spento da remoto → `SoloistRemotePolicy(suspended = true)`; vedi [S4-S5.md](S4-S5.md), «Laboratorio».

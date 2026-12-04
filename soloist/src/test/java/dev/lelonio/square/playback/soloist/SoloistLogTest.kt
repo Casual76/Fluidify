@@ -115,4 +115,17 @@ class SoloistLogTest {
         assertEquals(listOf("line 2", "line 3", "line 4"), diagnostics.entries().map { it.message.substringBefore(" with") })
         assertFalse("secret-key-42" in diagnostics.dump())
     }
+
+    @Test
+    fun `a queue goes to Soloist as Connect's play, from Fluidify, at the song and place asked`() {
+        val body = SoloistMessages.connectPlay(SoloistPlayRequest(listOf("spotify:track:a", "spotify:track:b"), index = 1, positionMs = 1500, paused = true))
+        val root = kotlinx.serialization.json.Json.parseToJsonElement(body).let { it as kotlinx.serialization.json.JsonObject }
+        val command = root["command"].toString()
+        assertTrue(""""endpoint":"play"""" in command)
+        assertTrue(""""uri":"spotify:internal:fluidify"""" in command)
+        assertTrue(""""feature_identifier":"fluidify"""" in command)
+        assertTrue(""""track_index":1""" in command && """"track_uri":"spotify:track:b"""" in command)
+        assertTrue(""""seek_to":1500""" in command && """"initially_paused":true""" in command)
+        assertTrue(""""uri":"spotify:playlist:x"""" in SoloistMessages.connectPlay(SoloistPlayRequest(listOf("spotify:track:a"), 0, 0, false, "spotify:playlist:x")))
+    }
 }

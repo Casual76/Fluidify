@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package dev.lelonio.square.playback
+
+import dev.lelonio.square.nativecore.NativeBridge
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/**
+ * Whether Soloist is the session's player now, for the whole process: the
+ * player screen (S6) and the watch's snapshot (S5) say which engine plays.
+ * Set by [SoloistLink]; outside it so that readers need no Media3 opt-in.
+ */
+object SoloistFront {
+    val active = MutableStateFlow(false)
+}
+
+/**
+ * The process-wide switches Soloist sets in librespot's core: keep the song
+ * sounding during a handover, no listens from librespot while Soloist plays,
+ * librespot's device hidden from the account's lists. They outlive a service
+ * and an engine (the native statics are not reset by its shutdown), so a
+ * service resets them when it starts and when it ends (review of S4–S5,
+ * point 4): a librespot that never reports a listen again is the price of
+ * forgetting one.
+ */
+internal object SoloistProcessFlags {
+    interface Switches {
+        fun keepSounding(on: Boolean)
+        fun soloistOwns(on: Boolean)
+        fun connectHidden(on: Boolean)
+    }
+
+    @Volatile
+    var switches: Switches = object : Switches {
+        override fun keepSounding(on: Boolean) = NativeBridge.setKeepSounding(on)
+        override fun soloistOwns(on: Boolean) = NativeBridge.setSoloistOwns(on)
+        override fun connectHidden(on: Boolean) = NativeBridge.setConnectHidden(on)
+    }
+
+    fun reset() {
+        SoloistFront.active.value = false
+        runCatching { switches.keepSounding(false) }
+        runCatching { switches.soloistOwns(false) }
+        runCatching { switches.connectHidden(false) }
+    }
+}

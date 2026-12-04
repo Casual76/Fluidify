@@ -46,6 +46,7 @@ if (engineDir.exists()) {
         "engine-ui",
         "engine-storage",
         "engine-net",
+        "engine-config",
         "engine-update",
         "engine-account",
         "engine-account-ui",

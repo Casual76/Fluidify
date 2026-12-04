@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Soloist's test page: test builds (debug, dev) only. -->
+    <string name="soloist_probe_label">Soloist (teste)</string>
+    <string name="soloist_probe_title">Soloist (página de teste)</string>
+    <string name="soloist_probe_switch">Usar o Soloist (experimental)</string>
+    <string name="soloist_probe_key_hint">Chave do Soloist</string>
+    <string name="soloist_probe_key_save">Salvar a chave</string>
+    <string name="soloist_probe_download">Baixar a build do Soloist</string>
+    <string name="soloist_probe_start">Iniciar o Soloist</string>
+    <string name="soloist_probe_pair">Conectar com o app do Spotify</string>
+    <string name="soloist_probe_pair_cancel">Cancelar a conexão</string>
+    <string name="soloist_probe_stop">Parar o Soloist</string>
+    <string name="soloist_probe_status" formatted="true">Build: %1$s · dias restantes: %2$s\nConta: %3$s\nTocando por: %4$s\nAtivo/conectado/conectando/anunciado: %5$s\nNome Connect: %6$s\nÁudio: %7$s\nÚltimo erro: %8$s</string>
+</resources>

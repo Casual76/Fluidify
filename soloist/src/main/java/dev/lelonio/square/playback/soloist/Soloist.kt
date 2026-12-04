@@ -16,16 +16,11 @@ import kotlinx.coroutines.launch
 /**
  * The listener's Soloist choices, kept on the phone.
  *
- * [experiment] is the experimental switch, off by default. Until the engine's
- * Lab (FluidLab, F8.92, engine R24) is in this branch it is a plain internal
- * flag with no interface; the Lab will own it then (S6).
+ * The experimental switch is not here: it is the engine's Lab (FluidLab,
+ * F8.92), which the app declares and passes on through [SoloistSwitch].
  */
 class SoloistSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("soloist", Context.MODE_PRIVATE)
-
-    var experiment: Boolean
-        get() = prefs.getBoolean(EXPERIMENT, false)
-        set(value) = prefs.edit().putBoolean(EXPERIMENT, value).apply()
 
     var quality: QualitySettings
         get() = QualitySettings(wifi = choice(WIFI), mobile = choice(MOBILE))
@@ -36,6 +31,14 @@ class SoloistSettings(context: Context) {
         get() = prefs.getBoolean(NORMALIZE, false)
         set(value) = prefs.edit().putBoolean(NORMALIZE, value).apply()
 
+    /**
+     * Where the app's update manifest is (set by the app at start): the daily
+     * renewal reads Fluidify's brake for Soloist from it.
+     */
+    var manifestUrl: String?
+        get() = prefs.getString(MANIFEST, null)
+        set(value) = prefs.edit().putString(MANIFEST, value).apply()
+
     private fun choice(key: String): QualityChoice =
         prefs.getString(key, null)?.toIntOrNull()?.let(SoloistQuality::ofLevel)?.let { QualityChoice.Fixed(it) } ?: QualityChoice.Automatic
 
@@ -45,10 +48,10 @@ class SoloistSettings(context: Context) {
     }
 
     private companion object {
-        const val EXPERIMENT = "experiment"
         const val WIFI = "quality.wifi"
         const val MOBILE = "quality.mobile"
         const val NORMALIZE = "normalize"
+        const val MANIFEST = "manifest.url"
     }
 }
 
@@ -73,7 +76,7 @@ class AndroidSoloistHost(
     }
 
     override fun supported() = SoloistRuntime.isSupported(context)
-    override fun wanted() = settings.experiment
+    override fun wanted() = SoloistSwitch.current.wanted
     override fun online() = network()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
 
     override fun deviceName(): String? =
@@ -139,13 +142,41 @@ class Soloist private constructor(context: Context) {
      * Soloist suspended or running a blocked build is stopped).
      */
     @Volatile
-    var policy: SoloistRemotePolicy = policyFile.read()
+    private var loadedPolicy: SoloistRemotePolicy? = null
+
+    /** Read from disk at the first question, not when this is made (it may be made on the main thread). */
+    var policy: SoloistRemotePolicy
+        get() = loadedPolicy ?: policyFile.read().also { loadedPolicy = it }
         set(value) {
-            if (value == field) return
-            field = value
+            if (value == loadedPolicy) return
+            loadedPolicy = value
             policyFile.write(value)
             scope.launch { engine.reevaluate() }
         }
+
+    /**
+     * The brake as it applies now: [policy] (from the manifest's `soloist`
+     * object, with its blocked builds), suspended as well while the Lab's
+     * remote off switch (`experiment.soloist.off`) is on.
+     */
+    fun effectivePolicy(): SoloistRemotePolicy = policy.withRemoteOff(SoloistSwitch.current.remoteOff)
+
+    /**
+     * The Lab changed (the listener's switch, or the developer's remote one):
+     * the daily renewal runs only while Soloist is wanted and not switched off,
+     * a Soloist that should no longer run is stopped, and one switched on
+     * again gets a fresh start (its crashes forgotten). Off the main thread.
+     */
+    fun onSwitch(choice: SoloistChoice) {
+        if (choice.wanted && !choice.remoteOff) {
+            // No renewal on a phone or build that cannot run Soloist anyway.
+            if (SoloistRuntime.isSupported(app)) SoloistRenewalWorker.schedule(app)
+            engine.retry()
+        } else {
+            SoloistRenewalWorker.cancel(app)
+        }
+        engine.reevaluate()
+    }
 
     /** The account librespot is signed in to, for the account check (S4 wires it). */
     @Volatile
@@ -179,7 +210,7 @@ class Soloist private constructor(context: Context) {
     val engine: SoloistEngine by lazy {
         SoloistEngine(
             host = AndroidSoloistHost(
-                app, settings, { policy }, { appUsername() },
+                app, settings, { effectivePolicy() }, { appUsername() },
                 object : SoloistAudioPort {
                     override fun open(): File? = audio?.open()
                     override fun close() {
@@ -209,11 +240,11 @@ class Soloist private constructor(context: Context) {
         SoloistUpdater(
             home = SoloistRuntime.home(app),
             store = store,
-            downloader = SoloistDownloader(store, File(app.cacheDir, "soloist-download"), policy = { policy }),
+            downloader = SoloistDownloader(store, File(app.cacheDir, "soloist-download"), policy = { effectivePolicy() }),
             asker = NotificationAsker(app),
             diagnostics = diagnostics,
             onInstalled = { engine.onBuildInstalled() },
-            policy = { policy },
+            policy = { effectivePolicy() },
         )
     }
 

@@ -27,6 +27,7 @@ import dev.pampa.fluidify.wear.protocol.DeviceInfo
 import dev.pampa.fluidify.wear.protocol.DeviceKind
 import dev.pampa.fluidify.wear.protocol.Hello
 import dev.pampa.fluidify.wear.protocol.PlaybackSnapshot
+import dev.pampa.fluidify.wear.protocol.PhoneEngine
 import dev.pampa.fluidify.wear.protocol.PlaybackSource
 import dev.pampa.fluidify.wear.protocol.RepeatMode
 import dev.pampa.fluidify.wear.protocol.SleepInfo
@@ -333,12 +334,16 @@ class PhoneWearBridge(private val app: SquareApplication) {
         if (observing?.isActive == true) return
         observing = scope.launch {
             combine(
-                app.likedTracks.state,
-                RemoteConnect.elsewhereActive,
-                RemoteConnect.devices,
-                dev.lelonio.square.playback.SleepTimer.endsAt,
-                dev.lelonio.square.playback.SleepTimer.atTrackEnd,
-            ) { liked, elsewhere, devices, sleepAt, sleepEnd -> listOf(liked, elsewhere, devices, sleepAt, sleepEnd) }
+                combine(
+                    app.likedTracks.state,
+                    RemoteConnect.elsewhereActive,
+                    RemoteConnect.devices,
+                    dev.lelonio.square.playback.SleepTimer.endsAt,
+                    dev.lelonio.square.playback.SleepTimer.atTrackEnd,
+                ) { liked, elsewhere, devices, sleepAt, sleepEnd -> listOf(liked, elsewhere, devices, sleepAt, sleepEnd) },
+                // Soloist in front or not: the snapshot says which engine plays (S5).
+                dev.lelonio.square.playback.SoloistFront.active,
+            ) { values, soloist -> values + soloist }
                 .distinctUntilChanged()
                 .collect {
                     // The library changed (a like taken back in the app, in the car): what was
@@ -451,6 +456,12 @@ class PhoneWearBridge(private val app: SquareApplication) {
             seq = seq.incrementAndGet(),
             sentAtEpochMs = now,
             source = if (elsewhere) PlaybackSource.CONNECT_REMOTE else PlaybackSource.PHONE,
+            // Which of the phone's players plays it (Soloist S5); the watch stays on librespot.
+            phoneEngine = when {
+                elsewhere -> null
+                dev.lelonio.square.playback.SoloistFront.active.value -> PhoneEngine.SOLOIST
+                else -> PhoneEngine.BUILT_IN
+            },
             airPodsBattery = if (elsewhere) null else airPodsBattery?.snapshot(),
             track = TrackInfo(
                 uri = uri,

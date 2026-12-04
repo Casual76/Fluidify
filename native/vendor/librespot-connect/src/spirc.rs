@@ -1166,6 +1166,13 @@ impl SpircTask {
                 // announcement and the skip belong to the same one. The current
                 // track can: once the queue has moved, an announcement about
                 // the song it moved off is news about the past.
+                //
+                // LOCAL PATCH (Fluidify, from Square 498ad164): handed over to
+                // another player on this phone, the song ends where it is.
+                if crate::KEEP_SOUNDING.load(Ordering::SeqCst) {
+                    debug!("<{track_id}> ending while handed over, not moving on");
+                    return Ok(());
+                }
                 let ended = track_id.to_string();
                 let current = self.connect_state.current_track(|t| t.uri.clone());
                 if !ended.is_empty() && !current.is_empty() && ended != current {
@@ -1411,7 +1418,12 @@ impl SpircTask {
             if became_inactive {
                 info!("device became inactive");
                 self.handle_disconnect().await?;
-                self.handle_stop();
+                // LOCAL PATCH (Fluidify, from Square 498ad164): the account
+                // moving to the other player on this phone does not cut the
+                // song off before that player is heard.
+                if !crate::KEEP_SOUNDING.load(Ordering::SeqCst) {
+                    self.handle_stop();
+                }
             } else if self.connect_state.is_active() {
                 // fixme: workaround fix, because of missing information why it behaves like it does
                 //  background: when another device sends a connect-state update, some player's position de-syncs

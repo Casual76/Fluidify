@@ -333,6 +333,41 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativePre
 }
 
 #[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSetSoloistOwns(
+    _env: JNIEnv,
+    _class: JClass,
+    on: jboolean,
+) {
+    engine::set_soloist_owns(on == JNI_TRUE);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSetKeepSounding(
+    _env: JNIEnv,
+    _class: JClass,
+    on: jboolean,
+) {
+    engine::set_keep_sounding(on == JNI_TRUE);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSetConnectHidden(
+    _env: JNIEnv,
+    _class: JClass,
+    hidden: jboolean,
+) {
+    engine::set_connect_hidden(hidden == JNI_TRUE);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeIsSounding(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    crate::sink::sounding() as jboolean
+}
+
+#[no_mangle]
 pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSetShuffle(
     mut env: JNIEnv,
     _class: JClass,

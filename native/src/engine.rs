@@ -71,6 +71,38 @@ fn device_type() -> DeviceType {
 /// whatever the account still believes this phone was playing.
 static PLAYBACK_ARMED: AtomicBool = AtomicBool::new(true);
 
+/// Spotify's Soloist plays the account's music on this phone (set by the app).
+/// Soloist is an official client and reports its own listens: librespot must
+/// report none meanwhile, not even of a song it goes on sounding during the
+/// handover (see `History::observe`).
+static SOLOIST_OWNS: AtomicBool = AtomicBool::new(false);
+
+/// See `SOLOIST_OWNS`.
+pub fn set_soloist_owns(on: bool) {
+    SOLOIST_OWNS.store(on, Ordering::SeqCst);
+}
+
+/// librespot goes on sounding while the account moves to Soloist; see
+/// `librespot_connect::KEEP_SOUNDING`.
+pub fn set_keep_sounding(on: bool) {
+    librespot_connect::KEEP_SOUNDING.store(on, Ordering::SeqCst);
+}
+
+/// This Connect device hidden from the account's lists; see
+/// `librespot_connect::HIDE_DEVICE`.
+///
+/// A change goes out at once, with a state update of its own (the cluster
+/// refresh, which every device answers to whether active or not), not with
+/// whatever update comes next: with librespot idle that could be never, and
+/// a Soloist stopping would leave the phone out of every list, or a pairing
+/// would show two phones. No engine yet: the next connection carries it.
+pub fn set_connect_hidden(hidden: bool) {
+    let was = librespot_connect::HIDE_DEVICE.swap(hidden, Ordering::Relaxed);
+    if was != hidden {
+        let _ = refresh_cluster();
+    }
+}
+
 /// What the output is waiting for, when it is waiting for something.
 ///
 /// A load knows the track it asked for, so it waits for that one. A skip does
@@ -1932,6 +1964,17 @@ impl History {
     }
 
     fn observe(&mut self, event: &PlayerEvent) {
+        // While Soloist owns playback, what librespot does is not a listen:
+        // the one open is closed where it is (as a stop would), and nothing
+        // more is reported until Soloist gives playback back. Without this, a
+        // song librespot went on sounding during a handover, or moved on to by
+        // itself, was counted twice: once here, once by Soloist.
+        if SOLOIST_OWNS.load(Ordering::SeqCst) {
+            if self.current.is_some() {
+                self.finish(EndReason::EndPlay);
+            }
+            return;
+        }
         match event {
             PlayerEvent::TrackChanged { audio_item } => {
                 // Kept for whenever this track starts; see `durations`. The map

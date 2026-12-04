@@ -276,19 +276,24 @@ data class SoloistRemotePolicy(
     companion object {
         val NONE = SoloistRemotePolicy()
 
-        /** The policy in a manifest's JSON text; [NONE] when it says nothing or cannot be read. */
-        fun parse(manifest: String?): SoloistRemotePolicy {
+        /**
+         * The policy in a manifest's JSON text; [NONE] when it says nothing or cannot be read.
+         * The Lab's remote off switch (`experiment.soloist.off` in `engine.flags`, or in this
+         * app's override when [applicationId] is given) suspends it as well.
+         */
+        fun parse(manifest: String?, applicationId: String? = null): SoloistRemotePolicy {
             if (manifest.isNullOrBlank()) return NONE
             return runCatching {
                 val root = Json.parseToJsonElement(manifest) as? JsonObject ?: return NONE
-                val soloist = root["soloist"] as? JsonObject ?: return NONE
+                val off = SoloistRemoteFlag.off(root, applicationId)
+                val soloist = root["soloist"] as? JsonObject ?: return NONE.withRemoteOff(off)
                 SoloistRemotePolicy(
                     suspended = soloist["suspended"]?.jsonPrimitive?.booleanOrNull ?: false,
                     blockedSha256 = (soloist["blockedSha256"] as? JsonArray).orEmpty()
                         .mapNotNull { it.jsonPrimitive.contentOrNull?.lowercase()?.takeIf { h -> h.matches(Regex("[0-9a-f]{64}")) } }
                         .toSet(),
                     message = soloist["message"]?.jsonPrimitive?.contentOrNull,
-                )
+                ).withRemoteOff(off)
             }.getOrDefault(NONE)
         }
     }
