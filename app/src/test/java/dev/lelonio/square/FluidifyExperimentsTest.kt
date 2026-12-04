@@ -100,4 +100,15 @@ class FluidifyExperimentsTest {
             assertFalse(lab.isEnabled("soloist"))
         }
     }
+
+    @Test
+    fun `where Soloist cannot run it is not offered at all, so the Lab has no row for it`() {
+        assertEquals(listOf("soloist"), FluidifyExperiments.offered(listOf(soloist())).map { it.key })
+        assertTrue(FluidifyExperiments.offered(listOf(soloist(arm64 = false))).isEmpty())
+        assertTrue(FluidifyExperiments.offered(listOf(soloist(runtime = false))).isEmpty())
+        // An empty Lab: the engine draws no section, and Soloist is never wanted.
+        val empty = FluidLab(FluidifyExperiments.offered(listOf(soloist(runtime = false))), FluidLabStore.inMemory())
+        assertTrue(empty.visibleExperiments().isEmpty())
+        assertEquals(SoloistChoice(), FluidifyExperiments.soloistChoice(empty.state.value))
+    }
 }

@@ -67,7 +67,17 @@ object FluidifyExperiments {
      * checked by Soloist itself, and only once it is switched on.
      */
     @Suppress("UNUSED_PARAMETER")
-    fun all(context: Context): List<FluidExperiment> = listOf(soloist(runtimePresent = { SoloistRuntime.packaged }))
+    fun all(context: Context): List<FluidExperiment> = offered(listOf(soloist(runtimePresent = { SoloistRuntime.packaged })))
+
+    /**
+     * Only what this phone and this build can run: a feature whose
+     * requirements are not met (Soloist in a build without it, or on a
+     * 32-bit phone) has no row at all rather than a row switched off with
+     * «Not included» (Alessio, 4/12). The requirements cannot change while
+     * the app runs, so they are read once, when the Lab is made.
+     */
+    internal fun offered(experiments: List<FluidExperiment>): List<FluidExperiment> =
+        experiments.filter { it.unmetRequirement() == null }
 
     /**
      * What the Lab says about Soloist, as `:soloist` reads it. The listener's
