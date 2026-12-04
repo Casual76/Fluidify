@@ -71,6 +71,10 @@ class ExoResumeAuthorityRuntimeTest {
         val barriers = mutableListOf<Barrier>()
         var account = 1L
         var routeAllowed = true
+        val airPods = AirPodsRoutedDevice(7, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, pair.value)
+        // Where the renderer's current AudioTrack goes, and which outputs are connected.
+        var routed = airPods
+        var connected = setOf(7)
         var playCallbacks = 0
         val settings = HostSettings(automationsEnabled = true, fluidifyBackgroundEnabled = true,
             earPause = true, earResume = !caPause, conversationPause = caPause, conversationDuck = true)
@@ -87,9 +91,8 @@ class ExoResumeAuthorityRuntimeTest {
                 player.playbackState == Player.STATE_READY && player.isPlaying && output.read().active
             }
             provider = PlaybackAirPodsProvider(app, player, null, { account }, { false }, {
-                output.read().let { actual -> actual.copy(devices = if (routeAllowed)
-                    listOf(AirPodsRoutedDevice(7, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, pair.value)) else emptyList()) }
-            }, { if (routeAllowed) setOf(7) else emptySet() }, { false })
+                output.read().let { actual -> actual.copy(devices = if (routeAllowed) listOf(routed) else emptyList()) }
+            }, { if (routeAllowed) connected else emptySet() }, { false })
             player.addListener(object : Player.Listener {
                 override fun onEvents(player: Player, events: Player.Events) {
                     if (player.playWhenReady && (events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED) ||
@@ -174,6 +177,15 @@ class ExoResumeAuthorityRuntimeTest {
             assertFalse(output.read().active)
             assertNull(output.playApplied)
             assertTrue(output.ownsPlay(playId()))
+        }
+        /** A real seek while playing: Exo flushes, drops its AudioTrack and builds a new one. */
+        fun seekReplacingTheAudioTrack(onSeek: () -> Unit = {}) {
+            assertTrue("the seek must happen while the renderer plays", player.isPlaying && output.read().active)
+            val generation = output.read().generation
+            provider.sessionPlayer.seekTo(player.currentPosition + 5_000); onSeek(); idle()
+            await("the real renderer must replace its AudioTrack and play again") {
+                output.read().generation > generation && output.read().active && player.isPlaying
+            }
         }
         fun close() {
             barriers.forEach { it.close() }
@@ -268,16 +280,14 @@ class ExoResumeAuthorityRuntimeTest {
         // No callback is fabricated, including for manual commands that leave state unchanged.
         // Every one of them takes our PLAY authority back. The ducked volume is another matter
         // (2.1.0-beta.4, onManualTransportIntent): manual transport alone does not forfeit it,
-        // so the end of the conversation puts it back. It is still lost when the route proof
-        // goes with the command, and then nothing is written:
-        // - a second play pressed while our own has not reached the sink: the player says it is
-        //   playing with no active renderer;
-        // - a seek once playing again: Exo replaces the AudioTrack, so the renderer generation
-        //   changes. A seek to the position the paused sink is already at replaces nothing.
-        // The second one is probably a defect (docs/piano-4.0/DEBITO.md): if the provider
-        // learns to keep the proof across Exo's own flush, this expectation changes with it.
+        // so the end of the conversation puts it back (docs/piano-4.0/correzioni/VOLUME-AIRPODS.md):
+        // - a second play pressed while our own has not reached the sink keeps the route proof
+        //   until our PLAY's own deadline, even though the player says it is playing;
+        // - a seek once playing again makes Exo replace its AudioTrack on the same AirPods: the
+        //   proof follows the device, not the renderer generation.
+        // Account, route, consent and a volume command still forfeit it, and nothing is written.
         for (beforeReceipt in listOf(true, false)) for (kind in 0..6) {
-            val restores = if (beforeReceipt) kind == 2 else kind < 2
+            val restores = kind < 3
             val r = Rig()
             try {
                 r.duckAndPause(); val barrier = r.barrier(); r.resumeBeforeReceipt()
@@ -313,6 +323,88 @@ class ExoResumeAuthorityRuntimeTest {
                 assertEquals("kind=$kind pending=$beforeReceipt", restores, MediaAction.SET_VOLUME in later)
                 assertTrue("only the volume may still be ours", later.all { it == MediaAction.SET_VOLUME })
                 if (kind != 5) assertNull("later sink callbacks must not reacquire authority", r.output.playApplied)
+            } finally { r.close() }
+        }
+    }
+
+    @Test fun seekWhileDuckedKeepsTheDuckAcrossExoNewAudioTrackAndRestores() {
+        for (videoFactory in listOf(false, true)) {
+            val r = Rig(sharedVideoFactory = videoFactory)
+            try {
+                r.core.conversation(true); r.idle(800)
+                assertEquals(4, r.volume())
+                val before = r.read()
+                r.seekReplacingTheAudioTrack()
+                val after = r.read()
+                assertEquals("same player, same AirPods: same target", before.target, after.target)
+                assertTrue(after.routedToPair)
+                assertEquals("the duck is still ours", before.volumeRevision, after.volumeRevision)
+                assertTrue("the seek still takes pause/resume back", after.transportRevision > before.transportRevision)
+                val sent = r.executed.size
+                r.core.conversation(false); r.idle(800)
+                assertEquals("video=$videoFactory", 10, r.volume())
+                assertTrue(r.executed.drop(sent).all { it.action == MediaAction.SET_VOLUME })
+            } finally { r.close() }
+        }
+    }
+
+    @Test fun seekAfterAVolumeChangedByHandRestoresTheUserLevel() {
+        val r = Rig()
+        try {
+            r.core.conversation(true); r.idle(800)
+            assertEquals(4, r.volume())
+            r.audio.setStreamVolume(AudioManager.STREAM_MUSIC, 7, 0) // the phone's volume keys
+            r.seekReplacingTheAudioTrack()
+            r.core.conversation(false); r.idle(800)
+            assertEquals(7, r.volume())
+        } finally { r.close() }
+    }
+
+    @Test fun newAudioTrackOnAnotherOutputNeverRestores() {
+        val speaker = AirPodsRoutedDevice(2, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, null)
+        // 0 speaker; 1 the same AirPods reconnected (new device id); 2 speaker, then AirPods again.
+        for (variant in 0..2) {
+            val r = Rig()
+            try {
+                r.core.conversation(true); r.idle(800)
+                assertEquals(4, r.volume())
+                val before = r.read().target
+                r.seekReplacingTheAudioTrack {
+                    if (variant == 1) { r.connected = setOf(7, 9); r.routed = r.airPods.copy(id = 9) }
+                    else r.routed = speaker
+                }
+                val moved = r.read()
+                assertTrue("variant=$variant", !moved.routedToPair || moved.target != before)
+                if (variant == 2) {
+                    r.routed = r.airPods; r.idle()
+                    assertNotEquals("a broken chain is a new proof", before, r.read().target)
+                }
+                val sent = r.executed.size
+                r.core.conversation(false); r.idle(800)
+                assertEquals("variant=$variant", 4, r.volume())
+                assertTrue(r.executed.drop(sent).none { it.action == MediaAction.SET_VOLUME })
+            } finally { r.close() }
+        }
+    }
+
+    @Test fun secondPlayDuringOwnPendingResumeHoldsTheRouteOnlyUntilItsDeadline() {
+        for (raw in listOf(false, true)) {
+            val r = Rig()
+            try {
+                r.duckAndPause(); val barrier = r.barrier(); r.resumeBeforeReceipt()
+                if (raw) r.player.play() else r.provider.sessionPlayer.play()
+                r.idle()
+                assertTrue("held while our PLAY may still start the same renderer", r.read().routedToPair)
+                r.idle(2_100)
+                assertFalse("a renderer still silent at the deadline loses the proof", r.read().routedToPair)
+                barrier.close()
+                val settled = CountDownLatch(1)
+                r.player.createMessage { _, _ -> settled.countDown() }.send()
+                r.await("late playback operations must settle and the real AudioTrack must resume") {
+                    settled.count == 0L && r.output.read().active
+                }
+                r.core.conversation(false); r.idle(800)
+                assertEquals("raw=$raw", 4, r.volume())
             } finally { r.close() }
         }
     }
