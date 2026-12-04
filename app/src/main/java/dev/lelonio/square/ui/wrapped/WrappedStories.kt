@@ -469,8 +469,8 @@ private fun StoriesWindow(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    RoundButton(PhosphorIcons.Regular.CaretLeft, previous, ink) { step(-1) }
-                    RoundButton(PhosphorIcons.Regular.CaretRight, next, ink) { step(1) }
+                    RoundButton(PhosphorIcons.Regular.CaretLeft, previous, ink, onClick = { step(-1) })
+                    RoundButton(PhosphorIcons.Regular.CaretRight, next, ink, onClick = { step(1) })
                 }
             }
         }
@@ -566,8 +566,8 @@ private fun TopRow(
             PhosphorIcons.Regular.Export,
             stringResource(R.string.wrapped_share),
             ink,
-            onShare,
             enabled = !sharing,
+            onClick = onShare,
         )
         RoundButton(if (paused) PhosphorIcons.Fill.Play else PhosphorIcons.Fill.Pause, pauseLabel, ink, onPause)
         RoundButton(PhosphorIcons.Regular.X, closeLabel, ink, onClose)
