@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keep_playing_on_close">Seguir sonando al cerrar la app</string>
+    <string name="keep_playing_on_close_note">Si quitas Fluidify de las apps recientes, la música sigue sonando. Desde la notificación se detiene igual.</string>
+</resources>

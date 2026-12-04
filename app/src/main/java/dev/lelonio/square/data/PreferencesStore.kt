@@ -210,6 +210,26 @@ class PreferencesStore(context: Context) {
         prefs.edit().putBoolean(KEY_PLAYER_SCREEN_ON, value).apply()
     }
 
+    private val _keepPlayingOnClose = MutableStateFlow(prefs.getBoolean(KEY_KEEP_PLAYING, false))
+
+    /**
+     * Whether the music survives the app being swiped out of the recents (R10,
+     * from Square 951f8bf1 by Lelonio).
+     *
+     * Off by default, and deliberately: a player that goes on after the app has
+     * been dismissed is a player the gesture did not reach, and the notification
+     * is then the only way to stop it. But the same gesture is easy to make by
+     * accident, and losing the song for it is worse for the people who asked, so
+     * it is a choice rather than a rule. Read by the playback service when the
+     * task goes; see PlaybackService.onTaskRemoved.
+     */
+    val keepPlayingOnClose: StateFlow<Boolean> = _keepPlayingOnClose.asStateFlow()
+
+    fun setKeepPlayingOnClose(value: Boolean) {
+        _keepPlayingOnClose.value = value
+        prefs.edit().putBoolean(KEY_KEEP_PLAYING, value).apply()
+    }
+
     /**
      * The name and the picture the account was last seen wearing.
      *
@@ -319,6 +339,7 @@ class PreferencesStore(context: Context) {
         const val KEY_LOCAL_FILES = "show_local_files"
         const val KEY_CANVAS = "canvas"
         const val KEY_PLAYER_SCREEN_ON = "keep_player_screen_on"
+        const val KEY_KEEP_PLAYING = "keep_playing_on_close"
         /** Followed by the page's address; see [trackOrders]. */
         const val KEY_TRACK_ORDER = "track_order:"
         const val KEY_TRACK_DIRECTION = "track_direction:"

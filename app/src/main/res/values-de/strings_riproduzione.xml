@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keep_playing_on_close">Weiterspielen, wenn die App geschlossen wird</string>
+    <string name="keep_playing_on_close_note">Wenn du Fluidify aus den zuletzt verwendeten Apps wischst, läuft die Musik weiter. Über die Benachrichtigung lässt sie sich weiterhin stoppen.</string>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keep_playing_on_close">ऐप बंद करने पर भी बजता रहे</string>
+    <string name="keep_playing_on_close_note">Fluidify को हाल की ऐप्स से हटाने पर संगीत चलता रहता है। नोटिफ़िकेशन से इसे अब भी रोका जा सकता है।</string>
+</resources>
