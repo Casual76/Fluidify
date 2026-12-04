@@ -70,6 +70,10 @@ data class PlaybackState(
      */
     val artists: List<dev.lelonio.square.data.CatalogArtist> = emptyList(),
     val contextUri: String? = null,
+    /** The record the track is from, where the queue knows it (L1); see EXTRA_ALBUM_URI. */
+    val albumUri: String? = null,
+    /** Whether the source rates this track as explicit (L7); see EXTRA_EXPLICIT. */
+    val explicit: Boolean = false,
 ) {
     val canGoPrevious: Boolean get() = hasPrevious || hasItem
 }
@@ -225,6 +229,8 @@ fun rememberPlaybackState(
                     }
                 },
                 contextUri = metadata.extras?.getString(dev.lelonio.square.ui.EXTRA_CONTEXT_URI),
+                albumUri = metadata.extras?.getString(dev.lelonio.square.ui.EXTRA_ALBUM_URI),
+                explicit = metadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_EXPLICIT) == true,
             )
             if (next.hasItem) {
                 seenItem.value = true

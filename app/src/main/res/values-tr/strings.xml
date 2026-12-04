@@ -545,4 +545,30 @@
     <string name="history_import_partial">Son gözlemler kısmen içe aktarıldı; kapsam sınırlı.</string>
     <string name="history_delete">Bu hesabın geçmişini sil</string>
     <string name="history_delete_confirm">Bu telefondaki %1$s hesabına ait tüm dinleme kayıtları ve içe aktarma kapsamı verileri silinsin mi? Bu işlem geri alınamaz. Etkinse kayıt devam eder.</string>
+    <string name="go_to_album">Albüme git</string>
+    <string name="go_to_artist">Sanatçıya git</string>
+    <string name="go_to_named_artist">%1$s sayfasına git</string>
+    <string name="explicit_content">Müstehcen</string>
+    <string name="remove_from_recent_searches">Son aramalardan kaldır</string>
+    <string name="latest_release">En yeni çıkış</string>
+    <string name="fans_also_like">Hayranlar bunları da beğeniyor</string>
+    <string name="artist_about">Hakkında</string>
+    <plurals name="release_song_count">
+        <item quantity="one">%1$d şarkı</item>
+        <item quantity="other">%1$d şarkı</item>
+    </plurals>
+    <string name="add_album_to_playlist">Albümü bir çalma listesine ekle</string>
+    <string name="add_playlist_to_playlist">Tümünü bir çalma listesine ekle</string>
+    <string name="batch_progress">%3$s listesine ekleniyor: %1$d / %2$d</string>
+    <string name="batch_partial">%2$d şarkıdan %1$d tanesi %3$s listesine eklendi.</string>
+    <string name="batch_stopped">Durduruldu: %2$d şarkıdan %1$d tanesi %3$s listesine eklendi.</string>
+    <string name="batch_stop">Durdur</string>
+    <string name="batch_continue">Devam et</string>
+    <plurals name="batch_done">
+        <item quantity="one">%2$s listesine %1$d şarkı eklendi</item>
+        <item quantity="other">%2$s listesine %1$d şarkı eklendi</item>
+    </plurals>
+    <string name="removed_from_recent_searches">%1$s son aramalardan kaldırıldı</string>
+    <string name="undo">Geri al</string>
+    <string name="album_not_found">Bu şarkının albümü bulunamadı</string>
 </resources>

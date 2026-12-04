@@ -255,6 +255,55 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
      * Liked Songs membership for the whole process: the screen, the car and the
      * watch read and write the same set. See [dev.lelonio.square.data.LikedTracks].
      */
+    /**
+     * L5: the one whole album or playlist on its way into another playlist.
+     * Here rather than in a screen's model, so closing the sheet, or the
+     * activity, does not stop it and a second one cannot start beside it.
+     */
+    val collectionBatch: dev.lelonio.square.ui.library.CollectionBatchController by lazy {
+        dev.lelonio.square.ui.library.CollectionBatchController(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            write = { destination, chunk, session ->
+                val lease = dev.lelonio.square.ui.library.CollectionWriteLease.capture(accountLocalData)
+                    ?.takeIf { session != null && accountLocalData.captureOnline()?.requestSession == session }
+                    ?: throw IllegalStateException(getString(R.string.offline_banner_no_network))
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    var added = 0
+                    lease.dispatch { added = NativeBridge.addTracksToPlaylist(destination, chunk) }
+                    added
+                }
+            },
+            partial = { failure ->
+                generateSequence(failure) { it.cause }
+                    .firstNotNullOfOrNull { (it as? NativeBridge.PartialAdd)?.added }
+            },
+            confirm = { destination, uris ->
+                if (destination.uri.endsWith(":collection")) uris.forEach { likedTracks.recordConfirmed(it, true) }
+            },
+            describe = { failure, batch ->
+                val text = generateSequence(failure) { it.cause }.mapNotNull { it.message }.joinToString(" ")
+                val reason = if (text.contains("403") || text.contains("forbidden", ignoreCase = true) ||
+                    text.contains("PermissionDenied", ignoreCase = true)
+                ) {
+                    getString(R.string.add_failed_permission)
+                } else {
+                    getString(R.string.add_failed, batch.destination.name)
+                }
+                getString(R.string.batch_partial, batch.added, batch.total, batch.destination.name) + "\n" + reason
+            },
+            onFinished = { batch ->
+                if (!collectionBatch.watched) {
+                    android.widget.Toast.makeText(
+                        this,
+                        resources.getQuantityString(R.plurals.batch_done, batch.added, batch.added, batch.destination.name),
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                    collectionBatch.dismiss()
+                }
+            },
+        )
+    }
+
     val likedTracks: dev.lelonio.square.data.LikedTracks by lazy {
         dev.lelonio.square.data.LikedTracks(gateway, accountLocalData)
     }

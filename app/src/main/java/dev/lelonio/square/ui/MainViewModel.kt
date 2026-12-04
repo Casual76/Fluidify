@@ -825,6 +825,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val error: String? = null,
         internal val revision: Long = 0,
         internal val accountSession: String? = null,
+        /**
+         * L5 (Square 08efc670): a whole album or playlist being added, as its
+         * songs in order, instead of one track. Null for a single track.
+         */
+        val batch: List<String>? = null,
     )
 
     private val _addToPlaylist = MutableStateFlow(AddToPlaylistState())
@@ -864,8 +869,89 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
       }
     }
 
+    /**
+     * L5 (Square 08efc670 by Lelonio): the same sheet, for every song of an
+     * album or a playlist at once. The page the songs come from is left out of
+     * the destinations: adding a list to itself only doubles it.
+     */
+    fun openAddAllToPlaylist(tracks: List<CatalogTrack>, title: String, sourceUri: String?) {
+      container.accountLocalData.locked {
+        val account = container.accountLocalData.capture()
+        val uris = dev.lelonio.square.ui.library.batchTrackUris(tracks)
+        _addToPlaylist.update { previous -> AddToPlaylistState(
+            revision = previous.revision + 1,
+            accountSession = account?.requestSession,
+            open = true,
+            trackUri = null,
+            trackTitle = title,
+            playlists = (_state.value as? UiState.Ready)?.playlists.orEmpty()
+                .let { rows -> dev.lelonio.square.ui.library.editableCollectionDestinations(
+                    rows, account?.account?.id) }
+                .filterNot { it.uri == sourceUri }
+                .map { it.copy(name = it.name.ifBlank { string(R.string.unnamed) }) },
+            batch = uris,
+            error = if (uris.isEmpty()) string(R.string.track_cannot_be_added) else null,
+        ) }
+      }
+      // A batch already on its way is shown in the sheet rather than replaced.
+      container.collectionBatch.watched = true
+    }
+
+    /**
+     * L5: the whole album or playlist on its way, which outlives this sheet and
+     * this model; see CollectionBatchController in SquareApplication.
+     */
+    val collectionBatch: StateFlow<dev.lelonio.square.ui.library.BatchAdd?> get() = container.collectionBatch.state
+
+    /** [openAddAllToPlaylist]'s songs into [playlist]; refused while another batch runs. */
+    private fun addAllToPlaylist(current: AddToPlaylistState, playlist: CatalogPlaylist, uris: List<String>) {
+        if (uris.isEmpty() || current.playlists.none { it.uri == playlist.uri }) return
+        val session = container.accountLocalData.captureOnline()?.requestSession
+        if (current.accountSession == null || current.accountSession != session) {
+            _addToPlaylist.compareAndSet(current, current.copy(error = string(R.string.add_failed, playlist.name)))
+            return
+        }
+        container.collectionBatch.watched = current.open
+        container.collectionBatch.start(playlist, uris, session)
+    }
+
+    /** The sheet's Stop: the chunk on its way is finished and counted, nothing after it. */
+    fun stopCollectionBatch() = container.collectionBatch.stop()
+
+    /** The sheet's Continue: from the songs already in, not from the start. */
+    fun resumeCollectionBatch() {
+        val batch = container.collectionBatch.state.value ?: return
+        if (batch.accountSession != container.accountLocalData.captureOnline()?.requestSession) return
+        container.collectionBatch.watched = _addToPlaylist.value.open
+        container.collectionBatch.resume()
+    }
+
+    /**
+     * Follows the batch for what this model shows: the "in a playlist" marks
+     * for the songs confirmed in, and the destination read afresh once it is over.
+     */
+    private val collectionBatchFollower = viewModelScope.launch {
+        var settled: Pair<String, Int>? = null
+        container.collectionBatch.state.collect { batch ->
+            if (batch == null) return@collect
+            if (!batch.destination.uri.endsWith(":collection") && batch.added > 0) {
+                _inPlaylists.value = _inPlaylists.value + batch.uris.take(batch.added)
+            }
+            val key = batch.destination.uri to batch.added
+            if (!batch.running && settled != key) {
+                settled = key
+                invalidateContext(batch.destination.uri)
+                if (_playlist.value.uri == batch.destination.uri) openPlaylist(batch.destination)
+            }
+        }
+    }
+
     fun closeAddToPlaylist() {
         _addToPlaylist.update { it.copy(open = false, busy = null, revision = it.revision + 1) }
+        // L5: a batch carries on without the sheet and says when it is done; one
+        // that is over has been seen, and is forgotten.
+        container.collectionBatch.watched = false
+        container.collectionBatch.dismiss()
     }
 
     /**
@@ -878,6 +964,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun addToPlaylist(playlist: CatalogPlaylist) {
         val current = _addToPlaylist.value
+        current.batch?.let { return addAllToPlaylist(current, playlist, it) }
         val trackUri = current.trackUri?.takeIf { it.startsWith("spotify:track:") } ?: return
         if (current.busy != null || current.playlists.none { it.uri == playlist.uri }) return
         val generation = current.revision + 1
@@ -1113,7 +1200,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val needsSetup: Boolean = false,
         val resultScope: SearchResultScope = SearchResultScope.ONLINE,
         val retryAvailable: Boolean = false,
-    )
+        /** L10: the next page of the same search is on its way. */
+        val loadingMore: Boolean = false,
+        /** L10: what the chips may still page through; see SearchRequestCoordinator.Snapshot. */
+        internal val paging: SearchRequestCoordinator.Snapshot? = null,
+    ) {
+        /** L10: whether the rows under [kind]'s chip may ask for another page. */
+        fun canLoadMore(kind: dev.lelonio.square.data.SearchResultKind): Boolean = paging?.canLoadMore(kind) == true
+
+        /** L10: [kind] has more to come, whether or not a page is on its way. */
+        fun mayPage(kind: dev.lelonio.square.data.SearchResultKind): Boolean = paging?.mayPage(kind) == true
+    }
 
     private val _search = MutableStateFlow(SearchState())
     val search: StateFlow<SearchState> = _search.asStateFlow()
@@ -1132,6 +1229,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 query = value.query, loading = value.loading, results = value.results,
                 error = value.error?.let(::describe), needsSetup = value.needsSetup,
                 resultScope = value.resultScope, retryAvailable = value.retryAvailable,
+                loadingMore = value.loadingMore, paging = value,
             ) }
         },
         debounceMs = SEARCH_DEBOUNCE_MS,
@@ -1145,6 +1243,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun retrySearch() {
         if (_search.value.loading || _search.value.query.isBlank()) return
         submitSearch(_search.value.query, retry = true)
+    }
+
+    /**
+     * L10 (Square a08d90bb): the next page of the search on screen, asked for by
+     * the list as it nears its end. Same account, same network rules and same
+     * backend as the first page; see SearchRequestCoordinator.loadMore.
+     */
+    fun loadMoreSearch(kind: dev.lelonio.square.data.SearchResultKind) {
+        val accounts = container.accountLocalData
+        val access = searchAccess ?: return
+        if (!accounts.isCurrent(access) || !accounts.isOnlineCurrent(access)) return
+        val query = _search.value.query
+        val backend = container.activeBackend
+        val permit = runCatching { SpotifyNetworkPolicy.capture() }.getOrNull() ?: return
+        searchRequests.loadMore(kind, { write -> accounts.use(access, write) }) { offset ->
+            accounts.requireOnline(access)
+            permit.check()
+            backend.searchMore(query, SearchLabels(
+                artist = string(R.string.artist), album = string(R.string.album), playlist = string(R.string.playlist),
+            ), offset).also { accounts.requireOnline(access); permit.check() }
+        }
     }
 
     fun retrySearchIfNeeded() {
@@ -2279,15 +2398,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return Catalog.tracks(uris, permit).also { proof.ensureCurrent() }
     }
 
-    /** How the detail screen sorts its tracks; remembered between visits. */
-    val trackSort: StateFlow<String?> get() = container.preferences.trackSort
+    /**
+     * How each detail page sorts its tracks, by the page's address; remembered
+     * between visits (L11, Square d188e86a). A page without an address keeps
+     * its order for the visit only.
+     */
+    val trackOrders: StateFlow<Map<String, dev.lelonio.square.data.PreferencesStore.TrackOrder>>
+        get() = container.preferences.trackOrders
 
-    fun setTrackSort(value: String) = container.preferences.setTrackSort(value)
+    /** What a page never sorted starts with; see PreferencesStore.unsortedOrder. */
+    fun unsortedTrackOrder(): dev.lelonio.square.data.PreferencesStore.TrackOrder =
+        container.preferences.unsortedOrder()
 
-    val trackSortDescending: StateFlow<Boolean> get() = container.preferences.trackSortDescending
+    fun setTrackSort(uri: String?, value: String) {
+        uri?.let { container.preferences.setTrackSort(it, value) }
+    }
 
-    fun setTrackSortDescending(value: Boolean) =
-        container.preferences.setTrackSortDescending(value)
+    fun setTrackSortDescending(uri: String?, value: Boolean) {
+        uri?.let { container.preferences.setTrackSortDescending(it, value) }
+    }
 
     /** False until the welcome tutorial has been finished once. */
     val onboarded: StateFlow<Boolean> get() = container.preferences.onboarded
@@ -4504,6 +4633,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val localDataObservation = localDataTransitions.observe { observed, answered ->
         _addToPlaylist.update { shown -> dev.lelonio.square.ui.library.revokeCollectionPicker(
             shown, observed?.requestSession, string(R.string.wf_root_collection_unconfirmed)) }
+        // L5: a batch belongs to the account it was started for.
+        container.collectionBatch.revoke(observed?.requestSession)
         if (!answered) {
             savedAlbumsJob?.cancel()
             followedArtistsJob?.cancel()

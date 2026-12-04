@@ -106,6 +106,66 @@ fn write(track_uri: &str, removed: bool) -> EngineResult<()> {
     }))?
 }
 
+/// Puts many tracks in Liked Songs, a hundred to a request (L5: a whole album
+/// or playlist into Liked Songs).
+///
+/// Several items in one body, which is how the official client sends a batch.
+/// Liking is idempotent on this endpoint (a track already liked stays liked
+/// once), so a request whose answer is lost may be sent again without leaving
+/// copies. Returns how many are confirmed; an error carries that count as
+/// `added:<n>:` in front, like `playlists::add_tracks`.
+pub fn like_many(uris: &[String]) -> EngineResult<usize> {
+    if let Some(bad) = uris.iter().find(|uri| !uri.starts_with("spotify:track:")) {
+        return Err(format!("not a track: {bad}"));
+    }
+    let session = with_session(|s| s.clone())?;
+    let username = session.username().to_string();
+    let uris = uris.to_vec();
+
+    let handle = crate::engine::runtime_handle()?;
+    handle.block_on(async move {
+        let mut added = 0usize;
+        for chunk in uris.chunks(crate::playlist_add_rules::CHUNK) {
+            let body = many_body(&username, chunk, now_seconds(), &format!("{:016x}", now_millis()));
+            let mut headers = HeaderMap::new();
+            headers.insert(CONTENT_TYPE, HeaderValue::from_static(COLLECTION_PROTO));
+            headers.insert(ACCEPT, HeaderValue::from_static(COLLECTION_PROTO));
+            // Idempotent, so the client's own retries on a 5xx are harmless here.
+            let sent = crate::engine::within(
+                crate::engine::CALL_TIMEOUT,
+                "the collection",
+                session.spclient().request(&Method::POST, "/collection/v2/write", Some(headers), Some(&body)),
+            )
+            .await;
+            match sent {
+                Ok(Ok(_)) => added += chunk.len(),
+                Ok(Err(e)) => {
+                    return Err(crate::playlist_add_rules::partial_error(added, &format!("collection write refused: {e}")))
+                }
+                Err(e) => return Err(crate::playlist_add_rules::partial_error(added, &e)),
+            }
+        }
+        Ok(added)
+    })
+}
+
+/// One write request liking every track in `uris`: the same message as
+/// [`write`], with one item per track.
+fn many_body(username: &str, uris: &[String], seconds: u64, id: &str) -> Vec<u8> {
+    let mut body = Vec::new();
+    put_string(&mut body, 1, username);
+    put_string(&mut body, 2, SET);
+    for uri in uris {
+        let mut item = Vec::new();
+        put_string(&mut item, 1, uri);
+        put_varint(&mut item, 2, seconds);
+        put_varint(&mut item, 3, 0);
+        put_bytes(&mut body, 3, &item);
+    }
+    put_string(&mut body, 4, id);
+    body
+}
+
 fn now_seconds() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -168,6 +228,25 @@ mod tests {
         put_varint(&mut out, 2, 300);
         put_varint(&mut out, 3, 1);
         assert_eq!(out, vec![0x0a, 0x02, b'a', b'b', 0x10, 0xac, 0x02, 0x18, 0x01]);
+    }
+
+    /// One body, one item per track, in order, between the set and the id.
+    #[test]
+    fn a_batch_carries_every_item() {
+        let body = many_body("u", &["a".to_string(), "b".to_string()], 1, "i");
+        let mut expected = Vec::new();
+        put_string(&mut expected, 1, "u");
+        put_string(&mut expected, 2, SET);
+        for uri in ["a", "b"] {
+            let mut item = Vec::new();
+            put_string(&mut item, 1, uri);
+            put_varint(&mut item, 2, 1);
+            put_varint(&mut item, 3, 0);
+            put_bytes(&mut expected, 3, &item);
+        }
+        put_string(&mut expected, 4, "i");
+        assert_eq!(body, expected);
+        assert_eq!(&body[..3], &[0x0a, 0x01, b'u']);
     }
 
     #[test]

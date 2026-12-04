@@ -44,9 +44,21 @@ import dev.lelonio.square.R
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.SearchItem
 import dev.lelonio.square.data.SearchResultScope
+import dev.lelonio.square.data.countOf
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.Artwork
 import dev.lelonio.square.ui.components.SwipeToQueue
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import dev.antigravity.fluidengine.ui.fluid.FluidSwipeAction
+import dev.antigravity.fluidengine.ui.fluid.fluidSwipeActions
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidSwipeState
+import com.adamglin.phosphoricons.regular.Queue
+import com.adamglin.phosphoricons.regular.Trash
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.lelonio.square.ui.player.GlassFilm
 import dev.lelonio.square.ui.settings.WebApiSetup
@@ -58,12 +70,16 @@ import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.DotsThree
 
 /** Which kind of result the page is showing. */
-private enum class Kind(@StringRes val label: Int) {
-    ALL(R.string.feed_all),
-    TRACKS(R.string.tracks),
-    ARTISTS(R.string.artists),
-    ALBUMS(R.string.albums),
-    PLAYLISTS(R.string.playlists),
+private enum class Kind(
+    @StringRes val label: Int,
+    /** The rows this chip pages through (L10); none for the combined page. */
+    val results: dev.lelonio.square.data.SearchResultKind?,
+) {
+    ALL(R.string.feed_all, null),
+    TRACKS(R.string.tracks, dev.lelonio.square.data.SearchResultKind.TRACKS),
+    ARTISTS(R.string.artists, dev.lelonio.square.data.SearchResultKind.ARTISTS),
+    ALBUMS(R.string.albums, dev.lelonio.square.data.SearchResultKind.ALBUMS),
+    PLAYLISTS(R.string.playlists, dev.lelonio.square.data.SearchResultKind.PLAYLISTS),
 }
 
 /**
@@ -99,6 +115,15 @@ fun SearchScreen(
     onRetrySearch: () -> Unit = {},
     retryOnline: Boolean = false,
     onCancelWebApi: () -> Unit = {},
+    /** L10 (Square a08d90bb): the next page, asked for as the list nears its end. */
+    onLoadMore: (dev.lelonio.square.data.SearchResultKind) -> Unit = {},
+    /** L10 (Square 9d6f7d33): one recent search out, dragged off to the right. */
+    onRemoveHistory: (CatalogTrack) -> Unit = {},
+    /** The one just taken out, while it can still be put back; see HistoryRemoval. */
+    removedHistory: CatalogTrack? = null,
+    onUndoRemoveHistory: () -> Unit = {},
+    /** The menu of a recent search, which can also take it out; the track menu otherwise. */
+    onHistoryMenu: ((CatalogTrack) -> Unit)? = null,
 ) {
     var kind by remember(state.query, state.resultScope) { mutableStateOf(Kind.ALL) }
     // A new search answers a new question, so the page goes back to showing all
@@ -108,8 +133,34 @@ fun SearchScreen(
 
     val overscroll = rememberFluidEdgeOverscroll()
 
+    // L10: more of the same search as the list nears its end. Only under a
+    // kind's chip: the combined page shows each kind's best few, so a second
+    // page would change nothing on it. Keyed on that kind's rows, so a page
+    // that brought some and still leaves the end in view asks for the next,
+    // and a kind that has ended (or a page that failed) asks nothing until
+    // the list is scrolled to its end again.
+    val removeHistoryLabel = stringResource(R.string.remove_from_recent_searches)
+    val queueLabel = stringResource(R.string.wf_i06_add_to_queue)
+    val listState = rememberLazyListState()
+    val nearEnd by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - LOAD_MORE_AHEAD
+        }
+    }
+    val pagedKind = kind.results?.takeIf { !localResults }
+    // Not keyed on the page on its way: a page that failed would otherwise
+    // ask again the moment it ended, on every frame the end stays in view.
+    val paging = pagedKind != null && state.mayPage(pagedKind)
+    val pagedRows = pagedKind?.let { state.results.countOf(it) } ?: 0
+    LaunchedEffect(nearEnd, pagedKind, pagedRows, paging) {
+        if (nearEnd && paging && pagedKind != null && state.canLoadMore(pagedKind)) onLoadMore(pagedKind)
+    }
+
     LazyColumn(
-        Modifier
+        state = listState,
+        modifier = Modifier
             .fillMaxSize()
             // The panel's room first, then the family's reading width — the same
             // pair, for the same reason, as the track list on a playlist page.
@@ -178,7 +229,7 @@ fun SearchScreen(
                 }
             }
 
-            state.query.isBlank() && history.isEmpty() -> item(contentType = "status") {
+            state.query.isBlank() && history.isEmpty() && removedHistory == null -> item(contentType = "status") {
                 StatusBox { Message(stringResource(R.string.search_prompt)) }
             }
 
@@ -186,26 +237,47 @@ fun SearchScreen(
                 item(contentType = "history-title") {
                     HistoryTitle(onClear = onClearHistory)
                 }
+                // L10: a few seconds to put it back, in its own place.
+                if (removedHistory != null) item(key = "history-undo", contentType = "undo") {
+                    HistoryUndo(removedHistory.name, onUndoRemoveHistory)
+                }
                 items(
                     count = history.size,
                     key = { "history-${history[it].uri}" },
                     contentType = { "track" },
                 ) { index ->
                     val track = history[index]
-                    SwipeToQueue(onQueue = { onEnqueue(track) }) {
-                        ResultRow(
-                            title = track.name,
-                            subtitle = track.artist,
-                            artworkUrl = track.artworkUrl,
-                            highlighted = track.uri == nowPlayingUri,
-                            round = false,
-                            // The list itself is the queue, as a playlist would
-                            // be: playing the third song leaves the two after it
-                            // to follow.
-                            onClick = { onPlayTrack(history, index) },
-                            onMenu = { onTrackMenu(track) },
-                        )
-                    }
+                    // L10 (Square 9d6f7d33): to the right takes it out of the
+                    // recent searches, to the left still queues it. The
+                    // engine's gesture, so both are TalkBack actions too.
+                    val swipe = rememberFluidSwipeState()
+                    val removeAction = FluidSwipeAction(
+                        label = removeHistoryLabel,
+                        icon = PhosphorIcons.Regular.Trash,
+                        color = MaterialTheme.colorScheme.error,
+                        removesItem = true,
+                    ) { onRemoveHistory(track) }
+                    val queueAction = FluidSwipeAction(
+                        label = queueLabel,
+                        icon = PhosphorIcons.Regular.Queue,
+                        color = MaterialTheme.colorScheme.primary,
+                    ) { onEnqueue(track) }
+                    ResultRow(
+                        title = track.name,
+                        subtitle = track.artist,
+                        artworkUrl = track.artworkUrl,
+                        highlighted = track.uri == nowPlayingUri,
+                        round = false,
+                        // The list itself is the queue, as a playlist would
+                        // be: playing the third song leaves the two after it
+                        // to follow.
+                        onClick = { onPlayTrack(history, index) },
+                        onMenu = { (onHistoryMenu ?: onTrackMenu)(track) },
+                        explicit = track.explicit,
+                        modifier = Modifier
+                            .testTag("search-history-row")
+                            .fluidSwipeActions(swipe, startAction = removeAction, endAction = queueAction),
+                    )
                 }
                 item(contentType = "tail") { Box(Modifier.height(24.dp)) }
             }
@@ -267,6 +339,7 @@ fun SearchScreen(
                                 onMenu = { onTrackMenu(track) },
                                 badge = stringResource(R.string.lyrics_match)
                                     .takeIf { track.uri in state.results.lyricMatches },
+                                explicit = track.explicit,
                             )
                         }
                     }
@@ -280,6 +353,12 @@ fun SearchScreen(
                 }
                 if (all || kind == Kind.PLAYLISTS) {
                     section(R.string.playlists, state.results.playlists, all, round = false, onOpenContext)
+                }
+                if (state.loadingMore) item(contentType = "more") {
+                    Box(
+                        Modifier.fillMaxWidth().padding(vertical = 16.dp).testTag("search-loading-more"),
+                        contentAlignment = Alignment.Center,
+                    ) { FluidSpinner(size = 24.dp, color = Ink) }
                 }
 
                 item(contentType = "tail") { Box(Modifier.height(24.dp)) }
@@ -344,6 +423,34 @@ private fun LazyListScope.section(
     }
 }
 
+/** "Removed from recent searches · Undo" (L10), said to TalkBack as it appears. */
+@Composable
+private fun HistoryUndo(title: String, onUndo: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)
+            .testTag("search-history-undo"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.removed_from_recent_searches, title),
+            style = MaterialTheme.typography.bodyMedium,
+            color = InkDim,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+        )
+        dev.antigravity.fluidengine.ui.fluid.FluidButton(
+            text = stringResource(R.string.undo),
+            onClick = onUndo,
+            style = dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle.Plain,
+        )
+    }
+}
+
 /** The history's own heading, with the way to empty it beside the name. */
 @Composable
 private fun HistoryTitle(onClear: () -> Unit) {
@@ -398,9 +505,12 @@ private fun ResultRow(
      * makes a list that was even into a list that jumps.
      */
     badge: String? = null,
+    /** L7 (Square 8a2cb31b): the explicit rating, before the artist. */
+    explicit: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .fluidPressable(onClick = onClick, pressedScale = 0.98f)
             .padding(start = 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
@@ -439,6 +549,12 @@ private fun ResultRow(
                             .clip(ContinuousCornerShape(6.dp))
                             .background(BadgeFilm)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                if (explicit) {
+                    dev.lelonio.square.ui.components.ExplicitMark(
+                        modifier = Modifier.padding(end = 6.dp),
+                        color = InkDim,
                     )
                 }
                 Text(
@@ -498,3 +614,6 @@ private val BadgeFilm: androidx.compose.ui.graphics.Color
 
 /** How many of each kind the combined page shows before the chips take over. */
 private const val TOP_RESULTS = 4
+
+/** How many rows before the end the next page is asked for (L10). */
+private const val LOAD_MORE_AHEAD = 4

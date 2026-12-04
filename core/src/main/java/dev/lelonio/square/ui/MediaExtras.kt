@@ -29,6 +29,15 @@ const val EXTRA_CONTEXT_LABEL = "dev.lelonio.square.CONTEXT_LABEL"
 /** The first artist's own uri, so the player's second line can be opened. */
 const val EXTRA_ARTIST_URI = "dev.lelonio.square.ARTIST_URI"
 
+/**
+ * The record the track is from, so the title in the player can open it (L1,
+ * Square 067fe5d5).
+ */
+const val EXTRA_ALBUM_URI = "dev.lelonio.square.ALBUM_URI"
+
+/** Whether the source rates the track as explicit (L7, Square 8a2cb31b). */
+const val EXTRA_EXPLICIT = "dev.lelonio.square.EXPLICIT"
+
 /** Every credited artist, in order, as two lists that line up. */
 const val EXTRA_ARTIST_NAMES = "dev.lelonio.square.ARTIST_NAMES"
 const val EXTRA_ARTIST_URIS = "dev.lelonio.square.ARTIST_URIS"

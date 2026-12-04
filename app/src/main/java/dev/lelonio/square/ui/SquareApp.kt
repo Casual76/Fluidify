@@ -159,6 +159,8 @@ import com.adamglin.phosphoricons.regular.Queue
 import com.adamglin.phosphoricons.regular.SpotifyLogo
 import com.adamglin.phosphoricons.regular.YoutubeLogo
 import com.adamglin.phosphoricons.regular.Trash
+import com.adamglin.phosphoricons.regular.User
+import com.adamglin.phosphoricons.regular.VinylRecord
 import dev.lelonio.square.data.RemoteConnect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -214,6 +216,8 @@ private data class TrackMenuRequest(
     val track: dev.lelonio.square.data.CatalogTrack,
     val removable: Boolean,
     val removeOccurrence: (() -> Unit)? = null,
+    /** A recent search: the menu can take it out of the list too (L10). */
+    val removeFromHistory: (() -> Unit)? = null,
 )
 
 /**
@@ -506,6 +510,14 @@ fun SquareApp(
     val recent by viewModel.recent.collectAsStateWithLifecycle()
     val search by viewModel.search.collectAsStateWithLifecycle()
     val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
+    // L10: a recent search taken out, with a few seconds to put it back. Here,
+    // where the scope outlives the search page, and forgotten for real when the
+    // app's screen goes.
+    val historyScope = rememberCoroutineScope()
+    val historyRemoval = remember {
+        dev.lelonio.square.ui.search.HistoryRemoval(historyScope, { uri -> viewModel.forgetSearchPlay(uri) })
+    }
+    androidx.compose.runtime.DisposableEffect(historyRemoval) { onDispose { historyRemoval.flush() } }
     val webApi by viewModel.webApi.collectAsStateWithLifecycle()
     val loginWaiting by viewModel.loginWaiting.collectAsStateWithLifecycle()
     val reverb by AudioEffects.reverb.collectAsStateWithLifecycle()
@@ -541,8 +553,8 @@ fun SquareApp(
     }
     val devices by viewModel.devices.collectAsStateWithLifecycle()
     val addToPlaylist by viewModel.addToPlaylist.collectAsStateWithLifecycle()
-    val trackSort by viewModel.trackSort.collectAsStateWithLifecycle()
-    val trackSortDescending by viewModel.trackSortDescending.collectAsStateWithLifecycle()
+    // L11: each page's own order, by its address.
+    val trackOrders by viewModel.trackOrders.collectAsStateWithLifecycle()
     val onboarded by viewModel.onboarded.collectAsStateWithLifecycle()
 
     // Asked for again from the settings, after it has already been finished.
@@ -1491,8 +1503,23 @@ fun SquareApp(
                                     tracks.getOrNull(index)?.let(viewModel::recordSearchPlay)
                                     playSelection(tracks, index, null, false, searchLabel, 0L)
                                 },
-                                history = searchHistory,
-                                onClearHistory = viewModel::clearSearchHistory,
+                                history = historyRemoval.visible(searchHistory),
+                                onClearHistory = {
+                                    historyRemoval.undo()
+                                    viewModel.clearSearchHistory()
+                                },
+                                // L10 (Square a08d90bb, 9d6f7d33).
+                                onLoadMore = viewModel::loadMoreSearch,
+                                onRemoveHistory = historyRemoval::remove,
+                                removedHistory = historyRemoval.pending,
+                                onUndoRemoveHistory = historyRemoval::undo,
+                                onHistoryMenu = { track ->
+                                    trackMenu = TrackMenuRequest(
+                                        track = track,
+                                        removable = false,
+                                        removeFromHistory = { historyRemoval.remove(track) },
+                                    )
+                                },
                                 onEnqueue = onEnqueue,
                                 onTrackMenu = { track ->
                                     trackMenu = TrackMenuRequest(
@@ -1683,6 +1710,21 @@ fun SquareApp(
                                     R.string.wf_root_enqueue_album else R.string.wf_root_enqueue_collection,
                             )
                             val addToPlaylistLabel = stringResource(R.string.add_to_playlist)
+                            // L5: the whole page into another playlist.
+                            val addAllLabel = stringResource(
+                                if (playlist.kind == MainViewModel.DetailKind.ALBUM)
+                                    R.string.add_album_to_playlist else R.string.add_playlist_to_playlist,
+                            )
+                            // Only the songs that go in: no local files, no
+                            // episodes, each once (L5).
+                            val addAllCount = remember(playlist.tracks) {
+                                dev.lelonio.square.ui.library.batchTrackUris(playlist.tracks).size
+                            }
+                            val addAllTitle = playlist.name + " · " + androidx.compose.ui.res.pluralStringResource(
+                                R.plurals.release_song_count, addAllCount, addAllCount,
+                            )
+                            val goToAlbumLabel = stringResource(R.string.go_to_album)
+                            val goToArtistLabel = stringResource(R.string.go_to_artist)
                             val removeLabel = stringResource(R.string.remove_from_playlist)
                             val downloadLabel = stringResource(R.string.download)
                             val removeDownloadLabel = stringResource(R.string.remove_download)
@@ -1762,10 +1804,13 @@ fun SquareApp(
                                             removeOccurrence = viewModel.playlistRemovalAction(playlist, track, -1),
                                         )
                                     },
-                                    storedSort = trackSort,
-                                    onSortChange = viewModel::setTrackSort,
-                                    storedSortDescending = trackSortDescending,
-                                    onSortDescendingChange = viewModel::setTrackSortDescending,
+                                    // L11 (Square d188e86a): this page's own
+                                    // order, not one shared by every page.
+                                    storedSort = (playlist.uri?.let { trackOrders[it] } ?: viewModel.unsortedTrackOrder()).sort,
+                                    onSortChange = { viewModel.setTrackSort(playlist.uri, it) },
+                                    storedSortDescending = (playlist.uri?.let { trackOrders[it] }
+                                        ?: viewModel.unsortedTrackOrder()).descending,
+                                    onSortDescendingChange = { viewModel.setTrackSortDescending(playlist.uri, it) },
                                     onOpenItem = { item ->
                                         if (viewModel.isCurrentPlaylistEntry(entry.id)) {
                                             openPlaylist(CatalogPlaylist(item.uri, item.title, item.artworkUrl))
@@ -1851,6 +1896,49 @@ fun SquareApp(
                                                     icon = PhosphorIcons.Regular.Plus,
                                                 ) { viewModel.openAddToPlaylist(track.uri, track.name) },
                                             )
+                                            // L1 (Square 067fe5d5): the record and
+                                            // the artists, except the page this
+                                            // already is. An album's own rows do
+                                            // not offer that album; an artist's
+                                            // page does not offer that artist.
+                                            val destinations = dev.lelonio.square.ui.components
+                                                .trackMenuDestinations(track)
+                                            if (destinations.offersAlbum &&
+                                                (destinations.album?.uri ?: "") != playlist.uri &&
+                                                playlist.kind != MainViewModel.DetailKind.ALBUM
+                                            ) {
+                                                add(
+                                                    dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
+                                                        label = goToAlbumLabel,
+                                                        icon = PhosphorIcons.Regular.VinylRecord,
+                                                    ) {
+                                                        scope.launch {
+                                                            val album = destinations.album
+                                                                ?: viewModel.resolveTrack(track.uri)?.let {
+                                                                    dev.lelonio.square.ui.components.trackMenuDestinations(it).album
+                                                                }
+                                                            if (album != null) {
+                                                                openPlaylist(album)
+                                                            } else {
+                                                                android.widget.Toast.makeText(
+                                                                    context, context.getString(R.string.album_not_found),
+                                                                    android.widget.Toast.LENGTH_SHORT,
+                                                                ).show()
+                                                            }
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                            val artistsHere = destinations.artists.filter { it.uri != playlist.uri }
+                                            artistsHere.forEach { credit ->
+                                                add(
+                                                    dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
+                                                        label = if (destinations.artists.size == 1) goToArtistLabel
+                                                        else context.getString(R.string.go_to_named_artist, credit.name),
+                                                        icon = PhosphorIcons.Regular.User,
+                                                    ) { openPlaylist(CatalogPlaylist(credit.uri!!, credit.name)) },
+                                                )
+                                            }
                                             // The only way to download one
                                             // song. Deliberately not the mark in
                                             // the row: a fourteen-pixel target
@@ -1925,6 +2013,21 @@ fun SquareApp(
                                                     viewModel.enqueueReadyCollection(entry.id, onEnqueueAll)
                                                 },
                                             )
+                                            // L5 (Square 08efc670): the same
+                                            // readiness as the queue above: the
+                                            // whole list has arrived.
+                                            playlist.collectionQueueTracks()?.let { tracks ->
+                                                add(
+                                                    dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
+                                                        label = addAllLabel,
+                                                        icon = PhosphorIcons.Regular.Plus,
+                                                    ) {
+                                                        if (viewModel.isCurrentPlaylistEntry(entry.id)) {
+                                                            viewModel.openAddAllToPlaylist(tracks, addAllTitle, uri)
+                                                        }
+                                                    },
+                                                )
+                                            }
                                             add(
                                                 dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
                                                     label = shareLabel,
@@ -2914,6 +3017,24 @@ fun SquareApp(
                                 onOpenUri = { uri, name ->
                                     openPlaylist(CatalogPlaylist(uri, name))
                                 },
+                                // L1 (Square 067fe5d5): the title opens the
+                                // record; the catalogue is asked when the queue
+                                // item came without its address (a queue put
+                                // back after a restart, for one).
+                                onOpenAlbum = { trackUri, albumUri ->
+                                    scope.launch {
+                                        val uri = albumUri ?: viewModel.resolveTrack(trackUri)?.albumUri
+                                        if (uri != null) {
+                                            if (albumUri == null && expand.value > 0f) expand.animateTo(0f, PlayerMorphSpec)
+                                            openPlaylist(CatalogPlaylist(uri, ""))
+                                        } else {
+                                            android.widget.Toast.makeText(
+                                                context, context.getString(R.string.album_not_found),
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    }
+                                },
                                 onAddToPlaylist = {
                                     viewModel.openAddToPlaylist(
                                         playback.mediaId,
@@ -3119,11 +3240,30 @@ fun SquareApp(
                 var lastMenu by remember { mutableStateOf<TrackMenuRequest?>(null) }
                 LaunchedEffect(trackMenu) { trackMenu?.let { lastMenu = it } }
                 val menu = trackMenu ?: lastMenu
+                // L8: the day the record came out. A song from a search or the
+                // home page usually comes without it (the gateway does not
+                // say), so the catalogue is asked once the menu is open, and
+                // the answer kept for the next time the same song's menu opens.
+                val menuDates = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+                LaunchedEffect(trackMenu?.track?.uri) {
+                    val track = trackMenu?.track ?: return@LaunchedEffect
+                    if (track.releaseDate.isNotBlank() || track.uri in menuDates) return@LaunchedEffect
+                    if (!track.uri.startsWith("spotify:track:")) return@LaunchedEffect
+                    viewModel.resolveTrack(track.uri)?.releaseDate?.let { menuDates[track.uri] = it }
+                }
                 val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
                 TrackSheet(
                     visible = trackMenu != null,
                     title = menu?.track?.name.orEmpty(),
-                    subtitle = menu?.track?.artist.orEmpty(),
+                    // L8 (Square 0975aabb): and when it came out, where the
+                    // source says.
+                    subtitle = dev.lelonio.square.ui.components.trackMenuSubtitle(
+                        menu?.track?.artist.orEmpty(),
+                        dev.lelonio.square.ui.library.releaseDateLabel(
+                            menu?.track?.releaseDate?.ifBlank { null }
+                                ?: menu?.track?.uri?.let { menuDates[it] }.orEmpty(),
+                        ),
+                    ),
                     artworkUrl = menu?.track?.artworkUrl,
                     onDismiss = { trackMenu = null },
                 ) {
@@ -3140,9 +3280,58 @@ fun SquareApp(
                             trackMenu = null
                             viewModel.openAddToPlaylist(menu.track.uri, menu.track.name)
                         }
+                        // L1 (Square 067fe5d5): the record the song is on, and
+                        // each artist with a page. The player folds away first,
+                        // so the page arrives in front of it.
+                        val destinations = remember(menu.track) {
+                            dev.lelonio.square.ui.components.trackMenuDestinations(menu.track)
+                        }
+                        if (destinations.offersAlbum) {
+                            TrackSheetAction(stringResource(R.string.go_to_album), PhosphorIcons.Regular.VinylRecord) {
+                                val track = menu.track
+                                trackMenu = null
+                                scope.launch {
+                                    val album = destinations.album ?: viewModel.resolveTrack(track.uri)
+                                        ?.let { dev.lelonio.square.ui.components.trackMenuDestinations(it).album }
+                                    if (album != null) {
+                                        if (expand.value > 0f) expand.animateTo(0f, PlayerMorphSpec)
+                                        openPlaylist(album)
+                                    } else {
+                                        // The player stays as it was (L1).
+                                        android.widget.Toast.makeText(
+                                            context, context.getString(R.string.album_not_found),
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                }
+                            }
+                        }
+                        destinations.artists.forEach { credit ->
+                            val label = if (destinations.artists.size == 1) {
+                                stringResource(R.string.go_to_artist)
+                            } else {
+                                stringResource(R.string.go_to_named_artist, credit.name)
+                            }
+                            TrackSheetAction(label, PhosphorIcons.Regular.User) {
+                                trackMenu = null
+                                scope.launch {
+                                    if (expand.value > 0f) expand.animateTo(0f, PlayerMorphSpec)
+                                    openPlaylist(CatalogPlaylist(credit.uri!!, credit.name))
+                                }
+                            }
+                        }
                         TrackSheetAction(stringResource(R.string.copy_link), PhosphorIcons.Regular.LinkSimple) {
                             trackMenu = null
                             clipboard.setText(AnnotatedString(menu.track.openLink()))
+                        }
+                        menu.removeFromHistory?.let { remove ->
+                            TrackSheetAction(
+                                stringResource(R.string.remove_from_recent_searches),
+                                PhosphorIcons.Regular.Trash,
+                            ) {
+                                trackMenu = null
+                                remove()
+                            }
                         }
                         if (menu.removable) {
                             TrackSheetAction(
@@ -3202,10 +3391,15 @@ fun SquareApp(
                 // Over everything, including the player: the same sheet is
                 // opened from a track row in the library and from the plus in
                 // the player, and it is one sheet with one state.
+                val collectionBatch by viewModel.collectionBatch.collectAsStateWithLifecycle()
                 AddToPlaylistSheet(
                     state = addToPlaylist,
                     onSelect = viewModel::addToPlaylist,
                     onDismiss = viewModel::closeAddToPlaylist,
+                    // L5: the whole album or playlist on its way.
+                    batch = collectionBatch,
+                    onStopBatch = viewModel::stopCollectionBatch,
+                    onResumeBatch = viewModel::resumeCollectionBatch,
                 )
 
                 // Above everything, bars and player included: until it is done

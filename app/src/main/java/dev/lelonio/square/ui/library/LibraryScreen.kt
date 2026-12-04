@@ -274,7 +274,9 @@ fun LibraryScreen(
             var filter by remember { mutableStateOf(Filter.ALL) }
             var query by remember { mutableStateOf("") }
             val matchingArtists = remember(artists, query) {
-                artists.filter { i09CollectionNameMatches(it.title, query) }
+                // C14 (Square 2993ad55): a followed artist listed twice would
+                // give the shelf below two rows with one key, and that crashes.
+                artists.distinctBy { it.uri }.filter { i09CollectionNameMatches(it.title, query) }
             }
             var descending by remember { mutableStateOf(view.descending) }
             val onOrderChosen: (Order) -> Unit = {
@@ -359,6 +361,12 @@ fun LibraryScreen(
                     // happen to be on the phone, which is a different thing
                     // from music this app was told to keep.
                     .let { if (which == Filter.DOWNLOADS) it else it.withLocalFilesFirst() }
+                    // C14 (Square 2993ad55, from Hector Zambrano's fix): once
+                    // more at the end, because every row below is keyed on its
+                    // address and a list that holds one twice does not draw, it
+                    // crashes. Spotify can hand the same playlist back twice,
+                    // and a paged list can repeat an album or an artist.
+                    .libraryRowsOnce()
             }
 
             val playlists = remember(
@@ -539,7 +547,7 @@ fun LibraryScreen(
                             }
                         }
 
-                        items(playlists, key = { it.uri }) { playlist ->
+                        items(playlists, key = { libraryRowKey(it) }) { playlist ->
                             GridTile(
                                 playlist,
                                 pinned = playlist.uri in pinned,
@@ -620,7 +628,7 @@ fun LibraryScreen(
                             }
                         }
 
-                        items(playlists, key = { it.uri }) { playlist ->
+                        items(playlists, key = { libraryRowKey(it) }) { playlist ->
                             ListRow(
                                 playlist,
                                 pinned = playlist.uri in pinned,
@@ -1096,7 +1104,7 @@ private fun ArtistShelf(
             modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(artists, key = { it.uri }) { artist ->
+            items(artists.distinctBy { it.uri }, key = { it.uri }) { artist ->
                 Column(
                     Modifier
                         .width(76.dp)

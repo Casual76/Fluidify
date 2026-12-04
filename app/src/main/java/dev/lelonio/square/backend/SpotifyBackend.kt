@@ -93,10 +93,17 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
             is SearchOutcome.Failure -> { searchNeedsSetup = false; throw outcome.cause }
         }
 
-    override suspend fun searchOutcome(query: String, labels: SearchLabels): SearchOutcome {
+    override suspend fun searchOutcome(query: String, labels: SearchLabels): SearchOutcome =
+        searchPage(query, labels, offset = 0)
+
+    /** L10 (Square a08d90bb): the next page, by the same roads as the first. */
+    override suspend fun searchMore(query: String, labels: SearchLabels, offset: Int): SearchOutcome =
+        searchPage(query, labels, offset)
+
+    private suspend fun searchPage(query: String, labels: SearchLabels, offset: Int): SearchOutcome {
         val term = query.trim()
         val gatewayFailure = try {
-            val raw = container.gateway.searchOrThrow(term)
+            val raw = container.gateway.searchOrThrow(term, offset)
             val results = raw?.let { dev.lelonio.square.data.GatewaySearch.parse(it, labels) }
             if (results != null) return SearchOutcome.Success(results)
             val body = org.json.JSONObject(raw.orEmpty())
@@ -115,7 +122,7 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
         }
         // Keep the useful Web API fallback even after gateway transport failure.
         if (container.webApi.isReady) return try {
-            SearchOutcome.Success(container.api.search(term).toResults(
+            SearchOutcome.Success(container.api.search(term, offset = offset).toResults(
                 artistLabel = labels.artist, albumLabel = labels.album, playlistLabel = labels.playlist,
             ))
         } catch (error: Throwable) {

@@ -363,7 +363,16 @@ fn track_json(track: &Track) -> Value {
         "durationMs": track.duration,
         "explicit": track.is_explicit,
         "artworkUrl": largest_cover(&track.album.covers),
+        // L8: when the record came out (from Square 0975aabb, Lelonio).
+        "releaseDate": release_date(track),
     })
+}
+
+/// The day the track's record came out, as precisely as can be trusted; the
+/// rule is in [`crate::release_rules`]. From Square 0975aabb (Lelonio, GPLv3).
+fn release_date(track: &Track) -> String {
+    let date = &track.album.date;
+    crate::release_rules::release_label(date.year(), u8::from(date.month()), date.day())
 }
 
 /// The cover of one playlist, as a URL, or `null`.

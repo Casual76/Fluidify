@@ -400,6 +400,8 @@ interface SpotifyApi {
         @Query("q") query: String,
         @Query("type") type: String = "track,album,artist,playlist",
         @Query("limit") limit: Int = WEB_SEARCH_LIMIT,
+        /** Where the page starts, for a second helping of the same search (L10). */
+        @Query("offset") offset: Int = 0,
     ): SearchDto
 }
 

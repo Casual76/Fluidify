@@ -64,6 +64,8 @@ use http::Method;
 use librespot_core::spclient::RequestOptions;
 use librespot_core::Session;
 use librespot_core::spotify_uri::SpotifyUri;
+use librespot_core::SpotifyId;
+use crate::playlist_add_rules;
 use librespot_protocol::playlist4_external::{
     op::Kind as OpKind, Add, Delta, Item, ItemAttributes, ListChanges, Op, Rem, SelectedListContent,
 };
@@ -93,6 +95,181 @@ pub fn add_track(playlist_uri: &str, track_uri: &str) -> EngineResult<()> {
     op.add = MessageField::some(add);
 
     apply(playlist_uri, op, track_uri)
+}
+
+/// Appends many tracks, in order, a hundred to a change (L5: a whole album or
+/// playlist into another playlist; Square 08efc670 does it with the Web API,
+/// which this account cannot use, see the top of this file).
+///
+/// Each chunk is one change, built from a fresh head and sent once. Whether it
+/// went in is read from the answer ([`playlist_add_rules::verify_reply`]); when
+/// the answer is lost or says nothing, the rows where the chunk would be are
+/// read back, and the chunk is skipped if it is there, sent again once if the
+/// list did not move, and otherwise the append stops. Returns how many tracks
+/// are confirmed in; an error carries that count as `added:<n>:` in front.
+pub fn add_tracks(playlist_uri: &str, uris: &[String]) -> EngineResult<usize> {
+    if let Some(bad) = uris.iter().find(|uri| !uri.starts_with("spotify:track:")) {
+        return Err(format!("not a track: {bad}"));
+    }
+    let SpotifyUri::Playlist { id, .. } =
+        SpotifyUri::from_uri(playlist_uri).map_err(|e| format!("bad playlist uri: {e}"))?
+    else {
+        return Err(format!("not a playlist: {playlist_uri}"));
+    };
+    let base62 = id.to_base62().map_err(|e| format!("bad playlist id: {e}"))?;
+    let session = with_session(|s| s.clone())?;
+    let uris = uris.to_vec();
+
+    let handle = crate::engine::runtime_handle()?;
+    handle.block_on(async move {
+        let mut added = 0usize;
+        for chunk in uris.chunks(playlist_add_rules::CHUNK) {
+            match append_chunk(&session, &id, &base62, chunk).await {
+                Ok(()) => added += chunk.len(),
+                Err(reason) => return Err(playlist_add_rules::partial_error(added, &reason)),
+            }
+        }
+        Ok(added)
+    })
+}
+
+/// One chunk of [`add_tracks`].
+async fn append_chunk(session: &Session, id: &SpotifyId, base62: &str, chunk: &[String]) -> EngineResult<()> {
+    use playlist_add_rules::Outcome;
+    let expected: Vec<&str> = chunk.iter().map(String::as_str).collect();
+    let endpoint = format!("/playlist/v2/playlist/{base62}/changes");
+    let mut sent_again = false;
+    let mut last_error = String::new();
+    loop {
+        let head = read_list(session, id, base62, None).await?;
+        // Refused rather than defaulted, as in [`apply`].
+        let revision = match head.revision.clone() {
+            Some(bytes) if !bytes.is_empty() => bytes,
+            _ => return Err("the playlist did not say which revision it is at".into()),
+        };
+        let head_len = list_length(&head)?;
+
+        let mut add = Add::new();
+        for uri in chunk {
+            let mut item = Item::new();
+            item.set_uri(uri.clone());
+            add.items.push(item);
+        }
+        add.set_add_last(true);
+        let mut op = Op::new();
+        op.set_kind(OpKind::ADD);
+        op.add = MessageField::some(add);
+        let mut delta = Delta::new();
+        delta.ops.push(op);
+        let mut changes = ListChanges::new();
+        changes.set_base_revision(revision);
+        changes.deltas.push(delta);
+        changes.set_want_resulting_revisions(true);
+
+        // Once, never the client's own ten tries: see "Exactly one attempt".
+        let answer = crate::engine::within(
+            crate::engine::CALL_TIMEOUT,
+            "the playlist change",
+            session.spclient().request_with_protobuf_and_options(
+                &Method::POST,
+                &endpoint,
+                None,
+                &changes,
+                &RequestOptions::once(),
+            ),
+        )
+        .await;
+        let outcome = match answer {
+            Ok(Ok(bytes)) => match SelectedListContent::parse_from_bytes(&bytes) {
+                Ok(reply) => playlist_add_rules::verify_reply(
+                    reply.resulting_revisions.len(),
+                    head_len,
+                    reply.length.map(|length| length.max(0) as usize),
+                    &expected,
+                    window_of(&reply).as_ref(),
+                ),
+                Err(e) => {
+                    last_error = format!("the answer to the change was not readable: {e}");
+                    Outcome::Unknown
+                }
+            },
+            Ok(Err(e)) => {
+                last_error = format!("playlist change refused: {e}");
+                Outcome::Unknown
+            }
+            Err(e) => {
+                last_error = e;
+                Outcome::Unknown
+            }
+        };
+        match outcome {
+            Outcome::Applied => return Ok(()),
+            Outcome::NotApplied => return Err("the playlist came back without the change in it".into()),
+            Outcome::Unknown => {}
+        }
+
+        // The answer was lost or said nothing: look where the chunk would be.
+        let now = read_list(session, id, base62, Some((head_len, chunk.len()))).await?;
+        let now_len = list_length(&now)?;
+        match playlist_add_rules::already_in(head_len, now_len, &expected, window_of(&now).as_ref()) {
+            Outcome::Applied => return Ok(()),
+            Outcome::NotApplied if !sent_again => sent_again = true,
+            Outcome::NotApplied => {
+                return Err(if last_error.is_empty() { "the playlist change did not go in".into() } else { last_error })
+            }
+            Outcome::Unknown => {
+                return Err(format!("could not tell whether the change went in ({last_error})"))
+            }
+        }
+    }
+}
+
+/// The playlist, whole (`window` None) or the rows `from..from + length`.
+async fn read_list(
+    session: &Session,
+    id: &SpotifyId,
+    base62: &str,
+    window: Option<(usize, usize)>,
+) -> EngineResult<SelectedListContent> {
+    let bytes = match window {
+        None => crate::engine::within(crate::engine::CALL_TIMEOUT, "the playlist read", session.spclient().get_playlist(id))
+            .await?
+            .map_err(|e| format!("playlist read failed: {e}"))?,
+        Some((from, length)) => {
+            let endpoint = format!("/playlist/v2/playlist/{base62}?decorate=revision,length&from={from}&length={length}");
+            crate::engine::within(
+                crate::engine::CALL_TIMEOUT,
+                "the playlist read",
+                session.spclient().request(&Method::GET, &endpoint, None, None),
+            )
+            .await?
+            .map_err(|e| format!("playlist read failed: {e}"))?
+        }
+    };
+    SelectedListContent::parse_from_bytes(&bytes).map_err(|e| format!("playlist was not a SelectedListContent: {e}"))
+}
+
+/// How many rows the list has: its own count, or the rows of a whole list.
+fn list_length(list: &SelectedListContent) -> EngineResult<usize> {
+    if let Some(length) = list.length {
+        return Ok(length.max(0) as usize);
+    }
+    match list.contents.as_ref() {
+        Some(contents) if contents.pos() == 0 && !contents.truncated() => Ok(contents.items.len()),
+        _ => Err("the playlist did not say how long it is".into()),
+    }
+}
+
+fn window_of(list: &SelectedListContent) -> Option<playlist_add_rules::Window<'_>> {
+    let contents = list.contents.as_ref()?;
+    if contents.pos() < 0 {
+        return None;
+    }
+    Some(playlist_add_rules::Window {
+        pos: contents.pos() as usize,
+        truncated: contents.truncated(),
+        items: contents.items.iter().map(|item| item.uri()).collect(),
+    })
 }
 
 /// Removes one occurrence of a track, the one at `index`.

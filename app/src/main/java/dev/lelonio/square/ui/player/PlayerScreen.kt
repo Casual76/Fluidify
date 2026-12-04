@@ -267,6 +267,13 @@ fun PlayerScreen(
      */
     onOpenUri: (String, String) -> Unit = { _, _ -> },
     /**
+     * L1 (Square 067fe5d5): the title opens the record the song is on. Given
+     * the track and the album's address where the queue knows it; then the
+     * player has already folded away. Without the address the caller asks the
+     * catalogue, and folds the player only once there is a page to show.
+     */
+    onOpenAlbum: ((trackUri: String, albumUri: String?) -> Unit)? = null,
+    /**
      * Whether this track is already in one of the account's playlists.
      *
      * Only ever true when it is known to be; see MainViewModel.inPlaylists. A
@@ -1111,6 +1118,7 @@ fun PlayerScreen(
                                 onSelectPanel = { panel = it }, controlsScroll = controlsScroll,
                                 lyrics = lyrics, immersive = immersive, onPicture = { canvas != null },
                                 onOpenArtist = { uri, name -> onCollapse(); onOpenUri(uri, name) },
+                                onOpenAlbum = albumOpener(state, onCollapse, onOpenAlbum),
                                 onTogglePlay = onTogglePlay, onNext = onNext, onPrevious = onPrevious,
                                 onSeek = onSeek, onToggleShuffle = onToggleShuffle, onCycleRepeat = onCycleRepeat,
                                 onRadio = onRadio, playlistEditAvailable = playlistEditAvailable,
@@ -1238,6 +1246,7 @@ fun PlayerScreen(
                                         onCollapse()
                                         onOpenUri(uri, name)
                                     },
+                                    onOpenAlbum = albumOpener(state, onCollapse, onOpenAlbum),
                                 )
                                 // Together, and sideways: they leave by folding
                                 // into the title's own line rather than by
@@ -1405,6 +1414,7 @@ private fun TabletPlayerControls(
     immersive: Boolean,
     onPicture: () -> Boolean,
     onOpenArtist: (String, String) -> Unit,
+    onOpenAlbum: (() -> Unit)?,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -1429,7 +1439,7 @@ private fun TabletPlayerControls(
             modifier = Modifier.fillMaxWidth().testTag("tablet-player-controls"),
         ) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-                TitleBlock(state, Modifier.fillMaxWidth(), onOpenArtist, tablet = true)
+                TitleBlock(state, Modifier.fillMaxWidth(), onOpenArtist, tablet = true, onOpenAlbum = onOpenAlbum)
 
                 // A quiet, tappable annotation within the same material. The full
                 // lyric view has its own entry in the rail and needs no duplicate.
@@ -1973,7 +1983,10 @@ private fun TitleBlock(
     modifier: Modifier = Modifier,
     onOpenArtist: (uri: String, name: String) -> Unit = { _, _ -> },
     tablet: Boolean = false,
+    /** L1: the title leads to the record; null leaves it plain text. */
+    onOpenAlbum: (() -> Unit)? = null,
 ) {
+    val goToAlbum = stringResource(R.string.go_to_album)
     // Slid rather than swapped on a track change: this capsule is the only place
     // the track is named now that the big cover is gone, so the change has to be
     // visible without watching for it.
@@ -1990,11 +2003,34 @@ private fun TitleBlock(
             Text(
                 text = title,
                 style = if (tablet) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
-                modifier = if (tablet) Modifier.semantics { heading() } else Modifier,
+                modifier = (if (tablet) Modifier.semantics { heading() } else Modifier).then(
+                    onOpenAlbum?.let { open ->
+                        // A plain tap, like the artist line under it: no
+                        // ripple across a title that reads as a title. TalkBack
+                        // hears where it leads.
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClickLabel = goToAlbum,
+                            role = androidx.compose.ui.semantics.Role.Button,
+                            onClick = open,
+                        )
+                    } ?: Modifier,
+                ),
                 maxLines = if (tablet || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            ArtistLine(state, artist, onOpenArtist, tablet)
+            // L7 (Square 8a2cb31b): the rating beside the names rather than
+            // on a line of its own, where it would read as a warning.
+            if (state.explicit) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    dev.lelonio.square.ui.components.ExplicitMark(color = GlassInkDim)
+                    Spacer(Modifier.width(6.dp))
+                    Box(Modifier.weight(1f, fill = false)) { ArtistLine(state, artist, onOpenArtist, tablet) }
+                }
+            } else {
+                ArtistLine(state, artist, onOpenArtist, tablet)
+            }
         }
     }
 }
@@ -2067,6 +2103,30 @@ private fun ArtistLine(
             }
         }),
     )
+}
+
+/**
+ * What the title does (L1): opens the record when the queue knows it, or when
+ * the song is a Spotify one the catalogue can be asked about. A local file or a
+ * track another device is playing with no address stays plain text.
+ */
+private fun albumOpener(
+    state: PlaybackState,
+    onCollapse: () -> Unit,
+    onOpenAlbum: ((String, String?) -> Unit)?,
+): (() -> Unit)? {
+    val open = onOpenAlbum ?: return null
+    val track = state.mediaId ?: return null
+    if (state.albumUri == null && !track.startsWith("spotify:track:")) return null
+    val album = state.albumUri
+    // With the address in hand the player folds away at once. Without it the
+    // catalogue is asked first, and the player stays put if it has no answer:
+    // folding it to show nothing would lose the listener's place for no page.
+    return if (album != null) {
+        { onCollapse(); open(track, album) }
+    } else {
+        { open(track, null) }
+    }
 }
 
 /**

@@ -49,6 +49,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.semantics.stateDescription
 import com.adamglin.phosphoricons.regular.Warning
 import androidx.compose.ui.res.pluralStringResource
@@ -521,6 +527,18 @@ fun PlaylistScreen(
         DetailHeader(
             name = state.name,
             kind = state.kind,
+            // L8 (Square 0975aabb): an album says the day it came out.
+            releaseDate = if (state.kind == MainViewModel.DetailKind.ALBUM) {
+                releaseDateLabel(albumReleaseDate(state.tracks))
+            } else {
+                ""
+            },
+            // L1 (Square 25b4f31b): an album names its artists, and each name
+            // opens that artist's page.
+            artists = if (state.kind == MainViewModel.DetailKind.ALBUM) albumArtists(state.tracks) else emptyList(),
+            onOpenArtist = { credit ->
+                credit.uri?.let { onOpenItem(dev.lelonio.square.data.SearchItem(it, credit.name, "", null)) }
+            },
             description = state.description,
             pageColor = pageColor,
             // What the header is written on is the cover, not the page: the
@@ -607,6 +625,23 @@ fun PlaylistScreen(
                 item(contentType = "artistAbout") {
                     ArtistAbout(followers = state.followers, monthlyListeners = state.monthlyListeners,
                         genres = state.genres)
+                }
+                // L9 (Square f915b407): what they put out last, above the songs,
+                // because "what is new from them" is the question an artist
+                // page is most often opened with. Not while searching the songs.
+                val latest = state.latestRelease
+                // Not while searching: the search field is reached by index below.
+                if (latest != null && !searching && query.isBlank()) {
+                    item(key = "latest-release", contentType = "latestRelease") {
+                        LatestReleaseCard(latest) {
+                            onOpenItem(
+                                dev.lelonio.square.data.SearchItem(
+                                    uri = latest.uri, title = latest.title,
+                                    subtitle = "", artworkUrl = latest.artworkUrl,
+                                ),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -815,6 +850,24 @@ fun PlaylistScreen(
                 }
             }
 
+            // L9 (Square f915b407): artists like them, round as artists are
+            // everywhere in the app, and then who they are in Spotify's words.
+            if (state.kind == MainViewModel.DetailKind.ARTIST && state.relatedArtists.isNotEmpty()) {
+                item(contentType = "relatedArtists") {
+                    AlbumStrip(
+                        albums = state.relatedArtists,
+                        title = stringResource(R.string.fans_also_like),
+                        onOpen = onOpenItem,
+                        round = true,
+                    )
+                }
+            }
+            if (state.kind == MainViewModel.DetailKind.ARTIST && state.biography.isNotBlank() && query.isBlank()) {
+                item(key = "artist-biography", contentType = "biography") {
+                    ArtistBiography(state.biography)
+                }
+            }
+
             // A long playlist arrives a batch at a time and this is the tail of
             // it still coming. Deliberately quiet: the list above is already
             // readable and playable, and a spinner in the middle of the screen
@@ -956,6 +1009,11 @@ fun PlaylistScreen(
 private fun DetailHeader(
     name: String,
     kind: MainViewModel.DetailKind,
+    /** Already written for the listener; empty when there is none to say (L8). */
+    releaseDate: String = "",
+    /** An album's own artists, each a way to their page (L1). */
+    artists: List<dev.lelonio.square.data.CatalogArtist> = emptyList(),
+    onOpenArtist: (dev.lelonio.square.data.CatalogArtist) -> Unit = {},
     description: String,
     /** The page's own colour; the solid Play button prints its label in it. */
     pageColor: Color,
@@ -1044,8 +1102,13 @@ private fun DetailHeader(
                 overflow = TextOverflow.Ellipsis,
             )
 
+            if (artists.isNotEmpty()) {
+                AlbumArtistLine(artists, onOpenArtist)
+            }
+
             Text(
-                text = stringResource(kind.label) + if (trackCount > 0) {
+                text = stringResource(kind.label) +
+                    (if (releaseDate.isNotBlank()) " · $releaseDate" else "") + if (trackCount > 0) {
                     pluralStringResource(R.plurals.track_count_and_length, trackCount, trackCount, formatTotal(totalMs))
                 } else {
                     ""
@@ -1712,7 +1775,10 @@ private fun AlbumStrip(
     albums: List<dev.lelonio.square.data.SearchItem>,
     title: String,
     onOpen: (dev.lelonio.square.data.SearchItem) -> Unit,
+    /** Artists are circles everywhere in the app; records stay square. */
+    round: Boolean = false,
 ) {
+    val tileShape = if (round) CircleShape else ContinuousCornerShape(14.dp)
     Column(Modifier.padding(top = 18.dp)) {
         Text(
             title,
@@ -1723,26 +1789,29 @@ private fun AlbumStrip(
             contentPadding = PaddingValues(horizontal = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            items(items = albums, key = { it.uri }) { album ->
+            // Once per address: a list read in pages can repeat one (C14).
+            items(items = albums.distinctBy { it.uri }, key = { it.uri }) { album ->
                 Column(
                     Modifier
                         .width(132.dp)
                         .fluidPressable(onClick = { onOpen(album) }),
+                    horizontalAlignment = if (round) Alignment.CenterHorizontally else Alignment.Start,
                 ) {
                     Artwork(
                         url = album.artworkUrl,
                         title = album.title,
                         modifier = Modifier
                             .size(132.dp)
-                            .softShadow(ContinuousCornerShape(14.dp), elevation = 14.dp),
-                        corner = 14.dp,
+                            .softShadow(tileShape, elevation = 14.dp),
+                        corner = if (round) 66.dp else 14.dp,
                         decodeSize = 132.dp,
                     )
                     Text(
                         album.title,
                         style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
+                        maxLines = if (LocalDensity.current.fontScale >= 1.5f) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
+                        textAlign = if (round) TextAlign.Center else TextAlign.Start,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     if (album.subtitle.isNotBlank()) {
@@ -1971,6 +2040,14 @@ private fun TrackRow(
                 // read past. Starting a download is the row menu's job, so this
                 // never needs to be a target.
                 DownloadMark(download)
+                // L7 (Square 8a2cb31b): the rating before the names, where
+                // every other client puts it, and only on the rows that carry one.
+                if (track.explicit) {
+                    dev.lelonio.square.ui.components.ExplicitMark(
+                        modifier = Modifier.padding(end = 6.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(
                     // Artist and length on one line, as the reference has it:
                     // two stacked grey lines under every title turn the list
@@ -2102,6 +2179,123 @@ private fun ArtistAbout(
             )
         }
 
+    }
+}
+
+/**
+ * The names under an album's title, each its own way in (L1, from Square
+ * 25b4f31b by Lelonio). Written as one line, as before; a name that has a page
+ * is a button for TalkBack, with the artist's name as what it says.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun AlbumArtistLine(
+    artists: List<dev.lelonio.square.data.CatalogArtist>,
+    onOpen: (dev.lelonio.square.data.CatalogArtist) -> Unit,
+) {
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.Center,
+        modifier = Modifier.padding(top = 2.dp),
+    ) {
+        artists.forEachIndexed { index, credit ->
+            // A 48 dp target for each name, as the platform asks of anything
+            // pressed; the name itself stays the size of the line.
+            Text(
+                text = credit.name,
+                style = MaterialTheme.typography.titleSmall,
+                color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.86f),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .widthIn(min = 48.dp)
+                    .wrapContentHeight(Alignment.CenterVertically)
+                    .then(
+                        if (credit.uri != null) {
+                            Modifier.fluidPressable(onClick = { onOpen(credit) }, pressedScale = 0.97f)
+                                .semantics { role = androidx.compose.ui.semantics.Role.Button }
+                        } else {
+                            Modifier
+                        },
+                    ),
+                textAlign = TextAlign.Center,
+            )
+            // The comma is for the eye: TalkBack moves from name to name.
+            if (index < artists.lastIndex) {
+                Text(
+                    ", ",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.86f),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .wrapContentHeight(Alignment.CenterVertically)
+                        .clearAndSetSemantics { },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The record they put out last (L9, from Square f915b407 by Lelonio).
+ *
+ * One row of the engine's grouped list rather than a card of the app's own:
+ * the cover, the kind of record over its name, and the day and the songs
+ * under it. The whole row opens the record.
+ */
+@Composable
+private fun LatestReleaseCard(
+    release: dev.lelonio.square.data.ArtistRelease,
+    onOpen: () -> Unit,
+) {
+    val songs = release.trackCount.takeIf { it > 0 }
+        ?.let { pluralStringResource(R.plurals.release_song_count, it, it) }
+    val subtitle = listOfNotNull(
+        releaseDateLabel(release.releaseDate).takeIf { it.isNotBlank() },
+        songs,
+    ).joinToString(" · ")
+    dev.antigravity.fluidengine.ui.theme.FluidListGroup(
+        modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp),
+    ) {
+        dev.antigravity.fluidengine.ui.theme.FluidListRow(
+            title = release.title,
+            subtitle = subtitle,
+            eyebrow = stringResource(R.string.latest_release),
+            titleMaxLines = 2,
+            leading = {
+                Artwork(
+                    url = release.artworkUrl,
+                    title = release.title,
+                    modifier = Modifier.size(56.dp),
+                    corner = 8.dp,
+                    decodeSize = 56.dp,
+                )
+            },
+            leadingTile = false,
+            onClick = onOpen,
+            modifier = Modifier.testTag("artist-latest-release"),
+        )
+    }
+}
+
+/**
+ * Who they are, in Spotify's words (L9). A few lines and the engine's "more"
+ * to open the rest in place: worth reading, not worth a screenful.
+ */
+@Composable
+private fun ArtistBiography(biography: String) {
+    Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 8.dp)) {
+        Text(
+            stringResource(R.string.artist_about),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(bottom = 8.dp).semantics { heading() },
+        )
+        dev.antigravity.fluidengine.ui.fluid.FluidExpandableText(
+            text = biography,
+            collapsedMaxLines = 4,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            moreColor = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.testTag("artist-biography"),
+        )
     }
 }
 

@@ -43,24 +43,88 @@ class PreferencesStore(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
-    private val _trackSort = MutableStateFlow(prefs.getString(KEY_TRACK_SORT, null))
-
-    /** How the detail screen's track list is ordered; null until first chosen. */
-    val trackSort: StateFlow<String?> = _trackSort.asStateFlow()
-
-    fun setTrackSort(value: String) {
-        _trackSort.value = value
-        prefs.edit().putString(KEY_TRACK_SORT, value).apply()
+    /** How one page's tracks are ordered, and which way round (L11). */
+    data class TrackOrder(val sort: String? = null, val descending: Boolean = false) {
+        /** Spotify's own order, forwards: nothing worth remembering. */
+        val isSpotifyOrder: Boolean get() = (sort == null || sort == ORIGINAL_ORDER) && !descending
     }
 
-    private val _trackSortDescending = MutableStateFlow(prefs.getBoolean(KEY_TRACK_DESC, false))
+    private val _trackOrders = MutableStateFlow(readTrackOrders())
 
-    /** Whether that order runs backwards; the direction is part of the sort. */
-    val trackSortDescending: StateFlow<Boolean> = _trackSortDescending.asStateFlow()
+    /**
+     * Each playlist, album or artist page's own order, by its address (L11,
+     * from Square d188e86a by Lelonio).
+     *
+     * It used to be one order for every page, so sorting one playlist by date
+     * re-sorted the next one opened. A page with no entry here starts as
+     * [unsortedOrder] says. At most [MAX_TRACK_ORDERS] pages are remembered,
+     * the ones sorted most recently.
+     */
+    val trackOrders: StateFlow<Map<String, TrackOrder>> = _trackOrders.asStateFlow()
 
-    fun setTrackSortDescending(value: Boolean) {
-        _trackSortDescending.value = value
-        prefs.edit().putBoolean(KEY_TRACK_DESC, value).apply()
+    /**
+     * What a page never sorted starts with: Spotify's order (Alessio's open
+     * question; the single order of the versions before is kept, unused, in
+     * [KEY_LEGACY_TRACK_ORDER], so the other answer is this one function).
+     */
+    fun unsortedOrder(): TrackOrder = TrackOrder()
+
+    fun setTrackSort(uri: String, value: String) =
+        remember(uri, (_trackOrders.value[uri] ?: TrackOrder()).copy(sort = value))
+
+    fun setTrackSortDescending(uri: String, value: Boolean) =
+        remember(uri, (_trackOrders.value[uri] ?: TrackOrder()).copy(descending = value))
+
+    /**
+     * Writes one page's order. Spotify's order forwards is the same as no
+     * entry, so it removes the entry instead; past [MAX_TRACK_ORDERS] pages the
+     * one sorted longest ago is forgotten.
+     */
+    private fun remember(uri: String, order: TrackOrder) {
+        val recent = trackOrderPages().filterNot { it == uri }
+        val edit = prefs.edit()
+        val kept: List<String>
+        if (order.isSpotifyOrder) {
+            kept = recent
+            _trackOrders.value = _trackOrders.value - uri
+            edit.remove(KEY_TRACK_ORDER + uri).remove(KEY_TRACK_DIRECTION + uri)
+        } else {
+            kept = (listOf(uri) + recent).take(MAX_TRACK_ORDERS)
+            val dropped = recent.drop(MAX_TRACK_ORDERS - 1)
+            _trackOrders.value = _trackOrders.value - dropped.toSet() + (uri to order)
+            dropped.forEach { edit.remove(KEY_TRACK_ORDER + it).remove(KEY_TRACK_DIRECTION + it) }
+            edit.putString(KEY_TRACK_ORDER + uri, order.sort ?: ORIGINAL_ORDER)
+                .putBoolean(KEY_TRACK_DIRECTION + uri, order.descending)
+        }
+        edit.putString(KEY_TRACK_ORDER_PAGES, kept.joinToString("\n")).apply()
+    }
+
+    /** The pages with an order, most recently sorted first. */
+    private fun trackOrderPages(): List<String> =
+        prefs.getString(KEY_TRACK_ORDER_PAGES, null).orEmpty().split('\n').filter { it.isNotBlank() }
+
+    private fun readTrackOrders(): Map<String, TrackOrder> {
+        // Once: the single order of the versions before belongs to no page.
+        // Moved aside rather than lost, so [unsortedOrder] can still use it.
+        if (prefs.contains(KEY_TRACK_SORT_OLD) || prefs.contains(KEY_TRACK_DESC_OLD)) {
+            val old = runCatching { prefs.getString(KEY_TRACK_SORT_OLD, null) }.getOrNull()
+            val oldDescending = runCatching { prefs.getBoolean(KEY_TRACK_DESC_OLD, false) }.getOrDefault(false)
+            prefs.edit()
+                .apply { if (old != null) putString(KEY_LEGACY_TRACK_ORDER, "$old,$oldDescending") }
+                .remove(KEY_TRACK_SORT_OLD).remove(KEY_TRACK_DESC_OLD)
+                .apply()
+        }
+        val known = prefs.all.keys.filter { it.startsWith(KEY_TRACK_ORDER) }.map { it.removePrefix(KEY_TRACK_ORDER) }
+        val listed = trackOrderPages()
+        // Written before the list existed (the first L11 build): last in the list.
+        val pages = (listed + known.filterNot { it in listed }).take(MAX_TRACK_ORDERS)
+        return pages.associateWith { uri ->
+            TrackOrder(
+                sort = runCatching { prefs.getString(KEY_TRACK_ORDER + uri, null) }.getOrNull(),
+                descending = runCatching { prefs.getBoolean(KEY_TRACK_DIRECTION + uri, false) }
+                    .getOrDefault(false),
+            )
+        }.filterValues { !it.isSpotifyOrder }
     }
 
     /**
@@ -255,8 +319,19 @@ class PreferencesStore(context: Context) {
         const val KEY_LOCAL_FILES = "show_local_files"
         const val KEY_CANVAS = "canvas"
         const val KEY_PLAYER_SCREEN_ON = "keep_player_screen_on"
-        const val KEY_TRACK_SORT = "track_sort"
-        const val KEY_TRACK_DESC = "track_sort_descending"
+        /** Followed by the page's address; see [trackOrders]. */
+        const val KEY_TRACK_ORDER = "track_order:"
+        const val KEY_TRACK_DIRECTION = "track_direction:"
+        /** TrackSort.ORIGINAL's name, which this module cannot see. */
+        const val ORIGINAL_ORDER = "ORIGINAL"
+        /** The pages with an order, most recently sorted first, one per line. */
+        const val KEY_TRACK_ORDER_PAGES = "track_order_pages"
+        /** At most this many pages keep their own order (L11). */
+        const val MAX_TRACK_ORDERS = 200
+        /** The one order of the versions before L11, and where it is kept now. */
+        const val KEY_TRACK_SORT_OLD = "track_sort"
+        const val KEY_TRACK_DESC_OLD = "track_sort_descending"
+        const val KEY_LEGACY_TRACK_ORDER = "track_order_legacy"
         const val KEY_DEVICE_ID = "device_id"
         const val KEY_ONBOARDED = "onboarded"
         const val KEY_PLAYER_OPEN = "player_open"
