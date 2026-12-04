@@ -5,18 +5,26 @@ package dev.lelonio.square.playback
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.ListenableFuture
 import dev.lelonio.square.data.LocalLibrary
 import dev.lelonio.square.ui.EXTRA_QUEUE_CYCLE_ANCHOR
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Correlation only: service admission must still check its current account authority. */
 internal const val I06_REQUEST_SESSION = "wf_i06_request_session"
 internal const val I06_ENQUEUE_CONFIRMED = "dev.lelonio.square.ENQUEUE_CONFIRMED"
 internal const val I06_QUEUE_ITEM = "item"
+// Connect allows up to 5 s to start dispatch and 30 s for the native request.
+internal const val I06_ENQUEUE_REPLY_TIMEOUT_MS = 40_000L
 internal const val I06_WIDGET_TRANSPORT = "dev.lelonio.square.WIDGET_TRANSPORT"
 internal const val I06_WIDGET_ACTION = "action"
 internal const val I06_WIDGET_ACCOUNT_EPOCH = "accountEpoch"
+
+internal suspend fun i06AwaitEnqueueReply(reply: ListenableFuture<SessionResult>): Boolean =
+    withTimeoutOrNull(I06_ENQUEUE_REPLY_TIMEOUT_MS) { reply.await().resultCode } == SessionResult.RESULT_SUCCESS
 
 internal fun MediaItem.i06ForRequest(session: String): MediaItem {
     val extras = android.os.Bundle(mediaMetadata.extras ?: android.os.Bundle.EMPTY)
@@ -42,11 +50,11 @@ internal fun i06RequireEnqueueSource(currentUri: String?, items: List<MediaItem>
         (currentUri != null && i06Source(currentUri) != wanted)) throw I06QueueSourceMismatch()
 }
 
-/** Observe the service's real destination, including projected queues updated asynchronously. */
-internal suspend fun i06ConfirmQueueAddition(
+/** Attach and insert together. The caller waits for the timeline outside its routing lock. */
+internal fun i06ObserveQueueAddition(
     player: Player, uri: String, startsNewQueue: Boolean, insert: () -> Unit,
-): Boolean {
-    if (!player.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)) return false
+): suspend () -> Boolean {
+    check(player.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)) { "Player cannot change its queue" }
     fun occurrences() = (0 until player.mediaItemCount).count { player.getMediaItemAt(it).mediaId == uri }
     val before = if (startsNewQueue) 0 else occurrences()
     val added = CompletableDeferred<Unit>()
@@ -58,10 +66,17 @@ internal suspend fun i06ConfirmQueueAddition(
     player.addListener(listener)
     try {
         insert()
-        if (occurrences() > before) return true
-        return withTimeoutOrNull(5_000) { added.await() } != null
-    } finally {
+        if (occurrences() > before) added.complete(Unit)
+    } catch (failure: Throwable) {
         player.removeListener(listener)
+        throw failure
+    }
+    return {
+        try {
+            withTimeoutOrNull(5_000) { added.await() } != null
+        } finally {
+            player.removeListener(listener)
+        }
     }
 }
 

@@ -3,6 +3,7 @@
 package dev.lelonio.square.playback
 
 import android.os.Bundle
+import android.os.Looper
 import android.os.Process
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -13,13 +14,17 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionError
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.HistoryAccess
+import dev.lelonio.square.data.RemotePlayback
+import dev.lelonio.square.data.SpotifyNetworkPolicy
 import dev.lelonio.square.ui.EXTRA_PLAY_NEXT
 import dev.lelonio.square.ui.EXTRA_QUEUE_CYCLE_ANCHOR
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -29,11 +34,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.ExecutionException
 
-/** Prepared only. Real MediaBrowseTree callbacks with synthetic account authority; no native/network. */
+/** Real MediaBrowseTree callbacks with synthetic account authority and a recording Connect transport. */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = android.app.Application::class)
+@Config(sdk = [35], application = I06MediaBrowseIngressTest.Host::class)
 class I06MediaBrowseIngressTest {
+    class Host : android.app.Application(), CoreHost {
+        override val qualityIsAutomatic = false
+    }
+
     private fun track(uri: String, title: String = uri) = CatalogTrack(uri, title, "Artist", durationMs = 10_000)
     private fun item(uri: String, title: String = uri) = track(uri, title).toQueueItem()
     private val sink = object : SessionLikedTracks {
@@ -49,9 +58,14 @@ class I06MediaBrowseIngressTest {
         val tree = MediaBrowseTree(context, scope, sink, fixture.accounts, ensure) { _, node -> tracks(node) }
         var preparations = 0
         var plays = 0
+        var interceptAdd: ((List<MediaItem>) -> Unit)? = null
         private val transport = object : androidx.media3.common.ForwardingPlayer(player) {
             override fun prepare() { preparations++ } // Do not open a synthetic URI in host tests.
             override fun play() { plays++; super.play() }
+            override fun addMediaItems(mediaItems: List<MediaItem>) {
+                val intercept = interceptAdd
+                if (intercept == null) super.addMediaItems(mediaItems) else intercept(mediaItems)
+            }
         }
         val session = MediaLibrarySession.Builder(context, transport, tree).build()
         val controller = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
@@ -62,7 +76,7 @@ class I06MediaBrowseIngressTest {
         fun set(items: List<MediaItem>, index: Int = 0, position: Long = 0) =
             tree.onSetMediaItems(session, controller, items.toMutableList(), index, position)
         fun add(items: List<MediaItem>) = tree.onAddMediaItems(session, controller, items.toMutableList())
-        fun addConfirmed(item: MediaItem) = tree.onCustomCommand(session, controller,
+        fun addConfirmed(item: MediaItem, destination: MediaLibrarySession = session) = tree.onCustomCommand(destination, controller,
             SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY), Bundle().apply {
                 putBundle(I06_QUEUE_ITEM, item.toBundle())
             })
@@ -96,6 +110,83 @@ class I06MediaBrowseIngressTest {
             assertEquals(2, h.player.mediaItemCount)
             assertEquals(song.mediaId, h.player.getMediaItemAt(1).mediaId)
         }
+    }
+
+    @Test fun anotherSelectionCanRouteWhileAnAdditionAwaitsItsTimeline() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        Harness(this, fixture).use { h ->
+            h.player.setMediaItem(item("spotify:track:initial"))
+            var pending = emptyList<MediaItem>()
+            h.interceptAdd = { pending = it }
+            val receipt = h.addConfirmed(item("spotify:track:queued"))
+            runCurrent()
+            assertFalse(receipt.isDone)
+
+            val next = h.set(listOf(item("spotify:track:next")))
+            runCurrent()
+            assertTrue("A selection can route before the earlier receipt arrives", next.isDone)
+            assertEquals("spotify:track:next", next.get().mediaItems.single().mediaId)
+
+            h.player.addMediaItems(pending)
+            runCurrent()
+            assertEquals(SessionResult.RESULT_SUCCESS, receipt.get().resultCode)
+        }
+    }
+
+    @Test fun alreadyInsertedAdditionKeepsItsSuccessWhenAccountChanges() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        Harness(this, fixture).use { h ->
+            h.player.setMediaItem(item("spotify:track:initial"))
+            h.interceptAdd = { items ->
+                h.player.addMediaItems(items)
+                fixture.accounts.revoke()
+            }
+            val receipt = h.addConfirmed(item("spotify:track:queued"))
+            runCurrent()
+            assertEquals(SessionResult.RESULT_SUCCESS, receipt.get().resultCode)
+            assertEquals(2, h.player.mediaItemCount)
+        }
+    }
+
+    @Test fun remoteAdditionUsesOneConnectReceiptWithoutWaitingForTheMirror() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        val sent = mutableListOf<Pair<String, String>>()
+        SpotifyNetworkPolicy.setManual(false)
+        SpotifyNetworkPolicy.bindNative(enter = { AutoCloseable {} }) {}.use {
+            Harness(this, fixture).use { h ->
+                val player = LibrespotPlayer(org.robolectric.RuntimeEnvironment.getApplication(),
+                    Looper.getMainLooper(), PlayQueue(),
+                    onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
+                    onPlaybackActive = {}, onDuckReverb = {}, refreshRemoteState = {},
+                    remoteQueueCommand = { device, body -> sent += device to body },
+                ).apply { shutdownEngineOnRelease = false }
+                val session = MediaLibrarySession.Builder(h.context,
+                    androidx.media3.common.ForwardingPlayer(player), h.tree).setId("remote-queue").build()
+                try {
+                    player.showRemote(RemotePlayback("pc", "PC", "spotify:track:initial", "Song", "Artist",
+                        "Album", "", "", 0, 60_000, playing = true, shuffle = false,
+                        repeatContext = false, repeatTrack = false))
+                    val receipt = h.addConfirmed(item("spotify:track:queued"), session).await()
+                    assertEquals(SessionResult.RESULT_SUCCESS, receipt.resultCode)
+                    assertEquals(1, player.mediaItemCount)
+                    val (device, body) = sent.single()
+                    assertEquals("pc", device)
+                    val command = org.json.JSONObject(body).getJSONObject("command")
+                    assertEquals("add_to_queue", command.getString("endpoint"))
+                    assertEquals("spotify:track:queued", command.getJSONObject("track").getString("uri"))
+                } finally {
+                    session.release()
+                    player.release()
+                }
+            }
+        }
+    }
+
+    @Test fun controllerWaitExpiresAndCancelsTheOutstandingRequest() = runTest {
+        val reply = SettableFuture.create<SessionResult>()
+        assertFalse(i06AwaitEnqueueReply(reply))
+        assertTrue(reply.isCancelled)
+        assertEquals(I06_ENQUEUE_REPLY_TIMEOUT_MS, testScheduler.currentTime)
     }
 
     @Test fun browseProducedDuplicateRowSelectsItsOwnOccurrenceAndRejectsChangedShelf() = runTest {
