@@ -139,7 +139,22 @@ Le traduzioni non le ha rilette una persona di madrelingua.
 
 ## La R26
 
-(in attesa dell'hash)
+**Non ancora dentro**: alle 14:56 del 4/12 il ramo dell'engine (`t3/liquid-glass-engine`) è ancora alla R25
+(`8bf1265d`). Pronto per l'aggancio, già nel ramo:
+
+- le frasi del **Laboratorio** in 8 lingue (`strings_lab.xml`: titolo e nota della sezione, «Sperimentale»,
+  gli stati, la conferma, «Impostazioni di %1$s» per FY-30, il motivo «solo ARM a 64 bit»); quelle di
+  Soloist c'erano già (`soloist_lab_*`, ora col «vous» in francese);
+- le frasi di **«Segnala un problema»** (le voci che si vedono nel foglio, con i plurali) e del **foglio
+  Condividi** che si apre dopo «Manda un file», in 8 lingue (`strings_feedback.xml`).
+
+Da fare quando arriva l'hash: sottomodulo, `engine.properties`/`engine.commit`, `engine-doctor`; F8.98 (le
+funzioni con `titleRes`/`summaryRes`/`warningRes`, `FluidLabLabelResources`, `FluidifyExperimentsTest`
+riscritto; `FluidFeedbackLabelResources` a `FluidFeedbackHost` e `FluidFeedbackRow`, `shareLabels`,
+`addSection(…, titleRes)`); F8.99 (`FluidStories` al posto del nostro visore tenendo musica, focus,
+chiusura a `ON_STOP`, la canzone in coda e il tasto Condividi in `actions`; l'aurora coi colori dati;
+`FluidManifestoText`; `onOpenSettings` e via la riga «Soloist ›»); le parole di `FluidStoriesLabels` nelle
+altre 6 lingue.
 
 ## Le prove sul telefono
 
@@ -152,4 +167,9 @@ Nessuna per ora (`RICHIESTE-FY-INTERFACCIA.md` non serve).
 
 ## Domande per Alessio
 
-(alla fine)
+1. **Ricerche recenti**: le righe di artisti, album e playlist si tolgono col gesto (o con «Cancella»), ma
+   non hanno il menu «…» come i brani. Va bene così, o vuoi il «…» anche lì (con «Togli dalle ricerche
+   recenti» e poco altro)?
+2. **Condividere una storia**: per ora si apre direttamente il foglio di Android. Con la R26 si può usare
+   anche il foglio dell'engine, che in più ha «Copia» e «Salva in File» (l'immagine nella galleria). Lo
+   vuoi, o basta il foglio di Android?
