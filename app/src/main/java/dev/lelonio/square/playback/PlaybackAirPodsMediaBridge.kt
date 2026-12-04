@@ -71,25 +71,32 @@ object PlaybackAirPodsMediaBridge : LocalAirPodsMediaBridge {
 internal data class AirPodsRoutedDevice(val id: Int, val type: Int, val address: String?)
 internal data class AirPodsOutputRoute(val generation: Long, val devices: List<AirPodsRoutedDevice>, val active: Boolean)
 
-/** Retention is historical renderer evidence, never substituted for a new current route. */
-internal class AirPodsRouteEvidence {
+/**
+ * Retention is historical renderer evidence, never substituted for a new current route.
+ * sameDeviceAcrossTracks (Exo/Soloist sinks only): the player's own new AudioTrack, e.g. after
+ * the flush of a seek, continues the proof while it reports no device or this same device. The
+ * id keeps the generation that first proved the device; another device still invalidates.
+ */
+internal class AirPodsRouteEvidence(private val sameDeviceAcrossTracks: Boolean = false) {
     private var retained: Pair<Long, AirPodsRoutedDevice>? = null
     var historical = false
         private set
     fun invalidate() { retained = null }
+    private fun sameRenderer(generation: Long, device: AirPodsRoutedDevice) =
+        retained?.takeIf { it.second == device && (it.first == generation || sameDeviceAcrossTracks) }
     fun read(route: AirPodsOutputRoute, pair: PairAddress, playing: Boolean,
              connected: Set<Int>): String? {
         historical = !playing
         val sole = route.devices.singleOrNull()
         if (sole != null && sole.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP &&
             sole.address?.equals(pair.value, ignoreCase = true) == true && sole.id in connected) {
-            if (playing && route.active) retained = route.generation to sole
-            else if (playing || retained != (route.generation to sole)) { invalidate(); return null }
-            return "audiotrack:${route.generation}:${sole.id}"
+            if (playing && route.active) retained = (sameRenderer(route.generation, sole)?.first ?: route.generation) to sole
+            else if (playing || sameRenderer(route.generation, sole) == null) { invalidate(); return null }
+            return "audiotrack:${retained!!.first}:${sole.id}"
         }
         if (route.devices.isNotEmpty() || playing) { invalidate(); return null }
         val old = retained ?: return null
-        if (old.first != route.generation || old.second.id !in connected ||
+        if ((old.first != route.generation && !sameDeviceAcrossTracks) || old.second.id !in connected ||
             old.second.address?.equals(pair.value, ignoreCase = true) != true) {
             invalidate(); return null
         }
@@ -114,8 +121,10 @@ internal class PlaybackAirPodsProvider(
     private val handler = Handler(Looper.getMainLooper())
     private val sessionId = UUID.randomUUID().toString()
     private val sessionGeneration = nextGeneration++
-    private val evidence = AirPodsRouteEvidence()
     private val exoOutput = AirPodsExoOutputs.get(raw)
+    // Only the Exo/Soloist sink is routed through exoOutput; librespot keeps the strict rule.
+    private val exoRoute = output == null && exoOutput != null
+    private val evidence = AirPodsRouteEvidence(sameDeviceAcrossTracks = exoRoute)
     private var pauseEffect: Long? = null
     private var volumeEffect: Long? = null
     // Our dispatched PLAY, with a bounded Exo wait followed by an origin-bound application receipt.
@@ -129,6 +138,13 @@ internal class PlaybackAirPodsProvider(
             signal()
         }
     }
+    // A manual command while our PLAY is still pending takes the transport back, but the same
+    // renderer may still be about to start. Exo only: until that PLAY's own deadline, it
+    // keeps the route proof (and so the duck) as ownResumePending did; it grants nothing else.
+    private var routeHoldDeadline = 0L
+    private val routeHoldTimeout = Runnable { signal() }
+    private fun routeHeld() = exoRoute && raw.playWhenReady &&
+        android.os.SystemClock.elapsedRealtime() < routeHoldDeadline
     private var ownTransport = false
     private var ownVolume = false
     private var pauseAwaiting = false
@@ -141,6 +157,7 @@ internal class PlaybackAirPodsProvider(
     private var lastEpoch = accountEpoch()
     private var lastVolume: MediaVolume? = null
     private var lastRouteId: String? = null
+    private var lastRouteGeneration: Long? = null
     private var lastAttenuation = false
     private fun signal(invalidateRoute: Boolean = false) {
         if (closed) return
@@ -189,7 +206,18 @@ internal class PlaybackAirPodsProvider(
         lastVolume = current
     }
     // Transport and STREAM_MUSIC have independent intent and receipt lifetimes.
-    private fun manualTransport() { revokeTransport(); signal() }
+    private fun manualTransport() {
+        // Not ownResumePending(): a command through the focused player has already revoked the
+        // sink's origin before calling us. Our own PLAY is still in its bounded window here.
+        if (exoRoute && resumeEffect != null && raw.playWhenReady &&
+            android.os.SystemClock.elapsedRealtime() < resumeDeadline) {
+            routeHoldDeadline = resumeDeadline
+            handler.removeCallbacks(routeHoldTimeout)
+            // Re-read at the deadline: a renderer still silent then loses the proof.
+            handler.postDelayed(routeHoldTimeout, resumeDeadline - android.os.SystemClock.elapsedRealtime())
+        }
+        revokeTransport(); signal()
+    }
     val sessionPlayer: Player = object : ForwardingPlayer(raw) {
         override fun play() { manualTransport(); super.play() }
         override fun pause() { manualTransport(); super.pause() }
@@ -290,9 +318,13 @@ internal class PlaybackAirPodsProvider(
             .getOrDefault(emptySet())
         // Exo may publish PLAYING before its existing AudioTrack resumes. Preserve only the
         // same historical renderer proof during our origin-scoped, bounded pending PLAY.
-        val rendererPlaying = playing && !((ownResumePending() || ownPauseStoppingRenderer()) && route?.active == false)
+        val rendererPlaying = playing && !((ownResumePending() || routeHeld() || ownPauseStoppingRenderer()) && route?.active == false)
         val routeId = if (!remote && route != null) evidence.read(route, pair, rendererPlaying, devices) else null
         if (lastRouteId != routeId) { revokeTransport(); revokeVolume(); lastRouteId = routeId }
+        // A new AudioTrack of this player on the same device keeps routeId (Exo only, see
+        // AirPodsRouteEvidence): it still ends pause/resume authority, but not the duck.
+        else if (routeId != null && route?.generation != lastRouteGeneration) revokeTransport()
+        lastRouteGeneration = route?.generation
         if (remote) { evidence.invalidate(); revokeTransport(); revokeVolume() }
         val volume = observeStreamVolume()
         val foreignAttenuation = attenuationActive() ||
