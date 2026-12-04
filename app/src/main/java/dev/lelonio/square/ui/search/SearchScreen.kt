@@ -267,6 +267,7 @@ fun SearchScreen(
                                 onMenu = { onTrackMenu(track) },
                                 badge = stringResource(R.string.lyrics_match)
                                     .takeIf { track.uri in state.results.lyricMatches },
+                                explicit = track.explicit,
                             )
                         }
                     }
@@ -398,9 +399,12 @@ private fun ResultRow(
      * makes a list that was even into a list that jumps.
      */
     badge: String? = null,
+    /** L7 (Square 8a2cb31b): the explicit rating, before the artist. */
+    explicit: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .fluidPressable(onClick = onClick, pressedScale = 0.98f)
             .padding(start = 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
@@ -439,6 +443,12 @@ private fun ResultRow(
                             .clip(ContinuousCornerShape(6.dp))
                             .background(BadgeFilm)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                if (explicit) {
+                    dev.lelonio.square.ui.components.ExplicitMark(
+                        modifier = Modifier.padding(end = 6.dp),
+                        color = InkDim,
                     )
                 }
                 Text(

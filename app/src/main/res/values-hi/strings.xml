@@ -548,4 +548,5 @@
     <string name="go_to_album">एल्बम पर जाएँ</string>
     <string name="go_to_artist">कलाकार पर जाएँ</string>
     <string name="go_to_named_artist">%1$s पर जाएँ</string>
+    <string name="explicit_content">स्पष्ट सामग्री</string>
 </resources>

@@ -545,4 +545,5 @@
     <string name="go_to_album">Vai all\'album</string>
     <string name="go_to_artist">Vai all\'artista</string>
     <string name="go_to_named_artist">Vai a %1$s</string>
+    <string name="explicit_content">Esplicito</string>
 </resources>

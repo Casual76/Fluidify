@@ -533,4 +533,5 @@
     <string name="go_to_album">Zum Album</string>
     <string name="go_to_artist">Zum Künstler</string>
     <string name="go_to_named_artist">Zu %1$s</string>
+    <string name="explicit_content">Explizit</string>
 </resources>

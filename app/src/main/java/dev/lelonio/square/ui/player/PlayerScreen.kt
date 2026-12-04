@@ -2019,7 +2019,17 @@ private fun TitleBlock(
                 maxLines = if (tablet || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            ArtistLine(state, artist, onOpenArtist, tablet)
+            // L7 (Square 8a2cb31b): the rating beside the names rather than
+            // on a line of its own, where it would read as a warning.
+            if (state.explicit) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    dev.lelonio.square.ui.components.ExplicitMark(color = GlassInkDim)
+                    Spacer(Modifier.width(6.dp))
+                    Box(Modifier.weight(1f, fill = false)) { ArtistLine(state, artist, onOpenArtist, tablet) }
+                }
+            } else {
+                ArtistLine(state, artist, onOpenArtist, tablet)
+            }
         }
     }
 }

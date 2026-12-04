@@ -548,4 +548,5 @@
     <string name="go_to_album">Albüme git</string>
     <string name="go_to_artist">Sanatçıya git</string>
     <string name="go_to_named_artist">%1$s sayfasına git</string>
+    <string name="explicit_content">Müstehcen</string>
 </resources>
