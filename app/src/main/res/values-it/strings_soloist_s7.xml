@@ -21,7 +21,12 @@
     <string name="soloist_smart_shuffle">Smart Shuffle</string>
     <string name="soloist_recommended">Consigliato da Smart Shuffle</string>
     <plurals name="jam_members">
-        <item quantity="one">%d persona</item>
-        <item quantity="other">%d persone</item>
+        <item quantity="one">%1$d persona: %2$s</item>
+        <item quantity="other">%1$d persone: %2$s</item>
     </plurals>
+    <string name="soloist_guide_key_failed">La cassaforte del telefono non è riuscita a tenere la chiave. Riprova.</string>
+    <string name="soloist_dj_failed">Il DJ non è partito. Riprova.</string>
+    <string name="jam_no_soloist">Soloist non suona più su questo telefono, quindi questa Jam non può continuare qui.</string>
+    <string name="jam_scan_failed">Il lettore di codici di Google non si è aperto.</string>
+    <string name="jam_scan_installing">Google Play sta preparando il lettore di codici: riprova fra poco.</string>
 </resources>

@@ -21,7 +21,15 @@ import okhttp3.RequestBody.Companion.toRequestBody
 /**
  * The account's Jam, only with Soloist: Soloist hosts it or joins it as
  * this phone's speaker, and follows the session by itself once it is in it.
- * Nothing here runs unless the Jam section is opened with Soloist playing.
+ * Nothing here runs unless the Jam section is shown.
+ *
+ * **Bound to the account** (S7 review, point 7): every request is made under
+ * the account's lease (the one Connect commands use), its answer is dropped if
+ * the account changed meanwhile, and a session held for another account is
+ * forgotten ([reset], also when the app's account changes).
+ *
+ * **The log** has a fixed label per request and the HTTP code: never the
+ * path (the invitation's token, the session's id) nor a body.
  */
 object SpotifyJam {
     private const val TAG = "FluidifyJam"
@@ -35,65 +43,134 @@ object SpotifyJam {
 
     private val _failed = MutableStateFlow(false)
 
-    /** The last request failed (shown as a line under the section, with the request again). */
+    /** The last request failed (shown as a line under the section). */
     val failed: StateFlow<Boolean> = _failed.asStateFlow()
 
     /** Started from this phone in this run: shown from the moment it is made (see [Jam.worthShowing]). */
     @Volatile
     private var startedHere: String? = null
 
+    /** The account the session in [session] belongs to. */
+    @Volatile
+    private var owner: AccountLocalDataCoordinator.Access? = null
+
+    /** Forgets the Jam (another account, signed out). */
+    fun reset() {
+        _session.value = null
+        startedHere = null
+        owner = null
+        _failed.value = false
+    }
+
     /** The account's Jam as it is now; quiet: a failure here is not a button that failed. */
-    suspend fun refresh() {
-        val found = request("GET", Jam.Paths.CURRENT, quiet = true)
-        _session.value = Jam.parse(found)?.takeIf { Jam.worthShowing(it, startedHere) }
+    suspend fun refresh(accounts: AccountLocalDataCoordinator) {
+        val access = current(accounts) ?: return
+        val found = request(accounts, access, "current", "GET", Jam.Paths.CURRENT, quiet = true) ?: return
+        if (!accounts.isCurrent(access)) return
+        owner = access
+        _session.value = Jam.parse(found.body)?.takeIf { Jam.worthShowing(it, startedHere) }
     }
 
     /** A Jam with this phone's Soloist ([device]) as the speaker that plays it, or the one already going. */
-    suspend fun start(device: String): Boolean = act {
-        val found = Jam.parse(request("GET", Jam.Paths.start(device))) ?: return@act false
+    suspend fun start(accounts: AccountLocalDataCoordinator, device: String): Boolean = act(accounts) { access ->
+        val found = Jam.parse(request(accounts, access, "start", "GET", Jam.Paths.start(device))?.body) ?: return@act false
+        if (!accounts.isCurrent(access)) return@act false
         startedHere = found.id
+        owner = access
         _session.value = found
         true
     }
 
-    /** Into someone else's Jam from its link or QR, listening on this phone's Soloist. */
-    suspend fun join(token: String, device: String): Boolean = act {
-        val found = Jam.parse(request("POST", Jam.Paths.join(token, device))) ?: return@act false
+    /** Into someone else's Jam from its QR, listening on this phone's Soloist. */
+    suspend fun join(accounts: AccountLocalDataCoordinator, token: String, device: String): Boolean = act(accounts) { access ->
+        val found = Jam.parse(request(accounts, access, "join", "POST", Jam.Paths.join(token, device))?.body) ?: return@act false
+        if (!accounts.isCurrent(access)) return@act false
+        owner = access
         _session.value = found
         true
     }
 
     /** Out of a Jam someone else runs. */
-    suspend fun leave(): Boolean = act {
+    suspend fun leave(accounts: AccountLocalDataCoordinator): Boolean = act(accounts) { access ->
         val now = _session.value ?: return@act true
-        request("POST", Jam.Paths.leave(now.id)) ?: return@act false
+        request(accounts, access, "leave", "POST", Jam.Paths.leave(now.id)) ?: return@act false
         _session.value = null
         true
     }
 
     /** The Jam this phone runs, ended for everyone in it. */
-    suspend fun end(): Boolean = act {
+    suspend fun end(accounts: AccountLocalDataCoordinator): Boolean = act(accounts) { access ->
         val now = _session.value ?: return@act true
-        request("DELETE", Jam.Paths.end(now.id)) ?: return@act false
+        request(accounts, access, "end", "DELETE", Jam.Paths.end(now.id)) ?: return@act false
         startedHere = null
         _session.value = null
         true
     }
 
-    private suspend fun act(block: suspend () -> Boolean): Boolean {
+    /** The account now, online; a session kept for another one is forgotten. */
+    private fun current(accounts: AccountLocalDataCoordinator): AccountLocalDataCoordinator.Access? {
+        val access = accounts.captureOnline()
+        val held = owner
+        if (held != null && !accounts.isCurrent(held)) reset()
+        return access
+    }
+
+    private suspend fun act(
+        accounts: AccountLocalDataCoordinator,
+        block: suspend (AccountLocalDataCoordinator.Access) -> Boolean,
+    ): Boolean {
         _busy.value = true
         _failed.value = false
         return try {
-            block().also { if (!it) _failed.value = true }
+            val access = current(accounts)
+            (access != null && block(access)).also { if (!it) _failed.value = true }
         } finally {
             _busy.value = false
         }
     }
 
-    /** The body as text, or null (a 404 on [Jam.Paths.CURRENT] is «no Jam»). Never logs a token or a body. */
-    private suspend fun request(method: String, path: String, quiet: Boolean = false): String? = withContext(Dispatchers.IO) {
+    private class Answer(val body: String)
+
+    /** One request to social-connect: the body, "" for «no Jam», null when it failed. Replaced in tests. */
+    internal fun interface Transport {
+        suspend fun request(
+            accounts: AccountLocalDataCoordinator,
+            access: AccountLocalDataCoordinator.Access,
+            label: String,
+            method: String,
+            path: String,
+            quiet: Boolean,
+        ): String?
+    }
+
+    @Volatile
+    internal var transport: Transport = Transport(::http)
+
+    private suspend fun request(
+        accounts: AccountLocalDataCoordinator,
+        access: AccountLocalDataCoordinator.Access,
+        label: String,
+        method: String,
+        path: String,
+        quiet: Boolean = false,
+    ): Answer? = transport.request(accounts, access, label, method, path, quiet)?.let(::Answer)
+
+    /**
+     * The body, or null. A 404 on «current» is «no Jam», an answer (an empty
+     * body, which [Jam.parse] reads as none). Under the account's lease: the
+     * token is asked only while [access] is the account.
+     */
+    private suspend fun http(
+        accounts: AccountLocalDataCoordinator,
+        access: AccountLocalDataCoordinator.Access,
+        label: String,
+        method: String,
+        path: String,
+        quiet: Boolean,
+    ): String? = withContext(Dispatchers.IO) {
         val permit = runCatching { SpotifyNetworkPolicy.capture() }.getOrNull() ?: return@withContext null
-        val token = runCatching { permit.dispatch { NativeBridge.accessToken() } }.getOrNull() ?: return@withContext null
+        val token = runCatching { accounts.use(access) { permit.dispatch { NativeBridge.accessToken() } } }.getOrNull()
+            ?: return@withContext null
         runCatching {
             val body = if (method == "GET") null else ByteArray(0).toRequestBody(null)
             val request = Request.Builder()
@@ -104,12 +181,15 @@ object SpotifyJam {
                 .tag(SpotifyNetworkPolicy.Permit::class.java, permit)
                 .build()
             http.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    if (!quiet || response.code != 404) Log.i(TAG, "$method ${path.substringBefore('?')}: HTTP ${response.code}")
-                    return@runCatching null
+                when {
+                    response.isSuccessful -> response.body?.string().orEmpty()
+                    quiet && response.code == 404 -> ""
+                    else -> {
+                        Log.i(TAG, Jam.logLine(label, response.code))
+                        null
+                    }
                 }
-                response.body?.string().orEmpty()
             }
-        }.onFailure { Log.i(TAG, "$method ${path.substringBefore('?')}: ${it.javaClass.simpleName}") }.getOrNull()
+        }.onFailure { Log.i(TAG, Jam.logLine(label, null, it.javaClass.simpleName)) }.getOrNull()
     }
 }

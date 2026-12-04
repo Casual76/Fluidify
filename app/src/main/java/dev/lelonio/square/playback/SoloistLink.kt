@@ -289,6 +289,8 @@ class SoloistLink(
             sighting.reset()
             RemoteConnect.setSoloistDevice(null)
             soloist.engine.onAppAccountChanged()
+            // A Jam belongs to the account that made or joined it (S7 review, point 7).
+            dev.lelonio.square.data.SpotifyJam.reset()
         }
         sight(RemoteConnect.devices.value.map { it.id })
         if (sighting.overdue()) {

@@ -225,6 +225,7 @@ class MediaBrowseTree private constructor(
                     add(SessionCommand(CMD_LIKE, Bundle.EMPTY))
                     add(SessionCommand(CMD_IS_LIKED, Bundle.EMPTY))
                     add(SessionCommand(I06_WIDGET_TRANSPORT, Bundle.EMPTY))
+                    add(SessionCommand(CMD_SMART_SHUFFLE, Bundle.EMPTY))
                 }
             }
             .build()
@@ -249,7 +250,7 @@ class MediaBrowseTree private constructor(
         // Other apps access the account library through the source-proof provider, which
         // checks account, scope, consent and lease. Media-control trust is not that authority.
         if ((customCommand.customAction == CMD_LIKE || customCommand.customAction == CMD_IS_LIKED ||
-                customCommand.customAction == I06_WIDGET_TRANSPORT) &&
+                customCommand.customAction == I06_WIDGET_TRANSPORT || customCommand.customAction == CMD_SMART_SHUFFLE) &&
             controller.uid != android.os.Process.myUid()) {
             return Futures.immediateFuture(
                 SessionResult(androidx.media3.session.SessionError.ERROR_PERMISSION_DENIED),
@@ -258,6 +259,14 @@ class MediaBrowseTree private constructor(
         val player = session.player
         when (customCommand.customAction) {
             CMD_SHUFFLE -> player.shuffleModeEnabled = !player.shuffleModeEnabled
+            // The app's own shuffle button (S7): with Soloist, off -> shuffle -> Smart Shuffle -> off
+            // on a playlist; every other controller sets shuffle to the letter.
+            CMD_SMART_SHUFFLE -> {
+                var backend: androidx.media3.common.Player = player
+                while (backend is androidx.media3.common.ForwardingPlayer) backend = backend.wrappedPlayer
+                val soloist = backend as? dev.lelonio.square.playback.soloist.SoloistPlayer
+                if (soloist != null) soloist.cycleShuffle() else player.shuffleModeEnabled = !player.shuffleModeEnabled
+            }
             CMD_REPEAT -> player.repeatMode = when (player.repeatMode) {
                 androidx.media3.common.Player.REPEAT_MODE_OFF ->
                     androidx.media3.common.Player.REPEAT_MODE_ALL
@@ -913,6 +922,9 @@ class MediaBrowseTree private constructor(
 
         /** The two modes the car cannot reach through the standard transport. */
         const val CMD_SHUFFLE = "dev.lelonio.square.SHUFFLE"
+
+        /** The app's shuffle button with Soloist: the cycle through Smart Shuffle (S7 review, point 4). */
+        const val CMD_SMART_SHUFFLE = dev.lelonio.square.playback.soloist.SoloistContexts.SMART_SHUFFLE_COMMAND
         const val CMD_REPEAT = "dev.lelonio.square.REPEAT"
         const val CMD_RADIO = "dev.lelonio.square.RADIO"
 

@@ -353,6 +353,11 @@ internal fun SoloistLicencesSection() {
             subtitleMaxLines = 3,
             disclosure = false,
         )
+        // Google's code scanner for the Jam, only in the builds that carry it (S7 review, point 1).
+        dev.lelonio.square.ui.player.JamScanner.licences.forEach { (name, licence) ->
+            FluidListDivider()
+            FluidListRow(title = name, subtitle = licence, disclosure = false, subtitleMaxLines = 2)
+        }
         FluidListDivider()
         Text(
             stringResource(R.string.soloist_licences_spotify),
@@ -363,8 +368,11 @@ internal fun SoloistLicencesSection() {
     }
 }
 
-/** The attribution file, in the repository the sources are published from. */
-private const val SOLOIST_LICENCE_URL = "https://github.com/Casual76/Fluidify/blob/master/LICENSES/Square-Soloist.md"
+/**
+ * The attribution file, at a commit of the repository that has it (it is not
+ * on master yet): to move to master once Soloist is merged there.
+ */
+private const val SOLOIST_LICENCE_URL = "https://github.com/Casual76/Fluidify/blob/c893eb39/LICENSES/Square-Soloist.md"
 
 /** Debian's source package of the glibc Fluidify ships (LICENSES/Square-Soloist.md). */
 private const val GLIBC_SOURCE_URL = "https://snapshot.debian.org/package/glibc/2.41-12%2Bdeb13u5/"

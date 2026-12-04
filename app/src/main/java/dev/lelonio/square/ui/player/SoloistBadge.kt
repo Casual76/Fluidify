@@ -21,8 +21,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.adamglin.PhosphorIcons
@@ -59,7 +61,7 @@ internal fun SoloistPlayerBadge() {
     val soloist = remember { Soloist.get(context) }
     val status by soloist.engine.status.collectAsStateWithLifecycle()
     val audio by soloist.audioBridge.state.collectAsStateWithLifecycle()
-    val badge = SoloistBadges.of(status, audio, front = true)
+    val badge = SoloistBadges.of(status, audio, front = true, normalize = soloist.settings.normalize)
     val locale = LocalConfiguration.current.locales[0]
     val flac = badge?.let { SoloistBadges.format(it, locale) }
     val text = when {
@@ -83,7 +85,11 @@ internal fun SoloistPlayerBadge() {
             .fluidPressable(onClick = { explain = true }, pressedScale = 0.94f)
             .playerControlGlass(FluidCapsuleShape)
             .padding(horizontal = 12.dp, vertical = 5.dp)
-            .semantics { contentDescription = spoken },
+            // One node for TalkBack, read once: the texts inside are not read again.
+            .clearAndSetSemantics {
+                contentDescription = spoken
+                role = Role.Button
+            },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(PhosphorIcons.Fill.Waveform, contentDescription = null, tint = GlassInk, modifier = Modifier.size(13.dp))

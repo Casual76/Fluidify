@@ -3,7 +3,7 @@
 // (7ae478f6, ui/player/JamSection.kt), redone with the engine 4.0: the QR is
 // engine-qr's, the link goes out through the engine's share sheet, and a Jam
 // is joined by scanning with Google's code scanner (no camera permission, as
-// in Square).
+// in Square; only in the builds that carry Soloist, see JamScanner).
 package dev.lelonio.square.ui.player
 
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.adamglin.PhosphorIcons
@@ -49,11 +52,15 @@ import dev.lelonio.square.playback.SoloistFront
 import dev.lelonio.square.playback.soloist.Jam
 import dev.lelonio.square.playback.soloist.JamStage
 import dev.lelonio.square.playback.soloist.Soloist
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** What the code scanner says when it does not hand back a Jam. */
+enum class JamScanProblem { NOT_A_JAM, FAILED, CANCELLED, INSTALLING }
 
 /**
  * The Jam, under the devices: only while Soloist plays on this phone
- * (librespot does not follow a Jam), or while the account is in one.
+ * (librespot does not follow a Jam), or while the account is in one (to leave it).
  */
 @Composable
 internal fun JamSection() {
@@ -62,14 +69,22 @@ internal fun JamSection() {
     val busy by SpotifyJam.busy.collectAsStateWithLifecycle()
     val failed by SpotifyJam.failed.collectAsStateWithLifecycle()
     val stage = Jam.stage(soloistPlays = front, busy = busy, session = session)
-    if (stage == JamStage.UNAVAILABLE) return
     val context = LocalContext.current
+    val accounts = remember(context) { (context.applicationContext as dev.lelonio.square.SquareApplication).accountLocalData }
+    // While the panel is open, read again: every 5 s in a Jam, else every 20 s (Square).
+    val inJam = session != null
+    LaunchedEffect(front, inJam) {
+        if (!front && !inJam) return@LaunchedEffect
+        while (true) {
+            SpotifyJam.refresh(accounts)
+            delay(Jam.refreshEveryMs(inJam))
+        }
+    }
+    if (stage == JamStage.UNAVAILABLE) return
     val scope = rememberCoroutineScope()
-    // Asked once when the panel opens: the Jam of the account, made here or elsewhere.
-    LaunchedEffect(Unit) { SpotifyJam.refresh() }
     val device = { if (front) Soloist.get(context).engine.status.value.deviceId else null }
     var share by remember { mutableStateOf<FluidShareItem?>(null) }
-    var scanFailed by remember { mutableStateOf(false) }
+    var scanProblem by remember { mutableStateOf<JamScanProblem?>(null) }
 
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Text(
@@ -85,64 +100,84 @@ internal fun JamSection() {
             JamStage.IDLE -> {
                 JamRow(PhosphorIcons.Regular.UsersThree, stringResource(R.string.jam_start), stringResource(R.string.jam_start_note)) {
                     val id = device() ?: return@JamRow
-                    scope.launch { SpotifyJam.start(id) }
+                    scope.launch { SpotifyJam.start(accounts, id) }
                 }
-                JamRow(PhosphorIcons.Regular.QrCode, stringResource(R.string.jam_join), stringResource(R.string.jam_join_note)) {
-                    scanFailed = false
-                    JamScanner.scan(context, onToken = { token ->
-                        val id = device()
-                        if (id != null) scope.launch { SpotifyJam.join(token, id) }
-                    }, onNoJam = { scanFailed = true })
+                // Joining takes the scanner, which only the builds with Soloist carry.
+                if (JamScanner.AVAILABLE) {
+                    JamRow(PhosphorIcons.Regular.QrCode, stringResource(R.string.jam_join), stringResource(R.string.jam_join_note)) {
+                        scanProblem = null
+                        JamScanner.scan(
+                            context,
+                            onToken = { token ->
+                                val id = device()
+                                if (id != null) scope.launch { SpotifyJam.join(accounts, token, id) }
+                            },
+                            onProblem = { scanProblem = it },
+                        )
+                    }
                 }
             }
-            JamStage.HOSTING, JamStage.GUEST -> {
+            JamStage.HOSTING, JamStage.GUEST, JamStage.WITHOUT_SOLOIST -> {
                 val now = session ?: return@Column
                 if (stage == JamStage.HOSTING) {
                     // FluidQrCode draws its own white quiet zone, dark on light: never inverted.
                     val matrix = remember(now.link) { FluidZxingQr.encode(now.link) }
                     if (matrix != null) {
                         Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                            FluidQrCode(
-                                matrix,
-                                contentDescription = stringResource(R.string.jam_qr),
-                                modifier = Modifier.size(176.dp),
-                            )
+                            FluidQrCode(matrix, contentDescription = stringResource(R.string.jam_qr), modifier = Modifier.size(176.dp))
                         }
                     }
                     JamRow(PhosphorIcons.Regular.ShareNetwork, stringResource(R.string.jam_share), null) {
                         share = FluidShareItem.link(now.link, title = context.getString(R.string.jam_title))
                     }
-                } else {
+                } else if (stage == JamStage.GUEST) {
                     val owner = now.members.firstOrNull { it.owner }?.name
                     Text(
                         if (owner != null) stringResource(R.string.jam_guest_of, owner) else stringResource(R.string.jam_guest),
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
                     )
+                } else {
+                    // Soloist has stopped playing here: no invitation, only the way out (review point 8).
+                    Text(
+                        stringResource(R.string.jam_no_soloist),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+                    )
                 }
-                Text(
-                    pluralStringResource(R.plurals.jam_members, now.members.size, now.members.size) +
-                        now.members.joinToString(prefix = ": ") { it.name }.takeIf { now.members.isNotEmpty() }.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
-                )
+                if (stage != JamStage.WITHOUT_SOLOIST && now.members.isNotEmpty()) {
+                    Text(
+                        pluralStringResource(R.plurals.jam_members, now.members.size, now.members.size, now.members.joinToString(", ") { it.name }),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
+                    )
+                }
                 JamRow(
                     PhosphorIcons.Regular.SignOut,
-                    stringResource(if (stage == JamStage.HOSTING) R.string.jam_end else R.string.jam_leave),
+                    stringResource(if (now.ownedByMe) R.string.jam_end else R.string.jam_leave),
                     null,
                 ) {
-                    scope.launch { if (stage == JamStage.HOSTING) SpotifyJam.end() else SpotifyJam.leave() }
+                    scope.launch { if (now.ownedByMe) SpotifyJam.end(accounts) else SpotifyJam.leave(accounts) }
                 }
             }
             JamStage.UNAVAILABLE -> Unit
         }
-        if (failed || scanFailed) {
+        val problem = when {
+            scanProblem == JamScanProblem.NOT_A_JAM -> R.string.jam_scan_not_jam
+            scanProblem == JamScanProblem.FAILED -> R.string.jam_scan_failed
+            scanProblem == JamScanProblem.INSTALLING -> R.string.jam_scan_installing
+            scanProblem == JamScanProblem.CANCELLED -> null
+            failed -> R.string.jam_failed
+            else -> null
+        }
+        if (problem != null) {
             Text(
-                stringResource(if (scanFailed) R.string.jam_scan_not_jam else R.string.jam_failed),
+                stringResource(problem),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+                color = if (scanProblem == JamScanProblem.INSTALLING) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
     }
@@ -165,26 +200,6 @@ private fun JamRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title:
             if (note != null) {
                 Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
-    }
-}
-
-/**
- * Google's code scanner (Play services): it scans in a screen of its own and
- * hands back only the code, so Fluidify needs no camera permission (as in
- * Square). Without Play services, or cancelled, nothing happens.
- */
-internal object JamScanner {
-    fun scan(context: android.content.Context, onToken: (String) -> Unit, onNoJam: () -> Unit) {
-        val options = com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
-            .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE)
-            .build()
-        runCatching {
-            com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(context, options).startScan()
-                .addOnSuccessListener { barcode ->
-                    val token = Jam.tokenIn(barcode.rawValue)
-                    if (token != null) onToken(token) else onNoJam()
-                }
         }
     }
 }

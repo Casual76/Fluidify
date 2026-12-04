@@ -6,6 +6,7 @@ package dev.lelonio.square.ui.soloist
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -28,10 +29,13 @@ import dev.lelonio.square.playback.soloist.SoloistSwitch
  */
 @Composable
 internal fun SoloistActivityScope(content: @Composable () -> Unit) {
-    if (LocalFluidActivityHostState.current != null) {
-        content()
+    val choice by SoloistSwitch.state.collectAsStateWithLifecycle()
+    // Moved, not composed again, when Soloist is switched on or off: the page keeps its state.
+    val moving = remember { movableContentOf { inner: @Composable () -> Unit -> inner() } }
+    if (LocalFluidActivityHostState.current != null || !SoloistRuntime.packaged || !choice.wanted) {
+        moving(content)
     } else {
-        FluidActivityHost(rememberFluidActivityHostState(), content)
+        FluidActivityHost(rememberFluidActivityHostState()) { moving(content) }
     }
 }
 

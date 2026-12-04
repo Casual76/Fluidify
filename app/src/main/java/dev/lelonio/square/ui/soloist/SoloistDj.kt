@@ -17,6 +17,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -42,10 +45,16 @@ import kotlinx.coroutines.launch
 internal object SoloistRemote {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    fun send(context: Context, body: String) {
-        val device = Soloist.get(context).engine.status.value.deviceId ?: return
+    /** Sends [body] to this phone's Soloist; [done] is told whether it went (on the main thread). */
+    fun send(context: Context, body: String, done: (Boolean) -> Unit = {}) {
+        val device = Soloist.get(context).engine.status.value.deviceId
+        if (device == null) {
+            done(false)
+            return
+        }
         scope.launch {
-            runCatching { SpotifyNetworkPolicy.capture().dispatch { NativeBridge.remoteCommand(device, body) } }
+            val sent = runCatching { SpotifyNetworkPolicy.capture().dispatch { NativeBridge.remoteCommand(device, body) } }.isSuccess
+            kotlinx.coroutines.withContext(Dispatchers.Main) { done(sent) }
         }
     }
 }
@@ -59,11 +68,15 @@ internal fun SoloistDjRow() {
     val front by SoloistFront.active.collectAsStateWithLifecycle()
     if (!front) return
     val context = LocalContext.current
+    var failed by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .fluidRowPressable(onClick = { SoloistRemote.send(context, SoloistConnectCommands.playDj()) })
+            .fluidRowPressable(onClick = {
+                failed = false
+                SoloistRemote.send(context, SoloistConnectCommands.playDj()) { sent -> failed = !sent }
+            })
             .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -72,9 +85,9 @@ internal fun SoloistDjRow() {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.soloist_dj_title), style = MaterialTheme.typography.bodyLarge)
             Text(
-                stringResource(R.string.soloist_dj_note),
+                stringResource(if (failed) R.string.soloist_dj_failed else R.string.soloist_dj_note),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

@@ -1490,7 +1490,13 @@ class PlaybackService : MediaLibraryService() {
             // if Soloist was. Read before Soloist's player is emptied.
             val fromSoloist = playerKind == PlayerKind.SOLOIST
             val soloistPlaying = fromSoloist && player.playWhenReady
-            if (fromSoloist && restore) runCatching { saveTimeline() }
+            if (fromSoloist && restore) runCatching {
+                // With Smart Shuffle the player shows Soloist's own queue (ten songs or so, no
+                // context): librespot takes the app's list back instead (S7 review, point 5).
+                val handover = (player as? dev.lelonio.square.playback.soloist.SoloistPlayer)
+                    ?.takeIf { it.showsSoloistQueue }?.handover()
+                if (handover != null) saveHandover(handover) else saveTimeline()
+            }
             runCatching {
                 player.stop()
                 player.clearMediaItems()
@@ -2276,6 +2282,40 @@ class PlaybackService : MediaLibraryService() {
                 listeningOccurrenceId = historyHandoff?.first,
                 historyContinuity = historyHandoff?.second,
                 cycleAnchorIndex = queue.cycleAnchorIndex,
+            ),
+        )
+    }
+
+    /**
+     * The app's list Soloist was playing, saved for librespot (S7 review,
+     * point 5): its songs with their context, the song heard and where. Smart
+     * Shuffle's recommendations are not in it.
+     */
+    private fun saveHandover(handover: dev.lelonio.square.playback.soloist.SoloistQueue.Handover<androidx.media3.common.MediaItem>) {
+        val tracks = handover.items.map { item ->
+            val metadata = item.mediaMetadata
+            CatalogTrack(
+                uri = item.mediaId,
+                name = metadata.title?.toString().orEmpty(),
+                artist = metadata.artist?.toString().orEmpty(),
+                artistUri = metadata.extras?.getString(dev.lelonio.square.ui.EXTRA_ARTIST_URI),
+                artists = creditedArtists(metadata.extras),
+                durationMs = metadata.durationMs ?: 0L,
+                artworkUrl = metadata.artworkUri?.toString(),
+            )
+        }
+        val extras = handover.items.getOrNull(handover.index)?.mediaMetadata?.extras
+        playbackStore.save(
+            SavedPlayback(
+                tracks = tracks,
+                shuffleOrder = null,
+                index = handover.index,
+                cycleAnchorIndex = 0,
+                positionMs = handover.positionMs,
+                repeatMode = player.repeatMode,
+                contextUri = extras?.getString(dev.lelonio.square.ui.EXTRA_CONTEXT_URI),
+                contextOrdered = extras?.getBoolean(dev.lelonio.square.ui.EXTRA_CONTEXT_ORDERED) == true,
+                contextLabel = extras?.getString(dev.lelonio.square.ui.EXTRA_CONTEXT_LABEL).orEmpty(),
             ),
         )
     }

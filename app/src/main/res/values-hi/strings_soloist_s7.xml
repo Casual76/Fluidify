@@ -21,7 +21,12 @@
     <string name="soloist_smart_shuffle">Smart Shuffle</string>
     <string name="soloist_recommended">Smart Shuffle की सिफ़ारिश</string>
     <plurals name="jam_members">
-        <item quantity="one">%d व्यक्ति</item>
-        <item quantity="other">%d लोग</item>
+        <item quantity="one">%1$d व्यक्ति: %2$s</item>
+        <item quantity="other">%1$d लोग: %2$s</item>
     </plurals>
+    <string name="soloist_guide_key_failed">फ़ोन की तिजोरी कुंजी नहीं रख सकी। फिर से कोशिश करें।</string>
+    <string name="soloist_dj_failed">DJ शुरू नहीं हुआ। फिर से कोशिश करें।</string>
+    <string name="jam_no_soloist">Soloist अब इस फ़ोन पर नहीं चल रहा, इसलिए यह Jam यहाँ आगे नहीं चल सकती।</string>
+    <string name="jam_scan_failed">Google का कोड स्कैनर नहीं खुला।</string>
+    <string name="jam_scan_installing">Google Play कोड स्कैनर तैयार कर रहा है: थोड़ी देर में फिर कोशिश करें।</string>
 </resources>

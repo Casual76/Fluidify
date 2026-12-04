@@ -45,6 +45,8 @@ object SoloistSetup {
         val notStarting: Boolean = false,
         /** The key was refused as it was typed (spaces, a leading dash, too long). */
         val keyRefused: Boolean = false,
+        /** The vault could not keep it. */
+        val keyFailed: Boolean = false,
     )
 
     private val _progress = MutableStateFlow(Progress())
@@ -101,11 +103,11 @@ object SoloistSetup {
             // Null for an empty field; an exception for what cannot be a key (spaces, a dash first).
             val clean = runCatching { dev.lelonio.square.playback.soloist.SoloistKeys.normalize(typed) }.getOrNull()
             if (clean == null) {
-                _progress.value = _progress.value.copy(keyRefused = true)
+                _progress.value = _progress.value.copy(keyRefused = true, keyFailed = false)
                 return@launch
             }
-            runCatching { soloist.engine.setKey(clean) }
-            _progress.value = _progress.value.copy(keyRefused = false)
+            val saved = runCatching { soloist.engine.setKey(clean) }.isSuccess
+            _progress.value = _progress.value.copy(keyRefused = false, keyFailed = !saved)
         }
     }
 

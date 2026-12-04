@@ -2359,6 +2359,15 @@ fun SquareApp(
                     if (remote != null) {
                         val wanted = remote?.shuffle != true
                         onRemote { id -> RemoteConnect.setShuffle(id, wanted) }
+                    } else if (dev.lelonio.square.playback.SoloistFront.active.value && player is androidx.media3.session.MediaController) {
+                        // With Soloist: off -> shuffle -> Smart Shuffle -> off on a playlist (S7).
+                        (player as androidx.media3.session.MediaController).sendCustomCommand(
+                            androidx.media3.session.SessionCommand(
+                                dev.lelonio.square.playback.soloist.SoloistContexts.SMART_SHUFFLE_COMMAND,
+                                android.os.Bundle.EMPTY,
+                            ),
+                            android.os.Bundle.EMPTY,
+                        )
                     } else {
                         player?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
                     }

@@ -184,8 +184,12 @@ private fun ColumnScope.KeyStep(state: SoloistGuideState?, onClose: () -> Unit) 
             // The engine's secret field: dots, an eye to check it, the password keyboard
             // (no suggestions, nothing learned), a password for TalkBack.
             secret = true,
-            isError = progress.keyRefused,
-            supportingText = if (progress.keyRefused) stringResource(R.string.soloist_guide_key_refused) else null,
+            isError = progress.keyRefused || progress.keyFailed,
+            supportingText = when {
+                progress.keyRefused -> stringResource(R.string.soloist_guide_key_refused)
+                progress.keyFailed -> stringResource(R.string.soloist_guide_key_failed)
+                else -> null
+            },
             modifier = Modifier.fillMaxWidth(),
         )
         FluidButton(
