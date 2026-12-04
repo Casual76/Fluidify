@@ -549,4 +549,11 @@
     <string name="go_to_artist">Sanatçıya git</string>
     <string name="go_to_named_artist">%1$s sayfasına git</string>
     <string name="explicit_content">Müstehcen</string>
+    <string name="latest_release">En yeni çıkış</string>
+    <string name="fans_also_like">Hayranlar bunları da beğeniyor</string>
+    <string name="artist_about">Hakkında</string>
+    <plurals name="release_song_count">
+        <item quantity="one">%1$d şarkı</item>
+        <item quantity="other">%1$d şarkı</item>
+    </plurals>
 </resources>

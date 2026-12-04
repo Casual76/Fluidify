@@ -555,4 +555,11 @@
     <string name="go_to_artist">Go to artist</string>
     <string name="go_to_named_artist">Go to %1$s</string>
     <string name="explicit_content">Explicit</string>
+    <string name="latest_release">Latest release</string>
+    <string name="fans_also_like">Fans also like</string>
+    <string name="artist_about">About</string>
+    <plurals name="release_song_count">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
 </resources>

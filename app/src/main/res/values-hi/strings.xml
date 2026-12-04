@@ -549,4 +549,11 @@
     <string name="go_to_artist">कलाकार पर जाएँ</string>
     <string name="go_to_named_artist">%1$s पर जाएँ</string>
     <string name="explicit_content">स्पष्ट सामग्री</string>
+    <string name="latest_release">नवीनतम रिलीज़</string>
+    <string name="fans_also_like">प्रशंसकों को यह भी पसंद है</string>
+    <string name="artist_about">परिचय</string>
+    <plurals name="release_song_count">
+        <item quantity="one">%1$d गाना</item>
+        <item quantity="other">%1$d गाने</item>
+    </plurals>
 </resources>

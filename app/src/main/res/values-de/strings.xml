@@ -534,4 +534,11 @@
     <string name="go_to_artist">Zum Künstler</string>
     <string name="go_to_named_artist">Zu %1$s</string>
     <string name="explicit_content">Explizit</string>
+    <string name="latest_release">Neueste Veröffentlichung</string>
+    <string name="fans_also_like">Fans mögen auch</string>
+    <string name="artist_about">Über</string>
+    <plurals name="release_song_count">
+        <item quantity="one">%1$d Song</item>
+        <item quantity="other">%1$d Songs</item>
+    </plurals>
 </resources>
