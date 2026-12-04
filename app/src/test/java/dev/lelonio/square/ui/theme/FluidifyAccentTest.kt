@@ -2,7 +2,11 @@ package dev.lelonio.square.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import dev.antigravity.fluidengine.foundation.AccentMode
+import dev.antigravity.fluidengine.storage.EngineAppearanceLayer
+import dev.antigravity.fluidengine.ui.fluid.FluidAccentChoice
+import dev.antigravity.fluidengine.ui.fluid.FluidAppearance
 import dev.antigravity.fluidengine.ui.theme.FluidDefaultBrand
+import dev.antigravity.fluidengine.ui.theme.fluidColorScheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -23,6 +27,31 @@ class FluidifyAccentTest {
     @Test
     fun `with no Store choice the brand applies`() {
         assertEquals(AccentMode.BRAND, FluidifyDefaultAccentSettings.accentMode)
+    }
+
+    @Test
+    fun `Store colors at or near the brand select Pampa in both themes`() {
+        for (hex in listOf("#504CC7", "#8A89E2", "#514DC8")) {
+            val settings = EngineAppearanceLayer(accent = hex)
+                .applyTo(FluidifyDefaultAccentSettings)
+                .accentSettings()
+
+            val choice = FluidAppearance.accentChoice(settings, dynamicSupported = false)
+            assertEquals(hex, FluidAccentChoice.Brand, choice)
+            assertEquals("Pampa", FluidifyDefaultBrand.label)
+            assertEquals(hex, FluidifyDefaultBrand.light, fluidColorScheme(settings, false, FluidifyDefaultBrand).primary)
+            assertEquals(hex, FluidifyDefaultBrand.dark, fluidColorScheme(settings, true, FluidifyDefaultBrand).primary)
+        }
+    }
+
+    @Test
+    fun `the exact iOS indigo still selects its own preset`() {
+        val settings = EngineAppearanceLayer(accent = "#5856D6")
+            .applyTo(FluidifyDefaultAccentSettings)
+            .accentSettings()
+
+        assertEquals(FluidAccentChoice.Preset("ocean"), FluidAppearance.accentChoice(settings, dynamicSupported = false))
+        assertEquals(Color(0xFF5856D6), fluidColorScheme(settings, false, FluidifyDefaultBrand).primary)
     }
 
     @Test
