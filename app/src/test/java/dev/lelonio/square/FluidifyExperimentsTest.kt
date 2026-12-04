@@ -1,26 +1,51 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.lelonio.square
 
+import android.app.Application
+import android.content.Context
+import android.content.res.Configuration
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.antigravity.fluidengine.foundation.EngineConfig
-import dev.antigravity.fluidengine.foundation.FluidLanguage
 import dev.antigravity.fluidengine.foundation.lab.FluidExperimentRequirement
 import dev.antigravity.fluidengine.foundation.lab.FluidExperimentStatus
 import dev.antigravity.fluidengine.foundation.lab.FluidLab
 import dev.antigravity.fluidengine.foundation.lab.FluidLabStore
+import dev.antigravity.fluidengine.ui.fluid.lab.FluidLabLabels
 import dev.lelonio.square.playback.soloist.SoloistChoice
 import dev.lelonio.square.playback.soloist.SoloistRemoteFlag
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.util.Locale
 
-/** Soloist in the engine's Lab (F8.92): declared as Alessio wants it, and read by :soloist as the Lab says. */
+/**
+ * Soloist in the engine's Lab (F8.92): declared as Alessio wants it, with its words in the app's
+ * languages (F8.98, the app's resources), a link to its own page when on (F8.99), offered only
+ * where it can run (4/12), and read by :soloist as the Lab says.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = Application::class)
 class FluidifyExperimentsTest {
+
+    private val app: Context get() = ApplicationProvider.getApplicationContext()
+
+    private fun inLanguage(tag: String): Context {
+        val configuration = Configuration(app.resources.configuration)
+        configuration.setLocale(Locale.forLanguageTag(tag))
+        return app.createConfigurationContext(configuration)
+    }
 
     private fun soloist(runtime: Boolean = true, arm64: Boolean = true) = FluidifyExperiments.soloist(
         runtimePresent = { runtime },
-        arm64 = FluidExperimentRequirement.arm64 { if (arm64) listOf("arm64-v8a", "armeabi-v7a") else listOf("armeabi-v7a") },
+        arm64 = FluidExperimentRequirement.arm64(R.string.soloist_lab_requirement_arm64) {
+            if (arm64) listOf("arm64-v8a", "armeabi-v7a") else listOf("armeabi-v7a")
+        },
     )
 
     private fun lab(store: FluidLabStore = FluidLabStore.inMemory(), runtime: Boolean = true, arm64: Boolean = true) =
@@ -29,21 +54,73 @@ class FluidifyExperimentsTest {
     private fun FluidLab.choice() = FluidifyExperiments.soloistChoice(state.value)
 
     @Test
-    fun `off by default, confirmed before switching on, in English and Italian, with an honest warning`() {
+    fun `off by default, confirmed before switching on, with its own page and an honest warning`() {
         val experiment = soloist()
         assertEquals("soloist", experiment.key)
         assertFalse(experiment.defaultEnabled)
         assertTrue(experiment.confirmBeforeEnabling)
-        assertEquals("Soloist", experiment.title(FluidLanguage.English))
-        assertTrue(experiment.summary(FluidLanguage.English).contains("lossless"))
-        assertTrue(experiment.summary(FluidLanguage.Italian).contains("lossless"))
-        assertTrue(experiment.warning(FluidLanguage.English)!!.contains("Spotify does not plan for"))
-        assertTrue(experiment.warning(FluidLanguage.Italian)!!.contains("Spotify non prevede"))
+        // F8.99 (FY-30): switched on, its row links to the Soloist page.
+        assertTrue(experiment.hasSettings)
         assertEquals(listOf("arm64", "soloist-runtime"), experiment.requirements.map { it.key })
-        assertEquals("Non incluso in questa versione di Fluidify", experiment.requirements[1].reason(FluidLanguage.Italian))
         // The remote off switch :soloist reads in the daily renewal is the Lab's own.
         assertEquals(SoloistRemoteFlag.OFF, experiment.offFlag.key)
         assertEquals(SoloistChoice(), lab().choice())
+    }
+
+    @Test
+    fun `its words are the app's resources, in the app's languages`() {
+        val experiment = soloist()
+        assertEquals(R.string.soloist_lab_title, experiment.titleRes)
+        assertEquals(R.string.soloist_lab_summary, experiment.summaryRes)
+        assertEquals(R.string.soloist_lab_warning, experiment.warningRes)
+
+        val english = inLanguage("en")
+        assertEquals("Soloist", experiment.title(english))
+        assertTrue(experiment.summary(english).contains("lossless"))
+        assertTrue(experiment.warning(english)!!.contains("Spotify does not plan for"))
+        assertEquals("Not included in this version of Fluidify", experiment.requirements[1].reason(english))
+
+        val italian = inLanguage("it")
+        assertTrue(experiment.summary(italian).contains("lossless"))
+        assertTrue(experiment.warning(italian)!!.contains("Spotify non prevede"))
+        assertEquals("Non incluso in questa versione di Fluidify", experiment.requirements[1].reason(italian))
+        assertEquals("Solo sui telefoni ARM a 64 bit", experiment.requirements[0].reason(italian))
+
+        // The six languages the engine does not speak: the warning is theirs, not the English one.
+        for (tag in listOf("de", "es", "fr", "hi", "pt", "tr")) {
+            val warning = experiment.warning(inLanguage(tag))!!
+            assertNotEquals(tag, experiment.warning(english), warning)
+            assertTrue(tag, warning.contains("Soloist"))
+        }
+        // French speaks to the listener with «vous», as the rest of the app (4/12).
+        assertTrue(experiment.summary(inLanguage("fr")).contains("votre abonnement"))
+    }
+
+    @Test
+    fun `the Lab's own words come from the app too, with the link to the page`() {
+        val english = FluidLabLabels.fromResources(inLanguage("en"), FluidifyExperiments.LabWords)
+        assertEquals("Experimental features", english.sectionTitle)
+        assertEquals("Turn on “Soloist”?", english.confirmTitle("Soloist"))
+        assertEquals("Soloist settings", english.openSettings("Soloist"))
+
+        val german = FluidLabLabels.fromResources(inLanguage("de"), FluidifyExperiments.LabWords)
+        assertEquals("Experimentelle Funktionen", german.sectionTitle)
+        assertEquals("„Soloist“ einschalten?", german.confirmTitle("Soloist"))
+        assertEquals("Soloist-Einstellungen", german.openSettings("Soloist"))
+        assertEquals("Einschalten", german.confirmTurnOn)
+
+        val italian = FluidLabLabels.fromResources(inLanguage("it"), FluidifyExperiments.LabWords)
+        assertEquals("Funzioni sperimentali", italian.sectionTitle)
+        assertEquals("Impostazioni di Soloist", italian.openSettings("Soloist"))
+
+        // Every language has every word: none falls back to the engine's Italian or English.
+        for (tag in listOf("es", "fr", "hi", "pt", "tr")) {
+            val words = FluidLabLabels.fromResources(inLanguage(tag), FluidifyExperiments.LabWords)
+            assertNotEquals(tag, english.sectionTitle, words.sectionTitle)
+            assertNotEquals(tag, italian.sectionTitle, words.sectionTitle)
+            assertNotEquals(tag, english.sectionFootnote, words.sectionFootnote)
+            assertTrue(tag, words.openSettings("Soloist").contains("Soloist"))
+        }
     }
 
     @Test

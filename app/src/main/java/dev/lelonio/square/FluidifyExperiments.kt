@@ -7,6 +7,7 @@ import dev.antigravity.fluidengine.foundation.lab.FluidExperimentRequirement
 import dev.antigravity.fluidengine.foundation.lab.FluidExperimentStatus
 import dev.antigravity.fluidengine.foundation.lab.FluidLab
 import dev.antigravity.fluidengine.foundation.lab.FluidLabState
+import dev.antigravity.fluidengine.ui.fluid.lab.FluidLabLabelResources
 import dev.lelonio.square.playback.soloist.Soloist
 import dev.lelonio.square.playback.soloist.SoloistChoice
 import dev.lelonio.square.playback.soloist.SoloistRuntime
@@ -31,34 +32,44 @@ object FluidifyExperiments {
      * Off by default, asked for confirmation before it is switched on, and
      * only where it can run: a 64-bit ARM phone, and a build of Fluidify that
      * carries Soloist's runtime (`-Pfluidify.soloist=true`).
+     *
+     * The words are the app's resources (engine F8.98), so Android picks the
+     * app's language for them; `soloist_lab_*` in `strings_soloist_ui.xml`.
+     * Switched on, its row links to the Soloist page («Soloist settings ›»,
+     * F8.99): the section says where that goes (`onOpenSettings`).
      */
     fun soloist(
         runtimePresent: () -> Boolean,
-        arm64: FluidExperimentRequirement = FluidExperimentRequirement.Arm64,
+        arm64: FluidExperimentRequirement = FluidExperimentRequirement.arm64(R.string.soloist_lab_requirement_arm64),
     ) = FluidExperiment(
         key = SOLOIST_KEY,
-        title = "Soloist",
-        summary = "Plays Spotify with Soloist, Spotify's own player, in lossless quality when your plan has it. " +
-            "When Soloist cannot play, Fluidify's built-in player takes over by itself. Audio effects are off while Soloist plays.",
-        titleItalian = "Soloist",
-        summaryItalian = "Suona Spotify con Soloist, il player di Spotify, in qualità lossless se il tuo abbonamento la include. " +
-            "Quando Soloist non può suonare, torna da solo il player di Fluidify. Con Soloist gli effetti audio sono spenti.",
-        warning = "Soloist is Spotify's player for Linux; Fluidify runs it in a way Spotify does not plan for. " +
-            "It may stop working with any update, it signs in with your Spotify account and a key you create on " +
-            "Spotify's developer site, and it uses more data and battery.",
-        warningItalian = "Soloist è il player di Spotify per Linux; Fluidify lo fa girare in un modo che Spotify non prevede. " +
-            "Può smettere di funzionare a ogni aggiornamento, entra col tuo account Spotify e con una chiave che crei " +
-            "sul sito di Spotify per sviluppatori, e consuma più dati e batteria.",
+        titleRes = R.string.soloist_lab_title,
+        summaryRes = R.string.soloist_lab_summary,
+        warningRes = R.string.soloist_lab_warning,
         requirements = listOf(
             arm64,
-            FluidExperimentRequirement(
-                key = "soloist-runtime",
-                reason = "Not included in this version of Fluidify",
-                reasonItalian = "Non incluso in questa versione di Fluidify",
-                check = runtimePresent,
-            ),
+            FluidExperimentRequirement("soloist-runtime", R.string.soloist_lab_requirement_runtime, runtimePresent),
         ),
         confirmBeforeEnabling = true,
+        hasSettings = true,
+    )
+
+    /**
+     * The Lab's own words in the app's languages (engine F8.98): the
+     * section, its states, the confirmation, and «%1$s settings» (F8.99).
+     */
+    val LabWords = FluidLabLabelResources(
+        sectionTitle = R.string.lab_section_title,
+        sectionFootnote = R.string.lab_section_footnote,
+        experimentalBadge = R.string.lab_experimental,
+        turnedOffRemotely = R.string.lab_turned_off,
+        unavailable = R.string.lab_unavailable,
+        nextLaunch = R.string.lab_next_launch,
+        confirmTitle = R.string.lab_confirm_title,
+        confirmDefault = R.string.lab_confirm_default,
+        confirmTurnOn = R.string.lab_turn_on,
+        cancel = R.string.lab_cancel,
+        openSettings = R.string.lab_open_settings,
     )
 
     /**

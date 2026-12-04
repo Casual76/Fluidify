@@ -55,19 +55,6 @@ internal fun soloistOn(): Boolean {
     return SoloistRuntime.packaged && choice.wanted
 }
 
-/** The row under the Lab's section that opens the Soloist page (the Lab's own row has no chevron). */
-@Composable
-internal fun SoloistLabRow(onOpen: () -> Unit) {
-    Section(null) {
-        FluidListRow(
-            title = stringResource(R.string.soloist_page_title),
-            subtitle = stringResource(R.string.soloist_page_summary),
-            onClick = onOpen,
-            subtitleMaxLines = 2,
-        )
-    }
-}
-
 /** The page's state, read again every two seconds while it is on screen (off the main thread). */
 @Composable
 private fun rememberSoloistPage(): SoloistPageState? {
