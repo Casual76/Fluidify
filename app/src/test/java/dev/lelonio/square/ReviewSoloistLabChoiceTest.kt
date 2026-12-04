@@ -32,6 +32,7 @@ class ReviewSoloistLabChoiceTest {
         assertFalse(FluidifyExperiments.isOffered(unsupported))
         assertTrue(unpackaged.state.value.isChosen(key))
         assertFalse(unpackaged.isEnabled(key))
+        assertFalse(FluidifyExperiments.soloistChoice(unpackaged.state.value).wanted)
         val upgraded = FluidLab(listOf(supported), store)
         assertTrue(upgraded.state.value.isChosen(key))
     }
@@ -60,6 +61,7 @@ class ReviewSoloistLabChoiceTest {
         val lab = FluidLab(listOf(unsupported), store)
         assertFalse(lab.experiments.any(FluidifyExperiments::isOffered))
         assertFalse(FluidifyExperiments.wantsManifest(lab))
+        assertFalse(FluidifyExperiments.soloistChoice(lab.state.value).wanted)
         assertTrue(store.readAll()[key] == true)
         assertTrue(FluidLab(listOf(supported), store).isEnabled(key))
     }

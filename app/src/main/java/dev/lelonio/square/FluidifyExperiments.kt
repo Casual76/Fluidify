@@ -92,13 +92,14 @@ object FluidifyExperiments {
      * What the Lab says about Soloist, as `:soloist` reads it. The listener's
      * choice counts while the feature is visible; switched off from afar it is
      * kept and Soloist is suspended (`SoloistRemotePolicy(suspended = true)`),
-     * as Alessio's emergency brake wants. A phone or build that cannot run it
-     * is told apart by `:soloist` itself (UNSUPPORTED).
+     * as Alessio's emergency brake wants. Missing requirements leave the
+     * saved choice dormant so the playback link has no work to start.
      */
     fun soloistChoice(state: FluidLabState): SoloistChoice {
         val status = state.status(SOLOIST_KEY)
         return SoloistChoice(
-            wanted = state.isChosen(SOLOIST_KEY) && status != FluidExperimentStatus.Hidden,
+            wanted = state.isChosen(SOLOIST_KEY) &&
+                (status == FluidExperimentStatus.Available || status == FluidExperimentStatus.TurnedOffRemotely),
             remoteOff = status == FluidExperimentStatus.TurnedOffRemotely,
         )
     }
