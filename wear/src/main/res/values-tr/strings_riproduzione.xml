@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_refused">Spotify şu anda şarkı çalmaya izin vermiyor. Birkaç dakika sonra tekrar dene.</string>
+    <string name="key_refused_account">Spotify bu hesabın Fluidify gibi uygulamalarda şarkı çalmasına izin vermiyor. Başka bir Premium hesapla çalışabilir.</string>
+</resources>

@@ -27,6 +27,8 @@ object ErrorMessages {
         ActivePlayback.ENGINE_SIGNED_OUT -> R.string.engine_signed_out
         ActivePlayback.ENGINE_PREMIUM -> R.string.engine_premium
         ActivePlayback.ENGINE_FAILED -> R.string.engine_failed
+        ActivePlayback.KEY_REFUSED -> R.string.key_refused
+        ActivePlayback.KEY_REFUSED_ACCOUNT -> R.string.key_refused_account
         AckErrors.CONTEXT, AckErrors.EMPTY -> R.string.error_context
         AckErrors.NOT_FOUND -> R.string.error_not_found
         AckErrors.NOT_IN_QUEUE -> R.string.error_not_in_queue

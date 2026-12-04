@@ -172,6 +172,19 @@ class WearApp : Application(), dev.lelonio.square.playback.CoreHost {
      */
     override val qualityIsAutomatic: Boolean get() = true
 
+    /**
+     * Spotify refusing the songs while the watch plays by itself (C18): said the way the watch
+     * says its other playback failures, a notice on screen or, with the app not in front, the
+     * quiet notification (BackgroundErrors). The player has already made it once per run of
+     * refusals. Only the watch's own player can be refused here, so it goes through it; one
+     * that was never built has nothing to say.
+     */
+    override fun onPlaybackRefused(accountWide: Boolean) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            localControls.takeIf { it.isInitialized() }?.value?.playbackRefused(accountWide)
+        }
+    }
+
     /** The queue screen's source: the phone's queue, or the watch's own when it is playing. */
     suspend fun queue(): Result<dev.pampa.fluidify.wear.protocol.QueueWindow> {
         if (playback.mode.value != dev.pampa.fluidify.wear.playback.PlaybackMode.WATCH) return library.queue()

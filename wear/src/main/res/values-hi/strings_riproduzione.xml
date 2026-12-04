@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_refused">Spotify अभी गाने चलाने नहीं दे रहा है। कुछ मिनट बाद फिर कोशिश करें।</string>
+    <string name="key_refused_account">Spotify इस खाते को Fluidify जैसे ऐप में गाने चलाने नहीं देता। किसी दूसरे Premium खाते से चल सकता है।</string>
+</resources>

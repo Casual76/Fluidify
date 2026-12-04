@@ -85,6 +85,11 @@ class LocalControls(
     private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 4)
     override val errors: SharedFlow<String> = _errors.asSharedFlow()
 
+    /** Spotify refused the song waiting to start (C18); see WearApp.onPlaybackRefused. */
+    fun playbackRefused(accountWide: Boolean) {
+        _errors.tryEmit(dev.pampa.fluidify.wear.playback.ActivePlayback.keyRefusal(accountWide))
+    }
+
     private var controller: MediaController? = null
     private var connecting = false
 

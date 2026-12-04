@@ -344,6 +344,16 @@ class ActivePlayback(
         const val ENGINE_PREMIUM = "engine-premium"
         const val ENGINE_FAILED = "engine-failed"
 
+        /**
+         * Spotify refusing the keys songs need, while the watch plays by itself (C18): once
+         * for a run of refusals, as on the phone; the second when it refuses this account
+         * whatever is tried. Said by the player through WearApp.onPlaybackRefused.
+         */
+        const val KEY_REFUSED = "key-refused"
+        const val KEY_REFUSED_ACCOUNT = "key-refused-account"
+
+        fun keyRefusal(accountWide: Boolean): String = if (accountWide) KEY_REFUSED_ACCOUNT else KEY_REFUSED
+
         fun engineError(status: EngineStatus?): String = when (status) {
             EngineStatus.NEEDS_PHONE -> ENGINE_NEEDS_PHONE
             EngineStatus.SIGNED_OUT -> ENGINE_SIGNED_OUT

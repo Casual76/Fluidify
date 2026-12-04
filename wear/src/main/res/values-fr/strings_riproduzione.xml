@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_refused">Spotify n\'autorise pas la lecture de morceaux pour le moment. Réessayez dans quelques minutes.</string>
+    <string name="key_refused_account">Spotify n\'autorise pas ce compte à lire des morceaux dans des applications comme Fluidify. Un autre compte Premium pourrait fonctionner.</string>
+</resources>

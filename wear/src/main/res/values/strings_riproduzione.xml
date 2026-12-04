@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- C18 on the watch: Spotify refusing the songs while the watch plays by itself (see docs/piano-4.0/correzioni/RIPRODUZIONE.md). -->
+<resources>
+    <string name="key_refused">Spotify isn\'t letting songs play right now. Try again in a few minutes.</string>
+    <string name="key_refused_account">Spotify doesn\'t let this account play songs in apps like Fluidify. Another Premium account may work.</string>
+</resources>

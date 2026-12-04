@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_refused">Spotify lässt gerade keine Songs abspielen. Versuch es in ein paar Minuten noch einmal.</string>
+    <string name="key_refused_account">Spotify lässt dieses Konto in Apps wie Fluidify keine Songs abspielen. Mit einem anderen Premium-Konto kann es funktionieren.</string>
+</resources>
