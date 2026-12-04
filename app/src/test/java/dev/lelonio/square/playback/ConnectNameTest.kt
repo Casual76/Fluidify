@@ -40,4 +40,12 @@ class ConnectNameTest {
         assertEquals(ConnectName.MAX_LENGTH, long.length)
         assertTrue(long.endsWith(" (Fluidify prova)"))
     }
+    @Test fun aUnicodeCharacterIsNeverCutByEitherSuffix() {
+        val suffix = " (Fluidify)"
+        val prefix = "x".repeat(ConnectName.MAX_LENGTH - suffix.length - 1)
+        assertEquals(prefix + suffix, ConnectName.of(prefix + "👩‍🔬", false))
+        val soloistSuffix = " · Soloist (Fluidify prova)"
+        val soloistPrefix = "x".repeat(SoloistConnectName.MAX_LENGTH - soloistSuffix.length - 1)
+        assertEquals(soloistPrefix + soloistSuffix, SoloistConnectName.of(soloistPrefix + "👩‍🔬", true))
+    }
 }

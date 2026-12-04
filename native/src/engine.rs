@@ -970,7 +970,6 @@ fn start_impl(
     spawn_event_pump(
         events_rx,
         listener,
-        device_name.to_string(),
         cache_dir.to_string(),
         !legacy,
     );
@@ -1740,7 +1739,6 @@ pub fn refresh_cluster() -> EngineResult<()> {
 fn spawn_event_pump(
     events: std::sync::mpsc::Receiver<Pump>,
     listener: EventListener,
-    device_name: String,
     state_dir: String,
     managed_network: bool,
 ) {
@@ -1754,7 +1752,7 @@ fn spawn_event_pump(
                 return;
             }
 
-            log::info!("event pump started for device {device_name}");
+            log::info!("playback event pump started");
             // What the account's listening history is built from; see events.rs.
             // Built on the first session, which arrives before any of its
             // events, and rebound to each one after that.

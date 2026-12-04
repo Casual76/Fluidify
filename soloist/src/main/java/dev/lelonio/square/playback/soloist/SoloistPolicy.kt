@@ -193,7 +193,9 @@ object SoloistConnectName {
     fun of(deviceName: String?, testBuild: Boolean): String {
         val suffix = if (testBuild) " · Soloist (Fluidify prova)" else " · Soloist (Fluidify)"
         val phone = deviceName?.replace(Regex("[\\p{Cntrl}]"), "")?.trim().orEmpty().ifEmpty { "Android" }
-        return phone.take(MAX_LENGTH - suffix.length).trimEnd() + suffix
+        val end = Regex("\\X").findAll(phone).takeWhile { it.range.last < MAX_LENGTH - suffix.length }
+            .lastOrNull()?.range?.last?.plus(1) ?: 0
+        return phone.substring(0, end).trimEnd().ifEmpty { "Android" } + suffix
     }
 }
 

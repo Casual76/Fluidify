@@ -1,33 +1,29 @@
 package dev.pampa.fluidify.wear.standalone
 
+import android.app.Application
+import android.content.ContextWrapper
+import android.provider.Settings
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowBuild
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class)
 class WatchNameTest {
-
-    @Test
-    fun theSerialAfterTheNameIsLeftOut() {
-        assertEquals("Galaxy Watch7", WatchName.clean("Galaxy Watch7 (L5LJ)"))
-    }
-
-    @Test
-    fun aPlainNameStaysAsItIs() {
-        assertEquals("Pixel Watch 3", WatchName.clean("  Pixel Watch 3 "))
-        assertEquals("Watch (of Anna's)", WatchName.clean("Watch (of Anna's)"))
-    }
-
-    @Test
-    fun blankIsNoName() {
-        assertNull(WatchName.clean("   "))
-    }
-
-    @Test
-    fun theConnectNameSaysFluidifyAndTheTestCopySaysSo() {
-        assertEquals("Galaxy Watch7 (Fluidify)", WatchName.withApp("Galaxy Watch7", testBuild = false))
-        assertEquals("Galaxy Watch7 (Fluidify prova)", WatchName.withApp("Galaxy Watch7", testBuild = true))
-        val long = WatchName.withApp("w".repeat(100), testBuild = true)
-        assertEquals(64, long.length)
-        assertEquals(true, long.endsWith(" (Fluidify prova)"))
+    @Test fun connectUsesTheModelEvenWhenTheWatchHasAPersonalName() {
+        val app = RuntimeEnvironment.getApplication()
+        ShadowBuild.setModel("Galaxy Watch7")
+        Settings.Global.putString(app.contentResolver, Settings.Global.DEVICE_NAME, "Personal watch")
+        for (test in listOf(false, true)) {
+            val context = object : ContextWrapper(app) {
+                override fun getPackageName() = "dev.pampa.fluidify" + if (test) ".e4" else ""
+            }
+            val suffix = if (test) " (Fluidify prova)" else " (Fluidify)"
+            assertEquals("Galaxy Watch7" + suffix, WatchName.connectName(context))
+        }
     }
 }

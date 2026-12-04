@@ -211,28 +211,23 @@ class WearRpcHandler(private val app: SquareApplication, private val bridge: Pho
         // On the main thread, where the player refreshes it too: RemoteConnect's maps are not
         // shared across threads, and a refresh from IO raced the player's.
         withContext(Dispatchers.Main.immediate) { runCatching { RemoteConnect.refresh() } }
-        val phone = withContext(Dispatchers.Main.immediate) { bridge.currentDevice() }
+        val phone = withContext(Dispatchers.Main.immediate) { bridge.phoneDevice() }
         val others = RemoteConnect.devices.value.filterNot { it.isThisPhone }.map { device ->
             DeviceInfo(
                 id = device.id,
                 name = device.name,
                 kind = PhoneWearBridge.kindOf(device.type),
                 isThisPhone = false,
-                volume = device.volume / 65535f,
-                canSetVolume = true,
+                volume = device.volume.coerceAtLeast(0) / 65535f,
+                canSetVolume = device.volume >= 0,
             )
         }
-        val thisPhone = if (phone.isThisPhone) phone else phone.copy(
-            id = PhoneWearBridge.PHONE_DEVICE_ID,
-            name = dev.lelonio.square.playback.ConnectName.of(app),
-            isThisPhone = true,
-        )
         val activeId = if (RemoteConnect.elsewhereActive.value) {
             RemoteConnect.devices.value.firstOrNull { it.active && !it.isThisPhone }?.id
         } else {
             PhoneWearBridge.PHONE_DEVICE_ID
         }
-        return DeviceList(devices = listOf(thisPhone.copy(id = PhoneWearBridge.PHONE_DEVICE_ID)) + others, activeId = activeId)
+        return DeviceList(devices = listOf(phone) + others, activeId = activeId)
     }
 
     /**

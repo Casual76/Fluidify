@@ -91,7 +91,7 @@ class AndroidSoloistHost(
     override fun wanted() = SoloistSwitch.current.wanted
     override fun online() = network()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
 
-    override fun deviceName(): String? = phoneName(context)
+    override fun deviceName(): String = Build.MODEL
 
     override fun appUsername(): String? = username()
     override fun prepareRuntime() {
@@ -207,7 +207,7 @@ class Soloist private constructor(context: Context) {
      * guide shows it word for word (Square PR #277), so the right one is
      * chosen among the devices (#261).
      */
-    fun connectName(): String = SoloistConnectName.of(phoneName(app), app.packageName.endsWith(".e4"))
+    fun connectName(): String = SoloistConnectName.of(Build.MODEL, app.packageName.endsWith(".e4"))
 
     /** The account librespot is signed in to, for the account check (S4 wires it). */
     @Volatile
