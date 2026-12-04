@@ -16,6 +16,7 @@ Raccoglie in un posto solo le prove sul telefono, sul tablet e sull'orologio di 
 | Soloist S6–S7 | [soloist/S6-S7.md](soloist/S6-S7.md), prove 19–29 (la 29: il focus dopo INT-3) | circa 2 h 15 min |
 | Riproduzione e Connect (R10, R12, R13, C25, C26, C24, C18 sull'orologio, Soloist subito) | [correzioni/RIPRODUZIONE.md](correzioni/RIPRODUZIONE.md) | circa 2 h 05 min (A14–A20 e B27–B30) |
 | Interfaccia e R26 | [INTERFACCIA.md](INTERFACCIA.md) | circa 1 h sul S25 (+5 min per A25) e 10 min sul Tab nel blocco A (A21–A27), 12 min sul S25 nel blocco B (B5 e B31) |
+| Engine R27 | [engine/R27.md](engine/R27.md) | 5 min nel blocco A (A28) e 5 min nel blocco B (B32) |
 
 Ogni prova si segna **PASS**, **FAIL** oppure **NV** (non verificabile: manca una condizione, per esempio
 Spotify non rifiuta mai i brani durante la sessione). Per un FAIL basta scrivere il numero della prova,
@@ -45,8 +46,8 @@ da lanciare **con** `-Pfluidify.soloist=true`); lui fa anche l'installazione via
 
 | Blocco | Galaxy S25 | Tab S9 | Galaxy Watch7 | In tutto (a occhio) |
 |---|---|---|---|---|
-| **A, senza Soloist** | circa 6 h 25 min | circa 45 min | circa 40 min (insieme al telefono) | circa **7 h 10 min** (+5 min per A25) |
-| **B, Soloist** | circa 6 h 10 min | circa 1 h 30 min | circa 25 min (insieme al telefono) | circa **7 h 40 min** |
+| **A, senza Soloist** | circa 6 h 30 min | circa 45 min | circa 40 min (insieme al telefono) | circa **7 h 15 min** (+5 min per A25) |
+| **B, Soloist** | circa 6 h 15 min | circa 1 h 30 min | circa 25 min (insieme al telefono) | circa **7 h 45 min** |
 
 I tempi dell'orologio sono **dentro** quelli del telefono (si prova con tutti e due in mano). Il Tab S9
 si può fare in un momento diverso, perché le sue prove non dipendono da quelle del telefono, ma il Tab
@@ -108,10 +109,11 @@ a raccontare un difetto trovato prima.
 | A25 | S25 | **Facoltativo — passaggio a una build senza Soloist.** Servono i due APK di prova `.e4` installabili sugli stessi dati. Accendi Soloist nella build che lo contiene, passa a quella senza e apri Impostazioni → App: la sezione «Funzioni sperimentali» e la riga Soloist sono nascoste. Torna alla build con Soloist e controlla che la riga riappaia con la scelta accesa. Spegnilo prima di continuare il blocco A | INTERFACCIA | 5 min |
 | A26 | S25, Tab | **Wrapped, il visore nuovo (R26).** Le storie salgono dal basso sopra la barra e il mini player. Tocco a destra avanti, a sinistra indietro; dito tenuto: la storia si ferma, dopo un po' le barre spariscono e tornano alzando il dito (la musica continua); trascinando giù poco torna su, oltre chiude; Indietro chiude. Fra le storie lo sfondo cambia colore piano (niente salti). Storia per storia, controlla parole, tasti, ora e maniglia mentre passano gli aloni, anche sui fondi intermedi. Controlla che le barre di Android tornino normali alla chiusura. **Testo grande al 200%**: il numero dei minuti e i titoli grandi non escono dallo schermo (si rimpiccioliscono, nessuna parola spezzata). Trascina giù per chiudere partendo dalla zona del testo, prima mentre la colonna può ancora scorrere e poi quando è in cima. Riprova partendo fuori dal testo e controlla X e Indietro. **TalkBack**: le storie non vanno avanti da sole, si sente la storia intera e «Storia 2 di 5», azioni «Storia successiva», «Storia precedente», «Metti in pausa le storie», «Chiudi il Wrapped», i due tasti in fondo; in **tedesco** «Story 2 von 5». **Rimuovi animazioni**: le storie si danno il cambio sfumando. Pausa e Muto: la canzone di prima riparte; Alla chiusura con X, trascinamento, Indietro o schermo spento, la canzone riparte dal suo punto con la stessa coda. **Tab** in orizzontale: le parole in una colonna centrale, il fondo a tutto schermo | INTERFACCIA | 15 min (+5 Tab) |
 | A27 | S25 | **«Segnala un problema» nelle lingue (R26).** Lingua dell'app **tedesca**: Informazioni → «Problem melden», il foglio dice «Was stimmt nicht?», «Was gesendet wird», «Alles anzeigen, was gesendet wird»; «ZIP-Datei vorbereiten» → il foglio Condividi in tedesco («In Dateien sichern», «Weitere Apps…»). **⚠ foglio**: non scegliere niente, chiudi con Indietro. Lo stesso, più in fretta, in **portoghese** e in **turco**. Rimetti l'italiano | INTERFACCIA | 6 min |
+| A28 | S25 | **Colore Pampa (R27).** A lettore vuoto, annota la scelta iniziale di Pampa Store. Seleziona il colore di serie e osservalo sul telefono e sul widget. Poi in Aspetto di Pampa Store scegli un accento dello stesso colore (`#504CC7` in chiaro, `#8A89E2` in scuro) e torna a Fluidify. L’accento deve essere lo stesso visto prima, sia in chiaro sia in scuro. Avvia un brano con una copertina di colore diverso e controlla che l’accento la segua. Ripristina la scelta dello Store che avevi all’inizio | R27 | 5 min |
 
-Totale S25 circa **6 h 25 min**, più **5 min** se si fa A25. Sul Tab S9 circa **45 min**
+Totale S25 circa **6 h 30 min**, più **5 min** se si fa A25. Sul Tab S9 circa **45 min**
 (A1, A6, A7, A23, A26). Se serve dividere la sessione sul telefono, fare **A1–A5** (circa 2 h 20 min),
-poi **A6–A13** (circa 1 h 40 min sul telefono), infine **A14–A27** (circa 2 h 25 min, più A25 se fattibile).
+poi **A6–A13** (circa 1 h 40 min sul telefono), infine **A14–A28** (circa 2 h 30 min, più A25 se fattibile).
 A21 si può fare subito dopo A3. Quando si apre il Wrapped in A7, si possono fare insieme A22, A23 e A26.
 
 Il tasto delle cuffie ad app chiusa si prova in A17. Le ricerche recenti si verificano in A21, la canzone
@@ -166,9 +168,10 @@ qui restano solo i controlli di 2 e 4 che la guida non copre.
 | B29 | S25 | **R10 con Soloist.** Con l’interruttore acceso, togliere Fluidify dalle recenti durante il primo caricamento e a musica avviata. La musica prosegue e si ferma dalla notifica. Ripetere con coda in pausa e con il PC in ascolto. Il servizio del telefono si chiude mentre il PC continua a suonare. Rispegnere l’interruttore | RIPRODUZIONE R10 | 5 min |
 | B30 | S25 | **C26 dopo Soloist.** Lasciare un brano in pausa su librespot, avviare Soloist e scegliere un brano scaricato. Premere play mentre si torna a librespot. Deve suonare il brano scaricato senza riprendere la coda vecchia o mandare il play a Soloist. Ripetere premendo pausa durante il caricamento | RIPRODUZIONE C26 | 5 min |
 | B31 | S25 | **Laboratorio (R26).** Con Soloist acceso, la sua riga nelle Funzioni sperimentali mostra sotto la descrizione «**Impostazioni di Soloist ›**»: il tocco (anche un po' sopra o sotto la scritta) apre la pagina di Soloist e **non** spegne Soloist; sotto la sezione **non** c'è più la riga «Soloist ›» di prima. Con **TalkBack** la riga è un interruttore con l'azione «Impostazioni di Soloist». Lingua dell'app **francese**: titolo «Fonctions expérimentales», la riga di Soloist dà del «vous» («si votre abonnement l'inclut»), il collegamento «Réglages de Soloist»; spegni e riaccendi: la conferma «Activer « Soloist » ?» e l'avviso in francese. In **tedesco** «Soloist-Einstellungen». «Segnala un problema» → «Mostra tutto quello che parte»: la sezione si chiama «Registro di Soloist» (in tedesco «Soloist-Protokoll»). Rimetti l'italiano | INTERFACCIA | 10 min |
+| B32 | S25 | **Primo tocco fuori dalla card di Soloist (R27).** Durante il download o l’abbinamento, apri la card dalla pillola in alto. Tocca una riga di navigazione fuori dalla card. La card si chiude, l’attività continua e resti nella stessa pagina. Tocca di nuovo la stessa riga e verifica che la pagina si apra. Se l’attività è troppo breve per aprire la card, segna NV | R27 | 5 min |
 
-Totale S25 circa **6 h 10 min** (circa 6 h senza B26, 5 h 30 min senza Jam né B26). Conviene
-fare **B1–B12** (circa 3 h), poi **B13–B20 e B27–B31** (circa 1 h 55 min), infine **B21–B26**
+Totale S25 circa **6 h 15 min** (circa 6 h 05 min senza B26, 5 h 35 min senza Jam né B26). Conviene
+fare **B1–B12** (circa 3 h 05 min, inclusa B32 durante il download o l’abbinamento), poi **B13–B20 e B27–B31** (circa 1 h 55 min), infine **B21–B26**
 (circa 1 h 15 min, con il secondo telefono e la data da spostare). B27 e B31 si fanno prima di B23,
 con Soloist ancora configurato.
 
