@@ -1198,9 +1198,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val retryAvailable: Boolean = false,
         /** L10: the next page of the same search is on its way. */
         val loadingMore: Boolean = false,
-        /** L10: no more pages for this search. */
-        val exhausted: Boolean = false,
-    )
+        /** L10: what the chips may still page through; see SearchRequestCoordinator.Snapshot. */
+        internal val paging: SearchRequestCoordinator.Snapshot? = null,
+    ) {
+        /** L10: whether the rows under [kind]'s chip may ask for another page. */
+        fun canLoadMore(kind: dev.lelonio.square.data.SearchResultKind): Boolean = paging?.canLoadMore(kind) == true
+
+        /** L10: [kind] has more to come, whether or not a page is on its way. */
+        fun mayPage(kind: dev.lelonio.square.data.SearchResultKind): Boolean = paging?.mayPage(kind) == true
+    }
 
     private val _search = MutableStateFlow(SearchState())
     val search: StateFlow<SearchState> = _search.asStateFlow()
@@ -1219,7 +1225,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 query = value.query, loading = value.loading, results = value.results,
                 error = value.error?.let(::describe), needsSetup = value.needsSetup,
                 resultScope = value.resultScope, retryAvailable = value.retryAvailable,
-                loadingMore = value.loadingMore, exhausted = value.exhausted,
+                loadingMore = value.loadingMore, paging = value,
             ) }
         },
         debounceMs = SEARCH_DEBOUNCE_MS,
@@ -1240,14 +1246,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * the list as it nears its end. Same account, same network rules and same
      * backend as the first page; see SearchRequestCoordinator.loadMore.
      */
-    fun loadMoreSearch() {
+    fun loadMoreSearch(kind: dev.lelonio.square.data.SearchResultKind) {
         val accounts = container.accountLocalData
         val access = searchAccess ?: return
         if (!accounts.isCurrent(access) || !accounts.isOnlineCurrent(access)) return
         val query = _search.value.query
         val backend = container.activeBackend
         val permit = runCatching { SpotifyNetworkPolicy.capture() }.getOrNull() ?: return
-        searchRequests.loadMore({ write -> accounts.use(access, write) }) { offset ->
+        searchRequests.loadMore(kind, { write -> accounts.use(access, write) }) { offset ->
             accounts.requireOnline(access)
             permit.check()
             backend.searchMore(query, SearchLabels(

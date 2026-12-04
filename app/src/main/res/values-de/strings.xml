@@ -553,4 +553,6 @@
         <item quantity="one">%1$d Song zu %2$s hinzugefügt</item>
         <item quantity="other">%1$d Songs zu %2$s hinzugefügt</item>
     </plurals>
+    <string name="removed_from_recent_searches">%1$s aus den letzten Suchen entfernt</string>
+    <string name="undo">Rückgängig</string>
 </resources>

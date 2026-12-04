@@ -565,4 +565,6 @@
         <item quantity="one">Aggiunto %1$d brano a %2$s</item>
         <item quantity="other">Aggiunti %1$d brani a %2$s</item>
     </plurals>
+    <string name="removed_from_recent_searches">%1$s tolto dalle ricerche recenti</string>
+    <string name="undo">Annulla</string>
 </resources>

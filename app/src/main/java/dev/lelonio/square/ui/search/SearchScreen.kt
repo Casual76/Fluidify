@@ -44,6 +44,7 @@ import dev.lelonio.square.R
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.SearchItem
 import dev.lelonio.square.data.SearchResultScope
+import dev.lelonio.square.data.countOf
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.Artwork
 import dev.lelonio.square.ui.components.SwipeToQueue
@@ -51,6 +52,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import dev.antigravity.fluidengine.ui.fluid.FluidSwipeAction
 import dev.antigravity.fluidengine.ui.fluid.fluidSwipeActions
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidSwipeState
@@ -67,12 +70,16 @@ import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.DotsThree
 
 /** Which kind of result the page is showing. */
-private enum class Kind(@StringRes val label: Int) {
-    ALL(R.string.feed_all),
-    TRACKS(R.string.tracks),
-    ARTISTS(R.string.artists),
-    ALBUMS(R.string.albums),
-    PLAYLISTS(R.string.playlists),
+private enum class Kind(
+    @StringRes val label: Int,
+    /** The rows this chip pages through (L10); none for the combined page. */
+    val results: dev.lelonio.square.data.SearchResultKind?,
+) {
+    ALL(R.string.feed_all, null),
+    TRACKS(R.string.tracks, dev.lelonio.square.data.SearchResultKind.TRACKS),
+    ARTISTS(R.string.artists, dev.lelonio.square.data.SearchResultKind.ARTISTS),
+    ALBUMS(R.string.albums, dev.lelonio.square.data.SearchResultKind.ALBUMS),
+    PLAYLISTS(R.string.playlists, dev.lelonio.square.data.SearchResultKind.PLAYLISTS),
 }
 
 /**
@@ -109,9 +116,14 @@ fun SearchScreen(
     retryOnline: Boolean = false,
     onCancelWebApi: () -> Unit = {},
     /** L10 (Square a08d90bb): the next page, asked for as the list nears its end. */
-    onLoadMore: () -> Unit = {},
+    onLoadMore: (dev.lelonio.square.data.SearchResultKind) -> Unit = {},
     /** L10 (Square 9d6f7d33): one recent search out, dragged off to the right. */
-    onRemoveHistory: (String) -> Unit = {},
+    onRemoveHistory: (CatalogTrack) -> Unit = {},
+    /** The one just taken out, while it can still be put back; see HistoryRemoval. */
+    removedHistory: CatalogTrack? = null,
+    onUndoRemoveHistory: () -> Unit = {},
+    /** The menu of a recent search, which can also take it out; the track menu otherwise. */
+    onHistoryMenu: ((CatalogTrack) -> Unit)? = null,
 ) {
     var kind by remember(state.query, state.resultScope) { mutableStateOf(Kind.ALL) }
     // A new search answers a new question, so the page goes back to showing all
@@ -123,8 +135,10 @@ fun SearchScreen(
 
     // L10: more of the same search as the list nears its end. Only under a
     // kind's chip: the combined page shows each kind's best few, so a second
-    // page would change nothing on it. Keyed on the count as well, so a page
-    // that still leaves the end in view asks for the one after it.
+    // page would change nothing on it. Keyed on that kind's rows, so a page
+    // that brought some and still leaves the end in view asks for the next,
+    // and a kind that has ended (or a page that failed) asks nothing until
+    // the list is scrolled to its end again.
     val removeHistoryLabel = stringResource(R.string.remove_from_recent_searches)
     val queueLabel = stringResource(R.string.wf_i06_add_to_queue)
     val listState = rememberLazyListState()
@@ -135,10 +149,13 @@ fun SearchScreen(
             info.totalItemsCount > 0 && last >= info.totalItemsCount - LOAD_MORE_AHEAD
         }
     }
-    val paging = kind != Kind.ALL && !localResults && state.query.isNotBlank() && !state.loading &&
-        !state.exhausted && !state.results.isEmpty && state.error == null
-    LaunchedEffect(nearEnd, paging, state.results.count, state.loadingMore) {
-        if (nearEnd && paging && !state.loadingMore) onLoadMore()
+    val pagedKind = kind.results?.takeIf { !localResults }
+    // Not keyed on the page on its way: a page that failed would otherwise
+    // ask again the moment it ended, on every frame the end stays in view.
+    val paging = pagedKind != null && state.mayPage(pagedKind)
+    val pagedRows = pagedKind?.let { state.results.countOf(it) } ?: 0
+    LaunchedEffect(nearEnd, pagedKind, pagedRows, paging) {
+        if (nearEnd && paging && pagedKind != null && state.canLoadMore(pagedKind)) onLoadMore(pagedKind)
     }
 
     LazyColumn(
@@ -212,13 +229,17 @@ fun SearchScreen(
                 }
             }
 
-            state.query.isBlank() && history.isEmpty() -> item(contentType = "status") {
+            state.query.isBlank() && history.isEmpty() && removedHistory == null -> item(contentType = "status") {
                 StatusBox { Message(stringResource(R.string.search_prompt)) }
             }
 
             state.query.isBlank() -> {
                 item(contentType = "history-title") {
                     HistoryTitle(onClear = onClearHistory)
+                }
+                // L10: a few seconds to put it back, in its own place.
+                if (removedHistory != null) item(key = "history-undo", contentType = "undo") {
+                    HistoryUndo(removedHistory.name, onUndoRemoveHistory)
                 }
                 items(
                     count = history.size,
@@ -235,7 +256,7 @@ fun SearchScreen(
                         icon = PhosphorIcons.Regular.Trash,
                         color = MaterialTheme.colorScheme.error,
                         removesItem = true,
-                    ) { onRemoveHistory(track.uri) }
+                    ) { onRemoveHistory(track) }
                     val queueAction = FluidSwipeAction(
                         label = queueLabel,
                         icon = PhosphorIcons.Regular.Queue,
@@ -251,7 +272,7 @@ fun SearchScreen(
                         // be: playing the third song leaves the two after it
                         // to follow.
                         onClick = { onPlayTrack(history, index) },
-                        onMenu = { onTrackMenu(track) },
+                        onMenu = { (onHistoryMenu ?: onTrackMenu)(track) },
                         explicit = track.explicit,
                         modifier = Modifier
                             .testTag("search-history-row")
@@ -398,6 +419,34 @@ private fun LazyListScope.section(
             round = round,
             onClick = { onOpen(item) },
             onMenu = null,
+        )
+    }
+}
+
+/** "Removed from recent searches · Undo" (L10), said to TalkBack as it appears. */
+@Composable
+private fun HistoryUndo(title: String, onUndo: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)
+            .testTag("search-history-undo"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.removed_from_recent_searches, title),
+            style = MaterialTheme.typography.bodyMedium,
+            color = InkDim,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+        )
+        dev.antigravity.fluidengine.ui.fluid.FluidButton(
+            text = stringResource(R.string.undo),
+            onClick = onUndo,
+            style = dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle.Plain,
         )
     }
 }

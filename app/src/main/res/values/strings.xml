@@ -574,4 +574,6 @@
         <item quantity="one">Added %1$d song to %2$s</item>
         <item quantity="other">Added %1$d songs to %2$s</item>
     </plurals>
+    <string name="removed_from_recent_searches">%1$s removed from recent searches</string>
+    <string name="undo">Undo</string>
 </resources>

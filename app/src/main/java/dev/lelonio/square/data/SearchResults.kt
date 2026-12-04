@@ -53,6 +53,17 @@ data class SearchResults(
     }
 }
 
+/** The four kinds a search answers with, as the chips over the results name them (L10). */
+enum class SearchResultKind { TRACKS, ARTISTS, ALBUMS, PLAYLISTS }
+
+/** How many rows of [kind] these results hold. */
+fun SearchResults.countOf(kind: SearchResultKind): Int = when (kind) {
+    SearchResultKind.TRACKS -> tracks.size
+    SearchResultKind.ARTISTS -> artists.size
+    SearchResultKind.ALBUMS -> albums.size
+    SearchResultKind.PLAYLISTS -> playlists.size
+}
+
 /**
  * Maps a Web API search response.
  *

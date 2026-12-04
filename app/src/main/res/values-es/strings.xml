@@ -564,4 +564,6 @@
         <item quantity="one">%1$d canción añadida a %2$s</item>
         <item quantity="other">%1$d canciones añadidas a %2$s</item>
     </plurals>
+    <string name="removed_from_recent_searches">%1$s quitado de las búsquedas recientes</string>
+    <string name="undo">Deshacer</string>
 </resources>

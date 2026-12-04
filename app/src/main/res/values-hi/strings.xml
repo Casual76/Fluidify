@@ -568,4 +568,6 @@
         <item quantity="one">%2$s में %1$d गाना जोड़ा गया</item>
         <item quantity="other">%2$s में %1$d गाने जोड़े गए</item>
     </plurals>
+    <string name="removed_from_recent_searches">%1$s हाल की खोजों से हटाया गया</string>
+    <string name="undo">पूर्ववत करें</string>
 </resources>

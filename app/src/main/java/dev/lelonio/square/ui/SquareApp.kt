@@ -216,6 +216,8 @@ private data class TrackMenuRequest(
     val track: dev.lelonio.square.data.CatalogTrack,
     val removable: Boolean,
     val removeOccurrence: (() -> Unit)? = null,
+    /** A recent search: the menu can take it out of the list too (L10). */
+    val removeFromHistory: (() -> Unit)? = null,
 )
 
 /**
@@ -508,6 +510,14 @@ fun SquareApp(
     val recent by viewModel.recent.collectAsStateWithLifecycle()
     val search by viewModel.search.collectAsStateWithLifecycle()
     val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
+    // L10: a recent search taken out, with a few seconds to put it back. Here,
+    // where the scope outlives the search page, and forgotten for real when the
+    // app's screen goes.
+    val historyScope = rememberCoroutineScope()
+    val historyRemoval = remember {
+        dev.lelonio.square.ui.search.HistoryRemoval(historyScope, { uri -> viewModel.forgetSearchPlay(uri) })
+    }
+    androidx.compose.runtime.DisposableEffect(historyRemoval) { onDispose { historyRemoval.flush() } }
     val webApi by viewModel.webApi.collectAsStateWithLifecycle()
     val loginWaiting by viewModel.loginWaiting.collectAsStateWithLifecycle()
     val reverb by AudioEffects.reverb.collectAsStateWithLifecycle()
@@ -1493,11 +1503,23 @@ fun SquareApp(
                                     tracks.getOrNull(index)?.let(viewModel::recordSearchPlay)
                                     playSelection(tracks, index, null, false, searchLabel, 0L)
                                 },
-                                history = searchHistory,
-                                onClearHistory = viewModel::clearSearchHistory,
+                                history = historyRemoval.visible(searchHistory),
+                                onClearHistory = {
+                                    historyRemoval.undo()
+                                    viewModel.clearSearchHistory()
+                                },
                                 // L10 (Square a08d90bb, 9d6f7d33).
                                 onLoadMore = viewModel::loadMoreSearch,
-                                onRemoveHistory = { viewModel.forgetSearchPlay(it) },
+                                onRemoveHistory = historyRemoval::remove,
+                                removedHistory = historyRemoval.pending,
+                                onUndoRemoveHistory = historyRemoval::undo,
+                                onHistoryMenu = { track ->
+                                    trackMenu = TrackMenuRequest(
+                                        track = track,
+                                        removable = false,
+                                        removeFromHistory = { historyRemoval.remove(track) },
+                                    )
+                                },
                                 onEnqueue = onEnqueue,
                                 onTrackMenu = { track ->
                                     trackMenu = TrackMenuRequest(
@@ -3265,6 +3287,15 @@ fun SquareApp(
                         TrackSheetAction(stringResource(R.string.copy_link), PhosphorIcons.Regular.LinkSimple) {
                             trackMenu = null
                             clipboard.setText(AnnotatedString(menu.track.openLink()))
+                        }
+                        menu.removeFromHistory?.let { remove ->
+                            TrackSheetAction(
+                                stringResource(R.string.remove_from_recent_searches),
+                                PhosphorIcons.Regular.Trash,
+                            ) {
+                                trackMenu = null
+                                remove()
+                            }
                         }
                         if (menu.removable) {
                             TrackSheetAction(
