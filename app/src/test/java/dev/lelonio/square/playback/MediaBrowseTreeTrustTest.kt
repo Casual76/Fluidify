@@ -73,8 +73,7 @@ class MediaBrowseTreeTrustTest {
     private fun controller(own: Boolean, trusted: Boolean = false, packageName: String = "third.party.controller") =
         MediaSession.ControllerInfo.createTestOnlyControllerInfo(
             packageName, Process.myPid(), Process.myUid() + if (own) 0 else 100,
-            1, 1, trusted, Bundle.EMPTY,
-        )
+            1, 1, trusted, Bundle.EMPTY, /* packageNameVerified, Media3 1.11 */ true)
 
     private fun command(action: String) = SessionCommand(action, Bundle.EMPTY)
 

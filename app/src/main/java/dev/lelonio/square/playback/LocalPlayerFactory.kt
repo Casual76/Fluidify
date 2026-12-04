@@ -84,9 +84,10 @@ object LocalPlayerFactory {
                 val light = AudioLightProcessor()
                 val sink = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
-                .setAudioTrackProvider { config, attributes, sessionId ->
+                // Media3 1.11 (C24) hands the provider a context as well.
+                .setAudioTrackProvider { config, attributes, sessionId, trackContext ->
                     androidx.media3.exoplayer.audio.DefaultAudioSink.AudioTrackProvider.DEFAULT
-                        .getAudioTrack(config, attributes, sessionId).also(airPodsOutput::trackCreated)
+                        .getAudioTrack(config, attributes, sessionId, trackContext).also(airPodsOutput::trackCreated)
                 }
                 // The hardware path applies speed itself, below the processors,
                 // which would leave the vocoder with nothing to do and the

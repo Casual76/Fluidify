@@ -19,8 +19,10 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, manifest = Config.NONE, sdk = [35])
 class AirPodsFocusAndPinnedSinkTest {
-    @Test fun pinned151ProvidesPublicDefaultTrackFactoryNoReflectionContract() {
-        assertEquals("1.5.1", MediaLibraryInfo.VERSION)
+    // Pinned on purpose: a Media3 change is reviewed against the AirPods sink (C24 moved it
+    // from 1.5.1 to 1.11.1, where the provider also receives a Context; see LocalPlayerFactory).
+    @Test fun pinned1111ProvidesPublicDefaultTrackFactoryNoReflectionContract() {
+        assertEquals("1.11.1", MediaLibraryInfo.VERSION)
         assertNotNull(DefaultAudioSink.Builder::class.java.getMethod("setAudioTrackProvider",
             DefaultAudioSink.AudioTrackProvider::class.java))
         assertNotNull(DefaultAudioSink.AudioTrackProvider.DEFAULT)

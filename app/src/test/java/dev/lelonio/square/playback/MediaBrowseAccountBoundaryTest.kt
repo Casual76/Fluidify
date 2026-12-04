@@ -40,7 +40,7 @@ class MediaBrowseAccountBoundaryTest {
         val player = ExoPlayer.Builder(context).build()
         val session = MediaLibrarySession.Builder(context, player, tree).build()
         val controller = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
-            context.packageName, Process.myPid(), Process.myUid(), 1, 1, true, Bundle.EMPTY)
+            context.packageName, Process.myPid(), Process.myUid(), 1, 1, true, Bundle.EMPTY, /* packageNameVerified, Media3 1.11 */ true)
         try {
             val rootA = tree.onGetLibraryRoot(session, controller, null).get().value!!.mediaId
             val old = tree.onGetChildren(session, controller, rootA, 0, 20, null)

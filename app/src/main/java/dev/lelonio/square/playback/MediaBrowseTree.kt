@@ -470,6 +470,32 @@ class MediaBrowseTree private constructor(
         }
     }
 
+    /**
+     * Media3 1.9 (C24) says when a resumption request only asks what there is to
+     * resume, for the system's media controls to show it (the case behind Square
+     * #28 on Android 17). Then the saved queue is answered as it is, with no player
+     * swapped and no selection superseded; a request to play (a media button, the
+     * play on that card) goes the usual way, above.
+     */
+    override fun onPlaybackResumption(
+        mediaSession: MediaSession,
+        controller: MediaSession.ControllerInfo,
+        isForPlayback: Boolean,
+    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+        @Suppress("DEPRECATION")
+        if (isForPlayback) return onPlaybackResumption(mediaSession, controller)
+        val saved = resumable()
+            ?: return Futures.immediateFailedFuture(UnsupportedOperationException("nothing to resume"))
+        val tracks = savedInPlayingOrder(saved)
+        return Futures.immediateFuture(
+            MediaSession.MediaItemsWithStartPosition(
+                tracks.mapIndexed { index, track -> savedItem(track, saved, index == saved.cycleAnchorIndex) },
+                saved.index.coerceIn(0, tracks.lastIndex),
+                saved.positionMs,
+            ),
+        )
+    }
+
     /** The saved queue, when there is one this player can take. */
     private fun resumable(): dev.lelonio.square.data.SavedPlayback? =
         runCatching { playbackStore.load() }.getOrNull()?.takeIf { it.tracks.isNotEmpty() }
