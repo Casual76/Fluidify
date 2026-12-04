@@ -104,7 +104,7 @@ class C26TakeOverLoadTest {
 
     @Test fun neverActivatedTheQueueGoesAnywayAndTheNextPlayHandsItOverAgain() {
         choose(3)
-        after(LibrespotPlayer.TAKE_OVER_WAIT_MS + 100)
+        after(LibrespotConnect.TAKE_OVER_WAIT_MS + 100)
         assertEquals("tried once the wait is over", listOf(Load(3, playing = false)), refused)
         assertTrue(loads.isEmpty())
 

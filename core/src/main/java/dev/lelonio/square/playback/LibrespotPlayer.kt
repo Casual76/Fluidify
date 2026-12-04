@@ -198,9 +198,9 @@ class LibrespotPlayer(
     private var takeOverUntil = 0L
 
     /**
-     * Runs a load once this device is the active one, or once [TAKE_OVER_WAIT_MS]
+     * Runs a load once this device is the active one, or once [LibrespotConnect.TAKE_OVER_WAIT_MS]
      * have passed since the takeover. Asked again on the looper every
-     * [TAKE_OVER_POLL_MS] rather than slept on, so the player keeps answering
+     * [LibrespotConnect.TAKE_OVER_POLL_MS] rather than slept on, so the player keeps answering
      * meanwhile; a play pressed while waiting goes out with the load, which reads
      * the listener's intention when it is sent.
      */
@@ -213,7 +213,7 @@ class LibrespotPlayer(
             load()
             return
         }
-        handler.postDelayed({ afterTakeOver(generation, load) }, TAKE_OVER_POLL_MS)
+        handler.postDelayed({ afterTakeOver(generation, load) }, LibrespotConnect.TAKE_OVER_POLL_MS)
     }
 
     private fun cancelQueueLoad() {
@@ -350,6 +350,9 @@ class LibrespotPlayer(
 
     /** True when this adapter mirrors another Connect device rather than local audio. */
     val isRemotePlayback: Boolean get() = remote != null
+
+    /** Another device's music or the account's last track on screen, not this phone's queue. */
+    val isMirroring: Boolean get() = mirrored != null
 
     /** Observation only; does not acquire focus or touch the native engine. */
     fun observeAirPodsFocus(changed: () -> Unit): java.io.Closeable = focus.observeAirPodsFocus(changed)
@@ -664,7 +667,7 @@ class LibrespotPlayer(
                 .setDeviceInfo(
                     androidx.media3.common.DeviceInfo.Builder(androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_REMOTE)
                         .setMinVolume(0)
-                        .setMaxVolume(REMOTE_VOLUME_STEPS)
+                        .setMaxVolume(LibrespotConnect.REMOTE_VOLUME_STEPS)
                         .build(),
                 )
                 .setDeviceVolume(volume)
@@ -709,7 +712,7 @@ class LibrespotPlayer(
     }
 
     /**
-     * The other device's volume in [REMOTE_VOLUME_STEPS] steps, or null when the
+     * The other device's volume in [LibrespotConnect.REMOTE_VOLUME_STEPS] steps, or null when the
      * keys stay this phone's: no device playing elsewhere, Soloist's device
      * (this phone), or a device whose volume the account does not publish.
      */
@@ -719,18 +722,18 @@ class LibrespotPlayer(
         if (remoteIsThisPhone(live.deviceId)) return null
         remoteVolumeShown?.let { (id, steps) -> if (id == live.deviceId) return steps }
         val raw = runCatching { remoteDeviceVolume(live.deviceId) }.getOrNull() ?: return null
-        return remoteVolumeToSteps(raw)
+        return LibrespotConnect.remoteVolumeToSteps(raw)
     }
 
     /** Sends the other device a volume in steps; false when the keys are this phone's. */
     private fun setRemoteVolume(steps: Int): Boolean {
         val playback = remote ?: return false
         if (remoteVolumeSteps(playback) == null) return false
-        val target = steps.coerceIn(0, REMOTE_VOLUME_STEPS)
+        val target = steps.coerceIn(0, LibrespotConnect.REMOTE_VOLUME_STEPS)
         remoteVolumeShown = playback.deviceId to target
         handler.removeCallbacks(forgetShownVolume)
-        handler.postDelayed(forgetShownVolume, REMOTE_VOLUME_HOLD_MS)
-        val raw = remoteVolumeToRaw(target)
+        handler.postDelayed(forgetShownVolume, LibrespotConnect.REMOTE_VOLUME_HOLD_MS)
+        val raw = LibrespotConnect.remoteVolumeToRaw(target)
         onRemote("volume") { id -> remoteVolumeCommand(id, raw) }
         invalidateState()
         return true
@@ -1642,7 +1645,7 @@ class LibrespotPlayer(
             android.util.Log.i("SquarePlayer", "taking playback back for this device")
             runCatching { takeover.dispatch { takeOverCommand() } }
                 // The load below waits for the activation to land (C26).
-                .onSuccess { takeOverUntil = android.os.SystemClock.uptimeMillis() + TAKE_OVER_WAIT_MS }
+                .onSuccess { takeOverUntil = android.os.SystemClock.uptimeMillis() + LibrespotConnect.TAKE_OVER_WAIT_MS }
                 .onFailure { android.util.Log.w("SquarePlayer", "could not take over", it) }
         }
 
@@ -2707,23 +2710,6 @@ class LibrespotPlayer(
 
         /** Ducked volume, as a fraction of the current one. */
         const val DUCK_FACTOR = 0.3
-
-        /** How long a load waits for this device to be active after taking playback back (C26). */
-        const val TAKE_OVER_WAIT_MS = 1_500L
-        const val TAKE_OVER_POLL_MS = 25L
-
-        /** Steps of another device's volume on the phone's keys, as Spotify's app has it (R12). */
-        const val REMOTE_VOLUME_STEPS = 16
-
-        /** How long a volume just set is shown before the account's word is taken again. */
-        const val REMOTE_VOLUME_HOLD_MS = 2_000L
-
-        /** Raw 0..65535, as Connect carries it, to the nearest step. */
-        fun remoteVolumeToSteps(raw: Int): Int =
-            ((raw.coerceIn(0, 65535).toLong() * REMOTE_VOLUME_STEPS + 32_767) / 65_535).toInt()
-
-        fun remoteVolumeToRaw(steps: Int): Int =
-            (steps.coerceIn(0, REMOTE_VOLUME_STEPS).toLong() * 65_535 / REMOTE_VOLUME_STEPS).toInt()
 
         /** [COMMANDS], and the other device's volume (R12). */
         val REMOTE_COMMANDS: Player.Commands by lazy {

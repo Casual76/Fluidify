@@ -79,7 +79,7 @@ class R12RemoteVolumeKeysTest {
         assertTrue(player.isCommandAvailable(Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS))
 
         player.increaseDeviceVolume(C.VOLUME_FLAG_SHOW_UI); idle()
-        assertEquals("pc" to LibrespotPlayer.remoteVolumeToRaw(9), sent.poll(5, TimeUnit.SECONDS))
+        assertEquals("pc" to LibrespotConnect.remoteVolumeToRaw(9), sent.poll(5, TimeUnit.SECONDS))
         assertEquals("shown at once, before the account says it", 9, player.deviceVolume)
 
         player.setDeviceVolume(0, 0); idle()
@@ -96,7 +96,7 @@ class R12RemoteVolumeKeysTest {
 
         // The other device answered with something else (its own limit, say).
         volumes["pc"] = 16_384
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(LibrespotPlayer.REMOTE_VOLUME_HOLD_MS + 100))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(LibrespotConnect.REMOTE_VOLUME_HOLD_MS + 100))
         assertEquals(4, player.deviceVolume)
     }
 
@@ -125,10 +125,10 @@ class R12RemoteVolumeKeysTest {
     }
 
     @Test fun stepsAndRawAgree() {
-        assertEquals(0, LibrespotPlayer.remoteVolumeToSteps(0))
-        assertEquals(16, LibrespotPlayer.remoteVolumeToSteps(65_535))
-        assertEquals(0, LibrespotPlayer.remoteVolumeToRaw(0))
-        assertEquals(65_535, LibrespotPlayer.remoteVolumeToRaw(16))
-        (0..16).forEach { assertEquals(it, LibrespotPlayer.remoteVolumeToSteps(LibrespotPlayer.remoteVolumeToRaw(it))) }
+        assertEquals(0, LibrespotConnect.remoteVolumeToSteps(0))
+        assertEquals(16, LibrespotConnect.remoteVolumeToSteps(65_535))
+        assertEquals(0, LibrespotConnect.remoteVolumeToRaw(0))
+        assertEquals(65_535, LibrespotConnect.remoteVolumeToRaw(16))
+        (0..16).forEach { assertEquals(it, LibrespotConnect.remoteVolumeToSteps(LibrespotConnect.remoteVolumeToRaw(it))) }
     }
 }
