@@ -36,11 +36,9 @@ Parte 2 (la R26, `68e36130`): **dentro**, vedi sotto «La R26».
 **Prima**: nelle versioni senza Soloist e sui telefoni a 32 bit la riga c'era, spenta, con «Non incluso in
 questa versione di Fluidify» o «Non disponibile su questo telefono».
 
-**Adesso**: la riga non c'è. Fluidify dà al Laboratorio solo le funzioni che il telefono e la versione
-possono far girare (`FluidifyExperiments.offered`). Senza funzioni l'engine non disegna nemmeno il titolo
-«Funzioni sperimentali». I due requisiti non cambiano mentre l'app è aperta (la versione è quella, il
-telefono è quello), quindi si leggono una volta sola. Soloist, lì, non è mai «voluto»: nessun effetto sul
-resto.
+**Adesso**: Impostazioni mostra la sezione solo se questa versione e questo telefono possono usare
+Soloist. Il Laboratorio conosce la funzione anche dove manca un requisito e conserva la scelta salvata.
+La funzione resta inattiva finché manca il requisito.
 
 File: `FluidifyExperiments.kt`; prova nuova in `FluidifyExperimentsTest`.
 
@@ -49,8 +47,8 @@ File: `FluidifyExperiments.kt`; prova nuova in `FluidifyExperimentsTest`.
 Alessio ha detto di no. Tolti: la costante `SoloistUiOptions.SHOW_PURE_LOSSLESS` (e l'oggetto intero),
 `SoloistSettings.pureLossless` con la sua chiave, la riga nascosta della pagina di Soloist, le due frasi
 in 8 lingue (`soloist_pure_lossless`, `soloist_pure_lossless_note`) e la prova che diceva «pronto ma non
-mostrato». Soloist segue sempre la normalizzazione dell'app: `SoloistLink` la accende sempre
-(`soloist.settings.normalize = true`, una riga fuori da `TAKEOVER`). Il badge e la pagina continuano a
+mostrato». Soloist segue sempre la normalizzazione dell'app. Il motore legge la regola da `SoloistSettings`
+anche quando parte da «Riprova» nelle impostazioni. Il badge e la pagina continuano a
 dire onestamente «Bit-perfect: no, la normalizzazione è accesa».
 
 File: `soloist/.../Soloist.kt`, `app/.../playback/SoloistLink.kt` (1 riga e il commento),
@@ -85,13 +83,14 @@ Prove: `SearchHistoryEntriesTest` (5), `SearchHistoryUiTest` (3), `SearchDownloa
 Nella barra in alto delle storie c'è un tasto nuovo, **«Condividi questa storia»** (48 dp, TalkBack lo
 legge). Al tocco:
 
-1. l'engine disegna **la storia che si sta guardando** in un'immagine verticale **9:16** (1080 × 1920, il
+1. la storia si ferma subito e l'engine disegna **la storia che si sta guardando** in un'immagine verticale **9:16** (1080 × 1920, il
    formato delle storie di WhatsApp e Instagram) con `FluidShareImageRenderer`: il titolo «Il tuo Wrapped
    2026», le parole e i numeri della storia, le copertine, la canzone in fondo, e «Fluidify» sotto;
 2. l'immagine va nella cartella di condivisione dell'engine e sale **il foglio Condividi dell'engine**
    sopra le storie (`FluidShareItem`, `FluidShareSheet`): «Copia», «Salva in File», le app, e «Altre app…»
    che apre il foglio di Android senza Fluidify fra le scelte. Mentre il foglio è aperto la storia
-   aspetta e la musica continua; chiuso il foglio, la storia riparte.
+   aspetta e la musica continua. Chiudendo il foglio si torna alla storia. «Salva in File» apre il
+   selettore di Android e completa la copia anche se, andando in secondo piano, le storie si chiudono.
 
 È solo un'azione della persona: niente parte se non si sceglie un'app nel foglio. Il nome del file dice
 solo l'anno e la storia («Wrapped-2026-intro-1.png»), mai l'account. Siccome l'immagine si disegna una
@@ -116,8 +115,9 @@ File: `ui/wrapped/WrappedShare.kt` (nuovo), `ui/wrapped/WrappedStories.kt`, `res
 
 - la canzone si **aggiunge alla coda** (una volta sola: un secondo tocco non la aggiunge di nuovo);
 - le storie **restano aperte**, la musica di prima resta in pausa al suo punto (l'anteprima continua);
-- la pillola cambia: icona della coda prima, spunta dopo, e dice «… aggiunto alla coda» (anche a TalkBack,
-  che lo annuncia).
+- la pillola cambia quando il servizio vede l'aggiunta nella coda che sta usando. La spunta e
+  «… aggiunto alla coda» arrivano insieme, anche a TalkBack. Si può riprovare dopo un rifiuto o dopo
+  cinque secondi senza conferma dal player.
 
 Il comportamento rivisto resta com'era: focus solo mentre l'anteprima suona, chiusura a `ON_STOP`, account,
 stagione, accessibilità.
@@ -212,7 +212,7 @@ mano, il trascinamento giù, i tocchi a destra e a sinistra col rovescio, le bar
 
 Il resto:
 - **FY-11**: lo sfondo è l'aurora dell'engine coi colori della storia (`FluidStory.ground`/`accent`), che
-  passa ai colori nuovi in un quarto di secondo; l'inchiostro lo sceglie l'engine.
+  passa ai colori nuovi in un quarto di secondo. Fluidify sceglie l'inchiostro con il rapporto di contrasto.
 - **FY-12**: i tre titoli più grandi di Spotify sono la scala «manifesto» (64, 52, 40 sp) e i minuti
   `manifestoNumeric` (72 sp, cifre tabulari), tutti con `FluidManifestoText`: col testo grande si
   rimpiccioliscono a parole intere, senza uscire dallo schermo. Le misure piccole restano copie degli stili
@@ -228,6 +228,38 @@ Il resto:
 acceso la sua riga mostra «Impostazioni di Soloist ›» (bersaglio da 48 dp, azione per TalkBack) e il tocco
 apre la pagina di Soloist senza spegnerlo. **Tolta** la riga «Soloist ›» che l'app metteva sotto la
 sezione (`SoloistLabRow`). La pagina «Soloist» resta anche fra le pagine delle impostazioni.
+
+## Dopo la revisione
+
+| Rilievo | Esito e prova |
+|---|---|
+| Sol 1, Muse 2 — condivisione dopo la chiusura | **Corretto.** Il tempo si ferma al tocco, il lavoro appartiene alla storia aperta e si annulla quando si chiude il visore. La prova del critico ora controlla che la copertina venga annullata e che sopra la home non compaia il foglio. C'è anche una prova su `ON_STOP`. |
+| Muse 3 — ricreazione durante la condivisione | **Corretto.** Dopo la ricreazione la storia riparte se era in pausa per la condivisione. La pausa scelta dalla persona resta. `ReviewWrappedShareLifetimeTest` ripristina lo stato mentre la copertina è in attesa. |
+| Sol, sospetto sul selettore — «Salva in File» dopo lo stop | **Corretto.** Il selettore e la copia sono gestiti dalla radice dell'attività, anche dopo la chiusura del visore. `ReviewWrappedShareLifetimeTest` apre il selettore, manda l'attività a `ON_STOP` e confronta i byte salvati con il PNG da 1080 × 1920. |
+| Sol 2 — ricerche danneggiate | **Corretto.** La lettura recupera le voci una alla volta, riconosce una lista volutamente vuota e usa la vecchia se la nuova è illeggibile. La chiave vecchia si toglie dopo la scrittura e la rilettura della nuova. `ReviewSearchHistoryCorruptionTest` riprende entrambi i casi del critico e verifica anche lista vuota e voce nuova corrotta. |
+| Sol 3, Muse 1 — scelta di Soloist | **Corretto.** L'esperimento rimane registrato e le impostazioni nascondono la sua sezione quando manca un requisito. `ReviewSoloistLabChoiceTest` parte da una scelta già accesa e passa per una variante senza il motore e per una simulazione a 32 bit. |
+| Sol 4 — conferma della coda | **Corretto.** Il tasto attende che il servizio veda una nuova occorrenza del brano nella coda di destinazione. Al rifiuto torna attivo. `I06MediaBrowseIngressTest` prova il rifiuto sulla coda locale e l'inserimento Spotify. `WrappedSongQueueTest` prova attesa, rifiuto, riprova e conferma della pillola. |
+| Sol 5, Muse 4 — immagini e ZIP in cache | **Corretto.** All'avvio la pulizia dell'engine toglie i file di oltre un giorno. Le immagini annullate prima della consegna vengono rimosse e quelle passate a un'altra app hanno il tempo di essere lette. La prova di chiusura verifica che un'esportazione annullata durante il caricamento non produca un URI. |
+| Sol 6, Muse 7 — contrasto | **Corretto per il colore di fondo.** L'inchiostro di `FluidStory` e le barre di Android seguono lo stesso rapporto di contrasto. `WrappedSongQueueTest` copre tutti i grigi, incluso `#888888`. L'aurora in movimento e il ripristino delle barre vanno visti storia per storia nella A19. La soglia interna della R26 è un punto per l'engine. |
+| Muse 5 — ordine del tasto tondo | **Corretto.** `fluidPressable` precede il ritaglio. La pressione visiva è da osservare nella A19. |
+| Sol 7, Muse 6 — portoghese brasiliano | **Corretto.** La frase sulle playlist usa «conexão» e «conta conectada». La A17 include la frase completa. |
+| Sol, sospetto su «Riprova» — normalizzazione Soloist | **Confermato e corretto.** Il punto comune legge sempre la normalizzazione attiva, anche con una vecchia preferenza spenta. `ReviewSoloistLabChoiceTest` interroga l'host Android prima di creare il collegamento al player. |
+| Muse 8 — il testo grande può prendere il gesto verso il basso | **Da verificare su telefono.** La A19 ora chiede di provare dalla zona di testo e da fuori, con il testo al 200%. |
+| Muse 9 — prove mancanti | **Corretto.** Le tre prove della revisione sono nella suite JVM. Le verifiche coprono anche la ripresa della storia, il ritorno dal selettore, la lista vuota, la scelta a 32 bit e la pillola dopo un rifiuto. |
+
+### Corse dopo la revisione
+
+| Corsa | Esito | Verifica |
+|---|---|---|
+| `fy-ui-rev-mirati` | FAIL | PowerShell aveva separato l'argomento che abilita Soloist. Gradle si è fermato prima dei test. |
+| `fy-ui-rev-mirati2` | FAIL | 55 test in 8 XML, 4 rossi. La prima prova di arresto richiedeva l'annullamento immediato. Le altre prove hanno richiesto una directory nativa fittizia, un nuovo flusso di lettura per ogni apertura del PNG e una ricreazione completa dell'attività. |
+| `fy-ui-rev-ciclo` | FAIL | 7 test in 2 XML, 1 rosso nella simulazione di ripristino con l'orologio di Compose fermo. |
+| `fy-ui-rev-ricreazione` | PASS | 7 test in 2 XML, zero rossi. La prova usa `ActivityScenario.recreate()`. |
+| `fy-ui-rev-con-soloist` | FAIL | APK debug e manifesto verdi. Soloist 145 verdi, Wear già aggiornato. App 2.519 test in 325 XML, tre rossi: due attese per il campione delle luci audio e un’attesa per il PNG della prova del selettore. |
+| `fy-ui-rev-con-soloist-r2` | **PASS** | APK debug e manifesto verdi. App 2.519 test in 325 XML, Soloist 145 in 13 XML, Wear 202 in 39 XML. Zero fallimenti, errori o prove saltate. Wear rieseguito e Soloist già verificato nella corsa precedente. |
+| `fy-ui-rev-senza-soloist` | FAIL | Manifesto verde. App 2.519 test, un rosso. `FluidOutputTooLargeException` nella prova del selettore: il registro della memoria della suite JVM ha rifiutato il PNG. La prova ora imposta il limite del telefono simulato. |
+| `fy-ui-rev-senza-soloist-r2` | **PASS** | Manifesto verde. App 2.519 test in 325 XML, zero fallimenti, errori o prove saltate. |
+| `fy-ui-rev-con-soloist-final` | **PASS** | Ultima versione della prova del PNG. APK debug già aggiornato, manifesto verde. Rieseguiti app 2.519 test in 325 XML, Soloist 145 in 13 XML e Wear 202 in 39 XML. Zero fallimenti, errori o prove saltate. |
 
 ## Le prove sul telefono
 
