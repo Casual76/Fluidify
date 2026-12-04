@@ -149,6 +149,13 @@ Le traduzioni non le ha rilette una persona di madrelingua.
 |---|---|---|
 | `fy-interfaccia-p1` | FAIL, **errore mio, corretto** | 170 s, senza coda. Il parametro `enabled` aggiunto ai tasti tondi del Wrapped dopo la lambda rompeva le chiamate «a lambda in coda»: corretto (`b9f5343a`) |
 | `fy-interfaccia-p1b` | **PASS** | 201 s, senza coda, picco 3,5 GB. Con Soloist, core solo arm64: `:soloist` intero (145 test, 13 classi), risorse dell'orologio, e nell'app 94 test in 14 classi, 0 rossi: Laboratorio, ricerche recenti (`SearchHistoryEntriesTest`, `SearchHistoryUiTest`, `SearchDownloadScopeTest`, `L10SearchPagingUiTest`, `AccountLocalDataTest`, `I10DiscoveryAccessUiTest`), Wrapped (`WrappedSongQueueTest` e le 5 vecchie), `SoloistUiTest` |
+| `engine-doctor` (R26) | **Tutto a posto** | agganciato per commit a `68e3613`, nessuna modifica locale, moduli inclusi |
+| `fy-interfaccia-r26a` | **PASS** al primo colpo | 265 s, senza coda. Con Soloist, arm64: l'app compila sulla R26; 27 test in 6 classi, 0 rossi: `FluidifyExperimentsTest` (9, riscritta), `ProblemReportsUiTest` (2, una nuova in tedesco), `WrappedSongQueueTest` (2, col visore nuovo nell'host dei modali), `SoloistUiTest`, `SoloistReportSectionTest`, `WrappedFocusPolicyTest` |
+| `fy-interfaccia-tutto-soloist` | FAIL **solo per 1 test fuori dal lavoro, verde alla riprova** | 29 min 24 s, picco 4,5 GB. **Con** Soloist, `-Pfluidify.coreAbis=arm64-v8a,armeabi-v7a`: `:app:checkReleaseManifestComponents` **passa** (elenco `release-soloist.txt`); `:core` 62, `:wear` 202, `:wear-protocol` 97, `:soloist` 145, tutti verdi; app 2.507 test in 322 classi, 1 rosso: `PlayerSeekContinuityTest.unacknowledgedSeekExpires…`, un `waitUntil` di 5 s in tempo reale scaduto col PC carico (codice del player non toccato) |
+| `fy-interfaccia-tutto-senza` | **PASS** | 24 min 9 s dopo 24 min 49 s di coda, picco 4,9 GB. **Senza** Soloist: `:app:checkReleaseManifestComponents` **passa** (elenco `release.txt`); app **2.507 test in 322 classi, 0 rossi** (compreso `PlayerSeekContinuityTest`) |
+| `fy-interfaccia-seek` | **PASS** | 176 s. Con Soloist, solo `PlayerSeekContinuityTest`: 13/13 |
+
+**In tutto: zero rossi** con e senza Soloist (l'unico rosso era di tempi, verde in tutte e due le riprove).
 
 ## La R26
 
