@@ -211,7 +211,7 @@ class PlaybackService : MediaLibraryService() {
      * Local files own their timeline and position independently of parked Spotify.
      */
     private val queue: PlayQueue?
-        get() = if (playerKind == PlayerKind.LOCAL) null
+        get() = if (playerKind == PlayerKind.LOCAL || playerKind == PlayerKind.SOLOIST) null
             else (librespot ?: parkedSpotify)?.let { container.spotifyBackend.queue }
 
     /** Owns the AudioTrack the native sink writes into; Spotify's alone. */
@@ -359,6 +359,18 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         listeningRecorder = ListeningRecorder(container.listeningHistory, scope, { player })
+        // Soloist (experimental): started in the background when it should run;
+        // a queue goes to it when it can play it (see ensurePlayerFor), and
+        // back to librespot when it no longer can.
+        soloistLink.start(dev.lelonio.square.update.FluidifyUpdates.MANIFEST_URL)
+        scope.launch {
+            soloistLink.playsNow.collect { plays ->
+                if (!plays && playerKind == PlayerKind.SOLOIST) {
+                    android.util.Log.i(TAG, "Soloist can no longer play: back to librespot")
+                    runCatching { swapPlayer(PlayerKind.SPOTIFY, restore = true) }
+                }
+            }
+        }
         val browseTree = MediaBrowseTree(this, scope, ::ensurePlayerFor)
         videoSelectionBinding = SpotifyVideoMode.bindSelection(::videoSelection)
         session = MediaLibrarySession.Builder(this, attachAirPodsPlayer(), browseTree)
@@ -877,7 +889,20 @@ class PlaybackService : MediaLibraryService() {
      * the music video Spotify has for a track. So what decides this is not a
      * setting but what is being played; see [ensurePlayerFor].
      */
-    private enum class PlayerKind { SPOTIFY, LOCAL, VIDEO }
+    private enum class PlayerKind { SPOTIFY, LOCAL, VIDEO, SOLOIST }
+
+    /**
+     * Spotify's Soloist (experimental, `:soloist`): the session's player when
+     * it is switched on, ready and signed in, librespot parked behind it. See
+     * [SoloistLink].
+     */
+    private val soloistLink by lazy {
+        SoloistLink(
+            this,
+            isDownloaded = { uri -> runCatching { container.downloads.isDownloaded(uri) }.getOrDefault(false) },
+            offline = { OfflineMode.active.value },
+        )
+    }
 
     private var playerKind = PlayerKind.SPOTIFY
     private var videoNetworkPermit: SpotifyNetworkPolicy.Permit? = null
@@ -1050,6 +1075,9 @@ class PlaybackService : MediaLibraryService() {
         // Startup now restores the local timeline after starting that engine.
         val wanted = if (firstUri != null && dev.lelonio.square.data.LocalLibrary.isLocal(firstUri)) {
             PlayerKind.LOCAL
+        } else if (soloistLink.wantsSoloist(firstUri)) {
+            // A download, a local file or no network stays on librespot (S4).
+            PlayerKind.SOLOIST
         } else {
             PlayerKind.SPOTIFY
         }
@@ -1148,6 +1176,14 @@ class PlaybackService : MediaLibraryService() {
         }
 
         PlayerKind.SPOTIFY -> buildSpotifyPlayer()
+
+        // No effect is ever applied to it: it offers no speed or pitch, it is
+        // no ExoPlayer for the reverb, and its audio never reaches AudioOutput.
+        PlayerKind.SOLOIST -> {
+            librespot = null
+            playerKind = kind
+            soloistLink.newPlayer(mainLooper)
+        }
     }
 
     /**
@@ -1264,6 +1300,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private suspend fun swapPlayerApplied(kind: PlayerKind, restore: Boolean) {
+        if (playerKind == PlayerKind.SOLOIST && kind != PlayerKind.SOLOIST) soloistLink.onSoloistLeft()
         if (kind != PlayerKind.VIDEO) videoOwnerAlive.set(false)
         if (kind != PlayerKind.VIDEO) VideoPlaybackQueue.clear()
         detachAirPodsPlayer()
@@ -1299,9 +1336,11 @@ class PlaybackService : MediaLibraryService() {
         // song comes back — it is also what the whole catalogue is read
         // through while the video plays.
         val parking = librespot != null &&
-            (kind == PlayerKind.LOCAL || kind == PlayerKind.VIDEO)
+            (kind == PlayerKind.LOCAL || kind == PlayerKind.VIDEO || kind == PlayerKind.SOLOIST)
         if (parking) {
-            runCatching { player.playWhenReady = false }
+            // Going to Soloist, librespot's song goes on until Soloist is heard,
+            // then fades out (SoloistLink.onSoloistFront): no silence between.
+            if (kind != PlayerKind.SOLOIST) runCatching { player.playWhenReady = false }
             parkedSpotify = librespot
             librespot = null
             playerKind = kind
@@ -1315,6 +1354,28 @@ class PlaybackService : MediaLibraryService() {
             if (restore) restoreTimeline()
             followReverb()
             observeForSaving()
+            if (kind == PlayerKind.SOLOIST) {
+                soloistLink.onSoloistFront(parkedSpotify) { action -> audioOutput.fadeOutThen(SoloistLink.FADE_MS, action) }
+            }
+            return
+        }
+
+        // From one player in front of the parked engine to another (a local
+        // file to Soloist, Soloist to a video): the engine stays parked.
+        val parkedEngine = parkedSpotify
+        if (parkedEngine != null && kind != PlayerKind.SPOTIFY && playerKind != PlayerKind.SPOTIFY) {
+            runCatching {
+                player.stop()
+                player.clearMediaItems()
+            }
+            runCatching { player.release() }
+            player = buildPlayer(kind)
+            session?.player = attachAirPodsPlayer()
+            container.wearBridge.attach(session?.player ?: player)
+            if (restore) restoreTimeline()
+            followReverb()
+            observeForSaving()
+            if (kind == PlayerKind.SOLOIST) soloistLink.onSoloistFront(null) { it() }
             return
         }
 
@@ -2310,6 +2371,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        runCatching { soloistLink.release() }
         val ending = retirement ?: checkNotNull(connections.beginRetirement(force = true))
         SpotifyVideoMode.invalidateRequests()
         videoSelectionBinding?.close()

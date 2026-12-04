@@ -91,6 +91,11 @@ class SoloistAudio(
 
     val audioSessionId get() = output.audioSessionId
 
+    /** Follows Soloist's AudioTrack (the AirPods bridge reads its route from it). */
+    fun watchTrack(watcher: SoloistOutput.TrackWatcher?) {
+        output.watcher = watcher
+    }
+
     @Synchronized
     override fun open(): File? {
         if (open) return fifo

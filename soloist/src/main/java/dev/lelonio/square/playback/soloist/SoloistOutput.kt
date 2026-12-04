@@ -41,6 +41,20 @@ class SoloistOutput(context: Context) {
         private set
     val bitPerfect get() = bitPerfectDevice != null
 
+    /**
+     * Who follows the track (the AirPods bridge): told when one is made, plays,
+     * pauses and goes. Called on the audio thread.
+     */
+    interface TrackWatcher {
+        fun created(track: AudioTrack)
+        fun played()
+        fun paused()
+        fun reset()
+    }
+
+    @Volatile
+    var watcher: TrackWatcher? = null
+
     /** The track's audio session, for whoever follows it (the AirPods bridge, in S4). */
     val audioSessionId: Int get() = track?.audioSessionId ?: 0
 
@@ -84,6 +98,7 @@ class SoloistOutput(context: Context) {
             .also { it.play() }
         playedBase = 0L
         lastHead = 0L
+        track?.let { made -> watcher?.run { created(made); played() } }
         return true
     }
 
@@ -148,11 +163,13 @@ class SoloistOutput(context: Context) {
     @Synchronized
     fun pause() {
         track?.pause()
+        watcher?.paused()
     }
 
     @Synchronized
     fun play() {
         track?.play()
+        watcher?.played()
     }
 
     /** Drops what is buffered (a seek, a skip): the head starts again from 0. */
@@ -183,6 +200,7 @@ class SoloistOutput(context: Context) {
     @Synchronized
     fun release() {
         track?.let { runCatching { it.pause(); it.flush(); it.release() } }
+        if (track != null) watcher?.reset()
         track = null
         releaseBitPerfect()
     }

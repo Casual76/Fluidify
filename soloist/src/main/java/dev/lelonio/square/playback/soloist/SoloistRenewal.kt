@@ -185,6 +185,8 @@ class SoloistRenewalWorker(context: Context, params: WorkerParameters) : Corouti
     override suspend fun doWork(): Result {
         val soloist = Soloist.get(applicationContext)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            // Fluidify's brake first, from the manifest the app reads for its own updates.
+            soloist.settings.manifestUrl?.let { url -> SoloistManifest.fetch(url)?.let { soloist.policy = SoloistRemotePolicy.parse(it) } }
             if (inputData.getBoolean(ACCEPT, false)) soloist.updater.accept()
             soloist.updater.run(soloist.settings.experiment, SoloistRuntime.isSupported(applicationContext))
         }
@@ -272,4 +274,28 @@ class NotificationAsker(private val context: Context) : RenewalAsker {
         const val CHANNEL = "soloist"
         const val ID = 0x5010
     }
+}
+
+/** Fluidify's own update manifest, fetched for the brake only: HTTPS, small, no redirect elsewhere. */
+object SoloistManifest {
+    private const val MAX_BYTES = 256 * 1024
+
+    fun fetch(url: String): String? = runCatching {
+        val parsed = with(okhttp3.HttpUrl.Companion) { url.toHttpUrl() }
+        if (!parsed.isHttps) return null
+        val client = okhttp3.OkHttpClient.Builder()
+            .followSslRedirects(false)
+            .callTimeout(30, TimeUnit.SECONDS)
+            .build()
+        client.newCall(okhttp3.Request.Builder().url(parsed).build()).execute().use { response ->
+            val finalHost = response.request.url.host
+            if (!response.isSuccessful || finalHost != parsed.host) return null
+            val body = response.body ?: return null
+            if (body.contentLength() > MAX_BYTES) return null
+            val source = body.source()
+            // More than the cap is not Fluidify's manifest.
+            if (source.request(MAX_BYTES + 1L)) return null
+            source.readUtf8()
+        }
+    }.getOrNull()
 }

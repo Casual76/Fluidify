@@ -36,6 +36,14 @@ class SoloistSettings(context: Context) {
         get() = prefs.getBoolean(NORMALIZE, false)
         set(value) = prefs.edit().putBoolean(NORMALIZE, value).apply()
 
+    /**
+     * Where the app's update manifest is (set by the app at start): the daily
+     * renewal reads Fluidify's brake for Soloist from it.
+     */
+    var manifestUrl: String?
+        get() = prefs.getString(MANIFEST, null)
+        set(value) = prefs.edit().putString(MANIFEST, value).apply()
+
     private fun choice(key: String): QualityChoice =
         prefs.getString(key, null)?.toIntOrNull()?.let(SoloistQuality::ofLevel)?.let { QualityChoice.Fixed(it) } ?: QualityChoice.Automatic
 
@@ -49,6 +57,7 @@ class SoloistSettings(context: Context) {
         const val WIFI = "quality.wifi"
         const val MOBILE = "quality.mobile"
         const val NORMALIZE = "normalize"
+        const val MANIFEST = "manifest.url"
     }
 }
 
