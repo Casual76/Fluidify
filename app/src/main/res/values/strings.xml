@@ -565,4 +565,13 @@
     </plurals>
     <string name="add_album_to_playlist">Add album to a playlist</string>
     <string name="add_playlist_to_playlist">Add all to a playlist</string>
+    <string name="batch_progress">Adding to %3$s: %1$d of %2$d</string>
+    <string name="batch_partial">%1$d of %2$d added to %3$s.</string>
+    <string name="batch_stopped">Stopped: %1$d of %2$d added to %3$s.</string>
+    <string name="batch_stop">Stop</string>
+    <string name="batch_continue">Continue</string>
+    <plurals name="batch_done">
+        <item quantity="one">Added %1$d song to %2$s</item>
+        <item quantity="other">Added %1$d songs to %2$s</item>
+    </plurals>
 </resources>

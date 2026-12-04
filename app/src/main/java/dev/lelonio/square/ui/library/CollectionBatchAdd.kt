@@ -1,31 +1,175 @@
 package dev.lelonio.square.ui.library
 
+import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.CatalogTrack
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /*
  * L5: a whole album or playlist into another playlist (from Square 08efc670 by
- * Lelonio, adapted: Fluidify writes through the access point one song at a
- * time, as its single "add to playlist" already does, so no Web API app is
- * needed).
+ * Lelonio, adapted: Fluidify writes through the access point, a hundred songs
+ * to a change, checked and never sent twice blind; see native/src/playlists.rs
+ * add_tracks. No Web API app is needed).
  */
 
 /**
  * The songs a whole album or playlist adds: Spotify songs only (a local file or
- * an episode has nowhere to go in a Spotify playlist), each once, in order.
+ * an episode has nowhere to go in a Spotify playlist), each once, in the order
+ * Spotify lists them.
  */
 internal fun batchTrackUris(tracks: List<CatalogTrack>): List<String> =
     tracks.asSequence().map { it.uri }.filter { it.startsWith("spotify:track:") }.distinct().toList()
 
+/** One whole album or playlist on its way into [destination]. */
+data class BatchAdd(
+    val destination: CatalogPlaylist,
+    /** Every song to add, in order; the first [added] are confirmed in. */
+    val uris: List<String>,
+    val added: Int = 0,
+    val running: Boolean = true,
+    /** Why it stopped part-way, already written for the listener. */
+    val error: String? = null,
+    /** The listener pressed Stop. */
+    val stopped: Boolean = false,
+    /** The account it was started for; another account never sees it. */
+    val accountSession: String? = null,
+) {
+    val total: Int get() = uris.size
+    val finished: Boolean get() = !running && error == null && !stopped && added >= total
+
+    /** It can carry on from [added]: it stopped or failed with songs left. */
+    val resumable: Boolean get() = !running && (error != null || stopped) && added < total
+}
+
 /**
- * Adds every song in order, stopping at the first refusal so the reason is
- * the one shown. What already went in stays: Spotify has no batch to undo.
- * A cancelled sheet stops between two songs, never half-way through one.
+ * Runs at most one [BatchAdd] at a time, outside any screen (L5).
+ *
+ * Closing the sheet does not stop it: it carries on and says so when it is
+ * done ([onFinished]). [stop] cancels it between two chunks; a second batch is
+ * refused while one runs, so two taps never send the same songs twice. A
+ * failure part-way keeps the count of what is in, and [resume] carries on from
+ * there rather than from the start.
+ *
+ * @param write adds one chunk to a destination, for the account the batch was
+ *   started for, and answers how many went in;
+ *   a failure part-way throws, and [partial] reads how many it had added.
+ * @param confirm records the songs confirmed in (the "in a playlist" marks,
+ *   Liked Songs), chunk by chunk.
  */
-internal suspend fun addEachInOrder(uris: List<String>, add: suspend (String) -> Unit) {
-    for (uri in uris) {
-        currentCoroutineContext().ensureActive()
-        add(uri)
+class CollectionBatchController(
+    private val scope: CoroutineScope,
+    private val write: suspend (destination: String, chunk: List<String>, accountSession: String?) -> Int,
+    private val partial: (Throwable) -> Int?,
+    private val confirm: (destination: CatalogPlaylist, uris: List<String>) -> Unit,
+    private val describe: (Throwable, BatchAdd) -> String,
+    private val onFinished: (BatchAdd) -> Unit = {},
+    private val chunkSize: Int = 100,
+) {
+    private val _state = MutableStateFlow<BatchAdd?>(null)
+
+    /** A sheet is showing the batch, so its end is said there rather than by [onFinished]. */
+    @Volatile var watched: Boolean = false
+    val state: StateFlow<BatchAdd?> = _state.asStateFlow()
+    private var job: Job? = null
+
+    val running: Boolean get() = _state.value?.running == true
+
+    /** Starts a batch; false (and nothing sent) while another one runs. */
+    fun start(destination: CatalogPlaylist, uris: List<String>, accountSession: String?): Boolean {
+        if (running || uris.isEmpty()) return false
+        run(BatchAdd(destination, uris, accountSession = accountSession))
+        return true
+    }
+
+    /** Carries on from the songs already in, after a failure or a stop. */
+    fun resume(): Boolean {
+        val current = _state.value ?: return false
+        if (!current.resumable) return false
+        run(current.copy(running = true, error = null, stopped = false))
+        return true
+    }
+
+    /** The Stop button: no further chunk is sent; the one on its way is counted. */
+    fun stop() {
+        if (running) job?.cancel()
+    }
+
+    /** Forgets a batch that is over, once the listener has seen how it ended. */
+    fun dismiss() {
+        if (!running) _state.value = null
+    }
+
+    /** Another account, or none: the batch stops and is forgotten. */
+    fun revoke(session: String?) {
+        val current = _state.value ?: return
+        if (current.accountSession == session) return
+        job?.cancel()
+        job = null
+        _state.value = null
+    }
+
+    private fun run(initial: BatchAdd) {
+        _state.value = initial
+        // Lazy, so the run is known as the current one before its first line.
+        val launched = scope.launch(start = CoroutineStart.LAZY) {
+            val self = this.coroutineContext[Job]!!
+            var added = initial.added
+            try {
+                while (added < initial.total) {
+                    currentCoroutineContext().ensureActive()
+                    val chunk = initial.uris.subList(added, minOf(added + chunkSize, initial.total))
+                    // The chunk on its way is finished, counted and recorded
+                    // even if Stop comes meanwhile: what went in must be known.
+                    // Inside the block, because a cancelled caller would lose
+                    // the answer the moment the block returned.
+                    val failure = withContext(NonCancellable) {
+                        val (went, failure) = try {
+                            write(initial.destination.uri, chunk, initial.accountSession) to null
+                        } catch (error: Throwable) {
+                            (partial(error) ?: 0) to error
+                        }
+                        val confirmed = went.coerceIn(0, chunk.size)
+                        if (confirmed > 0 && job === self) confirm(initial.destination, chunk.subList(0, confirmed))
+                        added += confirmed
+                        publish(self) { it.copy(added = added) }
+                        failure ?: if (confirmed < chunk.size) {
+                            IllegalStateException("only $confirmed of ${chunk.size} went in")
+                        } else {
+                            null
+                        }
+                    }
+                    if (failure != null) throw failure
+                }
+                publish(self) { it.copy(added = added, running = false) }
+                _state.value?.takeIf { it.finished && job === self }?.let(onFinished)
+            } catch (cancelled: CancellationException) {
+                publish(self) { it.copy(added = added, running = false, stopped = true) }
+                throw cancelled
+            } catch (failure: Throwable) {
+                publish(self) {
+                    val now = it.copy(added = added, running = false)
+                    now.copy(error = describe(failure, now))
+                }
+            }
+        }
+        job = launched
+        launched.start()
+    }
+
+    /** Writes only while this run is the current one (not revoked or replaced). */
+    private fun publish(owner: Job, change: (BatchAdd) -> BatchAdd) {
+        if (job !== owner) return
+        _state.update { current -> current?.let(change) }
     }
 }

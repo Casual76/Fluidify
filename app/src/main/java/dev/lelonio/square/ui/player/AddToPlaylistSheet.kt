@@ -30,6 +30,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import dev.lelonio.square.ui.library.I09CollectionSearch
 import dev.lelonio.square.ui.library.i09FilterCollectionsByName
 import androidx.compose.ui.Alignment
@@ -67,6 +69,10 @@ fun AddToPlaylistSheet(
     state: MainViewModel.AddToPlaylistState,
     onSelect: (CatalogPlaylist) -> Unit,
     onDismiss: () -> Unit,
+    /** L5: the whole album or playlist on its way, if any. */
+    batch: dev.lelonio.square.ui.library.BatchAdd? = null,
+    onStopBatch: () -> Unit = {},
+    onResumeBatch: () -> Unit = {},
 ) {
     // The engine's sheet (3.0): anchored to the bottom edge, the modal host's
     // scrim behind it, the one glass of every floating pane, and back closes it.
@@ -78,7 +84,10 @@ fun AddToPlaylistSheet(
         presentation = dev.antigravity.fluidengine.ui.fluid.FluidGlassModalPresentation.Sheet,
         paneTitle = stringResource(R.string.add_to_playlist),
     ) {
-        PlaylistPicker(state = state, onSelect = onSelect)
+        PlaylistPicker(
+            state = state, onSelect = onSelect,
+            batch = batch, onStopBatch = onStopBatch, onResumeBatch = onResumeBatch,
+        )
     }
 }
 
@@ -92,7 +101,13 @@ fun AddToPlaylistSheet(
 fun PlaylistPicker(
     state: MainViewModel.AddToPlaylistState,
     onSelect: (CatalogPlaylist) -> Unit,
+    batch: dev.lelonio.square.ui.library.BatchAdd? = null,
+    onStopBatch: () -> Unit = {},
+    onResumeBatch: () -> Unit = {},
 ) {
+            // L5: only the sheet for a whole album or playlist shows the batch.
+            val shownBatch = batch.takeIf { state.batch != null }
+            val batchRunning = shownBatch?.running == true
             var query by remember(state.open, state.trackUri) { mutableStateOf("") }
             val shown = remember(state.playlists, query) { i09FilterCollectionsByName(state.playlists, query) }
             Column(Modifier.padding(vertical = 18.dp)) {
@@ -128,6 +143,10 @@ fun PlaylistPicker(
                     )
                 }
 
+                if (shownBatch != null) {
+                    BatchProgress(shownBatch, onStopBatch, onResumeBatch)
+                }
+
                 if (state.done != null || state.removed != null) {
                     Text(
                         if (state.removed != null) {
@@ -159,21 +178,75 @@ fun PlaylistPicker(
                         shown.forEach { playlist ->
                             PlaylistRow(
                                 playlist = playlist,
-                                busy = state.busy == playlist.uri,
+                                busy = state.busy == playlist.uri ||
+                                    (batchRunning && shownBatch?.destination?.uri == playlist.uri),
                                 added = state.done == playlist.name,
                                 // Liked Songs is the one row that knows where
                                 // the track already is, and the one a second
                                 // press takes it out of.
                                 liked = state.batch == null && state.liked && playlist.uri.endsWith(":collection"),
                                 // A whole album or playlist (L5) as well as one track.
+                                // Not while a batch runs: one at a time (L5).
                                 enabled = (state.trackUri != null || !state.batch.isNullOrEmpty()) &&
-                                    state.busy == null,
+                                    state.busy == null && !batchRunning,
                                 onClick = { onSelect(playlist) },
                             )
                         }
                     }
                 }
             }
+}
+
+/**
+ * Where a whole album or playlist is (L5): how many of how many, a bar, and
+ * Stop while it runs; how it ended, and Continue from where it stopped.
+ */
+@Composable
+private fun BatchProgress(
+    batch: dev.lelonio.square.ui.library.BatchAdd,
+    onStop: () -> Unit,
+    onResume: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 22.dp, vertical = 8.dp)
+            .testTag("batch-progress"),
+    ) {
+        val line = when {
+            batch.running -> stringResource(R.string.batch_progress, batch.added, batch.total, batch.destination.name)
+            batch.finished -> androidx.compose.ui.res.pluralStringResource(
+                R.plurals.batch_done, batch.added, batch.added, batch.destination.name,
+            )
+            batch.stopped -> stringResource(R.string.batch_stopped, batch.added, batch.total, batch.destination.name)
+            else -> batch.error.orEmpty()
+        }
+        Text(
+            line,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (batch.error != null) MaterialTheme.colorScheme.error else GlassInk,
+            modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+        )
+        if (batch.running || batch.resumable) {
+            dev.antigravity.fluidengine.ui.fluid.FluidProgressBar(
+                progress = { if (batch.total == 0) 0f else batch.added.toFloat() / batch.total },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            )
+        }
+        if (batch.running) {
+            dev.antigravity.fluidengine.ui.fluid.FluidButton(
+                text = stringResource(R.string.batch_stop),
+                onClick = onStop,
+                style = dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle.Plain,
+            )
+        } else if (batch.resumable) {
+            dev.antigravity.fluidengine.ui.fluid.FluidButton(
+                text = stringResource(R.string.batch_continue),
+                onClick = onResume,
+                style = dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle.Plain,
+            )
+        }
+    }
 }
 
 @Composable

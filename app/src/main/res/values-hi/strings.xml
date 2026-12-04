@@ -559,4 +559,13 @@
     </plurals>
     <string name="add_album_to_playlist">एल्बम को प्लेलिस्ट में जोड़ें</string>
     <string name="add_playlist_to_playlist">सब कुछ प्लेलिस्ट में जोड़ें</string>
+    <string name="batch_progress">%3$s में जोड़ रहे हैं: %2$d में से %1$d</string>
+    <string name="batch_partial">%2$d में से %1$d %3$s में जोड़े गए।</string>
+    <string name="batch_stopped">रोका गया: %2$d में से %1$d %3$s में जोड़े गए।</string>
+    <string name="batch_stop">रोकें</string>
+    <string name="batch_continue">जारी रखें</string>
+    <plurals name="batch_done">
+        <item quantity="one">%2$s में %1$d गाना जोड़ा गया</item>
+        <item quantity="other">%2$s में %1$d गाने जोड़े गए</item>
+    </plurals>
 </resources>

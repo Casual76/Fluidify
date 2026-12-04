@@ -544,4 +544,13 @@
     </plurals>
     <string name="add_album_to_playlist">Album zu einer Playlist hinzufügen</string>
     <string name="add_playlist_to_playlist">Alles zu einer Playlist hinzufügen</string>
+    <string name="batch_progress">Wird zu %3$s hinzugefügt: %1$d von %2$d</string>
+    <string name="batch_partial">%1$d von %2$d zu %3$s hinzugefügt.</string>
+    <string name="batch_stopped">Angehalten: %1$d von %2$d zu %3$s hinzugefügt.</string>
+    <string name="batch_stop">Anhalten</string>
+    <string name="batch_continue">Fortsetzen</string>
+    <plurals name="batch_done">
+        <item quantity="one">%1$d Song zu %2$s hinzugefügt</item>
+        <item quantity="other">%1$d Songs zu %2$s hinzugefügt</item>
+    </plurals>
 </resources>

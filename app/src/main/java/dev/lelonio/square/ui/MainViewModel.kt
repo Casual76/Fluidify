@@ -889,63 +889,65 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             error = if (uris.isEmpty()) string(R.string.track_cannot_be_added) else null,
         ) }
       }
+      // A batch already on its way is shown in the sheet rather than replaced.
+      container.collectionBatch.watched = true
     }
 
-    /** [openAddAllToPlaylist]'s songs into [playlist], one by one, in order (L5). */
+    /**
+     * L5: the whole album or playlist on its way, which outlives this sheet and
+     * this model; see CollectionBatchController in SquareApplication.
+     */
+    val collectionBatch: StateFlow<dev.lelonio.square.ui.library.BatchAdd?> get() = container.collectionBatch.state
+
+    /** [openAddAllToPlaylist]'s songs into [playlist]; refused while another batch runs. */
     private fun addAllToPlaylist(current: AddToPlaylistState, playlist: CatalogPlaylist, uris: List<String>) {
-        if (uris.isEmpty() || current.busy != null || current.playlists.none { it.uri == playlist.uri }) return
-        val generation = current.revision + 1
-        val sameSession = current.accountSession != null &&
-            current.accountSession == container.accountLocalData.captureOnline()?.requestSession
-        val lease = if (sameSession) dev.lelonio.square.ui.library.CollectionWriteLease.capture(container.accountLocalData) else null
-        if (lease == null) {
+        if (uris.isEmpty() || current.playlists.none { it.uri == playlist.uri }) return
+        val session = container.accountLocalData.captureOnline()?.requestSession
+        if (current.accountSession == null || current.accountSession != session) {
             _addToPlaylist.compareAndSet(current, current.copy(error = string(R.string.add_failed, playlist.name)))
             return
         }
-        val toLibrary = playlist.uri.endsWith(":collection")
-        if (!_addToPlaylist.compareAndSet(current,
-                current.copy(revision = generation, busy = playlist.uri, done = null, removed = null, error = null))) return
-        viewModelScope.launch {
-            try {
-                dev.lelonio.square.ui.library.addEachInOrder(uris) { uri ->
-                    withContext(Dispatchers.IO) {
-                        lease.dispatch {
-                            if (toLibrary) NativeBridge.setLiked(uri, true)
-                            else NativeBridge.addToPlaylist(playlist.uri, uri)
-                        }
-                    }
-                }
-                currentCoroutineContext().ensureActive()
-                lease.confirm {
-                    if (toLibrary) uris.forEach { container.likedTracks.recordConfirmed(it, true) }
-                    else _inPlaylists.value = _inPlaylists.value + uris
-                    _addToPlaylist.update { shown -> if (shown.revision == generation) shown.copy(
-                        busy = null, done = playlist.name, removed = null,
-                    ) else shown }
-                    invalidateContext(playlist.uri)
-                    if (_playlist.value.uri == playlist.uri) openPlaylist(playlist)
-                }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (failure: Exception) {
-                currentCoroutineContext().ensureActive()
-                if (!lease.accountCurrent()) return@launch
-                val said = spotifySays(failure)
-                android.util.Log.e(TAG, "add all to playlist failed: ${chain(failure)} / $said", failure)
-                // What went in stays in: Spotify has no batch to roll back.
-                invalidateContext(playlist.uri)
-                _addToPlaylist.update { shown -> if (shown.revision == generation) shown.copy(
-                    busy = null,
-                    error = string(R.string.add_failed, playlist.name),
-                ) else shown }
-            } finally {
-                _addToPlaylist.update { shown -> dev.lelonio.square.ui.library.finishCollectionPickerAttempt(
-                    shown, generation, playlist.uri, string(R.string.wf_root_collection_unconfirmed)) }
+        container.collectionBatch.watched = current.open
+        container.collectionBatch.start(playlist, uris, session)
+    }
+
+    /** The sheet's Stop: the chunk on its way is finished and counted, nothing after it. */
+    fun stopCollectionBatch() = container.collectionBatch.stop()
+
+    /** The sheet's Continue: from the songs already in, not from the start. */
+    fun resumeCollectionBatch() {
+        val batch = container.collectionBatch.state.value ?: return
+        if (batch.accountSession != container.accountLocalData.captureOnline()?.requestSession) return
+        container.collectionBatch.watched = _addToPlaylist.value.open
+        container.collectionBatch.resume()
+    }
+
+    /**
+     * Follows the batch for what this model shows: the "in a playlist" marks
+     * for the songs confirmed in, and the destination read afresh once it is over.
+     */
+    private val collectionBatchFollower = viewModelScope.launch {
+        var settled: Pair<String, Int>? = null
+        container.collectionBatch.state.collect { batch ->
+            if (batch == null) return@collect
+            if (!batch.destination.uri.endsWith(":collection") && batch.added > 0) {
+                _inPlaylists.value = _inPlaylists.value + batch.uris.take(batch.added)
+            }
+            val key = batch.destination.uri to batch.added
+            if (!batch.running && settled != key) {
+                settled = key
+                invalidateContext(batch.destination.uri)
+                if (_playlist.value.uri == batch.destination.uri) openPlaylist(batch.destination)
             }
         }
     }
 
     fun closeAddToPlaylist() {
         _addToPlaylist.update { it.copy(open = false, busy = null, revision = it.revision + 1) }
+        // L5: a batch carries on without the sheet and says when it is done; one
+        // that is over has been seen, and is forgotten.
+        container.collectionBatch.watched = false
+        container.collectionBatch.dismiss()
     }
 
     /**
@@ -4617,6 +4619,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val localDataObservation = localDataTransitions.observe { observed, answered ->
         _addToPlaylist.update { shown -> dev.lelonio.square.ui.library.revokeCollectionPicker(
             shown, observed?.requestSession, string(R.string.wf_root_collection_unconfirmed)) }
+        // L5: a batch belongs to the account it was started for.
+        container.collectionBatch.revoke(observed?.requestSession)
         if (!answered) {
             savedAlbumsJob?.cancel()
             followedArtistsJob?.cancel()

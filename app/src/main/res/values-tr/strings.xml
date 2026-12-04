@@ -559,4 +559,13 @@
     </plurals>
     <string name="add_album_to_playlist">Albümü bir çalma listesine ekle</string>
     <string name="add_playlist_to_playlist">Tümünü bir çalma listesine ekle</string>
+    <string name="batch_progress">%3$s listesine ekleniyor: %1$d / %2$d</string>
+    <string name="batch_partial">%2$d şarkıdan %1$d tanesi %3$s listesine eklendi.</string>
+    <string name="batch_stopped">Durduruldu: %2$d şarkıdan %1$d tanesi %3$s listesine eklendi.</string>
+    <string name="batch_stop">Durdur</string>
+    <string name="batch_continue">Devam et</string>
+    <plurals name="batch_done">
+        <item quantity="one">%2$s listesine %1$d şarkı eklendi</item>
+        <item quantity="other">%2$s listesine %1$d şarkı eklendi</item>
+    </plurals>
 </resources>

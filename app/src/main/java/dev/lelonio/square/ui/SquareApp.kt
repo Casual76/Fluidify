@@ -1693,8 +1693,13 @@ fun SquareApp(
                                 if (playlist.kind == MainViewModel.DetailKind.ALBUM)
                                     R.string.add_album_to_playlist else R.string.add_playlist_to_playlist,
                             )
+                            // Only the songs that go in: no local files, no
+                            // episodes, each once (L5).
+                            val addAllCount = remember(playlist.tracks) {
+                                dev.lelonio.square.ui.library.batchTrackUris(playlist.tracks).size
+                            }
                             val addAllTitle = playlist.name + " · " + androidx.compose.ui.res.pluralStringResource(
-                                R.plurals.release_song_count, playlist.tracks.size, playlist.tracks.size,
+                                R.plurals.release_song_count, addAllCount, addAllCount,
                             )
                             val goToAlbumLabel = stringResource(R.string.go_to_album)
                             val goToArtistLabel = stringResource(R.string.go_to_artist)
@@ -3319,10 +3324,15 @@ fun SquareApp(
                 // Over everything, including the player: the same sheet is
                 // opened from a track row in the library and from the plus in
                 // the player, and it is one sheet with one state.
+                val collectionBatch by viewModel.collectionBatch.collectAsStateWithLifecycle()
                 AddToPlaylistSheet(
                     state = addToPlaylist,
                     onSelect = viewModel::addToPlaylist,
                     onDismiss = viewModel::closeAddToPlaylist,
+                    // L5: the whole album or playlist on its way.
+                    batch = collectionBatch,
+                    onStopBatch = viewModel::stopCollectionBatch,
+                    onResumeBatch = viewModel::resumeCollectionBatch,
                 )
 
                 // Above everything, bars and player included: until it is done
