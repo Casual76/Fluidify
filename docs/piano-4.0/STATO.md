@@ -30,7 +30,7 @@ Lista completa: [PROVE-SESSIONE.md](PROVE-SESSIONE.md).
 
 ## Ultimo aggiornamento
 
-2026-12-04 11:37 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-04 12:16 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -115,10 +115,11 @@ Task id (per `task_status` / `task_cancel`):
 | FY | Cosa | Stato |
 |---|---|---|
 | FY-01 | Funzioni sperimentali dell'utente (sezione nelle impostazioni uguale in tutte le app; funzioni dichiarate dall'app con requisiti e conferma; spegnimento remoto; funzioni accese in diagnostica e feedback) | Presa dall'engine come **F8.92**, **pronta nella R24**. Alessio (16:36): «va bene così», scelta per dispositivo. Uso: completa il Laboratorio (F8.24, `FluidLab`); sezione `fluidExperimentsSection(lab)`; spegnimento remoto `"experiment.soloist.off": true` (o `.hidden`); l'invio della diagnostica al server è spento (`sendExperiments`) finché Alessio non pubblica il server aggiornato. |
-| FY-02 | Indaco di serie condiviso quando Pampa Store non ha una scelta | Coperta da **F8.91** (R25). Intanto Fluidify usa il preset indaco della R22 (`#5856D6` / `#7D7AFF`). |
+| FY-02 | Indaco di serie condiviso quando Pampa Store non ha una scelta | **Chiusa** con F8.91 + F8.91b nella R25, agganciata il 4/12 (ripiego della R22 tolto). |
 | FY-03 | Colore di Pampa Store sull'orologio col player vuoto | **Ritirata** (Alessio, 20:00: «al polso basta l'indaco»). |
-| FY-04 | Un testo diagnostico dell'app dentro «Segnala un problema» (es. `FluidDiagnostics.addSection("soloist") { … }`, con limite di dimensione e filtri dei dati personali) per il registro di Soloist | Bassa (serve in S6/S8). Ripiego: registro nella pagina di Soloist con «copia». Presa dall'engine come **F8.94**: **pronta** (2026-12-04 00:42), entra nella **R25**. Uso e cose da fare dal lato di Soloist (SHA a 12 caratteri, niente nome dell'account, niente numeri lunghi nudi) in `docs/piano-4.0/soloist/RICHIESTE-FY.md`, per S6. |
+| FY-04 (**chiusa** con la R25, collegata il 4/12) | Un testo diagnostico dell'app dentro «Segnala un problema» (es. `FluidDiagnostics.addSection("soloist") { … }`, con limite di dimensione e filtri dei dati personali) per il registro di Soloist | Bassa (serve in S6/S8). Ripiego: registro nella pagina di Soloist con «copia». Presa dall'engine come **F8.94**: **pronta** (2026-12-04 00:42), entra nella **R25**. Uso e cose da fare dal lato di Soloist (SHA a 12 caratteri, niente nome dell'account, niente numeri lunghi nudi) in `docs/piano-4.0/soloist/RICHIESTE-FY.md`, per S6. |
 | FY-05 | I testi di una funzione sperimentale (e le parole della sezione, `FluidLabLabels`) in tutte le lingue dell'app, non solo en/it (per esempio `@StringRes` o `(Locale) -> String`) | Media (prima della beta di Soloist). Inoltrata all'engine il 4/12 alle 02:31; presa come **F8.98** (Sonnet xhigh, alle 02:32): risorse Android `@StringRes` con i ripieghi di Android, en/it invariati, nei report la funzione si riconosce dalla chiave. **Pronta** (03:24), arriva nella **R26**: frasi nei nostri `strings.xml` per lingua, `titleRes`/`summaryRes`/`warningRes`, `FluidLabLabelResources`; da riscrivere `FluidifyExperimentsTest`. Istruzioni girate a S6–S7. Ripiego: inglese in de/es/fr/hi/pt/tr. Testi in `FluidifyExperiments.kt`. |
+| FY-07 | Un colore di Pampa Store vicino all'indaco (es. `#504CC7`) finisce sul preset «Indaco» vecchio (`#5856D6`) in `findFluidAccentPreset`: il preset va aggiornato all'indaco di F8.91 o il marchio va fra i candidati | Media (tutte le app Pampa). Inoltrata all'engine il 4/12 alle 12:15. Senza scelta nello Store non succede. Dettagli in `engine/R25.md`. |
 | FY-06 | Il foglio «Segnala un problema» (`engine-feedback`) e i titoli di `addSection` in tutte le lingue dell'app (oggi solo it/en), con risorse Android come F8.98 | Bassa-media (prima della grande uscita). Inoltrata all'engine il 4/12 alle 03:24; presa dentro F8.98, **pronta** (05:30), arriva nella **R26**. Uso: `FluidFeedbackLabelResources`; `addSection(chiave, titleRes = …)`; passare `fluidFeedbackLabels(…)` sia a `FluidFeedbackHost` sia a `FluidFeedbackRow` (`SettingsScreen.kt:566`) e anche `shareLabels`. Limiti noti: parole composte lunghe a capo al 200%, schermata del disegno in it/en salvo il titolo, `sendFileDetail` non mostrato. |
 
 Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`), adottati in A3.
@@ -136,7 +137,7 @@ Dispositivi per quella sessione:
 
 ## Domande aperte per Alessio
 
-Scritte di notte (22:34), da fare domani dalle 14 con domande a scelta:
+Scritte di notte (22:34) e aggiornate, da fare il 4/12 dalle 14 con domande a scelta (promemoria programmato alle 14:05 in questo thread):
 
 1. **C18 sull'orologio**: quando Spotify rifiuta i brani, il telefono ora mostra un avviso breve («Spotify al momento non permette di riprodurre i brani…»). Vuoi lo stesso avviso anche sull'orologio quando suona da solo, o basta il telefono? (Proposta: anche sull'orologio, è poco lavoro, ma servono testi e un posto dove mostrarlo.)
 
