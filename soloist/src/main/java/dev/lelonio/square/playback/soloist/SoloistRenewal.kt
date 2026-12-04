@@ -186,9 +186,13 @@ class SoloistRenewalWorker(context: Context, params: WorkerParameters) : Corouti
         val soloist = Soloist.get(applicationContext)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             // Fluidify's brake first, from the manifest the app reads for its own updates.
-            soloist.settings.manifestUrl?.let { url -> SoloistManifest.fetch(url)?.let { soloist.policy = SoloistRemotePolicy.parse(it) } }
+            // The Lab's remote off switch (experiment.soloist.off) is read here too: this may run
+            // with no screen of the app open since the phone started.
+            soloist.settings.manifestUrl?.let { url ->
+                SoloistManifest.fetch(url)?.let { soloist.policy = SoloistRemotePolicy.parse(it, applicationContext.packageName) }
+            }
             if (inputData.getBoolean(ACCEPT, false)) soloist.updater.accept()
-            soloist.updater.run(soloist.settings.experiment, SoloistRuntime.isSupported(applicationContext))
+            soloist.updater.run(SoloistSwitch.current.wanted, SoloistRuntime.isSupported(applicationContext))
         }
         return Result.success()
     }

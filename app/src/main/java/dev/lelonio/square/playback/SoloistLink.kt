@@ -14,6 +14,7 @@ import dev.lelonio.square.playback.soloist.SoloistPlayer
 import dev.lelonio.square.playback.soloist.SoloistQueueSender
 import dev.lelonio.square.playback.soloist.SoloistRenewalWorker
 import dev.lelonio.square.playback.soloist.SoloistMessages
+import dev.lelonio.square.playback.soloist.SoloistSwitch
 import dev.lelonio.square.playback.soloist.TrackKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -59,6 +61,7 @@ class SoloistLink(
 
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var watch: Job? = null
+    private var switchWatch: Job? = null
     private var handover: Job? = null
 
     /** Connect's play, through librespot's session, to Soloist's device; false while that device is not known. */
@@ -83,8 +86,13 @@ class SoloistLink(
             override fun onLost(network: Network) = onNetwork()
         }.also { callback -> runCatching { connectivity?.registerDefaultNetworkCallback(callback) } }
         io.launch {
-            if (soloist.settings.experiment) SoloistRenewalWorker.schedule(context)
+            if (SoloistSwitch.current.wanted && !SoloistSwitch.current.remoteOff) SoloistRenewalWorker.schedule(context)
             ensureRunning()
+        }
+        // The Lab's switch (the listener's, or the developer's from afar):
+        // Soloist starts as soon as it is wanted, and the player follows.
+        switchWatch = io.launch {
+            SoloistSwitch.state.drop(1).collect { ensureRunning() }
         }
     }
 
@@ -94,6 +102,7 @@ class SoloistLink(
         }
         networkCallback = null
         watch?.cancel()
+        switchWatch?.cancel()
         handover?.cancel()
         io.cancel()
     }

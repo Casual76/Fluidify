@@ -11,7 +11,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import dev.lelonio.square.FluidifyExperiments
 import dev.lelonio.square.R
+import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.playback.soloist.Soloist
 import dev.lelonio.square.playback.soloist.SoloistRenewal
 import dev.lelonio.square.playback.soloist.SoloistRenewalWorker
@@ -53,21 +55,18 @@ class SoloistProbeActivity : Activity() {
         }
 
         add(TextView(this).apply { setText(R.string.soloist_probe_title); textSize = 22f })
+        // The Lab's switch (Settings -> App -> Experimental features), not one of
+        // this page's own: the same choice, read and written in the same place.
+        val lab = (application as SquareApplication).experimentLab
         add(Switch(this).apply {
             setText(R.string.soloist_probe_switch)
-            isChecked = soloist.settings.experiment
+            isChecked = FluidifyExperiments.soloistChoice(lab.state.value).wanted
             setOnCheckedChangeListener { _, on ->
-                soloist.settings.experiment = on
-                scope.launch(Dispatchers.IO) {
-                    if (on) {
-                        SoloistRenewalWorker.schedule(this@SoloistProbeActivity)
-                        soloist.engine.retry()
-                    } else {
-                        SoloistRenewalWorker.cancel(this@SoloistProbeActivity)
-                        soloist.engine.stopPairing()
-                        soloist.engine.stop()
-                    }
-                }
+                FluidifyExperiments.setSoloist(lab, on)
+                // The Lab refuses to switch on what it cannot (a missing requirement,
+                // off from afar): the switch shows what it really is.
+                if (on && !FluidifyExperiments.soloistChoice(lab.state.value).wanted) isChecked = false
+                if (!on) scope.launch(Dispatchers.IO) { soloist.engine.stopPairing() }
             }
         })
         val key = EditText(this).apply {

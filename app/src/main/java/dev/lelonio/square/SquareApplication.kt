@@ -4,6 +4,7 @@ import android.app.Application
 import dev.antigravity.fluidengine.diagnostics.FluidDiagnostics
 import dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsConfig
 import dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsConsent
+import dev.antigravity.fluidengine.config.followRemoteConfig
 import dev.antigravity.fluidengine.foundation.lab.FluidLab
 import dev.antigravity.fluidengine.storage.EngineSettingsStore
 import dev.lelonio.square.auth.TokenStore
@@ -49,8 +50,24 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
         private set
 
     internal val experimentLab by lazy {
-        // Register each experiment here when its runtime is linked.
-        FluidLab.create(this, emptyList())
+        // Settings -> App -> Experimental features (engine F8.92): Soloist first.
+        FluidLab.create(this, FluidifyExperiments.all(this))
+    }
+
+    /**
+     * The engine's half of the app's manifest (`engine.flags`): what can switch an experiment
+     * off for everyone (`experiment.<key>.off`) or hide it, without a new build. The same file
+     * the updater reads; cached, and read again at most every six hours.
+     */
+    internal val remoteConfig by lazy {
+        dev.antigravity.fluidengine.config.EngineRemoteConfig(
+            http = dev.antigravity.fluidengine.net.EngineHttp(userAgent = "Fluidify/${BuildConfig.VERSION_NAME}"),
+            cache = dev.antigravity.fluidengine.storage.EngineConfigCache(this),
+            source = dev.antigravity.fluidengine.config.EngineConfigSource(
+                manifestUrl = dev.lelonio.square.update.FluidifyUpdates.MANIFEST_URL,
+                applicationId = packageName,
+            ),
+        )
     }
 
     internal val diagnostics by lazy {
@@ -64,6 +81,13 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
     override fun onCreate() {
         super.onCreate()
         diagnostics
+        // The Lab follows the manifest's flags (the cached copy at once, then a refresh when it
+        // is old), and Soloist follows the Lab: before anything can ask whether it is on.
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).let { labScope ->
+            experimentLab.followRemoteConfig(remoteConfig, labScope)
+            labScope.launch { runCatching { remoteConfig.refreshIfStale() } }
+            FluidifyExperiments.linkSoloist(this, experimentLab, labScope)
+        }
         // Synchronous bootstrap, before Spotify consumers or application collectors exist.
         downloadSettings.offlineMode.value
         airPodsVisibility.attach(this)

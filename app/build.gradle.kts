@@ -307,6 +307,8 @@ dependencies {
     // e aggiornamento in-app via Pampa Store.
     implementation(project(":engine-ui"))
     implementation(project(":engine-update"))
+    // The manifest's flags for the Lab (experiment.<key>.off / .hidden, F8.92).
+    implementation(project(":engine-config"))
     implementation(project(":engine-account-ui"))
     implementation(project(":engine-diagnostics"))
     implementation(project(":engine-feedback"))
