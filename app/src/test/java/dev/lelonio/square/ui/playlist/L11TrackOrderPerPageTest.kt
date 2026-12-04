@@ -19,11 +19,12 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], application = Application::class)
 class L11TrackOrderPerPageTest {
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
+    private val disk get() = context.getSharedPreferences("square_preferences", Context.MODE_PRIVATE)
     private val a = "spotify:playlist:a"
     private val b = "spotify:playlist:b"
 
     @Before fun clean() {
-        context.getSharedPreferences("square_preferences", Context.MODE_PRIVATE).edit().clear().commit()
+        disk.edit().clear().commit()
     }
 
     @Test fun sortingOnePlaylistLeavesTheOthersInTheirOwnOrder() {
@@ -36,6 +37,8 @@ class L11TrackOrderPerPageTest {
         store.setTrackSort(b, "ADDED")
         assertEquals("TITLE", store.trackOrders.value[a]?.sort)
         assertEquals(PreferencesStore.TrackOrder("ADDED", false), store.trackOrders.value[b])
+        // A page never sorted starts in Spotify's order.
+        assertEquals(PreferencesStore.TrackOrder(), store.unsortedOrder())
     }
 
     @Test fun theOrdersSurviveTheStoreBeingMadeAgain() {
@@ -50,11 +53,37 @@ class L11TrackOrderPerPageTest {
         assertTrue(again[b]?.descending == true)
     }
 
-    @Test fun theOldSharedOrderIsNotAppliedToEveryPage() {
-        context.getSharedPreferences("square_preferences", Context.MODE_PRIVATE).edit()
-            .putString("track_sort", "TITLE").putBoolean("track_sort_descending", true).commit()
+    @Test fun spotifysOrderForwardsLeavesNothingBehind() {
+        val store = PreferencesStore(context)
+        store.setTrackSort(a, "TITLE")
+        store.setTrackSort(a, "ORIGINAL")
+        assertNull(store.trackOrders.value[a])
+        assertFalse(disk.contains("track_order:$a"))
+        assertFalse(disk.contains("track_direction:$a"))
+        assertTrue(PreferencesStore(context).trackOrders.value.isEmpty())
+    }
+
+    @Test fun onlyTheLast200PagesAreRemembered() {
+        val store = PreferencesStore(context)
+        (1..205).forEach { store.setTrackSort("spotify:playlist:$it", "TITLE") }
+        assertEquals(200, store.trackOrders.value.size)
+        assertNull(store.trackOrders.value["spotify:playlist:5"])
+        assertEquals("TITLE", store.trackOrders.value["spotify:playlist:6"]?.sort)
+        assertFalse(disk.contains("track_order:spotify:playlist:1"))
+        // Sorting an old one again brings it to the front rather than dropping it.
+        store.setTrackSort("spotify:playlist:6", "ADDED")
+        store.setTrackSort("spotify:playlist:300", "TITLE")
+        assertEquals("ADDED", store.trackOrders.value["spotify:playlist:6"]?.sort)
+        assertNull(store.trackOrders.value["spotify:playlist:7"])
+        assertEquals(200, PreferencesStore(context).trackOrders.value.size)
+    }
+
+    @Test fun theOldSharedOrderIsMovedAsideOnceAndAppliedToNoPage() {
+        disk.edit().putString("track_sort", "TITLE").putBoolean("track_sort_descending", true).commit()
         val store = PreferencesStore(context)
         assertTrue(store.trackOrders.value.isEmpty())
-        assertFalse(store.trackOrders.value.containsKey("track_sort"))
+        assertFalse(disk.contains("track_sort"))
+        assertFalse(disk.contains("track_sort_descending"))
+        assertEquals("TITLE,true", disk.getString("track_order_legacy", null))
     }
 }

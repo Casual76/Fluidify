@@ -1806,9 +1806,10 @@ fun SquareApp(
                                     },
                                     // L11 (Square d188e86a): this page's own
                                     // order, not one shared by every page.
-                                    storedSort = playlist.uri?.let { trackOrders[it] }?.sort,
+                                    storedSort = (playlist.uri?.let { trackOrders[it] } ?: viewModel.unsortedTrackOrder()).sort,
                                     onSortChange = { viewModel.setTrackSort(playlist.uri, it) },
-                                    storedSortDescending = playlist.uri?.let { trackOrders[it] }?.descending ?: false,
+                                    storedSortDescending = (playlist.uri?.let { trackOrders[it] }
+                                        ?: viewModel.unsortedTrackOrder()).descending,
                                     onSortDescendingChange = { viewModel.setTrackSortDescending(playlist.uri, it) },
                                     onOpenItem = { item ->
                                         if (viewModel.isCurrentPlaylistEntry(entry.id)) {

@@ -2402,6 +2402,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val trackOrders: StateFlow<Map<String, dev.lelonio.square.data.PreferencesStore.TrackOrder>>
         get() = container.preferences.trackOrders
 
+    /** What a page never sorted starts with; see PreferencesStore.unsortedOrder. */
+    fun unsortedTrackOrder(): dev.lelonio.square.data.PreferencesStore.TrackOrder =
+        container.preferences.unsortedOrder()
+
     fun setTrackSort(uri: String?, value: String) {
         uri?.let { container.preferences.setTrackSort(it, value) }
     }
