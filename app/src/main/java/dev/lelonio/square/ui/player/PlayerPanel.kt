@@ -128,7 +128,9 @@ fun PlayerPanelSection(
         // screen", and after the effects went there are two of them.
         val karaoke by dev.lelonio.square.playback.AudioEffects.karaoke
             .collectAsStateWithLifecycle()
-        val karaokeOn = karaoke > 0f
+        // With Soloist in front the karaoke does not apply, and is not marked (S6).
+        val soloistFront by dev.lelonio.square.playback.SoloistFront.active.collectAsStateWithLifecycle()
+        val karaokeOn = karaoke > 0f && SoloistPlayerEffects.karaoke(soloistFront)
 
         val views = remember { listOf(PlayerPanel.NONE, PlayerPanel.LYRICS) }
         val coverLabel = stringResource(R.string.cover)
