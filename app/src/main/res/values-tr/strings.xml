@@ -88,6 +88,8 @@
     <string name="recently_opened">Son açılanlar</string>
     <string name="spotify_order">Spotify\'ın sırası</string>
     <string name="change_layout">Görünümü değiştir</string>
+    <string name="library_layout_grid">Izgara</string>
+    <string name="library_layout_list">Liste</string>
     <string name="sort_descending">Azalan</string>
     <plurals name="playlist_count">
         <item quantity="one">%1$d çalma listesi</item>

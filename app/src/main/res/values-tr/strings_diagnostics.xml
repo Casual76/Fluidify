@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_local_subtitle">Sorun raporunu ZIP dosyası olarak kaydet veya paylaş</string>
+    <string name="feedback_prepare_zip">ZIP dosyasını hazırla</string>
+    <string name="feedback_save_or_share">Nereye kaydedeceğini veya nasıl paylaşacağını seç.</string>
+    <string name="diagnostics_local_title">Bu cihazda tanılama verisi topla</string>
+    <string name="diagnostics_local_subtitle">Çökmeleri, donmaları ve yavaş ekranları kaydet</string>
+    <string name="diagnostics_local_on">Raporlar bu cihazda kalır. Son çökmeleri kaydettiğin veya paylaştığın bir sorun raporuna ekleyebilirsin.</string>
+    <string name="diagnostics_local_off">Tanılama toplama kapalı.</string>
+    <string name="diagnostics_local_empty">Bu cihazda rapor yok</string>
+    <string name="diagnostics_local_empty_detail">Toplama açıkken çökme ve yavaşlama raporları burada görünür.</string>
+</resources>

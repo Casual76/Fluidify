@@ -88,6 +88,8 @@
     <string name="recently_opened">हाल में खोले गए</string>
     <string name="spotify_order">Spotify का क्रम</string>
     <string name="change_layout">लेआउट बदलें</string>
+    <string name="library_layout_grid">ग्रिड</string>
+    <string name="library_layout_list">सूची</string>
     <string name="sort_descending">अवरोही</string>
     <plurals name="playlist_count">
         <item quantity="one">%1$d प्लेलिस्ट</item>
