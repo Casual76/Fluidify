@@ -26,21 +26,14 @@ class SoloistSettings(context: Context) {
         get() = QualitySettings(wifi = choice(WIFI), mobile = choice(MOBILE))
         set(value) = prefs.edit().putString(WIFI, encode(value.wifi)).putString(MOBILE, encode(value.mobile)).apply()
 
-    /** Soloist's own loudness normalisation; off keeps lossless bit-perfect. Follows the app's setting (S4). */
+    /**
+     * Soloist's own loudness normalisation; off keeps lossless bit-perfect.
+     * Follows the app's setting, which is always on (S4): there is no way to
+     * switch it off for Soloist alone (Alessio, 4/12).
+     */
     var normalize: Boolean
         get() = prefs.getBoolean(NORMALIZE, false)
         set(value) = prefs.edit().putBoolean(NORMALIZE, value).apply()
-
-    /**
-     * «Soloist without normalisation (pure lossless)»: Soloist plays without
-     * loudness normalisation even though the app normalises, so a lossless
-     * stream can reach a USB DAC bit-perfect. Off by default and **not shown**
-     * (S6): Alessio has not decided yet (S6-S7.md, questions). The playback
-     * service reads it when Soloist is switched on ([SoloistUiOptions]).
-     */
-    var pureLossless: Boolean
-        get() = prefs.getBoolean(PURE_LOSSLESS, false)
-        set(value) = prefs.edit().putBoolean(PURE_LOSSLESS, value).apply()
 
     /**
      * Where the app's update manifest is (set by the app at start): the daily
@@ -62,7 +55,6 @@ class SoloistSettings(context: Context) {
         const val WIFI = "quality.wifi"
         const val MOBILE = "quality.mobile"
         const val NORMALIZE = "normalize"
-        const val PURE_LOSSLESS = "pure-lossless"
         const val MANIFEST = "manifest.url"
     }
 }
@@ -129,15 +121,6 @@ class AndroidSoloistHost(
 fun phoneName(context: Context): String =
     runCatching { Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull()
         ?.takeIf { it.isNotBlank() } ?: Build.MODEL
-
-/**
- * Choices about the Soloist screens that are Alessio's to make, kept in one
- * place so that each is a one-line change (S6).
- */
-object SoloistUiOptions {
-    /** The «pure lossless» switch ([SoloistSettings.pureLossless]) is not shown until Alessio decides. */
-    const val SHOW_PURE_LOSSLESS = false
-}
 
 /** Where the audio bridge plugs in (S3): it makes the FIFO Soloist writes to, and reads it. */
 interface SoloistAudioPort {

@@ -87,8 +87,6 @@
     <string name="soloist_forget_title">Bağlantı unutulsun mu?</string>
     <string name="soloist_forget_message">Soloist bu telefonda hesaptan çıkar. Yeniden kullanmak için Spotify uygulamasından bağla.</string>
     <string name="soloist_cancel">İptal</string>
-    <string name="soloist_pure_lossless">Normalleştirmesiz Soloist</string>
-    <string name="soloist_pure_lossless_note">Saf kayıpsız: şarkıların sesi eşitlenmez, böylece bir USB DAC müziği bit-perfect alır.</string>
     <string name="soloist_log">Kayıt</string>
     <string name="soloist_log_copy">Kaydı kopyala</string>
     <string name="soloist_log_empty">Henüz bir şey yok.</string>

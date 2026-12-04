@@ -87,8 +87,6 @@
     <string name="soloist_forget_title">Verbindung vergessen?</string>
     <string name="soloist_forget_message">Soloist meldet sich auf diesem Telefon ab. Um ihn wieder zu nutzen, verbinde ihn aus der Spotify-App.</string>
     <string name="soloist_cancel">Abbrechen</string>
-    <string name="soloist_pure_lossless">Soloist ohne Normalisierung</string>
-    <string name="soloist_pure_lossless_note">Rein verlustfrei: Die Lautstärke wird nicht angeglichen, so bekommt ein USB-DAC die Musik bit-perfect.</string>
     <string name="soloist_log">Protokoll</string>
     <string name="soloist_log_copy">Protokoll kopieren</string>
     <string name="soloist_log_empty">Noch nichts.</string>

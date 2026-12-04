@@ -5,7 +5,6 @@ import dev.lelonio.square.R
 import dev.lelonio.square.playback.soloist.NotificationAsker
 import dev.lelonio.square.playback.soloist.QualityChoice
 import dev.lelonio.square.playback.soloist.SoloistQuality
-import dev.lelonio.square.playback.soloist.SoloistUiOptions
 import dev.lelonio.square.ui.player.SoloistPlayerEffects
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,11 +29,6 @@ class SoloistUiTest {
         assertEquals(QualityChoice.Fixed(SoloistQuality.LOSSLESS), SoloistQualityChoices.last())
         assertEquals(R.string.soloist_quality_very_high, qualityLabel(QualityChoice.Fixed(SoloistQuality.VERY_HIGH)))
         assertEquals(R.string.quality_auto, qualityLabel(QualityChoice.Automatic))
-    }
-
-    @Test
-    fun `the pure lossless switch is ready but not shown until Alessio decides`() {
-        assertFalse(SoloistUiOptions.SHOW_PURE_LOSSLESS)
     }
 
     @Test

@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.FluidAlert
 import dev.antigravity.fluidengine.ui.fluid.FluidAlertAction
-import dev.antigravity.fluidengine.ui.fluid.FluidToggleRow
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.lelonio.square.R
@@ -42,7 +41,6 @@ import dev.lelonio.square.playback.soloist.SoloistQuality
 import dev.lelonio.square.playback.soloist.SoloistQualityPolicy
 import dev.lelonio.square.playback.soloist.SoloistRuntime
 import dev.lelonio.square.playback.soloist.SoloistSwitch
-import dev.lelonio.square.playback.soloist.SoloistUiOptions
 import dev.lelonio.square.ui.soloist.SoloistSetup
 import dev.lelonio.square.ui.soloist.rememberSoloistGuideState
 import dev.lelonio.square.ui.theme.InkDim
@@ -163,24 +161,6 @@ internal fun SoloistPageContent() {
         if (page?.canForget == true) {
             if (!first) FluidListDivider()
             ActionRow(stringResource(R.string.soloist_forget), destructive = true) { confirmForget = true }
-        }
-    }
-
-    if (SoloistUiOptions.SHOW_PURE_LOSSLESS) {
-        // Ready, not shown (Alessio has not decided): Soloist without normalisation.
-        val settings = remember { Soloist.get(context).settings }
-        var pure by remember { mutableStateOf(settings.pureLossless) }
-        Section(null) {
-            FluidToggleRow(
-                title = stringResource(R.string.soloist_pure_lossless),
-                subtitle = stringResource(R.string.soloist_pure_lossless_note),
-                checked = pure,
-                onCheckedChange = {
-                    pure = it
-                    settings.pureLossless = it
-                    settings.normalize = !it
-                },
-            )
         }
     }
 
