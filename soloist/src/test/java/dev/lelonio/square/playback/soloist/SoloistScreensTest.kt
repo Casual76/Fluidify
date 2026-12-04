@@ -214,6 +214,50 @@ class SoloistScreensTest {
     }
 
     @Test
+    fun `the phone own name is left out like the account`() {
+        val line = SoloistShareableLog.line(
+            "pairing as Galaxy di Marta · Soloist (Fluidify)",
+            account = null,
+            names = listOf("Galaxy di Marta"),
+        )
+        assertEquals("pairing as [device name] · Soloist (Fluidify)", line)
+    }
+
+    @Test
+    fun `the report says the switch and the build before the log`() {
+        val sha = "0123456789abcdef".repeat(4)
+        val entries = listOf(SoloistDiagnostics.Entry(1_000L, SoloistDiagnostics.Kind.PROCESS, "exited 137 after 12 s"))
+        val report = SoloistShareableLog.report(SoloistChoice(wanted = true), made = true, buildSha = sha, entries = entries, account = null)
+        val lines = report.lines()
+        assertEquals("Soloist: on; build: 0123456789ab; events: 1", lines[0])
+        assertEquals("1970-01-01 00:00:01 process exited 137 after 12 s", lines[1])
+        assertFalse(report.contains(sha))
+    }
+
+    @Test
+    fun `the report of a Soloist never made in this process is not blank`() {
+        val off = SoloistShareableLog.report(SoloistChoice(), made = false, buildSha = null, entries = emptyList(), account = null)
+        assertTrue(off.startsWith("Soloist: off; build: none; events: 0\n"))
+        assertTrue(off.contains("has not run since Fluidify started"))
+        val braked = SoloistShareableLog.report(
+            SoloistChoice(wanted = true, remoteOff = true), made = true, buildSha = null, entries = emptyList(), account = null,
+        )
+        assertEquals("Soloist: on, suspended from afar; build: none; events: 0\nNo events yet.", braked)
+    }
+
+    @Test
+    fun `a full log stays under the engine limit of a section`() {
+        // The record holds 400 lines of at most 600 characters: far more than the 24 000 a section may have.
+        val entries = (1..400).map {
+            SoloistDiagnostics.Entry(it * 1_000L, SoloistDiagnostics.Kind.LOG, "line $it " + "x ".repeat(295))
+        }
+        val report = SoloistShareableLog.report(SoloistChoice(wanted = true), made = true, buildSha = null, entries = entries, account = null)
+        assertTrue(report.length <= SoloistShareableLog.REPORT_LIMIT + 100)
+        assertTrue(report.length < 24_000)
+        assertTrue(report.lines().last().contains("line 400 "))
+    }
+
+    @Test
     fun `digits are grouped by threes from the right`() {
         assertEquals("1_234_567", SoloistShareableLog.group("1234567"))
         assertEquals("12_345_678", SoloistShareableLog.group("12345678"))

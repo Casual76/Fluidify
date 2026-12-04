@@ -99,5 +99,5 @@ La corsa finale ha confermato tutti e tre i casi. Il risultato del lotto complet
 
 ## Richieste e parti ancora da chiudere
 
-- [FY-02](RICHIESTE-FY.md) resta aperta fino all’indaco comune della R25, dove è prevista anche F8.94. FY-03 è ritirata. Sul polso il lettore vuoto usa l’indaco.
+- [FY-02](RICHIESTE-FY.md) è chiusa con la [R25](R25.md), che ha portato anche F8.94. FY-03 è ritirata. Sul polso il lettore vuoto usa l’indaco.
 - La verifica sui dispositivi si fa in un’unica sessione dopo l’unione di A3 e W1. La [lista di collaudo E4](PROVE-E4.md) contiene i passi, i tempi e il comando di compilazione con la firma di rilascio.

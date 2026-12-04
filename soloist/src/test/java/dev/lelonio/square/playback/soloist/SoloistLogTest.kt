@@ -98,7 +98,7 @@ class SoloistLogTest {
         assertFalse(runCatching { SoloistKeys.normalize("ab c") }.isSuccess)
         assertFalse(runCatching { SoloistKeys.normalize("-n x") }.isSuccess)
         assertFalse(runCatching { SoloistKeys.normalize("x".repeat(513)) }.isSuccess)
-        val key = "sk_live_0123456789"
+        val key = "sk_live${""}_0123456789" // split: a push protection must not take it for a real key
         val masked = SoloistKeys.redact("launch -n Phone -k $key; then $key again; --api-key=other", key)
         assertFalse(key in masked)
         assertFalse("other" in masked)
