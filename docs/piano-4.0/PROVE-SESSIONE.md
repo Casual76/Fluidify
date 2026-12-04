@@ -155,3 +155,32 @@ orizzontale), B6, B8, B9, B10, B18, B23.
 Doppioni tolti: le prove 2–4 di S4–S5 (accensione, chiave, collegamento dalla pagina di prova) sono dentro
 B2–B4 con la guida; la prova 18 di S4–S5 è divisa in tre (B19, B22, B25) per mettere l'uscita
 dall'account verso la fine; il caso «altro account» della prova 21 di S6–S7 è dentro B26.
+
+---
+
+## Aggiunte dell'interfaccia (4/12, [INTERFACCIA.md](INTERFACCIA.md))
+
+Le risposte di Alessio del 4/12 e la R26 dell'engine. Stessa copia `.e4` e stesse regole (anche quella del
+foglio di condivisione: **⚠ foglio** = si apre, si guarda, si chiude con **Indietro** senza scegliere né
+un'app né un contatto).
+
+### Blocco A — senza Soloist
+
+| # | Dove | Prova | Tempo |
+|---|---|---|---|
+| A14 | S25 | **Ricerche recenti** (da fare dopo A3). Cerca un artista e aprilo; poi un album e una playlist. Svuota la casella: in cima alle ricerche recenti ci sono la playlist, l'album e l'artista (foto tonda), con sotto «Playlist», «Album», «Artista»; i brani suonati restano. Tocca l'artista: si apre e torna in cima. Trascina l'album **a destra**: sparisce, «… tolto dalle ricerche recenti · Annulla»; **Annulla** lo rimette al suo posto. Trascinato a sinistra un album **non** va in coda (solo i brani). Tocca un brano: suonano solo i brani della lista, in ordine. Cambia la lingua dell'app in inglese: «Artist», «Album», «Playlist». Esci dall'account e rientra con lo stesso: le ricerche recenti ci sono ancora. Con **TalkBack**: su una riga di album c'è l'azione «Togli dalle ricerche recenti» | 8 min |
+| A15 | S25 | **Wrapped, la canzone in coda.** Con una canzone in riproduzione apri le storie, vai a una storia con la canzone in fondo e toccala: la pillola mostra la spunta e «… aggiunto alla coda» (TalkBack lo annuncia), **le storie restano aperte**, la canzone di prima resta in pausa. Tocca di nuovo: non succede niente. Chiudi: la canzone di prima riparte dal suo punto e, aprendo la coda, quella del Wrapped è subito dopo | 5 min |
+| A16 | S25, Tab | **Wrapped, condividere una storia.** In una storia tocca il tasto **Condividi** in alto (accanto alla pausa). **⚠ foglio**: si apre il foglio di Android con l'anteprima di un'immagine **verticale** (le parole e i colori della storia, la canzone in fondo, «Fluidify» sotto); chiudilo con Indietro senza scegliere niente. Le storie sono ancora lì. Ripeti su una storia con le copertine e su quella dei minuti (il numero intero). Con **TalkBack** il tasto si chiama «Condividi questa storia». Sul **Tab**, in orizzontale: stesso foglio, l'immagine resta verticale | 6 min (+3 Tab) |
+| A17 | S25, orologio | **Lingue.** Lingua dell'app **portoghese**: Impostazioni (deve dire «Configurações», «Arquivos locais», «Excluir», «Baixando…», mai «Definições», «ficheiro», «ecrã», «telemóvel»), Statistiche d'ascolto, il widget («Tocando agora»), e sull'**orologio** in portoghese «Carregando…», «Downloads», «Tocando agora». **Francese**: Impostazioni → Account (frasi col «vous»: «Votre application…», «Depuis vos recherches» nella ricerca). **Tedesco**: Impostazioni → riga Account «Dein Konto…». Rimetti l'italiano | 8 min |
+| A18 | S25 | **Facoltativo — senza Soloist.** Solo con un APK `.e4` **senza** Soloist (`-Pfluidify.soloist=false`, lo prepara l'orchestratore): Impostazioni → App non ha la sezione «Funzioni sperimentali» né una riga «Soloist». (Sui telefoni a 32 bit vale lo stesso: lo coprono le prove sul PC) | 5 min |
+
+Totale in più nel blocco A: circa **30 min** sul S25 (35 con A18), più 3 min sul Tab.
+
+### Blocco B — Soloist
+
+| # | Dove | Prova | Tempo |
+|---|---|---|---|
+| B27 | S25 | **Pagina di Soloist** (insieme a B5): nessun interruttore «Soloist senza normalizzazione»; «Bit-perfect: No, la normalizzazione del volume è accesa» | 2 min |
+| B28 | S25 | **Soloist in francese** (insieme a B2, facoltativo): lingua dell'app francese, Impostazioni → App → la riga di Soloist e la conferma danno del «vous» («si votre abonnement l'inclut», «Connectez-vous…» nella guida). Rimetti l'italiano | 4 min |
+
+Totale in più nel blocco B: circa **6 min**.
