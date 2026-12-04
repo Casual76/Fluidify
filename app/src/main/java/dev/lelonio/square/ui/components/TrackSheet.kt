@@ -92,7 +92,8 @@ fun TrackSheet(
                         subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.66f),
-                        maxLines = 1,
+                        // Two: the artists and, since L8, the release date.
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

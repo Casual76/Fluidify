@@ -521,6 +521,18 @@ fun PlaylistScreen(
         DetailHeader(
             name = state.name,
             kind = state.kind,
+            // L8 (Square 0975aabb): an album says the day it came out.
+            releaseDate = if (state.kind == MainViewModel.DetailKind.ALBUM) {
+                releaseDateLabel(albumReleaseDate(state.tracks))
+            } else {
+                ""
+            },
+            // L1 (Square 25b4f31b): an album names its artists, and each name
+            // opens that artist's page.
+            artists = if (state.kind == MainViewModel.DetailKind.ALBUM) albumArtists(state.tracks) else emptyList(),
+            onOpenArtist = { credit ->
+                credit.uri?.let { onOpenItem(dev.lelonio.square.data.SearchItem(it, credit.name, "", null)) }
+            },
             description = state.description,
             pageColor = pageColor,
             // What the header is written on is the cover, not the page: the
@@ -956,6 +968,11 @@ fun PlaylistScreen(
 private fun DetailHeader(
     name: String,
     kind: MainViewModel.DetailKind,
+    /** Already written for the listener; empty when there is none to say (L8). */
+    releaseDate: String = "",
+    /** An album's own artists, each a way to their page (L1). */
+    artists: List<dev.lelonio.square.data.CatalogArtist> = emptyList(),
+    onOpenArtist: (dev.lelonio.square.data.CatalogArtist) -> Unit = {},
     description: String,
     /** The page's own colour; the solid Play button prints its label in it. */
     pageColor: Color,
@@ -1044,8 +1061,13 @@ private fun DetailHeader(
                 overflow = TextOverflow.Ellipsis,
             )
 
+            if (artists.isNotEmpty()) {
+                AlbumArtistLine(artists, onOpenArtist)
+            }
+
             Text(
-                text = stringResource(kind.label) + if (trackCount > 0) {
+                text = stringResource(kind.label) +
+                    (if (releaseDate.isNotBlank()) " · $releaseDate" else "") + if (trackCount > 0) {
                     pluralStringResource(R.plurals.track_count_and_length, trackCount, trackCount, formatTotal(totalMs))
                 } else {
                     ""

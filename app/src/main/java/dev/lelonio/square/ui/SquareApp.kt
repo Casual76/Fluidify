@@ -3171,7 +3171,12 @@ fun SquareApp(
                 TrackSheet(
                     visible = trackMenu != null,
                     title = menu?.track?.name.orEmpty(),
-                    subtitle = menu?.track?.artist.orEmpty(),
+                    // L8 (Square 0975aabb): and when it came out, where the
+                    // source says.
+                    subtitle = dev.lelonio.square.ui.components.trackMenuSubtitle(
+                        menu?.track?.artist.orEmpty(),
+                        dev.lelonio.square.ui.library.releaseDateLabel(menu?.track?.releaseDate.orEmpty()),
+                    ),
                     artworkUrl = menu?.track?.artworkUrl,
                     onDismiss = { trackMenu = null },
                 ) {
