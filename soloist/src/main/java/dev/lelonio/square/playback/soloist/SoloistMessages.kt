@@ -205,10 +205,23 @@ object SoloistMessages {
                 put("options", buildJsonObject {
                     put("skip_to", buildJsonObject {
                         put("track_index", index)
-                        request.uris.getOrNull(index)?.let { put("track_uri", it) }
+                        request.uris.getOrNull(index)?.let { uri ->
+                            // Connect prefers the URI over the index when both are given.
+                            // Use the index alone for a repeated occurrence in a handover.
+                            if (request.orderedRepeat == null || request.uris.count { it == uri } == 1) {
+                                put("track_uri", uri)
+                            }
+                        }
                     })
                     put("seek_to", request.positionMs.coerceAtLeast(0))
                     put("initially_paused", request.paused)
+                    request.orderedRepeat?.let { repeat ->
+                        put("player_options_override", buildJsonObject {
+                            put("shuffling_context", false)
+                            put("repeating_context", repeat == androidx.media3.common.Player.REPEAT_MODE_ALL)
+                            put("repeating_track", repeat == androidx.media3.common.Player.REPEAT_MODE_ONE)
+                        })
+                    }
                 })
             })
         }.toString()

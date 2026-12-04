@@ -626,27 +626,26 @@ class PhoneWearBridge(private val app: SquareApplication) {
                 name = active.name,
                 kind = kindOf(active.type),
                 isThisPhone = false,
-                volume = active.volume / 65535f,
-                canSetVolume = true,
+                volume = active.volume.coerceAtLeast(0) / 65535f,
+                canSetVolume = active.volume >= 0,
             )
         }
+        return phoneDevice()
+    }
+
+    internal fun phoneDevice(): DeviceInfo {
         val audio = app.getSystemService(AudioManager::class.java)
         val max = audio?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 1
         val volume = audio?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0
         return DeviceInfo(
             id = PHONE_DEVICE_ID,
-            name = phoneName(),
+            name = dev.lelonio.square.playback.ConnectName.of(app),
             kind = DeviceKind.PHONE,
             isThisPhone = true,
             volume = volume.toFloat() / max,
             canSetVolume = true,
         )
     }
-
-    private fun phoneName(): String =
-        runCatching {
-            android.provider.Settings.Global.getString(app.contentResolver, android.provider.Settings.Global.DEVICE_NAME)
-        }.getOrNull()?.takeIf { it.isNotBlank() } ?: Build.MODEL
 
     // --- The watch's side -------------------------------------------------------------
 

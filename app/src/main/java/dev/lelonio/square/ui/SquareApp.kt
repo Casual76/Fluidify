@@ -1659,7 +1659,7 @@ fun SquareApp(
                                 webApi = webApi,
                                 contentPadding = settingsPadding,
                                 ground = groundGlass,
-                                deviceName = android.os.Build.MODEL ?: "Android",
+                                deviceName = dev.lelonio.square.playback.ConnectName.of(LocalContext.current),
                                 onClientIdChange = viewModel::onWebApiClientIdChange,
                                 onConnectWebApi = viewModel::connectWebApi,
                                 onCancelWebApi = viewModel::cancelWebApiSetup,

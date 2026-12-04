@@ -131,17 +131,45 @@ class SoloistPlaysGrace(private val now: () -> Long) {
 
 /**
  * Whether a queue that librespot is already playing moves to Soloist when
- * Soloist becomes ready (S4). Alessio has not chosen yet (S4-S5.md, questions):
- * until then it waits for the next queue, as Square does.
+ * Soloist becomes ready (S4). Alessio chose (4/12): «quando si attiva Soloist
+ * viene ricaricata la stessa coda, ma il punto non importa», so the service
+ * uses [AT_ONCE]; [NEXT_QUEUE] is Square's way, kept for comparison.
  */
 enum class SoloistTakeover {
     /** The queue playing stays on librespot; the next one the listener starts goes to Soloist. */
     NEXT_QUEUE,
 
-    /** The queue playing moves at once, where it is (its song and position), if nothing is paused. */
+    /**
+     * The settled queue moves at once, with its current song and play or pause intention.
+     */
     AT_ONCE,
     ;
 
     /** Whether a librespot queue in this state moves to Soloist now. */
-    fun movesNow(hasQueue: Boolean, playing: Boolean): Boolean = this == AT_ONCE && hasQueue && playing
+    fun movesNow(hasQueue: Boolean, settled: Boolean): Boolean = this == AT_ONCE && hasQueue && settled
+
+    /**
+     * The whole question the service asks when Soloist becomes ready ([movesNow] and the
+     * rest). Not when librespot is only drawing another device, or the account's last track
+     * (the music is not this phone's to move), nor while the account plays on another
+     * device (moving would take it from there), nor when the song playing is one Soloist
+     * does not take (downloaded, a file of the phone's, no network: S4).
+     */
+    fun movesNow(state: TakeoverState): Boolean =
+        movesNow(state.hasQueue, state.settled) && state.librespotInFront && !state.mirroring &&
+            !state.accountElsewhere && state.soloistTakesCurrent
 }
+
+/** What [SoloistTakeover.movesNow] weighs; read by the service at the moment Soloist is ready. */
+data class TakeoverState(
+    val hasQueue: Boolean,
+    val settled: Boolean,
+    /** librespot is the session's player (not a local file, a video, or Soloist already). */
+    val librespotInFront: Boolean,
+    /** librespot is showing another device's music or the account's last track. */
+    val mirroring: Boolean,
+    /** The account is playing on a device that is not this phone. */
+    val accountElsewhere: Boolean,
+    /** Soloist would play the song in front (SoloistLink.wantsSoloist). */
+    val soloistTakesCurrent: Boolean,
+)

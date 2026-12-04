@@ -433,6 +433,19 @@ fun SettingsScreen(
             CanvasSection()
         }
 
+        // R10 (Square 951f8bf1): off by default; see PlaybackService.onTaskRemoved.
+        if (open == SettingsPage.Playback) item("keep-playing-on-close") {
+            val keepPlaying by prefs.keepPlayingOnClose.collectAsStateWithLifecycle()
+            Section(title = null) {
+                FluidToggleRow(
+                    title = stringResource(R.string.keep_playing_on_close),
+                    subtitle = stringResource(R.string.keep_playing_on_close_note),
+                    checked = keepPlaying,
+                    onCheckedChange = prefs::setKeepPlayingOnClose,
+                )
+            }
+        }
+
         if (open == SettingsPage.Playback) item("wf_i13_player_screen_on") {
             Section(title = null) {
                 FluidToggleRow(

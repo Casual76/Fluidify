@@ -87,10 +87,15 @@ class SoloistPolicyTest {
 
     @Test
     fun `Soloist has a Connect name of its own`() {
-        assertEquals("Galaxy S25 · Soloist (Fluidify)", SoloistConnectName.of("Galaxy S25", testBuild = false))
-        assertEquals("Galaxy S25 · Soloist (Fluidify prova)", SoloistConnectName.of(" Galaxy S25\n", testBuild = true))
+        for (model in listOf("SM-S931B", "SM-S931U1", "SM-S931N")) {
+            assertEquals("Galaxy S25 · Soloist (Fluidify)", SoloistConnectName.of(model, testBuild = false))
+        }
+        assertEquals("Galaxy S25 · Soloist (Fluidify prova)", SoloistConnectName.of(" SM-S931B\n", testBuild = true))
+        assertEquals("SM-S999B · Soloist (Fluidify)", SoloistConnectName.of("SM-S999B", testBuild = false))
         assertEquals("Android · Soloist (Fluidify)", SoloistConnectName.of(null, testBuild = false))
-        assertTrue(SoloistConnectName.of("x".repeat(200), testBuild = false).length <= SoloistConnectName.MAX_LENGTH)
+        val long = SoloistConnectName.of("x".repeat(200), testBuild = true)
+        assertEquals(SoloistConnectName.MAX_LENGTH, long.length)
+        assertTrue(long.endsWith(" · Soloist (Fluidify prova)"))
     }
 
     @Test

@@ -11,6 +11,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Looper
+import android.os.Handler
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import dev.lelonio.square.data.RemoteConnect
 import dev.lelonio.square.data.SpotifyNetworkPolicy
@@ -40,9 +42,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
 
 /**
  * The playback service's side of Soloist (S4–S5): when it plays, starting and
@@ -101,6 +103,10 @@ class SoloistLink(
     private val jobs = mutableListOf<Job>()
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var handover: Job? = null
+    private var handoverListener: Pair<Player, Player.Listener>? = null
+    private var handoverGeneration = 0L
+
+    val audioWriteRevision: Long get() = soloist.audioBridge.audioWriteRevision
 
     /**
      * Connect's play and queue edits, through librespot's session and the
@@ -196,7 +202,7 @@ class SoloistLink(
         networkCallback = null
         jobs.forEach { it.cancel() }
         jobs.clear()
-        handover?.cancel()
+        stopHandoverWatch()
         io.cancel()
         // Nothing of this service's stays behind it: the flags (librespot reporting listens
         // again, shown again in the account's lists), Soloist's device, and Soloist itself,
@@ -372,41 +378,108 @@ class SoloistLink(
         return player
     }
 
-    /**
-     * Soloist is now the session's player, librespot parked behind it.
-     * librespot reports no listen from now on (Soloist reports its own), and
-     * the song it plays goes on until Soloist is heard (keep sounding), then
-     * fades out and pauses: no silence between the two.
-     */
-    fun onSoloistFront(parked: LibrespotPlayer?, fadeOutParked: (() -> Unit) -> Unit) {
+    fun onSoloistFront() {
         SoloistFront.active.value = true
-        NativeBridge.setSoloistOwns(true)
-        handover?.cancel()
-        if (parked == null) return
-        NativeBridge.setKeepSounding(true)
-        handover = io.launch {
-            withTimeoutOrNull(HANDOVER_MS) { soloist.audioBridge.state.first { it.playing } }
-            launch(Dispatchers.Main) {
-                fadeOutParked {
-                    // Only its own song: a librespot drawing another device (a projection)
-                    // would send that pause to the device (to Soloist itself, mid-handover).
-                    if (!parked.isRemotePlayback) runCatching { parked.playWhenReady = false }
-                    NativeBridge.setKeepSounding(false)
+        SoloistProcessFlags.switches.soloistOwns(true)
+    }
+
+    /**
+     * An already audible trial can go straight to the fade. A fresh selection
+     * only authorizes the fade after real output, and a paused queue starts
+     * its deadline with the first play.
+     */
+    fun onSoloistFront(
+        parked: LibrespotPlayer,
+        audible: Boolean,
+        current: () -> Boolean,
+        fadeOutParked: (() -> Unit) -> Unit,
+        onTimeout: suspend (SoloistPlayer) -> Unit,
+        front: SoloistPlayer,
+    ) {
+        stopHandoverWatch()
+        onSoloistFront()
+        val generation = handoverGeneration
+        val main = Handler(parked.applicationLooper)
+        fun finish() {
+            handoverListener?.let { (player, listener) -> player.removeListener(listener) }
+            handoverListener = null
+            if (!parked.isLocalPlaybackRequested) {
+                SoloistProcessFlags.switches.keepSounding(false)
+                return
+            }
+            fadeOutParked {
+                main.post {
+                    if (generation == handoverGeneration && current()) {
+                        if (!parked.isMirroring) parked.pause()
+                        SoloistProcessFlags.switches.keepSounding(false)
+                    }
                 }
             }
-            // Never left set: with it, every song's end is swallowed.
-            delay(FADE_MS + 1_000)
-            NativeBridge.setKeepSounding(false)
         }
+        if (audible) {
+            finish()
+            return
+        }
+
+        val listener = object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady) startWatch()
+                else if (parked.isLocalPlaybackRequested && !front.playbackRequested) parked.pause()
+            }
+
+            fun startWatch() {
+                if (handover?.isActive == true || !current()) return
+                val before = audioWriteRevision
+                val keepSounding = parked.isLocalPlaybackRequested
+                SoloistProcessFlags.switches.keepSounding(keepSounding)
+                handover = io.launch(Dispatchers.Main.immediate) {
+                    val heard = withTimeoutOrNull(HANDOVER_MS) {
+                        while (current() && (front.playbackRequested || parked.isLocalPlaybackRequested)) {
+                            if (audioWriteRevision > before && soloist.audioBridge.state.value.playing) {
+                                return@withTimeoutOrNull true
+                            }
+                            delay(50)
+                        }
+                        false
+                    }
+                    if (generation != handoverGeneration || !current()) return@launch
+                    if (heard == true) {
+                        finish()
+                    } else {
+                        SoloistProcessFlags.switches.keepSounding(false)
+                        if (heard == null && (front.playbackRequested || parked.isLocalPlaybackRequested)) {
+                            onTimeout(front)
+                        }
+                    }
+                }
+            }
+        }
+        handoverListener = front to listener
+        front.addListener(listener)
+        if (parked.isLocalPlaybackRequested || front.playWhenReady) listener.startWatch()
+    }
+
+    private fun stopHandoverWatch() {
+        handoverGeneration++
+        handover?.cancel()
+        handover = null
+        handoverListener?.let { (player, listener) -> player.removeListener(listener) }
+        handoverListener = null
     }
 
     /** librespot (or a local file) is the session's player again. */
     fun onSoloistLeft() {
         SoloistFront.active.value = false
-        handover?.cancel()
-        NativeBridge.setKeepSounding(false)
-        NativeBridge.setSoloistOwns(false)
+        stopHandoverWatch()
+        SoloistProcessFlags.switches.keepSounding(false)
+        SoloistProcessFlags.switches.soloistOwns(false)
         pauseIfStillActive()
+    }
+
+    /** Enqueue a socket pause after the released player's command worker has stopped. */
+    fun pauseAbandonedTrial() {
+        if (!active || SoloistFront.active.value) return
+        runCatching { soloist.engine.send(SoloistMessages.pause()) }
     }
 
     /**
@@ -427,14 +500,16 @@ class SoloistLink(
 
     companion object {
         /**
-         * A queue already playing on librespot when Soloist becomes ready: it
-         * waits for the next queue (Square's way) until Alessio chooses; set
-         * [SoloistTakeover.AT_ONCE] to move it where it is. See S4-S5.md.
+         * A queue already playing on librespot when Soloist becomes ready moves
+         * to Soloist at once, the same queue with the song playing (Alessio,
+         * 4/12: «viene ricaricata la stessa coda, ma il punto non importa»).
+         * [SoloistTakeover.NEXT_QUEUE] would leave it there until the next one.
          */
-        val TAKEOVER = SoloistTakeover.NEXT_QUEUE
+        val TAKEOVER = SoloistTakeover.AT_ONCE
 
         /** How long librespot goes on at most while Soloist starts. */
         const val HANDOVER_MS = 8_000L
+        const val CLEANUP_MS = 2_500L
         const val FADE_MS = 400L
         const val LEAVE_PAUSE_MS = 3_000L
         const val TICK_MS = 30_000L

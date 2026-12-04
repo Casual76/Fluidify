@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keep_playing_on_close">Continuar tocando ao fechar o app</string>
+    <string name="keep_playing_on_close_note">Tirar o Fluidify dos apps recentes deixa a música tocando. A notificação ainda pode pará-la.</string>
+</resources>

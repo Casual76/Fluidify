@@ -39,6 +39,10 @@ class WatchAwareNotificationProvider(
     override fun handleCustomCommand(session: MediaSession, action: String, extras: Bundle): Boolean =
         inner.handleCustomCommand(session, action, extras)
 
+    /** Media3 1.10 (C24): the channel the notification goes in, Media3's own. */
+    override fun getNotificationChannelInfo(): MediaNotification.Provider.NotificationChannelInfo =
+        inner.notificationChannelInfo
+
     private fun mark(notification: MediaNotification): MediaNotification {
         if (localOnly()) notification.notification.flags = notification.notification.flags or Notification.FLAG_LOCAL_ONLY
         return notification

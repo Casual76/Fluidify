@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Playback and Connect of the 4.0 (R10…): see docs/piano-4.0/correzioni/RIPRODUZIONE.md. -->
+<resources>
+    <string name="keep_playing_on_close">Keep playing when the app is closed</string>
+    <string name="keep_playing_on_close_note">Swiping Fluidify out of the recent apps leaves the music playing. The notification still stops it.</string>
+</resources>

@@ -72,6 +72,8 @@ class SoloistAudio(
 
     private val _state = MutableStateFlow(SoloistAudioState())
     val state: StateFlow<SoloistAudioState> = _state.asStateFlow()
+    private val renderedPackets = java.util.concurrent.atomic.AtomicLong()
+    val audioWriteRevision: Long get() = renderedPackets.get()
 
     /**
      * A cheap level of the music (its peak, 0..1), for the lights that follow
@@ -205,8 +207,11 @@ class SoloistAudio(
                     }
                 }
                 lattice.count(packet.data, packet.length, output.source)
-                output.write(packet.data, packet.length)
-                clock.onPlayed(output.playedMs())
+                val beforeWriteMs = output.playedMs()
+                val written = output.write(packet.data, packet.length)
+                val playedMs = output.playedMs()
+                if (written > 0 && playedMs > beforeWriteMs) renderedPackets.incrementAndGet()
+                clock.onPlayed(playedMs)
                 val t = now()
                 if (!_state.value.playing || t - toldAt >= 500) {
                     toldAt = t

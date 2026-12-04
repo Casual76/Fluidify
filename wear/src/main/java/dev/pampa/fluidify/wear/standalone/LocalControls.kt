@@ -77,13 +77,18 @@ class LocalControls(
 ) : PlaybackControls {
 
     /** How the watch appears in its own device row: the same name as in the account's list. */
-    private val watchName: String by lazy { WatchName.of(context) }
+    private val watchName: String by lazy { WatchName.connectName(context) }
 
     private val _nowPlaying = MutableStateFlow(NowPlaying(null, LinkStatus.CONNECTED))
     override val nowPlaying: StateFlow<NowPlaying> = _nowPlaying.asStateFlow()
 
     private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 4)
     override val errors: SharedFlow<String> = _errors.asSharedFlow()
+
+    /** Spotify refused the song waiting to start (C18); see WearApp.onPlaybackRefused. */
+    fun playbackRefused(accountWide: Boolean) {
+        _errors.tryEmit(dev.pampa.fluidify.wear.playback.ActivePlayback.keyRefusal(accountWide))
+    }
 
     private var controller: MediaController? = null
     private var connecting = false

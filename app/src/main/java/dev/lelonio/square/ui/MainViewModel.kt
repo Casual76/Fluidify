@@ -746,7 +746,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (!lease.isCurrent()) return@launch
             _devices.value = _devices.value.copy(switchingTo = deviceId)
             try {
-                switchTo(deviceId, positionMs, access, lease)
+                dev.lelonio.square.playback.PlaybackService.withUserOutputSelection {
+                    switchTo(deviceId, positionMs, access, lease)
+                }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 currentCoroutineContext().ensureActive()
             } catch (failure: Exception) {

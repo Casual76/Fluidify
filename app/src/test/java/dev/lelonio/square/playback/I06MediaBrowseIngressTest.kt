@@ -55,7 +55,7 @@ class I06MediaBrowseIngressTest {
         }
         val session = MediaLibrarySession.Builder(context, transport, tree).build()
         val controller = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
-            context.packageName, Process.myPid(), Process.myUid(), 1, 1, true, Bundle.EMPTY)
+            context.packageName, Process.myPid(), Process.myUid(), 1, 1, true, Bundle.EMPTY, /* packageNameVerified, Media3 1.11 */ true)
         fun scoped(uri: String) = MediaItem.Builder()
             .setMediaId("sq/account/${fixture.accounts.capture()!!.requestSession}/sq/t/sq/recent/$uri")
             .setMediaMetadata(MediaMetadata.Builder().setTitle("Chosen").build()).build()
@@ -335,7 +335,7 @@ class I06MediaBrowseIngressTest {
             h.player.setMediaItems(listOf(item("spotify:track:one"), item("spotify:track:two")))
             val command = SessionCommand(I06_WIDGET_TRANSPORT, Bundle.EMPTY)
             val foreign = MediaSession.ControllerInfo.createTestOnlyControllerInfo(h.context.packageName,
-                Process.myPid(), Process.myUid() + 100, 1, 1, true, Bundle.EMPTY)
+                Process.myPid(), Process.myUid() + 100, 1, 1, true, Bundle.EMPTY, /* packageNameVerified, Media3 1.11 */ true)
             assertTrue(h.tree.onConnect(h.session, h.controller).availableSessionCommands.contains(command))
             assertFalse(h.tree.onConnect(h.session, foreign).availableSessionCommands.contains(command))
             val reply = h.widget("next", who = foreign)

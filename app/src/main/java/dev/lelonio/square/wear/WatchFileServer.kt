@@ -69,7 +69,9 @@ import dev.lelonio.square.io.WriteWatchdog
 class WatchFileServer(private val app: SquareApplication) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val transfers = AccountNativeTransfer(scope, app.accountLocalData, NativeBridge::cancelDownload)
+    private val transfers = AccountNativeTransfer(scope, app.accountLocalData) { uri ->
+        NativeBridge.cancelDownload(uri)
+    }
     suspend fun stopAndJoin() = transfers.stopAndJoin()
     private val channels by lazy { Wearable.getChannelClient(app) }
     private val running = AtomicInteger()

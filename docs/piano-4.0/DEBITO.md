@@ -196,3 +196,13 @@ Poco probabile nell'uso reale.
 
 Corretti (tabella nella sezione 3): sullo schermo compariva «Couldn?t» o «L?accesso ?
 scaduto».
+
+## 5. API deprecate dopo Media3 1.11
+
+- `LocalPlayerFactory.kt` usa ancora `setAudioTrackProvider`. Il ponte AirPods e il lettore di file
+  e video dipendono da come questo fornitore crea e ritrova l’AudioTrack. Il cambio al nuovo
+  percorso di output va provato con AirPods, ripresa, salti e uscita audio prima di sostituirlo.
+- Alcuni processori audio implementano ancora i metodi deprecati di `AudioProcessor`. La migrazione
+  richiede prove su salti, fine coda, alleggerimento della voce, riverbero e cambio di formato.
+- La sessione usa già il costruttore di `AcceptedResultBuilder` con il controller, le preferenze
+  dei pulsanti multimediali, la callback di ripresa con `isForPlayback` e i comandi di volume con flag.

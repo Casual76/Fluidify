@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keep_playing_on_close">Continuer la lecture à la fermeture de l\'application</string>
+    <string name="keep_playing_on_close_note">Balayer Fluidify hors des applications récentes laisse la musique en cours de lecture. La notification permet toujours de l\'arrêter.</string>
+</resources>

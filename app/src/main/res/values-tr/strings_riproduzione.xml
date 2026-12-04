@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keep_playing_on_close">Uygulama kapatılınca çalmaya devam et</string>
+    <string name="keep_playing_on_close_note">Fluidify\'ı son uygulamalardan kaydırınca müzik çalmaya devam eder. Bildirimden yine durdurulabilir.</string>
+</resources>

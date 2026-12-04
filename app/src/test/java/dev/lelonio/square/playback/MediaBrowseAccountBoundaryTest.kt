@@ -40,7 +40,7 @@ class MediaBrowseAccountBoundaryTest {
         val player = ExoPlayer.Builder(context).build()
         val session = MediaLibrarySession.Builder(context, player, tree).build()
         val controller = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
-            context.packageName, Process.myPid(), Process.myUid(), 1, 1, true, Bundle.EMPTY)
+            context.packageName, Process.myPid(), Process.myUid(), 1, 1, true, Bundle.EMPTY, /* packageNameVerified, Media3 1.11 */ true)
         try {
             val rootA = tree.onGetLibraryRoot(session, controller, null).get().value!!.mediaId
             val old = tree.onGetChildren(session, controller, rootA, 0, 20, null)
@@ -57,5 +57,45 @@ class MediaBrowseAccountBoundaryTest {
             try { replay.get(); fail("Old A handle silently renewed on return") }
             catch (expected: ExecutionException) { assertTrue(expected.cause is kotlinx.coroutines.CancellationException) }
         } finally { session.release(); player.release(); scope.cancel() }
+    }
+    @Test fun informationalResumptionReadsOnlyForTheCurrentAccount() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val fixture = AccountLocalDataFixture()
+        fixture.connect()
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val sink = object : SessionLikedTracks {
+            override suspend fun isLiked(uri: String): Boolean? = error("not used")
+            override suspend fun set(uri: String, liked: Boolean) = error("not used")
+        }
+        val store = dev.lelonio.square.data.PlaybackStore(context)
+        store.save(dev.lelonio.square.data.SavedPlayback(
+            listOf(dev.lelonio.square.data.CatalogTrack("spotify:track:resume", "Saved title", "Artist")),
+            index = 0, positionMs = 46_000,
+        ))
+        val tree = MediaBrowseTree(context, scope, sink, fixture.accounts,
+            ensurePlayerFor = { error("informational resumption must not route playback") })
+        val player = ExoPlayer.Builder(context).build()
+        val session = MediaLibrarySession.Builder(context, player, tree).build()
+        val controller = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+            context.packageName, Process.myPid(), Process.myUid(), 1, 1, true, Bundle.EMPTY, true,
+        )
+        try {
+            val read = tree.onPlaybackResumption(session, controller, false)
+            runCurrent()
+            assertEquals("Saved title", read.get().mediaItems.single().mediaMetadata.title)
+            assertEquals(0, player.mediaItemCount)
+            val queued = tree.onPlaybackResumption(session, controller, false)
+            fixture.logout()
+            runCurrent()
+            for (denied in listOf(queued, tree.onPlaybackResumption(session, controller, false))) {
+                val failure = runCatching { denied.get() }.exceptionOrNull()
+                assertTrue(failure?.cause is kotlinx.coroutines.CancellationException)
+            }
+        } finally {
+            store.clear()
+            session.release()
+            player.release()
+            scope.cancel()
+        }
     }
 }

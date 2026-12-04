@@ -120,9 +120,15 @@ class ConnectRouteProvider : MediaRoute2ProviderService() {
                     setType(typeOf(device.type))
                 }
             }
-            .setVolumeHandling(MediaRoute2Info.PLAYBACK_VOLUME_VARIABLE)
-            .setVolumeMax(VOLUME_MAX)
-            .setVolume(percentOf(device.volume))
+            .apply {
+                if (device.volume >= 0) {
+                    setVolumeHandling(MediaRoute2Info.PLAYBACK_VOLUME_VARIABLE)
+                    setVolumeMax(VOLUME_MAX)
+                    setVolume(percentOf(device.volume))
+                } else {
+                    setVolumeHandling(MediaRoute2Info.PLAYBACK_VOLUME_FIXED)
+                }
+            }
             .setConnectionState(
                 if (device.active) {
                     MediaRoute2Info.CONNECTION_STATE_CONNECTED
@@ -135,9 +141,15 @@ class ConnectRouteProvider : MediaRoute2ProviderService() {
     private fun sessionOf(device: RemoteDevice): RoutingSessionInfo =
         RoutingSessionInfo.Builder(SESSION_ID, packageName)
             .addSelectedRoute(device.id)
-            .setVolumeHandling(MediaRoute2Info.PLAYBACK_VOLUME_VARIABLE)
-            .setVolumeMax(VOLUME_MAX)
-            .setVolume(percentOf(device.volume))
+            .apply {
+                if (device.volume >= 0) {
+                    setVolumeHandling(MediaRoute2Info.PLAYBACK_VOLUME_VARIABLE)
+                    setVolumeMax(VOLUME_MAX)
+                    setVolume(percentOf(device.volume))
+                } else {
+                    setVolumeHandling(MediaRoute2Info.PLAYBACK_VOLUME_FIXED)
+                }
+            }
             .build()
 
     /** librespot's spelling of the type, drawn with the nearest system icon. */

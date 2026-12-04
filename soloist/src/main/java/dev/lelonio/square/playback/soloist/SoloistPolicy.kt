@@ -6,6 +6,8 @@
 // renewal are Fluidify's (plan, 4.2 and Alessio's D3).
 package dev.lelonio.square.playback.soloist
 
+import dev.lelonio.square.playback.ConnectName
+
 /** Who plays: Soloist, or librespot (always there as the fallback). */
 enum class SoloistEngineChoice { SOLOIST, LIBRESPOT }
 
@@ -188,13 +190,10 @@ object SoloistAccountCheck {
  * pick (Square's #261 and its open PR #277). The test build says so.
  */
 object SoloistConnectName {
-    const val MAX_LENGTH = 64
+    const val MAX_LENGTH = ConnectName.MAX_LENGTH
 
-    fun of(deviceName: String?, testBuild: Boolean): String {
-        val suffix = if (testBuild) " · Soloist (Fluidify prova)" else " · Soloist (Fluidify)"
-        val phone = deviceName?.replace(Regex("[\\p{Cntrl}]"), "")?.trim().orEmpty().ifEmpty { "Android" }
-        return phone.take(MAX_LENGTH - suffix.length).trimEnd() + suffix
-    }
+    fun of(deviceName: String?, testBuild: Boolean): String =
+        ConnectName.of(deviceName, testBuild, playerLabel = "Soloist")
 }
 
 /** What the renewal of the binary should do now. */

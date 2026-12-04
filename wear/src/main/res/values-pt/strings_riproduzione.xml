@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_refused">O Spotify não está deixando tocar músicas agora. Tente de novo em alguns minutos.</string>
+    <string name="key_refused_account">O Spotify não deixa esta conta tocar músicas em apps como o Fluidify. Com outra conta Premium pode funcionar.</string>
+</resources>

@@ -6,12 +6,19 @@
 #  - datatransport JobInfoSchedulerService and AlarmManagerSchedulerBroadcastReceiver: ML Kit's telemetry
 #    scheduler, kept so that it cannot crash; its backend discovery (TransportBackendDiscovery) is removed
 #    in the app manifest, so nothing is sent. MlKitInitProvider (start at every launch) is removed too.
+# Since the 4.0 playback work (docs/piano-4.0/correzioni/RIPRODUZIONE.md):
+#  - activity androidx.media3.session.BluetoothValidationActivity: brought by Media3 1.11 (C24). Exported but
+#    only to holders of BLUETOOTH_PRIVILEGED (the system's Bluetooth), no display, no DEFAULT category: it
+#    answers the probe with which Bluetooth on Android 16 and 17 lists media players for AVRCP browsing;
+#  - receiver dev.lelonio.square.playback.ColdMediaButtonReceiver: media buttons with the app closed (C25).
+activity androidx.media3.session.BluetoothValidationActivity
 activity com.google.android.gms.common.api.GoogleApiActivity
 activity com.google.mlkit.vision.codescanner.internal.GmsBarcodeScanningDelegateActivity
 activity dev.lelonio.square.ui.MainActivity
 provider androidx.startup.InitializationProvider
 provider dev.antigravity.fluidengine.ui.fluid.share.FluidShareFileProvider
 provider dev.lelonio.square.bridge.FluidifyToolHost
+receiver dev.lelonio.square.playback.ColdMediaButtonReceiver
 receiver androidx.profileinstaller.ProfileInstallReceiver
 receiver androidx.work.impl.background.systemalarm.RescheduleReceiver
 receiver androidx.work.impl.diagnostics.DiagnosticsReceiver

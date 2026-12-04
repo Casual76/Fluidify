@@ -423,12 +423,22 @@ pub fn devices_json() -> String {
         .device
         .iter()
         .map(|(id, device)| {
+            // The proto3 scalar defaults to zero even when the device supplied no
+            // volume. An advertised volume control distinguishes a muted device.
+            let capability = device.capabilities.as_ref();
+            let volume = if capability.is_some_and(|caps| caps.disable_volume)
+                || (device.volume == 0 && !capability.is_some_and(|caps| caps.volume_steps > 0))
+            {
+                "null".to_owned()
+            } else {
+                device.volume.to_string()
+            };
             format!(
                 "{{\"id\":{},\"name\":{},\"type\":{},\"volume\":{},\"active\":{}}}",
                 escape(id),
                 escape(&device.name),
                 escape(&format!("{:?}", device.device_type.enum_value_or_default())),
-                device.volume,
+                volume,
                 *id == cluster.active_device_id,
             )
         })

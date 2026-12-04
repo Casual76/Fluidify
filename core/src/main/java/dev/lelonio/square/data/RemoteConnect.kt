@@ -121,7 +121,14 @@ object RemoteConnect {
      */
     val queue: StateFlow<RemoteQueue> = _queue.asStateFlow()
 
-    data class Projection(val playback: RemotePlayback?, val queue: RemoteQueue, val permit: SpotifyNetworkPolicy.Permit?)
+    data class Projection(
+        val playback: RemotePlayback?,
+        val queue: RemoteQueue,
+        val permit: SpotifyNetworkPolicy.Permit?,
+        // Ownership and device ID from the same Connect update, even without track metadata.
+        val elsewhere: Boolean = false,
+        val activeDeviceId: String? = null,
+    )
     private val _projection = MutableStateFlow(Projection(null, RemoteQueue(), null))
     val projection = _projection.asStateFlow()
 
@@ -233,7 +240,7 @@ object RemoteConnect {
             _playback.value = playback?.takeIf { place.elsewhere }
             _here.value = playback?.takeIf { place.here }
             _queue.value = queue
-            _projection.value = Projection(_playback.value, queue, permit)
+            _projection.value = Projection(_playback.value, queue, permit, place.elsewhere, active.ifEmpty { null })
         }
     }
 
@@ -380,7 +387,7 @@ object RemoteConnect {
                 id = id,
                 name = device.optString("name"),
                 type = device.optString("type"),
-                volume = device.optInt("volume"),
+                volume = device.optInt("volume", -1).takeIf { it in 0..65_535 } ?: -1,
                 active = device.optBoolean("active"),
                 isThisPhone = id == ownId || isSoloist(id),
             )
@@ -691,7 +698,7 @@ data class RemoteDevice(
     val name: String,
     /** librespot's own spelling of the device type: `Smartphone`, `Computer`. */
     val type: String,
-    /** Raw 0..65535, as everywhere else in the protocol. */
+    /** Raw 0..65535, or -1 if the device does not publish a volume. */
     val volume: Int,
     val active: Boolean,
     val isThisPhone: Boolean,

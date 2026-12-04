@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_refused">Spotify al momento non permette di riprodurre i brani. Riprova tra qualche minuto.</string>
+    <string name="key_refused_account">Spotify non permette a questo account di riprodurre brani in app come Fluidify. Con un altro account Premium potrebbe funzionare.</string>
+</resources>

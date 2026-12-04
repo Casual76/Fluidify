@@ -59,6 +59,8 @@
     -->
     <queries>
         <package android:name="com.deniscerri.ytdl" />
+        <package android:name="com.google.android.projection.gearhead" />
+        <package android:name="com.google.android.gms" />
         <intent>
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="text/plain" />
@@ -211,14 +213,32 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
             <!--
-              A headset button with the app not running. The system starts
-              the service with the key event, and Media3 resumes the last
-              queue through onPlaybackResumption; see MediaBrowseTree.
+              A headset button with the app not running: the receiver below
+              brings the key event here, and Media3 resumes the last queue
+              through onPlaybackResumption; see MediaBrowseTree.
             -->
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
             </intent-filter>
         </service>
+
+        <!--
+          C25 (from Square ab60ac26 by Lelonio): media buttons with the app
+          closed, from a headset, a car or the system's media controls. With
+          only the service declared, Android had a service to start in the
+          background, which it no longer allows: the button did nothing.
+          Media3's receiver is a broadcast receiver, which a media button may
+          reach, and starts PlaybackService in the foreground with the key;
+          the service resumes the saved queue. With the app running the
+          session takes the keys as before, AirPods gestures included.
+        -->
+        <receiver
+            android:name="dev.lelonio.square.playback.ColdMediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
 
         <!--
           The account's other devices, offered to the phone's own output

@@ -74,10 +74,10 @@ class SoloistConnectTest {
 
     @Test
     fun `a queue already on librespot waits for the next one unless the choice changes`() {
-        assertFalse(SoloistTakeover.NEXT_QUEUE.movesNow(hasQueue = true, playing = true))
-        assertTrue(SoloistTakeover.AT_ONCE.movesNow(hasQueue = true, playing = true))
-        assertFalse(SoloistTakeover.AT_ONCE.movesNow(hasQueue = true, playing = false))
-        assertFalse(SoloistTakeover.AT_ONCE.movesNow(hasQueue = false, playing = true))
+        assertFalse(SoloistTakeover.NEXT_QUEUE.movesNow(hasQueue = true, settled = true))
+        assertTrue(SoloistTakeover.AT_ONCE.movesNow(hasQueue = true, settled = true))
+        assertFalse(SoloistTakeover.AT_ONCE.movesNow(hasQueue = true, settled = false))
+        assertFalse(SoloistTakeover.AT_ONCE.movesNow(hasQueue = false, settled = true))
     }
     @Test
     fun `lists that never change still count, by time, and the account is asked when overdue`() {
