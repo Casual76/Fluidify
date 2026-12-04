@@ -186,6 +186,7 @@ fun WrappedStories(
         if (!prepared.handedOff) CoroutineScope(Dispatchers.IO).launch { prepared.discard() }
     }
     fun endShare() {
+        if (opening !== currentOpening) return
         request?.job?.cancel()
         request = null
         discardUnsharedFile()

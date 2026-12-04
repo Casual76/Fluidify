@@ -14,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -118,15 +117,21 @@ class ReviewWrappedShareLifetimeTest {
         FluidShareFiles.overrideUrisForTesting { uriBuilt.set(true); source }
         try {
             withBlockedCover { release ->
-                val restoration = StateRestorationTester(compose)
-                setViewer(restoration = restoration)
+                val content = viewerContent(story)
+                compose.mainClock.autoAdvance = false
+                compose.setContent(content)
+                settle()
                 tap(R.string.wrapped_share)
                 compose.waitUntil(5_000) { coverStarted.get() }
                 compose.onNodeWithContentDescription(app.getString(R.string.wrapped_resume)).assertExists()
-                restoration.emulateSavedInstanceStateRestore()
+                compose.activityRule.scenario.recreate()
+                compose.setContent(content)
+                settle()
+                assertTrue("The viewer remains open on activity recreation", visible.value)
+                compose.onNodeWithTag(FluidStoriesTags.Root).assertExists()
+                compose.onNodeWithContentDescription(app.getString(R.string.wrapped_pause)).assertExists()
                 release.complete(Unit)
                 settle()
-                compose.onNodeWithContentDescription(app.getString(R.string.wrapped_pause)).assertExists()
                 compose.onNodeWithTag(FluidShareSheetTags.Sheet).assertDoesNotExist()
                 assertFalse(uriBuilt.get())
             }
@@ -212,31 +217,29 @@ class ReviewWrappedShareLifetimeTest {
         }
     }
 
-    private fun setViewer(
-        story: WrappedFeed.Story = this.story,
-        restoration: StateRestorationTester? = null,
-    ) {
+    private fun setViewer(story: WrappedFeed.Story = this.story) {
         compose.mainClock.autoAdvance = false
-        val content: @androidx.compose.runtime.Composable () -> Unit = {
-            SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
-                val saveFile = rememberWrappedFileSave()
-                val ground = rememberGlassBackdrop()
-                val host = rememberFluidGlassModalHostState()
-                CompositionLocalProvider(
-                    LocalGlassBackdrop provides ground,
-                    LocalFluidGlassModalHostState provides host,
-                    LocalFluidMotionPolicy provides FluidMotionPolicy(0f),
-                ) {
-                    Box(Modifier.fillMaxSize()) {
-                        Box(Modifier.fillMaxSize().glassBackdropSource(ground))
-                        WrappedStories(visible.value, listOf(story), 2026, {}, { visible.value = false }, onSaveFile = saveFile)
-                        FluidGlassModalHost(host, ground)
-                    }
+        compose.setContent(viewerContent(story))
+        settle()
+    }
+
+    private fun viewerContent(story: WrappedFeed.Story): @androidx.compose.runtime.Composable () -> Unit = {
+        SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
+            val saveFile = rememberWrappedFileSave()
+            val ground = rememberGlassBackdrop()
+            val host = rememberFluidGlassModalHostState()
+            CompositionLocalProvider(
+                LocalGlassBackdrop provides ground,
+                LocalFluidGlassModalHostState provides host,
+                LocalFluidMotionPolicy provides FluidMotionPolicy(0f),
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().glassBackdropSource(ground))
+                    WrappedStories(visible.value, listOf(story), 2026, {}, { visible.value = false }, onSaveFile = saveFile)
+                    FluidGlassModalHost(host, ground)
                 }
             }
         }
-        if (restoration == null) compose.setContent(content) else restoration.setContent(content)
-        settle()
     }
 
     private fun tap(id: Int) {

@@ -1,6 +1,8 @@
 package dev.lelonio.square
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ApplicationInfo
 import androidx.test.core.app.ApplicationProvider
 import dev.antigravity.fluidengine.foundation.lab.FluidExperimentRequirement
 import dev.antigravity.fluidengine.foundation.lab.FluidLab
@@ -35,7 +37,11 @@ class ReviewSoloistLabChoiceTest {
     }
 
     @Test fun theAndroidEngineHostNormalizesBeforeThePlaybackLinkIsCreated() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        val context = object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+            override fun getApplicationInfo() = ApplicationInfo(super.getApplicationInfo()).apply {
+                nativeLibraryDir = cacheDir.absolutePath
+            }
+        }
         val prefs = context.getSharedPreferences("soloist", Context.MODE_PRIVATE)
         val settings = SoloistSettings(context)
         val host = AndroidSoloistHost(context, settings, { SoloistRemotePolicy() }, { null }, null)
