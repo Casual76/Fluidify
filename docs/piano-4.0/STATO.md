@@ -35,6 +35,12 @@ Lista completa: [PROVE-SESSIONE.md](PROVE-SESSIONE.md).
 - Quindi: W4-P finisce il suo lavoro; W4-U riprende con l'hash della R26 (è un agente già avviato). Le **revisioni** di W4-P e W4-U e la verifica d'integrazione finale partono **da mezzanotte**, sull'account secondario.
 - **Aggiornamento di Alessio (4/12, 15:39, in chat):** «per la revisione ti autorizzo ad usare Sol e Muse. Solo non usare Claude». Quindi le revisioni (e la verifica d'integrazione finale, che è una revisione) si fanno **subito, con GPT-6.2 Sol** (`codex`, `gpt-6.2-sol`) **e Muse** (`muse`, `muse-wonder-full-1.0`), **mai con Claude**. Revisione di W4-P partita alle 15:37 con due critici indipendenti: Sol xhigh (focus: motore, passaggio a Soloist, C26, R12, R10, thread di Media3) e Muse xhigh (focus: Media3 1.11 nel suo insieme, C25, orologio, R13, lingue, test).
 - **Correzioni dopo le revisioni** (Alessio, 4/12 15:39, domanda a scelta): le fa **un agente GPT-6.2 Sol nuovo, subito** (`codex`, `gpt-6.2-sol`), non Claude.
+- **Revisione di W4-P finita** (Sol alle 15:51, Muse verso le 16:05): rapporti in `docs/piano-4.0/revisioni/W4-P/SOL.md` e `MUSE.md`. Sol: 3 gravi (C26 play prima della coda nuova; pausa di librespot dal thread della sfumatura che Media3 rifiuta; passaggio a Soloist deciso fuori dal mutex) + 4 medi + 1 minore. Muse: nessun grave, 8 medi (fra cui il passaggio una volta sola, il silenzio dopo 8 s, R10 con lo specchio del PC, la ripresa informativa senza controllo dell'account, `onConnect`).
+- **Scelte di Alessio sulle domande di W4-P** (4/12 16:08, domande a scelta):
+  - **nome in Connect**: il **modello** («Galaxy S25 (Fluidify)»), anche se il telefono ha un nome dato in Android; vale anche per Soloist e per l'orologio;
+  - **coda in pausa quando Soloist diventa pronto**: passa anche lei a **Soloist**, che suona al primo play;
+  - **chi comanda Fluidify**: **solo i controller fidati** (regola di Media3 1.11: sistema, Android Auto, Bluetooth, orologio, app con accesso alle notifiche) **più le app Pampa come PampAI** (`dev.pampa.pampai`, firmata con la stessa chiave di Fluidify, quindi riconoscibile dal certificato); le altre app vedono solo cosa suona.
+- **Prove sui dispositivi** chieste da Muse (A17 senza coda e con login scaduto, A20 sull'orologio): restano nel blocco unico delle prove, quando lo dice Alessio; l'unione in `t3/fluidify-4` non le aspetta (non è un'uscita). Scelta tecnica dell'orchestratore.
 
 ## Ultimo aggiornamento
 
