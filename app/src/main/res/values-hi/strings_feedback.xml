@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- «Report a problem» and its Share sheet in the app's languages: engine F8.98 (FluidFeedbackLabelResources). -->
+<resources>
+    <string name="feedback_title">समस्या बताएँ</string>
+    <string name="feedback_whats_wrong">क्या गड़बड़ है?</string>
+    <string name="feedback_whats_wrong_placeholder">आप क्या कर रहे थे, क्या उम्मीद थी, क्या हुआ</string>
+    <string name="feedback_screenshot">स्क्रीनशॉट</string>
+    <string name="feedback_capture_page">कैप्चर</string>
+    <string name="feedback_pick_photo">फ़ोटो</string>
+    <string name="feedback_mark_again">निशान लगाएँ</string>
+    <string name="feedback_remove_screenshot">हटाएँ</string>
+    <string name="feedback_screenshot_description">रिपोर्ट का स्क्रीनशॉट</string>
+    <string name="feedback_screenshot_warning">स्क्रीनशॉट में आपकी जानकारी दिख सकती है: भेजने से पहले उसे मार्कर से ढक दें।</string>
+    <string name="feedback_capture_hint">समस्या वाले पेज पर जाएँ, फिर यहाँ टैप करें</string>
+    <string name="feedback_capture_action">कैप्चर</string>
+    <string name="feedback_capture_cancel">रद्द करें</string>
+    <string name="feedback_mark_title">समस्या पर निशान लगाएँ</string>
+    <string name="feedback_sends">क्या भेजा जाएगा</string>
+    <string name="feedback_sends_screenshot">स्क्रीनशॉट</string>
+    <string name="feedback_sends_device">ऐप और फ़ोन</string>
+    <string name="feedback_app_section_detail">टेक्स्ट भेजते समय लिया जाता है, निजी जानकारी के बिना</string>
+    <string name="feedback_show_what_sends">जो कुछ भेजा जाएगा, सब दिखाएँ</string>
+    <string name="feedback_hide_what_sends">छिपाएँ</string>
+    <string name="feedback_credit">धन्यवाद सूची के लिए आपका नाम</string>
+    <string name="feedback_credit_placeholder">वैकल्पिक: कोई नाम या GitHub @यूज़रनेम</string>
+    <string name="feedback_failed">फ़ाइल तैयार नहीं हो सकी</string>
+    <string name="share_copy">कॉपी करें</string>
+    <string name="share_copied">कॉपी हो गया</string>
+    <string name="share_save_to_files">फ़ाइलों में सेव करें</string>
+    <string name="share_saved">सेव हो गया</string>
+    <string name="share_save_failed">सेव नहीं हुआ</string>
+    <string name="share_saving">सेव हो रहा है…</string>
+    <string name="share_show_qr">QR कोड के रूप में दिखाएँ</string>
+    <string name="share_print">प्रिंट करें</string>
+    <string name="share_more_apps">और ऐप…</string>
+    <string name="share_more">और</string>
+    <string name="share_close">बंद करें</string>
+    <string name="share_done">हो गया</string>
+    <string name="share_qr_hint">इसे किसी दूसरे फ़ोन के कैमरे से स्कैन करें।</string>
+    <string name="share_qr_description" formatted="false">%s का QR कोड</string>
+    <string name="share_preview_of" formatted="false">%s का पूर्वावलोकन</string>
+    <string name="share_text">टेक्स्ट</string>
+    <string name="share_image">तस्वीर</string>
+    <string name="share_pdf">PDF दस्तावेज़</string>
+    <string name="share_video">वीडियो</string>
+    <string name="share_audio">ऑडियो</string>
+    <string name="share_file">फ़ाइल</string>
+    <string name="share_photos" formatted="false">%d फ़ोटो</string>
+    <string name="share_items" formatted="false">%d आइटम</string>
+    <string name="share_chooser_title">शेयर करें</string>
+    <string name="share_options">विकल्प</string>
+    <string name="share_preparing_file">फ़ाइल तैयार हो रही है…</string>
+    <string name="share_file_missing">फ़ाइल अब मौजूद नहीं है: शायद उसे हटाया या कहीं और ले जाया गया है।</string>
+    <string name="share_file_unreadable">फ़ाइल पढ़ी नहीं जा सकती, इसलिए शेयर नहीं हो सकती।</string>
+    <string name="share_file_too_large">यहाँ से शेयर करने के लिए फ़ाइल बहुत बड़ी है: %1$s, अधिकतम %2$s।</string>
+    <string name="share_file_no_space">फ़ाइल तैयार करने के लिए पर्याप्त खाली जगह नहीं है (%1$s)।</string>
+    <plurals name="feedback_sends_experiments">
+        <item quantity="one">%1$d परीक्षण वाली सुविधा</item>
+        <item quantity="other">%1$d परीक्षण वाली सुविधाएँ</item>
+    </plurals>
+    <plurals name="feedback_sends_crashes">
+        <item quantity="one">आख़िरी क्रैश</item>
+        <item quantity="other">आख़िरी %1$d क्रैश</item>
+    </plurals>
+    <plurals name="feedback_sends_log">
+        <item quantity="one">आख़िरी घटना, निजी जानकारी के बिना</item>
+        <item quantity="other">आख़िरी %1$d घटनाएँ, निजी जानकारी के बिना</item>
+    </plurals>
+</resources>

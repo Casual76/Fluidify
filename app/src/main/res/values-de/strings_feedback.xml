@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- «Report a problem» and its Share sheet in the app's languages: engine F8.98 (FluidFeedbackLabelResources). -->
+<resources>
+    <string name="feedback_title">Problem melden</string>
+    <string name="feedback_whats_wrong">Was stimmt nicht?</string>
+    <string name="feedback_whats_wrong_placeholder">Was du gemacht hast, was du erwartet hast, was passiert ist</string>
+    <string name="feedback_screenshot">Screenshot</string>
+    <string name="feedback_capture_page">Aufnehmen</string>
+    <string name="feedback_pick_photo">Fotos</string>
+    <string name="feedback_mark_again">Markieren</string>
+    <string name="feedback_remove_screenshot">Entfernen</string>
+    <string name="feedback_screenshot_description">Der Screenshot der Meldung</string>
+    <string name="feedback_screenshot_warning">Der Screenshot kann deine Daten zeigen: Deck sie vor dem Senden mit dem Marker ab.</string>
+    <string name="feedback_capture_hint">Geh zur Seite mit dem Problem und tippe dann hier</string>
+    <string name="feedback_capture_action">Aufnehmen</string>
+    <string name="feedback_capture_cancel">Abbrechen</string>
+    <string name="feedback_mark_title">Problem markieren</string>
+    <string name="feedback_sends">Was gesendet wird</string>
+    <string name="feedback_sends_screenshot">Der Screenshot</string>
+    <string name="feedback_sends_device">Die App und das Telefon</string>
+    <string name="feedback_app_section_detail">Der Text wird beim Senden erstellt, ohne persönliche Daten</string>
+    <string name="feedback_show_what_sends">Alles anzeigen, was gesendet wird</string>
+    <string name="feedback_hide_what_sends">Ausblenden</string>
+    <string name="feedback_credit">Dein Name für die Danksagung</string>
+    <string name="feedback_credit_placeholder">Optional: ein Name oder @Nutzername auf GitHub</string>
+    <string name="feedback_failed">Die Datei konnte nicht vorbereitet werden</string>
+    <string name="share_copy">Kopieren</string>
+    <string name="share_copied">Kopiert</string>
+    <string name="share_save_to_files">In Dateien sichern</string>
+    <string name="share_saved">Gesichert</string>
+    <string name="share_save_failed">Nicht gesichert</string>
+    <string name="share_saving">Wird gesichert…</string>
+    <string name="share_show_qr">Als QR-Code zeigen</string>
+    <string name="share_print">Drucken</string>
+    <string name="share_more_apps">Weitere Apps…</string>
+    <string name="share_more">Mehr</string>
+    <string name="share_close">Schließen</string>
+    <string name="share_done">Fertig</string>
+    <string name="share_qr_hint">Scanne ihn mit der Kamera eines anderen Telefons.</string>
+    <string name="share_qr_description" formatted="false">QR-Code für %s</string>
+    <string name="share_preview_of" formatted="false">Vorschau von %s</string>
+    <string name="share_text">Text</string>
+    <string name="share_image">Bild</string>
+    <string name="share_pdf">PDF-Dokument</string>
+    <string name="share_video">Video</string>
+    <string name="share_audio">Audio</string>
+    <string name="share_file">Datei</string>
+    <string name="share_photos" formatted="false">%d Fotos</string>
+    <string name="share_items" formatted="false">%d Elemente</string>
+    <string name="share_chooser_title">Teilen</string>
+    <string name="share_options">Optionen</string>
+    <string name="share_preparing_file">Datei wird vorbereitet…</string>
+    <string name="share_file_missing">Die Datei ist nicht mehr da: Vielleicht wurde sie verschoben oder gelöscht.</string>
+    <string name="share_file_unreadable">Die Datei lässt sich nicht lesen, daher kann sie nicht geteilt werden.</string>
+    <string name="share_file_too_large">Die Datei ist zu groß, um sie von hier zu teilen: %1$s, höchstens %2$s.</string>
+    <string name="share_file_no_space">Es ist nicht genug Speicher frei, um die Datei vorzubereiten (%1$s).</string>
+    <plurals name="feedback_sends_experiments">
+        <item quantity="one">%1$d Funktion im Test</item>
+        <item quantity="other">%1$d Funktionen im Test</item>
+    </plurals>
+    <plurals name="feedback_sends_crashes">
+        <item quantity="one">Der letzte Absturz</item>
+        <item quantity="other">Die letzten %1$d Abstürze</item>
+    </plurals>
+    <plurals name="feedback_sends_log">
+        <item quantity="one">Das letzte Ereignis, ohne persönliche Daten</item>
+        <item quantity="other">Die letzten %1$d Ereignisse, ohne persönliche Daten</item>
+    </plurals>
+</resources>
