@@ -76,6 +76,21 @@ class LibrespotPlayer(
     private val pauseCommand: () -> Unit = { NativeBridge.pause() },
     private val queueIsAdopted: () -> Boolean = { NativeBridge.isAdopted },
     private val nativeQueueSnapshot: () -> String = { NativeBridge.playingHere() },
+    /**
+     * Another device's volume as the account last published it, raw 0..65535, or
+     * null when the account does not list it (R12). Seam for the tests.
+     */
+    private val remoteDeviceVolume: (String) -> Int? = { id ->
+        dev.lelonio.square.data.RemoteConnect.devices.value.firstOrNull { it.id == id }?.volume
+    },
+    /** Sends another device a volume, raw 0..65535; called off the looper (R12). */
+    private val remoteVolumeCommand: (String, Int) -> Unit = { id, raw ->
+        dev.lelonio.square.data.RemoteConnect.setVolume(id, raw)
+    },
+    /** Whether a device is this phone's own (Soloist's while it plays here, S5). */
+    private val remoteIsThisPhone: (String) -> Boolean = { id ->
+        runCatching { dev.lelonio.square.data.RemoteConnect.isThisPhone(id) }.getOrDefault(false)
+    },
 ) : SimpleBasePlayer(looper), NativeEvents {
 
     /** Revokes a deferred load when the queue is replaced, cleared or stopped. */
@@ -594,8 +609,27 @@ class LibrespotPlayer(
         }.also { cachedPlaylist = it }
         val current = if (window == null) 0 else window.index.coerceIn(0, playlist.lastIndex)
 
-        return State.Builder()
-            .setAvailableCommands(COMMANDS)
+        // The other device's volume, as Spotify's own app offers it (R12, from
+        // Square 6de91320): the session says it is playing remotely, so the
+        // phone's volume keys and its volume panel move that device's volume
+        // instead of this phone's. Only for a device that is really playing
+        // elsewhere: the account's last track with nobody playing it (standby)
+        // has no device to turn up, and Soloist's own device is this phone,
+        // whose volume is Android's (S3-S5).
+        val volume = remoteVolumeSteps(playback)
+        val builder = State.Builder()
+        if (volume != null) {
+            builder
+                .setDeviceInfo(
+                    androidx.media3.common.DeviceInfo.Builder(androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_REMOTE)
+                        .setMinVolume(0)
+                        .setMaxVolume(REMOTE_VOLUME_STEPS)
+                        .build(),
+                )
+                .setDeviceVolume(volume)
+        }
+        return builder
+            .setAvailableCommands(if (volume != null) REMOTE_COMMANDS else COMMANDS)
             .setPlaybackState(Player.STATE_READY)
             .setPlayWhenReady(playback.playing, Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
             // A position that keeps moving on its own, which the local half does
@@ -623,6 +657,57 @@ class LibrespotPlayer(
             .setPlaylist(playlist)
             .setCurrentMediaItemIndex(current)
             .build()
+    }
+
+    /** What the other device's volume was just set to, shown until the account says it too (R12). */
+    private var remoteVolumeShown: Pair<String, Int>? = null
+    private val forgetShownVolume = Runnable {
+        if (released) return@Runnable
+        remoteVolumeShown = null
+        invalidateState()
+    }
+
+    /**
+     * The other device's volume in [REMOTE_VOLUME_STEPS] steps, or null when the
+     * keys stay this phone's: no device playing elsewhere, Soloist's device
+     * (this phone), or a device whose volume the account does not publish.
+     */
+    private fun remoteVolumeSteps(playback: dev.lelonio.square.data.RemotePlayback): Int? {
+        val live = remote ?: return null
+        if (live.deviceId != playback.deviceId || live.deviceId.isEmpty()) return null
+        if (remoteIsThisPhone(live.deviceId)) return null
+        remoteVolumeShown?.let { (id, steps) -> if (id == live.deviceId) return steps }
+        val raw = runCatching { remoteDeviceVolume(live.deviceId) }.getOrNull() ?: return null
+        return remoteVolumeToSteps(raw)
+    }
+
+    /** Sends the other device a volume in steps; false when the keys are this phone's. */
+    private fun setRemoteVolume(steps: Int): Boolean {
+        val playback = remote ?: return false
+        if (remoteVolumeSteps(playback) == null) return false
+        val target = steps.coerceIn(0, REMOTE_VOLUME_STEPS)
+        remoteVolumeShown = playback.deviceId to target
+        handler.removeCallbacks(forgetShownVolume)
+        handler.postDelayed(forgetShownVolume, REMOTE_VOLUME_HOLD_MS)
+        val raw = remoteVolumeToRaw(target)
+        onRemote("volume") { id -> remoteVolumeCommand(id, raw) }
+        invalidateState()
+        return true
+    }
+
+    override fun handleSetDeviceVolume(deviceVolume: Int, flags: Int): ListenableFuture<*> {
+        setRemoteVolume(deviceVolume)
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleIncreaseDeviceVolume(flags: Int): ListenableFuture<*> {
+        remote?.let(::remoteVolumeSteps)?.let { setRemoteVolume(it + 1) }
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleDecreaseDeviceVolume(flags: Int): ListenableFuture<*> {
+        remote?.let(::remoteVolumeSteps)?.let { setRemoteVolume(it - 1) }
+        return Futures.immediateVoidFuture()
     }
 
     /** One entry of the other device's queue, as Media3 wants it. */
@@ -2579,6 +2664,30 @@ class LibrespotPlayer(
 
         /** Ducked volume, as a fraction of the current one. */
         const val DUCK_FACTOR = 0.3
+
+        /** Steps of another device's volume on the phone's keys, as Spotify's app has it (R12). */
+        const val REMOTE_VOLUME_STEPS = 16
+
+        /** How long a volume just set is shown before the account's word is taken again. */
+        const val REMOTE_VOLUME_HOLD_MS = 2_000L
+
+        /** Raw 0..65535, as Connect carries it, to the nearest step. */
+        fun remoteVolumeToSteps(raw: Int): Int =
+            ((raw.coerceIn(0, 65535).toLong() * REMOTE_VOLUME_STEPS + 32_767) / 65_535).toInt()
+
+        fun remoteVolumeToRaw(steps: Int): Int =
+            (steps.coerceIn(0, REMOTE_VOLUME_STEPS).toLong() * 65_535 / REMOTE_VOLUME_STEPS).toInt()
+
+        /** [COMMANDS], and the other device's volume (R12). */
+        val REMOTE_COMMANDS: Player.Commands by lazy {
+            COMMANDS.buildUpon().addAll(
+                Player.COMMAND_GET_DEVICE_VOLUME,
+                Player.COMMAND_SET_DEVICE_VOLUME,
+                Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS,
+                Player.COMMAND_ADJUST_DEVICE_VOLUME,
+                Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS,
+            ).build()
+        }
 
         /** Everything the engine and this queue can actually carry out. */
         val COMMANDS: Player.Commands = Player.Commands.Builder()
