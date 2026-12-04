@@ -54,6 +54,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
@@ -157,9 +158,15 @@ class ReviewWrappedShareLifetimeTest {
             // The PNG still comes from the real off-screen renderer; this fixture has no network art.
             setViewer(story.copy(blocks = story.blocks.filterIsInstance<WrappedFeed.Block.Line>()))
             tap(R.string.wrapped_share)
-            compose.waitUntil(7_000) { png.get() != null }
-            settle()
-            compose.waitUntil(5_000) {
+            // With the test clock stopped, keep giving the modal host frames while the
+            // real renderer and disk dispatchers finish.
+            compose.waitUntil(20_000) {
+                settle()
+                val renderFailure = ShadowLog.getLogsForTag("FluidifyWrapped").lastOrNull()
+                check(renderFailure == null) { renderFailure?.msg.orEmpty() }
+                png.get() != null
+            }
+            compose.waitUntil(10_000) {
                 settle()
                 compose.onAllNodes(hasTestTag(FluidShareSheetTags.action("wrapped-save"))).fetchSemanticsNodes().isNotEmpty()
             }
@@ -175,7 +182,7 @@ class ReviewWrappedShareLifetimeTest {
                 shadowOf(compose.activity).receiveResult(request.intent, Activity.RESULT_OK, Intent().setData(destination))
             }
             compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-            compose.waitUntil(7_000) { copied.get() != null }
+            compose.waitUntil(15_000) { copied.get() != null }
             org.junit.Assert.assertArrayEquals(png.get(), copied.get())
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(copied.get(), 0, copied.get().size, opts)
