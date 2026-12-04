@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i15_headphones">Casque</string>
+    <string name="wf_i15_airpods">AirPods</string>
+    <string name="wf_i15_from_phone">Relevés par le téléphone</string>
+    <string name="wf_i15_left">Gauche</string>
+    <string name="wf_i15_right">Droite</string>
+    <string name="wf_i15_case">Boîtier</string>
+    <string name="wf_i15_unknown">Inconnu</string>
+    <string name="wf_i15_percent">%1$d%%</string>
+    <string name="wf_i15_no_fresh_reading">Aucun relevé récent</string>
+    <string name="wf_i15_phone_unavailable">Téléphone indisponible</string>
+    <string name="wf_i15_phone_headphones_only">Pour le casque utilisé par le téléphone</string>
+    <string name="wf_i15_battery_action">Batterie du casque</string>
+</resources>

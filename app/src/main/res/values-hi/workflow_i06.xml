@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i06_connection_failed">प्लेबैक से कनेक्ट नहीं हो सका। फिर कोशिश करें।</string>
+    <string name="wf_i06_queue_source_mismatch">नहीं जोड़ा गया: इस स्रोत की कतार शुरू करने के लिए इसका कोई गाना चलाएँ।</string>
+    <string name="wf_i06_queue_failed">इन गानों को कतार में नहीं जोड़ा जा सका।</string>
+    <string name="wf_i06_widget_unavailable">प्लेबैक कमांड उपलब्ध नहीं है। फिर से चलाने के लिए Fluidify खोलें।</string>
+    <string name="wf_i06_add_to_queue">कतार में जोड़ें</string>
+</resources>

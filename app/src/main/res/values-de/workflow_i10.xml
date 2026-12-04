@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i10_home_loading">Vorschläge werden geladen…</string>
+    <string name="wf_i10_home_setup">Verbinde die Web-API, um diese Vorschläge zu sehen.</string>
+    <string name="wf_i10_home_offline">Diese Vorschläge sind offline nicht verfügbar.</string>
+    <string name="wf_i10_home_failed">Einige Vorschläge konnten nicht geladen werden.</string>
+    <string name="wf_i10_home_pending">Diese Vorschläge wurden noch nicht geladen.</string>
+    <string name="wf_i10_home_empty">Für diesen Filter gibt es noch nichts anzuzeigen.</string>
+    <string name="wf_i10_show_all">Alle anzeigen</string>
+    <string name="wf_i10_setup">Web-API verbinden</string>
+    <string name="wf_i10_search_category_empty">%1$s: keine Ergebnisse für „%2$s“.</string>
+    <string name="wf_i10_cancel_wait">Anmeldung abbrechen</string>
+    <string name="wf_i10_web_api_title">Web-API</string>
+    <string name="wf_i10_web_api_explainer">Optionaler Zugriff für Künstlerseiten und persönliche Sammlungen. Registriere eine App im Spotify-Dashboard und kopiere ihre Client ID hierher.</string>
+    <string name="wf_i10_same_account">Verwende dasselbe Spotify-Konto, mit dem du Musik hörst.</string>
+    <string name="wf_i10_open_dashboard">Spotify-Dashboard öffnen</string>
+    <string name="wf_i10_artist_requirement">Diese Künstlerseite braucht Zugriff auf die Web-API. Verbinde hier dasselbe Spotify-Konto und öffne dann den Künstler.</string>
+    <string name="wf_i10_open_artist">Künstler öffnen</string>
+    <string name="wf_i10_identity_mismatch">Es wurde ein anderes Spotify-Konto autorisiert. Verbinde die Web-API erneut mit dem Konto, mit dem du hörst.</string>
+    <string name="wf_i10_identity_verify">Verbinde die Web-API erneut, damit geprüft werden kann, ob sie zu deinem Wiedergabekonto gehört.</string>
+    <string name="wf_i10_identity_native">Melde dich zuerst für die Wiedergabe bei Spotify an und verbinde dann die Web-API mit demselben Konto.</string>
+    <string name="wf_i10_login_cancelled">Anmeldung abgebrochen. Du kannst es erneut versuchen.</string>
+    <string name="wf_i10_login_failed">Anmeldung bei Spotify fehlgeschlagen. Versuche es erneut.</string>
+    <string name="wf_i10_web_failed">Die Web-API konnte nicht verbunden werden. Prüfe Konto, Client ID und Verbindung und versuche es erneut.</string>
+    <string name="wf_i10_web_offline">Geh online, um die Web-API zu verbinden.</string>
+    <string name="wf_i10_login_denied">Die Anmeldung bei Spotify wurde nicht autorisiert. Du kannst es erneut versuchen.</string>
+    <string name="wf_i10_login_timeout">Die Anmeldung hat zu lange gedauert. Du kannst es erneut versuchen.</string>
+</resources>

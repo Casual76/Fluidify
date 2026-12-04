@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i03_call_gestures">कॉल के इशारे</string>
+    <string name="wf_i03_call_access_granted">कॉल की दोनों अनुमतियाँ मिल गई हैं</string>
+    <string name="wf_i03_call_access_both_missing">फ़ोन की स्थिति और कॉल का जवाब देने की अनुमति दें</string>
+    <string name="wf_i03_call_access_phone_missing">फ़ोन की स्थिति की अनुमति नहीं है</string>
+    <string name="wf_i03_call_access_answer_missing">कॉल का जवाब देने की अनुमति नहीं है</string>
+    <string name="wf_i03_allow_call_access">अनुमति दें</string>
+    <string name="wf_i03_audio_submitted">ऑडियो का अनुरोध भेजा गया</string>
+    <string name="wf_i03_audio_waiting">Android का इंतज़ार हो रहा है…</string>
+    <string name="wf_i03_audio_settings">Bluetooth सेटिंग में आगे बढ़ें</string>
+    <string name="wf_i03_audio_denied">ऑडियो का अनुरोध उपलब्ध नहीं है। Bluetooth सेटिंग जाँचें।</string>
+    <string name="wf_i03_choose_pair">अपने AirPods चुनें</string>
+    <string name="wf_i03_verify_pair_note">Bluetooth नाम सिर्फ़ एक लेबल है। चुने हुए डिवाइस की पुष्टि करें।</string>
+</resources>

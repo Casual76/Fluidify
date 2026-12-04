@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airpods_state_awaiting_confirmation">Warten auf die Bestätigung der AirPods…</string>
+    <string name="airpods_state_last_sent">Auswahl gesendet. Fluidify prüft die Einstellung erneut, wenn sich deine AirPods wieder verbinden.</string>
+    <string name="airpods_state_not_confirmed">Die AirPods haben diese Änderung nicht bestätigt. Tippe, um es erneut zu versuchen.</string>
+    <string name="airpods_state_contradicted">Die AirPods haben einen anderen Wert gemeldet.</string>
+    <string name="airpods_audio_moved_other_device">Audio auf ein anderes Gerät gewechselt</string>
+    <string name="airpods_disconnect">Trennen</string>
+    <string name="airpods_cycle_min_two">Wähle mindestens zwei Modi</string>
+    <string name="airpods_hearing_aid">Hörgerät</string>
+    <string name="airpods_hearing_aid_desc">Nutze die AirPods mit den Ergebnissen deines Hörtests als Hörgerät.</string>
+    <string name="airpods_hps_gain_swipe">Wische, um die Lautstärke des Hörgeräts anzupassen</string>
+    <string name="airpods_desc_allow_off">Fügt „Aus“ zu den Hörmodi hinzu. Bei „Aus“ werden laute Geräusche nicht reduziert.</string>
+    <string name="airpods_desc_ppe">Reduziert laute Geräusche über 82 dBA.</string>
+    <string name="airpods_desc_adaptive_strength">Wie viel Außengeräusch der Modus „Adaptiv“ durchlässt.</string>
+    <string name="airpods_desc_conversation">Wenn du sprichst, kann Fluidify die Wiedergabe pausieren, die Lautstärke senken oder beides.</string>
+    <string name="airpods_reason_conversation_off">Aktiviere die Konversationserkennung, um diese Option zu nutzen.</string>
+    <string name="airpods_desc_ear_detection">Pausiert den Ton, wenn du sie herausnimmst, und setzt ihn fort, wenn du sie wieder einsetzt.</string>
+    <string name="airpods_desc_auto_connection">Die AirPods verbinden sich automatisch mit diesem Gerät.</string>
+    <string name="airpods_desc_one_bud_anc">Ermöglicht Geräuschunterdrückung, wenn nur ein AirPod im Ohr ist.</string>
+    <string name="airpods_desc_sleep_detection">Pausiert Medien, wenn du einschläfst.</string>
+    <string name="airpods_desc_dynamic_end_of_charge">Lernt deine Gewohnheiten, um bis zu einem optimierten Limit zu laden und die Batterie zu schonen.</string>
+    <string name="airpods_desc_personalized_volume">Passt die Medienlautstärke an deine Umgebung an.</string>
+    <string name="airpods_head_gestures_call_hint">Bei einem eingehenden Anruf: Nicken zum Annehmen, Kopfschütteln zum Ablehnen. Die Aktionen für Nicken und Kopfschütteln unten gelten für Medien, wenn kein Anruf klingelt.</string>
+</resources>

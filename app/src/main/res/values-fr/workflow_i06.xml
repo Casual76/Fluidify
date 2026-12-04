@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i06_connection_failed">Impossible de se connecter à la lecture. Réessayez.</string>
+    <string name="wf_i06_queue_source_mismatch">Non ajouté : lancez un titre de cette source pour démarrer sa file d’attente.</string>
+    <string name="wf_i06_queue_failed">Impossible d’ajouter ces titres à la file d’attente.</string>
+    <string name="wf_i06_widget_unavailable">Commande de lecture indisponible. Ouvrez Fluidify pour reprendre.</string>
+    <string name="wf_i06_add_to_queue">Ajouter à la file</string>
+</resources>

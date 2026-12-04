@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.antigravity.fluidengine.ui.fluid.*
 import dev.lelonio.square.R
+import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.HomeShelf
@@ -46,6 +47,8 @@ class I10DiscoveryAccessUiTest {
         }
     }
 
+    // The real application: the mix has no cover of its own, and PlaylistCover asks it for one.
+    @Config(sdk = [36], application = SquareApplication::class, qualifiers = "w440dp-h1000dp-mdpi")
     @Test fun forYouContainsTheSameGatewayMixAndItsRealDestinationWithoutWebApi() {
         val mix = CatalogPlaylist("spotify:playlist:mix-a", "Fixture Daily Mix", null)
         var opened: CatalogPlaylist? = null

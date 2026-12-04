@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i06_connection_failed">No se pudo conectar con la reproducción. Inténtalo de nuevo.</string>
+    <string name="wf_i06_queue_source_mismatch">No añadido: reproduce una canción de esta fuente para iniciar su cola.</string>
+    <string name="wf_i06_queue_failed">No se pudieron añadir estas canciones a la cola.</string>
+    <string name="wf_i06_widget_unavailable">Comando de reproducción no disponible. Abre Fluidify para continuar.</string>
+    <string name="wf_i06_add_to_queue">Añadir a la cola</string>
+</resources>

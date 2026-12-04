@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i15_headphones">हेडफ़ोन</string>
+    <string name="wf_i15_airpods">AirPods</string>
+    <string name="wf_i15_from_phone">फ़ोन ने पढ़ा</string>
+    <string name="wf_i15_left">बायाँ</string>
+    <string name="wf_i15_right">दायाँ</string>
+    <string name="wf_i15_case">केस</string>
+    <string name="wf_i15_unknown">अज्ञात</string>
+    <string name="wf_i15_percent">%1$d%%</string>
+    <string name="wf_i15_no_fresh_reading">कोई ताज़ा रीडिंग नहीं</string>
+    <string name="wf_i15_phone_unavailable">फ़ोन उपलब्ध नहीं है</string>
+    <string name="wf_i15_phone_headphones_only">फ़ोन पर इस्तेमाल हो रहे हेडफ़ोन के लिए</string>
+    <string name="wf_i15_battery_action">हेडफ़ोन की बैटरी</string>
+</resources>

@@ -266,7 +266,18 @@ class ExoResumeAuthorityRuntimeTest {
         // 0 MediaSession play while already PWR=true; 1 raw focused-wrapper play at the same
         // state; 2 same-position seek; 3 account; 4 route; 5 consent; 6 same player volume.
         // No callback is fabricated, including for manual commands that leave state unchanged.
+        // Every one of them takes our PLAY authority back. The ducked volume is another matter
+        // (2.1.0-beta.4, onManualTransportIntent): manual transport alone does not forfeit it,
+        // so the end of the conversation puts it back. It is still lost when the route proof
+        // goes with the command, and then nothing is written:
+        // - a second play pressed while our own has not reached the sink: the player says it is
+        //   playing with no active renderer;
+        // - a seek once playing again: Exo replaces the AudioTrack, so the renderer generation
+        //   changes. A seek to the position the paused sink is already at replaces nothing.
+        // The second one is probably a defect (docs/piano-4.0/DEBITO.md): if the provider
+        // learns to keep the proof across Exo's own flush, this expectation changes with it.
         for (beforeReceipt in listOf(true, false)) for (kind in 0..6) {
+            val restores = if (beforeReceipt) kind == 2 else kind < 2
             val r = Rig()
             try {
                 r.duckAndPause(); val barrier = r.barrier(); r.resumeBeforeReceipt()
@@ -297,8 +308,10 @@ class ExoResumeAuthorityRuntimeTest {
                 if (kind != 5) assertNull("late marker must not republish PLAY receipt", r.output.playApplied)
                 val sent = r.executed.size
                 r.core.conversation(false); r.idle(800)
-                assertEquals("kind=$kind pending=$beforeReceipt", 4, r.volume())
-                assertTrue(r.executed.drop(sent).none { it.action == MediaAction.SET_VOLUME })
+                assertEquals("kind=$kind pending=$beforeReceipt", if (restores) 10 else 4, r.volume())
+                val later = r.executed.drop(sent).map { it.action }
+                assertEquals("kind=$kind pending=$beforeReceipt", restores, MediaAction.SET_VOLUME in later)
+                assertTrue("only the volume may still be ours", later.all { it == MediaAction.SET_VOLUME })
                 if (kind != 5) assertNull("later sink callbacks must not reacquire authority", r.output.playApplied)
             } finally { r.close() }
         }

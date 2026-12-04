@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i14_title">Historique d’écoute</string>
+    <string name="wf_i14_library_detail">Vos écoutes enregistrées</string>
+    <string name="wf_i14_search">Rechercher un titre ou un artiste</string>
+    <string name="wf_i14_clear">Effacer la recherche</string>
+    <string name="wf_i14_close_search">Fermer la recherche</string>
+    <string name="wf_i14_scope">Écoutes conservées sur ce téléphone, y compris les importations Spotify.</string>
+    <string name="wf_i14_recording_paused">Enregistrement en pause. Les écoutes enregistrées restent ici.</string>
+    <string name="wf_i14_no_account">Connectez-vous pour voir votre historique</string>
+    <string name="wf_i14_no_account_detail">Chaque compte a son propre historique.</string>
+    <string name="wf_i14_empty">Aucune écoute enregistrée pour le moment</string>
+    <string name="wf_i14_empty_detail">Les écoutes enregistrées et les importations Spotify existantes apparaissent ici.</string>
+    <string name="wf_i14_no_results">Aucun résultat</string>
+    <string name="wf_i14_no_results_detail">Essayez un autre titre ou artiste.</string>
+    <string name="wf_i14_error">Historique indisponible</string>
+    <string name="wf_i14_error_detail">Essayez de recharger les écoutes enregistrées.</string>
+    <string name="wf_i14_more_error">Impossible de charger d’autres écoutes.</string>
+    <string name="wf_i14_retry">Réessayer</string>
+    <string name="wf_i14_imported_time">%1$s · Spotify</string>
+</resources>

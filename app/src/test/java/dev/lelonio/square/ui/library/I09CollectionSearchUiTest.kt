@@ -84,7 +84,8 @@ class I09CollectionSearchUiTest {
 
     private fun orphanDownload(grid: Boolean) {
         mountLibrary(grid)
-        compose.onNodeWithText(context.getString(R.string.downloads)).performClick()
+        // The fifth chip does not fit across a 400dp phone: it is reached by scrolling the row.
+        compose.onNodeWithText(context.getString(R.string.downloads)).performScrollTo().performClick()
         search("wf_i09_library_search").performTextInput("orphan")
         compose.onNodeWithText("Orphan download").assertExists().performClick()
         compose.runOnIdle { assertEquals("spotify:album:orphan", selected?.uri) }

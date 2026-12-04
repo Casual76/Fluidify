@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i13_follow_song">Şarkıyı takip et</string>
+    <string name="wf_i13_translation_failed">Çeviri kullanılamıyor</string>
+    <string name="wf_i13_retry_translation">Çeviriyi yeniden dene</string>
+    <string name="wf_i13_translation_unchanged">Ek çeviri yok</string>
+    <string name="wf_i13_translation_loading">Çevriliyor</string>
+    <string name="wf_i13_on">Açık</string>
+    <string name="wf_i13_off">Kapalı</string>
+    <string name="wf_i13_move_up">Öne al</string>
+    <string name="wf_i13_move_down">Sonraya al</string>
+    <string name="wf_i13_queue_position">%1$d / %2$d</string>
+    <string name="wf_i13_karaoke_value">Vokal azaltma: %%%1$d</string>
+    <string name="wf_i13_karaoke_more">Vokali daha çok azalt</string>
+    <string name="wf_i13_karaoke_less">Vokali daha az azalt</string>
+    <string name="wf_i13_karaoke_off">Karaokeyi kapat</string>
+    <string name="wf_i13_screen_on">Ekranı açık tut</string>
+    <string name="wf_i13_screen_on_note">Tam ekran oynatıcı açıkken ve müzik çalarken</string>
+</resources>

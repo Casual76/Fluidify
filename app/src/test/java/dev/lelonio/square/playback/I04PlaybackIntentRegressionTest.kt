@@ -234,7 +234,14 @@ class I04PlaybackIntentRegressionTest {
     @Test fun pauseThenAConfirmedNewPlayDuringFadeUsesTheLatestPlay() {
         val r = Rig(count = 2)
         r.start(); r.select(1); r.player.pause(); r.emit("paused", index = 0)
-        r.player.play(); r.finishFade()
+        r.player.play()
+        // A pause revokes a load that has not been acknowledged (see setPlaybackIntent), so
+        // the new play sends the queue again behind a fade of its own. The first fade ends
+        // with nothing to load; only the second one speaks, with the latest intention.
+        r.finishFade()
+        assertTrue(r.loads.isEmpty())
+        r.finishFade()
+        assertTrue(r.fades.isEmpty())
         assertTrue(r.loads.single().playing)
         assertEquals(1, r.loads.single().index)
     }

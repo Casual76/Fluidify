@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i15_headphones">Kulaklık</string>
+    <string name="wf_i15_airpods">AirPods</string>
+    <string name="wf_i15_from_phone">Telefondan okundu</string>
+    <string name="wf_i15_left">Sol</string>
+    <string name="wf_i15_right">Sağ</string>
+    <string name="wf_i15_case">Kutu</string>
+    <string name="wf_i15_unknown">Bilinmiyor</string>
+    <string name="wf_i15_percent">%%%1$d</string>
+    <string name="wf_i15_no_fresh_reading">Güncel okuma yok</string>
+    <string name="wf_i15_phone_unavailable">Telefon kullanılamıyor</string>
+    <string name="wf_i15_phone_headphones_only">Telefonun kullandığı kulaklıklar için</string>
+    <string name="wf_i15_battery_action">Kulaklık pili</string>
+</resources>

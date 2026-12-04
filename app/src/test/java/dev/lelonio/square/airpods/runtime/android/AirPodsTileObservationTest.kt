@@ -90,6 +90,9 @@ class AirPodsTileObservationTest {
 
     @Test fun listeningSurvivesSilenceAsNotConfirmedWithoutLosingTheTile() = scenario {
         start(); click()
+        // The write runs on a real IO thread and the 5 s deadline is armed only once it is SENT:
+        // advancing the virtual clock before that would arm it beyond the time already spent.
+        withTimeout(2_000) { repository.state.first { it.desired[CommandProperty.MODE]?.status == DesiredStatus.SENT } }
         timers.advanceTimeBy(5_000); drain()
         // Silence expires to NOT_CONFIRMED and the display falls back to the observed mode.
         assertEquals(CommandOutcome.NOT_CONFIRMED, repository.state.value.outcomes[CommandProperty.MODE])

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i13_follow_song">Seguir la canción</string>
+    <string name="wf_i13_translation_failed">Traducción no disponible</string>
+    <string name="wf_i13_retry_translation">Reintentar la traducción</string>
+    <string name="wf_i13_translation_unchanged">Sin traducción adicional</string>
+    <string name="wf_i13_translation_loading">Traduciendo</string>
+    <string name="wf_i13_on">Activada</string>
+    <string name="wf_i13_off">Desactivada</string>
+    <string name="wf_i13_move_up">Mover antes</string>
+    <string name="wf_i13_move_down">Mover después</string>
+    <string name="wf_i13_queue_position">%1$d de %2$d</string>
+    <string name="wf_i13_karaoke_value">Reducción de voz: %1$d%%</string>
+    <string name="wf_i13_karaoke_more">Reducir más la voz</string>
+    <string name="wf_i13_karaoke_less">Reducir menos la voz</string>
+    <string name="wf_i13_karaoke_off">Desactivar karaoke</string>
+    <string name="wf_i13_screen_on">Mantener la pantalla encendida</string>
+    <string name="wf_i13_screen_on_note">Mientras el reproductor a pantalla completa está abierto y suena música</string>
+</resources>

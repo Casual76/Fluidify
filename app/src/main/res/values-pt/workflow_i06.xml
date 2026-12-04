@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i06_connection_failed">Não foi possível conectar à reprodução. Tente novamente.</string>
+    <string name="wf_i06_queue_source_mismatch">Não adicionado: toque uma música desta fonte para iniciar a fila dela.</string>
+    <string name="wf_i06_queue_failed">Não foi possível adicionar estas músicas à fila.</string>
+    <string name="wf_i06_widget_unavailable">Comando de reprodução indisponível. Abra o Fluidify para continuar.</string>
+    <string name="wf_i06_add_to_queue">Adicionar à fila</string>
+</resources>

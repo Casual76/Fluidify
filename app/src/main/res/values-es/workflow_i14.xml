@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i14_title">Historial de escucha</string>
+    <string name="wf_i14_library_detail">Tus escuchas guardadas</string>
+    <string name="wf_i14_search">Buscar título o artista</string>
+    <string name="wf_i14_clear">Borrar búsqueda</string>
+    <string name="wf_i14_close_search">Cerrar búsqueda</string>
+    <string name="wf_i14_scope">Escuchas guardadas en este teléfono, incluidas las importadas de Spotify.</string>
+    <string name="wf_i14_recording_paused">Grabación en pausa. Las escuchas guardadas siguen aquí.</string>
+    <string name="wf_i14_no_account">Inicia sesión para ver tu historial</string>
+    <string name="wf_i14_no_account_detail">Cada cuenta tiene su propio historial.</string>
+    <string name="wf_i14_empty">Aún no hay escuchas guardadas</string>
+    <string name="wf_i14_empty_detail">Aquí aparecen las escuchas grabadas y las importaciones de Spotify existentes.</string>
+    <string name="wf_i14_no_results">Sin resultados</string>
+    <string name="wf_i14_no_results_detail">Prueba con otro título o artista.</string>
+    <string name="wf_i14_error">Historial no disponible</string>
+    <string name="wf_i14_error_detail">Intenta leer de nuevo las escuchas guardadas.</string>
+    <string name="wf_i14_more_error">No se pudieron leer más escuchas.</string>
+    <string name="wf_i14_retry">Volver a intentar</string>
+    <string name="wf_i14_imported_time">%1$s · Spotify</string>
+</resources>

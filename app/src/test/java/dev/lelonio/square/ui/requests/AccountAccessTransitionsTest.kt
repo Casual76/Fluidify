@@ -43,9 +43,10 @@ class AccountAccessTransitionsTest {
         assertTrue(restart.accounts.verifyNativeAccount())
 
         // The order the device recorded, all on one thread: the collector is answered inside
-        // each change, before the observer hears of it.
+        // each change, before the observer hears of it. Verifying the same durable account is
+        // one change, LOCAL to ONLINE, with no logged-out moment in between (2.1.0-beta.4).
         assertEquals(
-            listOf("collector:null", "observer:null", "collector:ONLINE", "refresh:ONLINE", "observer:ONLINE"),
+            listOf("collector:ONLINE", "refresh:ONLINE", "observer:ONLINE"),
             home.trace,
         )
         assertEquals("loading", home.state)
@@ -66,14 +67,14 @@ class AccountAccessTransitionsTest {
         assertTrue(restart.accounts.verifyNativeAccount())
 
         // Another thread's change, as the main thread sees it: revoked at once, answered later.
-        assertEquals(listOf("observer:null", "observer:ONLINE"), home.trace)
+        assertEquals(listOf("observer:ONLINE"), home.trace)
         assertTrue(local.isCancelled)
         assertEquals("connecting", home.state)
         assertNull(home.question)
 
         runCurrent()
         assertEquals(
-            listOf("observer:null", "observer:ONLINE", "collector:ONLINE", "refresh:ONLINE"),
+            listOf("observer:ONLINE", "collector:ONLINE", "refresh:ONLINE"),
             home.trace,
         )
         assertEquals("loading", home.state)

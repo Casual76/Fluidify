@@ -199,6 +199,10 @@ class DownloadOwnerRefreshTest {
         store.onFailed(store.captureAccess()!!, t.uri, "old")
         assertFalse(store.failures.value.isEmpty())
         assertEquals(DownloadStore.OwnerRefreshResult.MEMBERSHIP, store.refreshOwner(create, listOf(t), null))
+        // A refresh is not the listener asking again: it keeps the record of failures
+        // (2.1.0-beta.4, resetFailures = false). Only an explicit retry clears it.
+        assertEquals(setOf(t.uri), store.failures.value.keys)
+        assertTrue(store.retryOwnerFailed(store.captureAccess()!!, DownloadStore.LIKED))
         assertTrue(store.failures.value.isEmpty())
         val token = store.beginOwnerRefresh(store.captureAccess()!!, DownloadStore.LIKED)!!
         assertEquals(DownloadStore.OwnerRefreshResult.UNCHANGED, store.refreshOwner(token, emptyList(), null))
