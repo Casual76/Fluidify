@@ -268,8 +268,9 @@ fun PlayerScreen(
     onOpenUri: (String, String) -> Unit = { _, _ -> },
     /**
      * L1 (Square 067fe5d5): the title opens the record the song is on. Given
-     * the track and the album's address where the queue knows it; the caller
-     * asks the catalogue when it does not. The player closes itself first.
+     * the track and the album's address where the queue knows it; then the
+     * player has already folded away. Without the address the caller asks the
+     * catalogue, and folds the player only once there is a page to show.
      */
     onOpenAlbum: ((trackUri: String, albumUri: String?) -> Unit)? = null,
     /**
@@ -2118,7 +2119,14 @@ private fun albumOpener(
     val track = state.mediaId ?: return null
     if (state.albumUri == null && !track.startsWith("spotify:track:")) return null
     val album = state.albumUri
-    return { onCollapse(); open(track, album) }
+    // With the address in hand the player folds away at once. Without it the
+    // catalogue is asked first, and the player stays put if it has no answer:
+    // folding it to show nothing would lose the listener's place for no page.
+    return if (album != null) {
+        { onCollapse(); open(track, album) }
+    } else {
+        { open(track, null) }
+    }
 }
 
 /**

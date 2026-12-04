@@ -570,4 +570,5 @@
     </plurals>
     <string name="removed_from_recent_searches">%1$s son aramalardan kaldırıldı</string>
     <string name="undo">Geri al</string>
+    <string name="album_not_found">Bu şarkının albümü bulunamadı</string>
 </resources>

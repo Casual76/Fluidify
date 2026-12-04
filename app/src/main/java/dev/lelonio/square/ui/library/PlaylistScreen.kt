@@ -50,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -1800,7 +1802,6 @@ private fun AlbumStrip(
                         title = album.title,
                         modifier = Modifier
                             .size(132.dp)
-                            .then(if (round) Modifier.clip(CircleShape) else Modifier)
                             .softShadow(tileShape, elevation = 14.dp),
                         corner = if (round) 66.dp else 14.dp,
                         decodeSize = 132.dp,
@@ -2197,12 +2198,15 @@ private fun AlbumArtistLine(
         modifier = Modifier.padding(top = 2.dp),
     ) {
         artists.forEachIndexed { index, credit ->
+            // A 48 dp target for each name, as the platform asks of anything
+            // pressed; the name itself stays the size of the line.
             Text(
-                text = credit.name + if (index < artists.lastIndex) ", " else "",
+                text = credit.name,
                 style = MaterialTheme.typography.titleSmall,
                 color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.86f),
                 modifier = Modifier
-                    .heightIn(min = 32.dp)
+                    .heightIn(min = 48.dp)
+                    .widthIn(min = 48.dp)
                     .wrapContentHeight(Alignment.CenterVertically)
                     .then(
                         if (credit.uri != null) {
@@ -2212,7 +2216,20 @@ private fun AlbumArtistLine(
                             Modifier
                         },
                     ),
+                textAlign = TextAlign.Center,
             )
+            // The comma is for the eye: TalkBack moves from name to name.
+            if (index < artists.lastIndex) {
+                Text(
+                    ", ",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.86f),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .wrapContentHeight(Alignment.CenterVertically)
+                        .clearAndSetSemantics { },
+                )
+            }
         }
     }
 }

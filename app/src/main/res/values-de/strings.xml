@@ -555,4 +555,5 @@
     </plurals>
     <string name="removed_from_recent_searches">%1$s aus den letzten Suchen entfernt</string>
     <string name="undo">Rückgängig</string>
+    <string name="album_not_found">Das Album dieses Songs wurde nicht gefunden</string>
 </resources>

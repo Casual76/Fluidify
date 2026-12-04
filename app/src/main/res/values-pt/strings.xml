@@ -566,4 +566,5 @@
     </plurals>
     <string name="removed_from_recent_searches">%1$s removido das pesquisas recentes</string>
     <string name="undo">Desfazer</string>
+    <string name="album_not_found">Não foi possível encontrar o álbum desta música</string>
 </resources>

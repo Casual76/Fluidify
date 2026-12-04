@@ -1917,7 +1917,14 @@ fun SquareApp(
                                                                 ?: viewModel.resolveTrack(track.uri)?.let {
                                                                     dev.lelonio.square.ui.components.trackMenuDestinations(it).album
                                                                 }
-                                                            if (album != null) openPlaylist(album)
+                                                            if (album != null) {
+                                                                openPlaylist(album)
+                                                            } else {
+                                                                android.widget.Toast.makeText(
+                                                                    context, context.getString(R.string.album_not_found),
+                                                                    android.widget.Toast.LENGTH_SHORT,
+                                                                ).show()
+                                                            }
                                                         }
                                                     },
                                                 )
@@ -3017,7 +3024,15 @@ fun SquareApp(
                                 onOpenAlbum = { trackUri, albumUri ->
                                     scope.launch {
                                         val uri = albumUri ?: viewModel.resolveTrack(trackUri)?.albumUri
-                                        if (uri != null) openPlaylist(CatalogPlaylist(uri, ""))
+                                        if (uri != null) {
+                                            if (albumUri == null && expand.value > 0f) expand.animateTo(0f, PlayerMorphSpec)
+                                            openPlaylist(CatalogPlaylist(uri, ""))
+                                        } else {
+                                            android.widget.Toast.makeText(
+                                                context, context.getString(R.string.album_not_found),
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
                                     }
                                 },
                                 onAddToPlaylist = {
@@ -3281,6 +3296,12 @@ fun SquareApp(
                                     if (album != null) {
                                         if (expand.value > 0f) expand.animateTo(0f, PlayerMorphSpec)
                                         openPlaylist(album)
+                                    } else {
+                                        // The player stays as it was (L1).
+                                        android.widget.Toast.makeText(
+                                            context, context.getString(R.string.album_not_found),
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
                                     }
                                 }
                             }
