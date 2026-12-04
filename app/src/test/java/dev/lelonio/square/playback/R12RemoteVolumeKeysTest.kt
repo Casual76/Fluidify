@@ -39,6 +39,7 @@ class R12RemoteVolumeKeysTest {
     private val volumes = mutableMapOf("pc" to 32_768, "soloist" to 65_535)
     private val sent = LinkedBlockingQueue<Pair<String, Int>>()
     private lateinit var player: LibrespotPlayer
+    private var beforeSend: (String) -> Unit = {}
 
     @Before fun build() {
         SpotifyNetworkPolicy.setManual(false)
@@ -50,7 +51,7 @@ class R12RemoteVolumeKeysTest {
             playCommand = {}, pauseCommand = {},
             queueIsAdopted = { true }, nativeQueueSnapshot = { "{}" },
             remoteDeviceVolume = { volumes[it] },
-            remoteVolumeCommand = { id, raw -> sent += id to raw },
+            remoteVolumeCommand = { id, raw -> beforeSend(id); sent += id to raw },
             remoteIsThisPhone = { it == "soloist" },
         ).apply { shutdownEngineOnRelease = false }
         idle()
@@ -122,6 +123,34 @@ class R12RemoteVolumeKeysTest {
         player.showRemote(null); idle()
         assertEquals(DeviceInfo.PLAYBACK_TYPE_LOCAL, player.deviceInfo.playbackType)
         assertFalse(player.isCommandAvailable(Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS))
+    }
+
+    @Test fun queuedVolumeKeysGoOnlyToTheCurrentRouteAndMergeOnThatRoute() {
+        val started = java.util.concurrent.CountDownLatch(1)
+        val unblock = java.util.concurrent.CountDownLatch(1)
+        beforeSend = { id ->
+            if (id == "pc") {
+                started.countDown()
+                unblock.await(5, TimeUnit.SECONDS)
+            }
+        }
+        player.showRemote(playingOn("pc"))
+        player.setDeviceVolume(6, 0)
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        try {
+            player.setDeviceVolume(7, 0)
+            player.setDeviceVolume(8, 0)
+            player.showRemote(null)
+            volumes["speaker"] = 32_768
+            player.showRemote(playingOn("speaker"))
+            player.setDeviceVolume(10, 0)
+            player.setDeviceVolume(11, 0)
+        } finally {
+            unblock.countDown()
+        }
+        assertEquals("pc" to LibrespotConnect.remoteVolumeToRaw(6), sent.poll(5, TimeUnit.SECONDS))
+        assertEquals("speaker" to LibrespotConnect.remoteVolumeToRaw(11), sent.poll(5, TimeUnit.SECONDS))
+        assertEquals(null, sent.poll(300, TimeUnit.MILLISECONDS))
     }
 
     @Test fun stepsAndRawAgree() {

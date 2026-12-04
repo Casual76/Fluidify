@@ -177,7 +177,9 @@ fun MoreScreen(
         item {
             FluidWearListRow(
                 title = stringResource(R.string.volume),
-                subtitle = snapshot?.device?.volume?.let { stringResource(R.string.volume_percent, (it * 100).roundToInt()) },
+                subtitle = snapshot?.device?.takeIf { it.canSetVolume }?.volume?.let {
+                    stringResource(R.string.volume_percent, (it * 100).roundToInt())
+                },
                 onClick = onVolume,
                 leading = { Icon(PhosphorIcons.Regular.SpeakerSimpleHigh, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
             )

@@ -98,6 +98,7 @@ class LibrespotPlayer(
 
     /** Revokes a deferred load when the queue is replaced, cleared or stopped. */
     private var queueLoadGeneration = 0L
+    private var queueLoadPending = false
 
     /**
      * Hands the current queue to the engine, with the fade around it.
@@ -111,6 +112,7 @@ class LibrespotPlayer(
     private fun pushQueue(positionMs: Int = 0, ownedRestore: Boolean = false) {
         val requestedTrack = queue.items.getOrNull(queue.currentIndex) ?: return
         val generation = ++queueLoadGeneration
+        queueLoadPending = true
         // This side has chosen something, so the account's last track has been
         // answered and stops standing in for it; see [standby].
         dropStandby()
@@ -151,6 +153,7 @@ class LibrespotPlayer(
                 if (released || generation != queueLoadGeneration) return@afterTakeOver
                 // Edits may arrive while fading or waiting for the device. One current snapshot
                 // must reach the engine, including FIFO additions, moves, removals and shuffle.
+                queueLoadPending = false
                 val uris = queue.items.map { it.uri }
                 val index = queue.currentIndex
                 if (uris.isEmpty() || index !in uris.indices) return@afterTakeOver
@@ -196,6 +199,7 @@ class LibrespotPlayer(
      * the queue chosen on this phone never reached the engine.
      */
     private var takeOverUntil = 0L
+    private var ignoreRetiredProjectionUntil = 0L
 
     /**
      * Runs a load once this device is the active one, or once [LibrespotConnect.TAKE_OVER_WAIT_MS]
@@ -218,6 +222,9 @@ class LibrespotPlayer(
 
     private fun cancelQueueLoad() {
         queueLoadGeneration++
+        queueLoadPending = false
+        takeOverUntil = 0L
+        ignoreRetiredProjectionUntil = 0L
         ownQueuePending = false
         handler.removeCallbacks(giveUpOnOwnQueue)
     }
@@ -239,7 +246,7 @@ class LibrespotPlayer(
                 setPlaybackIntent(true)
                 // A skip held while paused (C15) goes out here too: otherwise
                 // the end of a call played the old track for a moment.
-                if (!playHeldSkip()) {
+                if (!queueLoadPending && !awaitingEngine && !playHeldSkip()) {
                     if (engineQueueStale) pushQueue(positionMs = positionMs.toInt())
                     else engine("play", playCommand)
                 }
@@ -340,10 +347,19 @@ class LibrespotPlayer(
      * a second idea of what is playing. Fed by the service; see
      * PlaybackService.
      */
+    private class RemoteTarget(val id: String)
+
+    @Volatile private var remoteTarget: RemoteTarget? = null
     private var remoteValue: dev.lelonio.square.data.RemotePlayback? = null
     private var remote: dev.lelonio.square.data.RemotePlayback?
         get() = remoteValue?.takeIf { dev.lelonio.square.data.SpotifyNetworkPolicy.isCurrent(remoteRevision) }
-        set(value) { remoteValue = value }
+        set(value) {
+            remoteValue = value
+            if (value?.deviceId != remoteTarget?.id) {
+                remoteTarget = value?.let { RemoteTarget(it.deviceId) }
+                remoteVolumeShown = null
+            }
+        }
 
     /** Authoritative local occurrence identity for service-owned measurement. */
     val listeningOccurrence = PlaybackOccurrence()
@@ -353,6 +369,27 @@ class LibrespotPlayer(
 
     /** Another device's music or the account's last track on screen, not this phone's queue. */
     val isMirroring: Boolean get() = mirrored != null
+
+    /** The latest accepted local play or pause, including a queue still being loaded. */
+    val isLocalPlaybackRequested: Boolean get() = !isMirroring && wantPlay
+
+    val canHandOverQueue: Boolean
+        get() = !awaitingEngine && !queueLoadPending && playbackState == Player.STATE_READY
+    val canSharePlaybackFocus: Boolean get() = isLocalPlaybackRequested && !focus.isPlaybackSuppressed
+
+    /** A silent Soloist trial may already have activated its Connect device. */
+    fun reclaimAfterSoloist() {
+        if (!isLocalPlaybackRequested) return
+        runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture().dispatch(takeOverCommand) }
+        if (!sounding) play()
+    }
+
+    /** Stop the local session without forwarding a pause to a device it was mirroring. */
+    fun stopMirroring() {
+        if (!isMirroring) return
+        retireRemoteProjection()
+        invalidateState()
+    }
 
     /** Observation only; does not acquire focus or touch the native engine. */
     fun observeAirPodsFocus(changed: () -> Unit): java.io.Closeable = focus.observeAirPodsFocus(changed)
@@ -505,7 +542,10 @@ class LibrespotPlayer(
         playback: dev.lelonio.square.data.RemotePlayback?,
         queue: dev.lelonio.square.data.RemoteQueue = dev.lelonio.square.data.RemoteQueue(),
     ) {
-        if (released) return
+        if (released || (queueLoadPending && takeOverUntil != 0L)) return
+        if (playback != null && android.os.SystemClock.uptimeMillis() < ignoreRetiredProjectionUntil &&
+            !runCatching { elsewhereCommand() }.getOrDefault(true)
+        ) return
         // Another device has the music now: a skip held here while paused
         // (C15) belongs to a queue that is no longer the one playing, and sent
         // later it would pull the engine back to a track left behind. First,
@@ -573,9 +613,11 @@ class LibrespotPlayer(
      */
     private fun onRemote(what: String, command: (String) -> Unit): Boolean {
         if (dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value) retireRemoteProjection()
-        val target = remote ?: return false
+        if (remote == null) return false
+        val target = remoteTarget ?: return false
         offThread {
-            runCatching { command(target.deviceId) }
+            if (remoteTarget !== target) return@offThread
+            runCatching { command(target.id) }
                 .onFailure { android.util.Log.w("SquarePlayer", "$what did not reach it", it) }
         }
         return true
@@ -601,7 +643,10 @@ class LibrespotPlayer(
         val builder = State.Builder()
             .setAvailableCommands(COMMANDS)
             .setPlaybackState(reportedState)
-            .setPlayWhenReady(playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            .setPlayWhenReady(
+                if (reportedState == Player.STATE_BUFFERING) wantPlay else playWhenReady,
+                Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
+            )
             .setContentPositionMs(positionMs)
             .setRepeatMode(repeatMode)
             .setShuffleModeEnabled(shuffleEnabled)
@@ -705,6 +750,8 @@ class LibrespotPlayer(
 
     /** What the other device's volume was just set to, shown until the account says it too (R12). */
     private var remoteVolumeShown: Pair<String, Int>? = null
+    private class RemoteVolume(val target: RemoteTarget, val raw: Int)
+    private val pendingRemoteVolume = java.util.concurrent.atomic.AtomicReference<RemoteVolume?>()
     private val forgetShownVolume = Runnable {
         if (released) return@Runnable
         remoteVolumeShown = null
@@ -720,21 +767,32 @@ class LibrespotPlayer(
         val live = remote ?: return null
         if (live.deviceId != playback.deviceId || live.deviceId.isEmpty()) return null
         if (remoteIsThisPhone(live.deviceId)) return null
+        val raw = publishedRemoteVolume(live.deviceId) ?: return null
         remoteVolumeShown?.let { (id, steps) -> if (id == live.deviceId) return steps }
-        val raw = runCatching { remoteDeviceVolume(live.deviceId) }.getOrNull() ?: return null
         return LibrespotConnect.remoteVolumeToSteps(raw)
     }
+
+    private fun publishedRemoteVolume(id: String): Int? =
+        runCatching { remoteDeviceVolume(id) }.getOrNull()?.takeIf { it in 0..65_535 }
 
     /** Sends the other device a volume in steps; false when the keys are this phone's. */
     private fun setRemoteVolume(steps: Int): Boolean {
         val playback = remote ?: return false
         if (remoteVolumeSteps(playback) == null) return false
+        val route = remoteTarget ?: return false
         val target = steps.coerceIn(0, LibrespotConnect.REMOTE_VOLUME_STEPS)
         remoteVolumeShown = playback.deviceId to target
         handler.removeCallbacks(forgetShownVolume)
         handler.postDelayed(forgetShownVolume, LibrespotConnect.REMOTE_VOLUME_HOLD_MS)
-        val raw = LibrespotConnect.remoteVolumeToRaw(target)
-        onRemote("volume") { id -> remoteVolumeCommand(id, raw) }
+        val change = RemoteVolume(route, LibrespotConnect.remoteVolumeToRaw(target))
+        pendingRemoteVolume.set(change)
+        offThread {
+            if (!pendingRemoteVolume.compareAndSet(change, null) ||
+                remoteIsThisPhone(route.id) || publishedRemoteVolume(route.id) == null || remoteTarget !== route
+            ) return@offThread
+            runCatching { remoteVolumeCommand(route.id, change.raw) }
+                .onFailure { android.util.Log.w("SquarePlayer", "volume did not reach it", it) }
+        }
         invalidateState()
         return true
     }
@@ -1091,8 +1149,12 @@ class LibrespotPlayer(
         }, "square-cover").start()
     }
 
+    var queueRevision: Long = 0L
+        private set
+
     /** Call after any queue mutation, before [invalidateState]. */
     private fun onQueueChanged() {
+        queueRevision++
         cachedPlaylist = null
     }
 
@@ -1463,7 +1525,7 @@ class LibrespotPlayer(
             // Pressed before there is an engine to press it on. Remembered
             // rather than sent: the queue goes over the moment the access point
             // answers, and it goes over playing.
-            if (awaitingEngine) {
+            if (awaitingEngine || queueLoadPending) {
                 playbackState = Player.STATE_BUFFERING
                 onPlaybackActive(true)
                 invalidateState()
@@ -1494,6 +1556,9 @@ class LibrespotPlayer(
             }
         } else {
             setPlaybackIntent(false)
+            // While a replacement is pending, the load will carry the pause. The old
+            // queue can still be sounding locally, so pause it too.
+            if (playbackState == Player.STATE_BUFFERING) invalidateState()
             val origin = airPodsOrigin
             if (origin == null) engine("pause", pauseCommand)
             else {
@@ -1640,12 +1705,16 @@ class LibrespotPlayer(
         // is the only moment in the app where taking the account's playback is
         // what they meant. Everything else that reaches the engine leaves the
         // other device alone; see engine.rs.
+        cancelQueueLoad()
         val takeover = runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture() }.getOrNull()
         if (takeover != null && runCatching { takeover.dispatch { elsewhereCommand() } }.getOrDefault(false)) {
             android.util.Log.i("SquarePlayer", "taking playback back for this device")
             runCatching { takeover.dispatch { takeOverCommand() } }
                 // The load below waits for the activation to land (C26).
-                .onSuccess { takeOverUntil = android.os.SystemClock.uptimeMillis() + LibrespotConnect.TAKE_OVER_WAIT_MS }
+                .onSuccess {
+                    takeOverUntil = android.os.SystemClock.uptimeMillis() + LibrespotConnect.TAKE_OVER_WAIT_MS
+                    ignoreRetiredProjectionUntil = takeOverUntil
+                }
                 .onFailure { android.util.Log.w("SquarePlayer", "could not take over", it) }
         }
 
@@ -1654,7 +1723,6 @@ class LibrespotPlayer(
             "queue set: ${mediaItems.size} items at $startIndex, " +
                 "first=${mediaItems.getOrNull(startIndex)?.mediaId}",
         )
-        cancelQueueLoad()
         queue.replaceFromMediaItems(mediaItems, startIndex)
         // A new queue: whatever the engine was playing is no longer at any
         // index of this one.
@@ -2107,7 +2175,8 @@ class LibrespotPlayer(
         handler.removeCallbacks(settleSkip)
         handler.removeCallbacks(clusterSoon)
         handler.removeCallbacks(clusterLater)
-        // What is queued still goes; nothing new is taken, and the thread ends.
+        remoteTarget = null
+        pendingRemoteVolume.set(null)
         remoteCommands.shutdown()
         focus.release()
         if (shutdownEngineOnRelease) engine("shutdown") { NativeBridge.shutdown() }
@@ -2715,9 +2784,7 @@ class LibrespotPlayer(
         val REMOTE_COMMANDS: Player.Commands by lazy {
             COMMANDS.buildUpon().addAll(
                 Player.COMMAND_GET_DEVICE_VOLUME,
-                Player.COMMAND_SET_DEVICE_VOLUME,
                 Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS,
-                Player.COMMAND_ADJUST_DEVICE_VOLUME,
                 Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS,
             ).build()
         }

@@ -380,7 +380,7 @@ object RemoteConnect {
                 id = id,
                 name = device.optString("name"),
                 type = device.optString("type"),
-                volume = device.optInt("volume"),
+                volume = device.optInt("volume", -1).takeIf { it in 0..65_535 } ?: -1,
                 active = device.optBoolean("active"),
                 isThisPhone = id == ownId || isSoloist(id),
             )
@@ -691,7 +691,7 @@ data class RemoteDevice(
     val name: String,
     /** librespot's own spelling of the device type: `Smartphone`, `Computer`. */
     val type: String,
-    /** Raw 0..65535, as everywhere else in the protocol. */
+    /** Raw 0..65535, or -1 if the device does not publish a volume. */
     val volume: Int,
     val active: Boolean,
     val isThisPhone: Boolean,

@@ -102,6 +102,48 @@ class C26TakeOverLoadTest {
         assertEquals(listOf(Load(1, playing = true)), loads)
     }
 
+    @Test fun playAfterActivationBeforeTheNextPollCannotStartTheOldQueue() {
+        choose(1)
+        elsewhere = false
+        player.play()
+        assertTrue(loads.isEmpty())
+        assertEquals(0, playCommands)
+        after(LibrespotConnect.TAKE_OVER_POLL_MS)
+        assertEquals(listOf(Load(1, playing = true)), loads)
+    }
+
+    @Test fun oldRemoteProjectionDoesNotRetakeTransportAndPauseWins() {
+        choose(1)
+        player.play()
+        player.showRemote(dev.lelonio.square.data.RemotePlayback(
+            "pc", "PC", "spotify:track:old", "Old", "", "", "", "", 0, 60_000,
+            playing = true, shuffle = false, repeatContext = false, repeatTrack = false,
+        ))
+        assertTrue(!player.isRemotePlayback)
+        player.pause()
+        elsewhere = false
+        after(50)
+        assertEquals(0, playCommands)
+        assertEquals(listOf(Load(1, playing = false)), loads)
+    }
+
+    @Test fun anAcceptedPlayWhileLoadingKeepsPlaybackOnClose() {
+        choose(1)
+        player.play()
+        assertEquals(androidx.media3.common.Player.STATE_BUFFERING, player.playbackState)
+        assertTrue(KeepPlayingOnClose.keepsService(true, player.playWhenReady, player.playbackState))
+    }
+
+    @Test fun media3RejectsPausingTheParkedPlayerFromTheFadeThread() {
+        choose(1)
+        val caught = java.util.concurrent.atomic.AtomicReference<Throwable>()
+        val worker = Thread { caught.set(runCatching { player.pause() }.exceptionOrNull()) }
+        worker.start()
+        worker.join(3_000)
+        assertTrue(!worker.isAlive)
+        assertTrue(caught.get() is IllegalStateException)
+    }
+
     @Test fun neverActivatedTheQueueGoesAnywayAndTheNextPlayHandsItOverAgain() {
         choose(3)
         after(LibrespotConnect.TAKE_OVER_WAIT_MS + 100)
