@@ -294,7 +294,7 @@ class SoloistEngine(
         retry()
         val running = synchronized(lock) { process?.isAlive() == true }
         if (!running) return
-        if (_status.value.playing) {
+        if (_status.value.playing || holdRestarts()) {
             restartWhenIdle = true
             diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "new build: Soloist starts again once nothing plays")
         } else {
@@ -309,11 +309,31 @@ class SoloistEngine(
      * keep up) takes a new run, made only while nothing plays. S4 calls it on
      * network changes; the engine itself after each change of playback.
      */
+    /**
+     * True while the app has a queue in front on Soloist (S4 review, point 5):
+     * a restart would lose it (a new process starts with nothing), so the
+     * restarts the app decides (a new quality, a new build) wait until it is
+     * false; [onReleasedFront] then does what waited.
+     */
+    @Volatile
+    var holdRestarts: () -> Boolean = { false }
+
+    /** Nothing of the app's is in front on Soloist any more: the restart that waited, now. */
+    fun onReleasedFront() {
+        if (restartWhenIdle && !_status.value.playing) {
+            restartWhenIdle = false
+            diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "queue let go: starting the new build")
+            restart()
+        } else {
+            checkQuality()
+        }
+    }
+
     fun checkQuality() {
         qualityWatch.onNetwork(host.qualityNetwork())
         val status = _status.value
         val wanted = qualityWatch.effective(host.quality())
-        if (SoloistQualityWatch.restartNow(status.quality, wanted, status.playing)) {
+        if (SoloistQualityWatch.restartNow(status.quality, wanted, status.playing) && !holdRestarts()) {
             diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "quality ${status.quality} -> $wanted: starting again")
             restart()
         }
@@ -531,6 +551,18 @@ class SoloistEngine(
         if (match == AccountMatch.DIFFERENT) stopForOtherAccount()
     }
 
+    /**
+     * The app signed in to another account (or out): Soloist's account is
+     * weighed again from its name, and Soloist stops if it is not the app's.
+     * The device sighting starts over on the app's side (SoloistLink).
+     */
+    fun onAppAccountChanged() {
+        val match = SoloistAccountCheck.match(_status.value.account, host.appUsername())
+        _status.update { it.copy(accountMatch = match) }
+        diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "the app's account changed; Soloist's is ${match.name.lowercase()}")
+        if (match == AccountMatch.DIFFERENT) stopForOtherAccount() else scope.launch { reevaluate() }
+    }
+
     /** Another account's speaker on this phone: stopped at once (the Soloist page offers [forgetPairing]). */
     private fun stopForOtherAccount() {
         diagnostics.add(SoloistDiagnostics.Kind.FALLBACK, "signed in to another account than the app's: stopped")
@@ -612,7 +644,7 @@ class SoloistEngine(
         _status.update { it.copy(playback = playback) }
         if (playback == "buffering" && was == "playing") qualityWatch.onBuffering()
         if (!_status.value.playing && was != playback) {
-            if (restartWhenIdle) {
+            if (restartWhenIdle && !holdRestarts()) {
                 restartWhenIdle = false
                 diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "nothing plays: starting the new build")
                 scope.launch { restart() }
@@ -648,7 +680,10 @@ class SoloistEngine(
      * until the Spotify app on another device signs it in, or [timeoutMs].
      */
     fun startPairing(timeoutMs: Long = PAIRING_TIMEOUT_MS) {
-        _status.update { it.copy(pairing = true) }
+        // A new pairing may be another account: the name remembered from the
+        // last one is forgotten, so it cannot vouch for this one (#261).
+        writeState(readState().copy(account = null))
+        _status.update { it.copy(pairing = true, account = null, accountMatch = AccountMatch.UNKNOWN) }
         diagnostics.add(SoloistDiagnostics.Kind.PAIRING, "pairing as ${SoloistConnectName.of(host.deviceName(), host.testBuild)}")
         pairingJob?.cancel()
         pairingJob = scope.launch {

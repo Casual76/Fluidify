@@ -57,7 +57,9 @@ class I08SpotifyLibraryTest {
     @Test fun interruptedSecondPageCannotPublishPrefixAndExplicitRetryStartsAtZero() = runTest {
         val offsets = mutableListOf<Int>()
         var fail = true
-        suspend fun read() = readSpotifyRootlist("a", {}, { emptyList() }, { true }, { offset ->
+        // The primary reading has to fail for the fallback pages to be read at all: an empty
+        // list from it is a complete, empty library (see the cancellation test below).
+        suspend fun read() = readSpotifyRootlist("a", {}, { throw IOException("primary") }, { true }, { offset ->
             offsets += offset
             if (offset == 50 && fail) throw IOException("interrupted")
             PageDto((offset until minOf(offset + 50, 73)).map(::dto), total = 73)

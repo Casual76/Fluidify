@@ -4,6 +4,7 @@ import android.app.Application
 import dev.antigravity.fluidengine.diagnostics.FluidDiagnostics
 import dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsConfig
 import dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsConsent
+import dev.antigravity.fluidengine.config.followRemoteConfig
 import dev.antigravity.fluidengine.foundation.lab.FluidLab
 import dev.antigravity.fluidengine.storage.EngineSettingsStore
 import dev.lelonio.square.auth.TokenStore
@@ -49,8 +50,24 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
         private set
 
     internal val experimentLab by lazy {
-        // Register each experiment here when its runtime is linked.
-        FluidLab.create(this, emptyList())
+        // Settings -> App -> Experimental features (engine F8.92): Soloist first.
+        FluidLab.create(this, FluidifyExperiments.all(this))
+    }
+
+    /**
+     * The engine's half of the app's manifest (`engine.flags`): what can switch an experiment
+     * off for everyone (`experiment.<key>.off`) or hide it, without a new build. The same file
+     * the updater reads; cached, and read again at most every six hours.
+     */
+    internal val remoteConfig by lazy {
+        dev.antigravity.fluidengine.config.EngineRemoteConfig(
+            http = dev.antigravity.fluidengine.net.EngineHttp(userAgent = "Fluidify/${BuildConfig.VERSION_NAME}"),
+            cache = dev.antigravity.fluidengine.storage.EngineConfigCache(this),
+            source = dev.antigravity.fluidengine.config.EngineConfigSource(
+                manifestUrl = dev.lelonio.square.update.FluidifyUpdates.MANIFEST_URL,
+                applicationId = packageName,
+            ),
+        )
     }
 
     internal val diagnostics by lazy {
@@ -64,6 +81,15 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
     override fun onCreate() {
         super.onCreate()
         diagnostics
+        // The Lab follows the manifest's flags (the cached copy at once, then a refresh when it
+        // is old), and Soloist follows the Lab: before anything can ask whether it is on.
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).let { labScope ->
+            experimentLab.followRemoteConfig(remoteConfig, labScope)
+            if (FluidifyExperiments.wantsManifest(experimentLab)) {
+                labScope.launch { runCatching { remoteConfig.refreshIfStale() } }
+            }
+            FluidifyExperiments.linkSoloist(this, experimentLab, labScope)
+        }
         // Synchronous bootstrap, before Spotify consumers or application collectors exist.
         downloadSettings.offlineMode.value
         airPodsVisibility.attach(this)
@@ -229,6 +255,55 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
      * Liked Songs membership for the whole process: the screen, the car and the
      * watch read and write the same set. See [dev.lelonio.square.data.LikedTracks].
      */
+    /**
+     * L5: the one whole album or playlist on its way into another playlist.
+     * Here rather than in a screen's model, so closing the sheet, or the
+     * activity, does not stop it and a second one cannot start beside it.
+     */
+    val collectionBatch: dev.lelonio.square.ui.library.CollectionBatchController by lazy {
+        dev.lelonio.square.ui.library.CollectionBatchController(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            write = { destination, chunk, session ->
+                val lease = dev.lelonio.square.ui.library.CollectionWriteLease.capture(accountLocalData)
+                    ?.takeIf { session != null && accountLocalData.captureOnline()?.requestSession == session }
+                    ?: throw IllegalStateException(getString(R.string.offline_banner_no_network))
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    var added = 0
+                    lease.dispatch { added = NativeBridge.addTracksToPlaylist(destination, chunk) }
+                    added
+                }
+            },
+            partial = { failure ->
+                generateSequence(failure) { it.cause }
+                    .firstNotNullOfOrNull { (it as? NativeBridge.PartialAdd)?.added }
+            },
+            confirm = { destination, uris ->
+                if (destination.uri.endsWith(":collection")) uris.forEach { likedTracks.recordConfirmed(it, true) }
+            },
+            describe = { failure, batch ->
+                val text = generateSequence(failure) { it.cause }.mapNotNull { it.message }.joinToString(" ")
+                val reason = if (text.contains("403") || text.contains("forbidden", ignoreCase = true) ||
+                    text.contains("PermissionDenied", ignoreCase = true)
+                ) {
+                    getString(R.string.add_failed_permission)
+                } else {
+                    getString(R.string.add_failed, batch.destination.name)
+                }
+                getString(R.string.batch_partial, batch.added, batch.total, batch.destination.name) + "\n" + reason
+            },
+            onFinished = { batch ->
+                if (!collectionBatch.watched) {
+                    android.widget.Toast.makeText(
+                        this,
+                        resources.getQuantityString(R.plurals.batch_done, batch.added, batch.added, batch.destination.name),
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                    collectionBatch.dismiss()
+                }
+            },
+        )
+    }
+
     val likedTracks: dev.lelonio.square.data.LikedTracks by lazy {
         dev.lelonio.square.data.LikedTracks(gateway, accountLocalData)
     }

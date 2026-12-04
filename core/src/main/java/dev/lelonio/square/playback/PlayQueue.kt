@@ -46,6 +46,14 @@ class PlayQueue {
          * between "queued" and "in the playlist" does not.
          */
         val queued: Boolean = false,
+        /**
+         * The record and the explicit rating (L1, L7; Square 067fe5d5, 8a2cb31b).
+         *
+         * Carried for the same reason the artist is: the queue rebuilds every
+         * item it holds, and what it does not carry never reaches the player.
+         */
+        val albumUri: String? = null,
+        val explicit: Boolean = false,
     )
 
     private val _items = mutableListOf<Track>()
@@ -441,6 +449,8 @@ class PlayQueue {
             durationMs = metadata.durationMs ?: 0L,
             artworkUri = metadata.artworkUri,
             queued = metadata.extras?.getBoolean(EXTRA_PLAY_NEXT) == true,
+            albumUri = metadata.extras?.getString(dev.lelonio.square.ui.EXTRA_ALBUM_URI),
+            explicit = metadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_EXPLICIT) == true,
         )
     }
 }

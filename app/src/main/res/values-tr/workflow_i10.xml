@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i10_home_loading">Öneriler yükleniyor…</string>
+    <string name="wf_i10_home_setup">Bu önerileri görmek için Web API’yi bağla.</string>
+    <string name="wf_i10_home_offline">Bu öneriler çevrimdışıyken kullanılamıyor.</string>
+    <string name="wf_i10_home_failed">Bazı öneriler yüklenemedi.</string>
+    <string name="wf_i10_home_pending">Bu öneriler henüz yüklenmedi.</string>
+    <string name="wf_i10_home_empty">Bu filtrede henüz gösterilecek bir şey yok.</string>
+    <string name="wf_i10_show_all">Tümünü göster</string>
+    <string name="wf_i10_setup">Web API’yi bağla</string>
+    <string name="wf_i10_search_category_empty">%1$s: “%2$s” için sonuç yok.</string>
+    <string name="wf_i10_cancel_wait">Girişi iptal et</string>
+    <string name="wf_i10_web_api_title">Web API</string>
+    <string name="wf_i10_web_api_explainer">Sanatçı sayfaları ve kişisel koleksiyonlar için isteğe bağlı erişim. Spotify panelinde bir uygulama kaydet ve istemci kimliğini buraya kopyala.</string>
+    <string name="wf_i10_same_account">Dinlemek için kullandığın Spotify hesabının aynısını kullan.</string>
+    <string name="wf_i10_open_dashboard">Spotify panelini aç</string>
+    <string name="wf_i10_artist_requirement">Bu sanatçı sayfası Web API erişimi gerektiriyor. Aynı Spotify hesabını buraya bağla, sonra sanatçıyı aç.</string>
+    <string name="wf_i10_open_artist">Sanatçıyı aç</string>
+    <string name="wf_i10_identity_mismatch">Farklı bir Spotify hesabı yetkilendirildi. Web API’yi dinlemek için kullandığın hesapla yeniden bağla.</string>
+    <string name="wf_i10_identity_verify">Dinleme hesabına ait olduğunu doğrulamak için Web API’yi yeniden bağla.</string>
+    <string name="wf_i10_identity_native">Önce dinlemek için Spotify’da oturum aç, sonra aynı hesapla Web API’yi bağla.</string>
+    <string name="wf_i10_login_cancelled">Giriş iptal edildi. Tekrar deneyebilirsin.</string>
+    <string name="wf_i10_login_failed">Spotify girişi başarısız oldu. Tekrar dene.</string>
+    <string name="wf_i10_web_failed">Web API bağlanamadı. Hesabını, istemci kimliğini ve bağlantını kontrol edip tekrar dene.</string>
+    <string name="wf_i10_web_offline">Web API’yi bağlamak için çevrimiçi ol.</string>
+    <string name="wf_i10_login_denied">Spotify girişine izin verilmedi. Tekrar deneyebilirsin.</string>
+    <string name="wf_i10_login_timeout">Giriş zaman aşımına uğradı. Tekrar deneyebilirsin.</string>
+</resources>

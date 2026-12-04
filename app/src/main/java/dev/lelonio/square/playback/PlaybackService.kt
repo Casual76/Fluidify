@@ -34,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -211,7 +212,7 @@ class PlaybackService : MediaLibraryService() {
      * Local files own their timeline and position independently of parked Spotify.
      */
     private val queue: PlayQueue?
-        get() = if (playerKind == PlayerKind.LOCAL) null
+        get() = if (playerKind == PlayerKind.LOCAL || playerKind == PlayerKind.SOLOIST) null
             else (librespot ?: parkedSpotify)?.let { container.spotifyBackend.queue }
 
     /** Owns the AudioTrack the native sink writes into; Spotify's alone. */
@@ -359,6 +360,59 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         listeningRecorder = ListeningRecorder(container.listeningHistory, scope, { player })
+        // Soloist (experimental): started in the background when it should run;
+        // a queue goes to it when it can play it (see ensurePlayerFor), and
+        // back to librespot when it no longer can.
+        soloistLink.start(dev.lelonio.square.update.FluidifyUpdates.MANIFEST_URL)
+        scope.launch {
+            soloistLink.playsNow.collect { plays ->
+                if (!plays && playerKind == PlayerKind.SOLOIST) {
+                    android.util.Log.i(TAG, "Soloist can no longer play: back to librespot")
+                    runCatching { swapPlayer(PlayerKind.SPOTIFY, restore = true) }
+                }
+                // A queue already on librespot: it waits for the next one unless the choice
+                // (SoloistLink.TAKEOVER, Alessio's to make) moves it where it is.
+                if (plays && playerKind == PlayerKind.SPOTIFY &&
+                    SoloistLink.TAKEOVER.movesNow(player.mediaItemCount > 0, player.isPlaying) &&
+                    soloistLink.wantsSoloist(player.currentMediaItem?.mediaId)
+                ) {
+                    runCatching {
+                        savePlayback()
+                        swapPlayer(PlayerKind.SOLOIST, restore = true)
+                    }
+                }
+            }
+        }
+        // S5: the account's music on Soloist's device (a PC sent it to the phone, the watch
+        // handed it back) is this phone playing: Soloist's player in front.
+        scope.launch {
+            dev.lelonio.square.data.RemoteConnect.soloistActive.collect { onSoloist ->
+                if (onSoloist && playerKind != PlayerKind.SOLOIST && soloistLink.playsNow.value) {
+                    android.util.Log.i(TAG, "the account plays on Soloist: its player in front")
+                    runCatching { swapPlayer(PlayerKind.SOLOIST, restore = false) }
+                }
+            }
+        }
+        // S5: the music left Soloist for another device (a PC took it): the phone shows that
+        // device again, as librespot's player does for a remote.
+        scope.launch {
+            dev.lelonio.square.data.RemoteConnect.elsewhereActive.collectLatest { elsewhere ->
+                if (!elsewhere || playerKind != PlayerKind.SOLOIST) return@collectLatest
+                // A moment's disagreement during a handover is not a move.
+                delay(SOLOIST_ELSEWHERE_MS)
+                if (dev.lelonio.square.data.RemoteConnect.elsewhereActive.value &&
+                    playerKind == PlayerKind.SOLOIST &&
+                    dev.lelonio.square.data.RemoteConnect.soloistDevice != null
+                ) {
+                    android.util.Log.i(TAG, "the music left Soloist for another device")
+                    runCatching {
+                        swapPlayer(PlayerKind.SPOTIFY, restore = false)
+                        // The remote is drawn in librespot's player, which was parked: told again.
+                        withContext(Dispatchers.IO) { dev.lelonio.square.data.RemoteConnect.refresh() }
+                    }
+                }
+            }
+        }
         val browseTree = MediaBrowseTree(this, scope, ::ensurePlayerFor)
         videoSelectionBinding = SpotifyVideoMode.bindSelection(::videoSelection)
         session = MediaLibrarySession.Builder(this, attachAirPodsPlayer(), browseTree)
@@ -778,7 +832,11 @@ class PlaybackService : MediaLibraryService() {
                     val position = player.currentPosition.coerceAtLeast(0)
                     transferred = withContext(Dispatchers.IO) {
                         request.check()
-                        if (!dev.lelonio.square.data.RemoteConnect.elsewhereActive.value) {
+                        // With Soloist in front the parked librespot has nothing to publish: its
+                        // old song would be loaded, and played, on the device chosen.
+                        if (!dev.lelonio.square.data.RemoteConnect.elsewhereActive.value &&
+                            !SoloistFront.active.value
+                        ) {
                             val before = NativeBridge.stateAcks
                             val republished = runCatching { request.dispatch {
                                 NativeBridge.publishContext(position.toInt())
@@ -821,6 +879,16 @@ class PlaybackService : MediaLibraryService() {
         if (remote.uri.isBlank()) return false
         val permit = try { SpotifyNetworkPolicy.capture() }
             catch (_: SpotifyNetworkPolicy.Offline) { return false }
+        // S5: with Soloist as this phone's player, "here" is Soloist's device (the app's
+        // picker, the output switcher, the watch's «move to phone»).
+        soloistLink.handbackDevice(remote.uri)?.let { soloistId ->
+            return try { acquireOnSoloist(soloistId, remote, ::valid) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                android.util.Log.w(TAG, "could not move the music to Soloist: ${error.javaClass.simpleName}")
+                false
+            }
+        }
         try {
             accountLifecycle.exclusive {
                 if (!valid()) return@exclusive
@@ -870,6 +938,42 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
+     * The account's music to Soloist's device: Spotify's transfer, which brings
+     * the queue and the position with it; if there is nothing to transfer, the
+     * song where it was, through Connect's play. Done once Soloist's device is
+     * the account's active one and its player is in front. S5.
+     */
+    private suspend fun acquireOnSoloist(
+        soloistId: String,
+        remote: dev.lelonio.square.data.RemotePlayback,
+        valid: () -> Boolean,
+    ): Boolean {
+        val sent = withContext(Dispatchers.IO) {
+            dev.lelonio.square.data.RemoteConnect.transferTo(soloistId) ||
+                soloistLink.sender.play(
+                    dev.lelonio.square.playback.soloist.SoloistPlayRequest(
+                        uris = listOf(remote.uri),
+                        index = 0,
+                        positionMs = remote.positionMs.coerceAtLeast(0),
+                        paused = false,
+                        contextUri = remote.realContext,
+                    ),
+                )
+        }
+        if (!sent || !valid()) return false
+        val taken = kotlinx.coroutines.withTimeoutOrNull(PHONE_ACQUISITION_MS) {
+            dev.lelonio.square.data.RemoteConnect.soloistActive.first { it }
+        } != null
+        if (!taken || !valid()) return false
+        if (playerKind != PlayerKind.SOLOIST) {
+            accountLifecycle.exclusive {
+                if (valid() && playerKind != PlayerKind.SOLOIST) swapPlayerOwned(PlayerKind.SOLOIST, restore = false)
+            }
+        }
+        return valid() && playerKind == PlayerKind.SOLOIST
+    }
+
+    /**
      * Which player is behind the session.
      *
      * The Spotify engine, plus one for the music already on the phone — those
@@ -877,7 +981,20 @@ class PlaybackService : MediaLibraryService() {
      * the music video Spotify has for a track. So what decides this is not a
      * setting but what is being played; see [ensurePlayerFor].
      */
-    private enum class PlayerKind { SPOTIFY, LOCAL, VIDEO }
+    private enum class PlayerKind { SPOTIFY, LOCAL, VIDEO, SOLOIST }
+
+    /**
+     * Spotify's Soloist (experimental, `:soloist`): the session's player when
+     * it is switched on, ready and signed in, librespot parked behind it. See
+     * [SoloistLink].
+     */
+    private val soloistLink by lazy {
+        SoloistLink(
+            this,
+            isDownloaded = { uri -> runCatching { container.downloads.isDownloaded(uri) }.getOrDefault(false) },
+            offline = { OfflineMode.active.value },
+        )
+    }
 
     private var playerKind = PlayerKind.SPOTIFY
     private var videoNetworkPermit: SpotifyNetworkPolicy.Permit? = null
@@ -1050,6 +1167,9 @@ class PlaybackService : MediaLibraryService() {
         // Startup now restores the local timeline after starting that engine.
         val wanted = if (firstUri != null && dev.lelonio.square.data.LocalLibrary.isLocal(firstUri)) {
             PlayerKind.LOCAL
+        } else if (soloistLink.wantsSoloist(firstUri)) {
+            // A download, a local file or no network stays on librespot (S4).
+            PlayerKind.SOLOIST
         } else {
             PlayerKind.SPOTIFY
         }
@@ -1148,6 +1268,14 @@ class PlaybackService : MediaLibraryService() {
         }
 
         PlayerKind.SPOTIFY -> buildSpotifyPlayer()
+
+        // No effect is ever applied to it: it offers no speed or pitch, it is
+        // no ExoPlayer for the reverb, and its audio never reaches AudioOutput.
+        PlayerKind.SOLOIST -> {
+            librespot = null
+            playerKind = kind
+            soloistLink.newPlayer(mainLooper)
+        }
     }
 
     /**
@@ -1212,8 +1340,15 @@ class PlaybackService : MediaLibraryService() {
         // Never time out this join: JNI must have returned before native shutdown.
         container.downloadQueue.stopAndJoin()
         container.wearBridge.files.stopAndJoin()
-        player.stop()
-        player.clearMediaItems()
+        // Soloist in front: let go first (librespot reports listens again, no handover left
+        // running), and the player is emptied whatever it is: a failure here used to stop the
+        // whole teardown with the old account's queue still showing.
+        val soloistInFront = playerKind == PlayerKind.SOLOIST
+        if (soloistInFront) soloistLink.onSoloistLeft()
+        runCatching {
+            player.stop()
+            player.clearMediaItems()
+        }
         spotify?.clearForRestart()
         spotify?.shutdownEngineOnRelease = false
         if (engineStarted) withContext(Dispatchers.IO) { closeNativePolicyBinding(); NativeBridge.shutdown() }
@@ -1221,7 +1356,8 @@ class PlaybackService : MediaLibraryService() {
         spotify?.release()
         engineStarted = false
         parkedSpotify = null
-        if (librespot != null) {
+        if (librespot != null || soloistInFront) {
+            if (soloistInFront) runCatching { player.release() }
             librespot = null
             player = buildSpotifyPlayer()
             session?.player = attachAirPodsPlayer()
@@ -1259,11 +1395,15 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private suspend fun swapPlayerOwned(kind: PlayerKind, restore: Boolean) {
+        // Two watchers can ask for Soloist at once (its device took the music, and the
+        // handback that sent it there): checked here, where the swaps are one at a time.
+        if (kind == PlayerKind.SOLOIST && playerKind == PlayerKind.SOLOIST) return
         changingPlayer = true
         try { swapPlayerApplied(kind, restore) } finally { changingPlayer = false }
     }
 
     private suspend fun swapPlayerApplied(kind: PlayerKind, restore: Boolean) {
+        if (playerKind == PlayerKind.SOLOIST && kind != PlayerKind.SOLOIST) soloistLink.onSoloistLeft()
         if (kind != PlayerKind.VIDEO) videoOwnerAlive.set(false)
         if (kind != PlayerKind.VIDEO) VideoPlaybackQueue.clear()
         detachAirPodsPlayer()
@@ -1299,9 +1439,11 @@ class PlaybackService : MediaLibraryService() {
         // song comes back — it is also what the whole catalogue is read
         // through while the video plays.
         val parking = librespot != null &&
-            (kind == PlayerKind.LOCAL || kind == PlayerKind.VIDEO)
+            (kind == PlayerKind.LOCAL || kind == PlayerKind.VIDEO || kind == PlayerKind.SOLOIST)
         if (parking) {
-            runCatching { player.playWhenReady = false }
+            // Going to Soloist, librespot's song goes on until Soloist is heard,
+            // then fades out (SoloistLink.onSoloistFront): no silence between.
+            if (kind != PlayerKind.SOLOIST) runCatching { player.playWhenReady = false }
             parkedSpotify = librespot
             librespot = null
             playerKind = kind
@@ -1315,12 +1457,40 @@ class PlaybackService : MediaLibraryService() {
             if (restore) restoreTimeline()
             followReverb()
             observeForSaving()
+            if (kind == PlayerKind.SOLOIST) {
+                soloistLink.onSoloistFront(parkedSpotify) { action -> audioOutput.fadeOutThen(SoloistLink.FADE_MS, action) }
+            }
+            return
+        }
+
+        // From one player in front of the parked engine to another (a local
+        // file to Soloist, Soloist to a video): the engine stays parked.
+        val parkedEngine = parkedSpotify
+        if (parkedEngine != null && kind != PlayerKind.SPOTIFY && playerKind != PlayerKind.SPOTIFY) {
+            runCatching {
+                player.stop()
+                player.clearMediaItems()
+            }
+            runCatching { player.release() }
+            player = buildPlayer(kind)
+            session?.player = attachAirPodsPlayer()
+            container.wearBridge.attach(session?.player ?: player)
+            if (restore) restoreTimeline()
+            followReverb()
+            observeForSaving()
+            if (kind == PlayerKind.SOLOIST) soloistLink.onSoloistFront(null) { it() }
             return
         }
 
         // Coming back to a parked one: nothing to build and nothing to connect.
         val parked = parkedSpotify
         if (parked != null && kind == PlayerKind.SPOTIFY) {
+            // Back from Soloist (S4): librespot goes on from where Soloist was (its queue, its
+            // song, its position), not from the queue it had before Soloist, and keeps playing
+            // if Soloist was. Read before Soloist's player is emptied.
+            val fromSoloist = playerKind == PlayerKind.SOLOIST
+            val soloistPlaying = fromSoloist && player.playWhenReady
+            if (fromSoloist && restore) runCatching { saveTimeline() }
             runCatching {
                 player.stop()
                 player.clearMediaItems()
@@ -1332,7 +1502,8 @@ class PlaybackService : MediaLibraryService() {
             player = parked
             session?.player = attachAirPodsPlayer()
             container.wearBridge.attach(session?.player ?: player)
-            if (restore) restoreQueue()
+            if (restore) restoreQueue(replace = fromSoloist)
+            if (fromSoloist && restore && soloistPlaying) runCatching { player.play() }
             observeForSaving()
             return
         }
@@ -1985,9 +2156,10 @@ class PlaybackService : MediaLibraryService() {
      * something and only then did the engine finish connecting, and overwriting
      * that would be worse than not restoring at all.
      */
-    private fun restoreQueue(handOverNow: Boolean = true) {
+    /** [replace]: the saved queue goes in over the one librespot holds (back from Soloist). */
+    private fun restoreQueue(handOverNow: Boolean = true, replace: Boolean = false) {
         val engine = librespot ?: return
-        if (player.mediaItemCount > 0) {
+        if (player.mediaItemCount > 0 && !replace) {
             // Already on screen from the early restore; all that is left is to
             // give it to the engine that has just come up.
             if (handOverNow) engine.handOverToEngine()
@@ -2310,6 +2482,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        runCatching { soloistLink.release() }
         val ending = retirement ?: checkNotNull(connections.beginRetirement(force = true))
         SpotifyVideoMode.invalidateRequests()
         videoSelectionBinding?.close()
@@ -2365,6 +2538,9 @@ class PlaybackService : MediaLibraryService() {
         internal val connections = PlaybackConnectionGate()
         private const val TAG = "PlaybackService"
         private const val PHONE_ACQUISITION_MS = 4_000L
+
+        /** How long the account must say "elsewhere" before Soloist's player gives way (S5). */
+        private const val SOLOIST_ELSEWHERE_MS = 1_500L
         private val accountLifecycle = AccountLifecycle()
         private val ownershipScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var activeService: PlaybackService? = null

@@ -64,6 +64,14 @@ fun CatalogTrack.toQueueItem(
                         // So the artist's name in the player is a way to
                         // reach them, rather than a caption.
                         this@toQueueItem.artistUri?.let { putString(EXTRA_ARTIST_URI, it) }
+                        // And the record, so the title in the player opens it
+                        // (L1), and the rating, only when it is there (L7).
+                        this@toQueueItem.albumUri?.let {
+                            putString(dev.lelonio.square.ui.EXTRA_ALBUM_URI, it)
+                        }
+                        if (this@toQueueItem.explicit) {
+                            putBoolean(dev.lelonio.square.ui.EXTRA_EXPLICIT, true)
+                        }
                         // And each credited artist separately, so a track
                         // by two people opens the one that was pressed.
                         val credited = this@toQueueItem.artists.filter { it.uri != null }

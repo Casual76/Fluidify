@@ -36,6 +36,12 @@ data class CatalogTrack(
     val album: String = "",
     /** The album's own uri, when the source gives one; see catalog.rs. */
     val albumUri: String? = null,
+    /**
+     * The day the record came out, as precisely as the source knows it: a
+     * whole date, a year and month, or only the year (L8, from Square
+     * 0975aabb). Empty where the source does not say.
+     */
+    val releaseDate: String = "",
     val durationMs: Long = 0,
     val explicit: Boolean = false,
     val artworkUrl: String? = null,

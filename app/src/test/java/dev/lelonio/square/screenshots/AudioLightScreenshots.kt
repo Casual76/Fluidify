@@ -17,6 +17,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
+import dev.lelonio.square.captureForPixels
 import dev.lelonio.square.playback.AudioLightFrame
 import dev.lelonio.square.ui.MainViewModel
 import dev.antigravity.fluidengine.ui.fluid.LocalGlassBackdrop
@@ -75,14 +76,18 @@ class AudioLightScreenshots {
         }
         compose.onRoot().captureRoboImage("screenshots/audio_light_$name.png")
         if (mini && enabled && !flat) {
-            val on = BitmapFactory.decodeFile("screenshots/audio_light_$name.png")
+            // Both sides of the comparison are rendered now: the committed reference is only
+            // rewritten when recording, so reading it back would compare against an old render.
+            val onFile = "build/audio-light-mini-on-$name.png"
+            compose.onRoot().captureForPixels(onFile)
+            val on = BitmapFactory.decodeFile(onFile)
             val x = (on.width * .32f).toInt()
             val y = on.height / 2 + if (compact) 35 else 43
             val lit = on.getPixel(x, y)
             compose.runOnIdle { frame.value = null }
             compose.mainClock.advanceTimeBy(34)
             val offFile = "build/audio-light-mini-off-$name.png"
-            compose.onRoot().captureRoboImage(offFile)
+            compose.onRoot().captureForPixels(offFile)
             val off = BitmapFactory.decodeFile(offFile).getPixel(x, y)
             Assert.assertTrue("The mini player must actually show and remove its light",
                 kotlin.math.abs(android.graphics.Color.red(lit) - android.graphics.Color.red(off)) > 20)

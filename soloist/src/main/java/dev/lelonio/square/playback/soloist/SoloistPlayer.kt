@@ -1,0 +1,364 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Follows Square's SoloistPlayer.kt (fa0666d7, 6fb47fa4, d9e9ae8e, 3e64d78e,
+// 61e5ffa0) in what it shows and how it commands: Soloist's WebSocket for
+// what it says and for quick commands, Connect (through librespot) to start a
+// queue. Written again, much smaller: no effects, no dissolves, no DJ or mix
+// (S7), no Jam.
+package dev.lelonio.square.playback.soloist
+
+import android.net.Uri
+import android.os.Looper
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.common.util.UnstableApi
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+
+/**
+ * Starts a queue on Soloist: Spotify Connect's `play`, sent through the app's
+ * own Spotify session (librespot) to Soloist's device, since Soloist's
+ * WebSocket plays one URI and no list. Blocking (network): called off the main
+ * thread. False when it could not be sent.
+ */
+fun interface SoloistQueueSender {
+    fun play(request: SoloistPlayRequest): Boolean
+
+    /**
+     * Takes [uid] out of Soloist's queue (`remove`) or moves it in front of
+     * [before] (`move`, null: last): Connect's `set_queue`, built from the
+     * queue Soloist published to the account. Blocking; false when not sent.
+     */
+    fun edit(op: String, uid: String, before: String?): Boolean = false
+}
+
+/**
+ * Android's audio focus for Soloist (the app's AudioFocusController, as for
+ * librespot and the phone's files): taken before playing, given back on a
+ * pause or a stop. Losing it pauses, "becoming noisy" (a headset unplugged)
+ * pauses, and "may duck" lowers Soloist's own track ([SoloistAudio.duck]).
+ */
+interface SoloistFocus {
+    /** Before playing; false when the system refuses (a call): nothing plays. */
+    fun request(): Boolean
+
+    /** Paused or stopped: given back, unless the pause was the focus's own (it may resume). */
+    fun paused()
+
+    fun release()
+}
+
+data class SoloistPlayRequest(
+    val uris: List<String>,
+    val index: Int,
+    val positionMs: Long,
+    val paused: Boolean,
+    /** The Spotify context the list comes from (a playlist, an album), if it is one. */
+    val contextUri: String? = null,
+)
+
+/**
+ * Soloist as the session's player (Media3), for the playback service.
+ *
+ * What it shows comes from Soloist's WebSocket ([SoloistEngine.events]) and
+ * from the list the app asked for ([SoloistQueue]: the app's list is the
+ * queue, Soloist says where in it the music is); the position from Soloist's
+ * word on it, carried on by the music actually heard
+ * ([SoloistAudio.positionNow]), so the lyrics stay on the music.
+ *
+ * Every command goes to Soloist **in order**, through one channel: a list's
+ * Connect play, then its play or pause, never the other way round.
+ *
+ * **No effects.** It offers no speed or pitch command, and the audio never
+ * passes through Fluidify's effects chain (Alessio, D2): Soloist plays
+ * untouched. [EFFECTS_OFF] is what the player screen reads (S6) to hide them.
+ */
+@UnstableApi
+class SoloistPlayer(
+    looper: Looper,
+    private val engine: SoloistEngine,
+    private val audio: SoloistAudio?,
+    private val sender: SoloistQueueSender,
+    private val io: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    /** Stopped: what to do with Soloist now that nobody here wants it (SoloistLink: a late, careful pause). */
+    private val onStopped: () -> Unit = {},
+    /** Released: the hooks on Soloist's audio come off. */
+    private val onReleased: () -> Unit = {},
+    private val focus: SoloistFocus? = null,
+) : SimpleBasePlayer(looper) {
+    private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val queue = SoloistQueue<MediaItem> { it.mediaId }
+    private val commands = Channel<SoloistCommand>(Channel.UNLIMITED)
+
+    private var position: SoloistPosition? = null
+    private var playingShown = false
+    private var shuffle = false
+    private var repeat = "off"
+
+    init {
+        main.launch {
+            engine.events.collect { event ->
+                if (apply(event)) {
+                    followFocus()
+                    invalidateState()
+                }
+            }
+        }
+        io.launch {
+            for (command in commands) runCatching { run(command) }
+        }
+        // What Soloist already said, for a player made while it plays.
+        send(SoloistCommand.Socket(SoloistMessages.getState()), SoloistCommand.Socket(SoloistMessages.getQueue()))
+    }
+
+    private fun send(vararg some: SoloistCommand) = send(some.toList())
+
+    private fun send(some: List<SoloistCommand>) {
+        some.forEach { commands.trySend(it) }
+    }
+
+    /** One command, on the channel's single reader: in the order they were asked. */
+    private fun run(command: SoloistCommand) {
+        when (command) {
+            is SoloistCommand.Socket -> engine.send(command.message)
+            is SoloistCommand.Edit -> sender.edit(command.op, command.uid, command.before)
+            is SoloistCommand.Play -> {
+                val request = command.request
+                if (!sender.play(request)) {
+                    // No Connect path (Soloist's device not known yet): its song alone, from the WebSocket.
+                    val uri = request.uris.getOrNull(request.index) ?: return
+                    engine.send(SoloistMessages.play(uri))
+                    if (request.positionMs > 0) engine.send(SoloistMessages.seek(request.positionMs))
+                    if (request.paused) engine.send(SoloistMessages.pause())
+                }
+            }
+        }
+    }
+
+    /** True when [event] changed what is shown. */
+    private fun apply(event: SoloistEvent): Boolean {
+        val before = queue.current?.uri
+        val changed = queue.onEvent(event)
+        when (event) {
+            is SoloistEvent.PlaybackState -> position = event.position ?: position
+            is SoloistEvent.TrackChanged -> {
+                position = SoloistPosition(0, System.currentTimeMillis(), if (queue.status == "playing") 1.0 else 0.0)
+                send(SoloistCommand.Socket(SoloistMessages.getQueue()))
+            }
+            is SoloistEvent.PlaybackChanged -> position = position?.let { held(it, event.status) }
+            is SoloistEvent.PositionSync -> position = event.position
+            is SoloistEvent.OptionsChanged -> {
+                shuffle = event.options.shuffle ?: shuffle
+                repeat = event.options.repeat ?: repeat
+            }
+            else -> Unit
+        }
+        if (event is SoloistEvent.PlaybackState) {
+            event.options?.let { options ->
+                shuffle = options.shuffle ?: shuffle
+                repeat = options.repeat ?: repeat
+            }
+        }
+        return changed || queue.current?.uri != before || event is SoloistEvent.PositionSync || event is SoloistEvent.OptionsChanged
+    }
+
+    /**
+     * Soloist started or stopped by its own word (a PC pressed play on the
+     * phone, the queue ended): the focus follows, and a refusal pauses it.
+     */
+    private fun followFocus() {
+        val playing = queue.playWhenReady
+        if (playing == playingShown) return
+        playingShown = playing
+        val focus = focus ?: return
+        if (playing) {
+            if (!focus.request()) send(queue.setPlayWhenReady(false))
+        } else {
+            focus.paused()
+        }
+    }
+
+    /** A paused song's place stays where the music stopped; a playing one runs on. */
+    private fun held(at: SoloistPosition, status: String): SoloistPosition {
+        val now = System.currentTimeMillis()
+        val placed = positionNow(at)
+        return SoloistPosition(placed, now, if (status == "playing" || status == "buffering") 1.0 else 0.0)
+    }
+
+    private fun positionNow(at: SoloistPosition): Long {
+        audio?.let { return it.positionNow(at) }
+        if (at.speed == 0.0) return at.positionMs
+        return at.positionMs + ((System.currentTimeMillis() - at.timestampMs) * at.speed).toLong().coerceAtLeast(0)
+    }
+
+    override fun getState(): State {
+        val shown = queue.shown()
+        val playlist = shown.app?.mapIndexed { i, item -> appItemData(i, item) }
+            ?: shown.soloist.mapIndexed { i, entity -> itemData(i, entity) }
+        val builder = State.Builder()
+            .setAvailableCommands(COMMANDS)
+            .setPlayWhenReady(queue.playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            .setPlaybackState(
+                when {
+                    playlist.isEmpty() || shown.index < 0 -> Player.STATE_IDLE
+                    queue.status == "buffering" -> Player.STATE_BUFFERING
+                    else -> Player.STATE_READY
+                },
+            )
+            .setShuffleModeEnabled(shuffle)
+            .setRepeatMode(
+                when (repeat) {
+                    "track" -> Player.REPEAT_MODE_ONE
+                    "context" -> Player.REPEAT_MODE_ALL
+                    else -> Player.REPEAT_MODE_OFF
+                },
+            )
+            .setPlaylist(playlist)
+        if (shown.index >= 0 && playlist.isNotEmpty()) {
+            val at = position
+            builder.setCurrentMediaItemIndex(shown.index.coerceAtMost(playlist.lastIndex))
+                .setContentPositionMs { at?.let(::positionNow) ?: 0L }
+        }
+        return builder.build()
+    }
+
+    /** The app's own item, as it asked for it: its context and artists go with it (the queue saved, the screens). */
+    private fun appItemData(index: Int, item: MediaItem): MediaItemData =
+        MediaItemData.Builder("$index ${item.mediaId}")
+            .setMediaItem(item)
+            .setDurationUs(item.mediaMetadata.durationMs?.let { it * 1000 } ?: C.TIME_UNSET)
+            .build()
+
+    private fun itemData(index: Int, entity: SoloistEntity): MediaItemData {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(entity.name)
+            .setArtist(entity.artists.joinToString(", ").ifEmpty { null })
+            .setAlbumTitle(entity.album)
+            .setArtworkUri(entity.coverUrl?.let(Uri::parse))
+            .build()
+        val item = MediaItem.Builder().setMediaId(entity.uri).setMediaMetadata(metadata).build()
+        return MediaItemData.Builder("$index ${entity.uri}")
+            .setMediaItem(item)
+            .setDurationUs(entity.durationMs?.let { it * 1000 } ?: C.TIME_UNSET)
+            .build()
+    }
+
+    override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        // Focus first: a call in progress keeps the music off.
+        if (playWhenReady && focus?.request() == false) return Futures.immediateVoidFuture()
+        if (!playWhenReady) focus?.paused()
+        playingShown = playWhenReady
+        send(queue.setPlayWhenReady(playWhenReady))
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
+        val here = queue.shown().index
+        val target = if (mediaItemIndex == C.INDEX_UNSET) null else mediaItemIndex
+        send(queue.seek(target, if (positionMs == C.TIME_UNSET) 0L else positionMs))
+        val at = if (positionMs == C.TIME_UNSET) 0L else positionMs.coerceAtLeast(0)
+        if (target == null || target == here) {
+            position = SoloistPosition(at, System.currentTimeMillis(), position?.speed ?: 0.0)
+        } else {
+            position = SoloistPosition(at, System.currentTimeMillis(), 0.0)
+        }
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleSetMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
+        val index = if (startIndex == C.INDEX_UNSET) 0 else startIndex
+        val positionMs = if (startPositionMs == C.TIME_UNSET) 0L else startPositionMs
+        val context = mediaItems.firstOrNull()?.requestMetadata?.extras?.getString(CONTEXT_EXTRA)
+        position = SoloistPosition(positionMs.coerceAtLeast(0), System.currentTimeMillis(), 0.0)
+        send(queue.setItems(mediaItems, index, positionMs, context))
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleAddMediaItems(index: Int, mediaItems: MutableList<MediaItem>): ListenableFuture<*> {
+        send(queue.add(index, mediaItems))
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleRemoveMediaItems(fromIndex: Int, toIndex: Int): ListenableFuture<*> {
+        send(queue.remove(fromIndex, toIndex))
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleMoveMediaItems(fromIndex: Int, toIndex: Int, newIndex: Int): ListenableFuture<*> {
+        send(queue.move(fromIndex, toIndex, newIndex))
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handlePrepare(): ListenableFuture<*> = Futures.immediateVoidFuture()
+
+    override fun handleStop(): ListenableFuture<*> {
+        queue.stop()
+        playingShown = false
+        focus?.paused()
+        onStopped()
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleSetShuffleModeEnabled(shuffleModeEnabled: Boolean): ListenableFuture<*> {
+        shuffle = shuffleModeEnabled
+        send(SoloistCommand.Socket(SoloistMessages.setShuffle(shuffleModeEnabled)))
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleSetRepeatMode(repeatMode: Int): ListenableFuture<*> {
+        repeat = when (repeatMode) {
+            Player.REPEAT_MODE_ONE -> "track"
+            Player.REPEAT_MODE_ALL -> "context"
+            else -> "off"
+        }
+        send(SoloistMessages.setRepeat(repeat).map { SoloistCommand.Socket(it) })
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleRelease(): ListenableFuture<*> {
+        main.cancel()
+        commands.close()
+        focus?.release()
+        onReleased()
+        return Futures.immediateVoidFuture()
+    }
+
+    companion object {
+        /** A media item's request extra naming the Spotify context the queue comes from. */
+        const val CONTEXT_EXTRA = "soloist.context"
+
+        /** Soloist plays untouched: no speed, pitch, reverb, karaoke or crossfade of Fluidify's. */
+        const val EFFECTS_OFF = true
+
+        private val COMMANDS = Player.Commands.Builder()
+            .addAll(
+                Player.COMMAND_PLAY_PAUSE,
+                Player.COMMAND_PREPARE,
+                Player.COMMAND_STOP,
+                Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+                Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                Player.COMMAND_SEEK_TO_PREVIOUS,
+                Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                Player.COMMAND_SEEK_TO_NEXT,
+                Player.COMMAND_SEEK_TO_MEDIA_ITEM,
+                Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
+                Player.COMMAND_SET_SHUFFLE_MODE,
+                Player.COMMAND_SET_REPEAT_MODE,
+                Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+                Player.COMMAND_GET_TIMELINE,
+                Player.COMMAND_GET_METADATA,
+                Player.COMMAND_SET_MEDIA_ITEM,
+                // Set, add, remove and move: all four handled (SoloistQueue).
+                Player.COMMAND_CHANGE_MEDIA_ITEMS,
+            )
+            .build()
+    }
+}

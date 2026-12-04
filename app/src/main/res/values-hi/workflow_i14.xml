@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i14_title">सुनने का इतिहास</string>
+    <string name="wf_i14_library_detail">आपके सहेजे गए सुने हुए गाने</string>
+    <string name="wf_i14_search">गाना या कलाकार खोजें</string>
+    <string name="wf_i14_clear">खोज साफ़ करें</string>
+    <string name="wf_i14_close_search">खोज बंद करें</string>
+    <string name="wf_i14_scope">इस फ़ोन पर रखे गए सुने हुए गाने, Spotify से आयात किए गए भी।</string>
+    <string name="wf_i14_recording_paused">रिकॉर्डिंग रुकी हुई है। सहेजे गए सुने हुए गाने यहीं रहेंगे।</string>
+    <string name="wf_i14_no_account">अपना इतिहास देखने के लिए साइन इन करें</string>
+    <string name="wf_i14_no_account_detail">हर खाते का अपना इतिहास होता है।</string>
+    <string name="wf_i14_empty">अभी कोई सुना हुआ गाना सहेजा नहीं गया है</string>
+    <string name="wf_i14_empty_detail">रिकॉर्ड किए गए सुने हुए गाने और पहले से किए गए Spotify आयात यहाँ दिखते हैं।</string>
+    <string name="wf_i14_no_results">कोई नतीजा नहीं</string>
+    <string name="wf_i14_no_results_detail">कोई दूसरा गाना या कलाकार आज़माएँ।</string>
+    <string name="wf_i14_error">इतिहास उपलब्ध नहीं है</string>
+    <string name="wf_i14_error_detail">सहेजे गए सुने हुए गाने फिर पढ़ने की कोशिश करें।</string>
+    <string name="wf_i14_more_error">और सुने हुए गाने नहीं पढ़े जा सके।</string>
+    <string name="wf_i14_retry">फिर कोशिश करें</string>
+    <string name="wf_i14_imported_time">%1$s · Spotify</string>
+</resources>

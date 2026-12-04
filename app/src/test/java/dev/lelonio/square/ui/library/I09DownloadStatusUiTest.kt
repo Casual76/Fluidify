@@ -1,6 +1,5 @@
 package dev.lelonio.square.ui.library
 
-import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.antigravity.fluidengine.ui.fluid.*
 import dev.lelonio.square.R
+import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.DownloadState
 import dev.lelonio.square.data.OwnerState
@@ -26,10 +26,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Prepared, NOT EXECUTED. No provider or network calls; real controls and synthetic state. */
+/** No provider or network calls; real controls and synthetic state. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = Application::class, qualifiers = "w400dp-h900dp-mdpi")
+// The real application: a playlist without a cover asks it for its cached mosaic (PlaylistCover).
+@Config(sdk = [36], application = SquareApplication::class, qualifiers = "w400dp-h900dp-mdpi")
 class I09DownloadStatusUiTest {
     @get:Rule val compose = createComposeRule()
     private val context get() = ApplicationProvider.getApplicationContext<Context>()

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i10_home_loading">Chargement des suggestions…</string>
+    <string name="wf_i10_home_setup">Connectez l’API web pour voir ces suggestions.</string>
+    <string name="wf_i10_home_offline">Ces suggestions ne sont pas disponibles hors connexion.</string>
+    <string name="wf_i10_home_failed">Certaines suggestions n’ont pas pu être chargées.</string>
+    <string name="wf_i10_home_pending">Ces suggestions ne sont pas encore chargées.</string>
+    <string name="wf_i10_home_empty">Rien à afficher pour ce filtre pour le moment.</string>
+    <string name="wf_i10_show_all">Tout afficher</string>
+    <string name="wf_i10_setup">Connecter l’API web</string>
+    <string name="wf_i10_search_category_empty">%1$s : aucun résultat pour « %2$s ».</string>
+    <string name="wf_i10_cancel_wait">Annuler la connexion</string>
+    <string name="wf_i10_web_api_title">API web</string>
+    <string name="wf_i10_web_api_explainer">Accès facultatif pour les pages d’artiste et les collections personnelles. Enregistrez une app dans le tableau de bord Spotify et copiez ici son client ID.</string>
+    <string name="wf_i10_same_account">Utilisez le même compte Spotify que pour l’écoute.</string>
+    <string name="wf_i10_open_dashboard">Ouvrir le tableau de bord Spotify</string>
+    <string name="wf_i10_artist_requirement">Cette page d’artiste nécessite l’accès à l’API web. Connectez ici le même compte Spotify, puis ouvrez l’artiste.</string>
+    <string name="wf_i10_open_artist">Ouvrir l’artiste</string>
+    <string name="wf_i10_identity_mismatch">Un autre compte Spotify a été autorisé. Reconnectez l’API web avec le compte utilisé pour l’écoute.</string>
+    <string name="wf_i10_identity_verify">Reconnectez l’API web pour vérifier qu’elle appartient bien à votre compte d’écoute.</string>
+    <string name="wf_i10_identity_native">Connectez-vous d’abord à Spotify pour l’écoute, puis connectez l’API web avec le même compte.</string>
+    <string name="wf_i10_login_cancelled">Connexion annulée. Vous pouvez réessayer.</string>
+    <string name="wf_i10_login_failed">La connexion à Spotify a échoué. Réessayez.</string>
+    <string name="wf_i10_web_failed">Impossible de connecter l’API web. Vérifiez le compte, le client ID et la connexion, puis réessayez.</string>
+    <string name="wf_i10_web_offline">Passez en ligne pour connecter l’API web.</string>
+    <string name="wf_i10_login_denied">La connexion à Spotify n’a pas été autorisée. Vous pouvez réessayer.</string>
+    <string name="wf_i10_login_timeout">La connexion a expiré. Vous pouvez réessayer.</string>
+</resources>

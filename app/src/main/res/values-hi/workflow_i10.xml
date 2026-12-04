@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i10_home_loading">सुझाव लोड हो रहे हैं…</string>
+    <string name="wf_i10_home_setup">ये सुझाव देखने के लिए Web API जोड़ें।</string>
+    <string name="wf_i10_home_offline">ये सुझाव ऑफ़लाइन उपलब्ध नहीं हैं।</string>
+    <string name="wf_i10_home_failed">कुछ सुझाव लोड नहीं हो सके।</string>
+    <string name="wf_i10_home_pending">ये सुझाव अभी लोड नहीं हुए हैं।</string>
+    <string name="wf_i10_home_empty">इस फ़िल्टर में अभी दिखाने को कुछ नहीं है।</string>
+    <string name="wf_i10_show_all">सभी दिखाएँ</string>
+    <string name="wf_i10_setup">Web API जोड़ें</string>
+    <string name="wf_i10_search_category_empty">%1$s: “%2$s” के लिए कोई नतीजा नहीं।</string>
+    <string name="wf_i10_cancel_wait">साइन इन रद्द करें</string>
+    <string name="wf_i10_web_api_title">Web API</string>
+    <string name="wf_i10_web_api_explainer">कलाकार पेज और निजी संग्रहों के लिए वैकल्पिक एक्सेस। Spotify डैशबोर्ड में एक ऐप रजिस्टर करें और उसकी क्लाइंट आईडी यहाँ कॉपी करें।</string>
+    <string name="wf_i10_same_account">वही Spotify खाता इस्तेमाल करें जिससे आप सुनते हैं।</string>
+    <string name="wf_i10_open_dashboard">Spotify डैशबोर्ड खोलें</string>
+    <string name="wf_i10_artist_requirement">इस कलाकार पेज के लिए Web API एक्सेस चाहिए। यहाँ वही Spotify खाता जोड़ें, फिर कलाकार खोलें।</string>
+    <string name="wf_i10_open_artist">कलाकार खोलें</string>
+    <string name="wf_i10_identity_mismatch">किसी दूसरे Spotify खाते को अनुमति दी गई है। सुनने वाले खाते से Web API दोबारा जोड़ें।</string>
+    <string name="wf_i10_identity_verify">Web API दोबारा जोड़ें, ताकि पुष्टि हो सके कि यह आपके सुनने वाले खाते की है।</string>
+    <string name="wf_i10_identity_native">पहले सुनने के लिए Spotify में साइन इन करें, फिर उसी खाते से Web API जोड़ें।</string>
+    <string name="wf_i10_login_cancelled">साइन इन रद्द हो गया। आप फिर कोशिश कर सकते हैं।</string>
+    <string name="wf_i10_login_failed">Spotify में साइन इन नहीं हो सका। फिर कोशिश करें।</string>
+    <string name="wf_i10_web_failed">Web API कनेक्ट नहीं हो सका। अपना खाता, क्लाइंट आईडी और कनेक्शन जाँचें, फिर कोशिश करें।</string>
+    <string name="wf_i10_web_offline">Web API जोड़ने के लिए ऑनलाइन आएँ।</string>
+    <string name="wf_i10_login_denied">Spotify साइन इन को अनुमति नहीं मिली। आप फिर कोशिश कर सकते हैं।</string>
+    <string name="wf_i10_login_timeout">साइन इन का समय खत्म हो गया। आप फिर कोशिश कर सकते हैं।</string>
+</resources>

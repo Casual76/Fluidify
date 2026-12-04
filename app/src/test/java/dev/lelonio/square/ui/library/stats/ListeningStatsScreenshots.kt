@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.lelonio.square.captureForPixels
 import dev.lelonio.square.ui.theme.SquareTheme
 import dev.lelonio.square.ui.navigation.FluidifyPageSurface
 import android.graphics.BitmapFactory
@@ -52,7 +53,9 @@ class ListeningStatsScreenshots {
         // The persistent notice overlays the lazy viewport: scroll the metric above that notice.
         if (scrollTo == "listening-stats-minutes") compose.onNode(hasScrollAction())
             .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 400f) }
-        compose.onRoot().captureRoboImage(File(output, "$name.png").path)
+        // The dark capture is read back for the assertion; the others are only prepared.
+        if (dark) compose.onRoot().captureForPixels(File(output, "$name.png").path)
+        else compose.onRoot().captureRoboImage(File(output, "$name.png").path)
         if (dark) {
             val bitmap = BitmapFactory.decodeFile(File(output, "$name.png").path)
             val pixel = bitmap.getPixel(bitmap.width - 4, bitmap.height / 3)

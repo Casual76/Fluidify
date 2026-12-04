@@ -201,6 +201,34 @@ object NativeBridge {
     fun next() = nativeNext()
     fun previous() = nativePrevious()
     fun setShuffle(shuffle: Boolean) = nativeSetShuffle(shuffle)
+
+    /**
+     * Spotify's Soloist plays the account's music on this phone: librespot
+     * reports no listen meanwhile (Soloist reports its own), not even of a song
+     * it goes on sounding during a handover. Wrapped: a core built before
+     * Soloist has no such function, and that is no reason to crash.
+     */
+    fun setSoloistOwns(on: Boolean) {
+        runCatching { nativeSetSoloistOwns(on) }
+    }
+
+    /**
+     * While the account moves to Soloist, the song librespot plays goes on
+     * (it does not move to the next one, and the device going inactive does
+     * not stop it) until the app hears Soloist and clears it. From Square
+     * 498ad164.
+     */
+    fun setKeepSounding(on: Boolean) {
+        runCatching { nativeSetKeepSounding(on) }
+    }
+
+    /** This phone's librespot device hidden from the account's lists: Soloist is the phone there. From Square d9e9ae8e. */
+    fun setConnectHidden(hidden: Boolean) {
+        runCatching { nativeSetConnectHidden(hidden) }
+    }
+
+    /** Whether librespot has sounded in the last 1.5 s (Square 77de9f63). */
+    val isSounding: Boolean get() = runCatching { nativeIsSounding() }.getOrDefault(false)
     fun setRepeat(repeatContext: Boolean, repeatTrack: Boolean) =
         nativeSetRepeat(repeatContext, repeatTrack)
 
@@ -519,6 +547,34 @@ object NativeBridge {
         nativeAddToPlaylist(playlistUri, trackUri)
 
     /**
+     * Appends many tracks at once (L5): a hundred to a change, each checked,
+     * none sent twice blind; into Liked Songs when [playlistUri] is the
+     * account's collection. Returns how many went in. On failure throws
+     * [PartialAdd] with the count already confirmed, so the caller can say
+     * "40 of 120" and carry on from there.
+     */
+    fun addTracksToPlaylist(playlistUri: String, uris: List<String>): Int = try {
+        nativeAddTracksToPlaylist(playlistUri, Json.encodeToString(ListSerializer(String.serializer()), uris))
+    } catch (failure: RuntimeException) {
+        throw PartialAdd.from(failure) ?: failure
+    }
+
+    /** An append that stopped part-way: [added] tracks are confirmed in. */
+    class PartialAdd(val added: Int, message: String, cause: Throwable) : RuntimeException(message, cause) {
+        companion object {
+            private val PREFIX = Regex("""added:(\d+):""")
+
+            /** The count the native side put in front of its message, if any. */
+            fun from(failure: Throwable): PartialAdd? {
+                val text = failure.message ?: return null
+                val match = PREFIX.find(text) ?: return null
+                val reason = text.substring(match.range.last + 1).trim()
+                return PartialAdd(match.groupValues[1].toInt(), reason, failure)
+            }
+        }
+    }
+
+    /**
      * Removes the occurrence of a track at [index] from a playlist.
      *
      * By position as well as by URI, because a playlist can hold the same song
@@ -729,6 +785,10 @@ object NativeBridge {
     private external fun nativeNext()
     private external fun nativePrevious()
     private external fun nativeSetShuffle(shuffle: Boolean)
+    private external fun nativeSetSoloistOwns(on: Boolean)
+    private external fun nativeSetKeepSounding(on: Boolean)
+    private external fun nativeSetConnectHidden(hidden: Boolean)
+    private external fun nativeIsSounding(): Boolean
     private external fun nativeSetRepeat(repeatContext: Boolean, repeatTrack: Boolean)
     private external fun nativePlay()
     private external fun nativePause()
@@ -796,6 +856,7 @@ object NativeBridge {
     private external fun nativeUsername(): String
     private external fun nativeWebToken(scopes: String): String
     private external fun nativeAddToPlaylist(playlistUri: String, trackUri: String)
+    private external fun nativeAddTracksToPlaylist(playlistUri: String, urisJson: String): Int
     private external fun nativeSetLiked(trackUri: String, liked: Boolean)
     private external fun nativeSetInRootlist(playlistUri: String, keep: Boolean)
     private external fun nativeCreatePlaylist(name: String): String

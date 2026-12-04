@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airpods_ui_connect_setup">Connecter des AirPods</string>
+    <string name="listening_stats_partial_compact">Certaines écoutes peuvent manquer. Le mois n’est pas complet.</string>
+    <string name="listening_stats_recording_compact">Votre réglage actuel ; l’enregistrement a pu être différent auparavant.</string>
+    <string name="listening_stats_local_source">Écoutes locales, y compris les écoutes Spotify rapprochées</string>
+    <string name="listening_stats_spotify_source">Écoutes provenant uniquement de Spotify</string>
+    <string name="listening_stats_calculation">Comment les chiffres sont calculés</string>
+    <string name="listening_stats_period">Période et mise à jour des données</string>
+</resources>

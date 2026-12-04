@@ -545,6 +545,32 @@
     <string name="history_import_partial">हाल के अवलोकन आंशिक रूप से आयात किए गए; कवरेज सीमित है।</string>
     <string name="history_delete">इस खाते का इतिहास मिटाएँ</string>
     <string name="history_delete_confirm">इस फ़ोन पर %1$s के सभी सुनने के रिकॉर्ड और आयात कवरेज डेटा मिटाएँ? इसे वापस नहीं किया जा सकता। सक्षम होने पर रिकॉर्डिंग जारी रहेगी।</string>
+    <string name="go_to_album">एल्बम पर जाएँ</string>
+    <string name="go_to_artist">कलाकार पर जाएँ</string>
+    <string name="go_to_named_artist">%1$s पर जाएँ</string>
+    <string name="explicit_content">स्पष्ट सामग्री</string>
+    <string name="remove_from_recent_searches">हाल की खोजों से हटाएँ</string>
+    <string name="latest_release">नवीनतम रिलीज़</string>
+    <string name="fans_also_like">प्रशंसकों को यह भी पसंद है</string>
+    <string name="artist_about">परिचय</string>
+    <plurals name="release_song_count">
+        <item quantity="one">%1$d गाना</item>
+        <item quantity="other">%1$d गाने</item>
+    </plurals>
+    <string name="add_album_to_playlist">एल्बम को प्लेलिस्ट में जोड़ें</string>
+    <string name="add_playlist_to_playlist">सब कुछ प्लेलिस्ट में जोड़ें</string>
+    <string name="batch_progress">%3$s में जोड़ रहे हैं: %2$d में से %1$d</string>
+    <string name="batch_partial">%2$d में से %1$d %3$s में जोड़े गए।</string>
+    <string name="batch_stopped">रोका गया: %2$d में से %1$d %3$s में जोड़े गए।</string>
+    <string name="batch_stop">रोकें</string>
+    <string name="batch_continue">जारी रखें</string>
+    <plurals name="batch_done">
+        <item quantity="one">%2$s में %1$d गाना जोड़ा गया</item>
+        <item quantity="other">%2$s में %1$d गाने जोड़े गए</item>
+    </plurals>
+    <string name="removed_from_recent_searches">%1$s हाल की खोजों से हटाया गया</string>
+    <string name="undo">पूर्ववत करें</string>
+    <string name="album_not_found">इस गाने का एल्बम नहीं मिला</string>
     <string name="wrapped_title">आपका Wrapped %1$d</string>
     <string name="wrapped_subtitle">Spotify पर अपना साल फिर से जिएँ।</string>
     <string name="wrapped_go">चलिए!</string>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airpods_ui_connect_setup">AirPods bağla</string>
+    <string name="listening_stats_partial_compact">Bazı dinlemeler eksik olabilir. Bu, tam bir ay değil.</string>
+    <string name="listening_stats_recording_compact">Geçerli ayarın; önceki kayıt durumu farklı olabilir.</string>
+    <string name="listening_stats_local_source">Eşleşen Spotify dinlemeleri dahil yerel dinlemeler</string>
+    <string name="listening_stats_spotify_source">Yalnızca Spotify dinlemeleri</string>
+    <string name="listening_stats_calculation">Sayılar nasıl hesaplanır</string>
+    <string name="listening_stats_period">Dönem ve veri güncellemesi</string>
+</resources>

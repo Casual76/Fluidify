@@ -2501,6 +2501,13 @@ class LibrespotPlayer(
                                     track.artistUri?.let {
                                         putString(dev.lelonio.square.ui.EXTRA_ARTIST_URI, it)
                                     }
+                                    // L1, L7 (Square 067fe5d5, 8a2cb31b).
+                                    track.albumUri?.let {
+                                        putString(dev.lelonio.square.ui.EXTRA_ALBUM_URI, it)
+                                    }
+                                    if (track.explicit) {
+                                        putBoolean(dev.lelonio.square.ui.EXTRA_EXPLICIT, true)
+                                    }
                                     val credited = track.artists.filter { it.uri != null }
                                     if (credited.isNotEmpty()) {
                                         putStringArrayList(

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i07_playlist_waiting">अभी उपलब्ध नहीं है। कनेक्शन लौटने पर लोड हो जाएगा।</string>
+    <string name="wf_i07_search_retry">फिर कोशिश करें</string>
+    <string name="wf_i07_feed_retry">कुछ सुझाव उपलब्ध नहीं हैं। फिर कोशिश करें</string>
+    <string name="wf_i07_radio_waiting">रेडियो तैयार हो रहा है… रद्द करने के लिए टैप करें।</string>
+    <string name="wf_i07_radio_failed">रेडियो उपलब्ध नहीं है। प्लेयर से फिर कोशिश करें। हटाने के लिए टैप करें।</string>
+    <string name="wf_i07_radio_offline">रेडियो के लिए कनेक्शन चाहिए। हटाने के लिए टैप करें।</string>
+</resources>

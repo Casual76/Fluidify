@@ -17,6 +17,9 @@ fun TrackDto.toCatalogTrack(addedAt: String? = null): CatalogTrack = CatalogTrac
     artistUri = artists.firstOrNull()?.uri,
     artists = artists.map { CatalogArtist(it.name, it.uri) },
     album = album?.name.orEmpty(),
+    // L1, L8 (Square 067fe5d5, 0975aabb): the record's address and its day.
+    albumUri = album?.uri?.takeIf { it.startsWith("spotify:album:") },
+    releaseDate = album?.releaseDate.orEmpty(),
     durationMs = durationMs,
     explicit = explicit,
     artworkUrl = album?.images?.firstOrNull()?.url,

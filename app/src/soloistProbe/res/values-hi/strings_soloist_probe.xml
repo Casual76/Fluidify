@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Soloist's test page: test builds (debug, dev) only. -->
+    <string name="soloist_probe_label">Soloist (परीक्षण)</string>
+    <string name="soloist_probe_title">Soloist (परीक्षण पेज)</string>
+    <string name="soloist_probe_switch">Soloist इस्तेमाल करें (प्रायोगिक)</string>
+    <string name="soloist_probe_key_hint">Soloist कुंजी</string>
+    <string name="soloist_probe_key_save">कुंजी सहेजें</string>
+    <string name="soloist_probe_download">Soloist बिल्ड डाउनलोड करें</string>
+    <string name="soloist_probe_start">Soloist शुरू करें</string>
+    <string name="soloist_probe_pair">Spotify ऐप से जोड़ें</string>
+    <string name="soloist_probe_pair_cancel">जोड़ना रद्द करें</string>
+    <string name="soloist_probe_stop">Soloist रोकें</string>
+    <string name="soloist_probe_status" formatted="true">बिल्ड: %1$s · बचे दिन: %2$s\nखाता: %3$s\nइससे चल रहा है: %4$s\nचालू/साइन इन/जोड़ रहा/घोषित: %5$s\nConnect नाम: %6$s\nऑडियो: %7$s\nपिछली त्रुटि: %8$s</string>
+</resources>

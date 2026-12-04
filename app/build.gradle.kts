@@ -208,6 +208,12 @@ android {
     // Static shortcut intents carry literal package IDs in their resources.
     sourceSets["debug"].res.srcDir("src/engineTest/res")
     sourceSets["dev"].res.srcDir("src/engineTest/res")
+    // Soloist's test page (a launcher entry of its own), in the test builds only.
+    for (testBuild in listOf("debug", "dev")) {
+        sourceSets[testBuild].java.srcDir("src/soloistProbe/java")
+        sourceSets[testBuild].res.srcDir("src/soloistProbe/res")
+        sourceSets[testBuild].manifest.srcFile("src/soloistProbe/AndroidManifest.xml")
+    }
 
     // Bungee and its JNI wrapper. The Rust core is not built here — :core
     // cross-compiles it and its jniLibs reach this APK through the dependency.
@@ -301,6 +307,8 @@ dependencies {
     // e aggiornamento in-app via Pampa Store.
     implementation(project(":engine-ui"))
     implementation(project(":engine-update"))
+    // The manifest's flags for the Lab (experiment.<key>.off / .hidden, F8.92).
+    implementation(project(":engine-config"))
     implementation(project(":engine-account-ui"))
     implementation(project(":engine-diagnostics"))
     implementation(project(":engine-feedback"))

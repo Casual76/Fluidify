@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airpods_ui_connect_setup">AirPods कनेक्ट करें</string>
+    <string name="listening_stats_partial_compact">कुछ सुने गए गाने छूट सकते हैं। यह महीना पूरा नहीं है।</string>
+    <string name="listening_stats_recording_compact">यह आपकी मौजूदा सेटिंग है; पहले रिकॉर्डिंग अलग रही हो सकती है।</string>
+    <string name="listening_stats_local_source">स्थानीय रूप से सुने गए गाने, मिलान वाले Spotify गानों सहित</string>
+    <string name="listening_stats_spotify_source">सिर्फ़ Spotify पर सुने गए गाने</string>
+    <string name="listening_stats_calculation">आँकड़े कैसे निकाले जाते हैं</string>
+    <string name="listening_stats_period">अवधि और डेटा अपडेट</string>
+</resources>

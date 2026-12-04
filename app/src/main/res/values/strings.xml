@@ -551,6 +551,32 @@
     <string name="history_import_partial">Partial recent observations imported; coverage is limited.</string>
     <string name="history_delete">Delete this account history</string>
     <string name="history_delete_confirm">Delete all listening records and import coverage for %1$s on this phone? This cannot be undone. Recording will continue if enabled.</string>
+    <string name="go_to_album">Go to album</string>
+    <string name="go_to_artist">Go to artist</string>
+    <string name="go_to_named_artist">Go to %1$s</string>
+    <string name="explicit_content">Explicit</string>
+    <string name="remove_from_recent_searches">Remove from recent searches</string>
+    <string name="latest_release">Latest release</string>
+    <string name="fans_also_like">Fans also like</string>
+    <string name="artist_about">About</string>
+    <plurals name="release_song_count">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <string name="add_album_to_playlist">Add album to a playlist</string>
+    <string name="add_playlist_to_playlist">Add all to a playlist</string>
+    <string name="batch_progress">Adding to %3$s: %1$d of %2$d</string>
+    <string name="batch_partial">%1$d of %2$d added to %3$s.</string>
+    <string name="batch_stopped">Stopped: %1$d of %2$d added to %3$s.</string>
+    <string name="batch_stop">Stop</string>
+    <string name="batch_continue">Continue</string>
+    <plurals name="batch_done">
+        <item quantity="one">Added %1$d song to %2$s</item>
+        <item quantity="other">Added %1$d songs to %2$s</item>
+    </plurals>
+    <string name="removed_from_recent_searches">%1$s removed from recent searches</string>
+    <string name="undo">Undo</string>
+    <string name="album_not_found">This song\'s album could not be found</string>
     <string name="wrapped_chip" translatable="false">Wrapped</string>
     <string name="wrapped_title">Your Wrapped %1$d</string>
     <string name="wrapped_subtitle">Relive your year on Spotify.</string>

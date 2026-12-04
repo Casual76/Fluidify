@@ -541,6 +541,32 @@
     <string name="history_import_partial">Observaciones recientes importadas parcialmente; la cobertura es limitada.</string>
     <string name="history_delete">Eliminar el historial de esta cuenta</string>
     <string name="history_delete_confirm">¿Eliminar todas las escuchas y los datos de cobertura de importaciones de %1$s en este teléfono? Esta acción es irreversible. El registro continuará si está activado.</string>
+    <string name="go_to_album">Ir al álbum</string>
+    <string name="go_to_artist">Ir al artista</string>
+    <string name="go_to_named_artist">Ir a %1$s</string>
+    <string name="explicit_content">Explícito</string>
+    <string name="remove_from_recent_searches">Quitar de las búsquedas recientes</string>
+    <string name="latest_release">Último lanzamiento</string>
+    <string name="fans_also_like">A los fans también les gusta</string>
+    <string name="artist_about">Información</string>
+    <plurals name="release_song_count">
+        <item quantity="one">%1$d canción</item>
+        <item quantity="other">%1$d canciones</item>
+    </plurals>
+    <string name="add_album_to_playlist">Añadir el álbum a una playlist</string>
+    <string name="add_playlist_to_playlist">Añadir todo a una playlist</string>
+    <string name="batch_progress">Añadiendo a %3$s: %1$d de %2$d</string>
+    <string name="batch_partial">%1$d de %2$d añadidos a %3$s.</string>
+    <string name="batch_stopped">Detenido: %1$d de %2$d añadidos a %3$s.</string>
+    <string name="batch_stop">Detener</string>
+    <string name="batch_continue">Continuar</string>
+    <plurals name="batch_done">
+        <item quantity="one">%1$d canción añadida a %2$s</item>
+        <item quantity="other">%1$d canciones añadidas a %2$s</item>
+    </plurals>
+    <string name="removed_from_recent_searches">%1$s quitado de las búsquedas recientes</string>
+    <string name="undo">Deshacer</string>
+    <string name="album_not_found">No se encontró el álbum de esta canción</string>
     <string name="wrapped_title">Tu Wrapped %1$d</string>
     <string name="wrapped_subtitle">Revive tu año en Spotify.</string>
     <string name="wrapped_go">¡Vamos!</string>

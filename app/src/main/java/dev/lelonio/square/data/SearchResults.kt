@@ -25,6 +25,43 @@ data class SearchResults(
 ) {
     val isEmpty: Boolean
         get() = tracks.isEmpty() && artists.isEmpty() && albums.isEmpty() && playlists.isEmpty()
+
+    /** How many rows this holds in total, for telling a page from an echo. */
+    val count: Int
+        get() = tracks.size + artists.size + albums.size + playlists.size
+
+    /**
+     * This, with another page's rows after it (L10, from Square a08d90bb).
+     *
+     * De-duplicated by address in every kind: an offset is the server's idea of
+     * where a page starts, and a catalogue that has changed under it hands back
+     * rows that are already on the screen. Two rows with one address would also
+     * give the list two items with one key.
+     */
+    operator fun plus(page: SearchResults): SearchResults {
+        val heldTracks = tracks.mapTo(mutableSetOf()) { it.uri }
+        val heldArtists = artists.mapTo(mutableSetOf()) { it.uri }
+        val heldAlbums = albums.mapTo(mutableSetOf()) { it.uri }
+        val heldLists = playlists.mapTo(mutableSetOf()) { it.uri }
+        return SearchResults(
+            tracks = tracks + page.tracks.filter { it.uri !in heldTracks }.distinctBy { it.uri },
+            artists = artists + page.artists.filter { it.uri !in heldArtists }.distinctBy { it.uri },
+            albums = albums + page.albums.filter { it.uri !in heldAlbums }.distinctBy { it.uri },
+            playlists = playlists + page.playlists.filter { it.uri !in heldLists }.distinctBy { it.uri },
+            lyricMatches = lyricMatches + page.lyricMatches,
+        )
+    }
+}
+
+/** The four kinds a search answers with, as the chips over the results name them (L10). */
+enum class SearchResultKind { TRACKS, ARTISTS, ALBUMS, PLAYLISTS }
+
+/** How many rows of [kind] these results hold. */
+fun SearchResults.countOf(kind: SearchResultKind): Int = when (kind) {
+    SearchResultKind.TRACKS -> tracks.size
+    SearchResultKind.ARTISTS -> artists.size
+    SearchResultKind.ALBUMS -> albums.size
+    SearchResultKind.PLAYLISTS -> playlists.size
 }
 
 /**

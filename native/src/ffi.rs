@@ -333,6 +333,41 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativePre
 }
 
 #[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSetSoloistOwns(
+    _env: JNIEnv,
+    _class: JClass,
+    on: jboolean,
+) {
+    engine::set_soloist_owns(on == JNI_TRUE);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSetKeepSounding(
+    _env: JNIEnv,
+    _class: JClass,
+    on: jboolean,
+) {
+    engine::set_keep_sounding(on == JNI_TRUE);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSetConnectHidden(
+    _env: JNIEnv,
+    _class: JClass,
+    hidden: jboolean,
+) {
+    engine::set_connect_hidden(hidden == JNI_TRUE);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeIsSounding(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    crate::sink::sounding() as jboolean
+}
+
+#[no_mangle]
 pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSetShuffle(
     mut env: JNIEnv,
     _class: JClass,
@@ -459,6 +494,38 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeAdd
     };
     guard(&mut env, "AddToPlaylist", || {
         playlists::add_track(&playlist, &track)
+    })
+}
+
+/// L5: many tracks at the end of a playlist, or into Liked Songs when
+/// `playlist_uri` is the account's collection. The list crosses as JSON, as the
+/// queue does (see `nativeLoadQueue`). Answers how many went in; an error
+/// carries that count as `added:<n>:`.
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeAddTracksToPlaylist(
+    mut env: JNIEnv,
+    _class: JClass,
+    playlist_uri: JString,
+    uris_json: JString,
+) -> jint {
+    let (playlist, raw) = match (
+        read_string(&mut env, &playlist_uri),
+        read_string(&mut env, &uris_json),
+    ) {
+        (Ok(playlist), Ok(raw)) => (playlist, raw),
+        (Err(message), _) | (_, Err(message)) => {
+            let _ = env.throw_new(EXCEPTION, message);
+            return 0;
+        }
+    };
+    guard(&mut env, "AddTracksToPlaylist", || {
+        let uris = serde_json::from_str::<Vec<String>>(&raw).map_err(|e| format!("bad track list: {e}"))?;
+        let added = if playlist.ends_with(":collection") {
+            collection::like_many(&uris)?
+        } else {
+            playlists::add_tracks(&playlist, &uris)?
+        };
+        Ok(added.min(i32::MAX as usize) as jint)
     })
 }
 

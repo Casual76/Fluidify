@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i08_download_reading">Récupération de la collection complète…</string>
+    <string name="wf_i08_download_incomplete">Collection incomplète. Ouvrez-la en ligne pour terminer sa récupération.</string>
+</resources>

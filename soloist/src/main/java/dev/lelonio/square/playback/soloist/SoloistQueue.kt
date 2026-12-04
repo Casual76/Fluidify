@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What SoloistPlayer shows and sends, without Media3, so it can be tested on
+// the JVM. The ideas are Square's (SoloistPlayer at 62633757: a new list held
+// until play, handleSetMediaItems ~1219; queue edits with Connect's set_queue,
+// 6fb47fa4), written again around Fluidify's pieces: the app's list is the
+// queue shown, Soloist's window only corrects where it is.
+package dev.lelonio.square.playback.soloist
+
+/** One thing to tell Soloist, in order. */
+sealed interface SoloistCommand {
+    /** A WebSocket message ([SoloistMessages]). */
+    data class Socket(val message: String) : SoloistCommand
+
+    /** A list from a song, through Connect's play ([SoloistQueueSender.play]). */
+    data class Play(val request: SoloistPlayRequest) : SoloistCommand
+
+    /** Take [uid] out of Soloist's queue (`remove`) or move it in front of [before] (`move`; null: last). */
+    data class Edit(val op: String, val uid: String, val before: String?) : SoloistCommand
+}
+
+/**
+ * The queue as the player shows it, and the commands each request makes.
+ *
+ * - **The app's list is the queue**: the one asked for with [setItems] is
+ *   shown whole (with what the app put in its items: the context, the
+ *   artists), and Soloist's word only says where in it the music is. Soloist's
+ *   own window (`queue_changed`, ten songs or so) is shown only when the music
+ *   is outside the app's list (sent from a PC, autoplay after the end).
+ * - **A new list waits for play**: [setItems] sends nothing while the player
+ *   is paused; the play that follows sends the list once, playing. Sent
+ *   paused, Connect's play (through Spotify's servers) raced the WebSocket's
+ *   play (local) and usually won: the list stayed paused.
+ * - **Edits** go to Soloist's own queue: added songs with `add_to_queue`,
+ *   removed and moved ones with Connect's `set_queue` by their uid. What has
+ *   played and what plays are Soloist's: a removal reaching them is the
+ *   player being emptied as it is let go, and nothing is sent.
+ */
+class SoloistQueue<T>(private val uriOf: (T) -> String) {
+    var status: String? = null
+        private set
+    var current: SoloistEntity? = null
+        private set
+    private var previous: List<SoloistEntity> = emptyList()
+    private var upcoming: List<SoloistQueueEntry> = emptyList()
+
+    private var list: List<T>? = null
+    private var listIndex = 0
+    private var context: String? = null
+
+    /** A list asked for and not sent yet: it goes with the next play. */
+    private var pending: Long? = null
+
+    /** What the listener asked for last, shown until Soloist says otherwise. */
+    private var wanted: Boolean? = null
+
+    /** What the listener asked for last, kept: whether a new list starts playing. */
+    var requested = false
+        private set
+
+    val playWhenReady: Boolean get() = wanted ?: (status == "playing" || status == "buffering")
+
+    val hasPending: Boolean get() = pending != null
+
+    /** What is shown: the app's items, or Soloist's own, and where the music is in them. */
+    data class Shown<T>(val app: List<T>?, val soloist: List<SoloistEntity>, val index: Int) {
+        val size: Int get() = app?.size ?: soloist.size
+        fun uri(i: Int, uriOf: (T) -> String): String? = app?.getOrNull(i)?.let(uriOf) ?: soloist.getOrNull(i)?.uri
+    }
+
+    private fun listShown(): Boolean {
+        val items = list ?: return false
+        if (items.isEmpty()) return false
+        val now = current ?: return true
+        return pending != null || uriOf(items[listIndex]) == now.uri
+    }
+
+    fun shown(): Shown<T> {
+        if (listShown()) return Shown(list, emptyList(), listIndex)
+        val window = previous + listOfNotNull(current) + upcoming.mapNotNull { it.item }
+        return Shown(null, window, if (current == null) -1 else previous.size)
+    }
+
+    // ------------------------------------------------------------ Soloist's word
+
+    /** True when [event] changed what is shown. */
+    fun onEvent(event: SoloistEvent): Boolean {
+        when (event) {
+            is SoloistEvent.PlaybackState -> {
+                status = event.status ?: status
+                event.item?.let(::playing)
+                wanted = null
+            }
+            is SoloistEvent.TrackChanged -> event.item?.let(::playing) ?: run { current = null }
+            is SoloistEvent.PlaybackChanged -> {
+                status = event.status
+                wanted = null
+            }
+            is SoloistEvent.QueueChanged -> {
+                previous = event.previous.mapNotNull { it.item }.reversed()
+                upcoming = event.upcoming.filter { it.item != null }
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    /** Soloist plays [item]: where it is in the app's list (the next one first), if it is there. */
+    private fun playing(item: SoloistEntity) {
+        if (item.uri == current?.uri) return
+        current = item
+        val items = list ?: return
+        if (pending != null) return
+        val at = when {
+            items.getOrNull(listIndex + 1)?.let(uriOf) == item.uri -> listIndex + 1
+            else -> (listIndex until items.size).firstOrNull { uriOf(items[it]) == item.uri }
+                ?: items.indexOfFirst { uriOf(it) == item.uri }.takeIf { it >= 0 }
+        }
+        if (at != null) listIndex = at
+    }
+
+    // ------------------------------------------------------------ the app's asks
+
+    fun setItems(items: List<T>, start: Int, positionMs: Long, contextUri: String?): List<SoloistCommand> {
+        list = items.toList()
+        listIndex = start.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+        context = contextUri
+        pending = positionMs.coerceAtLeast(0)
+        if (items.isEmpty()) {
+            pending = null
+            return emptyList()
+        }
+        return if (requested) flush() else emptyList()
+    }
+
+    fun setPlayWhenReady(play: Boolean): List<SoloistCommand> {
+        requested = play
+        wanted = play
+        if (pending != null) return if (play) flush() else emptyList()
+        return listOf(SoloistCommand.Socket(if (play) SoloistMessages.play() else SoloistMessages.pause()))
+    }
+
+    /** Stopped: nothing more is asked of Soloist here (whoever let it go decides, see SoloistLink). */
+    fun stop() {
+        requested = false
+        wanted = false
+    }
+
+    private fun flush(): List<SoloistCommand> {
+        val at = pending ?: return emptyList()
+        pending = null
+        val items = list ?: return emptyList()
+        return listOf(SoloistCommand.Play(SoloistPlayRequest(items.map(uriOf), listIndex, at, paused = false, contextUri = context)))
+    }
+
+    fun seek(index: Int?, positionMs: Long): List<SoloistCommand> {
+        val shown = shown()
+        val here = shown.index
+        val target = index ?: here
+        val at = positionMs.coerceAtLeast(0)
+        if (pending != null) {
+            if (shown.app != null && target in shown.app.indices) listIndex = target
+            pending = at
+            return emptyList()
+        }
+        return when {
+            target == here -> listOf(SoloistCommand.Socket(SoloistMessages.seek(at)))
+            target == here + 1 && at <= 0 -> listOf(SoloistCommand.Socket(SoloistMessages.skipNext()))
+            target == here - 1 && at <= 0 -> listOf(SoloistCommand.Socket(SoloistMessages.skipPrevious()))
+            target in 0 until shown.size -> {
+                val uris = (0 until shown.size).mapNotNull { shown.uri(it, uriOf) }
+                if (shown.app != null) listIndex = target
+                listOf(SoloistCommand.Play(SoloistPlayRequest(uris, target, at, paused = !playWhenReady, contextUri = context.takeIf { shown.app != null })))
+            }
+            else -> emptyList()
+        }
+    }
+
+    fun add(index: Int, items: List<T>): List<SoloistCommand> {
+        // Added to an empty player (Android Auto with nothing queued): a new list, which
+        // waits for play like any other, not songs queued behind nothing.
+        if (list == null && current == null && pending == null) return setItems(items, 0, 0, null)
+        list?.takeIf { listShown() || pending != null }?.let { now ->
+            val at = index.coerceIn(0, now.size)
+            list = now.take(at) + items + now.drop(at)
+            if (at <= listIndex && now.isNotEmpty()) listIndex += items.size
+        }
+        if (pending != null) return emptyList()
+        return items.map(uriOf)
+            .filter { it.startsWith("spotify:track:") || it.startsWith("spotify:episode:") }
+            .map { SoloistCommand.Socket(SoloistMessages.addToQueue(it)) }
+    }
+
+    fun remove(from: Int, to: Int): List<SoloistCommand> {
+        val shown = shown()
+        val end = to.coerceAtMost(shown.size)
+        if (from >= end) return emptyList()
+        // Everything at once: the player emptied as it is let go.
+        if (from == 0 && end >= shown.size) {
+            list = null
+            pending = null
+            return emptyList()
+        }
+        val here = shown.index
+        val commands = if (pending != null || here < 0) emptyList() else (from until end)
+            .filter { it > here }
+            .mapNotNull { i -> uidAt(i - here - 1, shown.uri(i, uriOf)) }
+            .map { SoloistCommand.Edit("remove", it, null) }
+        if (shown.app != null) {
+            val now = shown.app
+            list = now.filterIndexed { i, _ -> i !in from until end }
+            listIndex = when {
+                listIndex >= end -> listIndex - (end - from)
+                listIndex >= from -> from
+                else -> listIndex
+            }.coerceIn(0, ((list?.size ?: 1) - 1).coerceAtLeast(0))
+        } else if (here >= 0) {
+            val gone = (from until end).filter { it > here }.map { it - here - 1 }.toSet()
+            upcoming = upcoming.filterIndexed { i, _ -> i !in gone }
+        }
+        return commands
+    }
+
+    fun move(from: Int, to: Int, newIndex: Int): List<SoloistCommand> {
+        val shown = shown()
+        val size = shown.size
+        val end = to.coerceAtMost(size)
+        if (from >= end || newIndex < 0) return emptyList()
+        val order = (0 until size).toMutableList()
+        val block = order.subList(from, end).toList()
+        order.subList(from, end).clear()
+        val at = newIndex.coerceAtMost(order.size)
+        order.addAll(at, block)
+        val here = shown.index
+        val commands = mutableListOf<SoloistCommand>()
+        // Only what is still to come, and only to a place still to come.
+        if (pending == null && here >= 0 && from > here && at > here) {
+            val after = order.getOrNull(at + block.size)
+            val before = after?.let { uidAt(it - here - 1, shown.uri(it, uriOf)) }
+            val uids = block.map { uidAt(it - here - 1, shown.uri(it, uriOf)) }
+            if (uids.all { it != null } && (after == null || before != null)) {
+                uids.forEach { commands += SoloistCommand.Edit("move", it!!, before) }
+            }
+        }
+        if (shown.app != null) {
+            val now = shown.app
+            list = order.map { now[it] }
+            listIndex = order.indexOf(listIndex).coerceAtLeast(0)
+        } else if (here >= 0 && from > here && at > here) {
+            val window = upcoming
+            upcoming = order.drop(here + 1).mapNotNull { window.getOrNull(it - here - 1) }
+        }
+        return commands
+    }
+
+    /** The uid of Soloist's upcoming song at [offset], if it is [uri]; else of the first [uri] there. */
+    private fun uidAt(offset: Int, uri: String?): String? {
+        if (uri == null) return null
+        upcoming.getOrNull(offset)?.takeIf { it.item?.uri == uri }?.uid?.let { return it }
+        return upcoming.firstOrNull { it.item?.uri == uri && !it.uid.isNullOrEmpty() }?.uid
+    }
+}

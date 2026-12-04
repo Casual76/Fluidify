@@ -335,8 +335,8 @@ class Gateway(private val keys: PathfinderKeys) {
      * Null when the gateway will not answer, and the Web API is where the
      * caller goes then; see SpotifyBackend.
      */
-    suspend fun search(term: String): String? = try {
-        searchOrThrow(term)
+    suspend fun search(term: String, offset: Int = 0): String? = try {
+        searchOrThrow(term, offset)
     } catch (error: Throwable) {
         if (error is kotlinx.coroutines.CancellationException) throw error
         android.util.Log.i(TAG, "gateway search unavailable: ${error.message}")
@@ -344,7 +344,7 @@ class Gateway(private val keys: PathfinderKeys) {
     }
 
     /** Search-specific throwing path: callers can retain per-request provenance. */
-    suspend fun searchOrThrow(term: String): String? {
+    suspend fun searchOrThrow(term: String, offset: Int = 0): String? {
         if (term.isBlank()) return null
         SpotifyNetworkPolicy.checkAllowed()
         keys.refresh()
@@ -362,7 +362,9 @@ class Gateway(private val keys: PathfinderKeys) {
                 // here. Ten and five is the web player's own page size, so an
                 // hour of searching from this app reads like an hour of
                 // searching from a browser tab.
-                variables = """{"searchTerm":$quoted,"offset":0,"limit":$SEARCH_LIMIT,""" +
+                // L10 (Square a08d90bb): the offset is the next page of the
+                // same search, as the web player asks for it while scrolling.
+                variables = """{"searchTerm":$quoted,"offset":${offset.coerceAtLeast(0)},"limit":$SEARCH_LIMIT,""" +
                     """"numberOfTopResults":$TOP_RESULTS,"includeAudiobooks":true,""" +
                     """"includeArtistHasConcertsField":false,"includePreReleases":true,""" +
                     """"includeLocalConcertsField":false,"includeAlbumPreReleases":false,""" +

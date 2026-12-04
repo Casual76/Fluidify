@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i09_search">संग्रह खोजें</string>
+    <string name="wf_i09_clear">खोज साफ़ करें</string>
+    <string name="wf_i09_close">खोज बंद करें</string>
+    <string name="wf_i09_no_results">कोई संग्रह नहीं मिला</string>
+    <string name="wf_i09_download_collection">डाउनलोड किया गया संग्रह</string>
+    <string name="wf_i09_download_count">%2$d में से %1$d डाउनलोड हुए</string>
+    <string name="wf_i09_partial">डाउनलोड अधूरा है</string>
+    <string name="wf_i09_retry_download">बाकी डाउनलोड फिर आज़माएँ</string>
+    <string name="wf_i09_file_failed">डाउनलोड नहीं हो सका</string>
+    <string name="wf_i09_retry_pending">%1$d विफल · फिर कोशिश होगी</string>
+    <string name="wf_i09_download_failed">%1$d विफल</string>
+    <string name="wf_i09_retry_source">संग्रह पूरा लोड करें</string>
+</resources>

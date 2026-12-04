@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_root_collection_unconfirmed">Aktion nicht bestätigt. Prüfe die Sammlung, bevor du es erneut versuchst.</string>
+    <string name="wf_root_queue_remaining">Noch %1$s</string>
+    <string name="wf_root_queue_until_cycle">%1$s bis zur nächsten Runde</string>
+    <string name="wf_root_queue_until_track">%1$s bis zur Wiederholung des Songs</string>
+    <string name="wf_root_queue_at_least">mindestens %1$s</string>
+    <string name="wf_root_queue_unknown">Dauer nicht verfügbar</string>
+    <string name="wf_root_enqueue_album">Album zur Warteschlange</string>
+    <string name="wf_root_enqueue_collection">Zur Warteschlange</string>
+    <string name="wf_root_queue_loading">Songs werden geladen…</string>
+    <string name="wf_root_queue_added">Zur Warteschlange hinzugefügt</string>
+    <string name="wf_root_queue_failed">Diese Songs konnten nicht hinzugefügt werden. Versuche es erneut.</string>
+    <string name="wf_root_queue_empty">Keine Songs zum Hinzufügen verfügbar</string>
+</resources>

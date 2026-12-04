@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airpods_state_awaiting_confirmation">En attente de la confirmation des AirPods…</string>
+    <string name="airpods_state_last_sent">Choix envoyé. Fluidify vérifiera à nouveau le réglage à la reconnexion de vos AirPods.</string>
+    <string name="airpods_state_not_confirmed">Les AirPods n’ont pas confirmé cette modification. Touchez à nouveau pour réessayer.</string>
+    <string name="airpods_state_contradicted">Les AirPods ont renvoyé une valeur différente.</string>
+    <string name="airpods_audio_moved_other_device">Audio transféré vers un autre appareil</string>
+    <string name="airpods_disconnect">Déconnecter</string>
+    <string name="airpods_cycle_min_two">Choisissez au moins deux modes</string>
+    <string name="airpods_hearing_aid">Aide auditive</string>
+    <string name="airpods_hearing_aid_desc">Utilisez les AirPods comme aide auditive avec les résultats de votre test auditif.</string>
+    <string name="airpods_hps_gain_swipe">Balayez pour régler le volume de l’aide auditive</string>
+    <string name="airpods_desc_allow_off">Ajoute Désactivé aux modes d’écoute. Les sons forts ne sont pas atténués lorsque Désactivé est sélectionné.</string>
+    <string name="airpods_desc_ppe">Atténue les sons forts au-delà de 82 dBA.</string>
+    <string name="airpods_desc_adaptive_strength">La quantité de bruit extérieur que le mode Adaptatif laisse passer.</string>
+    <string name="airpods_desc_conversation">Lorsque vous parlez, Fluidify peut mettre la lecture en pause, baisser le volume ou faire les deux.</string>
+    <string name="airpods_reason_conversation_off">Activez la détection des conversations pour utiliser cette option.</string>
+    <string name="airpods_desc_ear_detection">Met l’audio en pause lorsque vous les retirez et le reprend lorsque vous les remettez.</string>
+    <string name="airpods_desc_auto_connection">Les AirPods se connectent automatiquement à cet appareil.</string>
+    <string name="airpods_desc_one_bud_anc">Permet la réduction du bruit avec un seul AirPod dans l’oreille.</string>
+    <string name="airpods_desc_sleep_detection">Met le contenu en pause lorsque vous vous endormez.</string>
+    <string name="airpods_desc_dynamic_end_of_charge">Apprend vos habitudes pour recharger jusqu’à une limite optimisée et préserver la durée de vie de la batterie.</string>
+    <string name="airpods_desc_personalized_volume">Adapte le volume des contenus à votre environnement.</string>
+    <string name="airpods_head_gestures_call_hint">Pendant un appel entrant : hochez la tête pour répondre, secouez la tête pour refuser. Les actions associées à ces deux gestes ci-dessous s’appliquent aux contenus lorsqu’aucun appel ne sonne.</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i14_title">Hörverlauf</string>
+    <string name="wf_i14_library_detail">Deine gespeicherten Wiedergaben</string>
+    <string name="wf_i14_search">Titel oder Künstler suchen</string>
+    <string name="wf_i14_clear">Suche löschen</string>
+    <string name="wf_i14_close_search">Suche schließen</string>
+    <string name="wf_i14_scope">Auf diesem Telefon gespeicherte Wiedergaben, einschließlich Spotify-Importen.</string>
+    <string name="wf_i14_recording_paused">Aufzeichnung pausiert. Gespeicherte Wiedergaben bleiben hier.</string>
+    <string name="wf_i14_no_account">Melde dich an, um deinen Verlauf zu sehen</string>
+    <string name="wf_i14_no_account_detail">Jedes Konto hat seinen eigenen Verlauf.</string>
+    <string name="wf_i14_empty">Noch keine gespeicherten Wiedergaben</string>
+    <string name="wf_i14_empty_detail">Hier erscheinen aufgezeichnete Wiedergaben und vorhandene Spotify-Importe.</string>
+    <string name="wf_i14_no_results">Keine Treffer</string>
+    <string name="wf_i14_no_results_detail">Versuche einen anderen Titel oder Künstler.</string>
+    <string name="wf_i14_error">Verlauf nicht verfügbar</string>
+    <string name="wf_i14_error_detail">Versuche, die gespeicherten Wiedergaben erneut zu laden.</string>
+    <string name="wf_i14_more_error">Weitere Wiedergaben konnten nicht geladen werden.</string>
+    <string name="wf_i14_retry">Erneut versuchen</string>
+    <string name="wf_i14_imported_time">%1$s · Spotify</string>
+</resources>

@@ -542,6 +542,32 @@
     <string name="history_import_partial">Osservazioni recenti importate parzialmente; la copertura è limitata.</string>
     <string name="history_delete">Elimina la cronologia di questo account</string>
     <string name="history_delete_confirm">Eliminare tutti gli ascolti e i dati di copertura delle importazioni di %1$s su questo telefono? Questa azione è irreversibile. La registrazione continuerà se abilitata.</string>
+    <string name="go_to_album">Vai all\'album</string>
+    <string name="go_to_artist">Vai all\'artista</string>
+    <string name="go_to_named_artist">Vai a %1$s</string>
+    <string name="explicit_content">Esplicito</string>
+    <string name="remove_from_recent_searches">Togli dalle ricerche recenti</string>
+    <string name="latest_release">Ultima uscita</string>
+    <string name="fans_also_like">Ai fan piacciono anche</string>
+    <string name="artist_about">Informazioni</string>
+    <plurals name="release_song_count">
+        <item quantity="one">%1$d brano</item>
+        <item quantity="other">%1$d brani</item>
+    </plurals>
+    <string name="add_album_to_playlist">Aggiungi l\'album a una playlist</string>
+    <string name="add_playlist_to_playlist">Aggiungi tutto a una playlist</string>
+    <string name="batch_progress">Aggiunta a %3$s: %1$d di %2$d</string>
+    <string name="batch_partial">Aggiunti %1$d di %2$d a %3$s.</string>
+    <string name="batch_stopped">Fermato: aggiunti %1$d di %2$d a %3$s.</string>
+    <string name="batch_stop">Ferma</string>
+    <string name="batch_continue">Continua</string>
+    <plurals name="batch_done">
+        <item quantity="one">Aggiunto %1$d brano a %2$s</item>
+        <item quantity="other">Aggiunti %1$d brani a %2$s</item>
+    </plurals>
+    <string name="removed_from_recent_searches">%1$s tolto dalle ricerche recenti</string>
+    <string name="undo">Annulla</string>
+    <string name="album_not_found">Non trovo l\'album di questo brano</string>
     <string name="wrapped_title">Il tuo Wrapped %1$d</string>
     <string name="wrapped_subtitle">Rivivi il tuo anno su Spotify.</string>
     <string name="wrapped_go">Andiamo!</string>
