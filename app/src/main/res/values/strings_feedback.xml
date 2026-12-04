@@ -24,6 +24,7 @@
     <string name="feedback_credit">Your name for the credits</string>
     <string name="feedback_credit_placeholder">Optional: a name or GitHub @username</string>
     <string name="feedback_failed">Couldn’t prepare the file</string>
+    <string name="feedback_section_soloist">Soloist log</string>
     <string name="share_copy">Copy</string>
     <string name="share_copied">Copied</string>
     <string name="share_save_to_files">Save to Files</string>

@@ -24,6 +24,7 @@
     <string name="feedback_credit">Dein Name für die Danksagung</string>
     <string name="feedback_credit_placeholder">Optional: ein Name oder @Nutzername auf GitHub</string>
     <string name="feedback_failed">Die Datei konnte nicht vorbereitet werden</string>
+    <string name="feedback_section_soloist">Soloist-Protokoll</string>
     <string name="share_copy">Kopieren</string>
     <string name="share_copied">Kopiert</string>
     <string name="share_save_to_files">In Dateien sichern</string>

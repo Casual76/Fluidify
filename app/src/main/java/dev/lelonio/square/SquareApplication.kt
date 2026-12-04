@@ -93,10 +93,10 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
             // a build that carries it on a phone that can run it. Read only when a report is sent.
             if (dev.lelonio.square.playback.soloist.SoloistRuntime.packaged) labScope.launch {
                 if (dev.lelonio.square.playback.soloist.SoloistRuntime.isSupported(this@SquareApplication)) {
+                    // Its name in the app's languages (engine F8.98).
                     FluidDiagnostics.addSection(
                         FluidifyExperiments.SOLOIST_KEY,
-                        title = "Soloist log",
-                        titleItalian = "Registro di Soloist",
+                        titleRes = R.string.feedback_section_soloist,
                     ) { dev.lelonio.square.ui.soloist.SoloistSetup.reportSection(this@SquareApplication) }
                 }
             }

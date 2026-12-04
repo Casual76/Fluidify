@@ -24,6 +24,7 @@
     <string name="feedback_credit">धन्यवाद सूची के लिए आपका नाम</string>
     <string name="feedback_credit_placeholder">वैकल्पिक: कोई नाम या GitHub @यूज़रनेम</string>
     <string name="feedback_failed">फ़ाइल तैयार नहीं हो सकी</string>
+    <string name="feedback_section_soloist">Soloist लॉग</string>
     <string name="share_copy">कॉपी करें</string>
     <string name="share_copied">कॉपी हो गया</string>
     <string name="share_save_to_files">फ़ाइलों में सेव करें</string>

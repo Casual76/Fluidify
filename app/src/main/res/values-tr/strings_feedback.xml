@@ -24,6 +24,7 @@
     <string name="feedback_credit">Teşekkürler için adın</string>
     <string name="feedback_credit_placeholder">İsteğe bağlı: bir ad veya GitHub @kullanıcı adı</string>
     <string name="feedback_failed">Dosya hazırlanamadı</string>
+    <string name="feedback_section_soloist">Soloist günlüğü</string>
     <string name="share_copy">Kopyala</string>
     <string name="share_copied">Kopyalandı</string>
     <string name="share_save_to_files">Dosyalara kaydet</string>
