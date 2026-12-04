@@ -549,6 +549,7 @@
     <string name="go_to_artist">Sanatçıya git</string>
     <string name="go_to_named_artist">%1$s sayfasına git</string>
     <string name="explicit_content">Müstehcen</string>
+    <string name="remove_from_recent_searches">Son aramalardan kaldır</string>
     <string name="latest_release">En yeni çıkış</string>
     <string name="fans_also_like">Hayranlar bunları da beğeniyor</string>
     <string name="artist_about">Hakkında</string>

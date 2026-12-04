@@ -555,6 +555,7 @@
     <string name="go_to_artist">Go to artist</string>
     <string name="go_to_named_artist">Go to %1$s</string>
     <string name="explicit_content">Explicit</string>
+    <string name="remove_from_recent_searches">Remove from recent searches</string>
     <string name="latest_release">Latest release</string>
     <string name="fans_also_like">Fans also like</string>
     <string name="artist_about">About</string>

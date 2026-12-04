@@ -1495,6 +1495,9 @@ fun SquareApp(
                                 },
                                 history = searchHistory,
                                 onClearHistory = viewModel::clearSearchHistory,
+                                // L10 (Square a08d90bb, 9d6f7d33).
+                                onLoadMore = viewModel::loadMoreSearch,
+                                onRemoveHistory = { viewModel.forgetSearchPlay(it) },
                                 onEnqueue = onEnqueue,
                                 onTrackMenu = { track ->
                                     trackMenu = TrackMenuRequest(

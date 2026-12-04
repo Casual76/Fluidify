@@ -73,6 +73,13 @@ interface MusicBackend {
     }
 
     /**
+     * The next page of the same search, from [offset] (L10, Square a08d90bb).
+     * A source that cannot page answers with nothing, which ends the list.
+     */
+    suspend fun searchMore(query: String, labels: SearchLabels, offset: Int): SearchOutcome =
+        SearchOutcome.Success(SearchResults())
+
+    /**
      * Whether the last search had nowhere to go.
      *
      * Only Spotify can be in this state, and only when the gateway will not

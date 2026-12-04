@@ -47,6 +47,15 @@ import dev.lelonio.square.data.SearchResultScope
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.Artwork
 import dev.lelonio.square.ui.components.SwipeToQueue
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.platform.testTag
+import dev.antigravity.fluidengine.ui.fluid.FluidSwipeAction
+import dev.antigravity.fluidengine.ui.fluid.fluidSwipeActions
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidSwipeState
+import com.adamglin.phosphoricons.regular.Queue
+import com.adamglin.phosphoricons.regular.Trash
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.lelonio.square.ui.player.GlassFilm
 import dev.lelonio.square.ui.settings.WebApiSetup
@@ -99,6 +108,10 @@ fun SearchScreen(
     onRetrySearch: () -> Unit = {},
     retryOnline: Boolean = false,
     onCancelWebApi: () -> Unit = {},
+    /** L10 (Square a08d90bb): the next page, asked for as the list nears its end. */
+    onLoadMore: () -> Unit = {},
+    /** L10 (Square 9d6f7d33): one recent search out, dragged off to the right. */
+    onRemoveHistory: (String) -> Unit = {},
 ) {
     var kind by remember(state.query, state.resultScope) { mutableStateOf(Kind.ALL) }
     // A new search answers a new question, so the page goes back to showing all
@@ -108,8 +121,29 @@ fun SearchScreen(
 
     val overscroll = rememberFluidEdgeOverscroll()
 
+    // L10: more of the same search as the list nears its end. Only under a
+    // kind's chip: the combined page shows each kind's best few, so a second
+    // page would change nothing on it. Keyed on the count as well, so a page
+    // that still leaves the end in view asks for the one after it.
+    val removeHistoryLabel = stringResource(R.string.remove_from_recent_searches)
+    val queueLabel = stringResource(R.string.wf_i06_add_to_queue)
+    val listState = rememberLazyListState()
+    val nearEnd by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - LOAD_MORE_AHEAD
+        }
+    }
+    val paging = kind != Kind.ALL && !localResults && state.query.isNotBlank() && !state.loading &&
+        !state.exhausted && !state.results.isEmpty && state.error == null
+    LaunchedEffect(nearEnd, paging, state.results.count, state.loadingMore) {
+        if (nearEnd && paging && !state.loadingMore) onLoadMore()
+    }
+
     LazyColumn(
-        Modifier
+        state = listState,
+        modifier = Modifier
             .fillMaxSize()
             // The panel's room first, then the family's reading width — the same
             // pair, for the same reason, as the track list on a playlist page.
@@ -192,20 +226,37 @@ fun SearchScreen(
                     contentType = { "track" },
                 ) { index ->
                     val track = history[index]
-                    SwipeToQueue(onQueue = { onEnqueue(track) }) {
-                        ResultRow(
-                            title = track.name,
-                            subtitle = track.artist,
-                            artworkUrl = track.artworkUrl,
-                            highlighted = track.uri == nowPlayingUri,
-                            round = false,
-                            // The list itself is the queue, as a playlist would
-                            // be: playing the third song leaves the two after it
-                            // to follow.
-                            onClick = { onPlayTrack(history, index) },
-                            onMenu = { onTrackMenu(track) },
-                        )
-                    }
+                    // L10 (Square 9d6f7d33): to the right takes it out of the
+                    // recent searches, to the left still queues it. The
+                    // engine's gesture, so both are TalkBack actions too.
+                    val swipe = rememberFluidSwipeState()
+                    val removeAction = FluidSwipeAction(
+                        label = removeHistoryLabel,
+                        icon = PhosphorIcons.Regular.Trash,
+                        color = MaterialTheme.colorScheme.error,
+                        removesItem = true,
+                    ) { onRemoveHistory(track.uri) }
+                    val queueAction = FluidSwipeAction(
+                        label = queueLabel,
+                        icon = PhosphorIcons.Regular.Queue,
+                        color = MaterialTheme.colorScheme.primary,
+                    ) { onEnqueue(track) }
+                    ResultRow(
+                        title = track.name,
+                        subtitle = track.artist,
+                        artworkUrl = track.artworkUrl,
+                        highlighted = track.uri == nowPlayingUri,
+                        round = false,
+                        // The list itself is the queue, as a playlist would
+                        // be: playing the third song leaves the two after it
+                        // to follow.
+                        onClick = { onPlayTrack(history, index) },
+                        onMenu = { onTrackMenu(track) },
+                        explicit = track.explicit,
+                        modifier = Modifier
+                            .testTag("search-history-row")
+                            .fluidSwipeActions(swipe, startAction = removeAction, endAction = queueAction),
+                    )
                 }
                 item(contentType = "tail") { Box(Modifier.height(24.dp)) }
             }
@@ -281,6 +332,12 @@ fun SearchScreen(
                 }
                 if (all || kind == Kind.PLAYLISTS) {
                     section(R.string.playlists, state.results.playlists, all, round = false, onOpenContext)
+                }
+                if (state.loadingMore) item(contentType = "more") {
+                    Box(
+                        Modifier.fillMaxWidth().padding(vertical = 16.dp).testTag("search-loading-more"),
+                        contentAlignment = Alignment.Center,
+                    ) { FluidSpinner(size = 24.dp, color = Ink) }
                 }
 
                 item(contentType = "tail") { Box(Modifier.height(24.dp)) }
@@ -508,3 +565,6 @@ private val BadgeFilm: androidx.compose.ui.graphics.Color
 
 /** How many of each kind the combined page shows before the chips take over. */
 private const val TOP_RESULTS = 4
+
+/** How many rows before the end the next page is asked for (L10). */
+private const val LOAD_MORE_AHEAD = 4

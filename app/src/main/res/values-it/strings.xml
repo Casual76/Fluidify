@@ -546,6 +546,7 @@
     <string name="go_to_artist">Vai all\'artista</string>
     <string name="go_to_named_artist">Vai a %1$s</string>
     <string name="explicit_content">Esplicito</string>
+    <string name="remove_from_recent_searches">Togli dalle ricerche recenti</string>
     <string name="latest_release">Ultima uscita</string>
     <string name="fans_also_like">Ai fan piacciono anche</string>
     <string name="artist_about">Informazioni</string>

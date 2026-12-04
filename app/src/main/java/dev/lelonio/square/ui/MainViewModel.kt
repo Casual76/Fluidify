@@ -1194,6 +1194,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val needsSetup: Boolean = false,
         val resultScope: SearchResultScope = SearchResultScope.ONLINE,
         val retryAvailable: Boolean = false,
+        /** L10: the next page of the same search is on its way. */
+        val loadingMore: Boolean = false,
+        /** L10: no more pages for this search. */
+        val exhausted: Boolean = false,
     )
 
     private val _search = MutableStateFlow(SearchState())
@@ -1213,6 +1217,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 query = value.query, loading = value.loading, results = value.results,
                 error = value.error?.let(::describe), needsSetup = value.needsSetup,
                 resultScope = value.resultScope, retryAvailable = value.retryAvailable,
+                loadingMore = value.loadingMore, exhausted = value.exhausted,
             ) }
         },
         debounceMs = SEARCH_DEBOUNCE_MS,
@@ -1226,6 +1231,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun retrySearch() {
         if (_search.value.loading || _search.value.query.isBlank()) return
         submitSearch(_search.value.query, retry = true)
+    }
+
+    /**
+     * L10 (Square a08d90bb): the next page of the search on screen, asked for by
+     * the list as it nears its end. Same account, same network rules and same
+     * backend as the first page; see SearchRequestCoordinator.loadMore.
+     */
+    fun loadMoreSearch() {
+        val accounts = container.accountLocalData
+        val access = searchAccess ?: return
+        if (!accounts.isCurrent(access) || !accounts.isOnlineCurrent(access)) return
+        val query = _search.value.query
+        val backend = container.activeBackend
+        val permit = runCatching { SpotifyNetworkPolicy.capture() }.getOrNull() ?: return
+        searchRequests.loadMore({ write -> accounts.use(access, write) }) { offset ->
+            accounts.requireOnline(access)
+            permit.check()
+            backend.searchMore(query, SearchLabels(
+                artist = string(R.string.artist), album = string(R.string.album), playlist = string(R.string.playlist),
+            ), offset).also { accounts.requireOnline(access); permit.check() }
+        }
     }
 
     fun retrySearchIfNeeded() {
