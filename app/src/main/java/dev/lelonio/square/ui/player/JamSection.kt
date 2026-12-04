@@ -70,7 +70,8 @@ internal fun JamSection() {
     val failed by SpotifyJam.failed.collectAsStateWithLifecycle()
     val stage = Jam.stage(soloistPlays = front, busy = busy, session = session)
     val context = LocalContext.current
-    val accounts = remember(context) { (context.applicationContext as dev.lelonio.square.SquareApplication).accountLocalData }
+    // Read only when the Jam is in use: the device list draws this section always, Jam or not.
+    val accounts by remember(context) { lazy { (context.applicationContext as dev.lelonio.square.SquareApplication).accountLocalData } }
     // While the panel is open, read again: every 5 s in a Jam, else every 20 s (Square).
     val inJam = session != null
     LaunchedEffect(front, inJam) {
