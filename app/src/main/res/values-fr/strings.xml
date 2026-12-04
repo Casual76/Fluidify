@@ -567,4 +567,19 @@
     <string name="removed_from_recent_searches">%1$s retiré des recherches récentes</string>
     <string name="undo">Annuler</string>
     <string name="album_not_found">L’album de ce titre est introuvable</string>
+    <string name="wrapped_title">Votre Wrapped %1$d</string>
+    <string name="wrapped_subtitle">Revivez votre année sur Spotify.</string>
+    <string name="wrapped_go">C’est parti !</string>
+    <string name="wrapped_for_you">Rien que pour vous</string>
+    <string name="wrapped_playlist">Playlist de votre Wrapped %1$d</string>
+    <string name="wrapped_playlist_n">Wrapped %1$d · playlist %2$d</string>
+    <string name="wrapped_next">Story suivante</string>
+    <string name="wrapped_previous">Story précédente</string>
+    <string name="wrapped_pause">Mettre les stories en pause</string>
+    <string name="wrapped_resume">Reprendre les stories</string>
+    <string name="wrapped_close">Fermer Wrapped</string>
+    <string name="wrapped_mute">Couper la musique</string>
+    <string name="wrapped_unmute">Remettre la musique</string>
+    <string name="wrapped_play_song">Écouter %1$s</string>
+    <string name="wrapped_queue_song">Ajouter %1$s à la file d’attente</string>
 </resources>

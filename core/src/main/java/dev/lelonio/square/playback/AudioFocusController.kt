@@ -75,14 +75,29 @@ class AudioFocusController(
      * @return false when the system refuses, in which case playback must not
      *   start — something else owns the output.
      */
-    fun requestFocus(): Boolean {
-        if (holdsFocus) return true
+    fun requestFocus(
+        /**
+         * False for an engine's own word that it is playing (a late echo of an earlier play): it
+         * must not take the focus back from a call or another sound. A play asked for by the
+         * listener leaves it true.
+         */
+        takeBack: Boolean = true,
+    ): Boolean {
+        if (holdsFocus && (!isPlaybackSuppressed || !takeBack)) return true
 
+        // Held, but taken for a while (a call, a navigation prompt, the Wrapped stories' music):
+        // a play asked for now asks Android again instead of believing the focus is still ours.
+        // Believed, the play went through while playback stayed suppressed, and the engine was
+        // paused again at once: a play from the notification, a headset or the watch did nothing
+        // until the other sound gave the focus back. During a call Android says no, as before.
         val granted = audioManager.requestAudioFocus(request) ==
             AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         if (granted) {
             holdsFocus = true
             isPlaybackSuppressed = false
+            // This play takes the place of the resume the loss would have given: a pause made
+            // after it is the listener's own, and the focus coming back must not undo it.
+            pausedByFocusLoss = false
             if (foreignAttenuationActive) onDuck(false)
             foreignAttenuationActive = false
             registerNoisyReceiver()

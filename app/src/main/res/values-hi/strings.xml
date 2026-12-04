@@ -571,4 +571,19 @@
     <string name="removed_from_recent_searches">%1$s हाल की खोजों से हटाया गया</string>
     <string name="undo">पूर्ववत करें</string>
     <string name="album_not_found">इस गाने का एल्बम नहीं मिला</string>
+    <string name="wrapped_title">आपका Wrapped %1$d</string>
+    <string name="wrapped_subtitle">Spotify पर अपना साल फिर से जिएँ।</string>
+    <string name="wrapped_go">चलिए!</string>
+    <string name="wrapped_for_you">सिर्फ़ आपके लिए</string>
+    <string name="wrapped_playlist">आपके Wrapped %1$d की प्लेलिस्ट</string>
+    <string name="wrapped_playlist_n">Wrapped %1$d · प्लेलिस्ट %2$d</string>
+    <string name="wrapped_next">अगली स्टोरी</string>
+    <string name="wrapped_previous">पिछली स्टोरी</string>
+    <string name="wrapped_pause">स्टोरी रोकें</string>
+    <string name="wrapped_resume">स्टोरी फिर से चलाएँ</string>
+    <string name="wrapped_close">Wrapped बंद करें</string>
+    <string name="wrapped_mute">संगीत बंद करें</string>
+    <string name="wrapped_unmute">संगीत चालू करें</string>
+    <string name="wrapped_play_song">%1$s चलाएँ</string>
+    <string name="wrapped_queue_song">%1$s को कतार में जोड़ें</string>
 </resources>

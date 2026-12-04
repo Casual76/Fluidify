@@ -1,0 +1,10 @@
+# Richieste all'engine dal Wrapped (FY-10 … FY-12)
+
+Scritte il 4 dicembre 2026 dal lavoro sul Wrapped (ramo `t3/fluidify-wrapped`). L'engine non è stato
+toccato: per ognuna c'è un ripiego dentro Fluidify, quindi **nessuna blocca** il Wrapped.
+
+| FY | Cosa | Perché | Priorità | Dove si vede | Ripiego in Fluidify |
+|---|---|---|---|---|---|
+| FY-10 | Un **visore di storie** generico (per esempio `FluidStories`): una pagina a tutto schermo **sopra** la tab bar e il mini player, senza barra in alto; le barre di avanzamento; tocco a destra avanti e a sinistra indietro (rovesciato in arabo ed ebraico); tenere premuto per fermare; trascinare giù per chiudere; tasto pausa; azioni di TalkBack «successiva», «precedente», «pausa», «chiudi»; niente avanzamento da solo con TalkBack; la durata che segue il «Tempo per agire» di Android; il movimento ridotto | Il Wrapped è il primo caso, ma le storie servono anche altrove (le «novità» di un'app, un riepilogo del mese, l'anno in Pampa). Oggi il modale `FullScreen` ha la sua barra e un corpo che scorre: non va bene per le storie | Bassa (il Wrapped è di stagione) | Home → chip «Wrapped» → «Andiamo!» | `app/.../ui/wrapped/WrappedStories.kt`, in un `Dialog` di Compose a tutta finestra, con i token dell'engine (`FluidMotion`, `LocalFluidMotionPolicy`, `fluidPressable`, aptica) |
+| FY-11 | `FluidLiveBackgroundCanvas` con **colori dati** (un fondo e un accento), non solo il tono del tema | Le storie hanno i colori di Spotify, diversi a ogni storia; l'aurora legge `MaterialTheme.colorScheme.background` e `primary` | Bassa | Le storie del Wrapped (lo sfondo che si muove piano dietro le parole) | Attorno all'aurora Fluidify mette un `MaterialTheme` con `background` e `primary` della storia (`StoryGround` in `WrappedStories.kt`) |
+| FY-12 | Uno stile di testo **«manifesto»** più grande di `displayLarge` (38–72 sp), con la stessa curva di tracking | I numeri e i titoli delle storie sono più grandi di qualunque stile dell'engine (34 sp al massimo) | Bassa | Le storie del Wrapped (i minuti, i titoli) | Copie di `displayLarge` con la misura della storia, come dice `regole.md` per un corpo fuori scala |

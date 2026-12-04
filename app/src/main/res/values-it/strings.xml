@@ -568,4 +568,19 @@
     <string name="removed_from_recent_searches">%1$s tolto dalle ricerche recenti</string>
     <string name="undo">Annulla</string>
     <string name="album_not_found">Non trovo l\'album di questo brano</string>
+    <string name="wrapped_title">Il tuo Wrapped %1$d</string>
+    <string name="wrapped_subtitle">Rivivi il tuo anno su Spotify.</string>
+    <string name="wrapped_go">Andiamo!</string>
+    <string name="wrapped_for_you">Solo per te</string>
+    <string name="wrapped_playlist">Playlist del tuo Wrapped %1$d</string>
+    <string name="wrapped_playlist_n">Wrapped %1$d · playlist %2$d</string>
+    <string name="wrapped_next">Storia successiva</string>
+    <string name="wrapped_previous">Storia precedente</string>
+    <string name="wrapped_pause">Metti in pausa le storie</string>
+    <string name="wrapped_resume">Riprendi le storie</string>
+    <string name="wrapped_close">Chiudi il Wrapped</string>
+    <string name="wrapped_mute">Togli la musica</string>
+    <string name="wrapped_unmute">Rimetti la musica</string>
+    <string name="wrapped_play_song">Ascolta %1$s</string>
+    <string name="wrapped_queue_song">Aggiungi %1$s alla coda</string>
 </resources>

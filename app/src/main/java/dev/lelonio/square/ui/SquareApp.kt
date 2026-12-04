@@ -1466,6 +1466,7 @@ fun SquareApp(
                                 onPlayFeed = { tracks, index, label ->
                                     playSelection(tracks, index, null, false, label, 0L)
                                 },
+                                onEnqueue = onEnqueue,
                                 feed = feed,
                                 onOpenItem = { item ->
                                     openPlaylist(

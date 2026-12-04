@@ -571,4 +571,19 @@
     <string name="removed_from_recent_searches">%1$s son aramalardan kaldırıldı</string>
     <string name="undo">Geri al</string>
     <string name="album_not_found">Bu şarkının albümü bulunamadı</string>
+    <string name="wrapped_title">%1$d Wrapped’ın</string>
+    <string name="wrapped_subtitle">Spotify’daki yılını yeniden yaşa.</string>
+    <string name="wrapped_go">Hadi başlayalım!</string>
+    <string name="wrapped_for_you">Sadece senin için</string>
+    <string name="wrapped_playlist">%1$d Wrapped çalma listen</string>
+    <string name="wrapped_playlist_n">Wrapped %1$d · çalma listesi %2$d</string>
+    <string name="wrapped_next">Sonraki hikâye</string>
+    <string name="wrapped_previous">Önceki hikâye</string>
+    <string name="wrapped_pause">Hikâyeleri duraklat</string>
+    <string name="wrapped_resume">Hikâyeleri sürdür</string>
+    <string name="wrapped_close">Wrapped’ı kapat</string>
+    <string name="wrapped_mute">Müziği kapat</string>
+    <string name="wrapped_unmute">Müziği aç</string>
+    <string name="wrapped_play_song">%1$s çal</string>
+    <string name="wrapped_queue_song">%1$s öğesini sıraya ekle</string>
 </resources>
