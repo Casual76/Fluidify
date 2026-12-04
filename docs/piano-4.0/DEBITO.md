@@ -158,6 +158,8 @@ giro a parte.
 
 ### 4.1 Spostarsi nel brano lascia il volume basso (AirPods, file locali e video)
 
+> **Corretto il 4/12** sul ramo `t3/fluidify-volume-airpods` (`249360ec`, prove `e5950dfd`), unito in `t3/fluidify-4` con il merge `89d27a2a`. Vedi [correzioni/VOLUME-AIRPODS.md](correzioni/VOLUME-AIRPODS.md). Da provare sul telefono.
+
 - **Cosa vede chi ascolta**: parli, Fluidify abbassa il volume; mentre è basso sposti il
   punto del brano; quando smetti di parlare il volume **non torna su**. Bisogna rialzarlo a
   mano.
@@ -181,6 +183,8 @@ giro a parte.
   vero cambio di uscita non è una modifica piccola e sicura.
 
 ### 4.2 Secondo play premuto troppo presto (caso raro)
+
+> **Corretto il 4/12** sul ramo `t3/fluidify-volume-airpods` (`249360ec`, prove `e5950dfd`), unito in `t3/fluidify-4` con il merge `89d27a2a`. Vedi [correzioni/VOLUME-AIRPODS.md](correzioni/VOLUME-AIRPODS.md). Da provare sul telefono.
 
 Se si preme play mentre la ripresa automatica di Fluidify è partita ma l'audio non è ancora
 ripartito davvero (una frazione di secondo), alla fine della conversazione il volume resta
