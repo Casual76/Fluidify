@@ -14,6 +14,7 @@ Raccoglie in un posto solo le prove sul telefono, sul tablet e sull'orologio di 
 | Wrapped | [wrapped/WRAPPED.md](wrapped/WRAPPED.md), «Da provare sul telefono» | 45 min |
 | Soloist S4–S5 | [soloist/S4-S5.md](soloist/S4-S5.md), prove 1–18 | circa 3 h 45 min |
 | Soloist S6–S7 | [soloist/S6-S7.md](soloist/S6-S7.md), prove 19–29 (la 29: il focus dopo INT-3) | circa 2 h 15 min |
+| Riproduzione e Connect (R10, R12, R13, C25, C26, C24, C18 sull'orologio, Soloist subito) | [correzioni/RIPRODUZIONE.md](correzioni/RIPRODUZIONE.md) | circa 1 h 45 min (A14–A20 e B27–B30) |
 
 Ogni prova si segna **PASS**, **FAIL** oppure **NV** (non verificabile: manca una condizione, per esempio
 Spotify non rifiuta mai i brani durante la sessione). Per un FAIL basta scrivere il numero della prova,
@@ -42,8 +43,8 @@ da lanciare **con** `-Pfluidify.soloist=true`); lui fa anche l'installazione via
 
 | Blocco | Galaxy S25 | Tab S9 | Galaxy Watch7 | In tutto (a occhio) |
 |---|---|---|---|---|
-| **A, senza Soloist** | circa 4 h | circa 35 min | circa 25 min (insieme al telefono) | circa **4 h 35 min**: meglio in due mezze sessioni |
-| **B, Soloist** | circa 5 h 20 min | circa 1 h 30 min | circa 25 min (insieme al telefono) | circa **6 h 50 min**: meglio in tre sessioni |
+| **A, senza Soloist** | circa 5 h 15 min | circa 35 min | circa 40 min (insieme al telefono) | circa **5 h 50 min**: meglio in tre sessioni |
+| **B, Soloist** | circa 5 h 50 min | circa 1 h 30 min | circa 25 min (insieme al telefono) | circa **7 h 20 min**: meglio in tre sessioni |
 
 I tempi dell'orologio sono **dentro** quelli del telefono (si prova con tutti e due in mano). Il Tab S9
 si può fare in un momento diverso, perché le sue prove non dipendono da quelle del telefono, ma il Tab
@@ -90,10 +91,18 @@ a raccontare un difetto trovato prima.
 | A11 | S25 | **Informazioni**: lo stato del controllo aggiornamenti e il canale si leggono | E4 riga 7 | 2 min |
 | A12 | auto (o DHU), S25 | **Android Auto.** Libreria, ricerca a voce o con la tastiera (escono risultati), comandi della sessione, ritorno al telefono | E4 riga 7, W1b 8 | 8 min |
 | A13 | S25, orologio | **Facoltativo — C10, aggiornamento.** Solo se l'orchestratore ha un secondo APK `.e4` con la stessa firma: installarlo sopra senza disinstallare. L'accesso resta (anche sull'orologio), con coda e download | W1a 10, E4 riga 1 | 5 min |
+| A14 | S25 | **R10, continua se chiudi l'app.** Impostazioni → Riproduzione → «Continua a suonare se chiudi l'app»: è **spenta**. Una playlist suona, togliere Fluidify dalle recenti: la musica si ferma (come prima). Accenderla, riprovare: la musica va avanti, la notifica c'è e il suo «pausa» funziona; dalla notifica si può fermare. In pausa, togliere l'app: si chiude come prima. Un file del telefono, acceso: continua. Alla fine rispegnerla | RIPRODUZIONE R10 | 10 min |
+| A15 | S25, PC | **R12, tasti del volume per il PC.** Musica sul PC scelta dal selettore del telefono. Tasti del volume del telefono: si muove il volume **del PC** (il pannello di Android lo mostra, 16 passi), non quello del telefono; il cursore del PC nell'app Spotify del PC segue. Riportare la musica sul telefono: i tasti tornano al volume del telefono. Musica in pausa sul PC e PC che si stacca (nessuno suona): i tasti sono del telefono | RIPRODUZIONE R12 | 10 min |
+| A16 | S25, PC, orologio | **R13, il nome in Spotify.** Nell'app Spotify del PC, elenco dei dispositivi: il telefono è «<nome del telefono> (Fluidify prova)», diverso dall'app Spotify del telefono; Impostazioni → Account → «Dispositivo Connect» dice lo stesso nome. Con l'orologio che suona da solo: «Galaxy Watch7 (Fluidify prova)» | RIPRODUZIONE R13 | 5 min |
+| A17 | S25, cuffie, AirPods | **C25, tasto delle cuffie ad app chiusa.** Una playlist in pausa, Fluidify tolto dalle recenti e notifica sparita; aspettare 1 minuto. Tasto play di cuffie col filo o Bluetooth non AirPods: la musica **riparte**, dalla coda e dal punto di prima, con la notifica. Rifare con un tocco sullo stelo degli AirPods ad app chiusa. Poi ad app aperta: gesti AirPods, togliere un auricolare e rimetterlo, pausa e ripresa come prima (nessun doppio comando) | RIPRODUZIONE C25 | 10 min |
+| A18 | S25, PC | **C26, la canzone scelta dopo «suona qui».** Musica sul PC. Sul telefono toccare un brano di una playlist: parte **subito** sul telefono (non resta ferma all'inizio), il PC si ferma. Tre volte. Poi: musica sul PC, nel selettore scegliere «questo telefono» e subito dopo toccare un altro brano: suona quello toccato | RIPRODUZIONE C26 | 10 min |
+| A19 | orologio | **Facoltativo — C18 sull'orologio.** Difficile da provocare (come A5): se durante la sessione l'orologio, suonando da solo, non riesce ad avviare i brani per un rifiuto di Spotify, compare l'avviso «Spotify al momento non permette…» una volta sola; con l'app dell'orologio chiusa, una notifica silenziosa. Se non succede: NV | RIPRODUZIONE C18 | 5 min |
+| A20 | S25 (Android 17), orologio, auto o DHU | **C24, Media3 nuovo.** Suonare, saltare, mettere in pausa (notifica rimasta); togliere Fluidify dalle recenti con la musica in pausa e aspettare 2 minuti a schermo spento: **nessun** «Fluidify si è chiusa» né riavvio strano. Dalla scheda dei controlli multimediali di Android (impostazioni rapide) riprendere: riparte. Notifica: pulsanti shuffle, radio e ripeti; schermata di blocco; widget; Android Auto (sfoglia e play); comandi dall'orologio; un file del telefono e un video. **Orologio che suona da solo**: tasti delle cuffie dell'orologio e controlli multimediali di sistema dell'orologio comandano play, pausa e salti (Media3 1.11 lascia solo leggere ai controller «non fidati») | RIPRODUZIONE C24 | 25 min |
 
-Totale S25 circa **4 ore** (A1–A5 e A7–A13; con l'orologio dentro A5, A7, A9 e A13). Tab S9 circa
-**35 min** (login, A6, Wrapped sul Tab). Se serve dividere: **prima mezza sessione A1–A5** (circa
-2 h 20 min), **seconda A6–A13** (circa 1 h 40 min sul telefono, più il Tab).
+Totale S25 circa **5 h 15 min** (A1–A5 e A7–A20; con l'orologio dentro A5, A7, A9, A13, A16, A19 e A20). Tab S9 circa
+**35 min** (login, A6, Wrapped sul Tab). Se serve dividere: **prima sessione A1–A5** (circa
+2 h 20 min), **seconda A6–A13** (circa 1 h 40 min sul telefono, più il Tab), **terza A14–A20** (circa 1 h 15 min,
+riproduzione e Connect: R10, R12, R13, C25, C26, C18, Media3).
 
 Doppioni tolti: la riga 5 di E4 (pagina artista, Segui, creare una playlist privata) è dentro A4; la riga 6
 di E4 (salti in pausa, rete che cade, rifiuti, download) è dentro A5; griglia/elenco del Tab (E4 riga 3 e
@@ -141,10 +150,15 @@ qui restano solo i controlli di 2 e 4 che la guida non copre.
 | B24 | S25 | **Rinnovo**: data spostata a 6 giorni dalla scadenza (o build vecchia): notifica «Soloist va aggiornato», il tocco apre la pagina, «Aggiorna» funziona. Rimettere la data giusta | S6–S7 27 | 10 min |
 | B25 | S25 | Uscire dall'account con Soloist davanti: la coda del vecchio account sparisce, i brani di librespot tornano nella cronologia di Spotify | S4–S5 18 (terza parte) | 5 min |
 | B26 | S25, PC | **Facoltativo — altro account.** Collegare Soloist a un altro account Spotify: entro 2–3 minuti Soloist si ferma e suona librespot (registro «another account»); nella guida il messaggio e «Dimentica e ricollega» | S4–S5 15, S6–S7 21 | 10 min |
+| B27 | S25 | **Soloist subentra subito.** Soloist configurato ma **spento** nel Laboratorio; una playlist suona (librespot). Accendere Soloist: appena è pronto, **la stessa coda** passa a Soloist, stesso brano (dal punto o dall'inizio, non importa), badge «Soloist». Guardare: il silenzio nel passaggio (atteso 1–2 s, segnare quanto), nessun doppio suono oltre una sfumatura breve, niente silenzio lungo. Poi: (a) coda **in pausa** quando Soloist diventa pronto: resta su librespot; (b) brano scaricato in corso: resta su librespot; (c) musica sul PC: niente passaggio, il PC continua | RIPRODUZIONE «Soloist subito» | 15 min |
+| B28 | S25, PC | **R12 con Soloist.** Soloist suona sul telefono: i tasti muovono il volume di Android (mai uno «schiacciamento» del suono). Passare la musica al PC: dopo un attimo i tasti muovono il volume del PC. Riportarla sul telefono: di nuovo il volume di Android | RIPRODUZIONE R12 | 5 min |
+| B29 | S25 | **R10 con Soloist.** «Continua a suonare se chiudi l'app» accesa, Soloist suona, togliere Fluidify dalle recenti: Soloist **continua**, il PC vede il telefono una volta; dalla notifica si ferma. Rispegnerla (con l'interruttore spento vale B22) | RIPRODUZIONE R10 | 5 min |
+| B30 | S25 | **C26 con Soloist.** Coda su Soloist, poi toccare un brano **scaricato**: va su librespot e **parte subito** (era il caso di Square: restava fermo) | RIPRODUZIONE C26 | 5 min |
 
-Totale S25 circa **5 h 20 min** (circa 5 h 10 min senza B26; 4 h 40 min senza Jam né B26). Conviene
+Totale S25 circa **5 h 50 min** (circa 5 h 40 min senza B26; 5 h 10 min senza Jam né B26). Conviene
 dividerlo: **B1–B12** (circa 3 h, la parte che serve per sapere se Soloist suona bene), poi **B13–B20**
-(circa 1 h 10 min), poi **B21–B26** (circa 1 h 15 min, con il secondo telefono e la data da spostare).
+con **B27–B30** (circa 1 h 40 min), poi **B21–B26** (circa 1 h 15 min, con il secondo telefono e la data da spostare).
+B27 va fatta **prima** di B23 (che rompe Soloist apposta): serve Soloist già configurato.
 
 **Tab S9 (circa 1 h 30 min**: le prove ripetute vanno più in fretta che sul telefono), con la stessa chiave e lo stesso collegamento (la chiave si incolla anche
 lì): B1, B2 (guida a tutta larghezza), B5 (pagina in chiaro, scuro e nero assoluto, anche in
