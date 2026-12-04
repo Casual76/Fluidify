@@ -79,4 +79,66 @@ class SoloistConnectTest {
         assertFalse(SoloistTakeover.AT_ONCE.movesNow(hasQueue = true, playing = false))
         assertFalse(SoloistTakeover.AT_ONCE.movesNow(hasQueue = false, playing = true))
     }
+    @Test
+    fun `lists that never change still count, by time, and the account is asked when overdue`() {
+        sighting.onSoloist("solo", loggedIn = true)
+        assertFalse(sighting.overdue())
+        // The same list every 30 s (a tick, not a change of the StateFlow).
+        repeat(3) {
+            clock += 30_000
+            assertNull(sighting.onDevices(others))
+        }
+        assertFalse(sighting.overdue())
+        clock += 30_000
+        assertTrue(sighting.overdue())
+        assertEquals(false, sighting.onDevices(others))
+        assertFalse(sighting.overdue())
+    }
+
+    @Test
+    fun `another account in the app voids what was decided`() {
+        sighting.onSoloist("solo", loggedIn = true)
+        assertEquals(true, sighting.onDevices(listOf("solo")))
+        sighting.reset()
+        assertNull(sighting.onDevices(listOf("solo")))
+        assertFalse(sighting.overdue())
+        // Told again by the next refresh, it starts over.
+        sighting.onSoloist("solo", loggedIn = true)
+        assertEquals(true, sighting.onDevices(listOf("solo")))
+    }
+
+    @Test
+    fun `a short drop keeps Soloist playing for the grace, a real stop does not`() {
+        val grace = SoloistPlaysGrace(now = { clock })
+        assertFalse(grace.update(ready = false, transient = true))
+        assertTrue(grace.update(ready = true, transient = false))
+        // Wi-Fi to mobile data: offline for a moment.
+        assertTrue(grace.update(ready = false, transient = true))
+        clock += SoloistPlaysGrace.GRACE_MS - 1
+        assertTrue(grace.update(ready = false, transient = true))
+        assertTrue(grace.update(ready = true, transient = false))
+        // Back, then gone for longer than the grace.
+        assertTrue(grace.update(ready = false, transient = true))
+        clock += SoloistPlaysGrace.GRACE_MS
+        assertFalse(grace.update(ready = false, transient = true))
+        // Switched off, another account, given up: at once.
+        assertTrue(grace.update(ready = true, transient = false))
+        assertFalse(grace.update(ready = false, transient = false))
+        val offline = EngineDecision(SoloistEngineChoice.LIBRESPOT, FallbackReason.OFFLINE)
+        val off = EngineDecision(SoloistEngineChoice.LIBRESPOT, FallbackReason.NOT_WANTED)
+        assertTrue(SoloistPlaysGrace.transient(offline, loggedIn = true))
+        assertTrue(SoloistPlaysGrace.transient(EngineDecision(SoloistEngineChoice.SOLOIST), loggedIn = false))
+        assertFalse(SoloistPlaysGrace.transient(off, loggedIn = true))
+        assertFalse(SoloistPlaysGrace.transient(EngineDecision(SoloistEngineChoice.LIBRESPOT, FallbackReason.OTHER_ACCOUNT), loggedIn = true))
+    }
+
+    @Test
+    fun `without Soloist nothing starts`() {
+        // Off by default, off on a build without the runtime, off when switched off from afar.
+        assertFalse(SoloistGate.activates(SoloistChoice(), packaged = true))
+        assertFalse(SoloistGate.activates(SoloistChoice(wanted = true), packaged = false))
+        assertFalse(SoloistGate.activates(SoloistChoice(wanted = true, remoteOff = true), packaged = true))
+        assertTrue(SoloistGate.activates(SoloistChoice(wanted = true), packaged = true))
+        assertEquals(SoloistChoice(), SoloistSwitch.current)
+    }
 }

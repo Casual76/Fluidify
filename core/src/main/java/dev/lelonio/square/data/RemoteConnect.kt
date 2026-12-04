@@ -224,22 +224,32 @@ object RemoteConnect {
         // this phone it starts playing at once, while the account goes on naming
         // the device it came from until that device lets go. Comparing ids meant
         // the app believed the account and not its own ears.
-        //
-        // Soloist playing on this phone is another device to librespot's session, but not to the
-        // listener (S5): not elsewhere, and not "here" either, which would make librespot adopt
-        // the queue that Soloist plays. Soloist's player shows it.
-        val onSoloist = isSoloist(active)
-        val elsewhere = NativeBridge.playbackElsewhere && !onSoloist
+        val place = placement(NativeBridge.playbackElsewhere, active, soloistId)
         val queue = runCatching { parseQueue(NativeBridge.remoteQueue()) }.getOrDefault(RemoteQueue())
         permit.admit {
             _devices.value = devices
-            _elsewhere.value = elsewhere
-            _soloistActive.value = onSoloist
-            _playback.value = playback?.takeIf { elsewhere }
-            _here.value = playback?.takeIf { !elsewhere && active.isNotEmpty() && !onSoloist }
+            _elsewhere.value = place.elsewhere
+            _soloistActive.value = place.onSoloist
+            _playback.value = playback?.takeIf { place.elsewhere }
+            _here.value = playback?.takeIf { place.here }
             _queue.value = queue
             _projection.value = Projection(_playback.value, queue, permit)
         }
+    }
+
+    /** Where the account's music is, as the app sees it; see [placement]. */
+    internal data class Placement(val elsewhere: Boolean, val onSoloist: Boolean, val here: Boolean)
+
+    /**
+     * Soloist playing on this phone is another device to librespot's session, but not to the
+     * listener (S5): not elsewhere, and not "here" either, which would make librespot adopt
+     * the queue that Soloist plays. Soloist's player shows it. Pure: the engine's word
+     * ([nativeElsewhere]) and the ids, so it is tested without the engine.
+     */
+    internal fun placement(nativeElsewhere: Boolean, active: String, soloistId: String?): Placement {
+        val onSoloist = soloistId != null && active.isNotEmpty() && active == soloistId
+        val elsewhere = nativeElsewhere && !onSoloist
+        return Placement(elsewhere, onSoloist, here = !elsewhere && active.isNotEmpty() && !onSoloist)
     }
 
     private fun parseQueue(json: String): RemoteQueue {
@@ -352,6 +362,8 @@ object RemoteConnect {
     fun clear() {
         _elsewhere.value = false
         _soloistActive.value = false
+        // A session ending: Soloist's device is nobody's phone until it is told again.
+        soloistId = null
         _playback.value = null
         _here.value = null
         _devices.value = emptyList()

@@ -96,6 +96,9 @@ class SoloistAudio(
         output.watcher = watcher
     }
 
+    /** Lowers (or restores) the music while another app speaks over it (audio focus). */
+    fun duck(on: Boolean) = output.duck(on)
+
     @Synchronized
     override fun open(): File? {
         if (open) return fifo

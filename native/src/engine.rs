@@ -90,8 +90,17 @@ pub fn set_keep_sounding(on: bool) {
 
 /// This Connect device hidden from the account's lists; see
 /// `librespot_connect::HIDE_DEVICE`.
+///
+/// A change goes out at once, with a state update of its own (the cluster
+/// refresh, which every device answers to whether active or not), not with
+/// whatever update comes next: with librespot idle that could be never, and
+/// a Soloist stopping would leave the phone out of every list, or a pairing
+/// would show two phones. No engine yet: the next connection carries it.
 pub fn set_connect_hidden(hidden: bool) {
-    librespot_connect::HIDE_DEVICE.store(hidden, Ordering::Relaxed);
+    let was = librespot_connect::HIDE_DEVICE.swap(hidden, Ordering::Relaxed);
+    if was != hidden {
+        let _ = refresh_cluster();
+    }
 }
 
 /// What the output is waiting for, when it is waiting for something.

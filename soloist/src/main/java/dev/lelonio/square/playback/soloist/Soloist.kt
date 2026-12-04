@@ -142,10 +142,14 @@ class Soloist private constructor(context: Context) {
      * Soloist suspended or running a blocked build is stopped).
      */
     @Volatile
-    var policy: SoloistRemotePolicy = policyFile.read()
+    private var loadedPolicy: SoloistRemotePolicy? = null
+
+    /** Read from disk at the first question, not when this is made (it may be made on the main thread). */
+    var policy: SoloistRemotePolicy
+        get() = loadedPolicy ?: policyFile.read().also { loadedPolicy = it }
         set(value) {
-            if (value == field) return
-            field = value
+            if (value == loadedPolicy) return
+            loadedPolicy = value
             policyFile.write(value)
             scope.launch { engine.reevaluate() }
         }
@@ -165,7 +169,8 @@ class Soloist private constructor(context: Context) {
      */
     fun onSwitch(choice: SoloistChoice) {
         if (choice.wanted && !choice.remoteOff) {
-            SoloistRenewalWorker.schedule(app)
+            // No renewal on a phone or build that cannot run Soloist anyway.
+            if (SoloistRuntime.isSupported(app)) SoloistRenewalWorker.schedule(app)
             engine.retry()
         } else {
             SoloistRenewalWorker.cancel(app)

@@ -288,6 +288,7 @@ object SoloistManifest {
         val parsed = with(okhttp3.HttpUrl.Companion) { url.toHttpUrl() }
         if (!parsed.isHttps) return null
         val client = okhttp3.OkHttpClient.Builder()
+            .followRedirects(false)
             .followSslRedirects(false)
             .callTimeout(30, TimeUnit.SECONDS)
             .build()

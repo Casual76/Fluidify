@@ -27,6 +27,20 @@ import android.os.Build
 class SoloistOutput(context: Context) {
     private val audio = context.applicationContext.getSystemService(AudioManager::class.java)
     private var track: AudioTrack? = null
+
+    /**
+     * The track's own gain while another app speaks over the music (navigation,
+     * a notification: audio focus "may duck"). Not the samples: the mixer's
+     * volume, back to 1 when the other app is done. Bit-perfect output ignores
+     * it, as Android does.
+     */
+    @Volatile
+    private var duckVolume = 1f
+
+    fun duck(on: Boolean) {
+        duckVolume = if (on) DUCK_VOLUME else 1f
+        runCatching { track?.setVolume(duckVolume) }
+    }
     private var bitPerfectDevice: Int? = null
     private var scratch = ByteArray(0)
     private val dither = PcmConvert.Dither()
@@ -95,7 +109,7 @@ class SoloistOutput(context: Context) {
             .setBufferSizeInBytes(maxOf(min * 2, quarterSecond))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
-            .also { it.play() }
+            .also { it.setVolume(duckVolume); it.play() }
         playedBase = 0L
         lastHead = 0L
         track?.let { made -> watcher?.run { created(made); played() } }
@@ -240,6 +254,8 @@ class SoloistOutput(context: Context) {
     }
 
     private companion object {
+        /** About -14 dB, as Android's own ducking. */
+        const val DUCK_VOLUME = 0.2f
         /** Best first: float and 32-bit carry a 24-bit FLAC whole, as does packed 24-bit. */
         val ORDER = listOf(PcmEncoding.FLOAT, PcmEncoding.S32, PcmEncoding.S24_PACKED, PcmEncoding.S16)
         val PREFERRED = mapOf(

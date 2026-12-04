@@ -29,6 +29,18 @@ class SoloistDeviceSighting(
     private var lists = 0
     private var answered: Boolean? = null
 
+    /** Starts over: the app's account changed, every answer given is void. */
+    @Synchronized
+    fun reset() {
+        deviceId = null
+        lists = 0
+        answered = null
+    }
+
+    /** Waiting for an answer past the grace: the app should ask the account for its devices now. */
+    @Synchronized
+    fun overdue(): Boolean = deviceId != null && answered == null && now() - since >= graceMs
+
     /** Soloist's Connect id now, and whether it is signed in; a new id (or none) starts over. */
     @Synchronized
     fun onSoloist(deviceId: String?, loggedIn: Boolean) {
@@ -66,6 +78,54 @@ class SoloistDeviceSighting(
     companion object {
         const val GRACE_MS = 120_000L
         const val LISTS_NEEDED = 3
+    }
+}
+
+/**
+ * Whether the playback service does any Soloist work at all: only on a build
+ * that carries Soloist's runtime, with Soloist switched on and not switched
+ * off from afar. Anyone else pays nothing (no engine, no vault, no files, no
+ * network watch): review of S4–S5.
+ */
+object SoloistGate {
+    fun activates(choice: SoloistChoice, packaged: Boolean): Boolean = packaged && choice.wanted && !choice.remoteOff
+}
+
+/**
+ * Whether Soloist still counts as playing through a short drop (review of
+ * S4–S5, point 5): a Wi-Fi to mobile data switch, a network that is not
+ * validated for a moment, a restart. Only those (offline, not signed in yet)
+ * wait [GRACE_MS] before the queue goes to librespot; anything else (switched
+ * off, another account, given up, expired) does not wait.
+ */
+class SoloistPlaysGrace(private val now: () -> Long) {
+    private var plays = false
+    private var since: Long? = null
+
+    /** [ready]: Soloist can play now; [transient]: it cannot only for a reason that may pass in seconds. */
+    @Synchronized
+    fun update(ready: Boolean, transient: Boolean): Boolean {
+        if (ready) {
+            plays = true
+            since = null
+            return true
+        }
+        if (plays && transient) {
+            val start = since ?: now().also { since = it }
+            if (now() - start < GRACE_MS) return true
+        }
+        plays = false
+        since = null
+        return false
+    }
+
+    companion object {
+        const val GRACE_MS = 8_000L
+
+        /** The reasons that may pass in seconds. */
+        fun transient(decision: EngineDecision?, loggedIn: Boolean): Boolean =
+            decision?.reason == FallbackReason.OFFLINE || decision?.reason == FallbackReason.NOT_SIGNED_IN ||
+                (decision?.soloist == true && !loggedIn)
     }
 }
 

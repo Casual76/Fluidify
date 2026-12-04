@@ -33,4 +33,26 @@ class SoloistDeviceTest {
         RemoteConnect.setSoloistDevice("   ")
         assertNull(RemoteConnect.soloistDevice)
     }
+    @Test fun soloistPlayingHereIsNeitherElsewhereNorAdoptedByLibrespot() {
+        val onSoloist = RemoteConnect.placement(nativeElsewhere = true, active = "solo", soloistId = "solo")
+        assertEquals(RemoteConnect.Placement(elsewhere = false, onSoloist = true, here = false), onSoloist)
+        // A PC: elsewhere, as before.
+        assertEquals(RemoteConnect.Placement(elsewhere = true, onSoloist = false, here = false),
+            RemoteConnect.placement(nativeElsewhere = true, active = "pc", soloistId = "solo"))
+        // librespot itself playing: here, as before.
+        assertEquals(RemoteConnect.Placement(elsewhere = false, onSoloist = false, here = true),
+            RemoteConnect.placement(nativeElsewhere = false, active = "phone", soloistId = "solo"))
+        // Without Soloist nothing changes: its id unknown, the engine's word is the answer.
+        assertEquals(RemoteConnect.Placement(elsewhere = true, onSoloist = false, here = false),
+            RemoteConnect.placement(nativeElsewhere = true, active = "solo", soloistId = null))
+        assertEquals(RemoteConnect.Placement(elsewhere = false, onSoloist = false, here = false),
+            RemoteConnect.placement(nativeElsewhere = false, active = "", soloistId = null))
+    }
+
+    @Test fun aSessionEndingForgetsSoloistsDevice() {
+        RemoteConnect.setSoloistDevice("solo-1")
+        RemoteConnect.clear()
+        assertNull(RemoteConnect.soloistDevice)
+        assertFalse(RemoteConnect.soloistActive.value)
+    }
 }

@@ -832,7 +832,11 @@ class PlaybackService : MediaLibraryService() {
                     val position = player.currentPosition.coerceAtLeast(0)
                     transferred = withContext(Dispatchers.IO) {
                         request.check()
-                        if (!dev.lelonio.square.data.RemoteConnect.elsewhereActive.value) {
+                        // With Soloist in front the parked librespot has nothing to publish: its
+                        // old song would be loaded, and played, on the device chosen.
+                        if (!dev.lelonio.square.data.RemoteConnect.elsewhereActive.value &&
+                            !SoloistFront.active.value
+                        ) {
                             val before = NativeBridge.stateAcks
                             val republished = runCatching { request.dispatch {
                                 NativeBridge.publishContext(position.toInt())
@@ -1336,8 +1340,15 @@ class PlaybackService : MediaLibraryService() {
         // Never time out this join: JNI must have returned before native shutdown.
         container.downloadQueue.stopAndJoin()
         container.wearBridge.files.stopAndJoin()
-        player.stop()
-        player.clearMediaItems()
+        // Soloist in front: let go first (librespot reports listens again, no handover left
+        // running), and the player is emptied whatever it is: a failure here used to stop the
+        // whole teardown with the old account's queue still showing.
+        val soloistInFront = playerKind == PlayerKind.SOLOIST
+        if (soloistInFront) soloistLink.onSoloistLeft()
+        runCatching {
+            player.stop()
+            player.clearMediaItems()
+        }
         spotify?.clearForRestart()
         spotify?.shutdownEngineOnRelease = false
         if (engineStarted) withContext(Dispatchers.IO) { closeNativePolicyBinding(); NativeBridge.shutdown() }
@@ -1345,7 +1356,8 @@ class PlaybackService : MediaLibraryService() {
         spotify?.release()
         engineStarted = false
         parkedSpotify = null
-        if (librespot != null) {
+        if (librespot != null || soloistInFront) {
+            if (soloistInFront) runCatching { player.release() }
             librespot = null
             player = buildSpotifyPlayer()
             session?.player = attachAirPodsPlayer()
@@ -1383,6 +1395,9 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private suspend fun swapPlayerOwned(kind: PlayerKind, restore: Boolean) {
+        // Two watchers can ask for Soloist at once (its device took the music, and the
+        // handback that sent it there): checked here, where the swaps are one at a time.
+        if (kind == PlayerKind.SOLOIST && playerKind == PlayerKind.SOLOIST) return
         changingPlayer = true
         try { swapPlayerApplied(kind, restore) } finally { changingPlayer = false }
     }

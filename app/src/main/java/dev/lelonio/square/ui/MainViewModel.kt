@@ -766,7 +766,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             dev.lelonio.square.data.RemoteConnect.requestHere(lease::isCurrent)
             return
         }
-        if (!dev.lelonio.square.data.RemoteConnect.elsewhereActive.value) {
+        // With Soloist in front the parked librespot has nothing to publish: its old song
+        // would be loaded, and played, on the device chosen (review of S4–S5, point 6).
+        if (!dev.lelonio.square.data.RemoteConnect.elsewhereActive.value &&
+            !dev.lelonio.square.playback.SoloistFront.active.value
+        ) {
             val before = NativeBridge.stateAcks
             val republished = withContext(Dispatchers.IO) {
                 lease.dispatch { NativeBridge.publishContext(positionMs.toInt()) }

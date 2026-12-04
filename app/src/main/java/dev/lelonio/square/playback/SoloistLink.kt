@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// The playback service's side of Soloist. Square's PlaybackService (at
+// 62633757) gives the ideas: librespot kept and parked behind Soloist, the
+// song going on until Soloist is heard (498ad164, d9e9ae8e), HIDE_DEVICE
+// (d9e9ae8e), a late pause on leaving (its SoloistPlayer ~1565). Written
+// again around Fluidify's service, with the review of S4–S5 applied.
 package dev.lelonio.square.playback
 
 import android.content.Context
@@ -8,16 +13,23 @@ import android.net.NetworkCapabilities
 import android.os.Looper
 import androidx.media3.common.util.UnstableApi
 import dev.lelonio.square.data.RemoteConnect
+import dev.lelonio.square.data.SpotifyNetworkPolicy
 import dev.lelonio.square.nativecore.NativeBridge
+import dev.lelonio.square.playback.soloist.EngineDecision
 import dev.lelonio.square.playback.soloist.Soloist
+import dev.lelonio.square.playback.soloist.SoloistDeviceSighting
 import dev.lelonio.square.playback.soloist.SoloistFallback
+import dev.lelonio.square.playback.soloist.SoloistFocus
+import dev.lelonio.square.playback.soloist.SoloistGate
+import dev.lelonio.square.playback.soloist.SoloistMessages
+import dev.lelonio.square.playback.soloist.SoloistPlayRequest
 import dev.lelonio.square.playback.soloist.SoloistPlayer
+import dev.lelonio.square.playback.soloist.SoloistPlaysGrace
 import dev.lelonio.square.playback.soloist.SoloistQueueSender
 import dev.lelonio.square.playback.soloist.SoloistRenewalWorker
-import dev.lelonio.square.playback.soloist.SoloistDeviceSighting
-import dev.lelonio.square.playback.soloist.SoloistMessages
-import dev.lelonio.square.playback.soloist.SoloistTakeover
+import dev.lelonio.square.playback.soloist.SoloistRuntime
 import dev.lelonio.square.playback.soloist.SoloistSwitch
+import dev.lelonio.square.playback.soloist.SoloistTakeover
 import dev.lelonio.square.playback.soloist.TrackKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,14 +40,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * The playback service's side of Soloist (S4): when it plays, starting and
- * stopping it, and the handover from librespot.
+ * The playback service's side of Soloist (S4–S5): when it plays, starting and
+ * stopping it, the handover from librespot, and this phone as Soloist's
+ * Connect device.
+ *
+ * **Nothing for those who do not use it**: until Soloist is switched on (on a
+ * build that carries it) this only watches the switch; no engine, no vault,
+ * no files, no network watch ([SoloistGate]).
  *
  * Nothing here blocks the main thread: Soloist's engine starts, stops and
  * reads its key from the vault on [io]; the service reads only [playsNow], a
@@ -47,7 +63,7 @@ class SoloistLink(
     private val isDownloaded: (String) -> Boolean,
     private val offline: () -> Boolean,
 ) {
-    val soloist = Soloist.get(context)
+    val soloist: Soloist by lazy { Soloist.get(context) }
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _playsNow = MutableStateFlow(false)
 
@@ -61,36 +77,78 @@ class SoloistLink(
      */
     val front: StateFlow<Boolean> get() = SoloistFront.active
 
+    /** Soloist's work has started in this service (it was switched on). */
+    @Volatile
+    private var active = false
+    private var manifestUrl: String? = null
+
     /** The account check from the app account's Connect devices (S5, Square's #261). */
     private val sighting = SoloistDeviceSighting(now = System::currentTimeMillis)
-    private var devicesWatch: Job? = null
+    private val grace = SoloistPlaysGrace(now = System::currentTimeMillis)
 
+    @Volatile
+    private var appUser: String? = null
+    private val jobs = mutableListOf<Job>()
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
-    private var watch: Job? = null
-    private var switchWatch: Job? = null
     private var handover: Job? = null
 
-    /** Connect's play, through librespot's session, to Soloist's device; false while that device is not known. */
-    val sender = SoloistQueueSender { request ->
-        val device = soloist.engine.status.value.deviceId ?: return@SoloistQueueSender false
-        runCatching { NativeBridge.remoteCommand(device, SoloistMessages.connectPlay(request)) }.isSuccess
+    /**
+     * Connect's play and queue edits, through librespot's session and the
+     * app's network policy (offline, the account's session), to Soloist's
+     * device; false while that device is not known or the network is not
+     * allowed.
+     */
+    val sender = object : SoloistQueueSender {
+        override fun play(request: SoloistPlayRequest): Boolean =
+            command { device -> NativeBridge.remoteCommand(device, SoloistMessages.connectPlay(request)) }
+
+        override fun edit(op: String, uid: String, before: String?): Boolean =
+            command { device -> NativeBridge.remoteQueueEdit(device, op, uid, before.orEmpty()) }
+
+        private fun command(block: (String) -> Any?): Boolean {
+            val device = soloist.engine.status.value.deviceId ?: return false
+            return runCatching { SpotifyNetworkPolicy.capture().dispatch { block(device) } }.isSuccess
+        }
     }
 
     fun start(manifestUrl: String) {
+        this.manifestUrl = manifestUrl
+        // The flags are the process's: whatever a service before this one left set is undone.
+        SoloistProcessFlags.reset()
+        // The Lab's switch (the listener's, or the developer's from afar): the work starts when
+        // Soloist is switched on, and Soloist starts as soon as it may; the player follows.
+        jobs += io.launch {
+            SoloistSwitch.state.collect { choice ->
+                if (SoloistGate.activates(choice, SoloistRuntime.packaged)) activate()
+                if (active) ensureRunningNow()
+            }
+        }
+    }
+
+    private fun activate() {
+        if (active) return
+        active = true
         // The app's loudness normalisation is librespot's, always on (native
         // engine.rs): Soloist follows it (Alessio, 4/12). It costs the
         // bit-perfect path; see S4-S5.md.
         soloist.settings.normalize = true
         soloist.settings.manifestUrl = manifestUrl
         soloist.appUsername = { runCatching { NativeBridge.username() }.getOrNull()?.takeIf { it.isNotBlank() } }
-        watch = io.launch {
-            soloist.engine.status.collect { refresh() }
+        // A restart loses Soloist's queue: none the app decides while one is in front.
+        soloist.engine.holdRestarts = { SoloistFront.active.value }
+        jobs += io.launch { soloist.engine.status.collect { refresh() } }
+        jobs += io.launch { RemoteConnect.devices.collect { sight(it.map { device -> device.id }) } }
+        jobs += io.launch {
+            SoloistFront.active.collect { front ->
+                refresh()
+                if (!front) runCatching { soloist.engine.onReleasedFront() }
+            }
         }
-        // Soloist signed in to the app's account is one of its devices: seen there, the
-        // same account; not seen for a while, another one (then librespot plays).
-        devicesWatch = io.launch {
-            RemoteConnect.devices.collect { devices ->
-                sighting.onDevices(devices.map { it.id })?.let { seen -> soloist.engine.onAppDevices(seen) }
+        // Time, not emissions: a list that never changes still counts, and the account is asked.
+        jobs += io.launch {
+            while (true) {
+                delay(TICK_MS)
+                tick()
             }
         }
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -98,15 +156,7 @@ class SoloistLink(
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = onNetwork()
             override fun onLost(network: Network) = onNetwork()
         }.also { callback -> runCatching { connectivity?.registerDefaultNetworkCallback(callback) } }
-        io.launch {
-            if (SoloistSwitch.current.wanted && !SoloistSwitch.current.remoteOff) SoloistRenewalWorker.schedule(context)
-            ensureRunning()
-        }
-        // The Lab's switch (the listener's, or the developer's from afar):
-        // Soloist starts as soon as it is wanted, and the player follows.
-        switchWatch = io.launch {
-            SoloistSwitch.state.drop(1).collect { ensureRunning() }
-        }
+        if (SoloistRuntime.isSupported(context)) SoloistRenewalWorker.schedule(context)
     }
 
     fun release() {
@@ -114,15 +164,29 @@ class SoloistLink(
             runCatching { context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback) }
         }
         networkCallback = null
-        watch?.cancel()
-        switchWatch?.cancel()
-        devicesWatch?.cancel()
-        RemoteConnect.setSoloistDevice(null)
+        jobs.forEach { it.cancel() }
+        jobs.clear()
         handover?.cancel()
         io.cancel()
+        // Nothing of this service's stays behind it: the flags (librespot reporting listens
+        // again, shown again in the account's lists), Soloist's device, and Soloist itself,
+        // which would otherwise go on playing with the app gone.
+        SoloistProcessFlags.reset()
+        RemoteConnect.setSoloistDevice(null)
+        _playsNow.value = false
+        if (active) {
+            val engine = soloist.engine
+            PROCESS.launch {
+                runCatching {
+                    engine.stopPairing()
+                    engine.stop()
+                }
+            }
+        }
     }
 
     private fun onNetwork() {
+        if (!active) return
         io.launch {
             soloist.engine.checkQuality()
             refresh()
@@ -131,33 +195,85 @@ class SoloistLink(
 
     /** Starts Soloist in the background when it should run and does not. Never on the main thread. */
     fun ensureRunning() {
-        io.launch {
-            val engine = soloist.engine
-            if (!engine.status.value.running && SoloistFallback.shouldRun(engine.facts(), engine.status.value.pairing)) engine.start()
-            refresh()
+        if (!active) return
+        io.launch { ensureRunningNow() }
+    }
+
+    private suspend fun ensureRunningNow() {
+        val engine = soloist.engine
+        if (!engine.status.value.running && SoloistFallback.shouldRun(engine.facts(), engine.status.value.pairing)) {
+            rereadBrake()
+            engine.start()
         }
+        refresh()
+    }
+
+    /**
+     * The Lab's flags read again when Soloist starts, at most every
+     * [BRAKE_EVERY_MS], so a switch-off from afar does not wait six hours for
+     * a Soloist started now. Without any manifest ever read the brake is open
+     * (fail-open, as the engine's flags are by design): see S4-S5.md.
+     */
+    private fun rereadBrake() {
+        val now = System.currentTimeMillis()
+        if (now - lastBrakeRead < BRAKE_EVERY_MS) return
+        lastBrakeRead = now
+        val remote = (context.applicationContext as? dev.lelonio.square.SquareApplication)?.remoteConfig ?: return
+        PROCESS.launch { runCatching { remote.refresh() } }
     }
 
     /** The last decision, worked out in the background (reading it on the main thread would read the vault). */
     @Volatile
-    private var decision: dev.lelonio.square.playback.soloist.EngineDecision? = null
+    private var decision: EngineDecision? = null
 
+    @Synchronized
     private fun refresh() {
+        if (!active) return
         val engine = soloist.engine
         val now = runCatching { engine.decision() }.getOrNull()
         decision = now
         val status = engine.status.value
-        val plays = now?.soloist == true && status.loggedIn
+        val ready = now?.soloist == true && status.loggedIn
+        val transient = SoloistPlaysGrace.transient(now, status.loggedIn)
+        val plays = grace.update(ready, transient)
+        // A short drop: asked again once the grace has run out.
+        if (plays && !ready) io.launch {
+            delay(SoloistPlaysGrace.GRACE_MS + 200)
+            refresh()
+        }
         _playsNow.value = plays
-        // The phone shows once in the account's devices: as Soloist (S5's HIDE_DEVICE), and
-        // while pairing too, so the only phone the Spotify app offers is the one to choose
-        // (the lesson of Square's #261).
-        NativeBridge.setConnectHidden(plays || status.pairing)
+        // The phone shows once in the account's devices: as Soloist while Soloist really plays
+        // here (S5's HIDE_DEVICE), and while pairing, so the only phone the Spotify app offers
+        // is the one to choose (the lesson of Square's #261). librespot playing (a download,
+        // the queue before Soloist) is never hidden.
+        NativeBridge.setConnectHidden(SoloistFront.active.value || status.pairing)
         // And the app knows that device for this phone's own (S5): the pickers, the output
         // switcher and the watch list it as the phone, a transfer to it is the phone taking
         // the music, and its playing is not "elsewhere".
         RemoteConnect.setSoloistDevice(if (plays) status.deviceId else null)
         sighting.onSoloist(status.deviceId, status.loggedIn)
+    }
+
+    private fun sight(ids: List<String>) {
+        sighting.onDevices(ids)?.let { seen -> soloist.engine.onAppDevices(seen) }
+    }
+
+    /** Every [TICK_MS]: the account check counts time, and a change of the app's account is seen. */
+    private fun tick() {
+        val user = runCatching { NativeBridge.username() }.getOrNull()?.takeIf { it.isNotBlank() }
+        val before = appUser
+        if (user != null) appUser = user
+        if (user != null && before != null && user != before) {
+            // Another account in the app: what was decided about Soloist's is void.
+            sighting.reset()
+            RemoteConnect.setSoloistDevice(null)
+            soloist.engine.onAppAccountChanged()
+        }
+        sight(RemoteConnect.devices.value.map { it.id })
+        if (sighting.overdue()) {
+            runCatching { SpotifyNetworkPolicy.capture().dispatch { NativeBridge.refreshCluster() } }
+        }
+        refresh()
     }
 
     /**
@@ -167,7 +283,8 @@ class SoloistLink(
      * before). S5.
      */
     fun handbackDevice(uri: String?): String? =
-        soloist.engine.status.value.deviceId?.takeIf { wantsSoloist(uri) && RemoteConnect.isSoloist(it) }
+        if (!active) null
+        else soloist.engine.status.value.deviceId?.takeIf { wantsSoloist(uri) && RemoteConnect.isSoloist(it) }
 
     /** Which player a queue starting at [uri] goes to: Soloist, unless the song is a download, a local file, or the phone is offline. */
     fun wantsSoloist(uri: String?): Boolean {
@@ -185,11 +302,32 @@ class SoloistLink(
     /**
      * A new session player for Soloist. The AirPods bridge follows Soloist's
      * own AudioTrack through an [AirPodsExoOutput] bound to it, as for the
-     * local player: its route and its pauses (taking an earbud out) are the
-     * output that really plays.
+     * local player; Android's audio focus is the app's own controller, as for
+     * librespot and the phone's files (a call pauses it, a headset unplugged
+     * pauses it, navigation ducks it).
      */
     fun newPlayer(looper: Looper): SoloistPlayer {
-        val player = SoloistPlayer(looper, soloist.engine, soloist.audioBridge, sender)
+        lateinit var player: SoloistPlayer
+        val focus = AudioFocusController(
+            context,
+            onPause = { player.pause() },
+            onResume = { player.play() },
+            onDuck = { ducked -> soloist.audioBridge.duck(ducked) },
+            isPlaybackIntended = { player.playWhenReady },
+        )
+        player = SoloistPlayer(
+            looper, soloist.engine, soloist.audioBridge, sender,
+            onStopped = ::pauseIfStillActive,
+            onReleased = {
+                soloist.audioBridge.watchTrack(null)
+                soloist.audioBridge.duck(false)
+            },
+            focus = object : SoloistFocus {
+                override fun request(): Boolean = focus.requestFocus()
+                override fun paused() = focus.onPlaybackPaused()
+                override fun release() = focus.release()
+            },
+        )
         val output = AirPodsExoOutput()
         AirPodsExoOutputs.bind(player, output)
         soloist.audioBridge.watchTrack(object : dev.lelonio.square.playback.soloist.SoloistOutput.TrackWatcher {
@@ -217,7 +355,9 @@ class SoloistLink(
             withTimeoutOrNull(HANDOVER_MS) { soloist.audioBridge.state.first { it.playing } }
             launch(Dispatchers.Main) {
                 fadeOutParked {
-                    runCatching { parked.playWhenReady = false }
+                    // Only its own song: a librespot drawing another device (a projection)
+                    // would send that pause to the device (to Soloist itself, mid-handover).
+                    if (!parked.isRemotePlayback) runCatching { parked.playWhenReady = false }
                     NativeBridge.setKeepSounding(false)
                 }
             }
@@ -233,7 +373,23 @@ class SoloistLink(
         handover?.cancel()
         NativeBridge.setKeepSounding(false)
         NativeBridge.setSoloistOwns(false)
-        io.launch { runCatching { soloist.engine.send(SoloistMessages.pause()) } }
+        pauseIfStillActive()
+    }
+
+    /**
+     * Soloist let go: paused late, and only if it is still the account's
+     * player and nothing here took it back. Sent at once, the pause made
+     * Soloist the account's active device again and took the song from
+     * librespot (Square saw it: its SoloistPlayer ~1565).
+     */
+    private fun pauseIfStillActive() {
+        if (!active) return
+        io.launch {
+            delay(LEAVE_PAUSE_MS)
+            if (!SoloistFront.active.value && RemoteConnect.soloistActive.value) {
+                runCatching { soloist.engine.send(SoloistMessages.pause()) }
+            }
+        }
     }
 
     companion object {
@@ -247,5 +403,14 @@ class SoloistLink(
         /** How long librespot goes on at most while Soloist starts. */
         const val HANDOVER_MS = 8_000L
         const val FADE_MS = 400L
+        const val LEAVE_PAUSE_MS = 3_000L
+        const val TICK_MS = 30_000L
+        const val BRAKE_EVERY_MS = 30 * 60_000L
+
+        @Volatile
+        private var lastBrakeRead = 0L
+
+        /** Work that outlives a service: stopping Soloist when the service ends. */
+        private val PROCESS = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

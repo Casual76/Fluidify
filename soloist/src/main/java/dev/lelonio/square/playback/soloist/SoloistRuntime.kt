@@ -59,6 +59,9 @@ object SoloistRuntime {
      * the runtime are arm64 only, as in Square since ae351ca4) and the runtime
      * where the installer puts it.
      */
+    /** Whether this build carries Soloist's runtime (`-Pfluidify.soloist=true`): a constant, no disk. */
+    val packaged: Boolean get() = BuildConfig.SOLOIST_RUNTIME
+
     fun isSupported(context: Context): Boolean =
         BuildConfig.SOLOIST_RUNTIME &&
             Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a") &&
