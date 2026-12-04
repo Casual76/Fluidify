@@ -18,7 +18,16 @@ Parte 1 (le risposte di Alessio): tutte e sei le voci sono fatte.
 | 5 | Wrapped: la canzone in fondo si aggiunge in coda | **Fatta** |
 | 6 | Traduzioni vecchie: portoghese brasiliano, francese e tedesco | **Fatta** |
 
-Parte 2 (la R26): vedi sotto, «La R26».
+Parte 2 (la R26, `68e36130`): **dentro**, vedi sotto «La R26».
+
+| Voce | Esito |
+|---|---|
+| Sottomodulo alla R26, `engine.properties`, `engine.commit`, `engine-doctor` | **Fatta** («Tutto a posto») |
+| F8.98 / FY-05: Laboratorio e Soloist nelle lingue dell'app, `FluidifyExperimentsTest` riscritto | **Fatta** |
+| F8.98 / FY-06: «Segnala un problema» e il suo foglio Condividi nelle lingue dell'app | **Fatta** |
+| F8.99 / FY-10, 11, 12: il Wrapped su `FluidStories`, aurora coi colori dati, `FluidManifestoText` | **Fatta** |
+| F8.99 / FY-30: «Impostazioni di Soloist ›» con `onOpenSettings`, via la riga «Soloist ›» | **Fatta** |
+| «Condividi questa storia» col foglio dell'engine sopra le storie | **Fatta** |
 
 ## Parte 1, voce per voce
 
@@ -79,8 +88,10 @@ legge). Al tocco:
 1. l'engine disegna **la storia che si sta guardando** in un'immagine verticale **9:16** (1080 × 1920, il
    formato delle storie di WhatsApp e Instagram) con `FluidShareImageRenderer`: il titolo «Il tuo Wrapped
    2026», le parole e i numeri della storia, le copertine, la canzone in fondo, e «Fluidify» sotto;
-2. l'immagine va nella cartella di condivisione dell'engine e si apre **il foglio di condivisione di
-   Android** (`FluidShareItem`, `FluidShareIntents.chooser`), senza Fluidify fra le scelte.
+2. l'immagine va nella cartella di condivisione dell'engine e sale **il foglio Condividi dell'engine**
+   sopra le storie (`FluidShareItem`, `FluidShareSheet`): «Copia», «Salva in File», le app, e «Altre app…»
+   che apre il foglio di Android senza Fluidify fra le scelte. Mentre il foglio è aperto la storia
+   aspetta e la musica continua; chiuso il foglio, la storia riparte.
 
 È solo un'azione della persona: niente parte se non si sceglie un'app nel foglio. Il nome del file dice
 solo l'anno e la storia («Wrapped-2026-intro-1.png»), mai l'account. Siccome l'immagine si disegna una
@@ -89,9 +100,11 @@ colore, i minuti sono il numero finale, le copertine si scaricano prima di diseg
 resta fuori). Se l'immagine non si riesce a preparare compare «Non sono riuscito a preparare l'immagine
 da condividere». Tre frasi nuove in 8 lingue.
 
-**Perché il foglio di Android e non quello dell'engine**: le storie oggi sono una finestra sopra l'app, e il
-foglio dell'engine si disegna sotto di lei; e il foglio dell'engine ha parole solo in italiano e inglese.
-Quello di Android è nella lingua del telefono. (Con la R26 vedi sotto.)
+**Il foglio**: nella prima versione (prima della R26) si apriva direttamente quello di Android, perché le
+storie erano una finestra sopra l'app e il foglio dell'engine sarebbe finito sotto. Con la R26 le storie
+stanno nell'host dei modali, che disegna le voci nell'ordine in cui si aprono: il foglio Condividi sta
+sopra le storie. Le sue parole sono nelle 8 lingue dell'app (le stesse del foglio di «Segnala un
+problema»).
 
 **Nelle prove** il foglio si apre e si chiude con Indietro, **senza scegliere nessuna app né contatto**.
 
@@ -139,22 +152,75 @@ Le traduzioni non le ha rilette una persona di madrelingua.
 
 ## La R26
 
-**Non ancora dentro**: alle 14:56 del 4/12 il ramo dell'engine (`t3/liquid-glass-engine`) è ancora alla R25
-(`8bf1265d`). Pronto per l'aggancio, già nel ramo:
+Commit dell'engine `68e3613013c206daa5668969d7be43b44a36d0bb` (ramo `t3/liquid-glass-engine`), sopra la
+R25. `engine-doctor`: «Tutto a posto» (agganciato per commit, nessuna modifica locale, moduli inclusi).
 
-- le frasi del **Laboratorio** in 8 lingue (`strings_lab.xml`: titolo e nota della sezione, «Sperimentale»,
-  gli stati, la conferma, «Impostazioni di %1$s» per FY-30, il motivo «solo ARM a 64 bit»); quelle di
-  Soloist c'erano già (`soloist_lab_*`, ora col «vous» in francese);
-- le frasi di **«Segnala un problema»** (le voci che si vedono nel foglio, con i plurali) e del **foglio
-  Condividi** che si apre dopo «Manda un file», in 8 lingue (`strings_feedback.xml`).
+### F8.98 (FY-05): il Laboratorio nelle lingue dell'app
 
-Da fare quando arriva l'hash: sottomodulo, `engine.properties`/`engine.commit`, `engine-doctor`; F8.98 (le
-funzioni con `titleRes`/`summaryRes`/`warningRes`, `FluidLabLabelResources`, `FluidifyExperimentsTest`
-riscritto; `FluidFeedbackLabelResources` a `FluidFeedbackHost` e `FluidFeedbackRow`, `shareLabels`,
-`addSection(…, titleRes)`); F8.99 (`FluidStories` al posto del nostro visore tenendo musica, focus,
-chiusura a `ON_STOP`, la canzone in coda e il tasto Condividi in `actions`; l'aurora coi colori dati;
-`FluidManifestoText`; `onOpenSettings` e via la riga «Soloist ›»); le parole di `FluidStoriesLabels` nelle
-altre 6 lingue.
+- Soloist si dichiara **con le risorse**: `titleRes`, `summaryRes`, `warningRes` (le frasi `soloist_lab_*`
+  che c'erano già in 8 lingue), e i motivi dei requisiti (`arm64(R.string.soloist_lab_requirement_arm64)`,
+  «Non incluso…» dalle risorse). Chiave, flag remoto e scelta salvata non cambiano.
+- Le parole della sezione: `FluidifyExperiments.LabWords` (`FluidLabLabelResources`), lette con
+  `fluidLabLabels(…)` in `SettingsScreen` e passate a `fluidExperimentsSection(labels = …)`. Frasi in
+  `strings_lab.xml`, 8 lingue: titolo e nota, «Sperimentale», «Spenta per ora dallo sviluppatore», «Non
+  disponibile su questo telefono», «Al prossimo avvio», la conferma (titolo, testo, «Accendi»,
+  «Annulla») e «Impostazioni di %1$s». Il turco va in maiuscolo con la «İ» (lo fa l'engine).
+- `FluidifyExperimentsTest` **riscritto** (9 prove, con Robolectric): le parole lette dal `Context` in
+  inglese e italiano, l'avviso nelle altre 6 lingue (non l'inglese), il «vous» francese, le parole della
+  sezione in tedesco («„Soloist“ einschalten?», «Soloist-Einstellungen»), in italiano e nelle altre
+  lingue (nessuna ricade sull'engine), la pagina di Soloist (`hasSettings`), e le prove di prima (scelta,
+  spegnimento remoto, nascosta, requisiti, «non offerta dove non gira»).
+
+### F8.98 (FY-06): «Segnala un problema» nelle lingue dell'app
+
+- `ProblemReportWords` (`FluidFeedbackLabelResources`) con le voci che il foglio mostra: titolo, riga, «Cosa
+  non va?», lo screenshot e la cattura, «Segna», «Togli», l'avviso, «Cosa parte» con i plurali, «Mostra
+  tutto quello che parte», i ringraziamenti, «Prepara il file ZIP», l'errore. `problemReportLabels()`
+  (cioè `fluidFeedbackLabels(…)`) va **sia** a `FluidFeedbackHost` **sia** a `FluidFeedbackRow`.
+- `shareLabels` a `FluidFeedbackHost`: il foglio Condividi dopo «Prepara il file ZIP», parola per parola
+  (`fluidifyShareLabels()`, perché il foglio Condividi non ha ancora una forma «dalle risorse»). Le stesse
+  parole servono al Wrapped.
+- Il registro di Soloist nel rapporto: `FluidDiagnostics.addSection("soloist", titleRes =
+  R.string.feedback_section_soloist)` («Registro di Soloist», «Soloist-Protokoll», …).
+- Le voci del **rapporto** (il `LEGGIMI.txt` nello ZIP, che legge lo sviluppatore) restano quelle
+  dell'engine, in italiano o in inglese: è una scelta (vedi la scheda dell'engine), si possono aggiungere.
+- Frasi in `strings_feedback.xml`, 8 lingue. Prova nuova in `ProblemReportsUiTest`: in tedesco la riga e il
+  foglio parlano tedesco.
+
+### F8.99 (FY-10, FY-11, FY-12): il Wrapped sul visore dell'engine
+
+`WrappedStories` ora è `FluidStories` (resta composto, si apre con `visible`). **Tolti** i ripieghi: il
+`Dialog` a tutta finestra con le sue barre di sistema, l'orologio delle storie e il «Tempo per agire»,
+l'ascolto di TalkBack, le azioni e i tasti «Precedente»/«Successiva», la pausa e la chiusura scritte a
+mano, il trascinamento giù, i tocchi a destra e a sinistra col rovescio, le barre di avanzamento,
+`StoryGround` col tema finto, le copie di `displayLarge` a 56, 46, 38 e 72 sp. Fa tutto l'engine.
+
+**Resta di Fluidify**, com'era dopo la revisione:
+- la musica: il focus si tiene **solo mentre l'anteprima suona**; la pausa è una scelta e ferma anche la
+  musica (`state.paused`), il dito tenuto no; Muto in alto (`actions`);
+- la **chiusura a `ON_STOP`** (schermo spento, un'altra app): la canzone di prima è libera di ripartire;
+- account e stagione (nella home, non toccati);
+- la canzone in fondo (`footer`, raggiungibile da TalkBack) che va **in coda**;
+- «Condividi questa storia» in alto (`actions`), col foglio dell'engine sopra le storie.
+
+Il resto:
+- **FY-11**: lo sfondo è l'aurora dell'engine coi colori della storia (`FluidStory.ground`/`accent`), che
+  passa ai colori nuovi in un quarto di secondo; l'inchiostro lo sceglie l'engine.
+- **FY-12**: i tre titoli più grandi di Spotify sono la scala «manifesto» (64, 52, 40 sp) e i minuti
+  `manifestoNumeric` (72 sp, cifre tabulari), tutti con `FluidManifestoText`: col testo grande si
+  rimpiccioliscono a parole intere, senza uscire dallo schermo. Le misure piccole restano copie degli stili
+  normali.
+- **TalkBack**: la storia si legge dalla sua descrizione intera (`WrappedFeed.spoken`), le parole disegnate
+  sono mute. Le parole del visore (`FluidStoriesLabels`) sono quelle del Wrapped nelle 8 lingue, più due
+  nuove: «In pausa» e «Storia %1$d di %2$d».
+- Nell'immagine condivisa resta lo sfondo fermo (l'aurora non si disegna su una tela software).
+
+### F8.99 (FY-30): «Impostazioni di Soloist ›»
+
+`FluidExperiment(hasSettings = true)` e `fluidExperimentsSection(…, onOpenSettings = …)`: con Soloist
+acceso la sua riga mostra «Impostazioni di Soloist ›» (bersaglio da 48 dp, azione per TalkBack) e il tocco
+apre la pagina di Soloist senza spegnerlo. **Tolta** la riga «Soloist ›» che l'app metteva sotto la
+sezione (`SoloistLabRow`). La pagina «Soloist» resta anche fra le pagine delle impostazioni.
 
 ## Le prove sul telefono
 
@@ -163,13 +229,10 @@ blocco B (Soloist).
 
 ## Richieste all'engine
 
-Nessuna per ora (`RICHIESTE-FY-INTERFACCIA.md` non serve).
+Una, bassa: **FY-50**, il foglio Condividi dalle risorse dell'app (oggi le sue 30 parole si passano una per una). In [RICHIESTE-FY-INTERFACCIA.md](RICHIESTE-FY-INTERFACCIA.md).
 
 ## Domande per Alessio
 
 1. **Ricerche recenti**: le righe di artisti, album e playlist si tolgono col gesto (o con «Cancella»), ma
    non hanno il menu «…» come i brani. Va bene così, o vuoi il «…» anche lì (con «Togli dalle ricerche
    recenti» e poco altro)?
-2. **Condividere una storia**: per ora si apre direttamente il foglio di Android. Con la R26 si può usare
-   anche il foglio dell'engine, che in più ha «Copia» e «Salva in File» (l'immagine nella galleria). Lo
-   vuoi, o basta il foglio di Android?
