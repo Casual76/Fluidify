@@ -1,6 +1,10 @@
 package dev.lelonio.square
 
 import android.app.Application
+import dev.antigravity.fluidengine.diagnostics.FluidDiagnostics
+import dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsConfig
+import dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsConsent
+import dev.antigravity.fluidengine.foundation.lab.FluidLab
 import dev.antigravity.fluidengine.storage.EngineSettingsStore
 import dev.lelonio.square.auth.TokenStore
 import dev.lelonio.square.auth.WebApiAccount
@@ -44,8 +48,22 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
     var airPodsRuntime: dev.lelonio.square.airpods.runtime.android.AirPodsAndroidController? = null
         private set
 
+    internal val experimentLab by lazy {
+        // Register each experiment here when its runtime is linked.
+        FluidLab.create(this, emptyList())
+    }
+
+    internal val diagnostics by lazy {
+        FluidDiagnostics.install(this, FluidDiagnosticsConfig(getString(R.string.app_name), endpoint = null))
+            .also {
+                it.includeExperiments(experimentLab)
+                if (it.consent.value == FluidDiagnosticsConsent.NotAsked) it.setConsent(false)
+            }
+    }
+
     override fun onCreate() {
         super.onCreate()
+        diagnostics
         // Synchronous bootstrap, before Spotify consumers or application collectors exist.
         downloadSettings.offlineMode.value
         airPodsVisibility.attach(this)

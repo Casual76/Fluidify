@@ -1,7 +1,6 @@
 package dev.lelonio.square.ui.theme
 
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
-import dev.antigravity.fluidengine.ui.fluid.FluidMotionPolicyProvider
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -100,7 +99,7 @@ fun SquareTheme(
      */
     systemBars: Boolean = true,
     content: @Composable () -> Unit,
-) = FluidMotionPolicyProvider {
+) {
     val app = LocalContext.current.applicationContext as? SquareApplication
     val accentSettings = if (seed == null && app != null) {
         app.fallbackAccent.collectAsStateWithLifecycle().value

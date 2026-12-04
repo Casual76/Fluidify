@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_local_subtitle">Salva o condividi una segnalazione come file ZIP</string>
+    <string name="feedback_prepare_zip">Prepara il file ZIP</string>
+    <string name="feedback_save_or_share">Scegli dove salvarlo o come condividerlo.</string>
+    <string name="diagnostics_local_title">Raccogli diagnostica su questo dispositivo</string>
+    <string name="diagnostics_local_subtitle">Registra arresti, blocchi e schermate lente</string>
+    <string name="diagnostics_local_on">I rapporti restano su questo dispositivo. Puoi includere gli ultimi arresti in una segnalazione da salvare o condividere.</string>
+    <string name="diagnostics_local_off">La raccolta della diagnostica è disattivata.</string>
+    <string name="diagnostics_local_empty">Nessun rapporto su questo dispositivo</string>
+    <string name="diagnostics_local_empty_detail">Quando la raccolta è attiva, qui compaiono i rapporti su arresti e rallentamenti.</string>
+</resources>

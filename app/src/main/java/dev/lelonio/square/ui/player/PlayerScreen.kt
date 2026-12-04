@@ -1091,7 +1091,7 @@ fun PlayerScreen(
                                     onNext = onNext,
                                     onPrevious = onPrevious,
                                     canGoNext = state.hasNext,
-                                    canGoPrevious = state.hasPrevious,
+                                    canGoPrevious = state.canGoPrevious,
                                     followFinger = false,
                                     onDrag = { canvasShift.floatValue = it },
                                     onTap = { immersive = !immersive },
@@ -1932,7 +1932,7 @@ private fun Cover(
         onNext = onNext,
         onPrevious = onPrevious,
         canGoNext = state.hasNext,
-        canGoPrevious = state.hasPrevious,
+        canGoPrevious = state.canGoPrevious,
         onTap = onToggleImmersive,
         onPullDown = onLeaveImmersive,
         modifier = Modifier
@@ -2148,7 +2148,7 @@ internal fun Controls(
     val previous: @Composable () -> Unit = {
         RoundGlassButton(
             size = SkipDisc,
-            enabled = state.hasPrevious,
+            enabled = state.canGoPrevious,
             isInteractive = isInteractive,
             // The button's own click: a second Tap here was a double knock.
             onClick = onPrevious,

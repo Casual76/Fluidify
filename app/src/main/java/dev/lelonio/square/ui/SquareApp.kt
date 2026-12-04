@@ -183,6 +183,7 @@ import dev.lelonio.square.ui.player.PlayerScreen
 import dev.lelonio.square.ui.player.progressOf
 import dev.lelonio.square.ui.player.rememberPlaybackState
 import dev.lelonio.square.ui.player.rememberPositionMs
+import dev.lelonio.square.ui.player.seekToPreviousOrRestart
 import dev.lelonio.square.playback.rememberDisplayedPlaybackQueue
 import dev.lelonio.square.ui.library.PlaylistPlaybackActions
 import dev.lelonio.square.ui.search.SearchScreen
@@ -252,6 +253,7 @@ object Routes {
     const val LISTENING_HISTORY = "listening-history"
     const val PLAYLIST = PlaylistDestination.route
     const val SETTINGS = "settings"
+    const val DIAGNOSTICS = "diagnostics"
     const val AIRPODS = "airpods"
 }
 
@@ -947,7 +949,7 @@ fun SquareApp(
                     if (spotifyVideoOn) {
                         dev.lelonio.square.backend.spotify.SpotifyVideoMode.skip(forward = false)
                     } else {
-                        player.seekToPreviousMediaItem()
+                        player.seekToPreviousOrRestart()
                     }
                 },
                 onSeek = { player.seekTo(it) },
@@ -992,6 +994,9 @@ fun SquareApp(
         LocalFluidifyPageAmbient provides pageAmbient,
     ) {
     SquareTheme(seed = accent.takeIf { playback.hasItem }) {
+        dev.lelonio.square.ui.settings.FluidifyProblemReportHost(
+            lab = (context.applicationContext as dev.lelonio.square.SquareApplication).experimentLab,
+        ) {
         // Material's default content colour is black, and it used to arrive from
         // the Surface that wrapped this tree. That Surface is gone — it painted
         // an opaque page over the backdrop — so the colour has to be provided
@@ -1061,6 +1066,11 @@ fun SquareApp(
                     navController.switchTab(wanted)
                 }
                 val route = currentEntry?.destination?.route
+                route?.let {
+                    dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsPage(
+                        if (it == Routes.PLAYLIST) "playlist" else it,
+                    )
+                }
                 val navigationAuthority = viewModel.playlistAuthority()
                 var i10WebApiRequest by remember(navigationAuthority) {
                     mutableStateOf<dev.lelonio.square.ui.settings.I10WebApiRequest?>(null)
@@ -1311,7 +1321,9 @@ fun SquareApp(
                 val chromeState = remember(pageHost) {
                     derivedStateOf {
                         1f - pageHost.fractionToward { entry ->
-                            (entry as? NavBackStackEntry)?.destination?.route in setOf(Routes.SETTINGS, Routes.AIRPODS, Routes.LISTENING_STATS)
+                            (entry as? NavBackStackEntry)?.destination?.route in setOf(
+                                Routes.SETTINGS, Routes.DIAGNOSTICS, Routes.AIRPODS, Routes.LISTENING_STATS,
+                            )
                         }
                     }
                 }
@@ -1614,6 +1626,7 @@ fun SquareApp(
                         fluidifyComposable(Routes.SETTINGS, transition = FluidPageTransition.Expand) {
                             SettingsScreen(
                                 onOpenAirPods = { airPodsHost.dismissQuick(); navController.navigate(Routes.AIRPODS) },
+                                onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
                                 state = state,
                                 webApi = webApi,
                                 contentPadding = settingsPadding,
@@ -1630,6 +1643,14 @@ fun SquareApp(
                                 showLocalFiles = showLocalFiles,
                                 onShowLocalFiles = viewModel::setShowLocalFiles,
                                 onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        fluidifyComposable(Routes.DIAGNOSTICS) {
+                            dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsDataPage(
+                                diagnostics = (context.applicationContext as dev.lelonio.square.SquareApplication).diagnostics,
+                                onBack = { navController.popBackStack() },
+                                labels = dev.lelonio.square.ui.settings.localDiagnosticsLabels(),
                             )
                         }
 
@@ -2159,7 +2180,7 @@ fun SquareApp(
                                 onPrevious = {
                                     viewModel.cancelRadio()
                                     if (remote != null) onRemote(RemoteConnect::previous)
-                                    else player?.seekToPreviousMediaItem()
+                                    else player?.seekToPreviousOrRestart()
                                 },
                                 onSeek = { positionMillis -> player?.seekTo(positionMillis) },
                             )
@@ -2593,7 +2614,7 @@ fun SquareApp(
                                 onPrevious = {
                                     viewModel.cancelRadio()
                                     if (remote != null) onRemote(RemoteConnect::previous)
-                                    else player?.seekToPreviousMediaItem()
+                                    else player?.seekToPreviousOrRestart()
                                 },
                             )
                         }
@@ -2814,7 +2835,7 @@ fun SquareApp(
                                         dev.lelonio.square.backend.spotify
                                             .SpotifyVideoMode.skip(forward = false)
                                     } else {
-                                        player?.seekToPreviousMediaItem()
+                                        player?.seekToPreviousOrRestart()
                                     }
                                 },
                                 onSeek = onSeekAction,
@@ -3253,6 +3274,7 @@ fun SquareApp(
                     }
                 }
             }
+        }
         }
     }
     }
