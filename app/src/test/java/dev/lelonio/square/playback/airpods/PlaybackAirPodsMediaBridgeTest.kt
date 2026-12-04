@@ -57,6 +57,39 @@ class PlaybackAirPodsMediaBridgeTest {
         assertNull(evidence.read(route(false).copy(devices = listOf(device.copy(type = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))), pair, false, setOf(7)))
         assertNull(evidence.read(route(false).copy(devices = emptyList()), pair, false, setOf(7)))
     }
+    @Test fun onlyTheExoSinkCarriesTheProofAcrossItsOwnNewTrackOnTheSameDevice() {
+        for (exo in listOf(false, true)) {
+            val evidence = AirPodsRouteEvidence(sameDeviceAcrossTracks = exo)
+            val first = evidence.read(route(generation = 2), pair, true, setOf(7))
+            assertEquals("audiotrack:2:7", first)
+            // The flush of a seek: no track, then a new track on the same device, not started yet.
+            val gap = evidence.read(route(false, 3).copy(devices = emptyList()), pair, false, setOf(7))
+            val created = evidence.read(route(false, 4), pair, false, setOf(7))
+            val playing = evidence.read(route(true, 4), pair, true, setOf(7))
+            if (exo) {
+                assertEquals(first, gap); assertEquals(first, created); assertEquals(first, playing)
+            } else { // librespot: unchanged, every new track is a new proof
+                assertNull(gap); assertNull(created); assertEquals("audiotrack:4:7", playing)
+            }
+        }
+    }
+    @Test fun exoCarryNeverCrossesToAnotherOutput() {
+        val speaker = device.copy(id = 2, type = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, address = null)
+        for (other in listOf(speaker, device.copy(id = 9))) {
+            val evidence = AirPodsRouteEvidence(sameDeviceAcrossTracks = true)
+            evidence.read(route(generation = 2), pair, true, setOf(7, 9))
+            assertNull(evidence.read(route(false, 3).copy(devices = listOf(other)), pair, false, setOf(7, 9)))
+            // The chain is broken: the AirPods again are a new proof with a new id.
+            assertNull(evidence.read(route(false, 4), pair, false, setOf(7, 9)))
+            assertEquals("audiotrack:4:7", evidence.read(route(true, 4), pair, true, setOf(7, 9)))
+        }
+        val evidence = AirPodsRouteEvidence(sameDeviceAcrossTracks = true)
+        evidence.read(route(generation = 2), pair, true, setOf(7))
+        // Playing with a silent renderer is not carried, nor a device that disconnected.
+        assertNull(evidence.read(route(false, 3), pair, true, setOf(7)))
+        evidence.read(route(generation = 4), pair, true, setOf(7))
+        assertNull(evidence.read(route(false, 5).copy(devices = emptyList()), pair, false, emptySet()))
+    }
     private class Raw {
         var playing = true
         var ready: Boolean? = null
