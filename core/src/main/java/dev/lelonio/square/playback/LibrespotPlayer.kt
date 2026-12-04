@@ -540,11 +540,15 @@ class LibrespotPlayer(
         onQueueChanged()
     }
 
+    /** Temporary filter for a device this player is handing off to locally. */
+    var ignoreRemoteProjection: ((String) -> Boolean)? = null
+
     fun showRemote(
         playback: dev.lelonio.square.data.RemotePlayback?,
         queue: dev.lelonio.square.data.RemoteQueue = dev.lelonio.square.data.RemoteQueue(),
     ) {
         if (released || (queueLoadPending && takeOverUntil != 0L)) return
+        if (playback != null && ignoreRemoteProjection?.invoke(playback.deviceId) == true) return
         if (playback != null && android.os.SystemClock.uptimeMillis() < ignoreRetiredProjectionUntil &&
             !runCatching { elsewhereCommand() }.getOrDefault(true)
         ) return

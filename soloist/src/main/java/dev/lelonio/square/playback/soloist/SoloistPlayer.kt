@@ -21,6 +21,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -150,7 +152,7 @@ class SoloistPlayer(
     }
 
     /** One command, on the channel's single reader: in the order they were asked. */
-    private fun run(command: SoloistCommand) {
+    private suspend fun run(command: SoloistCommand) {
         when (command) {
             is SoloistCommand.Socket -> engine.send(command.message)
             is SoloistCommand.Edit -> sender.edit(command.op, command.uid, command.before)
@@ -158,7 +160,11 @@ class SoloistPlayer(
                 val request = command.request
                 // A new play: Soloist mixes it or not anew (Mix, S7).
                 engine.onPlaySent()
-                if (sender.play(request)) {
+                val sent = sender.play(request)
+                // The native send can outlive release. A cancelled worker must
+                // leave any subsequent socket commands and options alone.
+                currentCoroutineContext().ensureActive()
+                if (sent) {
                     // A play turns Smart Shuffle off on Soloist: kept from one playlist to the next (Square 6de91320).
                     if (request.orderedRepeat == null && SoloistShuffle.wanted &&
                         SoloistContexts.smartShuffleOffered(request.contextUri)

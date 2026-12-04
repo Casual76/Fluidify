@@ -29,8 +29,10 @@ class C25MediaButtonReceiverTest {
         val context = RuntimeEnvironment.getApplication()
         val receivers = context.packageManager.queryBroadcastReceivers(
             Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(context.packageName), 0,
-        ).map { it.activityInfo.name }
-        assertTrue("receivers: $receivers", ColdMediaButtonReceiver::class.java.name in receivers)
+        )
+        val receiver = receivers.single { it.activityInfo.name == ColdMediaButtonReceiver::class.java.name }
+        assertTrue(receiver.activityInfo.exported)
+        assertNull(receiver.activityInfo.permission)
     }
 
     @Test fun theReceiverHasOneServiceToResumeIn() {
@@ -59,6 +61,13 @@ class C25MediaButtonReceiverTest {
     @Test fun revokedAccountDoesNotRequestForegroundStartEvenWithSavedQueue() {
         saveQueue()
         ColdMediaButtonReceiver { false }.onReceive(context, keyPress())
+        assertNull(shadowOf(context).nextStartedService)
+    }
+
+    @Test fun unrelatedKeyDoesNotRequestForegroundStartWithAValidAccountAndQueue() {
+        saveQueue()
+        val key = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP)
+        ColdMediaButtonReceiver { true }.onReceive(context, keyPress().putExtra(Intent.EXTRA_KEY_EVENT, key))
         assertNull(shadowOf(context).nextStartedService)
     }
 

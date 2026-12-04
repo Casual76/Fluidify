@@ -410,7 +410,7 @@ class SoloistLink(
             fadeOutParked {
                 main.post {
                     if (generation == handoverGeneration && current()) {
-                        parked.pause()
+                        if (!parked.isMirroring) parked.pause()
                         SoloistProcessFlags.switches.keepSounding(false)
                     }
                 }
@@ -476,12 +476,10 @@ class SoloistLink(
         pauseIfStillActive()
     }
 
-    /** Waited for the released player's command worker before calling this. */
-    suspend fun pauseAbandonedTrial() {
+    /** Enqueue a socket pause after the released player's command worker has stopped. */
+    fun pauseAbandonedTrial() {
         if (!active || SoloistFront.active.value) return
-        withContext(Dispatchers.IO) {
-            if (!SoloistFront.active.value) runCatching { soloist.engine.send(SoloistMessages.pause()) }
-        }
+        runCatching { soloist.engine.send(SoloistMessages.pause()) }
     }
 
     /**
@@ -511,6 +509,7 @@ class SoloistLink(
 
         /** How long librespot goes on at most while Soloist starts. */
         const val HANDOVER_MS = 8_000L
+        const val CLEANUP_MS = 2_500L
         const val FADE_MS = 400L
         const val LEAVE_PAUSE_MS = 3_000L
         const val TICK_MS = 30_000L

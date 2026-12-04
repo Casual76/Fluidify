@@ -8,12 +8,15 @@ import android.content.Intent
 import android.os.Looper
 import android.view.KeyEvent
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.session.MediaLibraryService
 import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.auth.TokenStore
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.PlaybackStore
+import dev.lelonio.square.data.RemoteConnect
 import dev.lelonio.square.data.RemotePlayback
+import dev.lelonio.square.data.RemoteQueue
 import dev.lelonio.square.data.SavedPlayback
 import dev.lelonio.square.playback.soloist.EngineDecision
 import dev.lelonio.square.playback.soloist.SoloistEngineChoice
@@ -38,6 +41,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -56,10 +60,14 @@ class PlaybackServiceReviewTest {
     private lateinit var local: LibrespotPlayer
     private lateinit var link: SoloistLink
     private var pauses = 0
+    private var reclaims = 0
     private var loads = 0
     private val queue = PlayQueue()
     private val requests = LinkedBlockingQueue<SoloistPlayRequest>()
     private val switches = SoloistProcessFlags.switches
+    private var beforePlayReturns: () -> Unit = {}
+    private val keepSounding = mutableListOf<Boolean>()
+    private var failAfterSwap = false
     private val tracks = listOf("first", "second", "third").map { id ->
         CatalogTrack("spotify:track:$id", id, "Artist")
     }
@@ -80,14 +88,17 @@ class PlaybackServiceReviewTest {
             loadQueueCommand = { _, _, _, _, _, _, _ -> loads++ },
             playCommand = {}, pauseCommand = { pauses++ }, refreshRemoteState = {},
             queueIsAdopted = { true }, nativeQueueSnapshot = { "{}" }, elsewhereCommand = { false },
+            takeOverCommand = { reclaims++ },
         ).also { it.shutdownEngineOnRelease = false }
         ReflectionHelpers.setField(service, "container", app)
         ReflectionHelpers.setField(service, "playbackStore", store)
         ReflectionHelpers.setField(service, "player", local)
         ReflectionHelpers.setField(service, "librespot", local)
         SoloistProcessFlags.switches = object : SoloistProcessFlags.Switches {
-            override fun keepSounding(on: Boolean) = Unit
-            override fun soloistOwns(on: Boolean) = Unit
+            override fun keepSounding(on: Boolean) { keepSounding += on }
+            override fun soloistOwns(on: Boolean) {
+                check(!on || !failAfterSwap) { "failure after installing Soloist" }
+            }
             override fun connectHidden(on: Boolean) = Unit
         }
     }
@@ -99,12 +110,13 @@ class PlaybackServiceReviewTest {
         if (::link.isInitialized) {
             link.release()
             app.wearBridge.detach()
-            ReflectionHelpers.callInstanceMethod<Unit>(service, "detachAirPodsPlayer")
         }
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "detachAirPodsPlayer")
         val front = ReflectionHelpers.getField<androidx.media3.common.Player>(service, "player")
         if (front !== local) front.release()
         local.release()
         SoloistProcessFlags.switches = switches
+        RemoteConnect.clear()
         store.clear()
         main.idle()
     }
@@ -152,13 +164,46 @@ class PlaybackServiceReviewTest {
         assertFalse(local.isLocalPlaybackRequested)
     }
 
+    @Test fun twoResumeCommandsWithoutConfirmedPlayStillTimeOut() {
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "attachAirPodsPlayer")
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "watchColdMediaButtonPlay")
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "transportIntent")
+        choose()
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "transportIntent")
+        local.play()
+        main.idleFor(Duration.ofMillis(14_999))
+        assertFalse(shadowOf(service).isStoppedBySelf)
+        assertFalse(local.isPlaying)
+        main.idleFor(Duration.ofMillis(1))
+        assertTrue(shadowOf(service).isStoppedBySelf)
+    }
+
+    @Test fun aConfirmedLocalPlayDisarmsTheColdStartDeadlineEvenIfItThenPauses() {
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "attachAirPodsPlayer")
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "watchColdMediaButtonPlay")
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", local.currentMediaItem!!.mediaId, 1_000L)
+        main.idle()
+        assertTrue(local.isPlaying)
+        local.pause()
+        local.onEvent("paused", local.currentMediaItem!!.mediaId, 1_000L)
+        main.idleFor(Duration.ofSeconds(15))
+        assertFalse(shadowOf(service).isStoppedBySelf)
+    }
+
     private fun observeSoloist() {
         context.applicationInfo.nativeLibraryDir = context.cacheDir.resolve("fixture-native").absolutePath
         link = SoloistLink(context, isDownloaded = { false }, offline = { false })
         ReflectionHelpers.setField(service, "soloistLink\$delegate", lazyOf(link))
         ReflectionHelpers.setField(link, "decision", EngineDecision(SoloistEngineChoice.SOLOIST))
         ReflectionHelpers.setField(link, "sender", object : SoloistQueueSender {
-            override fun play(request: SoloistPlayRequest): Boolean = requests.offer(request)
+            override fun play(request: SoloistPlayRequest): Boolean {
+                requests.offer(request)
+                beforePlayReturns()
+                return true
+            }
             override fun edit(op: String, uid: String, before: String?): Boolean = false
             override fun command(body: String): Boolean = false
         })
@@ -251,6 +296,127 @@ class PlaybackServiceReviewTest {
         assertEquals(0, pauses)
         assertTrue(local.isLocalPlaybackRequested)
         assertTrue(local.isPlaying)
+    }
+
+    @Test fun fadeDoesNotPauseADeviceThatBecameMirroredBeforeThePostedCallback() {
+        startTrial()
+        val candidate = link.newPlayer(Looper.getMainLooper())
+        try {
+            link.onSoloistFront(
+                parked = local,
+                audible = true,
+                current = { true },
+                fadeOutParked = { it() },
+                onTimeout = { error("the trial was already audible") },
+                front = candidate,
+            )
+            local.showRemote(projection("pc"))
+            assertTrue(local.isMirroring)
+            var transportCommands = 0
+            local.observeAirPodsCommands { transportCommands++ }.use { main.idle() }
+            assertTrue(local.isPlaying)
+            assertEquals(0, transportCommands)
+            assertEquals(0, pauses)
+            assertEquals(false, keepSounding.last())
+        } finally {
+            candidate.release()
+        }
+    }
+
+    @Test fun timedOutCleanupClearsKeepSoundingAndRechecksAnExternalTransfer() {
+        val unblock = CountDownLatch(1)
+        beforePlayReturns = { check(unblock.await(30, TimeUnit.SECONDS)) }
+        try {
+            startTrial()
+            main.idleFor(Duration.ofMillis(SoloistLink.HANDOVER_MS + 1))
+            assertEquals(true, keepSounding.last())
+            assertNull(ReflectionHelpers.getField<Any?>(service, "soloistTrial"))
+            setSoloistActive()
+            main.idle()
+            assertSame(local, front)
+            val updatesBeforeDeadline = keepSounding.size
+            main.idleFor(Duration.ofMillis(SoloistLink.CLEANUP_MS + 1))
+            assertTrue(handoverDiagnostics(), front is SoloistPlayer)
+            // Cleanup clears its flag before the new owner starts its own fade.
+            assertEquals(listOf(false, true), keepSounding.drop(updatesBeforeDeadline))
+            assertEquals(0, reclaims)
+        } finally {
+            unblock.countDown()
+        }
+    }
+
+    private fun setSoloistActive() {
+        ReflectionHelpers.getField<MutableStateFlow<Boolean>>(RemoteConnect, "_soloistActive").value = true
+        main.idle()
+    }
+
+    @Test fun failedTrialReclaimsAnActivationSeenBeforeTheCleanup() {
+        startTrial()
+        setSoloistActive()
+        main.idleFor(Duration.ofMillis(SoloistLink.HANDOVER_MS + SoloistLink.CLEANUP_MS + 100))
+        assertSame(local, front)
+        assertEquals(1, reclaims)
+    }
+
+    @Test fun failedTrialIsRememberedAcrossBufferingUntilTheNextCommand() {
+        val request = startTrial()
+        main.idleFor(Duration.ofMillis(SoloistLink.HANDOVER_MS + SoloistLink.CLEANUP_MS + 100))
+        val uri = request.uris[request.index]
+        // A temporary change in the renderer state keeps the same queue and intent.
+        ReflectionHelpers.setField(local, "playbackState", Player.STATE_BUFFERING)
+        val changes = ReflectionHelpers.getField<kotlinx.coroutines.channels.Channel<Unit>>(service, "soloistChanges")
+        changes.trySend(Unit)
+        main.idle()
+        assertFalse(local.canHandOverQueue)
+        local.onEvent("playing", uri, 1_000L)
+        main.idle()
+        assertSame(local, front)
+        assertTrue(local.canHandOverQueue)
+        assertNull(requests.poll(200, TimeUnit.MILLISECONDS))
+
+        sessionPlayer.seekTo(2_000L)
+        main.idle()
+        assertEquals(uri, requests.poll(5, TimeUnit.SECONDS)?.let { it.uris[it.index] })
+    }
+
+    @Test fun failureAfterInstallingAPausedCandidateKeepsItUsable() {
+        observeSoloist()
+        choose()
+        local.onEvent("paused", local.currentMediaItem!!.mediaId, 1_000L)
+        failAfterSwap = true
+        ready()
+        assertTrue(handoverDiagnostics(), front is SoloistPlayer)
+        assertTrue(handoverDiagnostics().contains("failure after installing Soloist"))
+        sessionPlayer.play()
+        assertNotNull(requests.poll(5, TimeUnit.SECONDS))
+    }
+
+    private fun projection(device: String) = RemotePlayback(
+        device, device, tracks[0].uri, "Other track", "Artist", "", "", "", 0, 60_000,
+        playing = true, shuffle = false, repeatContext = false, repeatTrack = false,
+    )
+
+    @Test fun aTrialIgnoresOnlyTheProjectionFromItsOwnSoloistDevice() {
+        RemoteConnect.setSoloistDevice("soloist")
+        startTrial()
+        val projections = ReflectionHelpers.getField<MutableStateFlow<RemoteConnect.Projection>>(
+            RemoteConnect, "_projection",
+        )
+        val soloist = projection("soloist")
+        projections.value = RemoteConnect.Projection(
+            null, RemoteQueue(), null, elsewhere = true, activeDeviceId = soloist.deviceId,
+        )
+        local.showRemote(soloist)
+        main.idle()
+        assertFalse(local.isMirroring)
+        assertNotNull(ReflectionHelpers.getField<Any?>(service, "soloistTrial"))
+
+        val pc = projection("pc")
+        projections.value = RemoteConnect.Projection(pc, RemoteQueue(), null, elsewhere = true, activeDeviceId = pc.deviceId)
+        local.showRemote(pc)
+        main.idle()
+        assertTrue(local.isMirroring)
+        assertNull(ReflectionHelpers.getField<Any?>(service, "soloistTrial"))
     }
 
     @Test fun aPauseWhileWarmingUpWinsOverLateSoloistAudio() {
