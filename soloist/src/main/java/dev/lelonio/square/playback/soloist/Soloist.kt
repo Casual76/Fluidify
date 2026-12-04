@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.StatFs
 import android.provider.Settings
+import dev.lelonio.square.playback.ConnectName
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +81,7 @@ class AndroidSoloistHost(
     override val home: File = SoloistRuntime.home(context)
     override val nativeDir: File = SoloistRuntime.nativeDir(context)
     override val tmpDir: File = context.cacheDir
-    override val testBuild: Boolean = context.packageName.endsWith(".e4")
+    override val testBuild: Boolean = ConnectName.isTestBuild(context.packageName)
 
     override fun openAudio(): File? = audio?.open()
     override fun closeAudio() {
@@ -91,6 +92,7 @@ class AndroidSoloistHost(
     override fun wanted() = SoloistSwitch.current.wanted
     override fun online() = network()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
 
+    // SoloistConnectName resolves the commercial name from this hardware model.
     override fun deviceName(): String = Build.MODEL
 
     override fun appUsername(): String? = username()
@@ -207,7 +209,8 @@ class Soloist private constructor(context: Context) {
      * guide shows it word for word (Square PR #277), so the right one is
      * chosen among the devices (#261).
      */
-    fun connectName(): String = SoloistConnectName.of(Build.MODEL, app.packageName.endsWith(".e4"))
+    fun connectName(): String =
+        SoloistConnectName.of(Build.MODEL, ConnectName.isTestBuild(app.packageName))
 
     /** The account librespot is signed in to, for the account check (S4 wires it). */
     @Volatile

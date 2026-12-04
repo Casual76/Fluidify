@@ -16,14 +16,16 @@ import org.robolectric.shadows.ShadowBuild
 class WatchNameTest {
     @Test fun connectUsesTheModelEvenWhenTheWatchHasAPersonalName() {
         val app = RuntimeEnvironment.getApplication()
-        ShadowBuild.setModel("Galaxy Watch7")
         Settings.Global.putString(app.contentResolver, Settings.Global.DEVICE_NAME, "Personal watch")
         for (test in listOf(false, true)) {
             val context = object : ContextWrapper(app) {
                 override fun getPackageName() = "dev.pampa.fluidify" + if (test) ".e4" else ""
             }
             val suffix = if (test) " (Fluidify prova)" else " (Fluidify)"
-            assertEquals("Galaxy Watch7" + suffix, WatchName.connectName(context))
+            for (model in listOf("SM-L300", "SM-L310", "SM-L305F", "SM-L315U")) {
+                ShadowBuild.setModel(model)
+                assertEquals(model, "Galaxy Watch7" + suffix, WatchName.connectName(context))
+            }
         }
     }
 }

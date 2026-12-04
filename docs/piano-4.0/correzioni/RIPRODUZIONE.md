@@ -13,7 +13,7 @@ Ramo `t3/fluidify-riproduzione`, partito da `e71fadfb` (`t3/fluidify-4`, engine 
 |---|---|---|
 | **R10** | Interruttore «Continua a suonare se chiudi l'app», **spento di serie** | **fatta** |
 | **R12** | Con la musica su un altro dispositivo, i tasti del volume del telefono muovono quel dispositivo | **fatta** |
-| **R13** | In Spotify il telefono si chiama «<modello> (Fluidify)»; la copia di prova «(Fluidify prova)» | **fatta**, anche per l'orologio |
+| **R13** | In Spotify il telefono si chiama «Galaxy S25 (Fluidify)». La copia di prova dice «Galaxy S25 (Fluidify prova)» | **fatta**, anche per l’orologio |
 | **C25** | Il tasto delle cuffie fa ripartire la musica anche ad app chiusa | **fatta** |
 | **C26** | Dopo «suona qui» la canzone scelta parte davvero | **fatta**, adattata |
 | **Soloist subito** | Quando Soloist è pronto, prende la coda del telefono anche in pausa | **fatta**, con conferma dell’audio prima della sfumatura |
@@ -66,27 +66,23 @@ Chi non usa Soloist vede solo R10 (spento), R12, R13, C25, C26 e C24. Niente pub
 - **Test**: `R12RemoteVolumeKeysTest` (6: tasti al PC, ritorno al valore dell'account,
   Soloist resta di Android, dispositivo senza volume, telefono e ultimo brano, passi ↔ valore).
 
-### R13 — «<modello> (Fluidify)» in Connect — fatta
+### R13 — Il nome commerciale del modello in Connect — fatta
 
-- **Da**: Square `cec76126` e `6de91320`.
-- **Cosa cambia**: il dispositivo di librespot non si chiama più col solo modello
-  («SM-S931B», che può essere anche il nome dell'app Spotify sullo stesso telefono). Ora è
-  «Galaxy S25 (Fluidify)»: il modello del telefono, lo stesso che usa Soloist
-  («Galaxy S25 · Soloist (Fluidify)»). Così si vedono due player dello stesso telefono,
-  distinguibili.
-- **Copia di prova `.e4`**: «Galaxy S25 (Fluidify prova)» e «… · Soloist (Fluidify prova)»,
-  come già faceva Soloist: sull'account si distingue dall'app vera.
-- **Anche**:
-  - l'orologio quando suona da solo: «Galaxy Watch7 (Fluidify)» / «(Fluidify prova)»;
-  - la riga «Dispositivo Connect» delle impostazioni;
-  - la riga del telefono nell'elenco dei dispositivi dell'orologio.
-- **Modello**: viene da `Build.MODEL`. Su alcuni dispositivi Android restituisce il codice del
-  modello. Il nome personale nelle impostazioni non entra in Connect.
-- **File**: `P/ConnectName.kt`, `P/PlaybackService.kt`, `app/…/ui/SquareApp.kt` (una riga),
-  `app/…/wear/WearRpcHandler.kt` (una riga), `W/standalone/WatchName.kt`, `WatchEngine.kt`,
-  `LocalControls.kt`.
-- **Test**: `ConnectNameTest` prova nomi e suffissi, incluso il limite Unicode.
-  `WatchNameTest` verifica il modello anche con un altro nome nelle impostazioni.
+- Il telefono di Alessio compare come «Galaxy S25 (Fluidify)» con librespot e
+  «Galaxy S25 · Soloist (Fluidify)» con Soloist. La copia `.e4` usa «(Fluidify prova)»
+  in entrambi i nomi.
+- La riga «Dispositivo Connect» nelle impostazioni e la riga del telefono vista
+  dall’orologio mostrano «Galaxy S25 (Fluidify)» con il suffisso della copia in uso.
+  Quando l’orologio suona da solo, compare come «Galaxy Watch7 (Fluidify)» o
+  «Galaxy Watch7 (Fluidify prova)».
+- Un elenco nell’app riconosce le varianti di paese dei Samsung Galaxy recenti.
+  Per esempio, `SM-S931B`, `SM-S931U` e `SM-S931N` danno tutti «Galaxy S25».
+  Il nome già leggibile di un Pixel e i codici sconosciuti si usano come li dà Android.
+  Connect usa il modello di fabbrica ed esclude il nome personale impostato in Android.
+  [Catalogo dei modelli Google Play](https://storage.googleapis.com/play_public/supported_devices.html)
+- `ConnectNameTest`, `WatchNameTest` e `SoloistPolicyTest` verificano i codici del Galaxy S25,
+  del Tab S9 (`SM-X710` Wi-Fi e `SM-X716B` 5G) e del Watch7 (`SM-L300`, `SM-L310`
+  e le varianti LTE), i suffissi, il codice sconosciuto e il limite di 64 caratteri.
 
 ### C25 — tasto delle cuffie ad app chiusa — fatta
 
@@ -245,6 +241,11 @@ Nessuna: niente FY nuove.
 Aggiunte a [PROVE-SESSIONE.md](../PROVE-SESSIONE.md): **A14–A20** nel blocco A (senza
 Soloist, circa 1 h 30 min) e **B27–B30** nel blocco B (Soloist, circa 35 min).
 
+In A16, con la copia `.e4`, cercare «Galaxy S25 (Fluidify prova)» in Spotify, nelle
+impostazioni di Fluidify e nell’elenco del polso. Facendo suonare l’orologio da solo,
+cercare «Galaxy Watch7 (Fluidify prova)». In B28, cercare «Galaxy S25 · Soloist
+(Fluidify prova)» in Spotify.
+
 ## Dopo la revisione
 
 La ripresa in pausa e il nome basato sul modello seguono le scelte di Alessio. A14–A20 e
@@ -305,5 +306,7 @@ per distinguere il volume a zero da un dispositivo che non offre il controllo.
 | `fy-rip-rev-sfumature` | PASS. XML verificati, 41 test senza errori o salti. Verdi i 25 casi di play e pausa di I04, gli 8 di C26 e gli 8 del servizio |
 | `fy-rip-rev-con-soloist-finale` | PASS in 22 min con Java 21. Entrambi gli APK e il manifest verificati. XML dei cinque moduli, 3.045 test senza errori o salti. Telefono 2.535, core 62, Soloist 149, Wear 202 e wear-protocol 97. Gli esiti Soloist e wear-protocol erano aggiornati per Gradle. Il core Rust era già compilato per le due ABI nella corsa precedente |
 | `fy-rip-rev-senza-soloist` | PASS in 2 min 8 s. Manifest della release senza Soloist verificato. XML contati per tutti i filtri. Telefono 98 in 11 classi, Soloist 35 in 4 classi e Wear 3 in 2 classi. Zero errori o salti. I 62 test del core erano aggiornati per Gradle |
+| `fy-nome-connect-rosso` | FAIL atteso sul codice di partenza. 5 fallimenti su 20 test tra telefono, Wear e Soloist |
+| `fy-nome-connect-mirati` | PASS con Java 21 (necessario al test Wear su SDK 36). XML verificati, 20 test senza errori o salti. Telefono 7, Wear 1, Soloist 12 |
 
 Sono da eseguire sui dispositivi le prove A14–A20 e B27–B30. In particolare, il PC non riproduce la dinamica della sfumatura e il comportamento di Android 17 all’avvio a freddo, né i comandi da Android Auto e Wear OS.

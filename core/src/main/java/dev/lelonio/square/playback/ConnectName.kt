@@ -9,9 +9,16 @@ object ConnectName {
     private val controls = Regex("[\\p{Cntrl}]")
     private val characters = Regex("\\X")
 
-    fun of(model: String?, testBuild: Boolean, fallback: String = "Android"): String {
-        val suffix = if (testBuild) " (Fluidify prova)" else " (Fluidify)"
-        val name = model?.replace(controls, "")?.trim().orEmpty().ifEmpty { fallback }
+    fun of(
+        model: String?,
+        testBuild: Boolean,
+        fallback: String = "Android",
+        playerLabel: String? = null,
+    ): String {
+        val app = if (testBuild) " (Fluidify prova)" else " (Fluidify)"
+        val suffix = playerLabel?.let { " · $it$app" } ?: app
+        val cleanModel = model?.replace(controls, "")?.trim().orEmpty()
+        val name = SamsungGalaxyModels.nameOf(cleanModel).ifEmpty { fallback }
         val end = characters.findAll(name).takeWhile { it.range.last < MAX_LENGTH - suffix.length }
             .lastOrNull()?.range?.last?.plus(1) ?: 0
         return name.substring(0, end).trimEnd().ifEmpty { fallback } + suffix
