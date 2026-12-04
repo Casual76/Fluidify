@@ -12,6 +12,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.test.core.app.ApplicationProvider
 import dev.lelonio.square.SquareApplication
+import dev.lelonio.square.auth.TokenStore
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.PlaybackStore
 import dev.lelonio.square.data.SavedPlayback
@@ -43,6 +44,13 @@ class I05PlaybackPersistenceRegressionTest {
         val app = SquareApplication()
         ReflectionHelpers.callInstanceMethod<Any>(app, "attachBaseContext",
             ReflectionHelpers.ClassParameter.from(Context::class.java, context))
+        // Building the Spotify backend asks whether anyone is signed in, and the real token
+        // store opens an AndroidKeyStore that Robolectric does not have. An empty store in
+        // plain preferences stands in for it: nobody is signed in and nothing refreshes.
+        ReflectionHelpers.setField(app, "tokenStore\$delegate", lazyOf(TokenStore(
+            context.getSharedPreferences("i05-tokens", Context.MODE_PRIVATE), "i05-tokens",
+            { "synthetic-client" }, { _, _ -> error("The persistence tests never refresh a token") }, { 0L },
+        )))
         val queue = PlayQueue()
         queue.replace((0 until parkedTracks).map {
             PlayQueue.Track("spotify:track:$it", "Spotify $it", "Artist", durationMs = 120_000, artworkUri = null)
