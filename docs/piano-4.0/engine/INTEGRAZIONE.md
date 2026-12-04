@@ -2,9 +2,11 @@
 
 - **Ramo** `t3/fluidify-engine-4`
 - **Base** `d596cba5`, con gli stessi sorgenti e test di `master` `215d59aa`
-- **Engine** R23, `15ac8e6eeb3891f71d9a436782b1df32a145730a`
+- **Engine** R24, `4ee0b3dff1aeb03aaf2d3c2570bbae799570930e`
 
-A1 (aggancio dell’engine) e A4 (APK separati) sono verificati. Per A2 i tre moduli compilano e tutte le differenze osservate rispetto alla base sono state verificate con prove mirate. Il lotto completo conserva 36 fallimenti riprodotti sulla base. A3 prosegue su questo ramo, mentre W1a lavora sul core e W1b sui dati Spotify.
+A1, A2, A3 e A4 sono verificati sul PC. Su R23 il confronto A2 ha riprodotto sulla base 3.0.6 36 dei 39 fallimenti del lotto completo e ha verificato a parte le altre tre prove. Su R24 il lotto A3 ha ricompilato i moduli dell’app e ha verificato le parti cambiate con prove mirate.
+
+Il ramo A3 parte dal checkpoint verificato `cfb67647`. L’unione di W1a, W1b e Soloist S1–S3 rimane sul ramo dell’orchestratore `t3/fluidify-4`. Qui le verifiche riguardano il delta A3 e C20.
 
 ## Cosa cambia
 
@@ -39,13 +41,15 @@ Per vedere il colore di Pampa Store su una copia E4, serve uno Store compatibile
 
 La R22 ha già il **Laboratorio** locale (F8.24). Un’app dichiara un `FluidExperiment` con chiave stabile, titolo e descrizione. Si crea un solo `FluidLab.create(context, esperimenti)` nell’applicazione. `FluidLabRow` apre `FluidLabPage` dalle impostazioni e l’engine salva la scelta sul telefono. Il codice legge `lab.isEnabled(esperimento)`. Per una scelta fissata per l’intero processo, `FluidExperimentApplies.NextLaunch` la applica all’avvio successivo e la pagina lo dice. Il Laboratorio funziona senza rete. [Scheda Laboratorio](../../../engine/skill/fluid-engine/references/componenti/impostazioni.md#il-laboratorio-fluidlab-fluidlabpage-fluidlabrow-f824)
 
-La sezione **Funzioni sperimentali** con spegnimento remoto è assegnata a F8.92 (FY-01) per la R24. Il punto per `fluidExperimentsSection(lab)` è Impostazioni → App, dopo le impostazioni del tema e del vetro. Il lavoro Soloist dichiarerà la funzione spenta di serie, solo ARM64 e con conferma all’accensione. Il Laboratorio della R24 usa `soloist` come chiave Kotlin e aggiunge il prefisso `experiment.soloist` alle opzioni remote, per esempio `experiment.soloist.off`. La dichiarazione avrà parole in inglese e italiano. [Scheda configurazione remota](../../../engine/skill/fluid-engine/references/moduli/config.md)
+La sezione **Funzioni sperimentali** di F8.92 (FY-01) è collegata al Laboratorio dell’app in Impostazioni → App, dopo tema e vetro. Il registro delle funzioni è in `SquareApplication.experimentLab`. La sezione appare quando il registro contiene almeno una funzione visibile. Il lavoro Soloist S6 dichiarerà la prima funzione, spenta di serie, con `FluidExperimentRequirement.Arm64` e `confirmBeforeEnabling = true`. La chiave Kotlin è `soloist`. Il Laboratorio ne ricava `experiment.soloist.off` e `experiment.soloist.hidden` per il manifesto remoto. La dichiarazione avrà parole in inglese e italiano. [Scheda del Laboratorio](../../../engine/skill/fluid-engine/references/componenti/impostazioni.md)
+
+L’orchestratore ha confermato il commit R24 il 4 dicembre dopo 15.191 prove dell’engine. Le due cadute della galleria sono passate alla riesecuzione. Le verifiche eseguite su Fluidify sono riportate sotto.
 
 ## Report dei problemi per A3
 
 `engine-feedback` offre «Segnala un problema» in Impostazioni → Informazioni. `FluidFeedbackHost` sta sopra le pagine, così la capsula di cattura resta disponibile mentre si raggiunge la schermata con il problema. Si può scrivere cosa è successo, allegare uno screenshot e scegliere cosa mettere nello ZIP. Il foglio Condividi dell’engine offre «Salva in File» e le app di condivisione installate. [Scheda feedback](../../../engine/skill/fluid-engine/references/moduli/feedback.md)
 
-`engine-diagnostics` parte con la raccolta spenta. La persona può attivarla da Informazioni, aprire la pagina dell’engine per leggere i rapporti e cancellarli. `endpoint = null` tiene la raccolta sul telefono. Gli ultimi arresti possono entrare nel report ZIP se la persona li include durante la preparazione. [Scheda diagnostica](../../../engine/skill/fluid-engine/references/moduli/diagnostics.md)
+`engine-diagnostics` parte con la raccolta spenta. La persona può attivarla da Informazioni, aprire la pagina dell’engine per leggere i rapporti e cancellarli. `endpoint = null` tiene la raccolta sul telefono. La diagnostica legge dallo stesso Laboratorio quali funzioni sperimentali sono accese. Gli ultimi arresti e le funzioni sperimentali possono entrare nel report ZIP se la persona li include durante la preparazione. [Scheda diagnostica](../../../engine/skill/fluid-engine/references/moduli/diagnostics.md)
 
 ## Verifiche sul PC
 
@@ -66,6 +70,10 @@ La sezione **Funzioni sperimentali** con spegnimento remoto è assegnata a F8.92
 | `fy-a3-r23-cablaggio` | PASS | Compilate app e Wear con feedback e diagnostica. Verificato il manifesto debug. Test dei moduli engine con Java 21, feedback 14/14 e diagnostica 44/44. |
 | `fy-a3-r23-ui` | PASS | Quattro prove dell’app. La riga apre il report, il testo abilita «Prepara il file ZIP» e l’opzione GitHub è assente. Passano anche ricerca di Libreria in griglia ed elenco e comandi del mese. |
 | `fy-a3-c20` | PASS | Tre prove del comando del player. Primo brano riavviato, brano successivo riportato al precedente, coda vuota senza richiesta di salto. |
+| `fy-a3-r23-apk` | Terminato | Gradle ha restituito il posto quando è arrivato il commit confermato della R24, prima dell’assemblaggio. |
+| `engine-doctor.ps1 -AppRoot .` su R24 | PASS | Versioni, moduli allineati e sottomodulo pulito al commit `4ee0b3d`. |
+| `fy-a3-r24-finale` | PASS | APK debug E4 per telefono e orologio, archivio core e sei manifest. Eseguite 7 prove dell’app, 199 Wear, 14 feedback e 48 diagnostica. Riutilizzati e verificati gli XML di core 58/58 e protocollo 95/95. Java 21, 5 min 9 s. |
+| Verifica dei due APK R24 | PASS | Stessa identità E4 e stesso certificato verificato con `apksigner`. Filtri Spotify riservati al manifesto di release del telefono. Provider ZIP con autorità propria di E4. |
 
 Gli APK locali sono [telefono](../../../app/build/outputs/apk/debug/app-debug.apk) e [orologio](../../../wear/build/outputs/apk/debug/wear-debug.apk). L’APK del telefono include il core nativo ARM64. Quello Wear include il core ARM64 e ARMv7. Il controllo della firma conferma il requisito per il collegamento al polso. Il collegamento effettivo si verifica sui dispositivi.
 
@@ -91,5 +99,5 @@ La corsa finale ha confermato tutti e tre i casi. Il risultato del lotto complet
 
 ## Richieste e parti ancora da chiudere
 
-- [FY-02](RICHIESTE-FY.md) resta aperta fino all’indaco comune della R25. FY-03 è ritirata. Sul polso il lettore vuoto usa l’indaco.
+- [FY-02](RICHIESTE-FY.md) resta aperta fino all’indaco comune della R25, dove è prevista anche F8.94. FY-03 è ritirata. Sul polso il lettore vuoto usa l’indaco.
 - La verifica sui dispositivi si fa in un’unica sessione dopo l’unione di A3 e W1. La [lista di collaudo E4](PROVE-E4.md) contiene i passi, i tempi e il comando di compilazione con la firma di rilascio.
