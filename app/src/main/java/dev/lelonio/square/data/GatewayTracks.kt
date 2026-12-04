@@ -45,6 +45,8 @@ internal object GatewayTracks {
             album = album?.optString("name").orEmpty(),
             // L1: so "Go to album" and the player's title need no lookup.
             albumUri = album?.optString("uri")?.takeIf { it.startsWith("spotify:album:") },
+            // L8: the record's day, where this answer carries it.
+            releaseDate = gatewayDate(album?.opt("date")),
             // The library calls it `duration` and a playlist calls it
             // `trackDuration`, for the same number.
             durationMs = (data.optJSONObject("duration") ?: data.optJSONObject("trackDuration"))
@@ -89,3 +91,35 @@ data class GatewayPage(
     val nextOffset: Int?,
     val total: Int,
 )
+
+/**
+ * A gateway date as the app writes dates: `"1985"`, `"1985-03"` or
+ * `"1985-03-08"`, never more precise than the answer says it is (L8).
+ *
+ * The gateway writes `{"isoString": …}`, `{"year": …, "month": …, "day": …}`,
+ * either with a `precision` of `YEAR`, `MONTH` or `DAY`, or a bare string. An
+ * ISO string is always a whole day, even for a record known only by its year,
+ * so the precision decides how much of it is true.
+ */
+internal fun gatewayDate(value: Any?): String {
+    val full = when (value) {
+        is JSONObject -> value.optString("isoString").takeIf { it.length >= 4 }?.take(10)
+            ?: value.optInt("year").takeIf { it > 0 }?.let { year ->
+                val month = value.optInt("month").takeIf { it in 1..12 }
+                val day = value.optInt("day").takeIf { it in 1..31 }
+                when {
+                    month != null && day != null -> String.format(java.util.Locale.ROOT, "%04d-%02d-%02d", year, month, day)
+                    month != null -> String.format(java.util.Locale.ROOT, "%04d-%02d", year, month)
+                    else -> String.format(java.util.Locale.ROOT, "%04d", year)
+                }
+            }
+            ?: ""
+        is String -> value.takeIf { it.length >= 4 && it.take(4).all(Char::isDigit) }?.take(10).orEmpty()
+        else -> ""
+    }
+    return when ((value as? JSONObject)?.optString("precision")?.uppercase()) {
+        "YEAR" -> full.take(4)
+        "MONTH" -> full.take(7)
+        else -> full
+    }
+}

@@ -368,26 +368,11 @@ fn track_json(track: &Track) -> Value {
     })
 }
 
-/// The day the track's record came out, as "YYYY-MM-DD", or the year alone.
-///
-/// librespot fills a missing month and day with the first of January, so a
-/// record dated only by its year arrives as 1 January. That date is taken to
-/// mean the year alone: printing a day it did not come out on is worse than
-/// leaving out the day of the few records that really did come out on it.
-/// From Square 0975aabb (Lelonio, GPLv3).
+/// The day the track's record came out, as precisely as can be trusted; the
+/// rule is in [`crate::release_rules`]. From Square 0975aabb (Lelonio, GPLv3).
 fn release_date(track: &Track) -> String {
     let date = &track.album.date;
-    let year = date.year();
-    if year <= 0 {
-        return String::new();
-    }
-    let month = u8::from(date.month());
-    let day = date.day();
-    if month == 1 && day == 1 {
-        year.to_string()
-    } else {
-        format!("{year:04}-{month:02}-{day:02}")
-    }
+    crate::release_rules::release_label(date.year(), u8::from(date.month()), date.day())
 }
 
 /// The cover of one playlist, as a URL, or `null`.

@@ -3224,6 +3224,17 @@ fun SquareApp(
                 var lastMenu by remember { mutableStateOf<TrackMenuRequest?>(null) }
                 LaunchedEffect(trackMenu) { trackMenu?.let { lastMenu = it } }
                 val menu = trackMenu ?: lastMenu
+                // L8: the day the record came out. A song from a search or the
+                // home page usually comes without it (the gateway does not
+                // say), so the catalogue is asked once the menu is open, and
+                // the answer kept for the next time the same song's menu opens.
+                val menuDates = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+                LaunchedEffect(trackMenu?.track?.uri) {
+                    val track = trackMenu?.track ?: return@LaunchedEffect
+                    if (track.releaseDate.isNotBlank() || track.uri in menuDates) return@LaunchedEffect
+                    if (!track.uri.startsWith("spotify:track:")) return@LaunchedEffect
+                    viewModel.resolveTrack(track.uri)?.releaseDate?.let { menuDates[track.uri] = it }
+                }
                 val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
                 TrackSheet(
                     visible = trackMenu != null,
@@ -3232,7 +3243,10 @@ fun SquareApp(
                     // source says.
                     subtitle = dev.lelonio.square.ui.components.trackMenuSubtitle(
                         menu?.track?.artist.orEmpty(),
-                        dev.lelonio.square.ui.library.releaseDateLabel(menu?.track?.releaseDate.orEmpty()),
+                        dev.lelonio.square.ui.library.releaseDateLabel(
+                            menu?.track?.releaseDate?.ifBlank { null }
+                                ?: menu?.track?.uri?.let { menuDates[it] }.orEmpty(),
+                        ),
                     ),
                     artworkUrl = menu?.track?.artworkUrl,
                     onDismiss = { trackMenu = null },
