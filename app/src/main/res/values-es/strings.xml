@@ -585,4 +585,6 @@
     <string name="wrapped_song_queued">%1$s añadida a la cola</string>
     <string name="wrapped_share">Compartir esta historia</string>
     <string name="wrapped_share_failed">No se ha podido preparar la imagen para compartir.</string>
+    <string name="wrapped_paused">En pausa</string>
+    <string name="wrapped_position">Historia %1$d de %2$d</string>
 </resources>

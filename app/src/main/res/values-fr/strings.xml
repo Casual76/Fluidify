@@ -585,4 +585,6 @@
     <string name="wrapped_song_queued">%1$s ajouté à la file d’attente</string>
     <string name="wrapped_share">Partager cette story</string>
     <string name="wrapped_share_failed">Impossible de préparer l’image à partager.</string>
+    <string name="wrapped_paused">En pause</string>
+    <string name="wrapped_position">Story %1$d sur %2$d</string>
 </resources>

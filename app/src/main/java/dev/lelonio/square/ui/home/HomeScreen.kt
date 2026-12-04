@@ -296,22 +296,22 @@ fun HomeScreen(
                 dev.lelonio.square.data.wrapped.WrappedHub.shelves(own, wrappedOwnTitle, wrappedHub.orEmpty())
             }
             wrapped?.let { offer ->
-                if (wrappedOpen) {
-                    dev.lelonio.square.ui.wrapped.WrappedStories(
-                        stories = offer.stories,
-                        year = offer.year,
-                        songAddsToQueue = dev.lelonio.square.ui.wrapped.WRAPPED_SONG_ADDS_TO_QUEUE,
-                        onPlaySong = { song ->
-                            val track = CatalogTrack(uri = song.uri, name = song.name, artist = song.artist, artworkUrl = song.cover)
-                            if (dev.lelonio.square.ui.wrapped.WRAPPED_SONG_ADDS_TO_QUEUE) {
-                                onEnqueue(track)
-                            } else {
-                                onPlayFeed(listOf(track), 0, wrappedLabel)
-                            }
-                        },
-                        onDismiss = { wrappedOpen = false },
-                    )
-                }
+                // The engine's story viewer stays composed and opens with `visible` (F8.99).
+                dev.lelonio.square.ui.wrapped.WrappedStories(
+                    visible = wrappedOpen,
+                    stories = offer.stories,
+                    year = offer.year,
+                    songAddsToQueue = dev.lelonio.square.ui.wrapped.WRAPPED_SONG_ADDS_TO_QUEUE,
+                    onPlaySong = { song ->
+                        val track = CatalogTrack(uri = song.uri, name = song.name, artist = song.artist, artworkUrl = song.cover)
+                        if (dev.lelonio.square.ui.wrapped.WRAPPED_SONG_ADDS_TO_QUEUE) {
+                            onEnqueue(track)
+                        } else {
+                            onPlayFeed(listOf(track), 0, wrappedLabel)
+                        }
+                    },
+                    onDismiss = { wrappedOpen = false },
+                )
             }
             // Read once here rather than inside the rows: the label travels
             // with the play so the player can say where the song came from,

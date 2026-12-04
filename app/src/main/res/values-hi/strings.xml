@@ -589,4 +589,6 @@
     <string name="wrapped_song_queued">%1$s कतार में जोड़ा गया</string>
     <string name="wrapped_share">यह स्टोरी शेयर करें</string>
     <string name="wrapped_share_failed">शेयर करने के लिए तस्वीर तैयार नहीं हो सकी।</string>
+    <string name="wrapped_paused">रुका हुआ</string>
+    <string name="wrapped_position">स्टोरी %1$d / %2$d</string>
 </resources>

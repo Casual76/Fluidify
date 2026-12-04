@@ -38,7 +38,6 @@ import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.output.FluidShareImageFormat
 import dev.antigravity.fluidengine.ui.fluid.output.FluidShareImageRenderer
-import dev.antigravity.fluidengine.ui.fluid.share.FluidShareIntents
 import dev.antigravity.fluidengine.ui.fluid.share.FluidShareItem
 import dev.lelonio.square.R
 import dev.lelonio.square.data.wrapped.WrappedFeed
@@ -49,9 +48,9 @@ import java.io.File
 /**
  * A story of the Wrapped as a vertical picture (9:16, 1080 × 1920) for a chat or someone's
  * stories (Alessio, 4/12), with the engine's share tools: [FluidShareImageRenderer] draws it off
- * screen, [FluidShareItem] and [FluidShareIntents.chooser] hand it to Android's share sheet
- * (without Fluidify itself in it). Only ever on the listener's tap: nothing leaves the phone
- * unless they pick an app there.
+ * screen, and the engine's Share sheet (`FluidShareSheet`, over the stories) sends the
+ * [FluidShareItem]: copy, save to Files, or an app (Android's sheet, without Fluidify in it).
+ * Only ever on the listener's tap: nothing leaves the phone unless they pick something there.
  *
  * The picture is drawn once in software, so it has no moving parts: Spotify's ground with two
  * still glows of the story's colour instead of the live aurora, the minutes as their number, and
@@ -92,11 +91,9 @@ internal object WrappedShare {
         }
     }
 
-    /** Android's share sheet for the picture. The file is already in the engine's folder: no copy. */
-    suspend fun share(context: Context, file: File, title: String) {
-        val item = withContext(Dispatchers.IO) { FluidShareItem.file(context, file, MIME, title = title) }
-        context.startActivity(FluidShareIntents.chooser(context, item, title))
-    }
+    /** What the engine's Share sheet sends: the picture, already in the engine's folder (no copy). */
+    suspend fun item(context: Context, file: File, title: String): FluidShareItem =
+        withContext(Dispatchers.IO) { FluidShareItem.file(context, file, MIME, title = title) }
 
     /** «Wrapped-2026-3.png»: the year and the story's place, never the account or the words. */
     internal fun fileName(year: Int, story: WrappedFeed.Story): String =
@@ -114,8 +111,8 @@ internal fun StoryShareImage(
     signature: String,
     covers: Map<String, ImageBitmap>,
 ) {
-    val ground = Color(story.ground ?: GROUND_FALLBACK_SHARE)
-    val accent = story.accent?.let(::Color) ?: readableOn(ground, Color(ACCENT_FALLBACK_SHARE))
+    val ground = Color(story.ground ?: GROUND_FALLBACK)
+    val accent = story.accent?.let(::Color) ?: readableOn(ground, Color(ACCENT_FALLBACK))
     val ink = readableOn(ground, Color.White)
     Box(
         Modifier
@@ -203,5 +200,3 @@ private fun ShareCovers(urls: List<String>, covers: Map<String, ImageBitmap>) {
     }
 }
 
-private const val GROUND_FALLBACK_SHARE = 0xFF121212L
-private const val ACCENT_FALLBACK_SHARE = 0xFFA1A2F7L

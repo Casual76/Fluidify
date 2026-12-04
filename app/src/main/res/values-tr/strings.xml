@@ -589,4 +589,6 @@
     <string name="wrapped_song_queued">%1$s sıraya eklendi</string>
     <string name="wrapped_share">Bu hikâyeyi paylaş</string>
     <string name="wrapped_share_failed">Paylaşılacak görsel hazırlanamadı.</string>
+    <string name="wrapped_paused">Duraklatıldı</string>
+    <string name="wrapped_position">Hikâye %1$d / %2$d</string>
 </resources>
