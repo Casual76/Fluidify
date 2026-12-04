@@ -30,7 +30,7 @@ Lista completa: [PROVE-SESSIONE.md](PROVE-SESSIONE.md).
 
 ## Ultimo aggiornamento
 
-2026-12-04 08:36 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-04 11:37 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -39,7 +39,7 @@ Lista completa: [PROVE-SESSIONE.md](PROVE-SESSIONE.md).
 - Engine:
   - **R23 `15ac8e6eeb3891f71d9a436782b1df32a145730a`** in uso (lotto verde: 15.135 prove, 0 cadute).
   - **R24 `4ee0b3dff1aeb03aaf2d3c2570bbae799570930e`** arrivata il 4/12 alle 01:39 (15.191 prove, 2 cadute della galleria non legate e verdi alla riesecuzione): F8.92 = FY-01 (Laboratorio, `fluidExperimentsSection(lab)`) e F8.90. Girata ad A3 alle 01:39.
-  - **R25** non ancora nel ramo (detto alle 06:18): il lotto delle 6:11 ha trovato un difetto dell'indaco nuovo (simbolo del tasto di vetro scelto, es. «Leggi testo», a 2,4:1 invece di 3:1); lo corregge Sol in F8.91b senza cambiare i colori di Alessio, poi arriva l'hash. **Non correggere da noi** il simbolo scuro dei tasti `selected = true` con l'indaco.: l'indaco F8.91 = FY-02 (più blu, voluto da Alessio: `#504CC7` chiaro / `#8A89E2` scuro), F8.94 = FY-04 e F8.93.
+  - **R25 `8bf1265d5b630fcda8a39d47757125c7497d28ba`** nel ramo dell'engine (arrivata il 4/12, 11:37): F8.91 + F8.91b (FY-02, indaco di serie con simbolo leggibile sui tasti di vetro scelti) e F8.94 (FY-04). Lotto 15.276 prove verde. **Aggancio affidato alle 11:37** (ramo `t3/fluidify-r25`): sottomodulo, via il ripiego indaco, `addSection("soloist")` solo dove c'è Soloist, chiave finta `sk_live_…` spezzata nei test.
 - Orchestratore dell'engine: thread `de03f6aa-4554-40f4-8fd1-abdcf2ed6bd5`.
 
 ## Subagenti
@@ -83,6 +83,7 @@ Task id (per `task_status` / `task_cancel`):
 - S4–S5 correzioni dalla revisione: `node:delegated-task:command%3Amcp%3A66f6b375-e3d6-493f-b344-6d9ee41561cf%3Athread-send%3Adf049960-0745-4968-9241-550b25d0ac50`
 - S6–S7: `node:delegated-task:command%3Amcp%3Aa4e16fa7-2ff5-4ff1-acdd-0d71c401e936%3Adelegate-task%3A2dfe95d5-6ee5-4780-a555-4923acc0f313`
 - INT-3: `node:delegated-task:command%3Amcp%3Aeb64d14a-9a64-4861-a302-cd907618d5e6%3Adelegate-task%3A79a0f8a3-c878-4d4c-ba39-fed2819052bf`
+- R25: `node:delegated-task:command%3Amcp%3A345b5baf-92a7-4799-bf5a-ce379d076e30%3Adelegate-task%3A12f78b00-ed1e-4682-9d41-00507b7e894f`
 - W3-W Wrapped: `node:delegated-task:command%3Amcp%3A2d9d5301-8e80-4ded-a42a-5836a290d29c%3Adelegate-task%3A82ef1bad-47c0-4342-931a-960d60402be3`
 - W3-L Libreria: `node:delegated-task:command%3Amcp%3A2d9d5301-8e80-4ded-a42a-5836a290d29c%3Adelegate-task%3Affbfbb6f-4b4c-4083-963f-86f87818c9bd`
 - Revisione W3-L: (vedi thread «Revisione libreria e pagine»)
@@ -92,7 +93,7 @@ Task id (per `task_status` / `task_cancel`):
 
 ## Prossimi passi dell'orchestratore
 
-1. **R25** (indaco F8.91 + F8.94, fine prove verso le 6): girarla a un agente che sposti il sottomodulo, tolga il ripiego indaco (FY-02) e aggiunga `FluidDiagnostics.addSection("soloist", …)` (F8.94). Poi **R26** (F8.98 + FY-06 + F8.99): passare il Wrapped a `FluidStories`/aurora/`FluidManifestoText` e togliere i ripieghi (FY-10/11/12), collegare `onOpenSettings` a «Impostazioni di Soloist» e togliere la riga «Soloist ›» dell'app (FY-30); testi del Laboratorio e del foglio «Segnala un problema» in 8 lingue (`titleRes`/`summaryRes`/`warningRes`, `FluidLabLabelResources`, `FluidFeedbackLabelResources`, `addSection(…, titleRes)`, `fluidFeedbackLabels(…)` a Host e Row, `shareLabels`; `FluidifyExperimentsTest` da riscrivere).
+1. **R25** in aggancio (agente partito alle 11:37, ramo `t3/fluidify-r25`); poi unire. Poi **R26** (F8.98 + FY-06 + F8.99): passare il Wrapped a `FluidStories`/aurora/`FluidManifestoText` e togliere i ripieghi (FY-10/11/12), collegare `onOpenSettings` a «Impostazioni di Soloist» e togliere la riga «Soloist ›» dell'app (FY-30); testi del Laboratorio e del foglio «Segnala un problema» in 8 lingue (`titleRes`/`summaryRes`/`warningRes`, `FluidLabLabelResources`, `FluidFeedbackLabelResources`, `addSection(…, titleRes)`, `fluidFeedbackLabels(…)` a Host e Row, `shareLabels`; `FluidifyExperimentsTest` da riscrivere).
 2. ~~Correzione del focus di Soloist~~: fatta (`d282988c`) e **unita alle 05:21** (merge `28123dee`); la prova è dentro B6 di `PROVE-SESSIONE.md`.
 3. **Dopo le 14**:
    - fare le domande ad Alessio;
