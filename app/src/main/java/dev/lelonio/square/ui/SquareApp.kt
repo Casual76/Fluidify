@@ -994,7 +994,9 @@ fun SquareApp(
         LocalFluidifyPageAmbient provides pageAmbient,
     ) {
     SquareTheme(seed = accent.takeIf { playback.hasItem }) {
-        dev.lelonio.square.ui.settings.FluidifyProblemReportHost {
+        dev.lelonio.square.ui.settings.FluidifyProblemReportHost(
+            lab = (context.applicationContext as dev.lelonio.square.SquareApplication).experimentLab,
+        ) {
         // Material's default content colour is black, and it used to arrive from
         // the Surface that wrapped this tree. That Surface is gone — it painted
         // an opaque page over the backdrop — so the colour has to be provided

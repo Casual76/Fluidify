@@ -8,15 +8,16 @@ import dev.antigravity.fluidengine.feedback.FluidFeedbackConfig
 import dev.antigravity.fluidengine.feedback.FluidFeedbackHost
 import dev.antigravity.fluidengine.feedback.FluidFeedbackLabels
 import dev.antigravity.fluidengine.feedback.rememberFluidFeedbackState
+import dev.antigravity.fluidengine.foundation.lab.FluidLab
 import dev.antigravity.fluidengine.ui.fluid.fluidLanguage
 import dev.lelonio.square.R
 
 @Composable
-internal fun FluidifyProblemReportHost(content: @Composable () -> Unit) {
+internal fun FluidifyProblemReportHost(lab: FluidLab? = null, content: @Composable () -> Unit) {
     val appName = stringResource(R.string.app_name)
     val config = remember(appName) { FluidFeedbackConfig(appName) }
     FluidFeedbackHost(
-        rememberFluidFeedbackState(config),
+        rememberFluidFeedbackState(config, lab = lab),
         labels = problemReportLabels(),
         content = content,
     )

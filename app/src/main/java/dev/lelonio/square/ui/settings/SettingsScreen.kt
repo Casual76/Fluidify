@@ -72,6 +72,7 @@ import dev.antigravity.fluidengine.ui.fluid.fluidLicensesSection
 import dev.antigravity.fluidengine.ui.fluid.FluidAppearanceStrings
 import dev.antigravity.fluidengine.ui.fluid.fluidAppearanceSection
 import dev.antigravity.fluidengine.ui.fluid.fluidLanguage
+import dev.antigravity.fluidengine.ui.fluid.lab.fluidExperimentsSection
 import dev.antigravity.fluidengine.foundation.EngineSettings
 import dev.antigravity.fluidengine.foundation.ThemeMode
 import dev.antigravity.fluidengine.ui.fluid.fluidUpdateSection
@@ -432,6 +433,10 @@ fun SettingsScreen(
         if (open == SettingsPage.App) item("glass") {
             GlassSection()
 
+        }
+
+        if (open == SettingsPage.App) {
+            fluidExperimentsSection(app.experimentLab)
         }
 
         // The light that follows the music, in the player and the mini player. Under the app
