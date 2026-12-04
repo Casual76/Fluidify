@@ -46,6 +46,7 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
@@ -141,6 +142,21 @@ class ReviewWrappedShareLifetimeTest {
         } finally {
             FluidShareFiles.overrideUrisForTesting(null)
         }
+    }
+
+    @Test fun aFilesProviderRuntimeFailureReturnsARejectedCopy() = runTest {
+        val destination = Uri.parse("content://review.wrapped/document/refused.png")
+        var attempted = false
+        shadowOf(app.contentResolver).registerInputStreamSupplier(source) { byteArrayOf(1).inputStream() }
+        shadowOf(app.contentResolver).registerOutputStream(destination, object : java.io.OutputStream() {
+            override fun write(value: Int) {
+                attempted = true
+                throw UnsupportedOperationException("Provider refused the write")
+            }
+        })
+
+        assertFalse(copyWrappedFile(app.contentResolver, source, destination))
+        assertTrue(attempted)
     }
 
     @Test fun theFilesPickerWritesThePngAfterTheActivityStopsAndTheStoriesClose() {

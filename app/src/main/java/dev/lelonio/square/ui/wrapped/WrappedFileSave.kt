@@ -18,6 +18,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.antigravity.fluidengine.ui.fluid.share.FluidShareItem
 import dev.lelonio.square.ui.settings.fluidifyShareLabels
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,21 +61,23 @@ internal fun rememberWrappedFileSave(): (FluidShareItem) -> Boolean {
 internal class WrappedFileSave : ViewModel() {
     fun copy(resolver: ContentResolver, source: Uri, destination: Uri, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val copied = withContext(Dispatchers.IO) {
-                try {
-                    val input = resolver.openInputStream(source) ?: throw IOException("Missing share image")
-                    input.use {
-                        val output = resolver.openOutputStream(destination, "wt") ?: throw IOException("Missing document")
-                        output.use { input.copyTo(it) }
-                    }
-                    true
-                } catch (_: IOException) {
-                    false
-                } catch (_: SecurityException) {
-                    false
-                }
-            }
-            onResult(copied)
+            onResult(copyWrappedFile(resolver, source, destination))
         }
     }
 }
+
+internal suspend fun copyWrappedFile(resolver: ContentResolver, source: Uri, destination: Uri): Boolean =
+    withContext(Dispatchers.IO) {
+        try {
+            val input = resolver.openInputStream(source) ?: throw IOException("Missing share image")
+            input.use {
+                val output = resolver.openOutputStream(destination, "wt") ?: throw IOException("Missing document")
+                output.use { input.copyTo(it) }
+            }
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+    }

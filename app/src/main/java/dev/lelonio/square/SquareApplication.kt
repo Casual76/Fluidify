@@ -19,6 +19,7 @@ import dev.lelonio.square.data.ApiFactory
 import dev.lelonio.square.data.SpotifyApi
 import dev.lelonio.square.ui.theme.FluidifyDefaultAccentSettings
 import dev.lelonio.square.ui.theme.accentSettings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -81,19 +82,27 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
 
     override fun onCreate() {
         super.onCreate()
-        CoroutineScope(Dispatchers.IO).launch { FluidShareFiles.clean(this@SquareApplication) }
         diagnostics
         // The Lab follows the manifest's flags (the cached copy at once, then a refresh when it
         // is old), and Soloist follows the Lab: before anything can ask whether it is on.
-        CoroutineScope(SupervisorJob() + Dispatchers.Default).let { labScope ->
-            experimentLab.followRemoteConfig(remoteConfig, labScope)
-            if (FluidifyExperiments.wantsManifest(experimentLab)) {
-                labScope.launch { runCatching { remoteConfig.refreshIfStale() } }
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).let { appScope ->
+            appScope.launch(Dispatchers.IO) {
+                try {
+                    FluidShareFiles.clean(this@SquareApplication)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Cleaning the share cache is best-effort.
+                }
             }
-            FluidifyExperiments.linkSoloist(this, experimentLab, labScope)
+            experimentLab.followRemoteConfig(remoteConfig, appScope)
+            if (FluidifyExperiments.wantsManifest(experimentLab)) {
+                appScope.launch { runCatching { remoteConfig.refreshIfStale() } }
+            }
+            FluidifyExperiments.linkSoloist(this, experimentLab, appScope)
             // Soloist's log in «Report a problem» (engine R25, F8.94): only where Soloist exists,
             // a build that carries it on a phone that can run it. Read only when a report is sent.
-            if (dev.lelonio.square.playback.soloist.SoloistRuntime.packaged) labScope.launch {
+            if (dev.lelonio.square.playback.soloist.SoloistRuntime.packaged) appScope.launch {
                 if (dev.lelonio.square.playback.soloist.SoloistRuntime.isSupported(this@SquareApplication)) {
                     // Its name in the app's languages (engine F8.98).
                     FluidDiagnostics.addSection(
