@@ -2,9 +2,35 @@
 
 Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
+## Per Alessio, in breve (4/12 05:14)
+
+**Fatto stanotte.** Nel ramo `t3/fluidify-4` c'è tutta la 4.0, e ogni pezzo è stato riletto da un revisore indipendente e corretto:
+- l'engine 4.0 (R24);
+- le correzioni di Square;
+- la pagina artista e la home senza la tua app Spotify;
+- libreria e pagine;
+- il Wrapped completo;
+- Soloist completo (guida, qualità, Mix, Smart Shuffle, Jam, DJ);
+- niente più test rossi e traduzioni complete in 8 lingue.
+
+La verifica finale compila tutto insieme senza rossi. `master` non è toccato, e non è stato pubblicato niente.
+
+**Cosa serve da te, dopo le 14:**
+1. rispondere alle domande qui sotto (te le faccio a scelta multipla);
+2. decidere come dividere le prove sui dispositivi (vedi la domanda 3): blocco A senza Soloist ~4 h 35, blocco B Soloist ~6 h 50;
+3. per le prove, avere pronti:
+   - il login a Spotify sulla copia di prova «Fluidify E4 Prova»;
+   - il codice a 6 cifre dell'orologio;
+   - AirPods, un file locale e un video;
+   - l'auto o il DHU;
+   - il PC con Spotify;
+   - per Soloist anche la **chiave Soloist** (la crei tu su developer.spotify.com/dashboard/soloist e la incolli solo sul telefono) e un secondo account con un secondo telefono per la Jam.
+
+Lista completa: [PROVE-SESSIONE.md](PROVE-SESSIONE.md).
+
 ## Ultimo aggiornamento
 
-2026-12-04 04:37 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-04 05:14 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -66,11 +92,22 @@ Task id (per `task_status` / `task_cancel`):
 
 ## Prossimi passi dell'orchestratore
 
-1. ~~R24 ad A3~~ fatto il 4/12 alle 01:39. Prossimo: hash della R25 (indaco + F8.94) → ad A3 e a S6.
-2. W1a e INT-1 **uniti**. I 36 rossi già noti: li fa W3-D.
-3. A3 e INT-2 **uniti**. Ondata 3 partita alle 03:00 con W3-W (Wrapped), W3-L (libreria e pagine), W3-D (debito). Ancora da fare dopo S4–S5: R10 (continua se chiudi l'app), R12/R13 (Connect migliore), C24 (Media3 1.11), C25 (tasto cuffie ad app chiusa), C26; poi Soloist S6–S8. Per la sessione sui dispositivi: build firmata con la chiave di rilascio dalla cartella principale (`PROVE-E4.md`).
-4. S1–S5 **uniti** (S4–S5 il 4/12 alle 03:24); **S6–S7 partiti alle 03:24**. Poi S8 (revisione di sicurezza e prove). Da S4–S5 partiti il 4/12 alle 01:24 (A3 finora tocca solo interfaccia del player e Tile, non il servizio). S6 dopo A3. In S4: chiamare `stop()`/`restart()`/prima lettura della chiave fuori dal thread principale; collegare la discesa automatica della qualità e il riavvio al cambio di rete; il freno remoto. In S8: nuova revisione di sicurezza indipendente prima di qualunque uscita (S4 = il servizio che avvia davvero Soloist; la prova di Soloist sul telefono si fa dopo S4, ~1 h 45 sul S25 e 45 min sul Tab S9, con la chiave Soloist creata da Alessio).
-5. **Sessione unica sui dispositivi** (decisa da Alessio alle 20:00) quando A3 e W1 sono uniti: chiedere le finestre all'engine con la durata (S25 ~35 min, Tab S9 15, orologio 20, AirPods/Auto 15). Per la prova del colore di Pampa Store, la copia E4 si firma con la chiave di rilascio (`-PsignDebugWithRelease=true`) e si compila dalla cartella principale, dove sta `keystore.properties` (scelta tecnica dell'orchestratore).
+1. **R25** (indaco F8.91 + F8.94, fine prove verso le 6): girarla a un agente che sposti il sottomodulo, tolga il ripiego indaco (FY-02) e aggiunga `FluidDiagnostics.addSection("soloist", …)` (F8.94). Poi **R26** (F8.98 + FY-06): testi del Laboratorio e del foglio «Segnala un problema» in 8 lingue (`titleRes`…, `FluidifyExperimentsTest` da riscrivere).
+2. **In corso**: la piccola correzione del focus di Soloist («eco» con `takeBack = false`, come librespot), affidata all'agente di S6–S7 alle 05:14. Poi unire.
+3. **Dopo le 14**:
+   - fare le domande ad Alessio;
+   - chiedere le finestre all'engine per i blocchi A e B di `PROVE-SESSIONE.md` (tablet prima a Mail, tastiera ~2 h dalle 16:30);
+   - fare la **build firmata con la chiave di rilascio** dalla cartella principale (`-PsignDebugWithRelease=true`, vedi `engine/PROVE-E4.md`) per la prova del colore di Pampa Store.
+4. **Ancora da fare (ondata 4)**:
+   - R10, continua se chiudi l'app;
+   - R12/R13, Connect migliore;
+   - C24, Media3 1.11, per Android 17;
+   - C25, tasto cuffie ad app chiusa;
+   - C26;
+   - il giro di uniformità delle traduzioni vecchie;
+   - le scelte di Alessio sulle domande 1–14.
+5. **Soloist S8** prima di qualunque uscita: nuova revisione di sicurezza indipendente, le prove, i sorgenti della glibc (offerta scritta o copia propria), il collegamento a R25/R26.
+6. **`master` e pubblicazione**: solo col sì di Alessio.
 
 ## Richieste all'engine (FY-xx)
 
@@ -87,7 +124,7 @@ Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`),
 
 ## Finestre sui dispositivi
 
-Nessuna chiesta. Una sola sessione più avanti (vedi «Prossimi passi», punto 5).
+Nessuna chiesta ancora: si chiedono dopo le 14, dopo la risposta di Alessio alla domanda 3.
 
 Dall'engine (4/12 04:37): le finestre si decidono **dopo le 14**. Dalle 14 il **tablet** ha prima le riprese di Pampa Mail; la tastiera ha chiesto circa 2 ore dalle 16:30. Chiedere con le durate dei due blocchi (A senza Soloist, B Soloist) di `PROVE-SESSIONE.md`.
 
@@ -104,7 +141,7 @@ Scritte di notte (22:34), da fare domani dalle 14 con domande a scelta:
 
 2. **Anteprima di «Segnala un problema»** (F8.94): oggi l'anteprima mostra il nome della sezione «Registro di Soloist» ma non il testo, che si legge solo all'invio (e si può escludere con un interruttore). Vuoi vedere tutto il testo prima di mandare? (Se sì, l'engine lo chiede anche all'apertura dell'anteprima; risposta da girare all'orchestratore dell'engine.)
 
-3. **Sessione sui dispositivi**: una sola (~90 min di prove E4 + ~2 h di Soloist quando S4–S5 è pronto) o due separate (prima E4, poi Soloist)? Serviranno il login a Spotify sulla copia E4, la chiave Soloist creata sul sito di Spotify, e il codice a 6 cifre dell'orologio.
+3. **Sessione sui dispositivi**: la lista unica (`PROVE-SESSIONE.md`) ha due blocchi: **A senza Soloist** ~4 h 35 (S25 ~4 h, Tab S9 ~35 min, orologio ~25 min), **B Soloist** ~6 h 50 (S25 ~5 h 20, Tab S9 ~1 h 30, orologio ~25 min). Come dividerli? (Proposta: A in due volte, B in tre, partendo da A.)
 
 4. **Normalizzazione e lossless puro**: Fluidify normalizza sempre e Soloist ora fa lo stesso (come scelto). Così il lossless arriva intero ma non «bit-perfect» su un DAC USB. Vuoi un interruttore «Soloist senza normalizzazione (lossless puro)»?
 5. **Passaggio a Soloist durante l'ascolto**: quando Soloist diventa pronto mentre suona già una coda su librespot, passare subito a Soloist (senza silenzio) o alla coda successiva (come adesso)?
