@@ -18,7 +18,7 @@ internal class I06PlaybackIntents<Owner : Any, Controller : Any>(
     private val connectionTimeoutMs: Long = 4_000L,
 ) {
     private class Request<O, C>(val owner: O, val lifetime: Long, val selection: Long,
-        val apply: suspend (C, () -> Boolean) -> Unit)
+        val onFinished: () -> Unit, val apply: suspend (C, () -> Boolean) -> Unit)
     private val pending = ArrayDeque<Request<Owner, Controller>>()
     private var ready = CompletableDeferred<Controller?>()
     private var active = true // onCreate intents may precede onStart; execution still waits for connect.
@@ -39,23 +39,30 @@ internal class I06PlaybackIntents<Owner : Any, Controller : Any>(
     fun stop() {
         active = false
         lifetime++
-        pending.clear()
+        discardPending()
         ready.complete(null)
         worker?.cancel()
         worker = null
     }
 
-    fun submit(owner: Owner, replacesQueue: Boolean = false,
+    fun submit(owner: Owner, replacesQueue: Boolean = false, onFinished: () -> Unit = {},
         apply: suspend (Controller, () -> Boolean) -> Unit) {
-        if (!active || !isOwnerCurrent(owner)) return
+        if (!active || !isOwnerCurrent(owner)) {
+            onFinished()
+            return
+        }
         if (replacesQueue) {
             selection++
-            pending.clear()
+            discardPending()
             worker?.cancel()
             worker = null
         }
-        pending.addLast(Request(owner, lifetime, selection, apply))
+        pending.addLast(Request(owner, lifetime, selection, onFinished, apply))
         drain()
+    }
+
+    private fun discardPending() {
+        while (pending.isNotEmpty()) pending.removeFirst().onFinished()
     }
 
     private fun drain() {
@@ -80,6 +87,8 @@ internal class I06PlaybackIntents<Owner : Any, Controller : Any>(
                         if (current()) onFailure(cancelled)
                     } catch (failure: Exception) {
                         if (current()) onFailure(failure)
+                    } finally {
+                        request.onFinished()
                     }
                 }
             } finally {

@@ -3,11 +3,17 @@
 package dev.lelonio.square.playback
 
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import dev.lelonio.square.data.LocalLibrary
 import dev.lelonio.square.ui.EXTRA_QUEUE_CYCLE_ANCHOR
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Correlation only: service admission must still check its current account authority. */
 internal const val I06_REQUEST_SESSION = "wf_i06_request_session"
+internal const val I06_ENQUEUE_CONFIRMED = "dev.lelonio.square.ENQUEUE_CONFIRMED"
+internal const val I06_QUEUE_ITEM = "item"
 internal const val I06_WIDGET_TRANSPORT = "dev.lelonio.square.WIDGET_TRANSPORT"
 internal const val I06_WIDGET_ACTION = "action"
 internal const val I06_WIDGET_ACCOUNT_EPOCH = "accountEpoch"
@@ -34,6 +40,29 @@ internal fun i06RequireEnqueueSource(currentUri: String?, items: List<MediaItem>
     val wanted = i06Source(items.first().mediaId)
     if (items.any { i06Source(it.mediaId) != wanted } ||
         (currentUri != null && i06Source(currentUri) != wanted)) throw I06QueueSourceMismatch()
+}
+
+/** Observe the service's real destination, including projected queues updated asynchronously. */
+internal suspend fun i06ConfirmQueueAddition(
+    player: Player, uri: String, startsNewQueue: Boolean, insert: () -> Unit,
+): Boolean {
+    if (!player.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)) return false
+    fun occurrences() = (0 until player.mediaItemCount).count { player.getMediaItemAt(it).mediaId == uri }
+    val before = if (startsNewQueue) 0 else occurrences()
+    val added = CompletableDeferred<Unit>()
+    val listener = object : Player.Listener {
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            if (occurrences() > before) added.complete(Unit)
+        }
+    }
+    player.addListener(listener)
+    try {
+        insert()
+        if (occurrences() > before) return true
+        return withTimeoutOrNull(5_000) { added.await() } != null
+    } finally {
+        player.removeListener(listener)
+    }
 }
 
 internal data class I06PlaybackSelection(val items: List<MediaItem>, val index: Int) {

@@ -225,6 +225,7 @@ class MediaBrowseTree private constructor(
                     add(SessionCommand(CMD_LIKE, Bundle.EMPTY))
                     add(SessionCommand(CMD_IS_LIKED, Bundle.EMPTY))
                     add(SessionCommand(I06_WIDGET_TRANSPORT, Bundle.EMPTY))
+                    add(SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY))
                     add(SessionCommand(CMD_SMART_SHUFFLE, Bundle.EMPTY))
                 }
             }
@@ -250,7 +251,8 @@ class MediaBrowseTree private constructor(
         // Other apps access the account library through the source-proof provider, which
         // checks account, scope, consent and lease. Media-control trust is not that authority.
         if ((customCommand.customAction == CMD_LIKE || customCommand.customAction == CMD_IS_LIKED ||
-                customCommand.customAction == I06_WIDGET_TRANSPORT || customCommand.customAction == CMD_SMART_SHUFFLE) &&
+                customCommand.customAction == I06_WIDGET_TRANSPORT || customCommand.customAction == I06_ENQUEUE_CONFIRMED ||
+                customCommand.customAction == CMD_SMART_SHUFFLE) &&
             controller.uid != android.os.Process.myUid()) {
             return Futures.immediateFuture(
                 SessionResult(androidx.media3.session.SessionError.ERROR_PERMISSION_DENIED),
@@ -280,6 +282,7 @@ class MediaBrowseTree private constructor(
             }
             CMD_LIKE, CMD_IS_LIKED -> return likeCommand(player, customCommand.customAction, args)
             I06_WIDGET_TRANSPORT -> return widgetTransport(session, controller, args)
+            I06_ENQUEUE_CONFIRMED -> return enqueueConfirmed(session, args)
 
             else -> return Futures.immediateFuture(
                 SessionResult(androidx.media3.session.SessionError.ERROR_NOT_SUPPORTED),
@@ -789,51 +792,74 @@ class MediaBrowseTree private constructor(
     ): ListenableFuture<MutableList<MediaItem>> {
         val revision = playbackSelectionRevision
         val requested = mediaItems.toList()
-        return accountFuture { access -> playbackRouting.withLock {
-            requirePlaybackRequest(access, requested, revision)
-            val items = requested.map { stripBrowseId(access, it) }
-            if (items.isEmpty()) return@withLock mutableListOf()
-            try {
-                // While video is in front, additions belong to the Spotify queue shown behind it.
-                val videoOwner = VideoPlaybackQueue.owner.value
-                if (videoOwner != null) {
-                    if (videoOwner.accountEpoch != PlaybackService.mediaAccountEpoch)
-                        throw kotlinx.coroutines.CancellationException("Video queue account changed")
-                    i06RequireEnqueueSource(videoOwner.player.currentMediaItem?.mediaId, items)
-                    accounts.use(access) {
-                        videoOwner.player.addMediaItems(items)
-                        videoOwner.changed()
-                    }
-                    // Already delivered once to the real destination; do not also add to the video.
-                    return@withLock mutableListOf()
-                }
-                i06RequireEnqueueSource(mediaSession.player.currentMediaItem?.mediaId, items)
-                val wasEmpty = mediaSession.player.mediaItemCount == 0
-                if (wasEmpty) {
-                    ensurePlayerFor(items.first().mediaId)
-                    requirePlaybackRequest(access, requested, revision)
-                    // An empty visible queue is a new queue, even if a previously parked backend
-                    // has old tracks. They were not the destination of this addition.
-                    val anchored = i06PlaybackSelection(items, 0).items
-                    accounts.use(access) {
-                        mediaSession.player.clearMediaItems()
-                        mediaSession.player.addMediaItems(anchored)
-                        mediaSession.player.prepare()
-                        mediaSession.player.play()
-                    }
-                    // Admission and insertion happened on the actual empty target. A client must
-                    // not independently issue play based on an optimistic/stale empty snapshot.
-                    return@withLock mutableListOf()
-                }
-                i06RequireEnqueueSource(mediaSession.player.currentMediaItem?.mediaId, items)
-                requirePlaybackRequest(access, requested, revision)
-                items.toMutableList()
-            } catch (failure: I06QueueSourceMismatch) {
-                android.widget.Toast.makeText(strings, R.string.wf_i06_queue_source_mismatch,
-                    android.widget.Toast.LENGTH_LONG).show()
-                throw failure // Fail the entire block; returning empty would falsely accept it.
+        return accountFuture { access ->
+            addToQueue(access, mediaSession, requested, revision, confirm = false)
+        }
+    }
+
+    private fun enqueueConfirmed(session: MediaSession, args: Bundle): ListenableFuture<SessionResult> {
+        val requested = args.getBundle(I06_QUEUE_ITEM)?.let(MediaItem::fromBundle)
+            ?: return Futures.immediateFuture(SessionResult(androidx.media3.session.SessionError.ERROR_BAD_VALUE))
+        val revision = playbackSelectionRevision
+        return accountFuture { access ->
+            addToQueue(access, session, listOf(requested), revision, confirm = true)
+            SessionResult(SessionResult.RESULT_SUCCESS)
+        }
+    }
+
+    private suspend fun addToQueue(
+        access: Access,
+        session: MediaSession,
+        requested: List<MediaItem>,
+        revision: Long,
+        confirm: Boolean,
+    ): MutableList<MediaItem> = playbackRouting.withLock {
+        requirePlaybackRequest(access, requested, revision)
+        val items = requested.map { stripBrowseId(access, it) }
+        if (items.isEmpty()) return@withLock mutableListOf()
+        try {
+            // While video is in front, additions belong to the Spotify queue shown behind it.
+            val videoOwner = VideoPlaybackQueue.owner.value
+            if (videoOwner != null && videoOwner.accountEpoch != PlaybackService.mediaAccountEpoch) {
+                throw kotlinx.coroutines.CancellationException("Video queue account changed")
             }
-        } }
+            val initialPlayer = videoOwner?.player ?: session.player
+            i06RequireEnqueueSource(initialPlayer.currentMediaItem?.mediaId, items)
+            val start = videoOwner == null && initialPlayer.mediaItemCount == 0
+            if (start) ensurePlayerFor(items.first().mediaId)
+            requirePlaybackRequest(access, requested, revision)
+
+            val target = videoOwner?.player ?: session.player
+            if (!start) i06RequireEnqueueSource(target.currentMediaItem?.mediaId, items)
+            if (!confirm && videoOwner == null && !start) return@withLock items.toMutableList()
+
+            fun insert() = accounts.use(access) {
+                if (start) {
+                    // A previously parked backend's old queue is not the empty visible queue.
+                    target.clearMediaItems()
+                    target.addMediaItems(i06PlaybackSelection(items, 0).items)
+                    target.prepare()
+                    target.play()
+                } else {
+                    target.addMediaItems(items)
+                    videoOwner?.changed?.invoke()
+                }
+            }
+            if (confirm) {
+                check(i06ConfirmQueueAddition(target, items.single().mediaId, startsNewQueue = start, insert = ::insert)) {
+                    "Player did not confirm the requested addition"
+                }
+                requirePlaybackRequest(access, requested, revision)
+            } else {
+                insert()
+            }
+            // Insertion already happened on the destination. Media3 must not add the items again.
+            mutableListOf()
+        } catch (failure: I06QueueSourceMismatch) {
+            android.widget.Toast.makeText(strings, R.string.wf_i06_queue_source_mismatch,
+                android.widget.Toast.LENGTH_LONG).show()
+            throw failure
+        }
     }
 
     /** Both identity and playback location must be real, especially for the ExoPlayer local path. */
