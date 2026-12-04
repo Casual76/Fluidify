@@ -13,7 +13,6 @@ import dev.lelonio.square.playback.soloist.SoloistRuntime
 import dev.lelonio.square.playback.soloist.SoloistSwitch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -62,14 +61,13 @@ object FluidifyExperiments {
         confirmBeforeEnabling = true,
     )
 
-    /** All of them, for `FluidLab.create`. */
-    fun all(context: Context): List<FluidExperiment> {
-        val app = context.applicationContext
-        // Twelve file checks in the native library dir, once: the Lab asks
-        // again at every change and wants an answer with no disk behind it.
-        val present by lazy { SoloistRuntime.isSupported(app) }
-        return listOf(soloist(runtimePresent = { present }))
-    }
+    /**
+     * All of them, for `FluidLab.create`. Whether this build carries Soloist
+     * is a constant (no disk at the Lab's birth): the runtime's files are
+     * checked by Soloist itself, and only once it is switched on.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun all(context: Context): List<FluidExperiment> = listOf(soloist(runtimePresent = { SoloistRuntime.packaged }))
 
     /**
      * What the Lab says about Soloist, as `:soloist` reads it. The listener's
@@ -94,15 +92,28 @@ object FluidifyExperiments {
      */
     fun linkSoloist(context: Context, lab: FluidLab, scope: CoroutineScope) {
         val app = context.applicationContext
-        SoloistSwitch.set(soloistChoice(lab.state.value))
+        val first = soloistChoice(lab.state.value)
+        SoloistSwitch.set(first)
         scope.launch {
-            lab.state.map(::soloistChoice).distinctUntilChanged().drop(1).collect { choice ->
+            // Compared with what was passed on, not dropped by position: a change made
+            // between the line above and this collector is the collector's first value.
+            var passed = first
+            lab.state.map(::soloistChoice).distinctUntilChanged().collect { choice ->
+                if (choice == passed) return@collect
+                passed = choice
                 SoloistSwitch.set(choice)
                 runCatching { Soloist.get(app).onSwitch(choice) }
                     .onFailure { android.util.Log.w("FluidifyLab", "Soloist switch: ${it.javaClass.simpleName}") }
             }
         }
     }
+
+    /**
+     * Whether the manifest's flags are worth fetching now: only for someone
+     * who switched Soloist on, on a build that carries it. Anyone else pays no
+     * network for it; the cached copy still applies.
+     */
+    fun wantsManifest(lab: FluidLab): Boolean = SoloistRuntime.packaged && lab.state.value.isChosen(SOLOIST_KEY)
 
     /** The probe page (test builds) turns the same switch: the Lab's, never one of its own. */
     fun setSoloist(lab: FluidLab, on: Boolean) {

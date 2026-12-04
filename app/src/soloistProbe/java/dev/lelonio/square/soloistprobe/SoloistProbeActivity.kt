@@ -61,17 +61,38 @@ class SoloistProbeActivity : Activity() {
         add(Switch(this).apply {
             setText(R.string.soloist_probe_switch)
             isChecked = FluidifyExperiments.soloistChoice(lab.state.value).wanted
-            setOnCheckedChangeListener { _, on ->
-                FluidifyExperiments.setSoloist(lab, on)
-                // The Lab refuses to switch on what it cannot (a missing requirement,
-                // off from afar): the switch shows what it really is.
-                if (on && !FluidifyExperiments.soloistChoice(lab.state.value).wanted) isChecked = false
-                if (!on) scope.launch(Dispatchers.IO) { soloist.engine.stopPairing() }
+            setOnCheckedChangeListener { button, on ->
+                val shown = FluidifyExperiments.soloistChoice(lab.state.value).wanted
+                if (on == shown) return@setOnCheckedChangeListener
+                if (!on) {
+                    FluidifyExperiments.setSoloist(lab, false)
+                    scope.launch(Dispatchers.IO) { soloist.engine.stopPairing() }
+                    return@setOnCheckedChangeListener
+                }
+                // As the Lab's own row does: the warning first, then the choice.
+                button.isChecked = false
+                val experiment = lab.experiment(FluidifyExperiments.SOLOIST_KEY)
+                val italian = resources.configuration.locales[0].language == "it"
+                val language = if (italian) dev.antigravity.fluidengine.foundation.FluidLanguage.Italian
+                    else dev.antigravity.fluidengine.foundation.FluidLanguage.English
+                android.app.AlertDialog.Builder(this@SoloistProbeActivity)
+                    .setTitle(experiment?.title(language) ?: "Soloist")
+                    .setMessage(experiment?.warning(language))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        FluidifyExperiments.setSoloist(lab, true)
+                        // The Lab refuses what it cannot (a missing requirement, off from
+                        // afar): the switch shows what it really is.
+                        button.isChecked = FluidifyExperiments.soloistChoice(lab.state.value).wanted
+                    }
+                    .show()
             }
         })
         val key = EditText(this).apply {
             setHint(R.string.soloist_probe_key_hint)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            // Never offered to an autofill service, nor saved by one.
+            importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         }
         add(key)
         add(Button(this).apply {

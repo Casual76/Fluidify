@@ -85,7 +85,9 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
         // is old), and Soloist follows the Lab: before anything can ask whether it is on.
         CoroutineScope(SupervisorJob() + Dispatchers.Default).let { labScope ->
             experimentLab.followRemoteConfig(remoteConfig, labScope)
-            labScope.launch { runCatching { remoteConfig.refreshIfStale() } }
+            if (FluidifyExperiments.wantsManifest(experimentLab)) {
+                labScope.launch { runCatching { remoteConfig.refreshIfStale() } }
+            }
             FluidifyExperiments.linkSoloist(this, experimentLab, labScope)
         }
         // Synchronous bootstrap, before Spotify consumers or application collectors exist.
