@@ -4,7 +4,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## Ultimo aggiornamento
 
-2026-12-04 02:51 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-04 03:00 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -22,7 +22,10 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 |---|---|---|---|---|
 | A. Engine 4.0 (A1+A2+A4) | GPT-6.2 Sol ultra (Codex), worktree | 15:35 | **finito** ~19:55, `cfb67647` su origin, unito in `fbf010e0` | ramo `t3/fluidify-engine-4`, `docs/piano-4.0/engine/INTEGRAZIONE.md`, `RICHIESTE-FY.md` |
 | A3. Adozione vera della 4.0 | stesso thread di A (Sol ultra) | 20:00 | **finito** il 4/12 (`31993898`, R24): report dei problemi in Informazioni (ZIP da salvare o condividere; diagnostica spenta di serie e locale, `endpoint = null`), sezione «Funzioni sperimentali» collegata al Laboratorio F8.92 (appare quando S6 registra Soloist), C20 (`d8a57f41`), indaco al polso col player vuoto. Corse `engine-doctor`, `fy-a3-r23-cablaggio`, `fy-a3-r23-ui`, `fy-a3-c20`, `fy-a3-r24-finale` PASS. Lista unica di collaudo: `docs/piano-4.0/engine/PROVE-E4.md` (~90 min). **Unito il 4/12 alle 01:53** (merge `69677ccf`, senza conflitti); sottomodulo della cartella principale alla R24 | ramo `t3/fluidify-engine-4` |
-| INT-2. Integrazione di R24 + A3 con il resto | Opus 5.5 high (Claude terziario), worktree da `69677ccf` | 4/12 01:53 | al lavoro: compila e prova l'insieme, traduzioni mancanti (le frasi nuove di A3 sono solo en/it), controllo privacy del report ZIP, APK `.e4` per la sessione | ramo `t3/fluidify-integrazione-2`, `docs/piano-4.0/INTEGRAZIONE-2.md` |
+| INT-2. Integrazione di R24 + A3 con il resto | Opus 5.5 high (Claude terziario), worktree da `69677ccf` | 4/12 01:53 | **finito e unito** alle 03:00 (merge `c8cb221d`): compila al primo colpo; telefono 2.377 test, rossi = i 36 noti + 1 test AirPods intermittente (gara di tempi nel test, codice AirPods uguale a `master`); traduzioni 4.0 aggiunte in de/es/fr/hi/pt/tr (13 frasi per lingua); privacy dello ZIP verificata (niente token, Client ID, chiave Soloist, email, cache; `endpoint = null` non manda niente; resta solo lo screenshot se allegato, con avviso e pennarello). APK `.e4` (firma di debug): `D:\t3-worktrees\Fluidify\t3-fe5599d8-262cb6de4153cac9\app\build\outputs\apk\debug\app-debug.apk` e `…\wear\build\outputs\apk\debug\wear-debug.apk` | `docs/piano-4.0/INTEGRAZIONE-2.md` |
+| W3-W. Wrapped completo (H1) | Opus 5.5 xhigh (Claude terziario), worktree da `c8cb221d` | 4/12 03:00 | al lavoro | ramo `t3/fluidify-wrapped`, `docs/piano-4.0/wrapped/WRAPPED.md` (FY-10…) |
+| W3-L. Libreria e pagine (L1, L5, L7, L8, L9 interfaccia, L10, L11, C14) | Opus 5.5 high (Claude terziario), worktree da `c8cb221d` | 4/12 03:00 | al lavoro | ramo `t3/fluidify-libreria`, `docs/piano-4.0/square/LIBRERIA.md` (FY-20…) |
+| W3-D. Debito tecnico (36 rossi della base, test AirPods intermittente, ~150 frasi vecchie in 6 lingue) | Sonnet 5.5 xhigh (Claude terziario), worktree da `c8cb221d` | 4/12 03:00 | al lavoro | ramo `t3/fluidify-debito`, `docs/piano-4.0/DEBITO.md` |
 | B. Piano Soloist | Opus 5.5 xhigh (Claude terziario), cartella condivisa | 15:35 | **finito** 16:05, `353e2639` | `docs/piano-4.0/soloist/PIANO-SOLOIST.md` |
 | C. Novità di Square | Sonnet 5.5 xhigh (Claude terziario), cartella condivisa | 15:41 | **finito** 16:04, `4d3eafb8` | `docs/piano-4.0/square/NOVITA-SQUARE.md` |
 | W1a. Correzioni del core | Opus 5.5 high (Claude terziario), worktree da `c74e51a8` | 16:25 | **consegnato** `a842284d` su origin: C10, C11, C16, C15, C17, C18, C21, C12 fatte; C20 bloccata (tocca l'interfaccia) → passata ad A3 alle 22:34. Test JVM 63/64 (il rosso `I04…DuringFadeUsesTheLatestPlay` c'era già su `c74e51a8`), Rust 9/9, build Android arm64 verde. **Revisione** (Opus high, partita alle 22:34): 3 problemi veri (C15: salto in pausa che sopravvive al passaggio ad altro dispositivo e scavalca la scelta fatta dal PC; C15: dopo una telefonata riparte un attimo il brano vecchio; C18: un timeout conta come rifiuto e mostra «colpa dell'account»), più dubbi su C12/C18/C21. Rimandato a correggere alle 22:46; **tutto corretto** fino a `e4e51751` (fy-w1a-rev-test 88/89 con il rosso già noto, fy-w1a-rev-build PASS; C15 ricontrollato dall'orchestratore). **Unito il 4/12 alle 00:18** (merge `a729e792`). Prove sul telefono in `docs/piano-4.0/correzioni/W1a.md` (~35 min) |
@@ -49,13 +52,16 @@ Task id (per `task_status` / `task_cancel`):
 - S4 fine + S5 (agente nuovo): `node:delegated-task:command%3Amcp%3Ad470d145-94de-4730-9cab-12d46f05fdb9%3Adelegate-task%3Afd10a2c1-9bbe-4bd3-a4a5-44e171b7085a`
 - Revisione S4–S5 + Lab: `node:delegated-task:command%3Amcp%3Acdd1ad64-efb1-4238-984a-952ab7708bc7%3Adelegate-task%3A04a0a46f-72bb-4696-b381-f26e93bde231`
 - S4–S5 correzioni dalla revisione: `node:delegated-task:command%3Amcp%3A66f6b375-e3d6-493f-b344-6d9ee41561cf%3Athread-send%3Adf049960-0745-4968-9241-550b25d0ac50`
+- W3-W Wrapped: `node:delegated-task:command%3Amcp%3A2d9d5301-8e80-4ded-a42a-5836a290d29c%3Adelegate-task%3A82ef1bad-47c0-4342-931a-960d60402be3`
+- W3-L Libreria: `node:delegated-task:command%3Amcp%3A2d9d5301-8e80-4ded-a42a-5836a290d29c%3Adelegate-task%3Affbfbb6f-4b4c-4083-963f-86f87818c9bd`
+- W3-D Debito: `node:delegated-task:command%3Amcp%3A2d9d5301-8e80-4ded-a42a-5836a290d29c%3Adelegate-task%3Adea2ceef-a437-41da-9499-49401f6cfa96`
 - W1b ripreso perché aveva chiuso il turno con la build in coda: `node:delegated-task:command%3Amcp%3A81e3da39-1b43-400f-bd67-1eb94b6e9066%3Athread-send%3A46bdc66a-035d-4e5a-9ac1-bc0281d1ac9e`
 
 ## Prossimi passi dell'orchestratore
 
 1. ~~R24 ad A3~~ fatto il 4/12 alle 01:39. Prossimo: hash della R25 (indaco + F8.94) → ad A3 e a S6.
-2. W1a e INT-1 **uniti**. I 36 rossi già noti del telefono (vedi INTEGRAZIONE.md) vanno sistemati a parte: lavoro da fare dopo A3, perché molti sono test di schermate.
-3. A3 **unito**. Quando INT-2 è verde: unire; poi build firmata con la chiave di rilascio dalla cartella principale per la sessione sui dispositivi (vedi `PROVE-E4.md`), e l'ondata 3 (Soloist S6–S8 dopo S4–S5, interfaccia delle novità di Square, Wrapped, R10/R12/R13, C24/C25/C26, i 36 rossi già noti).
+2. W1a e INT-1 **uniti**. I 36 rossi già noti: li fa W3-D.
+3. A3 e INT-2 **uniti**. Ondata 3 partita alle 03:00 con W3-W (Wrapped), W3-L (libreria e pagine), W3-D (debito). Ancora da fare dopo S4–S5: R10 (continua se chiudi l'app), R12/R13 (Connect migliore), C24 (Media3 1.11), C25 (tasto cuffie ad app chiusa), C26; poi Soloist S6–S8. Per la sessione sui dispositivi: build firmata con la chiave di rilascio dalla cartella principale (`PROVE-E4.md`).
 4. S1–S3 **unito**. **S4–S5 partiti il 4/12 alle 01:24** (A3 finora tocca solo interfaccia del player e Tile, non il servizio). S6 dopo A3. In S4: chiamare `stop()`/`restart()`/prima lettura della chiave fuori dal thread principale; collegare la discesa automatica della qualità e il riavvio al cambio di rete; il freno remoto. In S8: nuova revisione di sicurezza indipendente prima di qualunque uscita (S4 = il servizio che avvia davvero Soloist; la prova di Soloist sul telefono si fa dopo S4, ~1 h 45 sul S25 e 45 min sul Tab S9, con la chiave Soloist creata da Alessio).
 5. **Sessione unica sui dispositivi** (decisa da Alessio alle 20:00) quando A3 e W1 sono uniti: chiedere le finestre all'engine con la durata (S25 ~35 min, Tab S9 15, orologio 20, AirPods/Auto 15). Per la prova del colore di Pampa Store, la copia E4 si firma con la chiave di rilascio (`-PsignDebugWithRelease=true`) e si compila dalla cartella principale, dove sta `keystore.properties` (scelta tecnica dell'orchestratore).
 
