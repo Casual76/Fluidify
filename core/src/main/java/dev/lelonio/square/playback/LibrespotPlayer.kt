@@ -91,6 +91,9 @@ class LibrespotPlayer(
     private val remoteIsThisPhone: (String) -> Boolean = { id ->
         runCatching { dev.lelonio.square.data.RemoteConnect.isThisPhone(id) }.getOrDefault(false)
     },
+    /** C26: whether the account is playing on another device, and taking it back. Seams for the tests. */
+    private val elsewhereCommand: () -> Boolean = { NativeBridge.playbackElsewhere },
+    private val takeOverCommand: () -> Unit = { NativeBridge.takeOver() },
 ) : SimpleBasePlayer(looper), NativeEvents {
 
     /** Revokes a deferred load when the queue is replaced, cleared or stopped. */
@@ -144,13 +147,13 @@ class LibrespotPlayer(
             // A load is the one command with no way around the Connect device,
             // so when that is gone the track simply never changes. Build a new
             // one first and load on the other side of it.
-            withDevice {
-                if (released || generation != queueLoadGeneration) return@withDevice
+            withDevice { afterTakeOver(generation) {
+                if (released || generation != queueLoadGeneration) return@afterTakeOver
                 // Edits may arrive while fading or waiting for the device. One current snapshot
                 // must reach the engine, including FIFO additions, moves, removals and shuffle.
                 val uris = queue.items.map { it.uri }
                 val index = queue.currentIndex
-                if (uris.isEmpty() || index !in uris.indices) return@withDevice
+                if (uris.isEmpty() || index !in uris.indices) return@afterTakeOver
                 val sameOccurrence = queue.items[index] === requestedTrack
                 val contextUri = queue.contextUri.orEmpty()
                 // Read the current intention on the looper. Both play and pause
@@ -168,11 +171,49 @@ class LibrespotPlayer(
                         restoreNonce.takeIf { sameOccurrence },
                     )
                 }
-                    .onFailure { android.util.Log.e("SquarePlayer", "load failed: ${it.message}") }
+                    .onFailure {
+                        android.util.Log.e("SquarePlayer", "load failed: ${it.message}")
+                        // C26: a load the engine refused is a queue it has never
+                        // seen, and the next play has to hand it over again. Left
+                        // unmarked, that play went to the engine as a bare play,
+                        // on whatever it held before: the chosen song never began.
+                        engineQueueStale = true
+                    }
                     .onSuccess { engineQueueStale = false }
                 if (wanted) fadeIn()
-            }
+            } }
         }
+    }
+
+    /**
+     * Until when a load waits for this device to be the active one (C26, from
+     * Square b4a7d7b9 by Lelonio); 0 when no takeover is in flight.
+     *
+     * Taking playback back is an activation, and Spirc handles it in its own
+     * loop. A queue loaded in the moment before it has, paused, is refused as one
+     * for a device that is not playing ("another device has playback", see
+     * engine::load_queue): right after "play here", or after a song of Soloist's,
+     * the queue chosen on this phone never reached the engine.
+     */
+    private var takeOverUntil = 0L
+
+    /**
+     * Runs a load once this device is the active one, or once [TAKE_OVER_WAIT_MS]
+     * have passed since the takeover. Asked again on the looper every
+     * [TAKE_OVER_POLL_MS] rather than slept on, so the player keeps answering
+     * meanwhile; a play pressed while waiting goes out with the load, which reads
+     * the listener's intention when it is sent.
+     */
+    private fun afterTakeOver(generation: Long, load: () -> Unit) {
+        if (released || generation != queueLoadGeneration) return
+        val waiting = takeOverUntil > android.os.SystemClock.uptimeMillis() &&
+            runCatching { elsewhereCommand() }.getOrDefault(false)
+        if (!waiting) {
+            takeOverUntil = 0L
+            load()
+            return
+        }
+        handler.postDelayed({ afterTakeOver(generation, load) }, TAKE_OVER_POLL_MS)
     }
 
     private fun cancelQueueLoad() {
@@ -1597,9 +1638,11 @@ class LibrespotPlayer(
         // what they meant. Everything else that reaches the engine leaves the
         // other device alone; see engine.rs.
         val takeover = runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture() }.getOrNull()
-        if (takeover != null && runCatching { takeover.dispatch { NativeBridge.playbackElsewhere } }.getOrDefault(false)) {
+        if (takeover != null && runCatching { takeover.dispatch { elsewhereCommand() } }.getOrDefault(false)) {
             android.util.Log.i("SquarePlayer", "taking playback back for this device")
-            runCatching { takeover.dispatch { NativeBridge.takeOver() } }
+            runCatching { takeover.dispatch { takeOverCommand() } }
+                // The load below waits for the activation to land (C26).
+                .onSuccess { takeOverUntil = android.os.SystemClock.uptimeMillis() + TAKE_OVER_WAIT_MS }
                 .onFailure { android.util.Log.w("SquarePlayer", "could not take over", it) }
         }
 
@@ -2664,6 +2707,10 @@ class LibrespotPlayer(
 
         /** Ducked volume, as a fraction of the current one. */
         const val DUCK_FACTOR = 0.3
+
+        /** How long a load waits for this device to be active after taking playback back (C26). */
+        const val TAKE_OVER_WAIT_MS = 1_500L
+        const val TAKE_OVER_POLL_MS = 25L
 
         /** Steps of another device's volume on the phone's keys, as Spotify's app has it (R12). */
         const val REMOTE_VOLUME_STEPS = 16
