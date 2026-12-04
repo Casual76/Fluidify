@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Soloist (experimental), S7: Jam, DJ, Mix, Smart Shuffle. -->
+<resources>
+    <string name="jam_title">Jam</string>
+    <string name="jam_start">Avvia una Jam</string>
+    <string name="jam_start_note">Gli amici entrano da Spotify e aggiungono brani; suona questo telefono.</string>
+    <string name="jam_join">Entra in una Jam</string>
+    <string name="jam_join_note">Inquadra il codice QR della Jam col lettore di Google.</string>
+    <string name="jam_qr">Codice QR per entrare nella Jam</string>
+    <string name="jam_share">Condividi il link della Jam</string>
+    <string name="jam_guest_of">Nella Jam di %1$s</string>
+    <string name="jam_guest">In una Jam</string>
+    <string name="jam_end">Chiudi la Jam</string>
+    <string name="jam_leave">Esci dalla Jam</string>
+    <string name="jam_failed">La Jam non ha risposto. Riprova.</string>
+    <string name="jam_scan_not_jam">Questo codice non è una Jam.</string>
+    <string name="soloist_dj_title">DJ</string>
+    <string name="soloist_dj_note">Il DJ di Spotify sceglie la musica e parla fra un brano e l’altro. Solo con Soloist.</string>
+    <string name="soloist_badge_mix">Mix</string>
+    <string name="soloist_smart_shuffle">Smart Shuffle</string>
+    <string name="soloist_recommended">Consigliato da Smart Shuffle</string>
+    <plurals name="jam_members">
+        <item quantity="one">%d persona</item>
+        <item quantity="other">%d persone</item>
+    </plurals>
+</resources>

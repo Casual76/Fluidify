@@ -3,6 +3,7 @@ package dev.lelonio.square.ui.player
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import com.adamglin.phosphoricons.regular.Queue
+import com.adamglin.phosphoricons.regular.Sparkle
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.animation.AnimatedVisibility
@@ -272,6 +273,8 @@ data class QueueEntry(
     /** Put here by hand with "add to queue", rather than by the list. */
     val queued: Boolean,
     val isCurrent: Boolean,
+    /** Put here by Spotify's Smart Shuffle (Soloist, S7). */
+    val recommended: Boolean = false,
 )
 
 @Composable
@@ -536,6 +539,17 @@ internal fun QueueRow(
                     Icon(
                         PhosphorIcons.Regular.Queue,
                         contentDescription = stringResource(R.string.queued),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(end = 5.dp)
+                            .size(13.dp),
+                    )
+                }
+                // Smart Shuffle's recommendation, marked as Spotify marks it (S7).
+                if (entry.recommended) {
+                    Icon(
+                        PhosphorIcons.Regular.Sparkle,
+                        contentDescription = stringResource(R.string.soloist_recommended),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .padding(end = 5.dp)

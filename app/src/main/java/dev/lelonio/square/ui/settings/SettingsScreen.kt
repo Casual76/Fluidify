@@ -637,7 +637,9 @@ fun SettingsScreen(
                 title = engineLicencesTitle,
                 footnote = engineLicencesFootnote,
                 licences = dev.antigravity.fluidengine.ui.fluid.FluidEngineLicenses +
-                    dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsLicenses,
+                    dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsLicenses +
+                    // ZXing (Apache-2.0), with engine-qr for the Jam's QR (S7).
+                    dev.antigravity.fluidengine.qr.FluidQrLicenses,
             )
         }
 

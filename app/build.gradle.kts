@@ -313,6 +313,10 @@ dependencies {
     implementation(project(":engine-diagnostics"))
     implementation(project(":engine-feedback"))
     implementation(project(":engine-ai-bridge"))
+    // Soloist's Jam (S7): the QR of the invitation (engine-qr, ZXing core) and Google's code
+    // scanner to join one, which scans in its own screen: no camera permission (as in Square).
+    implementation(project(":engine-qr"))
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
     // The watch companion: what the two apps say to each other, and the Data Layer that carries it.
     implementation(project(":wear-protocol"))

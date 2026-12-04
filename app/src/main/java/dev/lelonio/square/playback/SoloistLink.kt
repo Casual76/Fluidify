@@ -105,6 +105,10 @@ class SoloistLink(
         override fun edit(op: String, uid: String, before: String?): Boolean =
             command { device -> NativeBridge.remoteQueueEdit(device, op, uid, before.orEmpty()) }
 
+        // S7: Smart Shuffle's set_options, and whatever else goes to Soloist's device as is.
+        override fun command(body: String): Boolean =
+            command { device -> NativeBridge.remoteCommand(device, body) }
+
         private fun command(block: (String) -> Any?): Boolean {
             val device = soloist.engine.status.value.deviceId ?: return false
             return runCatching { SpotifyNetworkPolicy.capture().dispatch { block(device) } }.isSuccess

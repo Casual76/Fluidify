@@ -69,7 +69,12 @@ internal fun SoloistPlayerBadge() {
         badge.lossless -> stringResource(R.string.soloist_quality_lossless)
         else -> stringResource(R.string.soloist_badge_soloist)
     }
-    val spoken = stringResource(R.string.soloist_badge_spoken, text)
+    // What Soloist does on top (S7): mixing a Mix playlist, Smart Shuffle.
+    val smart by dev.lelonio.square.playback.soloist.SoloistShuffle.smart.collectAsStateWithLifecycle()
+    val mix = stringResource(R.string.soloist_badge_mix)
+    val smartWord = stringResource(R.string.soloist_smart_shuffle)
+    val shown = listOfNotNull(text, mix.takeIf { status.automix }, smartWord.takeIf { smart }).joinToString(" · ")
+    val spoken = stringResource(R.string.soloist_badge_spoken, shown)
     var explain by remember { mutableStateOf(false) }
     Row(
         Modifier
@@ -82,7 +87,7 @@ internal fun SoloistPlayerBadge() {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(PhosphorIcons.Fill.Waveform, contentDescription = null, tint = GlassInk, modifier = Modifier.size(13.dp))
-        Text(text, style = MaterialTheme.typography.labelMedium, color = GlassInk, modifier = Modifier.padding(start = 6.dp))
+        Text(shown, style = MaterialTheme.typography.labelMedium, color = GlassInk, modifier = Modifier.padding(start = 6.dp))
     }
     if (explain) {
         FluidAlert(

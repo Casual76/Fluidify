@@ -646,6 +646,9 @@ fun HomeScreen(
                     }
                 }
 
+                // Spotify's DJ, one discreet row, only while Soloist plays (S7; ui/soloist/SoloistDj.kt).
+                item(key = "soloist-dj", contentType = "soloist-dj") { dev.lelonio.square.ui.soloist.SoloistDjRow() }
+
                 if (notice != null) item(key = "filter-status", contentType = "status") {
                     Column(
                         Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
