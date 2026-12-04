@@ -4,7 +4,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## Ultimo aggiornamento
 
-2026-12-04 02:31 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-04 02:32 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -13,7 +13,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 - Engine:
   - **R23 `15ac8e6eeb3891f71d9a436782b1df32a145730a`** in uso (lotto verde: 15.135 prove, 0 cadute).
   - **R24 `4ee0b3dff1aeb03aaf2d3c2570bbae799570930e`** arrivata il 4/12 alle 01:39 (15.191 prove, 2 cadute della galleria non legate e verdi alla riesecuzione): F8.92 = FY-01 (Laboratorio, `fluidExperimentsSection(lab)`) e F8.90. Girata ad A3 alle 01:39.
-  - **R25** (in preparazione dal 4/12 01:39): l'indaco F8.91 = FY-02 (più blu, voluto da Alessio: `#504CC7` chiaro / `#8A89E2` scuro), F8.94 = FY-04 e F8.93.
+  - **R25** (nel lotto dell'engine dal 4/12 02:09, hash atteso in mattinata): l'indaco F8.91 = FY-02 (più blu, voluto da Alessio: `#504CC7` chiaro / `#8A89E2` scuro), F8.94 = FY-04 e F8.93.
 - Orchestratore dell'engine: thread `de03f6aa-4554-40f4-8fd1-abdcf2ed6bd5`.
 
 ## Subagenti
@@ -66,7 +66,7 @@ Task id (per `task_status` / `task_cancel`):
 | FY-02 | Indaco di serie condiviso quando Pampa Store non ha una scelta | Coperta da **F8.91** (R25). Intanto Fluidify usa il preset indaco della R22 (`#5856D6` / `#7D7AFF`). |
 | FY-03 | Colore di Pampa Store sull'orologio col player vuoto | **Ritirata** (Alessio, 20:00: «al polso basta l'indaco»). |
 | FY-04 | Un testo diagnostico dell'app dentro «Segnala un problema» (es. `FluidDiagnostics.addSection("soloist") { … }`, con limite di dimensione e filtri dei dati personali) per il registro di Soloist | Bassa (serve in S6/S8). Ripiego: registro nella pagina di Soloist con «copia». Presa dall'engine come **F8.94**: **pronta** (2026-12-04 00:42), entra nella **R25**. Uso e cose da fare dal lato di Soloist (SHA a 12 caratteri, niente nome dell'account, niente numeri lunghi nudi) in `docs/piano-4.0/soloist/RICHIESTE-FY.md`, per S6. |
-| FY-05 | I testi di una funzione sperimentale (e le parole della sezione, `FluidLabLabels`) in tutte le lingue dell'app, non solo en/it (per esempio `@StringRes` o `(Locale) -> String`) | Media (prima della beta di Soloist). Inoltrata all'engine il 4/12 alle 02:31. Ripiego: inglese in de/es/fr/hi/pt/tr. Testi in `FluidifyExperiments.kt`. |
+| FY-05 | I testi di una funzione sperimentale (e le parole della sezione, `FluidLabLabels`) in tutte le lingue dell'app, non solo en/it (per esempio `@StringRes` o `(Locale) -> String`) | Media (prima della beta di Soloist). Inoltrata all'engine il 4/12 alle 02:31; presa come **F8.98** (Sonnet xhigh, alle 02:32): risorse Android `@StringRes` con i ripieghi di Android, en/it invariati, nei report la funzione si riconosce dalla chiave. Arriva nella **R26**. Ripiego: inglese in de/es/fr/hi/pt/tr. Testi in `FluidifyExperiments.kt`. |
 
 Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`), adottati in A3.
 
