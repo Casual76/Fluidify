@@ -286,5 +286,8 @@ class Soloist private constructor(context: Context) {
         fun get(context: Context): Soloist = instance ?: synchronized(this) {
             instance ?: Soloist(context).also { instance = it }
         }
+
+        /** Soloist if something in this process has already made it, else null: reading never makes it. */
+        fun existing(): Soloist? = instance
     }
 }

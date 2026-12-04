@@ -248,10 +248,12 @@ object SoloistBadges {
 
 /**
  * Soloist's diagnostic record as it may leave the phone: the page's «Copy»
- * and, with engine R25, «Report a problem» (`FluidDiagnostics.addSection`).
+ * and «Report a problem» (engine R25, `FluidDiagnostics.addSection`, [report]).
  * The engine's filter of personal data does not know user names and takes
  * long bare numbers for phone numbers (F8.94), so here:
- *  - the account's name is never written ([account] and «logged in as …»);
+ *  - the account's name is never written ([account] and «logged in as …»),
+ *    nor the other [names] given (the phone's own name, which the listener
+ *    chooses and Soloist announces when it pairs);
  *  - a SHA-256 or any long hex run keeps its first 12 characters;
  *  - a run of 7 digits or more is grouped by threes with «_» (12_345_678).
  * The key never got in to begin with (SoloistKeys.redact on every line).
@@ -262,10 +264,13 @@ object SoloistShareableLog {
     // Not inside a word: a SHA cut to 12 characters ("0123456789ab…") stays as it is.
     private val digits = Regex("""(?<![0-9A-Za-z_])[0-9]{7,}(?![0-9A-Za-z_])""")
 
-    fun line(text: String, account: String?): String {
+    fun line(text: String, account: String?, names: List<String> = emptyList()): String {
         var out = loggedIn.replace(text) { it.groupValues[1] + "[account]" }
         if (!account.isNullOrBlank() && account.length >= 2) {
             out = out.replace(Regex(Regex.escape(account), RegexOption.IGNORE_CASE), "[account]")
+        }
+        names.filter { it.isNotBlank() && it.length >= 2 }.sortedByDescending { it.length }.forEach { name ->
+            out = out.replace(Regex(Regex.escape(name), RegexOption.IGNORE_CASE), "[device name]")
         }
         out = hex.replace(out) { it.value.take(SoloistPage.SHA_SHOWN) + "…" }
         out = digits.replace(out) { group(it.value) }
@@ -276,9 +281,14 @@ object SoloistShareableLog {
     fun group(run: String): String = run.reversed().chunked(3).joinToString("_").reversed()
 
     /** The whole record, oldest first, times in UTC to the second. */
-    fun dump(entries: List<SoloistDiagnostics.Entry>, account: String?, limitChars: Int = 24_000): String {
+    fun dump(
+        entries: List<SoloistDiagnostics.Entry>,
+        account: String?,
+        limitChars: Int = 24_000,
+        names: List<String> = emptyList(),
+    ): String {
         val format = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }
-        val lines = entries.map { "${format.format(Date(it.at))} ${it.kind.name.lowercase()} ${line(it.message, account)}" }
+        val lines = entries.map { "${format.format(Date(it.at))} ${it.kind.name.lowercase()} ${line(it.message, account, names)}" }
         // The newest lines matter most: what is cut is the oldest.
         val kept = ArrayDeque<String>()
         var size = 0
@@ -288,5 +298,41 @@ object SoloistShareableLog {
             size += l.length + 1
         }
         return kept.joinToString("\n")
+    }
+
+    /**
+     * Below the engine's 24 000 characters a section may have (F8.94), with room
+     * for the header and for the filter's marks, so the engine never has to cut
+     * the middle out: what is left out is the oldest, here.
+     */
+    const val REPORT_LIMIT = 22_000
+
+    /**
+     * Soloist's section of «Report a problem» (engine R25, F8.94): a line on
+     * the switch and the build, then the log ([dump]). [made] is false when
+     * nothing in this process has used Soloist yet: its log lives in memory,
+     * so it is empty, and the section says why instead of being blank.
+     */
+    fun report(
+        choice: SoloistChoice,
+        made: Boolean,
+        buildSha: String?,
+        entries: List<SoloistDiagnostics.Entry>,
+        account: String?,
+        names: List<String> = emptyList(),
+    ): String {
+        val switch = when {
+            !choice.wanted -> "off"
+            choice.remoteOff -> "on, suspended from afar"
+            else -> "on"
+        }
+        val build = buildSha?.take(SoloistPage.SHA_SHOWN) ?: "none"
+        val header = "Soloist: $switch; build: $build; events: ${entries.size}"
+        val body = when {
+            !made -> "Soloist has not run since Fluidify started: its log is kept only while the app runs."
+            entries.isEmpty() -> "No events yet."
+            else -> dump(entries, account, REPORT_LIMIT, names)
+        }
+        return "$header\n$body"
     }
 }

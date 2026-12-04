@@ -89,6 +89,17 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
                 labScope.launch { runCatching { remoteConfig.refreshIfStale() } }
             }
             FluidifyExperiments.linkSoloist(this, experimentLab, labScope)
+            // Soloist's log in «Report a problem» (engine R25, F8.94): only where Soloist exists,
+            // a build that carries it on a phone that can run it. Read only when a report is sent.
+            if (dev.lelonio.square.playback.soloist.SoloistRuntime.packaged) labScope.launch {
+                if (dev.lelonio.square.playback.soloist.SoloistRuntime.isSupported(this@SquareApplication)) {
+                    FluidDiagnostics.addSection(
+                        FluidifyExperiments.SOLOIST_KEY,
+                        title = "Soloist log",
+                        titleItalian = "Registro di Soloist",
+                    ) { dev.lelonio.square.ui.soloist.SoloistSetup.reportSection(this@SquareApplication) }
+                }
+            }
         }
         // Synchronous bootstrap, before Spotify consumers or application collectors exist.
         downloadSettings.offlineMode.value

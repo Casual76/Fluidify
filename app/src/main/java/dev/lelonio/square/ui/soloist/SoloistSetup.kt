@@ -15,6 +15,7 @@ import dev.lelonio.square.playback.soloist.SoloistRenewalWorker
 import dev.lelonio.square.playback.soloist.SoloistRuntime
 import dev.lelonio.square.playback.soloist.SoloistShareableLog
 import dev.lelonio.square.playback.soloist.SoloistSwitch
+import dev.lelonio.square.playback.soloist.phoneName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -218,9 +219,35 @@ object SoloistSetup {
         )
     }
 
-    /** The log as it may leave the phone (the page's «Copy»; «Report a problem» with R25). */
+    /** The log as it may leave the phone (the page's «Copy»). */
     fun shareableLog(context: Context): String {
         val soloist = Soloist.get(context)
-        return SoloistShareableLog.dump(soloist.diagnostics.entries(), soloist.engine.status.value.account)
+        return SoloistShareableLog.dump(
+            soloist.diagnostics.entries(),
+            soloist.engine.status.value.account,
+            names = privateNames(context),
+        )
     }
+
+    /**
+     * Soloist's section of «Report a problem» (engine R25, F8.94), asked for
+     * only when the listener sends the report, off the main thread. It never
+     * makes Soloist: in a process where nothing used it there is no log yet,
+     * and the section says so.
+     */
+    fun reportSection(context: Context): String {
+        val soloist = Soloist.existing()
+        return SoloistShareableLog.report(
+            choice = SoloistSwitch.current,
+            made = soloist != null,
+            buildSha = soloist?.let { runCatching { it.store.read().current?.sha256 }.getOrNull() },
+            entries = soloist?.diagnostics?.entries().orEmpty(),
+            account = soloist?.let { runCatching { it.engine.status.value.account }.getOrNull() },
+            names = privateNames(context),
+        )
+    }
+
+    /** The phone's name when the listener gave it one (Soloist announces it when it pairs); the model is not private. */
+    private fun privateNames(context: Context): List<String> =
+        listOfNotNull(phoneName(context).takeIf { !it.equals(android.os.Build.MODEL, ignoreCase = true) })
 }
