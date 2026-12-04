@@ -156,7 +156,10 @@ tutte bassa priorità, con ripiego già fatto. Dettagli in `RICHIESTE-FY.md`.
 
 | Corsa | Esito | Note |
 |---|---|---|
-| `fy-wrapped-test1` | (in corso) | `:app:testDebugUnitTest --tests "dev.lelonio.square.data.wrapped.*"`, core solo arm64 |
+| `fy-wrapped-test1` | **PASS** | 4 min dopo 10,5 min di coda, picco 4,1 GB. `:app:testDebugUnitTest --tests "dev.lelonio.square.data.wrapped.*"`, core solo arm64: l'app compila, 21 test nuovi verdi (`WrappedFeedTest` 12, `WrappedHubTest` 4, `WrappedSeasonTest` 5). |
+| `fy-wrapped-apk` | FAIL **solo per un rosso già noto** | 6 min 52 s dopo 21,6 min di coda, picco 5,6 GB. `--continue`, `:app:assembleDebug` arm64 e i test vicini alla home: APK di prova costruito (`app/build/outputs/apk/debug/app-debug.apk` nel worktree, `dev.pampa.fluidify.e4`, senza Soloist); 50 test, 49 verdi (Wrapped 21, `I10HomePresentationTest` 4, `AirPodsHomeEntryTest` 11, `TransientPhaseSemanticsTest` 4, `TransientSettingsEntryTest` 4, `I10DiscoveryAccessUiTest` 5 su 6). Il rosso è `I10DiscoveryAccessUiTest.forYouContainsTheSameGatewayMixAndItsRealDestinationWithoutWebApi`, uno dei 36 già noti (`INTEGRAZIONE-1.md`): `Artwork.kt:158` vuole una `SquareApplication`, stesso errore di prima. |
+
+Anche `engine-doctor` (`engine/tools/engine-doctor.ps1 -AppRoot .`): tutto a posto, engine senza modifiche.
 
 ## Da provare sul telefono
 
