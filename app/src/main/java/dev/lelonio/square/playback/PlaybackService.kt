@@ -370,16 +370,31 @@ class PlaybackService : MediaLibraryService() {
                     android.util.Log.i(TAG, "Soloist can no longer play: back to librespot")
                     runCatching { swapPlayer(PlayerKind.SPOTIFY, restore = true) }
                 }
-                // A queue already on librespot: it waits for the next one unless the choice
-                // (SoloistLink.TAKEOVER, Alessio's to make) moves it where it is.
-                if (plays && playerKind == PlayerKind.SPOTIFY &&
-                    SoloistLink.TAKEOVER.movesNow(player.mediaItemCount > 0, player.isPlaying) &&
-                    soloistLink.wantsSoloist(player.currentMediaItem?.mediaId)
+                // A queue playing on librespot moves to Soloist at once, the same queue
+                // with its song (SoloistLink.TAKEOVER, Alessio 4/12); a paused one waits
+                // for the next queue. See SoloistTakeover.movesNow for what keeps it.
+                if (plays && SoloistLink.TAKEOVER.movesNow(
+                        dev.lelonio.square.playback.soloist.TakeoverState(
+                            hasQueue = player.mediaItemCount > 0,
+                            playing = player.isPlaying,
+                            librespotInFront = playerKind == PlayerKind.SPOTIFY && librespot != null && !changingPlayer,
+                            mirroring = librespot?.isMirroring == true,
+                            accountElsewhere = dev.lelonio.square.data.RemoteConnect.elsewhereActive.value,
+                            soloistTakesCurrent = soloistLink.wantsSoloist(player.currentMediaItem?.mediaId),
+                        ),
+                    )
                 ) {
+                    android.util.Log.i(TAG, "Soloist is ready: the queue playing moves to it")
                     runCatching {
-                        savePlayback()
-                        swapPlayer(PlayerKind.SOLOIST, restore = true)
-                    }
+                        dev.lelonio.square.playback.soloist.takeOverPlayingQueue(
+                            save = ::savePlayback,
+                            putSoloistInFront = { swapPlayer(PlayerKind.SOLOIST, restore = true) },
+                            soloistInFront = { playerKind == PlayerKind.SOLOIST },
+                            // It was playing: it plays on (not the listener's tap, so no
+                            // takeBack of a focus suspended meanwhile beyond what play does).
+                            play = { player.play() },
+                        )
+                    }.onFailure { android.util.Log.w(TAG, "the queue did not move to Soloist: $it") }
                 }
             }
         }

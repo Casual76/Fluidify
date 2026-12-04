@@ -427,11 +427,12 @@ class SoloistLink(
 
     companion object {
         /**
-         * A queue already playing on librespot when Soloist becomes ready: it
-         * waits for the next queue (Square's way) until Alessio chooses; set
-         * [SoloistTakeover.AT_ONCE] to move it where it is. See S4-S5.md.
+         * A queue already playing on librespot when Soloist becomes ready moves
+         * to Soloist at once, the same queue with the song playing (Alessio,
+         * 4/12: «viene ricaricata la stessa coda, ma il punto non importa»).
+         * [SoloistTakeover.NEXT_QUEUE] would leave it there until the next one.
          */
-        val TAKEOVER = SoloistTakeover.NEXT_QUEUE
+        val TAKEOVER = SoloistTakeover.AT_ONCE
 
         /** How long librespot goes on at most while Soloist starts. */
         const val HANDOVER_MS = 8_000L
