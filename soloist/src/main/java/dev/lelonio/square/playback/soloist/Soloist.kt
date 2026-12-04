@@ -27,13 +27,10 @@ class SoloistSettings(context: Context) {
         set(value) = prefs.edit().putString(WIFI, encode(value.wifi)).putString(MOBILE, encode(value.mobile)).apply()
 
     /**
-     * Soloist's own loudness normalisation; off keeps lossless bit-perfect.
-     * Follows the app's setting, which is always on (S4): there is no way to
-     * switch it off for Soloist alone (Alessio, 4/12).
+     * Soloist follows Fluidify's always-on loudness normalisation, including
+     * when the settings screen starts the engine before the playback link.
      */
-    var normalize: Boolean
-        get() = prefs.getBoolean(NORMALIZE, false)
-        set(value) = prefs.edit().putBoolean(NORMALIZE, value).apply()
+    val normalize: Boolean get() = true
 
     /**
      * Where the app's update manifest is (set by the app at start): the daily
@@ -54,7 +51,6 @@ class SoloistSettings(context: Context) {
     private companion object {
         const val WIFI = "quality.wifi"
         const val MOBILE = "quality.mobile"
-        const val NORMALIZE = "normalize"
         const val MANIFEST = "manifest.url"
     }
 }

@@ -465,7 +465,11 @@ fun SettingsScreen(
 
         }
 
-        if (open == SettingsPage.App) {
+        // Soloist is the only experiment in this section. Keep it registered on every build
+        // so the Lab can retain the choice even when there is no row to show.
+        if (open == SettingsPage.App &&
+            app.experimentLab.experiments.any(dev.lelonio.square.FluidifyExperiments::isOffered)
+        ) {
             // Switched on, Soloist's own row links to its page («Soloist settings ›», engine F8.99):
             // the app's own «Soloist ›» row under the section is gone.
             fluidExperimentsSection(app.experimentLab, labels = labWords, onOpenSettings = { experiment ->

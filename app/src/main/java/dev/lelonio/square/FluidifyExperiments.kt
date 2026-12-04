@@ -77,18 +77,16 @@ object FluidifyExperiments {
      * is a constant (no disk at the Lab's birth): the runtime's files are
      * checked by Soloist itself, and only once it is switched on.
      */
-    @Suppress("UNUSED_PARAMETER")
-    fun all(context: Context): List<FluidExperiment> = offered(listOf(soloist(runtimePresent = { SoloistRuntime.packaged })))
+    fun all(): List<FluidExperiment> = listOf(soloist(runtimePresent = { SoloistRuntime.packaged }))
 
     /**
      * Only what this phone and this build can run: a feature whose
      * requirements are not met (Soloist in a build without it, or on a
      * 32-bit phone) has no row at all rather than a row switched off with
-     * «Not included» (Alessio, 4/12). The requirements cannot change while
-     * the app runs, so they are read once, when the Lab is made.
+     * «Not included» (Alessio, 4/12). Only the settings section uses this
+     * visibility rule; the Lab keeps the experiment registered.
      */
-    internal fun offered(experiments: List<FluidExperiment>): List<FluidExperiment> =
-        experiments.filter { it.unmetRequirement() == null }
+    internal fun isOffered(experiment: FluidExperiment): Boolean = experiment.unmetRequirement() == null
 
     /**
      * What the Lab says about Soloist, as `:soloist` reads it. The listener's
@@ -134,7 +132,8 @@ object FluidifyExperiments {
      * who switched Soloist on, on a build that carries it. Anyone else pays no
      * network for it; the cached copy still applies.
      */
-    fun wantsManifest(lab: FluidLab): Boolean = SoloistRuntime.packaged && lab.state.value.isChosen(SOLOIST_KEY)
+    fun wantsManifest(lab: FluidLab): Boolean =
+        lab.experiment(SOLOIST_KEY)?.let(::isOffered) == true && lab.state.value.isChosen(SOLOIST_KEY)
 
     /** The probe page (test builds) turns the same switch: the Lab's, never one of its own. */
     fun setSoloist(lab: FluidLab, on: Boolean) {
