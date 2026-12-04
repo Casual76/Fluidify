@@ -1,6 +1,7 @@
 package dev.lelonio.square.ui.wrapped
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -38,12 +39,17 @@ import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.output.FluidShareImageFormat
 import dev.antigravity.fluidengine.ui.fluid.output.FluidShareImageRenderer
+import dev.antigravity.fluidengine.ui.fluid.share.FluidShareFiles
 import dev.antigravity.fluidengine.ui.fluid.share.FluidShareItem
 import dev.lelonio.square.R
 import dev.lelonio.square.data.wrapped.WrappedFeed
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 /**
  * A story of the Wrapped as a vertical picture (9:16, 1080 × 1920) for a chat or someone's
@@ -77,23 +83,51 @@ internal object WrappedShare {
         }.toMap()
     }
 
-    /** Draws [story] into a PNG in the engine's share folder. */
-    suspend fun render(
+    class Prepared(val item: FluidShareItem, private val file: File) {
+        var handedOff = false
+        fun discard() {
+            file.delete()
+            file.parentFile?.delete()
+        }
+    }
+
+    /** The caller takes ownership only if this opening can still present the finished image. */
+    suspend fun prepare(
         renderer: FluidShareImageRenderer,
         story: WrappedFeed.Story,
         year: Int,
         title: String,
         signature: String,
-    ): File {
-        val covers = covers(renderer.context, story)
-        return renderer.renderToFile(FluidShareImageFormat.Story, fileName(year, story)) {
+        shareTitle: String,
+        present: (Prepared) -> Boolean,
+    ) {
+        val context = renderer.context
+        val covers = covers(context, story)
+        currentCoroutineContext().ensureActive()
+        val bitmap = renderer.render(FluidShareImageFormat.Story) {
             StoryShareImage(story = story, title = title, signature = signature, covers = covers)
         }
+        var file: File? = null
+        try {
+            val prepared = withContext(Dispatchers.IO) {
+                val output = FluidShareFiles.newFile(context, fileName(year, story))
+                file = output
+                if (!output.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }) {
+                    throw IOException("Could not write Wrapped image")
+                }
+                Prepared(FluidShareItem.file(context, output, MIME, title = shareTitle), output)
+            }
+            if (present(prepared)) file = null
+        } finally {
+            bitmap.recycle()
+            file?.let { output ->
+                withContext(NonCancellable + Dispatchers.IO) {
+                    output.delete()
+                    output.parentFile?.delete()
+                }
+            }
+        }
     }
-
-    /** What the engine's Share sheet sends: the picture, already in the engine's folder (no copy). */
-    suspend fun item(context: Context, file: File, title: String): FluidShareItem =
-        withContext(Dispatchers.IO) { FluidShareItem.file(context, file, MIME, title = title) }
 
     /** «Wrapped-2026-3.png»: the year and the story's place, never the account or the words. */
     internal fun fileName(year: Int, story: WrappedFeed.Story): String =
@@ -111,9 +145,9 @@ internal fun StoryShareImage(
     signature: String,
     covers: Map<String, ImageBitmap>,
 ) {
-    val ground = Color(story.ground ?: GROUND_FALLBACK)
+    val ground = Color(story.ground ?: GROUND_FALLBACK).copy(alpha = 1f)
     val accent = story.accent?.let(::Color) ?: readableOn(ground, Color(ACCENT_FALLBACK))
-    val ink = readableOn(ground, Color.White)
+    val ink = wrappedStoryInk(ground)
     Box(
         Modifier
             .fillMaxSize()
@@ -147,7 +181,7 @@ internal fun StoryShareImage(
             ) {
                 story.blocks.forEach { block ->
                     when (block) {
-                        is WrappedFeed.Block.Count -> CountUp(block.value, accent, reduced = true, Modifier.fillMaxWidth())
+                        is WrappedFeed.Block.Count -> CountUp(block.value, readableOn(ground, accent), reduced = true, Modifier.fillMaxWidth())
                         is WrappedFeed.Block.Line -> StoryLine(block, accent, ground)
                         is WrappedFeed.Block.Row -> StoryRow(block, accent, ground)
                         is WrappedFeed.Block.Covers -> ShareCovers(block.urls, covers)
@@ -170,7 +204,7 @@ internal fun StoryShareImage(
                     Column(Modifier.weight(1f)) {
                         Text(song.name, color = ink, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (song.artist.isNotBlank()) {
-                            Text(song.artist, color = ink.copy(alpha = 0.72f), style = MaterialTheme.typography.bodySmall,
+                            Text(song.artist, color = ink, style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -178,7 +212,7 @@ internal fun StoryShareImage(
             }
             Text(
                 signature,
-                color = ink.copy(alpha = 0.72f),
+                color = ink,
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),

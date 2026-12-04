@@ -1,5 +1,6 @@
 package dev.lelonio.square.ui.wrapped
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -38,9 +39,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -83,7 +87,12 @@ import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.antigravity.fluidengine.ui.fluid.output.rememberFluidShareImageRenderer
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidStoriesState
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.Save
+import dev.antigravity.fluidengine.ui.fluid.share.FluidShareAction
 import dev.antigravity.fluidengine.ui.fluid.share.FluidShareItem
+import dev.antigravity.fluidengine.ui.fluid.share.FluidShareOptions
+import dev.antigravity.fluidengine.ui.fluid.share.FluidShareOutcome
 import dev.antigravity.fluidengine.ui.fluid.share.FluidShareSheet
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
 import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
@@ -91,6 +100,11 @@ import dev.lelonio.square.R
 import dev.lelonio.square.data.wrapped.WrappedFeed
 import dev.lelonio.square.ui.components.Artwork
 import dev.lelonio.square.ui.settings.fluidifyShareLabels
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -130,6 +144,8 @@ fun WrappedStories(
     onPlaySong: (WrappedFeed.Song) -> Unit,
     onDismiss: () -> Unit,
     songAddsToQueue: Boolean = WRAPPED_SONG_ADDS_TO_QUEUE,
+    onQueueSong: (WrappedFeed.Song, (Boolean) -> Unit) -> Unit = { _, complete -> complete(false) },
+    onSaveFile: (FluidShareItem) -> Boolean = { false },
 ) {
     if (stories.isEmpty()) return
     val context = LocalContext.current
@@ -141,9 +157,13 @@ fun WrappedStories(
     // again at every opening.
     var muted by rememberSaveable { mutableStateOf(false) }
     var queued by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var share by remember { mutableStateOf<FluidShareItem?>(null) }
-    var sharing by remember { mutableStateOf(false) }
-    var pausedForShare by remember { mutableStateOf(false) }
+    val activity = LocalActivity.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val opening = remember(visible, year) { Any() }
+    var pendingSongs by remember(opening) { mutableStateOf(setOf<String>()) }
+    var share by remember(opening) { mutableStateOf<WrappedShare.Prepared?>(null) }
+    var request by remember(opening) { mutableStateOf<WrappedShareRequest?>(null) }
+    var pausedForShare by rememberSaveable { mutableStateOf(false) }
     // Read in composition, like the viewer's own «a new opening starts from the first story»: a
     // rotation (the flag is saved) is not a new opening.
     var opened by rememberSaveable { mutableStateOf(false) }
@@ -153,11 +173,50 @@ fun WrappedStories(
         queued = emptyList()
     } else if (!visible && opened) {
         opened = false
-        share = null
-        pausedForShare = false
     }
     val playSong by rememberUpdatedState(onPlaySong)
+    val queueSong by rememberUpdatedState(onQueueSong)
+    val currentOpening by rememberUpdatedState(opening)
+    val currentStories by rememberUpdatedState(stories)
     val dismiss by rememberUpdatedState(onDismiss)
+
+    fun discardUnsharedFile() {
+        val prepared = share ?: return
+        share = null
+        if (!prepared.handedOff) CoroutineScope(Dispatchers.IO).launch { prepared.discard() }
+    }
+    fun endShare() {
+        request?.job?.cancel()
+        request = null
+        discardUnsharedFile()
+        if (pausedForShare) {
+            pausedForShare = false
+            state.resume()
+        }
+    }
+    fun closeViewer() {
+        if (opening !== currentOpening) return
+        endShare()
+        dismiss()
+    }
+
+    // Only the interruption caused by sharing is cleared after recreation. A pause the
+    // listener chose remains saved by the viewer.
+    LaunchedEffect(opening, index, stories[index], request, state.paused) {
+        val started = request
+        if (started == null || started.index != index || started.story != stories[index]) {
+            endShare()
+        } else if (!state.paused) {
+            pausedForShare = true
+            state.pause()
+        }
+    }
+    DisposableEffect(opening) {
+        onDispose {
+            request?.job?.cancel()
+            discardUnsharedFile()
+        }
+    }
 
     // The music, for one opening: made when the stories open, released when they close.
     var audio by remember { mutableStateOf<WrappedAudio?>(null) }
@@ -184,12 +243,15 @@ fun WrappedStories(
         // Out of sight (screen off, another app), the stories close: holding the music, and the
         // focus with it, while nobody is reading them would keep the listener's own song from
         // playing. The viewer itself only stops its clock.
-        val lifecycle = LocalLifecycleOwner.current.lifecycle
-        DisposableEffect(lifecycle, session) {
+        DisposableEffect(lifecycle, session, opening) {
             val observer = LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_STOP) {
                     session.release()
-                    dismiss()
+                    if (activity?.isChangingConfigurations == true) {
+                        request?.job?.cancel()
+                    } else {
+                        closeViewer()
+                    }
                 }
             }
             lifecycle.addObserver(observer)
@@ -200,74 +262,91 @@ fun WrappedStories(
     // A story as a picture (Alessio, 4/12): drawn off screen by the engine, then the engine's Share
     // sheet over the stories. Only on the listener's tap; one at a time. The story waits meanwhile.
     val renderer = rememberFluidShareImageRenderer()
-    val shareScope = rememberCoroutineScope()
     val shareFailed = stringResource(R.string.wrapped_share_failed)
     val shareTitle = stringResource(R.string.wrapped_share)
     val heading = stringResource(R.string.wrapped_title, year)
     val signature = stringResource(R.string.app_name)
     fun startShare() {
-        if (sharing || share != null || !visible) return
-        sharing = true
-        val shown = stories[state.index.coerceIn(0, stories.lastIndex)]
-        shareScope.launch {
-            try {
-                val file = WrappedShare.render(renderer, shown, year, heading, signature)
-                if (!state.paused) {
-                    pausedForShare = true
-                    state.pause()
-                }
-                share = WrappedShare.item(context, file, shareTitle)
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (failed: Exception) {
-                android.util.Log.w("FluidifyWrapped", "share: ${failed.javaClass.simpleName}")
-                android.widget.Toast.makeText(context, shareFailed, android.widget.Toast.LENGTH_SHORT).show()
-            } finally {
-                sharing = false
-            }
+        if (opening !== currentOpening || request != null || !visible) return
+        val shown = state.index.coerceIn(0, stories.lastIndex)
+        if (!state.paused) {
+            pausedForShare = true
+            state.pause()
         }
+        request = WrappedShareRequest(shown, stories[shown])
     }
-    fun endShare() {
-        share = null
-        if (pausedForShare) {
-            pausedForShare = false
-            state.resume()
+    val started = request
+    LaunchedEffect(opening, started) {
+        if (started == null || !visible || request !== started) return@LaunchedEffect
+        started.job = currentCoroutineContext()[Job]
+        fun stillViewing() = opening === currentOpening && request === started &&
+            state.index == started.index && currentStories.getOrNull(started.index) == started.story &&
+            lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        try {
+            WrappedShare.prepare(renderer, started.story, year, heading, signature, shareTitle) { prepared ->
+                stillViewing().also { if (it) share = prepared }
+            }
+            if (share == null && request === started) endShare()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failed: Exception) {
+            if (stillViewing()) {
+                android.util.Log.w("FluidifyWrapped", "share: " + failed.javaClass.simpleName)
+                android.widget.Toast.makeText(context, shareFailed, android.widget.Toast.LENGTH_SHORT).show()
+            }
+            if (request === started) endShare()
         }
     }
 
     val numbers = remember { NumberFormat.getIntegerInstance() }
-    val fluidStories = remember(stories, songAddsToQueue, queued) {
+    val fluidStories = remember(stories, songAddsToQueue, opening, queued, pendingSongs) {
         stories.map { story ->
-            val ground = Color(story.ground ?: GROUND_FALLBACK)
+            val ground = Color(story.ground ?: GROUND_FALLBACK).copy(alpha = 1f)
             val song = story.song
             FluidStory(
                 key = story.id,
                 description = WrappedFeed.spoken(story) { numbers.format(it) },
                 ground = ground,
-                accent = story.accent?.let(::Color) ?: readableOn(ground, Color(ACCENT_FALLBACK)),
+                accent = story.accent?.let(::Color) ?: Color(ACCENT_FALLBACK),
+                ink = wrappedStoryInk(ground),
                 footer = if (song == null) null else ({
-                    SongPill(song = song, ink = ink, addsToQueue = songAddsToQueue, queued = song.uri in queued, onPlay = {
-                        if (songAddsToQueue) {
-                            if (song.uri !in queued) {
-                                haptics.play(FluidHapticEvent.Confirm)
-                                queued = queued + song.uri
+                    SongPill(
+                        song = song,
+                        ink = ink,
+                        addsToQueue = songAddsToQueue,
+                        queued = song.uri in queued,
+                        pending = song.uri in pendingSongs,
+                        onPlay = {
+                            if (songAddsToQueue) {
+                                if (opening === currentOpening && song.uri !in queued && song.uri !in pendingSongs) {
+                                    pendingSongs = pendingSongs + song.uri
+                                    queueSong(song) { added ->
+                                        if (opening === currentOpening) {
+                                            pendingSongs = pendingSongs - song.uri
+                                            if (added) {
+                                                queued = queued + song.uri
+                                                haptics.play(FluidHapticEvent.Confirm)
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                audio?.handOver()
                                 playSong(song)
+                                closeViewer()
                             }
-                        } else {
-                            audio?.handOver()
-                            playSong(song)
-                            dismiss()
-                        }
-                    })
+                        },
+                    )
                 }),
             ) { StoryPage(story) }
         }
     }
 
+    if (visible) WrappedSystemBars(wrappedStoryInk(Color(stories[index].ground ?: GROUND_FALLBACK).copy(alpha = 1f)))
     FluidStories(
         visible = visible,
         stories = fluidStories,
-        onDismissRequest = onDismiss,
+        onDismissRequest = ::closeViewer,
         state = state,
         title = heading,
         labels = wrappedStoriesLabels(),
@@ -280,10 +359,60 @@ fun WrappedStories(
                     onClick = { muted = !muted },
                 )
             }
-            StoryButton(PhosphorIcons.Regular.Export, shareTitle, scope.ink, onClick = ::startShare, enabled = !sharing)
+            StoryButton(PhosphorIcons.Regular.Export, shareTitle, scope.ink, onClick = ::startShare, enabled = request == null)
         },
     )
-    FluidShareSheet(item = share, onDismissRequest = ::endShare, labels = fluidifyShareLabels())
+    val shareLabels = fluidifyShareLabels()
+    val prepared = share?.takeIf { visible && request?.story == stories[index] }
+    FluidShareSheet(
+        item = prepared?.item,
+        onDismissRequest = ::endShare,
+        labels = shareLabels,
+        options = FluidShareOptions(saveToFiles = false),
+        actions = listOf(FluidShareAction("wrapped-save", shareLabels.saveToFiles, FluidIcons.Save, dismisses = false) { item ->
+            if (prepared != null && onSaveFile(item)) {
+                prepared.handedOff = true
+                endShare()
+            }
+        }),
+        onShared = { outcome ->
+            if (outcome !is FluidShareOutcome.Action) {
+                prepared?.handedOff = true
+            }
+        },
+    )
+}
+
+private class WrappedShareRequest(val index: Int, val story: WrappedFeed.Story) {
+    var job: Job? = null
+}
+
+@Composable
+private fun WrappedSystemBars(ink: Color) {
+    val window = LocalActivity.current?.window ?: return
+    val view = LocalView.current
+    // Reapply after configuration callbacks and after the R26 viewer applies its own tone.
+    val darkIcons by rememberUpdatedState(ink == Color.Black)
+    DisposableEffect(window, view) {
+        val controller = WindowCompat.getInsetsController(window, view)
+        val oldStatus = controller.isAppearanceLightStatusBars
+        val oldNavigation = controller.isAppearanceLightNavigationBars
+        val apply = android.view.ViewTreeObserver.OnPreDrawListener {
+            if (controller.isAppearanceLightStatusBars != darkIcons) {
+                controller.isAppearanceLightStatusBars = darkIcons
+            }
+            if (controller.isAppearanceLightNavigationBars != darkIcons) {
+                controller.isAppearanceLightNavigationBars = darkIcons
+            }
+            true
+        }
+        view.viewTreeObserver.addOnPreDrawListener(apply)
+        onDispose {
+            view.viewTreeObserver.removeOnPreDrawListener(apply)
+            controller.isAppearanceLightStatusBars = oldStatus
+            controller.isAppearanceLightNavigationBars = oldNavigation
+        }
+    }
 }
 
 /** The viewer's own words (TalkBack's actions, the buttons) in the app's 8 languages. */
@@ -328,8 +457,8 @@ private fun RowScope.StoryButton(
     Box(
         Modifier
             .size(FluidStoriesDefaults.ButtonSize)
-            .clip(CircleShape)
             .fluidPressable(onClick = onClick, enabled = enabled, role = Role.Button, feedback = FluidPressFeedback.ExpandRound)
+            .clip(CircleShape)
             .semantics { contentDescription = label }
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
         contentAlignment = Alignment.Center,
@@ -368,7 +497,7 @@ private fun FluidStoryScope.StoryPage(story: WrappedFeed.Story) {
                 story.blocks.forEachIndexed { n, block ->
                     Entering(delayMillis = stepMillis * n, reduced = reduced) {
                         when (block) {
-                            is WrappedFeed.Block.Count -> CountUp(block.value, accent, reduced, Modifier.fillMaxWidth())
+                            is WrappedFeed.Block.Count -> CountUp(block.value, readableOn(ground, accent), reduced, Modifier.fillMaxWidth())
                             is WrappedFeed.Block.Line -> StoryLine(block, accent, ground)
                             is WrappedFeed.Block.Row -> StoryRow(block, accent, ground)
                             is WrappedFeed.Block.Covers -> StoryCovers(block.urls)
@@ -433,8 +562,8 @@ private fun storyStyle(size: TextUnit, weight: Int) = (
 
 @Composable
 internal fun StoryLine(line: WrappedFeed.Block.Line, accent: Color, ground: Color) {
-    val color = line.color?.let(::Color) ?: accent
     val box = line.box
+    val color = readableOn(box?.let { Color(it.color).compositeOver(ground) } ?: ground, line.color?.let(::Color) ?: accent)
     val shadowed = box == null && color.luminance() > 0.5f && ground.luminance() < 0.5f
     val shadow = if (shadowed) Shadow(Color.Black.copy(alpha = 0.35f), blurRadius = 14f) else null
     val align = if (line.centered) TextAlign.Center else TextAlign.Start
@@ -471,7 +600,7 @@ private fun Modifier.wrapIn(box: WrappedFeed.Pill?, extraVertical: Dp = 0.dp): M
 
 @Composable
 internal fun StoryRow(row: WrappedFeed.Block.Row, accent: Color, ground: Color) {
-    val ink = if (row.box != null) readableOn(Color(row.box.color), accent) else accent
+    val ink = readableOn(row.box?.let { Color(it.color).compositeOver(ground) } ?: ground, accent)
     Row(
         Modifier.fillMaxWidth().wrapIn(row.box, extraVertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -541,7 +670,9 @@ internal fun CountUp(value: Long, accent: Color, reduced: Boolean, modifier: Mod
 private const val COUNT_MS = 1_800
 
 @Composable
-private fun SongPill(song: WrappedFeed.Song, ink: Color, addsToQueue: Boolean, queued: Boolean, onPlay: () -> Unit) {
+private fun SongPill(
+    song: WrappedFeed.Song, ink: Color, addsToQueue: Boolean, queued: Boolean, pending: Boolean, onPlay: () -> Unit,
+) {
     val playLabel = stringResource(
         when {
             queued -> R.string.wrapped_song_queued
@@ -557,7 +688,7 @@ private fun SongPill(song: WrappedFeed.Song, ink: Color, addsToQueue: Boolean, q
             .fillMaxWidth()
             .clip(FluidCapsuleShape)
             .background(ink.copy(alpha = 0.12f))
-            .fluidPressable(onClick = onPlay, enabled = !queued, role = Role.Button)
+            .fluidPressable(onClick = onPlay, enabled = !queued && !pending, role = Role.Button)
             .semantics(mergeDescendants = true) {
                 contentDescription = playLabel
                 // Said when it changes to «… added to the queue».
@@ -584,7 +715,7 @@ private fun SongPill(song: WrappedFeed.Song, ink: Color, addsToQueue: Boolean, q
             if (song.artist.isNotBlank()) {
                 Text(
                     song.artist,
-                    color = ink.copy(alpha = 0.72f),
+                    color = ink,
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -604,6 +735,12 @@ private fun SongPill(song: WrappedFeed.Song, ink: Color, addsToQueue: Boolean, q
     }
 }
 
+/** The same ink drives the story controls and both Android system bars. */
+internal fun wrappedStoryInk(ground: Color): Color {
+    val light = ground.luminance() + 0.05f
+    return if (light / 0.05f >= 1.05f / light) Color.Black else Color.White
+}
+
 /** [preferred] if it reads on [ground] (4.5:1), otherwise black or white, whichever does. */
 internal fun readableOn(ground: Color, preferred: Color): Color {
     fun contrast(a: Color, b: Color): Float {
@@ -611,6 +748,6 @@ internal fun readableOn(ground: Color, preferred: Color): Color {
         val lb = b.luminance() + 0.05f
         return if (la > lb) la / lb else lb / la
     }
-    if (contrast(preferred, ground) >= 4.5f) return preferred
-    return if (contrast(Color.White, ground) >= contrast(Color.Black, ground)) Color.White else Color.Black
+    if (contrast(preferred.compositeOver(ground), ground) >= 4.5f) return preferred
+    return wrappedStoryInk(ground)
 }
