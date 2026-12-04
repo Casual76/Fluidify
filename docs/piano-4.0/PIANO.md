@@ -92,6 +92,23 @@ Scelte tecniche dell'orchestratore (stesso momento):
 - **Freno d'emergenza**: lo spegnimento di tutto Soloist usa il flag remoto dell'engine `experiment.soloist.off` (F8.92); il blocco di singole build per SHA-256 resta in `SoloistRemotePolicy`, che può leggere un campo `soloist` del `manifest.json` di Fluidify. Il file `manifest.json` **non** si modifica ora (è il canale delle uscite): il campo si aggiunge solo quando Alessio pubblica.
 - **Annuncio in rete durante il collegamento**: si ritira dopo 10 minuti se nessuno sceglie il telefono (come proposto da S1–S3).
 
+### Risposte del 4/12 (14:30): prove, Soloist, libreria, Wrapped
+
+- **Prove sui dispositivi**: «farei tutto in un blocco unico, ma nei giorni successivi, senza prenotare posti per ora. Se non ci sta altro da fare, chiudi pure per ora e ti faccio risapere io quando riprendere» → nessuna finestra prenotata; la sessione unica (blocchi A + B di `PROVE-SESSIONE.md`) si fa quando lo dice Alessio.
+- **Soloist senza normalizzazione (lossless puro)**: no, va bene così → l'interruttore preparato e nascosto si toglie.
+- **Soloist pronto mentre suona librespot**: «quando si attiva Soloist viene ricaricata la stessa coda, ma il punto non importa» → passaggio subito a Soloist con la stessa coda (brano corrente compreso), senza bisogno di conservare la posizione.
+- **Riga «Soloist» dove Soloist non c'è** (versioni senza Soloist, telefoni a 32 bit): **nascosta**.
+- **Avviso «Spotify rifiuta i brani» sull'orologio** quando suona da solo: **sì**.
+- **Anteprima di «Segnala un problema»**: no, basta l'interruttore (niente richiesta all'engine).
+- **DJ**: in home, va bene.
+- **Lettore QR di Google per la Jam** (solo build con Soloist): va bene.
+- **Ordinamento delle playlist mai ordinate**: nell'ordine di Spotify (com'è).
+- **Ricerche recenti**: sì, anche artisti, album e playlist aperti dalla ricerca.
+- **Biografia dell'artista**: in fondo (com'è).
+- **Wrapped, sfondi originali di Spotify (Rive)**: no, va bene l'engine.
+- **Wrapped, condividere una storia come immagine**: sì.
+- **Wrapped, canzone in fondo a una storia**: si aggiunge in coda (`WRAPPED_SONG_ADDS_TO_QUEUE`).
+
 ### Via al codice (3/12, 16:25)
 
 «Sì, a scaglioni» →

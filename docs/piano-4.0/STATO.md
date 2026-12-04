@@ -30,7 +30,7 @@ Lista completa: [PROVE-SESSIONE.md](PROVE-SESSIONE.md).
 
 ## Ultimo aggiornamento
 
-2026-12-04 13:03 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-04 14:30 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -126,7 +126,7 @@ Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`),
 
 ## Finestre sui dispositivi
 
-Nessuna chiesta ancora: si chiedono dopo le 14, dopo la risposta di Alessio alla domanda 3.
+Nessuna prenotata (Alessio, 4/12 14:30): la sessione unica si fa nei prossimi giorni, quando lo dice lui.
 
 Dall'engine (4/12 04:37): le finestre si decidono **dopo le 14**. Dalle 14 il **tablet** ha prima le riprese di Pampa Mail; la tastiera ha chiesto circa 2 ore dalle 16:30. Chiedere con le durate dei due blocchi (A senza Soloist, B Soloist) di `PROVE-SESSIONE.md`.
 
@@ -137,31 +137,4 @@ Dispositivi per quella sessione:
 
 ## Domande aperte per Alessio
 
-Scritte di notte (22:34) e aggiornate, da fare il 4/12 dalle 14 con domande a scelta (promemoria programmato alle 14:05 in questo thread):
-
-1. **C18 sull'orologio**: quando Spotify rifiuta i brani, il telefono ora mostra un avviso breve («Spotify al momento non permette di riprodurre i brani…»). Vuoi lo stesso avviso anche sull'orologio quando suona da solo, o basta il telefono? (Proposta: anche sull'orologio, è poco lavoro, ma servono testi e un posto dove mostrarlo.)
-
-2. **Anteprima di «Segnala un problema»** (F8.94): oggi l'anteprima mostra il nome della sezione «Registro di Soloist» ma non il testo, che si legge solo all'invio (e si può escludere con un interruttore). Vuoi vedere tutto il testo prima di mandare? (Se sì, l'engine lo chiede anche all'apertura dell'anteprima; risposta da girare all'orchestratore dell'engine.)
-
-3. **Sessione sui dispositivi**: la lista unica (`PROVE-SESSIONE.md`) ha due blocchi: **A senza Soloist** ~4 h 35 (S25 ~4 h, Tab S9 ~35 min, orologio ~25 min), **B Soloist** ~6 h 50 (S25 ~5 h 20, Tab S9 ~1 h 30, orologio ~25 min). Come dividerli? (Proposta: A in due volte, B in tre, partendo da A.)
-
-4. **Normalizzazione e lossless puro**: Fluidify normalizza sempre e Soloist ora fa lo stesso (come scelto). Così il lossless arriva intero ma non «bit-perfect» su un DAC USB. Vuoi un interruttore «Soloist senza normalizzazione (lossless puro)»?
-5. **Passaggio a Soloist durante l'ascolto**: quando Soloist diventa pronto mentre suona già una coda su librespot, passare subito a Soloist (senza silenzio) o alla coda successiva (come adesso)?
-
-6. **Riga «Soloist» nelle versioni senza Soloist**: si vede spenta con «Non incluso in questa versione», oppure non si mostra affatto?
-
-7. **L11 ordinamento**: prima c'era un solo ordinamento per tutte le playlist. Le playlist mai ordinate partono nell'ordine di Spotify, oppure valgono ancora con il vecchio ordinamento unico?
-8. **L10 ricerche recenti**: Square ricorda anche artisti, album e playlist aperti, non solo i brani suonati. Lo vuoi?
-9. **L9 biografia dell'artista**: in fondo alla pagina (come l'app di Spotify) o in alto (come Square)?
-
-10. **Wrapped, sfondi animati originali di Spotify** (libreria Rive in ogni APK e file scaricati da Spotify a ogni apertura)? Consiglio di no.
-11. **Wrapped, condividere una storia come immagine** verticale (WhatsApp, Instagram)? L'engine lo sa già fare; Square non ce l'ha.
-12. **Wrapped, la canzone in basso a una storia**: sostituisce la coda (come altrove nell'app) o si aggiunge in coda senza fermare quello che stavi ascoltando?
-
-13. **DJ**: la riga discreta va bene in home, o la preferisci nella ricerca?
-
-14. **Jam, il lettore di Google**: è proprietario (come la libreria dell'orologio che l'app già usa) e sta solo nelle build con Soloist. Va bene, o preferisci che in una Jam si entri solo incollando il link?
-
-Scelte tecniche dell'orchestratore (non serve chiedere): il lettore di codici di Google e ML Kit entrano solo nelle build con Soloist (licenza proprietaria e lavoro all'avvio); prima di una pubblicazione con Soloist serve un'offerta scritta o una copia propria dei sorgenti della glibc con le patch (LGPL); con Soloist playlist, album e artisti risultano su Spotify «da quella playlist», come nell'app di Spotify (serve a Mix e Smart Shuffle); il volume che resta basso con AirPods si corregge (W3-V); un giro di uniformità delle traduzioni vecchie (portoghese europeo → brasiliano, tono di alcune frasi in francese e tedesco) si fa più avanti, a bassa priorità; L5 aggiunge molti brani in un'operazione sola col motore; l'inglese per de/es/fr/hi/pt/tr nei testi del Laboratorio finché l'engine non risolve FY-05; la pagina «Soloist (prova)» nella sola copia di prova `.e4` va bene finché non arriva la guida vera (S6).
-
-Già decise stasera: vedi PIANO.md, «Decisioni di Alessio». C20 («precedente» sul primo brano) la fa A3 insieme all'interfaccia (scelta tecnica dell'orchestratore, nessun cambio per l'utente rispetto a Square).
+Nessuna: tutte le 14 domande hanno avuto risposta il 4/12 fra le 14:05 e le 14:30 (vedi PIANO.md, «Risposte del 4/12»). Le prove sui dispositivi si fanno in un blocco unico nei prossimi giorni, **quando lo dice Alessio**: nessuna finestra prenotata.
