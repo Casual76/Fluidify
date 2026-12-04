@@ -274,7 +274,7 @@
     <string name="crossfade_note">Ein Titel geht in den nächsten über. Nur wenn er von selbst endet, nicht beim Überspringen.</string>
     <string name="page_playback">Wiedergabe</string>
     <string name="page_app">App</string>
-    <string name="page_account_summary">Ihr Konto, die Web-API-Anwendung und das Abmelden</string>
+    <string name="page_account_summary">Dein Konto, die Web-API-Anwendung und das Abmelden</string>
     <string name="page_playback_summary">Woher die Musik kommt, Qualität, Downloads und Überblendung</string>
     <string name="page_app_summary">Sprache, Glas und untere Leiste</string>
     <string name="page_about_summary">Version, Berechtigungen, Lizenzen und Entwickler</string>

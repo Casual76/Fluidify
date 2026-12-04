@@ -5,7 +5,7 @@
     <string name="wf_i14_search">Buscar título ou artista</string>
     <string name="wf_i14_clear">Limpar busca</string>
     <string name="wf_i14_close_search">Fechar busca</string>
-    <string name="wf_i14_scope">Escutas guardadas neste telefone, incluindo as importadas do Spotify.</string>
+    <string name="wf_i14_scope">Escutas salvas neste telefone, incluindo as importadas do Spotify.</string>
     <string name="wf_i14_recording_paused">Gravação pausada. As escutas salvas continuam aqui.</string>
     <string name="wf_i14_no_account">Entre para ver seu histórico</string>
     <string name="wf_i14_no_account_detail">Cada conta tem seu próprio histórico.</string>
