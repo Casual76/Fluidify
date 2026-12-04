@@ -26,6 +26,7 @@ import coil.intercept.Interceptor
 import coil.request.ErrorResult
 import coil.request.ImageResult
 import coil.size.Size
+import dev.antigravity.fluidengine.foundation.memory.FluidMemoryLimits
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost
 import dev.antigravity.fluidengine.ui.fluid.FluidStoriesTags
 import dev.antigravity.fluidengine.ui.fluid.FluidMotionPolicy
@@ -37,6 +38,7 @@ import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassModalHostState
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.share.FluidShareFiles
 import dev.antigravity.fluidengine.ui.fluid.share.FluidShareSheetTags
+import dev.antigravity.fluidengine.ui.glass.quality.android.FluidGlassResources
 import dev.lelonio.square.R
 import dev.lelonio.square.data.wrapped.WrappedFeed
 import dev.lelonio.square.ui.theme.SquareTheme
@@ -157,6 +159,9 @@ class ReviewWrappedShareLifetimeTest {
         try {
             // The PNG still comes from the real off-screen renderer; this fixture has no network art.
             setViewer(story.copy(blocks = story.blocks.filterIsInstance<WrappedFeed.Block.Line>()))
+            // A large host suite can put the shared Robolectric JVM under artificial heap
+            // pressure. Give this synthetic phone room for a full-size export.
+            compose.runOnIdle { FluidGlassResources.get(app).budget.updateLimits(FluidMemoryLimits.Full) }
             tap(R.string.wrapped_share)
             // With the test clock stopped, keep giving the modal host frames while the
             // real renderer and disk dispatchers finish.
