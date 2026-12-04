@@ -47,6 +47,21 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     private var listIndex = 0
     private var context: String? = null
 
+    /** The context of the list asked for (Spotify's own, or the app's). */
+    val contextUri: String? get() = context
+
+    /**
+     * Smart Shuffle is on (S7, Soloist's word on its options): Spotify's
+     * order and recommendations are the queue, so Soloist's own window is
+     * shown, not the app's list.
+     */
+    var smartShuffle = false
+        private set
+    private val recommended = mutableSetOf<String>()
+
+    /** A song Smart Shuffle recommended (Spotify's mark, kept past the window). */
+    fun isRecommended(uri: String): Boolean = uri in recommended
+
     /** A list asked for and not sent yet: it goes with the next play. */
     private var pending: Long? = null
 
@@ -75,7 +90,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     }
 
     fun shown(): Shown<T> {
-        if (listShown()) return Shown(list, emptyList(), listIndex)
+        if (!smartShuffle && listShown()) return Shown(list, emptyList(), listIndex)
         val window = previous + listOfNotNull(current) + upcoming.mapNotNull { it.item }
         return Shown(null, window, if (current == null) -1 else previous.size)
     }
@@ -89,7 +104,9 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
                 status = event.status ?: status
                 event.item?.let(::playing)
                 wanted = null
+                event.options?.smartShuffle?.let { smartShuffle = it }
             }
+            is SoloistEvent.OptionsChanged -> event.options.smartShuffle?.let { smartShuffle = it } ?: return false
             is SoloistEvent.TrackChanged -> event.item?.let(::playing) ?: run { current = null }
             is SoloistEvent.PlaybackChanged -> {
                 status = event.status
@@ -98,6 +115,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
             is SoloistEvent.QueueChanged -> {
                 previous = event.previous.mapNotNull { it.item }.reversed()
                 upcoming = event.upcoming.filter { it.item != null }
+                upcoming.filter(SoloistContexts::recommended).forEach { entry -> entry.item?.uri?.let(recommended::add) }
             }
             else -> return false
         }

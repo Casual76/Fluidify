@@ -38,6 +38,9 @@ fun interface SoloistQueueSender {
      * queue Soloist published to the account. Blocking; false when not sent.
      */
     fun edit(op: String, uid: String, before: String?): Boolean = false
+
+    /** Any other Connect command for Soloist's device ([SoloistConnectCommands]); false if not sent. */
+    fun command(body: String): Boolean = false
 }
 
 /**
@@ -101,6 +104,9 @@ class SoloistPlayer(
     private var position: SoloistPosition? = null
     private var playingShown = false
     private var shuffle = false
+
+    /** Smart Shuffle (S7), as Soloist says it is; [SoloistShuffle] for the screens. */
+    private var smart = false
     private var repeat = "off"
 
     init {
@@ -132,7 +138,14 @@ class SoloistPlayer(
             is SoloistCommand.Edit -> sender.edit(command.op, command.uid, command.before)
             is SoloistCommand.Play -> {
                 val request = command.request
-                if (!sender.play(request)) {
+                // A new play: Soloist mixes it or not anew (Mix, S7).
+                engine.onPlaySent()
+                if (sender.play(request)) {
+                    // A play turns Smart Shuffle off on Soloist: kept from one playlist to the next (Square 6de91320).
+                    if (SoloistShuffle.wanted && SoloistContexts.smartShuffleOffered(request.contextUri)) {
+                        sender.command(SoloistConnectCommands.setShuffleMode(shuffle = true, smart = true))
+                    }
+                } else {
                     // No Connect path (Soloist's device not known yet): its song alone, from the WebSocket.
                     val uri = request.uris.getOrNull(request.index) ?: return
                     engine.send(SoloistMessages.play(uri))
@@ -158,6 +171,8 @@ class SoloistPlayer(
             is SoloistEvent.OptionsChanged -> {
                 shuffle = event.options.shuffle ?: shuffle
                 repeat = event.options.repeat ?: repeat
+                smart = event.options.smartShuffle ?: smart
+                SoloistShuffle.smart.value = smart
             }
             else -> Unit
         }
@@ -165,6 +180,8 @@ class SoloistPlayer(
             event.options?.let { options ->
                 shuffle = options.shuffle ?: shuffle
                 repeat = options.repeat ?: repeat
+                smart = options.smartShuffle ?: smart
+                SoloistShuffle.smart.value = smart
             }
         }
         return changed || queue.current?.uri != before || event is SoloistEvent.PositionSync || event is SoloistEvent.OptionsChanged
@@ -243,6 +260,10 @@ class SoloistPlayer(
             .setArtist(entity.artists.joinToString(", ").ifEmpty { null })
             .setAlbumTitle(entity.album)
             .setArtworkUri(entity.coverUrl?.let(Uri::parse))
+            .apply {
+                // Smart Shuffle's recommendations, marked for the queue (S7).
+                if (queue.isRecommended(entity.uri)) setExtras(android.os.Bundle().apply { putBoolean(RECOMMENDED_EXTRA, true) })
+            }
             .build()
         val item = MediaItem.Builder().setMediaId(entity.uri).setMediaMetadata(metadata).build()
         return MediaItemData.Builder("$index ${entity.uri}")
@@ -276,7 +297,10 @@ class SoloistPlayer(
     override fun handleSetMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
         val index = if (startIndex == C.INDEX_UNSET) 0 else startIndex
         val positionMs = if (startPositionMs == C.TIME_UNSET) 0L else startPositionMs
-        val context = mediaItems.firstOrNull()?.requestMetadata?.extras?.getString(CONTEXT_EXTRA)
+        val first = mediaItems.firstOrNull()
+        // The app's list played as Spotify's own context when it is one (S7: Mix, Smart Shuffle).
+        val context = first?.requestMetadata?.extras?.getString(CONTEXT_EXTRA)
+            ?: SoloistContexts.spotifyContext(first?.mediaMetadata?.extras?.getString(APP_CONTEXT_EXTRA))
         position = SoloistPosition(positionMs.coerceAtLeast(0), System.currentTimeMillis(), 0.0)
         send(queue.setItems(mediaItems, index, positionMs, context))
         return Futures.immediateVoidFuture()
@@ -308,8 +332,19 @@ class SoloistPlayer(
     }
 
     override fun handleSetShuffleModeEnabled(shuffleModeEnabled: Boolean): ListenableFuture<*> {
-        shuffle = shuffleModeEnabled
-        send(SoloistCommand.Socket(SoloistMessages.setShuffle(shuffleModeEnabled)))
+        val offered = SoloistContexts.smartShuffleOffered(queue.contextUri)
+        val (nextShuffle, nextSmart) = SoloistContexts.onShuffleRequest(shuffleModeEnabled, shuffle, smart, offered)
+        shuffle = nextShuffle
+        if (offered && (nextSmart || smart)) {
+            // Smart Shuffle has no word on Soloist's WebSocket: Connect's set_options (S7).
+            smart = nextSmart
+            SoloistShuffle.wanted = nextSmart
+            SoloistShuffle.smart.value = nextSmart
+            val body = SoloistConnectCommands.setShuffleMode(nextShuffle, nextSmart)
+            io.launch { if (!sender.command(body)) engine.send(SoloistMessages.setShuffle(nextShuffle)) }
+        } else {
+            send(SoloistCommand.Socket(SoloistMessages.setShuffle(shuffleModeEnabled)))
+        }
         return Futures.immediateVoidFuture()
     }
 
@@ -334,6 +369,12 @@ class SoloistPlayer(
     companion object {
         /** A media item's request extra naming the Spotify context the queue comes from. */
         const val CONTEXT_EXTRA = "soloist.context"
+
+        /** The app's context in its items' metadata (`EXTRA_CONTEXT_URI` of :core, same value). */
+        const val APP_CONTEXT_EXTRA = "dev.lelonio.square.CONTEXT_URI"
+
+        /** In a queue item's metadata: Smart Shuffle recommended it (S7). */
+        const val RECOMMENDED_EXTRA = SoloistContexts.RECOMMENDED_EXTRA
 
         /** Soloist plays untouched: no speed, pitch, reverb, karaoke or crossfade of Fluidify's. */
         const val EFFECTS_OFF = true
