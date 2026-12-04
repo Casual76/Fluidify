@@ -541,4 +541,7 @@
     <string name="history_import_partial">Observaciones recientes importadas parcialmente; la cobertura es limitada.</string>
     <string name="history_delete">Eliminar el historial de esta cuenta</string>
     <string name="history_delete_confirm">¿Eliminar todas las escuchas y los datos de cobertura de importaciones de %1$s en este teléfono? Esta acción es irreversible. El registro continuará si está activado.</string>
+    <string name="go_to_album">Ir al álbum</string>
+    <string name="go_to_artist">Ir al artista</string>
+    <string name="go_to_named_artist">Ir a %1$s</string>
 </resources>

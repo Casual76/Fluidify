@@ -530,4 +530,7 @@
     <string name="history_import_partial">Aktuelle Beobachtungen teilweise importiert; die Abdeckung ist begrenzt.</string>
     <string name="history_delete">Verlauf dieses Kontos löschen</string>
     <string name="history_delete_confirm">Alle Wiedergaben und Importabdeckungsdaten für %1$s auf diesem Telefon löschen? Dies kann nicht rückgängig gemacht werden. Die Aufzeichnung wird fortgesetzt, wenn sie aktiviert ist.</string>
+    <string name="go_to_album">Zum Album</string>
+    <string name="go_to_artist">Zum Künstler</string>
+    <string name="go_to_named_artist">Zu %1$s</string>
 </resources>

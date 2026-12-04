@@ -159,6 +159,8 @@ import com.adamglin.phosphoricons.regular.Queue
 import com.adamglin.phosphoricons.regular.SpotifyLogo
 import com.adamglin.phosphoricons.regular.YoutubeLogo
 import com.adamglin.phosphoricons.regular.Trash
+import com.adamglin.phosphoricons.regular.User
+import com.adamglin.phosphoricons.regular.VinylRecord
 import dev.lelonio.square.data.RemoteConnect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -1851,6 +1853,42 @@ fun SquareApp(
                                                     icon = PhosphorIcons.Regular.Plus,
                                                 ) { viewModel.openAddToPlaylist(track.uri, track.name) },
                                             )
+                                            // L1 (Square 067fe5d5): the record and
+                                            // the artists, except the page this
+                                            // already is. An album's own rows do
+                                            // not offer that album; an artist's
+                                            // page does not offer that artist.
+                                            val destinations = dev.lelonio.square.ui.components
+                                                .trackMenuDestinations(track)
+                                            if (destinations.offersAlbum &&
+                                                (destinations.album?.uri ?: "") != playlist.uri &&
+                                                playlist.kind != MainViewModel.DetailKind.ALBUM
+                                            ) {
+                                                add(
+                                                    dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
+                                                        label = goToAlbumLabel,
+                                                        icon = PhosphorIcons.Regular.VinylRecord,
+                                                    ) {
+                                                        scope.launch {
+                                                            val album = destinations.album
+                                                                ?: viewModel.resolveTrack(track.uri)?.let {
+                                                                    dev.lelonio.square.ui.components.trackMenuDestinations(it).album
+                                                                }
+                                                            if (album != null) openPlaylist(album)
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                            val artistsHere = destinations.artists.filter { it.uri != playlist.uri }
+                                            artistsHere.forEach { credit ->
+                                                add(
+                                                    dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
+                                                        label = if (destinations.artists.size == 1) goToArtistLabel
+                                                        else context.getString(R.string.go_to_named_artist, credit.name),
+                                                        icon = PhosphorIcons.Regular.User,
+                                                    ) { openPlaylist(CatalogPlaylist(credit.uri!!, credit.name)) },
+                                                )
+                                            }
                                             // The only way to download one
                                             // song. Deliberately not the mark in
                                             // the row: a fourteen-pixel target
@@ -2914,6 +2952,16 @@ fun SquareApp(
                                 onOpenUri = { uri, name ->
                                     openPlaylist(CatalogPlaylist(uri, name))
                                 },
+                                // L1 (Square 067fe5d5): the title opens the
+                                // record; the catalogue is asked when the queue
+                                // item came without its address (a queue put
+                                // back after a restart, for one).
+                                onOpenAlbum = { trackUri, albumUri ->
+                                    scope.launch {
+                                        val uri = albumUri ?: viewModel.resolveTrack(trackUri)?.albumUri
+                                        if (uri != null) openPlaylist(CatalogPlaylist(uri, ""))
+                                    }
+                                },
                                 onAddToPlaylist = {
                                     viewModel.openAddToPlaylist(
                                         playback.mediaId,
@@ -3139,6 +3187,40 @@ fun SquareApp(
                         TrackSheetAction(stringResource(R.string.add_to_playlist), PhosphorIcons.Regular.Plus) {
                             trackMenu = null
                             viewModel.openAddToPlaylist(menu.track.uri, menu.track.name)
+                        }
+                        // L1 (Square 067fe5d5): the record the song is on, and
+                        // each artist with a page. The player folds away first,
+                        // so the page arrives in front of it.
+                        val destinations = remember(menu.track) {
+                            dev.lelonio.square.ui.components.trackMenuDestinations(menu.track)
+                        }
+                        if (destinations.offersAlbum) {
+                            TrackSheetAction(stringResource(R.string.go_to_album), PhosphorIcons.Regular.VinylRecord) {
+                                val track = menu.track
+                                trackMenu = null
+                                scope.launch {
+                                    val album = destinations.album ?: viewModel.resolveTrack(track.uri)
+                                        ?.let { dev.lelonio.square.ui.components.trackMenuDestinations(it).album }
+                                    if (album != null) {
+                                        if (expand.value > 0f) expand.animateTo(0f, PlayerMorphSpec)
+                                        openPlaylist(album)
+                                    }
+                                }
+                            }
+                        }
+                        destinations.artists.forEach { credit ->
+                            val label = if (destinations.artists.size == 1) {
+                                stringResource(R.string.go_to_artist)
+                            } else {
+                                stringResource(R.string.go_to_named_artist, credit.name)
+                            }
+                            TrackSheetAction(label, PhosphorIcons.Regular.User) {
+                                trackMenu = null
+                                scope.launch {
+                                    if (expand.value > 0f) expand.animateTo(0f, PlayerMorphSpec)
+                                    openPlaylist(CatalogPlaylist(credit.uri!!, credit.name))
+                                }
+                            }
                         }
                         TrackSheetAction(stringResource(R.string.copy_link), PhosphorIcons.Regular.LinkSimple) {
                             trackMenu = null

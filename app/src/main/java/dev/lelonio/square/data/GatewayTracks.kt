@@ -43,6 +43,8 @@ internal object GatewayTracks {
             artistUri = credited.firstOrNull()?.uri,
             artists = credited,
             album = album?.optString("name").orEmpty(),
+            // L1: so "Go to album" and the player's title need no lookup.
+            albumUri = album?.optString("uri")?.takeIf { it.startsWith("spotify:album:") },
             // The library calls it `duration` and a playlist calls it
             // `trackDuration`, for the same number.
             durationMs = (data.optJSONObject("duration") ?: data.optJSONObject("trackDuration"))

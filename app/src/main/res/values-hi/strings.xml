@@ -545,4 +545,7 @@
     <string name="history_import_partial">हाल के अवलोकन आंशिक रूप से आयात किए गए; कवरेज सीमित है।</string>
     <string name="history_delete">इस खाते का इतिहास मिटाएँ</string>
     <string name="history_delete_confirm">इस फ़ोन पर %1$s के सभी सुनने के रिकॉर्ड और आयात कवरेज डेटा मिटाएँ? इसे वापस नहीं किया जा सकता। सक्षम होने पर रिकॉर्डिंग जारी रहेगी।</string>
+    <string name="go_to_album">एल्बम पर जाएँ</string>
+    <string name="go_to_artist">कलाकार पर जाएँ</string>
+    <string name="go_to_named_artist">%1$s पर जाएँ</string>
 </resources>

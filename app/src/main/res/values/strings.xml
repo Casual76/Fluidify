@@ -551,4 +551,7 @@
     <string name="history_import_partial">Partial recent observations imported; coverage is limited.</string>
     <string name="history_delete">Delete this account history</string>
     <string name="history_delete_confirm">Delete all listening records and import coverage for %1$s on this phone? This cannot be undone. Recording will continue if enabled.</string>
+    <string name="go_to_album">Go to album</string>
+    <string name="go_to_artist">Go to artist</string>
+    <string name="go_to_named_artist">Go to %1$s</string>
 </resources>
