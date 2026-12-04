@@ -32,17 +32,39 @@ class SoloistExtrasTest {
     }
 
     @Test
-    fun `the shuffle button goes off, shuffle, smart, off on a playlist, and plain elsewhere`() {
-        // On a playlist: the UI asks «off» while shuffle is on, and gets Smart Shuffle first.
-        assertEquals(true to false, SoloistContexts.onShuffleRequest(enabled = true, shuffle = false, smart = false, offered = true))
-        assertEquals(true to true, SoloistContexts.onShuffleRequest(enabled = false, shuffle = true, smart = false, offered = true))
-        assertEquals(false to false, SoloistContexts.onShuffleRequest(enabled = false, shuffle = true, smart = true, offered = true))
+    fun `the app's button goes off, shuffle, smart, off on a playlist, and plain elsewhere`() {
+        assertEquals(true to false, SoloistContexts.cycle(shuffle = false, smart = false, offered = true))
+        assertEquals(true to true, SoloistContexts.cycle(shuffle = true, smart = false, offered = true))
+        assertEquals(false to false, SoloistContexts.cycle(shuffle = true, smart = true, offered = true))
         // Elsewhere: plain shuffle.
-        assertEquals(false to false, SoloistContexts.onShuffleRequest(enabled = false, shuffle = true, smart = false, offered = false))
+        assertEquals(false to false, SoloistContexts.cycle(shuffle = true, smart = false, offered = false))
+        assertEquals(true to false, SoloistContexts.cycle(shuffle = false, smart = false, offered = false))
         assertTrue(SoloistContexts.smartShuffleOffered("spotify:playlist:abc"))
         assertFalse(SoloistContexts.smartShuffleOffered("spotify:album:abc"))
         assertFalse(SoloistContexts.smartShuffleOffered(SoloistMessages.OWN_CONTEXT))
         assertFalse(SoloistContexts.smartShuffleOffered(SoloistContexts.DJ_URI))
+    }
+
+    @Test
+    fun `shuffle from outside (watch, Auto, Bluetooth, notification) is done to the letter`() {
+        // «Off» while Smart Shuffle is on is off, never Smart Shuffle first.
+        assertEquals(false to false, SoloistContexts.literal(enabled = false, smart = true))
+        assertEquals(false to false, SoloistContexts.literal(enabled = false, smart = false))
+        assertEquals(true to false, SoloistContexts.literal(enabled = true, smart = false))
+        // «On» while Smart Shuffle is on changes nothing.
+        assertEquals(true to true, SoloistContexts.literal(enabled = true, smart = true))
+    }
+
+    @Test
+    fun `the DJ played after a playlist does not offer Smart Shuffle`() {
+        val queue = SoloistQueue<String> { it }
+        queue.setItems(listOf("spotify:track:1"), 0, 0, "spotify:playlist:p")
+        assertTrue(SoloistContexts.smartShuffleOffered(queue.shuffleContext))
+        queue.onEvent(SoloistMessages.parse("""{"type":"context_changed","context":{"uri":"${SoloistContexts.DJ_URI}"}}""")!!)
+        assertFalse(SoloistContexts.smartShuffleOffered(queue.shuffleContext))
+        // A new list starts from its own context again.
+        queue.setItems(listOf("spotify:track:2"), 0, 0, "spotify:playlist:q")
+        assertEquals("spotify:playlist:q", queue.shuffleContext)
     }
 
     @Test
@@ -75,9 +97,66 @@ class SoloistExtrasTest {
         assertTrue(queue.isRecommended("spotify:track:9"))
         assertFalse(queue.isRecommended("spotify:track:1"))
         assertEquals("spotify:playlist:p", queue.contextUri)
+        // A new list: the marks of the last one go.
+        queue.setItems(listOf("spotify:track:9"), 0, 0, null)
+        assertFalse(queue.isRecommended("spotify:track:9"))
+    }
+
+    @Test
+    fun `back to librespot from Smart Shuffle takes the app's list, not Soloist's window`() {
+        val queue = SoloistQueue<String> { it }
+        queue.setItems(listOf("spotify:track:1", "spotify:track:2", "spotify:track:3"), 0, 0, "spotify:playlist:p")
+        queue.setPlayWhenReady(true)
+        queue.onEvent(SoloistMessages.parse("""{"type":"options_changed","options":{"shuffle":true,"modes":{"context_enhancement":"RECOMMENDATION"}}}""")!!)
+        queue.onEvent(SoloistMessages.parse("""{"type":"track_changed","item":{"uri":"spotify:track:2"}}""")!!)
+        assertNull(queue.shown().app)
+        val onList = queue.handover(positionMs = 42_000)!!
+        assertEquals(3, onList.items.size)
+        assertEquals(1, onList.index)
+        assertEquals(42_000L, onList.positionMs)
+        assertEquals("spotify:playlist:p", onList.contextUri)
+        // A recommendation playing: back on the list's last song, from its start; the
+        // recommendation does not become a song of the list.
+        queue.onEvent(SoloistMessages.parse("""{"type":"track_changed","item":{"uri":"spotify:track:99"}}""")!!)
+        val onRecommendation = queue.handover(positionMs = 10_000)!!
+        assertFalse(onRecommendation.items.contains("spotify:track:99"))
+        assertEquals(1, onRecommendation.index)
+        assertEquals(0L, onRecommendation.positionMs)
+        assertNull(SoloistQueue<String> { it }.handover(0))
     }
 
     // -------------------------------------------------------------------- mix
+
+    @Test
+    fun `a list is Spotify's context only when every item is that context in its order`() {
+        val p = "spotify:playlist:p"
+        assertEquals(p, SoloistContexts.contextFor(listOf(p to true, p to true)))
+        // Sorted or filtered: not in the context's order.
+        assertNull(SoloistContexts.contextFor(listOf(p to true, p to false)))
+        // Mixed: songs from two contexts.
+        assertNull(SoloistContexts.contextFor(listOf(p to true, "spotify:album:a" to true)))
+        assertNull(SoloistContexts.contextFor(listOf(p to true, null to false)))
+        assertNull(SoloistContexts.contextFor(emptyList()))
+        // Liked songs in order are still the app's list.
+        assertNull(SoloistContexts.contextFor(listOf("spotify:user:me:collection" to true)))
+    }
+
+    @Test
+    fun `a list changed by hand goes back to the app's own context`() {
+        for (change in listOf<(SoloistQueue<String>) -> Unit>(
+            { it.add(1, listOf("spotify:track:x")) },
+            { it.remove(1, 2) },
+            { it.move(1, 2, 0) },
+        )) {
+            val queue = SoloistQueue<String> { it }
+            queue.setItems(listOf("spotify:track:1", "spotify:track:2", "spotify:track:3"), 0, 0, "spotify:playlist:p")
+            change(queue)
+            assertNull(queue.contextUri)
+            val play = queue.setPlayWhenReady(true).filterIsInstance<SoloistCommand.Play>().single()
+            assertNull(play.request.contextUri)
+            assertTrue(SoloistMessages.connectPlay(play.request).contains(SoloistMessages.OWN_CONTEXT))
+        }
+    }
 
     @Test
     fun `a playlist, an album or an artist is played as Spotify's own context`() {
@@ -132,9 +211,30 @@ class SoloistExtrasTest {
     @Test
     fun `the token is found in a link, a URI or a scanned code`() {
         assertEquals("AbCdEf123456", Jam.tokenIn("https://open.spotify.com/socialsession/AbCdEf123456?si=x"))
+        assertEquals("AbCdEf123456", Jam.tokenIn(" https://open.spotify.com/socialsession/AbCdEf123456/ "))
         assertEquals("AbCdEf123456", Jam.tokenIn("spotify:socialsession:AbCdEf123456"))
         assertNull(Jam.tokenIn("https://open.spotify.com/track/123"))
         assertNull(Jam.tokenIn(null))
+    }
+
+    @Test
+    fun `anything else is not a Jam`() {
+        assertNull(Jam.tokenIn("https://open.spotify.com.evil.example/socialsession/AbCdEf123456"))
+        assertNull(Jam.tokenIn("https://evil.example/socialsession/AbCdEf123456"))
+        assertNull(Jam.tokenIn("http://open.spotify.com/socialsession/AbCdEf123456"))
+        assertNull(Jam.tokenIn("https://open.spotify.com/x/socialsession/AbCdEf123456"))
+        assertNull(Jam.tokenIn("https://open.spotify.com/socialsession/AbCdEf123456/more"))
+        assertNull(Jam.tokenIn("join me: socialsession/AbCdEf123456"))
+        assertNull(Jam.tokenIn("spotify:socialsession:AbCdEf123456:extra"))
+        assertNull(Jam.tokenIn("https://open.spotify.com/socialsession/short"))
+    }
+
+    @Test
+    fun `the Jam's log has the label and the outcome, never the path`() {
+        assertEquals("jam join: HTTP 403", Jam.logLine("join", 403))
+        assertEquals("jam end: SocketTimeoutException", Jam.logLine("end", null, "SocketTimeoutException"))
+        assertEquals(5_000L, Jam.refreshEveryMs(inJam = true))
+        assertEquals(20_000L, Jam.refreshEveryMs(inJam = false))
     }
 
     @Test
@@ -153,8 +253,9 @@ class SoloistExtrasTest {
         assertEquals(JamStage.BUSY, Jam.stage(soloistPlays = true, busy = true, session = null))
         assertEquals(JamStage.HOSTING, Jam.stage(soloistPlays = true, busy = false, session = hosting))
         assertEquals(JamStage.GUEST, Jam.stage(soloistPlays = true, busy = false, session = hosting.copy(ownedByMe = false)))
-        // In a Jam already: still shown (to leave it) even if Soloist stopped playing.
-        assertEquals(JamStage.GUEST, Jam.stage(soloistPlays = false, busy = false, session = hosting.copy(ownedByMe = false)))
+        // In a Jam with Soloist gone: only the way out (no QR, no invitation).
+        assertEquals(JamStage.WITHOUT_SOLOIST, Jam.stage(soloistPlays = false, busy = false, session = hosting))
+        assertEquals(JamStage.WITHOUT_SOLOIST, Jam.stage(soloistPlays = false, busy = false, session = hosting.copy(ownedByMe = false)))
     }
 
     @Test

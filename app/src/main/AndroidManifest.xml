@@ -283,6 +283,16 @@
             android:authorities="${applicationId}.ai.tools" android:exported="true">
             <meta-data android:name="dev.antigravity.fluidengine.ai.TOOL_HOST" android:value="1" />
         </provider>
+        <!-- Soloist's Jam (S7), builds with -Pfluidify.soloist=true only: Google's code scanner
+             brings ML Kit, which starts itself with every launch of the app through a provider.
+             Removed: JamScanner starts ML Kit when a scan is asked. And ML Kit's telemetry
+             (datatransport) finds no backend, so it is not sent. Absent from the other builds. -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            tools:node="remove" />
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
     </application>
 
 </manifest>

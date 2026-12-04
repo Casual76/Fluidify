@@ -19,6 +19,9 @@ import kotlinx.serialization.json.Json
 
 /** The contexts Soloist plays, and what Spotify does with them. */
 object SoloistContexts {
+    /** The session command of the app's own shuffle button with Soloist (S7 review, point 4). */
+    const val SMART_SHUFFLE_COMMAND = "soloist.smart_shuffle"
+
     /** Spotify's DJ, a playlist only Spotify's own players (and Soloist) know how to play. */
     const val DJ_URI = "spotify:playlist:37i9dQZF1EYkqdzj48dyYq"
 
@@ -42,22 +45,41 @@ object SoloistContexts {
     /** Smart Shuffle is Spotify's for playlists only (as in its app). */
     fun smartShuffleOffered(context: String?): Boolean = context?.startsWith("spotify:playlist:") == true && context != DJ_URI
 
+    /**
+     * Square's rule (705e9176): a list goes to Soloist as Spotify's context
+     * only when **every** item says it comes from the same context **in its
+     * own order** (`EXTRA_CONTEXT_ORDERED`); a sorted, filtered or mixed list
+     * is the app's own. Each pair is (context, ordered).
+     */
+    fun contextFor(items: List<Pair<String?, Boolean>>): String? {
+        val first = items.firstOrNull()?.first ?: return null
+        if (items.any { (context, ordered) -> context != first || !ordered }) return null
+        return spotifyContext(first)
+    }
+
     /** Whether [entry] is a song Smart Shuffle recommended. */
     fun recommended(entry: SoloistQueueEntry): Boolean =
         entry.source?.contains(RECOMMENDED) == true || entry.provider == RECOMMENDED
 
     /**
-     * What a press of the shuffle button does with Soloist on a playlist, as
-     * in Spotify: off → shuffle → Smart Shuffle → off. The button asks Media3
-     * for shuffle on or off ([enabled]); asked «off» while plain shuffle is on,
-     * Smart Shuffle comes first. Elsewhere (an album, the app's lists) it is
-     * plain shuffle. Returns (shuffle, smart).
+     * The app's own shuffle button with Soloist (the `soloist.smart_shuffle`
+     * session command), as in Spotify: off → shuffle → Smart Shuffle → off on
+     * a playlist, plain on and off elsewhere. Returns (shuffle, smart).
      */
-    fun onShuffleRequest(enabled: Boolean, shuffle: Boolean, smart: Boolean, offered: Boolean): Pair<Boolean, Boolean> = when {
-        enabled -> true to smart
-        offered && shuffle && !smart -> true to true
-        else -> false to false
+    fun cycle(shuffle: Boolean, smart: Boolean, offered: Boolean): Pair<Boolean, Boolean> = when {
+        smart -> false to false
+        shuffle && offered -> true to true
+        shuffle -> false to false
+        else -> true to false
     }
+
+    /**
+     * Shuffle asked through Media3 (the watch, Android Auto, Bluetooth, the
+     * notification): done to the letter, and Smart Shuffle ends with any
+     * change. Returns (shuffle, smart).
+     */
+    fun literal(enabled: Boolean, smart: Boolean): Pair<Boolean, Boolean> =
+        if (enabled && smart) true to true else enabled to false
 }
 
 /** Connect commands for Soloist's device beyond the play of a list (SoloistMessages.connectPlay). */
@@ -139,6 +161,9 @@ enum class JamStage {
 
     /** In someone else's Jam: who runs it, who is in, «Leave». */
     GUEST,
+
+    /** In a Jam, but Soloist no longer plays here: only «End» or «Leave», with a word why. */
+    WITHOUT_SOLOIST,
 }
 
 /**
@@ -165,10 +190,32 @@ object Jam {
 
     fun link(token: String) = "https://open.spotify.com/socialsession/$token"
 
-    private val tokenPattern = Regex("""socialsession[/:]([A-Za-z0-9]{8,64})""")
+    private val uriToken = Regex("""^spotify:socialsession:([A-Za-z0-9]{8,64})$""")
+    private val pathToken = Regex("""^/socialsession/([A-Za-z0-9]{8,64})/?$""")
 
-    /** The token in a Jam link as shared («open.spotify.com/socialsession/…»), as a URI, or scanned from a QR. */
-    fun tokenIn(text: String?): String? = text?.let { tokenPattern.find(it)?.groupValues?.get(1) }
+    /**
+     * The token of a Jam: only a link of `open.spotify.com` whose path is
+     * `/socialsession/<token>` (any query), or `spotify:socialsession:<token>`.
+     * Anything else (another site, another Spotify page) is not a Jam.
+     */
+    fun tokenIn(text: String?): String? {
+        val trimmed = text?.trim()?.takeIf { it.isNotEmpty() && it.length <= 512 } ?: return null
+        uriToken.matchEntire(trimmed)?.let { return it.groupValues[1] }
+        val uri = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return null
+        if (uri.scheme?.lowercase() != "https" || uri.host?.lowercase() != "open.spotify.com") return null
+        if (uri.port != -1 && uri.port != 443) return null
+        return pathToken.matchEntire(uri.rawPath ?: return null)?.groupValues?.get(1)
+    }
+
+    /**
+     * A line of the Jam's log: a fixed label of the request and the outcome,
+     * never its path (the token, the session's id) nor its body.
+     */
+    fun logLine(label: String, status: Int?, error: String? = null): String =
+        "jam $label: " + (status?.let { "HTTP $it" } ?: error ?: "no answer")
+
+    /** How often the panel asks again for the account's Jam: in a Jam 5 s, else 20 s (Square). */
+    fun refreshEveryMs(inJam: Boolean): Long = if (inJam) 5_000L else 20_000L
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -209,6 +256,8 @@ object Jam {
         !soloistPlays && session == null -> JamStage.UNAVAILABLE
         busy -> JamStage.BUSY
         session == null -> JamStage.IDLE
+        // In a Jam with Soloist gone: no QR, no invitation; only the way out, said why (review point 8).
+        !soloistPlays -> JamStage.WITHOUT_SOLOIST
         session.ownedByMe -> JamStage.HOSTING
         else -> JamStage.GUEST
     }

@@ -213,8 +213,12 @@ object SoloistBadges {
     fun lossless(status: SoloistStatus, audio: SoloistAudioState): Boolean =
         status.codec?.contains("flac", ignoreCase = true) == true || audio.lattice != null
 
-    /** Null while nothing plays through Soloist. */
-    fun of(status: SoloistStatus, audio: SoloistAudioState, front: Boolean): SoloistBadge? {
+    /**
+     * Null while nothing plays through Soloist. Bit-perfect only when the
+     * stream is lossless, proven so by the lattice test, untouched by the
+     * normalisation ([normalize]) and opened bit-perfect on the DAC.
+     */
+    fun of(status: SoloistStatus, audio: SoloistAudioState, front: Boolean, normalize: Boolean): SoloistBadge? {
         if (!front || !status.running) return null
         val lossless = lossless(status, audio)
         val bits = when (audio.lattice) {
@@ -222,7 +226,8 @@ object SoloistBadges {
             "16-bit" -> 16
             else -> null
         }
-        return SoloistBadge(lossless = lossless, bits = bits.takeIf { lossless }, rateHz = audio.rate, bitPerfect = lossless && audio.bitPerfect)
+        val bitPerfect = lossless && audio.bitPerfect && !normalize && audio.lattice != null
+        return SoloistBadge(lossless = lossless, bits = bits.takeIf { lossless }, rateHz = audio.rate, bitPerfect = bitPerfect)
     }
 
     /**

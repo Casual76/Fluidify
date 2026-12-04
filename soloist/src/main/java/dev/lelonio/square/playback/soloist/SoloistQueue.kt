@@ -50,6 +50,15 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     /** The context of the list asked for (Spotify's own, or the app's). */
     val contextUri: String? get() = context
 
+    /** The context Soloist says it plays (the DJ, a context sent from a PC), when it says one. */
+    private var soloistContext: String? = null
+
+    /**
+     * The context Smart Shuffle would apply to: what Soloist plays, else the
+     * list's. The DJ started after a playlist is the DJ, not that playlist.
+     */
+    val shuffleContext: String? get() = soloistContext ?: context
+
     /**
      * Smart Shuffle is on (S7, Soloist's word on its options): Spotify's
      * order and recommendations are the queue, so Soloist's own window is
@@ -105,7 +114,9 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
                 event.item?.let(::playing)
                 wanted = null
                 event.options?.smartShuffle?.let { smartShuffle = it }
+                event.context?.uri?.takeIf { it.isNotEmpty() }?.let { soloistContext = it }
             }
+            is SoloistEvent.ContextChanged -> event.context?.uri?.takeIf { it.isNotEmpty() }?.let { soloistContext = it } ?: return false
             is SoloistEvent.OptionsChanged -> event.options.smartShuffle?.let { smartShuffle = it } ?: return false
             is SoloistEvent.TrackChanged -> event.item?.let(::playing) ?: run { current = null }
             is SoloistEvent.PlaybackChanged -> {
@@ -142,6 +153,9 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         list = items.toList()
         listIndex = start.coerceIn(0, (items.size - 1).coerceAtLeast(0))
         context = contextUri
+        soloistContext = null
+        // A new list: the marks of the last one's recommendations go with it.
+        recommended.clear()
         pending = positionMs.coerceAtLeast(0)
         if (items.isEmpty()) {
             pending = null
@@ -201,6 +215,8 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
             val at = index.coerceIn(0, now.size)
             list = now.take(at) + items + now.drop(at)
             if (at <= listIndex && now.isNotEmpty()) listIndex += items.size
+            // Changed by hand: no longer Spotify's context as it is (Mix, S7 review point 3).
+            context = null
         }
         if (pending != null) return emptyList()
         return items.map(uriOf)
@@ -225,6 +241,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
             .map { SoloistCommand.Edit("remove", it, null) }
         if (shown.app != null) {
             val now = shown.app
+            context = null
             list = now.filterIndexed { i, _ -> i !in from until end }
             listIndex = when {
                 listIndex >= end -> listIndex - (end - from)
@@ -261,6 +278,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         }
         if (shown.app != null) {
             val now = shown.app
+            context = null
             list = order.map { now[it] }
             listIndex = order.indexOf(listIndex).coerceAtLeast(0)
         } else if (here >= 0 && from > here && at > here) {
@@ -269,6 +287,22 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         }
         return commands
     }
+
+    /**
+     * What librespot takes back when Soloist lets go (S7 review, point 5): the
+     * app's list, with its context, on the song Soloist plays if it is one of
+     * the list's (and at [positionMs]), else on the last one of the list that
+     * played, from its start. Smart Shuffle's recommendations do not become
+     * songs of the list. Null without an app list (music sent from a PC).
+     */
+    fun handover(positionMs: Long): Handover<T>? {
+        val items = list?.takeIf { it.isNotEmpty() } ?: return null
+        val now = current?.uri
+        val at = now?.let { uri -> items.indices.firstOrNull { uriOf(items[it]) == uri } }
+        return Handover(items, at ?: listIndex.coerceIn(0, items.lastIndex), if (at != null) positionMs.coerceAtLeast(0) else 0L, context)
+    }
+
+    data class Handover<T>(val items: List<T>, val index: Int, val positionMs: Long, val contextUri: String?)
 
     /** The uid of Soloist's upcoming song at [offset], if it is [uri]; else of the first [uri] there. */
     private fun uidAt(offset: Int, uri: String?): String? {

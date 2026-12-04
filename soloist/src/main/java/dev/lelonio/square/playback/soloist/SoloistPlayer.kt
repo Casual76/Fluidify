@@ -298,9 +298,15 @@ class SoloistPlayer(
         val index = if (startIndex == C.INDEX_UNSET) 0 else startIndex
         val positionMs = if (startPositionMs == C.TIME_UNSET) 0L else startPositionMs
         val first = mediaItems.firstOrNull()
-        // The app's list played as Spotify's own context when it is one (S7: Mix, Smart Shuffle).
+        // The app's list played as Spotify's own context only when every item comes from it in
+        // its own order (Square 705e9176; S7 review, point 3): Mix, Smart Shuffle.
         val context = first?.requestMetadata?.extras?.getString(CONTEXT_EXTRA)
-            ?: SoloistContexts.spotifyContext(first?.mediaMetadata?.extras?.getString(APP_CONTEXT_EXTRA))
+            ?: SoloistContexts.contextFor(
+                mediaItems.map { item ->
+                    val extras = item.mediaMetadata.extras
+                    extras?.getString(APP_CONTEXT_EXTRA) to (extras?.getBoolean(APP_CONTEXT_ORDERED_EXTRA) == true)
+                },
+            )
         position = SoloistPosition(positionMs.coerceAtLeast(0), System.currentTimeMillis(), 0.0)
         send(queue.setItems(mediaItems, index, positionMs, context))
         return Futures.immediateVoidFuture()
@@ -331,22 +337,54 @@ class SoloistPlayer(
         return Futures.immediateVoidFuture()
     }
 
+    /**
+     * Shuffle through Media3 (the watch, Android Auto, Bluetooth, the
+     * notification): done to the letter (S7 review, point 4). Smart Shuffle
+     * comes only from the app's own button ([cycleShuffle]), and any change
+     * from here ends it.
+     */
     override fun handleSetShuffleModeEnabled(shuffleModeEnabled: Boolean): ListenableFuture<*> {
-        val offered = SoloistContexts.smartShuffleOffered(queue.contextUri)
-        val (nextShuffle, nextSmart) = SoloistContexts.onShuffleRequest(shuffleModeEnabled, shuffle, smart, offered)
+        val (nextShuffle, nextSmart) = SoloistContexts.literal(shuffleModeEnabled, smart)
+        applyShuffle(nextShuffle, nextSmart)
+        return Futures.immediateVoidFuture()
+    }
+
+    /**
+     * The app's shuffle button (session command `soloist.smart_shuffle`): off
+     * -> shuffle -> Smart Shuffle -> off on a playlist Soloist plays, plain on
+     * and off elsewhere (the DJ, an album, the app's lists). Main thread.
+     */
+    fun cycleShuffle() {
+        val offered = SoloistContexts.smartShuffleOffered(queue.shuffleContext)
+        val (nextShuffle, nextSmart) = SoloistContexts.cycle(shuffle, smart, offered)
+        applyShuffle(nextShuffle, nextSmart)
+        invalidateState()
+    }
+
+    private fun applyShuffle(nextShuffle: Boolean, nextSmart: Boolean) {
+        val wasSmart = smart
         shuffle = nextShuffle
-        if (offered && (nextSmart || smart)) {
+        smart = nextSmart
+        SoloistShuffle.wanted = nextSmart
+        SoloistShuffle.smart.value = nextSmart
+        if (nextSmart || wasSmart) {
             // Smart Shuffle has no word on Soloist's WebSocket: Connect's set_options (S7).
-            smart = nextSmart
-            SoloistShuffle.wanted = nextSmart
-            SoloistShuffle.smart.value = nextSmart
             val body = SoloistConnectCommands.setShuffleMode(nextShuffle, nextSmart)
             io.launch { if (!sender.command(body)) engine.send(SoloistMessages.setShuffle(nextShuffle)) }
         } else {
-            send(SoloistCommand.Socket(SoloistMessages.setShuffle(shuffleModeEnabled)))
+            send(SoloistCommand.Socket(SoloistMessages.setShuffle(nextShuffle)))
         }
-        return Futures.immediateVoidFuture()
     }
+
+    /**
+     * What librespot takes back if Soloist lets go now: the app's list with its
+     * context, on the song and at the place heard (S7 review, point 5), even
+     * while Smart Shuffle shows Soloist's own queue. Main thread.
+     */
+    fun handover(): SoloistQueue.Handover<MediaItem>? = queue.handover(position?.let(::positionNow) ?: 0L)
+
+    /** Whether the queue shown is Soloist's own (Smart Shuffle), not the app's list. */
+    val showsSoloistQueue: Boolean get() = queue.shown().app == null
 
     override fun handleSetRepeatMode(repeatMode: Int): ListenableFuture<*> {
         repeat = when (repeatMode) {
@@ -372,6 +410,9 @@ class SoloistPlayer(
 
         /** The app's context in its items' metadata (`EXTRA_CONTEXT_URI` of :core, same value). */
         const val APP_CONTEXT_EXTRA = "dev.lelonio.square.CONTEXT_URI"
+
+        /** The list is that context in its own order (`EXTRA_CONTEXT_ORDERED` of :core, same value). */
+        const val APP_CONTEXT_ORDERED_EXTRA = "dev.lelonio.square.CONTEXT_ORDERED"
 
         /** In a queue item's metadata: Smart Shuffle recommended it (S7). */
         const val RECOMMENDED_EXTRA = SoloistContexts.RECOMMENDED_EXTRA
