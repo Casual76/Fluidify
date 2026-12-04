@@ -57,6 +57,16 @@ import kotlinx.coroutines.withTimeoutOrNull
  * reads its key from the vault on [io]; the service reads only [playsNow], a
  * cached answer kept up to date in the background.
  */
+/**
+ * Soloist's ask for the audio focus, as librespot's (LibrespotPlayer ~2277):
+ * the listener's play ([takeBack]) asks Android again for a focus suspended
+ * for a while; an echo (Soloist's own word that it plays) does not take it
+ * back, and is refused while the focus is suspended, so Soloist pauses again
+ * instead of talking over a call, navigation or the Wrapped stories (INT-3).
+ */
+internal fun soloistFocusRequest(focus: AudioFocusController, takeBack: Boolean): Boolean =
+    focus.requestFocus(takeBack = takeBack) && (takeBack || !focus.isPlaybackSuppressed)
+
 @UnstableApi
 class SoloistLink(
     private val context: Context,
@@ -346,7 +356,7 @@ class SoloistLink(
                 soloist.audioBridge.duck(false)
             },
             focus = object : SoloistFocus {
-                override fun request(): Boolean = focus.requestFocus()
+                override fun request(takeBack: Boolean): Boolean = soloistFocusRequest(focus, takeBack)
                 override fun paused() = focus.onPlaybackPaused()
                 override fun release() = focus.release()
             },

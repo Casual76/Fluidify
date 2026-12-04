@@ -13,7 +13,7 @@ Raccoglie in un posto solo le prove sul telefono, sul tablet e sull'orologio di 
 | Libreria e pagine | [square/LIBRERIA.md](square/LIBRERIA.md), «Da provare sul telefono» | 45 min |
 | Wrapped | [wrapped/WRAPPED.md](wrapped/WRAPPED.md), «Da provare sul telefono» | 45 min |
 | Soloist S4–S5 | [soloist/S4-S5.md](soloist/S4-S5.md), prove 1–18 | circa 3 h 45 min |
-| Soloist S6–S7 | [soloist/S6-S7.md](soloist/S6-S7.md), prove 19–28 | circa 2 h 5 min |
+| Soloist S6–S7 | [soloist/S6-S7.md](soloist/S6-S7.md), prove 19–29 (la 29: il focus dopo INT-3) | circa 2 h 15 min |
 
 Ogni prova si segna **PASS**, **FAIL** oppure **NV** (non verificabile: manca una condizione, per esempio
 Spotify non rifiuta mai i brani durante la sessione). Per un FAIL basta scrivere il numero della prova,
