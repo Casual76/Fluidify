@@ -127,4 +127,12 @@ class SoloistQueueTest {
         assertEquals(8, jump.index)
         assertEquals(10, jump.uris.size)
     }
+    @Test
+    fun `songs added to an empty player are a new list that starts with play`() {
+        assertTrue(queue.add(0, listOf(track(1), track(2))).isEmpty())
+        assertEquals(listOf(track(1), track(2)), queue.shown().app)
+        val request = queue.setPlayWhenReady(true).plays().single()
+        assertEquals(listOf(track(1), track(2)), request.uris)
+        assertFalse(request.paused)
+    }
 }

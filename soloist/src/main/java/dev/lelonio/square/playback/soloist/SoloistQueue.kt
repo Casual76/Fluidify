@@ -176,6 +176,9 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     }
 
     fun add(index: Int, items: List<T>): List<SoloistCommand> {
+        // Added to an empty player (Android Auto with nothing queued): a new list, which
+        // waits for play like any other, not songs queued behind nothing.
+        if (list == null && current == null && pending == null) return setItems(items, 0, 0, null)
         list?.takeIf { listShown() || pending != null }?.let { now ->
             val at = index.coerceIn(0, now.size)
             list = now.take(at) + items + now.drop(at)
