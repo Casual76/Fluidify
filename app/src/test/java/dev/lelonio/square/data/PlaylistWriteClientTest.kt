@@ -105,15 +105,34 @@ class PlaylistWriteClientTest {
         }
     }
 
+    // The client asks the fence three times: before authorization and connection, again at
+    // dispatch once those are done, and on the receipt. Only the third comes after the body left.
+
+    @Test fun authorityRevokedWhileConnectingCannotSendBody() {
+        Server { response("200 OK") }.use { server ->
+            var checks = 0
+            val client = playlistWriteClient("synthetic-credential") {
+                if (++checks == 2) throw CancellationException("Synthetic dispatch revocation")
+            }
+            try {
+                try { client.newCall(request(server.url)).execute().close(); fail("Revoked write was sent") }
+                catch (_: IOException) { }
+                assertEquals(2, checks)
+                assertEquals(0, server.requests.get())
+            } finally { client.close() }
+        }
+    }
+
     @Test fun receiptRevocationRejectsResponseAndInternalScopesNeverLeaveClient() {
         Server { response("200 OK") }.use { server ->
             var checks = 0
             val client = playlistWriteClient("synthetic-credential") {
-                if (++checks == 2) throw CancellationException("Synthetic receipt revocation")
+                if (++checks == 3) throw CancellationException("Synthetic receipt revocation")
             }
             try {
                 try { client.newCall(request(server.url)).execute().close(); fail("Revoked receipt was accepted") }
                 catch (_: IOException) { }
+                assertEquals(3, checks)
                 assertEquals(1, server.requests.get())
                 assertTrue(server.headers.any { it == "Authorization: Bearer synthetic-credential" })
                 assertFalse(server.headers.any { it.startsWith(ApiFactory.SESSION_AUTH, ignoreCase = true) })

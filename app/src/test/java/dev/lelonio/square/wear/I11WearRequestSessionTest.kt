@@ -16,6 +16,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -54,7 +55,9 @@ class I11WearRequestSessionTest {
     @Before fun onlineAllowed() { SpotifyNetworkPolicy.setManual(false) }
     @After fun restorePolicy() { SpotifyNetworkPolicy.setManual(false) }
 
-    @Test fun localLikeWaitsForTheSameAccountThenWritesOnce() = runTest {
+    // Real time on purpose: onlineIO writes on a real IO thread, and under runTest the command's
+    // deadline is virtual, so it ran out the moment the test thread had nothing else to do.
+    @Test fun localLikeWaitsForTheSameAccountThenWritesOnce(): Unit = runBlocking {
         val phone = ColdPhone()
         val request = CommandEnvelope(3, Command.SetLiked("spotify:track:a", true), phone.local.requestSession)
         assertSame(phone.local, WearCommandAccess.capture(phone.accounts, request))
