@@ -4,7 +4,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## Ultimo aggiornamento
 
-2026-12-04 00:42 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-04 02:02 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -12,8 +12,8 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 - Upstream (Lelonio/Square) scaricato: 2.12.0 `62633757`.
 - Engine:
   - **R23 `15ac8e6eeb3891f71d9a436782b1df32a145730a`** in uso (lotto verde: 15.135 prove, 0 cadute).
-  - **R24** nel lotto dell'engine (fine stimata verso le 23:40, detto alle 21:55: il riavvio di T3 delle 19:30 l'aveva tolta dalla coda, poi il PC pieno di build) con **F8.92 = FY-01**, le funzioni sperimentali (rapporto nel repository `fluid-engine`: `artifacts/liquid-glass/sessioni/fluidify/f8-92/rapporto.md`). Quando arriva l'hash: girarlo ad A per A3.
-  - **R25**: l'indaco F8.91 (più blu, voluto da Alessio: `#504CC7` chiaro / `#8A89E2` scuro) con F8.93.
+  - **R24 `4ee0b3dff1aeb03aaf2d3c2570bbae799570930e`** arrivata il 4/12 alle 01:39 (15.191 prove, 2 cadute della galleria non legate e verdi alla riesecuzione): F8.92 = FY-01 (Laboratorio, `fluidExperimentsSection(lab)`) e F8.90. Girata ad A3 alle 01:39.
+  - **R25** (in preparazione dal 4/12 01:39): l'indaco F8.91 = FY-02 (più blu, voluto da Alessio: `#504CC7` chiaro / `#8A89E2` scuro), F8.94 = FY-04 e F8.93.
 - Orchestratore dell'engine: thread `de03f6aa-4554-40f4-8fd1-abdcf2ed6bd5`.
 
 ## Subagenti
@@ -21,12 +21,14 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 | Lavoro | Modello | Partito | Stato | Dove consegna |
 |---|---|---|---|---|
 | A. Engine 4.0 (A1+A2+A4) | GPT-6.2 Sol ultra (Codex), worktree | 15:35 | **finito** ~19:55, `cfb67647` su origin, unito in `fbf010e0` | ramo `t3/fluidify-engine-4`, `docs/piano-4.0/engine/INTEGRAZIONE.md`, `RICHIESTE-FY.md` |
-| A3. Adozione vera della 4.0 | stesso thread di A (Sol ultra) | 20:00 | al lavoro (report dei problemi, punto per il Laboratorio, punto per togliere il ripiego indaco, lista unica delle prove E4) | ramo `t3/fluidify-engine-4` |
+| A3. Adozione vera della 4.0 | stesso thread di A (Sol ultra) | 20:00 | **finito** il 4/12 (`31993898`, R24): report dei problemi in Informazioni (ZIP da salvare o condividere; diagnostica spenta di serie e locale, `endpoint = null`), sezione «Funzioni sperimentali» collegata al Laboratorio F8.92 (appare quando S6 registra Soloist), C20 (`d8a57f41`), indaco al polso col player vuoto. Corse `engine-doctor`, `fy-a3-r23-cablaggio`, `fy-a3-r23-ui`, `fy-a3-c20`, `fy-a3-r24-finale` PASS. Lista unica di collaudo: `docs/piano-4.0/engine/PROVE-E4.md` (~90 min). **Unito il 4/12 alle 01:53** (merge `69677ccf`, senza conflitti); sottomodulo della cartella principale alla R24 | ramo `t3/fluidify-engine-4` |
+| INT-2. Integrazione di R24 + A3 con il resto | Opus 5.5 high (Claude terziario), worktree da `69677ccf` | 4/12 01:53 | al lavoro: compila e prova l'insieme, traduzioni mancanti (le frasi nuove di A3 sono solo en/it), controllo privacy del report ZIP, APK `.e4` per la sessione | ramo `t3/fluidify-integrazione-2`, `docs/piano-4.0/INTEGRAZIONE-2.md` |
 | B. Piano Soloist | Opus 5.5 xhigh (Claude terziario), cartella condivisa | 15:35 | **finito** 16:05, `353e2639` | `docs/piano-4.0/soloist/PIANO-SOLOIST.md` |
 | C. Novità di Square | Sonnet 5.5 xhigh (Claude terziario), cartella condivisa | 15:41 | **finito** 16:04, `4d3eafb8` | `docs/piano-4.0/square/NOVITA-SQUARE.md` |
 | W1a. Correzioni del core | Opus 5.5 high (Claude terziario), worktree da `c74e51a8` | 16:25 | **consegnato** `a842284d` su origin: C10, C11, C16, C15, C17, C18, C21, C12 fatte; C20 bloccata (tocca l'interfaccia) → passata ad A3 alle 22:34. Test JVM 63/64 (il rosso `I04…DuringFadeUsesTheLatestPlay` c'era già su `c74e51a8`), Rust 9/9, build Android arm64 verde. **Revisione** (Opus high, partita alle 22:34): 3 problemi veri (C15: salto in pausa che sopravvive al passaggio ad altro dispositivo e scavalca la scelta fatta dal PC; C15: dopo una telefonata riparte un attimo il brano vecchio; C18: un timeout conta come rifiuto e mostra «colpa dell'account»), più dubbi su C12/C18/C21. Rimandato a correggere alle 22:46; **tutto corretto** fino a `e4e51751` (fy-w1a-rev-test 88/89 con il rosso già noto, fy-w1a-rev-build PASS; C15 ricontrollato dall'orchestratore). **Unito il 4/12 alle 00:18** (merge `a729e792`). Prove sul telefono in `docs/piano-4.0/correzioni/W1a.md` (~35 min) |
 | W1b. Dati di Spotify | Opus 5.5 xhigh (Claude terziario), worktree da `c74e51a8` | 16:25 | **finito e unito** alle 22:02 (merge `bc287b5a`): C1–C9, C22, dati L9, LRCLIB; dopo la revisione corretto il difetto della rootlist (`6021cbce`, ricontrollato dall'orchestratore), i minori, home personale e crea playlist senza l'app di Alessio. Corsa `fy-w1b-final` PASS (201 test). Prove sul telefono in `docs/piano-4.0/correzioni/W1b.md` (~30 min) |
-| INT-1. Build d'integrazione di `t3/fluidify-4` (R23 + W1a + W1b + S1–S3) | Opus 5.5 high (Claude terziario), worktree da `a729e792` | 4/12 00:18 | al lavoro: compila telefono e orologio `.e4` con Soloist, test di tutti i moduli, confronto coi rossi già noti, correzioni minime d'integrazione | ramo `t3/fluidify-integrazione`, `docs/piano-4.0/INTEGRAZIONE-1.md` |
+| INT-1. Build d'integrazione di `t3/fluidify-4` (R23 + W1a + W1b + S1–S3) | Opus 5.5 high (Claude terziario), worktree da `a729e792` | 4/12 00:18 | **finito**: compila tutto al primo colpo, nessun rosso nuovo (telefono 2.373 test con i soli 36 rossi già noti; core 58, orologio 201, protocollo 95, soloist 75 tutti verdi). APK `.e4` con Soloist: telefono `D:\t3-worktrees\Fluidify\t3-6e8cfa18-7a437380e6b4ddec\app\build\outputs\apk\debug\app-debug.apk`, orologio `D:\t3-worktrees\Fluidify\t3-6e8cfa18-7a437380e6b4ddec\wear\build\outputs\apk\debug\wear-debug.apk` (stesso certificato `d7a409a3…12497e`, niente filtri Spotify, 12 librerie Soloist solo con la proprietà). Unito alle 01:24 (merge `9c836f2f`) | `docs/piano-4.0/INTEGRAZIONE-1.md` |
+| S4–S5. Soloist player, servizio, Connect, orologio | S4 prima parte: thread di S1–S3 (Opus 5.5 xhigh); resto: agente nuovo (Opus 5.5 xhigh), worktree da `1a9e7824` | 4/12 01:24 | **S4 prima parte fatta** (`55c9a1f7` su origin, `fy-soloist-s4` PASS, 76 test): `SoloistPlayer` senza effetti, `PlayerKind.SOLOIST` nei lease, passaggi a librespot per download/file locali/offline, qualità con discesa automatica, freno remoto, ponte AirPods, patch Rust keep-sounding + `HIDE_DEVICE` + `SOLOIST_OWNS` (niente doppio conteggio degli ascolti), pagina di prova solo `.e4`. Il primo agente si è fermato per contesto lungo; **ripartito alle 02:02 con un agente nuovo** per: merge di `t3/fluidify-4` (R24 + A3), dichiarazione in `FluidLab` (`experiment.soloist`), fine di S4, S5. Revisione indipendente di S4+S5 prima di unire | ramo `t3/fluidify-soloist`, `docs/piano-4.0/soloist/S4-S5.md` |
 | S1–S3. Soloist runtime, motore, audio | Opus 5.5 xhigh (Claude terziario), worktree da `fbf010e0` | 20:00 | **finito** ~21:45, `f19fcef9` su origin. glibc/libgcc/libatomic ricostruite da Debian 13.8 e identiche a Square; C compilato con l'NDK; `pulse.c` senza crossfade né volume sui campioni; uscita audio propria (non `AudioOutput`, che è a 16 bit). Test 56/56. **Revisione di sicurezza** (Opus xhigh): 11 problemi veri (il più grave: il volume del telefono può saltare al massimo all'apertura di uno stream; poi rinnovo che non scatta senza la riga di scadenza, Soloist acceso con un altro account, binario alterato non riparato, concorrenza dei download…). Rimandato a correggere alle 22:08; **tutti e 11 corretti** (`4bd9f3c7..e53882a2`, 75 test, `fy-soloist-rev1` PASS; volume ricontrollato dall'orchestratore). **Unito alle 22:27** (merge `d867cc66`). Prove sul telefono dopo S4: ~2 h sul S25, 45 min sul Tab S9. Rischio residuo annotato: il server ZeroConf di Soloist resta in ascolto sulla Wi-Fi (nessuna opzione documentata per spegnerlo); limitato dal fermo con account diverso | ramo `t3/fluidify-soloist`, `docs/piano-4.0/soloist/S1-S3.md`, `soloist/RICHIESTE-FY.md` (FY-04…) |
 
 Task id (per `task_status` / `task_cancel`):
@@ -42,14 +44,17 @@ Task id (per `task_status` / `task_cancel`):
 - Revisione W1a: `node:delegated-task:command%3Amcp%3A401dfe6a-045d-48c4-800f-4ab1272f9d2d%3Adelegate-task%3Aa1700309-be14-40e6-920a-b3c2a7cab7a1`
 - S1–S3 correzioni dalla revisione: `node:delegated-task:command%3Amcp%3A83eafc6c-66ba-4778-88a7-76a087d75621%3Athread-send%3A66708626-cfe3-413f-b456-3ecb305ebc33`
 - INT-1: `node:delegated-task:command%3Amcp%3Aeb43358a-e5f0-41cb-b26d-466d9fda91f9%3Adelegate-task%3A8d84b8db-e270-4db3-bbec-49daf4591f9e`
+- S4–S5: `node:delegated-task:command%3Amcp%3A37cac895-ddae-463c-a9c5-309929bf8dfb%3Athread-send%3Af34eb87b-73f4-4b9f-9c60-a398401f6130`
+- INT-2: `node:delegated-task:command%3Amcp%3Af9f00d97-8a24-400f-bed0-f7159517f9f1%3Adelegate-task%3A2b99e04f-e5fb-4e22-b0af-a1c6b2d89b96`
+- S4 fine + S5 (agente nuovo): `node:delegated-task:command%3Amcp%3Ad470d145-94de-4730-9cab-12d46f05fdb9%3Adelegate-task%3Afd10a2c1-9bbe-4bd3-a4a5-44e171b7085a`
 - W1b ripreso perché aveva chiuso il turno con la build in coda: `node:delegated-task:command%3Amcp%3A81e3da39-1b43-400f-bd67-1eb94b6e9066%3Athread-send%3A46bdc66a-035d-4e5a-9ac1-bc0281d1ac9e`
 
 ## Prossimi passi dell'orchestratore
 
-1. Hash della R24 (attesa verso le 23:40 del 3/12, non ancora arrivata) → ad A3, per il Laboratorio (`fluidExperimentsSection(lab)`).
-2. W1a **unito**. Build d'integrazione (INT-1) in corso: quando consegna, unire `t3/fluidify-integrazione` in `t3/fluidify-4`.
-3. Quando A3 consegna: controllare, unire; poi l'ondata 3 (Soloist S4–S8, interfaccia delle novità di Square, Wrapped, R10/R12/R13, C24/C25/C26).
-4. S1–S3 **unito**. S4–S6 partono dopo A3. In S4: chiamare `stop()`/`restart()`/prima lettura della chiave fuori dal thread principale; collegare la discesa automatica della qualità e il riavvio al cambio di rete; il freno remoto. In S8: nuova revisione di sicurezza indipendente prima di qualunque uscita (S4 = il servizio che avvia davvero Soloist; la prova di Soloist sul telefono si fa dopo S4, ~1 h 45 sul S25 e 45 min sul Tab S9, con la chiave Soloist creata da Alessio).
+1. ~~R24 ad A3~~ fatto il 4/12 alle 01:39. Prossimo: hash della R25 (indaco + F8.94) → ad A3 e a S6.
+2. W1a e INT-1 **uniti**. I 36 rossi già noti del telefono (vedi INTEGRAZIONE.md) vanno sistemati a parte: lavoro da fare dopo A3, perché molti sono test di schermate.
+3. A3 **unito**. Quando INT-2 è verde: unire; poi build firmata con la chiave di rilascio dalla cartella principale per la sessione sui dispositivi (vedi `PROVE-E4.md`), e l'ondata 3 (Soloist S6–S8 dopo S4–S5, interfaccia delle novità di Square, Wrapped, R10/R12/R13, C24/C25/C26, i 36 rossi già noti).
+4. S1–S3 **unito**. **S4–S5 partiti il 4/12 alle 01:24** (A3 finora tocca solo interfaccia del player e Tile, non il servizio). S6 dopo A3. In S4: chiamare `stop()`/`restart()`/prima lettura della chiave fuori dal thread principale; collegare la discesa automatica della qualità e il riavvio al cambio di rete; il freno remoto. In S8: nuova revisione di sicurezza indipendente prima di qualunque uscita (S4 = il servizio che avvia davvero Soloist; la prova di Soloist sul telefono si fa dopo S4, ~1 h 45 sul S25 e 45 min sul Tab S9, con la chiave Soloist creata da Alessio).
 5. **Sessione unica sui dispositivi** (decisa da Alessio alle 20:00) quando A3 e W1 sono uniti: chiedere le finestre all'engine con la durata (S25 ~35 min, Tab S9 15, orologio 20, AirPods/Auto 15). Per la prova del colore di Pampa Store, la copia E4 si firma con la chiave di rilascio (`-PsignDebugWithRelease=true`) e si compila dalla cartella principale, dove sta `keystore.properties` (scelta tecnica dell'orchestratore).
 
 ## Richieste all'engine (FY-xx)
@@ -79,5 +84,12 @@ Scritte di notte (22:34), da fare domani dalle 14 con domande a scelta:
 1. **C18 sull'orologio**: quando Spotify rifiuta i brani, il telefono ora mostra un avviso breve («Spotify al momento non permette di riprodurre i brani…»). Vuoi lo stesso avviso anche sull'orologio quando suona da solo, o basta il telefono? (Proposta: anche sull'orologio, è poco lavoro, ma servono testi e un posto dove mostrarlo.)
 
 2. **Anteprima di «Segnala un problema»** (F8.94): oggi l'anteprima mostra il nome della sezione «Registro di Soloist» ma non il testo, che si legge solo all'invio (e si può escludere con un interruttore). Vuoi vedere tutto il testo prima di mandare? (Se sì, l'engine lo chiede anche all'apertura dell'anteprima; risposta da girare all'orchestratore dell'engine.)
+
+3. **Sessione sui dispositivi**: una sola (~90 min di prove E4 + ~2 h di Soloist quando S4–S5 è pronto) o due separate (prima E4, poi Soloist)? Serviranno il login a Spotify sulla copia E4, la chiave Soloist creata sul sito di Spotify, e il codice a 6 cifre dell'orologio.
+
+4. **Normalizzazione e lossless puro**: Fluidify normalizza sempre e Soloist ora fa lo stesso (come scelto). Così il lossless arriva intero ma non «bit-perfect» su un DAC USB. Vuoi un interruttore «Soloist senza normalizzazione (lossless puro)»?
+5. **Passaggio a Soloist durante l'ascolto**: quando Soloist diventa pronto mentre suona già una coda su librespot, passare subito a Soloist (senza silenzio) o alla coda successiva (come adesso)?
+
+Scelta tecnica dell'orchestratore (non serve chiedere): la pagina «Soloist (prova)» nella sola copia di prova `.e4` va bene finché non arriva la guida vera (S6).
 
 Già decise stasera: vedi PIANO.md, «Decisioni di Alessio». C20 («precedente» sul primo brano) la fa A3 insieme all'interfaccia (scelta tecnica dell'orchestratore, nessun cambio per l'utente rispetto a Square).

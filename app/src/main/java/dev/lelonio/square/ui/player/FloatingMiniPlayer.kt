@@ -180,7 +180,7 @@ fun FloatingMiniPlayer(
             .then(if (interactive) glow.modifier else Modifier)
             .clipToBounds()
             .then(if (interactive) glow.gestureModifier else Modifier)
-            .pointerInput(state.hasNext, state.hasPrevious, interactive) {
+            .pointerInput(state.hasNext, state.canGoPrevious, interactive) {
                 if (!interactive) return@pointerInput
                 detectHorizontalDragGestures(
                     onDragStart = {
@@ -192,7 +192,7 @@ fun FloatingMiniPlayer(
                         val delta = if (layoutDirection == LayoutDirection.Rtl) -amount else amount
                         val goingBack = delta > 0
                         val allowed =
-                            (goingBack && state.hasPrevious) || (!goingBack && state.hasNext)
+                            (goingBack && state.canGoPrevious) || (!goingBack && state.hasNext)
                         // Or on the way home: a pill dragged where it cannot go
                         // still has to be able to come back.
                         val returning = (goingBack && offsetX.value < 0) || (!goingBack && offsetX.value > 0)
@@ -209,7 +209,7 @@ fun FloatingMiniPlayer(
                         val threshold = size.width * 0.28f
                         val far = abs(offsetX.value)
                         if (far > threshold || (velocity > 0.55f && far > threshold * 0.25f)) {
-                            if (offsetX.value > 0 && state.hasPrevious) onPrevious()
+                            if (offsetX.value > 0 && state.canGoPrevious) onPrevious()
                             else if (offsetX.value <= 0 && state.hasNext) onNext()
                         }
                         scope.launch { offsetX.animateTo(0f, settle) }

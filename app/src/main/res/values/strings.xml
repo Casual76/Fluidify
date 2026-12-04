@@ -94,6 +94,8 @@
     <string name="recently_opened">Recently opened</string>
     <string name="spotify_order">Spotify\'s order</string>
     <string name="change_layout">Change layout</string>
+    <string name="library_layout_grid">Grid</string>
+    <string name="library_layout_list">List</string>
     <string name="sort_descending">Descending</string>
     <plurals name="playlist_count">
         <item quantity="one">%1$d playlist</item>

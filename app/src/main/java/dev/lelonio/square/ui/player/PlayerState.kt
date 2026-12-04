@@ -70,7 +70,14 @@ data class PlaybackState(
      */
     val artists: List<dev.lelonio.square.data.CatalogArtist> = emptyList(),
     val contextUri: String? = null,
-)
+) {
+    val canGoPrevious: Boolean get() = hasPrevious || hasItem
+}
+
+internal fun Player.seekToPreviousOrRestart() {
+    if (mediaItemCount == 0) return
+    if (hasPreviousMediaItem()) seekToPreviousMediaItem() else seekTo(0)
+}
 
 /**
  * The same picture, drawn from another device's playback.

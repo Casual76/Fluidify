@@ -14,7 +14,7 @@ import androidx.wear.protolayout.modifiers.loadAction
 import androidx.wear.tiles.Material3TileService
 import androidx.wear.tiles.RequestBuilders.TileRequest
 import androidx.wear.tiles.TileBuilders.Tile
-import androidx.wear.tiles.TileService
+import dev.antigravity.fluidengine.wear.tiles.FluidWearSurfaces
 import androidx.wear.tiles.tile
 import androidx.wear.tiles.timeline
 import androidx.wear.tiles.timelineEntry
@@ -121,7 +121,7 @@ class PlayerTileService : Material3TileService(allowDynamicTheme = false, defaul
         private const val SETTLE_MS = 150L
 
         fun requestUpdate(context: Context) {
-            runCatching { TileService.getUpdater(context).requestUpdate(PlayerTileService::class.java) }
+            runCatching { FluidWearSurfaces.refresh(context, tiles = listOf(PlayerTileService::class.java)) }
         }
     }
 }

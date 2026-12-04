@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +69,12 @@ import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
 import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.fluidLicensesSection
+import dev.antigravity.fluidengine.ui.fluid.FluidAppearanceStrings
+import dev.antigravity.fluidengine.ui.fluid.fluidAppearanceSection
+import dev.antigravity.fluidengine.ui.fluid.fluidLanguage
+import dev.antigravity.fluidengine.ui.fluid.lab.fluidExperimentsSection
+import dev.antigravity.fluidengine.foundation.EngineSettings
+import dev.antigravity.fluidengine.foundation.ThemeMode
 import dev.antigravity.fluidengine.ui.fluid.fluidUpdateSection
 import dev.antigravity.fluidengine.ui.fluid.release
 import dev.lelonio.square.SquareApplication
@@ -143,6 +150,7 @@ fun SettingsScreen(
     onShowLocalFiles: (Boolean) -> Unit,
     onBack: () -> Unit,
     onOpenAirPods: (() -> Unit)? = null,
+    onOpenDiagnostics: (() -> Unit)? = null,
 ) {
     val ready = state as? MainViewModel.UiState.Ready
     val context = LocalContext.current
@@ -181,6 +189,10 @@ fun SettingsScreen(
     val prefs = updateApp.preferences
     val updateChannel by prefs.updateChannel.collectAsStateWithLifecycle()
     val keepPlayerScreenOn by prefs.keepPlayerScreenOn.collectAsStateWithLifecycle()
+    val themeMode by prefs.themeMode.collectAsStateWithLifecycle()
+    val themeTitle = stringResource(R.string.theme)
+    val themeNote = stringResource(R.string.theme_note)
+    val appearanceStrings = FluidAppearanceStrings.of(fluidLanguage())
     val engineLicencesTitle = stringResource(R.string.engine_licences_title)
     val engineLicencesFootnote = stringResource(
         R.string.engine_licences_footnote,
@@ -268,6 +280,12 @@ fun SettingsScreen(
             }
         }
 
+        if (open == null) item("pampa-account") {
+            Section(null) {
+                dev.antigravity.fluidengine.account.ui.PampaAccountRow()
+            }
+        }
+
         if (open == SettingsPage.Account) item("account") {
             Section(stringResource(R.string.account)) {
                 Row(
@@ -310,12 +328,6 @@ fun SettingsScreen(
 
                 FluidListDivider()
                 InfoRow(stringResource(R.string.connect_device), deviceName)
-            }
-        }
-
-        if (open == SettingsPage.Account) item("pampa-account") {
-            Section(null) {
-                dev.antigravity.fluidengine.account.ui.PampaAccountRow()
             }
         }
 
@@ -412,8 +424,8 @@ fun SettingsScreen(
         // First under App, and deliberately above the glass: this is the one
         // choice that changes every screen at once, and the glass numbers below
         // it are read against whichever side it has chosen.
-        if (open == SettingsPage.App) item("theme") {
-            ThemeSection()
+        if (open == SettingsPage.App) {
+            themeSection(themeMode, prefs::setThemeMode, themeTitle, themeNote, appearanceStrings)
         }
 
         // How the app looks and what that costs, so under the app rather than
@@ -421,6 +433,10 @@ fun SettingsScreen(
         if (open == SettingsPage.App) item("glass") {
             GlassSection()
 
+        }
+
+        if (open == SettingsPage.App) {
+            fluidExperimentsSection(app.experimentLab)
         }
 
         // The light that follows the music, in the player and the mini player. Under the app
@@ -545,6 +561,20 @@ fun SettingsScreen(
             }
         }
 
+        if (open == SettingsPage.About) item("feedback") {
+            Section(null) {
+                dev.antigravity.fluidengine.feedback.FluidFeedbackRow(labels = problemReportLabels())
+            }
+        }
+
+        if (open == SettingsPage.About && onOpenDiagnostics != null) item("diagnostics") {
+            dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsSettingsGroup(
+                diagnostics = app.diagnostics,
+                onOpenData = onOpenDiagnostics,
+                labels = localDiagnosticsLabels(),
+            )
+        }
+
         // The engine's update section: what is installed, whether there is something newer, the
         // channel to follow (the same setting as on the Watch page) and the way to install it.
         if (open == SettingsPage.About) {
@@ -567,6 +597,8 @@ fun SettingsScreen(
             fluidLicensesSection(
                 title = engineLicencesTitle,
                 footnote = engineLicencesFootnote,
+                licences = dev.antigravity.fluidengine.ui.fluid.FluidEngineLicenses +
+                    dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsLicenses,
             )
         }
 
@@ -707,45 +739,38 @@ private fun EffectQualitySection() {
     }
 }
 
-/**
- * Light, dark, or the phone's own answer.
- *
- * Three rows rather than a switch, because "follow the system" is a real third
- * answer and not the absence of the other two — and it is the one most people
- * want, so it goes first and is the default.
- */
-@Composable
-private fun ThemeSection() {
-    val context = LocalContext.current
-    val store = remember(context) {
-        (context.applicationContext as dev.lelonio.square.SquareApplication).preferences
-    }
-    val chosen by store.themeMode.collectAsStateWithLifecycle()
-
-    Section(stringResource(R.string.theme)) {
-        AppThemeMode.entries.forEachIndexed { index, mode ->
-            if (index > 0) FluidListDivider()
-            ChoiceRow(
-                label = stringResource(
-                    when (mode) {
-                        AppThemeMode.System -> R.string.theme_system
-                        AppThemeMode.Light -> R.string.theme_light
-                        AppThemeMode.Dark -> R.string.theme_dark
-                        AppThemeMode.Amoled -> R.string.theme_amoled
-                    },
-                ),
-                selected = mode == chosen,
-            ) { store.setThemeMode(mode) }
-        }
-        FluidListDivider()
-        Text(
-            stringResource(R.string.theme_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = InkDim,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+private fun LazyListScope.themeSection(
+    mode: AppThemeMode,
+    setMode: (AppThemeMode) -> Unit,
+    title: String,
+    footnote: String,
+    strings: FluidAppearanceStrings,
+) = fluidAppearanceSection(
+    settings = EngineSettings(
+        themeMode = when (mode) {
+            AppThemeMode.System -> ThemeMode.SYSTEM
+            AppThemeMode.Light -> ThemeMode.LIGHT
+            AppThemeMode.Dark -> ThemeMode.DARK
+            AppThemeMode.Amoled -> ThemeMode.AMOLED
+        },
+    ),
+    onSettingsChange = { next ->
+        setMode(
+            when (next.themeMode) {
+                ThemeMode.SYSTEM -> AppThemeMode.System
+                ThemeMode.LIGHT -> AppThemeMode.Light
+                ThemeMode.DARK -> if (next.amoledEnabled) AppThemeMode.Amoled else AppThemeMode.Dark
+                ThemeMode.AMOLED -> AppThemeMode.Amoled
+            },
         )
-    }
-}
+    },
+    strings = strings,
+    title = title,
+    footnote = footnote,
+    pureBlack = mode == AppThemeMode.Dark || mode == AppThemeMode.Amoled,
+    accent = false,
+    haptics = false,
+)
 
 /**
  * When the music is to stop on its own.
