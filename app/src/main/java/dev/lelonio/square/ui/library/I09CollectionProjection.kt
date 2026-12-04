@@ -59,3 +59,14 @@ internal fun i09DownloadedCollections(
     return (listOfNotNull(singles) + ownerRows.filter { it.uri in owners }.map { metadata[it.uri] ?: it } +
         known.filter { it.uri in owners }).distinctBy { it.uri }
 }
+
+/**
+ * C14 (Square 2993ad55): the rows of the library are keyed on their address,
+ * and a lazy list that meets the same key twice throws as it lays out. Spotify
+ * can list a playlist twice, and a list read in pages can repeat an album or an
+ * artist across two of them; the first copy wins, so the sort stays as it was.
+ */
+internal fun List<CatalogPlaylist>.libraryRowsOnce(): List<CatalogPlaylist> = distinctBy { it.uri }
+
+/** Prefixed, so no address can meet the fixed keys of the page ("header", "artists"…). */
+internal fun libraryRowKey(row: CatalogPlaylist): String = "pl_${row.uri}"
