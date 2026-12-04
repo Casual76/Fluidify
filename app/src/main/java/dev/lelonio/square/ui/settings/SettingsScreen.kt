@@ -177,6 +177,15 @@ fun SettingsScreen(
             WatchPageRequest.consume()
         }
     }
+    // The same for the Soloist page (the renewal notification's tap, S6).
+    val soloistPageRequested by dev.lelonio.square.ui.soloist.SoloistSetup.pageRequested.collectAsStateWithLifecycle()
+    val soloistOn = soloistOn()
+    LaunchedEffect(soloistPageRequested, soloistOn) {
+        if (soloistPageRequested && soloistOn) {
+            open = SettingsPage.Soloist
+            dev.lelonio.square.ui.soloist.SoloistSetup.pageTaken()
+        }
+    }
 
     // Resolved here because fluidLicensesSection is a LazyListScope extension,
     // where composable calls like stringResource are out of reach.
@@ -207,6 +216,10 @@ fun SettingsScreen(
     val stack = remember(open) { listOf(RootPageKey) + listOfNotNull(open?.name) }
     val openPage: (SettingsPage) -> Unit = { open = it }
     val onClosePage: () -> Unit = { open = null }
+    // Soloist's long work (the download, the pairing) in the engine's activity pill (S6), on the
+    // settings' bars; an activity host of the app's, if one comes, is used instead.
+    dev.lelonio.square.ui.soloist.SoloistActivityScope {
+    dev.lelonio.square.ui.soloist.SoloistActivities()
     FluidifyPageHost(
         stack = stack,
         onBack = { open = null },
@@ -271,7 +284,8 @@ fun SettingsScreen(
                     PageRow(stringResource(R.string.airpods_feature_title), stringResource(R.string.airpods_feature_quick_title), onOpenAirPods)
                     FluidListDivider()
                 }
-                SettingsPage.entries.forEachIndexed { index, page ->
+                // Soloist's page is listed only while Soloist is on (S6).
+                SettingsPage.entries.filter { it != SettingsPage.Soloist || soloistOn }.forEachIndexed { index, page ->
                     if (index > 0) FluidListDivider()
                     PageRow(stringResource(page.title), stringResource(page.summary)) {
                         openPage(page)
@@ -380,6 +394,11 @@ fun SettingsScreen(
             }
         }
 
+        // Soloist's own quality, for Wi-Fi and mobile data, only while Soloist is on (S6).
+        if (open == SettingsPage.Playback && soloistOn) item("soloist-quality") {
+            SoloistQualitySection()
+        }
+
         if (open == SettingsPage.Playback) item("quality") {
             QualitySection()
 
@@ -389,6 +408,15 @@ fun SettingsScreen(
         // Also librespot's: the crossfade is mixed by the engine's own player.
         if (open == SettingsPage.Playback) item("crossfade") {
             CrossfadeSection()
+            // With Soloist the effects are off and its transitions are Spotify's (S6, S7).
+            if (soloistOn) {
+                Text(
+                    stringResource(R.string.soloist_crossfade_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkDim,
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                )
+            }
         }
 
         // Under Playback and not in the player, which is where the app this fork
@@ -437,6 +465,13 @@ fun SettingsScreen(
 
         if (open == SettingsPage.App) {
             fluidExperimentsSection(app.experimentLab)
+        }
+        if (open == SettingsPage.App && soloistOn) item("soloist-row") {
+            SoloistLabRow { openPage(SettingsPage.Soloist) }
+        }
+
+        if (open == SettingsPage.Soloist) item("soloist-page") {
+            SoloistPageContent()
         }
 
         // The light that follows the music, in the player and the mini player. Under the app
@@ -561,6 +596,10 @@ fun SettingsScreen(
             }
         }
 
+        if (open == SettingsPage.About) item("soloist-licences") {
+            SoloistLicencesSection()
+        }
+
         if (open == SettingsPage.About) item("feedback") {
             Section(null) {
                 dev.antigravity.fluidengine.feedback.FluidFeedbackRow(labels = problemReportLabels())
@@ -629,6 +668,9 @@ fun SettingsScreen(
         )
     }
     }
+    // The Soloist guide, over every page of the settings (S6).
+    dev.lelonio.square.ui.soloist.SoloistGuideHost()
+    }
 }
 
 /** Lets a child use [by] more on each side than its parent gives: the list pads its groups, not its title. */
@@ -662,6 +704,9 @@ private enum class SettingsPage(
     App(R.string.page_app, R.string.page_app_summary),
     Watch(R.string.page_watch, R.string.page_watch_summary),
     About(R.string.about, R.string.page_about_summary),
+
+    /** Soloist (S6): listed only while Soloist is on; also reached from the Lab's section. */
+    Soloist(R.string.soloist_page_title, R.string.soloist_page_summary),
 }
 
 /** A row that opens a page: the engine's own row, with its chevron. */

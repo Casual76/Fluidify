@@ -94,7 +94,8 @@ class MainActivity : ComponentActivity() {
         android.content.Intent.ACTION_MAIN, android.content.Intent.ACTION_VIEW,
         dev.lelonio.square.playback.ACTION_OPEN_PLAYER,
         ACTION_SHORTCUT_SEARCH, ACTION_SHORTCUT_LIBRARY, ACTION_SHORTCUT_RESUME,
-        dev.lelonio.square.ui.settings.WatchPageRequest.ACTION -> true
+        dev.lelonio.square.ui.settings.WatchPageRequest.ACTION,
+        dev.lelonio.square.playback.soloist.NotificationAsker.ACTION_OPEN_PAGE -> true
         else -> false
     }
 
@@ -193,6 +194,11 @@ class MainActivity : ComponentActivity() {
                 // The watch-update notification: the settings, opened on the Watch page where the
                 // update's state is, not left at the list of pages.
                 dev.lelonio.square.ui.settings.WatchPageRequest.request()
+                Routes.SETTINGS
+            }
+            dev.lelonio.square.playback.soloist.NotificationAsker.ACTION_OPEN_PAGE -> {
+                // The Soloist renewal notification (S6): the settings, on the Soloist page.
+                dev.lelonio.square.ui.soloist.SoloistSetup.requestPage()
                 Routes.SETTINGS
             }
             ACTION_SHORTCUT_SEARCH -> Routes.SEARCH

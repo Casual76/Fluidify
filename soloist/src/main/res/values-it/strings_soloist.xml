@@ -2,10 +2,10 @@
 <resources>
     <!-- Soloist (experimental): the renewal of Spotify's binary, every 90 days. -->
     <string name="soloist_channel">Soloist</string>
-    <string name="soloist_renewal_title">Aggiorna Soloist</string>
+    <string name="soloist_renewal_title">Soloist va aggiornato</string>
     <string name="soloist_renewal_update">Aggiorna</string>
     <plurals name="soloist_renewal_text">
-        <item quantity="one">La versione di Soloist in Fluidify smette di funzionare fra %d giorno. La aggiorno ora?</item>
-        <item quantity="other">La versione di Soloist in Fluidify smette di funzionare fra %d giorni. La aggiorno ora?</item>
+        <item quantity="one">Soloist in Fluidify smette di funzionare fra %d giorno. Aggiornalo ora, o Fluidify lo farà da solo 2 giorni prima. Tocca per aprire la pagina di Soloist.</item>
+        <item quantity="other">Soloist in Fluidify smette di funzionare fra %d giorni. Aggiornalo ora, o Fluidify lo farà da solo 2 giorni prima. Tocca per aprire la pagina di Soloist.</item>
     </plurals>
 </resources>
