@@ -73,6 +73,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
 
     /** A list asked for and not sent yet: it goes with the next play. */
     private var pending: Long? = null
+    private var orderedRepeat: Int? = null
 
     /** What the listener asked for last, shown until Soloist says otherwise. */
     private var wanted: Boolean? = null
@@ -107,17 +108,20 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     // ------------------------------------------------------------ Soloist's word
 
     /** True when [event] changed what is shown. */
-    fun onEvent(event: SoloistEvent): Boolean {
+    fun onEvent(event: SoloistEvent, preserveHandoverOrder: Boolean = false): Boolean {
         when (event) {
             is SoloistEvent.PlaybackState -> {
                 status = event.status ?: status
                 event.item?.let(::playing)
                 wanted = null
-                event.options?.smartShuffle?.let { smartShuffle = it }
+                if (!preserveHandoverOrder) event.options?.smartShuffle?.let { smartShuffle = it }
                 event.context?.uri?.takeIf { it.isNotEmpty() }?.let { soloistContext = it }
             }
             is SoloistEvent.ContextChanged -> event.context?.uri?.takeIf { it.isNotEmpty() }?.let { soloistContext = it } ?: return false
-            is SoloistEvent.OptionsChanged -> event.options.smartShuffle?.let { smartShuffle = it } ?: return false
+            is SoloistEvent.OptionsChanged -> {
+                if (preserveHandoverOrder) return false
+                event.options.smartShuffle?.let { smartShuffle = it } ?: return false
+            }
             is SoloistEvent.TrackChanged -> event.item?.let(::playing) ?: run { current = null }
             is SoloistEvent.PlaybackChanged -> {
                 status = event.status
@@ -150,6 +154,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     // ------------------------------------------------------------ the app's asks
 
     fun setItems(items: List<T>, start: Int, positionMs: Long, contextUri: String?): List<SoloistCommand> {
+        orderedRepeat = null
         list = items.toList()
         listIndex = start.coerceIn(0, (items.size - 1).coerceAtLeast(0))
         context = contextUri
@@ -162,6 +167,21 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
             return emptyList()
         }
         return if (requested) flush() else emptyList()
+    }
+
+    fun stageHandover(items: List<T>, index: Int, positionMs: Long, contextUri: String?, repeatMode: Int) {
+        stop()
+        current = null
+        status = null
+        smartShuffle = false
+        setItems(items, index, positionMs, contextUri)
+        orderedRepeat = repeatMode
+    }
+
+    fun updateStagedRepeat(repeatMode: Int): Boolean {
+        if (orderedRepeat == null || pending == null) return false
+        orderedRepeat = repeatMode
+        return true
     }
 
     fun setPlayWhenReady(play: Boolean): List<SoloistCommand> {
@@ -181,7 +201,11 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         val at = pending ?: return emptyList()
         pending = null
         val items = list ?: return emptyList()
-        return listOf(SoloistCommand.Play(SoloistPlayRequest(items.map(uriOf), listIndex, at, paused = false, contextUri = context)))
+        val repeat = orderedRepeat
+        orderedRepeat = null
+        return listOf(SoloistCommand.Play(SoloistPlayRequest(
+            items.map(uriOf), listIndex, at, paused = false, contextUri = context, orderedRepeat = repeat,
+        )))
     }
 
     fun seek(index: Int?, positionMs: Long): List<SoloistCommand> {

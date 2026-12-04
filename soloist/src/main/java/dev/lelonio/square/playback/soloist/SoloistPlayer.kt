@@ -73,6 +73,8 @@ data class SoloistPlayRequest(
     val paused: Boolean,
     /** The Spotify context the list comes from (a playlist, an album), if it is one. */
     val contextUri: String? = null,
+    /** Set for a handover whose app-provided list is already in playback order. */
+    val orderedRepeat: Int? = null,
 )
 
 /**
@@ -111,6 +113,11 @@ class SoloistPlayer(
     private var position: SoloistPosition? = null
     private var playingShown = false
     private var shuffle = false
+    private var handoverOrder = false
+    private var handoverWaitsForPlay = false
+    private var handoverFocus: (() -> Boolean)? = null
+    private var lastTransport: Boolean? = null
+    val playbackRequested: Boolean get() = lastTransport ?: queue.playWhenReady
 
     /** Who asks for the audio focus, and how (the listener's play, or Soloist's echo). */
     private val gate = SoloistFocusGate(focus)
@@ -128,11 +135,12 @@ class SoloistPlayer(
                 }
             }
         }
-        io.launch {
-            for (command in commands) runCatching { run(command) }
-        }
         // What Soloist already said, for a player made while it plays.
         send(SoloistCommand.Socket(SoloistMessages.getState()), SoloistCommand.Socket(SoloistMessages.getQueue()))
+    }
+
+    private val worker = io.launch {
+        for (command in commands) runCatching { run(command) }
     }
 
     private fun send(vararg some: SoloistCommand) = send(some.toList())
@@ -152,11 +160,14 @@ class SoloistPlayer(
                 engine.onPlaySent()
                 if (sender.play(request)) {
                     // A play turns Smart Shuffle off on Soloist: kept from one playlist to the next (Square 6de91320).
-                    if (SoloistShuffle.wanted && SoloistContexts.smartShuffleOffered(request.contextUri)) {
+                    if (request.orderedRepeat == null && SoloistShuffle.wanted &&
+                        SoloistContexts.smartShuffleOffered(request.contextUri)
+                    ) {
                         sender.command(SoloistConnectCommands.setShuffleMode(shuffle = true, smart = true))
                     }
                 } else {
                     // No Connect path (Soloist's device not known yet): its song alone, from the WebSocket.
+                    if (request.orderedRepeat != null) return // A single track would lose this queue.
                     val uri = request.uris.getOrNull(request.index) ?: return
                     engine.send(SoloistMessages.play(uri))
                     if (request.positionMs > 0) engine.send(SoloistMessages.seek(request.positionMs))
@@ -168,8 +179,9 @@ class SoloistPlayer(
 
     /** True when [event] changed what is shown. */
     private fun apply(event: SoloistEvent): Boolean {
+        if (handoverWaitsForPlay) return false
         val before = queue.current?.uri
-        val changed = queue.onEvent(event)
+        val changed = queue.onEvent(event, preserveHandoverOrder = handoverOrder)
         when (event) {
             is SoloistEvent.PlaybackState -> position = event.position ?: position
             is SoloistEvent.TrackChanged -> {
@@ -179,18 +191,22 @@ class SoloistPlayer(
             is SoloistEvent.PlaybackChanged -> position = position?.let { held(it, event.status) }
             is SoloistEvent.PositionSync -> position = event.position
             is SoloistEvent.OptionsChanged -> {
-                shuffle = event.options.shuffle ?: shuffle
+                if (!handoverOrder) {
+                    shuffle = event.options.shuffle ?: shuffle
+                    smart = event.options.smartShuffle ?: smart
+                }
                 repeat = event.options.repeat ?: repeat
-                smart = event.options.smartShuffle ?: smart
                 SoloistShuffle.smart.value = smart
             }
             else -> Unit
         }
         if (event is SoloistEvent.PlaybackState) {
             event.options?.let { options ->
-                shuffle = options.shuffle ?: shuffle
+                if (!handoverOrder) {
+                    shuffle = options.shuffle ?: shuffle
+                    smart = options.smartShuffle ?: smart
+                }
                 repeat = options.repeat ?: repeat
-                smart = options.smartShuffle ?: smart
                 SoloistShuffle.smart.value = smart
             }
         }
@@ -208,7 +224,7 @@ class SoloistPlayer(
         if (playing) {
             // An echo, as librespot's (LibrespotPlayer, takeBack = false): with the focus
             // suspended Soloist is paused again, and plays when the focus comes back.
-            if (!gate.echoPlays()) send(queue.setPlayWhenReady(false))
+            if (!(handoverFocus?.invoke() ?: gate.echoPlays())) send(queue.setPlayWhenReady(false))
         } else {
             gate.paused()
         }
@@ -283,10 +299,53 @@ class SoloistPlayer(
             .build()
     }
 
+    /** Stage a known local queue without sending play or changing options on the account. */
+    fun stageHandover(items: List<MediaItem>, index: Int, positionMs: Long,
+        contextUri: String?, shuffled: Boolean, repeatMode: Int) {
+        handoverWaitsForPlay = true
+        handoverOrder = true
+        lastTransport = false
+        shuffle = shuffled
+        smart = false
+        repeat = repeatName(repeatMode)
+        position = SoloistPosition(positionMs, System.currentTimeMillis(), 0.0)
+        queue.stageHandover(items, index, positionMs, contextUri, repeatMode)
+        invalidateState()
+    }
+
+    fun adoptExternalPlayback() {
+        if (!handoverWaitsForPlay) return
+        handoverWaitsForPlay = false
+        handoverOrder = false
+        lastTransport = null
+        queue.setItems(emptyList(), 0, 0, null)
+        send(SoloistCommand.Socket(SoloistMessages.getState()), SoloistCommand.Socket(SoloistMessages.getQueue()))
+    }
+
+    suspend fun awaitCommandsStopped() = worker.join()
+
+    /** The renderer can warm up using the focus the outgoing player already holds. */
+    fun startHandover(hasSourceFocus: () -> Boolean) {
+        handoverFocus = hasSourceFocus
+        play()
+    }
+
+    fun takeHandoverFocus(): Boolean {
+        handoverFocus = null
+        return gate.echoPlays()
+    }
+
+    fun reportsPlaying(uri: String): Boolean =
+        queue.current?.uri == uri && queue.status == "playing"
+
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         // Focus first: a call in progress keeps the music off. The listener's own play takes a
         // suspended focus back.
-        if (playWhenReady && !gate.listenerPlays()) return Futures.immediateVoidFuture()
+        if (playWhenReady && !(handoverFocus?.invoke() ?: gate.listenerPlays())) {
+            return Futures.immediateVoidFuture()
+        }
+        lastTransport = playWhenReady
+        if (playWhenReady) handoverWaitsForPlay = false
         if (!playWhenReady) gate.paused()
         playingShown = playWhenReady
         send(queue.setPlayWhenReady(playWhenReady))
@@ -307,6 +366,8 @@ class SoloistPlayer(
     }
 
     override fun handleSetMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
+        handoverWaitsForPlay = false
+        handoverOrder = false
         val index = if (startIndex == C.INDEX_UNSET) 0 else startIndex
         val positionMs = if (startPositionMs == C.TIME_UNSET) 0L else startPositionMs
         val first = mediaItems.firstOrNull()
@@ -343,6 +404,7 @@ class SoloistPlayer(
 
     override fun handleStop(): ListenableFuture<*> {
         queue.stop()
+        lastTransport = false
         playingShown = false
         focus?.paused()
         onStopped()
@@ -375,6 +437,7 @@ class SoloistPlayer(
 
     private fun applyShuffle(nextShuffle: Boolean, nextSmart: Boolean) {
         val wasSmart = smart
+        handoverOrder = false
         shuffle = nextShuffle
         smart = nextSmart
         SoloistShuffle.wanted = nextSmart
@@ -399,18 +462,23 @@ class SoloistPlayer(
     val showsSoloistQueue: Boolean get() = queue.shown().app == null
 
     override fun handleSetRepeatMode(repeatMode: Int): ListenableFuture<*> {
-        repeat = when (repeatMode) {
-            Player.REPEAT_MODE_ONE -> "track"
-            Player.REPEAT_MODE_ALL -> "context"
-            else -> "off"
+        repeat = repeatName(repeatMode)
+        if (!queue.updateStagedRepeat(repeatMode)) {
+            send(SoloistMessages.setRepeat(repeat).map { SoloistCommand.Socket(it) })
         }
-        send(SoloistMessages.setRepeat(repeat).map { SoloistCommand.Socket(it) })
         return Futures.immediateVoidFuture()
+    }
+
+    private fun repeatName(repeatMode: Int): String = when (repeatMode) {
+        Player.REPEAT_MODE_ONE -> "track"
+        Player.REPEAT_MODE_ALL -> "context"
+        else -> "off"
     }
 
     override fun handleRelease(): ListenableFuture<*> {
         main.cancel()
-        commands.close()
+        commands.cancel()
+        worker.cancel()
         focus?.release()
         onReleased()
         return Futures.immediateVoidFuture()

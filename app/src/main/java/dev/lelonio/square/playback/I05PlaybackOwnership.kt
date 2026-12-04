@@ -38,6 +38,17 @@ internal class I05PlaybackIntentPlayer(
         transport(); super.setMediaItems(items, index, positionMs)
     }
     override fun clearMediaItems() { transport(); super.clearMediaItems() }
+    override fun addMediaItems(index: Int, items: List<MediaItem>) {
+        transport(); super.addMediaItems(index, items)
+    }
+    override fun moveMediaItems(fromIndex: Int, toIndex: Int, newIndex: Int) {
+        transport(); super.moveMediaItems(fromIndex, toIndex, newIndex)
+    }
+    override fun removeMediaItems(fromIndex: Int, toIndex: Int) {
+        transport(); super.removeMediaItems(fromIndex, toIndex)
+    }
+    override fun setShuffleModeEnabled(shuffle: Boolean) { transport(); super.setShuffleModeEnabled(shuffle) }
+    override fun setRepeatMode(repeatMode: Int) { transport(); super.setRepeatMode(repeatMode) }
 }
 
 /** Timeline indexes in actual playback order, never a newly drawn shuffle. */

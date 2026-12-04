@@ -140,15 +140,13 @@ enum class SoloistTakeover {
     NEXT_QUEUE,
 
     /**
-     * The queue playing moves at once: the same list, the song playing included, from
-     * where it was if Soloist takes the position (Alessio: the point does not matter).
-     * Only a playing queue: a paused one waits for the next queue, as before.
+     * The settled queue moves at once, with its current song and play or pause intention.
      */
     AT_ONCE,
     ;
 
     /** Whether a librespot queue in this state moves to Soloist now. */
-    fun movesNow(hasQueue: Boolean, playing: Boolean): Boolean = this == AT_ONCE && hasQueue && playing
+    fun movesNow(hasQueue: Boolean, settled: Boolean): Boolean = this == AT_ONCE && hasQueue && settled
 
     /**
      * The whole question the service asks when Soloist becomes ready ([movesNow] and the
@@ -158,14 +156,14 @@ enum class SoloistTakeover {
      * does not take (downloaded, a file of the phone's, no network: S4).
      */
     fun movesNow(state: TakeoverState): Boolean =
-        movesNow(state.hasQueue, state.playing) && state.librespotInFront && !state.mirroring &&
+        movesNow(state.hasQueue, state.settled) && state.librespotInFront && !state.mirroring &&
             !state.accountElsewhere && state.soloistTakesCurrent
 }
 
 /** What [SoloistTakeover.movesNow] weighs; read by the service at the moment Soloist is ready. */
 data class TakeoverState(
     val hasQueue: Boolean,
-    val playing: Boolean,
+    val settled: Boolean,
     /** librespot is the session's player (not a local file, a video, or Soloist already). */
     val librespotInFront: Boolean,
     /** librespot is showing another device's music or the account's last track. */
@@ -175,23 +173,3 @@ data class TakeoverState(
     /** Soloist would play the song in front (SoloistLink.wantsSoloist). */
     val soloistTakesCurrent: Boolean,
 )
-
-/**
- * The takeover itself, in the order that keeps the music going: the queue saved as it
- * is, Soloist's player put in front with it (librespot parked, still sounding until
- * Soloist is heard, then faded: S4), then play. Without the last step the list waited on
- * Soloist for a play that never came, and the music stopped after the handover's 8 s.
- * Returns whether Soloist was asked to play.
- */
-suspend fun takeOverPlayingQueue(
-    save: () -> Unit,
-    putSoloistInFront: suspend () -> Unit,
-    soloistInFront: () -> Boolean,
-    play: () -> Unit,
-): Boolean {
-    save()
-    putSoloistInFront()
-    if (!soloistInFront()) return false
-    play()
-    return true
-}

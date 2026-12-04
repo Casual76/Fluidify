@@ -1,6 +1,9 @@
 package dev.lelonio.square.playback.soloist
 
-import kotlinx.coroutines.test.runTest
+import androidx.media3.common.Player
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,7 +18,7 @@ import org.junit.Test
 class SoloistTakeoverTest {
 
     private val playing = TakeoverState(
-        hasQueue = true, playing = true, librespotInFront = true, mirroring = false,
+        hasQueue = true, settled = true, librespotInFront = true, mirroring = false,
         accountElsewhere = false, soloistTakesCurrent = true,
     )
 
@@ -28,7 +31,7 @@ class SoloistTakeoverTest {
     @Test
     fun `what keeps it where it is`() {
         val cases = mapOf(
-            "paused: it waits for the next queue" to playing.copy(playing = false),
+            "still loading" to playing.copy(settled = false),
             "nothing to move" to playing.copy(hasQueue = false),
             "a local file, a video or Soloist already in front" to playing.copy(librespotInFront = false),
             "librespot drawing another device or the account's last track" to playing.copy(mirroring = true),
@@ -39,45 +42,34 @@ class SoloistTakeoverTest {
     }
 
     @Test
-    fun `saved, Soloist in front, then play, in this order`() = runTest {
-        val steps = mutableListOf<String>()
-        var front = false
-        val asked = takeOverPlayingQueue(
-            save = { steps += "save" },
-            putSoloistInFront = { steps += "front"; front = true },
-            soloistInFront = { front },
-            play = { steps += "play" },
-        )
-        assertTrue(asked)
-        assertEquals(listOf("save", "front", "play"), steps)
-    }
-
-    @Test
-    fun `no play when Soloist did not get in front`() = runTest {
-        val steps = mutableListOf<String>()
-        val asked = takeOverPlayingQueue(
-            save = { steps += "save" },
-            putSoloistInFront = { steps += "front" },
-            soloistInFront = { false },
-            play = { steps += "play" },
-        )
-        assertFalse(asked)
-        assertEquals(listOf("save", "front"), steps)
-    }
-
-    @Test
     fun `Soloist is sent the same queue, the song playing included, once`() {
         // What the service does: the saved queue put back paused (restoreTimeline), then play.
         val queue = SoloistQueue<String> { it }
         val tracks = (0 until 30).map { "spotify:track:t$it" }
-        assertTrue("nothing goes out before the play", queue.setItems(tracks, 7, 81_000, "spotify:playlist:p").isEmpty())
+        queue.stageHandover(tracks, 7, 81_000, "spotify:playlist:p", Player.REPEAT_MODE_ALL)
+        assertFalse(queue.playWhenReady)
+        assertEquals(tracks, queue.shown().app)
+        assertTrue(queue.setPlayWhenReady(false).isEmpty())
 
         val sent = queue.setPlayWhenReady(true)
 
         assertEquals(
-            listOf(SoloistCommand.Play(SoloistPlayRequest(tracks, 7, 81_000, paused = false, contextUri = "spotify:playlist:p"))),
+            listOf(SoloistCommand.Play(SoloistPlayRequest(tracks, 7, 81_000, paused = false, contextUri = "spotify:playlist:p", orderedRepeat = Player.REPEAT_MODE_ALL))),
             sent,
         )
         assertTrue("a second play starts nothing again", queue.setPlayWhenReady(true).none { it is SoloistCommand.Play })
+    }
+    @Test fun `Connect play disables a second shuffle in the same request`() {
+        val request = SoloistPlayRequest(listOf("a", "c", "a", "b"), 2, 200, false,
+            "spotify:playlist:p", Player.REPEAT_MODE_ALL)
+        val command = Json.parseToJsonElement(SoloistMessages.connectPlay(request)).jsonObject
+            .getValue("command").jsonObject
+        val options = command.getValue("options").jsonObject
+        val overrides = options.getValue("player_options_override").jsonObject
+        assertEquals("false", overrides.getValue("shuffling_context").jsonPrimitive.content)
+        assertEquals("true", overrides.getValue("repeating_context").jsonPrimitive.content)
+        val selected = options.getValue("skip_to").jsonObject
+        assertEquals("2", selected.getValue("track_index").jsonPrimitive.content)
+        assertFalse("a URI would select the first copy of the track", "track_uri" in selected)
     }
 }

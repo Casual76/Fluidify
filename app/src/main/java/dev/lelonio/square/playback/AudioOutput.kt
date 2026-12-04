@@ -418,8 +418,10 @@ class AudioOutput {
             ramp(output, 0f, durationMs, generation)
             // Order matters: the gate closes before the buffer is emptied, so
             // nothing can slip back in between the two.
-            discarding = true
-            discardBuffered(output)
+            if (fadeGeneration.get() == generation) {
+                discarding = true
+                discardBuffered(output)
+            }
             action()
         }
     }
