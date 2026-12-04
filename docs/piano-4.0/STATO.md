@@ -30,7 +30,7 @@ Lista completa: [PROVE-SESSIONE.md](PROVE-SESSIONE.md).
 
 ## Ultimo aggiornamento
 
-2026-12-04 05:14 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-04 05:21 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -93,7 +93,7 @@ Task id (per `task_status` / `task_cancel`):
 ## Prossimi passi dell'orchestratore
 
 1. **R25** (indaco F8.91 + F8.94, fine prove verso le 6): girarla a un agente che sposti il sottomodulo, tolga il ripiego indaco (FY-02) e aggiunga `FluidDiagnostics.addSection("soloist", …)` (F8.94). Poi **R26** (F8.98 + FY-06): testi del Laboratorio e del foglio «Segnala un problema» in 8 lingue (`titleRes`…, `FluidifyExperimentsTest` da riscrivere).
-2. **In corso**: la piccola correzione del focus di Soloist («eco» con `takeBack = false`, come librespot), affidata all'agente di S6–S7 alle 05:14. Poi unire.
+2. ~~Correzione del focus di Soloist~~: fatta (`d282988c`) e **unita alle 05:21** (merge `28123dee`); la prova è dentro B6 di `PROVE-SESSIONE.md`.
 3. **Dopo le 14**:
    - fare le domande ad Alessio;
    - chiedere le finestre all'engine per i blocchi A e B di `PROVE-SESSIONE.md` (tablet prima a Mail, tastiera ~2 h dalle 16:30);
