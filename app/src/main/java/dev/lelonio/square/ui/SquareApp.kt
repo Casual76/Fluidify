@@ -543,8 +543,8 @@ fun SquareApp(
     }
     val devices by viewModel.devices.collectAsStateWithLifecycle()
     val addToPlaylist by viewModel.addToPlaylist.collectAsStateWithLifecycle()
-    val trackSort by viewModel.trackSort.collectAsStateWithLifecycle()
-    val trackSortDescending by viewModel.trackSortDescending.collectAsStateWithLifecycle()
+    // L11: each page's own order, by its address.
+    val trackOrders by viewModel.trackOrders.collectAsStateWithLifecycle()
     val onboarded by viewModel.onboarded.collectAsStateWithLifecycle()
 
     // Asked for again from the settings, after it has already been finished.
@@ -1777,10 +1777,12 @@ fun SquareApp(
                                             removeOccurrence = viewModel.playlistRemovalAction(playlist, track, -1),
                                         )
                                     },
-                                    storedSort = trackSort,
-                                    onSortChange = viewModel::setTrackSort,
-                                    storedSortDescending = trackSortDescending,
-                                    onSortDescendingChange = viewModel::setTrackSortDescending,
+                                    // L11 (Square d188e86a): this page's own
+                                    // order, not one shared by every page.
+                                    storedSort = playlist.uri?.let { trackOrders[it] }?.sort,
+                                    onSortChange = { viewModel.setTrackSort(playlist.uri, it) },
+                                    storedSortDescending = playlist.uri?.let { trackOrders[it] }?.descending ?: false,
+                                    onSortDescendingChange = { viewModel.setTrackSortDescending(playlist.uri, it) },
                                     onOpenItem = { item ->
                                         if (viewModel.isCurrentPlaylistEntry(entry.id)) {
                                             openPlaylist(CatalogPlaylist(item.uri, item.title, item.artworkUrl))

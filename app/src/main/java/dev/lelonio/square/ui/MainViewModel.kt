@@ -2386,15 +2386,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return Catalog.tracks(uris, permit).also { proof.ensureCurrent() }
     }
 
-    /** How the detail screen sorts its tracks; remembered between visits. */
-    val trackSort: StateFlow<String?> get() = container.preferences.trackSort
+    /**
+     * How each detail page sorts its tracks, by the page's address; remembered
+     * between visits (L11, Square d188e86a). A page without an address keeps
+     * its order for the visit only.
+     */
+    val trackOrders: StateFlow<Map<String, dev.lelonio.square.data.PreferencesStore.TrackOrder>>
+        get() = container.preferences.trackOrders
 
-    fun setTrackSort(value: String) = container.preferences.setTrackSort(value)
+    fun setTrackSort(uri: String?, value: String) {
+        uri?.let { container.preferences.setTrackSort(it, value) }
+    }
 
-    val trackSortDescending: StateFlow<Boolean> get() = container.preferences.trackSortDescending
-
-    fun setTrackSortDescending(value: Boolean) =
-        container.preferences.setTrackSortDescending(value)
+    fun setTrackSortDescending(uri: String?, value: Boolean) {
+        uri?.let { container.preferences.setTrackSortDescending(it, value) }
+    }
 
     /** False until the welcome tutorial has been finished once. */
     val onboarded: StateFlow<Boolean> get() = container.preferences.onboarded

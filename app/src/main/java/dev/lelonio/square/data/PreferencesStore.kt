@@ -43,25 +43,49 @@ class PreferencesStore(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
-    private val _trackSort = MutableStateFlow(prefs.getString(KEY_TRACK_SORT, null))
+    /** How one page's tracks are ordered, and which way round (L11). */
+    data class TrackOrder(val sort: String? = null, val descending: Boolean = false)
 
-    /** How the detail screen's track list is ordered; null until first chosen. */
-    val trackSort: StateFlow<String?> = _trackSort.asStateFlow()
+    private val _trackOrders = MutableStateFlow(readTrackOrders())
 
-    fun setTrackSort(value: String) {
-        _trackSort.value = value
-        prefs.edit().putString(KEY_TRACK_SORT, value).apply()
+    /**
+     * Each playlist, album or artist page's own order, by its address (L11,
+     * from Square d188e86a by Lelonio).
+     *
+     * It used to be one order for every page, so sorting one playlist by date
+     * re-sorted the next one opened. A page with no entry here starts in its
+     * own order, the way it comes from Spotify. The single order kept by
+     * earlier versions is not carried over: it belonged to no page in
+     * particular.
+     */
+    val trackOrders: StateFlow<Map<String, TrackOrder>> = _trackOrders.asStateFlow()
+
+    fun setTrackSort(uri: String, value: String) {
+        val previous = _trackOrders.value[uri] ?: TrackOrder()
+        _trackOrders.value = _trackOrders.value + (uri to previous.copy(sort = value))
+        prefs.edit().putString(KEY_TRACK_ORDER + uri, value).apply()
     }
 
-    private val _trackSortDescending = MutableStateFlow(prefs.getBoolean(KEY_TRACK_DESC, false))
-
-    /** Whether that order runs backwards; the direction is part of the sort. */
-    val trackSortDescending: StateFlow<Boolean> = _trackSortDescending.asStateFlow()
-
-    fun setTrackSortDescending(value: Boolean) {
-        _trackSortDescending.value = value
-        prefs.edit().putBoolean(KEY_TRACK_DESC, value).apply()
+    fun setTrackSortDescending(uri: String, value: Boolean) {
+        val previous = _trackOrders.value[uri] ?: TrackOrder()
+        _trackOrders.value = _trackOrders.value + (uri to previous.copy(descending = value))
+        // The key that lists the page is the sort's, so it is written even when
+        // only the direction changed.
+        prefs.edit()
+            .putString(KEY_TRACK_ORDER + uri, previous.sort ?: ORIGINAL_ORDER)
+            .putBoolean(KEY_TRACK_DIRECTION + uri, value)
+            .apply()
     }
+
+    private fun readTrackOrders(): Map<String, TrackOrder> =
+        prefs.all.keys.filter { it.startsWith(KEY_TRACK_ORDER) }.associate { key ->
+            val uri = key.removePrefix(KEY_TRACK_ORDER)
+            uri to TrackOrder(
+                sort = runCatching { prefs.getString(key, null) }.getOrNull(),
+                descending = runCatching { prefs.getBoolean(KEY_TRACK_DIRECTION + uri, false) }
+                    .getOrDefault(false),
+            )
+        }
 
     /**
      * This phone's Connect id, made once and kept for good.
@@ -255,8 +279,11 @@ class PreferencesStore(context: Context) {
         const val KEY_LOCAL_FILES = "show_local_files"
         const val KEY_CANVAS = "canvas"
         const val KEY_PLAYER_SCREEN_ON = "keep_player_screen_on"
-        const val KEY_TRACK_SORT = "track_sort"
-        const val KEY_TRACK_DESC = "track_sort_descending"
+        /** Followed by the page's address; see [trackOrders]. */
+        const val KEY_TRACK_ORDER = "track_order:"
+        const val KEY_TRACK_DIRECTION = "track_direction:"
+        /** TrackSort.ORIGINAL's name, which this module cannot see. */
+        const val ORIGINAL_ORDER = "ORIGINAL"
         const val KEY_DEVICE_ID = "device_id"
         const val KEY_ONBOARDED = "onboarded"
         const val KEY_PLAYER_OPEN = "player_open"
