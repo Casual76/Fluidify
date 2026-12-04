@@ -34,6 +34,7 @@ Lista completa: [PROVE-SESSIONE.md](PROVE-SESSIONE.md).
 - **Da mezzanotte i nuovi agenti Claude vanno sull'account secondario** (`claudeAgent_claude_secondary`), non più sul terziario.
 - Quindi: W4-P finisce il suo lavoro; W4-U riprende con l'hash della R26 (è un agente già avviato). Le **revisioni** di W4-P e W4-U e la verifica d'integrazione finale partono **da mezzanotte**, sull'account secondario.
 - **Aggiornamento di Alessio (4/12, 15:39, in chat):** «per la revisione ti autorizzo ad usare Sol e Muse. Solo non usare Claude». Quindi le revisioni (e la verifica d'integrazione finale, che è una revisione) si fanno **subito, con GPT-6.2 Sol** (`codex`, `gpt-6.2-sol`) **e Muse** (`muse`, `muse-wonder-full-1.0`), **mai con Claude**. Revisione di W4-P partita alle 15:37 con due critici indipendenti: Sol xhigh (focus: motore, passaggio a Soloist, C26, R12, R10, thread di Media3) e Muse xhigh (focus: Media3 1.11 nel suo insieme, C25, orologio, R13, lingue, test).
+- **Correzioni dopo le revisioni** (Alessio, 4/12 15:39, domanda a scelta): le fa **un agente GPT-6.2 Sol nuovo, subito** (`codex`, `gpt-6.2-sol`), non Claude.
 
 ## Ultimo aggiornamento
 
