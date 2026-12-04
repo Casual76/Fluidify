@@ -4,7 +4,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## Ultimo aggiornamento
 
-2026-12-04 01:24 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-04 01:39 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -12,8 +12,8 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 - Upstream (Lelonio/Square) scaricato: 2.12.0 `62633757`.
 - Engine:
   - **R23 `15ac8e6eeb3891f71d9a436782b1df32a145730a`** in uso (lotto verde: 15.135 prove, 0 cadute).
-  - **R24** nel lotto dell'engine (fine stimata verso le 23:40, detto alle 21:55: il riavvio di T3 delle 19:30 l'aveva tolta dalla coda, poi il PC pieno di build) con **F8.92 = FY-01**, le funzioni sperimentali (rapporto nel repository `fluid-engine`: `artifacts/liquid-glass/sessioni/fluidify/f8-92/rapporto.md`). Quando arriva l'hash: girarlo ad A per A3.
-  - **R25**: l'indaco F8.91 (più blu, voluto da Alessio: `#504CC7` chiaro / `#8A89E2` scuro) con F8.93.
+  - **R24 `4ee0b3dff1aeb03aaf2d3c2570bbae799570930e`** arrivata il 4/12 alle 01:39 (15.191 prove, 2 cadute della galleria non legate e verdi alla riesecuzione): F8.92 = FY-01 (Laboratorio, `fluidExperimentsSection(lab)`) e F8.90. Girata ad A3 alle 01:39.
+  - **R25** (in preparazione dal 4/12 01:39): l'indaco F8.91 (FY-02), F8.94 (FY-04) e (più blu, voluto da Alessio: `#504CC7` chiaro / `#8A89E2` scuro) con F8.93.
 - Orchestratore dell'engine: thread `de03f6aa-4554-40f4-8fd1-abdcf2ed6bd5`.
 
 ## Subagenti
@@ -48,7 +48,7 @@ Task id (per `task_status` / `task_cancel`):
 
 ## Prossimi passi dell'orchestratore
 
-1. Hash della R24 (attesa verso le 23:40 del 3/12, non ancora arrivata) → ad A3, per il Laboratorio (`fluidExperimentsSection(lab)`).
+1. ~~R24 ad A3~~ fatto il 4/12 alle 01:39. Prossimo: hash della R25 (indaco + F8.94) → ad A3 e a S6.
 2. W1a e INT-1 **uniti**. I 36 rossi già noti del telefono (vedi INTEGRAZIONE.md) vanno sistemati a parte: lavoro da fare dopo A3, perché molti sono test di schermate.
 3. Quando A3 consegna: controllare, unire; poi l'ondata 3 (Soloist S4–S8, interfaccia delle novità di Square, Wrapped, R10/R12/R13, C24/C25/C26).
 4. S1–S3 **unito**. **S4–S5 partiti il 4/12 alle 01:24** (A3 finora tocca solo interfaccia del player e Tile, non il servizio). S6 dopo A3. In S4: chiamare `stop()`/`restart()`/prima lettura della chiave fuori dal thread principale; collegare la discesa automatica della qualità e il riavvio al cambio di rete; il freno remoto. In S8: nuova revisione di sicurezza indipendente prima di qualunque uscita (S4 = il servizio che avvia davvero Soloist; la prova di Soloist sul telefono si fa dopo S4, ~1 h 45 sul S25 e 45 min sul Tab S9, con la chiave Soloist creata da Alessio).
