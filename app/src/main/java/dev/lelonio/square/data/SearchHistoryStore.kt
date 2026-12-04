@@ -7,9 +7,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 
 /**
  * An artist, album or playlist opened from the search results, as the recent
@@ -57,7 +59,6 @@ class SearchHistoryStore internal constructor(
     private val prefs = context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = ListSerializer(SearchHistoryEntry.serializer())
-    private val oldSerializer = ListSerializer(CatalogTrack.serializer())
     private val mutable = MutableStateFlow<List<SearchHistoryEntry>>(emptyList())
     private val mutableTracks = MutableStateFlow<List<CatalogTrack>>(emptyList())
 
@@ -94,15 +95,18 @@ class SearchHistoryStore internal constructor(
     private suspend fun mutate(access: AccountLocalDataCoordinator.Access,
         transform: (List<SearchHistoryEntry>) -> List<SearchHistoryEntry>) = withContext(ioDispatcher) {
         accounts.use(access) {
-            val next = transform(load(access.namespace))
-            check(
-                prefs.edit()
-                    .putString(key(access.namespace), json.encodeToString(serializer, next))
-                    // The songs-only list of before is read once, then replaced by this one.
-                    .remove(oldKey(access.namespace))
-                    .commit(),
-            ) { "Could not persist account search history" }
-            accounts.use(access) { publish(next) }
+            val namespace = access.namespace
+            val legacy = loadLegacy(namespace)
+            val next = transform(loadCurrent(namespace) ?: legacy.orEmpty())
+            val encoded = json.encodeToString(serializer, next)
+            check(prefs.edit().putString(key(namespace), encoded).commit()) {
+                "Could not persist account search history"
+            }
+            // Keep the original until the replacement was written and all its rows can be read back.
+            if (legacy != null && loadCurrent(namespace) == next) {
+                prefs.edit().remove(oldKey(namespace)).commit()
+            }
+            publish(next)
         }
     }
 
@@ -111,14 +115,26 @@ class SearchHistoryStore internal constructor(
         mutableTracks.value = next.mapNotNull { it.track }
     }
 
-    private fun load(namespace: String): List<SearchHistoryEntry> {
-        prefs.getString(key(namespace), null)?.let { raw ->
-            return runCatching { json.decodeFromString(serializer, raw) }.getOrDefault(emptyList())
-                .filter { (it.track == null) != (it.context == null) }
+    private fun load(namespace: String): List<SearchHistoryEntry> =
+        loadCurrent(namespace) ?: loadLegacy(namespace).orEmpty()
+
+    private fun loadCurrent(namespace: String): List<SearchHistoryEntry>? =
+        loadRows(key(namespace), SearchHistoryEntry.serializer()) {
+            (it.track == null) != (it.context == null) && it.uri.isNotBlank()
         }
-        val old = prefs.getString(oldKey(namespace), null) ?: return emptyList()
-        return runCatching { json.decodeFromString(oldSerializer, old) }.getOrDefault(emptyList())
-            .map(SearchHistoryEntry::of)
+
+    private fun loadLegacy(namespace: String): List<SearchHistoryEntry>? =
+        loadRows(oldKey(namespace), CatalogTrack.serializer()) { it.uri.isNotBlank() }
+            ?.map(SearchHistoryEntry::of)
+
+    /** An empty array is valid. An unreadable array falls back to the older list. */
+    private fun <T> loadRows(key: String, row: KSerializer<T>, valid: (T) -> Boolean): List<T>? {
+        val raw = runCatching { prefs.getString(key, null) }.getOrNull() ?: return null
+        val rows = runCatching { json.parseToJsonElement(raw) as? JsonArray }.getOrNull() ?: return null
+        val readable = rows.mapNotNull { element ->
+            runCatching { json.decodeFromJsonElement(row, element) }.getOrNull()?.takeIf(valid)
+        }
+        return readable.takeIf { rows.isEmpty() || it.isNotEmpty() }
     }
 
     private fun key(namespace: String) = "entries:v3:$namespace"
