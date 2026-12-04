@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Lab (Settings -> App -> Experimental features) in the app's languages: engine F8.98 (FluidLabLabelResources). -->
+<resources>
+    <string name="lab_section_title">Deneysel özellikler</string>
+    <string name="lab_section_footnote">Henüz bitmemiş özellikler: değişebilir, yarım çalışabilir veya kaldırılabilir. İstediğin zaman kapatabilirsin. Bir sorun bildirirsen, bildirimde hangilerinin açık olduğu yazar.</string>
+    <string name="lab_experimental">Deneysel</string>
+    <string name="lab_turned_off">Geliştirici tarafından şimdilik kapatıldı</string>
+    <string name="lab_unavailable">Bu telefonda kullanılamıyor</string>
+    <string name="lab_next_launch">Bir sonraki açılışta</string>
+    <string name="lab_confirm_title">“%1$s” açılsın mı?</string>
+    <string name="lab_confirm_default">Bu deneysel bir özellik: değişebilir veya iyi çalışmayabilir. İstediğin zaman kapatabilirsin.</string>
+    <string name="lab_turn_on">Aç</string>
+    <string name="lab_cancel">İptal</string>
+    <string name="lab_open_settings">%1$s ayarları</string>
+    <string name="soloist_lab_requirement_arm64">Yalnızca 64 bit ARM telefonlarda</string>
+</resources>

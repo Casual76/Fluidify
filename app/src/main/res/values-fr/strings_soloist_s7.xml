@@ -4,16 +4,16 @@
 <resources>
     <string name="jam_title">Jam</string>
     <string name="jam_start">Lancer une Jam</string>
-    <string name="jam_start_note">Tes amis rejoignent depuis Spotify et ajoutent des titres ; ce téléphone joue.</string>
+    <string name="jam_start_note">Vos amis rejoignent depuis Spotify et ajoutent des titres ; ce téléphone joue.</string>
     <string name="jam_join">Rejoindre une Jam</string>
-    <string name="jam_join_note">Scanne le code QR de la Jam avec le lecteur de Google.</string>
+    <string name="jam_join_note">Scannez le code QR de la Jam avec le lecteur de Google.</string>
     <string name="jam_qr">Code QR pour rejoindre la Jam</string>
     <string name="jam_share">Partager le lien de la Jam</string>
     <string name="jam_guest_of">Dans la Jam de %1$s</string>
     <string name="jam_guest">Dans une Jam</string>
     <string name="jam_end">Terminer la Jam</string>
     <string name="jam_leave">Quitter la Jam</string>
-    <string name="jam_failed">La Jam n’a pas répondu. Réessaie.</string>
+    <string name="jam_failed">La Jam n’a pas répondu. Réessayez.</string>
     <string name="jam_scan_not_jam">Ce code n’est pas une Jam.</string>
     <string name="soloist_dj_title">DJ</string>
     <string name="soloist_dj_note">Le DJ de Spotify choisit la musique et parle entre les titres. Seulement avec Soloist.</string>
@@ -24,9 +24,9 @@
         <item quantity="one">%1$d personne : %2$s</item>
         <item quantity="other">%1$d personnes : %2$s</item>
     </plurals>
-    <string name="soloist_guide_key_failed">Le coffre du téléphone n’a pas pu garder la clé. Réessaie.</string>
-    <string name="soloist_dj_failed">Le DJ n’a pas démarré. Réessaie.</string>
+    <string name="soloist_guide_key_failed">Le coffre du téléphone n’a pas pu garder la clé. Réessayez.</string>
+    <string name="soloist_dj_failed">Le DJ n’a pas démarré. Réessayez.</string>
     <string name="jam_no_soloist">Soloist ne joue plus sur ce téléphone, cette Jam ne peut donc pas continuer ici.</string>
     <string name="jam_scan_failed">Le lecteur de codes de Google ne s’est pas ouvert.</string>
-    <string name="jam_scan_installing">Google Play prépare le lecteur de codes : réessaie dans un instant.</string>
+    <string name="jam_scan_installing">Google Play prépare le lecteur de codes : réessayez dans un instant.</string>
 </resources>

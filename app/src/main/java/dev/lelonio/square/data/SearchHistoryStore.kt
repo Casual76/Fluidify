@@ -7,10 +7,49 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 
-/** Search plays are local to the verified Spotify account; unowned legacy history is never read. */
+/**
+ * An artist, album or playlist opened from the search results, as the recent
+ * searches keep it. The kind is read from the address; [subtitle] is only what
+ * the results said, for an address of a kind the app does not name.
+ */
+@Serializable
+data class SearchHistoryContext(
+    val uri: String,
+    val title: String,
+    val subtitle: String = "",
+    val artworkUrl: String? = null,
+) {
+    fun toSearchItem() = SearchItem(uri, title, subtitle, artworkUrl)
+}
+
+/**
+ * One recent search: a song played from the results, or an artist, album or
+ * playlist opened from them (as Square does; Alessio, 4/12). Exactly one of
+ * the two is set; the address is the key, so the same thing is there once.
+ */
+@Serializable
+data class SearchHistoryEntry(
+    val track: CatalogTrack? = null,
+    val context: SearchHistoryContext? = null,
+) {
+    val uri: String get() = track?.uri ?: context?.uri.orEmpty()
+    val title: String get() = track?.name ?: context?.title.orEmpty()
+
+    companion object {
+        fun of(track: CatalogTrack) = SearchHistoryEntry(track = track)
+        fun of(item: SearchItem) = SearchHistoryEntry(
+            context = SearchHistoryContext(item.uri, item.title, item.subtitle, item.artworkUrl),
+        )
+    }
+}
+
+/** Search plays and opens are local to the verified Spotify account; unowned legacy history is never read. */
 class SearchHistoryStore internal constructor(
     context: Context,
     private val accounts: AccountLocalDataCoordinator,
@@ -19,42 +58,87 @@ class SearchHistoryStore internal constructor(
     constructor(context: Context, accounts: AccountLocalDataCoordinator) : this(context, accounts, Dispatchers.IO)
     private val prefs = context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
-    private val serializer = ListSerializer(CatalogTrack.serializer())
-    private val mutable = MutableStateFlow<List<CatalogTrack>>(emptyList())
-    val tracks: StateFlow<List<CatalogTrack>> = mutable.asStateFlow()
+    private val serializer = ListSerializer(SearchHistoryEntry.serializer())
+    private val mutable = MutableStateFlow<List<SearchHistoryEntry>>(emptyList())
+    private val mutableTracks = MutableStateFlow<List<CatalogTrack>>(emptyList())
+
+    /** Everything in the recent searches, newest first. */
+    val entries: StateFlow<List<SearchHistoryEntry>> = mutable.asStateFlow()
+
+    /** Only the songs, in the same order. */
+    val tracks: StateFlow<List<CatalogTrack>> = mutableTracks.asStateFlow()
 
     init {
         accounts.observe { access ->
             val restored = access?.let { load(it.namespace) }.orEmpty()
-            mutable.value = if (access != null && accounts.isCurrent(access)) restored else emptyList()
+            publish(if (access != null && accounts.isCurrent(access)) restored else emptyList())
         }
     }
 
     suspend fun record(access: AccountLocalDataCoordinator.Access, track: CatalogTrack) =
-        mutate(access) { (listOf(track) + it.filterNot { old -> old.uri == track.uri }).take(LIMIT) }
+        record(access, SearchHistoryEntry.of(track))
+
+    /** An artist, album or playlist opened from the results (or from the recent searches themselves). */
+    suspend fun record(access: AccountLocalDataCoordinator.Access, item: SearchItem) =
+        record(access, SearchHistoryEntry.of(item))
+
+    private suspend fun record(access: AccountLocalDataCoordinator.Access, entry: SearchHistoryEntry) {
+        if (entry.uri.isBlank()) return
+        mutate(access) { (listOf(entry) + it.filterNot { old -> old.uri == entry.uri }).take(LIMIT) }
+    }
 
     suspend fun remove(access: AccountLocalDataCoordinator.Access, uri: String) =
-        mutate(access) { it.filterNot { track -> track.uri == uri } }
+        mutate(access) { it.filterNot { entry -> entry.uri == uri } }
 
     suspend fun clear(access: AccountLocalDataCoordinator.Access) = mutate(access) { emptyList() }
 
     private suspend fun mutate(access: AccountLocalDataCoordinator.Access,
-        transform: (List<CatalogTrack>) -> List<CatalogTrack>) = withContext(ioDispatcher) {
+        transform: (List<SearchHistoryEntry>) -> List<SearchHistoryEntry>) = withContext(ioDispatcher) {
         accounts.use(access) {
-            val next = transform(load(access.namespace))
-            check(prefs.edit().putString(key(access.namespace), json.encodeToString(serializer, next)).commit()) {
+            val namespace = access.namespace
+            val legacy = loadLegacy(namespace)
+            val next = transform(loadCurrent(namespace) ?: legacy.orEmpty())
+            val encoded = json.encodeToString(serializer, next)
+            check(prefs.edit().putString(key(namespace), encoded).commit()) {
                 "Could not persist account search history"
             }
-            accounts.use(access) { mutable.value = next }
+            // Keep the original until the replacement was written and all its rows can be read back.
+            if (legacy != null && loadCurrent(namespace) == next) {
+                prefs.edit().remove(oldKey(namespace)).commit()
+            }
+            publish(next)
         }
     }
 
-    private fun load(namespace: String): List<CatalogTrack> {
-        val raw = prefs.getString(key(namespace), null) ?: return emptyList()
-        return runCatching { json.decodeFromString(serializer, raw) }.getOrDefault(emptyList())
+    private fun publish(next: List<SearchHistoryEntry>) {
+        mutable.value = next
+        mutableTracks.value = next.mapNotNull { it.track }
     }
 
-    private fun key(namespace: String) = "tracks:v2:$namespace"
+    private fun load(namespace: String): List<SearchHistoryEntry> =
+        loadCurrent(namespace) ?: loadLegacy(namespace).orEmpty()
+
+    private fun loadCurrent(namespace: String): List<SearchHistoryEntry>? =
+        loadRows(key(namespace), SearchHistoryEntry.serializer()) {
+            (it.track == null) != (it.context == null) && it.uri.isNotBlank()
+        }
+
+    private fun loadLegacy(namespace: String): List<SearchHistoryEntry>? =
+        loadRows(oldKey(namespace), CatalogTrack.serializer()) { it.uri.isNotBlank() }
+            ?.map(SearchHistoryEntry::of)
+
+    /** An empty array is valid. An unreadable array falls back to the older list. */
+    private fun <T> loadRows(key: String, row: KSerializer<T>, valid: (T) -> Boolean): List<T>? {
+        val raw = runCatching { prefs.getString(key, null) }.getOrNull() ?: return null
+        val rows = runCatching { json.parseToJsonElement(raw) as? JsonArray }.getOrNull() ?: return null
+        val readable = rows.mapNotNull { element ->
+            runCatching { json.decodeFromJsonElement(row, element) }.getOrNull()?.takeIf(valid)
+        }
+        return readable.takeIf { rows.isEmpty() || it.isNotEmpty() }
+    }
+
+    private fun key(namespace: String) = "entries:v3:$namespace"
+    private fun oldKey(namespace: String) = "tracks:v2:$namespace"
     private companion object {
         const val FILE_NAME = "square_search_history"
         const val LIMIT = 20

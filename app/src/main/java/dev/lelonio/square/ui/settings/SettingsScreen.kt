@@ -215,6 +215,8 @@ fun SettingsScreen(
     // page -- glass bar included, which glass must never be -- is gone with it.
     val stack = remember(open) { listOf(RootPageKey) + listOfNotNull(open?.name) }
     val openPage: (SettingsPage) -> Unit = { open = it }
+    // The Lab's words in the app's languages (engine F8.98), read here where there is a composition.
+    val labWords = dev.antigravity.fluidengine.ui.fluid.lab.fluidLabLabels(dev.lelonio.square.FluidifyExperiments.LabWords)
     val onClosePage: () -> Unit = { open = null }
     // Soloist's long work (the download, the pairing) in the engine's activity pill (S6), on the
     // settings' bars; an activity host of the app's, if one comes, is used instead.
@@ -476,11 +478,16 @@ fun SettingsScreen(
 
         }
 
-        if (open == SettingsPage.App) {
-            fluidExperimentsSection(app.experimentLab)
-        }
-        if (open == SettingsPage.App && soloistOn) item("soloist-row") {
-            SoloistLabRow { openPage(SettingsPage.Soloist) }
+        // Soloist is the only experiment in this section. Keep it registered on every build
+        // so the Lab can retain the choice even when there is no row to show.
+        if (open == SettingsPage.App &&
+            app.experimentLab.experiments.any(dev.lelonio.square.FluidifyExperiments::isOffered)
+        ) {
+            // Switched on, Soloist's own row links to its page («Soloist settings ›», engine F8.99):
+            // the app's own «Soloist ›» row under the section is gone.
+            fluidExperimentsSection(app.experimentLab, labels = labWords, onOpenSettings = { experiment ->
+                if (experiment.key == dev.lelonio.square.FluidifyExperiments.SOLOIST_KEY) openPage(SettingsPage.Soloist)
+            })
         }
 
         if (open == SettingsPage.Soloist) item("soloist-page") {

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Lab (Settings -> App -> Experimental features) in the app's languages: engine F8.98 (FluidLabLabelResources). -->
+<resources>
+    <string name="lab_section_title">प्रायोगिक सुविधाएँ</string>
+    <string name="lab_section_footnote">ऐसी सुविधाएँ जो अभी पूरी नहीं हुई हैं: वे बदल सकती हैं, आधी-अधूरी चल सकती हैं या हटाई जा सकती हैं। आप इन्हें जब चाहें बंद कर सकते हैं। अगर आप कोई समस्या बताते हैं, तो रिपोर्ट में लिखा होता है कि कौन-सी चालू हैं।</string>
+    <string name="lab_experimental">प्रायोगिक</string>
+    <string name="lab_turned_off">डेवलपर ने अभी के लिए बंद की है</string>
+    <string name="lab_unavailable">इस फ़ोन पर उपलब्ध नहीं</string>
+    <string name="lab_next_launch">अगली बार खोलने पर</string>
+    <string name="lab_confirm_title">“%1$s” चालू करें?</string>
+    <string name="lab_confirm_default">यह एक प्रायोगिक सुविधा है: यह बदल सकती है या ठीक से काम नहीं कर सकती। आप इसे जब चाहें बंद कर सकते हैं।</string>
+    <string name="lab_turn_on">चालू करें</string>
+    <string name="lab_cancel">रद्द करें</string>
+    <string name="lab_open_settings">%1$s सेटिंग्स</string>
+    <string name="soloist_lab_requirement_arm64">केवल 64-बिट ARM फ़ोन पर</string>
+</resources>

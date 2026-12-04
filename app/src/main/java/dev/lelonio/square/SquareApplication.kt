@@ -5,6 +5,7 @@ import dev.antigravity.fluidengine.diagnostics.FluidDiagnostics
 import dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsConfig
 import dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsConsent
 import dev.antigravity.fluidengine.config.followRemoteConfig
+import dev.antigravity.fluidengine.ui.fluid.share.FluidShareFiles
 import dev.antigravity.fluidengine.foundation.lab.FluidLab
 import dev.antigravity.fluidengine.storage.EngineSettingsStore
 import dev.lelonio.square.auth.TokenStore
@@ -51,7 +52,7 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
 
     internal val experimentLab by lazy {
         // Settings -> App -> Experimental features (engine F8.92): Soloist first.
-        FluidLab.create(this, FluidifyExperiments.all(this))
+        FluidLab.create(this, FluidifyExperiments.all())
     }
 
     /**
@@ -80,6 +81,7 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
 
     override fun onCreate() {
         super.onCreate()
+        CoroutineScope(Dispatchers.IO).launch { FluidShareFiles.clean(this@SquareApplication) }
         diagnostics
         // The Lab follows the manifest's flags (the cached copy at once, then a refresh when it
         // is old), and Soloist follows the Lab: before anything can ask whether it is on.
@@ -93,10 +95,10 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
             // a build that carries it on a phone that can run it. Read only when a report is sent.
             if (dev.lelonio.square.playback.soloist.SoloistRuntime.packaged) labScope.launch {
                 if (dev.lelonio.square.playback.soloist.SoloistRuntime.isSupported(this@SquareApplication)) {
+                    // Its name in the app's languages (engine F8.98).
                     FluidDiagnostics.addSection(
                         FluidifyExperiments.SOLOIST_KEY,
-                        title = "Soloist log",
-                        titleItalian = "Registro di Soloist",
+                        titleRes = R.string.feedback_section_soloist,
                     ) { dev.lelonio.square.ui.soloist.SoloistSetup.reportSection(this@SquareApplication) }
                 }
             }

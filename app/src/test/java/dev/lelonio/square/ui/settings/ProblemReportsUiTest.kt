@@ -61,4 +61,31 @@ class ProblemReportsUiTest {
             .performTextInput("The title is cut off")
         compose.onNodeWithTag(FluidFeedbackTags.SendFile).assertIsEnabled()
     }
+
+    /** F8.98 (FY-06): in German the row and the sheet speak German, not the engine's English. */
+    @Config(qualifiers = "de-rDE-w440dp-h1000dp-mdpi")
+    @Test fun problemReportSpeaksTheAppsLanguage() {
+        compose.setContent {
+            val modal = rememberFluidGlassModalHostState()
+            val backdrop = rememberGlassBackdrop()
+            CompositionLocalProvider(
+                LocalFluidGlassModalHostState provides modal,
+                LocalFluidMotionPolicy provides FluidMotionPolicy(0f),
+            ) {
+                SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
+                    FluidifyProblemReportHost {
+                        FluidListGroup { FluidFeedbackRow(labels = problemReportLabels()) }
+                        FluidGlassModalHost(modal, backdrop)
+                    }
+                }
+            }
+        }
+
+        compose.onNodeWithText("Problem melden").assertExists()
+        compose.onNodeWithTag(FluidFeedbackTags.Row).performClick()
+        compose.onNodeWithTag(FluidFeedbackTags.Sheet).assertExists()
+        compose.onNodeWithText("Was stimmt nicht?").assertExists()
+        compose.onNodeWithText("What’s wrong?").assertDoesNotExist()
+        compose.onNodeWithText("Report a problem").assertDoesNotExist()
+    }
 }

@@ -12,6 +12,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import androidx.lifecycle.lifecycleScope
@@ -23,6 +25,8 @@ import dev.lelonio.square.playback.I06QueueSourceMismatch
 import dev.lelonio.square.playback.i06ForRequest
 import dev.lelonio.square.playback.i06CurrentPlaybackAccess
 import dev.lelonio.square.playback.i06PlaybackSelection
+import dev.lelonio.square.playback.I06_ENQUEUE_CONFIRMED
+import dev.lelonio.square.playback.I06_QUEUE_ITEM
 import dev.lelonio.square.playback.i06RequireEnqueueSource
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
@@ -285,6 +289,7 @@ class MainActivity : ComponentActivity() {
                 onPlay = ::play,
                 onEnqueue = ::enqueue,
                 onEnqueueAll = ::enqueueAll,
+                onEnqueueWrapped = ::enqueueWrapped,
                 openPlayer = openPlayer,
                 link = link,
                 shortcut = shortcut,
@@ -601,12 +606,22 @@ class MainActivity : ComponentActivity() {
     /** A single track and a complete collection enter exactly the same protected FIFO. */
     private fun enqueue(track: CatalogTrack) = enqueueAll(listOf(track))
 
-    private fun enqueueAll(tracks: List<CatalogTrack>) {
+    private fun enqueueWrapped(track: CatalogTrack, onResult: (Boolean) -> Unit) =
+        enqueueAll(listOf(track), onResult)
+
+    private fun enqueueAll(tracks: List<CatalogTrack>) = enqueueAll(tracks, null)
+
+    private fun enqueueAll(tracks: List<CatalogTrack>, onResult: ((Boolean) -> Unit)?) {
         if (tracks.isEmpty()) return
         val block = tracks.toList()
-        val owner = playbackOwner() ?: return
+        val owner = playbackOwner()
+        if (owner == null) {
+            onResult?.invoke(false)
+            return
+        }
         connectController()
-        playbackIntents.submit(owner) { player, current ->
+        var confirmed = false
+        playbackIntents.submit(owner, onFinished = { onResult?.invoke(confirmed) }) { player, current ->
             if (!current()) return@submit
             check(player.isConnected)
             val access = currentPlaybackAccess(owner)
@@ -615,11 +630,22 @@ class MainActivity : ComponentActivity() {
             }
             // Do not switch source to make an addition appear successful: that replaces playback.
             i06RequireEnqueueSource(player.currentMediaItem?.mediaId, items)
-            playbackApp.accountLocalData.use(currentPlaybackAccess(owner)) {
-                // One block, not N calls. The service/core places it after existing manual items.
-                player.addMediaItems(items)
-                // Empty-queue startup belongs to service admission. A newly connected controller
-                // may still have an empty snapshot of an existing queue; never play it on a rejected add.
+            val reply = playbackApp.accountLocalData.use(currentPlaybackAccess(owner)) {
+                if (onResult == null) {
+                    // One block; the service handles its place in the queue and empty-queue startup.
+                    player.addMediaItems(items)
+                    null
+                } else {
+                    val command = SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY)
+                    val args = Bundle().apply { putBundle(I06_QUEUE_ITEM, items.single().toBundle()) }
+                    player.sendCustomCommand(command, args)
+                }
+            }
+            if (reply != null) {
+                check(reply.await().resultCode == SessionResult.RESULT_SUCCESS) {
+                    "Queue addition rejected by playback service"
+                }
+                confirmed = current()
             }
         }
     }

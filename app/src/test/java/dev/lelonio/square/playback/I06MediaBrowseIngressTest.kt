@@ -62,6 +62,10 @@ class I06MediaBrowseIngressTest {
         fun set(items: List<MediaItem>, index: Int = 0, position: Long = 0) =
             tree.onSetMediaItems(session, controller, items.toMutableList(), index, position)
         fun add(items: List<MediaItem>) = tree.onAddMediaItems(session, controller, items.toMutableList())
+        fun addConfirmed(item: MediaItem) = tree.onCustomCommand(session, controller,
+            SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY), Bundle().apply {
+                putBundle(I06_QUEUE_ITEM, item.toBundle())
+            })
         fun widget(action: String, epoch: Long = PlaybackService.mediaAccountEpoch,
             who: MediaSession.ControllerInfo = controller) = tree.onCustomCommand(session, who,
                 SessionCommand(I06_WIDGET_TRANSPORT, Bundle.EMPTY), Bundle().apply {
@@ -73,6 +77,25 @@ class I06MediaBrowseIngressTest {
         try { future.get(); fail("Request should fail without changing playback") }
         catch (expected: ExecutionException) { return expected.cause!! }
         error("unreachable")
+    }
+
+    @Test fun confirmedAdditionRejectsTheLocalQueueThenWaitsForAnActualSpotifyOccurrence() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        Harness(this, fixture).use { h ->
+            val song = item("spotify:track:a")
+            h.player.setMediaItem(item("local:track:1"))
+            val rejected = h.addConfirmed(song)
+            runCurrent()
+            assertTrue(failure(rejected) is I06QueueSourceMismatch)
+            assertEquals("local:track:1", h.player.getMediaItemAt(0).mediaId)
+
+            h.player.setMediaItem(song)
+            val added = h.addConfirmed(song)
+            runCurrent()
+            assertEquals(SessionResult.RESULT_SUCCESS, added.get().resultCode)
+            assertEquals(2, h.player.mediaItemCount)
+            assertEquals(song.mediaId, h.player.getMediaItemAt(1).mediaId)
+        }
     }
 
     @Test fun browseProducedDuplicateRowSelectsItsOwnOccurrenceAndRejectsChangedShelf() = runTest {

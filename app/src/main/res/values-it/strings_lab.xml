@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Lab (Settings -> App -> Experimental features) in the app's languages: engine F8.98 (FluidLabLabelResources). -->
+<resources>
+    <string name="lab_section_title">Funzioni sperimentali</string>
+    <string name="lab_section_footnote">Funzioni non ancora finite: possono cambiare, funzionare a metà o sparire. Le spegni quando vuoi. Se segnali un problema, la segnalazione dice quali sono accese.</string>
+    <string name="lab_experimental">Sperimentale</string>
+    <string name="lab_turned_off">Spenta per ora dallo sviluppatore</string>
+    <string name="lab_unavailable">Non disponibile su questo telefono</string>
+    <string name="lab_next_launch">Al prossimo avvio</string>
+    <string name="lab_confirm_title">Accendere «%1$s»?</string>
+    <string name="lab_confirm_default">È una funzione sperimentale: può cambiare o non funzionare bene. La spegni quando vuoi.</string>
+    <string name="lab_turn_on">Accendi</string>
+    <string name="lab_cancel">Annulla</string>
+    <string name="lab_open_settings">Impostazioni di %1$s</string>
+    <string name="soloist_lab_requirement_arm64">Solo sui telefoni ARM a 64 bit</string>
+</resources>

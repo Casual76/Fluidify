@@ -148,11 +148,6 @@ class SoloistLink(
     private fun activate() {
         if (active) return
         active = true
-        // The app's loudness normalisation is librespot's, always on (native
-        // engine.rs): Soloist follows it (Alessio, 4/12). It costs the
-        // bit-perfect path; see S4-S5.md. «Pure lossless» (S6, not shown until
-        // Alessio decides: SoloistUiOptions) is the one way out of it.
-        soloist.settings.normalize = !soloist.settings.pureLossless
         // The lights that follow the music read Soloist's samples as they go out, never
         // changing them (S6): the same analyser as for librespot and the phone's files.
         soloist.audioBridge.pcm = dev.lelonio.square.playback.soloist.SoloistPcmTap { data, length, rate, channels, float, queuedMs ->

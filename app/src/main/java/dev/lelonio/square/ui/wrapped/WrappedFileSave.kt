@@ -1,0 +1,80 @@
+package dev.lelonio.square.ui.wrapped
+
+import android.content.ContentResolver
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.antigravity.fluidengine.ui.fluid.share.FluidShareItem
+import dev.lelonio.square.ui.settings.fluidifyShareLabels
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Mounted with the activity's content so the picker can return after the stories close. */
+@Composable
+internal fun rememberWrappedFileSave(): (FluidShareItem) -> Boolean {
+    val context = LocalContext.current
+    val labels = fluidifyShareLabels()
+    val save: WrappedFileSave = viewModel()
+    val contract = remember { ActivityResultContracts.CreateDocument(WrappedShare.MIME) }
+    var pending by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val picker = rememberLauncherForActivityResult(contract) { destination ->
+        val source = pending
+        pending = null
+        if (source != null && destination != null) {
+            save.copy(context.contentResolver, source, destination) { copied ->
+                val message = if (copied) labels.saved else labels.saveFailed
+                Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    return { item ->
+        val source = item.uris.singleOrNull()
+        if (source == null || pending != null) {
+            false
+        } else {
+            pending = source
+            if (runCatching { picker.launch(item.saveName) }.isSuccess) {
+                true
+            } else {
+                pending = null
+                Toast.makeText(context, labels.saveFailed, Toast.LENGTH_SHORT).show()
+                false
+            }
+        }
+    }
+}
+
+internal class WrappedFileSave : ViewModel() {
+    fun copy(resolver: ContentResolver, source: Uri, destination: Uri, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val copied = withContext(Dispatchers.IO) {
+                try {
+                    val input = resolver.openInputStream(source) ?: throw IOException("Missing share image")
+                    input.use {
+                        val output = resolver.openOutputStream(destination, "wt") ?: throw IOException("Missing document")
+                        output.use { input.copyTo(it) }
+                    }
+                    true
+                } catch (_: IOException) {
+                    false
+                } catch (_: SecurityException) {
+                    false
+                }
+            }
+            onResult(copied)
+        }
+    }
+}

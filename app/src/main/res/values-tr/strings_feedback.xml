@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- «Report a problem» and its Share sheet in the app's languages: engine F8.98 (FluidFeedbackLabelResources). -->
+<resources>
+    <string name="feedback_title">Sorun bildir</string>
+    <string name="feedback_whats_wrong">Sorun ne?</string>
+    <string name="feedback_whats_wrong_placeholder">Ne yapıyordun, ne bekliyordun, ne oldu</string>
+    <string name="feedback_screenshot">Ekran görüntüsü</string>
+    <string name="feedback_capture_page">Yakala</string>
+    <string name="feedback_pick_photo">Fotoğraflar</string>
+    <string name="feedback_mark_again">İşaretle</string>
+    <string name="feedback_remove_screenshot">Kaldır</string>
+    <string name="feedback_screenshot_description">Bildirimin ekran görüntüsü</string>
+    <string name="feedback_screenshot_warning">Ekran görüntüsü verilerini gösterebilir: göndermeden önce kalemle üstünü kapat.</string>
+    <string name="feedback_capture_hint">Sorunlu sayfaya git, sonra buraya dokun</string>
+    <string name="feedback_capture_action">Yakala</string>
+    <string name="feedback_capture_cancel">İptal</string>
+    <string name="feedback_mark_title">Sorunu işaretle</string>
+    <string name="feedback_sends">Gönderilecekler</string>
+    <string name="feedback_sends_screenshot">Ekran görüntüsü</string>
+    <string name="feedback_sends_device">Uygulama ve telefon</string>
+    <string name="feedback_app_section_detail">Metin gönderirken alınır, kişisel veri olmadan</string>
+    <string name="feedback_show_what_sends">Gönderilecek her şeyi göster</string>
+    <string name="feedback_hide_what_sends">Gizle</string>
+    <string name="feedback_credit">Teşekkürler için adın</string>
+    <string name="feedback_credit_placeholder">İsteğe bağlı: bir ad veya GitHub @kullanıcı adı</string>
+    <string name="feedback_failed">Dosya hazırlanamadı</string>
+    <string name="feedback_section_soloist">Soloist günlüğü</string>
+    <string name="share_copy">Kopyala</string>
+    <string name="share_copied">Kopyalandı</string>
+    <string name="share_save_to_files">Dosyalara kaydet</string>
+    <string name="share_saved">Kaydedildi</string>
+    <string name="share_save_failed">Kaydedilmedi</string>
+    <string name="share_saving">Kaydediliyor…</string>
+    <string name="share_show_qr">QR kod olarak göster</string>
+    <string name="share_print">Yazdır</string>
+    <string name="share_more_apps">Diğer uygulamalar…</string>
+    <string name="share_more">Daha fazla</string>
+    <string name="share_close">Kapat</string>
+    <string name="share_done">Bitti</string>
+    <string name="share_qr_hint">Başka bir telefonun kamerasıyla tara.</string>
+    <string name="share_qr_description" formatted="false">%s için QR kod</string>
+    <string name="share_preview_of" formatted="false">%s önizlemesi</string>
+    <string name="share_text">Metin</string>
+    <string name="share_image">Görsel</string>
+    <string name="share_pdf">PDF belgesi</string>
+    <string name="share_video">Video</string>
+    <string name="share_audio">Ses</string>
+    <string name="share_file">Dosya</string>
+    <string name="share_photos" formatted="false">%d fotoğraf</string>
+    <string name="share_items" formatted="false">%d öğe</string>
+    <string name="share_chooser_title">Paylaş</string>
+    <string name="share_options">Seçenekler</string>
+    <string name="share_preparing_file">Dosya hazırlanıyor…</string>
+    <string name="share_file_missing">Dosya artık yok: taşınmış veya silinmiş olabilir.</string>
+    <string name="share_file_unreadable">Dosya okunamıyor, bu yüzden paylaşılamaz.</string>
+    <string name="share_file_too_large">Dosya buradan paylaşmak için çok büyük: %1$s, en fazla %2$s.</string>
+    <string name="share_file_no_space">Dosyayı hazırlamak için yeterli boş alan yok (%1$s).</string>
+    <plurals name="feedback_sends_experiments">
+        <item quantity="one">%1$d test edilen özellik</item>
+        <item quantity="other">%1$d test edilen özellik</item>
+    </plurals>
+    <plurals name="feedback_sends_crashes">
+        <item quantity="one">Son çökme</item>
+        <item quantity="other">Son %1$d çökme</item>
+    </plurals>
+    <plurals name="feedback_sends_log">
+        <item quantity="one">Son olay, kişisel veri olmadan</item>
+        <item quantity="other">Son %1$d olay, kişisel veri olmadan</item>
+    </plurals>
+</resources>

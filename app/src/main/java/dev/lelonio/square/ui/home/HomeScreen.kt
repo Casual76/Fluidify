@@ -196,7 +196,8 @@ fun HomeScreen(
     airPods: dev.lelonio.square.ui.airpods.AirPodsUiBinding? = null,
     onSetupWebApi: () -> Unit = onOpenSettings,
     /** Adds a track to the queue; the Wrapped's song pill uses it when told to (see below). */
-    onEnqueue: (CatalogTrack) -> Unit = {},
+    onEnqueueWrapped: (CatalogTrack, (Boolean) -> Unit) -> Unit = { _, complete -> complete(false) },
+    onSaveWrappedFile: (dev.antigravity.fluidengine.ui.fluid.share.FluidShareItem) -> Boolean = { false },
 ) {
     when (state) {
         MainViewModel.UiState.LoggedOut -> Centered {
@@ -296,22 +297,23 @@ fun HomeScreen(
                 dev.lelonio.square.data.wrapped.WrappedHub.shelves(own, wrappedOwnTitle, wrappedHub.orEmpty())
             }
             wrapped?.let { offer ->
-                if (wrappedOpen) {
-                    dev.lelonio.square.ui.wrapped.WrappedStories(
-                        stories = offer.stories,
-                        year = offer.year,
-                        songAddsToQueue = dev.lelonio.square.ui.wrapped.WRAPPED_SONG_ADDS_TO_QUEUE,
-                        onPlaySong = { song ->
-                            val track = CatalogTrack(uri = song.uri, name = song.name, artist = song.artist, artworkUrl = song.cover)
-                            if (dev.lelonio.square.ui.wrapped.WRAPPED_SONG_ADDS_TO_QUEUE) {
-                                onEnqueue(track)
-                            } else {
-                                onPlayFeed(listOf(track), 0, wrappedLabel)
-                            }
-                        },
-                        onDismiss = { wrappedOpen = false },
-                    )
-                }
+                // The engine's story viewer stays composed and opens with `visible` (F8.99).
+                dev.lelonio.square.ui.wrapped.WrappedStories(
+                    visible = wrappedOpen,
+                    stories = offer.stories,
+                    year = offer.year,
+                    songAddsToQueue = dev.lelonio.square.ui.wrapped.WRAPPED_SONG_ADDS_TO_QUEUE,
+                    onPlaySong = { song ->
+                        val track = CatalogTrack(uri = song.uri, name = song.name, artist = song.artist, artworkUrl = song.cover)
+                        onPlayFeed(listOf(track), 0, wrappedLabel)
+                    },
+                    onQueueSong = { song, complete ->
+                        val track = CatalogTrack(uri = song.uri, name = song.name, artist = song.artist, artworkUrl = song.cover)
+                        onEnqueueWrapped(track, complete)
+                    },
+                    onSaveFile = onSaveWrappedFile,
+                    onDismiss = { wrappedOpen = false },
+                )
             }
             // Read once here rather than inside the rows: the label travels
             // with the play so the player can say where the song came from,

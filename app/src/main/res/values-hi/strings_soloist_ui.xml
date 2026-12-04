@@ -87,8 +87,6 @@
     <string name="soloist_forget_title">जुड़ाव भूलें?</string>
     <string name="soloist_forget_message">Soloist इस फ़ोन पर खाते से बाहर हो जाएगा। फिर से इस्तेमाल के लिए Spotify ऐप से जोड़ें।</string>
     <string name="soloist_cancel">रद्द करें</string>
-    <string name="soloist_pure_lossless">नॉर्मलाइज़ेशन के बिना Soloist</string>
-    <string name="soloist_pure_lossless_note">शुद्ध लॉसलेस: गानों की आवाज़ बराबर नहीं की जाती, इसलिए USB DAC को संगीत bit-perfect मिलता है।</string>
     <string name="soloist_log">लॉग</string>
     <string name="soloist_log_copy">लॉग कॉपी करें</string>
     <string name="soloist_log_empty">अभी कुछ नहीं।</string>

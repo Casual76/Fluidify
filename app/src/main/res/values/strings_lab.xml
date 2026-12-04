@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Lab (Settings -> App -> Experimental features) in the app's languages: engine F8.98 (FluidLabLabelResources). -->
+<resources>
+    <string name="lab_section_title">Experimental features</string>
+    <string name="lab_section_footnote">Features that aren’t finished yet: they may change, half-work or go away. Turn them off whenever you like. If you report a problem, the report says which ones are on.</string>
+    <string name="lab_experimental">Experimental</string>
+    <string name="lab_turned_off">Turned off by the developer for now</string>
+    <string name="lab_unavailable">Not available on this phone</string>
+    <string name="lab_next_launch">On next launch</string>
+    <string name="lab_confirm_title">Turn on “%1$s”?</string>
+    <string name="lab_confirm_default">This is an experimental feature: it may change or not work well. Turn it off whenever you like.</string>
+    <string name="lab_turn_on">Turn on</string>
+    <string name="lab_cancel">Cancel</string>
+    <string name="lab_open_settings">%1$s settings</string>
+    <string name="soloist_lab_requirement_arm64">Only on 64-bit ARM phones</string>
+</resources>

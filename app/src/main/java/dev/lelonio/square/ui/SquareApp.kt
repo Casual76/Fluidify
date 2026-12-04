@@ -332,6 +332,7 @@ fun SquareApp(
     onEnqueue: (CatalogTrack) -> Unit,
     /** Inserts a complete collection as one FIFO block ahead of the context continuation. */
     onEnqueueAll: (List<CatalogTrack>) -> Unit,
+    onEnqueueWrapped: (CatalogTrack, (Boolean) -> Unit) -> Unit,
     /**
      * Incremented when something outside the app asks for the player — the
      * notification, for now. A counter, so a second request while the player is
@@ -349,6 +350,7 @@ fun SquareApp(
     shortcut: Pair<String, Int>? = null,
     viewModel: MainViewModel = viewModel(),
 ) {
+    val saveWrappedFile = dev.lelonio.square.ui.wrapped.rememberWrappedFileSave()
     val radioRequest by viewModel.radioRequest.collectAsStateWithLifecycle()
     val playSelection: (List<CatalogTrack>, Int, String?, Boolean, String, Long) -> Unit =
         { tracks, index, uri, asContext, label, position ->
@@ -1466,7 +1468,8 @@ fun SquareApp(
                                 onPlayFeed = { tracks, index, label ->
                                     playSelection(tracks, index, null, false, label, 0L)
                                 },
-                                onEnqueue = onEnqueue,
+                                onEnqueueWrapped = onEnqueueWrapped,
+                                onSaveWrappedFile = saveWrappedFile,
                                 feed = feed,
                                 onOpenItem = { item ->
                                     openPlaylist(
@@ -1518,7 +1521,9 @@ fun SquareApp(
                                     trackMenu = TrackMenuRequest(
                                         track = track,
                                         removable = false,
-                                        removeFromHistory = { historyRemoval.remove(track) },
+                                        removeFromHistory = {
+                                            historyRemoval.remove(dev.lelonio.square.data.SearchHistoryEntry.of(track))
+                                        },
                                     )
                                 },
                                 onEnqueue = onEnqueue,
@@ -1531,6 +1536,8 @@ fun SquareApp(
                                     )
                                 },
                                 onOpenContext = { item ->
+                                    // Remembered among the recent searches, as Square does (Alessio, 4/12).
+                                    viewModel.recordSearchOpen(item)
                                     openPlaylist(
                                         CatalogPlaylist(item.uri, item.title, item.artworkUrl))
                                 },

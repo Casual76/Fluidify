@@ -593,4 +593,9 @@
     <string name="wrapped_unmute">Turn the music on</string>
     <string name="wrapped_play_song">Play %1$s</string>
     <string name="wrapped_queue_song">Add %1$s to the queue</string>
+    <string name="wrapped_song_queued">%1$s added to the queue</string>
+    <string name="wrapped_share">Share this story</string>
+    <string name="wrapped_share_failed">Couldn’t prepare the picture to share.</string>
+    <string name="wrapped_paused">Paused</string>
+    <string name="wrapped_position">Story %1$d of %2$d</string>
 </resources>

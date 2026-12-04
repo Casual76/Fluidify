@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lelonio.square.R
 import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.data.SearchHistoryEntry
 import dev.lelonio.square.data.SearchItem
 import dev.lelonio.square.data.SearchResults
 import dev.lelonio.square.data.SearchResultScope
@@ -33,7 +34,7 @@ class SearchDownloadScopeTest {
     private val state = mutableStateOf(MainViewModel.SearchState(query = "Song"))
     private var played: Pair<List<CatalogTrack>, Int>? = null
 
-    private fun show(history: List<CatalogTrack> = emptyList()) {
+    private fun show(history: List<SearchHistoryEntry> = emptyList()) {
         compose.setContent {
             SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
                 SearchScreen(
@@ -106,7 +107,7 @@ class SearchDownloadScopeTest {
 
     @Test fun blankLocalQueryStillShowsHistoryWithoutScopeOrLocalEmptyText() {
         state.value = state.value.copy(query = "", resultScope = SearchResultScope.DOWNLOADS)
-        show(history = tracks.take(1))
+        show(history = tracks.take(1).map { SearchHistoryEntry.of(it) })
         compose.onNodeWithText("Song 0").assertIsDisplayed()
         compose.onNodeWithText(word(R.string.search_downloads_scope).uppercase(Locale.getDefault())).assertDoesNotExist()
         compose.onNodeWithText(word(R.string.search_downloads_empty, "")).assertDoesNotExist()
