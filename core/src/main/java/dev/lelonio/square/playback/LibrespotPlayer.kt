@@ -99,6 +99,8 @@ class LibrespotPlayer(
     /** Revokes a deferred load when the queue is replaced, cleared or stopped. */
     private var queueLoadGeneration = 0L
     private var queueLoadPending = false
+    private val waitsForQueueLoad: Boolean
+        get() = queueLoadPending && (!engineQueueStale || takeOverUntil != 0L)
 
     /**
      * Hands the current queue to the engine, with the fade around it.
@@ -246,7 +248,7 @@ class LibrespotPlayer(
                 setPlaybackIntent(true)
                 // A skip held while paused (C15) goes out here too: otherwise
                 // the end of a call played the old track for a moment.
-                if (!queueLoadPending && !awaitingEngine && !playHeldSkip()) {
+                if (!waitsForQueueLoad && !awaitingEngine && !playHeldSkip()) {
                     if (engineQueueStale) pushQueue(positionMs = positionMs.toInt())
                     else engine("play", playCommand)
                 }
@@ -644,7 +646,7 @@ class LibrespotPlayer(
             .setAvailableCommands(COMMANDS)
             .setPlaybackState(reportedState)
             .setPlayWhenReady(
-                if (reportedState == Player.STATE_BUFFERING) wantPlay else playWhenReady,
+                playWhenReady || (reportedState == Player.STATE_BUFFERING && wantPlay),
                 Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
             )
             .setContentPositionMs(positionMs)
@@ -1525,7 +1527,7 @@ class LibrespotPlayer(
             // Pressed before there is an engine to press it on. Remembered
             // rather than sent: the queue goes over the moment the access point
             // answers, and it goes over playing.
-            if (awaitingEngine || queueLoadPending) {
+            if (awaitingEngine || waitsForQueueLoad) {
                 playbackState = Player.STATE_BUFFERING
                 onPlaybackActive(true)
                 invalidateState()
