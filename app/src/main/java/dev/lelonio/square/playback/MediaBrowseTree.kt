@@ -61,7 +61,7 @@ internal interface SessionLikedTracks {
  */
 @UnstableApi
 class MediaBrowseTree private constructor(
-    context: Context,
+    private val context: Context,
     private val scope: CoroutineScope,
     /**
      * Puts the right player behind the session for a queue about to be set.
@@ -215,6 +215,12 @@ class MediaBrowseTree private constructor(
         session: MediaSession,
         controller: MediaSession.ControllerInfo,
     ): MediaSession.ConnectionResult {
+        val connection = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+        if (!canControl(session, controller)) {
+            return connection
+                .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_UNTRUSTED_SESSION_COMMANDS)
+                .build()
+        }
         val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
             .buildUpon()
             .add(SessionCommand(CMD_SHUFFLE, Bundle.EMPTY))
@@ -230,15 +236,40 @@ class MediaBrowseTree private constructor(
             }
             .build()
 
-        return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+        return connection
             .setAvailableSessionCommands(commands)
-            .setCustomLayout(
+            .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
+            .setMediaButtonPreferences(
                 layoutFor(
                     session.player,
                     radioInsteadOfRepeat = session.isMediaNotificationController(controller),
                 ),
             )
             .build()
+    }
+
+    private fun canControl(session: MediaSession, controller: MediaSession.ControllerInfo): Boolean {
+        val ownUid = android.os.Process.myUid()
+        if (controller.isTrusted || controller.uid == ownUid) return true
+        if (controller.uid < 0) return false
+        val pm = context.packageManager
+        // The package name comes from the controller. Check that Android assigned it
+        // the calling UID, including for Android Auto's legacy browser connection.
+        return runCatching {
+            val caller = pm.getApplicationInfo(controller.packageName, 0)
+            if (caller.uid != controller.uid) return@runCatching false
+            val match = android.content.pm.PackageManager.SIGNATURE_MATCH
+            if (pm.checkSignatures(context.packageName, caller.packageName) == match) return@runCatching true
+            if (!session.isAutoCompanionController(controller) && !session.isAutomotiveController(controller)) {
+                return@runCatching false
+            }
+            val systemApp = android.content.pm.ApplicationInfo.FLAG_SYSTEM or
+                android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
+            if (caller.flags and systemApp != 0) return@runCatching true
+            val playServices = pm.getApplicationInfo("com.google.android.gms", 0)
+            playServices.flags and systemApp != 0 &&
+                pm.checkSignatures(playServices.packageName, caller.packageName) == match
+        }.getOrDefault(false)
     }
 
     override fun onCustomCommand(
@@ -249,9 +280,9 @@ class MediaBrowseTree private constructor(
     ): ListenableFuture<SessionResult> {
         // Other apps access the account library through the source-proof provider, which
         // checks account, scope, consent and lease. Media-control trust is not that authority.
-        if ((customCommand.customAction == CMD_LIKE || customCommand.customAction == CMD_IS_LIKED ||
+        if (!canControl(session, controller) || ((customCommand.customAction == CMD_LIKE || customCommand.customAction == CMD_IS_LIKED ||
                 customCommand.customAction == I06_WIDGET_TRANSPORT || customCommand.customAction == CMD_SMART_SHUFFLE) &&
-            controller.uid != android.os.Process.myUid()) {
+            controller.uid != android.os.Process.myUid())) {
             return Futures.immediateFuture(
                 SessionResult(androidx.media3.session.SessionError.ERROR_PERMISSION_DENIED),
             )
@@ -287,7 +318,7 @@ class MediaBrowseTree private constructor(
         }
         // Redrawn at once. The button carries the state, so a press that left
         // the old icon up read as a press that had not landed.
-        session.setCustomLayout(layoutFor(player))
+        session.setMediaButtonPreferences(layoutFor(player))
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
     }
 
@@ -304,7 +335,7 @@ class MediaBrowseTree private constructor(
                 if (session.player.playWhenReady) session.player.pause() else {
                     if (session.player.mediaItemCount == 0) {
                         val revision = playbackSelectionRevision + 1
-                        val resumed = onPlaybackResumption(session, controller).await()
+                        val resumed = onPlaybackResumption(session, controller, true).await()
                         if (revision != playbackSelectionRevision)
                             throw kotlinx.coroutines.CancellationException("Widget resumption superseded")
                         if (!current()) return@future SessionResult(androidx.media3.session.SessionError.ERROR_PERMISSION_DENIED)
@@ -450,10 +481,7 @@ class MediaBrowseTree private constructor(
      * it was left, at the track and the second it was left at, is the answer
      * everywhere else in the app and is the answer here.
      */
-    override fun onPlaybackResumption(
-        mediaSession: MediaSession,
-        controller: MediaSession.ControllerInfo,
-    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+    private fun resumePlayback(): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
         val revision = ++playbackSelectionRevision
         return accountFuture { access ->
             val saved = resumable()
@@ -482,18 +510,16 @@ class MediaBrowseTree private constructor(
         controller: MediaSession.ControllerInfo,
         isForPlayback: Boolean,
     ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-        @Suppress("DEPRECATION")
-        if (isForPlayback) return onPlaybackResumption(mediaSession, controller)
-        val saved = resumable()
-            ?: return Futures.immediateFailedFuture(UnsupportedOperationException("nothing to resume"))
-        val tracks = savedInPlayingOrder(saved)
-        return Futures.immediateFuture(
+        if (isForPlayback) return resumePlayback()
+        return accountFuture {
+            val saved = resumable() ?: throw UnsupportedOperationException("nothing to resume")
+            val tracks = savedInPlayingOrder(saved)
             MediaSession.MediaItemsWithStartPosition(
                 tracks.mapIndexed { index, track -> savedItem(track, saved, index == saved.cycleAnchorIndex) },
                 saved.index.coerceIn(0, tracks.lastIndex),
                 saved.positionMs,
-            ),
-        )
+            )
+        }
     }
 
     /** The saved queue, when there is one this player can take. */

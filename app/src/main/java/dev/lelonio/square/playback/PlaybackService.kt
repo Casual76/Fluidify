@@ -97,7 +97,12 @@ class PlaybackService : MediaLibraryService() {
             if (playWhenReady) noteIdleActivity()
         }
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (isPlaying) noteIdleActivity()
+            if (!isPlaying) return
+            noteIdleActivity()
+            if ((player as? LibrespotPlayer)?.isMirroring != true) {
+                coldMediaButton?.cancel()
+                coldMediaButton = null
+            }
         }
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == androidx.media3.common.Player.STATE_BUFFERING) noteIdleActivity()
@@ -513,7 +518,7 @@ class PlaybackService : MediaLibraryService() {
             private fun redrawButtons() {
                 val live = session ?: return
                 live.connectedControllers.forEach { controller ->
-                    live.setCustomLayout(
+                    live.setMediaButtonPreferences(
                         controller,
                         browseTree.layoutFor(
                             player,
@@ -1966,10 +1971,55 @@ class PlaybackService : MediaLibraryService() {
      * [onCreate] and left alone. The login flow sends this action when it has a
      * session.
      */
+    private var coldMediaButton: Job? = null
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         noteIdleActivity()
+        if (ColdMediaButtonReceiver.admitted(intent) && !isPlaybackOngoing) {
+            // A saved credential can be revoked remotely between the broadcast and
+            // the first handshake. Acknowledge Android's foreground start immediately,
+            // even if Media3 can never publish a playing media notification.
+            promoteColdMediaButton()
+            if (!ColdMediaButtonReceiver.hasAccountAccess(this) || playbackStore.load() == null) {
+                super.onStartCommand(null, flags, startId)
+                (player as? LibrespotPlayer)?.stopMirroring()
+                pauseAllPlayersAndStopSelf()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                return START_NOT_STICKY
+            }
+            coldMediaButton?.cancel()
+            coldMediaButton = scope.launch {
+                val revision = commandRevision
+                delay(COLD_MEDIA_BUTTON_TIMEOUT_MS)
+                // The first play is Media3's. Leave a later UI or controller selection to its owner.
+                val native = player as? LibrespotPlayer
+                if (commandRevision <= revision + 1 && (!player.isPlaying || native?.isMirroring == true)) {
+                    native?.stopMirroring()
+                    pauseAllPlayersAndStopSelf()
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                }
+            }
+        }
         if (intent?.action == ACTION_CONNECT) connectEngine()
         return super.onStartCommand(intent, flags, startId)
+    }
+
+    private fun promoteColdMediaButton() {
+        val channel = androidx.media3.session.DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID
+        val channelName = getString(androidx.media3.session.DefaultMediaNotificationProvider.DEFAULT_CHANNEL_NAME_RESOURCE_ID)
+        getSystemService(android.app.NotificationManager::class.java).createNotificationChannel(
+            android.app.NotificationChannel(channel, channelName, android.app.NotificationManager.IMPORTANCE_LOW),
+        )
+        val pending = androidx.core.app.NotificationCompat.Builder(this, channel)
+            .setSmallIcon(dev.lelonio.square.R.drawable.ic_notification)
+            .setContentTitle(applicationInfo.loadLabel(packageManager))
+            .setForegroundServiceBehavior(androidx.core.app.NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
+            .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_SECRET)
+            .build()
+        androidx.core.app.ServiceCompat.startForeground(
+            this, androidx.media3.session.DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID,
+            pending, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+        )
     }
 
     /**
@@ -2533,13 +2583,14 @@ class PlaybackService : MediaLibraryService() {
         // (R10, off by default): a swipe is easy to make by accident. Then the
         // service is left alone while something plays, whichever player it is,
         // and the notification is still what stops it.
-        val current = session?.player ?: player
+        val native = player as? LibrespotPlayer
         if (KeepPlayingOnClose.keepsService(
                 container.preferences.keepPlayingOnClose.value,
-                runCatching { current.playWhenReady }.getOrDefault(false),
-                runCatching { current.playbackState }.getOrDefault(Player.STATE_IDLE),
+                native?.isLocalPlaybackRequested ?: player.playWhenReady,
+                player.playbackState,
             )
         ) {
+            if (!isPlaybackOngoing) session?.let { onUpdateNotification(it, true) }
             android.util.Log.i(TAG, "task removed while playing: kept alive by the setting")
             return
         }
@@ -2548,6 +2599,7 @@ class PlaybackService : MediaLibraryService() {
         // player attached to the service first, so the engine is told to stop
         // instead of being cut off when onDestroy releases it.
         detachAirPodsPlayer()
+        native?.stopMirroring()
         pauseAllPlayersAndStopSelf()
     }
 
@@ -2608,6 +2660,7 @@ class PlaybackService : MediaLibraryService() {
         internal val connections = PlaybackConnectionGate()
         private const val TAG = "PlaybackService"
         private const val PHONE_ACQUISITION_MS = 4_000L
+        private const val COLD_MEDIA_BUTTON_TIMEOUT_MS = 15_000L
 
         /** How long the account must say "elsewhere" before Soloist's player gives way (S5). */
         private const val SOLOIST_ELSEWHERE_MS = 1_500L

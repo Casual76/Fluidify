@@ -4,6 +4,12 @@ import android.app.Application
 import android.content.Intent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
+import android.view.KeyEvent
+import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.data.PlaybackStore
+import dev.lelonio.square.data.SavedPlayback
+import org.robolectric.Shadows.shadowOf
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,7 +30,7 @@ class C25MediaButtonReceiverTest {
         val receivers = context.packageManager.queryBroadcastReceivers(
             Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(context.packageName), 0,
         ).map { it.activityInfo.name }
-        assertTrue("receivers: $receivers", "androidx.media3.session.MediaButtonReceiver" in receivers)
+        assertTrue("receivers: $receivers", ColdMediaButtonReceiver::class.java.name in receivers)
     }
 
     @Test fun theReceiverHasOneServiceToResumeIn() {
@@ -33,5 +39,34 @@ class C25MediaButtonReceiverTest {
             Intent("androidx.media3.session.MediaLibraryService").setPackage(context.packageName), 0,
         ).map { it.serviceInfo.name }
         assertEquals(listOf(PlaybackService::class.java.name), services)
+    }
+    private val context get() = RuntimeEnvironment.getApplication()
+    private fun keyPress() = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(
+        Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY),
+    )
+
+    private fun saveQueue() {
+        PlaybackStore(context).save(SavedPlayback(
+            listOf(CatalogTrack("spotify:track:c25", "Song", "Artist")), index = 0, positionMs = 12L,
+        ))
+    }
+
+    @Test fun noQueueDoesNotRequestForegroundStart() {
+        ColdMediaButtonReceiver { true }.onReceive(context, keyPress())
+        assertNull(shadowOf(context).nextStartedService)
+    }
+
+    @Test fun revokedAccountDoesNotRequestForegroundStartEvenWithSavedQueue() {
+        saveQueue()
+        ColdMediaButtonReceiver { false }.onReceive(context, keyPress())
+        assertNull(shadowOf(context).nextStartedService)
+    }
+
+    @Test fun admittedKeyStartsPlaybackServiceWithItsReceipt() {
+        saveQueue()
+        ColdMediaButtonReceiver { true }.onReceive(context, keyPress())
+        val start = shadowOf(context).nextStartedService
+        assertEquals(PlaybackService::class.java.name, start.component?.className)
+        assertTrue(ColdMediaButtonReceiver.admitted(start))
     }
 }

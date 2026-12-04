@@ -77,13 +77,14 @@ class MediaBrowseTreeTrustTest {
 
     private fun command(action: String) = SessionCommand(action, Bundle.EMPTY)
 
-    @Test fun foreignConnectionKeepsTransportButDoesNotReceiveAccountCommands() {
+    @Test fun untrustedConnectionCanReadButCannotControl() {
         val result = tree.onConnect(session, controller(own = false))
         assertTrue(result.isAccepted)
         assertFalse(result.availableSessionCommands.contains(command(like)))
         assertFalse(result.availableSessionCommands.contains(command(read)))
-        assertTrue(result.availableSessionCommands.contains(command(shuffle)))
-        assertTrue(result.availablePlayerCommands.contains(Player.COMMAND_PLAY_PAUSE))
+        assertFalse(result.availableSessionCommands.contains(command(shuffle)))
+        assertFalse(result.availablePlayerCommands.contains(Player.COMMAND_PLAY_PAUSE))
+        assertTrue(result.availablePlayerCommands.contains(Player.COMMAND_GET_CURRENT_MEDIA_ITEM))
     }
 
     @Test fun trustedMediaControllerCannotBorrowAccountAuthority() {
@@ -138,8 +139,48 @@ class MediaBrowseTreeTrustTest {
         assertTrue(reads.isEmpty())
     }
 
-    @Test fun ordinaryForeignTransportStillReachesThePlayer() {
-        val foreign = controller(own = false)
+    @Test fun untrustedCustomTransportCannotChangePlayback() {
+        val result = tree.onCustomCommand(session, controller(own = false), command(shuffle), Bundle.EMPTY)
+        assertEquals(SessionError.ERROR_PERMISSION_DENIED, result.get(3, TimeUnit.SECONDS).resultCode)
+        assertFalse(player.shuffleModeEnabled)
+    }
+
+    private fun installController(packageName: String, signature: String, flags: Int = 0) {
+        val uid = if (packageName == app.packageName) Process.myUid() else Process.myUid() + 100
+        val pkg = android.content.pm.PackageInfo().apply {
+            this.packageName = packageName
+            applicationInfo = android.content.pm.ApplicationInfo().apply {
+                this.packageName = packageName
+                this.uid = uid
+                this.flags = flags
+            }
+            signatures = arrayOf(android.content.pm.Signature(signature))
+        }
+        shadowOf(app.packageManager).installPackage(pkg)
+    }
+
+    @Test fun pampaTransportRequiresMatchingCertificates() {
+        installController(app.packageName, "002a")
+        installController("dev.pampa.pampai", "002a")
+        val pampa = controller(own = false, packageName = "dev.pampa.pampai")
+        assertTrue(tree.onConnect(session, pampa).availablePlayerCommands.contains(Player.COMMAND_PLAY_PAUSE))
+        assertFalse(tree.onConnect(session, pampa).availableSessionCommands.contains(command(like)))
+
+        installController("dev.pampa.pampai", "004f")
+        assertFalse(tree.onConnect(session, pampa).availablePlayerCommands.contains(Player.COMMAND_PLAY_PAUSE))
+    }
+
+    @Test fun androidAutoUsesItsInstalledSystemUid() {
+        val name = "com.google.android.projection.gearhead"
+        val auto = controller(own = false, packageName = name)
+        installController(name, "003b")
+        assertFalse(tree.onConnect(session, auto).availablePlayerCommands.contains(Player.COMMAND_PLAY_PAUSE))
+        installController(name, "003b", android.content.pm.ApplicationInfo.FLAG_SYSTEM)
+        assertTrue(tree.onConnect(session, auto).availablePlayerCommands.contains(Player.COMMAND_PLAY_PAUSE))
+    }
+
+    @Test fun trustedForeignTransportStillReachesThePlayer() {
+        val foreign = controller(own = false, trusted = true)
         assertFalse(player.shuffleModeEnabled)
         assertEquals(SessionResult.RESULT_SUCCESS,
             tree.onCustomCommand(session, foreign, command(shuffle), Bundle.EMPTY).get(3, TimeUnit.SECONDS).resultCode)

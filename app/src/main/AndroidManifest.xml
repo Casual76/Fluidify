@@ -59,6 +59,8 @@
     -->
     <queries>
         <package android:name="com.deniscerri.ytdl" />
+        <package android:name="com.google.android.projection.gearhead" />
+        <package android:name="com.google.android.gms" />
         <intent>
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="text/plain" />
@@ -231,8 +233,9 @@
           session takes the keys as before, AirPods gestures included.
         -->
         <receiver
-            android:name="androidx.media3.session.MediaButtonReceiver"
-            android:exported="true">
+            android:name="dev.lelonio.square.playback.ColdMediaButtonReceiver"
+            android:exported="true"
+            android:permission="android.permission.MEDIA_CONTENT_CONTROL">
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
             </intent-filter>
