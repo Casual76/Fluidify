@@ -32,6 +32,38 @@ object RemoteConnect {
     /** This device's own id, read once the engine has a session. */
     private var ownId: String = ""
 
+    /**
+     * Soloist's Connect device while it is this phone's player (S5): the phone
+     * is one device in the account's lists, Soloist's, and librespot's is
+     * hidden (HIDE_DEVICE). Null while librespot is the phone's engine.
+     */
+    @Volatile
+    private var soloistId: String? = null
+
+    private val _soloistActive = MutableStateFlow(false)
+
+    /**
+     * Whether the account plays on Soloist's device, i.e. on this phone through
+     * Soloist. Not "elsewhere": the phone's own player shows it (S5).
+     */
+    val soloistActive: StateFlow<Boolean> = _soloistActive.asStateFlow()
+
+    /** Soloist's Connect id while it is this phone's player, null when it is not (SoloistLink). */
+    fun setSoloistDevice(deviceId: String?) {
+        val id = deviceId?.trim()?.takeIf { it.isNotEmpty() }
+        if (id == soloistId) return
+        soloistId = id
+        // The lists already drawn say which device is this phone: told again.
+        _devices.value = _devices.value.map { it.copy(isThisPhone = it.id == ownId || (id != null && it.id == id)) }
+        if (id == null) _soloistActive.value = false
+    }
+
+    /** Whether [deviceId] is Soloist's device, this phone's while Soloist plays here. */
+    fun isSoloist(deviceId: String): Boolean = deviceId.isNotEmpty() && deviceId == soloistId
+
+    /** Soloist's Connect id while it is this phone's player. */
+    val soloistDevice: String? get() = soloistId
+
     private val _playback = MutableStateFlow<RemotePlayback?>(null)
 
     /**
@@ -159,8 +191,9 @@ object RemoteConnect {
         } finally { done.complete(false) }
     }
 
-    /** Whether an id is this phone's own. */
+    /** Whether an id is this phone's own: librespot's, or Soloist's while it plays here (S5). */
     fun isThisPhone(deviceId: String): Boolean {
+        if (isSoloist(deviceId)) return true
         if (ownId.isEmpty()) ownId = NativeBridge.deviceId()
         return deviceId.isNotEmpty() && deviceId == ownId
     }
@@ -191,13 +224,19 @@ object RemoteConnect {
         // this phone it starts playing at once, while the account goes on naming
         // the device it came from until that device lets go. Comparing ids meant
         // the app believed the account and not its own ears.
-        val elsewhere = NativeBridge.playbackElsewhere
+        //
+        // Soloist playing on this phone is another device to librespot's session, but not to the
+        // listener (S5): not elsewhere, and not "here" either, which would make librespot adopt
+        // the queue that Soloist plays. Soloist's player shows it.
+        val onSoloist = isSoloist(active)
+        val elsewhere = NativeBridge.playbackElsewhere && !onSoloist
         val queue = runCatching { parseQueue(NativeBridge.remoteQueue()) }.getOrDefault(RemoteQueue())
         permit.admit {
             _devices.value = devices
             _elsewhere.value = elsewhere
+            _soloistActive.value = onSoloist
             _playback.value = playback?.takeIf { elsewhere }
-            _here.value = playback?.takeIf { !elsewhere && active.isNotEmpty() }
+            _here.value = playback?.takeIf { !elsewhere && active.isNotEmpty() && !onSoloist }
             _queue.value = queue
             _projection.value = Projection(_playback.value, queue, permit)
         }
@@ -312,6 +351,7 @@ object RemoteConnect {
     /** Forgets everything. For a session ending, where none of it is true any more. */
     fun clear() {
         _elsewhere.value = false
+        _soloistActive.value = false
         _playback.value = null
         _here.value = null
         _devices.value = emptyList()
@@ -330,7 +370,7 @@ object RemoteConnect {
                 type = device.optString("type"),
                 volume = device.optInt("volume"),
                 active = device.optBoolean("active"),
-                isThisPhone = id == ownId,
+                isThisPhone = id == ownId || isSoloist(id),
             )
         }
     }
@@ -490,7 +530,8 @@ object RemoteConnect {
     }
 
     fun transferTo(deviceId: String, lease: ConnectCommandLease, stillCurrent: () -> Boolean = { true }): Boolean {
-        if (isThisPhone(deviceId)) {
+        // Soloist's device is this phone too, but another device to the account: a real transfer.
+        if (isThisPhone(deviceId) && !isSoloist(deviceId)) {
             // Coming back here is not a request to the server. A device cannot
             // address a command to itself: it goes out to the access point and
             // comes back refused, which is why choosing Square in the list did

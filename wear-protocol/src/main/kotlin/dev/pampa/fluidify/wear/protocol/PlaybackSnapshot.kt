@@ -51,7 +51,23 @@ data class PlaybackSnapshot(
     val nextTrack: TrackInfo? = null,
     /** Optional phone-observed telemetry. Older peers omit/ignore it without changing playback. */
     val airPodsBattery: AirPodsBatterySnapshot? = null,
+    /**
+     * Which of the phone's players is playing it (Soloist S5): Spotify's own [PhoneEngine.SOLOIST]
+     * or Fluidify's [PhoneEngine.BUILT_IN]. Null for a remote ([PlaybackSource.CONNECT_REMOTE]),
+     * for nothing loaded, and from a phone too old to say. The watch itself stays on librespot.
+     */
+    val phoneEngine: PhoneEngine? = null,
 )
+
+/** The phone's player behind a [PlaybackSource.PHONE] snapshot. A newer value reads as null on an older watch. */
+@Serializable
+enum class PhoneEngine {
+    /** Fluidify's own: librespot, the phone's files, the music videos. */
+    BUILT_IN,
+
+    /** Spotify's Soloist (experimental, lossless, no effects). */
+    SOLOIST,
+}
 
 @Serializable
 enum class PlaybackSource {

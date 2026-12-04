@@ -34,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -368,6 +369,47 @@ class PlaybackService : MediaLibraryService() {
                 if (!plays && playerKind == PlayerKind.SOLOIST) {
                     android.util.Log.i(TAG, "Soloist can no longer play: back to librespot")
                     runCatching { swapPlayer(PlayerKind.SPOTIFY, restore = true) }
+                }
+                // A queue already on librespot: it waits for the next one unless the choice
+                // (SoloistLink.TAKEOVER, Alessio's to make) moves it where it is.
+                if (plays && playerKind == PlayerKind.SPOTIFY &&
+                    SoloistLink.TAKEOVER.movesNow(player.mediaItemCount > 0, player.isPlaying) &&
+                    soloistLink.wantsSoloist(player.currentMediaItem?.mediaId)
+                ) {
+                    runCatching {
+                        savePlayback()
+                        swapPlayer(PlayerKind.SOLOIST, restore = true)
+                    }
+                }
+            }
+        }
+        // S5: the account's music on Soloist's device (a PC sent it to the phone, the watch
+        // handed it back) is this phone playing: Soloist's player in front.
+        scope.launch {
+            dev.lelonio.square.data.RemoteConnect.soloistActive.collect { onSoloist ->
+                if (onSoloist && playerKind != PlayerKind.SOLOIST && soloistLink.playsNow.value) {
+                    android.util.Log.i(TAG, "the account plays on Soloist: its player in front")
+                    runCatching { swapPlayer(PlayerKind.SOLOIST, restore = false) }
+                }
+            }
+        }
+        // S5: the music left Soloist for another device (a PC took it): the phone shows that
+        // device again, as librespot's player does for a remote.
+        scope.launch {
+            dev.lelonio.square.data.RemoteConnect.elsewhereActive.collectLatest { elsewhere ->
+                if (!elsewhere || playerKind != PlayerKind.SOLOIST) return@collectLatest
+                // A moment's disagreement during a handover is not a move.
+                delay(SOLOIST_ELSEWHERE_MS)
+                if (dev.lelonio.square.data.RemoteConnect.elsewhereActive.value &&
+                    playerKind == PlayerKind.SOLOIST &&
+                    dev.lelonio.square.data.RemoteConnect.soloistDevice != null
+                ) {
+                    android.util.Log.i(TAG, "the music left Soloist for another device")
+                    runCatching {
+                        swapPlayer(PlayerKind.SPOTIFY, restore = false)
+                        // The remote is drawn in librespot's player, which was parked: told again.
+                        withContext(Dispatchers.IO) { dev.lelonio.square.data.RemoteConnect.refresh() }
+                    }
                 }
             }
         }
@@ -833,6 +875,16 @@ class PlaybackService : MediaLibraryService() {
         if (remote.uri.isBlank()) return false
         val permit = try { SpotifyNetworkPolicy.capture() }
             catch (_: SpotifyNetworkPolicy.Offline) { return false }
+        // S5: with Soloist as this phone's player, "here" is Soloist's device (the app's
+        // picker, the output switcher, the watch's «move to phone»).
+        soloistLink.handbackDevice(remote.uri)?.let { soloistId ->
+            return try { acquireOnSoloist(soloistId, remote, ::valid) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                android.util.Log.w(TAG, "could not move the music to Soloist: ${error.javaClass.simpleName}")
+                false
+            }
+        }
         try {
             accountLifecycle.exclusive {
                 if (!valid()) return@exclusive
@@ -879,6 +931,42 @@ class PlaybackService : MediaLibraryService() {
             android.util.Log.w(TAG, "could not acquire playback here", error)
             return false
         }
+    }
+
+    /**
+     * The account's music to Soloist's device: Spotify's transfer, which brings
+     * the queue and the position with it; if there is nothing to transfer, the
+     * song where it was, through Connect's play. Done once Soloist's device is
+     * the account's active one and its player is in front. S5.
+     */
+    private suspend fun acquireOnSoloist(
+        soloistId: String,
+        remote: dev.lelonio.square.data.RemotePlayback,
+        valid: () -> Boolean,
+    ): Boolean {
+        val sent = withContext(Dispatchers.IO) {
+            dev.lelonio.square.data.RemoteConnect.transferTo(soloistId) ||
+                soloistLink.sender.play(
+                    dev.lelonio.square.playback.soloist.SoloistPlayRequest(
+                        uris = listOf(remote.uri),
+                        index = 0,
+                        positionMs = remote.positionMs.coerceAtLeast(0),
+                        paused = false,
+                        contextUri = remote.realContext,
+                    ),
+                )
+        }
+        if (!sent || !valid()) return false
+        val taken = kotlinx.coroutines.withTimeoutOrNull(PHONE_ACQUISITION_MS) {
+            dev.lelonio.square.data.RemoteConnect.soloistActive.first { it }
+        } != null
+        if (!taken || !valid()) return false
+        if (playerKind != PlayerKind.SOLOIST) {
+            accountLifecycle.exclusive {
+                if (valid() && playerKind != PlayerKind.SOLOIST) swapPlayerOwned(PlayerKind.SOLOIST, restore = false)
+            }
+        }
+        return valid() && playerKind == PlayerKind.SOLOIST
     }
 
     /**
@@ -1382,6 +1470,12 @@ class PlaybackService : MediaLibraryService() {
         // Coming back to a parked one: nothing to build and nothing to connect.
         val parked = parkedSpotify
         if (parked != null && kind == PlayerKind.SPOTIFY) {
+            // Back from Soloist (S4): librespot goes on from where Soloist was (its queue, its
+            // song, its position), not from the queue it had before Soloist, and keeps playing
+            // if Soloist was. Read before Soloist's player is emptied.
+            val fromSoloist = playerKind == PlayerKind.SOLOIST
+            val soloistPlaying = fromSoloist && player.playWhenReady
+            if (fromSoloist && restore) runCatching { saveTimeline() }
             runCatching {
                 player.stop()
                 player.clearMediaItems()
@@ -1393,7 +1487,8 @@ class PlaybackService : MediaLibraryService() {
             player = parked
             session?.player = attachAirPodsPlayer()
             container.wearBridge.attach(session?.player ?: player)
-            if (restore) restoreQueue()
+            if (restore) restoreQueue(replace = fromSoloist)
+            if (fromSoloist && restore && soloistPlaying) runCatching { player.play() }
             observeForSaving()
             return
         }
@@ -2046,9 +2141,10 @@ class PlaybackService : MediaLibraryService() {
      * something and only then did the engine finish connecting, and overwriting
      * that would be worse than not restoring at all.
      */
-    private fun restoreQueue(handOverNow: Boolean = true) {
+    /** [replace]: the saved queue goes in over the one librespot holds (back from Soloist). */
+    private fun restoreQueue(handOverNow: Boolean = true, replace: Boolean = false) {
         val engine = librespot ?: return
-        if (player.mediaItemCount > 0) {
+        if (player.mediaItemCount > 0 && !replace) {
             // Already on screen from the early restore; all that is left is to
             // give it to the engine that has just come up.
             if (handOverNow) engine.handOverToEngine()
@@ -2427,6 +2523,9 @@ class PlaybackService : MediaLibraryService() {
         internal val connections = PlaybackConnectionGate()
         private const val TAG = "PlaybackService"
         private const val PHONE_ACQUISITION_MS = 4_000L
+
+        /** How long the account must say "elsewhere" before Soloist's player gives way (S5). */
+        private const val SOLOIST_ELSEWHERE_MS = 1_500L
         private val accountLifecycle = AccountLifecycle()
         private val ownershipScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var activeService: PlaybackService? = null

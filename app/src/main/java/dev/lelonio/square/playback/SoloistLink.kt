@@ -7,13 +7,16 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Looper
 import androidx.media3.common.util.UnstableApi
+import dev.lelonio.square.data.RemoteConnect
 import dev.lelonio.square.nativecore.NativeBridge
 import dev.lelonio.square.playback.soloist.Soloist
 import dev.lelonio.square.playback.soloist.SoloistFallback
 import dev.lelonio.square.playback.soloist.SoloistPlayer
 import dev.lelonio.square.playback.soloist.SoloistQueueSender
 import dev.lelonio.square.playback.soloist.SoloistRenewalWorker
+import dev.lelonio.square.playback.soloist.SoloistDeviceSighting
 import dev.lelonio.square.playback.soloist.SoloistMessages
+import dev.lelonio.square.playback.soloist.SoloistTakeover
 import dev.lelonio.square.playback.soloist.SoloistSwitch
 import dev.lelonio.square.playback.soloist.TrackKind
 import kotlinx.coroutines.CoroutineScope
@@ -56,8 +59,11 @@ class SoloistLink(
      * no effect applies (speed, pitch, reverb, karaoke, crossfade) and their
      * controls are hidden or off, with a word why.
      */
-    private val _front = MutableStateFlow(false)
-    val front: StateFlow<Boolean> = _front.asStateFlow()
+    val front: StateFlow<Boolean> get() = SoloistFront.active
+
+    /** The account check from the app account's Connect devices (S5, Square's #261). */
+    private val sighting = SoloistDeviceSighting(now = System::currentTimeMillis)
+    private var devicesWatch: Job? = null
 
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var watch: Job? = null
@@ -79,6 +85,13 @@ class SoloistLink(
         soloist.appUsername = { runCatching { NativeBridge.username() }.getOrNull()?.takeIf { it.isNotBlank() } }
         watch = io.launch {
             soloist.engine.status.collect { refresh() }
+        }
+        // Soloist signed in to the app's account is one of its devices: seen there, the
+        // same account; not seen for a while, another one (then librespot plays).
+        devicesWatch = io.launch {
+            RemoteConnect.devices.collect { devices ->
+                sighting.onDevices(devices.map { it.id })?.let { seen -> soloist.engine.onAppDevices(seen) }
+            }
         }
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         networkCallback = object : ConnectivityManager.NetworkCallback() {
@@ -103,6 +116,8 @@ class SoloistLink(
         networkCallback = null
         watch?.cancel()
         switchWatch?.cancel()
+        devicesWatch?.cancel()
+        RemoteConnect.setSoloistDevice(null)
         handover?.cancel()
         io.cancel()
     }
@@ -131,11 +146,28 @@ class SoloistLink(
         val engine = soloist.engine
         val now = runCatching { engine.decision() }.getOrNull()
         decision = now
-        val plays = now?.soloist == true && engine.status.value.loggedIn
+        val status = engine.status.value
+        val plays = now?.soloist == true && status.loggedIn
         _playsNow.value = plays
-        // The phone shows once in the account's devices: as Soloist (S5's HIDE_DEVICE).
-        NativeBridge.setConnectHidden(plays)
+        // The phone shows once in the account's devices: as Soloist (S5's HIDE_DEVICE), and
+        // while pairing too, so the only phone the Spotify app offers is the one to choose
+        // (the lesson of Square's #261).
+        NativeBridge.setConnectHidden(plays || status.pairing)
+        // And the app knows that device for this phone's own (S5): the pickers, the output
+        // switcher and the watch list it as the phone, a transfer to it is the phone taking
+        // the music, and its playing is not "elsewhere".
+        RemoteConnect.setSoloistDevice(if (plays) status.deviceId else null)
+        sighting.onSoloist(status.deviceId, status.loggedIn)
     }
+
+    /**
+     * Where "play it on this phone" goes for [uri] (the app's picker, the output
+     * switcher, the watch's «move to phone»): Soloist's Connect id when Soloist
+     * plays here and would play this song, else null (librespot takes it, as
+     * before). S5.
+     */
+    fun handbackDevice(uri: String?): String? =
+        soloist.engine.status.value.deviceId?.takeIf { wantsSoloist(uri) && RemoteConnect.isSoloist(it) }
 
     /** Which player a queue starting at [uri] goes to: Soloist, unless the song is a download, a local file, or the phone is offline. */
     fun wantsSoloist(uri: String?): Boolean {
@@ -176,7 +208,7 @@ class SoloistLink(
      * fades out and pauses: no silence between the two.
      */
     fun onSoloistFront(parked: LibrespotPlayer?, fadeOutParked: (() -> Unit) -> Unit) {
-        _front.value = true
+        SoloistFront.active.value = true
         NativeBridge.setSoloistOwns(true)
         handover?.cancel()
         if (parked == null) return
@@ -197,7 +229,7 @@ class SoloistLink(
 
     /** librespot (or a local file) is the session's player again. */
     fun onSoloistLeft() {
-        _front.value = false
+        SoloistFront.active.value = false
         handover?.cancel()
         NativeBridge.setKeepSounding(false)
         NativeBridge.setSoloistOwns(false)
@@ -205,6 +237,13 @@ class SoloistLink(
     }
 
     companion object {
+        /**
+         * A queue already playing on librespot when Soloist becomes ready: it
+         * waits for the next queue (Square's way) until Alessio chooses; set
+         * [SoloistTakeover.AT_ONCE] to move it where it is. See S4-S5.md.
+         */
+        val TAKEOVER = SoloistTakeover.NEXT_QUEUE
+
         /** How long librespot goes on at most while Soloist starts. */
         const val HANDOVER_MS = 8_000L
         const val FADE_MS = 400L
