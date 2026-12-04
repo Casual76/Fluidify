@@ -530,4 +530,18 @@
     <string name="history_import_partial">Aktuelle Beobachtungen teilweise importiert; die Abdeckung ist begrenzt.</string>
     <string name="history_delete">Verlauf dieses Kontos löschen</string>
     <string name="history_delete_confirm">Alle Wiedergaben und Importabdeckungsdaten für %1$s auf diesem Telefon löschen? Dies kann nicht rückgängig gemacht werden. Die Aufzeichnung wird fortgesetzt, wenn sie aktiviert ist.</string>
+    <string name="wrapped_title">Dein Wrapped %1$d</string>
+    <string name="wrapped_subtitle">Erlebe dein Jahr auf Spotify noch einmal.</string>
+    <string name="wrapped_go">Los geht’s!</string>
+    <string name="wrapped_for_you">Nur für dich</string>
+    <string name="wrapped_top_songs">Deine Top-Songs %1$d</string>
+    <string name="wrapped_playlist_n">Wrapped %1$d · Playlist %2$d</string>
+    <string name="wrapped_next">Nächste Story</string>
+    <string name="wrapped_previous">Vorherige Story</string>
+    <string name="wrapped_pause">Storys pausieren</string>
+    <string name="wrapped_resume">Storys fortsetzen</string>
+    <string name="wrapped_close">Wrapped schließen</string>
+    <string name="wrapped_mute">Musik stummschalten</string>
+    <string name="wrapped_unmute">Musik einschalten</string>
+    <string name="wrapped_play_song">%1$s abspielen</string>
 </resources>

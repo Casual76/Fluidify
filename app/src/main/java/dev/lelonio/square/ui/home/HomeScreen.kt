@@ -49,6 +49,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -110,6 +111,12 @@ import java.util.Calendar
  */
 private enum class Feed(@StringRes val label: Int) {
     ALL(R.string.feed_all),
+    /**
+     * The year's Wrapped, as Spotify's app has it under its chip: the door to the stories, then
+     * the account's Wrapped playlists and Spotify's hub for the year. Only while there is a
+     * Wrapped to show (see `rememberWrappedOffer`), right after "All", where Spotify puts it.
+     */
+    WRAPPED(R.string.wrapped_chip),
     FOR_YOU(R.string.feed_for_you),
     LIBRARY(R.string.library),
     RELEASES(R.string.feed_releases),
@@ -191,6 +198,8 @@ fun HomeScreen(
 ) {
     when (state) {
         MainViewModel.UiState.LoggedOut -> Centered {
+            // Nothing of the account's year stays in the app once it has signed out.
+            LaunchedEffect(Unit) { dev.lelonio.square.data.wrapped.SpotifyWrapped.forget() }
             AppIcon(84.dp)
             FluidifyWordmark(height = 28.dp)
             Text(
@@ -246,7 +255,57 @@ fun HomeScreen(
             // page that forgets which shelf you were reading is the same
             // complaint as one that forgets where you were in it.
             var filterName by rememberSaveable { mutableStateOf(Feed.ALL.name) }
-            val filter = Feed.entries.firstOrNull { it.name == filterName } ?: Feed.ALL
+            // The year's Wrapped, read once from Spotify in its season; its chip shows only
+            // while there is one, and a chip that goes (the season closes) leaves "All" lit.
+            val wrapped by dev.lelonio.square.ui.wrapped.rememberWrappedOffer()
+            val chips = remember(wrapped != null) {
+                Feed.entries.filter { it != Feed.WRAPPED || wrapped != null }
+            }
+            val filter = chips.firstOrNull { it.name == filterName } ?: Feed.ALL
+            var wrappedOpen by rememberSaveable { mutableStateOf(false) }
+            // A Wrapped that goes (the season closes, another account) takes its stories with it,
+            // rather than leaving them to open by themselves the next time there is one.
+            LaunchedEffect(wrapped == null) { if (wrapped == null) wrappedOpen = false }
+            val wrappedHub by dev.lelonio.square.data.wrapped.SpotifyWrapped.hub.collectAsState()
+            val wrappedHubLoading by dev.lelonio.square.data.wrapped.SpotifyWrapped.hubLoading.collectAsState()
+            val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+            LaunchedEffect(filter) {
+                if (filter == Feed.WRAPPED) {
+                    dev.lelonio.square.data.wrapped.SpotifyWrapped.loadHub(
+                        (appContext as dev.lelonio.square.SquareApplication).gateway,
+                    )
+                }
+            }
+            val wrappedLabel = stringResource(R.string.wrapped_chip)
+            val wrappedOwnTitle = stringResource(R.string.wrapped_for_you)
+            val wrappedTopSongs = wrapped?.let { stringResource(R.string.wrapped_top_songs, it.year) }.orEmpty()
+            val wrappedOtherName = stringResource(R.string.wrapped_playlist_n)
+            val wrappedShelves = remember(wrapped, wrappedHub, state.playlists, shelves) {
+                val offer = wrapped ?: return@remember emptyList()
+                val own = dev.lelonio.square.data.wrapped.WrappedHub.ownPlaylists(
+                    uris = offer.playlists,
+                    known = state.playlists + shelves.flatMap { it.items } + wrappedHub.orEmpty().flatMap { it.items },
+                    fallbackName = wrappedTopSongs,
+                    otherName = { n -> String.format(wrappedOtherName, offer.year, n) },
+                )
+                dev.lelonio.square.data.wrapped.WrappedHub.shelves(own, wrappedOwnTitle, wrappedHub.orEmpty())
+            }
+            wrapped?.let { offer ->
+                if (wrappedOpen) {
+                    dev.lelonio.square.ui.wrapped.WrappedStories(
+                        stories = offer.stories,
+                        year = offer.year,
+                        onPlaySong = { song ->
+                            onPlayFeed(
+                                listOf(CatalogTrack(uri = song.uri, name = song.name, artist = song.artist, artworkUrl = song.cover)),
+                                0,
+                                wrappedLabel,
+                            )
+                        },
+                        onDismiss = { wrappedOpen = false },
+                    )
+                }
+            }
             // Read once here rather than inside the rows: the label travels
             // with the play so the player can say where the song came from,
             // and that is a plain string by the time it leaves this screen.
@@ -399,7 +458,7 @@ fun HomeScreen(
                 val columns = artistColumns
                 val showForYou = (current == Feed.ALL && ownFeed) || current == Feed.FOR_YOU
                 val filter = current
-                val notice = i10HomeNotice(I10HomeFilter.valueOf(current.name), feed,
+                val notice = if (current == Feed.WRAPPED) null else i10HomeNotice(I10HomeFilter.valueOf(current.name), feed,
                     visibleShelves.isNotEmpty(), playlists.isNotEmpty(), recent.isNotEmpty())
 
                 LazyColumn(
@@ -441,6 +500,7 @@ fun HomeScreen(
                             // mean "this is what you are looking at because you
                             // asked for it".
                             highlighted = filter,
+                            chips = chips,
                             topPadding = barHeight,
                             onFilter = { filterName = it.name },
                             onOpenSettings = onOpenSettings,
@@ -485,6 +545,35 @@ fun HomeScreen(
                 // API round trip a second or two behind, and without a
                 // placeholder the page arrived in two halves and shifted under
                 // whatever was being read.
+                if (filter == Feed.WRAPPED) {
+                    wrapped?.let { offer ->
+                        item(key = "wrapped-hero", contentType = "wrapped-hero") {
+                            dev.lelonio.square.ui.wrapped.WrappedHero(
+                                year = offer.year,
+                                onOpen = { wrappedOpen = true },
+                                modifier = Modifier.padding(
+                                    start = 20.dp,
+                                    end = 20.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
+                                    top = 12.dp,
+                                ),
+                            )
+                        }
+                    }
+                    wrappedShelves.forEach { shelf ->
+                        item(contentType = "shelf") { Heading(shelf.title) }
+                        item(contentType = "shelf") {
+                            Carousel(shelf.items, key = { it.uri }) { entry ->
+                                PlaylistTile(entry) { onOpenPlaylist(entry) }
+                            }
+                        }
+                    }
+                    if (wrappedHub == null && wrappedHubLoading) {
+                        item(contentType = "skeleton") {
+                            SkeletonSection(tileWidth = 152.dp, tileHeight = 152.dp)
+                        }
+                    }
+                }
+
                 if (filter == Feed.ALL || filter == Feed.FOR_YOU) {
                     visibleShelves.forEach { shelf ->
                         item(contentType = "shelf") { Heading(shelf.title) }
@@ -611,7 +700,7 @@ fun HomeScreen(
                     }
                 }
 
-                if (recent.isNotEmpty() && filter != Feed.ARTISTS) {
+                if (recent.isNotEmpty() && filter != Feed.ARTISTS && filter != Feed.WRAPPED) {
                     item(contentType = Feed.LIBRARY.name) { Heading(stringResource(R.string.play_again)) }
                     item(contentType = Feed.LIBRARY.name) {
                         LazyRow(
@@ -861,6 +950,8 @@ private fun Header(
     onLockupPlaced: (top: Float, height: Float) -> Unit,
     /** The chip drawn as active: the one that was tapped. */
     highlighted: Feed,
+    /** The chips there are today: the Wrapped's only in its season. */
+    chips: List<Feed>,
     topPadding: Dp,
     onFilter: (Feed) -> Unit,
     onOpenSettings: () -> Unit,
@@ -1008,12 +1099,12 @@ private fun Header(
 
         // The chips carry the header's bottom margin with them; without them
         // the list would start against the app's own name.
-        if (showFilters) FilterRow(highlighted, onFilter) else Spacer(Modifier.height(16.dp))
+        if (showFilters) FilterRow(highlighted, chips, onFilter) else Spacer(Modifier.height(16.dp))
     }
 }
 
 @Composable
-private fun FilterRow(selected: Feed, onSelect: (Feed) -> Unit) {
+private fun FilterRow(selected: Feed, chips: List<Feed>, onSelect: (Feed) -> Unit) {
     LazyRow(
         // The panel's room to the contents, not to the row; see Carousel.
         contentPadding = PaddingValues(
@@ -1023,7 +1114,7 @@ private fun FilterRow(selected: Feed, onSelect: (Feed) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.padding(top = 14.dp, bottom = 10.dp),
     ) {
-        items(Feed.entries.toList(), key = { it.name }) { entry ->
+        items(chips, key = { it.name }) { entry ->
             // The engine's chip (3.0): a glass button where the page has a
             // canvas, which this one does. The app drew its own flat copy here
             // because five real panes in a row that scrolls had measured
@@ -1033,6 +1124,12 @@ private fun FilterRow(selected: Feed, onSelect: (Feed) -> Unit) {
                 label = stringResource(entry.label),
                 selected = entry == selected,
                 onClick = { onSelect(entry) },
+                // The Wrapped's chip carries a mark of its own: an occasion, not one more filter.
+                leading = if (entry == Feed.WRAPPED) {
+                    { dev.lelonio.square.ui.wrapped.WrappedChipMark() }
+                } else {
+                    null
+                },
             )
         }
     }

@@ -551,4 +551,19 @@
     <string name="history_import_partial">Partial recent observations imported; coverage is limited.</string>
     <string name="history_delete">Delete this account history</string>
     <string name="history_delete_confirm">Delete all listening records and import coverage for %1$s on this phone? This cannot be undone. Recording will continue if enabled.</string>
+    <string name="wrapped_chip" translatable="false">Wrapped</string>
+    <string name="wrapped_title">Your Wrapped %1$d</string>
+    <string name="wrapped_subtitle">Relive your year on Spotify.</string>
+    <string name="wrapped_go">Let’s go!</string>
+    <string name="wrapped_for_you">Just for you</string>
+    <string name="wrapped_top_songs">Your Top Songs %1$d</string>
+    <string name="wrapped_playlist_n">Wrapped %1$d · playlist %2$d</string>
+    <string name="wrapped_next">Next story</string>
+    <string name="wrapped_previous">Previous story</string>
+    <string name="wrapped_pause">Pause the stories</string>
+    <string name="wrapped_resume">Resume the stories</string>
+    <string name="wrapped_close">Close Wrapped</string>
+    <string name="wrapped_mute">Mute the music</string>
+    <string name="wrapped_unmute">Turn the music on</string>
+    <string name="wrapped_play_song">Play %1$s</string>
 </resources>

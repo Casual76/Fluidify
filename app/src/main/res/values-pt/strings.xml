@@ -541,4 +541,18 @@
     <string name="history_import_partial">Observações recentes parcialmente importadas; a cobertura é limitada.</string>
     <string name="history_delete">Eliminar o histórico desta conta</string>
     <string name="history_delete_confirm">Eliminar todas as reproduções e os dados de cobertura de importações de %1$s neste telemóvel? Esta ação é irreversível. O registo continuará se estiver ativado.</string>
+    <string name="wrapped_title">Seu Wrapped %1$d</string>
+    <string name="wrapped_subtitle">Reviva seu ano no Spotify.</string>
+    <string name="wrapped_go">Vamos lá!</string>
+    <string name="wrapped_for_you">Só para você</string>
+    <string name="wrapped_top_songs">Suas músicas favoritas de %1$d</string>
+    <string name="wrapped_playlist_n">Wrapped %1$d · playlist %2$d</string>
+    <string name="wrapped_next">Próxima história</string>
+    <string name="wrapped_previous">História anterior</string>
+    <string name="wrapped_pause">Pausar as histórias</string>
+    <string name="wrapped_resume">Retomar as histórias</string>
+    <string name="wrapped_close">Fechar o Wrapped</string>
+    <string name="wrapped_mute">Silenciar a música</string>
+    <string name="wrapped_unmute">Ligar a música</string>
+    <string name="wrapped_play_song">Tocar %1$s</string>
 </resources>

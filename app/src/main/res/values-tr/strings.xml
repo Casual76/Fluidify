@@ -545,4 +545,18 @@
     <string name="history_import_partial">Son gözlemler kısmen içe aktarıldı; kapsam sınırlı.</string>
     <string name="history_delete">Bu hesabın geçmişini sil</string>
     <string name="history_delete_confirm">Bu telefondaki %1$s hesabına ait tüm dinleme kayıtları ve içe aktarma kapsamı verileri silinsin mi? Bu işlem geri alınamaz. Etkinse kayıt devam eder.</string>
+    <string name="wrapped_title">%1$d Wrapped’ın</string>
+    <string name="wrapped_subtitle">Spotify’daki yılını yeniden yaşa.</string>
+    <string name="wrapped_go">Hadi başlayalım!</string>
+    <string name="wrapped_for_you">Sadece senin için</string>
+    <string name="wrapped_top_songs">%1$d En Sevdiğin Şarkılar</string>
+    <string name="wrapped_playlist_n">Wrapped %1$d · çalma listesi %2$d</string>
+    <string name="wrapped_next">Sonraki hikâye</string>
+    <string name="wrapped_previous">Önceki hikâye</string>
+    <string name="wrapped_pause">Hikâyeleri duraklat</string>
+    <string name="wrapped_resume">Hikâyeleri sürdür</string>
+    <string name="wrapped_close">Wrapped’ı kapat</string>
+    <string name="wrapped_mute">Müziği kapat</string>
+    <string name="wrapped_unmute">Müziği aç</string>
+    <string name="wrapped_play_song">%1$s çal</string>
 </resources>
