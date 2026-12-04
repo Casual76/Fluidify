@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_root_collection_unconfirmed">İşlem onaylanmadı. Tekrar denemeden önce koleksiyonu kontrol et.</string>
+    <string name="wf_root_queue_remaining">%1$s kaldı</string>
+    <string name="wf_root_queue_until_cycle">Sonraki tura %1$s</string>
+    <string name="wf_root_queue_until_track">Şarkının tekrarına %1$s</string>
+    <string name="wf_root_queue_at_least">en az %1$s</string>
+    <string name="wf_root_queue_unknown">Süre bilinmiyor</string>
+    <string name="wf_root_enqueue_album">Albümü sıraya ekle</string>
+    <string name="wf_root_enqueue_collection">Sıraya ekle</string>
+    <string name="wf_root_queue_loading">Şarkılar yükleniyor…</string>
+    <string name="wf_root_queue_added">Sıraya eklendi</string>
+    <string name="wf_root_queue_failed">Bu şarkılar eklenemedi. Tekrar dene.</string>
+    <string name="wf_root_queue_empty">Eklenebilecek şarkı yok</string>
+</resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i03_call_gestures">Arama hareketleri</string>
+    <string name="wf_i03_call_access_granted">Her iki arama izni de verildi</string>
+    <string name="wf_i03_call_access_both_missing">Telefon durumuna ve arama yanıtlamaya izin ver</string>
+    <string name="wf_i03_call_access_phone_missing">Telefon durumu erişimi eksik</string>
+    <string name="wf_i03_call_access_answer_missing">Arama yanıtlama erişimi eksik</string>
+    <string name="wf_i03_allow_call_access">Erişime izin ver</string>
+    <string name="wf_i03_audio_submitted">Ses isteği gönderildi</string>
+    <string name="wf_i03_audio_waiting">Android bekleniyor…</string>
+    <string name="wf_i03_audio_settings">Bluetooth ayarlarından devam et</string>
+    <string name="wf_i03_audio_denied">Ses isteği kullanılamıyor. Bluetooth ayarlarını kontrol et.</string>
+    <string name="wf_i03_choose_pair">AirPods’unu seç</string>
+    <string name="wf_i03_verify_pair_note">Bluetooth adı yalnızca bir etikettir. Seçilen cihazı doğrula.</string>
+</resources>

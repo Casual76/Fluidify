@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i07_playlist_waiting">Indisponible pour le moment. Le chargement se fera au retour de la connexion.</string>
+    <string name="wf_i07_search_retry">Réessayer</string>
+    <string name="wf_i07_feed_retry">Certaines suggestions sont indisponibles. Réessayer</string>
+    <string name="wf_i07_radio_waiting">Préparation de la radio… Touchez pour annuler.</string>
+    <string name="wf_i07_radio_failed">Radio indisponible. Réessayez depuis le lecteur. Touchez pour fermer.</string>
+    <string name="wf_i07_radio_offline">La radio nécessite une connexion. Touchez pour fermer.</string>
+</resources>

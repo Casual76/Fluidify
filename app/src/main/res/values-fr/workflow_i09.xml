@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i09_search">Rechercher une collection</string>
+    <string name="wf_i09_clear">Effacer la recherche</string>
+    <string name="wf_i09_close">Fermer la recherche</string>
+    <string name="wf_i09_no_results">Aucune collection trouvée</string>
+    <string name="wf_i09_download_collection">Collection téléchargée</string>
+    <string name="wf_i09_download_count">%1$d sur %2$d téléchargés</string>
+    <string name="wf_i09_partial">Téléchargement incomplet</string>
+    <string name="wf_i09_retry_download">Relancer les téléchargements manquants</string>
+    <string name="wf_i09_file_failed">Échec du téléchargement</string>
+    <string name="wf_i09_retry_pending">Échecs : %1$d · nouvel essai prévu</string>
+    <string name="wf_i09_download_failed">Échecs : %1$d</string>
+    <string name="wf_i09_retry_source">Terminer le chargement de la collection</string>
+</resources>

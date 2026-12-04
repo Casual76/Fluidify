@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i14_title">Dinleme geçmişi</string>
+    <string name="wf_i14_library_detail">Kayıtlı dinlemelerin</string>
+    <string name="wf_i14_search">Şarkı veya sanatçı ara</string>
+    <string name="wf_i14_clear">Aramayı temizle</string>
+    <string name="wf_i14_close_search">Aramayı kapat</string>
+    <string name="wf_i14_scope">Spotify’dan içe aktarılanlar dahil, bu telefonda tutulan dinlemeler.</string>
+    <string name="wf_i14_recording_paused">Kayıt duraklatıldı. Kayıtlı dinlemeler burada kalır.</string>
+    <string name="wf_i14_no_account">Geçmişini görmek için oturum aç</string>
+    <string name="wf_i14_no_account_detail">Her hesabın kendi geçmişi vardır.</string>
+    <string name="wf_i14_empty">Henüz kayıtlı dinleme yok</string>
+    <string name="wf_i14_empty_detail">Kaydedilen dinlemeler ve mevcut Spotify içe aktarmaları burada görünür.</string>
+    <string name="wf_i14_no_results">Eşleşme yok</string>
+    <string name="wf_i14_no_results_detail">Başka bir şarkı veya sanatçı dene.</string>
+    <string name="wf_i14_error">Geçmiş kullanılamıyor</string>
+    <string name="wf_i14_error_detail">Kayıtlı dinlemeleri yeniden okumayı dene.</string>
+    <string name="wf_i14_more_error">Daha fazla dinleme okunamadı.</string>
+    <string name="wf_i14_retry">Tekrar dene</string>
+    <string name="wf_i14_imported_time">%1$s · Spotify</string>
+</resources>

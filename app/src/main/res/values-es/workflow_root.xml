@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_root_collection_unconfirmed">Acción sin confirmar. Revisa la colección antes de volver a intentarlo.</string>
+    <string name="wf_root_queue_remaining">Quedan %1$s</string>
+    <string name="wf_root_queue_until_cycle">%1$s hasta la próxima vuelta</string>
+    <string name="wf_root_queue_until_track">%1$s hasta que se repita la canción</string>
+    <string name="wf_root_queue_at_least">al menos %1$s</string>
+    <string name="wf_root_queue_unknown">Duración no disponible</string>
+    <string name="wf_root_enqueue_album">Añadir álbum a la cola</string>
+    <string name="wf_root_enqueue_collection">Añadir a la cola</string>
+    <string name="wf_root_queue_loading">Cargando canciones…</string>
+    <string name="wf_root_queue_added">Añadido a la cola</string>
+    <string name="wf_root_queue_failed">No se pudieron añadir estas canciones. Inténtalo de nuevo.</string>
+    <string name="wf_root_queue_empty">No hay canciones disponibles para añadir</string>
+</resources>

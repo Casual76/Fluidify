@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i03_call_gestures">Gestos en llamadas</string>
+    <string name="wf_i03_call_access_granted">Los dos permisos de llamada concedidos</string>
+    <string name="wf_i03_call_access_both_missing">Permite el estado del teléfono y responder llamadas</string>
+    <string name="wf_i03_call_access_phone_missing">Falta el acceso al estado del teléfono</string>
+    <string name="wf_i03_call_access_answer_missing">Falta el acceso para responder llamadas</string>
+    <string name="wf_i03_allow_call_access">Permitir acceso</string>
+    <string name="wf_i03_audio_submitted">Solicitud de audio enviada</string>
+    <string name="wf_i03_audio_waiting">Esperando a Android…</string>
+    <string name="wf_i03_audio_settings">Continúa en los ajustes de Bluetooth</string>
+    <string name="wf_i03_audio_denied">Solicitud de audio no disponible. Revisa los ajustes de Bluetooth.</string>
+    <string name="wf_i03_choose_pair">Elige tus AirPods</string>
+    <string name="wf_i03_verify_pair_note">El nombre Bluetooth es solo una etiqueta. Comprueba el dispositivo seleccionado.</string>
+</resources>

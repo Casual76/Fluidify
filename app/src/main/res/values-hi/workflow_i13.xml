@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i13_follow_song">गाने के साथ चलें</string>
+    <string name="wf_i13_translation_failed">अनुवाद उपलब्ध नहीं है</string>
+    <string name="wf_i13_retry_translation">अनुवाद फिर आज़माएँ</string>
+    <string name="wf_i13_translation_unchanged">कोई अतिरिक्त अनुवाद नहीं</string>
+    <string name="wf_i13_translation_loading">अनुवाद हो रहा है</string>
+    <string name="wf_i13_on">चालू</string>
+    <string name="wf_i13_off">बंद</string>
+    <string name="wf_i13_move_up">पहले ले जाएँ</string>
+    <string name="wf_i13_move_down">बाद में ले जाएँ</string>
+    <string name="wf_i13_queue_position">%2$d में से %1$d</string>
+    <string name="wf_i13_karaoke_value">आवाज़ में कमी: %1$d%%</string>
+    <string name="wf_i13_karaoke_more">आवाज़ और कम करें</string>
+    <string name="wf_i13_karaoke_less">आवाज़ कम घटाएँ</string>
+    <string name="wf_i13_karaoke_off">कराओके बंद करें</string>
+    <string name="wf_i13_screen_on">स्क्रीन चालू रखें</string>
+    <string name="wf_i13_screen_on_note">जब तक फ़ुलस्क्रीन प्लेयर खुला है और संगीत चल रहा है</string>
+</resources>

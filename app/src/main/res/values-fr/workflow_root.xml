@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_root_collection_unconfirmed">Action non confirmée. Vérifiez la collection avant de réessayer.</string>
+    <string name="wf_root_queue_remaining">Reste %1$s</string>
+    <string name="wf_root_queue_until_cycle">%1$s avant le prochain tour</string>
+    <string name="wf_root_queue_until_track">%1$s avant la répétition du titre</string>
+    <string name="wf_root_queue_at_least">au moins %1$s</string>
+    <string name="wf_root_queue_unknown">Durée indisponible</string>
+    <string name="wf_root_enqueue_album">Ajouter l’album à la file</string>
+    <string name="wf_root_enqueue_collection">Ajouter à la file</string>
+    <string name="wf_root_queue_loading">Chargement des titres…</string>
+    <string name="wf_root_queue_added">Ajouté à la file</string>
+    <string name="wf_root_queue_failed">Impossible d’ajouter ces titres. Réessayez.</string>
+    <string name="wf_root_queue_empty">Aucun titre à ajouter</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i07_playlist_waiting">Şimdilik kullanılamıyor. Bağlantı geri geldiğinde yüklenecek.</string>
+    <string name="wf_i07_search_retry">Tekrar dene</string>
+    <string name="wf_i07_feed_retry">Bazı öneriler kullanılamıyor. Tekrar dene</string>
+    <string name="wf_i07_radio_waiting">Radyo hazırlanıyor… İptal etmek için dokun.</string>
+    <string name="wf_i07_radio_failed">Radyo kullanılamıyor. Oynatıcıdan tekrar dene. Kapatmak için dokun.</string>
+    <string name="wf_i07_radio_offline">Radyo için bağlantı gerekiyor. Kapatmak için dokun.</string>
+</resources>

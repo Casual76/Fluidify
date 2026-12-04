@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_root_collection_unconfirmed">कार्रवाई की पुष्टि नहीं हुई। फिर कोशिश करने से पहले संग्रह जाँचें।</string>
+    <string name="wf_root_queue_remaining">%1$s बाकी</string>
+    <string name="wf_root_queue_until_cycle">अगले चक्र तक %1$s</string>
+    <string name="wf_root_queue_until_track">गाना दोहराने तक %1$s</string>
+    <string name="wf_root_queue_at_least">कम से कम %1$s</string>
+    <string name="wf_root_queue_unknown">अवधि उपलब्ध नहीं है</string>
+    <string name="wf_root_enqueue_album">एल्बम कतार में जोड़ें</string>
+    <string name="wf_root_enqueue_collection">कतार में जोड़ें</string>
+    <string name="wf_root_queue_loading">गाने लोड हो रहे हैं…</string>
+    <string name="wf_root_queue_added">कतार में जोड़ा गया</string>
+    <string name="wf_root_queue_failed">ये गाने नहीं जोड़े जा सके। फिर कोशिश करें।</string>
+    <string name="wf_root_queue_empty">जोड़ने के लिए कोई गाना उपलब्ध नहीं है</string>
+</resources>

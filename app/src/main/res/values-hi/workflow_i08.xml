@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i08_download_reading">पूरा संग्रह पढ़ा जा रहा है…</string>
+    <string name="wf_i08_download_incomplete">संग्रह अधूरा है। पढ़ना पूरा करने के लिए इसे ऑनलाइन खोलें।</string>
+</resources>

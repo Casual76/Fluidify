@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wf_i08_download_reading">Leyendo la colección completa…</string>
+    <string name="wf_i08_download_incomplete">Colección incompleta. Ábrela con conexión para terminar de leerla.</string>
+</resources>
