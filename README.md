@@ -23,7 +23,9 @@ The phone app requires Android 8.0 or later (API 26). The watch app requires Wea
 
 ## Building
 
-Install Android Studio, Android SDK platform 37, NDK **28.2.13676358**, CMake 3.22 or later, Git, Rust and `cargo-ndk`. Use a JDK compatible with Android Gradle Plugin 8.13.2. The native crate declares Rust 1.81 as its minimum; dependencies may require a newer toolchain.
+Install Android Studio, **JDK 21**, Android SDK platform 37, NDK **28.2.13676358**, CMake 3.22 or later, Git, Rust and `cargo-ndk`. The native crate declares Rust 1.81 as its minimum. Dependencies may require a newer toolchain.
+
+Gradle selects JDK 21 for the build and its JVM tests, including the Robolectric tests for Android API 36. If Gradle cannot find your JDK 21 installation, set `JAVA_HOME` to its root. You can use Android Studio's `jbr` directory if `jbr/bin/java -version` reports Java 21.
 
 ```bash
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
