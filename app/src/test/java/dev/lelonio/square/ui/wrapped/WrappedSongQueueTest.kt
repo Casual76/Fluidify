@@ -1,0 +1,81 @@
+package dev.lelonio.square.ui.wrapped
+
+import android.app.Application
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.lelonio.square.R
+import dev.lelonio.square.data.wrapped.WrappedFeed
+import dev.lelonio.square.ui.theme.SquareTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The song at the foot of a story is added to the queue and the stories go on (Alessio, 4/12:
+ * `WRAPPED_SONG_ADDS_TO_QUEUE`); the share button is there. Synthetic stories, no network, no audio.
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = Application::class, qualifiers = "w360dp-h800dp-mdpi")
+class WrappedSongQueueTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val song = WrappedFeed.Song("spotify:track:fixture", "Fixture Song", "Fixture Band", null)
+    private val story = WrappedFeed.Story(
+        id = "intro-1",
+        title = "Your top song",
+        accent = null,
+        blocks = listOf(WrappedFeed.Block.Line("Your top song", style = 3, color = null)),
+        song = song,
+    )
+
+    @Test fun theSongAddsToTheQueueOnceAndTheStoriesStayOpen() {
+        assertTrue(WRAPPED_SONG_ADDS_TO_QUEUE)
+        val played = mutableListOf<WrappedFeed.Song>()
+        var dismissed = false
+        // The stories and the aurora draw every frame: the clock moves only when asked.
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
+                WrappedStories(
+                    stories = listOf(story),
+                    year = 2026,
+                    onPlaySong = { played += it },
+                    onDismiss = { dismissed = true },
+                )
+            }
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithContentDescription(word(R.string.wrapped_share)).assertExists()
+        compose.onNodeWithContentDescription(word(R.string.wrapped_queue_song, "Fixture Song")).performClick()
+        compose.mainClock.advanceTimeByFrame()
+        compose.runOnIdle {
+            assertEquals(listOf(song), played)
+            assertFalse(dismissed)
+        }
+        // Said as added, and a second tap adds nothing.
+        compose.onNodeWithContentDescription(word(R.string.wrapped_song_queued, "Fixture Song")).performClick()
+        compose.mainClock.advanceTimeByFrame()
+        compose.runOnIdle {
+            assertEquals(listOf(song), played)
+            assertFalse(dismissed)
+        }
+    }
+
+    @Test fun theSharedFileIsNamedByYearAndStoryOnly() {
+        assertEquals("Wrapped-2026-intro-1.png", WrappedShare.fileName(2026, story))
+        assertEquals("Wrapped-2026-story.png", WrappedShare.fileName(2026, story.copy(id = "///")))
+        assertEquals(WrappedShare.MIME, "image/png")
+    }
+
+    private fun word(id: Int, vararg args: Any): String =
+        RuntimeEnvironment.getApplication().getString(id, *args)
+}

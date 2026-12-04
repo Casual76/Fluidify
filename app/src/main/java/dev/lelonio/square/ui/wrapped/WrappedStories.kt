@@ -90,6 +90,9 @@ import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.fill.Pause
 import com.adamglin.phosphoricons.fill.Play
 import com.adamglin.phosphoricons.regular.CaretLeft
+import com.adamglin.phosphoricons.regular.Check
+import com.adamglin.phosphoricons.regular.Export
+import com.adamglin.phosphoricons.regular.Queue
 import com.adamglin.phosphoricons.regular.CaretRight
 import com.adamglin.phosphoricons.regular.SpeakerHigh
 import com.adamglin.phosphoricons.regular.SpeakerSlash
@@ -103,6 +106,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidPressFeedback
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.fluid.output.rememberFluidShareImageRenderer
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
 import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
 import dev.lelonio.square.R
@@ -169,11 +173,11 @@ fun WrappedStories(
 }
 
 /**
- * What the song pill at the foot of a story does. False (as now): it closes the stories and plays
- * the song, replacing the queue like a song tapped anywhere else in the app. True: it adds the song
- * to the queue and the stories go on. An open question for Alessio; the choice is this one line.
+ * What the song pill at the foot of a story does. True (Alessio, 4/12): it adds the song to the
+ * queue and the stories go on, so whatever was playing before them is not replaced. False: it
+ * closes the stories and plays the song, replacing the queue like a song tapped anywhere else.
  */
-const val WRAPPED_SONG_ADDS_TO_QUEUE = false
+const val WRAPPED_SONG_ADDS_TO_QUEUE = true
 
 @Composable
 private fun StoriesWindow(
@@ -252,6 +256,36 @@ private fun StoriesWindow(
     fun step(delta: Int) = go(shownIndex.coerceIn(0, stories.lastIndex) + delta)
 
     BackHandler(enabled = !closing) { close() }
+
+    // A story as a picture (Alessio, 4/12): drawn off screen by the engine, then Android's share
+    // sheet. Only on the listener's tap; one at a time.
+    val renderer = rememberFluidShareImageRenderer()
+    var sharing by remember { mutableStateOf(false) }
+    val shareTitle = stringResource(R.string.wrapped_share)
+    val shareFailed = stringResource(R.string.wrapped_share_failed)
+    val shareHeading = stringResource(R.string.wrapped_title, year)
+    val signature = stringResource(R.string.app_name)
+    fun share() {
+        if (sharing || closing) return
+        sharing = true
+        val shown = stories[shownIndex.coerceIn(0, stories.lastIndex)]
+        scope.launch {
+            try {
+                val file = WrappedShare.render(renderer, shown, year, shareHeading, signature)
+                WrappedShare.share(context, file, shareTitle)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failed: Exception) {
+                android.util.Log.w("FluidifyWrapped", "share: ${failed.javaClass.simpleName}")
+                android.widget.Toast.makeText(context, shareFailed, android.widget.Toast.LENGTH_SHORT).show()
+            } finally {
+                sharing = false
+            }
+        }
+    }
+
+    // The songs added from the pill while the stories are open: once each, said on the pill.
+    var queued by rememberSaveable { mutableStateOf(listOf<String>()) }
 
     val audio = remember { WrappedAudio(context, scope) }
     DisposableEffect(audio) { onDispose { audio.release() } }
@@ -403,6 +437,8 @@ private fun StoriesWindow(
                 onPause = { paused = !paused },
                 onMute = { muted = !muted },
                 onClose = ::close,
+                onShare = ::share,
+                sharing = sharing,
                 pauseLabel = pauseLabel,
                 closeLabel = closeLabel,
             )
@@ -412,10 +448,13 @@ private fun StoriesWindow(
                 }
             }
             story.song?.let { song ->
-                SongPill(song = song, ink = ink, addsToQueue = songAddsToQueue, onPlay = {
+                SongPill(song = song, ink = ink, addsToQueue = songAddsToQueue, queued = song.uri in queued, onPlay = {
                     if (songAddsToQueue) {
-                        haptics.play(FluidHapticEvent.Confirm)
-                        onPlaySong(song)
+                        if (song.uri !in queued) {
+                            haptics.play(FluidHapticEvent.Confirm)
+                            queued = queued + song.uri
+                            onPlaySong(song)
+                        }
                     } else {
                         closing = true
                         audio.handOver()
@@ -498,6 +537,8 @@ private fun TopRow(
     onPause: () -> Unit,
     onMute: () -> Unit,
     onClose: () -> Unit,
+    onShare: () -> Unit,
+    sharing: Boolean,
     pauseLabel: String,
     closeLabel: String,
 ) {
@@ -521,6 +562,13 @@ private fun TopRow(
                 onMute,
             )
         }
+        RoundButton(
+            PhosphorIcons.Regular.Export,
+            stringResource(R.string.wrapped_share),
+            ink,
+            onShare,
+            enabled = !sharing,
+        )
         RoundButton(if (paused) PhosphorIcons.Fill.Play else PhosphorIcons.Fill.Pause, pauseLabel, ink, onPause)
         RoundButton(PhosphorIcons.Regular.X, closeLabel, ink, onClose)
     }
@@ -532,14 +580,16 @@ private fun RoundButton(
     label: String,
     ink: Color,
     onClick: () -> Unit,
+    enabled: Boolean = true,
 ) {
     // 48 dp: the smallest target Android's accessibility guidelines ask for.
     Box(
         Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .fluidPressable(onClick = onClick, role = Role.Button, feedback = FluidPressFeedback.ExpandRound)
-            .semantics { contentDescription = label },
+            .fluidPressable(onClick = onClick, enabled = enabled, role = Role.Button, feedback = FluidPressFeedback.ExpandRound)
+            .semantics { contentDescription = label }
+            .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(38.dp).clip(CircleShape).background(ink.copy(alpha = 0.14f)))
@@ -645,7 +695,7 @@ private fun storyStyle(size: TextUnit, weight: Int) = (
 )
 
 @Composable
-private fun StoryLine(line: WrappedFeed.Block.Line, accent: Color, ground: Color) {
+internal fun StoryLine(line: WrappedFeed.Block.Line, accent: Color, ground: Color) {
     val color = line.color?.let(::Color) ?: accent
     val box = line.box
     val shadowed = box == null && color.luminance() > 0.5f && ground.luminance() < 0.5f
@@ -674,7 +724,7 @@ private fun Modifier.wrapIn(box: WrappedFeed.Pill?, extraVertical: Dp = 0.dp): M
     }
 
 @Composable
-private fun StoryRow(row: WrappedFeed.Block.Row, accent: Color, ground: Color) {
+internal fun StoryRow(row: WrappedFeed.Block.Row, accent: Color, ground: Color) {
     val ink = if (row.box != null) readableOn(Color(row.box.color), accent) else accent
     Row(
         Modifier.fillMaxWidth().wrapIn(row.box, extraVertical = 4.dp),
@@ -721,7 +771,7 @@ private fun StoryCovers(urls: List<String>) {
 
 /** The minutes, counted up from nothing as the story opens; with reduced motion, the number. */
 @Composable
-private fun CountUp(value: Long, accent: Color, reduced: Boolean, modifier: Modifier = Modifier) {
+internal fun CountUp(value: Long, accent: Color, reduced: Boolean, modifier: Modifier = Modifier) {
     val shown = remember { Animatable(if (reduced) value.toFloat() else 0f) }
     val scale = LocalFluidMotionPolicy.current.specScale
     LaunchedEffect(value, reduced) {
@@ -745,8 +795,15 @@ private fun CountUp(value: Long, accent: Color, reduced: Boolean, modifier: Modi
 private const val COUNT_MS = 1_800
 
 @Composable
-private fun SongPill(song: WrappedFeed.Song, ink: Color, addsToQueue: Boolean, onPlay: () -> Unit) {
-    val playLabel = stringResource(if (addsToQueue) R.string.wrapped_queue_song else R.string.wrapped_play_song, song.name)
+private fun SongPill(song: WrappedFeed.Song, ink: Color, addsToQueue: Boolean, queued: Boolean, onPlay: () -> Unit) {
+    val playLabel = stringResource(
+        when {
+            queued -> R.string.wrapped_song_queued
+            addsToQueue -> R.string.wrapped_queue_song
+            else -> R.string.wrapped_play_song
+        },
+        song.name,
+    )
     Row(
         Modifier
             .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -754,8 +811,12 @@ private fun SongPill(song: WrappedFeed.Song, ink: Color, addsToQueue: Boolean, o
             .fillMaxWidth()
             .clip(FluidCapsuleShape)
             .background(ink.copy(alpha = 0.12f))
-            .fluidPressable(onClick = onPlay, role = Role.Button)
-            .semantics(mergeDescendants = true) { contentDescription = playLabel }
+            .fluidPressable(onClick = onPlay, enabled = !queued, role = Role.Button)
+            .semantics(mergeDescendants = true) {
+                contentDescription = playLabel
+                // Said when it changes to «… added to the queue».
+                liveRegion = LiveRegionMode.Polite
+            }
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -785,7 +846,11 @@ private fun SongPill(song: WrappedFeed.Song, ink: Color, addsToQueue: Boolean, o
             }
         }
         Icon(
-            PhosphorIcons.Fill.Play,
+            when {
+                queued -> PhosphorIcons.Regular.Check
+                addsToQueue -> PhosphorIcons.Regular.Queue
+                else -> PhosphorIcons.Fill.Play
+            },
             contentDescription = null,
             tint = ink,
             modifier = Modifier.padding(end = 10.dp).size(20.dp),

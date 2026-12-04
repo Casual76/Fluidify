@@ -571,4 +571,7 @@
     <string name="wrapped_unmute">Musik einschalten</string>
     <string name="wrapped_play_song">%1$s abspielen</string>
     <string name="wrapped_queue_song">%1$s zur Warteschlange hinzufügen</string>
+    <string name="wrapped_song_queued">%1$s zur Warteschlange hinzugefügt</string>
+    <string name="wrapped_share">Diese Story teilen</string>
+    <string name="wrapped_share_failed">Das Bild zum Teilen konnte nicht erstellt werden.</string>
 </resources>

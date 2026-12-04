@@ -582,4 +582,7 @@
     <string name="wrapped_unmute">Remettre la musique</string>
     <string name="wrapped_play_song">Écouter %1$s</string>
     <string name="wrapped_queue_song">Ajouter %1$s à la file d’attente</string>
+    <string name="wrapped_song_queued">%1$s ajouté à la file d’attente</string>
+    <string name="wrapped_share">Partager cette story</string>
+    <string name="wrapped_share_failed">Impossible de préparer l’image à partager.</string>
 </resources>

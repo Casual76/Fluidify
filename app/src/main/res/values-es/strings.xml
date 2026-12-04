@@ -582,4 +582,7 @@
     <string name="wrapped_unmute">Activar la música</string>
     <string name="wrapped_play_song">Reproducir %1$s</string>
     <string name="wrapped_queue_song">Añadir %1$s a la cola</string>
+    <string name="wrapped_song_queued">%1$s añadida a la cola</string>
+    <string name="wrapped_share">Compartir esta historia</string>
+    <string name="wrapped_share_failed">No se ha podido preparar la imagen para compartir.</string>
 </resources>

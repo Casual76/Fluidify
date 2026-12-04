@@ -583,4 +583,7 @@
     <string name="wrapped_unmute">Rimetti la musica</string>
     <string name="wrapped_play_song">Ascolta %1$s</string>
     <string name="wrapped_queue_song">Aggiungi %1$s alla coda</string>
+    <string name="wrapped_song_queued">%1$s aggiunto alla coda</string>
+    <string name="wrapped_share">Condividi questa storia</string>
+    <string name="wrapped_share_failed">Non sono riuscito a preparare l’immagine da condividere.</string>
 </resources>

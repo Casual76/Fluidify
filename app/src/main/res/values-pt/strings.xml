@@ -582,4 +582,7 @@
     <string name="wrapped_unmute">Ligar a música</string>
     <string name="wrapped_play_song">Tocar %1$s</string>
     <string name="wrapped_queue_song">Adicionar %1$s à fila</string>
+    <string name="wrapped_song_queued">%1$s adicionada à fila</string>
+    <string name="wrapped_share">Compartilhar esta história</string>
+    <string name="wrapped_share_failed">Não foi possível preparar a imagem para compartilhar.</string>
 </resources>
