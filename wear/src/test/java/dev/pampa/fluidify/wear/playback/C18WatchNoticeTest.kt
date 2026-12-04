@@ -20,7 +20,7 @@ import java.util.Locale
  * is for an account Spotify refuses whatever is tried.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = android.app.Application::class)
+@Config(sdk = [36], application = android.app.Application::class)
 class C18WatchNoticeTest {
 
     @Test fun theTwoRefusalsHaveTheirOwnCodesAndWords() {
