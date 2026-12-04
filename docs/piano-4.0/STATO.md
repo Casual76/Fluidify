@@ -4,7 +4,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## Ultimo aggiornamento
 
-2026-12-04 03:24 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
+2026-12-04 03:35 — orchestratore di Fluidify (Opus 5.5 xhigh, Claude terziario).
 
 ## Dove siamo
 
@@ -25,7 +25,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 | INT-2. Integrazione di R24 + A3 con il resto | Opus 5.5 high (Claude terziario), worktree da `69677ccf` | 4/12 01:53 | **finito e unito** alle 03:00 (merge `c8cb221d`): compila al primo colpo; telefono 2.377 test, rossi = i 36 noti + 1 test AirPods intermittente (gara di tempi nel test, codice AirPods uguale a `master`); traduzioni 4.0 aggiunte in de/es/fr/hi/pt/tr (13 frasi per lingua); privacy dello ZIP verificata (niente token, Client ID, chiave Soloist, email, cache; `endpoint = null` non manda niente; resta solo lo screenshot se allegato, con avviso e pennarello). APK `.e4` (firma di debug): `D:\t3-worktrees\Fluidify\t3-fe5599d8-262cb6de4153cac9\app\build\outputs\apk\debug\app-debug.apk` e `…\wear\build\outputs\apk\debug\wear-debug.apk` | `docs/piano-4.0/INTEGRAZIONE-2.md` |
 | S6–S7. Soloist interfaccia (guida, pagina, qualità Wi-Fi/dati, badge, effetti nascosti) e funzioni (Smart Shuffle, Mix, Jam, DJ leggero) | Opus 5.5 xhigh (Claude terziario), worktree da `6fbc4cdb` | 4/12 03:24 | al lavoro | ramo `t3/fluidify-soloist-ui`, `docs/piano-4.0/soloist/S6-S7.md` (FY-30…) |
 | W3-W. Wrapped completo (H1) | Opus 5.5 xhigh (Claude terziario), worktree da `c8cb221d` | 4/12 03:00 | al lavoro | ramo `t3/fluidify-wrapped`, `docs/piano-4.0/wrapped/WRAPPED.md` (FY-10…) |
-| W3-L. Libreria e pagine (L1, L5, L7, L8, L9 interfaccia, L10, L11, C14) | Opus 5.5 high (Claude terziario), worktree da `c8cb221d` | 4/12 03:00 | al lavoro | ramo `t3/fluidify-libreria`, `docs/piano-4.0/square/LIBRERIA.md` (FY-20…) |
+| W3-L. Libreria e pagine (L1, L5, L7, L8, L9 interfaccia, L10, L11, C14) | Opus 5.5 high (Claude terziario), worktree da `c8cb221d` | 4/12 03:00 | **consegnato** (`7a271bdd` su origin): C14, L1, L5, L7, L8, L9, L10, L11 fatte; `fy-libreria-test-l9` PASS, nessun rosso nuovo. **Revisione** (Opus high) partita alle 03:35, con attenzione a L5 (scritture sulle playlist). Scelta tecnica dell'orchestratore: L5 deve aggiungere molti brani in un'operazione sola col motore (blocchi da 100), non uno alla volta e senza dipendere dall'app Spotify di Alessio. Non unito | ramo `t3/fluidify-libreria`, `docs/piano-4.0/square/LIBRERIA.md` (FY-20…) |
 | W3-D. Debito tecnico (36 rossi della base, test AirPods intermittente, ~150 frasi vecchie in 6 lingue) | Sonnet 5.5 xhigh (Claude terziario), worktree da `c8cb221d` | 4/12 03:00 | al lavoro | ramo `t3/fluidify-debito`, `docs/piano-4.0/DEBITO.md` |
 | B. Piano Soloist | Opus 5.5 xhigh (Claude terziario), cartella condivisa | 15:35 | **finito** 16:05, `353e2639` | `docs/piano-4.0/soloist/PIANO-SOLOIST.md` |
 | C. Novità di Square | Sonnet 5.5 xhigh (Claude terziario), cartella condivisa | 15:41 | **finito** 16:04, `4d3eafb8` | `docs/piano-4.0/square/NOVITA-SQUARE.md` |
@@ -56,6 +56,7 @@ Task id (per `task_status` / `task_cancel`):
 - S6–S7: `node:delegated-task:command%3Amcp%3Aa4e16fa7-2ff5-4ff1-acdd-0d71c401e936%3Adelegate-task%3A2dfe95d5-6ee5-4780-a555-4923acc0f313`
 - W3-W Wrapped: `node:delegated-task:command%3Amcp%3A2d9d5301-8e80-4ded-a42a-5836a290d29c%3Adelegate-task%3A82ef1bad-47c0-4342-931a-960d60402be3`
 - W3-L Libreria: `node:delegated-task:command%3Amcp%3A2d9d5301-8e80-4ded-a42a-5836a290d29c%3Adelegate-task%3Affbfbb6f-4b4c-4083-963f-86f87818c9bd`
+- Revisione W3-L: (vedi thread «Revisione libreria e pagine»)
 - W3-D Debito: `node:delegated-task:command%3Amcp%3A2d9d5301-8e80-4ded-a42a-5836a290d29c%3Adelegate-task%3Adea2ceef-a437-41da-9499-49401f6cfa96`
 - W1b ripreso perché aveva chiuso il turno con la build in coda: `node:delegated-task:command%3Amcp%3A81e3da39-1b43-400f-bd67-1eb94b6e9066%3Athread-send%3A46bdc66a-035d-4e5a-9ac1-bc0281d1ac9e`
 
@@ -104,6 +105,10 @@ Scritte di notte (22:34), da fare domani dalle 14 con domande a scelta:
 
 6. **Riga «Soloist» nelle versioni senza Soloist**: si vede spenta con «Non incluso in questa versione», oppure non si mostra affatto?
 
-Scelte tecniche dell'orchestratore (non serve chiedere): l'inglese per de/es/fr/hi/pt/tr nei testi del Laboratorio finché l'engine non risolve FY-05; la pagina «Soloist (prova)» nella sola copia di prova `.e4` va bene finché non arriva la guida vera (S6).
+7. **L11 ordinamento**: prima c'era un solo ordinamento per tutte le playlist. Le playlist mai ordinate partono nell'ordine di Spotify, oppure valgono ancora con il vecchio ordinamento unico?
+8. **L10 ricerche recenti**: Square ricorda anche artisti, album e playlist aperti, non solo i brani suonati. Lo vuoi?
+9. **L9 biografia dell'artista**: in fondo alla pagina (come l'app di Spotify) o in alto (come Square)?
+
+Scelte tecniche dell'orchestratore (non serve chiedere): L5 aggiunge molti brani in un'operazione sola col motore; l'inglese per de/es/fr/hi/pt/tr nei testi del Laboratorio finché l'engine non risolve FY-05; la pagina «Soloist (prova)» nella sola copia di prova `.e4` va bene finché non arriva la guida vera (S6).
 
 Già decise stasera: vedi PIANO.md, «Decisioni di Alessio». C20 («precedente» sul primo brano) la fa A3 insieme all'interfaccia (scelta tecnica dell'orchestratore, nessun cambio per l'utente rispetto a Square).
