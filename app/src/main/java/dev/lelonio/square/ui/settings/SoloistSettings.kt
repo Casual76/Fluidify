@@ -311,14 +311,30 @@ internal fun SoloistLicencesSection() {
             title = "GNU C Library 2.41 (Debian) — LGPL-2.1-or-later",
             subtitle = stringResource(R.string.soloist_licences_glibc),
             onClick = { runCatching { uri.openUri(GLIBC_SOURCE_URL) } },
-            subtitleMaxLines = 4,
+            subtitleMaxLines = 5,
         )
         FluidListDivider()
         FluidListRow(
             title = "GCC runtime (libgcc_s, libatomic) — GPL-3.0 + GCC RLE 3.1",
             subtitle = stringResource(R.string.soloist_licences_gcc),
-            subtitleMaxLines = 3,
-            disclosure = false,
+            onClick = { runCatching { uri.openUri(GCC_SOURCE_URL) } },
+            subtitleMaxLines = 4,
+        )
+        FluidListDivider()
+        // Where the source of the two libraries above can be had, in whichever of the two
+        // texts Alessio picks (S8-DOMANDE.md, question 1). The address is a placeholder
+        // until he decides: see SoloistSources.
+        val sourcesLink = SoloistSources.link
+        val openSources: (() -> Unit)? = sourcesLink?.let { target ->
+            val open: () -> Unit = { runCatching { uri.openUri(target) } }
+            open
+        }
+        FluidListRow(
+            title = stringResource(R.string.soloist_licences_sources_title),
+            subtitle = stringResource(SoloistSources.variant.text, SoloistSources.ADDRESS),
+            onClick = openSources,
+            subtitleMaxLines = 12,
+            disclosure = openSources != null,
         )
         // Google's code scanner for the Jam, only in the builds that carry it (S7 review, point 1).
         dev.lelonio.square.ui.player.JamScanner.licences.forEach { (name, licence) ->
@@ -343,6 +359,9 @@ private const val SOLOIST_LICENCE_URL = "https://github.com/Casual76/Fluidify/bl
 
 /** Debian's source package of the glibc Fluidify ships (LICENSES/Square-Soloist.md). */
 private const val GLIBC_SOURCE_URL = "https://snapshot.debian.org/package/glibc/2.41-12%2Bdeb13u5/"
+
+/** Debian's source package of the GCC runtime libraries Fluidify ships (LICENSES/Square-Soloist.md). */
+private const val GCC_SOURCE_URL = "https://snapshot.debian.org/package/gcc-14/14.2.0-19/"
 
 /** Where a Premium account makes its key: on the page too, for whoever needs it again. */
 internal const val SOLOIST_KEY_URL = SoloistGuide.KEY_URL

@@ -1345,6 +1345,8 @@ private val LICENCES = listOf(
     "LibrePods (AirPods UI and images)" to "GPL-3.0-or-later",
     "librespot" to "MIT",
     "Bungee" to "MPL-2.0",
+    // The audio decoders of the Rust core (librespot-playback) and a queue it uses; sources in LICENSES/Rust-Core-MPL.md.
+    "Symphonia, priority-queue" to "MPL-2.0",
     "Phosphor Icons" to "MIT",
     "Coil" to "Apache-2.0",
     "OkHttp / Retrofit" to "Apache-2.0",

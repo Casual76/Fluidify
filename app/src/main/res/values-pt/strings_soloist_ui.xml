@@ -125,7 +125,10 @@
 
     <string name="soloist_licences">Licenças do Soloist</string>
     <string name="soloist_licences_square">O modo como o Soloist roda no Android vem do Square, de Lelonio. Arquivos e mudanças: LICENSES/Square-Soloist.md.</string>
-    <string name="soloist_licences_glibc">Reconstruída a partir da glibc 2.41-12+deb13u5 do Debian com seis mudanças. Fontes: o pacote fonte do Debian (snapshot.debian.org) e soloist/runtime/tools/rebuild_glibc.py no repositório do Fluidify.</string>
-    <string name="soloist_licences_gcc">Do gcc-14 14.2.0-19 do Debian. Fontes: o pacote fonte do Debian.</string>
+    <string name="soloist_licences_glibc">Refeita a partir da glibc 2.41-12+deb13u5 do Debian com seis mudanças. Toque para abrir o pacote-fonte do Debian; nossas mudanças, o script e as conferências estão no código-fonte abaixo.</string>
+    <string name="soloist_licences_gcc">libgcc_s e libatomic do Debian, do gcc-14 14.2.0-19, sem mudanças. Toque para abrir o pacote-fonte do Debian; o resto está no código-fonte abaixo.</string>
+    <string name="soloist_licences_sources_title">Código-fonte destas bibliotecas</string>
+    <string name="soloist_licences_sources_attachment">O código-fonte completo das bibliotecas glibc e GCC deste app, com as mudanças do Fluidify e como refazê-las e conferi-las, vai anexado a cada versão do Fluidify que inclui o Soloist, em um único arquivo. Você o encontra aqui: %1$s</string>
+    <string name="soloist_licences_sources_offer">Oferta por escrito: por pelo menos três anos depois de você receber esta versão, nós lhe daremos, a pedido e por um custo não superior ao de copiar e enviar, o código-fonte completo das bibliotecas glibc e GCC deste app, com as mudanças do Fluidify e como refazê-las e conferi-las. Peça aqui: %1$s</string>
     <string name="soloist_licences_spotify">O Soloist é do Spotify e não está no Fluidify: o telefone o baixa do Spotify e o usa com a sua chave.</string>
 </resources>
