@@ -74,6 +74,7 @@ class SoloistLink(
     private val context: Context,
     private val isDownloaded: (String) -> Boolean,
     private val offline: () -> Boolean,
+    private val accountConfirmed: () -> Boolean = { Soloist.get(context).engine.accountConfirmed() },
 ) {
     val soloist: Soloist by lazy { Soloist.get(context) }
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -281,9 +282,9 @@ class SoloistLink(
         val now = runCatching { engine.decision() }.getOrNull()
         decision = now
         val status = engine.status.value
-        val ready = now?.soloist == true && engine.accountConfirmed()
+        val ready = now?.soloist == true && accountConfirmed()
         val transient = SoloistPlaysGrace.transient(now, status.loggedIn)
-        val plays = engine.accountConfirmed() && grace.update(ready, transient)
+        val plays = accountConfirmed() && grace.update(ready, transient)
         // A short drop: asked again once the grace has run out.
         if (plays && !ready) io.launch {
             delay(SoloistPlaysGrace.GRACE_MS + 200)
@@ -338,7 +339,7 @@ class SoloistLink(
 
     /** Which player a queue starting at [uri] goes to: Soloist, unless the song is a download, a local file, or the phone is offline. */
     fun wantsSoloist(uri: String?): Boolean {
-        if (!_playsNow.value || uri == null || !soloist.engine.accountConfirmed()) return false
+        if (!_playsNow.value || uri == null || !accountConfirmed()) return false
         val kind = when {
             dev.lelonio.square.data.LocalLibrary.isLocal(uri) -> TrackKind.LOCAL_FILE
             isDownloaded(uri) -> TrackKind.DOWNLOADED

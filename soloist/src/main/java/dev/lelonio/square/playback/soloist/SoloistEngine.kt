@@ -145,6 +145,7 @@ class SoloistEngine(
     private var pendingProcess: SoloistProcess? = null
     private val keyMutex = Mutex()
     private var launching = false
+    private var pairStartQueued = false
 
     /** Bumped by every [stop]: a launch that began before it does not leave a Soloist running after it. */
     private var generation = 0L
@@ -251,11 +252,11 @@ class SoloistEngine(
             } catch (t: Throwable) {
                 if (synchronized(lock) { generation == launch }) diagnostics.add(SoloistDiagnostics.Event.START_FAILED)
             } finally {
-                val retryPair = synchronized(lock) {
+                val pairNext = synchronized(lock) {
                     launching = false
-                    generation != launch && process == null && _status.value.pairing
+                    pairStartQueued.also { pairStartQueued = false }
                 }
-                if (retryPair) start()
+                if (pairNext) start()
             }
         }
     }
@@ -269,6 +270,7 @@ class SoloistEngine(
             running = process ?: pendingProcess
             process = null
             pendingProcess = null
+            pairStartQueued = false
             runningUsername = null
             restartJob?.cancel()
             portJob?.cancel()
@@ -858,7 +860,11 @@ class SoloistEngine(
             delay(timeoutMs)
             synchronized(this@SoloistEngine) { if (_status.value.pairing) stopPairing() }
         }
-        start()
+        val queued = synchronized(lock) {
+            if (launching) pairStartQueued = true
+            launching
+        }
+        if (!queued) start()
     }
 
     @Synchronized

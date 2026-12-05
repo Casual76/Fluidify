@@ -180,13 +180,13 @@ class Soloist private constructor(context: Context) {
 
 
     init {
-        SpotifyNetworkPolicy.observe { offline ->
+        if (SoloistRuntime.isSupported(app)) SpotifyNetworkPolicy.observe { offline ->
             if (offline) {
                 requests.cancel()
                 engine.reevaluate()
-                SoloistRenewalWorker.cancel(app)
-            } else if (SoloistSwitch.current.wanted && SoloistRuntime.isSupported(app)) {
-                SoloistRenewalWorker.schedule(app)
+                runCatching { SoloistRenewalWorker.cancel(app) }
+            } else if (SoloistSwitch.current.wanted) {
+                runCatching { SoloistRenewalWorker.schedule(app) }
             }
         }
     }

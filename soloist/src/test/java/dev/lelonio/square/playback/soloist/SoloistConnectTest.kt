@@ -66,10 +66,10 @@ class SoloistConnectTest {
     }
 
     @Test
-    fun `with the log's name the name wins over a device not seen`() {
+    fun `the explicit account name wins over the device list`() {
         assertEquals(AccountMatch.SAME, SoloistAccountCheck.match("alessio", "Alessio", seenInAppDevices = false))
         assertEquals(AccountMatch.DIFFERENT, SoloistAccountCheck.match(null, "alessio", seenInAppDevices = false))
-        assertEquals(AccountMatch.SAME, SoloistAccountCheck.match("other", "alessio", seenInAppDevices = true))
+        assertEquals(AccountMatch.DIFFERENT, SoloistAccountCheck.match("other", "alessio", seenInAppDevices = true))
     }
 
     @Test
