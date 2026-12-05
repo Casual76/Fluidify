@@ -33,7 +33,7 @@ class C25MediaButtonReceiverTest {
         )
         val receiver = receivers.single { it.activityInfo.name == ColdMediaButtonReceiver::class.java.name }
         assertTrue(receiver.activityInfo.exported)
-        assertEquals("android.permission.MEDIA_CONTENT_CONTROL", receiver.activityInfo.permission)
+        assertNull(receiver.activityInfo.permission)
     }
 
     @Test fun theReceiverHasOneServiceToResumeIn() {

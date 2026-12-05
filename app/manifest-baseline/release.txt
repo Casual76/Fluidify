@@ -21,7 +21,7 @@ receiver androidx.work.impl.utils.ForceStopRunnable$BroadcastReceiver exported=f
 receiver dev.antigravity.fluidengine.account.PampaAccountChangedReceiver exported=true
 receiver dev.antigravity.fluidengine.update.AppUpdateInstallResultReceiver exported=false
 receiver dev.lelonio.square.airpods.runtime.android.AirPodsBootReceiver exported=false
-receiver dev.lelonio.square.playback.ColdMediaButtonReceiver exported=true permission=android.permission.MEDIA_CONTENT_CONTROL
+receiver dev.lelonio.square.playback.ColdMediaButtonReceiver exported=true
 receiver dev.lelonio.square.playback.soloist.SoloistRenewalReceiver exported=false
 receiver dev.lelonio.square.wear.WatchUpdateRetryReceiver exported=false
 receiver dev.lelonio.square.widget.media.NowPlayingWidget exported=true
