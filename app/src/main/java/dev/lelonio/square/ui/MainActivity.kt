@@ -55,7 +55,7 @@ private const val ACTION_TOGGLE = "dev.lelonio.square.PIP_TOGGLE"
 class MainActivity : ComponentActivity() {
     private val spotifyLoginBrowser by viewModels<SpotifyLoginBrowser>()
     private val spotifyLoginTab = AuthTabIntent.registerActivityResultLauncher(this) { result ->
-        spotifyLoginBrowser.onTabResult(result)
+        spotifyLoginBrowser.onTabResult(result.resultCode)
     }
 
     private fun openSpotifyLogin(url: android.net.Uri, onDismiss: () -> Unit): String? =

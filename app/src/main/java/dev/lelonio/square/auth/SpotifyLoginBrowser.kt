@@ -15,10 +15,10 @@ import androidx.lifecycle.ViewModel
 internal class SpotifyLoginBrowser : ViewModel() {
     private var onTabDismiss: (() -> Unit)? = null
 
-    fun onTabResult(result: AuthTabIntent.AuthResult) {
+    fun onTabResult(resultCode: Int) {
         val dismiss = onTabDismiss
         onTabDismiss = null
-        if (result.resultCode == AuthTabIntent.RESULT_CANCELED) dismiss?.invoke()
+        if (resultCode == AuthTabIntent.RESULT_CANCELED) dismiss?.invoke()
     }
 
     /** Opens the chosen browser and returns the scheme it will close on, if supported. */
