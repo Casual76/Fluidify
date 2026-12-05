@@ -4,7 +4,11 @@ package dev.lelonio.square.playback.soloist
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
+import java.io.PipedInputStream
+import java.io.PipedOutputStream
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit.SECONDS
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -40,10 +44,10 @@ class SoloistEngineTest {
         }
     }
 
-    private class HoldingProcess(lines: List<String>) : SoloistProcess {
+    private class HoldingProcess(lines: List<String>, private val input: InputStream? = null) : SoloistProcess {
         private val gone = java.util.concurrent.CountDownLatch(1)
         private val head = ByteArrayInputStream(lines.joinToString("\n", postfix = "\n").toByteArray())
-        override val output: InputStream = object : InputStream() {
+        override val output: InputStream = input ?: object : InputStream() {
             override fun read(): Int = head.read().takeIf { it >= 0 } ?: run { gone.await(); -1 }
             override fun read(b: ByteArray, off: Int, len: Int): Int = head.read(b, off, len).takeIf { it > 0 } ?: run { gone.await(); -1 }
         }
@@ -55,6 +59,7 @@ class SoloistEngineTest {
         override fun terminate() {
             alive = false
             gone.countDown()
+            input?.close()
         }
         override fun kill() = terminate()
     }
@@ -63,19 +68,26 @@ class SoloistEngineTest {
         val specs = mutableListOf<SoloistLaunchSpec>()
         val processes = mutableListOf<SoloistProcess>()
         var onStart: (() -> Unit)? = null
+        var beforeApproval: (() -> Unit)? = null
+        var input: InputStream? = null
         override fun start(spec: SoloistLaunchSpec): SoloistProcess {
+            val (build, path) = requireNotNull(spec.build)
+            beforeApproval?.invoke()
+            streamVerifiedBuild(build, path, java.io.OutputStream.nullOutputStream(), spec.admit)
             specs += spec
             onStart?.invoke()
             val (lines, code) = if (runs.size > 1) runs.removeAt(0) else runs.first()
-            return (if (holding) HoldingProcess(lines) else FakeProcess(lines, code)).also { processes += it }
+            return (if (holding) HoldingProcess(lines, input) else FakeProcess(lines, code)).also { processes += it }
         }
     }
 
     private class FakeSocket(val answers: (String) -> List<String>) : SoloistConnector {
         val sent = mutableListOf<String>()
         var ports = mutableListOf<Int>()
+        val callbacks = mutableListOf<Pair<(String) -> Unit, (Throwable?) -> Unit>>()
         override fun connect(port: Int, onText: (String) -> Unit, onClosed: (Throwable?) -> Unit): SoloistChannel {
             ports += port
+            callbacks += onText to onClosed
             answers("open").forEach(onText)
             return object : SoloistChannel {
                 override fun send(text: String): Boolean {
@@ -106,6 +118,11 @@ class SoloistEngineTest {
         var audioOpened = 0
         var expired = 0
         var unusable = 0
+        var networkAllowed = true
+        var remotePolicy = SoloistRemotePolicy.NONE
+        var elapsed = { 100L }
+        var refreshPolicy: () -> Unit = {}
+        var admit: (() -> Unit) -> Unit = { it() }
         override fun onExpired() {
             expired++
         }
@@ -117,6 +134,7 @@ class SoloistEngineTest {
         override fun supported() = true
         override fun wanted() = true
         override fun online() = true
+        override fun networkAllowed() = networkAllowed
         override fun deviceName() = "Galaxy S25"
         override fun appUsername() = user
         override fun prepareRuntime() {
@@ -126,7 +144,10 @@ class SoloistEngineTest {
         override fun quality() = SoloistQuality.LOSSLESS
         override fun normalize() = false
         override fun freeBytes() = 20_000L * 1024 * 1024
-        override fun policy() = SoloistRemotePolicy.NONE
+        override fun policy() = remotePolicy
+        override fun elapsedRealtime() = elapsed()
+        override fun refreshBrake() = refreshPolicy()
+        override fun admitWithBrake(block: () -> Unit) = admit(block)
     }
 
     private class Setup(val engine: SoloistEngine, val launcher: FakeSoloist, val socket: FakeSocket, val announcer: FakeAnnouncer, val scope: TestScope, val store: SoloistBuildStore, val host: SoloistHost)
@@ -137,26 +158,29 @@ class SoloistEngineTest {
         user: String? = "alice",
         answers: (String) -> List<String> = { if (it == "open") listOf("""{"type":"auth_state","logged_in":true,"is_active":false}""") else emptyList() },
         holding: Boolean = false,
+        wallClock: () -> Long = System::currentTimeMillis,
+        keyStore: SoloistKeyStore = MemorySoloistKeyStore(ownedKey(user ?: "alice")),
+        home: File = Files.createTempDirectory("soloist").toFile().apply { deleteOnExit() },
     ): Setup {
-        val home = Files.createTempDirectory("soloist").toFile().apply { deleteOnExit() }
-        val store = SoloistBuildStore(home)
+        val store = SoloistBuildStore(home, wallClock)
         val binary = File(home, "candidate").apply { writeBytes(ByteArray(64) { it.toByte() }) }
         store.install(binary, SoloistBuildStore.sha256(binary), "L0")
-        if (paired) File(home, "engine.json").writeText("""{"paired":true}""")
+        if (paired && user != null) File(home, "engine.json").writeText("""{"paired":true,"owner":"${SoloistEngine.accountDigest(user)}"}""")
         val launcher = FakeSoloist(runs.toMutableList(), holding)
         val socket = FakeSocket(answers)
         val announcer = FakeAnnouncer()
         val scope = TestScope()
         val host = Host(home, user)
+        host.elapsed = { 100L + scope.testScheduler.currentTime }
         val engine = SoloistEngine(
             host = host,
-            keys = MemorySoloistKeyStore(key),
+            keys = keyStore,
             store = store,
             launcher = launcher,
             connector = socket,
             announcer = announcer,
             strays = { 0 },
-            diagnostics = SoloistDiagnostics(key = { key }),
+            diagnostics = SoloistDiagnostics(),
             scope = scope,
             clock = { scope.testScheduler.currentTime },
             // The log is read on a thread of its own when Soloist stays up; all else inline.
@@ -168,10 +192,279 @@ class SoloistEngineTest {
     private val running = listOf(
         "\u001B[32mI [main] Spotify Soloist starting\u001B[0m",
         "I [core] client expires in 42 days",
-        "I [ws] websocket server listening on 127.0.0.1:39001",
         "I [session] logged in as alice",
+        "I [ws] websocket server listening on 127.0.0.1:39001",
         "I [connect] device_id=0123456789abcdef",
     )
+
+    @Test
+    fun aRenewalThatStartsWhileStreamingCanRevokeTheBuildBeforeApproval() {
+        val s = setup(listOf(running to 0))
+        val host = s.host as Host
+        val digest = requireNotNull(s.store.read().current).sha256
+        val reading = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val approving = java.util.concurrent.CountDownLatch(1)
+        val finished = java.util.concurrent.CountDownLatch(1)
+        var renewal: Thread? = null
+        val brake = SoloistBrake(host::elapsedRealtime) {
+            if (Thread.currentThread() == renewal) {
+                reading.countDown()
+                check(release.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                host.remotePolicy = SoloistRemotePolicy(blockedSha256 = setOf(digest))
+            }
+        }
+        host.refreshPolicy = { brake.refresh() }
+        host.admit = { approve ->
+            approving.countDown()
+            brake.admit(approve)
+        }
+        s.launcher.beforeApproval = {
+            renewal = kotlin.concurrent.thread(start = false, isDaemon = true) { brake.refresh(force = true) }
+            renewal!!.start()
+            check(reading.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        }
+        val launch = kotlin.concurrent.thread(isDaemon = true) {
+            s.engine.start()
+            finished.countDown()
+        }
+        try {
+            assertTrue(approving.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertFalse(finished.await(100, java.util.concurrent.TimeUnit.MILLISECONDS))
+        } finally {
+            release.countDown()
+            launch.join(5_000)
+            renewal?.join(5_000)
+        }
+        assertEquals(0L, finished.count)
+        assertTrue(s.launcher.specs.isEmpty())
+        assertFalse(s.engine.status.value.running)
+    }
+
+    @Test
+    fun expiryAndClockRollbackAtApprovalPreventStarting() {
+        for (rollBack in listOf(false, true)) {
+            var now = 123_000L
+            val s = setup(listOf(running to 0), wallClock = { now })
+            s.launcher.beforeApproval = { now = if (rollBack) now - 1 else s.store.read().current!!.expiry() }
+            s.engine.start()
+            assertTrue(s.launcher.specs.isEmpty())
+            assertFalse(s.engine.status.value.running)
+            assertTrue(s.engine.status.value.expired)
+            assertEquals(1, (s.host as Host).expired)
+        }
+    }
+
+    @Test
+    fun expiryTimerAndClockChangeStopTheRunningProcess() {
+        for (rollBack in listOf(false, true)) {
+            var now = 123_000L
+            val s = setup(listOf(emptyList<String>() to 0), holding = true, wallClock = { now })
+            val builds = s.store.read()
+            val build = requireNotNull(builds.current).copy(expiresAt = now + 1_000)
+            s.store.write(builds.copy(current = build, deadlines = mapOf(build.sha256 to build.expiry())))
+            s.engine.start()
+            s.scope.runCurrent()
+            assertTrue(s.launcher.processes.single().isAlive())
+            if (rollBack) {
+                now--
+                s.engine.onClockChanged()
+            } else {
+                now += 1_000
+                s.scope.advanceTimeBy(1_001)
+            }
+            assertFalse(s.launcher.processes.single().isAlive())
+            assertTrue(s.engine.status.value.expired)
+            assertEquals(1, (s.host as Host).expired)
+        }
+    }
+
+    @Test
+    fun processExpiryKillsBeforeAccountConfirmationCanWriteTheBuildRegistry() {
+        val input = PipedInputStream()
+        val output = PipedOutputStream(input)
+        val s = setup(listOf(emptyList<String>() to 0), holding = true)
+        s.launcher.input = input
+        val locked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        var renewal: Thread? = null
+        fun log(vararg lines: String) {
+            output.write(lines.joinToString("\n", postfix = "\n").toByteArray())
+            output.flush()
+        }
+        try {
+            s.engine.start()
+            log("I [ws] websocket server listening on 127.0.0.1:39001")
+            waitFor("socket sign in") { s.engine.status.value.loggedIn }
+            renewal = kotlin.concurrent.thread(isDaemon = true) {
+                synchronized(s.store) {
+                    locked.countDown()
+                    check(release.await(10, SECONDS))
+                }
+            }
+            assertTrue(locked.await(5, SECONDS))
+            log("I [session] logged in as alice")
+            waitFor("confirmation waiting on the build registry") {
+                Thread.getAllStackTraces().any { (thread, trace) ->
+                    thread.state == Thread.State.BLOCKED && trace.any { it.methodName == "confirmLaunch" }
+                }
+            }
+            log("I [core] client expires in 0 days")
+            waitFor("process stopped with the registry still locked") { !s.launcher.processes.single().isAlive() }
+            assertFalse(s.engine.accountConfirmed())
+        } finally {
+            release.countDown()
+            renewal?.join(5_000)
+            output.close()
+        }
+        waitFor("expiry written after the registry unlocks") { s.engine.status.value.expired }
+        assertTrue(s.store.read().current!!.expiry() <= System.currentTimeMillis())
+    }
+
+    @Test
+    fun reconnectSuspendsCommandsAndRefreshesStateAndQueueAfterFreshAuth() {
+        val s = setup(listOf(running to 0), holding = true)
+        try {
+            s.engine.start()
+            waitFor("account and device") { s.engine.accountConfirmed() && s.engine.status.value.deviceId != null }
+            val original = s.socket.callbacks.single()
+            val oldTicket = requireNotNull(s.engine.controlTicket())
+            original.second(null)
+            assertTrue(s.engine.accountConfirmed())
+            assertTrue(s.engine.decision().soloist)
+            assertTrue(s.engine.status.value.reconnecting)
+            assertEquals(null, s.engine.controlTicket())
+            assertFalse(s.engine.send(SoloistMessages.pause()))
+            s.scope.advanceTimeBy(501)
+            assertEquals(2, s.socket.callbacks.size)
+            assertEquals(1, s.launcher.processes.size)
+            assertFalse(s.engine.status.value.reconnecting)
+            assertEquals(listOf(SoloistMessages.getState(), SoloistMessages.getQueue()), s.socket.sent)
+            assertFalse(s.engine.send(SoloistMessages.pause(), oldTicket))
+            assertTrue(s.engine.send(SoloistMessages.pause()))
+            original.first("""{"type":"auth_state","logged_in":false}""")
+            assertTrue(s.engine.accountConfirmed())
+            s.socket.callbacks.last().first("""{"type":"auth_state","logged_in":false}""")
+            assertFalse(s.engine.accountConfirmed())
+            assertFalse(s.engine.status.value.running)
+        } finally {
+            s.engine.stop()
+        }
+    }
+
+    @Test
+    fun keySaveRefusesAnAccessThatChangedBeforeOrDuringTheWrite() = kotlinx.coroutines.runBlocking {
+        var proof = 1
+        val original = ownedKey("bob")
+        var saved: String? = original
+        val keys = object : SoloistKeyStore {
+            override suspend fun get() = saved
+            override suspend fun set(record: String?) {
+                saved = record
+                if (record == ownedKey("bob", "second-test-key")) proof++
+            }
+        }
+        val s = setup(listOf(running to 0), paired = false, keyStore = keys)
+        val captured = proof
+        (s.host as Host).user = "bob"
+        proof++
+        assertFalse(s.engine.setKey("first-test-key") { proof == captured })
+        assertEquals(original, saved)
+        val current = proof
+        assertFalse(s.engine.setKey("second-test-key") { proof == current })
+        assertEquals(original, saved)
+        assertTrue(s.engine.setKey("third-test-key") { true })
+        assertEquals(ownedKey("bob", "third-test-key"), saved)
+    }
+
+    @Test
+    fun restartKeepsOnlyAKeyAtomicallyBoundToTheVerifiedAccount() = kotlinx.coroutines.runBlocking {
+        val keys = MemorySoloistKeyStore(key)
+        val s = setup(listOf(running to 0), paired = false, keyStore = keys)
+        s.engine.reconcileAccount("alice")
+        assertEquals(null, keys.get())
+        assertFalse(s.engine.facts().hasKey)
+        assertTrue(s.engine.setKey(key) { true })
+        val home = s.host.home
+        assertFalse(File(home, "engine.json").exists())
+        val reopened = setup(listOf(running to 0), paired = false, home = home, keyStore = keys)
+        reopened.engine.reconcileAccount("alice")
+        assertTrue(reopened.engine.facts().hasKey)
+        val changed = setup(listOf(running to 0), paired = false, user = "bob", home = home, keyStore = keys)
+        assertFalse(changed.engine.facts().hasKey)
+        changed.engine.reconcileAccount("bob")
+        assertEquals(null, keys.get())
+        changed.engine.startPairing()
+        assertTrue(changed.launcher.specs.isEmpty())
+    }
+
+    private fun ownedKey(user: String, secret: String = key): String =
+        SoloistOwnedKey(SoloistEngine.accountDigest(user), secret).encode()
+
+    @Test
+    fun cancellingPairingReleasesTheNextSignInRetryAndCapsItsNativeDeadline() {
+        val offline = listOf("E [http] CURL error: 6 (Could not resolve host)")
+        val s = setup(listOf(offline to 0), paired = false, holding = true, answers = { emptyList() })
+        try {
+            s.engine.startPairing(timeoutMs = Long.MAX_VALUE)
+            assertEquals(100L + SoloistEngine.PAIRING_TIMEOUT_MS, s.launcher.specs.single().pairingDeadline)
+            fun retries() = s.engine.diagnostics.entries().count { it.message == SoloistDiagnostics.Event.NETWORK_RETRY.label }
+            waitFor("first retry") { retries() == 1 }
+            s.engine.stopPairing()
+            assertFalse(s.launcher.processes.single().isAlive())
+            s.engine.startPairing()
+            waitFor("second retry") { retries() == 2 }
+        } finally {
+            s.engine.stopPairing()
+        }
+    }
+
+    @Test
+    fun networkStopKillsTheChildBeforeAStagedBuildCanChangeThePointer() {
+        val s = setup(listOf(emptyList<String>() to 0), holding = true)
+        val host = s.host as Host
+        val store = s.store
+        val original = store.read().current
+        val candidate = File(host.home, "renewal").apply { writeText("different build") }
+        val staged = java.util.concurrent.CountDownLatch(1)
+        val permitCheck = java.util.concurrent.CountDownLatch(1)
+        val network = SoloistNetwork()
+        val initial = SoloistSwitch.current
+        val manual = dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value
+        var result: Result<Boolean>? = null
+        var writer: Thread? = null
+        try {
+            dev.lelonio.square.data.SpotifyNetworkPolicy.setManual(false)
+            SoloistSwitch.set(SoloistChoice(wanted = true))
+            s.engine.start()
+            val lease = network.capture()
+            writer = kotlin.concurrent.thread(isDaemon = true) {
+                result = runCatching {
+                    store.install(candidate, SoloistBuildStore.sha256(candidate), null) { replace ->
+                        staged.countDown()
+                        check(permitCheck.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                        lease.publish(replace)
+                    }
+                }
+            }
+            assertTrue(staged.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            host.networkAllowed = false
+            s.engine.killForNetworkStop()
+            network.cancel()
+            s.engine.reevaluate()
+            assertFalse(s.launcher.processes.single().isAlive())
+            assertFalse(s.engine.status.value.running)
+            assertEquals(original, store.read().current)
+        } finally {
+            permitCheck.countDown()
+            writer?.join(5_000)
+            SoloistSwitch.set(initial)
+            dev.lelonio.square.data.SpotifyNetworkPolicy.setManual(manual)
+            s.engine.stop()
+        }
+        assertTrue(result?.exceptionOrNull() is dev.lelonio.square.data.SpotifyNetworkPolicy.Offline)
+        assertEquals(original, store.read().current)
+    }
 
     @Test
     fun `a start runs the launcher with Soloist's arguments, the key never shown`() {
@@ -183,19 +476,19 @@ class SoloistEngineTest {
         assertEquals("Galaxy S25 · Soloist (Fluidify)", args[args.indexOf("-n") + 1])
         assertEquals(key, args[args.indexOf("-k") + 1])
         assertEquals("100", args[args.indexOf("-i") + 1])
-        assertEquals("127.0.0.1:0", args[args.indexOf("-w") + 1])
+        assertEquals("127.0.0.1:" + SoloistArgs.CONTROL_PORT, args[args.indexOf("-w") + 1])
         assertEquals("glibc.pthread.rseq=0", spec.environment["GLIBC_TUNABLES"])
         assertTrue(spec.environment["SQUARE_PCM_FIFO"]!!.endsWith("pcm"))
         assertFalse(key in s.engine.diagnostics.dump())
-        assertTrue("-k ${SoloistKeys.MASK}" in s.engine.diagnostics.dump())
-        assertTrue("-D ~" in s.engine.diagnostics.dump())
+        assertFalse("Galaxy" in s.engine.diagnostics.dump())
         assertEquals(listOf(39001), s.socket.ports)
     }
 
     @Test
     fun `what Soloist says is read, account, expiry, device and sign-in`() {
-        val s = setup(listOf(running to 0))
+        val s = setup(listOf(running to 0), holding = true)
         s.engine.start()
+        waitFor("account and device") { s.engine.accountConfirmed() && s.engine.status.value.deviceId != null }
         val status = s.engine.status.value
         assertEquals("alice", status.account)
         assertEquals(AccountMatch.SAME, status.accountMatch)
@@ -203,6 +496,7 @@ class SoloistEngineTest {
         assertEquals("0123456789abcdef", status.deviceId)
         assertTrue(s.store.read().current?.expiresAt != null)
         assertTrue(s.engine.decision().soloist)
+        s.engine.stop()
     }
 
     @Test
@@ -278,26 +572,28 @@ class SoloistEngineTest {
     }
 
     @Test
-    fun `signed in from the Spotify app during the pairing, the announcement is withdrawn`() {
-        val pairing = listOf(
-            "I [zeroconf] ZeroConf service on port 43210 path /zc",
-            "I [ws] websocket server listening on 127.0.0.1:39001",
-        )
-        val s = setup(listOf(pairing to 0), paired = false)
+    fun `successful pairing exits before the private playback process starts`() {
+        val pairing = listOf("I [zeroconf] ZeroConf service on port 43210 path /zc")
+        val s = setup(listOf(pairing to 0, (pairing + running) to 0), paired = false)
         s.engine.startPairing()
+        assertTrue(s.launcher.specs.single().pairing)
+        assertTrue("--pair" in s.launcher.specs.single().command)
+        assertFalse("-w" in s.launcher.specs.single().command)
+        assertTrue(s.announcer.withdrawn >= 1)
+        s.scope.advanceTimeBy(101)
+        s.scope.runCurrent()
+        assertEquals(2, s.launcher.specs.size)
+        assertFalse(s.launcher.specs.last().pairing)
         assertEquals(1, s.announcer.announced.size)
         assertFalse(s.engine.status.value.pairing)
-        assertTrue(s.announcer.withdrawn >= 1)
-        assertTrue(File(s.store.binary.parentFile, "engine.json").readText().contains("\"paired\":true"))
     }
 
     @Test
     fun `a sign-in without network starts Soloist again after 10 s`() {
         val offline = listOf("E [http] CURL error: 6 (Could not resolve host)")
         val s = setup(listOf(offline to 0), answers = { emptyList() })
-        File(s.store.binary.parentFile, "engine.json").writeText("""{"paired":true}""")
         s.engine.start()
-        assertTrue(s.engine.diagnostics.dump().contains("sign-in failed on the network"))
+        assertTrue(s.engine.diagnostics.dump().contains("retrying sign-in after network error"))
     }
 
     @Test
@@ -318,7 +614,7 @@ class SoloistEngineTest {
         )
         s.engine.start()
         assertEquals(35, s.engine.status.value.volume)
-        assertTrue(s.engine.diagnostics.dump().contains("command requires authentication"))
+        assertTrue(s.engine.diagnostics.dump().contains("control error"))
         assertFalse(s.engine.send(SoloistMessages.pause()))
     }
 
@@ -379,7 +675,7 @@ class SoloistEngineTest {
         assertEquals(1, s.launcher.specs.size)
         assertFalse(s.launcher.processes.single().isAlive())
         assertFalse(s.engine.status.value.running)
-        assertTrue(s.engine.diagnostics.dump().contains("a stop came during the start"))
+        assertFalse(s.engine.diagnostics.dump().contains("started"))
     }
 
     @Test
@@ -387,10 +683,80 @@ class SoloistEngineTest {
         val s = setup(listOf(running to 0), holding = true)
         s.engine.start()
         waitFor("the start") { s.engine.status.value.running }
+        s.engine.holdRestarts = { false }
         s.engine.onBuildInstalled()
         assertEquals(2, s.launcher.specs.size)
         assertFalse(s.launcher.processes.first().isAlive())
         assertTrue(s.launcher.processes.last().isAlive())
         s.engine.stop()
     }
+    @Test
+    fun unknownAccountCannotSendAndAConflictBeatsConnect() {
+        val noName = running.filterNot { "logged in as" in it }
+        val s = setup(listOf(noName to 0), holding = true)
+        try {
+            s.engine.start()
+            waitFor("auth and Connect id") { s.engine.status.value.loggedIn && s.engine.status.value.deviceId != null }
+            assertFalse(s.engine.send(SoloistMessages.play()))
+            assertFalse(s.engine.accountConfirmed())
+            s.engine.onAppDevices(true, "someone else")
+            assertFalse(s.engine.accountConfirmed())
+            s.engine.onAppDevices(true, "alice")
+            assertTrue(s.engine.send(SoloistMessages.play()))
+        } finally { s.engine.stop() }
+    }
+
+    @Test
+    fun revokedRunningDigestStopsEvenWithAnAllowedCandidate() {
+        val s = setup(listOf(running to 0), holding = true)
+        try {
+            s.engine.start()
+            waitFor("ready") { s.engine.accountConfirmed() }
+            val old = requireNotNull(s.store.read().current).sha256
+            val candidate = File(s.store.binary.parentFile, "replacement").apply { writeText("different build") }
+            s.store.install(candidate, SoloistBuildStore.sha256(candidate), null)
+            (s.host as Host).remotePolicy = SoloistRemotePolicy(blockedSha256 = setOf(old))
+            s.engine.reevaluate()
+            assertFalse(s.launcher.processes.single().isAlive())
+            assertFalse(s.engine.accountConfirmed())
+        } finally { s.engine.stop() }
+    }
+
+    @Test
+    fun logoutClearsAccountDataAndLateSocketCallbacksCannotReauthorize() {
+        val s = setup(listOf(running to 0), holding = true)
+        try {
+            s.engine.start()
+            waitFor("ready") { s.engine.accountConfirmed() }
+            val callback = s.socket.callbacks.single().first
+            val home = s.store.binary.parentFile
+            File(home, "data/session").writeText("fixture")
+            File(home, "cache").mkdirs()
+            File(home, "cache/item").writeText("fixture")
+            (s.host as Host).user = null
+            s.engine.onAppAccountChanged()
+            callback("""{"type":"auth_state","logged_in":true}""")
+            assertFalse(s.engine.status.value.loggedIn)
+            assertFalse(s.launcher.processes.single().isAlive())
+            assertFalse(File(home, "data").exists())
+            assertFalse(File(home, "cache").exists())
+            assertTrue(s.engine.diagnostics.entries().isEmpty())
+        } finally { s.engine.stop() }
+    }
+
+    @Test
+    fun manualOfflineKillsTheProcessAndPreventsASecondLaunch() {
+        val s = setup(listOf(running to 0), holding = true)
+        try {
+            s.engine.start()
+            waitFor("ready") { s.engine.accountConfirmed() }
+            (s.host as Host).networkAllowed = false
+            assertFalse(s.engine.send(SoloistMessages.play()))
+            s.engine.reevaluate()
+            assertFalse(s.launcher.processes.single().isAlive())
+            s.engine.start()
+            assertEquals(1, s.launcher.specs.size)
+        } finally { s.engine.stop() }
+    }
+
 }

@@ -3,7 +3,7 @@
 - **Cosa**: tutto Soloist e i suoi agganci nell'app, al commit `8a046b68` di `t3/fluidify-4`.
 - **Chi**: GPT-6.2 Sol xhigh, partito il 5/12 alle 06:39.
 - **Come**: sola lettura. Sol ha verificato il codice, i sorgenti dell'engine fissato, le due liste del manifest e gli otto SHA-256 del runtime distribuito, che coincidono. Non ha fatto build, non ha usato dispositivi e non ha scaricato il binario di Spotify.
-- **Verdetto**: **Soloist non va in beta così com'è.** Ci va solo dopo queste correzioni:
+- **Verdetto sul commit esaminato**: **Soloist non va in beta così com'è.** La revisione proponeva queste correzioni:
   - la verifica firmata delle build;
   - la revoca del processo che gira davvero;
   - l'account legato alla sessione, con la pulizia all'uscita;
@@ -32,7 +32,7 @@
    - **Il difetto**: il download controlla host, TLS, dimensione e formato ELF. L'hash invece viene solo calcolato e registrato, non confrontato con un valore atteso. Se il canale di distribuzione di Spotify, o la fiducia TLS, venisse compromesso, un eseguibile diverso verrebbe accettato. Girerebbe con l'UID dell'app: file privati, dati, rete.
    - **Proposta**: un **elenco firmato** dei digest approvati, che arriva da un canale indipendente, con revoca e protezione dal ritorno a versioni vecchie. In più, a lungo termine, un'identità Android separata per il processo.
    - **Dove**: `SoloistDownload.kt:546`, `launch.c:267`.
-   - **Decisione**: tocca ad Alessio (vedi sotto).
+   - **Decisione**: Alessio ha accettato il rischio. Vedi «Dopo il ricontrollo».
 2. **Grave · verificato · l'uscita dall'account lascia la sessione di Soloist, e un account «sconosciuto» basta per usarlo.**
    - **Il difetto**: i dati di Soloist si cancellano solo con «Dimentica l'abbinamento». Al primo abbinamento il WebSocket segnala l'accesso prima che il log dica chi è, e `UNKNOWN` è ammesso anche al passaggio automatico.
    - **Proposta**: legare la sessione all'account di Fluidify e chiedere una conferma positiva prima di audio, comandi e Jam. Stop, cancellazione e azzeramento diventano parte dell'uscita e del cambio account. Un conflitto esplicito vince sulla presenza del dispositivo nelle liste di Connect.
@@ -96,5 +96,90 @@ Tengono nel caso ordinario. Restano dei buchi:
 ## Chi corregge
 
 - **Punti 2–9 e 11**: un agente Sol, partito il 5/12 (vedi STATO).
-- **Punto 1**: aspetta la scelta di Alessio.
+- **Punto 1**: rischio accettato da Alessio.
 - **Punto 10**: il lavoro S8-licenze.
+
+## Dopo la revisione
+
+| Punto | Intervento e verifica |
+|---|---|
+| 1 · Origine delle build | Alessio ha scelto di fidarsi di Spotify. Il download, l'avvio e il ritorno a una build precedente condividono il controllo dei digest in `SoloistRemotePolicy.allows(sha256)`. |
+| 2 · Account | La sessione conserva il legame con l'account verificato di Fluidify. Fino alla conferma dalla sessione o dalla lista Connect dello stesso account, Fluidify scarta l'audio di Soloist e ne blocca i comandi e l'avvio o l'ingresso in una Jam. Un nome esplicitamente diverso prevale sulla lista Connect. Uscita e cambio account fermano Soloist, cancellano sessione, cache e chiave e azzerano il registro. Test in `SoloistEngineTest`, `SoloistPolicyTest` e `SpotifyJamTest`. |
+| 3 · Freno | La politica valida si salva con sostituzione atomica. Una lettura dall'origine fallita o indecifrabile lascia in vigore la copia precedente. Il motore controlla il digest del processo in esecuzione e quello dei byte candidati, anche se il puntatore cambia nel frattempo. Test in `SoloistEngineTest` e `SoloistDownloadTest`. |
+| 4 · Canali di controllo | Spotify documenta `--ws ADDR:PORT` via TCP senza autenticazione del client. Fluidify usa un socket Unix nella cartella privata, con controllo dell'UID. Il lanciatore apre il socket prima di applicare un filtro del kernel che blocca nuovi listener TCP durante la riproduzione. Per ZeroConf usa un processo separato con `--pair`, senza WebSocket e senza audio, solo dopo il tocco dell'utente. Spotify documenta l'uscita a fine abbinamento in questa modalità. Nella modalità ordinaria usata prima della revisione, Fluidify ritirava l'annuncio NSD. La durata del listener di quella modalità resta da osservare sul telefono. Durante la riproduzione, anche se la build prova ancora ad aprire ZeroConf, il filtro rifiuta l'ascolto. La sequenza dei processi, la finestra e il ritiro dell'annuncio sono coperti da `SoloistEngineTest`. Il funzionamento con Spotify e Android va verificato sul telefono in B33. [WebSocket](https://developer.spotify.com/documentation/soloist/reference/websocket-api), [opzioni CLI](https://developer.spotify.com/documentation/soloist/reference/command-line). |
+| 5 · Offline e spegnimento | La stessa politica di rete di Fluidify ferma il processo e cancella le richieste a CDN e manifest, comprese quelle che stanno leggendo una risposta. Spegnere Soloist invalida i permessi di rete presi prima e toglie dalla coda il rinnovo periodico e quello manuale. Test in `SoloistEngineTest` e `SoloistNetworkTest`. |
+| 6 · Rinnovo | La build viene conservata per digest e il puntatore viene sostituito in un solo passo. Una candidata in prova non sostituisce la riserva confermata. La pipe privata consegna al lanciatore gli stessi byte che Fluidify ha verificato, con un via libera finale. Il lanciatore sigilla il memfd prima di mapparlo. Scadenza e limite dell'orologio restano su disco. Test in `SoloistDownloadTest` e `SoloistEngineTest`. |
+| 7 · Registro | Il registro accetta eventi predefiniti e, per l'audio, solo campi numerici limitati per formato, frequenza e canali. Il nome completo si mostra dopo aver scelto «Mostra il nome dell’account». All'uscita o al cambio account il registro si svuota. Test in `SoloistLogTest`, `SoloistEngineTest` e `SoloistReportSectionTest`. |
+| 8 · Jam | Invio e risposta dipendono dallo stesso accesso verificato. L'uscita cancella le chiamate HTTP e invalida anche le risposte già in viaggio. Il risultato del QR vale per l'account e il dispositivo attivi all'apertura del lettore. Test in `SpotifyJamTest`. |
+| 9 · Tasti multimediali | Media3 consegna al player gli eventi `MEDIA_BUTTON` ricevuti da un servizio avviato. Il servizio di Fluidify ora li accetta solo con la ricevuta del ricevitore. Il ricevitore richiede il permesso di sistema `MEDIA_CONTENT_CONTROL`. I test `C25MediaButtonReceiverTest` verificano permesso e ricevuta. La compatibilità con cuffie, Bluetooth e controllo di sistema è da provare in B37. [Media3](https://developer.android.com/reference/androidx/media3/session/MediaSessionService), [manifest Android](https://raw.githubusercontent.com/aosp-mirror/platform_frameworks_base/master/core/res/AndroidManifest.xml). |
+| 10 · Licenze | Intervento sul ramo dedicato. |
+| 11 · Manifest | Il confronto blocca modifiche a `exported`, permessi, autorità e concessioni URI, oltre alle aggiunte e rimozioni. `checkReleaseManifestComponents` confronta una lista per ciascuna variante. |
+
+Per i buchi di S1–S3, la correzione 2 è nel punto 6, la 3 nei punti 2 e 3, la 4 nel punto 6, la 8 nel punto 6 e la 9 nel punto 3. Per la correzione 10, i callback del log e del socket verificano la generazione del processo, e una chiusura del socket verifica anche la generazione della connessione. `SoloistEngineTest` copre l'arrivo tardivo dopo l'uscita.
+
+La prima apertura con dati di una versione precedente richiede un nuovo abbinamento se la sessione salvata non ha un proprietario verificato. La finestra ZeroConf espone il telefono alla rete locale mentre l'abbinamento è aperto. Prima della conferma Fluidify tiene chiuso l'audio, anche se Spotify ha già concluso l'accesso. Il binario resta eseguito con l'identità di Fluidify. Una richiesta Jam già ricevuta dai server di Spotify può essere applicata anche se l'uscita annulla la risposta locale.
+
+Nessun dispositivo è stato usato per questo intervento. Le verifiche di compatibilità con il binario reale e quelle dei tasti fisici sono nel blocco B di `PROVE-SESSIONE.md`.
+
+### Corse della correzione
+
+| Corsa | Esito |
+|---|---|
+| `fy-s8-sic-motore` | FAIL. Il runtime C ha compilato. La compilazione Kotlin ha trovato un errore di tipo nel calcolo della scadenza, corretto in `082fe2f2`. |
+| `fy-s8-sic-con-soloist`, prima di integrare `df8ccf0b` | FAIL. APK debug di telefono e Wear generati, manifest passato. XML: protocollo Wear 97/97, Soloist 155/158, core 62/62, Wear 202/202, app 2.570/2.582. Il commit `96eb27d9` corregge il riavvio di abbinamento e l'osservatore dell'offline, allinea i test alla precedenza del conflitto e aggiunge una prova che la coda non passa a un account revocato. |
+| `fy-s8-sic-integrata-con` | PASS, 20 min 30 s. APK debug telefono e Wear, manifest di rilascio, 3.107 test da XML: protocollo Wear 97, Soloist 158, core 62, Wear 202, app 2.588. Zero fallimenti, errori o salti. |
+| `fy-s8-sic-integrata-senza` | PASS, 15 min 20 s. Manifest di rilascio, 2.790 test da XML: app 2.588, Wear 202. Zero fallimenti, errori o salti. |
+
+Gli otto digest in `soloist/runtime/glibc/SHA256SUMS` sono stati confrontati con le librerie committate e coincidono. Entrambe le corse integrate usano JBR Android Studio 21.0.10. Lanciatore e guardia sono generati dai sorgenti con `:soloist:compileSoloistRuntime`. I quattro binari generati hanno gli stessi hash prima e dopo l'unione delle intestazioni. Nell'APK del telefono coincidono tutti e 12 gli hash del runtime Soloist. L'APK Wear include il core per arm64-v8a e armeabi-v7a.
+
+## Dopo il ricontrollo
+
+| Difetto | Correzione | Prova |
+|---|---|---|
+| 1 · Freno | Un solo aggiornamento della politica per servizio, guida, avvio automatico e rinnovo. Anche il via libera del lanciatore aspetta la lettura in corso. Se la risposta manca o è illeggibile, vale la politica salvata. | `SoloistBrakeTest`, B35 |
+| 2 · ZeroConf | Durante l'abbinamento il processo nativo controlla il tubo tenuto aperto da Fluidify e una scadenza fissata dal kernel. Se si chiude il tubo o scadono i dieci minuti, il processo figlio viene chiuso. L'avvio dell'app ripulisce i processi rimasti. | `SoloistEngineTest` per il limite passato al lanciatore e `SoloistRuntimeTest` per la pulizia. Morte dell'app e timer nativo da provare in B33. |
+| 3 · Offline e spegnimento | Il segnale di arresto arriva prima della cancellazione delle richieste. Dopo la preparazione su disco si verifica di nuovo il permesso prima di sostituire il puntatore. | `SoloistEngineTest` trattiene un rinnovo prima del cambio di puntatore e verifica arresto e puntatore. B34 sul telefono. |
+| 4 · WebSocket | Lo stesso processo mantiene la conferma dell'account e la coda durante la riconnessione. L'uscita dall'account, una discordanza o la fine del processo fanno perdere la conferma. | `SoloistEngineTest` interrompe il canale, riconnette la stessa generazione e verifica l'uscita esplicita. B33 con il socket reale. |
+| 5 · Chiave | La guida cattura l'accesso Spotify verificato al tocco. Il salvataggio lo verifica nella scrittura e la guida distingue chiave salvata, formato invalido, accesso rifiutato ed errore della cassaforte. | `SoloistEngineTest` cambia l'accesso prima del salvataggio e durante la scrittura. B36 verifica l'esito visibile e il cambio account. |
+| 6 · Scadenza | Il lanciatore riceve il via libera solo se il digest è ancora valido e l'orologio rispetta l'ultima ora registrata. Un timer e la notifica Android del cambio d'ora applicano lo stesso controllo al processo acceso. | `SoloistEngineTest` sposta l'orologio prima del via libera e con il processo acceso. B35 sul telefono. |
+| 7 · Tasti multimediali | Il ricevitore torna pubblico senza `MEDIA_CONTENT_CONTROL`, secondo la dichiarazione di Media3. Il servizio continua a chiedere la ricevuta e le due liste del manifest sono aggiornate. | `C25MediaButtonReceiverTest`, `checkReleaseManifestComponents` e B37. |
+| 8 · Tentativo di accesso | Lo stop svuota il tentativo in attesa. Un nuovo abbinamento può programmare di nuovo il tentativo automatico. | `SoloistEngineTest` annulla un abbinamento dopo il primo errore di rete, lo riapre e osserva il secondo tentativo. |
+
+Un'app qualsiasi può chiedere al ricevitore di far riprendere la coda dell'utente quando Fluidify ha un account valido e una coda riprendibile. È il rischio residuo accettato per i comandi da cuffie, Bluetooth e sistema.
+
+**Punto 1 della revisione.** Alessio ha deciso «fiducia in Spotify, sempre» e ha accettato il rischio. Fluidify si fida del programma scaricato da Spotify. Se quel canale venisse compromesso, un programma falso avrebbe gli stessi permessi di Fluidify. Il digest verifica i byte consegnati al lanciatore. `SoloistRemotePolicy.allows` resta il punto unico per il controllo dei digest e applica il blocco a distanza delle versioni. La scelta esclude un elenco firmato.
+
+Durante l'abbinamento, ZeroConf resta visibile sulla rete locale per la finestra autorizzata. Senza una prima politica salvata, un errore nella lettura usa la politica predefinita. Il collaudo con Spotify e Android è nelle prove B33–B37.
+
+### Corse dopo il ricontrollo
+
+| Corsa | Esito |
+|---|---|
+| `fy-s8-sic2-mirati` | PASS in 83 s. Lanciatore ricompilato con NDK r28c. Soloist 167 test in 16 XML, zero errori, fallimenti o salti. |
+| `fy-s8-sic2-senza` | PASS in 21 min 49 s. Manifest di release passato. App 2.588 test in 333 XML, inclusi sette test del ricevitore e cinque delle licenze. Wear `UP-TO-DATE`, con 202 test in 40 XML. Zero errori, fallimenti o salti. |
+| `fy-s8-sic2-con` | FAIL. APK debug di telefono e Wear, manifest di release e controllo dell'indirizzo dei sorgenti passati. Soloist 168 test, core 62, protocollo Wear 97 e Wear 202, tutti verdi. Il processo dei test app è uscito con codice 10 dopo un'eccezione di Pampa Account durante un test Jam di Robolectric. Il commit `2a6626e2` fa usare a quei test l'applicazione Android di base, come ai test di importazione Spotify. |
+| `fy-s8-sic2-con-verifica` | PASS in 22 min 45 s. APK debug di telefono e Wear, manifest di release e controllo dell'indirizzo dei sorgenti passati. App 2.588 test appena eseguiti. Soloist 168, core 62, protocollo Wear 97 e Wear 202 con risultati aggiornati per gli stessi input. In totale 3.117 test nei file XML, zero errori, fallimenti o salti. |
+
+La corsa senza Soloist ha verificato lo stesso codice dell'app prima dell'isolamento del test Jam. L'unica modifica successiva ai sorgenti Kotlin riguarda la configurazione Robolectric di quel test, verificata nella corsa con Soloist.
+
+Il nuovo `libsqlaunch.so` ha SHA-256 `3e2ec0807d973d38edbefbade7e9bccde662c8665f834b7578f2fa23164e75f2` nella build Windows. Nell'APK debug del telefono coincidono tutti e 12 gli hash del runtime. Otto corrispondono ai valori fissati in `soloist/runtime/glibc/SHA256SUMS` e quattro ai file appena compilati dall'NDK. Rispetto all'APK di prova precedente cambia solo il lanciatore. L'APK Wear contiene il core per `arm64-v8a` e `armeabi-v7a`.
+
+## Dopo il secondo ricontrollo
+
+| Difetto | Correzione | Prova |
+|---|---|---|
+| 1 · Chiave e proprietario | La cassaforte salva la chiave e il digest del proprietario in una sola voce cifrata. Al riavvio si cancella la vecchia chiave senza proprietario o quella di un altro account. Chi aveva salvato una chiave nel vecchio formato deve reinserirla. | `SoloistEngineTest.restartKeepsOnlyAKeyAtomicallyBoundToTheVerifiedAccount` ricrea il motore con la stessa cassaforte, anche quando manca il file della sessione. `keySaveRefusesAnAccessThatChangedBeforeOrDuringTheWrite` verifica il rifiuto se cambia l'accesso. B36 verifica l'esito nella guida. |
+| 2 · Scadenza dal processo | Il lettore dei messaggi invia subito il segnale di arresto al processo che ha segnalato la scadenza. La conferma dell'account e l'aggiornamento del registro proseguono sull'altro thread. | `SoloistEngineTest.processExpiryKillsBeforeAccountConfirmationCanWriteTheBuildRegistry` verifica l'arresto mentre il registro è ancora occupato e la registrazione della scadenza dopo che si libera. B35 copre il processo reale. |
+| 3 · WebSocket | Durante la riconnessione la coda resta su Soloist e i comandi sospesi risultano disabilitati. Dopo la nuova conferma dal socket si chiedono lo stato e la coda. La pausa mostrata segue la risposta di Soloist. Il Wear riceve un avviso durante la riconnessione e continua a mostrare lo stato effettivo del telefono. | `SoloistEngineTest.reconnectSuspendsCommandsAndRefreshesStateAndQueueAfterFreshAuth` verifica le due richieste e il rifiuto dei comandi del vecchio socket. `SoloistReconnectPlayerTest` preme pausa durante la riconnessione e verifica i controlli e lo stato Media3. `PhoneRemoteTest.soloistPauseWaitsForThePhonePlaybackState` verifica che il Wear aspetti lo stato confermato. B33 copre il socket reale. |
+
+Le prove sul telefono restano da eseguire nel blocco B. Questo giro modifica il codice Kotlin e le risorse dell'app. Il runtime C e i suoi digest restano quelli del giro precedente.
+
+| Corsa | Esito |
+|---|---|
+| `fy-s8-sic3-mirati` | FAIL prima dei test. PowerShell ha diviso le opzioni `-Pfluidify` in più argomenti. La corsa successiva li passa interi. Nessun XML della corsa. |
+| `fy-s8-sic3-mirati-verifica` | FAIL nella compilazione del test. Gradle ha compilato il motore Kotlin. Il test di scadenza usava un parametro del processo finto senza conservarlo. La correzione è nella corsa completa. Nessun XML della corsa. |
+| `fy-s8-sic3-con` | PASS in 19 min 43 s prima della correzione Wear. APK debug telefono e Wear, manifest di rilascio, 3.120 test in 421 XML. Zero fallimenti, errori o salti. |
+| `fy-s8-sic3-con-finale` | PASS in 23 min 8 s, con la correzione Wear. 3.121 test in 421 XML, zero fallimenti, errori o salti. La corsa era già partita nella finestra di spazio insufficiente su D. I due APK hanno superato la verifica CRC e `git fsck --no-dangling` è riuscito. L'esito resta intermedio. |
+| `fy-s8-sic3-con-dopo-spazio` | FAIL in 26 min 1 s. Gradle ha rigenerato entrambi gli APK, integri al controllo CRC, e ha rieseguito il manifest. 3.121 test in 421 XML, con un fallimento in `OAuthLoopbackReceiverTest` alla riapertura di una porta locale. Le regressioni di questo giro sono tutte verdi. |
+| `fy-s8-sic3-con-verifica-dopo-spazio` | PASS in 19 min 4 s. APK debug telefono e Wear, manifest di rilascio, 3.121 test in 421 XML con zero fallimenti, errori o salti. La suite app è stata rieseguita per intero ed è passato anche il test OAuth. Per gli stessi input Gradle ha riutilizzato gli APK, il controllo del manifest e i risultati delle altre suite prodotti dopo le 15:50. |
+| `fy-s8-sic3-senza` | PASS in 24 min 34 s. Il manifest di rilascio e le suite app e Wear sono stati rieseguiti senza Soloist. 2.792 test in 374 XML con zero fallimenti, errori o salti. |

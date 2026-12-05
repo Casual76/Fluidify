@@ -53,6 +53,25 @@ class SoloistRuntimeTest {
     }
 
     @Test
+    fun startupCleanupRecognizesLeftoverPairingButLeavesOtherProcessesAlone() {
+        val proc = tempDir()
+        val home = tempDir()
+        val data = File(home, "data").path
+        fun process(pid: Int, vararg args: String) {
+            File(proc, "$pid").mkdirs()
+            File(proc, "$pid/cmdline").writeText(args.joinToString("\u0000", postfix = "\u0000"))
+        }
+        process(1, "/app/libsqlaunch.so", "-D", data, "--pair")
+        process(2, "/app/libsqld.so", "-D", data, "--pair")
+        process(3, "/app/libsqlaunch.so", "-D", "$data-other", "--pair")
+        process(4, "/app/unrelated", "-D", data, "--pair")
+        val killed = mutableSetOf<Int>()
+        val strays = SoloistStrays(proc, myPid = { 5 }, signalKill = { killed.add(it) })
+        assertEquals(2, strays.killAll(home, waitMs = 0))
+        assertEquals(setOf(1, 2), killed)
+    }
+
+    @Test
     fun `environment hands LD_AUDIT and LD_PRELOAD under the launcher's names`() {
         val env = SoloistRuntime.environment(File("/n"), File("/h"), File("/t"), File("/c/pcm"))
         assertEquals("glibc.pthread.rseq=0", env["GLIBC_TUNABLES"])

@@ -75,7 +75,8 @@ internal fun SoloistPlayerBadge() {
     val smart by dev.lelonio.square.playback.soloist.SoloistShuffle.smart.collectAsStateWithLifecycle()
     val mix = stringResource(R.string.soloist_badge_mix)
     val smartWord = stringResource(R.string.soloist_smart_shuffle)
-    val shown = listOfNotNull(text, mix.takeIf { status.automix }, smartWord.takeIf { smart }).joinToString(" · ")
+    val shown = if (status.reconnecting) stringResource(R.string.soloist_controls_reconnecting)
+        else listOfNotNull(text, mix.takeIf { status.automix }, smartWord.takeIf { smart }).joinToString(" · ")
     val spoken = stringResource(R.string.soloist_badge_spoken, shown)
     var explain by remember { mutableStateOf(false) }
     Row(

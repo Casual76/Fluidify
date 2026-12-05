@@ -138,7 +138,7 @@ class SoloistOutput(context: Context) {
      * if that fails too, the call still takes as long as the music would have
      * played, so Soloist is never let run through its songs in silence.
      */
-    fun write(data: ByteArray, length: Int): Long {
+    fun write(data: ByteArray, length: Int, allowed: () -> Boolean): Long {
         val frameBytes = source.bytesPerSample * channels.coerceAtLeast(1)
         val frames = (length / frameBytes.coerceAtLeast(1)).toLong()
         val bytes: ByteArray
@@ -155,15 +155,16 @@ class SoloistOutput(context: Context) {
         val outFrameBytes = output.bytesPerSample * channels.coerceAtLeast(1)
         var written = 0
         for (attempt in 0..1) {
+            if (!allowed()) break
             val out = synchronized(this) { track } ?: (if (attempt == 1) remake() else null) ?: continue
             // A ByteBuffer: the byte[] write refuses float tracks. Native order, as the FIFO's.
             val buffer = java.nio.ByteBuffer.wrap(bytes, written, count - written).order(java.nio.ByteOrder.nativeOrder())
-            while (buffer.hasRemaining()) {
+            while (buffer.hasRemaining() && allowed()) {
                 if (out.write(buffer, buffer.remaining(), AudioTrack.WRITE_BLOCKING) <= 0) break
             }
             written = buffer.position()
             if (written >= count) break
-            if (attempt == 0) remake()
+            if (attempt == 0 && allowed()) remake()
         }
         val playedFrames = (written / outFrameBytes.coerceAtLeast(1)).toLong()
         val missing = frames - playedFrames

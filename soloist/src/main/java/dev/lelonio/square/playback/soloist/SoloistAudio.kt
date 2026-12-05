@@ -24,7 +24,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -99,6 +100,9 @@ class SoloistAudio(
     @Volatile
     var onProblem: ((String) -> Unit)? = null
 
+    @Volatile
+    internal var accountConfirmed: () -> Boolean = { false }
+
     val audioSessionId get() = output.audioSessionId
 
     /** Follows Soloist's AudioTrack (the AirPods bridge reads its route from it). */
@@ -109,13 +113,20 @@ class SoloistAudio(
     /** Lowers (or restores) the music while another app speaks over it (audio focus). */
     fun duck(on: Boolean) = output.duck(on)
 
+    @Volatile private var feedGeneration = 0L
+    @Volatile private var formatPending = true
+    private var lastFormat: PcmPacket.Format? = null
+
     @Synchronized
     override fun open(): File? {
         if (open) return fifo
         fifo.delete()
         runCatching { Os.mkfifo(fifo.path, OsConstants.S_IRUSR or OsConstants.S_IWUSR) }.onFailure { return null }
         open = true
-        reader = thread(name = "soloist-audio", isDaemon = true) { readLoop() }
+        val feed = ++feedGeneration
+        lastFormat = null
+        formatPending = true
+        reader = thread(name = "soloist-audio", isDaemon = true) { readLoop(feed) }
         return fifo
     }
 
@@ -123,6 +134,7 @@ class SoloistAudio(
     override fun close() {
         if (!open) return
         open = false
+        feedGeneration++
         // A reader waiting in open() for a writer is let go by a writer that comes and goes.
         runCatching { Os.close(Os.open(fifo.path, OsConstants.O_WRONLY or OsConstants.O_NONBLOCK, 0)) }
         reader?.interrupt()
@@ -144,8 +156,8 @@ class SoloistAudio(
         return clock.positionNow(position)
     }
 
-    private fun readLoop() {
-        while (open) {
+    private fun readLoop(feed: Long) {
+        while (open && feedGeneration == feed) {
             try {
                 FileInputStream(fifo).use { input ->
                     // A small pipe: what waits in it is music Soloist counts as
@@ -153,10 +165,10 @@ class SoloistAudio(
                     // a second of float stereo). Not buffered here either.
                     runCatching { Os.fcntlInt(input.fd, F_SETPIPE_SZ, PIPE_BYTES) }
                     val packets = PcmPacketReader(input)
-                    while (open) {
+                    while (open && feedGeneration == feed) {
                         val packet = packets.next()
                         try {
-                            handle(packet)
+                            if (feedGeneration == feed) handle(packet, feed)
                         } catch (e: Exception) {
                             onProblem?.invoke("audio packet dropped: ${e.javaClass.simpleName}: ${e.message}")
                         }
@@ -164,38 +176,26 @@ class SoloistAudio(
                 }
             } catch (_: EOFException) {
                 // Soloist has gone; the next run opens the FIFO again.
+                if (feedGeneration != feed) return
                 runCatching { output.pause() }
                 _state.update { it.copy(playing = false) }
             } catch (e: Exception) {
-                if (!open) return
+                if (!open || feedGeneration != feed) return
                 onProblem?.invoke("audio reader: ${e.javaClass.simpleName}: ${e.message}")
                 runCatching { Thread.sleep(200) }
             }
         }
     }
 
-    private fun handle(packet: PcmPacket) {
+    private fun handle(packet: PcmPacket, feed: Long) {
+        if (packet is PcmPacket.Format) {
+            lastFormat = packet
+            formatPending = true
+        }
+        if (!accountConfirmed()) return
+        if (formatPending) lastFormat?.let { configure(it) }
         when (packet) {
-            is PcmPacket.Format -> {
-                onStream?.invoke()
-                lattice.reset()
-                if (packet.encoding !in 1..3) {
-                    // libsqpulse sends nothing for it and paces Soloist by the clock.
-                    output.release()
-                    onProblem?.invoke("stream format not supported (encoding ${packet.encoding})")
-                    _state.update { it.copy(rate = packet.rate, channels = packet.channels, source = "unsupported", output = null, lattice = null) }
-                    return
-                }
-                // A new track drops what the old one held: counted as heard.
-                if (output.configure(packet.rate, packet.channels, packet.encoding)) clock.onFlush()
-                _state.update {
-                    it.copy(
-                        rate = packet.rate, channels = packet.channels,
-                        source = output.source.label(), output = output.output.label(),
-                        bitPerfect = output.bitPerfect, lattice = null,
-                    )
-                }
-            }
+            is PcmPacket.Format -> Unit
             is PcmPacket.Audio -> {
                 val frames = packet.length / (output.source.bytesPerSample * output.channels.coerceAtLeast(1))
                 clock.onReceived(frames.toLong(), output.rate)
@@ -208,7 +208,7 @@ class SoloistAudio(
                 }
                 lattice.count(packet.data, packet.length, output.source)
                 val beforeWriteMs = output.playedMs()
-                val written = output.write(packet.data, packet.length)
+                val written = output.write(packet.data, packet.length) { feedGeneration == feed && accountConfirmed() }
                 val playedMs = output.playedMs()
                 if (written > 0 && playedMs > beforeWriteMs) renderedPackets.incrementAndGet()
                 clock.onPlayed(playedMs)
@@ -233,6 +233,28 @@ class SoloistAudio(
             is PcmPacket.Ahead -> _state.update { it.copy(aheadMs = packet.ms) }
             is PcmPacket.Volume -> _state.update { it.copy(pulseVolume = SoloistVolume.percentOfPulse(packet.value)) }
             is PcmPacket.Unknown -> Unit
+        }
+    }
+
+    private fun configure(packet: PcmPacket.Format) {
+        formatPending = false
+        onStream?.invoke()
+        lattice.reset()
+        if (packet.encoding !in 1..3) {
+            // libsqpulse sends nothing for it and paces Soloist by the clock.
+            output.release()
+            onProblem?.invoke("stream format not supported (encoding ${packet.encoding})")
+            _state.update { it.copy(rate = packet.rate, channels = packet.channels, source = "unsupported", output = null, lattice = null) }
+            return
+        }
+        // A new track drops what the old one held: counted as heard.
+        if (output.configure(packet.rate, packet.channels, packet.encoding)) clock.onFlush()
+        _state.update {
+            it.copy(
+                rate = packet.rate, channels = packet.channels,
+                source = output.source.label(), output = output.output.label(),
+                bitPerfect = output.bitPerfect, lattice = null,
+            )
         }
     }
 
@@ -285,8 +307,12 @@ class SoloistVolumeBridge(
                     }
                 }
             },
-            // Each new connection: Android's volume told to Soloist (again, if it was lost).
-            scope.launch { engine.connected.drop(1).collect { sync() } },
+            // Restore Android's volume after the connection confirms the account.
+            scope.launch {
+                engine.status.map { engine.accountConfirmed() }.distinctUntilChanged().collect { confirmed ->
+                    if (confirmed) sync()
+                }
+            },
         )
         observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
@@ -310,11 +336,13 @@ class SoloistVolumeBridge(
     }
 
     private fun onSoloist(percent: Int) {
+        if (!engine.accountConfirmed()) return
         val m = manager ?: return
         perform(volume.onSoloist(percent, m.getStreamVolume(AudioManager.STREAM_MUSIC), m.getStreamMaxVolume(AudioManager.STREAM_MUSIC)))
     }
 
     private fun perform(action: SoloistVolume.Action) {
+        if (!engine.accountConfirmed()) return
         when (action) {
             is SoloistVolume.Action.SetAndroid -> runCatching { manager?.setStreamVolume(AudioManager.STREAM_MUSIC, action.index, 0) }
             is SoloistVolume.Action.SetSoloist -> volume.sent(engine.send(SoloistMessages.setVolume(action.percent)))

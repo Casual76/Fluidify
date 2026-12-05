@@ -383,7 +383,7 @@ class PlaybackService : MediaLibraryService() {
         // Soloist (experimental): started in the background when it should run;
         // a queue goes to it when it can play it (see ensurePlayerFor), and
         // back to librespot when it no longer can.
-        soloistLink.start(dev.lelonio.square.update.FluidifyUpdates.MANIFEST_URL)
+        soloistLink.start()
         observeSoloistReadiness()
         // S5: the music left Soloist for another device (a PC took it): the phone shows that
         // device again, as librespot's player does for a remote.
@@ -1524,6 +1524,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** The service owns this even while bound and while Spotify is parked. */
     private suspend fun tearDownAccount() {
+        dev.lelonio.square.playback.soloist.Soloist.awaitAccountCleanup()
         abortSoloistTrial()
         closeNativePolicyBinding()
         engineUp = false
@@ -2180,6 +2181,9 @@ class PlaybackService : MediaLibraryService() {
     private var coldMediaButton: Job? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == Intent.ACTION_MEDIA_BUTTON && !ColdMediaButtonReceiver.admitted(intent)) {
+            return super.onStartCommand(null, flags, startId)
+        }
         noteIdleActivity()
         if (ColdMediaButtonReceiver.admitted(intent) && !isPlaybackOngoing) {
             // A saved credential can be revoked remotely between the broadcast and

@@ -125,6 +125,7 @@
 
     <!-- The player -->
     <string name="soloist_badge_soloist">Soloist</string>
+    <string name="soloist_controls_reconnecting">Reconnecting · controls unavailable</string>
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
     <string name="soloist_badge_spoken">Plays with Soloist, %1$s</string>
     <string name="soloist_badge_title">Playing with Soloist</string>
@@ -140,4 +141,5 @@
     <string name="soloist_licences_sources_attachment">The complete source code of the glibc and GCC libraries in this app, with Fluidify’s changes and how to rebuild and check them, comes attached to every Fluidify release that includes Soloist, as one file. Get it here: %1$s</string>
     <string name="soloist_licences_sources_offer">Written offer: for at least three years after you get this version, we will give you, on request and for no more than the cost of copying and sending it, the complete source code of the glibc and GCC libraries in this app, with Fluidify’s changes and how to rebuild and check them. Ask here: %1$s</string>
     <string name="soloist_licences_spotify">Soloist itself is Spotify’s and is not in Fluidify: the phone downloads it from Spotify and uses it with your key.</string>
+    <string name="soloist_show_account">Show account name</string>
 </resources>

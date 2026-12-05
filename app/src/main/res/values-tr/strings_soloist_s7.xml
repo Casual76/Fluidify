@@ -29,4 +29,5 @@
     <string name="jam_no_soloist">Soloist artık bu telefonda çalmıyor, bu yüzden bu Jam burada devam edemez.</string>
     <string name="jam_scan_failed">Google’ın kod tarayıcısı açılmadı.</string>
     <string name="jam_scan_installing">Google Play kod tarayıcısını hazırlıyor: birazdan tekrar dene.</string>
+    <string name="soloist_guide_key_account_refused">Spotify hesabın artık doğrulanmış olmadığı için anahtar kaydedilmedi. Giriş yap ve tekrar dene.</string>
 </resources>

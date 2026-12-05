@@ -85,21 +85,11 @@ made again with the script, byte for byte the same every time, and **attached to
 carries the Soloist runtime**. The source of Fluidify itself, GPL-3.0-or-later, is the commit that
 release's tag points to.
 
-### Where to get it — to be decided before the first release with Soloist
+### Where to get it
 
-The address is not decided (`docs/piano-4.0/soloist/S8-DOMANDE.md`, question 1). The app's About page
-(`SoloistSources.kt`) shows a placeholder, and a release build with Soloist does not build while it is
-there. Two texts are ready; when the address is chosen, keep one and write the address in both places.
-
-**A, attachment (recommended).** *The complete source code of the glibc and GCC libraries in
-Fluidify's Soloist runtime, with Fluidify's changes and how to rebuild and check them, is attached to
-every Fluidify release that includes Soloist, as one file. Get it at:*
-**`[SEGNAPOSTO: INDIRIZZO DEI SORGENTI DA DECIDERE]`**
-
-**B, written offer.** *Written offer: for at least three years after you get a version of Fluidify
-that includes Soloist, we will give you, on request and for no more than the cost of copying and
-sending it, the complete source code of the glibc and GCC libraries in it, with Fluidify's changes and
-how to rebuild and check them. Ask at:* **`[SEGNAPOSTO: INDIRIZZO DEI SORGENTI DA DECIDERE]`**
+The complete source code of the glibc and GCC libraries in Fluidify's Soloist runtime comes as one archive
+with every release that includes Soloist. It includes Fluidify's changes and instructions to rebuild and
+check the libraries. [Fluidify releases on GitHub](https://github.com/Casual76/Fluidify/releases)
 
 ## Other parts of the APK that ask for source or a notice
 
@@ -112,8 +102,7 @@ Checked on 5 December 2026 for S8 (details in `docs/piano-4.0/soloist/S8-LICENZE
 - Bungee (MPL-2.0) is built from the unmodified tag `v2.4.24` (`fetchBungee` in `app/build.gradle.kts`).
 - ZXing (Apache-2.0, QR codes for the Jam) needs only its notice, which the engine's licence list shows.
 - Google's code scanner (ML Kit, `play-services-code-scanner`), only in builds with Soloist, is Google's
-  proprietary code under its own terms; it has no source to hand over. Whether it goes in a public
-  release is Alessio's decision (S8-DOMANDE.md).
+  proprietary code under its own terms.
 
 ## Spotify Soloist
 

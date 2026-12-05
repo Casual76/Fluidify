@@ -131,4 +131,5 @@
     <string name="soloist_licences_sources_attachment">इस ऐप की glibc और GCC लाइब्रेरी का पूरा सोर्स कोड, Fluidify के बदलावों और उन्हें दोबारा बनाने व जाँचने के तरीके के साथ, Soloist वाली हर Fluidify रिलीज़ के साथ एक फ़ाइल के रूप में जुड़ा होता है। इसे यहाँ से लें: %1$s</string>
     <string name="soloist_licences_sources_offer">लिखित प्रस्ताव: इस संस्करण को पाने के कम से कम तीन साल तक, माँगने पर और केवल कॉपी करने व भेजने की लागत पर, हम आपको इस ऐप की glibc और GCC लाइब्रेरी का पूरा सोर्स कोड देंगे, Fluidify के बदलावों और उन्हें दोबारा बनाने व जाँचने के तरीके के साथ। यहाँ माँगें: %1$s</string>
     <string name="soloist_licences_spotify">Soloist ख़ुद Spotify का है और Fluidify में शामिल नहीं: फ़ोन इसे Spotify से डाउनलोड करता है और आपकी कुंजी से इस्तेमाल करता है।</string>
+    <string name="soloist_show_account">खाते का नाम दिखाएँ</string>
 </resources>

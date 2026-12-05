@@ -1359,7 +1359,7 @@ fun PlayerScreen(
 
                         Spacer(Modifier.height(18.dp))
 
-                        PlaybackScrubber(positionMs, state.durationMs, onSeek, resetKey = state.mediaId)
+                        PlaybackScrubber(positionMs, state.durationMs, onSeek, resetKey = state.mediaId, enabled = state.transportAvailable)
 
                         androidx.compose.animation.AnimatedVisibility(
                             visible = !immersive,
@@ -1465,7 +1465,7 @@ private fun TabletPlayerControls(
                 }
 
                 Spacer(Modifier.height(8.dp))
-                PlaybackScrubber(positionMs, state.durationMs, onSeek, resetKey = state.mediaId)
+                PlaybackScrubber(positionMs, state.durationMs, onSeek, resetKey = state.mediaId, enabled = state.transportAvailable)
                 AnimatedVisibility(
                     visible = !immersive,
                     enter = expandVertically(FluidMotion.intSize()) + fadeIn(FluidMotion.fadeIn(CHROME_IN_MS)),
@@ -2212,14 +2212,14 @@ internal fun Controls(
             icon = PhosphorIcons.Regular.Shuffle,
             description = stringResource(R.string.shuffle_play),
             active = state.shuffleEnabled,
-            enabled = isInteractive && togglesEnabled,
+            enabled = isInteractive && togglesEnabled && state.transportAvailable,
             onClick = onToggleShuffle,
         )
     }
     val previous: @Composable () -> Unit = {
         RoundGlassButton(
             size = SkipDisc,
-            enabled = state.canGoPrevious,
+            enabled = state.transportAvailable && state.canGoPrevious,
             isInteractive = isInteractive,
             // The button's own click: a second Tap here was a double knock.
             onClick = onPrevious,
@@ -2234,6 +2234,7 @@ internal fun Controls(
     val play: @Composable () -> Unit = {
         RoundGlassButton(
             size = PlayDisc,
+            enabled = state.transportAvailable,
             isInteractive = isInteractive,
             // Play and pause are a toggle, and say so in place of the click; the
             // press and the release are the button's.
@@ -2270,7 +2271,7 @@ internal fun Controls(
     val next: @Composable () -> Unit = {
         RoundGlassButton(
             size = SkipDisc,
-            enabled = state.hasNext,
+            enabled = state.transportAvailable && state.hasNext,
             isInteractive = isInteractive,
             onClick = onNext,
         ) {
@@ -2290,7 +2291,7 @@ internal fun Controls(
             },
             description = stringResource(R.string.repeat),
             active = state.repeatMode != Player.REPEAT_MODE_OFF,
-            enabled = isInteractive && togglesEnabled,
+            enabled = isInteractive && togglesEnabled && state.transportAvailable,
             onClick = onCycleRepeat,
         )
     }

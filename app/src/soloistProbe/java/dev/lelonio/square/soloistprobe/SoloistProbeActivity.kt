@@ -100,7 +100,11 @@ class SoloistProbeActivity : Activity() {
             setOnClickListener {
                 val typed = key.text.toString()
                 key.text.clear()
-                scope.launch(Dispatchers.IO) { runCatching { soloist.engine.setKey(typed) } }
+                val accounts = (application as dev.lelonio.square.SquareApplication).accountLocalData
+                val access = accounts.captureOnline()
+                if (access != null) scope.launch(Dispatchers.IO) {
+                    runCatching { soloist.engine.setKey(typed) { accounts.isOnlineCurrent(access) } }
+                }
             }
         })
         add(button(R.string.soloist_probe_download) { SoloistRenewalWorker.runNow(this, accept = true) })

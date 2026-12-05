@@ -14,7 +14,7 @@ class SoloistPolicyTest {
     @Test
     fun `Soloist plays only with everything in place, librespot says why otherwise`() {
         assertTrue(SoloistFallback.decide(ready).soloist)
-        assertTrue(SoloistFallback.decide(ready.copy(account = AccountMatch.UNKNOWN)).soloist)
+        assertFalse(SoloistFallback.decide(ready.copy(account = AccountMatch.UNKNOWN)).soloist)
         val cases = mapOf(
             ready.copy(wanted = false) to FallbackReason.NOT_WANTED,
             ready.copy(supported = false) to FallbackReason.UNSUPPORTED,
@@ -49,6 +49,7 @@ class SoloistPolicyTest {
         assertFalse(SoloistFallback.shouldRun(ready.copy(signedIn = false), pairing = false))
         assertTrue(SoloistFallback.shouldRun(ready.copy(signedIn = false), pairing = true))
         assertTrue(SoloistFallback.shouldRun(ready.copy(online = false), pairing = false))
+        assertFalse(SoloistFallback.shouldRun(ready.copy(networkAllowed = false), pairing = true))
         assertFalse(SoloistFallback.shouldRun(ready.copy(gaveUp = true), pairing = true))
     }
 
@@ -82,7 +83,8 @@ class SoloistPolicyTest {
         assertEquals(AccountMatch.DIFFERENT, SoloistAccountCheck.match("bob", "alice"))
         assertEquals(AccountMatch.UNKNOWN, SoloistAccountCheck.match(null, "alice"))
         assertEquals(AccountMatch.SAME, SoloistAccountCheck.match(null, "alice", seenInAppDevices = true))
-        assertEquals(AccountMatch.DIFFERENT, SoloistAccountCheck.match(null, null, seenInAppDevices = false))
+        assertEquals(AccountMatch.UNKNOWN, SoloistAccountCheck.match(null, null, seenInAppDevices = false))
+        assertEquals(AccountMatch.DIFFERENT, SoloistAccountCheck.match("bob", "alice", seenInAppDevices = true))
     }
 
     @Test

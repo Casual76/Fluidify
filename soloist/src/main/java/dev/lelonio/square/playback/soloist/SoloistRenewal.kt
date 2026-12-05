@@ -29,6 +29,7 @@ import androidx.work.workDataOf
 import dev.lelonio.square.soloist.R
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -64,6 +65,7 @@ class SoloistUpdater(
     private val onInstalled: () -> Unit,
     private val policy: () -> SoloistRemotePolicy = { SoloistRemotePolicy.NONE },
     private val now: () -> Long = System::currentTimeMillis,
+    private val allowed: () -> Boolean = { true },
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val file get() = File(home, "renewal.json")
@@ -77,7 +79,7 @@ class SoloistUpdater(
 
     /** The listener said yes (from the notification or the Soloist page). */
     @Synchronized
-    fun accept() = save(state().copy(accepted = true))
+    fun accept() { if (allowed()) save(state().copy(accepted = true)) }
 
     /**
      * One pass; returns the last step taken. Nothing happens unless Soloist is
@@ -86,11 +88,12 @@ class SoloistUpdater(
      */
     @Synchronized
     fun run(wanted: Boolean, supported: Boolean = true): RenewalStep {
-        if (!wanted || !supported || policy().suspended) return RenewalStep.NOTHING
+        if (!wanted || !supported || !allowed() || policy().suspended) return RenewalStep.NOTHING
         var last = RenewalStep.NOTHING
         // A check that finds a newer build may lead straight to the question or
         // the renewal: a few steps at most, never a loop.
         repeat(3) {
+            if (!allowed()) return last
             val step = next()
             if (step == RenewalStep.NOTHING) return last.takeIf { it != RenewalStep.NOTHING } ?: step
             last = step
@@ -104,7 +107,7 @@ class SoloistUpdater(
         val state = state()
         val current = builds.current
         return SoloistRenewal.step(
-            now = now(),
+            now = maxOf(now(), store.effectiveNow()),
             hasBinary = current != null,
             expiresAt = current?.expiry(),
             checkedAt = builds.checkedAt,
@@ -124,19 +127,19 @@ class SoloistUpdater(
             RenewalStep.CHECK -> return when (val found = downloader.check()) {
                 is SoloistFetch.Available -> {
                     if (state.newer != found.lastModified) save(RenewalState(newer = found.lastModified ?: "unknown"))
-                    diagnostics.add(SoloistDiagnostics.Kind.DOWNLOAD, "a newer build is on the CDN (${found.lastModified})")
+                    diagnostics.add(SoloistDiagnostics.Event.NEW_BUILD)
                     true
                 }
                 is SoloistFetch.Failed -> {
-                    diagnostics.add(SoloistDiagnostics.Kind.DOWNLOAD, "check failed: ${found.reason}")
+                    diagnostics.add(SoloistDiagnostics.Event.CHECK_FAILED)
                     false
                 }
                 else -> false
             }
             RenewalStep.ASK -> {
-                SoloistRenewal.daysLeft(now(), store.read().current?.expiry())?.let(asker::ask)
+                SoloistRenewal.daysLeft(maxOf(now(), store.effectiveNow()), store.read().current?.expiry())?.let(asker::ask)
                 save(state.copy(asked = true))
-                diagnostics.add(SoloistDiagnostics.Kind.DOWNLOAD, "listener asked to update")
+                diagnostics.add(SoloistDiagnostics.Event.ASKED)
                 return false
             }
             RenewalStep.RENEW -> {
@@ -147,8 +150,8 @@ class SoloistUpdater(
                 val current = store.read().current
                 val unusable = current != null && (store.isBroken() || !policy().allows(current.sha256))
                 // A broken or blocked build: the one before, if it is whole, allowed and not expired.
-                if (unusable && store.rollBack { policy().allows(it) }) {
-                    diagnostics.add(SoloistDiagnostics.Kind.DOWNLOAD, "back to the previous build ${store.read().current?.sha256}")
+                if (unusable && store.rollBack { allowed() && policy().allows(it) }) {
+                    diagnostics.add(SoloistDiagnostics.Event.ROLLED_BACK)
                     onInstalled()
                     return true
                 }
@@ -164,17 +167,14 @@ class SoloistUpdater(
         when (val result = downloader.fetch(force = force)) {
             is SoloistFetch.Installed -> {
                 save(RenewalState())
-                diagnostics.add(
-                    SoloistDiagnostics.Kind.DOWNLOAD,
-                    "installed build ${result.build.sha256} (${result.build.size} bytes, ${result.build.lastModified})",
-                )
+                diagnostics.add(SoloistDiagnostics.Event.INSTALLED)
                 onInstalled()
             }
             SoloistFetch.UpToDate -> {
                 save(RenewalState())
-                diagnostics.add(SoloistDiagnostics.Kind.DOWNLOAD, "no newer build")
+                diagnostics.add(SoloistDiagnostics.Event.UP_TO_DATE)
             }
-            is SoloistFetch.Failed -> diagnostics.add(SoloistDiagnostics.Kind.DOWNLOAD, "download failed: ${result.reason}")
+            is SoloistFetch.Failed -> diagnostics.add(SoloistDiagnostics.Event.DOWNLOAD_FAILED)
             is SoloistFetch.Available -> Unit
         }
     }
@@ -188,9 +188,10 @@ class SoloistRenewalWorker(context: Context, params: WorkerParameters) : Corouti
             // Fluidify's brake first, from the manifest the app reads for its own updates.
             // The Lab's remote off switch (experiment.soloist.off) is read here too: this may run
             // with no screen of the app open since the phone started.
-            soloist.settings.manifestUrl?.let { url ->
-                SoloistManifest.fetch(url)?.let { soloist.policy = SoloistRemotePolicy.parse(it, applicationContext.packageName) }
-            }
+            if (!SoloistSwitch.current.wanted ||
+                dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value) return@withContext
+            soloist.refreshPolicy(force = true)
+            ensureActive()
             if (inputData.getBoolean(ACCEPT, false)) soloist.updater.accept()
             soloist.updater.run(SoloistSwitch.current.wanted, SoloistRuntime.isSupported(applicationContext))
         }
@@ -212,10 +213,12 @@ class SoloistRenewalWorker(context: Context, params: WorkerParameters) : Corouti
 
         fun cancel(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
+            WorkManager.getInstance(context).cancelUniqueWork(NOW)
         }
 
         /** A pass now ([accept]: the listener said yes). */
         fun runNow(context: Context, accept: Boolean) {
+            if (!SoloistSwitch.current.wanted || dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value) return
             val request = OneTimeWorkRequestBuilder<SoloistRenewalWorker>()
                 .setInputData(workDataOf(ACCEPT to accept))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -290,7 +293,7 @@ class NotificationAsker(private val context: Context) : RenewalAsker {
 object SoloistManifest {
     private const val MAX_BYTES = 256 * 1024
 
-    fun fetch(url: String): String? = runCatching {
+    internal fun fetch(url: String, lease: SoloistNetwork.Lease): String? = runCatching {
         val parsed = with(okhttp3.HttpUrl.Companion) { url.toHttpUrl() }
         if (!parsed.isHttps) return null
         val client = okhttp3.OkHttpClient.Builder()
@@ -298,14 +301,14 @@ object SoloistManifest {
             .followSslRedirects(false)
             .callTimeout(30, TimeUnit.SECONDS)
             .build()
-        client.newCall(okhttp3.Request.Builder().url(parsed).build()).execute().use { response ->
+        lease.execute(client.newCall(okhttp3.Request.Builder().url(parsed).build())) { response ->
             val finalHost = response.request.url.host
-            if (!response.isSuccessful || finalHost != parsed.host) return null
-            val body = response.body ?: return null
-            if (body.contentLength() > MAX_BYTES) return null
+            if (!response.isSuccessful || finalHost != parsed.host) return@execute null
+            val body = response.body ?: return@execute null
+            if (body.contentLength() > MAX_BYTES) return@execute null
             val source = body.source()
             // More than the cap is not Fluidify's manifest.
-            if (source.request(MAX_BYTES + 1L)) return null
+            if (source.request(MAX_BYTES + 1L)) return@execute null
             source.readUtf8()
         }
     }.getOrNull()

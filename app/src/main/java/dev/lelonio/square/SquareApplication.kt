@@ -82,7 +82,12 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
 
     override fun onCreate() {
         super.onCreate()
+        dev.lelonio.square.playback.soloist.Soloist.configurePolicySource(
+            dev.lelonio.square.update.FluidifyUpdates.MANIFEST_URL,
+        )
         diagnostics
+        // Restore the manual network prohibition before starting any Spotify work.
+        downloadSettings.offlineMode.value
         // The Lab follows the manifest's flags (the cached copy at once, then a refresh when it
         // is old), and Soloist follows the Lab: before anything can ask whether it is on.
         CoroutineScope(SupervisorJob() + Dispatchers.Default).let { appScope ->
@@ -94,9 +99,10 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
                 } catch (_: Exception) {
                     // Cleaning the share cache is best-effort.
                 }
+                dev.lelonio.square.playback.soloist.Soloist.cleanStraysOnStartup(this@SquareApplication)
             }
             experimentLab.followRemoteConfig(remoteConfig, appScope)
-            if (FluidifyExperiments.wantsManifest(experimentLab)) {
+            if (FluidifyExperiments.wantsManifest(experimentLab) && !dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value) {
                 appScope.launch { runCatching { remoteConfig.refreshIfStale() } }
             }
             FluidifyExperiments.linkSoloist(this, experimentLab, appScope)
@@ -112,8 +118,22 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
                 }
             }
         }
-        // Synchronous bootstrap, before Spotify consumers or application collectors exist.
-        downloadSettings.offlineMode.value
+        var previousAccount: String? = null
+        var firstAccount = true
+        accountLocalData.observe { access ->
+            val account = access?.account?.id
+            val soloistHome = dev.lelonio.square.playback.soloist.SoloistRuntime.home(this)
+            val lostAccount = previousAccount != null && previousAccount != account ||
+                firstAccount && account == null && java.io.File(soloistHome, "engine.json").isFile
+            val initial = firstAccount
+            firstAccount = false
+            previousAccount = account
+            if (lostAccount) dev.lelonio.square.data.SpotifyJam.reset()
+            if (dev.lelonio.square.playback.soloist.SoloistRuntime.packaged) {
+                val online = access?.origin == dev.lelonio.square.data.AccountLocalDataCoordinator.Origin.ONLINE
+                dev.lelonio.square.playback.soloist.Soloist.publishAccount(this, account.takeIf { online }, lostAccount, initial, account)
+            }
+        }
         airPodsVisibility.attach(this)
         airPodsRuntime = dev.lelonio.square.airpods.runtime.AirPodsApplicationStartup.install(
             this,

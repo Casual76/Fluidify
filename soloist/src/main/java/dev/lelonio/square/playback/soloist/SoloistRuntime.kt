@@ -135,9 +135,9 @@ object SoloistRuntime {
      * The line every run starts with: the launcher, which puts Soloist in a
      * memfd, then glibc's loader on it; Soloist's own arguments follow.
      */
-    fun command(nativeDir: File, home: File): List<String> = listOf(
+    fun command(nativeDir: File, home: File, binary: File = File(home, "soloist")): List<String> = listOf(
         File(nativeDir, "libsqlaunch.so").path,
-        File(home, "soloist").path,
+        binary.path,
         File(nativeDir, "libsqld.so").path,
         "--library-path", File(home, "lib").path,
         "@BIN",

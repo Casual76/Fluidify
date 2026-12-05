@@ -74,6 +74,7 @@ class SoloistLink(
     private val context: Context,
     private val isDownloaded: (String) -> Boolean,
     private val offline: () -> Boolean,
+    private val accountConfirmed: () -> Boolean = { Soloist.get(context).engine.accountConfirmed() },
 ) {
     val soloist: Soloist by lazy { Soloist.get(context) }
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -92,14 +93,12 @@ class SoloistLink(
     /** Soloist's work has started in this service (it was switched on). */
     @Volatile
     private var active = false
-    private var manifestUrl: String? = null
 
     /** The account check from the app account's Connect devices (S5, Square's #261). */
     private val sighting = SoloistDeviceSighting(now = System::currentTimeMillis)
     private val grace = SoloistPlaysGrace(now = System::currentTimeMillis)
 
-    @Volatile
-    private var appUser: String? = null
+    private val accounts get() = (context.applicationContext as dev.lelonio.square.SquareApplication).accountLocalData
     private val jobs = mutableListOf<Job>()
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var handover: Job? = null
@@ -126,13 +125,19 @@ class SoloistLink(
             command { device -> NativeBridge.remoteCommand(device, body) }
 
         private fun command(block: (String) -> Any?): Boolean {
-            val device = soloist.engine.status.value.deviceId ?: return false
-            return runCatching { SpotifyNetworkPolicy.capture().dispatch { block(device) } }.isSuccess
+            val access = accounts.captureOnline() ?: return false
+            val engine = soloist.engine
+            val device = engine.status.value.deviceId ?: return false
+            return runCatching {
+                SpotifyNetworkPolicy.capture().dispatchWithAdmission({ admit -> accounts.use(access) {
+                    check(engine.accountConfirmed() && engine.status.value.deviceId == device)
+                    admit()
+                } }, requireNativeScope = true) { block(device) }
+            }.isSuccess
         }
     }
 
-    fun start(manifestUrl: String) {
-        this.manifestUrl = manifestUrl
+    fun start() {
         // The flags are the process's: whatever a service before this one left set is undone.
         SoloistProcessFlags.reset()
         // The Lab's switch (the listener's, or the developer's from afar): the work starts when
@@ -163,12 +168,20 @@ class SoloistLink(
                 )
             }
         }
-        soloist.settings.manifestUrl = manifestUrl
-        soloist.appUsername = { runCatching { NativeBridge.username() }.getOrNull()?.takeIf { it.isNotBlank() } }
         // A restart loses Soloist's queue: none the app decides while one is in front.
         soloist.engine.holdRestarts = { SoloistFront.active.value }
-        jobs += io.launch { soloist.engine.status.collect { refresh() } }
-        jobs += io.launch { RemoteConnect.devices.collect { sight(it.map { device -> device.id }) } }
+        jobs += io.launch {
+            soloist.engine.status.collect { status ->
+                refresh()
+                if (status.loggedIn && status.accountMatch == dev.lelonio.square.playback.soloist.AccountMatch.UNKNOWN) sight()
+            }
+        }
+        jobs += io.launch { RemoteConnect.devices.collect { sight() } }
+        jobs += io.launch { SpotifyNetworkPolicy.manual.collect { ensureRunningNow() } }
+        jobs += io.launch { accounts.access.collect {
+            sighting.reset()
+            ensureRunningNow()
+        } }
         jobs += io.launch {
             SoloistFront.active.collect { front ->
                 refresh()
@@ -187,7 +200,7 @@ class SoloistLink(
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = onNetwork()
             override fun onLost(network: Network) = onNetwork()
         }.also { callback -> runCatching { connectivity?.registerDefaultNetworkCallback(callback) } }
-        if (SoloistRuntime.isSupported(context)) SoloistRenewalWorker.schedule(context)
+        if (SoloistRuntime.isSupported(context) && !SpotifyNetworkPolicy.manual.value) SoloistRenewalWorker.schedule(context)
     }
 
     fun release() {
@@ -233,25 +246,11 @@ class SoloistLink(
 
     private suspend fun ensureRunningNow() {
         val engine = soloist.engine
-        if (!engine.status.value.running && SoloistFallback.shouldRun(engine.facts(), engine.status.value.pairing)) {
-            rereadBrake()
+        engine.reevaluate()
+        if (!engine.status.value.running) {
             engine.start()
         }
         refresh()
-    }
-
-    /**
-     * The Lab's flags read again when Soloist starts, at most every
-     * [BRAKE_EVERY_MS], so a switch-off from afar does not wait six hours for
-     * a Soloist started now. Without any manifest ever read the brake is open
-     * (fail-open, as the engine's flags are by design): see S4-S5.md.
-     */
-    private fun rereadBrake() {
-        val now = System.currentTimeMillis()
-        if (now - lastBrakeRead < BRAKE_EVERY_MS) return
-        lastBrakeRead = now
-        val remote = (context.applicationContext as? dev.lelonio.square.SquareApplication)?.remoteConfig ?: return
-        PROCESS.launch { runCatching { remote.refresh() } }
     }
 
     /** The last decision, worked out in the background (reading it on the main thread would read the vault). */
@@ -265,9 +264,9 @@ class SoloistLink(
         val now = runCatching { engine.decision() }.getOrNull()
         decision = now
         val status = engine.status.value
-        val ready = now?.soloist == true && status.loggedIn
+        val ready = now?.soloist == true && accountConfirmed()
         val transient = SoloistPlaysGrace.transient(now, status.loggedIn)
-        val plays = grace.update(ready, transient)
+        val plays = accountConfirmed() && grace.update(ready, transient)
         // A short drop: asked again once the grace has run out.
         if (plays && !ready) io.launch {
             delay(SoloistPlaysGrace.GRACE_MS + 200)
@@ -286,24 +285,24 @@ class SoloistLink(
         sighting.onSoloist(status.deviceId, status.loggedIn)
     }
 
-    private fun sight(ids: List<String>) {
-        sighting.onDevices(ids)?.let { seen -> soloist.engine.onAppDevices(seen) }
+    private fun sight() {
+        val access = accounts.captureOnline() ?: return
+        val engine = soloist.engine
+        val device = engine.status.value.deviceId ?: return
+        val ids = runCatching {
+            SpotifyNetworkPolicy.capture().dispatchWithAdmission({ admit -> accounts.use(access) { admit() } },
+                requireNativeScope = true) { RemoteConnect.readDeviceIds() }
+        }.getOrNull() ?: return
+        if (!accounts.isOnlineCurrent(access)) return
+        sighting.onDevices(ids)?.let { seen -> engine.onAppDevices(seen, access.account.id, device) }
     }
 
-    /** Every [TICK_MS]: the account check counts time, and a change of the app's account is seen. */
     private fun tick() {
-        val user = runCatching { NativeBridge.username() }.getOrNull()?.takeIf { it.isNotBlank() }
-        val before = appUser
-        if (user != null) appUser = user
-        if (user != null && before != null && user != before) {
-            // Another account in the app: what was decided about Soloist's is void.
-            sighting.reset()
-            RemoteConnect.setSoloistDevice(null)
-            soloist.engine.onAppAccountChanged()
-            // A Jam belongs to the account that made or joined it (S7 review, point 7).
-            dev.lelonio.square.data.SpotifyJam.reset()
-        }
-        sight(RemoteConnect.devices.value.map { it.id })
+        if (soloist.engine.status.value.running) soloist.store.effectiveNow()
+        soloist.refreshPolicy()
+        soloist.engine.reevaluate()
+        if (!soloist.engine.status.value.running) ensureRunning()
+        sight()
         if (sighting.overdue()) {
             runCatching { SpotifyNetworkPolicy.capture().dispatch { NativeBridge.refreshCluster() } }
         }
@@ -322,7 +321,7 @@ class SoloistLink(
 
     /** Which player a queue starting at [uri] goes to: Soloist, unless the song is a download, a local file, or the phone is offline. */
     fun wantsSoloist(uri: String?): Boolean {
-        if (!_playsNow.value || uri == null) return false
+        if (!_playsNow.value || uri == null || !accountConfirmed()) return false
         val kind = when {
             dev.lelonio.square.data.LocalLibrary.isLocal(uri) -> TrackKind.LOCAL_FILE
             isDownloaded(uri) -> TrackKind.DOWNLOADED
@@ -508,10 +507,6 @@ class SoloistLink(
         const val FADE_MS = 400L
         const val LEAVE_PAUSE_MS = 3_000L
         const val TICK_MS = 30_000L
-        const val BRAKE_EVERY_MS = 30 * 60_000L
-
-        @Volatile
-        private var lastBrakeRead = 0L
 
         /** Work that outlives a service: stopping Soloist when the service ends. */
         private val PROCESS = CoroutineScope(SupervisorJob() + Dispatchers.IO)

@@ -103,15 +103,17 @@ class SoloistDownloadTest {
     fun `the expiry is recorded from the days Soloist says`() {
         val home = tempDir()
         val store = SoloistBuildStore(home) { 0L }
-        store.install(File(home, "b").apply { writeBytes(elf(4096)) }, "a".repeat(64), null)
-        store.recordExpiry("a".repeat(64), 5)
+        val file = File(home, "b").apply { writeBytes(elf(4096)) }
+        val digest = SoloistBuildStore.sha256(file)
+        store.install(file, digest, null)
+        store.recordExpiry(digest, 5)
         assertEquals(5 * SoloistBuildStore.DAY_MS, store.read().current?.expiresAt)
     }
 
     @Test
     fun `the remote brake suspends Soloist or refuses some builds, and says nothing when absent`() {
         val blocked = "b".repeat(64)
-        val policy = SoloistRemotePolicy.parse("""{"version":"2.1","soloist":{"suspended":false,"blockedSha256":["${blocked.uppercase()}","short"]}}""")
+        val policy = SoloistRemotePolicy.parse("""{"version":"2.1","soloist":{"suspended":false,"blockedSha256":["${blocked.uppercase()}"]}}""")
         assertFalse(policy.allows(blocked))
         assertTrue(policy.allows("c".repeat(64)))
         assertFalse(SoloistRemotePolicy.parse("""{"soloist":{"suspended":true}}""").allows(null))
@@ -413,4 +415,74 @@ class SoloistDownloadTest {
         val capped = Capped(ByteArrayInputStream(ByteArray(1000)), 500) {}
         assertFalse(runCatching { capped.readBytes() }.isSuccess)
     }
+    @Test
+    fun sameSizeAndTimestampCannotAuthorizeChangedBytes() {
+        val home = java.nio.file.Files.createTempDirectory("soloist-digest").toFile()
+        try {
+            val store = SoloistBuildStore(home)
+            val candidate = File(home, "candidate").apply { writeText("abc") }
+            store.install(candidate, SoloistBuildStore.sha256(candidate), null)
+            val recorded = requireNotNull(store.read().current)
+            val original = store.binary.lastModified()
+            assertNotNull(store.verifiedBinary())
+            store.binary.writeText("xyz")
+            assertTrue(store.binary.setLastModified(original))
+            assertNull(store.verifiedBinary())
+            val pipe = java.io.ByteArrayOutputStream()
+            assertTrue(runCatching { streamVerifiedBuild(recorded, store.binary, pipe) }.isFailure)
+            assertEquals("xyz", pipe.toString("UTF-8"))
+        } finally { home.deleteRecursively() }
+    }
+
+    @Test
+    fun lastConfirmedBuildSurvivesConsecutiveInstallsAndRollback() {
+        val home = java.nio.file.Files.createTempDirectory("soloist-last-good").toFile()
+        try {
+            val store = SoloistBuildStore(home)
+            fun install(text: String): String {
+                val candidate = File(home, "incoming").apply { writeText(text) }
+                val digest = SoloistBuildStore.sha256(candidate)
+                store.install(candidate, digest, null)
+                return digest
+            }
+            val good = install("last known good")
+            store.confirmLaunch(good)
+            install("first unproven build")
+            install("second unproven build")
+            assertEquals(good, store.read().previous?.sha256)
+            assertTrue(SoloistBuildStore(home).rollBack())
+            assertEquals(good, store.read().current?.sha256)
+            assertEquals("last known good", store.binary.readText())
+        } finally { home.deleteRecursively() }
+    }
+
+    @Test
+    fun expiryAndClockFloorSurviveRestartAndRepeatDownload() {
+        val home = java.nio.file.Files.createTempDirectory("soloist-clock").toFile()
+        try {
+            var now = 10 * SoloistBuildStore.DAY_MS
+            val store = SoloistBuildStore(home) { now }
+            val candidate = File(home, "candidate").apply { writeText("known build") }
+            val digest = SoloistBuildStore.sha256(candidate)
+            store.install(candidate, digest, null)
+            store.markExpired(digest)
+            val deadline = now
+            now -= SoloistBuildStore.DAY_MS
+            val restarted = SoloistBuildStore(home) { now }
+            assertTrue(restarted.clockRolledBack())
+            candidate.writeText("known build")
+            assertFalse(restarted.install(candidate, digest, null))
+            assertEquals(deadline, restarted.read().current?.expiry())
+        } finally { home.deleteRecursively() }
+    }
+
+    @Test
+    fun unreadablePolicyCannotMasqueradeAsARevocationReset() {
+        val valid = SoloistRemotePolicy(suspended = true)
+        assertEquals(valid, SoloistRemotePolicy.parseOrNull(valid.toManifest()))
+        assertNull(SoloistRemotePolicy.parseOrNull("{broken"))
+        assertNull(SoloistRemotePolicy.parseOrNull("""{"soloist":{"blockedSha256":"invalid"}}"""))
+        assertNull(SoloistRemotePolicy.parseOrNull("{}"))
+    }
+
 }

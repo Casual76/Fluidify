@@ -37,12 +37,14 @@ internal fun PlaybackScrubber(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
     resetKey: Any? = null,
+    enabled: Boolean = true,
 ) {
     val valuePattern = stringResource(R.string.player_seek_value)
     val duration = durationMs.coerceAtLeast(0L)
     val currentDuration by rememberUpdatedState(duration)
     val currentIdentity by rememberUpdatedState(resetKey)
     val currentOnSeek by rememberUpdatedState(onSeek)
+    val currentEnabled by rememberUpdatedState(enabled)
     val focusRequester = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
     val restoreFocus = focused
@@ -51,7 +53,7 @@ internal fun PlaybackScrubber(
     // while an already focused keyboard user stays on the same control of the new track.
     key(resetKey, duration) {
         LaunchedEffect(Unit) {
-            if (restoreFocus && duration > 0L && currentDuration == duration && currentIdentity == resetKey) {
+            if (currentEnabled && restoreFocus && duration > 0L && currentDuration == duration && currentIdentity == resetKey) {
                 focusRequester.requestFocus()
             }
         }
@@ -60,14 +62,14 @@ internal fun PlaybackScrubber(
             onSeek = {
                 // Cancelling an old pointer node can arrive as an Up. Its callback cannot act on
                 // the replacement source, even if both songs happen to have the same duration.
-                if (duration > 0L && currentDuration == duration && currentIdentity == resetKey) {
+                if (currentEnabled && duration > 0L && currentDuration == duration && currentIdentity == resetKey) {
                     currentOnSeek(it.toLong().coerceIn(0L, duration))
                 }
             },
             modifier = modifier.fillMaxWidth().focusRequester(focusRequester)
                 .onFocusChanged { focused = it.isFocused },
             valueRange = 0f..duration.toFloat(),
-            enabled = duration > 0L,
+            enabled = enabled && duration > 0L,
             startLabel = FluidScrubbing.Elapsed,
             endLabel = FluidScrubbing.Total,
             keyStep = KEY_STEP_MS,

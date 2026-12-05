@@ -205,6 +205,9 @@ object RemoteConnect {
         return deviceId.isNotEmpty() && deviceId == ownId
     }
 
+    /** Reads the cluster of the current native account scope for Soloist's identity check. */
+    fun readDeviceIds(): List<String> = parseDevices(NativeBridge.remoteDevices()).map { it.id }
+
     /** Called on every `cluster` event from the engine. */
     fun refresh() {
         val permit = runCatching { SpotifyNetworkPolicy.capture() }.getOrNull() ?: return

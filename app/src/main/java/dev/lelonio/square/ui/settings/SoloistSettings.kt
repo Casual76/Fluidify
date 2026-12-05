@@ -75,6 +75,7 @@ internal fun SoloistPageContent() {
     val page = rememberSoloistPage()
     val guide = rememberSoloistGuideState(active = true)
     var confirmForget by remember { mutableStateOf(false) }
+    var showAccount by remember(page?.account) { mutableStateOf(false) }
 
     Section(stringResource(R.string.soloist_section_now)) {
         InfoRow(
@@ -106,7 +107,12 @@ internal fun SoloistPageContent() {
     }
 
     Section(stringResource(R.string.soloist_section_account)) {
-        InfoRow(stringResource(R.string.soloist_account), page?.account ?: "—")
+        val account = page?.account
+        when {
+            account == null -> InfoRow(stringResource(R.string.soloist_account), "—")
+            showAccount -> InfoRow(stringResource(R.string.soloist_account), account)
+            else -> ActionRow(stringResource(R.string.soloist_show_account), destructive = false) { showAccount = true }
+        }
         FluidListDivider()
         InfoRow(stringResource(R.string.soloist_build), page?.buildSha ?: stringResource(R.string.soloist_build_none))
         FluidListDivider()
@@ -355,7 +361,7 @@ internal fun SoloistLicencesSection() {
  * The attribution file, at a commit of the repository that has it (it is not
  * on master yet): to move to master once Soloist is merged there.
  */
-private const val SOLOIST_LICENCE_URL = "https://github.com/Casual76/Fluidify/blob/c893eb39/LICENSES/Square-Soloist.md"
+private const val SOLOIST_LICENCE_URL = "https://github.com/Casual76/Fluidify/blob/master/LICENSES/Square-Soloist.md"
 
 /** Debian's source package of the glibc Fluidify ships (LICENSES/Square-Soloist.md). */
 private const val GLIBC_SOURCE_URL = "https://snapshot.debian.org/package/glibc/2.41-12%2Bdeb13u5/"

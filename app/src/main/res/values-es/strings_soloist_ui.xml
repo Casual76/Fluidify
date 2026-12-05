@@ -131,4 +131,5 @@
     <string name="soloist_licences_sources_attachment">El código fuente completo de las bibliotecas glibc y GCC de esta app, con los cambios de Fluidify y cómo reconstruirlas y comprobarlas, va adjunto a cada versión de Fluidify que incluye Soloist, en un solo archivo. Lo tienes aquí: %1$s</string>
     <string name="soloist_licences_sources_offer">Oferta por escrito: durante al menos tres años desde que recibes esta versión, te daremos, si lo pides y por un coste no superior al de copiarlo y enviarlo, el código fuente completo de las bibliotecas glibc y GCC de esta app, con los cambios de Fluidify y cómo reconstruirlas y comprobarlas. Pídelo aquí: %1$s</string>
     <string name="soloist_licences_spotify">Soloist es de Spotify y no está dentro de Fluidify: el teléfono lo descarga de Spotify y lo usa con tu clave.</string>
+    <string name="soloist_show_account">Mostrar el nombre de la cuenta</string>
 </resources>

@@ -83,7 +83,11 @@ internal fun JamSection() {
     }
     if (stage == JamStage.UNAVAILABLE) return
     val scope = rememberCoroutineScope()
-    val device = { if (front) Soloist.get(context).engine.status.value.deviceId else null }
+    val device = {
+        Soloist.existing()?.engine?.let { engine ->
+            engine.status.value.deviceId?.takeIf { front && engine.accountConfirmed() }
+        }
+    }
     var share by remember { mutableStateOf<FluidShareItem?>(null) }
     var scanProblem by remember { mutableStateOf<JamScanProblem?>(null) }
 
@@ -106,14 +110,17 @@ internal fun JamSection() {
                 // Joining takes the scanner, which only the builds with Soloist carry.
                 if (JamScanner.AVAILABLE) {
                     JamRow(PhosphorIcons.Regular.QrCode, stringResource(R.string.jam_join), stringResource(R.string.jam_join_note)) {
+                        val account = accounts.captureOnline() ?: return@JamRow
+                        val id = device() ?: return@JamRow
                         scanProblem = null
                         JamScanner.scan(
                             context,
                             onToken = { token ->
-                                val id = device()
-                                if (id != null) scope.launch { SpotifyJam.join(accounts, token, id) }
+                                if (accounts.isOnlineCurrent(account) && device() == id) {
+                                    scope.launch { SpotifyJam.join(accounts, token, id, scannedFor = account) }
+                                }
                             },
-                            onProblem = { scanProblem = it },
+                            onProblem = { if (accounts.isOnlineCurrent(account)) scanProblem = it },
                         )
                     }
                 }

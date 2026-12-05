@@ -193,9 +193,9 @@ class PlaybackServiceReviewTest {
         assertFalse(shadowOf(service).isStoppedBySelf)
     }
 
-    private fun observeSoloist() {
+    private fun observeSoloist(accountConfirmed: () -> Boolean = { true }) {
         context.applicationInfo.nativeLibraryDir = context.cacheDir.resolve("fixture-native").absolutePath
-        link = SoloistLink(context, isDownloaded = { false }, offline = { false })
+        link = SoloistLink(context, isDownloaded = { false }, offline = { false }, accountConfirmed = accountConfirmed)
         ReflectionHelpers.setField(service, "soloistLink\$delegate", lazyOf(link))
         ReflectionHelpers.setField(link, "decision", EngineDecision(SoloistEngineChoice.SOLOIST))
         ReflectionHelpers.setField(link, "sender", object : SoloistQueueSender {
@@ -224,6 +224,14 @@ class PlaybackServiceReviewTest {
     private val front get() = ReflectionHelpers.getField<androidx.media3.common.Player>(service, "player")
     private val sessionPlayer get() =
         ReflectionHelpers.getField<MediaLibraryService.MediaLibrarySession>(service, "session").player
+
+    @Test fun cachedReadinessCannotMoveAQueueAfterAccountRevocation() {
+        observeSoloist(accountConfirmed = { false })
+        choose()
+        ready()
+        assertFalse(link.wantsSoloist(local.currentMediaItem?.mediaId))
+        assertSame(local, front)
+    }
 
     @Test fun readinessWhileBufferingRetriesAndPausedShuffleReachesSoloistOnFirstPlay() {
         observeSoloist()

@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import android.view.KeyEvent
 import dev.lelonio.square.data.CatalogTrack
@@ -77,5 +78,9 @@ class C25MediaButtonReceiverTest {
         val start = shadowOf(context).nextStartedService
         assertEquals(PlaybackService::class.java.name, start.component?.className)
         assertTrue(ColdMediaButtonReceiver.admitted(start))
+    }
+
+    @Test fun mediaKeyWithoutReceiverAdmissionIsRejected() {
+        assertFalse(ColdMediaButtonReceiver.admitted(keyPress()))
     }
 }

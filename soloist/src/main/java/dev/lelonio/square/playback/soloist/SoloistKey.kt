@@ -4,6 +4,7 @@ package dev.lelonio.square.playback.soloist
 import android.content.Context
 import dev.antigravity.fluidengine.vault.FluidVault
 import dev.antigravity.fluidengine.vault.VaultAccess
+import java.io.File
 
 /**
  * The listener's Soloist key, from Spotify's developer dashboard: personal,
@@ -14,34 +15,53 @@ import dev.antigravity.fluidengine.vault.VaultAccess
  * processes, and so their command lines, from the others).
  */
 interface SoloistKeyStore {
+    /** The entire encrypted record, or null. Older versions stored only the secret here. */
     suspend fun get(): String?
-
-    /** Sets the key; null or blank removes it. Throws [IllegalArgumentException] on a malformed key. */
-    suspend fun set(key: String?)
+    suspend fun set(record: String?)
 }
 
 class VaultSoloistKeyStore(context: Context) : SoloistKeyStore {
     private val section = FluidVault.get(context).section(SECTION, VaultAccess.Device())
 
-    override suspend fun get(): String? = section.values.getString(KEY)?.takeIf { it.isNotBlank() }
+    override suspend fun get(): String? = section.values.getString(KEY)
 
-    override suspend fun set(key: String?) {
-        val clean = SoloistKeys.normalize(key)
-        section.values.putString(KEY, clean)
+    override suspend fun set(record: String?) {
+        section.values.putString(KEY, record)
     }
 
-    private companion object {
-        const val SECTION = "soloist"
-        const val KEY = "soloist.key"
+    companion object {
+        private const val SECTION = "soloist"
+        private const val KEY = "soloist.key"
+
+        /** The old writer could leave this vault record before creating engine.json. */
+        internal fun hasSavedRecord(context: Context): Boolean =
+            File(context.noBackupFilesDir, "fluid-vault/${FluidVault.DefaultSection}/$SECTION/values.fv").isFile
     }
 }
 
 /** For tests and previews. */
-class MemorySoloistKeyStore(private var key: String? = null) : SoloistKeyStore {
-    override suspend fun get(): String? = key
+class MemorySoloistKeyStore(private var record: String? = null) : SoloistKeyStore {
+    override suspend fun get(): String? = record
 
-    override suspend fun set(key: String?) {
-        this.key = SoloistKeys.normalize(key)
+    override suspend fun set(record: String?) {
+        this.record = record
+    }
+}
+
+internal class SoloistOwnedKey(val owner: String, val secret: String) {
+    // A formerly valid bare key cannot contain a newline.
+    fun encode(): String = "$owner\n$secret"
+
+    companion object {
+        private val digest = Regex("[0-9a-f]{64}")
+
+        fun decode(record: String): SoloistOwnedKey? {
+            val owner = record.substringBefore('\n')
+            if (!digest.matches(owner)) return null
+            val secret = record.substringAfter('\n', "")
+            if (runCatching { SoloistKeys.normalize(secret) }.getOrNull() != secret) return null
+            return SoloistOwnedKey(owner, secret)
+        }
     }
 }
 

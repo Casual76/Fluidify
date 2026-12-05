@@ -53,12 +53,16 @@ object SoloistRemoteFlag {
     /** `FluidLab.RemoteFlagPrefix` + the Lab's key + `.off`. */
     const val OFF = "experiment.soloist.off"
 
-    fun off(root: JsonObject, applicationId: String?): Boolean {
-        val engine = root["engine"] as? JsonObject ?: return false
-        val shared = flag(engine["flags"] as? JsonObject)
-        val own = applicationId?.let { id -> ((engine["overrides"] as? JsonObject)?.get(id) as? JsonObject)?.get("flags") as? JsonObject }
-        return flag(own) ?: shared ?: false
-    }
-
-    private fun flag(flags: JsonObject?): Boolean? = runCatching { flags?.get(OFF)?.jsonPrimitive?.booleanOrNull }.getOrNull()
+    /** Reject malformed policy fields instead of treating them as a switch-on. */
+    internal fun validated(root: JsonObject, applicationId: String?): Boolean? = runCatching {
+        val engine = root["engine"]?.let { it as? JsonObject ?: return null } ?: return false
+        val shared = engine["flags"]?.let { it as? JsonObject ?: return null }
+        val overrides = engine["overrides"]?.let { it as? JsonObject ?: return null }
+        val own = applicationId?.let { id ->
+            overrides?.get(id)?.let { it as? JsonObject ?: return null }
+                ?.get("flags")?.let { it as? JsonObject ?: return null }
+        }
+        val default = shared?.get(OFF)?.let { it.jsonPrimitive.booleanOrNull ?: return null }
+        own?.get(OFF)?.let { it.jsonPrimitive.booleanOrNull ?: return null } ?: default ?: false
+    }.getOrNull()
 }

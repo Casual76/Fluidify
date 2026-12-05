@@ -126,6 +126,7 @@
     <string name="mirror_now_bar_summary">Esperimento: il telefono tiene la sua notifica e l\'orologio mostra la propria</string>
     <string name="error_unreachable">Il telefono non risponde</string>
     <string name="error_phone_unavailable">Fluidify non è partito sul telefono</string>
+    <string name="error_controls_reconnecting">Soloist si sta ricollegando</string>
     <string name="error_transfer">La musica non è passata all\'orologio</string>
     <string name="error_nothing_to_skip">Non sta suonando nulla da saltare</string>
     <string name="error_radio">Nessuna radio per questo brano adesso</string>

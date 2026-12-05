@@ -127,6 +127,7 @@
     <string name="mirror_now_bar_summary">Experiment: the phone keeps its notification and the watch shows its own</string>
     <string name="error_unreachable">The phone isn\'t answering</string>
     <string name="error_phone_unavailable">Fluidify didn\'t start on the phone</string>
+    <string name="error_controls_reconnecting">Soloist is reconnecting</string>
     <string name="error_transfer">The music didn\'t move to the watch</string>
     <string name="error_nothing_to_skip">Nothing is playing to skip</string>
     <string name="error_radio">No radio for this song right now</string>

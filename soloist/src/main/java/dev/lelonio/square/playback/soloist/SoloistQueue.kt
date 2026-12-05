@@ -184,11 +184,16 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         return true
     }
 
-    fun setPlayWhenReady(play: Boolean): List<SoloistCommand> {
+    fun setPlayWhenReady(play: Boolean, showRequest: Boolean = true): List<SoloistCommand> {
         requested = play
-        wanted = play
+        wanted = play.takeIf { showRequest || pending != null }
         if (pending != null) return if (play) flush() else emptyList()
         return listOf(SoloistCommand.Socket(if (play) SoloistMessages.play() else SoloistMessages.pause()))
+    }
+
+    fun clearTransportPreview() {
+        wanted = null
+        requested = playWhenReady
     }
 
     /** Stopped: nothing more is asked of Soloist here (whoever let it go decides, see SoloistLink). */

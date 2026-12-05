@@ -110,10 +110,14 @@ class SoloistLogTest {
     @Test
     fun `the diagnostics never hold the key and keep only the last entries`() {
         var t = 0L
-        val diagnostics = SoloistDiagnostics(capacity = 3, now = { t++ }, key = { "secret-key-42" })
-        repeat(5) { diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "line $it with secret-key-42") }
-        assertEquals(listOf("line 2", "line 3", "line 4"), diagnostics.entries().map { it.message.substringBefore(" with") })
-        assertFalse("secret-key-42" in diagnostics.dump())
+        val diagnostics = SoloistDiagnostics(capacity = 3, now = { t++ })
+        repeat(5) { diagnostics.add(SoloistDiagnostics.Event.STARTED) }
+        assertEquals(listOf(2L, 3L, 4L), diagnostics.entries().map { it.at })
+        diagnostics.pcm(9, 123456789, 999, supported = true)
+        assertFalse("123456789" in diagnostics.dump())
+        assertTrue("unsupported stream format" in diagnostics.dump())
+        diagnostics.clear()
+        assertTrue(diagnostics.entries().isEmpty())
     }
 
     @Test

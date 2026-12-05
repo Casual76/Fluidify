@@ -16,6 +16,7 @@ object ErrorMessages {
     fun textFor(code: String): Int = when (code) {
         AckErrors.UNREACHABLE -> R.string.error_unreachable
         AckErrors.PHONE_UNAVAILABLE -> R.string.error_phone_unavailable
+        AckErrors.CONTROLS_RECONNECTING -> R.string.error_controls_reconnecting
         AckErrors.TRANSFER -> R.string.error_transfer
         AckErrors.NOTHING_TO_SKIP -> R.string.error_nothing_to_skip
         AckErrors.END_OF_QUEUE -> R.string.error_end_of_queue

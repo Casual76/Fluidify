@@ -113,6 +113,9 @@ object AckErrors {
     /** The phone's player could not be started. */
     const val PHONE_UNAVAILABLE = "phone-unavailable"
 
+    /** The phone's player is still running while its control channel reconnects. */
+    const val CONTROLS_RECONNECTING = "controls-reconnecting"
+
     /** The device did not take the playback. */
     const val TRANSFER = "transfer"
 

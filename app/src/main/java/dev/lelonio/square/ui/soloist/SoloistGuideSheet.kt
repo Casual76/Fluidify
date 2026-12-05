@@ -164,6 +164,12 @@ private fun ColumnScope.KeyStep(state: SoloistGuideState?, onClose: () -> Unit) 
     val context = LocalContext.current
     val uri = LocalUriHandler.current
     val progress by SoloistSetup.progress.collectAsStateWithLifecycle()
+    val keyError = when (progress.keySave) {
+        SoloistSetup.KeySave.INVALID -> R.string.soloist_guide_key_refused
+        SoloistSetup.KeySave.REFUSED -> R.string.soloist_guide_key_account_refused
+        SoloistSetup.KeySave.FAILED -> R.string.soloist_guide_key_failed
+        else -> null
+    }
     var typed by remember { mutableStateOf("") }
     ExcludeFromAutofill()
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -173,7 +179,7 @@ private fun ColumnScope.KeyStep(state: SoloistGuideState?, onClose: () -> Unit) 
             style = FluidButtonStyle.Tinted,
             fillWidth = true,
         )
-        if (state?.keyDone == true) {
+        if (state?.keyDone == true && keyError == null && progress.keySave != SoloistSetup.KeySave.SAVING) {
             StatusLine(stringResource(R.string.soloist_guide_key_saved))
         }
         FluidTextField(
@@ -184,12 +190,8 @@ private fun ColumnScope.KeyStep(state: SoloistGuideState?, onClose: () -> Unit) 
             // The engine's secret field: dots, an eye to check it, the password keyboard
             // (no suggestions, nothing learned), a password for TalkBack.
             secret = true,
-            isError = progress.keyRefused || progress.keyFailed,
-            supportingText = when {
-                progress.keyRefused -> stringResource(R.string.soloist_guide_key_refused)
-                progress.keyFailed -> stringResource(R.string.soloist_guide_key_failed)
-                else -> null
-            },
+            isError = keyError != null,
+            supportingText = keyError?.let { stringResource(it) },
             modifier = Modifier.fillMaxWidth(),
         )
         FluidButton(
@@ -200,7 +202,7 @@ private fun ColumnScope.KeyStep(state: SoloistGuideState?, onClose: () -> Unit) 
                 typed = ""
                 SoloistSetup.saveKey(context, key)
             },
-            enabled = typed.isNotBlank(),
+            enabled = typed.isNotBlank() && progress.keySave != SoloistSetup.KeySave.SAVING,
             fillWidth = true,
         )
         LaterButton(onClose)

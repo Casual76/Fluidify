@@ -328,7 +328,7 @@ fun FloatingMiniPlayer(
             if (!inline) {
                 IconButton(
                     onClick = onNext,
-                    enabled = state.hasNext,
+                    enabled = state.transportAvailable && state.hasNext,
                     colors = IconButtonDefaults.iconButtonColors(contentColor = contentColor),
                     modifier = Modifier.size(ControlSize),
                 ) {
@@ -342,6 +342,7 @@ fun FloatingMiniPlayer(
 
             IconButton(
                 onClick = onTogglePlay,
+                enabled = state.transportAvailable,
                 modifier = Modifier.size(if (inline) 36.dp else ControlSize),
             ) {
                 // The same ring the full player draws, for the same reason: a
@@ -357,7 +358,7 @@ fun FloatingMiniPlayer(
                         contentDescription = stringResource(
                             if (state.wantsPlay) R.string.pause else R.string.play,
                         ),
-                        tint = contentColor,
+                        tint = if (state.transportAvailable) contentColor else contentColor.copy(alpha = 0.38f),
                         modifier = Modifier.size(if (inline) 20.dp else 24.dp),
                     )
                 }

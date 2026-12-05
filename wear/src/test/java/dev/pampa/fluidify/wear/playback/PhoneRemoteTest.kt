@@ -3,8 +3,10 @@ package dev.pampa.fluidify.wear.playback
 import dev.pampa.fluidify.wear.link.CommandChannel
 import dev.pampa.fluidify.wear.link.LinkStatus
 import dev.pampa.fluidify.wear.link.WatchState
+import dev.pampa.fluidify.wear.protocol.AckErrors
 import dev.pampa.fluidify.wear.protocol.Command
 import dev.pampa.fluidify.wear.protocol.CommandAck
+import dev.pampa.fluidify.wear.protocol.PhoneEngine
 import dev.pampa.fluidify.wear.protocol.PlaybackSnapshot
 import dev.pampa.fluidify.wear.protocol.TrackInfo
 import kotlinx.coroutines.CompletableDeferred
@@ -59,6 +61,29 @@ class PhoneRemoteTest {
         assertTrue(remote.nowPlaying.value.snapshot!!.isPlaying)
         assertTrue(remote.nowPlaying.value.busy)
         assertEquals(listOf<Command>(Command.Play), channel.sent)
+    }
+
+    @Test
+    fun soloistPauseWaitsForThePhonePlaybackState() = runTest(UnconfinedTestDispatcher()) {
+        val initial = snapshot(1, playing = true).copy(phoneEngine = PhoneEngine.SOLOIST)
+        val watch = state().apply { accept(initial) }
+        val channel = FakeChannel()
+        val remote = PhoneRemote(backgroundScope, watch, channel)
+
+        remote.pause()
+        assertTrue(remote.nowPlaying.value.snapshot!!.isPlaying)
+        channel.reply.complete(CommandAck(id = 1, ok = false, error = AckErrors.CONTROLS_RECONNECTING))
+        runCurrent()
+        assertTrue(remote.nowPlaying.value.snapshot!!.isPlaying)
+
+        channel.reply = CompletableDeferred()
+        remote.pause()
+        channel.reply.complete(CommandAck(id = 2, ok = true, appliedSeq = 1))
+        runCurrent()
+        assertTrue(remote.nowPlaying.value.snapshot!!.isPlaying)
+        watch.accept(snapshot(2, playing = false).copy(phoneEngine = PhoneEngine.SOLOIST))
+        assertFalse(remote.nowPlaying.value.snapshot!!.isPlaying)
+        assertEquals(listOf<Command>(Command.Pause, Command.Pause), channel.sent)
     }
 
     @Test

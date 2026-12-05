@@ -107,14 +107,12 @@ one of the hardest things to get right: if you hear a jump or see the wrong song
   publishing it or changes the address, Soloist stops and Fluidify's player plays. An Android update or a new
   Soloist can break it overnight.
 - **64-bit phones only.**
-- **A service listens on the network.** To connect, Soloist opens a small Spotify service on your Wi-Fi.
-  Fluidify announces it on the network **only while you connect** (10 minutes at most) and then withdraws the
-  announcement, but Spotify's program has no command to keep that port closed while it runs: someone on the same
-  network who finds it could try to connect their own account (we know this from Spotify's documentation; we
-  have not yet measured it on a phone). If that happens, Fluidify usually notices and stops Soloist, but
-  **on public or school Wi-Fi it is better to keep Soloist off**. Inside the phone there is also a local control
-  channel with no password (Spotify does not provide one), reachable only by apps on your phone: another app
-  could control the music or see what you listen to.
+- **Fluidify trusts the program it downloads from Spotify.** If the download channel were compromised,
+  a fake program would have the same permissions as Fluidify. Fluidify can remotely block versions
+  of Soloist.
+- **Soloist is visible on Wi-Fi while you connect.** Someone on the same network could try to connect
+  their own account. Fluidify limits pairing to ten minutes. During playback, it controls Soloist
+  through a private channel on the phone.
 - **More data and more battery**, especially in lossless.
 - **A phone with "USB debugging" on**, connected to a computer, can see your Soloist key while Soloist runs
   (Spotify requires it among the program's arguments). Keep it off.

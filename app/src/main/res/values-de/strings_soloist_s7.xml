@@ -29,4 +29,5 @@
     <string name="jam_no_soloist">Soloist spielt auf diesem Telefon nicht mehr, deshalb kann diese Jam hier nicht weitergehen.</string>
     <string name="jam_scan_failed">Der Code-Scanner von Google hat sich nicht geöffnet.</string>
     <string name="jam_scan_installing">Google Play bereitet den Code-Scanner vor: versuche es gleich noch einmal.</string>
+    <string name="soloist_guide_key_account_refused">Der Schlüssel wurde nicht gespeichert, weil dein Spotify-Konto nicht mehr verifiziert ist. Melde dich an und versuche es erneut.</string>
 </resources>

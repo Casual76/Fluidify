@@ -29,4 +29,5 @@
     <string name="jam_no_soloist">Soloist ne joue plus sur ce téléphone, cette Jam ne peut donc pas continuer ici.</string>
     <string name="jam_scan_failed">Le lecteur de codes de Google ne s’est pas ouvert.</string>
     <string name="jam_scan_installing">Google Play prépare le lecteur de codes : réessayez dans un instant.</string>
+    <string name="soloist_guide_key_account_refused">La clé n’a pas été enregistrée, car votre compte Spotify n’est plus vérifié. Connectez-vous et réessayez.</string>
 </resources>
