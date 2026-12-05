@@ -9,15 +9,8 @@ import androidx.annotation.StringRes
 import dev.lelonio.square.R
 
 /**
- * What the About page says about the source of those libraries, in one of two
- * ways, and the address it gives. Alessio has not decided yet
- * (docs/piano-4.0/soloist/S8-DOMANDE.md, question 1), so [ADDRESS] is a placeholder
- * that nobody can mistake, and **a release build with Soloist does not build while
- * it is there**: `:app:checkSoloistSourcesAddress`, in app/build.gradle.kts, looks
- * for the placeholder in the line below.
- *
- * To finish: write the address in [ADDRESS] (the release page that carries the
- * archive, or the page that tells how to ask for it), and pick [variant].
+ * The About page links to the GitHub releases that carry the runtime source archive.
+ * The release guard in app/build.gradle.kts rejects the placeholder form of [ADDRESS].
  */
 internal object SoloistSources {
     /** The two texts. Same facts, different promise: a link to a file, or a written offer. */
@@ -29,11 +22,10 @@ internal object SoloistSources {
         OFFER(R.string.soloist_licences_sources_offer),
     }
 
-    /** Which text the About page shows (question 1 of S8-DOMANDE.md: the attachment is the recommended one). */
+    /** Each release that includes Soloist carries the corresponding source archive. */
     val variant: Variant = Variant.ATTACHMENT
 
-    /** The address to give. The marker is searched for by the release gate: keep this line as it is until the address is known. */
-    const val ADDRESS = "[SEGNAPOSTO: INDIRIZZO DEI SORGENTI DA DECIDERE]"
+    const val ADDRESS = "https://github.com/Casual76/Fluidify/releases"
 
     /** True while [ADDRESS] is still the marker. */
     val isPlaceholder: Boolean get() = ADDRESS.startsWith("[SEGNAPOSTO")

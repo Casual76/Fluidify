@@ -5,14 +5,12 @@ import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * S8: the About page tells where the source of the glibc and GCC libraries can be
- * had, in one of two texts, with an address that is still a placeholder. Plain
- * JVM: the resources and the source are read as files.
+ * had. The resources and the release guard input are read as files on the JVM.
  */
 class SoloistSourcesTest {
 
@@ -86,15 +84,13 @@ class SoloistSourcesTest {
     }
 
     @Test
-    fun `a placeholder is not a link, and the release gate looks at the same line`() {
+    fun `the GitHub releases link passes the release gate`() {
         val source = File(appDir(), "src/main/java/dev/lelonio/square/ui/settings/SoloistSources.kt").readText()
         // The same pattern as :app:checkSoloistSourcesAddress in app/build.gradle.kts.
         val gate = Regex("""const val ADDRESS\s*=\s*"\[SEGNAPOSTO""")
-        assertEquals("isPlaceholder and the gate must agree", SoloistSources.isPlaceholder, gate.containsMatchIn(source))
-        if (SoloistSources.isPlaceholder) {
-            assertNull(SoloistSources.link)
-        } else {
-            assertTrue(SoloistSources.ADDRESS, SoloistSources.link == null || SoloistSources.ADDRESS.startsWith("https://"))
-        }
+        assertTrue(gate.containsMatchIn("const val ADDRESS = \"[SEGNAPOSTO: DA DECIDERE]\""))
+        assertFalse(gate.containsMatchIn(source))
+        assertFalse(SoloistSources.isPlaceholder)
+        assertEquals("https://github.com/Casual76/Fluidify/releases", SoloistSources.link)
     }
 }

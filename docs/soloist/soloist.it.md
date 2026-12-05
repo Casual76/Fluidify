@@ -106,14 +106,12 @@ La pagina di Soloist dice sempre chi suona e perché. Il passaggio da uno all'al
   cambia indirizzo, Soloist si ferma e suona il player di Fluidify. Un aggiornamento di Android o di Soloist
   può romperlo da un giorno all'altro.
 - **Solo telefoni a 64 bit.**
-- **C'è un servizio in ascolto sulla rete.** Per collegarsi, Soloist apre un piccolo servizio di Spotify sulla
-  tua Wi-Fi. Fluidify lo annuncia in rete **solo durante il collegamento** (al massimo 10 minuti) e poi lo ritira,
-  ma il programma di Spotify non ha un comando per tenere chiusa quella porta mentre gira: chi è sulla stessa
-  rete e la trova potrebbe provare a collegare il proprio account (lo sappiamo dalla documentazione di Spotify, non
-  l'abbiamo ancora misurato sul telefono). Se succede, Fluidify di solito se ne accorge e ferma Soloist, ma
-  **su una Wi-Fi pubblica o della scuola è meglio tenere Soloist spento**. Dentro il telefono c'è
-  anche un canale di comando locale, senza password (Spotify non la prevede), raggiungibile solo dalle app del tuo
-  telefono: un'altra app potrebbe comandare la musica o vedere cosa ascolti.
+- **Fluidify si fida del programma che scarica da Spotify.** Se il canale da cui arriva venisse compromesso,
+  un programma falso avrebbe gli stessi permessi di Fluidify. Fluidify può bloccare a distanza le versioni
+  di Soloist.
+- **Durante il collegamento, Soloist è visibile sulla Wi-Fi.** Chi è sulla stessa rete potrebbe provare a
+  collegare il proprio account. Fluidify limita il collegamento a dieci minuti. Durante la riproduzione,
+  usa un canale privato sul telefono per comandare Soloist.
 - **Più dati e più batteria**, soprattutto in lossless.
 - **Un telefono con il «debug USB» acceso**, collegato a un computer, può vedere la tua chiave Soloist mentre
   Soloist gira (Spotify la vuole per forza fra gli argomenti del programma). Tienilo spento.
