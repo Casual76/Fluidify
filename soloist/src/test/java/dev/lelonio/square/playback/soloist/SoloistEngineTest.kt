@@ -153,9 +153,9 @@ class SoloistEngineTest {
         answers: (String) -> List<String> = { if (it == "open") listOf("""{"type":"auth_state","logged_in":true,"is_active":false}""") else emptyList() },
         holding: Boolean = false,
         wallClock: () -> Long = System::currentTimeMillis,
-        keyStore: SoloistKeyStore = MemorySoloistKeyStore(key),
+        keyStore: SoloistKeyStore = MemorySoloistKeyStore(ownedKey(user ?: "alice")),
+        home: File = Files.createTempDirectory("soloist").toFile().apply { deleteOnExit() },
     ): Setup {
-        val home = Files.createTempDirectory("soloist").toFile().apply { deleteOnExit() }
         val store = SoloistBuildStore(home, wallClock)
         val binary = File(home, "candidate").apply { writeBytes(ByteArray(64) { it.toByte() }) }
         store.install(binary, SoloistBuildStore.sha256(binary), "L0")
@@ -300,12 +300,13 @@ class SoloistEngineTest {
     @Test
     fun keySaveRefusesAnAccessThatChangedBeforeOrDuringTheWrite() = kotlinx.coroutines.runBlocking {
         var proof = 1
-        var saved: String? = key
+        val original = ownedKey("bob")
+        var saved: String? = original
         val keys = object : SoloistKeyStore {
             override suspend fun get() = saved
-            override suspend fun set(key: String?) {
-                saved = key
-                if (key == "second-test-key") proof++
+            override suspend fun set(record: String?) {
+                saved = record
+                if (record == ownedKey("bob", "second-test-key")) proof++
             }
         }
         val s = setup(listOf(running to 0), paired = false, keyStore = keys)
@@ -313,15 +314,37 @@ class SoloistEngineTest {
         (s.host as Host).user = "bob"
         proof++
         assertFalse(s.engine.setKey("first-test-key") { proof == captured })
-        assertEquals(key, saved)
+        assertEquals(original, saved)
         val current = proof
         assertFalse(s.engine.setKey("second-test-key") { proof == current })
-        assertEquals(key, saved)
-        assertFalse(s.engine.belongsTo("bob"))
+        assertEquals(original, saved)
         assertTrue(s.engine.setKey("third-test-key") { true })
-        assertEquals("third-test-key", saved)
-        assertTrue(s.engine.belongsTo("bob"))
+        assertEquals(ownedKey("bob", "third-test-key"), saved)
     }
+
+    @Test
+    fun restartKeepsOnlyAKeyAtomicallyBoundToTheVerifiedAccount() = kotlinx.coroutines.runBlocking {
+        val keys = MemorySoloistKeyStore(key)
+        val s = setup(listOf(running to 0), paired = false, keyStore = keys)
+        s.engine.reconcileAccount("alice")
+        assertEquals(null, keys.get())
+        assertFalse(s.engine.facts().hasKey)
+        assertTrue(s.engine.setKey(key) { true })
+        val home = s.host.home
+        assertFalse(File(home, "engine.json").exists())
+        val reopened = setup(listOf(running to 0), paired = false, home = home, keyStore = keys)
+        reopened.engine.reconcileAccount("alice")
+        assertTrue(reopened.engine.facts().hasKey)
+        val changed = setup(listOf(running to 0), paired = false, user = "bob", home = home, keyStore = keys)
+        assertFalse(changed.engine.facts().hasKey)
+        changed.engine.reconcileAccount("bob")
+        assertEquals(null, keys.get())
+        changed.engine.startPairing()
+        assertTrue(changed.launcher.specs.isEmpty())
+    }
+
+    private fun ownedKey(user: String, secret: String = key): String =
+        SoloistOwnedKey(SoloistEngine.accountDigest(user), secret).encode()
 
     @Test
     fun cancellingPairingReleasesTheNextSignInRetryAndCapsItsNativeDeadline() {

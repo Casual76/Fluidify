@@ -125,13 +125,13 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
             val soloistHome = dev.lelonio.square.playback.soloist.SoloistRuntime.home(this)
             val lostAccount = previousAccount != null && previousAccount != account ||
                 firstAccount && account == null && java.io.File(soloistHome, "engine.json").isFile
-            val initialOwner = account.takeIf { firstAccount }
+            val initial = firstAccount
             firstAccount = false
             previousAccount = account
             if (lostAccount) dev.lelonio.square.data.SpotifyJam.reset()
             if (dev.lelonio.square.playback.soloist.SoloistRuntime.packaged) {
                 val online = access?.origin == dev.lelonio.square.data.AccountLocalDataCoordinator.Origin.ONLINE
-                dev.lelonio.square.playback.soloist.Soloist.publishAccount(this, account.takeIf { online }, lostAccount, initialOwner)
+                dev.lelonio.square.playback.soloist.Soloist.publishAccount(this, account.takeIf { online }, lostAccount, initial, account)
             }
         }
         airPodsVisibility.attach(this)

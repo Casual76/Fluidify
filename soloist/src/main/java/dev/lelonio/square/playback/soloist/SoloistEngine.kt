@@ -176,7 +176,6 @@ class SoloistEngine(
     private var expiryJob: Job? = null
     private var restartJob: Job? = null
     private var portJob: Job? = null
-    @Volatile private var key: String? = null
 
     /** A new build is in place while the old one plays: started again once nothing plays. */
     @Volatile
@@ -202,7 +201,7 @@ class SoloistEngine(
             wanted = host.wanted(),
             supported = host.supported(),
             suspended = !host.policy().allows(sha),
-            hasKey = hasKey(),
+            hasKey = owner != null && hasKey(owner),
             hasBinary = running != null || store.launchCandidate() != null,
             signedIn = owner != null && state.owner == owner && state.paired,
             account = if (status.otherAccount || owner != null && owner == runningOwner) status.accountMatch else AccountMatch.UNKNOWN,
@@ -216,11 +215,21 @@ class SoloistEngine(
     /** Who plays now; see [SoloistFallback.decide]. */
     fun decision(): EngineDecision = SoloistFallback.decide(facts())
 
-    /** Whether there is a key, read from the vault once and then kept (the vault is not read on every question). */
+    /** The owner of the saved key, empty for an absent key and null before reading the vault. */
     @Volatile
-    private var keyPresent: Boolean? = null
+    private var keyOwner: String? = null
 
-    private fun hasKey(): Boolean = key != null || (keyPresent ?: (runBlocking { keys.get() } != null).also { keyPresent = it })
+    private fun hasKey(owner: String): Boolean =
+        owner == (keyOwner ?: runBlocking { keyMutex.withLock { readKey()?.owner } })
+
+    /** Called with keyMutex held. A legacy or damaged record has no provable owner. */
+    private suspend fun readKey(): SoloistOwnedKey? {
+        val raw = keys.get()
+        val saved = raw?.let(SoloistOwnedKey::decode)
+        if (raw != null && saved == null) keys.set(null)
+        keyOwner = saved?.owner.orEmpty()
+        return saved
+    }
 
     /**
      * Asks again whether Soloist should run, after any change of what it
@@ -333,42 +342,47 @@ class SoloistEngine(
         diagnostics.add(SoloistDiagnostics.Event.RETRY)
     }
 
-    internal fun belongsTo(username: String?) = username != null && readState().owner == accountDigest(username)
+    internal suspend fun reconcileAccount(username: String?) {
+        val owner = username?.let(::accountDigest)
+        keyMutex.withLock {
+            val saved = readKey()
+            if (saved != null && saved.owner != owner) {
+                keys.set(null)
+                keyOwner = ""
+            }
+        }
+        if (stateFile.isFile && (owner == null || readState().owner != owner)) onAppAccountChanged()
+    }
 
     internal suspend fun clearKey() = keyMutex.withLock {
         keys.set(null)
-        key = null
-        keyPresent = null
+        keyOwner = ""
     }
 
     /** False if the verified access captured by the caller can no longer authorize this write. */
-    suspend fun setKey(value: String?, accessIsCurrent: () -> Boolean): Boolean = keyMutex.withLock {
-        val owner = owner() ?: return@withLock false
-        fun current() = accessIsCurrent() && owner() == owner
-        if (!current()) return@withLock false
-        val previous = keys.get()
-        if (!current() || readState().owner?.let { it != owner } == true) return@withLock false
-        val accepted = withContext(NonCancellable) {
-            try {
-                keys.set(value)
-                synchronized(this@SoloistEngine) {
-                    val state = readState()
-                    if (!current() || state.owner?.let { it != owner } == true) false
-                    else {
-                        if (state.owner == null) saveState(EngineState(owner = owner))
-                        true
-                    }
+    suspend fun setKey(value: String?, accessIsCurrent: () -> Boolean): Boolean {
+        val accepted = keyMutex.withLock {
+            val owner = owner() ?: return@withLock false
+            fun current() = accessIsCurrent() && owner() == owner
+            if (!current()) return@withLock false
+            val previous = readKey()?.takeIf { it.owner == owner }
+            if (!current() || readState().owner?.let { it != owner } == true) return@withLock false
+            val next = SoloistKeys.normalize(value)?.let { SoloistOwnedKey(owner, it) }
+            withContext(NonCancellable) {
+                val committed = try {
+                    keys.set(next?.encode())
+                    current()
+                } catch (error: Exception) {
+                    keys.set(previous?.encode())
+                    throw error
                 }
-            } catch (error: Exception) {
-                keys.set(previous)
-                throw error
-            }.also { if (!it) keys.set(previous) }
+                if (!committed) keys.set(previous?.encode())
+                keyOwner = (if (committed) next else previous)?.owner.orEmpty()
+                committed
+            }
         }
-        if (!accepted) return@withLock false
-        key = null
-        keyPresent = null
-        retry()
-        true
+        if (accepted) retry()
+        return accepted
     }
 
     private fun saveState(state: EngineState) {
@@ -465,7 +479,7 @@ class SoloistEngine(
             return
         }
         store.effectiveNow()
-        val secret = runBlocking { keyMutex.withLock { keys.get() } }
+        val secret = runBlocking { keyMutex.withLock { readKey()?.takeIf { it.owner == owner }?.secret } }
         if (secret == null) {
             diagnostics.add(SoloistDiagnostics.Event.NO_KEY)
             return
@@ -477,7 +491,6 @@ class SoloistEngine(
             if (synchronized(lock) { generation != launch } || owner != owner()) return
             val killed = strays(host.home)
             if (killed > 0) diagnostics.add(SoloistDiagnostics.Event.STRAYS_STOPPED)
-            key = secret
             host.prepareRuntime()
             host.writeResolver()
             SoloistPrefs.write(host.home, quality, host.normalize())

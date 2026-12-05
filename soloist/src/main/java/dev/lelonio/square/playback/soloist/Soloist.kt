@@ -137,7 +137,7 @@ interface SoloistAudioPort {
 class Soloist private constructor(context: Context) {
     private val app = context.applicationContext
     val settings = SoloistSettings(app)
-    val keys: SoloistKeyStore = VaultSoloistKeyStore(app)
+    private val keys: SoloistKeyStore = VaultSoloistKeyStore(app)
     val store = SoloistBuildStore(SoloistRuntime.home(app))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -345,18 +345,19 @@ class Soloist private constructor(context: Context) {
 
         /** Synchronous admission change, followed by ordered key and session cleanup off the UI. */
         @Synchronized
-        fun publishAccount(context: Context, username: String?, revoke: Boolean, initialOwner: String? = null) {
+        fun publishAccount(context: Context, username: String?, revoke: Boolean, initial: Boolean, initialOwner: String?) {
+            if (revoke || initial) pendingCleanups.value++
             verifiedUsername = username
-            val persisted = File(SoloistRuntime.home(context), "engine.json").isFile
-            if (!revoke && (initialOwner == null || !persisted)) return
+            if (!revoke && !initial) return
             val soloist = instance ?: get(context)
-            pendingCleanups.value++
             accountCleanup.launch {
                 cleanupMutex.lock()
                 try {
-                    if (revoke || !soloist.engine.belongsTo(initialOwner)) {
+                    if (revoke) {
                         soloist.engine.onAppAccountChanged()
                         soloist.engine.clearKey()
+                    } else {
+                        soloist.engine.reconcileAccount(initialOwner)
                     }
                 } finally {
                     cleanupMutex.unlock()
