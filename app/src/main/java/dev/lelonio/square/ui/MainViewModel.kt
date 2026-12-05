@@ -3974,7 +3974,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ?.takeIf { it.hasContent }
         android.util.Log.i(TAG, "artist $id from the gateway: " + (overview?.let {
             "${it.topTracks.size} songs, ${it.albums.size}/${it.albumsTotal} albums, " +
-                "${it.singles.size}/${it.singlesTotal} singles"
+                "${it.singles.size}/${it.singlesTotal} singles, featured release=${it.latest != null}"
         } ?: "none"))
         if (overview != null) return artistPageFrom(uri, overview, ticket)
 
@@ -4037,15 +4037,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             following = following ?: current.following,
         ) }
 
+        val artistAlbums = albums.await()
+        val artistSingles = singles.await()
         ArtistPage(
             tracks = tracks.await(),
-            albums = (albums.await() + overview.compilations).toShelf(),
-            singles = singles.await().toShelf(),
+            albums = (artistAlbums + overview.compilations).toShelf(),
+            singles = artistSingles.toShelf(),
             appearsOn = overview.appearsOn.toShelf(byArtist = true),
             playlists = playlists.await(),
             followers = overview.followers ?: 0,
             genres = genres.await(),
-            latest = overview.latest,
+            latest = overview.latestOrFromDiscography(artistAlbums, artistSingles),
             biography = overview.biography,
             monthlyListeners = overview.monthlyListeners,
             relatedArtists = overview.relatedArtists,
