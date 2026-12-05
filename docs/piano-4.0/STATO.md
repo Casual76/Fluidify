@@ -30,6 +30,7 @@ Lista completa: [PROVE-SESSIONE.md](PROVE-SESSIONE.md).
 
 ## Regola sugli agenti (Alessio, 4/12 ~15:20, via l'orchestratore dell'engine)
 
+- **Fino al 7/12 compreso** (Alessio, 5/12 22:41, via l'engine): revisioni solo con **GPT-6.2 Sol xhigh** e **Opus high** sull'account Claude secondario, **niente Muse**.
 - **Muse non disponibile fino al 7/12 01:00** (quota finita, errore 429 alle 10:35 del 5/12): le revisioni vanno su Sol.
 - **Dal 5/12** (Alessio alle 6:36, via l'engine): agenti Claude nuovi sull'account **secondario**; Sol e Muse per le revisioni; Opus xhigh solo per il difficile, Opus high o Sonnet xhigh per il medio. Le prove sui dispositivi aspettano ancora il suo via (telefono fuori dalle 6:30, tablet dalle 7:20, tornano verso le 13).
 
