@@ -93,7 +93,6 @@ class SoloistLink(
     /** Soloist's work has started in this service (it was switched on). */
     @Volatile
     private var active = false
-    private var manifestUrl: String? = null
 
     /** The account check from the app account's Connect devices (S5, Square's #261). */
     private val sighting = SoloistDeviceSighting(now = System::currentTimeMillis)
@@ -138,8 +137,7 @@ class SoloistLink(
         }
     }
 
-    fun start(manifestUrl: String) {
-        this.manifestUrl = manifestUrl
+    fun start() {
         // The flags are the process's: whatever a service before this one left set is undone.
         SoloistProcessFlags.reset()
         // The Lab's switch (the listener's, or the developer's from afar): the work starts when
@@ -170,7 +168,6 @@ class SoloistLink(
                 )
             }
         }
-        soloist.settings.manifestUrl = manifestUrl
         // A restart loses Soloist's queue: none the app decides while one is in front.
         soloist.engine.holdRestarts = { SoloistFront.active.value }
         jobs += io.launch {
@@ -251,24 +248,9 @@ class SoloistLink(
         val engine = soloist.engine
         engine.reevaluate()
         if (!engine.status.value.running) {
-            rereadBrake()
-            if (SoloistFallback.shouldRun(engine.facts(), engine.status.value.pairing)) engine.start()
+            engine.start()
         }
         refresh()
-    }
-
-    /**
-     * The Lab's flags read again when Soloist starts, at most every
-     * [BRAKE_EVERY_MS], so a switch-off from afar does not wait six hours for
-     * a Soloist started now. Without any manifest ever read the brake is open
-     * (fail-open, as the engine's flags are by design): see S4-S5.md.
-     */
-    private fun rereadBrake() {
-        if (!SoloistSwitch.current.wanted || SpotifyNetworkPolicy.manual.value) return
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (lastBrakeRead?.let { now - it < BRAKE_EVERY_MS } == true) return
-        lastBrakeRead = now
-        soloist.refreshPolicy()
     }
 
     /** The last decision, worked out in the background (reading it on the main thread would read the vault). */
@@ -317,7 +299,7 @@ class SoloistLink(
 
     private fun tick() {
         if (soloist.engine.status.value.running) soloist.store.effectiveNow()
-        rereadBrake()
+        soloist.refreshPolicy()
         soloist.engine.reevaluate()
         if (!soloist.engine.status.value.running) ensureRunning()
         sight()
@@ -525,10 +507,6 @@ class SoloistLink(
         const val FADE_MS = 400L
         const val LEAVE_PAUSE_MS = 3_000L
         const val TICK_MS = 30_000L
-        const val BRAKE_EVERY_MS = 30 * 60_000L
-
-        @Volatile
-        private var lastBrakeRead: Long? = null
 
         /** Work that outlives a service: stopping Soloist when the service ends. */
         private val PROCESS = CoroutineScope(SupervisorJob() + Dispatchers.IO)

@@ -150,7 +150,7 @@ class SoloistUpdater(
                 val current = store.read().current
                 val unusable = current != null && (store.isBroken() || !policy().allows(current.sha256))
                 // A broken or blocked build: the one before, if it is whole, allowed and not expired.
-                if (unusable && store.rollBack { policy().allows(it) }) {
+                if (unusable && store.rollBack { allowed() && policy().allows(it) }) {
                     diagnostics.add(SoloistDiagnostics.Event.ROLLED_BACK)
                     onInstalled()
                     return true
@@ -190,7 +190,7 @@ class SoloistRenewalWorker(context: Context, params: WorkerParameters) : Corouti
             // with no screen of the app open since the phone started.
             if (!SoloistSwitch.current.wanted ||
                 dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value) return@withContext
-            soloist.refreshPolicy()
+            soloist.refreshPolicy(force = true)
             ensureActive()
             if (inputData.getBoolean(ACCEPT, false)) soloist.updater.accept()
             soloist.updater.run(SoloistSwitch.current.wanted, SoloistRuntime.isSupported(applicationContext))

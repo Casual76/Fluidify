@@ -82,6 +82,9 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
 
     override fun onCreate() {
         super.onCreate()
+        dev.lelonio.square.playback.soloist.Soloist.configurePolicySource(
+            dev.lelonio.square.update.FluidifyUpdates.MANIFEST_URL,
+        )
         diagnostics
         // Restore the manual network prohibition before starting any Spotify work.
         downloadSettings.offlineMode.value
@@ -96,6 +99,7 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
                 } catch (_: Exception) {
                     // Cleaning the share cache is best-effort.
                 }
+                dev.lelonio.square.playback.soloist.Soloist.cleanStraysOnStartup(this@SquareApplication)
             }
             experimentLab.followRemoteConfig(remoteConfig, appScope)
             if (FluidifyExperiments.wantsManifest(experimentLab) && !dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value) {

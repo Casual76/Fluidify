@@ -14,6 +14,7 @@ data class SoloistLaunchSpec(
     val directory: File,
     val build: Pair<SoloistBuild, File>? = null,
     val pairing: Boolean = false,
+    val pairingDeadline: Long? = null,
     val admit: (() -> Unit) -> Unit = { it() },
     val onSpawned: (SoloistProcess) -> Unit = {},
 ) {
@@ -52,11 +53,15 @@ object ProcessLauncher : SoloistLauncher {
         builder.environment().putAll(spec.environment)
         builder.environment()["SQ_BUILD_SIZE"] = build.size.toString()
         builder.environment()["SQ_PAIR_MODE"] = if (spec.pairing) "1" else "0"
+        if (spec.pairing) builder.environment()["SQ_PAIR_DEADLINE_MS"] = requireNotNull(spec.pairingDeadline).toString()
         val process = builder.start()
         val runtime = JavaProcess(process)
         try {
             spec.onSpawned(runtime)
-            process.outputStream.use { pipe -> streamVerifiedBuild(build, file, pipe, spec.admit) }
+            val pipe = process.outputStream
+            streamVerifiedBuild(build, file, pipe, spec.admit)
+            // In pairing mode stdin becomes the native supervisor's app-lifetime pipe.
+            if (!spec.pairing) pipe.close()
         } catch (error: Throwable) {
             process.destroyForcibly()
             throw error

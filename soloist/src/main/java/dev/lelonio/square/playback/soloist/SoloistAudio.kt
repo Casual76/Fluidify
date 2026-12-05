@@ -117,12 +117,6 @@ class SoloistAudio(
     @Volatile private var formatPending = true
     private var lastFormat: PcmPacket.Format? = null
 
-    fun mute() {
-        formatPending = true
-        output.release()
-        _state.update { it.copy(playing = false) }
-    }
-
     @Synchronized
     override fun open(): File? {
         if (open) return fifo

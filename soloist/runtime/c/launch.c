@@ -45,11 +45,16 @@
 #include <linux/memfd.h>
 #include <linux/seccomp.h>
 #include <sys/prctl.h>
+#include <sys/signalfd.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/timerfd.h>
 #include <sys/un.h>
 #include <sys/syscall.h>
+#include <sys/wait.h>
+#include <poll.h>
 #include <signal.h>
+#include <time.h>
 #include <unistd.h>
 
 extern char **environ;
@@ -324,6 +329,61 @@ static int read_build(void) {
     return mem;
 }
 
+/* In --pair the app keeps stdin open after approval. Its death closes that
+ * pipe, even if the Java thread that spawned us is already gone. The
+ * supervisor owns the kernel timer across either way of entering glibc. */
+static int supervise_pairing(void) {
+    const char *deadline = getenv("SQ_PAIR_DEADLINE_MS");
+    if (!deadline) return -1;
+    char *end;
+    long long ms = strtoll(deadline, &end, 10);
+    if (*end || ms <= 0) return -1;
+    unsetenv("SQ_PAIR_DEADLINE_MS");
+
+    struct timespec now;
+    if (clock_gettime(CLOCK_BOOTTIME, &now) != 0) return -1;
+    long long now_ms = now.tv_sec * 1000LL + now.tv_nsec / 1000000;
+    if (ms <= now_ms || ms - now_ms > 600000) return -1;
+    int timer = timerfd_create(CLOCK_BOOTTIME, TFD_CLOEXEC);
+    struct itimerspec expiry = { .it_value = { ms / 1000, (ms % 1000) * 1000000 } };
+    if (timer < 0 || timerfd_settime(timer, TFD_TIMER_ABSTIME, &expiry, NULL) != 0) return -1;
+
+    sigset_t child_signal, previous;
+    struct sigaction action = { .sa_handler = SIG_DFL, .sa_flags = SA_NOCLDSTOP };
+    sigemptyset(&action.sa_mask);
+    if (sigaction(SIGCHLD, &action, NULL) != 0) return -1;
+    sigemptyset(&child_signal);
+    sigaddset(&child_signal, SIGCHLD);
+    if (sigprocmask(SIG_BLOCK, &child_signal, &previous) != 0) return -1;
+    int exited = signalfd(-1, &child_signal, SFD_CLOEXEC);
+    if (exited < 0) return -1;
+    struct pollfd watched[] = {
+        { .fd = STDIN_FILENO, .events = POLLIN },
+        { .fd = timer, .events = POLLIN },
+        { .fd = exited, .events = POLLIN },
+    };
+    if (TEMP_FAILURE_RETRY(poll(watched, 2, 0)) != 0) return -1;
+
+    pid_t supervisor = getpid();
+    pid_t child = fork();
+    if (child < 0) return -1;
+    if (child == 0) {
+        if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) != 0 || getppid() != supervisor) _exit(1);
+        close(timer);
+        close(exited);
+        close(STDIN_FILENO);
+        if (open("/dev/null", O_RDONLY) != STDIN_FILENO) _exit(1);
+        if (sigprocmask(SIG_SETMASK, &previous, NULL) != 0) _exit(1);
+        return 0;
+    }
+
+    int ready = TEMP_FAILURE_RETRY(poll(watched, 3, -1));
+    if (ready <= 0 || watched[0].revents || watched[1].revents) kill(child, SIGKILL);
+    int status;
+    if (TEMP_FAILURE_RETRY(waitpid(child, &status, 0)) != child) _exit(1);
+    _exit(WIFEXITED(status) ? WEXITSTATUS(status) : 1);
+}
+
 int main(int argc, char **argv) {
     if (argc < 3) {
         fprintf(stderr, "usage: %s <binary> <loader> [--library-path <dir>] @BIN [args...]\n", argv[0]);
@@ -335,6 +395,11 @@ int main(int argc, char **argv) {
     int mem = read_build();
     if (mem < 0) {
         fprintf(stderr, "SQLAUNCH build rejected\n");
+        return 1;
+    }
+    const char *pair = getenv("SQ_PAIR_MODE");
+    if (pair && strcmp(pair, "1") == 0 && supervise_pairing() != 0) {
+        fprintf(stderr, "SQLAUNCH pairing lifetime rejected\n");
         return 1;
     }
     if (confine_listeners() != 0) {

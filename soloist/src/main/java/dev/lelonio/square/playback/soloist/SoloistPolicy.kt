@@ -155,6 +155,10 @@ class SignInRetry(private val now: () -> Long) {
         pending = false
     }
 
+    fun onCancelled() {
+        pending = false
+    }
+
     companion object {
         const val FIRST_MS = 10_000L
         const val MINUTE_MS = 60_000L

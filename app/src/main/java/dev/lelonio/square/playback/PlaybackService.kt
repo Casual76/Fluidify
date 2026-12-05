@@ -383,7 +383,7 @@ class PlaybackService : MediaLibraryService() {
         // Soloist (experimental): started in the background when it should run;
         // a queue goes to it when it can play it (see ensurePlayerFor), and
         // back to librespot when it no longer can.
-        soloistLink.start(dev.lelonio.square.update.FluidifyUpdates.MANIFEST_URL)
+        soloistLink.start()
         observeSoloistReadiness()
         // S5: the music left Soloist for another device (a PC took it): the phone shows that
         // device again, as librespot's player does for a remote.
