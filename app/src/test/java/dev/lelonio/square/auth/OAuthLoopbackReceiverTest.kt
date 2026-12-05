@@ -2,6 +2,7 @@ package dev.lelonio.square.auth
 
 import java.net.Socket
 import java.net.SocketException
+import java.net.BindException
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -74,6 +75,65 @@ class OAuthLoopbackReceiverTest {
             browser.getOutputStream().apply { write("GET $path HTTP/1.1\r\n\r\n".toByteArray()); flush() }
             browser.getInputStream().bufferedReader(Charsets.UTF_8).readText()
         }
+
+    @Test fun anotherInstallationCannotTakeTheOccupiedPort() {
+        val port = OAuthLoopbackReceiver(0, "First").use { first ->
+            assertThrows(BindException::class.java) {
+                OAuthLoopbackReceiver(first.boundPort, "Second").close()
+            }
+            first.boundPort
+        }
+        OAuthLoopbackReceiver(port, "Second").use { assertEquals(port, it.boundPort) }
+    }
+
+    @Test fun authTabReturnClosesOnlyTheRequestingCopyAndCarriesNoCallbackData() = runBlocking {
+        for (packageName in listOf("dev.pampa.fluidify.e4", "dev.pampa.fluidify")) {
+            OAuthLoopbackReceiver(0, "Done").use { receiver ->
+                val target = async(Dispatchers.IO) {
+                    receiver.awaitRequest(expectedState = "expected", returnScheme = SpotifyLoginBrowser.returnScheme(packageName))
+                }
+                try {
+                    val other = withContext(Dispatchers.IO) {
+                        redirect(receiver.boundPort, "/login?code=sample&state=other")
+                    }
+                    assertTrue(other.startsWith("HTTP/1.1 404"))
+                    assertFalse(other.contains("Location:"))
+                    assertFalse(target.isCompleted)
+                    val response = withContext(Dispatchers.IO) { redirect(receiver.boundPort) }
+                    assertTrue(response.startsWith("HTTP/1.1 302 Found\r\n"))
+                    assertTrue(response.contains("\r\nLocation: $packageName.oauth://complete\r\n"))
+                    assertFalse(response.contains("code="))
+                    assertFalse(response.contains("state="))
+                    assertEquals("/login?code=ok&state=expected", withTimeout(2_000) { target.await() })
+                } finally {
+                    receiver.close()
+                    target.cancelAndJoin()
+                }
+            }
+        }
+    }
+
+    @Test fun partialRequestWithRegularBytesStillStopsAtItsDeadline() = runBlocking {
+        OAuthLoopbackReceiver(0, "Done", requestTimeoutMs = 250, redirectTimeoutMs = 2_500).use { receiver ->
+            val target = async(Dispatchers.IO) { receiver.awaitRequest(expectedState = "expected") }
+            try {
+                Socket("127.0.0.1", receiver.boundPort).use { slowPeer ->
+                    val trickle = launch(Dispatchers.IO) {
+                        while (isActive) {
+                            if (runCatching { slowPeer.getOutputStream().write('x'.code) }.isFailure) break
+                            delay(50)
+                        }
+                    }
+                    try {
+                        val response = withTimeout(2_000) { withContext(Dispatchers.IO) { redirect(receiver.boundPort) } }
+                        assertTrue(response.startsWith("HTTP/1.1 200 OK"))
+                        assertFalse(response.contains("Location:"))
+                    } finally { trickle.cancelAndJoin() }
+                }
+                assertEquals("/login?code=ok&state=expected", withTimeout(2_000) { target.await() })
+            } finally { receiver.close(); target.cancelAndJoin() }
+        }
+    }
 
     // C12: a browser's spare connection that never speaks no longer holds the
     // real redirect behind it.

@@ -50,6 +50,11 @@ private const val ACTION_TOGGLE = "dev.lelonio.square.PIP_TOGGLE"
  * constant below it, which made that constant unstable for no reason.
  */
 class MainActivity : ComponentActivity() {
+    // The browser result only closes the tab. OAuth is accepted on the loopback socket.
+    private val spotifyLoginTab = androidx.browser.auth.AuthTabIntent.registerActivityResultLauncher(this) { }
+
+    private fun openSpotifyLogin(url: android.net.Uri): String? =
+        dev.lelonio.square.auth.SpotifyLoginBrowser.open(this, spotifyLoginTab, url)
 
     private var controller by mutableStateOf<MediaController?>(null)
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -286,6 +291,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             SquareApp(
                 player = controller,
+                openSpotifyLogin = ::openSpotifyLogin,
                 onPlay = ::play,
                 onEnqueue = ::enqueue,
                 onEnqueueAll = ::enqueueAll,

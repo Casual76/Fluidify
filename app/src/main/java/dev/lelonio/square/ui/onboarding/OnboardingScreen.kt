@@ -268,6 +268,7 @@ private fun LogIn(
     StepTitle(stringResource(R.string.onboarding_login_title))
     Body(stringResource(R.string.onboarding_login_1))
     Note(stringResource(R.string.onboarding_login_2))
+    if (!loggedIn) Note(stringResource(R.string.spotify_login_browser_hint))
 
     Spacer(Modifier.height(20.dp))
     if (loggedIn) {

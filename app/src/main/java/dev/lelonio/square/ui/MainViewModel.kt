@@ -1436,7 +1436,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * token is only valid for the application it was issued to, so the Web API
      * needs its own even though it is the same Spotify account behind both.
      */
-    fun connectWebApi(): Job {
+    fun connectWebApi(openBrowser: (android.net.Uri) -> String?): Job {
         cancelWebApiAuthorization()
         val attempt = webApiAttempt
         return viewModelScope.launch {
@@ -1465,6 +1465,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ) {
                     SpotifyOAuth.authorize(
                         getApplication(),
+                        openBrowser,
                         clientId = clientId,
                         scopes = SpotifyOAuth.WEB_API_SCOPES,
                         networkPermit = permit,
@@ -1493,6 +1494,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _webApi.value = _webApi.value.copy(connected = false, error = when (error) {
                         is SpotifyOAuth.AuthorizationDenied -> string(R.string.wf_i10_login_denied)
                         is java.net.SocketTimeoutException -> string(R.string.wf_i10_login_timeout)
+                        is java.net.BindException -> string(R.string.spotify_login_port_busy)
+                        is android.content.ActivityNotFoundException -> string(R.string.spotify_login_no_browser)
                         is dev.lelonio.square.auth.WebApiAccount.IdentityMismatch -> string(R.string.wf_i10_identity_mismatch)
                         is dev.lelonio.square.auth.WebApiAccount.NativeAccountRequired -> string(R.string.wf_i10_identity_native)
                         else -> string(R.string.wf_i10_web_failed)
@@ -1915,7 +1918,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var accountCleanup: Job? = null
     private var accountGeneration = 0L
 
-    fun logIn(): Job {
+    fun logIn(openBrowser: (android.net.Uri) -> String?): Job {
         cancelWebApiAuthorization()
         invalidateWebPersonalData()
         container.webApi.disconnect()
@@ -1949,7 +1952,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 container.playlistOrder.clear()
                 _state.value = UiState.Loading
                 val expected = container.tokenStore.generation
-                val answer = SpotifyOAuth.authorize(getApplication())
+                val answer = SpotifyOAuth.authorize(getApplication(), openBrowser)
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 if (attempt != accountGeneration ||
                     !container.tokenStore.saveIfCurrent(expected, answer)) return@launch
@@ -1965,6 +1968,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _state.value = UiState.Failed(string(when (error) {
                         is SpotifyOAuth.AuthorizationDenied -> R.string.wf_i10_login_denied
                         is java.net.SocketTimeoutException -> R.string.wf_i10_login_timeout
+                        is java.net.BindException -> R.string.spotify_login_port_busy
+                        is android.content.ActivityNotFoundException -> R.string.spotify_login_no_browser
                         else -> R.string.wf_i10_login_failed
                     }))
                 }

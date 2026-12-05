@@ -42,6 +42,7 @@ service dev.lelonio.square.airpods.runtime.android.AirPodsCompanionService expor
 service dev.lelonio.square.airpods.runtime.android.AirPodsControlService exported=false
 service dev.lelonio.square.airpods.runtime.android.AirPodsQuickSettingsTile exported=true permission=android.permission.BIND_QUICK_SETTINGS_TILE
 service dev.lelonio.square.airpods.runtime.media.AirPodsMediaNotificationListener exported=true permission=android.permission.BIND_NOTIFICATION_LISTENER_SERVICE
+service dev.lelonio.square.auth.SpotifyLoginKeepAlive exported=false
 service dev.lelonio.square.download.DownloadService exported=false
 service dev.lelonio.square.playback.ConnectRouteProvider exported=true permission=android.permission.BIND_ROUTE_PROVIDER
 service dev.lelonio.square.playback.PlaybackService exported=true

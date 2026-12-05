@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_login_browser_hint">ब्राउज़र में “ऐप में जारी रखें” की जगह ईमेल से साइन इन करें।</string>
+    <string name="spotify_login_in_progress">Spotify में साइन इन हो रहा है</string>
+    <string name="spotify_login_port_busy">साइन इन पोर्ट व्यस्त है। Fluidify में कोई और साइन इन चल रहा है तो उसे रद्द करके फिर कोशिश करें।</string>
+    <string name="spotify_login_no_browser">Spotify में साइन इन करने के लिए ब्राउज़र इंस्टॉल या चालू करें।</string>
+</resources>

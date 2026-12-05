@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_login_browser_hint">Nel browser, usa l’e-mail al posto di «Continua nell’app».</string>
+    <string name="spotify_login_in_progress">Accesso a Spotify in corso</string>
+    <string name="spotify_login_port_busy">La porta di accesso è occupata. Annulla eventuali accessi in corso nell’altra copia di Fluidify e riprova.</string>
+    <string name="spotify_login_no_browser">Installa o attiva un browser per accedere a Spotify.</string>
+</resources>

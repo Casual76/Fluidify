@@ -62,6 +62,14 @@
         <package android:name="com.google.android.projection.gearhead" />
         <package android:name="com.google.android.gms" />
         <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="text/plain" />
         </intent>
@@ -77,6 +85,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Fluidify">
 
+        <service
+            android:name=".auth.SpotifyLoginKeepAlive"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <service
             android:name=".airpods.runtime.android.AirPodsControlService"
             android:exported="false"

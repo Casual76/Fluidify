@@ -68,7 +68,7 @@ internal class OAuthLoopbackReceiver(
         append("HTTP/1.1 200 OK\r\n")
         append("Content-Type: text/html; charset=utf-8\r\n")
         append("Content-Length: ${page.toByteArray(Charsets.UTF_8).size}\r\n")
-        append("Connection: close\r\n\r\n")
+        append("Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n")
         append(page)
     }
 
@@ -77,13 +77,17 @@ internal class OAuthLoopbackReceiver(
      * `state` is not that one is answered 404 and the wait goes on: another
      * app on the phone reaching this port cannot end the sign-in.
      */
-    suspend fun awaitRequest(expectedState: String? = null): String = withContext(Dispatchers.IO) {
+    suspend fun awaitRequest(expectedState: String? = null, returnScheme: String? = null): String = withContext(Dispatchers.IO) {
+        // This second redirect signals Auth Tab to close. Spotify only sees the HTTP URI.
+        val answer = if (returnScheme == null) response else
+            "HTTP/1.1 302 Found\r\nLocation: $returnScheme://complete\r\n" +
+                "Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
         suspendCancellableCoroutine { continuation ->
             // Registered before any blocking I/O. The cancelling caller closes
             // sockets directly; it need not wait for an IO dispatcher thread.
             continuation.invokeOnCancellation { close() }
             try {
-                continuation.resume(readRequest(expectedState))
+                continuation.resume(readRequest(expectedState, answer))
             } catch (error: Exception) {
                 continuation.resumeWithException(error)
             }
@@ -91,13 +95,13 @@ internal class OAuthLoopbackReceiver(
     }
 
     /** The redirect's target, however many other connections come first; see the class. */
-    private fun readRequest(expectedState: String?): String {
+    private fun readRequest(expectedState: String?, answer: String): String {
         // One deadline for the whole wait. Given afresh to every accept, a
         // stream of connections (a browser retrying, anything else on the
         // phone) kept the port open and the sign-in waiting for ever.
-        val deadline = System.currentTimeMillis() + redirectTimeoutMs
+        val deadline = elapsedMillis() + redirectTimeoutMs
         while (true) {
-            val left = deadline - System.currentTimeMillis()
+            val left = deadline - elapsedMillis()
             if (left <= 0) throw java.net.SocketTimeoutException("OAuth redirect did not arrive")
             server.soTimeout = left.toInt()
             val socket = server.accept()
@@ -109,8 +113,7 @@ internal class OAuthLoopbackReceiver(
                 throw SocketException("OAuth receiver closed")
             }
             try {
-                val wait = minOf(requestTimeoutMs.toLong(), deadline - System.currentTimeMillis())
-                serve(socket, wait.coerceAtLeast(1).toInt(), expectedState)?.let { return it }
+                serve(socket, deadline, expectedState, answer)?.let { return it }
             } finally {
                 synchronized(lock) { if (peer === socket) peer = null }
                 socket.close()
@@ -119,11 +122,11 @@ internal class OAuthLoopbackReceiver(
     }
 
     /** The target if [socket] carried the redirect; null for anything else, answered or let go. */
-    private fun serve(socket: Socket, timeoutMs: Int, expectedState: String?): String? {
-        socket.soTimeout = timeoutMs
+    private fun serve(socket: Socket, deadline: Long, expectedState: String?, answer: String): String? {
+        val requestDeadline = minOf(deadline, elapsedMillis() + requestTimeoutMs)
         onAccept()
         val line = try {
-            readRequestLine(socket.getInputStream())
+            readRequestLine(socket, requestDeadline)
         } catch (error: java.io.IOException) {
             // Closed by cancellation: that is the answer. A silent or broken
             // spare connection is not; the next one may be the redirect.
@@ -134,13 +137,15 @@ internal class OAuthLoopbackReceiver(
         val target = line.split(' ').getOrNull(1) ?: return null
         val writer = socket.getOutputStream().writer(Charsets.UTF_8)
         val path = target.substringBefore('?')
-        if (path != "/login" ||
+        if (!line.startsWith("GET ") || path != "/login" ||
             (expectedState != null && queryParameter(target, "state") != expectedState)
         ) {
             writer.apply { write(NOT_FOUND); flush() }
             return null
         }
-        writer.apply { write(response); flush() }
+        // Spotify already delivered the callback. A browser leaving before reading
+        // the response must not prevent the code exchange.
+        runCatching { writer.apply { write(answer); flush() } }
         return target
     }
 
@@ -149,9 +154,13 @@ internal class OAuthLoopbackReceiver(
      * it is longer, or the peer closed before ending it. `readLine()` had no
      * limit: anything on the phone could feed it an endless line.
      */
-    private fun readRequestLine(input: java.io.InputStream): String? {
+    private fun readRequestLine(socket: Socket, deadline: Long): String? {
+        val input = socket.getInputStream()
         val bytes = java.io.ByteArrayOutputStream()
         while (true) {
+            val left = deadline - elapsedMillis()
+            if (left <= 0) return null
+            socket.soTimeout = left.toInt()
             val b = input.read()
             if (b == -1) return null
             if (b == '\n'.code) break
@@ -160,6 +169,8 @@ internal class OAuthLoopbackReceiver(
         }
         return bytes.toString(Charsets.UTF_8.name()).removeSuffix("\r")
     }
+
+    private fun elapsedMillis(): Long = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime())
 
     /** Null when absent or malformed (a bad `%` escape is not a reason to fail the wait). */
     private fun queryParameter(target: String, name: String): String? = runCatching {
