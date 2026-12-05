@@ -56,3 +56,32 @@ Totale: circa **48 minuti più 8 di ripristino**. Se il tempo stringe si salta i
 ## Cosa si consegna
 
 In questo file, sotto, una sezione «Esiti» con una riga per passo: **OK**, **KO** (cosa si è visto, uno screenshot nella cartella del worktree e la riga di `logcat`) oppure **NV** (non verificato, e perché). Più l'ora di inizio e di fine e la conferma del ripristino.
+
+## Esiti
+
+**5 dicembre 2026, ora di Roma.** Controlli sul Galaxy S25 iniziati alle **16:12**, ripristino iniziato alle **16:34**, telefono libero alle **16:41**.
+
+| Passo | Esito | Riscontro |
+|---|---|---|
+| 0 | **OK** | S25 `SM-S931B` sbloccato, copia E4 assente all'inizio. SHA-256 identico a quello sopra. `adb install --user 0` riuscito. Al controllo finale Fluidify originale aveva la stessa versione e le stesse date di installazione e aggiornamento. |
+| 1 · A1 | **OK** | `dumpsys shortcut` mostrava tre scorciatoie per E4. `query-activities --user 0` ha restituito zero corrispondenze E4 per ciascuno dei tre link Spotify. |
+| 2 | **OK** | Prima schermata dell'introduzione visibile, con accento Iris. Il processo E4 è rimasto attivo e il suo buffer crash di `logcat` non conteneva eccezioni fatali. |
+| 3 | **NV** | Il pulsante di accesso ha aperto la scheda del browser. Nei dieci minuti concessi gli snapshot non hanno mostrato il ritorno alla copia con un accesso completato. Ho chiuso la scheda con Indietro e annullato il tentativo in E4. La persistenza dopo la rimozione dalle Recenti resta da verificare. |
+| 4 · A14 | **NV** | Ho verificato che «Continua a suonare se chiudi l'app» fosse spento. Playlist, rimozione dalle Recenti, avvio a freddo e pausa dalla notifica richiedevano una sessione Spotify. |
+| 5 · A21 | **NV** | Ricerche, ascolti e azioni sulle ricerche recenti richiedevano una sessione Spotify. |
+| 6 · A22 | **NV** | Senza accesso non ho potuto verificare la disponibilità del Wrapped sull'account né la coda. Anche la prova con il file locale è NV: file di Alessio, non usati. |
+| 7 · A27 ridotta | **OK** | Nella copia in tedesco, `Info` → `Problem melden` mostrava «Was stimmt nicht?», «WAS GESENDET WIRD» e «Alles anzeigen, was gesendet wird». Ho chiuso il foglio con Indietro e rimesso l'italiano nella copia. |
+| 8 · A11 | **OK** | In «Informazioni» ho letto «Già aggiornata», la dicitura dell'ultimo controllo e il canale «Stabile» selezionato. |
+| R | **OK** | Copia disinstallata per l'utente 0. I controlli finali del telefono sono elencati sotto. |
+
+### Ripristino
+
+- **Copia E4.** Prima della disinstallazione, `PlaybackState` era `NONE(0)`, «Italiano» era selezionato e «Continua a suonare se chiudi l'app» era spento. Soloist è rimasto spento. `adb uninstall --user 0 dev.pampa.fluidify.e4` è riuscito e `pm list packages --user 0` ha confermato l'assenza del pacchetto.
+- **Schermo e carattere.** 1080 × 2340, densità fisica 480, override 420, `font_scale=1.0`. Schermo sbloccato e launcher in primo piano come all'inizio.
+- **Tastiera, tema e rotazione.** PixelBoard, tema chiaro, `user_rotation=0`, `accelerometer_rotation=1`.
+- **Lingua e alimentazione.** Sistema `it-IT,en-US`, `persist.sys.locale=it-IT`, `stay_on=2`, `peak_refresh_rate=null`, `min_refresh_rate=null`, stato termico 0.
+- **File.** `/sdcard` contava ancora 242 voci visibili e 244 comprese quelle nascoste. La sessione E4 non ha avuto accesso alla libreria Spotify.
+- **Fluidify originale.** `dev.pampa.fluidify` ancora presente, `2.1.0-beta.7` (31), prima installazione `2026-09-19 21:25:13`, ultimo aggiornamento `2026-11-21 15:13:04`. Valori uguali a quelli rilevati all'inizio.
+- **Sessione T3.** `device_close` riuscito, pannello Dispositivo vuoto e comando legato alla sessione rimosso. L'helper snapshot già installato prima del turno è rimasto sul telefono.
+
+Nessun KO rilevato nei passi eseguiti. Il commit contiene il resoconto, senza screenshot.
