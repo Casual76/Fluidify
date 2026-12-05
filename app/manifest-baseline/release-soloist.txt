@@ -11,45 +11,47 @@
 #    only to holders of BLUETOOTH_PRIVILEGED (the system's Bluetooth), no display, no DEFAULT category: it
 #    answers the probe with which Bluetooth on Android 16 and 17 lists media players for AVRCP browsing;
 #  - receiver dev.lelonio.square.playback.ColdMediaButtonReceiver: media buttons with the app closed (C25).
-activity androidx.media3.session.BluetoothValidationActivity
-activity com.google.android.gms.common.api.GoogleApiActivity
-activity com.google.mlkit.vision.codescanner.internal.GmsBarcodeScanningDelegateActivity
-activity dev.lelonio.square.ui.MainActivity
-provider androidx.startup.InitializationProvider
-provider dev.antigravity.fluidengine.ui.fluid.share.FluidShareFileProvider
-provider dev.lelonio.square.bridge.FluidifyToolHost
-receiver dev.lelonio.square.playback.ColdMediaButtonReceiver
-receiver androidx.profileinstaller.ProfileInstallReceiver
-receiver androidx.work.impl.background.systemalarm.RescheduleReceiver
-receiver androidx.work.impl.diagnostics.DiagnosticsReceiver
-receiver androidx.work.impl.utils.ForceStopRunnable$BroadcastReceiver
-receiver com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver
-receiver dev.antigravity.fluidengine.account.PampaAccountChangedReceiver
-receiver dev.antigravity.fluidengine.update.AppUpdateInstallResultReceiver
-receiver dev.lelonio.square.airpods.runtime.android.AirPodsBootReceiver
-receiver dev.lelonio.square.playback.soloist.SoloistRenewalReceiver
-receiver dev.lelonio.square.wear.WatchUpdateRetryReceiver
-receiver dev.lelonio.square.widget.media.NowPlayingWidget
-receiver dev.lelonio.square.widget.media.NowPlayingWidgetActions
-service androidx.room.MultiInstanceInvalidationService
-service androidx.work.impl.background.systemjob.SystemJobService
-service androidx.work.impl.foreground.SystemForegroundService
-service com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService
-service com.google.mlkit.common.internal.MlKitComponentDiscoveryService
-service dev.lelonio.square.airpods.runtime.android.AirPodsCompanionService
-service dev.lelonio.square.airpods.runtime.android.AirPodsControlService
-service dev.lelonio.square.airpods.runtime.android.AirPodsQuickSettingsTile
-service dev.lelonio.square.airpods.runtime.media.AirPodsMediaNotificationListener
-service dev.lelonio.square.download.DownloadService
-service dev.lelonio.square.playback.ConnectRouteProvider
-service dev.lelonio.square.playback.PlaybackService
-service dev.lelonio.square.wear.PhoneWearListenerService
-service dev.lelonio.square.wear.WatchTransferService
+activity androidx.media3.session.BluetoothValidationActivity exported=true permission=android.permission.BLUETOOTH_PRIVILEGED
+activity com.google.android.gms.common.api.GoogleApiActivity exported=false
+activity com.google.mlkit.vision.codescanner.internal.GmsBarcodeScanningDelegateActivity exported=false
+activity dev.lelonio.square.ui.MainActivity exported=true
+application <application>
+permission dev.pampa.fluidify.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION protectionLevel=signature
+provider androidx.startup.InitializationProvider exported=false authorities=dev.pampa.fluidify.androidx-startup
+provider dev.antigravity.fluidengine.ui.fluid.share.FluidShareFileProvider exported=false authorities=dev.pampa.fluidify.fluid.share grantUriPermissions=true
+provider dev.lelonio.square.bridge.FluidifyToolHost exported=true authorities=dev.pampa.fluidify.ai.tools
+receiver androidx.profileinstaller.ProfileInstallReceiver exported=true permission=android.permission.DUMP
+receiver androidx.work.impl.background.systemalarm.RescheduleReceiver exported=false
+receiver androidx.work.impl.diagnostics.DiagnosticsReceiver exported=true permission=android.permission.DUMP
+receiver androidx.work.impl.utils.ForceStopRunnable$BroadcastReceiver exported=false
+receiver com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver exported=false
+receiver dev.antigravity.fluidengine.account.PampaAccountChangedReceiver exported=true
+receiver dev.antigravity.fluidengine.update.AppUpdateInstallResultReceiver exported=false
+receiver dev.lelonio.square.airpods.runtime.android.AirPodsBootReceiver exported=false
+receiver dev.lelonio.square.playback.ColdMediaButtonReceiver exported=true permission=android.permission.MEDIA_CONTENT_CONTROL
+receiver dev.lelonio.square.playback.soloist.SoloistRenewalReceiver exported=false
+receiver dev.lelonio.square.wear.WatchUpdateRetryReceiver exported=false
+receiver dev.lelonio.square.widget.media.NowPlayingWidget exported=true
+receiver dev.lelonio.square.widget.media.NowPlayingWidgetActions exported=false
+service androidx.room.MultiInstanceInvalidationService exported=false
+service androidx.work.impl.background.systemjob.SystemJobService exported=true permission=android.permission.BIND_JOB_SERVICE
+service androidx.work.impl.foreground.SystemForegroundService exported=false
+service com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService exported=false permission=android.permission.BIND_JOB_SERVICE
+service com.google.mlkit.common.internal.MlKitComponentDiscoveryService exported=false
+service dev.lelonio.square.airpods.runtime.android.AirPodsCompanionService exported=true permission=android.permission.BIND_COMPANION_DEVICE_SERVICE
+service dev.lelonio.square.airpods.runtime.android.AirPodsControlService exported=false
+service dev.lelonio.square.airpods.runtime.android.AirPodsQuickSettingsTile exported=true permission=android.permission.BIND_QUICK_SETTINGS_TILE
+service dev.lelonio.square.airpods.runtime.media.AirPodsMediaNotificationListener exported=true permission=android.permission.BIND_NOTIFICATION_LISTENER_SERVICE
+service dev.lelonio.square.download.DownloadService exported=false
+service dev.lelonio.square.playback.ConnectRouteProvider exported=true permission=android.permission.BIND_ROUTE_PROVIDER
+service dev.lelonio.square.playback.PlaybackService exported=true
+service dev.lelonio.square.wear.PhoneWearListenerService exported=true
+service dev.lelonio.square.wear.WatchTransferService exported=false
 uses-permission android.permission.ACCESS_NETWORK_STATE
 uses-permission android.permission.ACCESS_WIFI_STATE
 uses-permission android.permission.ANSWER_PHONE_CALLS
-uses-permission android.permission.BLUETOOTH
-uses-permission android.permission.BLUETOOTH_ADMIN
+uses-permission android.permission.BLUETOOTH maxSdkVersion=30
+uses-permission android.permission.BLUETOOTH_ADMIN maxSdkVersion=30
 uses-permission android.permission.BLUETOOTH_CONNECT
 uses-permission android.permission.CHANGE_WIFI_MULTICAST_STATE
 uses-permission android.permission.FOREGROUND_SERVICE
@@ -59,7 +61,7 @@ uses-permission android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK
 uses-permission android.permission.INTERNET
 uses-permission android.permission.MODIFY_AUDIO_SETTINGS
 uses-permission android.permission.POST_NOTIFICATIONS
-uses-permission android.permission.READ_EXTERNAL_STORAGE
+uses-permission android.permission.READ_EXTERNAL_STORAGE maxSdkVersion=32
 uses-permission android.permission.READ_MEDIA_AUDIO
 uses-permission android.permission.READ_PHONE_STATE
 uses-permission android.permission.RECEIVE_BOOT_COMPLETED

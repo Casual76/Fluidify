@@ -447,20 +447,45 @@ abstract class CheckManifestComponents : DefaultTask() {
         val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
         val document = factory.newDocumentBuilder().parse(manifest.get().asFile)
         val found = sortedSetOf<String>()
-        for (tag in listOf("activity", "activity-alias", "service", "receiver", "provider", "uses-permission")) {
+        val componentAttributes = listOf("exported", "permission", "readPermission", "writePermission",
+            "authorities", "grantUriPermissions")
+        val uriRules = setOf("grant-uri-permission", "path-permission")
+        val tags = listOf("application", "activity", "activity-alias", "service", "receiver", "provider",
+            "permission", "uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m")
+        for (tag in tags) {
             val nodes = document.getElementsByTagName(tag)
             for (i in 0 until nodes.length) {
                 val element = nodes.item(i) as org.w3c.dom.Element
-                found += "$tag ${element.getAttributeNS(android, "name")}"
+                val name = if (tag == "application") "<application>" else element.getAttributeNS(android, "name")
+                val attributes = when {
+                    tag == "permission" -> listOf("protectionLevel")
+                    tag.startsWith("uses-permission") -> listOf("maxSdkVersion", "usesPermissionFlags")
+                    else -> componentAttributes
+                }
+                val properties = attributes.filter { element.hasAttributeNS(android, it) }
+                    .map { property -> "$property=${element.getAttributeNS(android, property)}" }
+                found += (listOf(tag, name) + properties).joinToString(" ")
+                if (tag != "provider") continue
+                val children = element.childNodes
+                for (j in 0 until children.length) {
+                    val child = children.item(j) as? org.w3c.dom.Element ?: continue
+                    if (child.tagName !in uriRules) continue
+                    val rules = (0 until child.attributes.length).map { child.attributes.item(it) }
+                        .filter { it.namespaceURI == android }
+                        .map { "${it.localName}=${it.nodeValue}" }
+                        .sorted()
+                    found += (listOf("provider-rule", name, child.tagName) + rules).joinToString(" ")
+                }
             }
         }
         report.get().asFile.apply { parentFile.mkdirs() }.writeText(found.joinToString("\n", postfix = "\n"))
         val allowed = baseline.get().asFile.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toSet()
         val added = found - allowed
-        if (added.isNotEmpty()) {
+        val removed = allowed - found
+        if (added.isNotEmpty() || removed.isNotEmpty()) {
             throw GradleException(
-                "The release manifest has components or permissions not in ${baseline.get().asFile.name}:\n" +
-                    added.joinToString("\n") + "\nLook at where they come from; if they are wanted, add them to the list.",
+                "Security attributes in the release manifest differ from ${baseline.get().asFile.name}:\n" +
+                    added.joinToString("") { "+ $it\n" } + removed.sorted().joinToString("") { "- $it\n" },
             )
         }
     }

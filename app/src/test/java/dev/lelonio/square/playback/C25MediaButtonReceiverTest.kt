@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import android.view.KeyEvent
 import dev.lelonio.square.data.CatalogTrack
@@ -32,7 +33,7 @@ class C25MediaButtonReceiverTest {
         )
         val receiver = receivers.single { it.activityInfo.name == ColdMediaButtonReceiver::class.java.name }
         assertTrue(receiver.activityInfo.exported)
-        assertNull(receiver.activityInfo.permission)
+        assertEquals("android.permission.MEDIA_CONTENT_CONTROL", receiver.activityInfo.permission)
     }
 
     @Test fun theReceiverHasOneServiceToResumeIn() {
@@ -77,5 +78,9 @@ class C25MediaButtonReceiverTest {
         val start = shadowOf(context).nextStartedService
         assertEquals(PlaybackService::class.java.name, start.component?.className)
         assertTrue(ColdMediaButtonReceiver.admitted(start))
+    }
+
+    @Test fun mediaKeyWithoutReceiverAdmissionIsRejected() {
+        assertFalse(ColdMediaButtonReceiver.admitted(keyPress()))
     }
 }
