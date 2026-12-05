@@ -49,6 +49,8 @@ internal class OAuthLoopbackReceiver(
 ) : AutoCloseable {
     private val lock = Any()
     private var closed = false
+    private var browserDismissed = false
+    private var redirectReceived = false
     private var peer: Socket? = null
     private val server = ServerSocket().also {
         try {
@@ -89,9 +91,19 @@ internal class OAuthLoopbackReceiver(
             try {
                 continuation.resume(readRequest(expectedState, answer))
             } catch (error: Exception) {
-                continuation.resumeWithException(error)
+                continuation.resumeWithException(
+                    if (synchronized(lock) { browserDismissed }) SpotifyOAuth.BrowserDismissed() else error,
+                )
             }
         }
+    }
+
+    fun dismissBrowser() {
+        synchronized(lock) {
+            if (closed || redirectReceived) return
+            browserDismissed = true
+        }
+        close()
     }
 
     /** The redirect's target, however many other connections come first; see the class. */
@@ -135,17 +147,20 @@ internal class OAuthLoopbackReceiver(
         } ?: return null
         // "GET /login?code=...&state=... HTTP/1.1"
         val target = line.split(' ').getOrNull(1) ?: return null
-        val writer = socket.getOutputStream().writer(Charsets.UTF_8)
         val path = target.substringBefore('?')
         if (!line.startsWith("GET ") || path != "/login" ||
             (expectedState != null && queryParameter(target, "state") != expectedState)
         ) {
-            writer.apply { write(NOT_FOUND); flush() }
+            socket.getOutputStream().writer(Charsets.UTF_8).apply { write(NOT_FOUND); flush() }
             return null
+        }
+        synchronized(lock) {
+            if (closed || browserDismissed) throw SocketException("OAuth receiver closed")
+            redirectReceived = true
         }
         // Spotify already delivered the callback. A browser leaving before reading
         // the response must not prevent the code exchange.
-        runCatching { writer.apply { write(answer); flush() } }
+        runCatching { socket.getOutputStream().writer(Charsets.UTF_8).apply { write(answer); flush() } }
         return target
     }
 

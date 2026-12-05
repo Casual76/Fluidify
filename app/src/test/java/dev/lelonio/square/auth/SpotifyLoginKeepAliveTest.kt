@@ -4,13 +4,22 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -41,6 +50,43 @@ class SpotifyLoginKeepAliveTest {
         assertNotNull(shadowOf(context.service).lastForegroundNotification)
         attempt.cancelAndJoin()
         assertEquals(1, context.stops)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun closingAuthTabReleasesForegroundServiceAndLoopbackPort() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            runBlocking {
+                val context = LoginContext()
+                OAuthLoopbackReceiver(0, "Done").use { receiver ->
+                    val attempt = async(start = CoroutineStart.UNDISPATCHED) {
+                        runCatching {
+                            SpotifyLoginKeepAlive.whileSigningIn(context) {
+                                receiver.awaitRequest(expectedState = "expected")
+                            }
+                        }
+                    }
+                    assertNotNull(shadowOf(context.service).lastForegroundNotification)
+                    receiver.dismissBrowser()
+                    assertTrue(withTimeout(2_000) { attempt.await().exceptionOrNull() } is SpotifyOAuth.BrowserDismissed)
+                    assertEquals(1, context.stops)
+                    OAuthLoopbackReceiver(receiver.boundPort, "Next").use {
+                        assertEquals(receiver.boundPort, it.boundPort)
+                    }
+                }
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun systemDataSyncTimeoutStopsTheServiceAndRemovesItsNotification() = runBlocking {
+        val context = LoginContext()
+        SpotifyLoginKeepAlive.whileSigningIn(context) {
+            context.service.onTimeout(1, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            assertEquals(1, shadowOf(context.service).stopSelfId)
+            assertTrue(shadowOf(context.service).isForegroundStopped)
+        }
     }
 
     private class LoginContext : ContextWrapper(RuntimeEnvironment.getApplication()) {

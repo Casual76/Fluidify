@@ -84,6 +84,34 @@ class ManualOfflineOAuthTransportTest {
         }
     }
 
+    @Test fun tokenErrorsExcludePrivateResponseBodiesFromTheExceptionChain() = runBlocking {
+        val client = SpotifyOAuth.tokenClient()
+        val permit = SpotifyNetworkPolicy.capture()
+        val privateValue = "synthetic-private-data"
+        val cases = listOf(
+            response("400 Bad Request", """{"error_description":"$privateValue"}""") to
+                "token request failed (400)",
+            response("200 OK", "{\"access_token\":\"$privateValue\"") to
+                "Invalid Spotify token response",
+        )
+        try {
+            for ((reply, expectedMessage) in cases) {
+                Peer(reply).use { peer ->
+                    val error = assertThrows(IllegalStateException::class.java) {
+                        SpotifyOAuth.exchangeCode("synthetic-code", "synthetic-verifier", "http://127.0.0.1/synthetic",
+                            "synthetic-client", permit, client, peer.url)
+                    }
+                    assertEquals(expectedMessage, error.message)
+                    assertFalse(error.stackTraceToString().contains(privateValue))
+                    assertEquals(1, peer.requests.get())
+                }
+            }
+        } finally {
+            client.connectionPool.evictAll()
+            client.dispatcher.executorService.shutdownNow()
+        }
+    }
+
     @Test fun realTokenResponseReceivedAfterRevocationPreservesRotationForSameAccountOnly() = runBlocking {
         SpotifyNetworkPolicy.setManual(false)
         val release = CountDownLatch(1)
