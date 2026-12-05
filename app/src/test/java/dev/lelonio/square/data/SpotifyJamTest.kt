@@ -3,6 +3,7 @@ package dev.lelonio.square.data
 
 import kotlinx.coroutines.test.runTest
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -20,10 +21,19 @@ class SpotifyJamTest {
     private val session = """{"session_id":"s1","join_session_token":"AbCdEf123456","session_owner_id":"u1",
         "is_session_owner":true,"session_members":[{"id":"u1","display_name":"A"},{"id":"u2","display_name":"B"}]}"""
 
+    private val realDeviceCheck = SpotifyJam.confirmedDevice
+
+    @Before
+    fun setup() {
+        SpotifyJam.reset()
+        SpotifyJam.confirmedDevice = { true }
+    }
+
     @After
     fun tearDown() {
         SpotifyJam.reset()
-        SpotifyJam.transport = SpotifyJam.Transport { _, _, _, _, _, _ -> null }
+        SpotifyJam.transport = null
+        SpotifyJam.confirmedDevice = realDeviceCheck
     }
 
     private fun answer(body: String?, during: suspend () -> Unit = {}) {
@@ -50,7 +60,7 @@ class SpotifyJamTest {
         answer(session) { fixture.connect("account-b") }
         assertFalse(SpotifyJam.start(fixture.accounts, "device-1"))
         assertNull(SpotifyJam.session.value)
-        assertTrue(SpotifyJam.failed.value)
+        assertFalse(SpotifyJam.failed.value)
     }
 
     @Test
@@ -66,13 +76,13 @@ class SpotifyJamTest {
     }
 
     @Test
-    fun `signed out or offline, nothing is asked and the button says it failed`() = runTest {
+    fun `signed out or offline nothing is asked and Jam stays clear`() = runTest {
         fixture.connect()
         fixture.logout()
         answer(session)
         assertFalse(SpotifyJam.start(fixture.accounts, "device-1"))
         assertTrue(asked.isEmpty())
-        assertTrue(SpotifyJam.failed.value)
+        assertFalse(SpotifyJam.failed.value)
         assertFalse(SpotifyJam.busy.value)
     }
 
@@ -96,4 +106,32 @@ class SpotifyJamTest {
         SpotifyJam.reset()
         assertNull(SpotifyJam.session.value)
     }
+    @Test
+    fun lateLeaveCannotClearTheNextAccountsJam() = runTest {
+        fixture.connect("account-a")
+        answer(session)
+        assertTrue(SpotifyJam.start(fixture.accounts, "device-1"))
+        answer("") {
+            fixture.connect("account-b")
+            SpotifyJam.reset()
+            answer(session.replace("s1", "s2"))
+            assertTrue(SpotifyJam.start(fixture.accounts, "device-2"))
+        }
+        assertFalse(SpotifyJam.leave(fixture.accounts))
+        assertEquals("s2", SpotifyJam.session.value?.id)
+        assertFalse(SpotifyJam.failed.value)
+    }
+
+    @Test
+    fun staleQrAndUnknownSoloistDoNotSend() = runTest {
+        fixture.connect("account-a")
+        val scannedFor = requireNotNull(fixture.accounts.captureOnline())
+        fixture.connect("account-b")
+        answer(session)
+        assertFalse(SpotifyJam.join(fixture.accounts, "AbCdEf123456", "device-1", scannedFor))
+        SpotifyJam.confirmedDevice = { false }
+        assertFalse(SpotifyJam.start(fixture.accounts, "device-1"))
+        assertTrue(asked.isEmpty())
+    }
+
 }

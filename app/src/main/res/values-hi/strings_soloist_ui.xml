@@ -128,4 +128,5 @@
     <string name="soloist_licences_glibc">Debian की glibc 2.41-12+deb13u5 से छह बदलावों के साथ फिर से बनाई गई। स्रोत: Debian का सोर्स पैकेज (snapshot.debian.org) और Fluidify रिपॉज़िटरी में soloist/runtime/tools/rebuild_glibc.py।</string>
     <string name="soloist_licences_gcc">Debian के gcc-14 14.2.0-19 से। स्रोत: Debian का सोर्स पैकेज।</string>
     <string name="soloist_licences_spotify">Soloist ख़ुद Spotify का है और Fluidify में शामिल नहीं: फ़ोन इसे Spotify से डाउनलोड करता है और आपकी कुंजी से इस्तेमाल करता है।</string>
+    <string name="soloist_show_account">खाते का नाम दिखाएँ</string>
 </resources>

@@ -75,6 +75,7 @@ internal fun SoloistPageContent() {
     val page = rememberSoloistPage()
     val guide = rememberSoloistGuideState(active = true)
     var confirmForget by remember { mutableStateOf(false) }
+    var showAccount by remember(page?.account) { mutableStateOf(false) }
 
     Section(stringResource(R.string.soloist_section_now)) {
         InfoRow(
@@ -106,7 +107,12 @@ internal fun SoloistPageContent() {
     }
 
     Section(stringResource(R.string.soloist_section_account)) {
-        InfoRow(stringResource(R.string.soloist_account), page?.account ?: "—")
+        val account = page?.account
+        when {
+            account == null -> InfoRow(stringResource(R.string.soloist_account), "—")
+            showAccount -> InfoRow(stringResource(R.string.soloist_account), account)
+            else -> ActionRow(stringResource(R.string.soloist_show_account), destructive = false) { showAccount = true }
+        }
         FluidListDivider()
         InfoRow(stringResource(R.string.soloist_build), page?.buildSha ?: stringResource(R.string.soloist_build_none))
         FluidListDivider()
