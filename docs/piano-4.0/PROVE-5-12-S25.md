@@ -85,3 +85,28 @@ In questo file, sotto, una sezione «Esiti» con una riga per passo: **OK**, **K
 - **Sessione T3.** `device_close` riuscito, pannello Dispositivo vuoto e comando legato alla sessione rimosso. L'helper snapshot già installato prima del turno è rimasto sul telefono.
 
 Nessun KO rilevato nei passi eseguiti. Il commit contiene il resoconto, senza screenshot.
+
+### Secondo giro
+
+**5 dicembre 2026, ora di Roma.** Controlli iniziati alle **16:45**. Installazione alle **16:46**, apertura della scheda Spotify e avviso all'orchestratore alle **16:48**. Prove interrotte alle **16:51** al primo `isKeyguardShowing=true`. Sessione T3 chiusa e **telefono libero alle 16:51**. Entrambi gli orchestratori hanno ricevuto l'ora di rilascio e lo stato della copia.
+
+| Passo | Esito | Riscontro |
+|---|---|---|
+| 0 | **OK** | S25 `SM-S931B`, sbloccato all'inizio. E4 assente per l'utente 0. Checksum dell'APK identico a quello sopra. `adb install --user 0` riuscito. `dumpsys package` ha confermato E4 `2.1.0-beta.7` (31) installata per l'utente 0. L'originale era presente al controllo iniziale. Il confronto finale è rimasto NV. |
+| 3 | **NV** | «Accedi con Spotify» ha aperto una scheda del browser. Dopo l'avviso all'orchestratore ho fatto solo snapshot dell'albero. L'ultimo snapshot mostrava ancora la scheda e il controllo subito dopo ha rilevato il blocco dello schermo. Il copione imponeva lo stop a quel punto. Accesso e persistenza dopo le Recenti da verificare. |
+| 4 · A14 | **NV** | Sessione Spotify non verificata prima dello stop. Interruttore e riproduzione non provati in questo giro. |
+| 5 · A21 | **NV** | Nessuna ricerca o riproduzione eseguita prima dello stop. |
+| 6 · A22 | **NV** | Disponibilità del Wrapped e coda da verificare. File di Alessio non usati. |
+| R | **NV** | Lo stop al blocco dello schermo ha impedito il ripristino sul dispositivo. Sessione T3 chiusa. E4 ancora installata per l'utente 0. |
+
+#### Ripristino del secondo giro
+
+- **Copia E4.** Ultima schermata osservata nella scheda della procedura di accesso. Nessun ascolto avviato durante il giro. Lingua e interruttore R10 lasciati ai valori iniziali della copia, senza controllo finale. Soloist mai attivato. E4 ancora installata e scheda del browser lasciata com'era al blocco.
+- **Schermo e carattere.** All'inizio 1080 × 2340, densità fisica 480, override 420, `font_scale=1.0`. Valori mai modificati. Al termine è stato osservato `isKeyguardShowing=true` e il telefono è stato lasciato bloccato.
+- **Tastiera, tema e rotazione.** All'inizio PixelBoard, tema chiaro, `user_rotation=0`, `accelerometer_rotation=1`. Nessuna modifica. Controllo finale NV.
+- **Lingua e alimentazione.** All'inizio `it-IT,en-US`, `persist.sys.locale=it-IT`, `stay_on=2`, `peak_refresh_rate=null`, `min_refresh_rate=null`, stato termico 0. Nessuna modifica alle impostazioni. Controllo finale NV.
+- **File e libreria Spotify.** All'inizio `/sdcard` contava 242 voci visibili e 244 comprese quelle nascoste. Nessun file locale aperto e nessuna azione sulla libreria Spotify. Conteggio finale NV.
+- **Fluidify originale.** All'inizio `2.1.0-beta.7` (31), prima installazione `2026-09-19 21:25:13`, ultimo aggiornamento `2026-11-21 15:13:04`. L'originale non è stato aperto né modificato. Controllo finale NV.
+- **Sessione T3.** `device_close` riuscito senza spegnere o sbloccare il telefono.
+
+All'avvio, il comando di aggancio della sessione T3 ha mostrato «Apri con». Ho chiuso con Indietro senza selezionare app, poi ho riaperto E4 con `am start --user 0` e il componente esplicito. La schermata di accesso non è stata fotografata. Nessun KO dell'app osservato.
