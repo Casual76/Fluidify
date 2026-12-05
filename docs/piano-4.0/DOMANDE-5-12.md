@@ -11,6 +11,25 @@ Raccolte di mattina mentre eri fuori. Te le faccio in chat con le domande a scel
 2. **Fiducia in Spotify, come fa Square**: si accetta quello che arriva dal server di Spotify via HTTPS, e resta il freno a distanza che hai già (puoi bloccare una versione dal server Pampa). È la strada più semplice, nessun compito per te; il rischio residuo va scritto agli utenti.
 3. **Prima la 2, poi la 1**: beta con la 2 per pochi tester, e l'elenco firmato prima dell'uscita a tutti.
 
-## 2. Altre domande su Soloist
+## 2. Le domande sulle licenze (pronte alle 07:55, dettagli in `soloist/S8-DOMANDE.md`)
 
-Quelle sulle licenze (dove mettere i sorgenti della glibc, il lettore di QR di Google nelle build pubbliche) le prepara l'agente delle licenze in `soloist/S8-DOMANDE.md`.
+1. **Dove stanno i sorgenti di glibc e GCC** (un archivio da 117 MB, già pronto e verificato). **Finché non c'è, ferma la prima release con Soloist.**
+   - A: allegato alla release su GitHub `Casual76/Fluidify` (consigliata);
+   - B: cartella sul sito Pampa;
+   - C: offerta scritta per 3 anni.
+2. **`Casual76/fluid-engine` è pubblico?** Finisce nell'APK e contiene codice GPL.
+   - A: renderlo pubblico (consigliata);
+   - B: tenerlo privato e allegare un archivio dell'engine a ogni release;
+   - C: è già pubblico.
+3. **Il lettore di QR di Google** (proprietario) nelle build pubbliche con Soloist.
+   - A: tenerlo e dirlo (consigliata);
+   - B: toglierlo, e per entrare in una Jam si incolla il link;
+   - C: due build.
+4. **I sorgenti delle librerie MPL del core Rust** (Symphonia, priority-queue).
+   - A: indicare crates.io e `Cargo.lock` (consigliata, già fatto);
+   - B: allegarli alla release.
+5. **Dove vanno le segnalazioni.**
+   - A: i Problemi di GitHub (consigliata);
+   - B: un indirizzo e-mail dedicato;
+   - C: tutti e due.
+6. **Il link «Licenze di Square» nell'app** punta a un commit vecchio: spostarlo su `master` (consigliata).
