@@ -105,7 +105,9 @@ Alessio ha offerto di fare l'accesso a Spotify sul tablet **adesso, una volta so
 
 Alessio ha lasciato il tablet collegato fino a mercoledì mattina, con l'accesso fatto sulla copia `.e4`. Le prove di questa aggiunta sono tutte **senza Alessio** e **senza cambi nella sua libreria di Spotify**. Le fa un agente GPT-6.2 Sol, solo dopo il via dell'engine, e solo dopo che il giro notturno ha chiuso con «tablet libero».
 
-**Stato di partenza.** La copia `.e4` è installata e ha l'accesso: il giro notturno **non** la disinstalla. Il volume dei media è a 0. Tutto il resto è come nel riferimento dell'engine delle 22:43, o come nel suo ultimo controllo se è più recente.
+> **Approvata dall'engine** il 5/12 alle 23:1x, **tranne T4**. La modalità aereo, il Wi-Fi e la rete del tablet di Alessio non si toccano: T4 è NV. A ogni fine giro il **volume dei media torna al valore annotato**, e a ogni inizio giro si rimette a 0.
+
+**Stato di partenza.** La copia `.e4` è installata e ha l'accesso: il giro notturno **non** la disinstalla. Il volume dei media è al valore normale di Alessio: in T0 si annota e si mette a 0. Tutto il resto è come nel riferimento dell'engine delle 22:43, o come nel suo ultimo controllo se è più recente.
 
 | # | Tempo | Passi | Cosa si guarda |
 |---|---|---|---|
@@ -113,11 +115,11 @@ Alessio ha lasciato il tablet collegato fino a mercoledì mattina, con l'accesso
 | T1 | 25 min | **A3, solo lettura** (LIBRERIA 1–8 senza la L5): libreria con doppioni (C14), «Vai all'album / all'artista» (L1), la «E» (L7), data d'uscita (L8), pagina artista (L9), ricerca a pagine (L10), ordinamento nelle playlist (L11, **solo** se è una vista locale dell'app: se cambia l'ordine su Spotify, NV). Poi le stesse pagine con `font_scale` 2.0 e ritorno al valore annotato. **Niente L5** (album in una playlist), niente TalkBack | Come in A3 e in `square/LIBRERIA.md` |
 | T2 | 20 min | **A4, solo lettura e senza la tua app**: pagina artista (brani top, singoli oltre i primi 10, «This Is», ascoltatori mensili, play), home senza la tua app, testi (LRCLIB, anche una canzone di nicchia), **Canvas** su un brano che lo ha. **Niente** segui/smetti, «+», spunte, crea/rinomina/elimina playlist, amici, Aria, né passaggi con Connect verso altri dispositivi | Come in A4 e in `correzioni/W1b.md` |
 | T3 | 25 min | **A5, la parte che si fa sul tablet**, con il volume a 0. C15: 6–8 salti in pausa, poi play fa partire il brano mostrato; avanti e indietro in pausa ripartono dall'inizio. C16: alternare due brani dieci volte. C20: sul primo brano, dopo qualche secondo, «Precedente», poi trascinare a destra sulla copertina e sul mini player per tornare all'inizio; sul secondo, si torna al primo. **Niente C18**, perché i salti molto veloci possono far scattare i limiti di Spotify sull'account di Alessio. Niente C21, file locali, PC né telefonata | Come in A5 e in `correzioni/W1a.md` |
-| T4 | 10 min | **C17, modalità aereo** (facoltativo, solo se l'engine è d'accordo): annotare lo stato, poi `cmd connectivity airplane-mode enable` per 5–10 s subito dopo «successivo», poi `disable`, e verificare che la rete torni | Il brano dopo parte quando torna la rete, niente blocchi |
+| T4 | — | **NV per decisione dell'engine**: la rete del tablet di Alessio non si tocca. Era la C17 con la modalità aereo: annotare lo stato, poi `cmd connectivity airplane-mode enable` per 5–10 s subito dopo «successivo», poi `disable`, e verificare che la rete torni | Il brano dopo parte quando torna la rete, niente blocchi |
 | T5 | 5 min | **Statistiche d'ascolto**, in italiano e in portoghese (lingua della copia), poi di nuovo italiano | Testi, numeri, niente frasi in un'altra lingua |
-| TR | 10 min | **Ripristino del giro.** Musica ferma, lingua della copia in italiano, `font_scale` e modalità aereo come annotati. **La copia resta installata**, con l'accesso, e il volume resta a 0. `device_close` e «tablet libero» con l'ora | Tablet come in T0 |
+| TR | 10 min | **Ripristino del giro.** Musica ferma, lingua della copia in italiano, `font_scale` come annotato, **volume dei media al valore annotato in T0**. **La copia resta installata**, con l'accesso. `device_close` e «tablet libero» con l'ora | Tablet come in T0 |
 
-Circa **1 ora e 40 minuti**.
+Circa **1 ora e 30 minuti**.
 
 **Le regole sono quelle del copione e di L1–L6**:
 - `--user 0`, l'utente 150 non si tocca;
