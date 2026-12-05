@@ -318,6 +318,7 @@ private val BackdropBlur = BlurTransformation(radius = 14, passes = 2)
 @Composable
 fun SquareApp(
     player: Player?,
+    openSpotifyLogin: (android.net.Uri) -> String?,
     /**
      * Plays a queue.
      *
@@ -350,6 +351,8 @@ fun SquareApp(
     shortcut: Pair<String, Int>? = null,
     viewModel: MainViewModel = viewModel(),
 ) {
+    val logIn: () -> Unit = { viewModel.logIn(openSpotifyLogin) }
+    val connectWebApi: () -> Unit = { viewModel.connectWebApi(openSpotifyLogin) }
     val saveWrappedFile = dev.lelonio.square.ui.wrapped.rememberWrappedFileSave()
     val radioRequest by viewModel.radioRequest.collectAsStateWithLifecycle()
     val playSelection: (List<CatalogTrack>, Int, String?, Boolean, String, Long) -> Unit =
@@ -1099,7 +1102,7 @@ fun SquareApp(
                 dev.lelonio.square.ui.settings.I10WebApiAccess(
                     request = i10WebApiRequest, state = webApi,
                     onClientIdChange = viewModel::onWebApiClientIdChange,
-                    onConnect = { if (i10WebApiRequest != null) viewModel.connectWebApi() },
+                    onConnect = { if (i10WebApiRequest != null) connectWebApi() },
                     onCancel = { if (i10WebApiRequest != null) viewModel.cancelWebApiSetup() },
                     onDismiss = {
                         if (i10WebApiRequest != null && webApi.connecting) viewModel.cancelWebApiSetup()
@@ -1456,7 +1459,7 @@ fun SquareApp(
                                 state = state,
                                 contentPadding = listPadding,
                                 ground = groundGlass,
-                                onLogIn = viewModel::logIn,
+                                onLogIn = logIn,
                                 onRetry = { viewModel.loadFeed(force = true); viewModel.refresh() },
                                 onLogOut = viewModel::logOut,
                                 onOpenPlaylist = { openPlaylist(it) },
@@ -1501,7 +1504,7 @@ fun SquareApp(
                                 contentPadding = listPadding,
                                 nowPlayingUri = playback.mediaId,
                                 onClientIdChange = viewModel::onWebApiClientIdChange,
-                                onConnectWebApi = { viewModel.connectWebApi() },
+                                onConnectWebApi = connectWebApi,
                                 onCancelWebApi = viewModel::cancelWebApiSetup,
                                 onPlayTrack = { tracks, index ->
                                     tracks.getOrNull(index)?.let(viewModel::recordSearchPlay)
@@ -1550,7 +1553,7 @@ fun SquareApp(
                                 manualOffline = offlineReason == dev.lelonio.square.playback.OfflineMode.Reason.MANUAL,
                                 ground = groundGlass,
                                 contentPadding = listPadding,
-                                onLogIn = viewModel::logIn,
+                                onLogIn = logIn,
                                 onRetry = { viewModel.refresh() },
                                 onLogOut = viewModel::logOut,
                                 onOpenPlaylist = { openPlaylist(it) },
@@ -1620,7 +1623,7 @@ fun SquareApp(
                                 downloadedSongs = downloadedSongsShelf,
                                 downloadedCollections = downloadLibraryCollections,
                                 webApiConnected = webApi.connected,
-                                onConnectWebApi = { viewModel.connectWebApi() },
+                                onConnectWebApi = connectWebApi,
                                 onOpenArtist = { artist ->
                                     openPlaylist(
                                         CatalogPlaylist(artist.uri, artist.title, artist.artworkUrl))
@@ -1668,7 +1671,7 @@ fun SquareApp(
                                 ground = groundGlass,
                                 deviceName = dev.lelonio.square.playback.ConnectName.of(LocalContext.current),
                                 onClientIdChange = viewModel::onWebApiClientIdChange,
-                                onConnectWebApi = viewModel::connectWebApi,
+                                onConnectWebApi = connectWebApi,
                                 onCancelWebApi = viewModel::cancelWebApiSetup,
                                 onDisconnectWebApi = viewModel::disconnectWebApi,
                                 onLogOut = viewModel::logOut,
@@ -2107,7 +2110,7 @@ fun SquareApp(
                 // `pageGlass`, so it cannot be drawn inside it.
                 SessionExpiredNotice(
                     visible = webApi.expired && !webApi.connecting,
-                    onReconnect = viewModel::connectWebApi,
+                    onReconnect = connectWebApi,
                     onDismiss = viewModel::dismissWebApiExpiry,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -3469,12 +3472,12 @@ fun SquareApp(
                             state = state,
                             webApi = webApi,
                             onOpenAirPods = openAirPods,
-                            onLogIn = viewModel::logIn,
+                            onLogIn = logIn,
                             loginWaiting = loginWaiting,
                             onCancelLogIn = viewModel::cancelLogIn,
                             onCancelWebApi = viewModel::cancelWebApiSetup,
                             onClientIdChange = viewModel::onWebApiClientIdChange,
-                            onConnectWebApi = { viewModel.connectWebApi() },
+                            onConnectWebApi = connectWebApi,
                             language = language,
                             onLanguage = setLanguage,
                             onFinish = {

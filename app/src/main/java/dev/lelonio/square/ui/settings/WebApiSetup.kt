@@ -108,6 +108,14 @@ internal fun WebApiSetupInline(
                 .padding(top = 16.dp),
         )
 
+        if (!state.connected) {
+            Text(
+                stringResource(R.string.spotify_login_browser_hint),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+
         if (state.error != null) {
             Text(
                 state.error,

@@ -40,6 +40,7 @@ service dev.lelonio.square.airpods.runtime.android.AirPodsCompanionService
 service dev.lelonio.square.airpods.runtime.android.AirPodsControlService
 service dev.lelonio.square.airpods.runtime.android.AirPodsQuickSettingsTile
 service dev.lelonio.square.airpods.runtime.media.AirPodsMediaNotificationListener
+service dev.lelonio.square.auth.SpotifyLoginKeepAlive
 service dev.lelonio.square.download.DownloadService
 service dev.lelonio.square.playback.ConnectRouteProvider
 service dev.lelonio.square.playback.PlaybackService

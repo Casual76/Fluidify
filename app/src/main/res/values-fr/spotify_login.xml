@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_login_browser_hint">Dans le navigateur, choisis la connexion par e-mail plutôt que « Continuer dans l’application ».</string>
+    <string name="spotify_login_in_progress">Connexion à Spotify en cours</string>
+    <string name="spotify_login_port_busy">Le port de connexion est occupé. Annule toute autre connexion à Fluidify, puis réessaie.</string>
+    <string name="spotify_login_no_browser">Installe ou active un navigateur pour te connecter à Spotify.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_login_browser_hint">En el navegador, elige el correo electrónico en lugar de «Continuar en la app».</string>
+    <string name="spotify_login_in_progress">Iniciando sesión en Spotify</string>
+    <string name="spotify_login_port_busy">El puerto de inicio de sesión está ocupado. Cancela el otro inicio de sesión de Fluidify y vuelve a intentarlo.</string>
+    <string name="spotify_login_no_browser">Instala o activa un navegador para iniciar sesión en Spotify.</string>
+</resources>

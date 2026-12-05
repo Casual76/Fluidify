@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_login_browser_hint">Wähle im Browser die Anmeldung per E-Mail statt „In der App fortfahren“.</string>
+    <string name="spotify_login_in_progress">Anmeldung bei Spotify läuft</string>
+    <string name="spotify_login_port_busy">Der Anmeldeport ist belegt. Brich eine andere Fluidify-Anmeldung ab und versuche es erneut.</string>
+    <string name="spotify_login_no_browser">Installiere oder aktiviere einen Browser, um dich bei Spotify anzumelden.</string>
+</resources>

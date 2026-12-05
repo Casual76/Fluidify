@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_login_browser_hint">In the browser, choose email instead of “Continue in the app”.</string>
+    <string name="spotify_login_in_progress">Signing in to Spotify</string>
+    <string name="spotify_login_port_busy">The sign-in port is busy. Cancel any other Fluidify sign-in, then try again.</string>
+    <string name="spotify_login_no_browser">Install or enable a browser to sign in to Spotify.</string>
+</resources>

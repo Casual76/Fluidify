@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spotify_login_browser_hint">Tarayıcıda “Uygulamada devam et” yerine e-posta ile giriş yap.</string>
+    <string name="spotify_login_in_progress">Spotify’da oturum açılıyor</string>
+    <string name="spotify_login_port_busy">Oturum açma bağlantı noktası meşgul. Fluidify’daki diğer oturum açma işlemini iptal edip tekrar dene.</string>
+    <string name="spotify_login_no_browser">Spotify’da oturum açmak için bir tarayıcı yükle veya etkinleştir.</string>
+</resources>

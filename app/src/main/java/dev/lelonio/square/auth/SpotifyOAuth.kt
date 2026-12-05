@@ -1,9 +1,7 @@
 package dev.lelonio.square.auth
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
-import androidx.browser.customtabs.CustomTabsIntent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import dev.lelonio.square.R
@@ -21,9 +19,8 @@ import java.util.Base64
  * The redirect target is a loopback listener rather than a custom scheme or an
  * App Link. That is not a shortcut: the client id below is librespot's, and the
  * only redirect URIs registered for it are `http://127.0.0.1:{port}/login`, so
- * an app-owned scheme would be rejected by the authorize endpoint. Loopback
- * redirects for native apps are the pattern described in RFC 8252 §7.3, and the
- * port is chosen at runtime because Spotify ignores it for loopback hosts.
+ * an app-owned scheme would be rejected by the authorize endpoint. Auth Tab
+ * can return to the activity after this local listener receives the callback.
  *
  * Using librespot's client id is what makes streaming work at all — a client id
  * registered in the Spotify developer dashboard authenticates fine against the
@@ -194,6 +191,7 @@ object SpotifyOAuth {
      */
     suspend fun authorize(
         context: Context,
+        openBrowser: (Uri) -> String?,
         clientId: String = CLIENT_ID,
         scopes: List<String> = SCOPES,
         networkPermit: dev.lelonio.square.data.SpotifyNetworkPolicy.Permit? = null,
@@ -203,7 +201,7 @@ object SpotifyOAuth {
         val challenge = challengeFor(verifier)
         val state = randomState()
 
-        val (code, redirectUri) = withOAuthLoopbackReceiver(
+        withOAuthLoopbackReceiver(
             REDIRECT_PORT, context.getString(R.string.browser_return),
         ) { receiver ->
             val redirectUri = receiver.redirectUri
@@ -219,33 +217,25 @@ object SpotifyOAuth {
                 .appendQueryParameter("state", state)
                 .build()
 
-            withContext(Dispatchers.Main) {
+            SpotifyLoginKeepAlive.whileSigningIn(context) {
                 permission.check()
-                CustomTabsIntent.Builder().build().apply {
-                    // The caller is a ViewModel, so this is the application
-                    // context; starting an activity from one without
-                    // FLAG_ACTIVITY_NEW_TASK throws. Launching the tab in its
-                    // own task is also what we want — the redirect comes back
-                    // over the loopback socket, not through an activity result,
-                    // so the browser has no reason to sit on our stack.
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }.launchUrl(context, authUri)
-            }
+                val returnScheme = openBrowser(authUri)
 
-            // A redirect carrying another state is answered and ignored, so
-            // nothing else reaching the port can end this sign-in (C12).
-            val target = receiver.awaitRequest(expectedState = state)
-            val callback = Uri.parse("http://127.0.0.1$target")
-            android.util.Log.i(TAG, "redirect received")
-            check(callback.getQueryParameter("state") == state) { "OAuth state mismatch — request was not ours" }
-            val code = callback.getQueryParameter("code") ?: run {
-                if (callback.getQueryParameter("error") == "access_denied") throw AuthorizationDenied()
-                error("Spotify authorization was not completed")
+                withContext(Dispatchers.IO) {
+                    // A redirect carrying another state is answered and ignored (C12).
+                    val target = receiver.awaitRequest(expectedState = state, returnScheme = returnScheme)
+                    receiver.close()
+                    val callback = Uri.parse("http://127.0.0.1$target")
+                    android.util.Log.i(TAG, "redirect received")
+                    check(callback.getQueryParameter("state") == state) { "OAuth state mismatch — request was not ours" }
+                    val code = callback.getQueryParameter("code") ?: run {
+                        if (callback.getQueryParameter("error") == "access_denied") throw AuthorizationDenied()
+                        error("Spotify authorization was not completed")
+                    }
+                    exchangeCode(code, verifier, redirectUri, clientId, permission)
+                }
             }
-            code to redirectUri
         }
-        // The listener is released before the token HTTP exchange as well.
-        exchangeCode(code, verifier, redirectUri, clientId, permission)
     }
 
     /** Verify only the candidate credential, without saving it or using a stored-token fallback. */
