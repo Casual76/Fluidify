@@ -318,7 +318,7 @@ private val BackdropBlur = BlurTransformation(radius = 14, passes = 2)
 @Composable
 fun SquareApp(
     player: Player?,
-    openSpotifyLogin: (android.net.Uri) -> String?,
+    openSpotifyLogin: dev.lelonio.square.auth.SpotifyLoginOpener,
     /**
      * Plays a queue.
      *

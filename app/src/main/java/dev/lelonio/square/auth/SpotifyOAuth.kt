@@ -8,10 +8,13 @@ import dev.lelonio.square.R
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONException
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
+
+typealias SpotifyLoginOpener = (url: Uri, onDismiss: () -> Unit) -> String?
 
 /**
  * Authorization Code + PKCE against Spotify's accounts service.
@@ -181,6 +184,7 @@ object SpotifyOAuth {
      */
     class SessionExpired(message: String) : IllegalStateException(message)
     class AuthorizationDenied : IllegalStateException("Spotify authorization denied")
+    class BrowserDismissed : IllegalStateException("Spotify sign-in closed")
 
     /**
      * Runs the full interactive flow: opens a Custom Tab, waits for Spotify to
@@ -191,7 +195,7 @@ object SpotifyOAuth {
      */
     suspend fun authorize(
         context: Context,
-        openBrowser: (Uri) -> String?,
+        openBrowser: SpotifyLoginOpener,
         clientId: String = CLIENT_ID,
         scopes: List<String> = SCOPES,
         networkPermit: dev.lelonio.square.data.SpotifyNetworkPolicy.Permit? = null,
@@ -219,7 +223,7 @@ object SpotifyOAuth {
 
             SpotifyLoginKeepAlive.whileSigningIn(context) {
                 permission.check()
-                val returnScheme = openBrowser(authUri)
+                val returnScheme = openBrowser(authUri, receiver::dismissBrowser)
 
                 withContext(Dispatchers.IO) {
                     // A redirect carrying another state is answered and ignored (C12).
@@ -251,7 +255,8 @@ object SpotifyOAuth {
         http.newCall(request).execute().use { response ->
             permit.check()
             check(response.isSuccessful) { "Spotify identity verification failed (${response.code})" }
-            JSONObject(response.body?.string().orEmpty()).getString("id").also {
+            val body = response.body?.string().orEmpty()
+            parsePrivateResponse("identity") { JSONObject(body).getString("id") }.also {
                 check(it.isNotBlank()) { "Spotify identity missing" }
             }
         }
@@ -304,17 +309,26 @@ object SpotifyOAuth {
                 if (body.contains("invalid_grant")) {
                     throw SessionExpired("sessione scaduta o revocata: accedi di nuovo")
                 }
-                error("token request failed (${response.code}): $body")
+                error("token request failed (${response.code})")
             }
-            val json = JSONObject(body)
-            val expiresIn = json.optLong("expires_in", 3600)
-            return Tokens(
-                accessToken = json.getString("access_token"),
-                refreshToken = json.optString("refresh_token").takeIf { it.isNotEmpty() },
-                expiresAtMillis = System.currentTimeMillis() + expiresIn * 1000,
-                scope = json.optString("scope"),
-            )
+            return parsePrivateResponse("token") {
+                val json = JSONObject(body)
+                val expiresIn = json.optLong("expires_in", 3600)
+                Tokens(
+                    accessToken = json.getString("access_token"),
+                    refreshToken = json.optString("refresh_token").takeIf { it.isNotEmpty() },
+                    expiresAtMillis = System.currentTimeMillis() + expiresIn * 1000,
+                    scope = json.optString("scope"),
+                )
+            }
         }
+    }
+
+    // Android's JSONException can include the response body. Callers log the exception chain.
+    private inline fun <T> parsePrivateResponse(kind: String, parse: () -> T): T = try {
+        parse()
+    } catch (_: JSONException) {
+        error("Invalid Spotify $kind response")
     }
 
     private fun randomVerifier(): String = ByteArray(64)

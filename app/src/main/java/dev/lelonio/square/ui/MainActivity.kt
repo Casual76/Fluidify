@@ -8,6 +8,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.browser.auth.AuthTabIntent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,6 +19,7 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import androidx.lifecycle.lifecycleScope
 import dev.lelonio.square.R
+import dev.lelonio.square.auth.SpotifyLoginBrowser
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.playback.PlaybackService
 import dev.lelonio.square.playback.I06PlaybackIntents
@@ -50,11 +53,13 @@ private const val ACTION_TOGGLE = "dev.lelonio.square.PIP_TOGGLE"
  * constant below it, which made that constant unstable for no reason.
  */
 class MainActivity : ComponentActivity() {
-    // The browser result only closes the tab. OAuth is accepted on the loopback socket.
-    private val spotifyLoginTab = androidx.browser.auth.AuthTabIntent.registerActivityResultLauncher(this) { }
+    private val spotifyLoginBrowser by viewModels<SpotifyLoginBrowser>()
+    private val spotifyLoginTab = AuthTabIntent.registerActivityResultLauncher(this) { result ->
+        spotifyLoginBrowser.onTabResult(result.resultCode)
+    }
 
-    private fun openSpotifyLogin(url: android.net.Uri): String? =
-        dev.lelonio.square.auth.SpotifyLoginBrowser.open(this, spotifyLoginTab, url)
+    private fun openSpotifyLogin(url: android.net.Uri, onDismiss: () -> Unit): String? =
+        spotifyLoginBrowser.open(this, spotifyLoginTab, url, onDismiss)
 
     private var controller by mutableStateOf<MediaController?>(null)
     private var controllerFuture: ListenableFuture<MediaController>? = null

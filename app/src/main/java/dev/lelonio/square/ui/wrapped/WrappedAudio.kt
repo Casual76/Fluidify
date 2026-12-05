@@ -42,7 +42,11 @@ import okhttp3.Request
  *
  * Main thread only, like the composition that owns it.
  */
-internal class WrappedAudio(context: Context, private val scope: CoroutineScope) {
+internal class WrappedAudio(
+    context: Context,
+    private val scope: CoroutineScope,
+    focusRequestAllowed: Boolean,
+) {
 
     private val audioManager = context.applicationContext.getSystemService(AudioManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
@@ -58,7 +62,7 @@ internal class WrappedAudio(context: Context, private val scope: CoroutineScope)
         .setOnAudioFocusChangeListener(::onFocusChange, handler)
         .build()
 
-    private var state = WrappedFocusPolicy.State(music = false, ready = false)
+    private var state = WrappedFocusPolicy.State(music = false, ready = false, focusRequestAllowed = focusRequestAllowed)
 
     private var player: MediaPlayer? = null
     private var wanted: String? = null
@@ -115,6 +119,12 @@ internal class WrappedAudio(context: Context, private val scope: CoroutineScope)
     fun setMuted(value: Boolean) {
         if (state.muted == value) return
         state = state.copy(muted = value)
+        settle()
+    }
+
+    fun setFocusRequestAllowed(value: Boolean) {
+        if (state.focusRequestAllowed == value) return
+        state = state.copy(focusRequestAllowed = value)
         settle()
     }
 
@@ -183,7 +193,10 @@ internal class WrappedAudio(context: Context, private val scope: CoroutineScope)
 
     private fun onFocusChange(change: Int) {
         when (change) {
-            AudioManager.AUDIOFOCUS_GAIN -> state = state.copy(held = Held.HELD, interrupted = false)
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                if (state.held == Held.NONE) return
+                state = state.copy(held = Held.HELD, interrupted = false)
+            }
             // Another player for good, Fluidify's own included (the song pill plays the song).
             AudioManager.AUDIOFOCUS_LOSS -> {
                 handler.removeCallbacks(handOverTimeout)

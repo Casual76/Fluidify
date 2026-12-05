@@ -104,6 +104,7 @@ class OAuthLoopbackReceiverTest {
                     assertTrue(response.contains("\r\nLocation: $packageName.oauth://complete\r\n"))
                     assertFalse(response.contains("code="))
                     assertFalse(response.contains("state="))
+                    receiver.dismissBrowser()
                     assertEquals("/login?code=ok&state=expected", withTimeout(2_000) { target.await() })
                 } finally {
                     receiver.close()

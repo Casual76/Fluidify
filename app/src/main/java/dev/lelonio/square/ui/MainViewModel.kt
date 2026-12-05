@@ -1436,7 +1436,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * token is only valid for the application it was issued to, so the Web API
      * needs its own even though it is the same Spotify account behind both.
      */
-    fun connectWebApi(openBrowser: (android.net.Uri) -> String?): Job {
+    fun connectWebApi(openBrowser: dev.lelonio.square.auth.SpotifyLoginOpener): Job {
         cancelWebApiAuthorization()
         val attempt = webApiAttempt
         return viewModelScope.launch {
@@ -1493,6 +1493,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     android.util.Log.e(TAG, "web api login failed: ${chain(error)}", error)
                     _webApi.value = _webApi.value.copy(connected = false, error = when (error) {
                         is SpotifyOAuth.AuthorizationDenied -> string(R.string.wf_i10_login_denied)
+                        is SpotifyOAuth.BrowserDismissed -> string(R.string.wf_i10_login_cancelled)
                         is java.net.SocketTimeoutException -> string(R.string.wf_i10_login_timeout)
                         is java.net.BindException -> string(R.string.spotify_login_port_busy)
                         is android.content.ActivityNotFoundException -> string(R.string.spotify_login_no_browser)
@@ -1918,7 +1919,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var accountCleanup: Job? = null
     private var accountGeneration = 0L
 
-    fun logIn(openBrowser: (android.net.Uri) -> String?): Job {
+    fun logIn(openBrowser: dev.lelonio.square.auth.SpotifyLoginOpener): Job {
         cancelWebApiAuthorization()
         invalidateWebPersonalData()
         container.webApi.disconnect()
@@ -1967,6 +1968,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     android.util.Log.e(TAG, "login failed: ${chain(error)}", error)
                     _state.value = UiState.Failed(string(when (error) {
                         is SpotifyOAuth.AuthorizationDenied -> R.string.wf_i10_login_denied
+                        is SpotifyOAuth.BrowserDismissed -> R.string.wf_i10_login_cancelled
                         is java.net.SocketTimeoutException -> R.string.wf_i10_login_timeout
                         is java.net.BindException -> R.string.spotify_login_port_busy
                         is android.content.ActivityNotFoundException -> R.string.spotify_login_no_browser

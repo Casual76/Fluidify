@@ -25,6 +25,18 @@ class WrappedFocusPolicyTest {
         assertEquals(Step.NOTHING, WrappedFocusPolicy.step(State(music = true, ready = false)))
     }
 
+    @Test fun reconnectWaitsToInterruptThePlayerUntilItCanPause() {
+        val ready = State(music = true, ready = true, focusRequestAllowed = false)
+        assertEquals(Step.NOTHING, WrappedFocusPolicy.step(ready))
+        assertFalse(WrappedFocusPolicy.audible(ready))
+        assertEquals(Step.ABANDON, WrappedFocusPolicy.step(ready.copy(held = Held.WAITING)))
+        assertEquals(Step.REQUEST, WrappedFocusPolicy.step(ready.copy(focusRequestAllowed = true)))
+
+        val alreadyPlaying = ready.copy(held = Held.HELD)
+        assertEquals(Step.NOTHING, WrappedFocusPolicy.step(alreadyPlaying))
+        assertTrue(WrappedFocusPolicy.audible(alreadyPlaying))
+    }
+
     @Test fun silentForAnyReasonGivesTheFocusBack() {
         val silent = listOf(
             "paused" to sounding.copy(paused = true),
