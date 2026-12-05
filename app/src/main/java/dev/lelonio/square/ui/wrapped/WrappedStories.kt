@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Fill
@@ -95,6 +96,8 @@ import dev.antigravity.fluidengine.ui.fluid.share.FluidShareSheet
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
 import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
 import dev.lelonio.square.R
+import dev.lelonio.square.playback.SoloistFront
+import dev.lelonio.square.playback.soloist.Soloist
 import dev.lelonio.square.data.wrapped.WrappedFeed
 import dev.lelonio.square.ui.components.Artwork
 import dev.lelonio.square.ui.settings.fluidifyShareLabels
@@ -221,7 +224,10 @@ fun WrappedStories(
     var audio by remember { mutableStateOf<WrappedAudio?>(null) }
     if (visible) {
         val scope = rememberCoroutineScope()
-        val session = remember { WrappedAudio(context, scope) }
+        val soloistFront by SoloistFront.active.collectAsStateWithLifecycle()
+        val soloistStatus = Soloist.existing()?.engine?.status?.takeIf { soloistFront }
+        val reconnecting = soloistStatus?.collectAsStateWithLifecycle()?.value?.reconnecting == true
+        val session = remember { WrappedAudio(context, scope, focusRequestAllowed = !reconnecting) }
         DisposableEffect(session) {
             audio = session
             onDispose {
@@ -229,6 +235,7 @@ fun WrappedStories(
                 if (audio === session) audio = null
             }
         }
+        LaunchedEffect(session, reconnecting) { session.setFocusRequestAllowed(!reconnecting) }
         val story = stories[index]
         LaunchedEffect(session, story.audio) {
             session.play(story.audio)

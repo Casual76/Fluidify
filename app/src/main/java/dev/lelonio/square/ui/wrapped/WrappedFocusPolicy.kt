@@ -44,6 +44,8 @@ internal object WrappedFocusPolicy {
         /** The song pill was tapped: Fluidify's player takes the focus from here. */
         val handingOver: Boolean = false,
         val held: Held = Held.NONE,
+        /** A new focus request can only interrupt a player that can accept pause. */
+        val focusRequestAllowed: Boolean = true,
     )
 
     private fun wants(s: State) = s.music && !s.paused && !s.muted && !s.lost && !s.handingOver
@@ -52,7 +54,11 @@ internal object WrappedFocusPolicy {
     fun step(s: State): Step = when {
         // Fluidify's player takes it, or the time for it runs out ([WrappedAudio.handOver]).
         s.handingOver -> Step.NOTHING
-        wants(s) && s.ready -> if (s.held == Held.NONE) Step.REQUEST else Step.NOTHING
+        wants(s) && s.ready -> when {
+            s.held == Held.NONE && s.focusRequestAllowed -> Step.REQUEST
+            s.held == Held.WAITING && !s.focusRequestAllowed -> Step.ABANDON
+            else -> Step.NOTHING
+        }
         // Under the fade the focus stays, or the song before the stories would play over it. The
         // next story's preview is usually ready by then (it is fetched while this one is read).
         s.fading && !s.lost -> Step.NOTHING
