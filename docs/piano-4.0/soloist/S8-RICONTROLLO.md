@@ -67,3 +67,28 @@
    - **Dove**: `SoloistEngine.kt:266`, `SoloistPolicy.kt:138`.
 
 **Chi corregge**: un nuovo agente Sol, nel worktree e sul ramo delle correzioni.
+
+---
+
+# Secondo ricontrollo (giro 2, `83d39cd7..c215bb3a`) — GPT-6.2 Sol, 5/12 fino alle 14:43
+
+| Punto | Esito |
+|---|---|
+| 1 · freno | **corretto**: servizio, «Riprova», avvio automatico e rinnovo condividono la lettura; il via libera attende e ricontrolla il digest |
+| 2 · ZeroConf | **corretto nel codice** (supervisore nativo sul tubo di Fluidify, limite di 10 minuti nel kernel, pulizia al riavvio); resta B33 |
+| 3 · offline, spegnimento, scadenza | **in parte**: una scadenza segnalata dal processo può aspettare il rinnovo su disco |
+| 4 · WebSocket | **in parte**: identità e coda restano su Soloist, ma play, pausa e seek durante l'interruzione si perdono in silenzio |
+| 5 · chiave della guida | **in parte**: un'interruzione fra le due scritture può lasciare una chiave senza proprietario |
+| 6 · scadenza al via libera | **corretto** |
+| 7 · tasti multimediali | **corretto** (senza `MEDIA_CONTENT_CONTROL`, ricevuta nel servizio; da provare in B37) |
+| 8 · abbinamento annullato | **corretto** |
+| Scelte di Alessio (fiducia in Spotify, sorgenti, link su `master`) | **attuate** |
+
+Hash: gli 8 fissati e le 12 librerie dell'APK coincidono, compreso il nuovo `libsqlaunch.so`. Test: 3.117 in 420 XML, zero errori. Jam: l'isolamento cambia solo l'`Application` di Robolectric; gli 8 test ci sono e passano.
+
+**Difetti da chiudere prima di unire**:
+1. **Medio · nuovo** · la prima chiave viene scritta nella cassaforte prima del proprietario: un'interruzione con revoca dell'accesso può lasciare una chiave usabile dall'account dopo (`SoloistEngine.kt:353`, `Soloist.kt:348`). Chiave e proprietario in un'unica operazione; rifiutare chiavi senza proprietario verificato.
+2. **Medio · residuo** · la conferma dell'account che aspetta il blocco del registro (tenuto dal rinnovo) trattiene anche la lettura dei messaggi del processo: una scadenza già segnalata arriva tardi all'arresto (`SoloistEngine.kt:649`, `:816`). Separare il segnale di arresto dalle scritture del registro.
+3. **Medio · nuovo** · durante la riconnessione il player accetta i comandi ma l'invio fallisce in silenzio: una pausa sembra accettata e la musica continua (`SoloistEngine.kt:949`, `SoloistPlayer.kt:157`). Esporre la riconnessione al player, sospendere i comandi non disponibili, rileggere stato e coda alla riapertura.
+
+**Chi corregge**: giro 3 con Sol, stesso worktree; poi controllo dell'orchestratore sui tre punti e unione.
