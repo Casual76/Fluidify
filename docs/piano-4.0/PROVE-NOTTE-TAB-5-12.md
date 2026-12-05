@@ -136,3 +136,53 @@ Circa **1 ora e 30 minuti**.
 - il volume dei media torna al valore annotato al passo L1;
 - tutto il resto come nel riferimento delle 22:43;
 - infine «tablet libero».
+
+
+---
+
+## Esiti
+
+Galaxy Tab S9 fisico (SM-X710, Android 17), utente 0. Orari locali (CET). APK E4 2.1.0-beta.7 (31), SHA-256 verificato: 8c55411757b1e23cde6ab28fed92976ca54b91ce09bae836e2cea8f78304aad9.
+
+| Passo | Ora | Esito | Riscontro |
+|---|---|---|---|
+| 0 | 5/12, 22:46–22:49 | **OK** | Collegamento Device e comando innocuo riusciti. Schermo sbloccato, E4 assente all'inizio. Installazione E4 per l'utente 0 riuscita. L'originale era 2.1.0-beta.7 (31). |
+| L1 | 5/12, 22:49–22:51 | **OK** | Volume da 1/15 (scala fine 10) a 0. Pagina accounts.spotify.com aperta nella scheda della copia, orchestratore avvisato. Alle 22:51:10 l'albero era di nuovo di dev.pampa.fluidify.e4, con Home e Libreria e senza il pulsante di accesso. Alessio ha confermato l'accesso. Il percorso scelto non era visibile e «Apri con» non è comparso negli alberi osservati. Durante il passaggio ho usato solo l'albero. |
+| L2 | 5/12, 22:51–22:53 | **OK** | Nelle Recenti la copia era «Fluidify E4 Prova». Ho identificato la scheda dall'albero, rimosso solo quella e verificato che fosse sparita. Dopo l'avvio esplicito, sessione ancora attiva, Home, Libreria e chip Wrapped visibili. |
+| L3 | 5/12, 22:53–23:07 | **NV** | Home, Libreria e Cerca visitate. In entrambe le orientazioni, cambio griglia/elenco con tocco e menu con pressione lunga. Il menu mostrava entrambe le voci anche con carattere a 2.0. Lettore aperto in verticale, mantenuto alla rotazione, con due colonne visibili in orizzontale. Il titolo apre la pagina di dettaglio e il gesto dal bordo torna a Cerca con la stessa query. Il gesto dal bordo torna alla pagina principale anche da Riproduzione. Le sole etichette visibili non bastano a confermare gli offset delle liste. Date e foglio a bordo non verificati. |
+| L4 | 5/12, 23:07–23:18 | **NV** | Due brani di prova riprodotti (sessione E4 PLAYING). Aprendo artista, album e playlist, le tre voci sono apparse nelle ricerche recenti con le etichette; l'artista è risalito al primo posto dopo il tocco. Trascinando l'album a destra, la riga è sparita. Annulla non è stato acquisito in tempo. Dopo il gesto a sinistra il brano è rimasto nelle ricerche, ma l'ordine della coda non è stato verificato. Il comando «Togli dalle ricerche recenti» nel menu ha rimosso la riga anche dopo 5 secondi. Persistenza dopo riapertura, doppia prova album/brano in coda e ordine della riproduzione restano da verificare. |
+| L5 | 5/12, 23:18–23:32 | **NV** | Prova a regime riuscita. R10 spento di serie. Su una playlist pubblica, stato PLAYING prima della rimozione dalle Recenti e sessione E4 assente dopo. Con R10 acceso, stato ancora PLAYING e posizione da 36.378 a 94.006 ms dopo la rimozione. Il comando «Metti in pausa» nella notifica E4 ha dato PAUSED (145.738 ms). Il runner ha segnalato l'uscita in primo piano verso il launcher dopo il tocco, ma il servizio E4 ha confermato la pausa. Rimesso R10 su spento. La rimozione durante il primo caricamento da avvio a freddo resta NV. |
+| L6 | 5/12, 23:32–23:43 | **KO** | Wrapped disponibile. Il visore si è aperto in verticale, è rimasto aperto alla rotazione e in orizzontale ha mostrato una colonna centrale con fondo a tutto schermo. La pillola ha confermato l'accodamento, è rimasta nel visore con la spunta e risultava disabilitata. **Indietro non ha chiuso il visore** nella storia orizzontale in pausa: dopo il gesto dal bordo e dopo il secondo comando Indietro, il visore era ancora aperto. La X ha chiuso. A carattere 200% si è aperto il visore e il trascinamento dal margine esterno della storia lo ha chiuso. Dimensioni del numero dei minuti e ordine finale della coda NV. L'audio risultava già PLAYING prima della X nella storia messa in pausa durante la prova, quindi non ho isolato il comportamento audio all'accodamento con le storie in avanzamento. [Ritaglio senza notifiche e dati di ascolto](prove-notte-tab/L6-wrapped-dopo-indietro.png). |
+| 1 | 5/12, 23:43–23:45 | **NV** | Prima pagina di benvenuto al primo avvio, prima dell'accesso. Dalle Impostazioni ho poi riaperto la guida e percorso le cinque pagine in ciascuna orientazione. Il benvenuto era leggibile in entrambe, con il marchio viola. Dopo l'accesso, l'accento dei controlli seguiva l'ultima copertina. Buffer crash senza righe del processo E4. La palette Iris al primo avvio, prima della copertina, resta NV. |
+| 2 | 5/12, 23:45–23:47 | **KO** | Impostazioni percorse in entrambe le orientazioni. R10 spento di serie, tema Sistema. Soloist visibile e spento, ma la voce «Impostazioni di Soloist» indicata dal copione non compare con il selettore spento. Anche il sorgente dell'engine condiziona quel collegamento allo stato acceso. [Ritaglio della sezione sperimentale](prove-notte-tab/2-soloist-spento.png). Nessuna riga specifica nel logcat filtrato sul pacchetto E4 per Lab/Soloist. Nessun popover pertinente si è aperto in questo passo, quindi F8.101 resta NV. |
+| 3 | 5/12, 23:47–23:48 | **OK** | Testo dell'allegato ai sorgenti visibile, con la riga Square e il riferimento alla licenza, e «Symphonia, priority-queue — MPL-2.0» nell'elenco. Controllo aggiornamenti «Mai controllato», canale «Stabile». Ho lasciato chiusi tutti i link. |
+| 4 | 5/12, 23:48–23:52 | **OK** | Bozza con «prova notturna del tablet», cattura della pagina Informazioni, spunta «Lo screenshot» tolta e anteprima aperta con «Mostra tutto quello che parte». In orizzontale il foglio conservava frase e scelta. Tolta la cattura dalla bozza, cancellata la frase e chiuso con Indietro. |
+| 5 | 5/12, 23:53–6/12, 00:19 | **KO** | Visitati Introduzione, Impostazioni, Laboratorio, Informazioni e Segnala un problema in portoghese brasiliano, francese, tedesco, spagnolo, turco, hindi, inglese e italiano, nell'ordine. Le frasi controllate di guida e segnalazione corrispondono alla lingua, incluso «vous» in francese. Nel tema dell'app restano le opzioni inglesi in francese, tedesco, spagnolo, turco e hindi. [Esempio in francese](prove-notte-tab/5-francese-tema-inglese.png). Italiano ripristinato nella copia e `system_locales` ancora `it-IT,en-US`. |
+| 6 | 6/12, 00:19–00:21 | **KO** | Con `font_scale=2.0` visitate e osservate tutte e cinque le schermate richieste in verticale e in orizzontale. In verticale, in Informazioni, le sigle dei permessi `user-read-recently-played`, `user-read-playback-state` e `user-modify-playback-state` si spezzano dentro l'ultima parola. In orizzontale le sigle entrano per intero. I controlli delle altre schermate campionate sono rimasti raggiungibili. [Ritaglio a 200% in verticale](prove-notte-tab/6-testo-200-permessi.png). Scala ripristinata a 1.0. |
+| 7 | 6/12, 00:21–00:22 | **OK** | Tre scale confermate a zero. Due catture distanziate di almeno tre secondi, sia per Impostazioni sia per la guida, sono risultate identiche nell'area della copia analizzata (0 pixel variati su 589.840, escluse le barre di sistema). Anche il campione delle Impostazioni a scale normali era fermo. Scale riportate a 1/1/1. |
+| 8 | 6/12, 00:22–00:23 | **OK** | Chiaro, Scuro e Nero assoluto provati dalla pagina App della copia. Testi e icone delle barre leggibili nei tre campioni stabili. Nero assoluto spento e tema «Sistema» selezionato al termine. |
+| R | 6/12, 00:23–00:24 | **OK** | Ripristino verificato voce per voce. La copia `.e4` è rimasta installata con l'accesso, per le prove dei prossimi giorni. La sola scheda E4 è stata rimossa dalle Recenti e Device è stato chiuso. **Tablet libero alle 00:24**. Avvisati entrambi gli orchestratori. |
+
+### Riscontri dal logcat di E4
+
+- L5. `12-05 23:28:23.786 28295 28295 I PlaybackService: task removed while playing: kept alive by the setting`.
+- L6. `12-05 23:40:43.861 28295 28295 D WindowOnBackDispatcher: onBackInvoked, callback=androidx.navigationevent.OnBackInvokedInput$createOnBackAnimationCallback$1@fa74c29`. Il log registra il gesto. Il ritaglio mostra il visore ancora aperto dopo Indietro.
+- Passo 2. Il logcat filtrato sull'UID di E4 non conteneva una riga specifica su Soloist nella finestra osservata. L'esito riguarda la corrispondenza con il copione a interruttore spento.
+- Passo 5. `12-06 00:01:14.464 28295 28295 I VRI[MainActivity]@d8f64d2: performConfigurationChange setNightDimText nightDimLevel=0`. Il log registra il cambio di configurazione. Il ritaglio documenta le voci del tema rimaste in inglese.
+- Passo 6. `12-06 00:19:54.238 28295 28295 I VRI[MainActivity]@8f46e91: performConfigurationChange setNightDimText nightDimLevel=0`. Il log registra il cambio di configurazione. Il difetto è visibile nel ritaglio della pagina Informazioni.
+
+### Ripristino del 6 dicembre
+
+| Voce | Verifica finale |
+|---|---|
+| Copia E4 | Lasciata installata per l'utente 0. Accesso confermato dalla Home della copia e dal chip Wrapped. Lingua dell'app `it`, tema Sistema, Nero assoluto spento, R10 spento. Musica in pausa prima della chiusura. Sessione multimediale E4 assente dopo la rimozione della scheda. |
+| Volume multimediale | Inizio 1/15, valore fine Samsung 10. Durante le prove 0. Nel controllo dopo il ripristino 1/15 e valore fine 10. Su questo tablet `cmd media_session volume` rifiuta `--user`. Il controllo della sessione corrente ha confermato l'utente 0 prima di regolare il volume. |
+| Schermo | Sbloccato, 1600 × 2560, densità 340, senza override. Rotazione utente 0, rotazione automatica 1. |
+| Testo e animazioni | `font_scale` 1.0, `window_animation_scale` 1, `transition_animation_scale` 1, `animator_duration_scale` 1. |
+| Tema, lingua e tastiera del sistema | Tema chiaro (`ui_night_mode=1`), `system_locales=it-IT,en-US`, `persist.sys.locale=it-IT`, PixelBoard. |
+| Alimentazione, frequenza e termico | `stay_on_while_plugged_in=2`, `peak_refresh_rate=null`, `min_refresh_rate=null`, stato termico 0. |
+| Archivio | 87 voci in `/sdcard` all'inizio e alla fine. Assente `agent-device-recording-active.json`. |
+| Fluidify originale | Sempre presente per l'utente 0. Versione 2.1.0-beta.7, codice 31, prima installazione 8/9/2026 09:28:57, ultimo aggiornamento 3/12/2026 07:24:55. Valori iniziali e finali identici. |
+| Recenti e Device | Rimossa solo «Fluidify E4 Prova». Device chiuso alle 00:24 con tablet acceso e sbloccato. |
+
+Durante il giro ho usato soltanto la copia E4 per le prove in app. La libreria Spotify non è stata modificata. Nessun invio, nessuna preparazione ZIP e nessun uso del foglio di condivisione.
