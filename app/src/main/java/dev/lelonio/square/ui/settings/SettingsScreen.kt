@@ -576,18 +576,7 @@ fun SettingsScreen(
         }
 
         if (open == SettingsPage.About) item("permissions") {
-            Section(stringResource(R.string.permissions_asked)) {
-                Text(
-                    stringResource(R.string.permissions_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InkDim,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                )
-                SCOPES.forEach { (scope, why) ->
-                    FluidListDivider()
-                    InfoRow(scope, stringResource(why))
-                }
-            }
+            SpotifyPermissionsSection()
         }
 
         if (open == SettingsPage.About) item("author") {
@@ -1351,6 +1340,27 @@ private val SCOPES = listOf(
     "playlist-modify-private" to R.string.scope_private_playlists,
     "playlist-modify-public" to R.string.scope_public_playlists,
 )
+
+@Composable
+internal fun SpotifyPermissionsSection() {
+    Section(stringResource(R.string.permissions_asked)) {
+        Text(
+            stringResource(R.string.permissions_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = InkDim,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+        )
+        SCOPES.forEach { (scope, why) ->
+            FluidListDivider()
+            FluidListRow(
+                // Give the identifier the whole row and allow a break after each hyphen.
+                title = scope.replace("-", "-\u200B"),
+                subtitle = stringResource(why),
+                disclosure = false,
+            )
+        }
+    }
+}
 
 private val LICENCES = listOf(
     "LibrePods (AirPods UI and images)" to "GPL-3.0-or-later",
