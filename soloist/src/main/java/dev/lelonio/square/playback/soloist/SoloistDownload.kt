@@ -464,7 +464,8 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
     @Synchronized
     fun recordExpiry(sha256: String, daysLeft: Int) {
         val now = effectiveNow()
-        recordDeadline(sha256, now + daysLeft.coerceIn(-1, SoloistRenewal.LIFETIME_DAYS) * DAY_MS)
+        val days = daysLeft.toLong().coerceIn(-1L, SoloistRenewal.LIFETIME_DAYS)
+        recordDeadline(sha256, now + days * DAY_MS)
     }
 
     @Synchronized

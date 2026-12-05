@@ -24,7 +24,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -312,8 +313,12 @@ class SoloistVolumeBridge(
                     }
                 }
             },
-            // Each new connection: Android's volume told to Soloist (again, if it was lost).
-            scope.launch { engine.connected.drop(1).collect { sync() } },
+            // Restore Android's volume after the connection confirms the account.
+            scope.launch {
+                engine.status.map { engine.accountConfirmed() }.distinctUntilChanged().collect { confirmed ->
+                    if (confirmed) sync()
+                }
+            },
         )
         observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {

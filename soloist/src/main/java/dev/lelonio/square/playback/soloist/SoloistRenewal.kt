@@ -29,6 +29,7 @@ import androidx.work.workDataOf
 import dev.lelonio.square.soloist.R
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -190,6 +191,7 @@ class SoloistRenewalWorker(context: Context, params: WorkerParameters) : Corouti
             if (!SoloistSwitch.current.wanted ||
                 dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value) return@withContext
             soloist.refreshPolicy()
+            ensureActive()
             if (inputData.getBoolean(ACCEPT, false)) soloist.updater.accept()
             soloist.updater.run(SoloistSwitch.current.wanted, SoloistRuntime.isSupported(applicationContext))
         }

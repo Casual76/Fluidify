@@ -227,7 +227,10 @@ class SoloistEngine(
         val facts = if (allowed) facts() else null
         if (facts == null || !SoloistFallback.shouldRun(facts, _status.value.pairing)) {
             if (_status.value.pairing) forgetPairing() else stop(force = true)
-            if (facts?.expired == true) host.onExpired()
+            if (facts?.expired == true) {
+                _status.update { it.copy(expired = true) }
+                host.onExpired()
+            }
         }
     }
 
@@ -350,6 +353,8 @@ class SoloistEngine(
             reevaluate()
             return
         }
+        val candidate = store.read().current ?: return
+        if (!host.policy().allows(candidate.sha256) || candidate.expiry() <= store.effectiveNow()) return
         if (_status.value.playing || holdRestarts()) {
             restartWhenIdle = true
             diagnostics.add(SoloistDiagnostics.Event.RESTART_DEFERRED)
@@ -514,6 +519,7 @@ class SoloistEngine(
         if (store.rollBack { host.policy().allows(it) }) {
             diagnostics.add(SoloistDiagnostics.Event.ROLLED_BACK)
             retry()
+            scheduleRestart(100)
         } else {
             diagnostics.add(SoloistDiagnostics.Event.RENEWAL_NEEDED)
             host.onBinaryUnusable()
@@ -765,13 +771,7 @@ class SoloistEngine(
             },
         )
         diagnostics.add(SoloistDiagnostics.Event.SOCKET_OPENED)
-        _connected.value = _connected.value + 1
     }
-
-    private val _connected = MutableStateFlow(0)
-
-    /** Bumped at each WebSocket connection: what must be told to Soloist once (its volume) is told again. */
-    val connected: StateFlow<Int> = _connected.asStateFlow()
 
     private fun onSocketText(text: String) {
         val event = SoloistMessages.parse(text) ?: return

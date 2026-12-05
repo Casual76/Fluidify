@@ -84,8 +84,9 @@ internal fun JamSection() {
     if (stage == JamStage.UNAVAILABLE) return
     val scope = rememberCoroutineScope()
     val device = {
-        val engine = Soloist.existing()?.engine
-        engine?.status?.value?.deviceId?.takeIf { front && engine.accountConfirmed() }
+        Soloist.existing()?.engine?.let { engine ->
+            engine.status.value.deviceId?.takeIf { front && engine.accountConfirmed() }
+        }
     }
     var share by remember { mutableStateOf<FluidShareItem?>(null) }
     var scanProblem by remember { mutableStateOf<JamScanProblem?>(null) }
