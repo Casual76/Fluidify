@@ -47,6 +47,10 @@ class PrivateSocketConnector(home: java.io.File) : SoloistConnector {
         val request = Request.Builder().url("ws://127.0.0.1:$port").build()
         val socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) = onText(text)
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000, null)
+                onClosed(null)
+            }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = onClosed(null)
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = onClosed(t)
         })

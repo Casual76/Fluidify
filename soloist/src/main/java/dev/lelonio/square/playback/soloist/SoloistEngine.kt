@@ -755,14 +755,14 @@ class SoloistEngine(
     // ------------------------------------------------------------ WebSocket
 
     /** Soloist writes its port to `data/ws.port`, steadier than its log: read a few times after a start. */
-    private fun watchPortFile(launch: Long) {
+    private fun watchPortFile(launch: Long, knownPort: Int? = null) {
         portJob?.cancel()
         portJob = scope.launch {
             for (wait in longArrayOf(500, 1_000, 2_000, 4_000, 8_000)) {
                 delay(wait)
                 synchronized(this@SoloistEngine) {
                     if (!isGeneration(launch)) return@launch
-                    if (channel == null) SoloistArgs.readPort(host.home)?.let { connect(it, launch) }
+                    if (channel == null) (knownPort ?: SoloistArgs.readPort(host.home))?.let { connect(it, launch) }
                 }
             }
         }
@@ -783,10 +783,8 @@ class SoloistEngine(
                     if (ticket == socketGeneration && isGeneration(launch)) {
                         socketGeneration++
                         channel = null
-                        _status.update { it.copy(loggedIn = false, active = null, playback = null,
-                            account = null, accountMatch = AccountMatch.UNKNOWN) }
-                        host.muteAudio()
-                        watchPortFile(launch)
+                        // The socket can fail while the same process and its signed-in account live on.
+                        watchPortFile(launch, port)
                     }
                 }
             },
