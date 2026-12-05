@@ -29,4 +29,5 @@
     <string name="jam_no_soloist">Soloist अब इस फ़ोन पर नहीं चल रहा, इसलिए यह Jam यहाँ आगे नहीं चल सकती।</string>
     <string name="jam_scan_failed">Google का कोड स्कैनर नहीं खुला।</string>
     <string name="jam_scan_installing">Google Play कोड स्कैनर तैयार कर रहा है: थोड़ी देर में फिर कोशिश करें।</string>
+    <string name="soloist_guide_key_account_refused">आपका Spotify खाता अब सत्यापित नहीं है, इसलिए कुंजी सहेजी नहीं गई। साइन इन करें और फिर से कोशिश करें।</string>
 </resources>

@@ -12,6 +12,7 @@ import java.io.File
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -25,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** What the engine needs from Android and from the rest of the app; faked in tests. */
 interface SoloistHost {
@@ -324,22 +326,39 @@ class SoloistEngine(
         keyPresent = null
     }
 
-    suspend fun setKey(value: String?) = keyMutex.withLock {
-        val owner = owner() ?: return@withLock
-        synchronized(this) {
-            if (owner != owner()) return@withLock
-            val state = readState()
-            if (state.owner == null) writeState(EngineState(owner = owner))
-            else if (state.owner != owner) return@withLock
+    /** False if the verified access captured by the caller can no longer authorize this write. */
+    suspend fun setKey(value: String?, accessIsCurrent: () -> Boolean): Boolean = keyMutex.withLock {
+        val owner = owner() ?: return@withLock false
+        fun current() = accessIsCurrent() && owner() == owner
+        if (!current()) return@withLock false
+        val previous = keys.get()
+        if (!current() || readState().owner?.let { it != owner } == true) return@withLock false
+        val accepted = withContext(NonCancellable) {
+            try {
+                keys.set(value)
+                synchronized(this@SoloistEngine) {
+                    val state = readState()
+                    if (!current() || state.owner?.let { it != owner } == true) false
+                    else {
+                        if (state.owner == null) saveState(EngineState(owner = owner))
+                        true
+                    }
+                }
+            } catch (error: Exception) {
+                keys.set(previous)
+                throw error
+            }.also { if (!it) keys.set(previous) }
         }
-        keys.set(value)
-        if (owner() != owner) {
-            keys.set(null)
-            return@withLock
-        }
+        if (!accepted) return@withLock false
         key = null
         keyPresent = null
         retry()
+        true
+    }
+
+    private fun saveState(state: EngineState) {
+        host.home.mkdirs()
+        writeAtomically(stateFile, STATE_JSON.encodeToString(EngineState.serializer(), state))
     }
 
     /**
@@ -921,10 +940,7 @@ class SoloistEngine(
         runCatching { STATE_JSON.decodeFromString(EngineState.serializer(), stateFile.readText()) }.getOrDefault(EngineState())
 
     private fun writeState(state: EngineState) {
-        runCatching {
-            host.home.mkdirs()
-            writeAtomically(stateFile, STATE_JSON.encodeToString(EngineState.serializer(), state))
-        }
+        runCatching { saveState(state) }
     }
 
     /**

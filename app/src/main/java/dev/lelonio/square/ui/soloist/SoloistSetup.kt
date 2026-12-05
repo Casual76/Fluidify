@@ -5,6 +5,7 @@
 package dev.lelonio.square.ui.soloist
 
 import android.content.Context
+import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.playback.SoloistFront
 import dev.lelonio.square.playback.soloist.Soloist
 import dev.lelonio.square.playback.soloist.SoloistGuide
@@ -24,6 +25,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -36,6 +38,8 @@ import kotlinx.coroutines.launch
 object SoloistSetup {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    enum class KeySave { SAVING, SAVED, INVALID, REFUSED, FAILED }
+
     /** What the guide's own actions add to the engine's facts. */
     data class Progress(
         val downloading: Boolean = false,
@@ -44,10 +48,7 @@ object SoloistSetup {
         val pairingAskedAt: Long = 0,
         val pairingTimedOut: Boolean = false,
         val notStarting: Boolean = false,
-        /** The key was refused as it was typed (spaces, a leading dash, too long). */
-        val keyRefused: Boolean = false,
-        /** The vault could not keep it. */
-        val keyFailed: Boolean = false,
+        val keySave: KeySave? = null,
     )
 
     private val _progress = MutableStateFlow(Progress())
@@ -86,9 +87,9 @@ object SoloistSetup {
             var wasPairing = soloist.engine.status.value.pairing
             soloist.engine.status.collect { status ->
                 if (wasPairing && !status.pairing && !status.loggedIn && !cancelled) {
-                    _progress.value = _progress.value.copy(pairingTimedOut = true)
+                    _progress.update { it.copy(pairingTimedOut = true) }
                 }
-                if (status.running || status.loggedIn) _progress.value = _progress.value.copy(notStarting = false)
+                if (status.running || status.loggedIn) _progress.update { it.copy(notStarting = false) }
                 wasPairing = status.pairing
             }
         }
@@ -99,16 +100,24 @@ object SoloistSetup {
 
     /** The key, from the field to the vault; the field is emptied by the caller at once. */
     fun saveKey(context: Context, typed: String) {
+        val accounts = (context.applicationContext as SquareApplication).accountLocalData
+        val access = accounts.captureOnline()
+        if (access == null) {
+            _progress.update { it.copy(keySave = KeySave.REFUSED) }
+            return
+        }
         val soloist = Soloist.get(context)
+        _progress.update { it.copy(keySave = KeySave.SAVING) }
         scope.launch {
             // Null for an empty field; an exception for what cannot be a key (spaces, a dash first).
             val clean = runCatching { dev.lelonio.square.playback.soloist.SoloistKeys.normalize(typed) }.getOrNull()
             if (clean == null) {
-                _progress.value = _progress.value.copy(keyRefused = true, keyFailed = false)
+                _progress.update { it.copy(keySave = KeySave.INVALID) }
                 return@launch
             }
-            val saved = runCatching { soloist.engine.setKey(clean) }.isSuccess
-            _progress.value = _progress.value.copy(keyRefused = false, keyFailed = !saved)
+            val result = runCatching { soloist.engine.setKey(clean) { accounts.isOnlineCurrent(access) } }
+                .fold({ if (it) KeySave.SAVED else KeySave.REFUSED }, { KeySave.FAILED })
+            _progress.update { it.copy(keySave = result) }
         }
     }
 
@@ -121,7 +130,7 @@ object SoloistSetup {
         val app = context.applicationContext
         val soloist = Soloist.get(app)
         if (_progress.value.downloading) return
-        _progress.value = _progress.value.copy(downloading = true, downloadFailed = false)
+        _progress.update { it.copy(downloading = true, downloadFailed = false) }
         scope.launch {
             runCatching {
                 soloist.updater.accept()
@@ -129,7 +138,7 @@ object SoloistSetup {
             }
             val ok = soloist.store.read().current != null && soloist.store.verifiedBinary() != null
             if (ok) soloist.engine.retry()
-            _progress.value = _progress.value.copy(downloading = false, downloadFailed = !ok)
+            _progress.update { it.copy(downloading = false, downloadFailed = !ok) }
         }
     }
 
@@ -139,14 +148,14 @@ object SoloistSetup {
         watch(soloist)
         cancelled = false
         val at = System.currentTimeMillis()
-        _progress.value = _progress.value.copy(pairingAskedAt = at, pairingTimedOut = false, notStarting = false)
+        _progress.update { it.copy(pairingAskedAt = at, pairingTimedOut = false, notStarting = false) }
         scope.launch {
             soloist.engine.retry()
             soloist.engine.startPairing()
             delay(SoloistGuide.START_GRACE_MS)
             val status = soloist.engine.status.value
             if (_progress.value.pairingAskedAt == at && !status.running && !status.loggedIn && !cancelled) {
-                _progress.value = _progress.value.copy(notStarting = true)
+                _progress.update { it.copy(notStarting = true) }
             }
         }
     }
@@ -154,14 +163,14 @@ object SoloistSetup {
     fun cancelPairing(context: Context) {
         val soloist = Soloist.get(context)
         cancelled = true
-        _progress.value = _progress.value.copy(pairingAskedAt = 0, pairingTimedOut = false)
+        _progress.update { it.copy(pairingAskedAt = 0, pairingTimedOut = false) }
         scope.launch { soloist.engine.stopPairing() }
     }
 
     /** «Retry»: Soloist's crashes forgotten and started again if it may run. */
     fun retry(context: Context) {
         val soloist = Soloist.get(context)
-        _progress.value = _progress.value.copy(notStarting = false, pairingTimedOut = false)
+        _progress.update { it.copy(notStarting = false, pairingTimedOut = false) }
         scope.launch {
             soloist.engine.retry()
             soloist.engine.start()
