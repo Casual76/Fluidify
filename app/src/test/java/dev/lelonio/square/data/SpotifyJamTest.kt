@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.lelonio.square.data
 
+import android.app.Application
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -11,9 +12,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** S7 review, points 2 and 7: the Jam's requests, bound to the account, with fixed labels. Never contacts Spotify. */
 @RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class SpotifyJamTest {
     private val fixture = AccountLocalDataFixture()
     private val asked = mutableListOf<String>()
