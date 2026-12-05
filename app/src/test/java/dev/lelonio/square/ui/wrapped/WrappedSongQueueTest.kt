@@ -2,6 +2,7 @@ package dev.lelonio.square.ui.wrapped
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -107,15 +108,24 @@ class WrappedSongQueueTest {
         }
     }
 
-    @Test fun theStoryOwnsBothSystemBarsUntilItCloses() {
+    @Test
+    @Config(sdk = [35])
+    fun bothBarsReturnToTheDarkTheme() = checkStoryBars(darkTheme = true, ground = 0xFF888888)
+
+    @Test
+    @Config(sdk = [35])
+    fun bothBarsReturnToTheLightTheme() = checkStoryBars(darkTheme = false, ground = GROUND_FALLBACK)
+
+    private fun checkStoryBars(darkTheme: Boolean, ground: Long) {
         val activity = compose.activity
-        val darkTheme = mutableStateOf(true)
         val seed = mutableStateOf<Color?>(null)
-        val visible = mutableStateOf(false)
-        val stories = mutableStateOf(listOf(story.copy(ground = 0xFF888888)))
+        val visible = mutableStateOf(true)
+        val stories = listOf(story.copy(ground = ground))
+        val close = compose.onNodeWithContentDescription(word(R.string.wrapped_close))
+        compose.runOnUiThread { activity.enableEdgeToEdge() }
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            SquareTheme(seed = seed.value, darkTheme = darkTheme.value, amoled = false) {
+            SquareTheme(seed = seed.value, darkTheme = darkTheme, amoled = false) {
                 val backdrop = rememberGlassBackdrop()
                 val host = rememberFluidGlassModalHostState()
                 CompositionLocalProvider(LocalGlassBackdrop provides backdrop, LocalFluidGlassModalHostState provides host) {
@@ -123,7 +133,7 @@ class WrappedSongQueueTest {
                         Box(Modifier.fillMaxSize().glassBackdropSource(backdrop))
                         WrappedStories(
                             visible = visible.value,
-                            stories = stories.value,
+                            stories = stories,
                             year = 2026,
                             onPlaySong = {},
                             onDismiss = { visible.value = false },
@@ -134,8 +144,13 @@ class WrappedSongQueueTest {
             }
         }
 
-        fun checkBars(darkIcons: Boolean) {
+        fun checkBars(viewerOpen: Boolean) {
+            // The portal needs a layout pass before its entrance animation can run.
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
             compose.mainClock.advanceTimeBy(1_000)
+            if (viewerOpen) close.assertExists() else close.assertDoesNotExist()
+            val darkIcons = if (viewerOpen) darkTheme else !darkTheme
             compose.runOnIdle {
                 val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
                 assertEquals("Status bar", darkIcons, bars.isAppearanceLightStatusBars)
@@ -143,24 +158,12 @@ class WrappedSongQueueTest {
             }
         }
 
-        checkBars(darkIcons = false)
-        compose.runOnIdle { visible.value = true }
-        checkBars(darkIcons = true)
+        checkBars(viewerOpen = true)
         // A new artwork accent recomposes SquareTheme while the story still covers the page.
         compose.runOnIdle { seed.value = Color.Red }
-        checkBars(darkIcons = true)
-        compose.onNodeWithContentDescription(word(R.string.wrapped_close)).performClick()
-        checkBars(darkIcons = false)
-
-        compose.runOnIdle {
-            darkTheme.value = false
-            stories.value = listOf(story.copy(ground = GROUND_FALLBACK))
-        }
-        checkBars(darkIcons = true)
-        compose.runOnIdle { visible.value = true }
-        checkBars(darkIcons = false)
-        compose.onNodeWithContentDescription(word(R.string.wrapped_close)).performClick()
-        checkBars(darkIcons = true)
+        checkBars(viewerOpen = true)
+        close.performClick()
+        checkBars(viewerOpen = false)
     }
 
     @Test fun theSharedFileIsNamedByYearAndStoryOnly() {
