@@ -113,10 +113,6 @@ Elenco da seguire **prima della prima release con Soloist**:
 9. **Ripassare il documento per gli utenti** con le prove sul telefono (Wi-Fi in ascolto, Jam, DJ, Smart Shuffle): oggi dice «non l'abbiamo misurato» dove è vero.
 10. **Un avvocato, se vuoi esserne sicuro.** Ho seguito le licenze alla lettera, ma non sono un parere legale. In particolare l'uso di Soloist su Android rispetto ai termini di Spotify resta una questione aperta, scritta chiaramente nel documento per gli utenti.
 
-## Prove
-
-Vedi in fondo, sezione «Corse».
-
 ## Dove sono le cose
 
 | Cosa | Dove |
@@ -132,3 +128,22 @@ Vedi in fondo, sezione «Corse».
 | Licenze | `LICENSES/Square-Soloist.md`, `LICENSES/Rust-Core-MPL.md` |
 | Documento per gli utenti | `docs/soloist/soloist.it.md`, `docs/soloist/soloist.en.md` |
 | Domande | `docs/piano-4.0/soloist/S8-DOMANDE.md` |
+
+## Corse
+
+Tutte le build passano dalla coda condivisa (`fy-s8-licenze-<cosa>`), con Java 21 (il JBR di Android Studio, `JAVA_HOME` impostato; la prima corsa, `a`, non l'aveva e si è fermata in 4 secondi con «Unable to download toolchain» prima di compilare niente), `-Pfluidify.soloist=true` e `--no-build-cache`. Con `--tests` un filtro sbagliato passa in silenzio, quindi ho contato i file dei risultati.
+
+| Corsa | Esito | Cosa dice |
+|---|---|---|
+| `fy-s8-licenze-a` | FAIL in 4 s (1356 s in coda) | `JAVA_HOME` era un JDK 17 e la build voleva il 21. Non è un errore del codice. |
+| `fy-s8-licenze-b` | tutti i test **PASS**; il compito `checkSoloistSourcesAddress` **FAIL, come voluto** | 314 compiti eseguiti, l'app compila con le nuove righe, i testi in 8 lingue e il compito di Gradle. **Due file di risultati** in `app/build/test-results/testDebugUnitTest/`: `SoloistSourcesTest` **5 prove, 0 errori**, `SoloistUiTest` **3 prove, 0 errori**. Il compito ha detto: «SoloistSources.ADDRESS is still the placeholder: a release with Soloist cannot say where the source of its glibc and GCC libraries is. Decide it (docs/piano-4.0/soloist/S8-DOMANDE.md, question 1) and write it there.» L'ho lanciato con `--continue` insieme ai test: la corsa risulta FAIL per quel compito soltanto, che è il suo scopo finché l'indirizzo è un segnaposto. |
+| `fy-s8-licenze-c` | **PASS** in 92 s | Prova a secco (`--dry-run`) di `:app:assembleRelease :app:bundleRelease` con Soloist: il grafo dei compiti mette `:app:checkSoloistSourcesAddress` prima di tutte e due, quindi il freno è davvero agganciato alla release. |
+
+Prove fatte fuori da Gradle:
+
+- i quattro C con l'intestazione, ricompilati con il clang dell'NDK 28.2 e i flag di Gradle: **identici byte per byte** a prima;
+- l'archivio dei sorgenti: costruito due volte, **stesso SHA-256**; `--verify-archive` lo accetta; rifiuta due archivi manomessi;
+- XML delle 8 lingue valido, 111 stringhe in ognuna.
+
+**Non provato:** il caso in cui l'indirizzo è vero (il compito deve passare; il test controlla che il segnaposto e il compito leggano la stessa riga), una build senza `-Pfluidify.soloist=true` (le sorgenti Kotlin cambiate sono le stesse; il compito del freno esiste sempre ma si aggancia a `assembleRelease` e `bundleRelease` solo con Soloist), e tutto ciò che ha bisogno di un telefono.
+
