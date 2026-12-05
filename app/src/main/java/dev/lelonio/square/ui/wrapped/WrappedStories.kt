@@ -43,8 +43,6 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -309,7 +307,6 @@ fun WrappedStories(
                 description = WrappedFeed.spoken(story) { numbers.format(it) },
                 ground = ground,
                 accent = story.accent?.let(::Color) ?: Color(ACCENT_FALLBACK),
-                ink = wrappedStoryInk(ground),
                 footer = if (song == null) null else ({
                     SongPill(
                         song = song,
@@ -343,7 +340,6 @@ fun WrappedStories(
         }
     }
 
-    if (visible) WrappedSystemBars(wrappedStoryInk(Color(stories[index].ground ?: GROUND_FALLBACK).copy(alpha = 1f)))
     FluidStories(
         visible = visible,
         stories = fluidStories,
@@ -386,34 +382,6 @@ fun WrappedStories(
 
 private class WrappedShareRequest(val index: Int, val story: WrappedFeed.Story) {
     var job: Job? = null
-}
-
-@Composable
-private fun WrappedSystemBars(ink: Color) {
-    val window = LocalActivity.current?.window ?: return
-    val view = LocalView.current
-    // Reapply after configuration callbacks and after the R26 viewer applies its own tone.
-    val darkIcons by rememberUpdatedState(ink == Color.Black)
-    DisposableEffect(window, view) {
-        val controller = WindowCompat.getInsetsController(window, view)
-        val oldStatus = controller.isAppearanceLightStatusBars
-        val oldNavigation = controller.isAppearanceLightNavigationBars
-        val apply = android.view.ViewTreeObserver.OnPreDrawListener {
-            if (controller.isAppearanceLightStatusBars != darkIcons) {
-                controller.isAppearanceLightStatusBars = darkIcons
-            }
-            if (controller.isAppearanceLightNavigationBars != darkIcons) {
-                controller.isAppearanceLightNavigationBars = darkIcons
-            }
-            true
-        }
-        view.viewTreeObserver.addOnPreDrawListener(apply)
-        onDispose {
-            view.viewTreeObserver.removeOnPreDrawListener(apply)
-            controller.isAppearanceLightStatusBars = oldStatus
-            controller.isAppearanceLightNavigationBars = oldNavigation
-        }
-    }
 }
 
 /** The viewer's own words (TalkBack's actions, the buttons) in the app's 8 languages. */
@@ -736,8 +704,8 @@ private fun SongPill(
     }
 }
 
-/** The same ink drives the story controls and both Android system bars. */
-internal fun wrappedStoryInk(ground: Color): Color {
+/** Opaque text for Spotify content and the exported image, with the highest contrast on [ground]. */
+internal fun blackOrWhiteOn(ground: Color): Color {
     val light = ground.luminance() + 0.05f
     return if (light / 0.05f >= 1.05f / light) Color.Black else Color.White
 }
@@ -750,5 +718,5 @@ internal fun readableOn(ground: Color, preferred: Color): Color {
         return if (la > lb) la / lb else lb / la
     }
     if (contrast(preferred.compositeOver(ground), ground) >= 4.5f) return preferred
-    return wrappedStoryInk(ground)
+    return blackOrWhiteOn(ground)
 }

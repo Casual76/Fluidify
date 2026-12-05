@@ -6,7 +6,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -17,10 +16,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
 import dev.antigravity.fluidengine.foundation.ThemeMode as EngineThemeMode
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidSurfaceSide
 import dev.antigravity.fluidengine.ui.theme.FluidTheme
@@ -108,8 +105,6 @@ fun SquareTheme(
     }
     val brand = remember(seed) { seed?.let(::artworkAccentPreset) ?: FluidifyDefaultBrand }
     FluidTheme(
-        // Handed through, not only applied above: FluidTheme sets the bars itself, so a theme that
-        // does not claim them has to say so twice or the engine claims them on its behalf.
         systemBars = systemBars,
         settings = accentSettings.copy(
             themeMode = when {
@@ -164,21 +159,6 @@ fun SquareTheme(
                     Color.Black.copy(alpha = 0.14f)
                 },
             )
-        }
-
-        // System bar icons have to flip with the theme; left alone they are
-        // drawn for the system's own theme and disappear against ours.
-        val view = LocalView.current
-        if (systemBars && !view.isInEditMode) {
-            SideEffect {
-                val window = (view.context as android.app.Activity).window
-                // The bars sit over the artwork taken in whichever direction was
-                // asked for, not over the system's idea of a background.
-                WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = !darkTheme
-                    isAppearanceLightNavigationBars = !darkTheme
-                }
-            }
         }
 
         MaterialTheme(colorScheme = scheme) {

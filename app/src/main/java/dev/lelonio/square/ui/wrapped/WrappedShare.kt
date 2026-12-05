@@ -147,7 +147,7 @@ internal fun StoryShareImage(
 ) {
     val ground = Color(story.ground ?: GROUND_FALLBACK).copy(alpha = 1f)
     val accent = story.accent?.let(::Color) ?: readableOn(ground, Color(ACCENT_FALLBACK))
-    val ink = wrappedStoryInk(ground)
+    val ink = blackOrWhiteOn(ground)
     Box(
         Modifier
             .fillMaxSize()

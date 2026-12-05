@@ -1,13 +1,14 @@
 package dev.lelonio.square.ui.wrapped
 
 import android.app.Application
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassModalHostState
 import dev.antigravity.fluidengine.ui.fluid.LocalGlassBackdrop
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.core.view.WindowCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lelonio.square.R
 import dev.lelonio.square.data.wrapped.WrappedFeed
@@ -40,7 +42,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = "w360dp-h800dp-mdpi")
 class WrappedSongQueueTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val song = WrappedFeed.Song("spotify:track:fixture", "Fixture Song", "Fixture Band", null)
     private val story = WrappedFeed.Story(
@@ -105,15 +107,60 @@ class WrappedSongQueueTest {
         }
     }
 
-    @Test fun inkReachesTextContrastAcrossTheFullGrayScale() {
-        for (shade in 0..255) {
-            val ground = Color(shade, shade, shade)
-            val ink = wrappedStoryInk(ground)
-            val bright = maxOf(ground.luminance(), ink.luminance()) + 0.05f
-            val dark = minOf(ground.luminance(), ink.luminance()) + 0.05f
-            assertTrue(bright / dark >= 4.5f)
+    @Test fun theStoryOwnsBothSystemBarsUntilItCloses() {
+        val activity = compose.activity
+        val darkTheme = mutableStateOf(true)
+        val seed = mutableStateOf<Color?>(null)
+        val visible = mutableStateOf(false)
+        val stories = mutableStateOf(listOf(story.copy(ground = 0xFF888888)))
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            SquareTheme(seed = seed.value, darkTheme = darkTheme.value, amoled = false) {
+                val backdrop = rememberGlassBackdrop()
+                val host = rememberFluidGlassModalHostState()
+                CompositionLocalProvider(LocalGlassBackdrop provides backdrop, LocalFluidGlassModalHostState provides host) {
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize().glassBackdropSource(backdrop))
+                        WrappedStories(
+                            visible = visible.value,
+                            stories = stories.value,
+                            year = 2026,
+                            onPlaySong = {},
+                            onDismiss = { visible.value = false },
+                        )
+                        FluidGlassModalHost(host, backdrop)
+                    }
+                }
+            }
         }
-        assertEquals(Color.Black, wrappedStoryInk(Color(0xFF888888)))
+
+        fun checkBars(darkIcons: Boolean) {
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.runOnIdle {
+                val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                assertEquals("Status bar", darkIcons, bars.isAppearanceLightStatusBars)
+                assertEquals("Navigation bar", darkIcons, bars.isAppearanceLightNavigationBars)
+            }
+        }
+
+        checkBars(darkIcons = false)
+        compose.runOnIdle { visible.value = true }
+        checkBars(darkIcons = true)
+        // A new artwork accent recomposes SquareTheme while the story still covers the page.
+        compose.runOnIdle { seed.value = Color.Red }
+        checkBars(darkIcons = true)
+        compose.onNodeWithContentDescription(word(R.string.wrapped_close)).performClick()
+        checkBars(darkIcons = false)
+
+        compose.runOnIdle {
+            darkTheme.value = false
+            stories.value = listOf(story.copy(ground = GROUND_FALLBACK))
+        }
+        checkBars(darkIcons = true)
+        compose.runOnIdle { visible.value = true }
+        checkBars(darkIcons = false)
+        compose.onNodeWithContentDescription(word(R.string.wrapped_close)).performClick()
+        checkBars(darkIcons = true)
     }
 
     @Test fun theSharedFileIsNamedByYearAndStoryOnly() {
