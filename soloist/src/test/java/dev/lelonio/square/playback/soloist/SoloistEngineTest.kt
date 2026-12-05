@@ -44,7 +44,7 @@ class SoloistEngineTest {
         }
     }
 
-    private class HoldingProcess(lines: List<String>, input: InputStream? = null) : SoloistProcess {
+    private class HoldingProcess(lines: List<String>, private val input: InputStream? = null) : SoloistProcess {
         private val gone = java.util.concurrent.CountDownLatch(1)
         private val head = ByteArrayInputStream(lines.joinToString("\n", postfix = "\n").toByteArray())
         override val output: InputStream = input ?: object : InputStream() {
