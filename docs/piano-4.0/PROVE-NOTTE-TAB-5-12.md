@@ -222,3 +222,42 @@ Il log conferma che il gateway ha restituito brani, album e singoli per l'artist
 | Recenti e Device | Rimossa solo la scheda «Fluidify E4 Prova», identificata nello snapshot. Nessun task E4 dopo la rimozione. Le schede delle Impostazioni erano ancora presenti. Device chiuso senza spegnere il tablet e comando legato alla sessione rimosso. |
 
 La prova ha consultato la libreria e aperto contenuti pubblici nella copia E4. Nessuna modifica alla libreria Spotify. La ricerca di prova può comparire nello storico locale della copia.
+
+## Esiti dell'aggiunta T, secondo giro
+
+6 dicembre, orari CET. Galaxy Tab S9 fisico (SM-X710, Android 17), utente 0, Fluidify E4 2.1.0-beta.7 (31). Riferimento del ripristino dell'engine delle 00:36.
+
+| Passo | Ora | Esito | Riscontro |
+|---|---|---|---|
+| T0 | 00:37–00:38 | **OK** | Device agganciato al Tab S9. `getprop ro.product.model` ha restituito SM-X710, `isKeyguardShowing=false`, utente corrente 0. Annotati i valori nella tabella di TR. Volume multimediale dell'altoparlante da 1/15 (valore fine 10) a 0, confermato. Avvio della MainActivity di E4 con componente esplicito, poi aggancio dello stesso componente. La Home della copia mostrava i mix, Wrapped e Libreria con l'accesso già attivo. |
+| T1, L9 | — | **NV** | Il KO sulla scheda «Ultima uscita» è nel primo giro. La ripresa parte da L10. |
+| T1, L10 | 00:38–00:40 | **OK** | Con «love», scorrendo nei filtri Brani, Artisti e Album sono comparse decine di risultati, oltre i 10 della prima pagina. Dopo il cambio di query, i risultati visibili sono cambiati con la richiesta. Restano NV il limite di 10 pagine, i doppioni per identità del contenuto e la fine indipendente dei tipi su una ricerca corta. Le prove dello storico appartengono ad A21. |
+| T1, L11 | 00:41–00:43 | **OK** | «Ordina» salva la scelta nelle preferenze locali per l'indirizzo della pagina. Su *This Is Daft Punk*, «Titolo» ha riordinato le righe. *This Is Lazza* partiva dall'ordine della playlist e ha conservato «Aggiunti di recente» dopo la rimozione della sola scheda E4 dalle Recenti e l'avvio esplicito. Tornando a *This Is Daft Punk*, il titolo era ancora selezionato prima di rimettere l'ordine iniziale, confermato dopo la riapertura. Ripristinato l'ordine iniziale anche su *This Is Lazza*. La cronologia effettiva delle singole aggiunte resta NV. |
+| T1, testo 200% | 00:43–00:46 | **OK** | Con `font_scale=2.0` in verticale, verificati la playlist e il suo menu Ordina, il filtro Playlist in Libreria, il badge «E» nella ricerca e il menu di «HUMBLE.» con «14 aprile 2017» e le due azioni di navigazione. Aperto *DAMN.* con «Vai all'album». La ricerca Brani ha caricato altri risultati durante lo scorrimento. Il controllo C14 con un doppione di riferimento resta NV. `font_scale=1.0` ripristinato e riletto prima di T2. |
+| T2 | 00:46–00:51 | **KO** | In Account, «Collega» indicava l'app Web API personale scollegata. Per Daft Punk erano visibili ascoltatori mensili, brani principali, singoli ed EP oltre il decimo e *This Is Daft Punk* come prima playlist. «Riproduci» sulla pagina ha avviato «One More Time», confermato dalla sessione E4. In Home, con i filtri «Per te», «Artisti» e «Novità», trovate anche le sezioni personali richieste. **Testi.** Dopo avere messo in pausa «One More Time», ho avviato «Moonbelt Immolator» dei Cryptic Shift dalla ricerca, aperto il mini player e toccato «Testo». A 0:57 il lettore mostrava ancora il testo di «One More Time» mentre riproduceva «Moonbelt Immolator». [Ritaglio del lettore E4](prove-notte-tab/T2-testo-del-brano-precedente.png). La fonte del testo resta NV. Anche Canvas e gli altri campioni del copione restano NV dopo lo stop. |
+| T3 | — | **NV** | Stop al KO di T2. C15, C16 e C20 da provare. |
+| T4 | — | **NV** | Esclusa dall'engine. Nessun intervento sulla rete del tablet. |
+| T5 | — | **NV** | Stop al KO di T2. Statistiche in italiano e portoghese da provare. |
+| TR | 00:52–00:53 | **OK** | Ripristino avviato subito dopo il ritaglio del KO. **Tablet libero alle 00:53**. Avvisati entrambi gli orchestratori. |
+
+### Riscontro dal logcat di E4
+
+`12-06 00:50:53.129 19729 22938 I squarecore: librespot_playback::player: <Moonbelt Immolator> (1556957 ms) loaded in 988 ms (metadata 67 ms, stream 213 ms, key 42 ms, decode 664 ms)`
+
+Il log registra il caricamento di «Moonbelt Immolator». Il controllo della sessione E4 ha poi dato `PLAYING(3)` con metadati «Moonbelt Immolator, Cryptic Shift» alla posizione di 39.430 ms. Il ritaglio a 0:57 mostra il testo del brano precedente. La provenienza del testo va verificata a parte.
+
+### Ripristino del secondo giro
+
+| Voce | Verifica finale |
+|---|---|
+| Audio | Messo in pausa dal lettore E4 e verificato `PAUSED(2)`. Dopo la rimozione della scheda, il sistema riportava zero sessioni multimediali. Volume tornato a 1/15, valore fine 10 sull'altoparlante. Il controllo dell'utente corrente ha dato 0 prima di entrambe le regolazioni, perché `cmd media_session volume` non accetta `--user`. |
+| Copia E4 | Presente per l'utente 0, 2.1.0-beta.7 (31), data di installazione e aggiornamento 5/12/2026 22:49:14. Accesso confermato anche all'avvio dopo L11. Lingua dell'app `it` verificata in TR. |
+| Schermo e rotazione | `isKeyguardShowing=false` in T0 e dopo la chiusura di Device. Dimensioni 1600 × 2560, densità 340, senza override. Rotazione utente 0 e automatica 1. |
+| Testo e animazioni | `font_scale=1.0`. Scale finestra, transizione e durata animatore a 1/1/1. |
+| Tema, lingua e tastiera del sistema | Tema chiaro (`ui_night_mode=1`), `system_locales=it-IT,en-US`, `persist.sys.locale=it-IT`, PixelBoard. |
+| Alimentazione, frequenza e termico | `stay_on_while_plugged_in=2`, `peak_refresh_rate=null`, `min_refresh_rate=null`, stato termico 0. |
+| Archivio | 87 voci in `/sdcard` in T0 e dopo Device Close. Manifesto di registrazione assente ai due controlli. |
+| Fluidify originale | Presente per l'utente 0. Versione 2.1.0-beta.7, codice 31, prima installazione 8/9/2026 09:28:57 e ultimo aggiornamento 3/12/2026 07:24:55, identici in T0 e TR. |
+| Recenti e Device | Nelle Recenti rimossa solo la scheda «Fluidify E4 Prova» dopo lo snapshot. Verificata l'assenza del task E4 e la presenza delle Impostazioni. Device chiuso a tablet acceso e sbloccato, con il comando di sessione rimosso. |
+
+La libreria Spotify è rimasta intatta. Le aperture e i due avvii di brani pubblici possono comparire nello storico di E4.
