@@ -125,8 +125,11 @@
 
     <string name="soloist_licences">Licences de Soloist</string>
     <string name="soloist_licences_square">La façon dont Soloist tourne sur Android vient de Square, de Lelonio. Fichiers et modifications : LICENSES/Square-Soloist.md.</string>
-    <string name="soloist_licences_glibc">Reconstruite à partir de la glibc 2.41-12+deb13u5 de Debian avec six modifications. Sources : le paquet source de Debian (snapshot.debian.org) et soloist/runtime/tools/rebuild_glibc.py dans le dépôt de Fluidify.</string>
-    <string name="soloist_licences_gcc">Depuis gcc-14 14.2.0-19 de Debian. Sources : le paquet source de Debian.</string>
+    <string name="soloist_licences_glibc">Reconstruite à partir de la glibc 2.41-12+deb13u5 de Debian avec six modifications. Touchez pour ouvrir le paquet source de Debian ; nos modifications, le script et les vérifications sont dans le code source ci-dessous.</string>
+    <string name="soloist_licences_gcc">libgcc_s et libatomic de Debian, issues de gcc-14 14.2.0-19, sans modification. Touchez pour ouvrir le paquet source de Debian ; le reste est dans le code source ci-dessous.</string>
+    <string name="soloist_licences_sources_title">Code source de ces bibliothèques</string>
+    <string name="soloist_licences_sources_attachment">Le code source complet des bibliothèques glibc et GCC de cette appli, avec les modifications de Fluidify et la façon de les reconstruire et de les vérifier, est joint à chaque version de Fluidify qui inclut Soloist, en un seul fichier. Vous le trouvez ici : %1$s</string>
+    <string name="soloist_licences_sources_offer">Offre écrite : pendant au moins trois ans après que vous avez reçu cette version, nous vous remettrons, sur demande et pour un coût ne dépassant pas celui de la copie et de l’envoi, le code source complet des bibliothèques glibc et GCC de cette appli, avec les modifications de Fluidify et la façon de les reconstruire et de les vérifier. Demandez-le ici : %1$s</string>
     <string name="soloist_licences_spotify">Soloist appartient à Spotify et n’est pas dans Fluidify : le téléphone le télécharge depuis Spotify et l’utilise avec votre clé.</string>
     <string name="soloist_show_account">Afficher le nom du compte</string>
 </resources>

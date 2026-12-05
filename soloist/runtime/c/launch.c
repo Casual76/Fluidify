@@ -1,3 +1,11 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * From Square (Lelonio, GPL-3.0-or-later): soloist/launch/launch.c as of
+ * 62633757 (1649147f, 8e847e28). Changed for Fluidify: a fixed-address
+ * (ET_EXEC) image is placed with MAP_FIXED_NOREPLACE, not MAP_FIXED, and
+ * refused if its address is taken. Soloist is a PIE, so the path it takes is
+ * Square's. See LICENSES/Square-Soloist.md.
+ */
 /* Starts Soloist on Android for an app targeting API 29 and later.
  *
  * Such an app may not execute, or map as code, any file in its own data

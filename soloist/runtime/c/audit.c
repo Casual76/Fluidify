@@ -1,3 +1,8 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * From Square (Lelonio, GPL-3.0-or-later): soloist/seccomp/audit.c as of
+ * 62633757 (fa0666d7), unchanged. See LICENSES/Square-Soloist.md.
+ */
 /* LD_AUDIT module for Soloist on Android: catches the SIGSYS the app sandbox's
  * seccomp filter raises for a system call it does not allow, says which one,
  * and makes the call return -ENOSYS so glibc takes its fallback. The call is

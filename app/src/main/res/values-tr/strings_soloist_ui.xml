@@ -125,8 +125,11 @@
 
     <string name="soloist_licences">Soloist lisansları</string>
     <string name="soloist_licences_square">Soloist’ın Android’de çalışma biçimi Lelonio’nun Square uygulamasından gelir. Dosyalar ve değişiklikler: LICENSES/Square-Soloist.md.</string>
-    <string name="soloist_licences_glibc">Debian’ın glibc 2.41-12+deb13u5 sürümünden altı değişiklikle yeniden derlendi. Kaynaklar: Debian kaynak paketi (snapshot.debian.org) ve Fluidify deposundaki soloist/runtime/tools/rebuild_glibc.py.</string>
-    <string name="soloist_licences_gcc">Debian’ın gcc-14 14.2.0-19 sürümünden. Kaynaklar: Debian kaynak paketi.</string>
+    <string name="soloist_licences_glibc">Debian’ın glibc 2.41-12+deb13u5 sürümünden altı değişiklikle yeniden derlendi. Debian’ın kaynak paketini açmak için dokun; değişikliklerimiz, betik ve denetimler aşağıdaki kaynak kodunda.</string>
+    <string name="soloist_licences_gcc">Debian’ın gcc-14 14.2.0-19 sürümünden libgcc_s ve libatomic, değiştirilmemiş. Debian’ın kaynak paketini açmak için dokun; gerisi aşağıdaki kaynak kodunda.</string>
+    <string name="soloist_licences_sources_title">Bu kitaplıkların kaynak kodu</string>
+    <string name="soloist_licences_sources_attachment">Bu uygulamadaki glibc ve GCC kitaplıklarının kaynak kodunun tamamı, Fluidify’ın değişiklikleri ve bunları yeniden derleyip denetleme yöntemiyle birlikte, Soloist içeren her Fluidify sürümüne tek bir dosya olarak eklenir. Buradan alabilirsin: %1$s</string>
+    <string name="soloist_licences_sources_offer">Yazılı teklif: bu sürümü aldığından itibaren en az üç yıl boyunca, istediğinde ve yalnızca kopyalama ve gönderme maliyetini aşmayan bir bedelle, bu uygulamadaki glibc ve GCC kitaplıklarının kaynak kodunun tamamını, Fluidify’ın değişiklikleri ve bunları yeniden derleyip denetleme yöntemiyle birlikte sana vereceğiz. Buradan iste: %1$s</string>
     <string name="soloist_licences_spotify">Soloist Spotify’ındır ve Fluidify’ın içinde değildir: telefon onu Spotify’dan indirir ve senin anahtarınla kullanır.</string>
     <string name="soloist_show_account">Hesap adını göster</string>
 </resources>

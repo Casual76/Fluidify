@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * A minimal libpulse.so.0 for Spotify Soloist on Android.
  *
