@@ -1,8 +1,8 @@
 # Richieste al Fluid Engine da Fluidify
 
-## FY-02 · Indaco di serie condiviso
+## FY-02 · Iris, il colore di serie condiviso
 
-**Priorità media.** Usare lo stesso indaco delle app Pampa quando Pampa Store non dispone di una scelta di colore. Il marchio indaco comune F8.91 è previsto nella R25, con `#504CC7` in chiaro e `#8A89E2` in scuro.
+**Priorità media.** Usare lo stesso colore delle app Pampa quando Pampa Store non dispone di una scelta di colore. La R25 ha introdotto il marchio comune F8.91 con `#504CC7` in chiaro e `#8A89E2` in scuro. Dalla [R28](R28.md) si chiama Iris.
 
 **Chiusa con la R25** (vedi [R25.md](R25.md)): telefono, widget e orologio partono da `FluidDefaultBrand`. Prima Fluidify usava il preset indaco della R22, con `#5856D6` in chiaro e `#7D7AFF` in scuro. Il widget legge lo stesso marchio del telefono.
 
@@ -10,4 +10,4 @@ La prova sul dispositivo si fa con il lettore vuoto e senza una scelta di Pampa 
 
 ## FY-03 · Colore di Pampa Store sul polso
 
-**Ritirata il 3 dicembre.** Alessio ha scelto l’indaco sul polso a lettore vuoto. Quando c’è un brano, il lettore Wear usa il colore della copertina. Il colore scelto in Pampa Store riguarda il telefono e il suo widget.
+**Ritirata il 3 dicembre.** Alessio ha scelto il colore di serie al polso a lettore vuoto, oggi Iris. Quando c’è un brano, il lettore Wear usa il colore della copertina. Il colore scelto in Pampa Store riguarda il telefono e il suo widget.

@@ -14,7 +14,7 @@ Il ramo A3 parte dal checkpoint verificato `cfb67647`. L’unione di W1a, W1b e 
 - La R23 aggiunge correzioni alle barre su tablet, ai controlli disattivati e alla lingua del ponte Aria. Fluidify usa la stessa variante di Bouncy Castle dell’Account Pampa per evitare classi e risorse doppie nell’APK. La prova dei frammenti di Aria legge il JSON tra le nuove righe di esito dell’engine e verifica ancora il limite e il recupero dei dati.
 - Il telefono e l’orologio di prova usano `dev.pampa.fluidify.e4`. Le varianti sono `debug` e `dev`, con il nome «Fluidify E4 Prova» in italiano. Per il collegamento al polso si usa la stessa variante e la stessa firma su entrambi. La variante `release` conserva l’identità usata dall’app pubblicata.
 - I filtri per `spotify:`, `open.spotify.com` e `link.tospotify.com` sono nel manifesto di `release`. Anche le scorciatoie sull’icona e l’installazione dal telefono all’orologio scelgono il pacchetto della coppia corretta. Sulla copia di prova si sceglie il file APK Wear `e4` con firma corrispondente. I controlli di installazione rifiutano gli APK di un altro pacchetto.
-- La riga «Account Pampa» dell’engine è nella pagina principale delle impostazioni. Apre Pampa Store accanto alla voce Account di Spotify. Il telefono usa il colore gestito dallo Store quando disponibile e parte dall’indaco quando non c’è una scelta. La copertina del brano ha la precedenza appena ne è disponibile il colore. Il widget segue lo stesso criterio e si aggiorna al cambio di colore nello Store. Le nuove parole dell’app sono in inglese e italiano, con ripiego inglese per le altre lingue.
+- La riga «Account Pampa» dell’engine è nella pagina principale delle impostazioni. Apre Pampa Store accanto alla voce Account di Spotify. Il telefono usa il colore gestito dallo Store quando disponibile e parte da Iris quando manca una scelta. La copertina del brano ha la precedenza appena ne è disponibile il colore. Il widget segue lo stesso criterio e si aggiorna al cambio di colore nello Store. La R28 dell’engine riconduce a Iris anche il vecchio Indaco. Le nuove parole dell’app sono in inglese e italiano, con ripiego inglese per le altre lingue.
 
 ## Adozione della 4.0
 
@@ -24,7 +24,7 @@ Il ramo A3 parte dal checkpoint verificato `cfb67647`. L’unione di W1a, W1b e 
 | Tema e impostazioni | La sezione Aspetto dell’engine offre Sistema, Chiaro, Scuro e Nero assoluto sotto Scuro. Le scelte usano le preferenze di Fluidify. `FluidTheme` segue la scala di animazione di sistema e l’accento comune letto da `EngineSettingsStore`. La copertina ha la precedenza. |
 | Widget | Il disegno del widget esistente usa `fluidColorScheme` anche per l’accento da Store e per la copertina. La regolazione di temi e colori si vede al prossimo disegno del widget. |
 | Aggiornamenti | Il controllore, la sezione Informazioni e il foglio degli aggiornamenti della 4.0 usano i manifest pubblicati. La scelta «Più tardi» sopravvive alla ricreazione della finestra. Il telefono e l’orologio verificano il pacchetto dell’APK prima di installarlo. |
-| Wear | Il tema Wear parte dall’indaco a lettore vuoto e il lettore prende l’accento dalla copertina quando disponibile. La Tile usa `fluidTileColors` e si aggiorna attraverso `FluidWearSurfaces.refresh`. Comandi, avanzamento, coda e download vengono dal protocollo di Fluidify. |
+| Wear | Il tema Wear parte da Iris a lettore vuoto e il lettore prende l’accento dalla copertina quando disponibile. La Tile usa `fluidTileColors` e si aggiorna attraverso `FluidWearSurfaces.refresh`. Comandi, avanzamento, coda e download vengono dal protocollo di Fluidify. |
 | Playback, media e audio | Il servizio Media3 di Fluidify coordina librespot, Connect, file locali, Canvas, Bungee, riproduzione dal polso e Android Auto. Il servizio generico dell’engine ha un suo ExoPlayer. Affiancarlo aggiungerebbe una seconda sessione con gli stessi comandi di sistema. La migrazione conserva il servizio di Fluidify. |
 
 Il codice AirPods e quello Rust non richiedono modifiche per questa integrazione. Le attività di ascolto, sincronizzazione e controllo del volume vanno confermate sul dispositivo.
@@ -99,5 +99,5 @@ La corsa finale ha confermato tutti e tre i casi. Il risultato del lotto complet
 
 ## Richieste e parti ancora da chiudere
 
-- [FY-02](RICHIESTE-FY.md) è chiusa con la [R25](R25.md), che ha portato anche F8.94. FY-03 è ritirata. Sul polso il lettore vuoto usa l’indaco.
+- [FY-02](RICHIESTE-FY.md) è chiusa con la [R25](R25.md), che ha portato anche F8.94. FY-03 è ritirata. Sul polso il lettore vuoto usa Iris dalla [R28](R28.md).
 - La verifica sui dispositivi si fa in un’unica sessione dopo l’unione di A3 e W1. La [lista di collaudo E4](PROVE-E4.md) contiene i passi, i tempi e il comando di compilazione con la firma di rilascio.

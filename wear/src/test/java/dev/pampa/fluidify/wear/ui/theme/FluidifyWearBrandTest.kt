@@ -6,11 +6,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
 
-/** FY-02 (engine R25, F8.91): an empty player on the watch is always the common Pampa indigo. */
+/** F8.91d (engine R28): the empty watch player shares the engine's Iris brand. */
 class FluidifyWearBrandTest {
     @Test
-    fun `the watch starts from the common Pampa indigo`() {
+    fun `the watch starts from Iris`() {
         assertSame(FluidDefaultBrand, FluidifyWearBrand)
+        assertEquals("Iris", FluidifyWearBrand.label)
         assertEquals(Color(0xFF504CC7), FluidifyWearBrand.light)
         assertEquals(Color(0xFF8A89E2), FluidifyWearBrand.dark)
     }

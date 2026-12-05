@@ -105,7 +105,7 @@ fun WrappedChipMark() {
  * title, a line and a button over a living background.
  *
  * In the app's own colours (the accent of the artwork playing, or of the Pampa account, or
- * indigo), like the rest of the home: the Wrapped's own colours start inside the stories. The
+ * Iris), like the rest of the home: the Wrapped's own colours start inside the stories. The
  * background is the engine's aurora, which stands still with reduced motion and battery saver.
  */
 @Composable

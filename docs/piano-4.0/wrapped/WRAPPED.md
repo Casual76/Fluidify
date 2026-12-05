@@ -131,7 +131,7 @@ focus (I04, C15, AirPods, RootFocusedExoPause) e quelle di Soloist.
 | Banner Rive nella card | Card con l'aurora nei colori di Fluidify, titolo e `FluidButton` | Il colore segue la regola di Fluidify fuori dalle storie. |
 
 **Colori.** Fuori dalle storie (chip, card, file) tutto segue la regola di Fluidify: l'accento della
-copertina in riproduzione, oppure dell'account Pampa, oppure l'indaco. **Dentro le storie** ci sono i
+copertina in riproduzione, oppure dell'account Pampa, oppure Iris. **Dentro le storie** ci sono i
 colori di Spotify, uno per storia (il fondo e le parole); se una parola non si legge sul suo fondo
 (contrasto sotto 4,5:1) diventa bianca o nera. Le storie hanno sempre i loro colori anche col tema chiaro
 o nero assoluto, come nell'app di Spotify.
