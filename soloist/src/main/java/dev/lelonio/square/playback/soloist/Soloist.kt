@@ -346,9 +346,11 @@ class Soloist private constructor(context: Context) {
         /** Synchronous admission change, followed by ordered key and session cleanup off the UI. */
         @Synchronized
         fun publishAccount(context: Context, username: String?, revoke: Boolean, initial: Boolean, initialOwner: String?) {
-            if (revoke || initial) pendingCleanups.value++
+            val reconcile = initial && (VaultSoloistKeyStore.hasSavedRecord(context) ||
+                File(SoloistRuntime.home(context), "engine.json").isFile)
+            if (revoke || reconcile) pendingCleanups.value++
             verifiedUsername = username
-            if (!revoke && !initial) return
+            if (!revoke && !reconcile) return
             val soloist = instance ?: get(context)
             accountCleanup.launch {
                 cleanupMutex.lock()

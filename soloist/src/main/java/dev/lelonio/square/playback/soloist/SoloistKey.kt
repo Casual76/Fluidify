@@ -4,6 +4,7 @@ package dev.lelonio.square.playback.soloist
 import android.content.Context
 import dev.antigravity.fluidengine.vault.FluidVault
 import dev.antigravity.fluidengine.vault.VaultAccess
+import java.io.File
 
 /**
  * The listener's Soloist key, from Spotify's developer dashboard: personal,
@@ -28,9 +29,13 @@ class VaultSoloistKeyStore(context: Context) : SoloistKeyStore {
         section.values.putString(KEY, record)
     }
 
-    private companion object {
-        const val SECTION = "soloist"
-        const val KEY = "soloist.key"
+    companion object {
+        private const val SECTION = "soloist"
+        private const val KEY = "soloist.key"
+
+        /** The old writer could leave this vault record before creating engine.json. */
+        internal fun hasSavedRecord(context: Context): Boolean =
+            File(context.noBackupFilesDir, "fluid-vault/${FluidVault.DefaultSection}/$SECTION/values.fv").isFile
     }
 }
 
