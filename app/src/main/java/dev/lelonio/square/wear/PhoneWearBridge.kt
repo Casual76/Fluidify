@@ -384,7 +384,7 @@ class PhoneWearBridge(private val app: SquareApplication) {
         if (!force && !link.hasWatch()) return seq.get()
         val snapshot = withContext(Dispatchers.Main.immediate) {
             buildSnapshot().let { built ->
-                if (requestedPlaying == null) built else built.copy(
+                if (requestedPlaying == null || built.phoneEngine == PhoneEngine.SOLOIST) built else built.copy(
                     isPlaying = requestedPlaying && !built.buffering,
                     playWhenReady = requestedPlaying,
                 )
@@ -829,6 +829,9 @@ class PhoneWearBridge(private val app: SquareApplication) {
         val commandAccess = session.access() // Same-binding LOCAL -> verified ONLINE may finish while binding.
         app.accountLocalData.use(commandAccess) { Unit }
         if (needsOnline) app.accountLocalData.requireOnline(commandAccess)
+        if (dev.lelonio.square.playback.SoloistFront.active.value &&
+            dev.lelonio.square.playback.soloist.Soloist.existing()?.engine?.status?.value?.reconnecting == true
+        ) return AckErrors.CONTROLS_RECONNECTING
         when (command) {
             Command.Play -> playRestored(player, session)
             Command.Pause -> player.pause()
