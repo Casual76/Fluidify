@@ -1524,6 +1524,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** The service owns this even while bound and while Spotify is parked. */
     private suspend fun tearDownAccount() {
+        dev.lelonio.square.playback.soloist.Soloist.awaitAccountCleanup()
         abortSoloistTrial()
         closeNativePolicyBinding()
         engineUp = false
@@ -2180,6 +2181,9 @@ class PlaybackService : MediaLibraryService() {
     private var coldMediaButton: Job? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == Intent.ACTION_MEDIA_BUTTON && !ColdMediaButtonReceiver.admitted(intent)) {
+            return super.onStartCommand(null, flags, startId)
+        }
         noteIdleActivity()
         if (ColdMediaButtonReceiver.admitted(intent) && !isPlaybackOngoing) {
             // A saved credential can be revoked remotely between the broadcast and

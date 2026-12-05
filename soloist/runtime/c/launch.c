@@ -33,8 +33,13 @@
 #include <string.h>
 #include <sys/auxv.h>
 #include <sys/mman.h>
-#include <sys/sendfile.h>
+#include <linux/filter.h>
+#include <linux/memfd.h>
+#include <linux/seccomp.h>
+#include <sys/prctl.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <sys/syscall.h>
 #include <signal.h>
 #include <unistd.h>
@@ -256,6 +261,61 @@ static void run_mapped(int mem, const char *loader, const char *name, char **arg
     __builtin_unreachable();
 }
 
+/*
+ * The unpaired process may listen on the LAN only during explicit --pair.
+ * For playback, prepare the one private listener before forbidding listen(2)
+ * for the whole process. libsqguard presents it as the WebSocket bind.
+ */
+static int confine_listeners(void) {
+    const char *pair = getenv("SQ_PAIR_MODE");
+    if (pair && strcmp(pair, "1") == 0) return 0;
+    struct sockaddr_un address = { .sun_family = AF_UNIX, .sun_path = "control.sock" };
+    int listener = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK, 0);
+    if (listener < 0) return -1;
+    unlink(address.sun_path);
+    if (bind(listener, (const struct sockaddr *)&address, sizeof address) != 0 ||
+        chmod(address.sun_path, 0600) != 0 || listen(listener, 8) != 0) return -1;
+    char fd[32];
+    snprintf(fd, sizeof fd, "%d", listener);
+    if (setenv("SQ_CONTROL_FD", fd, 1) != 0) return -1;
+    struct sock_filter rules[] = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, 0), /* seccomp_data.nr */
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_listen, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+    };
+    struct sock_fprog filter = { .len = sizeof rules / sizeof *rules, .filter = rules };
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) return -1;
+    return prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &filter);
+}
+
+static int read_build(void) {
+    const char *length = getenv("SQ_BUILD_SIZE");
+    if (!length) return -1;
+    char *end;
+    unsigned long long left = strtoull(length, &end, 10);
+    if (*end || left == 0 || left > 192ULL * 1024 * 1024) return -1;
+    int mem = (int)syscall(__NR_memfd_create, "soloist", MFD_ALLOW_SEALING);
+    if (mem < 0) return -1;
+    unsigned char buffer[64 * 1024];
+    while (left) {
+        size_t count = left < sizeof buffer ? (size_t)left : sizeof buffer;
+        ssize_t got = TEMP_FAILURE_RETRY(read(STDIN_FILENO, buffer, count));
+        if (got <= 0) return -1;
+        for (ssize_t written = 0; written < got;) {
+            ssize_t n = TEMP_FAILURE_RETRY(write(mem, buffer + written, (size_t)(got - written)));
+            if (n <= 0) return -1;
+            written += n;
+        }
+        left -= (size_t)got;
+    }
+    unsigned char approved;
+    if (TEMP_FAILURE_RETRY(read(STDIN_FILENO, &approved, 1)) != 1 || approved != 1) return -1;
+    unsetenv("SQ_BUILD_SIZE");
+    if (fcntl(mem, F_ADD_SEALS, F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL) != 0) return -1;
+    return mem;
+}
+
 int main(int argc, char **argv) {
     if (argc < 3) {
         fprintf(stderr, "usage: %s <binary> <loader> [--library-path <dir>] @BIN [args...]\n", argv[0]);
@@ -264,28 +324,15 @@ int main(int argc, char **argv) {
     page = (uintptr_t)getauxval(AT_PAGESZ);
     if (!page) page = 4096;
 
-    int src = open(argv[1], O_RDONLY | O_CLOEXEC);
-    if (src < 0) {
-        fprintf(stderr, "SQLAUNCH cannot open %s: %s\n", argv[1], strerror(errno));
-        return 1;
-    }
-    struct stat st;
-    if (fstat(src, &st) != 0) return 1;
-    /* Not close-on-exec: the old way's loader opens it by its /proc path. */
-    int mem = (int)syscall(__NR_memfd_create, "soloist", 0);
+    int mem = read_build();
     if (mem < 0) {
-        fprintf(stderr, "SQLAUNCH memfd_create: %s\n", strerror(errno));
+        fprintf(stderr, "SQLAUNCH build rejected\n");
         return 1;
     }
-    off_t at = 0;
-    while (at < st.st_size) {
-        ssize_t n = sendfile(mem, src, &at, (size_t)(st.st_size - at));
-        if (n <= 0) {
-            fprintf(stderr, "SQLAUNCH copy: %s\n", strerror(errno));
-            return 1;
-        }
+    if (confine_listeners() != 0) {
+        fprintf(stderr, "SQLAUNCH control confinement failed\n");
+        return 1;
     }
-    close(src);
 
     static const char *const handed[] = { "LD_PRELOAD", "LD_AUDIT" };
     for (unsigned i = 0; i < sizeof handed / sizeof *handed; i++) {

@@ -39,6 +39,7 @@ data class SoloistFacts(
     val gaveUp: Boolean = false,
     val expired: Boolean = false,
     val online: Boolean = true,
+    val networkAllowed: Boolean = true,
 )
 
 /** What a track is, for the choice of its engine. */
@@ -65,9 +66,10 @@ object SoloistFallback {
             !facts.hasBinary -> FallbackReason.NO_BINARY
             facts.expired -> FallbackReason.EXPIRED
             facts.gaveUp -> FallbackReason.GAVE_UP
-            !facts.signedIn -> FallbackReason.NOT_SIGNED_IN
             facts.account == AccountMatch.DIFFERENT -> FallbackReason.OTHER_ACCOUNT
-            !facts.online -> FallbackReason.OFFLINE
+            !facts.signedIn -> FallbackReason.NOT_SIGNED_IN
+            facts.account != AccountMatch.SAME -> FallbackReason.NOT_SIGNED_IN
+            !facts.online || !facts.networkAllowed -> FallbackReason.OFFLINE
             else -> null
         }
         return if (reason == null) EngineDecision(SoloistEngineChoice.SOLOIST) else EngineDecision(SoloistEngineChoice.LIBRESPOT, reason)
@@ -87,7 +89,7 @@ object SoloistFallback {
      * should not run is stopped (see SoloistEngine.reevaluate).
      */
     fun shouldRun(facts: SoloistFacts, pairing: Boolean): Boolean =
-        facts.wanted && facts.supported && !facts.suspended && facts.hasKey && facts.hasBinary &&
+        facts.networkAllowed && facts.wanted && facts.supported && !facts.suspended && facts.hasKey && facts.hasBinary &&
             !facts.expired && !facts.gaveUp && (facts.signedIn || pairing) &&
             // Signed in to someone else's account, it is that account's speaker:
             // its owner could play on this phone and turn it up from anywhere.
@@ -175,10 +177,11 @@ enum class AccountMatch { SAME, DIFFERENT, UNKNOWN }
  */
 object SoloistAccountCheck {
     fun match(soloistUser: String?, appUser: String?, seenInAppDevices: Boolean? = null): AccountMatch {
-        if (seenInAppDevices == true) return AccountMatch.SAME
         if (!soloistUser.isNullOrBlank() && !appUser.isNullOrBlank()) {
             return if (soloistUser.trim().equals(appUser.trim(), ignoreCase = true)) AccountMatch.SAME else AccountMatch.DIFFERENT
         }
+        if (appUser.isNullOrBlank()) return AccountMatch.UNKNOWN
+        if (seenInAppDevices == true) return AccountMatch.SAME
         if (seenInAppDevices == false) return AccountMatch.DIFFERENT
         return AccountMatch.UNKNOWN
     }

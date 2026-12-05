@@ -12,6 +12,10 @@ data class SoloistLaunchSpec(
     val command: List<String>,
     val environment: Map<String, String>,
     val directory: File,
+    val build: Pair<SoloistBuild, File>? = null,
+    val pairing: Boolean = false,
+    val admit: (() -> Unit) -> Unit = { it() },
+    val onSpawned: (SoloistProcess) -> Unit = {},
 ) {
     /**
      * Soloist's own arguments (after the launcher's `@BIN`) as they may be
@@ -44,8 +48,20 @@ fun interface SoloistLauncher {
 object ProcessLauncher : SoloistLauncher {
     override fun start(spec: SoloistLaunchSpec): SoloistProcess {
         val builder = ProcessBuilder(spec.command).directory(spec.directory).redirectErrorStream(true)
+        val (build, file) = requireNotNull(spec.build)
         builder.environment().putAll(spec.environment)
-        return JavaProcess(builder.start())
+        builder.environment()["SQ_BUILD_SIZE"] = build.size.toString()
+        builder.environment()["SQ_PAIR_MODE"] = if (spec.pairing) "1" else "0"
+        val process = builder.start()
+        val runtime = JavaProcess(process)
+        try {
+            spec.onSpawned(runtime)
+            process.outputStream.use { pipe -> streamVerifiedBuild(build, file, pipe, spec.admit) }
+        } catch (error: Throwable) {
+            process.destroyForcibly()
+            throw error
+        }
+        return runtime
     }
 
     private class JavaProcess(private val process: Process) : SoloistProcess {
@@ -58,6 +74,37 @@ object ProcessLauncher : SoloistLauncher {
         override fun kill() {
             process.destroyForcibly()
         }
+    }
+}
+
+/**
+ * The native launcher waits for the approval byte before mapping anything.
+ * The digest covers exactly the bytes sent through this private pipe.
+ */
+internal fun streamVerifiedBuild(
+    build: SoloistBuild,
+    file: File,
+    pipe: java.io.OutputStream,
+    admit: (() -> Unit) -> Unit = { it() },
+) {
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        var left = build.size
+        while (left > 0) {
+            val count = input.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
+            if (count < 0) throw SoloistBuildRejected("incomplete launch build")
+            digest.update(buffer, 0, count)
+            pipe.write(buffer, 0, count)
+            left -= count
+        }
+        if (input.read() != -1) throw SoloistBuildRejected("oversized launch build")
+    }
+    val actual = digest.digest().joinToString("") { "%02x".format(it) }
+    if (actual != build.sha256) throw SoloistBuildRejected("launch digest mismatch")
+    admit {
+        pipe.write(1)
+        pipe.flush()
     }
 }
 
@@ -115,18 +162,19 @@ class SoloistStrays(
 
 /** Soloist's own arguments, after the launcher's `@BIN` (documented flags, Square's values). */
 object SoloistArgs {
-    fun of(name: String, home: File, cacheMb: Long, key: String, initialVolume: Int = 100): List<String> = listOf(
+    const val CONTROL_PORT = 39716 // Marker consumed by libsqguard, never a TCP listener.
+    const val CONTROL_SOCKET = "control.sock"
+
+    fun of(name: String, home: File, cacheMb: Long, key: String, initialVolume: Int = 100, pairing: Boolean = false): List<String> = listOf(
         "-n", name,
         "-D", File(home, "data").path,
         "-C", File(home, "cache").path,
         "-z", cacheMb.coerceAtLeast(100).toString(),
         // Full volume: Fluidify moves Android's volume, never Soloist's samples.
         "-i", initialVolume.coerceIn(0, 100).toString(),
-        // Port 0: the system picks one; Soloist says it in data/ws.port.
-        "-w", "127.0.0.1:0",
         "-v",
         "-k", key,
-    )
+    ) + if (pairing) listOf("--pair") else listOf("-w", "127.0.0.1:$CONTROL_PORT")
 
     /** The WebSocket port Soloist chose, from `data/ws.port` (removed when it stops). */
     fun readPort(home: File): Int? = runCatching {

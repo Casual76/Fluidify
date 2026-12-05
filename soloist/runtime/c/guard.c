@@ -43,3 +43,85 @@ EXPORT int pthread_sigmask(int how, const void *set, void *old) {
     sigset128 c;
     return real(how, how == 2 || how == 0 ? unblock_sys(set, &c) : set, old);
 }
+
+
+/* Present the launcher's private Unix listener as Soloist's requested IPv4
+ * endpoint. Outside pairing the kernel refuses successful inet listen calls,
+ * even if a future Soloist no longer calls these glibc symbols. */
+typedef unsigned int socklen;
+struct address {
+    unsigned short family;
+    unsigned char bytes[126];
+};
+extern char *getenv(const char *);
+extern int atoi(const char *);
+extern int dup3(int, int, int);
+extern int close(int);
+extern int strcmp(const char *, const char *);
+extern void *memcpy(void *, const void *, unsigned long);
+
+#define AF_UNIX 1
+#define AF_INET 2
+#define O_CLOEXEC 02000000
+static const struct address marker = {AF_INET, {0x9b, 0x24, 127, 0, 0, 1}};
+static const unsigned int marker_len = 16;
+
+static int is_control(int fd) {
+    int (*real_name)(int, void *, socklen *) = dlsym(RTLD_NEXT, "getsockname");
+    struct address address = {0};
+    socklen length = sizeof address;
+    return real_name(fd, &address, &length) == 0 && address.family == AF_UNIX &&
+        length == 15 && strcmp((const char *)address.bytes, "control.sock") == 0;
+}
+
+EXPORT int bind(int fd, const struct address *address, socklen length) {
+    const char *inherited = getenv("SQ_CONTROL_FD");
+    if (inherited && address && length == marker_len && address->family == AF_INET &&
+        address->bytes[0] == marker.bytes[0] && address->bytes[1] == marker.bytes[1] &&
+        address->bytes[2] == 127 && address->bytes[3] == 0 &&
+        address->bytes[4] == 0 && address->bytes[5] == 1) {
+        int listener = atoi(inherited);
+        if (!is_control(listener) || dup3(listener, fd, O_CLOEXEC) < 0) return -1;
+        close(listener);
+        return 0;
+    }
+    int (*real_bind)(int, const void *, socklen) = dlsym(RTLD_NEXT, "bind");
+    return real_bind(fd, address, length);
+}
+
+EXPORT int listen(int fd, int backlog) {
+    if (getenv("SQ_CONTROL_FD") && is_control(fd)) return 0;
+    int (*real_listen)(int, int) = dlsym(RTLD_NEXT, "listen");
+    return real_listen(fd, backlog);
+}
+
+EXPORT int getsockname(int fd, struct address *address, socklen *length) {
+    if (getenv("SQ_CONTROL_FD") && address && length && is_control(fd)) {
+        memcpy(address, &marker, *length < marker_len ? *length : marker_len);
+        *length = marker_len;
+        return 0;
+    }
+    int (*real_name)(int, void *, socklen *) = dlsym(RTLD_NEXT, "getsockname");
+    return real_name(fd, address, length);
+}
+
+static void peer_address(struct address *address, socklen *length, socklen capacity) {
+    if (!address || !length) return;
+    struct address peer = marker;
+    peer.bytes[0] = 0;
+    peer.bytes[1] = 0;
+    memcpy(address, &peer, capacity < marker_len ? capacity : marker_len);
+    *length = marker_len;
+}
+
+EXPORT int accept4(int fd, struct address *address, socklen *length, int flags) {
+    int (*real)(int, void *, socklen *, int) = dlsym(RTLD_NEXT, "accept4");
+    if (!getenv("SQ_CONTROL_FD") || !is_control(fd)) return real(fd, address, length, flags);
+    int peer = real(fd, 0, 0, flags);
+    if (peer >= 0) peer_address(address, length, length ? *length : 0);
+    return peer;
+}
+
+EXPORT int accept(int fd, struct address *address, socklen *length) {
+    return accept4(fd, address, length, 0);
+}

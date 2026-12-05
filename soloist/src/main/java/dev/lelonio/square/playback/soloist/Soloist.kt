@@ -8,11 +8,13 @@ import android.os.Build
 import android.os.StatFs
 import android.provider.Settings
 import dev.lelonio.square.playback.ConnectName
+import dev.lelonio.square.data.SpotifyNetworkPolicy
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 
 /**
  * The listener's Soloist choices, kept on the phone.
@@ -63,6 +65,7 @@ class AndroidSoloistHost(
     private val policySource: () -> SoloistRemotePolicy,
     private val username: () -> String?,
     private val audio: SoloistAudioPort?,
+    private val mute: () -> Unit = {},
     /** The renewal, now: the build has expired, or none usable is left. */
     private val renewNow: () -> Unit = {},
 ) : SoloistHost {
@@ -76,9 +79,12 @@ class AndroidSoloistHost(
         audio?.close()
     }
 
+    override fun muteAudio() = mute()
+
     override fun supported() = SoloistRuntime.isSupported(context)
     override fun wanted() = SoloistSwitch.current.wanted
-    override fun online() = network()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    override fun networkAllowed() = runCatching { SpotifyNetworkPolicy.checkAllowed() }.isSuccess
+    override fun online() = networkAllowed() && network()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
 
     // SoloistConnectName resolves the commercial name from this hardware model.
     override fun deviceName(): String = Build.MODEL
@@ -138,6 +144,8 @@ class Soloist private constructor(context: Context) {
     val store = SoloistBuildStore(SoloistRuntime.home(app))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private val requests = SoloistNetwork()
+    private val policyLock = Any()
     private val policyFile = SoloistPolicyFile(SoloistRuntime.home(app))
 
     /**
@@ -151,13 +159,37 @@ class Soloist private constructor(context: Context) {
 
     /** Read from disk at the first question, not when this is made (it may be made on the main thread). */
     var policy: SoloistRemotePolicy
-        get() = loadedPolicy ?: policyFile.read().also { loadedPolicy = it }
-        set(value) {
-            if (value == loadedPolicy) return
-            loadedPolicy = value
-            policyFile.write(value)
-            scope.launch { engine.reevaluate() }
+        get() = synchronized(policyLock) { loadedPolicy ?: policyFile.read().also { loadedPolicy = it } }
+        private set(value) {
+            synchronized(policyLock) {
+                if (value == loadedPolicy) return
+                loadedPolicy = value
+                runCatching { policyFile.write(value) }
+            }
+            engine.reevaluate()
         }
+
+    @Synchronized
+    fun refreshPolicy() {
+        val lease = runCatching { requests.capture(forPolicy = true) }.getOrNull() ?: return
+        val url = settings.manifestUrl ?: return
+        val manifest = SoloistManifest.fetch(url, lease) ?: return
+        val candidate = SoloistRemotePolicy.parseOrNull(manifest, app.packageName) ?: return
+        if (runCatching { lease.check() }.isSuccess) policy = candidate
+    }
+
+
+    init {
+        SpotifyNetworkPolicy.observe { offline ->
+            if (offline) {
+                requests.cancel()
+                engine.reevaluate()
+                SoloistRenewalWorker.cancel(app)
+            } else if (SoloistSwitch.current.wanted && SoloistRuntime.isSupported(app)) {
+                SoloistRenewalWorker.schedule(app)
+            }
+        }
+    }
 
     /**
      * The brake as it applies now: [policy] (from the manifest's `soloist`
@@ -173,11 +205,12 @@ class Soloist private constructor(context: Context) {
      * again gets a fresh start (its crashes forgotten). Off the main thread.
      */
     fun onSwitch(choice: SoloistChoice) {
-        if (choice.wanted && !choice.remoteOff) {
+        if (choice.wanted && !choice.remoteOff && !SpotifyNetworkPolicy.manual.value) {
             // No renewal on a phone or build that cannot run Soloist anyway.
             if (SoloistRuntime.isSupported(app)) SoloistRenewalWorker.schedule(app)
             engine.retry()
         } else {
+            requests.cancel()
             SoloistRenewalWorker.cancel(app)
         }
         engine.reevaluate()
@@ -191,16 +224,15 @@ class Soloist private constructor(context: Context) {
     fun connectName(): String =
         SoloistConnectName.of(Build.MODEL, ConnectName.isTestBuild(app.packageName))
 
-    /** The account librespot is signed in to, for the account check (S4 wires it). */
-    @Volatile
-    var appUsername: () -> String? = { null }
-
     /**
      * Soloist's audio: libsqpulse's FIFO to an output of its own, untouched
      * (S3). Its music clock gives the player the position on the music.
      */
     val audioBridge: SoloistAudio by lazy {
-        SoloistAudio(app).also { bridge -> bridge.onProblem = { diagnostics.add(SoloistDiagnostics.Kind.AUDIO, it) } }
+        SoloistAudio(app).also { bridge ->
+            bridge.onProblem = { diagnostics.add(SoloistDiagnostics.Event.AUDIO_ERROR) }
+            bridge.accountConfirmed = { engine.accountConfirmed() }
+        }
     }
 
     /** Soloist's volume and Android's media volume kept as one while Soloist runs. */
@@ -216,32 +248,25 @@ class Soloist private constructor(context: Context) {
         }
     }
 
-    private var cachedKey: String? = null
-
-    val diagnostics = SoloistDiagnostics(key = { cachedKey })
+    val diagnostics = SoloistDiagnostics()
 
     val engine: SoloistEngine by lazy {
         SoloistEngine(
             host = AndroidSoloistHost(
-                app, settings, { effectivePolicy() }, { appUsername() },
+                app, settings, { effectivePolicy() }, { verifiedUsername.takeIf { pendingCleanups.value == 0 } },
                 object : SoloistAudioPort {
                     override fun open(): File? = audio?.open()
                     override fun close() {
                         audio?.close()
                     }
                 },
+                mute = { audioBridge.mute() },
                 renewNow = { SoloistRenewalWorker.runNow(app, accept = false) },
             ),
-            keys = object : SoloistKeyStore {
-                override suspend fun get(): String? = keys.get().also { cachedKey = it }
-                override suspend fun set(key: String?) {
-                    keys.set(key)
-                    cachedKey = SoloistKeys.normalize(key)
-                }
-            },
+            keys = keys,
             store = store,
             launcher = ProcessLauncher,
-            connector = OkHttpConnector(),
+            connector = PrivateSocketConnector(SoloistRuntime.home(app)),
             announcer = NsdAnnouncer(app),
             strays = { SoloistStrays().killAll(it) },
             diagnostics = diagnostics,
@@ -253,11 +278,12 @@ class Soloist private constructor(context: Context) {
         SoloistUpdater(
             home = SoloistRuntime.home(app),
             store = store,
-            downloader = SoloistDownloader(store, File(app.cacheDir, "soloist-download"), policy = { effectivePolicy() }),
+            downloader = SoloistDownloader(store, File(app.cacheDir, "soloist-download"), policy = { effectivePolicy() }, network = requests),
             asker = NotificationAsker(app),
             diagnostics = diagnostics,
             onInstalled = { engine.onBuildInstalled() },
             policy = { effectivePolicy() },
+            allowed = { requests.allowed() },
         )
     }
 
@@ -271,5 +297,37 @@ class Soloist private constructor(context: Context) {
 
         /** Soloist if something in this process has already made it, else null: reading never makes it. */
         fun existing(): Soloist? = instance
+
+        @Volatile private var verifiedUsername: String? = null
+        private val pendingCleanups = kotlinx.coroutines.flow.MutableStateFlow(0)
+        private val accountCleanup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val cleanupMutex = kotlinx.coroutines.sync.Mutex()
+
+        /** Synchronous admission change, followed by ordered key and session cleanup off the UI. */
+        @Synchronized
+        fun publishAccount(context: Context, username: String?, revoke: Boolean, initialOwner: String? = null) {
+            verifiedUsername = username
+            val persisted = File(SoloistRuntime.home(context), "engine.json").isFile
+            if (!revoke && (initialOwner == null || !persisted)) return
+            val soloist = instance ?: get(context)
+            pendingCleanups.value++
+            accountCleanup.launch {
+                cleanupMutex.lock()
+                try {
+                    if (revoke || !soloist.engine.belongsTo(initialOwner)) {
+                        soloist.engine.onAppAccountChanged()
+                        soloist.engine.clearKey()
+                    }
+                } finally {
+                    cleanupMutex.unlock()
+                    synchronized(Companion) { pendingCleanups.value-- }
+                }
+            }
+        }
+
+        suspend fun awaitAccountCleanup() {
+            pendingCleanups.first { it == 0 }
+        }
+
     }
 }

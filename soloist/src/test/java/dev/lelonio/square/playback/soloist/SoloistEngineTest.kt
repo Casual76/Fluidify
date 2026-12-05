@@ -64,6 +64,8 @@ class SoloistEngineTest {
         val processes = mutableListOf<SoloistProcess>()
         var onStart: (() -> Unit)? = null
         override fun start(spec: SoloistLaunchSpec): SoloistProcess {
+            val (build, path) = requireNotNull(spec.build)
+            streamVerifiedBuild(build, path, java.io.OutputStream.nullOutputStream(), spec.admit)
             specs += spec
             onStart?.invoke()
             val (lines, code) = if (runs.size > 1) runs.removeAt(0) else runs.first()
@@ -74,8 +76,10 @@ class SoloistEngineTest {
     private class FakeSocket(val answers: (String) -> List<String>) : SoloistConnector {
         val sent = mutableListOf<String>()
         var ports = mutableListOf<Int>()
+        val callbacks = mutableListOf<Pair<(String) -> Unit, (Throwable?) -> Unit>>()
         override fun connect(port: Int, onText: (String) -> Unit, onClosed: (Throwable?) -> Unit): SoloistChannel {
             ports += port
+            callbacks += onText to onClosed
             answers("open").forEach(onText)
             return object : SoloistChannel {
                 override fun send(text: String): Boolean {
@@ -106,6 +110,8 @@ class SoloistEngineTest {
         var audioOpened = 0
         var expired = 0
         var unusable = 0
+        var networkAllowed = true
+        var remotePolicy = SoloistRemotePolicy.NONE
         override fun onExpired() {
             expired++
         }
@@ -117,6 +123,7 @@ class SoloistEngineTest {
         override fun supported() = true
         override fun wanted() = true
         override fun online() = true
+        override fun networkAllowed() = networkAllowed
         override fun deviceName() = "Galaxy S25"
         override fun appUsername() = user
         override fun prepareRuntime() {
@@ -126,7 +133,7 @@ class SoloistEngineTest {
         override fun quality() = SoloistQuality.LOSSLESS
         override fun normalize() = false
         override fun freeBytes() = 20_000L * 1024 * 1024
-        override fun policy() = SoloistRemotePolicy.NONE
+        override fun policy() = remotePolicy
     }
 
     private class Setup(val engine: SoloistEngine, val launcher: FakeSoloist, val socket: FakeSocket, val announcer: FakeAnnouncer, val scope: TestScope, val store: SoloistBuildStore, val host: SoloistHost)
@@ -142,7 +149,7 @@ class SoloistEngineTest {
         val store = SoloistBuildStore(home)
         val binary = File(home, "candidate").apply { writeBytes(ByteArray(64) { it.toByte() }) }
         store.install(binary, SoloistBuildStore.sha256(binary), "L0")
-        if (paired) File(home, "engine.json").writeText("""{"paired":true}""")
+        if (paired && user != null) File(home, "engine.json").writeText("""{"paired":true,"owner":"${SoloistEngine.accountDigest(user)}"}""")
         val launcher = FakeSoloist(runs.toMutableList(), holding)
         val socket = FakeSocket(answers)
         val announcer = FakeAnnouncer()
@@ -156,7 +163,7 @@ class SoloistEngineTest {
             connector = socket,
             announcer = announcer,
             strays = { 0 },
-            diagnostics = SoloistDiagnostics(key = { key }),
+            diagnostics = SoloistDiagnostics(),
             scope = scope,
             clock = { scope.testScheduler.currentTime },
             // The log is read on a thread of its own when Soloist stays up; all else inline.
@@ -168,8 +175,8 @@ class SoloistEngineTest {
     private val running = listOf(
         "\u001B[32mI [main] Spotify Soloist starting\u001B[0m",
         "I [core] client expires in 42 days",
-        "I [ws] websocket server listening on 127.0.0.1:39001",
         "I [session] logged in as alice",
+        "I [ws] websocket server listening on 127.0.0.1:39001",
         "I [connect] device_id=0123456789abcdef",
     )
 
@@ -183,19 +190,19 @@ class SoloistEngineTest {
         assertEquals("Galaxy S25 · Soloist (Fluidify)", args[args.indexOf("-n") + 1])
         assertEquals(key, args[args.indexOf("-k") + 1])
         assertEquals("100", args[args.indexOf("-i") + 1])
-        assertEquals("127.0.0.1:0", args[args.indexOf("-w") + 1])
+        assertEquals("127.0.0.1:" + SoloistArgs.CONTROL_PORT, args[args.indexOf("-w") + 1])
         assertEquals("glibc.pthread.rseq=0", spec.environment["GLIBC_TUNABLES"])
         assertTrue(spec.environment["SQUARE_PCM_FIFO"]!!.endsWith("pcm"))
         assertFalse(key in s.engine.diagnostics.dump())
-        assertTrue("-k ${SoloistKeys.MASK}" in s.engine.diagnostics.dump())
-        assertTrue("-D ~" in s.engine.diagnostics.dump())
+        assertFalse("Galaxy" in s.engine.diagnostics.dump())
         assertEquals(listOf(39001), s.socket.ports)
     }
 
     @Test
     fun `what Soloist says is read, account, expiry, device and sign-in`() {
-        val s = setup(listOf(running to 0))
+        val s = setup(listOf(running to 0), holding = true)
         s.engine.start()
+        waitFor("account and device") { s.engine.accountConfirmed() && s.engine.status.value.deviceId != null }
         val status = s.engine.status.value
         assertEquals("alice", status.account)
         assertEquals(AccountMatch.SAME, status.accountMatch)
@@ -203,6 +210,7 @@ class SoloistEngineTest {
         assertEquals("0123456789abcdef", status.deviceId)
         assertTrue(s.store.read().current?.expiresAt != null)
         assertTrue(s.engine.decision().soloist)
+        s.engine.stop()
     }
 
     @Test
@@ -278,26 +286,28 @@ class SoloistEngineTest {
     }
 
     @Test
-    fun `signed in from the Spotify app during the pairing, the announcement is withdrawn`() {
-        val pairing = listOf(
-            "I [zeroconf] ZeroConf service on port 43210 path /zc",
-            "I [ws] websocket server listening on 127.0.0.1:39001",
-        )
-        val s = setup(listOf(pairing to 0), paired = false)
+    fun `successful pairing exits before the private playback process starts`() {
+        val pairing = listOf("I [zeroconf] ZeroConf service on port 43210 path /zc")
+        val s = setup(listOf(pairing to 0, (pairing + running) to 0), paired = false)
         s.engine.startPairing()
+        assertTrue(s.launcher.specs.single().pairing)
+        assertTrue("--pair" in s.launcher.specs.single().command)
+        assertFalse("-w" in s.launcher.specs.single().command)
+        assertTrue(s.announcer.withdrawn >= 1)
+        s.scope.advanceTimeBy(101)
+        s.scope.runCurrent()
+        assertEquals(2, s.launcher.specs.size)
+        assertFalse(s.launcher.specs.last().pairing)
         assertEquals(1, s.announcer.announced.size)
         assertFalse(s.engine.status.value.pairing)
-        assertTrue(s.announcer.withdrawn >= 1)
-        assertTrue(File(s.store.binary.parentFile, "engine.json").readText().contains("\"paired\":true"))
     }
 
     @Test
     fun `a sign-in without network starts Soloist again after 10 s`() {
         val offline = listOf("E [http] CURL error: 6 (Could not resolve host)")
         val s = setup(listOf(offline to 0), answers = { emptyList() })
-        File(s.store.binary.parentFile, "engine.json").writeText("""{"paired":true}""")
         s.engine.start()
-        assertTrue(s.engine.diagnostics.dump().contains("sign-in failed on the network"))
+        assertTrue(s.engine.diagnostics.dump().contains("retrying sign-in after network error"))
     }
 
     @Test
@@ -318,7 +328,7 @@ class SoloistEngineTest {
         )
         s.engine.start()
         assertEquals(35, s.engine.status.value.volume)
-        assertTrue(s.engine.diagnostics.dump().contains("command requires authentication"))
+        assertTrue(s.engine.diagnostics.dump().contains("control error"))
         assertFalse(s.engine.send(SoloistMessages.pause()))
     }
 
@@ -379,7 +389,7 @@ class SoloistEngineTest {
         assertEquals(1, s.launcher.specs.size)
         assertFalse(s.launcher.processes.single().isAlive())
         assertFalse(s.engine.status.value.running)
-        assertTrue(s.engine.diagnostics.dump().contains("a stop came during the start"))
+        assertFalse(s.engine.diagnostics.dump().contains("started"))
     }
 
     @Test
@@ -387,10 +397,80 @@ class SoloistEngineTest {
         val s = setup(listOf(running to 0), holding = true)
         s.engine.start()
         waitFor("the start") { s.engine.status.value.running }
+        s.engine.holdRestarts = { false }
         s.engine.onBuildInstalled()
         assertEquals(2, s.launcher.specs.size)
         assertFalse(s.launcher.processes.first().isAlive())
         assertTrue(s.launcher.processes.last().isAlive())
         s.engine.stop()
     }
+    @Test
+    fun unknownAccountCannotSendAndAConflictBeatsConnect() {
+        val noName = running.filterNot { "logged in as" in it }
+        val s = setup(listOf(noName to 0), holding = true)
+        try {
+            s.engine.start()
+            waitFor("auth and Connect id") { s.engine.status.value.loggedIn && s.engine.status.value.deviceId != null }
+            assertFalse(s.engine.send(SoloistMessages.play()))
+            assertFalse(s.engine.accountConfirmed())
+            s.engine.onAppDevices(true, "someone else")
+            assertFalse(s.engine.accountConfirmed())
+            s.engine.onAppDevices(true, "alice")
+            assertTrue(s.engine.send(SoloistMessages.play()))
+        } finally { s.engine.stop() }
+    }
+
+    @Test
+    fun revokedRunningDigestStopsEvenWithAnAllowedCandidate() {
+        val s = setup(listOf(running to 0), holding = true)
+        try {
+            s.engine.start()
+            waitFor("ready") { s.engine.accountConfirmed() }
+            val old = requireNotNull(s.store.read().current).sha256
+            val candidate = File(s.store.binary.parentFile, "replacement").apply { writeText("different build") }
+            s.store.install(candidate, SoloistBuildStore.sha256(candidate), null)
+            (s.host as Host).remotePolicy = SoloistRemotePolicy(blockedSha256 = setOf(old))
+            s.engine.reevaluate()
+            assertFalse(s.launcher.processes.single().isAlive())
+            assertFalse(s.engine.accountConfirmed())
+        } finally { s.engine.stop() }
+    }
+
+    @Test
+    fun logoutClearsAccountDataAndLateSocketCallbacksCannotReauthorize() {
+        val s = setup(listOf(running to 0), holding = true)
+        try {
+            s.engine.start()
+            waitFor("ready") { s.engine.accountConfirmed() }
+            val callback = s.socket.callbacks.single().first
+            val home = s.store.binary.parentFile
+            File(home, "data/session").writeText("fixture")
+            File(home, "cache").mkdirs()
+            File(home, "cache/item").writeText("fixture")
+            (s.host as Host).user = null
+            s.engine.onAppAccountChanged()
+            callback("""{"type":"auth_state","logged_in":true}""")
+            assertFalse(s.engine.status.value.loggedIn)
+            assertFalse(s.launcher.processes.single().isAlive())
+            assertFalse(File(home, "data").exists())
+            assertFalse(File(home, "cache").exists())
+            assertTrue(s.engine.diagnostics.entries().isEmpty())
+        } finally { s.engine.stop() }
+    }
+
+    @Test
+    fun manualOfflineKillsTheProcessAndPreventsASecondLaunch() {
+        val s = setup(listOf(running to 0), holding = true)
+        try {
+            s.engine.start()
+            waitFor("ready") { s.engine.accountConfirmed() }
+            (s.host as Host).networkAllowed = false
+            assertFalse(s.engine.send(SoloistMessages.play()))
+            s.engine.reevaluate()
+            assertFalse(s.launcher.processes.single().isAlive())
+            s.engine.start()
+            assertEquals(1, s.launcher.specs.size)
+        } finally { s.engine.stop() }
+    }
+
 }

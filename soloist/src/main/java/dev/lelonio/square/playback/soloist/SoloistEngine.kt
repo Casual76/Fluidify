@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** What the engine needs from Android and from the rest of the app; faked in tests. */
 interface SoloistHost {
@@ -34,6 +36,7 @@ interface SoloistHost {
     /** The FIFO libsqpulse writes to, made by the audio bridge; null runs Soloist without audio to the app. */
     fun openAudio(): File?
     fun closeAudio()
+    fun muteAudio() = Unit
 
     /** Whether this build and phone can run Soloist ([SoloistRuntime.isSupported]). */
     fun supported(): Boolean
@@ -42,6 +45,7 @@ interface SoloistHost {
     fun wanted(): Boolean
 
     fun online(): Boolean
+    fun networkAllowed(): Boolean = true
 
     /** The phone's name, for Soloist's own Connect name. */
     fun deviceName(): String?
@@ -128,7 +132,7 @@ class SoloistEngine(
     /** Where blocking work runs (the launch, the reading of the log); a plain call in tests. */
     private val background: (String, () -> Unit) -> Unit = { name, work -> thread(name = name, isDaemon = true) { work() } },
 ) {
-    private val _status = MutableStateFlow(SoloistStatus(account = readState().account))
+    private val _status = MutableStateFlow(SoloistStatus())
     val status: StateFlow<SoloistStatus> = _status.asStateFlow()
 
     private val _events = MutableSharedFlow<SoloistEvent>(extraBufferCapacity = 128, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -138,6 +142,8 @@ class SoloistEngine(
 
     private val lock = Any()
     private var process: SoloistProcess? = null
+    private var pendingProcess: SoloistProcess? = null
+    private val keyMutex = Mutex()
     private var launching = false
 
     /** Bumped by every [stop]: a launch that began before it does not leave a Soloist running after it. */
@@ -147,15 +153,21 @@ class SoloistEngine(
     private var channel: SoloistChannel? = null
     private var startedAt = 0L
     private var expiredSaid = false
+    private var networkRetryDelay: Long? = null
 
     /** The SHA-256 of the build the running Soloist was started from. */
     @Volatile
     private var runningSha: String? = null
+    private var runningPairMode = false
+    @Volatile private var runningOwner: String? = null
+    @Volatile private var runningUsername: String? = null
+    @Volatile private var rebinding = false
+    private var socketGeneration = 0L
     private var zeroConf: SoloistLogEvent.ZeroConf? = null
     private var pairingJob: Job? = null
     private var restartJob: Job? = null
     private var portJob: Job? = null
-    private var key: String? = null
+    @Volatile private var key: String? = null
 
     /** A new build is in place while the old one plays: started again once nothing plays. */
     @Volatile
@@ -163,7 +175,6 @@ class SoloistEngine(
     private val crashes = SoloistCrashPolicy()
     private val signInRetry = SignInRetry(clock)
     val qualityWatch = SoloistQualityWatch(clock)
-    private val recent = ArrayDeque<String>()
 
     // ------------------------------------------------------------ the choice
 
@@ -171,19 +182,25 @@ class SoloistEngine(
     fun facts(): SoloistFacts {
         val state = readState()
         val status = _status.value
-        val current = store.read().current
+        val builds = store.read()
+        val current = builds.current
+        val owner = owner()
+        val running = runningSha
+        val sha = running ?: current?.sha256
+        val deadline = builds.deadlines[sha] ?: listOfNotNull(current, builds.previous)
+            .firstOrNull { it.sha256 == sha }?.expiry()
         return SoloistFacts(
             wanted = host.wanted(),
             supported = host.supported(),
-            suspended = !host.policy().allows(current?.sha256),
+            suspended = !host.policy().allows(sha),
             hasKey = hasKey(),
-            // Whole, not only there: a file changed since its download is no binary.
-            hasBinary = current != null && store.verifiedBinary() != null,
-            signedIn = status.loggedIn || state.paired,
-            account = status.accountMatch,
+            hasBinary = running != null || store.launchCandidate() != null,
+            signedIn = owner != null && state.owner == owner && state.paired,
+            account = if (status.otherAccount || owner != null && owner == runningOwner) status.accountMatch else AccountMatch.UNKNOWN,
             gaveUp = status.gaveUp,
-            expired = status.expired,
+            expired = store.clockRolledBack() || deadline != null && deadline <= maxOf(clock(), builds.clockFloor),
             online = host.online(),
+            networkAllowed = host.networkAllowed(),
         )
     }
 
@@ -202,62 +219,77 @@ class SoloistEngine(
      * a sign-in, the brake, the switch): one that should not is stopped. Not
      * started here: who plays decides that (S4).
      */
+    @Synchronized
     fun reevaluate() {
         val running = synchronized(lock) { process?.isAlive() == true || launching }
         if (!running) return
-        val facts = facts()
-        if (!SoloistFallback.shouldRun(facts, _status.value.pairing)) {
-            diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "stopped: ${SoloistFallback.decide(facts).reason ?: "not to run"}")
-            stop()
+        val allowed = host.wanted() && host.networkAllowed() && host.policy().allows(runningSha) && owner() != null
+        val facts = if (allowed) facts() else null
+        if (facts == null || !SoloistFallback.shouldRun(facts, _status.value.pairing)) {
+            if (_status.value.pairing) forgetPairing() else stop(force = true)
+            if (facts?.expired == true) host.onExpired()
         }
     }
 
     // ------------------------------------------------------------- lifecycle
 
     /** Starts Soloist if it should run and is not running. */
+    @Synchronized
     fun start() {
         val launch: Long
         synchronized(lock) {
             if (launching || process?.isAlive() == true) return
             launching = true
-            launch = generation
+            launch = ++generation
         }
         background("soloist-launch") {
             try {
                 launch(launch)
             } catch (t: Throwable) {
-                diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "start failed: ${t.javaClass.simpleName}: ${t.message}")
+                if (synchronized(lock) { generation == launch }) diagnostics.add(SoloistDiagnostics.Event.START_FAILED)
             } finally {
-                synchronized(lock) { launching = false }
+                val retryPair = synchronized(lock) {
+                    launching = false
+                    generation != launch && process == null && _status.value.pairing
+                }
+                if (retryPair) start()
             }
         }
     }
 
     /** Stops it, asked: no relaunch, no giving up. A launch under way is called off. */
-    fun stop() {
+    @Synchronized
+    fun stop(force: Boolean = false) {
         val running: SoloistProcess?
         synchronized(lock) {
             generation++
-            running = process
+            running = process ?: pendingProcess
             process = null
+            pendingProcess = null
+            runningUsername = null
             restartJob?.cancel()
             portJob?.cancel()
         }
         restartWhenIdle = false
-        channel?.close()
+        socketGeneration++
+        val closing = channel
         channel = null
+        closing?.close()
+        if (force) running?.kill()
+        host.closeAudio()
         running?.let {
             val gone = SoloistStop.stop(it)
-            diagnostics.add(SoloistDiagnostics.Kind.PROCESS, if (gone) "stopped" else "did not stop")
+            diagnostics.add(if (gone) SoloistDiagnostics.Event.STOPPED else SoloistDiagnostics.Event.STOP_FAILED)
         }
         val killed = strays(host.home)
-        if (killed > 0) diagnostics.add(SoloistDiagnostics.Kind.PROCESS, "killed $killed left running")
+        if (killed > 0) diagnostics.add(SoloistDiagnostics.Event.STRAYS_STOPPED)
         withdraw()
-        host.closeAudio()
         runningSha = null
+        runningOwner = null
+        runningPairMode = false
         _status.update {
             SoloistStatus(
-                account = it.account, accountMatch = it.accountMatch, gaveUp = it.gaveUp, expired = it.expired,
+                accountMatch = AccountMatch.UNKNOWN, gaveUp = it.gaveUp, expired = it.expired,
                 lastError = it.lastError, expiresInDays = it.expiresInDays,
                 // A restart in the middle of a pairing (the sign-in retry) goes on pairing.
                 pairing = it.pairing,
@@ -266,6 +298,7 @@ class SoloistEngine(
     }
 
     /** For what Soloist reads only when it starts (the quality, the normalisation, a new build). */
+    @Synchronized
     fun restart() {
         stop()
         start()
@@ -274,12 +307,31 @@ class SoloistEngine(
     /** Something changed that may let Soloist run again: a key, a new build, the choice made again. */
     fun retry() {
         crashes.reset()
-        _status.update { it.copy(gaveUp = false, expired = false, lastError = null) }
-        diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "retry")
+        _status.update { it.copy(gaveUp = false, expired = facts().expired, lastError = null) }
+        diagnostics.add(SoloistDiagnostics.Event.RETRY)
     }
 
-    suspend fun setKey(value: String?) {
+    internal fun belongsTo(username: String?) = username != null && readState().owner == accountDigest(username)
+
+    internal suspend fun clearKey() = keyMutex.withLock {
+        keys.set(null)
+        key = null
+        keyPresent = null
+    }
+
+    suspend fun setKey(value: String?) = keyMutex.withLock {
+        val owner = owner() ?: return@withLock
+        synchronized(this) {
+            if (owner != owner()) return@withLock
+            val state = readState()
+            if (state.owner == null) writeState(EngineState(owner = owner))
+            else if (state.owner != owner) return@withLock
+        }
         keys.set(value)
+        if (owner() != owner) {
+            keys.set(null)
+            return@withLock
+        }
         key = null
         keyPresent = null
         retry()
@@ -294,11 +346,15 @@ class SoloistEngine(
         retry()
         val running = synchronized(lock) { process?.isAlive() == true }
         if (!running) return
+        if (!host.policy().allows(runningSha)) {
+            reevaluate()
+            return
+        }
         if (_status.value.playing || holdRestarts()) {
             restartWhenIdle = true
-            diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "new build: Soloist starts again once nothing plays")
+            diagnostics.add(SoloistDiagnostics.Event.RESTART_DEFERRED)
         } else {
-            diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "new build: Soloist starts again")
+            diagnostics.add(SoloistDiagnostics.Event.RESTARTING)
             restart()
         }
     }
@@ -322,7 +378,7 @@ class SoloistEngine(
     fun onReleasedFront() {
         if (restartWhenIdle && !_status.value.playing) {
             restartWhenIdle = false
-            diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "queue let go: starting the new build")
+            diagnostics.add(SoloistDiagnostics.Event.RESTARTING)
             restart()
         } else {
             checkQuality()
@@ -334,145 +390,210 @@ class SoloistEngine(
         val status = _status.value
         val wanted = qualityWatch.effective(host.quality())
         if (SoloistQualityWatch.restartNow(status.quality, wanted, status.playing) && !holdRestarts()) {
-            diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "quality ${status.quality} -> $wanted: starting again")
+            diagnostics.add(SoloistDiagnostics.Event.QUALITY_CHANGED)
             restart()
         }
     }
 
     private fun launch(launch: Long) {
-        val pairing = _status.value.pairing
+        val username = host.appUsername()?.takeIf(String::isNotBlank) ?: return
+        val owner = accountDigest(username)
+        val state = readState()
+        if (rebinding) return
+        val pairing = _status.value.pairing && !state.paired
         val facts = facts()
-        if (!SoloistFallback.shouldRun(facts, pairing)) {
+        if (!SoloistFallback.shouldRun(facts, _status.value.pairing)) {
             // A broken or refused build: the one before, or the renewal.
             if (facts.wanted && facts.supported && !facts.hasBinary || facts.suspended && !host.policy().suspended) {
                 recoverBinary()
             }
-            diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "not started: ${SoloistFallback.decide(facts).reason ?: "not to run"}")
+            if (facts.expired) host.onExpired()
             return
         }
-        val killed = strays(host.home)
-        if (killed > 0) diagnostics.add(SoloistDiagnostics.Kind.PROCESS, "killed $killed left running")
-        host.prepareRuntime()
-        if (store.verifiedBinary() == null) {
-            diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "not started: the binary is not the one recorded")
-            recoverBinary()
-            return
-        }
-        val sha = store.read().current?.sha256
-        if (!host.policy().allows(sha)) {
-            diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "not started: build $sha refused by Fluidify")
-            recoverBinary()
-            return
-        }
+        if (state.owner != owner) return
+        val candidate = store.launchCandidate() ?: return
+        val (build, file) = candidate
+        val sha = build.sha256
+        if (!host.policy().allows(sha) || store.clockRolledBack() || build.expiry() <= store.effectiveNow()) return
         val secret = runBlocking { keys.get() }
         if (secret == null) {
-            diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "not started: no key")
+            diagnostics.add(SoloistDiagnostics.Event.NO_KEY)
             return
         }
-        key = secret
-        host.writeResolver()
-        val quality = qualityWatch.effective(host.quality())
-        val written = SoloistPrefs.write(host.home, quality, host.normalize())
         val name = SoloistConnectName.of(host.deviceName(), host.testBuild)
-        if (synchronized(lock) { generation != launch }) {
-            diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "start called off")
-            return
+        val quality = qualityWatch.effective(host.quality())
+        val fifo = synchronized(this) {
+            if (synchronized(lock) { generation != launch } || owner != owner()) return
+            val killed = strays(host.home)
+            if (killed > 0) diagnostics.add(SoloistDiagnostics.Event.STRAYS_STOPPED)
+            key = secret
+            host.prepareRuntime()
+            host.writeResolver()
+            SoloistPrefs.write(host.home, quality, host.normalize())
+            if (pairing) null else host.openAudio()
         }
-        val fifo = host.openAudio()
         val spec = SoloistLaunchSpec(
-            command = SoloistRuntime.command(host.nativeDir, host.home) +
-                SoloistArgs.of(name, host.home, SoloistCache.sizeMb(host.freeBytes()), secret),
+            command = SoloistRuntime.command(host.nativeDir, host.home, file) +
+                SoloistArgs.of(name, host.home, SoloistCache.sizeMb(host.freeBytes()), secret, pairing = pairing),
             environment = SoloistRuntime.environment(host.nativeDir, host.home, host.tmpDir, fifo),
             directory = host.home,
+            build = candidate,
+            pairing = pairing,
+            onSpawned = { child ->
+                synchronized(lock) {
+                    if (generation != launch) throw SoloistBuildRejected("launch cancelled")
+                    pendingProcess = child
+                    runningSha = sha
+                }
+            },
+            admit = { approve ->
+                synchronized(lock) {
+                    if (generation != launch || owner() != owner || !host.wanted() ||
+                        !host.networkAllowed() || !host.policy().allows(sha)) throw SoloistBuildRejected("launch revoked")
+                    approve()
+                }
+            },
         )
         expiredSaid = false
+        networkRetryDelay = null
         zeroConf = null
-        val started = launcher.start(spec)
+        val started = try {
+            launcher.start(spec)
+        } catch (error: Exception) {
+            synchronized(lock) {
+                if (generation == launch) {
+                    pendingProcess = null
+                    runningSha = null
+                }
+            }
+            host.closeAudio()
+            if (error is SoloistBuildRejected && synchronized(lock) { generation == launch } &&
+                store.verifiedBinary() == null) recoverBinary()
+            throw error
+        }
         val calledOff = synchronized(lock) {
-            if (generation != launch) {
+            if (generation != launch || owner() != owner || !host.networkAllowed() || !host.policy().allows(sha)) {
                 true
             } else {
                 process = started
+                pendingProcess = null
                 startedAt = clock()
                 runningSha = sha
+                runningPairMode = pairing
+                runningOwner = owner
+                runningUsername = username
+                _status.update { it.copy(running = true, connectName = name, lastError = null, quality = quality) }
                 false
             }
         }
         if (calledOff) {
             // Stopped while it was being started: it does not stay.
+            started.kill()
             SoloistStop.stop(started)
             host.closeAudio()
-            diagnostics.add(SoloistDiagnostics.Kind.PROCESS, "started and stopped at once: a stop came during the start")
+            synchronized(lock) {
+                if (generation == launch) {
+                    pendingProcess = null
+                    runningSha = null
+                    diagnostics.add(SoloistDiagnostics.Event.LAUNCH_CANCELLED)
+                }
+            }
             return
         }
-        _status.update { it.copy(running = true, connectName = name, lastError = null, quality = quality) }
-        diagnostics.add(
-            SoloistDiagnostics.Kind.PROCESS,
-            "started pid ${started.pid} (${quality}, normalise ${host.normalize()}, prefs of $written accounts): ${spec.printable(secret)}",
-        )
-        watchPortFile()
-        background("soloist-log") { follow(started) }
+        synchronized(this) {
+            if (!isGeneration(launch)) return
+            diagnostics.add(SoloistDiagnostics.Event.STARTED)
+            if (!pairing) watchPortFile(launch)
+        }
+        background("soloist-log") { follow(started, launch) }
     }
 
     /** The build in use cannot run: the one before if it is whole and allowed, else the renewal is told. */
     private fun recoverBinary() {
         if (store.read().current == null) return
         if (store.rollBack { host.policy().allows(it) }) {
-            diagnostics.add(SoloistDiagnostics.Kind.DOWNLOAD, "back to the previous build ${store.read().current?.sha256}")
+            diagnostics.add(SoloistDiagnostics.Event.ROLLED_BACK)
             retry()
         } else {
-            diagnostics.add(SoloistDiagnostics.Kind.DOWNLOAD, "no usable build: asking for a new one")
+            diagnostics.add(SoloistDiagnostics.Event.RENEWAL_NEEDED)
             host.onBinaryUnusable()
         }
     }
 
     /** Reads what Soloist writes until it exits, then decides what comes next. */
-    private fun follow(running: SoloistProcess) {
+    private fun follow(running: SoloistProcess, launch: Long) {
         runCatching {
-            running.output.bufferedReader().forEachLine { line -> onLine(line) }
-        }
-        val code = runCatching { running.waitFor() }.getOrNull()
-        val asked: Boolean
-        val ranFor: Long
-        val sha: String?
-        synchronized(lock) {
-            asked = process !== running
-            ranFor = clock() - startedAt
-            sha = runningSha
-            if (!asked) {
-                process = null
-                runningSha = null
-            }
-        }
-        if (!asked) {
-            channel?.close()
-            channel = null
-        }
-        diagnostics.add(SoloistDiagnostics.Kind.PROCESS, "exited $code after ${ranFor / 1000} s${if (asked) " (asked)" else ""}")
-        if (asked) return
-        withdraw()
-        host.closeAudio()
-        val said = synchronized(recent) { recent.lastOrNull { "error" in it.lowercase() } ?: recent.lastOrNull() }
-        _status.update { it.copy(running = false, loggedIn = false, active = null, playback = null, quality = null, lastError = said?.let(SoloistLog::message)) }
-        if (!host.wanted()) return
-        if (code == SoloistCrashPolicy.EXIT_EXPIRED || expiredSaid) {
-            onExpiredExit(sha)
-            return
-        }
-        when (val action = crashes.onExit(code, ranFor, expiredSaid)) {
-            is ExitAction.Restart -> {
-                diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "starting again in ${action.afterMs} ms")
-                restartJob = scope.launch {
-                    delay(action.afterMs)
-                    start()
+            running.output.bufferedReader().forEachLine { line ->
+                synchronized(this) {
+                    if (isGeneration(launch)) onLine(line, launch)
                 }
             }
-            is ExitAction.GiveUp -> {
-                _status.update { it.copy(gaveUp = true, expired = action.expired) }
-                diagnostics.add(SoloistDiagnostics.Kind.FALLBACK, "gave up: two exits soon after starting")
+        }
+        val code = runCatching { running.waitFor() }.getOrNull()
+        synchronized(this) {
+            if (!isGeneration(launch)) return
+            val sha = runningSha
+            val pairMode = runningPairMode
+            val owner = runningOwner
+            val ranFor = clock() - startedAt
+            synchronized(lock) {
+                process = null
+                runningSha = null
+                runningPairMode = false
+                runningOwner = null
+                runningUsername = null
+                generation++
+            }
+            portJob?.cancel()
+            socketGeneration++
+            val closing = channel
+            channel = null
+            closing?.close()
+            withdraw()
+            host.closeAudio()
+            _status.update { it.copy(running = false, loggedIn = false, active = null, playback = null, quality = null,
+                account = null, deviceId = null, accountMatch = AccountMatch.UNKNOWN) }
+            diagnostics.add(SoloistDiagnostics.Event.EXITED)
+            if (!host.wanted() || !host.networkAllowed() || owner != owner()) return
+            if (code == SoloistCrashPolicy.EXIT_EXPIRED || expiredSaid) {
+                onExpiredExit(sha)
+                return
+            }
+            if (pairMode) {
+                if (code == 0 && _status.value.pairing) {
+                    writeState(readState().copy(paired = true))
+                    scheduleRestart(100)
+                } else {
+                    cancelPairing()
+                    clearSession()
+                }
+                return
+            }
+            when (val action = crashes.onExit(code, ranFor, expiredSaid)) {
+                is ExitAction.Restart -> scheduleRestart(networkRetryDelay ?: action.afterMs)
+                is ExitAction.GiveUp -> {
+                    if (sha == store.read().current?.sha256 && store.rollBack { host.policy().allows(it) }) {
+                        retry()
+                        scheduleRestart(100)
+                    } else _status.update { it.copy(gaveUp = true, expired = action.expired) }
+                }
             }
         }
     }
+
+    private fun scheduleRestart(afterMs: Long) {
+        val expected = synchronized(lock) { generation }
+        restartJob?.cancel()
+        restartJob = scope.launch {
+            delay(afterMs)
+            synchronized(this@SoloistEngine) {
+                if (synchronized(lock) { generation == expected }) start()
+            }
+        }
+    }
+
+    private fun isGeneration(expected: Long): Boolean =
+        synchronized(lock) { generation == expected && process != null }
 
     /**
      * The build Soloist ran has expired. If a newer one is in place already
@@ -480,42 +601,44 @@ class SoloistEngine(
      * that build is marked expired, librespot plays, and the renewal runs now.
      */
     private fun onExpiredExit(sha: String?) {
+        sha?.let(store::markExpired)
         val current = store.read().current
-        if (sha != null && current != null && current.sha256 != sha && current.expiry() > clock() && store.verifiedBinary() != null) {
-            diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "build $sha expired; starting with the newer ${current.sha256}")
+        if (sha != null && current != null && current.sha256 != sha && current.expiry() > store.effectiveNow() && store.verifiedBinary() != null) {
+            diagnostics.add(SoloistDiagnostics.Event.BUILD_EXPIRED)
             crashes.reset()
-            restartJob = scope.launch {
-                delay(SoloistCrashPolicy.RESTART_AFTER_MS)
-                start()
-            }
+            scheduleRestart(SoloistCrashPolicy.RESTART_AFTER_MS)
             return
         }
-        sha?.let(store::markExpired)
         _status.update { it.copy(gaveUp = true, expired = true) }
-        diagnostics.add(SoloistDiagnostics.Kind.FALLBACK, "build expired: librespot plays until a new one; renewal asked")
+        diagnostics.add(SoloistDiagnostics.Event.BUILD_EXPIRED)
         host.onExpired()
     }
 
-    private fun onLine(raw: String) {
-        val line = SoloistKeys.redact(SoloistLog.clean(raw), key)
-        synchronized(recent) {
-            recent.addLast(line)
-            while (recent.size > 30) recent.removeFirst()
+    private fun onLine(raw: String, launch: Long) {
+        for (event in SoloistLog.read(raw)) {
+            if (!isGeneration(launch)) return
+            onLogEvent(event, launch)
         }
-        for (event in SoloistLog.read(raw)) onLogEvent(event, line)
     }
 
-    private fun onLogEvent(event: SoloistLogEvent, line: String) {
+    private fun onLogEvent(event: SoloistLogEvent, launch: Long) {
         when (event) {
-            is SoloistLogEvent.WebSocket -> connect(event.port)
+            is SoloistLogEvent.WebSocket -> if (!runningPairMode) connect(event.port, launch)
             is SoloistLogEvent.ZeroConf -> {
                 zeroConf = event
-                if (_status.value.pairing) announce()
+                if (runningPairMode && _status.value.pairing) announce()
             }
             is SoloistLogEvent.Expires -> {
                 // On the record of the build this Soloist runs, not of one installed since.
                 runningSha?.let { store.recordExpiry(it, event.days) }
-                if (event.days <= 0) expiredSaid = true
+                if (event.days <= 0) {
+                    expiredSaid = true
+                    scope.launch {
+                        synchronized(this@SoloistEngine) {
+                            if (isGeneration(launch)) reevaluate()
+                        }
+                    }
+                }
                 _status.update { it.copy(expiresInDays = event.days) }
             }
             is SoloistLogEvent.LoggedIn -> onAccount(event.username)
@@ -526,63 +649,78 @@ class SoloistEngine(
             is SoloistLogEvent.Speech -> _status.update { it.copy(speechNext = event.speech) }
             SoloistLogEvent.Automix -> _status.update { it.copy(automix = true) }
             is SoloistLogEvent.OwnCrossfade -> _status.update { it.copy(ownCrossfade = event.on) }
-            is SoloistLogEvent.Seccomp -> diagnostics.add(SoloistDiagnostics.Kind.LOG, "sandbox refused system call ${event.syscall}")
-            is SoloistLogEvent.Pcm -> diagnostics.add(
-                SoloistDiagnostics.Kind.AUDIO,
-                "stream format ${event.format}, ${event.rate} Hz, ${event.channels} ch${if (event.supported) "" else " (not supported)"}",
-            )
-            is SoloistLogEvent.LaunchError -> diagnostics.add(SoloistDiagnostics.Kind.PROCESS, "launcher: ${event.message}")
-            is SoloistLogEvent.Problem -> diagnostics.add(SoloistDiagnostics.Kind.LOG, line)
+            is SoloistLogEvent.Seccomp -> diagnostics.add(SoloistDiagnostics.Event.SYSCALL_REFUSED)
+            is SoloistLogEvent.Pcm -> diagnostics.pcm(event.format, event.rate, event.channels, event.supported)
+            is SoloistLogEvent.LaunchError -> diagnostics.add(SoloistDiagnostics.Event.LAUNCH_ERROR)
+            is SoloistLogEvent.Problem -> diagnostics.add(SoloistDiagnostics.Event.LOG_PROBLEM)
         }
     }
 
     private fun onAccount(username: String) {
         val match = SoloistAccountCheck.match(username, host.appUsername())
-        writeState(readState().copy(account = username, paired = true))
         _status.update { it.copy(account = username, accountMatch = match) }
-        diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "signed in; account ${match.name.lowercase()} as the app's")
         if (match == AccountMatch.DIFFERENT) stopForOtherAccount()
+        else if (match == AccountMatch.SAME && _status.value.loggedIn) confirmAccount()
     }
 
-    /** From S5: Soloist's device seen, or not, in the app account's Connect devices. */
-    fun onAppDevices(seen: Boolean) {
-        val match = SoloistAccountCheck.match(_status.value.account, host.appUsername(), seen)
+    /** The sighting belongs to the account that fetched it and to this process's device. */
+    @Synchronized
+    fun onAppDevices(seen: Boolean, appUser: String? = host.appUsername(), device: String? = _status.value.deviceId) {
+        val status = _status.value
+        if (device == null || status.deviceId != device || !status.loggedIn || status.otherAccount ||
+            appUser == null || appUser != host.appUsername() || owner() != runningOwner) return
+        val match = SoloistAccountCheck.match(status.account, appUser, seen)
         _status.update { it.copy(accountMatch = match) }
         if (match == AccountMatch.DIFFERENT) stopForOtherAccount()
+        else if (match == AccountMatch.SAME) confirmAccount()
     }
 
-    /**
-     * The app signed in to another account (or out): Soloist's account is
-     * weighed again from its name, and Soloist stops if it is not the app's.
-     * The device sighting starts over on the app's side (SoloistLink).
-     */
+    @Synchronized
     fun onAppAccountChanged() {
-        val match = SoloistAccountCheck.match(_status.value.account, host.appUsername())
-        _status.update { it.copy(accountMatch = match) }
-        diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "the app's account changed; Soloist's is ${match.name.lowercase()}")
-        if (match == AccountMatch.DIFFERENT) stopForOtherAccount() else scope.launch { reevaluate() }
+        forgetPairing()
+        diagnostics.clear()
     }
 
-    /** Another account's speaker on this phone: stopped at once (the Soloist page offers [forgetPairing]). */
     private fun stopForOtherAccount() {
-        diagnostics.add(SoloistDiagnostics.Kind.FALLBACK, "signed in to another account than the app's: stopped")
-        if (_status.value.pairing) {
-            pairingJob?.cancel()
-            _status.update { it.copy(pairing = false) }
+        forgetPairing()
+        _status.update { it.copy(accountMatch = AccountMatch.DIFFERENT) }
+        diagnostics.add(SoloistDiagnostics.Event.ACCOUNT_MISMATCH)
+    }
+
+    private fun confirmAccount() {
+        val state = readState()
+        val owner = owner()
+        if (owner != null && state.owner == owner && runningOwner == owner) {
+            if (!state.confirmed) writeState(state.copy(confirmed = true))
+            runningSha?.let(store::confirmLaunch)
+            diagnostics.add(SoloistDiagnostics.Event.ACCOUNT_CONFIRMED)
+            if (_status.value.pairing) finishPairing()
         }
-        // Not on the thread that reads Soloist's log, which stop() waits for.
-        scope.launch { reevaluate() }
+    }
+
+    /** Shared gate for PCM, commands, volume, Connect and Jam. */
+    fun accountConfirmed(): Boolean {
+        val snapshot = _status.value
+        val username = host.appUsername()
+        return username != null && username == runningUsername && snapshot.running && snapshot.loggedIn &&
+            snapshot.accountMatch == AccountMatch.SAME && host.wanted() && host.networkAllowed() &&
+            host.policy().allows(runningSha)
     }
 
     private fun onNetworkError() {
         if (_status.value.loggedIn) return
         val wait = signInRetry.onNetworkError() ?: return
-        diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "sign-in failed on the network: starting again in ${wait / 1000} s")
+        networkRetryDelay = wait
+        diagnostics.add(SoloistDiagnostics.Event.NETWORK_RETRY)
+        val expected = synchronized(lock) { generation }
+        restartJob?.cancel()
         restartJob = scope.launch {
             delay(wait)
-            if (!_status.value.loggedIn && process?.isAlive() == true && host.wanted()) {
-                signInRetry.onRestarted()
-                restart()
+            synchronized(this@SoloistEngine) {
+                if (isGeneration(expected) && !_status.value.loggedIn && host.wanted() && host.networkAllowed()) {
+                    signInRetry.onRestarted()
+                    restart()
+                }
             }
         }
     }
@@ -590,29 +728,43 @@ class SoloistEngine(
     // ------------------------------------------------------------ WebSocket
 
     /** Soloist writes its port to `data/ws.port`, steadier than its log: read a few times after a start. */
-    private fun watchPortFile() {
+    private fun watchPortFile(launch: Long) {
         portJob?.cancel()
         portJob = scope.launch {
             for (wait in longArrayOf(500, 1_000, 2_000, 4_000, 8_000)) {
                 delay(wait)
-                if (channel != null || process?.isAlive() != true) return@launch
-                SoloistArgs.readPort(host.home)?.let { connect(it) }
+                synchronized(this@SoloistEngine) {
+                    if (!isGeneration(launch)) return@launch
+                    if (channel == null) SoloistArgs.readPort(host.home)?.let { connect(it, launch) }
+                }
             }
         }
     }
 
-    @Synchronized
-    private fun connect(port: Int) {
-        if (channel != null) return
+    private fun connect(port: Int, launch: Long) {
+        if (channel != null || runningPairMode || !isGeneration(launch)) return
+        val ticket = ++socketGeneration
         channel = connector.connect(
             port,
-            onText = ::onSocketText,
-            onClosed = { error ->
-                channel = null
-                if (error != null) diagnostics.add(SoloistDiagnostics.Kind.SOCKET, "closed: ${error.javaClass.simpleName}")
+            onText = { text ->
+                synchronized(this) {
+                    if (ticket == socketGeneration && isGeneration(launch)) onSocketText(text)
+                }
+            },
+            onClosed = {
+                synchronized(this) {
+                    if (ticket == socketGeneration && isGeneration(launch)) {
+                        socketGeneration++
+                        channel = null
+                        _status.update { it.copy(loggedIn = false, active = null, playback = null,
+                            account = null, accountMatch = AccountMatch.UNKNOWN) }
+                        host.muteAudio()
+                        watchPortFile(launch)
+                    }
+                }
             },
         )
-        diagnostics.add(SoloistDiagnostics.Kind.SOCKET, "connected on $port")
+        diagnostics.add(SoloistDiagnostics.Event.SOCKET_OPENED)
         _connected.value = _connected.value + 1
     }
 
@@ -623,33 +775,34 @@ class SoloistEngine(
 
     private fun onSocketText(text: String) {
         val event = SoloistMessages.parse(text) ?: return
+        if (event is SoloistEvent.AuthState) onAuth(event.loggedIn, event.active)
+        if (!accountConfirmed()) return
         when (event) {
-            is SoloistEvent.AuthState -> onAuth(event.loggedIn, event.active)
             is SoloistEvent.PlaybackState -> {
                 _status.update { it.copy(active = event.active ?: it.active, volume = event.volume ?: it.volume) }
                 event.status?.let(::onPlayback)
-                if (!_status.value.loggedIn) onAuth(true, event.active)
             }
             is SoloistEvent.PlaybackChanged -> onPlayback(event.status)
             is SoloistEvent.DeviceChanged -> _status.update { it.copy(active = event.active ?: it.active) }
             is SoloistEvent.VolumeChanged -> _status.update { it.copy(volume = event.volume) }
-            is SoloistEvent.Error -> diagnostics.add(SoloistDiagnostics.Kind.SOCKET, "Soloist says: ${event.message}")
+            is SoloistEvent.Error -> diagnostics.add(SoloistDiagnostics.Event.SOCKET_ERROR)
             else -> Unit
         }
         _events.tryEmit(event)
     }
 
     private fun onPlayback(playback: String) {
+        val expected = synchronized(lock) { generation }
         val was = _status.value.playback
         _status.update { it.copy(playback = playback) }
         if (playback == "buffering" && was == "playing") qualityWatch.onBuffering()
         if (!_status.value.playing && was != playback) {
             if (restartWhenIdle && !holdRestarts()) {
                 restartWhenIdle = false
-                diagnostics.add(SoloistDiagnostics.Kind.ENGINE, "nothing plays: starting the new build")
-                scope.launch { restart() }
+                diagnostics.add(SoloistDiagnostics.Event.RESTARTING)
+                scope.launch { synchronized(this@SoloistEngine) { if (isGeneration(expected)) restart() } }
             } else {
-                scope.launch { checkQuality() }
+                scope.launch { synchronized(this@SoloistEngine) { if (isGeneration(expected)) checkQuality() } }
             }
         }
     }
@@ -664,9 +817,9 @@ class SoloistEngine(
         _status.update { it.copy(loggedIn = loggedIn, active = active ?: it.active) }
         if (loggedIn && !was) {
             signInRetry.onSignedIn()
-            val state = readState()
-            if (!state.paired) writeState(state.copy(paired = true))
-            if (_status.value.pairing) finishPairing()
+            if (_status.value.accountMatch == AccountMatch.SAME) confirmAccount()
+        } else if (was && !loggedIn) {
+            forgetPairing()
         }
     }
 
@@ -679,7 +832,8 @@ class SoloistEngine(
     }
 
     /** Sends [message] (from [SoloistMessages]); false without a connection. */
-    fun send(message: String): Boolean = channel?.send(message) ?: false
+    @Synchronized
+    fun send(message: String): Boolean = accountConfirmed() && channel?.send(message) == true
 
     // ------------------------------------------------------------- pairing
 
@@ -687,33 +841,39 @@ class SoloistEngine(
      * The guide's third step: Soloist is announced on the network (only now)
      * until the Spotify app on another device signs it in, or [timeoutMs].
      */
+    @Synchronized
     fun startPairing(timeoutMs: Long = PAIRING_TIMEOUT_MS) {
-        // A new pairing may be another account: the name remembered from the
-        // last one is forgotten, so it cannot vouch for this one (#261).
-        writeState(readState().copy(account = null))
-        _status.update { it.copy(pairing = true, account = null, accountMatch = AccountMatch.UNKNOWN) }
-        diagnostics.add(SoloistDiagnostics.Kind.PAIRING, "pairing as ${SoloistConnectName.of(host.deviceName(), host.testBuild)}")
-        pairingJob?.cancel()
+        val owner = owner() ?: return
+        if (!host.wanted() || !host.networkAllowed() || host.policy().suspended) return
+        rebinding = true
+        try {
+            forgetPairing()
+            if (owner != owner()) return
+            writeState(EngineState(owner = owner))
+            _status.update { it.copy(pairing = true) }
+        } finally {
+            rebinding = false
+        }
         pairingJob = scope.launch {
             delay(timeoutMs)
-            if (_status.value.pairing) {
-                diagnostics.add(SoloistDiagnostics.Kind.PAIRING, "pairing timed out")
-                stopPairing()
-            }
+            synchronized(this@SoloistEngine) { if (_status.value.pairing) stopPairing() }
         }
-        if (zeroConf != null && process?.isAlive() == true) announce() else start()
+        start()
     }
 
-    /** The pairing ends: the announcement is withdrawn, and a Soloist never signed in is stopped. */
+    @Synchronized
     fun stopPairing() {
+        if (_status.value.pairing) forgetPairing()
+    }
+
+    private fun cancelPairing() {
         pairingJob?.cancel()
-        withdraw()
         _status.update { it.copy(pairing = false) }
-        reevaluate()
+        withdraw()
     }
 
     private fun finishPairing() {
-        diagnostics.add(SoloistDiagnostics.Kind.PAIRING, "signed in: announcement withdrawn")
+        diagnostics.add(SoloistDiagnostics.Event.PAIR_FINISHED)
         pairingJob?.cancel()
         withdraw()
         _status.update { it.copy(pairing = false) }
@@ -724,7 +884,7 @@ class SoloistEngine(
         val name = SoloistConnectName.of(host.deviceName(), host.testBuild)
         announcer.announce(name, service.port, service.path)
         _status.update { it.copy(announced = true) }
-        diagnostics.add(SoloistDiagnostics.Kind.PAIRING, "announced on port ${service.port}")
+        diagnostics.add(SoloistDiagnostics.Event.PAIR_ADVERTISED)
     }
 
     private fun withdraw() {
@@ -736,7 +896,18 @@ class SoloistEngine(
     // ---------------------------------------------------------------- state
 
     @kotlinx.serialization.Serializable
-    internal data class EngineState(val paired: Boolean = false, val account: String? = null)
+    internal data class EngineState(
+        val paired: Boolean = false,
+        val owner: String? = null,
+        val confirmed: Boolean = false,
+    )
+
+    fun savedPairingConfirmed(): Boolean {
+        val state = readState()
+        return state.confirmed && state.owner != null && state.owner == owner()
+    }
+
+    private fun owner(): String? = host.appUsername()?.takeIf(String::isNotBlank)?.let(::accountDigest)
 
     private val stateFile get() = File(host.home, "engine.json")
 
@@ -746,7 +917,7 @@ class SoloistEngine(
     private fun writeState(state: EngineState) {
         runCatching {
             host.home.mkdirs()
-            stateFile.writeText(STATE_JSON.encodeToString(EngineState.serializer(), state))
+            writeAtomically(stateFile, STATE_JSON.encodeToString(EngineState.serializer(), state))
         }
     }
 
@@ -755,16 +926,26 @@ class SoloistEngine(
      * account remembered. For another account than the app's, or a listener
      * who signs Soloist out; the next use goes through the pairing again.
      */
+    @Synchronized
     fun forgetPairing() {
-        stopPairing()
-        stop()
+        cancelPairing()
+        stop(force = true)
+        clearSession()
+    }
+
+    private fun clearSession() {
         writeState(EngineState())
         File(host.home, "data").deleteRecursively()
+        File(host.home, "cache").deleteRecursively()
+        File(host.home, SoloistArgs.CONTROL_SOCKET).delete()
         _status.value = SoloistStatus()
-        diagnostics.add(SoloistDiagnostics.Kind.PAIRING, "pairing forgotten")
     }
 
     companion object {
+        internal fun accountDigest(identity: String): String =
+            java.security.MessageDigest.getInstance("SHA-256").digest(identity.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+
         const val PAIRING_TIMEOUT_MS = 10 * 60_000L
 
         // In the companion: the status is made from the saved state while the
