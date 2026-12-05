@@ -186,3 +186,39 @@ Galaxy Tab S9 fisico (SM-X710, Android 17), utente 0. Orari locali (CET). APK E4
 | Recenti e Device | Rimossa solo «Fluidify E4 Prova». Device chiuso alle 00:24 con tablet acceso e sbloccato. |
 
 Durante il giro ho usato soltanto la copia E4 per le prove in app. La libreria Spotify non è stata modificata. Nessun invio, nessuna preparazione ZIP e nessun uso del foglio di condivisione.
+
+## Esiti dell'aggiunta T
+
+6 dicembre, orari CET. Galaxy Tab S9 fisico (SM-X710), utente 0, copia E4 2.1.0-beta.7 (31). Riferimento del ripristino verificato dall'engine alle 00:24.
+
+| Passo | Ora | Esito | Riscontro |
+|---|---|---|---|
+| T0 | 00:25–00:29 | **OK** | Device agganciato al Tab S9. `isKeyguardShowing=false`, utente corrente 0. Annotato il volume multimediale a 1/15, valore fine 10, e confermato a 0 dopo la regolazione. Avvio della `MainActivity` di E4 con componente esplicito. Home e Libreria visibili con la sessione Spotify già attiva. |
+| T1 | 00:29–00:34 | **KO** | Cambiati i filtri Playlist, Album, Artisti e Download. Provato il cambio griglia/elenco con scorrimento e ritorno alla disposizione iniziale. Il controllo dei doppioni resta NV in assenza di un doppione di riferimento verificabile. Dalla ricerca di «HUMBLE.» erano visibili il badge «E», le due voci «Vai all'album» e «Vai all'artista» e la data «14 aprile 2017» nel menu. «Vai all'album» ha aperto *DAMN.* e il nome di Kendrick Lamar ha aperto la pagina artista. **L9 si ferma qui.** A caricamento concluso, dopo il conteggio degli ascoltatori mensili iniziava direttamente «Brani principali», senza «Ultima uscita». [Ritaglio della sola pagina pubblica](prove-notte-tab/T1-L9-ultima-uscita-assente.png). Restano NV le altre varianti di L1, L7–L9, la ricerca paginata L10, l'ordinamento L11 e il passaggio a testo 200%. |
+| T2 | — | **NV** | Giro fermato al KO di T1. |
+| T3 | — | **NV** | Giro fermato al KO di T1. |
+| T4 | — | **NV** | Esclusa dall'engine. Nessun intervento sulla rete del tablet. |
+| T5 | — | **NV** | Giro fermato al KO di T1. |
+| TR | 00:34–00:35 | **OK** | Ripristino avviato subito dopo il KO. **Tablet libero alle 00:35**. Avvisati entrambi gli orchestratori. |
+
+### Riscontro dal logcat di E4
+
+`12-06 00:33:07.058 15301 15301 I SquareUi: artist 2YZyLoL8N0Wb9xBt1NhZWg from the gateway: 10 songs, 10/11 albums, 10/23 singles`
+
+Il log conferma che il gateway ha restituito brani, album e singoli per l'artista. La scheda mancante è documentata dal ritaglio. La riga di log non stabilisce se la risposta del gateway includesse il campo «Ultima uscita».
+
+### Ripristino dell'aggiunta T
+
+| Voce | Verifica finale |
+|---|---|
+| Audio | E4 era in pausa prima della chiusura. Sessione E4 assente dopo la rimozione della scheda. Volume multimediale verificato a 1/15, valore fine dell'altoparlante 10, come in T0. `cmd media_session volume` è stato usato col solo utente corrente 0, verificato prima delle regolazioni, perché il comando non accetta `--user`. |
+| Copia E4 | Presente per l'utente 0, versione e date di installazione e aggiornamento identiche a T0. Lingua dell'app `it`. L'accesso è stato verificato in T0 e conservato. |
+| Schermo e rotazione | `isKeyguardShowing=false`. Dimensioni fisiche 1600 × 2560, densità 340, senza override. Rotazione utente 0, automatica 1. |
+| Testo e animazioni | `font_scale=1.0`. Scale finestra, transizione e durata animatore a 1/1/1. |
+| Tema, lingua e tastiera del sistema | Tema chiaro (`ui_night_mode=1`), `system_locales=it-IT,en-US`, `persist.sys.locale=it-IT`, PixelBoard. |
+| Alimentazione, frequenza e termico | `stay_on_while_plugged_in=2`, `peak_refresh_rate=null`, `min_refresh_rate=null`, stato termico 0. |
+| Archivio | 87 voci in `/sdcard` in T0 e TR. Manifesto `agent-device-recording-active.json` assente in entrambi i controlli. |
+| Fluidify originale | Sempre presente per l'utente 0. Versione 2.1.0-beta.7, codice 31, prima installazione 8/9/2026 09:28:57, ultimo aggiornamento 3/12/2026 07:24:55. Valori identici in T0 e TR. |
+| Recenti e Device | Rimossa solo la scheda «Fluidify E4 Prova», identificata nello snapshot. Nessun task E4 dopo la rimozione. Le schede delle Impostazioni erano ancora presenti. Device chiuso senza spegnere il tablet e comando legato alla sessione rimosso. |
+
+La prova ha consultato la libreria e aperto contenuti pubblici nella copia E4. Nessuna modifica alla libreria Spotify. La ricerca di prova può comparire nello storico locale della copia.
