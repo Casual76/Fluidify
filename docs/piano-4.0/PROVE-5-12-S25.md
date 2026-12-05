@@ -1,0 +1,52 @@
+# Fluidify, prove sul Galaxy S25 — 5 dicembre, finestra 16:20–17:20
+
+Questo è un pezzo del **blocco A**, con Soloist spento: le prove che stanno in circa 50 minuti **senza orologio, senza PC e senza Pampa Store**. È la prima volta che la 4.0 (engine R28, ondata 4, R27, R28) gira su un telefono vero. Il resto dei blocchi A e B resta in [PROVE-SESSIONE.md](PROVE-SESSIONE.md).
+
+## L'APK
+
+| Cosa | Valore |
+|---|---|
+| File | `C:\Users\casua\AppData\Local\Temp\claude\19d7b94059d28e40\264a45a7-8877-449c-96f3-ee240fb87d98\scratchpad\fluidify-e4-r28-e54db2d7.apk` (copia dell'APK della corsa finale della R28, ramo `t3/fluidify-r28`, `e54db2d7`) |
+| SHA-256 | `26a8457551c7505007608ca2042fcf2eff408c7e221b5e9786195b766b427417` |
+| Pacchetto | `dev.pampa.fluidify.e4`, versione 2.1.0-beta.7 (31), etichetta «Fluidify E4 Test» |
+| Firma | chiave di **debug** del PC (`CN=Android Debug`, SHA-256 del certificato `d7a409a3…497e`). Senza orologio non serve la coppia firmata con la chiave di rilascio |
+| Contenuto | Soloist incluso ma **spento** (non si accende oggi); `arm64-v8a` |
+
+Non contiene ancora la R29 (inchiostro delle storie) né le correzioni di sicurezza di Soloist S8, che oggi non si provano.
+
+## Cosa serve da Alessio
+
+- **Entrare in Spotify sulla copia `.e4`** all'inizio (passo 3, circa 2 minuti). Senza l'accesso le prove non si possono fare: l'agente si ferma e lo scrive.
+
+## Regole del telefono (dall'orchestratore dell'engine)
+
+- `--user 0` in ogni comando `pm`, `am`, `cmd`, `install` e `uninstall`. Gli utenti 10 e 150 non si toccano mai.
+- La densità 420 è un override di Alessio: **non si tocca**.
+- `peak_refresh_rate` e `min_refresh_rate` sono null. Non si forzano; se per errore si forzano, alla fine `settings delete`.
+- **Mai il foglio di condivisione di Android. Mai il tasto di accensione.** Con «Apri con» non si sceglie mai un'app.
+- **Fluidify vero (`dev.pampa.fluidify`) non si apre e non si tocca.** Lo stesso vale per le altre app di Alessio: Spotify, Pampa Store, PampAI, Proton Pass. Se se ne apre una per sbaglio: Indietro, fermarsi e scriverlo.
+- Prima di ogni tocco su un campo di testo serve uno snapshot. Se compare un riquadro di password o di riempimento automatico, si chiude con Indietro e non si tocca.
+- Un agente solo sul telefono. `device_open`, poi un comando innocuo prima di installare, `device_close` alla fine.
+- `adb shell`: niente virgolette annidate. Gli script sul telefono vanno in un file e si lanciano da lì. Niente `grep -r` o `find` fuori dalle cartelle del pacchetto di prova.
+- Se compare la schermata di blocco (`isKeyguardShowing`), ci si ferma e lo si scrive. Non si sblocca.
+
+## Il copione
+
+| # | Tempo | Passi | Cosa si guarda |
+|---|---|---|---|
+| 0 | 5 min | `device_list`, `device_open` sul S25 (`RFCY61FZDHW`), un comando innocuo (`getprop ro.product.model`). Poi `isKeyguardShowing`. **Annotare** densità, dimensione del carattere, tastiera predefinita, tema, rotazione automatica, `peak_refresh_rate`/`min_refresh_rate`, lingua del sistema. Controllare se esiste già `dev.pampa.fluidify.e4`: se c'è con un'altra firma, **fermarsi e scriverlo**, non disinstallare dati che non sono nostri. Verificare lo SHA-256 dell'APK e installarlo: `adb install --user 0 <apk>` | `dev.pampa.fluidify` intatto (versione e data di installazione uguali prima e dopo). La copia `.e4` installata accanto |
+| 1 | 5 min | **A1, parte telefono.** Icona «Fluidify E4 Test» e le tre scorciatoie E4 (pressione lunga sull'icona, poi Indietro). Link: `adb shell cmd package query-activities --user 0 -a android.intent.action.VIEW -d <link>` per `spotify:track:4uLU6hMCjMI75M1A2tKUQC`, `https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC` e `https://link.tospotify.com/abc`. Nessun link si apre a schermo | `dev.pampa.fluidify.e4` **non** compare fra le attività che gestiscono i tre link |
+| 2 | 2 min | Aprire la copia `.e4` | Prima schermata, colore Iris, nessun crash (`logcat` del pacchetto) |
+| 3 | 3 min | **Alessio entra in Spotify** sulla copia `.e4`. L'agente aspetta e non tocca i campi dell'accesso. Poi chiudere la copia dalle recenti e riaprirla | L'accesso resta dopo il riavvio |
+| 4 | 10 min | **A14, R10 senza PC.** Impostazioni → Riproduzione: «Continua a suonare se chiudi l'app» è **spento**. Suonare una playlist, togliere la copia dalle recenti: la musica si ferma. Accendere l'interruttore, suonare, togliere dalle recenti: la musica continua, e dalla notifica si mette in pausa. Provarlo anche subito dopo un play da avvio a freddo, mentre il brano carica. Alla fine **rispegnere** l'interruttore | Come scritto, nessun crash |
+| 5 | 8 min | **A21, ricerche recenti.** Cercare e suonare due brani. Cercare e aprire un artista, poi un album, poi una playlist. Svuotare la casella. Toccare l'artista. Trascinare l'album a destra, poi «Annulla». Trascinare un brano a sinistra, che va in coda. Da «…» togliere un altro brano e aspettare 5 s. Toccare un brano. **Senza** il cambio di lingua e senza uscire dall'account | In cima: playlist, album, artista (foto tonda) con le etichette; il resto come in A21 |
+| 6 | 9 min | **A22, la canzone del Wrapped in coda** (solo se il Wrapped è disponibile sull'account; se non c'è, saltare e scriverlo). Con una canzone in riproduzione aprire le storie e toccare la canzone in fondo a una storia. Toccare di nuovo. Chiudere e aprire la coda. Ripetere con un **file locale** solo se ce n'è già uno: non si aggiungono file | Pillola con la spunta, storie aperte, canzone di prima ferma e poi ripresa dal suo punto, canzone del Wrapped subito dopo in coda; con il file locale, il rifiuto e la pillola senza spunta |
+| 7 | 4 min | **A27 ridotta.** Lingua dell'app in **tedesco**, dalle impostazioni della copia `.e4`, non quella del sistema. Informazioni → «Problem melden»: leggere il foglio. **Non** premere «ZIP-Datei vorbereiten», perché porta al foglio Condividi. Chiudere con Indietro. Rimettere l'**italiano** | «Was stimmt nicht?», «Was gesendet wird», «Alles anzeigen, was gesendet wird» |
+| 8 | 2 min | **A11.** Informazioni | Si leggono lo stato del controllo degli aggiornamenti e il canale |
+| R | 8 min | **Ripristino.** Fermare la musica. Lingua della copia in italiano. Interruttore R10 spento. `adb uninstall --user 0 dev.pampa.fluidify.e4`. Rimettere **identici** densità, carattere, tastiera, tema, rotazione e lingua; per i refresh, `settings delete` solo se li abbiamo toccati. Controllare che `dev.pampa.fluidify` sia identico all'inizio. `device_close`, poi «telefono libero» con l'ora all'orchestratore dell'engine e a quello di Fluidify | Telefono come prima |
+
+Totale: circa **48 minuti più 8 di ripristino**. Se il tempo stringe si salta il passo 6 e, dopo, il 7. Alle **17:12** si comincia il ripristino comunque.
+
+## Cosa si consegna
+
+In questo file, sotto, una sezione «Esiti» con una riga per passo: **OK**, **KO** (cosa si è visto, uno screenshot nella cartella del worktree e la riga di `logcat`) oppure **NV** (non verificato, e perché). Più l'ora di inizio e di fine e la conferma del ripristino.
