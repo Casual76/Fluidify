@@ -163,3 +163,23 @@ Durante l'abbinamento, ZeroConf resta visibile sulla rete locale per la finestra
 La corsa senza Soloist ha verificato lo stesso codice dell'app prima dell'isolamento del test Jam. L'unica modifica successiva ai sorgenti Kotlin riguarda la configurazione Robolectric di quel test, verificata nella corsa con Soloist.
 
 Il nuovo `libsqlaunch.so` ha SHA-256 `3e2ec0807d973d38edbefbade7e9bccde662c8665f834b7578f2fa23164e75f2` nella build Windows. Nell'APK debug del telefono coincidono tutti e 12 gli hash del runtime. Otto corrispondono ai valori fissati in `soloist/runtime/glibc/SHA256SUMS` e quattro ai file appena compilati dall'NDK. Rispetto all'APK di prova precedente cambia solo il lanciatore. L'APK Wear contiene il core per `arm64-v8a` e `armeabi-v7a`.
+
+## Dopo il secondo ricontrollo
+
+| Difetto | Correzione | Prova |
+|---|---|---|
+| 1 · Chiave e proprietario | La cassaforte salva la chiave e il digest del proprietario in una sola voce cifrata. Al riavvio si cancella la vecchia chiave senza proprietario o quella di un altro account. Chi aveva salvato una chiave nel vecchio formato deve reinserirla. | `SoloistEngineTest.restartKeepsOnlyAKeyAtomicallyBoundToTheVerifiedAccount` ricrea il motore con la stessa cassaforte, anche quando manca il file della sessione. `keySaveRefusesAnAccessThatChangedBeforeOrDuringTheWrite` verifica il rifiuto se cambia l'accesso. B36 verifica l'esito nella guida. |
+| 2 · Scadenza dal processo | Il lettore dei messaggi invia subito il segnale di arresto al processo che ha segnalato la scadenza. La conferma dell'account e l'aggiornamento del registro proseguono sull'altro thread. | `SoloistEngineTest.processExpiryKillsBeforeAccountConfirmationCanWriteTheBuildRegistry` verifica l'arresto mentre il registro è ancora occupato e la registrazione della scadenza dopo che si libera. B35 copre il processo reale. |
+| 3 · WebSocket | Durante la riconnessione la coda resta su Soloist e i comandi sospesi risultano disabilitati. Dopo la nuova conferma dal socket si chiedono lo stato e la coda. La pausa mostrata segue la risposta di Soloist. Il Wear riceve un avviso durante la riconnessione e continua a mostrare lo stato effettivo del telefono. | `SoloistEngineTest.reconnectSuspendsCommandsAndRefreshesStateAndQueueAfterFreshAuth` verifica le due richieste e il rifiuto dei comandi del vecchio socket. `SoloistReconnectPlayerTest` preme pausa durante la riconnessione e verifica i controlli e lo stato Media3. `PhoneRemoteTest.soloistPauseWaitsForThePhonePlaybackState` verifica che il Wear aspetti lo stato confermato. B33 copre il socket reale. |
+
+Le prove sul telefono restano da eseguire nel blocco B. Questo giro modifica il codice Kotlin e le risorse dell'app. Il runtime C e i suoi digest restano quelli del giro precedente.
+
+| Corsa | Esito |
+|---|---|
+| `fy-s8-sic3-mirati` | FAIL prima dei test. PowerShell ha diviso le opzioni `-Pfluidify` in più argomenti. La corsa successiva li passa interi. Nessun XML della corsa. |
+| `fy-s8-sic3-mirati-verifica` | FAIL nella compilazione del test. Gradle ha compilato il motore Kotlin. Il test di scadenza usava un parametro del processo finto senza conservarlo. La correzione è nella corsa completa. Nessun XML della corsa. |
+| `fy-s8-sic3-con` | PASS in 19 min 43 s prima della correzione Wear. APK debug telefono e Wear, manifest di rilascio, 3.120 test in 421 XML. Zero fallimenti, errori o salti. |
+| `fy-s8-sic3-con-finale` | PASS in 23 min 8 s, con la correzione Wear. 3.121 test in 421 XML, zero fallimenti, errori o salti. La corsa era già partita nella finestra di spazio insufficiente su D. I due APK hanno superato la verifica CRC e `git fsck --no-dangling` è riuscito. L'esito resta intermedio. |
+| `fy-s8-sic3-con-dopo-spazio` | FAIL in 26 min 1 s. Gradle ha rigenerato entrambi gli APK, integri al controllo CRC, e ha rieseguito il manifest. 3.121 test in 421 XML, con un fallimento in `OAuthLoopbackReceiverTest` alla riapertura di una porta locale. Le regressioni di questo giro sono tutte verdi. |
+| `fy-s8-sic3-con-verifica-dopo-spazio` | PASS in 19 min 4 s. APK debug telefono e Wear, manifest di rilascio, 3.121 test in 421 XML con zero fallimenti, errori o salti. La suite app è stata rieseguita per intero ed è passato anche il test OAuth. Per gli stessi input Gradle ha riutilizzato gli APK, il controllo del manifest e i risultati delle altre suite prodotti dopo le 15:50. |
+| `fy-s8-sic3-senza` | PASS in 24 min 34 s. Il manifest di rilascio e le suite app e Wear sono stati rieseguiti senza Soloist. 2.792 test in 374 XML con zero fallimenti, errori o salti. |
