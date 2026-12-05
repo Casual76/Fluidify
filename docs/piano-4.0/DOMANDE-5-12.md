@@ -33,3 +33,15 @@ Raccolte di mattina mentre eri fuori. Te le faccio in chat con le domande a scel
    - B: un indirizzo e-mail dedicato;
    - C: tutti e due.
 6. **Il link «Licenze di Square» nell'app** punta a un commit vecchio: spostarlo su `master` (consigliata).
+
+## Risposte di Alessio (5/12, 11:11, domande a scelta)
+
+- **Fiducia nelle build di Soloist**: **fiducia in Spotify, sempre** (come Square). Niente elenco firmato; il punto 1 della revisione di sicurezza è un rischio accettato, da scrivere agli utenti. Resta il freno a distanza delle versioni.
+- **Sorgenti di glibc e GCC**: **allegato alle release su GitHub** (`Casual76/Fluidify/releases`), variante di testo A.
+- **`Casual76/fluid-engine`**: **già pubblico** (verificato: `public`).
+- **Lettore QR di Google**: **si tiene**, solo nelle build con Soloist, dichiarato.
+- **Librerie MPL del core Rust**: indicare crates.io e `Cargo.lock`, basta così.
+- **Segnalazioni**: **Problemi (Issues) di GitHub** di `Casual76/Fluidify`. Erano spenti: con il sì di Alessio li ho **accesi** alle 11:11.
+- **Link «Licenze di Square»** nell'app: su `master`.
+
+Le modifiche (indirizzo dei sorgenti, testo A in 8 lingue, link su `master`, rischio accettato nei documenti) le fa l'agente Sol del giro 2 delle correzioni di sicurezza, sullo stesso ramo.
