@@ -110,3 +110,33 @@ Nessun KO rilevato nei passi eseguiti. Il commit contiene il resoconto, senza sc
 - **Sessione T3.** `device_close` riuscito senza spegnere o sbloccare il telefono.
 
 All'avvio, il comando di aggancio della sessione T3 ha mostrato «Apri con». Ho chiuso con Indietro senza selezionare app, poi ho riaperto E4 con `am start --user 0` e il componente esplicito. La schermata di accesso non è stata fotografata. Nessun KO dell'app osservato.
+
+### Terzo giro e ripristino
+
+**5 dicembre 2026, ora di Roma.** Controlli iniziati alle **16:53**. Lo snapshot dell'albero delle **16:55** mostrava la scheda del browser ancora in primo piano e il telefono era sbloccato. Alle **16:57**, dopo la prova di Alessio, l'orchestratore ha dato il via al solo ripristino. **Telefono libero alle 16:58**, dopo la chiusura della sessione T3.
+
+Secondo Alessio, «Continua nell'app» nella pagina d'accesso di Spotify non torna nella copia `.e4`. Il ritorno dall'accesso non arriva a `dev.pampa.fluidify.e4`. Causa da trovare nel codice. L'esito della sessione per i passi 3–6 è **KO** per questo blocco comune.
+
+| Passo | Esito | Riscontro |
+|---|---|---|
+| 3 | **KO** | Il ritorno alla copia è fallito nella prova di Alessio. Senza una sessione attiva, la persistenza dopo la rimozione dalle Recenti non è stata provata. |
+| 4 · A14 | **KO** | Il blocco all'accesso ha impedito le prove di riproduzione e dell'interruttore R10. |
+| 5 · A21 | **KO** | Il blocco all'accesso ha impedito le prove su ricerche recenti, ascolti e coda. |
+| 6 · A22 | **KO** | Il blocco all'accesso ha impedito il controllo del Wrapped e della coda. File di Alessio non usati. |
+| R | **OK** | Disinstallazione per l'utente 0, confronto con il riferimento e chiusura della sessione T3 completati. Il browser è rimasto in primo piano. |
+
+Nel **secondo giro**, alle **16:46**, dopo l'avvio esplicito di E4 il comando T3 `agent-device open` ha mostrato il riquadro di sistema «Apri con», prima di premere «Accedi con Spotify». Lo snapshot mostrava le schede «Personale» e «Lavoro» e, nella scheda personale, una griglia con app fra cui «Browser», «Calcolatrice», «Camera» e «Documenti». «Solo questa volta» e «Sempre» erano disattivati. Il riquadro è stato chiuso con Indietro senza scegliere app. La schermata d'accesso non è stata fotografata. Per il mancato ritorno non è stata raccolta una riga di `logcat`.
+
+#### Confronto con il riferimento delle 16:43
+
+| Voce | Riscontro finale |
+|---|---|
+| Blocco e browser | `isKeyguardShowing=false`. Alle **16:57** ho premuto Indietro una volta nella scheda di accesso. Comet è rimasto in primo piano sulla sua attività per schede personalizzate. Lo snapshot dell'albero successivo non ha permesso di stabilire se la pagina di Spotify fosse ancora lì. Ho lasciato il browser e le Recenti ad Alessio. |
+| Riproduzione e copia E4 | Nessuna sessione multimediale E4 prima della rimozione. In questo giro non sono stati cambiati lingua o R10. `adb uninstall --user 0 dev.pampa.fluidify.e4` ha restituito `Success` alle **16:57**. Il controllo dei pacchetti per l'utente 0 ha mostrato solo il Fluidify originale. |
+| Schermo e carattere | 1080 × 2340, densità fisica 480, override 420, `font_scale=1.0`. |
+| Tastiera e tema | PixelBoard, tema chiaro (`mComputedNightMode=false`). |
+| Rotazione e lingua | `user_rotation=0`, `accelerometer_rotation=1`, lingue `it-IT,en-US`, `persist.sys.locale=it-IT`. |
+| Alimentazione, refresh e termico | `stay_on=2`, `peak_refresh_rate=null`, `min_refresh_rate=null`, stato termico 0. |
+| File e libreria Spotify | `/sdcard` contava 242 voci visibili e 244 comprese quelle nascoste. Nessun file locale aperto e nessuna azione sulla libreria Spotify in questo giro. |
+| Fluidify originale | `dev.pampa.fluidify` presente per l'utente 0, `2.1.0-beta.7` (31), prima installazione `2026-09-19 21:25:13`, ultimo aggiornamento `2026-11-21 15:13:04`, come nel riferimento. |
+| Sessione T3 | `device_close` riuscito alle **16:58**, senza spegnere il telefono. |
