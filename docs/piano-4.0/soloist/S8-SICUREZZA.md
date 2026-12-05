@@ -120,3 +120,13 @@ Per i buchi di S1–S3, la correzione 2 è nel punto 6, la 3 nei punti 2 e 3, la
 La prima apertura con dati di una versione precedente richiede un nuovo abbinamento se la sessione salvata non ha un proprietario verificato. La finestra ZeroConf espone il telefono alla rete locale mentre l'abbinamento è aperto. Prima della conferma Fluidify tiene chiuso l'audio, anche se Spotify ha già concluso l'accesso. Il binario resta eseguito con l'identità di Fluidify. Una richiesta Jam già ricevuta dai server di Spotify può essere applicata anche se l'uscita annulla la risposta locale.
 
 Nessun dispositivo è stato usato per questo intervento. Le verifiche di compatibilità con il binario reale e quelle dei tasti fisici sono nel blocco B di `PROVE-SESSIONE.md`.
+
+### Corse della correzione
+
+| Corsa | Esito |
+|---|---|
+| `fy-s8-sic-motore` | FAIL. Il runtime C ha compilato. La compilazione Kotlin ha trovato un errore di tipo nel calcolo della scadenza, corretto in `082fe2f2`. |
+| `fy-s8-sic-con-soloist`, prima di integrare `df8ccf0b` | FAIL. APK debug di telefono e Wear generati, manifest passato. XML: protocollo Wear 97/97, Soloist 155/158, core 62/62, Wear 202/202, app 2.570/2.582. Il commit `96eb27d9` corregge il riavvio di abbinamento e l'osservatore dell'offline, allinea i test alla precedenza del conflitto e aggiunge una prova che la coda non passa a un account revocato. |
+| Corse complete sulla base integrata | In attesa delle verifiche. JBR Android Studio 21.0.10. |
+
+Gli otto digest in `soloist/runtime/glibc/SHA256SUMS` sono stati confrontati con le librerie committate e coincidono. Lanciatore e guardia sono generati dai sorgenti con `:soloist:compileSoloistRuntime`.
