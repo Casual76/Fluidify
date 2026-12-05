@@ -83,6 +83,8 @@ interface SoloistHost {
 data class SoloistStatus(
     val running: Boolean = false,
     val loggedIn: Boolean = false,
+    /** The process and account survived, but control is waiting for a new WebSocket. */
+    val reconnecting: Boolean = false,
     val active: Boolean? = null,
     /** "playing", "paused", "buffering", "idle", from the WebSocket. */
     val playback: String? = null,
@@ -170,7 +172,9 @@ class SoloistEngine(
     @Volatile private var runningOwner: String? = null
     @Volatile private var runningUsername: String? = null
     @Volatile private var rebinding = false
-    private var socketGeneration = 0L
+    @Volatile private var socketGeneration = 0L
+    private var socketPort = 0
+    private var socketAuthenticated = false
     private var zeroConf: SoloistLogEvent.ZeroConf? = null
     private var pairingJob: Job? = null
     @Volatile private var pairingDeadline: Long? = null
@@ -304,6 +308,7 @@ class SoloistEngine(
         signInRetry.onCancelled()
         restartWhenIdle = false
         socketGeneration++
+        socketAuthenticated = false
         val closing = channel
         channel = null
         closing?.close()
@@ -714,7 +719,7 @@ class SoloistEngine(
             closing?.close()
             withdraw()
             host.closeAudio()
-            _status.update { it.copy(running = false, loggedIn = false, active = null, playback = null, quality = null,
+            _status.update { it.copy(running = false, loggedIn = false, reconnecting = false, active = null, playback = null, quality = null,
                 account = null, deviceId = null, accountMatch = AccountMatch.UNKNOWN) }
             diagnostics.add(SoloistDiagnostics.Event.EXITED)
             if (!host.wanted() || !host.networkAllowed() || owner != owner()) return
@@ -845,6 +850,7 @@ class SoloistEngine(
             runningSha?.let(store::confirmLaunch)
             diagnostics.add(SoloistDiagnostics.Event.ACCOUNT_CONFIRMED)
             if (_status.value.pairing) finishPairing()
+            refreshAfterReconnect()
         }
     }
 
@@ -894,7 +900,9 @@ class SoloistEngine(
     private fun connect(port: Int, launch: Long) {
         if (channel != null || runningPairMode || !isGeneration(launch)) return
         val ticket = ++socketGeneration
-        channel = connector.connect(
+        socketPort = port
+        socketAuthenticated = false
+        val opening = connector.connect(
             port,
             onText = { text ->
                 synchronized(this) {
@@ -903,21 +911,49 @@ class SoloistEngine(
             },
             onClosed = {
                 synchronized(this) {
-                    if (ticket == socketGeneration && isGeneration(launch)) {
-                        socketGeneration++
-                        channel = null
-                        // The socket can fail while the same process and its signed-in account live on.
-                        watchPortFile(launch, port)
-                    }
+                    socketLost(ticket, launch)
                 }
             },
         )
+        if (ticket != socketGeneration || !isGeneration(launch)) {
+            opening.close()
+            return
+        }
+        channel = opening
+        refreshAfterReconnect()
         diagnostics.add(SoloistDiagnostics.Event.SOCKET_OPENED)
+    }
+
+    private fun socketLost(ticket: Long, launch: Long) {
+        if (ticket != socketGeneration || !isGeneration(launch)) return
+        socketGeneration++
+        socketAuthenticated = false
+        val closing = channel
+        channel = null
+        _status.update { it.copy(reconnecting = true) }
+        closing?.close()
+        watchPortFile(launch, socketPort)
+    }
+
+    private fun refreshAfterReconnect() {
+        if (!_status.value.reconnecting || !socketAuthenticated || !accountConfirmed()) return
+        val opened = channel ?: return
+        val launch = synchronized(lock) { generation }
+        val ticket = socketGeneration
+        if (!opened.send(SoloistMessages.getState()) || !opened.send(SoloistMessages.getQueue())) {
+            socketLost(ticket, launch)
+        } else if (ticket == socketGeneration) {
+            _status.update { it.copy(reconnecting = false) }
+        }
     }
 
     private fun onSocketText(text: String) {
         val event = SoloistMessages.parse(text) ?: return
-        if (event is SoloistEvent.AuthState) onAuth(event.loggedIn, event.active)
+        if (event is SoloistEvent.AuthState) {
+            socketAuthenticated = event.loggedIn
+            onAuth(event.loggedIn, event.active)
+            refreshAfterReconnect()
+        }
         if (!accountConfirmed()) return
         when (event) {
             is SoloistEvent.PlaybackState -> {
@@ -973,9 +1009,21 @@ class SoloistEngine(
         _status.update { it.copy(automix = false) }
     }
 
-    /** Sends [message] (from [SoloistMessages]); false without a connection. */
+    /** Sends [message] (from [SoloistMessages]); false while control is unavailable. */
     @Synchronized
-    fun send(message: String): Boolean = accountConfirmed() && channel?.send(message) == true
+    fun send(message: String): Boolean = send(message, socketGeneration)
+
+    internal fun controlTicket(): Long? = socketGeneration.takeUnless { _status.value.reconnecting }
+
+    @Synchronized
+    internal fun send(message: String, ticket: Long): Boolean {
+        if (ticket != controlTicket() || !accountConfirmed()) return false
+        val opened = channel ?: return false
+        val launch = synchronized(lock) { generation }
+        if (opened.send(message)) return true
+        socketLost(ticket, launch)
+        return false
+    }
 
     // ------------------------------------------------------------- pairing
 

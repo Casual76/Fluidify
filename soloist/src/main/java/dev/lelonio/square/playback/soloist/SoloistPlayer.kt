@@ -110,7 +110,7 @@ class SoloistPlayer(
 ) : SimpleBasePlayer(looper) {
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val queue = SoloistQueue<MediaItem> { it.mediaId }
-    private val commands = Channel<SoloistCommand>(Channel.UNLIMITED)
+    private val commands = Channel<Pair<Long, SoloistCommand>>(Channel.UNLIMITED)
 
     private var position: SoloistPosition? = null
     private var playingShown = false
@@ -130,6 +130,20 @@ class SoloistPlayer(
 
     init {
         main.launch {
+            var reconnecting = false
+            engine.status.collect { status ->
+                if (reconnecting != status.reconnecting) {
+                    reconnecting = status.reconnecting
+                    if (reconnecting && !handoverWaitsForPlay) {
+                        queue.clearTransportPreview()
+                        lastTransport = null
+                        followFocus()
+                    }
+                    invalidateState()
+                }
+            }
+        }
+        main.launch {
             engine.events.collect { event ->
                 if (apply(event)) {
                     followFocus()
@@ -142,19 +156,22 @@ class SoloistPlayer(
     }
 
     private val worker = io.launch {
-        for (command in commands) runCatching { run(command) }
+        for ((ticket, command) in commands) {
+            if (ticket == engine.controlTicket()) runCatching { run(command, ticket) }
+        }
     }
 
     private fun send(vararg some: SoloistCommand) = send(some.toList())
 
-    private fun send(some: List<SoloistCommand>) {
-        some.forEach { commands.trySend(it) }
+    private fun send(some: List<SoloistCommand>, ticket: Long? = engine.controlTicket()) {
+        if (ticket == null) return
+        some.forEach { commands.trySend(ticket to it) }
     }
 
     /** One command, on the channel's single reader: in the order they were asked. */
-    private suspend fun run(command: SoloistCommand) {
+    private suspend fun run(command: SoloistCommand, ticket: Long) {
         when (command) {
-            is SoloistCommand.Socket -> engine.send(command.message)
+            is SoloistCommand.Socket -> engine.send(command.message, ticket)
             is SoloistCommand.Edit -> sender.edit(command.op, command.uid, command.before)
             is SoloistCommand.Play -> {
                 val request = command.request
@@ -164,6 +181,7 @@ class SoloistPlayer(
                 // The native send can outlive release. A cancelled worker must
                 // leave any subsequent socket commands and options alone.
                 currentCoroutineContext().ensureActive()
+                if (ticket != engine.controlTicket()) return
                 if (sent) {
                     // A play turns Smart Shuffle off on Soloist: kept from one playlist to the next (Square 6de91320).
                     if (request.orderedRepeat == null && SoloistShuffle.wanted &&
@@ -175,9 +193,9 @@ class SoloistPlayer(
                     // No Connect path (Soloist's device not known yet): its song alone, from the WebSocket.
                     if (request.orderedRepeat != null) return // A single track would lose this queue.
                     val uri = request.uris.getOrNull(request.index) ?: return
-                    engine.send(SoloistMessages.play(uri))
-                    if (request.positionMs > 0) engine.send(SoloistMessages.seek(request.positionMs))
-                    if (request.paused) engine.send(SoloistMessages.pause())
+                    engine.send(SoloistMessages.play(uri), ticket)
+                    if (request.positionMs > 0) engine.send(SoloistMessages.seek(request.positionMs), ticket)
+                    if (request.paused) engine.send(SoloistMessages.pause(), ticket)
                 }
             }
         }
@@ -188,6 +206,7 @@ class SoloistPlayer(
         if (handoverWaitsForPlay) return false
         val before = queue.current?.uri
         val changed = queue.onEvent(event, preserveHandoverOrder = handoverOrder)
+        if (event is SoloistEvent.PlaybackState || event is SoloistEvent.PlaybackChanged) lastTransport = null
         when (event) {
             is SoloistEvent.PlaybackState -> position = event.position ?: position
             is SoloistEvent.TrackChanged -> {
@@ -230,7 +249,9 @@ class SoloistPlayer(
         if (playing) {
             // An echo, as librespot's (LibrespotPlayer, takeBack = false): with the focus
             // suspended Soloist is paused again, and plays when the focus comes back.
-            if (!(handoverFocus?.invoke() ?: gate.echoPlays())) send(queue.setPlayWhenReady(false))
+            if (!(handoverFocus?.invoke() ?: gate.echoPlays()) && engine.controlTicket() != null) {
+                send(queue.setPlayWhenReady(false, showRequest = false))
+            }
         } else {
             gate.paused()
         }
@@ -254,7 +275,7 @@ class SoloistPlayer(
         val playlist = shown.app?.mapIndexed { i, item -> appItemData(i, item) }
             ?: shown.soloist.mapIndexed { i, entity -> itemData(i, entity) }
         val builder = State.Builder()
-            .setAvailableCommands(COMMANDS)
+            .setAvailableCommands(if (engine.status.value.reconnecting) READ_COMMANDS else COMMANDS)
             .setPlayWhenReady(queue.playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackState(
                 when {
@@ -345,23 +366,26 @@ class SoloistPlayer(
         queue.current?.uri == uri && queue.status == "playing"
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
         // Focus first: a call in progress keeps the music off. The listener's own play takes a
         // suspended focus back.
         if (playWhenReady && !(handoverFocus?.invoke() ?: gate.listenerPlays())) {
             return Futures.immediateVoidFuture()
         }
-        lastTransport = playWhenReady
+        val localPause = !playWhenReady && queue.hasPending
+        lastTransport = playWhenReady.takeIf { it || localPause }
         if (playWhenReady) handoverWaitsForPlay = false
-        if (!playWhenReady) gate.paused()
-        playingShown = playWhenReady
-        send(queue.setPlayWhenReady(playWhenReady))
+        if (localPause) gate.paused()
+        if (playWhenReady || localPause) playingShown = playWhenReady
+        send(queue.setPlayWhenReady(playWhenReady, showRequest = playWhenReady || localPause), ticket)
         return Futures.immediateVoidFuture()
     }
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
+        val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
         val here = queue.shown().index
         val target = if (mediaItemIndex == C.INDEX_UNSET) null else mediaItemIndex
-        send(queue.seek(target, if (positionMs == C.TIME_UNSET) 0L else positionMs))
+        send(queue.seek(target, if (positionMs == C.TIME_UNSET) 0L else positionMs), ticket)
         val at = if (positionMs == C.TIME_UNSET) 0L else positionMs.coerceAtLeast(0)
         if (target == null || target == here) {
             position = SoloistPosition(at, System.currentTimeMillis(), position?.speed ?: 0.0)
@@ -372,6 +396,7 @@ class SoloistPlayer(
     }
 
     override fun handleSetMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
+        val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
         handoverWaitsForPlay = false
         handoverOrder = false
         val index = if (startIndex == C.INDEX_UNSET) 0 else startIndex
@@ -387,28 +412,32 @@ class SoloistPlayer(
                 },
             )
         position = SoloistPosition(positionMs.coerceAtLeast(0), System.currentTimeMillis(), 0.0)
-        send(queue.setItems(mediaItems, index, positionMs, context))
+        send(queue.setItems(mediaItems, index, positionMs, context), ticket)
         return Futures.immediateVoidFuture()
     }
 
     override fun handleAddMediaItems(index: Int, mediaItems: MutableList<MediaItem>): ListenableFuture<*> {
-        send(queue.add(index, mediaItems))
+        val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
+        send(queue.add(index, mediaItems), ticket)
         return Futures.immediateVoidFuture()
     }
 
     override fun handleRemoveMediaItems(fromIndex: Int, toIndex: Int): ListenableFuture<*> {
-        send(queue.remove(fromIndex, toIndex))
+        val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
+        send(queue.remove(fromIndex, toIndex), ticket)
         return Futures.immediateVoidFuture()
     }
 
     override fun handleMoveMediaItems(fromIndex: Int, toIndex: Int, newIndex: Int): ListenableFuture<*> {
-        send(queue.move(fromIndex, toIndex, newIndex))
+        val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
+        send(queue.move(fromIndex, toIndex, newIndex), ticket)
         return Futures.immediateVoidFuture()
     }
 
     override fun handlePrepare(): ListenableFuture<*> = Futures.immediateVoidFuture()
 
     override fun handleStop(): ListenableFuture<*> {
+        if (engine.controlTicket() == null) return Futures.immediateVoidFuture()
         queue.stop()
         lastTransport = false
         playingShown = false
@@ -442,6 +471,7 @@ class SoloistPlayer(
     }
 
     private fun applyShuffle(nextShuffle: Boolean, nextSmart: Boolean) {
+        val ticket = engine.controlTicket() ?: return
         val wasSmart = smart
         handoverOrder = false
         shuffle = nextShuffle
@@ -451,9 +481,13 @@ class SoloistPlayer(
         if (nextSmart || wasSmart) {
             // Smart Shuffle has no word on Soloist's WebSocket: Connect's set_options (S7).
             val body = SoloistConnectCommands.setShuffleMode(nextShuffle, nextSmart)
-            io.launch { if (!sender.command(body)) engine.send(SoloistMessages.setShuffle(nextShuffle)) }
+            io.launch {
+                if (ticket == engine.controlTicket() && !sender.command(body)) {
+                    engine.send(SoloistMessages.setShuffle(nextShuffle), ticket)
+                }
+            }
         } else {
-            send(SoloistCommand.Socket(SoloistMessages.setShuffle(nextShuffle)))
+            send(listOf(SoloistCommand.Socket(SoloistMessages.setShuffle(nextShuffle))), ticket)
         }
     }
 
@@ -468,9 +502,10 @@ class SoloistPlayer(
     val showsSoloistQueue: Boolean get() = queue.shown().app == null
 
     override fun handleSetRepeatMode(repeatMode: Int): ListenableFuture<*> {
+        val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
         repeat = repeatName(repeatMode)
         if (!queue.updateStagedRepeat(repeatMode)) {
-            send(SoloistMessages.setRepeat(repeat).map { SoloistCommand.Socket(it) })
+            send(SoloistMessages.setRepeat(repeat).map { SoloistCommand.Socket(it) }, ticket)
         }
         return Futures.immediateVoidFuture()
     }
@@ -506,7 +541,11 @@ class SoloistPlayer(
         /** Soloist plays untouched: no speed, pitch, reverb, karaoke or crossfade of Fluidify's. */
         const val EFFECTS_OFF = true
 
-        private val COMMANDS = Player.Commands.Builder()
+        private val READ_COMMANDS = Player.Commands.Builder()
+            .addAll(Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_TIMELINE, Player.COMMAND_GET_METADATA)
+            .build()
+
+        private val COMMANDS = READ_COMMANDS.buildUpon()
             .addAll(
                 Player.COMMAND_PLAY_PAUSE,
                 Player.COMMAND_PREPARE,
@@ -520,9 +559,6 @@ class SoloistPlayer(
                 Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
                 Player.COMMAND_SET_SHUFFLE_MODE,
                 Player.COMMAND_SET_REPEAT_MODE,
-                Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
-                Player.COMMAND_GET_TIMELINE,
-                Player.COMMAND_GET_METADATA,
                 Player.COMMAND_SET_MEDIA_ITEM,
                 // Set, add, remove and move: all four handled (SoloistQueue).
                 Player.COMMAND_CHANGE_MEDIA_ITEMS,

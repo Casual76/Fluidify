@@ -125,6 +125,7 @@
 
     <!-- The player -->
     <string name="soloist_badge_soloist">Soloist</string>
+    <string name="soloist_controls_reconnecting">Reconnecting · controls unavailable</string>
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
     <string name="soloist_badge_spoken">Plays with Soloist, %1$s</string>
     <string name="soloist_badge_title">Playing with Soloist</string>

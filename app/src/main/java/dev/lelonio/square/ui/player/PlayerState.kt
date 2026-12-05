@@ -37,6 +37,7 @@ data class PlaybackState(
      * the things that follow the sound rather than the intent.
      */
     val wantsPlay: Boolean = false,
+    val transportAvailable: Boolean = true,
     val isBuffering: Boolean = false,
     val durationMs: Long = 0,
     val hasNext: Boolean = false,
@@ -205,6 +206,7 @@ fun rememberPlaybackState(
                 artworkUrl = metadata.artworkUri?.toString(),
                 isPlaying = player.isPlaying,
                 wantsPlay = player.playWhenReady,
+                transportAvailable = player.isCommandAvailable(Player.COMMAND_PLAY_PAUSE),
                 isBuffering = player.playbackState == Player.STATE_BUFFERING,
                 durationMs = metadata.durationMs ?: player.duration.coerceAtLeast(0),
                 hasNext = player.hasNextMediaItem(),

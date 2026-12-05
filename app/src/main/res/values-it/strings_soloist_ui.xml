@@ -118,6 +118,7 @@
     <string name="soloist_crossfade_note">Con Soloist questa dissolvenza è spenta: Soloist suona la musica così com’è, con le transizioni di Spotify.</string>
 
     <string name="soloist_badge_soloist">Soloist</string>
+    <string name="soloist_controls_reconnecting">Riconnessione · comandi sospesi</string>
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
     <string name="soloist_badge_spoken">Suona con Soloist, %1$s</string>
     <string name="soloist_badge_title">Suona con Soloist</string>

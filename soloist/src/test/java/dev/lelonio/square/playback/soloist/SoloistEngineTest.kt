@@ -322,19 +322,26 @@ class SoloistEngineTest {
     }
 
     @Test
-    fun reconnectRetainsTheSameGenerationAndItsQueueUntilExplicitSignOut() {
+    fun reconnectSuspendsCommandsAndRefreshesStateAndQueueAfterFreshAuth() {
         val s = setup(listOf(running to 0), holding = true)
         try {
             s.engine.start()
             waitFor("account and device") { s.engine.accountConfirmed() && s.engine.status.value.deviceId != null }
             val original = s.socket.callbacks.single()
+            val oldTicket = requireNotNull(s.engine.controlTicket())
             original.second(null)
             assertTrue(s.engine.accountConfirmed())
             assertTrue(s.engine.decision().soloist)
+            assertTrue(s.engine.status.value.reconnecting)
+            assertEquals(null, s.engine.controlTicket())
             assertFalse(s.engine.send(SoloistMessages.pause()))
             s.scope.advanceTimeBy(501)
             assertEquals(2, s.socket.callbacks.size)
             assertEquals(1, s.launcher.processes.size)
+            assertFalse(s.engine.status.value.reconnecting)
+            assertEquals(listOf(SoloistMessages.getState(), SoloistMessages.getQueue()), s.socket.sent)
+            assertFalse(s.engine.send(SoloistMessages.pause(), oldTicket))
+            assertTrue(s.engine.send(SoloistMessages.pause()))
             original.first("""{"type":"auth_state","logged_in":false}""")
             assertTrue(s.engine.accountConfirmed())
             s.socket.callbacks.last().first("""{"type":"auth_state","logged_in":false}""")
