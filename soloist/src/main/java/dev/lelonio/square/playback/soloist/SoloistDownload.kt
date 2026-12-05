@@ -335,7 +335,7 @@ class SoloistPolicyFile(private val home: File) {
  * Soloist's binary on the phone: `soloist` (in use), `soloist.previous` (the
  * build before, kept to go back to if the new one does not start), and
  * `builds.json` (their SHA-256, size, dates). One store per home: every
- * reading and writing of the record goes through its lock.
+ * writer takes its lock. Readers see the last atomically published record.
  */
 class SoloistBuildStore(private val home: File, private val now: () -> Long = System::currentTimeMillis) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -344,14 +344,13 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
     private val legacyPrevious get() = File(home, "soloist.previous")
     private val record get() = File(home, "builds.json")
 
-    @Synchronized
     fun read(): SoloistBuilds = runCatching { json.decodeFromString(SoloistBuilds.serializer(), record.readText()) }
         .getOrDefault(SoloistBuilds())
 
     @Synchronized
-    fun write(builds: SoloistBuilds) {
+    fun write(builds: SoloistBuilds, publish: (() -> Unit) -> Unit = { it() }) {
         home.mkdirs()
-        writeAtomically(record, json.encodeToString(SoloistBuilds.serializer(), builds))
+        writeAtomically(record, json.encodeToString(SoloistBuilds.serializer(), builds), publish)
     }
 
     private fun digestFile(sha: String): File {
@@ -363,7 +362,6 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
         digestFile(build.sha256).takeIf { it.isFile } ?: legacy
 
     /** Cheap availability for the player chooser. Launch verifies every byte in the pipe. */
-    @Synchronized
     fun launchCandidate(): Pair<SoloistBuild, File>? {
         val build = read().current ?: return null
         val file = fileFor(build, legacyCurrent)
@@ -388,13 +386,13 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
     }
 
     @Synchronized
-    fun install(candidate: File, sha256: String, lastModified: String?): Boolean {
-        val at = effectiveNow()
+    fun install(candidate: File, sha256: String, lastModified: String?, publish: (() -> Unit) -> Unit = { it() }): Boolean {
         val builds = read()
+        val at = maxOf(now(), builds.clockFloor)
         val current = builds.current
         if (current?.sha256 == sha256 && verifiedBinary() != null) {
             candidate.delete()
-            write(builds.copy(checkedAt = at))
+            write(builds.copy(checkedAt = at, clockFloor = at), publish)
             return false
         }
         // Copy legacy builds without touching their old paths until the new pointer is durable.
@@ -416,9 +414,10 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
             current = downloaded,
             previous = previous,
             checkedAt = at,
+            clockFloor = at,
             deadlines = builds.deadlines + listOfNotNull(current, builds.previous, downloaded)
                 .associate { it.sha256 to minOf(it.expiry(), builds.deadlines[it.sha256] ?: Long.MAX_VALUE) },
-        ))
+        ), publish)
         return true
     }
 
@@ -431,6 +430,8 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
 
     /** If the wall clock rolls back, admission fails closed until time catches up. */
     fun clockRolledBack(): Boolean = now() < read().clockFloor
+
+    internal fun currentTime(): Long = now()
 
     private fun preserve(build: SoloistBuild, legacy: File): Boolean {
         val destination = digestFile(build.sha256)
@@ -457,8 +458,15 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
         val builds = read()
         val previous = builds.previous ?: return false
         if (!allowed(previous.sha256) || previous.expiry() <= at || !preserve(previous, legacyPrevious)) return false
-        write(builds.copy(current = previous, previous = null))
-        return true
+        var restored = false
+        write(builds.copy(current = previous, previous = null)) { replace ->
+            val currentTime = now()
+            if (allowed(previous.sha256) && currentTime >= builds.clockFloor && currentTime < previous.expiry()) {
+                replace()
+                restored = true
+            }
+        }
+        return restored
     }
 
     @Synchronized
@@ -481,14 +489,14 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
     }
 
     @Synchronized
-    fun recordChecked(lastModified: String? = null) {
-        val at = effectiveNow()
+    fun recordChecked(lastModified: String? = null, publish: (() -> Unit) -> Unit = { it() }) {
         val builds = read()
+        val at = maxOf(now(), builds.clockFloor)
         val current = builds.current
         val updated = if (current != null && lastModified != null) {
             current.copy(lastModified = lastModified, expiresAt = current.expiry())
         } else current
-        write(builds.copy(checkedAt = at, current = updated))
+        write(builds.copy(checkedAt = at, current = updated, clockFloor = at), publish)
     }
 
     companion object {
@@ -512,14 +520,14 @@ private fun replaceAtomically(source: File, target: File) {
         java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
 }
 
-internal fun writeAtomically(target: File, text: String) {
+internal fun writeAtomically(target: File, text: String, publish: (() -> Unit) -> Unit = { it() }) {
     val tmp = File.createTempFile(target.name, ".tmp", target.parentFile)
     try {
         java.io.FileOutputStream(tmp).use { output ->
             output.write(text.toByteArray(Charsets.UTF_8))
             output.fd.sync()
         }
-        replaceAtomically(tmp, target)
+        publish { replaceAtomically(tmp, target) }
     } finally {
         tmp.delete()
     }
@@ -564,9 +572,9 @@ class SoloistDownloader internal constructor(
             val since = store.read().current?.lastModified
             withResponse("HEAD", since, lease) {
                 when {
-                    it.code == 304 -> SoloistFetch.UpToDate.also { publish(lease) { store.recordChecked() } }
+                    it.code == 304 -> SoloistFetch.UpToDate.also { store.recordChecked(publish = publication(lease)) }
                     it.isSuccessful -> {
-                        publish(lease) { store.recordChecked() }
+                        store.recordChecked(publish = publication(lease))
                         val modified = it.header("Last-Modified")
                         if (since != null && modified == since) SoloistFetch.UpToDate else SoloistFetch.Available(modified)
                     }
@@ -593,7 +601,7 @@ class SoloistDownloader internal constructor(
             val since = if (force) null else store.read().current?.lastModified
             withResponse("GET", since, lease) { response ->
                 if (response.code == 304) {
-                    publish(lease) { store.recordChecked() }
+                    store.recordChecked(publish = publication(lease))
                     return@withResponse SoloistFetch.UpToDate
                 }
                 if (!response.isSuccessful) return@withResponse SoloistFetch.Failed("HTTP ${response.code}")
@@ -611,12 +619,13 @@ class SoloistDownloader internal constructor(
                 if (size < SoloistSource.MIN_BINARY_BYTES) throw SoloistBuildRejected("soloist is too small ($size bytes)")
                 SoloistElf.check(tmp)
                 val sha = digest.digest().joinToString("") { "%02x".format(it) }
-                publish(lease) {
+                lease?.check()
+                if (!policy().allows(sha)) throw SoloistBuildRejected("build refused by Fluidify")
+                val modified = response.header("Last-Modified")
+                val installed = store.install(tmp, sha, modified, publication(lease) {
                     if (!policy().allows(sha)) throw SoloistBuildRejected("build refused by Fluidify")
-                    val modified = response.header("Last-Modified")
-                    if (store.install(tmp, sha, modified)) SoloistFetch.Installed(requireNotNull(store.read().current))
-                    else SoloistFetch.UpToDate
-                }
+                })
+                if (installed) SoloistFetch.Installed(requireNotNull(store.read().current)) else SoloistFetch.UpToDate
             }
         } catch (e: IOException) {
             SoloistFetch.Failed(e.message ?: e.javaClass.simpleName)
@@ -625,8 +634,11 @@ class SoloistDownloader internal constructor(
         }
     }
 
-    private fun <T> publish(lease: SoloistNetwork.Lease?, block: () -> T): T =
-        if (lease == null) block() else lease.publish(block)
+    private fun publication(lease: SoloistNetwork.Lease?, checkPolicy: () -> Unit = {}): (() -> Unit) -> Unit =
+        { replace ->
+            checkPolicy()
+            if (lease == null) replace() else lease.publish(replace)
+        }
 
     private fun <T> withResponse(
         method: String,
