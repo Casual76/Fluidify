@@ -4,7 +4,11 @@ package dev.lelonio.square.playback.soloist
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
+import java.io.PipedInputStream
+import java.io.PipedOutputStream
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit.SECONDS
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -40,10 +44,10 @@ class SoloistEngineTest {
         }
     }
 
-    private class HoldingProcess(lines: List<String>) : SoloistProcess {
+    private class HoldingProcess(lines: List<String>, input: InputStream? = null) : SoloistProcess {
         private val gone = java.util.concurrent.CountDownLatch(1)
         private val head = ByteArrayInputStream(lines.joinToString("\n", postfix = "\n").toByteArray())
-        override val output: InputStream = object : InputStream() {
+        override val output: InputStream = input ?: object : InputStream() {
             override fun read(): Int = head.read().takeIf { it >= 0 } ?: run { gone.await(); -1 }
             override fun read(b: ByteArray, off: Int, len: Int): Int = head.read(b, off, len).takeIf { it > 0 } ?: run { gone.await(); -1 }
         }
@@ -55,6 +59,7 @@ class SoloistEngineTest {
         override fun terminate() {
             alive = false
             gone.countDown()
+            input?.close()
         }
         override fun kill() = terminate()
     }
@@ -64,6 +69,7 @@ class SoloistEngineTest {
         val processes = mutableListOf<SoloistProcess>()
         var onStart: (() -> Unit)? = null
         var beforeApproval: (() -> Unit)? = null
+        var input: InputStream? = null
         override fun start(spec: SoloistLaunchSpec): SoloistProcess {
             val (build, path) = requireNotNull(spec.build)
             beforeApproval?.invoke()
@@ -71,7 +77,7 @@ class SoloistEngineTest {
             specs += spec
             onStart?.invoke()
             val (lines, code) = if (runs.size > 1) runs.removeAt(0) else runs.first()
-            return (if (holding) HoldingProcess(lines) else FakeProcess(lines, code)).also { processes += it }
+            return (if (holding) HoldingProcess(lines, input) else FakeProcess(lines, code)).also { processes += it }
         }
     }
 
@@ -271,6 +277,48 @@ class SoloistEngineTest {
             assertTrue(s.engine.status.value.expired)
             assertEquals(1, (s.host as Host).expired)
         }
+    }
+
+    @Test
+    fun processExpiryKillsBeforeAccountConfirmationCanWriteTheBuildRegistry() {
+        val input = PipedInputStream()
+        val output = PipedOutputStream(input)
+        val s = setup(listOf(emptyList<String>() to 0), holding = true)
+        s.launcher.input = input
+        val locked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        var renewal: Thread? = null
+        fun log(vararg lines: String) {
+            output.write(lines.joinToString("\n", postfix = "\n").toByteArray())
+            output.flush()
+        }
+        try {
+            s.engine.start()
+            log("I [ws] websocket server listening on 127.0.0.1:39001")
+            waitFor("socket sign in") { s.engine.status.value.loggedIn }
+            renewal = kotlin.concurrent.thread(isDaemon = true) {
+                synchronized(s.store) {
+                    locked.countDown()
+                    check(release.await(10, SECONDS))
+                }
+            }
+            assertTrue(locked.await(5, SECONDS))
+            log("I [session] logged in as alice")
+            waitFor("confirmation waiting on the build registry") {
+                Thread.getAllStackTraces().any { (thread, trace) ->
+                    thread.state == Thread.State.BLOCKED && trace.any { it.methodName == "confirmLaunch" }
+                }
+            }
+            log("I [core] client expires in 0 days")
+            waitFor("process stopped with the registry still locked") { !s.launcher.processes.single().isAlive() }
+            assertFalse(s.engine.accountConfirmed())
+        } finally {
+            release.countDown()
+            renewal?.join(5_000)
+            output.close()
+        }
+        waitFor("expiry written after the registry unlocks") { s.engine.status.value.expired }
+        assertTrue(s.store.read().current!!.expiry() <= System.currentTimeMillis())
     }
 
     @Test

@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -158,7 +159,7 @@ class SoloistEngine(
     @Volatile
     private var channel: SoloistChannel? = null
     private var startedAt = 0L
-    private var expiredSaid = false
+    @Volatile private var expiredSaid = false
     private var networkRetryDelay: Long? = null
 
     /** The SHA-256 of the build the running Soloist was started from. */
@@ -525,7 +526,6 @@ class SoloistEngine(
                 }
             },
         )
-        expiredSaid = false
         networkRetryDelay = null
         zeroConf = null
         val started = try {
@@ -550,6 +550,7 @@ class SoloistEngine(
                 true
             } else {
                 process = started
+                expiredSaid = false
                 pendingProcess = null
                 startedAt = clock()
                 runningSha = sha
@@ -657,13 +658,38 @@ class SoloistEngine(
 
     /** Reads what Soloist writes until it exits, then decides what comes next. */
     private fun follow(running: SoloistProcess, launch: Long) {
+        val log = Channel<SoloistLogEvent>(Channel.UNLIMITED)
+        thread(name = "soloist-log-reader", isDaemon = true) {
+            try {
+                running.output.bufferedReader().forEachLine { line ->
+                    for (event in SoloistLog.read(line)) {
+                        if (event is SoloistLogEvent.Expires && event.days <= 0) {
+                            synchronized(lock) {
+                                if (generation == launch && process === running && !expiredSaid) {
+                                    expiredSaid = true
+                                    running.kill()
+                                }
+                            }
+                        }
+                        log.trySend(event)
+                    }
+                }
+            } catch (_: java.io.IOException) {
+                // The process may close its output when stopped.
+            } finally {
+                log.close()
+            }
+        }
+        // Account confirmation and expiry bookkeeping can wait for a renewal on disk.
+        // The reader can still see an expiry and stop this exact process while they wait.
         runCatching {
-            running.output.bufferedReader().forEachLine { line ->
-                synchronized(this) {
-                    if (isGeneration(launch)) onLine(line, launch)
+            runBlocking {
+                for (event in log) synchronized(this@SoloistEngine) {
+                    if (isGeneration(launch)) onLogEvent(event, launch)
                 }
             }
         }
+        log.cancel()
         val code = runCatching { running.waitFor() }.getOrNull()
         synchronized(this) {
             if (!isGeneration(launch)) return
@@ -751,13 +777,6 @@ class SoloistEngine(
         host.onExpired()
     }
 
-    private fun onLine(raw: String, launch: Long) {
-        for (event in SoloistLog.read(raw)) {
-            if (!isGeneration(launch)) return
-            onLogEvent(event, launch)
-        }
-    }
-
     private fun onLogEvent(event: SoloistLogEvent, launch: Long) {
         when (event) {
             is SoloistLogEvent.WebSocket -> if (!runningPairMode) connect(event.port, launch)
@@ -766,10 +785,6 @@ class SoloistEngine(
                 if (runningPairMode && _status.value.pairing) announce()
             }
             is SoloistLogEvent.Expires -> {
-                if (event.days <= 0) {
-                    expiredSaid = true
-                    synchronized(lock) { process?.kill() }
-                }
                 // On the record of the build this Soloist runs, not of one installed since.
                 runningSha?.let { store.recordExpiry(it, event.days) }
                 _status.update { it.copy(expiresInDays = event.days) }
@@ -822,6 +837,7 @@ class SoloistEngine(
     }
 
     private fun confirmAccount() {
+        if (expiredSaid) return
         val state = readState()
         val owner = owner()
         if (owner != null && state.owner == owner && runningOwner == owner) {
@@ -836,7 +852,7 @@ class SoloistEngine(
     fun accountConfirmed(): Boolean {
         val snapshot = _status.value
         val username = host.appUsername()
-        return username != null && username == runningUsername && snapshot.running && snapshot.loggedIn &&
+        return !expiredSaid && username != null && username == runningUsername && snapshot.running && snapshot.loggedIn &&
             snapshot.accountMatch == AccountMatch.SAME && host.wanted() && host.networkAllowed() &&
             host.policy().allows(runningSha)
     }
