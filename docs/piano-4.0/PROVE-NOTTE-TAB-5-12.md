@@ -76,3 +76,25 @@ In questo file, sotto, una sezione **«Esiti»** con una riga per passo:
 - **NV**, con il perché.
 
 Più gli orari e il ripristino voce per voce. Poi commit e push sul ramo `t3/fluidify-4`, dopo `git pull --ff-only`.
+
+---
+
+## Aggiunta delle 22:4x: Alessio fa l'accesso adesso, una volta sola, poi va a dormire
+
+Alessio ha offerto di fare l'accesso a Spotify sul tablet **adesso, una volta sola**. Quindi si comincia subito e il copione si allarga alle prove che vogliono l'accesso ma non Alessio.
+
+| # | Tempo | Passi | Cosa si guarda |
+|---|---|---|---|
+| L1 | subito dopo il passo 0 | Volume dei media annotato e portato a **0** per tutta la notte (`cmd media_session volume --stream 3 --get` e `--set 0`). Aprire la copia con `am start`, toccare «Accedi con Spotify». Appena la pagina di Spotify è aperta, avvisare l'orchestratore di Fluidify con `t3_thread_send` al thread `mcp:a84fe69e-f1a4-4f4d-8a8a-7465b7e70e36`: «Tocca ad Alessio: accesso aperto sul tablet». **Non toccare niente e non fotografare.** Controllare ogni 30 secondi, con uno snapshot dell'albero, fino a **15 minuti** | **La prova della correzione LOGIN-E4**: con «Continua nell'app» o con e-mail e password, l'accesso torna nella copia `.e4`. Annotare quale strada ha usato Alessio, se si vede, e se è comparso «Apri con» |
+| L2 | 3 min | Chiudere la copia dalle Recenti, solo la sua scheda, e riaprirla con `am start` | L'accesso resta |
+| L3 | 25 min | **A6, tablet**, in verticale e in orizzontale: Home, Libreria e Cerca con la posizione delle liste; griglia ed elenco con tocco e pressione lunga, menu con testo grande; pannello laterale del lettore, rotazione, ritorno dal bordo e da impostazioni annidate; un foglio fino al bordo; Libreria con date e pagina. **Niente «nuova playlist»** e niente cambi alla navigazione del sistema | Layout, posizione delle liste |
+| L4 | 8 min | **A21, ricerche recenti**, senza cambio di lingua e senza uscire dall'account | Come in A21 |
+| L5 | 10 min | **A14, R10** con il volume a 0: interruttore spento di serie, poi acceso, rimozione dalle Recenti (solo la scheda E4), pausa dalla notifica, avvio a freddo. Alla fine **rispegnerlo** | La riproduzione continua o si ferma come scritto (dallo stato della sessione, `dumpsys media_session`) |
+| L6 | 15 min | **A26 e A22 sul tablet**, solo se il Wrapped c'è: visore verticale e orizzontale, rotazione a metà storia, chiusura con X, trascinamento e Indietro, testo al 200%; la canzone di una storia in coda (senza file locale e senza PC). **Niente «Condividi»** | Come in A26 e A22 |
+
+**Le regole in più:**
+- **Lo Spotify di Alessio non deve cambiare.** Niente salvato, seguito, creato o modificato nella libreria. Se un gesto salva qualcosa, «Annulla» subito, e lo si scrive.
+- **Il volume dei media resta a 0** fino al ripristino, poi torna al valore annotato.
+- **Se dopo 15 minuti l'accesso non c'è**, i passi L1–L6 sono NV e si fanno i passi 1–8 senza accesso.
+
+**Ordine della notte:** 0, L1, L2, L3, L4, L5, L6, poi i passi 1–8 del copione (con l'accesso fatto valgono lo stesso), poi il ripristino. Con la disinstallazione si cancella anche la sessione di Spotify della copia.
