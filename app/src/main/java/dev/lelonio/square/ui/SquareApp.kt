@@ -2771,31 +2771,22 @@ fun SquareApp(
                     val themeIsAmoled = dev.lelonio.square.ui.theme.rememberThemeIsAmoled()
                     val playerDark = canvasVisible || themeIsDark
 
-                    // The system bars' glyphs, set from here rather than left to the theme below.
-                    //
-                    // SquareTheme does set them, in a SideEffect that runs when that theme
-                    // recomposes — which covers a theme changing, and not a theme *ending*. Both
-                    // of the slots this flip wraps live inside the open window and are dropped
-                    // whole when it closes, so the dark one is never asked to recompose light and
-                    // never puts the glyphs back. Closing a player that had been over a Canvas
-                    // left white on white, in a status bar over a paper page.
-                    //
-                    // So the side is applied where it is decided. The theme's own SideEffect runs
-                    // after this one and agrees with it while the window is open; when the window
-                    // goes, this is the only one left, and it is still here — nothing collapses
-                    // this block but playback itself ending, which is what the disposal covers.
-                    val hostView = androidx.compose.ui.platform.LocalView.current
-                    DisposableEffect(hostView, playerDark, themeIsDark) {
-                        val controller = (hostView.context as? android.app.Activity)?.window
-                            ?.takeIf { !hostView.isInEditMode }
-                            ?.let {
-                                androidx.core.view.WindowCompat.getInsetsController(it, hostView)
+                    // The expanded player's dark Canvas needs to give the bars back when it closes.
+                    // With the player collapsed, the page theme owns the bars, including story covers.
+                    if (canvasVisible) {
+                        val hostView = androidx.compose.ui.platform.LocalView.current
+                        DisposableEffect(hostView, themeIsDark) {
+                            val controller = (hostView.context as? android.app.Activity)?.window
+                                ?.takeIf { !hostView.isInEditMode }
+                                ?.let {
+                                    androidx.core.view.WindowCompat.getInsetsController(it, hostView)
+                                }
+                            controller?.isAppearanceLightStatusBars = false
+                            controller?.isAppearanceLightNavigationBars = false
+                            onDispose {
+                                controller?.isAppearanceLightStatusBars = !themeIsDark
+                                controller?.isAppearanceLightNavigationBars = !themeIsDark
                             }
-                        controller?.isAppearanceLightStatusBars = !playerDark
-                        controller?.isAppearanceLightNavigationBars = !playerDark
-                        onDispose {
-                            controller?.isAppearanceLightStatusBars = !themeIsDark
-                            controller?.isAppearanceLightNavigationBars = !themeIsDark
                         }
                     }
 
