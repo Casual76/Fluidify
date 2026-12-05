@@ -127,6 +127,7 @@ Nessun dispositivo è stato usato per questo intervento. Le verifiche di compati
 |---|---|
 | `fy-s8-sic-motore` | FAIL. Il runtime C ha compilato. La compilazione Kotlin ha trovato un errore di tipo nel calcolo della scadenza, corretto in `082fe2f2`. |
 | `fy-s8-sic-con-soloist`, prima di integrare `df8ccf0b` | FAIL. APK debug di telefono e Wear generati, manifest passato. XML: protocollo Wear 97/97, Soloist 155/158, core 62/62, Wear 202/202, app 2.570/2.582. Il commit `96eb27d9` corregge il riavvio di abbinamento e l'osservatore dell'offline, allinea i test alla precedenza del conflitto e aggiunge una prova che la coda non passa a un account revocato. |
-| Corse complete sulla base integrata | In attesa delle verifiche. JBR Android Studio 21.0.10. |
+| `fy-s8-sic-integrata-con` | PASS, 20 min 30 s. APK debug telefono e Wear, manifest di rilascio, 3.107 test da XML: protocollo Wear 97, Soloist 158, core 62, Wear 202, app 2.588. Zero fallimenti, errori o salti. |
+| `fy-s8-sic-integrata-senza` | In attesa dell'esito. |
 
-Gli otto digest in `soloist/runtime/glibc/SHA256SUMS` sono stati confrontati con le librerie committate e coincidono. Lanciatore e guardia sono generati dai sorgenti con `:soloist:compileSoloistRuntime`.
+Gli otto digest in `soloist/runtime/glibc/SHA256SUMS` sono stati confrontati con le librerie committate e coincidono. Entrambe le corse integrate usano JBR Android Studio 21.0.10. Lanciatore e guardia sono generati dai sorgenti con `:soloist:compileSoloistRuntime`. I quattro binari generati hanno gli stessi hash prima e dopo l'unione delle intestazioni. Nell'APK del telefono coincidono tutti e 12 gli hash del runtime Soloist. L'APK Wear include il core per arm64-v8a e armeabi-v7a.
