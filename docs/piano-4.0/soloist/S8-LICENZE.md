@@ -1,6 +1,6 @@
 # Soloist, fase S8: licenze in regola e documento per gli utenti
 
-Ramo `t3/fluidify-s8-licenze`, partito da `8a046b68` (stato 4.0, engine R28). Le fasi S1–S7 stanno in [S1-S3.md](S1-S3.md), [S4-S5.md](S4-S5.md) e [S6-S7.md](S6-S7.md). Le scelte che toccano a Alessio sono in [S8-DOMANDE.md](S8-DOMANDE.md).
+Ramo `t3/fluidify-s8-licenze`, partito da `8a046b68` (stato 4.0, engine R28). Le fasi S1–S7 stanno in [S1-S3.md](S1-S3.md), [S4-S5.md](S4-S5.md) e [S6-S7.md](S6-S7.md). Le risposte di Alessio sono in [S8-DOMANDE.md](S8-DOMANDE.md).
 
 - **5/12 2026**: agente di S8 (Sonnet 5.5). Niente è stato pubblicato: nessuna release, nessun caricamento, nessun Pampa Store, nessun contatto con `upstream`. Ho scaricato da internet solo i pacchetti sorgente e i `.deb` di Debian (vedi «Cosa ho scaricato»).
 - Abbreviazioni: `R/` = `soloist/runtime/`, `U/` = `app/src/main/java/dev/lelonio/square/ui/`.
@@ -10,10 +10,10 @@ Ramo `t3/fluidify-s8-licenze`, partito da `8a046b68` (stato 4.0, engine R28). Le
 | Parte | Stato |
 |---|---|
 | **Sorgenti di glibc e GCC** | Script, hash fissi, patch, istruzioni e archivio di prova verificato. Alessio ha scelto l'allegato a ogni release con Soloist su GitHub. [Pagina delle release](https://github.com/Casual76/Fluidify/releases) |
-| **Testi sulla schermata delle licenze** | **fatti** in 8 lingue, in due varianti (allegato / offerta scritta). L'indirizzo è un **segnaposto**, e una build di release con Soloist **non parte finché c'è** |
-| **Controllo di cos'altro chiede i sorgenti** | **fatto**: trovati 2 buchi veri (le librerie MPL del core Rust, le intestazioni dei C) e sistemati; 1 cosa da decidere (il lettore di Google) |
+| **Testi sulla schermata delle licenze** | Il testo dell'allegato è attivo in otto lingue e apre la pagina delle release. |
+| **Controllo di cos'altro chiede i sorgenti** | Aggiornati gli avvisi per le librerie MPL del core Rust e le intestazioni dei C. |
 | **Documento per gli utenti** | **fatto** in italiano e in inglese, in `docs/soloist/` |
-| **Domande per Alessio** | **fatte**: [S8-DOMANDE.md](S8-DOMANDE.md) |
+| **Risposte di Alessio** | [S8-DOMANDE.md](S8-DOMANDE.md) |
 | **Prova sul telefono** | non fatta (non era richiesta e niente telefoni) |
 
 ## Cosa ho trovato
@@ -90,7 +90,7 @@ Per la variante A l'indirizzo è un **link** (la riga diventa toccabile); per la
 
 ### 5. I documenti per gli utenti
 
-`docs/soloist/soloist.it.md` e `docs/soloist/soloist.en.md`, uguali nei contenuti. Pensati per la pagina della beta o le note di rilascio, scritti per chi non è tecnico, con le parole dell'app. Dicono: che cos'è Soloist e cosa dà in più (lossless, Mix, Smart Shuffle, Jam, DJ); cosa serve (telefono a 64 bit, Premium, un computer o un altro dispositivo per il primo collegamento, la chiave); come si accende e si spegne; cosa scarica, da dove e ogni quanto si rinnova; cosa succede quando non va (si torna al player di Fluidify); **i rischi** (uso non ufficiale, i termini di Spotify potrebbero non permetterlo, rischio per l'account, il programma scade, solo 64 bit, un servizio in ascolto sulla Wi-Fi, il canale locale senza password, la chiave visibile con il debug USB); cosa resta sul telefono e cosa finisce nei log; come segnalare un problema.
+`docs/soloist/soloist.it.md` e `docs/soloist/soloist.en.md` spiegano come attivare Soloist, quali funzioni aggiunge e quando Fluidify torna al proprio player. Descrivono i rischi per l'account, la fiducia nel download da Spotify, il servizio Wi-Fi durante il collegamento e la visibilità della chiave con il debug USB. Indicano cosa resta sul telefono e dove inviare le segnalazioni.
 
 Ogni affermazione viene dal codice o dai documenti di S1–S7. Dove non l'ho misurato sul telefono lo dice (per esempio la porta aperta sulla Wi-Fi: «lo sappiamo dalla documentazione di Spotify»).
 
@@ -141,5 +141,5 @@ Prove fatte fuori da Gradle:
 - l'archivio dei sorgenti: costruito due volte, **stesso SHA-256**; `--verify-archive` lo accetta; rifiuta due archivi manomessi;
 - XML delle 8 lingue valido, 111 stringhe in ognuna.
 
-**Non provato:** il caso in cui l'indirizzo è vero (il compito deve passare; il test controlla che il segnaposto e il compito leggano la stessa riga), una build senza `-Pfluidify.soloist=true` (le sorgenti Kotlin cambiate sono le stesse; il compito del freno esiste sempre ma si aggancia a `assembleRelease` e `bundleRelease` solo con Soloist), e tutto ciò che ha bisogno di un telefono.
+**Dopo le risposte di Alessio.** `:app:checkSoloistSourcesAddress` passa con il link alle release di GitHub nella corsa `fy-s8-sic2-con-verifica`. Le due corse finali passano con cinque test di `SoloistSourcesTest`, compresa la verifica del link e del testo dell'allegato nelle otto lingue. Le prove sul telefono restano in [PROVE-SESSIONE.md](../PROVE-SESSIONE.md).
 
