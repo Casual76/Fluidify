@@ -125,7 +125,10 @@
 
     <string name="soloist_licences">Lizenzen von Soloist</string>
     <string name="soloist_licences_square">Wie Soloist auf Android läuft, stammt aus Square von Lelonio. Dateien und Änderungen: LICENSES/Square-Soloist.md.</string>
-    <string name="soloist_licences_glibc">Neu gebaut aus der glibc 2.41-12+deb13u5 von Debian mit sechs Änderungen. Quellen: das Quellpaket von Debian (snapshot.debian.org) und soloist/runtime/tools/rebuild_glibc.py im Repository von Fluidify.</string>
-    <string name="soloist_licences_gcc">Aus gcc-14 14.2.0-19 von Debian. Quellen: das Quellpaket von Debian.</string>
+    <string name="soloist_licences_glibc">Aus Debians glibc 2.41-12+deb13u5 mit sechs Änderungen neu gebaut. Tippen öffnet das Quellpaket von Debian; unsere Änderungen, das Skript und die Prüfungen stehen im Quellcode weiter unten.</string>
+    <string name="soloist_licences_gcc">libgcc_s und libatomic von Debian, aus gcc-14 14.2.0-19, unverändert. Tippen öffnet das Quellpaket von Debian; der Rest steht im Quellcode weiter unten.</string>
+    <string name="soloist_licences_sources_title">Quellcode dieser Bibliotheken</string>
+    <string name="soloist_licences_sources_attachment">Der vollständige Quellcode der glibc- und GCC-Bibliotheken in dieser App, mit den Änderungen von Fluidify und einer Anleitung, sie neu zu bauen und zu prüfen, hängt als eine Datei an jedem Fluidify-Release, das Soloist enthält. Hier bekommst du ihn: %1$s</string>
+    <string name="soloist_licences_sources_offer">Schriftliches Angebot: Mindestens drei Jahre, nachdem du diese Version erhalten hast, geben wir dir auf Anfrage und für höchstens die Kosten des Kopierens und Versendens den vollständigen Quellcode der glibc- und GCC-Bibliotheken in dieser App, mit den Änderungen von Fluidify und einer Anleitung, sie neu zu bauen und zu prüfen. Frag hier nach: %1$s</string>
     <string name="soloist_licences_spotify">Soloist selbst gehört Spotify und ist nicht in Fluidify: Das Telefon lädt ihn von Spotify und nutzt ihn mit deinem Schlüssel.</string>
 </resources>

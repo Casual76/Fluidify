@@ -4,3 +4,5 @@
 *.c text eol=lf
 *.py text eol=lf
 SHA256SUMS text eol=lf
+*.md text eol=lf
+*.sha256 text eol=lf

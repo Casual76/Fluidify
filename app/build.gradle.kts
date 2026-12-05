@@ -482,3 +482,30 @@ androidComponents {
 // Every release APK or bundle, and `check`, go through it.
 tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" || it.name == "check" }
     .configureEach { dependsOn("checkReleaseManifestComponents") }
+
+/**
+ * S8: a release that carries Soloist's runtime has to say where the source of its glibc and
+ * GCC libraries can be had (LICENSES/Square-Soloist.md, soloist/runtime/sources/). The address
+ * is a placeholder until Alessio decides (docs/piano-4.0/soloist/S8-DOMANDE.md, question 1):
+ * with -Pfluidify.soloist=true, `assembleRelease` and `bundleRelease` stop while
+ * SoloistSources.ADDRESS is still the marker. The test builds and `check` are not held up.
+ */
+val soloistSourcesFile = layout.projectDirectory.file("src/main/java/dev/lelonio/square/ui/settings/SoloistSources.kt").asFile
+val checkSoloistSourcesAddress by tasks.registering {
+    group = "verification"
+    description = "Fails while the address of Soloist's glibc and GCC source is still the placeholder"
+    inputs.file(soloistSourcesFile)
+    val file = soloistSourcesFile
+    doLast {
+        if (Regex("""const val ADDRESS\s*=\s*"\[SEGNAPOSTO""").containsMatchIn(file.readText())) {
+            throw GradleException(
+                "SoloistSources.ADDRESS is still the placeholder: a release with Soloist cannot say where the source of " +
+                    "its glibc and GCC libraries is. Decide it (docs/piano-4.0/soloist/S8-DOMANDE.md, question 1) and write it there.",
+            )
+        }
+    }
+}
+if (soloistBuild) {
+    tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }
+        .configureEach { dependsOn(checkSoloistSourcesAddress) }
+}

@@ -1,3 +1,8 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * From Square (Lelonio, GPL-3.0-or-later): soloist/seccomp/guard.c as of
+ * 62633757 (fa0666d7), unchanged. See LICENSES/Square-Soloist.md.
+ */
 /* LD_PRELOAD for Soloist on Android: keeps libsqaudit's SIGSYS handler in
  * place. Everything else about signals is Soloist's own. */
 typedef void (*fn_sigaction)(void);
