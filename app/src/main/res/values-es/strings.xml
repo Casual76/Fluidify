@@ -390,10 +390,12 @@
     <string name="offline_banner_slow">Sin conexión — la red es peor que tus descargas</string>
     <string name="offline_banner_manual">Sin conexión — lo activaste tú</string>
     <string name="theme">Tema</string>
-    <string name="theme_system">Seguir el teléfono</string>
+    <string name="theme_system">Sistema</string>
+    <string name="theme_system_detail">Sigue los ajustes del teléfono.</string>
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
     <string name="theme_amoled">Negro puro</string>
+    <string name="theme_amoled_detail">Fondos negros en el tema oscuro, para pantallas OLED.</string>
     <string name="theme_note">El claro lleva la portada hacia el papel, el oscuro la lleva hacia la sombra. Es la misma página, leída en dos sentidos.</string>
     <string name="sleep_timer">Temporizador</string>
     <string name="sleep_timer_minutes">%1$d min</string>
