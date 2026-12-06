@@ -261,3 +261,44 @@ Il log registra il caricamento di «Moonbelt Immolator». Il controllo della ses
 | Recenti e Device | Nelle Recenti rimossa solo la scheda «Fluidify E4 Prova» dopo lo snapshot. Verificata l'assenza del task E4 e la presenza delle Impostazioni. Device chiuso a tablet acceso e sbloccato, con il comando di sessione rimosso. |
 
 La libreria Spotify è rimasta intatta. Le aperture e i due avvii di brani pubblici possono comparire nello storico di E4.
+
+## Esiti dell'aggiunta T, terzo giro
+
+6 dicembre, orari CET. Galaxy Tab S9 fisico (SM-X710, Android 17), utente 0, Fluidify E4 2.1.0-beta.7 (31). Riferimento del ripristino dell'engine delle 00:57.
+
+| Passo | Ora | Esito | Riscontro |
+|---|---|---|---|
+| T0 | 00:59–01:00 | **OK** | Device agganciato al Tab S9. `getprop ro.product.model` ha restituito SM-X710. `isKeyguardShowing=false`, utente corrente 0. Annotati i valori della tabella di TR. Volume multimediale dell'altoparlante da 1/15 (valore fine 10) a 0, verificato con rilettura. Avvio della MainActivity di E4 con componente esplicito. Home, Libreria e Wrapped visibili con l'accesso Spotify già attivo. |
+| T1 | — | **NV** | I riscontri di T1 restano quelli dei giri precedenti. |
+| T2, Canvas | 01:01–01:03 | **OK** | In riproduzione su «Espresso» di Sabrina Carpenter, il Canvas occupava lo sfondo del lettore. A 0:10 e 0:17 ho visto due fotogrammi diversi dietro i controlli, restando nella vista Copertina. «Blinding Lights» è servito per cercare un campione e mostrava la copertina statica. |
+| T2, altri controlli | — | **NV** | I riscontri di questi controlli, incluso il KO dei testi, restano quelli del secondo giro. |
+| T3, C15 | 01:03–01:05 | **OK** | Su *Discovery* di Daft Punk, sei «Successivo» in pausa da «One More Time» a «Superheroes». A ogni salto, titolo del lettore e metadati E4 concordi, sessione `PAUSED` a 0 ms. Play ha avviato «Superheroes» e la posizione è avanzata. Messo in pausa lo stesso brano a 11.733 ms, «Successivo» ha mostrato «High Life» a 0 ms, «Precedente» è tornato a «Superheroes» a 0 ms. Play ha ripreso «Superheroes» dall'inizio. |
+| T3, C16 | 01:05 | **OK** | Dieci cambi consecutivi alternando «Superheroes» e «High Life» durante la riproduzione. A ogni cambio lettore e sessione E4 concordi, con stato `PLAYING`. Il controllo comprensivo di snapshot e lettura della sessione ha impiegato da 1,50 a 2,31 s per cambio. Le righe di caricamento campionate mostravano 48–61 ms e `key 0 ms` dalla cache. |
+| T3, C20 | 01:05–01:11 | **OK** | Sul primo brano, «One More Time», il tasto «Precedente» ha portato la posizione osservata da 9.297 a 0 ms. Il gesto a destra sul mini player ha riportato lo stesso brano all'inizio e il gesto sulla copertina ha portato la posizione da 72.444 a 0 ms. Sul secondo brano, «Aerodynamic», ciascuno dei due gesti e il tasto «Precedente» hanno riportato al primo. Il controllo a un secondo dal tasto sul secondo brano mostrava già «One More Time» nei metadati, la lettura dopo ha confermato `PLAYING`. Per rendere visibile la copertina di *Discovery* ho spento il Canvas nelle Impostazioni di E4 e l'ho riacceso subito dopo C20, con verifica dell'interruttore. |
+| T3, altri controlli | — | **NV** | C18 esclusa dal copione. C21 e le varianti con sorgenti o dispositivi esterni sono fuori da questo giro. |
+| T4 | — | **NV** | Esclusa dall'engine. Nessun intervento sulla rete del tablet. |
+| T5, italiano | 01:11 | **KO** | Da Libreria si apre «Il tuo mese in musica». Il riepilogo di dicembre si carica in italiano, con navigazione per mese e contatori. Più righe mostrano **«1 ascolti»** al singolare. [Ritaglio della sola etichetta](prove-notte-tab/T5-singolare-ascolti.png). Giro fermato al riscontro. |
+| T5, portoghese | — | **NV** | Stop al KO in italiano. La lingua di E4 era ancora `it` e la lingua portoghese resta da verificare. |
+| TR | 01:12 | **OK** | Ripristino avviato dopo il ritaglio del KO. **Tablet libero alle 01:12**. Avvisati entrambi gli orchestratori. |
+
+### Riscontri dal logcat di E4
+
+- T2: `12-06 01:02:48.757 25066 26076 I MediaCodec: [c2.qti.avc.decoder] setting surface generation to 25667585`. I fotogrammi del lettore confermano la riproduzione del Canvas.
+- C16: `12-06 01:05:38.547 25066 26981 I squarecore: librespot_playback::player: <Superheroes> (237800 ms) loaded in 61 ms (metadata 59 ms, stream 0 ms, key 0 ms, decode 1 ms, from the cache)`.
+- T5: `12-06 01:11:25.878 25066 25066 I VRI[MainActivity]@ea0f7e1: ViewPostIme pointer 1`. Il log registra il tocco che apre le statistiche. Per il contatore il riscontro è il ritaglio e l'albero E4. Il sorgente italiano usa `%1$s ascolti` e la schermata usa lo stesso formato anche per il valore 1.
+
+### Ripristino del terzo giro
+
+| Voce | Verifica finale |
+|---|---|
+| Audio | Riproduzione messa in pausa in E4 e verificata `PAUSED(2)`. Dopo la rimozione della scheda, zero sessioni multimediali. Volume tornato a 1/15 e valore fine 10 sull'altoparlante. `cmd media_session volume` lavora sull'utente corrente, verificato a 0 prima di entrambe le regolazioni. |
+| Copia E4 | Presente per l'utente 0, 2.1.0-beta.7 (31), installata e aggiornata il 5/12/2026 alle 22:49:14. Accesso verificato in T0 e conservato. Lingua dell'app `it` riletta in TR. Canvas riattivato e verificato dopo C20. |
+| Schermo e rotazione | `isKeyguardShowing=false` in T0 e dopo Device Close. Dimensioni 1600 × 2560, densità 340, senza override. Rotazione utente 0 e automatica 1. |
+| Testo e animazioni | `font_scale=1.0`. Scale finestra, transizione e durata animatore a 1/1/1. |
+| Tema, lingua e tastiera del sistema | Tema chiaro (`ui_night_mode=1`), `system_locales=it-IT,en-US`, `persist.sys.locale=it-IT`, PixelBoard. |
+| Alimentazione, frequenza e termico | `stay_on_while_plugged_in=2`, `peak_refresh_rate=null`, `min_refresh_rate=null`, stato termico 0. |
+| Archivio | 87 voci in `/sdcard` in T0 e dopo Device Close. Manifesto `agent-device-recording-active.json` assente in entrambi i controlli. |
+| Fluidify originale | Presente per l'utente 0, 2.1.0-beta.7 (31), prima installazione 8/9/2026 09:28:57 e ultimo aggiornamento 3/12/2026 07:24:55. Valori identici in T0 e TR. |
+| Recenti e Device | Rimossa solo la scheda «Fluidify E4 Prova» dopo lo snapshot. Verificata l'assenza del task E4 e la presenza delle Impostazioni nelle Recenti. Device chiuso a tablet acceso e sbloccato. `device_list` non riportava dispositivi aperti per il thread e il comando legato alla sessione era stato rimosso. |
+
+La libreria Spotify è rimasta intatta. I brani pubblici riprodotti possono comparire nello storico.
