@@ -611,3 +611,38 @@ Lo fa un agente **GPT-6.2 Sol xhigh** solo-dispositivo, **dopo il via esplicito 
 | YR | 8 min | **Ripristino completo**, come XR: musica in pausa (`PAUSED`), lingua `it`, tema «Sistema», R10 spento, volume media al valore di Y0, `airplane_mode_on=0`, Wi-Fi collegato, `zen_mode=1` intatto, rimuovere eventuale manifesto di registrazione residuo così `/sdcard` torna a 87 voci visibili, rimuovere solo la scheda E4 dalle Recenti (`app-switcher`), `device_close` (schermo acceso e sbloccato), `device_list` `open=[]`, avviso «tablet libero» all'engine. La copia `.e4` **resta installata** con l'accesso fino a mercoledì 9/12 | Tablet identico al riferimento dell'engine |
 
 Circa **35–45 minuti** (inclusa analisi video OpenRouter `google/gemini-4-neon` e review visiva di tutta l'app). Y2 (modalità aereo) si fa per ultimo, prima di YR. Al primo passo fallito ci si ferma, si annota il KO e si ripristina.
+
+## Esiti dell'aggiunta Y
+
+Prova del 6 dicembre 2026 sul Galaxy Tab S9 fisico (SM-X710, Android 17, utente 0). Orari locali.
+
+| Passo | Ora | Esito | Riscontro |
+|---|---|---|---|
+| Y0 | 22:18–22:20 | **OK** | Tablet sbloccato. APK `b73bc949` da 66.597.987 byte, SHA-256 `90173bb13b24fe9496fb10316af2b6a0875e613e09bad828bbe79e4b57493026`. Certificato uguale a quello di E4 già installata (`d7a409a3686ee645449d08741e8015af3f2fef436058167b0b86b6003e12497e`). Volume media 1/15, valore fine 10, portato a 0 e riletto. `install -r --user 0` riuscito alle 22:18:55. Home con contenuti Spotify dopo l'apertura esplicita, senza «Apri con». |
+| Y1 | 22:20–22:23 | **OK** | In verticale, «Elimina» è intero sotto il comando rosso. Dopo la rimozione, l'avviso resta sopra il campo con PixelBoard aperta. «Annulla» rimette «Moonbelt Immolator» in prima posizione, con la tastiera ancora aperta. Nel secondo passaggio, «Discovery» resta in prima posizione durante la scadenza, senza ricomparsa della riga rimossa nei fotogrammi acquisiti. [Swipe e Annulla](prove-notte-tab/Y1-verticale-elimina-annulla.mp4) · [Scadenza](prove-notte-tab/Y1-verticale-scadenza.mp4) · [Fotogrammi](prove-notte-tab/Y1-scadenza-fotogrammi.png). |
+| Y2 | 22:24–22:25 | **OK** riconnessione e continuità · **NV** avvio differito | «Successivo» durante `PLAYING(3)`, poi un solo ciclo aereo di circa 7,3 s. `airplane_mode_on` era 0 prima del ciclo ed è tornato a 0 dopo `disable`. Wi-Fi ricollegato allo stesso SSID in 3,24 s dal comando `disable`. «Immolation» ha iniziato a suonare prima della perdita della connessione Spotify e avanzava ancora dopo il rientro, da `0:42` a `0:47` nel player, con `PLAYING(3)` ed `error=null` nella sessione E4. Il caso di un brano che attende la rete prima di avviarsi rimane NV. |
+| YR | 22:26–22:27:39 | **OK** | Ripristino completato. Rimossa solo la scheda «Fluidify E4 Prova». Tablet libero alle **22:27:39**, coordinamento Fluid Engine avvisato. |
+
+### Riscontri di E4
+
+- Il nome dell'attività nel copione omette `.ui`. Con `agent-device` ho aperto `dev.pampa.fluidify.e4/dev.lelonio.square.ui.MainActivity`, confermata dal manifest installato. Versione `2.1.0-beta.7` (31), account conservato.
+- A tastiera aperta, l'etichetta «Annulla» era a y=1364–1413 px e il campo di ricerca a y=1611–1713 px. Dopo il tocco, l'albero mostrava di nuovo «Moonbelt Immolator» in prima posizione e PixelBoard ancora visibile. La stessa voce è stata rimessa al suo posto prima della prova di rete, aprendola dalla ricerca per avviare il brano.
+- Ho verificato tutti i 33 fotogrammi consecutivi dal n. 220 al n. 252 della registrazione della scadenza (7,440–7,796 s). Durante la chiusura dell'avviso, da 7,504 a 7,671 s, l'intervallo massimo tra due fotogrammi è stato di 17,55 ms. La prima riga è sempre «Discovery».
+- Il log della sola E4 registra il passaggio a «Immolation» alle 22:25:01.579, la perdita della connessione Spotify alle 22:25:02.215, il ritorno della rete visto dall'app alle 22:25:12.033 e `engine connected` alle 22:25:15.717. Il monitor parallelo di stato non è partito perché la shell locale non dispone di `Start-ThreadJob`. Il giro usa le letture prima e dopo, i tempi dei comandi e il log di E4 come riscontro del distacco.
+
+### Difetti visivi in tutta l'app
+
+- **FY-55, riprodotto in verticale.** A tastiera chiusa l'avviso in ingresso scorre brevemente sopra la parte alta del mini player (2,371–2,438 s nella clip della scadenza). Durante l'uscita lo incrocia di nuovo mentre sfuma (circa 7,58–7,65 s). A riposo l'avviso, il player e il campo sono separati. [Clip della scadenza](prove-notte-tab/Y1-verticale-scadenza.mp4).
+- **Ricerche recenti con tastiera aperta.** Nello spazio tra mini player e campo rimane visibile una parte del titolo della riga sottostante («Around the World», circa 3,29–3,81 s nella clip montata). Il campo e le icone restano leggibili. [Clip con PixelBoard aperta](prove-notte-tab/Y1-verticale-elimina-annulla.mp4).
+- Entrambe le clip E4 sono state analizzate con `google/gemini-4-neon` via OpenRouter. Ho verificato le segnalazioni nei fotogrammi originali. Nei fotogrammi a riposo la copertina e il tasto Home restano visibili, l'avviso è separato dal mini player e «Elimina» resta entro la sua riga. Il messaggio a riposo è leggibile, con contrasto campionato di circa 5,5:1.
+- Ho esaminato la lista, lo swipe, l'avviso, il mini player, il campo e il player aperto. L'avanzamento nel player non ha mostrato altri difetti visivi nelle schermate osservate. Le altre schermate restano fuori dalla copertura visiva di Y.
+
+### Ripristino dell'aggiunta Y
+
+| Voce | Verifica finale |
+|---|---|
+| Copia e audio | E4 lasciata installata per l'utente 0 con l'accesso Spotify, lingua `it`, tema «Sistema» e R10 spento. «Immolation» in `PAUSED(2)` prima della rimozione dalle Recenti, poi nessuna sessione E4. Volume media ripristinato a 1/15, valore fine 10. |
+| Schermo e rete | Schermo acceso e `isKeyguardShowing=false`, verticale 1600 × 2560 a 340 dpi, rotazione 0/1, `font_scale=1.0`, PixelBoard e `ui_night_mode=1`. `stay_on_while_plugged_in=2`, frequenze minima e massima a `null`. `airplane_mode_on=0`, Wi-Fi collegato allo stesso SSID con stato `COMPLETED`, `zen_mode=1` intatto. |
+| Recenti e archivio | Rimossa solo la scheda E4. Dopo `device_close`, `device_list` mostrava `open=[]`. Recorder fermo. Rimosso soltanto il manifesto di registrazione della sessione corrente. `/sdcard` di nuovo a 87 voci visibili. |
+
+La libreria Spotify è rimasta intatta. I brani riprodotti durante la prova possono comparire nello storico di ascolto.
