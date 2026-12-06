@@ -11,8 +11,8 @@ import dev.antigravity.fluidengine.feedback.FluidFeedbackLabels
 import dev.antigravity.fluidengine.feedback.fluidFeedbackLabels
 import dev.antigravity.fluidengine.feedback.rememberFluidFeedbackState
 import dev.antigravity.fluidengine.foundation.lab.FluidLab
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidLabels
 import dev.antigravity.fluidengine.ui.fluid.fluidLanguage
-import dev.antigravity.fluidengine.ui.fluid.share.FluidShareLabels
 import dev.lelonio.square.R
 
 @Composable
@@ -22,7 +22,7 @@ internal fun FluidifyProblemReportHost(lab: FluidLab? = null, content: @Composab
     FluidFeedbackHost(
         rememberFluidFeedbackState(config, lab = lab),
         labels = problemReportLabels(),
-        shareLabels = fluidifyShareLabels(),
+        shareLabels = LocalFluidLabels.current.viewer.share,
         content = content,
     )
 }
@@ -66,45 +66,6 @@ internal val ProblemReportWords = FluidFeedbackLabelResources(
 
 @Composable
 internal fun problemReportLabels(): FluidFeedbackLabels = fluidFeedbackLabels(ProblemReportWords)
-
-/**
- * The words of the engine's Share sheet in the app's languages: the sheet has no resource form
- * yet (engine F8.98), so each word is given here. Used after «Report a problem» and by the
- * Wrapped's «Share this story».
- */
-@Composable
-internal fun fluidifyShareLabels(): FluidShareLabels = FluidShareLabels.of(fluidLanguage()).copy(
-    copy = stringResource(R.string.share_copy),
-    copied = stringResource(R.string.share_copied),
-    saveToFiles = stringResource(R.string.share_save_to_files),
-    saved = stringResource(R.string.share_saved),
-    saveFailed = stringResource(R.string.share_save_failed),
-    showQr = stringResource(R.string.share_show_qr),
-    print = stringResource(R.string.share_print),
-    moreApps = stringResource(R.string.share_more_apps),
-    more = stringResource(R.string.share_more),
-    close = stringResource(R.string.share_close),
-    done = stringResource(R.string.share_done),
-    qrHint = stringResource(R.string.share_qr_hint),
-    qrDescription = stringResource(R.string.share_qr_description),
-    previewOf = stringResource(R.string.share_preview_of),
-    text = stringResource(R.string.share_text),
-    image = stringResource(R.string.share_image),
-    pdf = stringResource(R.string.share_pdf),
-    video = stringResource(R.string.share_video),
-    audio = stringResource(R.string.share_audio),
-    file = stringResource(R.string.share_file),
-    photos = stringResource(R.string.share_photos),
-    items = stringResource(R.string.share_items),
-    chooserTitle = stringResource(R.string.share_chooser_title),
-    options = stringResource(R.string.share_options),
-    preparingFile = stringResource(R.string.share_preparing_file),
-    fileMissing = stringResource(R.string.share_file_missing),
-    fileUnreadable = stringResource(R.string.share_file_unreadable),
-    fileTooLarge = stringResource(R.string.share_file_too_large),
-    fileNoSpace = stringResource(R.string.share_file_no_space),
-    saving = stringResource(R.string.share_saving),
-)
 
 @Composable
 internal fun localDiagnosticsLabels(): FluidDiagnosticsLabels =

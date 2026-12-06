@@ -1,11 +1,15 @@
 package dev.lelonio.square.ui.search
 
 import android.app.Application
+import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,16 +18,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBar
 import dev.antigravity.fluidengine.ui.fluid.FluidNotification
@@ -35,7 +45,9 @@ import dev.lelonio.square.R
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.SearchHistoryEntry
 import dev.lelonio.square.data.SearchItem
+import dev.lelonio.square.ui.BarSearchField
 import dev.lelonio.square.ui.MainViewModel
+import dev.lelonio.square.ui.components.AddFriendField
 import dev.lelonio.square.ui.theme.SquareTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -62,7 +74,22 @@ class SearchHistoryUiTest {
     private var opened: SearchItem? = null
     private lateinit var removal: HistoryRemoval
 
-    private fun show(history: List<SearchHistoryEntry>, informationalNotice: Boolean = false) {
+    private fun show(
+        history: List<SearchHistoryEntry>,
+        informationalNotice: Boolean = false,
+        bottomBar: @Composable BoxScope.() -> Unit = {
+            FluidFloatingTabBar(
+                selectedTabKey = "search",
+                scrollConnection = rememberFluidFloatingTabBarScrollConnection(),
+                modifier = Modifier.align(Alignment.BottomCenter),
+                expandedAccessory = { modifier, _ ->
+                    Box(modifier.fillMaxWidth().height(48.dp).testTag("mini-player"))
+                },
+            ) {
+                tab(key = "search", title = {}, icon = {}, onClick = {})
+            }
+        },
+    ) {
         compose.setContent {
             SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
                 val notices = rememberFluidNotificationHostState()
@@ -80,16 +107,7 @@ class SearchHistoryUiTest {
                             onRemoveHistory = removal::remove,
                             hasPendingHistoryRemoval = removal.hasPending,
                         )
-                        FluidFloatingTabBar(
-                            selectedTabKey = "search",
-                            scrollConnection = rememberFluidFloatingTabBarScrollConnection(),
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                            expandedAccessory = { modifier, _ ->
-                                Box(modifier.fillMaxWidth().height(48.dp).testTag("mini-player"))
-                            },
-                        ) {
-                            tab(key = "search", title = {}, icon = {}, onClick = {})
-                        }
+                        bottomBar()
                         FluidNotificationHost(notices, Modifier.align(Alignment.TopCenter))
                     }
                 }
@@ -151,6 +169,104 @@ class SearchHistoryUiTest {
         compose.onNodeWithText("Information").assertIsDisplayed()
         val window = compose.onNodeWithTag("window").fetchSemanticsNode().boundsInRoot
         assertTrue(noticeBounds().bottom < window.center.y)
+    }
+
+    @Config(qualifiers = "it-w900dp-h400dp-land-mdpi")
+    @Test fun undoClearsTheFocusedBarSearchFieldWithTheKeyboardOpen() {
+        lateinit var root: View
+        var searchOpen by mutableStateOf(false)
+        show(mixed) {
+            root = LocalView.current
+            if (searchOpen) {
+                // Exercise the custom field's own focus reporting over the whole search capsule,
+                // without the tab bar's avoidance area masking it.
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()) {
+                    BarSearchField(
+                        query = "",
+                        onQuery = {},
+                        onSubmit = {},
+                        modifier = Modifier.fillMaxWidth().height(56.dp).testTag("search-capsule"),
+                    )
+                }
+            }
+        }
+        // W3 sequence: remove a recent search first while the keyboard is closed, so the undo
+        // notice is already visible when the search field opens and the keyboard rises.
+        compose.runOnIdle { removal.remove(SearchHistoryEntry.of(artist)) }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText("Some Artist").assertDoesNotExist()
+        compose.onNodeWithText("Annulla").assertIsDisplayed()
+
+        compose.runOnIdle {
+            searchOpen = true
+            val keyboardHeight = (160 * root.resources.displayMetrics.density).toInt()
+            ViewCompat.dispatchApplyWindowInsets(
+                root,
+                WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardHeight))
+                    .setVisible(WindowInsetsCompat.Type.ime(), true)
+                    .build(),
+            )
+        }
+        compose.mainClock.advanceTimeBy(900)
+        val field = compose.onNode(hasSetTextAction())
+        field.assertIsFocused()
+        val undo = compose.onNodeWithText("Annulla").assertIsDisplayed()
+        val density = root.resources.displayMetrics.density
+        val window = compose.onNodeWithTag("window").fetchSemanticsNode().boundsInRoot
+        val capsuleBounds = compose.onNodeWithTag("search-capsule").fetchSemanticsNode().boundsInRoot
+        val notice = noticeBounds()
+        val keyboardTop = window.bottom - 160 * density
+        assertTrue("The focused search capsule should be above the keyboard", capsuleBounds.bottom <= keyboardTop + 1)
+        assertTrue(
+            "The notice should clear the whole search capsule with its 8 dp gap (notice=$notice, capsule=$capsuleBounds)",
+            notice.bottom <= capsuleBounds.top - 7f * density,
+        )
+        assertTrue(
+            "The notice should switch to its compact single-row form above the keyboard (height=${notice.height / density} dp)",
+            notice.height <= 76f * density,
+        )
+        undo.performClick()
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
+    }
+
+    @Config(qualifiers = "it-w900dp-h400dp-land-mdpi")
+    @Test fun undoClearsTheFullAddFriendFieldPillWithTheKeyboardOpen() {
+        lateinit var root: View
+        show(mixed) {
+            root = LocalView.current
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()) {
+                AddFriendField(state = MainViewModel.AddFriend.IDLE, onAdd = {})
+            }
+        }
+        val field = compose.onNode(hasSetTextAction())
+        field.performClick()
+        field.assertIsFocused()
+        compose.runOnIdle {
+            val keyboardHeight = (160 * root.resources.displayMetrics.density).toInt()
+            ViewCompat.dispatchApplyWindowInsets(
+                root,
+                WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardHeight))
+                    .setVisible(WindowInsetsCompat.Type.ime(), true)
+                    .build(),
+            )
+            removal.remove(SearchHistoryEntry.of(artist))
+        }
+        compose.mainClock.advanceTimeBy(900)
+        val undo = compose.onNodeWithText("Annulla").assertIsDisplayed()
+        val density = root.resources.displayMetrics.density
+        val window = compose.onNodeWithTag("window").fetchSemanticsNode().boundsInRoot
+        val pillBounds = field.fetchSemanticsNode().boundsInRoot
+        val notice = noticeBounds()
+        val keyboardTop = window.bottom - 160 * density
+        assertTrue("The AddFriendField pill should be above the keyboard", pillBounds.bottom <= keyboardTop + 1)
+        assertTrue(
+            "The notice should clear the full AddFriendField pill including its padding (notice=$notice, pill=$pillBounds)",
+            notice.bottom <= pillBounds.top - 7f * density,
+        )
+        undo.performClick()
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
     }
 
     @Test fun undoAfterTwoRapidRemovalsRestoresOnlyTheLatestEntry() {

@@ -25,36 +25,6 @@
     <string name="feedback_credit_placeholder">Optional: ein Name oder @Nutzername auf GitHub</string>
     <string name="feedback_failed">Die Datei konnte nicht vorbereitet werden</string>
     <string name="feedback_section_soloist">Soloist-Protokoll</string>
-    <string name="share_copy">Kopieren</string>
-    <string name="share_copied">Kopiert</string>
-    <string name="share_save_to_files">In Dateien sichern</string>
-    <string name="share_saved">Gesichert</string>
-    <string name="share_save_failed">Nicht gesichert</string>
-    <string name="share_saving">Wird gesichert…</string>
-    <string name="share_show_qr">Als QR-Code zeigen</string>
-    <string name="share_print">Drucken</string>
-    <string name="share_more_apps">Weitere Apps…</string>
-    <string name="share_more">Mehr</string>
-    <string name="share_close">Schließen</string>
-    <string name="share_done">Fertig</string>
-    <string name="share_qr_hint">Scanne ihn mit der Kamera eines anderen Telefons.</string>
-    <string name="share_qr_description" formatted="false">QR-Code für %s</string>
-    <string name="share_preview_of" formatted="false">Vorschau von %s</string>
-    <string name="share_text">Text</string>
-    <string name="share_image">Bild</string>
-    <string name="share_pdf">PDF-Dokument</string>
-    <string name="share_video">Video</string>
-    <string name="share_audio">Audio</string>
-    <string name="share_file">Datei</string>
-    <string name="share_photos" formatted="false">%d Fotos</string>
-    <string name="share_items" formatted="false">%d Elemente</string>
-    <string name="share_chooser_title">Teilen</string>
-    <string name="share_options">Optionen</string>
-    <string name="share_preparing_file">Datei wird vorbereitet…</string>
-    <string name="share_file_missing">Die Datei ist nicht mehr da: Vielleicht wurde sie verschoben oder gelöscht.</string>
-    <string name="share_file_unreadable">Die Datei lässt sich nicht lesen, daher kann sie nicht geteilt werden.</string>
-    <string name="share_file_too_large">Die Datei ist zu groß, um sie von hier zu teilen: %1$s, höchstens %2$s.</string>
-    <string name="share_file_no_space">Es ist nicht genug Speicher frei, um die Datei vorzubereiten (%1$s).</string>
     <plurals name="feedback_sends_experiments">
         <item quantity="one">%1$d Funktion im Test</item>
         <item quantity="other">%1$d Funktionen im Test</item>

@@ -25,36 +25,6 @@
     <string name="feedback_credit_placeholder">Opcional: un nombre o @usuario de GitHub</string>
     <string name="feedback_failed">No se ha podido preparar el archivo</string>
     <string name="feedback_section_soloist">Registro de Soloist</string>
-    <string name="share_copy">Copiar</string>
-    <string name="share_copied">Copiado</string>
-    <string name="share_save_to_files">Guardar en Archivos</string>
-    <string name="share_saved">Guardado</string>
-    <string name="share_save_failed">No se ha guardado</string>
-    <string name="share_saving">Guardando…</string>
-    <string name="share_show_qr">Mostrar como código QR</string>
-    <string name="share_print">Imprimir</string>
-    <string name="share_more_apps">Más apps…</string>
-    <string name="share_more">Más</string>
-    <string name="share_close">Cerrar</string>
-    <string name="share_done">Listo</string>
-    <string name="share_qr_hint">Escanéalo con la cámara de otro teléfono.</string>
-    <string name="share_qr_description" formatted="false">Código QR de %s</string>
-    <string name="share_preview_of" formatted="false">Vista previa de %s</string>
-    <string name="share_text">Texto</string>
-    <string name="share_image">Imagen</string>
-    <string name="share_pdf">Documento PDF</string>
-    <string name="share_video">Vídeo</string>
-    <string name="share_audio">Audio</string>
-    <string name="share_file">Archivo</string>
-    <string name="share_photos" formatted="false">%d fotos</string>
-    <string name="share_items" formatted="false">%d elementos</string>
-    <string name="share_chooser_title">Compartir</string>
-    <string name="share_options">Opciones</string>
-    <string name="share_preparing_file">Preparando el archivo…</string>
-    <string name="share_file_missing">El archivo ya no está: puede que se haya movido o eliminado.</string>
-    <string name="share_file_unreadable">El archivo no se puede leer, así que no se puede compartir.</string>
-    <string name="share_file_too_large">El archivo es demasiado grande para compartirlo desde aquí: %1$s, como máximo %2$s.</string>
-    <string name="share_file_no_space">No hay suficiente espacio libre para preparar el archivo (%1$s).</string>
     <plurals name="feedback_sends_experiments">
         <item quantity="one">%1$d función en prueba</item>
         <item quantity="many">%1$d funciones en prueba</item>

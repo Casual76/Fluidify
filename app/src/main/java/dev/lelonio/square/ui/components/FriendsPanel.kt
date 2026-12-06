@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.width
 import dev.lelonio.square.R
 import dev.lelonio.square.data.FriendListen
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.fluid.fluidNotificationFocusedField
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.softShadow
 
@@ -134,7 +135,7 @@ fun FriendsPanel(
  * `spotify:user:` uri, or as their name on its own. All three are accepted.
  */
 @Composable
-private fun AddFriendField(
+internal fun AddFriendField(
     state: dev.lelonio.square.ui.MainViewModel.AddFriend,
     onAdd: (String) -> Unit,
 ) {
@@ -154,6 +155,7 @@ private fun AddFriendField(
                 keyboardActions = KeyboardActions(onDone = { onAdd(typed) }),
                 modifier = Modifier
                     .weight(1f)
+                    .fluidNotificationFocusedField()
                     .clip(ContinuousCornerShape(14.dp))
                     .background(dev.lelonio.square.ui.theme.glassFilm(0.10f))
                     .padding(horizontal = 14.dp, vertical = 11.dp),

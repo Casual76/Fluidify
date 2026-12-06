@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fluid_label_back">@string/back</string>
+    <string name="fluid_label_close">@string/close</string>
+    <string name="fluid_label_notification_dismiss">@string/close</string>
+    <string name="fluid_label_clear">@string/clear</string>
+</resources>

@@ -15,8 +15,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidLabels
 import dev.antigravity.fluidengine.ui.fluid.share.FluidShareItem
-import dev.lelonio.square.ui.settings.fluidifyShareLabels
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun rememberWrappedFileSave(): (FluidShareItem) -> Boolean {
     val context = LocalContext.current
-    val labels = fluidifyShareLabels()
+    val labels = LocalFluidLabels.current.viewer.share
     val save: WrappedFileSave = viewModel()
     val contract = remember { ActivityResultContracts.CreateDocument(WrappedShare.MIME) }
     var pending by rememberSaveable { mutableStateOf<Uri?>(null) }

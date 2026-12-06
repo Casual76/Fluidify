@@ -25,36 +25,6 @@
     <string name="feedback_credit_placeholder">Facoltativo: un nome o @utente di GitHub</string>
     <string name="feedback_failed">Non sono riuscito a preparare il file</string>
     <string name="feedback_section_soloist">Registro di Soloist</string>
-    <string name="share_copy">Copia</string>
-    <string name="share_copied">Copiato</string>
-    <string name="share_save_to_files">Salva in File</string>
-    <string name="share_saved">Salvato</string>
-    <string name="share_save_failed">Non si è salvato</string>
-    <string name="share_saving">Salvo…</string>
-    <string name="share_show_qr">Mostra come QR</string>
-    <string name="share_print">Stampa</string>
-    <string name="share_more_apps">Altre app…</string>
-    <string name="share_more">Altro</string>
-    <string name="share_close">Chiudi</string>
-    <string name="share_done">Fine</string>
-    <string name="share_qr_hint">Inquadralo con la fotocamera di un altro telefono.</string>
-    <string name="share_qr_description" formatted="false">Codice QR di %s</string>
-    <string name="share_preview_of" formatted="false">Anteprima di %s</string>
-    <string name="share_text">Testo</string>
-    <string name="share_image">Immagine</string>
-    <string name="share_pdf">Documento PDF</string>
-    <string name="share_video">Video</string>
-    <string name="share_audio">Audio</string>
-    <string name="share_file">File</string>
-    <string name="share_photos" formatted="false">%d foto</string>
-    <string name="share_items" formatted="false">%d elementi</string>
-    <string name="share_chooser_title">Condividi</string>
-    <string name="share_options">Opzioni</string>
-    <string name="share_preparing_file">Preparo il file…</string>
-    <string name="share_file_missing">Il file non c’è più: forse è stato spostato o cancellato.</string>
-    <string name="share_file_unreadable">Il file non si legge, quindi non si può condividere.</string>
-    <string name="share_file_too_large">Il file è troppo grande da condividere da qui: %1$s, al massimo %2$s.</string>
-    <string name="share_file_no_space">Non c’è abbastanza spazio libero per preparare il file (%1$s).</string>
     <plurals name="feedback_sends_experiments">
         <item quantity="one">%1$d funzione in prova accesa</item>
         <item quantity="many">%1$d funzioni in prova accese</item>

@@ -216,6 +216,41 @@ class ReviewWrappedShareLifetimeTest {
         }
     }
 
+    @Test fun pressingBackWhileTheShareSheetIsOpenClosesOnlyTheSheet() {
+        val png = AtomicReference<ByteArray>()
+        FluidShareFiles.overrideUrisForTesting { file ->
+            png.set(file.readBytes())
+            source
+        }
+        try {
+            setViewer(story.copy(blocks = story.blocks.filterIsInstance<WrappedFeed.Block.Line>()))
+            compose.runOnIdle { FluidGlassResources.get(app).budget.updateLimits(FluidMemoryLimits.Full) }
+            tap(R.string.wrapped_share)
+            compose.waitUntil(20_000) {
+                settle()
+                val renderFailure = ShadowLog.getLogsForTag("FluidifyWrapped").lastOrNull()
+                check(renderFailure == null) { renderFailure?.msg.orEmpty() }
+                png.get() != null
+            }
+            compose.waitUntil(10_000) {
+                settle()
+                compose.onAllNodes(hasTestTag(FluidShareSheetTags.Sheet)).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            settle()
+            compose.onNodeWithTag(FluidShareSheetTags.Sheet).assertDoesNotExist()
+            assertTrue("Stories must remain open after Back closes the share sheet", visible.value)
+            compose.onNodeWithTag(FluidStoriesTags.Root).assertExists()
+
+            compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            settle()
+            assertFalse("A second Back must close the stories viewer", visible.value)
+            compose.onNodeWithTag(FluidStoriesTags.Root).assertDoesNotExist()
+        } finally {
+            FluidShareFiles.overrideUrisForTesting(null)
+        }
+    }
+
     private val coverStarted = AtomicBoolean()
     private val coverCancelled = AtomicBoolean()
 

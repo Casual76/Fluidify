@@ -71,7 +71,6 @@ import com.adamglin.phosphoricons.regular.Queue
 import com.adamglin.phosphoricons.regular.SpeakerHigh
 import com.adamglin.phosphoricons.regular.SpeakerSlash
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
-import dev.antigravity.fluidengine.ui.fluid.FluidBackHandler
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidManifestoText
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
@@ -89,6 +88,7 @@ import dev.antigravity.fluidengine.ui.fluid.output.rememberFluidShareImageRender
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidStoriesState
 import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.antigravity.fluidengine.ui.fluid.icons.Save
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidLabels
 import dev.antigravity.fluidengine.ui.fluid.share.FluidShareAction
 import dev.antigravity.fluidengine.ui.fluid.share.FluidShareItem
 import dev.antigravity.fluidengine.ui.fluid.share.FluidShareOptions
@@ -101,7 +101,6 @@ import dev.lelonio.square.playback.SoloistFront
 import dev.lelonio.square.playback.soloist.Soloist
 import dev.lelonio.square.data.wrapped.WrappedFeed
 import dev.lelonio.square.ui.components.Artwork
-import dev.lelonio.square.ui.settings.fluidifyShareLabels
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -357,9 +356,6 @@ fun WrappedStories(
         title = heading,
         labels = wrappedStoriesLabels(),
         actions = { scope ->
-            // Register in the viewer's layer, above the Home and player handlers.
-            // The share sheet keeps its own Back while it is open.
-            FluidBackHandler(enabled = visible && prepared == null, onBack = ::closeViewer)
             if (stories.getOrNull(scope.index)?.audio != null) {
                 StoryButton(
                     if (muted) PhosphorIcons.Regular.SpeakerSlash else PhosphorIcons.Regular.SpeakerHigh,
@@ -371,7 +367,7 @@ fun WrappedStories(
             StoryButton(PhosphorIcons.Regular.Export, shareTitle, scope.ink, onClick = ::startShare, enabled = request == null)
         },
     )
-    val shareLabels = fluidifyShareLabels()
+    val shareLabels = LocalFluidLabels.current.viewer.share
     FluidShareSheet(
         item = prepared?.item,
         onDismissRequest = ::endShare,

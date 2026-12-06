@@ -1,6 +1,5 @@
 package dev.lelonio.square.ui.settings
 
-import android.content.res.Resources
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollContent
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollEdge
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidEdgeOverscroll
@@ -64,14 +63,12 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
 import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.fluidLicensesSection
-import dev.antigravity.fluidengine.ui.fluid.FluidAppearanceStrings
 import dev.antigravity.fluidengine.ui.fluid.fluidAppearanceSection
 import dev.antigravity.fluidengine.ui.fluid.lab.fluidExperimentsSection
 import dev.antigravity.fluidengine.foundation.EngineSettings
@@ -202,7 +199,6 @@ fun SettingsScreen(
     val themeMode by prefs.themeMode.collectAsStateWithLifecycle()
     val themeTitle = stringResource(R.string.theme)
     val themeNote = stringResource(R.string.theme_note)
-    val appearanceStrings = LocalResources.current.fluidifyThemeStrings()
     val engineLicencesTitle = stringResource(R.string.engine_licences_title)
     val engineLicencesFootnote = stringResource(
         R.string.engine_licences_footnote,
@@ -469,7 +465,7 @@ fun SettingsScreen(
         // choice that changes every screen at once, and the glass numbers below
         // it are read against whichever side it has chosen.
         if (open == SettingsPage.App) {
-            themeSection(themeMode, prefs::setThemeMode, themeTitle, themeNote, appearanceStrings)
+            themeSection(themeMode, prefs::setThemeMode, themeTitle, themeNote)
         }
 
         // How the app looks and what that costs, so under the app rather than
@@ -796,22 +792,11 @@ private fun EffectQualitySection() {
     }
 }
 
-/** Supply the words this section uses from the same locale as the rest of the app. */
-internal fun Resources.fluidifyThemeStrings() = FluidAppearanceStrings(
-    themeSystem = getString(R.string.theme_system),
-    themeSystemDetail = getString(R.string.theme_system_detail),
-    themeLight = getString(R.string.theme_light),
-    themeDark = getString(R.string.theme_dark),
-    pureBlack = getString(R.string.theme_amoled),
-    pureBlackDetail = getString(R.string.theme_amoled_detail),
-)
-
 private fun LazyListScope.themeSection(
     mode: AppThemeMode,
     setMode: (AppThemeMode) -> Unit,
     title: String,
     footnote: String,
-    strings: FluidAppearanceStrings,
 ) = fluidAppearanceSection(
     settings = EngineSettings(
         themeMode = when (mode) {
@@ -831,7 +816,6 @@ private fun LazyListScope.themeSection(
             },
         )
     },
-    strings = strings,
     title = title,
     footnote = footnote,
     pureBlack = mode == AppThemeMode.Dark || mode == AppThemeMode.Amoled,
