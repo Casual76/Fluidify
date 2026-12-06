@@ -1,10 +1,19 @@
 package dev.lelonio.square.ui.player
 
 import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.media3.common.ForwardingPlayer
@@ -79,36 +88,71 @@ class PlayerLyricsTrackTest {
         }
     }
 
-    @Test fun aLateResponseCannotReplaceTheNextTracksLyrics() {
+    @Test
+    @Config(qualifiers = "w1200dp-h800dp-land-mdpi")
+    fun fourQuickChangesKeepOnlyTheCurrentWordsInBothPlayers() {
         val first = LyricsTrack("first", "First", "A", 100_000)
-        val next = LyricsTrack("next", "Next", "B", 200_000)
+        val second = LyricsTrack("second", "Second", "B", 200_000)
+        val third = LyricsTrack("third", "Third", "C", 300_000)
+        val fourth = LyricsTrack("fourth", "Fourth", "D", 400_000)
+        val visits = listOf(first, second, third, fourth, second)
         val track = mutableStateOf(first)
-        val oldResponse = CompletableDeferred<Lyrics?>()
         val requests = mutableListOf<LyricsTrack>()
+        val replies = visits.map { CompletableDeferred<Lyrics?>() }
+        replies.first().complete(words("First verse"))
+        val sidePanel = "side-panel"
+        val fullPlayer = "full-player"
         compose.setContent {
             SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
                 val result = rememberPlayerLyrics(track.value, awaitAudio = {}) {
+                    val reply = replies[requests.size]
                     requests += it
-                    if (it == first) withContext(NonCancellable) { oldResponse.await() }
-                    else words("Next verse")
+                    withContext(NonCancellable) { reply.await() }
                 }
-                LyricsStage(
-                    result.lyrics, result.loading, remember { mutableLongStateOf(0L) },
-                    isPlaying = false, onSeek = {}, expandSignal = 0,
-                )
+                val position = remember { mutableLongStateOf(0L) }
+                Row(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxHeight().testTag(sidePanel)) {
+                        PanelExtension(
+                            result.lyrics, result.loading, position, false, {}, emptyList(), {}, {}, { _, _ -> },
+                        )
+                    }
+                    Box(Modifier.weight(1f).fillMaxHeight().testTag(fullPlayer)) {
+                        LyricsStage(
+                            result.lyrics, result.loading, position,
+                            isPlaying = false, onSeek = {}, expandSignal = 0, controlsAbove = true,
+                        )
+                    }
+                }
             }
         }
+        fun verse(text: String, surface: String) = compose.onNode(
+            hasText(text) and hasAnyAncestor(hasTestTag(surface)),
+        )
         try {
-            compose.runOnIdle {
-                assertEquals(listOf(first), requests)
-                track.value = next
+            verse("First verse", sidePanel).assertExists()
+            verse("First verse", fullPlayer).assertExists()
+            for (next in visits.drop(1)) {
+                compose.runOnIdle { track.value = next }
+                compose.onNodeWithText("First verse").assertDoesNotExist()
             }
-            compose.onNodeWithText("Next verse").assertExists()
-            compose.runOnIdle { oldResponse.complete(words("Stale verse")) }
-            compose.onNodeWithText("Next verse").assertExists()
-            compose.onNodeWithText("Stale verse").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(visits, requests) }
+
+            compose.runOnIdle { replies[3].complete(words("Stale fourth verse")) }
+            compose.onNodeWithText("Stale fourth verse").assertDoesNotExist()
+            compose.runOnIdle { replies[4].complete(words("Current second verse")) }
+            verse("Current second verse", sidePanel).assertExists()
+            verse("Current second verse", fullPlayer).assertExists()
+
+            compose.runOnIdle {
+                replies[1].complete(words("Stale first visit to second"))
+                replies[2].complete(words("Stale third verse"))
+            }
+            verse("Current second verse", sidePanel).assertExists()
+            verse("Current second verse", fullPlayer).assertExists()
+            compose.onNodeWithText("Stale first visit to second").assertDoesNotExist()
+            compose.onNodeWithText("Stale third verse").assertDoesNotExist()
         } finally {
-            oldResponse.complete(null)
+            replies.forEach { it.complete(null) }
         }
     }
 
