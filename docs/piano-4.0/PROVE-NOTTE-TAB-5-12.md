@@ -504,6 +504,11 @@ La libreria Spotify è rimasta intatta. I brani riprodotti possono comparire nel
 
 Bozza scritta il 6/12 alle 08:5x, in attesa della R32. Questo giro verifica che i ripieghi tolti all'aggancio non abbiano riaperto i KO, e prova le novità dell'engine. Lo fa un agente GPT-6.2 Sol, **dopo il via dell'engine**, con le regole del copione, di L1–L6, dell'aggiunta V e dell'aggiunta W (gesti, lingua della sola copia, Home). Alessio non serve. La libreria di Spotify resta intatta. Niente Condividi. **Niente TalkBack acceso sul tablet**: le etichette di accessibilità si leggono dall'albero di agent-device, come in W2.
 
+**Regola nuova di Alessio (6/12, ~12:00, via l'engine), per questo giro e per tutti i prossimi:**
+- **Chi fa il giro:** un agente che lavora solo sul dispositivo e non modifica codice è **GPT-6.2 Sol xhigh** (`codex`, `gpt-6.2-sol`, `reasoningEffort: xhigh`).
+- **Gemini solo per i video:** se vuole, l'agente può chiamare **un** agente Gemini solo per analizzare i video che ha registrato: `delegate_task` su `antigravity`, modello `gemini-4-hydrogen`, `thought_level: high`. Gemini non tocca il dispositivo, non modifica file e non fa commit.
+- **Review visiva di tutta l'app:** l'agente analizza **tutte le immagini e i video raccolti** nel giro, in cerca di incoerenze o difetti visivi **in tutta l'app**, non solo in quello che prova (allineamenti, tagli, contrasto, testi sovrapposti o troncati, colori o vetri fuori posto, salti nelle animazioni). Negli esiti va la sezione **«Difetti visivi in tutta l'app»**: per ogni difetto, dove si vede, il ritaglio o il secondo del video, e quanto è grave. Questi difetti non fermano il giro: il giro si ferma solo al primo KO di un passo.
+
 | Cosa | Valore |
 |---|---|
 | APK | da scrivere all'aggancio della R32 (`C:\Users\casua\Documents\Fluidify-prove\fluidify-e4-<hash>.apk`) |

@@ -29,6 +29,7 @@ La verifica finale compila tutto insieme senza rossi. `master` non è toccato, e
 Lista completa: [PROVE-SESSIONE.md](PROVE-SESSIONE.md).
 
 ## Regola sugli agenti (Alessio, 4/12 ~15:20, via l'orchestratore dell'engine)
+- **Agenti sui dispositivi** (Alessio, 6/12 ~12:00, via l'engine, per tutti i thread): chi lavora solo sul dispositivo e non modifica codice è **GPT-6.2 Sol xhigh**. Può chiamare **un** agente Gemini (`antigravity`, `gemini-4-hydrogen`, `thought_level: high`) solo per analizzare i video. Analizza **tutte le immagini e i video** raccolti in cerca di difetti visivi **in tutta l'app**, con la sezione «Difetti visivi in tutta l'app» negli esiti. Scritto nel brief di ogni giro e nell'aggiunta X del tablet.
 
 - **Fino al 7/12 compreso** (Alessio, 5/12 22:41, via l'engine): revisioni solo con **GPT-6.2 Sol xhigh** e **Opus high** sull'account Claude secondario, **niente Muse**.
 - **Muse non disponibile fino al 7/12 01:00** (quota finita, errore 429 alle 10:35 del 5/12): le revisioni vanno su Sol.
