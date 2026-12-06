@@ -464,3 +464,36 @@ Per le verifiche di sistema ho usato `dumpsys` anche fuori dal pacchetto E4, leg
 | Testo, tema e tastiera | `font_scale=1.0`, tema chiaro (`ui_night_mode=1`), `system_locales=it-IT,en-US`, PixelBoard. Le scale delle animazioni erano 1/1/1 a W0 e non sono state modificate. |
 | Frequenza e archivio | `peak_refresh_rate=null` e `min_refresh_rate=null`, modalità attiva 1 a 120 Hz come in W0. Stato termico 0 al ripristino. 87 voci al primo livello di `/sdcard` prima e dopo. |
 | Recenti e Device | Recenti aperte con `app-switcher`. Dopo lo snapshot ho rimosso la scheda «Fluidify E4 Prova» con un gesto interno alla scheda. E4 assente, Impostazioni ancora presenti. Dopo `device_close` il tablet era acceso sulle Recenti e la sessione non risultava più aperta. |
+
+---
+
+## Esiti di W4 (terzo giro W)
+
+6 dicembre 2026, orari CET. Galaxy Tab S9 fisico (SM-X710, Android 17), utente 0. Fluidify E4 2.1.0-beta.7 (31), APK `8b34fdb8` già installato. Il giro ha coperto W0, W4 e WR.
+
+| Passo | Ora | Esito | Riscontro |
+|---|---|---|---|
+| W0 | 06:09–06:11 | **OK** | Agganciato `R52X50DKRBW`. `getprop` ha restituito SM-X710 e `isKeyguardShowing=false`. Il `base.apk` installato aveva SHA-256 `41508833c83078e9a58d3067c65500391f7e78c17b16afe2320d81f9de060633`. Nessuna installazione. Lingua E4 `it`, volume da 1/15 a 0 e riletto. La MainActivity esplicita ha aperto Home con i mix dell'account e Libreria. |
+| W4 · L4 | 06:11–06:16 | **OK** | Prima e dopo la chiusura della sola scheda E4, le ricerche recenti avevano lo stesso ordine, a partire da «Moonbelt Immolator», «Discovery», «Daft Punk» e «One More Time». Il trascinamento a sinistra di «Discovery» ha lasciato la coda uguale. Lo stesso gesto su «One More Time» ha aggiunto il brano in testa alla coda e lo ha lasciato tra i recenti. Ho tolto quell'aggiunta manuale e avviato «Moonbelt Immolator» dai recenti. In coda seguivano, nell'ordine, «One More Time», «Espresso», «Blinding Lights», «Get Lucky» e «Around the World». |
+| W4 · L5 | 06:16–06:26 | **NV** | R10 era spento. L'ho acceso, ho avviato E4 a freddo e ho usato `app-switcher` e lo snapshot per togliere la sola scheda E4. «petty» ha continuato a suonare (`PLAYING(3)`), ma era già caricato al momento della rimozione. Nel tentativo più rapido con «Lost In Texas» il primo snapshot delle Recenti non dava una posizione sicura per la scheda. Nel tentativo con Play e rimozione a mezzo secondo di distanza, il brano era già stato precaricato. Il caso con rimozione durante il caricamento resta NV. Ho usato il tasto multimediale dopo aver verificato che la sessione destinataria fosse E4 e ho riletto `PAUSED(2)`. R10 spento e riletto a fine passo. |
+| W4 · L3 | 06:26–06:37 | **OK** | Da Libreria → Album, data sotto il titolo per «Man’s Best Friend» (29 agosto 2025), «petal» (31 luglio 2026) e «Singular Act I» (9 novembre 2018). La data di «Singular Act I» restava leggibile in orizzontale. In orizzontale il foglio «Segnala un problema» arrivava al bordo inferiore dietro la barretta di navigazione, con il pulsante in fondo interamente visibile. Il comando Indietro ha chiuso il foglio. |
+| W4 · A26 | 06:37–06:41 | **OK** | `font_scale=2.0` verificato. Nella storia 4 del Wrapped, tutte le cifre e il separatore erano visibili su una riga, con «minuti ascoltati» intero. Ho visto la stessa storia in pausa prima in orizzontale e poi in verticale, senza tagli del numero o delle parole. Riportato e riletto `font_scale=1.0`. |
+| WR | 06:41–06:43 | **OK** | Ripristino verificato. Rimossa solo la scheda E4, volume e rotazione come in W0. `device_close` completato. **Tablet libero alle 06:43**. |
+
+### Riscontri di E4
+
+- Alle 06:19:17.957 `squarecore` ha registrato «petty» `loaded in 367 ms`. Alle 06:19:51.613 `PlaybackService` ha registrato `task removed while playing: kept alive by the setting`. Dopo la rimozione la sessione era `PLAYING(3)`.
+- «Lost In Texas» è stato caricato in 369 ms alle 06:22:26.865 nel tentativo con il primo snapshot delle Recenti. All'avvio successivo il log lo dava già caricato dalla cache alle 06:23:50.822, prima del comando Play. La seconda rimozione con musica attiva risulta alle 06:24:32.364. La pausa successiva è stata confermata da `PAUSED(2)`.
+
+### Ripristino del terzo giro
+
+| Voce | Verifica finale |
+|---|---|
+| Audio | E4 in `PAUSED(2)` prima della rimozione. Zero sessioni multimediali dopo la rimozione e dopo `device_close`. Volume media 1/15, valore fine 10 sull'altoparlante, come in W0. |
+| Copia E4 | Presente per l'utente 0, stesso SHA-256 di W0, ultimo aggiornamento alle 05:33:37. Accesso Spotify verificato durante il giro, lingua `it`, tema «Sistema» selezionato e R10 spento. |
+| Schermo e rotazione | In verticale, 1600 × 2560, densità 340 senza override. Rotazione utente 0 e automatica 1. Dopo `device_close` schermo acceso e `isKeyguardShowing=false`. |
+| Testo, tema e tastiera | `font_scale=1.0`, tema chiaro (`ui_night_mode=1`), `system_locales=it-IT,en-US`, PixelBoard. Scale delle animazioni 1/1/1. |
+| Frequenza e archivio | Modalità attiva 1 a 120 Hz, `peak_refresh_rate=null`, `min_refresh_rate=null`, `stay_on_while_plugged_in=2`, stato termico 0. 87 voci al primo livello di `/sdcard` in W0 e in WR. |
+| Recenti e Device | Recenti aperte con `app-switcher`. Dopo lo snapshot ho rimosso la sola scheda E4 con un gesto interno alla scheda. E4 assente e Impostazioni ancora presenti. Dopo `device_close`, `device_list` aveva `open=[]` e il comando di sessione era stato rimosso. |
+
+La libreria Spotify è rimasta intatta. I brani riprodotti possono comparire nello storico.
