@@ -25,36 +25,6 @@
     <string name="feedback_credit_placeholder">Optional: a name or GitHub @username</string>
     <string name="feedback_failed">Couldn’t prepare the file</string>
     <string name="feedback_section_soloist">Soloist log</string>
-    <string name="share_copy">Copy</string>
-    <string name="share_copied">Copied</string>
-    <string name="share_save_to_files">Save to Files</string>
-    <string name="share_saved">Saved</string>
-    <string name="share_save_failed">Not saved</string>
-    <string name="share_saving">Saving…</string>
-    <string name="share_show_qr">Show as QR Code</string>
-    <string name="share_print">Print</string>
-    <string name="share_more_apps">More Apps…</string>
-    <string name="share_more">More</string>
-    <string name="share_close">Close</string>
-    <string name="share_done">Done</string>
-    <string name="share_qr_hint">Scan it with another phone’s camera.</string>
-    <string name="share_qr_description" formatted="false">QR code for %s</string>
-    <string name="share_preview_of" formatted="false">Preview of %s</string>
-    <string name="share_text">Text</string>
-    <string name="share_image">Image</string>
-    <string name="share_pdf">PDF Document</string>
-    <string name="share_video">Video</string>
-    <string name="share_audio">Audio</string>
-    <string name="share_file">File</string>
-    <string name="share_photos" formatted="false">%d photos</string>
-    <string name="share_items" formatted="false">%d items</string>
-    <string name="share_chooser_title">Share</string>
-    <string name="share_options">Options</string>
-    <string name="share_preparing_file">Preparing the file…</string>
-    <string name="share_file_missing">The file is no longer there: it may have been moved or deleted.</string>
-    <string name="share_file_unreadable">The file can’t be read, so it can’t be shared.</string>
-    <string name="share_file_too_large">The file is too large to share from here: %1$s, at most %2$s.</string>
-    <string name="share_file_no_space">There isn’t enough free space to prepare the file (%1$s).</string>
     <plurals name="feedback_sends_experiments">
         <item quantity="one">%1$d feature being tested</item>
         <item quantity="other">%1$d features being tested</item>

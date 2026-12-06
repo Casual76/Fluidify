@@ -173,8 +173,7 @@ fun SquareTheme(
                 // once.
                 LocalFluidSurfaceSide provides darkTheme,
             ) {
-                // The engine's own words (back, clear, close, the update phrases) in the app's language.
-                EngineWords { ArtworkAccentTheme(seed, content) }
+                ArtworkAccentTheme(seed, content)
             }
         }
     }

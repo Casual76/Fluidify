@@ -2,6 +2,7 @@ package dev.lelonio.square.ui.settings
 
 import android.app.Application
 import android.content.res.Configuration
+import dev.antigravity.fluidengine.ui.fluid.FluidAppearanceStrings
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,7 +33,8 @@ class SettingsThemeStringsTest {
             val config = Configuration(app.resources.configuration).apply {
                 setLocale(Locale.forLanguageTag(language))
             }
-            val strings = app.createConfigurationContext(config).resources.fluidifyThemeStrings()
+            val resources = app.createConfigurationContext(config).resources
+            val strings = FluidAppearanceStrings.fromResources(resources)
             assertEquals(
                 language,
                 expected,

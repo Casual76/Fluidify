@@ -84,6 +84,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.adamglin.phosphoricons.fill.XCircle
 import androidx.compose.ui.unit.sp
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.fluid.fluidNotificationFocusedField
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.draggable
@@ -3855,7 +3856,7 @@ private fun savedPlaybackSeed(context: android.content.Context): PlaybackState? 
  * field and appears only once there is something to clear.
  */
 @Composable
-private fun BarSearchField(
+internal fun BarSearchField(
     query: String,
     onQuery: (String) -> Unit,
     onSubmit: () -> Unit,
@@ -3885,7 +3886,8 @@ private fun BarSearchField(
             modifier = Modifier
                 .weight(1f)
                 .padding(start = 12.dp)
-                .focusRequester(focus),
+                .focusRequester(focus)
+                .fluidNotificationFocusedField(),
             decorationBox = { field ->
                 if (query.isEmpty()) {
                     Text(

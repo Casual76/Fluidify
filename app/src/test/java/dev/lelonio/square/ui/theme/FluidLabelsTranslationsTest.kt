@@ -5,7 +5,6 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.w3c.dom.Element
 
@@ -17,11 +16,6 @@ class FluidLabelsTranslationsTest {
             .firstOrNull { it.resolve("settings.gradle.kts").isFile && it.resolve("app/build.gradle.kts").isFile }
             ?: error("Fluidify checkout not found from $workingDir")
         val engineFile = root.resolve("engine/engine-ui/src/main/res/values/fluid_labels.xml")
-        if (!engineFile.exists()) {
-            val reason = "F8.119 resource contract is absent at $engineFile (requires engine R32)."
-            println(reason)
-            assumeTrue(reason, false)
-        }
         val defaults = readResources(engineFile)
 
         for (locale in listOf("pt", "fr", "de", "es", "tr", "hi")) {

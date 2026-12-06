@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.width
 import dev.lelonio.square.R
 import dev.lelonio.square.data.FriendListen
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.fluid.fluidNotificationFocusedField
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.softShadow
 
@@ -156,7 +157,8 @@ private fun AddFriendField(
                     .weight(1f)
                     .clip(ContinuousCornerShape(14.dp))
                     .background(dev.lelonio.square.ui.theme.glassFilm(0.10f))
-                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                    .padding(horizontal = 14.dp, vertical = 11.dp)
+                    .fluidNotificationFocusedField(),
                 decorationBox = { field ->
                     if (typed.isEmpty()) {
                         Text(
