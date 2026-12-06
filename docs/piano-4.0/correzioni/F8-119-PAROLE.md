@@ -60,3 +60,32 @@ configurazioni, compresa «Voltar ao topo» in `pt`. La verifica riguarda i file
    definizioni per evitare doppioni e conservare i nomi precedenti se hanno altri chiamanti.
 3. Eseguire il test con la R32 e ripetere W2 con TalkBack in portoghese brasiliano.
    Verificare «Voltar ao topo», il cambio lingua, qualche contatore e il ripiego inglese.
+
+## Correzioni dopo la revisione
+
+| Lingua | Voci applicate | Chiavi modificate |
+|---|---:|---:|
+| `pt` | 7 su 7 | 7 |
+| `fr` | 9 su 9 | 22 |
+| `de` | 10 su 10 | 19 |
+| `es` | 5 su 6 | 7 |
+| `tr` | 5 su 5 | 7 |
+| `hi` | 6 su 7 | 15 |
+
+Ogni voce corrisponde a una riga della tabella di revisione. In francese lo spazio
+non separabile U+00A0 precede i due punti nelle 15 etichette indicate, due volte
+in `chart_range`. I tre livelli di zoom lo usavano già prima del simbolo percentuale.
+
+### Proposte non applicate
+
+- `es` · `file_video` mantiene «Archivo de vídeo», coerente con «Ver el vídeo» (`watch_video`).
+- `es` · `viewer_share_video` mantiene «Vídeo», coerente con «Cambiar a vídeo» (`switch_to_video`).
+- `hi` · `viewer_share_image` mantiene «तस्वीर», che l’app usa anche nel messaggio di errore della condivisione (`wrapped_share_failed`).
+
+### Esito della corsa
+
+`fy-parole-r` su R30 con patch F8.119, applicata senza changelog, ha restituito
+`[gradle-slots] FINE fy-parole-r: PASS`, exit 0 in 353 s dopo 128 s in coda.
+Con Java 21, `FluidLabelsTranslationsTest` ha riportato 1 test passato, 0 saltati,
+0 errori e 0 fallimenti. Nessun avviso di default mancante per le chiavi `fluid_label_*`.
+Dopo la corsa la patch è stata rimossa e il sottomodulo è tornato pulito a `7b0c4afe`.

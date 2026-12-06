@@ -114,7 +114,7 @@
     <string name="fluid_label_live_text_image_loading">Cargando imagen</string>
     <string name="fluid_label_live_text_image_failed">No se pudo cargar la imagen</string>
     <string name="fluid_label_live_text_retry">Reintentar</string>
-    <string name="fluid_label_content_states_no_results_for">No hay resultados para «%1$s»</string>
+    <string name="fluid_label_content_states_no_results_for">Sin resultados para “%1$s”</string>
     <string name="fluid_label_content_states_no_results">Sin resultados</string>
     <string name="fluid_label_content_states_no_results_detail">Comprueba la ortografía o prueba con otra búsqueda.</string>
     <string name="fluid_label_content_states_offline">Estás sin conexión</string>
@@ -168,7 +168,7 @@
     </plurals>
     <string name="fluid_label_viewer_frame_copy_file">Copiar</string>
     <string name="fluid_label_viewer_frame_print">Imprimir</string>
-    <string name="fluid_label_viewer_frame_rename">Cambiar nombre</string>
+    <string name="fluid_label_viewer_frame_rename">Renombrar</string>
     <string name="fluid_label_viewer_frame_move">Mover</string>
     <string name="fluid_label_viewer_frame_duplicate">Duplicar</string>
     <string name="fluid_label_viewer_frame_delete">Eliminar</string>
@@ -199,7 +199,7 @@
         <item quantity="many">%1$d de minutos</item>
         <item quantity="other">%1$d minutos</item>
     </plurals>
-    <string name="fluid_label_viewer_media_sleep_end_of_track">Fin de la pista</string>
+    <string name="fluid_label_viewer_media_sleep_end_of_track">Fin de la canción</string>
     <string name="fluid_label_viewer_pages_counter">%1$d de %2$d</string>
     <string name="fluid_label_viewer_pages_page">Página %1$d de %2$d</string>
     <string name="fluid_label_viewer_pages_thumbnails">Miniaturas de páginas</string>
@@ -209,7 +209,7 @@
     <string name="fluid_label_viewer_pages_retry">Reintentar</string>
     <string name="fluid_label_viewer_pages_zoom_in">Acercar</string>
     <string name="fluid_label_viewer_pages_zoom_out">Alejar</string>
-    <string name="fluid_label_viewer_pages_zoom">Zoom del %1$d %%</string>
+    <string name="fluid_label_viewer_pages_zoom">Zoom al %1$d %%</string>
     <string name="fluid_label_viewer_pages_find">Buscar</string>
     <string name="fluid_label_viewer_pages_search_error">No se pudo buscar en el documento</string>
     <string name="fluid_label_viewer_pages_present">Iniciar presentación</string>
@@ -294,7 +294,7 @@
     <string name="fluid_label_viewer_grid_scroll_start">Columnas anteriores</string>
     <string name="fluid_label_viewer_grid_zoom_in">Acercar</string>
     <string name="fluid_label_viewer_grid_zoom_out">Alejar</string>
-    <string name="fluid_label_viewer_grid_zoom">Zoom del %1$d %%</string>
+    <string name="fluid_label_viewer_grid_zoom">Zoom al %1$d %%</string>
     <string name="fluid_label_viewer_grid_more">Más</string>
     <string name="fluid_label_viewer_grid_go_to_cell">Ir a la celda…</string>
     <string name="fluid_label_viewer_grid_cell">Celda</string>
@@ -304,7 +304,7 @@
     <string name="fluid_label_viewer_grid_actual_size">Tamaño real</string>
     <string name="fluid_label_viewer_image_viewer_zoom_in">Acercar</string>
     <string name="fluid_label_viewer_image_viewer_zoom_out">Alejar</string>
-    <string name="fluid_label_viewer_image_viewer_zoom_state">Zoom del %1$d %%</string>
+    <string name="fluid_label_viewer_image_viewer_zoom_state">Zoom al %1$d %%</string>
     <string name="fluid_label_viewer_share_copy">Copiar</string>
     <string name="fluid_label_viewer_share_copied">Copiado</string>
     <string name="fluid_label_viewer_share_save_to_files">Guardar en Archivos</string>
@@ -375,7 +375,7 @@
     <string name="fluid_label_calendar_from_date">A partir de %s</string>
     <string name="fluid_label_calendar_days">%d días</string>
     <string name="fluid_label_calendar_show_month_year">Elegir mes y año</string>
-    <string name="fluid_label_calendar_hide_month_year">Volver a la selección de días</string>
+    <string name="fluid_label_calendar_hide_month_year">Volver a los días</string>
     <string name="fluid_label_calendar_month_wheel">Mes</string>
     <string name="fluid_label_calendar_year_wheel">Año</string>
     <string name="fluid_label_calendar_range_single_day">inicio y fin del intervalo</string>

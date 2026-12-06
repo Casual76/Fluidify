@@ -62,7 +62,7 @@
     <string name="fluid_label_date_time_increase">बढ़ाएँ</string>
     <string name="fluid_label_date_time_decrease">घटाएँ</string>
     <string name="fluid_label_date_time_gap">चुने गए समय क्षेत्र में यह समय मौजूद नहीं है। कोई दूसरा समय चुनें।</string>
-    <string name="fluid_label_date_time_overlap">यह समय दो बार आता है। समन्वित सार्वभौमिक समय से अंतर चुनें।</string>
+    <string name="fluid_label_date_time_overlap">यह समय दो बार आता है। UTC से अंतर चुनें।</string>
     <string name="fluid_label_date_time_invalid">अनुमत सीमा के भीतर आने वाला कोई समय चुनें।</string>
     <string name="fluid_label_chart_no_data">इस अवधि का कोई डेटा नहीं है</string>
     <string name="fluid_label_chart_invalid_data">डेटा अमान्य है, इसलिए चार्ट नहीं दिखाया गया</string>
@@ -102,7 +102,7 @@
     <string name="fluid_label_file_text">टेक्स्ट या कोड</string>
     <string name="fluid_label_file_executable">चेतावनी: एक्ज़ीक्यूटेबल फ़ाइल या पैकेज</string>
     <string name="fluid_label_file_other">अज्ञात फ़ाइल</string>
-    <string name="fluid_label_more">और देखें</string>
+    <string name="fluid_label_more">और</string>
     <string name="fluid_label_confirm">पुष्टि करें</string>
     <string name="fluid_label_live_text_more">और देखें</string>
     <string name="fluid_label_live_text_expand">पूरा टेक्स्ट दिखाएँ</string>
@@ -158,7 +158,7 @@
     <string name="fluid_label_viewer_frame_coordinates">निर्देशांक</string>
     <string name="fluid_label_viewer_frame_open_map">मैप में खोलें</string>
     <string name="fluid_label_viewer_frame_chapters">अध्याय</string>
-    <string name="fluid_label_viewer_frame_more">और देखें</string>
+    <string name="fluid_label_viewer_frame_more">और</string>
     <plurals name="fluid_label_viewer_frame_sheets">
         <item quantity="one">%1$d शीट</item>
         <item quantity="other">%1$d शीट</item>
@@ -187,7 +187,7 @@
     <string name="fluid_label_viewer_media_current_chapter">%2$d में से अध्याय %1$d</string>
     <string name="fluid_label_viewer_media_speed">स्पीड</string>
     <string name="fluid_label_viewer_media_output">ऑडियो आउटपुट</string>
-    <string name="fluid_label_viewer_media_more">और देखें</string>
+    <string name="fluid_label_viewer_media_more">और</string>
     <string name="fluid_label_viewer_media_sleep_timer">स्लीप टाइमर</string>
     <string name="fluid_label_viewer_media_sleep_off">बंद</string>
     <string name="fluid_label_viewer_media_sleep_minutes_hour">1 घंटा</string>
@@ -210,7 +210,7 @@
     <string name="fluid_label_viewer_pages_search_error">दस्तावेज़ में खोज नहीं हो सकी</string>
     <string name="fluid_label_viewer_pages_present">प्रेज़ेंटेशन शुरू करें</string>
     <string name="fluid_label_viewer_pages_end_presentation">प्रेज़ेंटेशन बंद करें</string>
-    <string name="fluid_label_viewer_pages_more">और देखें</string>
+    <string name="fluid_label_viewer_pages_more">और</string>
     <string name="fluid_label_viewer_pages_go_to_page">पेज पर जाएँ…</string>
     <string name="fluid_label_viewer_pages_go_to_slide">स्लाइड पर जाएँ…</string>
     <string name="fluid_label_viewer_pages_page_number">पेज नंबर</string>
@@ -256,7 +256,7 @@
     <string name="fluid_label_viewer_text_retry">फिर कोशिश करें</string>
     <string name="fluid_label_viewer_text_empty">फ़ाइल खाली है</string>
     <string name="fluid_label_viewer_text_text_size">टेक्स्ट का आकार</string>
-    <string name="fluid_label_viewer_text_more">और देखें</string>
+    <string name="fluid_label_viewer_text_more">और</string>
     <string name="fluid_label_viewer_text_go_to_line">पंक्ति पर जाएँ…</string>
     <string name="fluid_label_viewer_text_line_number">पंक्ति संख्या</string>
     <string name="fluid_label_viewer_text_line_range_unknown">पंक्ति संख्या</string>
@@ -291,7 +291,7 @@
     <string name="fluid_label_viewer_grid_zoom_in">ज़ूम इन करें</string>
     <string name="fluid_label_viewer_grid_zoom_out">ज़ूम आउट करें</string>
     <string name="fluid_label_viewer_grid_zoom">ज़ूम %1$d%%</string>
-    <string name="fluid_label_viewer_grid_more">और देखें</string>
+    <string name="fluid_label_viewer_grid_more">और</string>
     <string name="fluid_label_viewer_grid_go_to_cell">सेल पर जाएँ…</string>
     <string name="fluid_label_viewer_grid_cell">सेल</string>
     <string name="fluid_label_viewer_grid_cell_hint">जैसे B12</string>
@@ -303,9 +303,9 @@
     <string name="fluid_label_viewer_image_viewer_zoom_state">ज़ूम %1$d%%</string>
     <string name="fluid_label_viewer_share_copy">कॉपी करें</string>
     <string name="fluid_label_viewer_share_copied">कॉपी हो गया</string>
-    <string name="fluid_label_viewer_share_save_to_files">फ़ाइलों में सेव करें</string>
-    <string name="fluid_label_viewer_share_saved">सेव हो गया</string>
-    <string name="fluid_label_viewer_share_save_failed">सेव नहीं हुआ</string>
+    <string name="fluid_label_viewer_share_save_to_files">फ़ाइलों में सहेजें</string>
+    <string name="fluid_label_viewer_share_saved">सहेजा गया</string>
+    <string name="fluid_label_viewer_share_save_failed">सहेजा नहीं गया</string>
     <string name="fluid_label_viewer_share_show_qr">QR कोड के रूप में दिखाएँ</string>
     <string name="fluid_label_viewer_share_print">प्रिंट करें</string>
     <string name="fluid_label_viewer_share_more_apps">और ऐप…</string>
@@ -330,7 +330,7 @@
     <string name="fluid_label_viewer_share_file_unreadable">फ़ाइल पढ़ी नहीं जा सकती, इसलिए शेयर नहीं हो सकती।</string>
     <string name="fluid_label_viewer_share_file_too_large">यहाँ से शेयर करने के लिए फ़ाइल बहुत बड़ी है: %1$s, अधिकतम %2$s।</string>
     <string name="fluid_label_viewer_share_file_no_space">फ़ाइल तैयार करने के लिए पर्याप्त खाली जगह नहीं है (%1$s)।</string>
-    <string name="fluid_label_viewer_share_saving">सेव हो रहा है…</string>
+    <string name="fluid_label_viewer_share_saving">सहेजा जा रहा है…</string>
     <string name="fluid_label_search_search">खोजें</string>
     <string name="fluid_label_search_clear">साफ़ करें</string>
     <string name="fluid_label_search_close">खोज बंद करें</string>
@@ -344,12 +344,12 @@
     <string name="fluid_label_search_assistant">असिस्टेंट से पूछें</string>
     <string name="fluid_label_search_find_in_page">पेज पर खोजें</string>
     <string name="fluid_label_search_dictate">बोलकर लिखें</string>
-    <string name="fluid_label_search_stop">बंद करें</string>
+    <string name="fluid_label_search_stop">रोकें</string>
     <string name="fluid_label_search_token_remove">हटाएँ</string>
     <string name="fluid_label_search_token_selected">चुना गया। इसे हटाने के लिए मिटाने की कुंजी फिर दबाएँ</string>
     <string name="fluid_label_search_tokens_gathered">%1$d और आइटम</string>
     <string name="fluid_label_filters_filters">फ़िल्टर</string>
-    <string name="fluid_label_filters_more">और देखें</string>
+    <string name="fluid_label_filters_more">और</string>
     <string name="fluid_label_filters_active_count">%1$s · %2$d</string>
     <string name="fluid_label_filters_active_spoken">चालू फ़िल्टर: %1$d</string>
     <string name="fluid_label_filters_any_value">कोई भी मान</string>
@@ -371,7 +371,7 @@
     <string name="fluid_label_calendar_from_date">%s से</string>
     <string name="fluid_label_calendar_days">%d दिन</string>
     <string name="fluid_label_calendar_show_month_year">महीना और साल चुनें</string>
-    <string name="fluid_label_calendar_hide_month_year">दिन चुनने पर वापस जाएँ</string>
+    <string name="fluid_label_calendar_hide_month_year">दिन चुनने के लिए वापस जाएँ</string>
     <string name="fluid_label_calendar_month_wheel">महीना</string>
     <string name="fluid_label_calendar_year_wheel">साल</string>
     <string name="fluid_label_calendar_range_single_day">तारीख की सीमा की शुरुआत और अंत</string>
@@ -401,7 +401,7 @@
     <string name="fluid_label_photo">फ़ोटो</string>
     <string name="fluid_label_dictation">बोलकर लिखें</string>
     <string name="fluid_label_writing_tools">लिखने के टूल</string>
-    <string name="fluid_label_redo">फिर से लागू करें</string>
+    <string name="fluid_label_redo">फिर से करें</string>
     <string name="fluid_label_tab_badge_elsewhere">दूसरे टैब में नया आइटम है</string>
     <string name="fluid_label_sidebar">साइडबार</string>
     <string name="fluid_label_sidebar_expanded">खुला है</string>

@@ -30,10 +30,10 @@
     <string name="fluid_label_sync_retry_now">Réessayer maintenant</string>
     <string name="fluid_label_sync_details_title">Synchronisation</string>
     <string name="fluid_label_sync_detail">Détails</string>
-    <string name="fluid_label_sync_not_updated">Non actualisé : %1$s</string>
+    <string name="fluid_label_sync_not_updated">Pas à jour : %1$s</string>
     <string name="fluid_label_sync_year_not_open">L’établissement n’a pas encore ouvert l’année scolaire sélectionnée. Les données affichées sont celles de l’année précédente.</string>
     <string name="fluid_label_sync_all_up_to_date">Toutes les données sont à jour.</string>
-    <string name="fluid_label_sync_never">Jamais actualisé</string>
+    <string name="fluid_label_sync_never">Jamais mis à jour</string>
     <string name="fluid_label_sync_just_now">Mis à jour à l’instant</string>
     <string name="fluid_label_sync_minutes_ago">Mis à jour il y a %1$d min</string>
     <string name="fluid_label_sync_hours_ago">Mis à jour il y a %1$d h</string>
@@ -42,11 +42,11 @@
     <string name="fluid_label_sync_offline_pending_one">Hors connexion. Une modification en attente</string>
     <string name="fluid_label_selected">Sélectionné</string>
     <string name="fluid_label_not_selected">Non sélectionné</string>
-    <string name="fluid_label_more_avatars">et %1$d de plus</string>
+    <string name="fluid_label_more_avatars">et %1$d autres</string>
     <string name="fluid_label_drawer">Panneau latéral</string>
     <string name="fluid_label_close_drawer">Fermer le panneau</string>
     <string name="fluid_label_tab_badge_new">Nouveau</string>
-    <string name="fluid_label_tab_badge_count">Nouveautés : %1$d</string>
+    <string name="fluid_label_tab_badge_count">Nouveautés : %1$d</string>
     <string name="fluid_label_token_invalid">non valide</string>
     <string name="fluid_label_token_remove">Retirer</string>
     <string name="fluid_label_token_edit">Modifier</string>
@@ -66,25 +66,25 @@
     <string name="fluid_label_date_time_invalid">Choisissez une heure à venir dans les limites autorisées.</string>
     <string name="fluid_label_chart_no_data">Aucune donnée pour cette période</string>
     <string name="fluid_label_chart_invalid_data">Le graphique ne s’affiche pas, car les données sont invalides</string>
-    <string name="fluid_label_chart_invalid_sum">Le graphique ne s’affiche pas : la somme des valeurs est de %1$s au lieu de %2$s</string>
+    <string name="fluid_label_chart_invalid_sum">Le graphique ne s’affiche pas : la somme des valeurs est de %1$s au lieu de %2$s</string>
     <string name="fluid_label_chart_other">Autres</string>
     <string name="fluid_label_chart_loading">Chargement du graphique</string>
     <string name="fluid_label_chart_donut_summary">Répartition en %1$d parts.</string>
     <string name="fluid_label_chart_donut_summary_one">Répartition en %1$d part.</string>
-    <string name="fluid_label_chart_largest">Plus grande part : %1$s, %2$s.</string>
+    <string name="fluid_label_chart_largest">Plus grande part : %1$s, %2$s.</string>
     <string name="fluid_label_chart_bars_summary">Graphique à barres, %1$d éléments.</string>
     <string name="fluid_label_chart_bars_summary_one">Graphique à barres, %1$d élément.</string>
     <string name="fluid_label_chart_stacked_summary">Graphique à barres empilées, %1$d éléments.</string>
     <string name="fluid_label_chart_stacked_summary_one">Graphique à barres empilées, %1$d élément.</string>
-    <string name="fluid_label_chart_series_count">Nombre de séries : %1$d.</string>
-    <string name="fluid_label_chart_highest">Valeur maximale : %1$s, %2$s.</string>
+    <string name="fluid_label_chart_series_count">Nombre de séries : %1$d.</string>
+    <string name="fluid_label_chart_highest">Valeur maximale : %1$s, %2$s.</string>
     <string name="fluid_label_chart_line_summary">Évolution en %1$d points, de %2$s à %3$s.</string>
     <string name="fluid_label_chart_line_summary_one">Évolution en %1$d point, %2$s.</string>
-    <string name="fluid_label_chart_range">Minimum : %1$s, maximum : %2$s.</string>
-    <string name="fluid_label_chart_scale">Échelle : %1$s.</string>
-    <string name="fluid_label_chart_slice_item">%1$s : %2$s (%3$s)</string>
+    <string name="fluid_label_chart_range">Minimum : %1$s, maximum : %2$s.</string>
+    <string name="fluid_label_chart_scale">Échelle : %1$s.</string>
+    <string name="fluid_label_chart_slice_item">%1$s : %2$s (%3$s)</string>
     <string name="fluid_label_chart_group_item">%1$s – %2$s</string>
-    <string name="fluid_label_chart_no_value">pas de données</string>
+    <string name="fluid_label_chart_no_value">aucune donnée</string>
     <string name="fluid_label_file_remote">Non téléchargé</string>
     <string name="fluid_label_file_transferring">Transfert en cours</string>
     <string name="fluid_label_file_ready">Téléchargé</string>
@@ -100,7 +100,7 @@
     <string name="fluid_label_file_audio">Fichier audio</string>
     <string name="fluid_label_file_video">Fichier vidéo</string>
     <string name="fluid_label_file_text">Texte ou code</string>
-    <string name="fluid_label_file_executable">Attention : exécutable ou paquet</string>
+    <string name="fluid_label_file_executable">Attention : exécutable ou paquet</string>
     <string name="fluid_label_file_other">Fichier inconnu</string>
     <string name="fluid_label_more">Plus</string>
     <string name="fluid_label_confirm">Confirmer</string>
@@ -109,7 +109,7 @@
     <string name="fluid_label_live_text_collapse">Réduire le texte</string>
     <string name="fluid_label_live_text_collapsed">Texte abrégé</string>
     <string name="fluid_label_live_text_expanded">Texte intégral</string>
-    <string name="fluid_label_live_text_remaining">Temps restant : %1$s</string>
+    <string name="fluid_label_live_text_remaining">Temps restant : %1$s</string>
     <string name="fluid_label_live_text_expired">Temps écoulé</string>
     <string name="fluid_label_live_text_image_loading">Chargement de l’image</string>
     <string name="fluid_label_live_text_image_failed">Impossible de charger l’image</string>
@@ -158,7 +158,7 @@
     </plurals>
     <string name="fluid_label_viewer_frame_location">Emplacement</string>
     <string name="fluid_label_viewer_frame_coordinates">Coordonnées</string>
-    <string name="fluid_label_viewer_frame_open_map">Ouvrir dans une application de cartographie</string>
+    <string name="fluid_label_viewer_frame_open_map">Afficher sur une carte</string>
     <string name="fluid_label_viewer_frame_chapters">Chapitres</string>
     <string name="fluid_label_viewer_frame_more">Plus</string>
     <plurals name="fluid_label_viewer_frame_sheets">
@@ -199,7 +199,7 @@
         <item quantity="many">%1$d de minutes</item>
         <item quantity="other">%1$d minutes</item>
     </plurals>
-    <string name="fluid_label_viewer_media_sleep_end_of_track">Fin de la piste</string>
+    <string name="fluid_label_viewer_media_sleep_end_of_track">Fin du morceau</string>
     <string name="fluid_label_viewer_pages_counter">%1$d sur %2$d</string>
     <string name="fluid_label_viewer_pages_page">Page %1$d sur %2$d</string>
     <string name="fluid_label_viewer_pages_thumbnails">Vignettes des pages</string>
@@ -243,7 +243,7 @@
     <string name="fluid_label_viewer_pages_outline_entry">%1$s, page %2$d</string>
     <string name="fluid_label_viewer_pages_outline_untitled">Sans titre</string>
     <string name="fluid_label_viewer_pages_link_to_page">Aller à la page %1$d</string>
-    <string name="fluid_label_viewer_pages_link_external">Lien : %1$s</string>
+    <string name="fluid_label_viewer_pages_link_external">Lien : %1$s</string>
     <string name="fluid_label_viewer_pages_copy">Copier</string>
     <string name="fluid_label_viewer_pages_select_all">Tout sélectionner</string>
     <string name="fluid_label_viewer_pages_selection_start">Début de la sélection</string>
@@ -254,7 +254,7 @@
     <string name="fluid_label_viewer_pages_copy_text_truncated">Le texte est trop long. La copie s’arrête à la page %1$d sur %2$d.</string>
     <string name="fluid_label_viewer_pages_share">Partager</string>
     <string name="fluid_label_viewer_text_find">Rechercher</string>
-    <string name="fluid_label_viewer_text_wrap">Renvoyer le texte à la ligne</string>
+    <string name="fluid_label_viewer_text_wrap">Retour à la ligne automatique</string>
     <string name="fluid_label_viewer_text_loading">Chargement</string>
     <string name="fluid_label_viewer_text_failed">Impossible de lire le fichier</string>
     <string name="fluid_label_viewer_text_retry">Réessayer</string>
@@ -330,9 +330,9 @@
     <string name="fluid_label_viewer_share_chooser_title">Partager</string>
     <string name="fluid_label_viewer_share_options">Options</string>
     <string name="fluid_label_viewer_share_preparing_file">Préparation du fichier…</string>
-    <string name="fluid_label_viewer_share_file_missing">Le fichier n’est plus là : il a peut-être été déplacé ou supprimé.</string>
+    <string name="fluid_label_viewer_share_file_missing">Le fichier n’est plus là : il a peut-être été déplacé ou supprimé.</string>
     <string name="fluid_label_viewer_share_file_unreadable">Le fichier est illisible, il ne peut donc pas être partagé.</string>
-    <string name="fluid_label_viewer_share_file_too_large">Le fichier est trop volumineux pour être partagé d’ici : %1$s, au maximum %2$s.</string>
+    <string name="fluid_label_viewer_share_file_too_large">Le fichier est trop volumineux pour être partagé d’ici : %1$s, au maximum %2$s.</string>
     <string name="fluid_label_viewer_share_file_no_space">Il n’y a pas assez d’espace libre pour préparer le fichier (%1$s).</string>
     <string name="fluid_label_viewer_share_saving">Enregistrement…</string>
     <string name="fluid_label_search_search">Rechercher</string>
@@ -355,7 +355,7 @@
     <string name="fluid_label_filters_filters">Filtres</string>
     <string name="fluid_label_filters_more">Plus</string>
     <string name="fluid_label_filters_active_count">%1$s · %2$d</string>
-    <string name="fluid_label_filters_active_spoken">Filtres actifs : %1$d</string>
+    <string name="fluid_label_filters_active_spoken">Filtres actifs : %1$d</string>
     <string name="fluid_label_filters_any_value">Toutes les valeurs</string>
     <string name="fluid_label_filters_remove_recent">Retirer des éléments récents</string>
     <string name="fluid_label_filters_no_results">Aucun résultat</string>
@@ -375,7 +375,7 @@
     <string name="fluid_label_calendar_from_date">À partir du %s</string>
     <string name="fluid_label_calendar_days">%d jours</string>
     <string name="fluid_label_calendar_show_month_year">Choisir le mois et l’année</string>
-    <string name="fluid_label_calendar_hide_month_year">Revenir au choix du jour</string>
+    <string name="fluid_label_calendar_hide_month_year">Revenir aux jours</string>
     <string name="fluid_label_calendar_month_wheel">Mois</string>
     <string name="fluid_label_calendar_year_wheel">Année</string>
     <string name="fluid_label_calendar_range_single_day">début et fin de la période</string>

@@ -62,7 +62,7 @@
     <string name="fluid_label_date_time_increase">Artır</string>
     <string name="fluid_label_date_time_decrease">Azalt</string>
     <string name="fluid_label_date_time_gap">Seçilen saat diliminde bu saat yok. Başka bir saat seç.</string>
-    <string name="fluid_label_date_time_overlap">Bu saat iki kez yaşanıyor. Eşgüdümlü Evrensel Saat’e göre saat farkını seç.</string>
+    <string name="fluid_label_date_time_overlap">Bu saat iki kez yaşanıyor. UTC farkını seç.</string>
     <string name="fluid_label_date_time_invalid">İzin verilen aralıkta ileri bir saat seç.</string>
     <string name="fluid_label_chart_no_data">Bu dönem için veri yok</string>
     <string name="fluid_label_chart_invalid_data">Veriler geçersiz olduğu için grafik gösterilmiyor</string>
@@ -131,7 +131,7 @@
     <string name="fluid_label_content_states_empty">Henüz burada bir şey yok</string>
     <string name="fluid_label_content_states_empty_detail">Bir içerik olduğunda burada görünecek.</string>
     <string name="fluid_label_content_states_loading">Yükleniyor</string>
-    <string name="fluid_label_viewer_frame_counter">%2$d öğeden %1$d. öğe</string>
+    <string name="fluid_label_viewer_frame_counter">%1$d / %2$d</string>
     <string name="fluid_label_viewer_frame_info">Bilgi</string>
     <string name="fluid_label_viewer_frame_done">Bitti</string>
     <string name="fluid_label_viewer_frame_empty">Dosya yok</string>
@@ -182,7 +182,7 @@
     <string name="fluid_label_viewer_media_skip_back">15 saniye geri git</string>
     <string name="fluid_label_viewer_media_skip_forward">15 saniye ileri git</string>
     <string name="fluid_label_viewer_media_unknown_duration">Bilinmeyen süre</string>
-    <string name="fluid_label_viewer_media_time">%2$s sürenin %1$s kadarı</string>
+    <string name="fluid_label_viewer_media_time">%1$s, toplam %2$s</string>
     <string name="fluid_label_viewer_media_chapters">Bölümler</string>
     <string name="fluid_label_viewer_media_current_chapter">%2$d bölümden %1$d. bölüm</string>
     <string name="fluid_label_viewer_media_speed">Hız</string>
@@ -195,8 +195,8 @@
         <item quantity="one">%1$d dakika</item>
         <item quantity="other">%1$d dakika</item>
     </plurals>
-    <string name="fluid_label_viewer_media_sleep_end_of_track">Parça sonu</string>
-    <string name="fluid_label_viewer_pages_counter">%2$d sayfadan %1$d. sayfa</string>
+    <string name="fluid_label_viewer_media_sleep_end_of_track">Parçanın sonu</string>
+    <string name="fluid_label_viewer_pages_counter">%1$d / %2$d</string>
     <string name="fluid_label_viewer_pages_page">%2$d sayfadan %1$d. sayfa</string>
     <string name="fluid_label_viewer_pages_thumbnails">Sayfa küçük resimleri</string>
     <string name="fluid_label_viewer_pages_empty">Sayfa yok</string>
@@ -250,7 +250,7 @@
     <string name="fluid_label_viewer_pages_copy_text_truncated">Metin çok uzun. %2$d sayfanın %1$d. sayfasına kadar kopyalandı.</string>
     <string name="fluid_label_viewer_pages_share">Paylaş</string>
     <string name="fluid_label_viewer_text_find">Ara</string>
-    <string name="fluid_label_viewer_text_wrap">Uzun satırları alt satıra kaydır</string>
+    <string name="fluid_label_viewer_text_wrap">Satırları kaydır</string>
     <string name="fluid_label_viewer_text_loading">Yükleniyor</string>
     <string name="fluid_label_viewer_text_failed">Dosya okunamadı</string>
     <string name="fluid_label_viewer_text_retry">Yeniden dene</string>
@@ -385,7 +385,7 @@
     <string name="fluid_label_audio_position">Ses konumu</string>
     <string name="fluid_label_audio_step_back">15 saniye geri git</string>
     <string name="fluid_label_audio_step_forward">15 saniye ileri git</string>
-    <string name="fluid_label_audio_position_of">%2$s sürenin %1$s kadarı</string>
+    <string name="fluid_label_audio_position_of">%1$s, toplam %2$s</string>
     <string name="fluid_label_waveform_zoom_in">Dalga biçimini yakınlaştır</string>
     <string name="fluid_label_waveform_zoom_out">Dalga biçimini uzaklaştır</string>
     <string name="fluid_label_scrubber_position">Konum</string>

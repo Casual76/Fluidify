@@ -30,11 +30,11 @@
     <string name="fluid_label_sync_retry_now">Tentar de novo agora</string>
     <string name="fluid_label_sync_details_title">Sincronização</string>
     <string name="fluid_label_sync_detail">Detalhes</string>
-    <string name="fluid_label_sync_not_updated">Não atualizado: %1$s</string>
+    <string name="fluid_label_sync_not_updated">Sem atualização: %1$s</string>
     <string name="fluid_label_sync_year_not_open">A escola ainda não liberou o ano letivo selecionado. Os dados exibidos são do ano anterior.</string>
     <string name="fluid_label_sync_all_up_to_date">Todos os dados estão atualizados.</string>
     <string name="fluid_label_sync_never">Nunca foi atualizado</string>
-    <string name="fluid_label_sync_just_now">Atualizado agora há pouco</string>
+    <string name="fluid_label_sync_just_now">Atualizado agora mesmo</string>
     <string name="fluid_label_sync_minutes_ago">Atualizado há %1$d min</string>
     <string name="fluid_label_sync_hours_ago">Atualizado há %1$d h</string>
     <string name="fluid_label_sync_updated_on">Atualizado em %1$s</string>
@@ -107,7 +107,7 @@
     <string name="fluid_label_live_text_more">mais</string>
     <string name="fluid_label_live_text_expand">Mostrar texto completo</string>
     <string name="fluid_label_live_text_collapse">Recolher texto</string>
-    <string name="fluid_label_live_text_collapsed">Texto resumido</string>
+    <string name="fluid_label_live_text_collapsed">Texto recolhido</string>
     <string name="fluid_label_live_text_expanded">Texto completo</string>
     <string name="fluid_label_live_text_remaining">Restam %1$s</string>
     <string name="fluid_label_live_text_expired">O tempo acabou</string>
@@ -126,10 +126,10 @@
     <string name="fluid_label_content_states_retried">Concluído</string>
     <string name="fluid_label_content_states_retry_failed">Não deu certo</string>
     <string name="fluid_label_content_states_permission">Permissão necessária</string>
-    <string name="fluid_label_content_states_permission_detail">Esta página precisa de uma permissão desativada.</string>
+    <string name="fluid_label_content_states_permission_detail">Esta página precisa de uma permissão que está desativada.</string>
     <string name="fluid_label_content_states_open_settings">Abrir configurações</string>
     <string name="fluid_label_content_states_empty">Nada por aqui ainda</string>
-    <string name="fluid_label_content_states_empty_detail">Quando houver algo, você verá aqui.</string>
+    <string name="fluid_label_content_states_empty_detail">Quando houver algo, vai aparecer aqui.</string>
     <string name="fluid_label_content_states_loading">Carregando</string>
     <string name="fluid_label_viewer_frame_counter">%1$d de %2$d</string>
     <string name="fluid_label_viewer_frame_info">Informações</string>
@@ -254,7 +254,7 @@
     <string name="fluid_label_viewer_pages_copy_text_truncated">O texto é muito longo. A cópia vai até a página %1$d de %2$d.</string>
     <string name="fluid_label_viewer_pages_share">Compartilhar</string>
     <string name="fluid_label_viewer_text_find">Buscar</string>
-    <string name="fluid_label_viewer_text_wrap">Quebrar linhas automaticamente</string>
+    <string name="fluid_label_viewer_text_wrap">Quebrar linhas</string>
     <string name="fluid_label_viewer_text_loading">Carregando</string>
     <string name="fluid_label_viewer_text_failed">Não foi possível ler o arquivo</string>
     <string name="fluid_label_viewer_text_retry">Tentar de novo</string>
@@ -330,7 +330,7 @@
     <string name="fluid_label_viewer_share_chooser_title">Compartilhar</string>
     <string name="fluid_label_viewer_share_options">Opções</string>
     <string name="fluid_label_viewer_share_preparing_file">Preparando o arquivo…</string>
-    <string name="fluid_label_viewer_share_file_missing">O arquivo não está mais lá: talvez tenha sido movido ou excluído.</string>
+    <string name="fluid_label_viewer_share_file_missing">O arquivo não foi encontrado. Talvez tenha sido movido ou excluído.</string>
     <string name="fluid_label_viewer_share_file_unreadable">O arquivo não pode ser lido, então não pode ser compartilhado.</string>
     <string name="fluid_label_viewer_share_file_too_large">O arquivo é grande demais para compartilhar daqui: %1$s, no máximo %2$s.</string>
     <string name="fluid_label_viewer_share_file_no_space">Não há espaço livre suficiente para preparar o arquivo (%1$s).</string>
