@@ -182,7 +182,7 @@ Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`),
 
 **Aggiornamento del 6/12 alle 15:59** (Alessio, via l'orchestratore dell'engine):
 - **Galaxy S25 (`RFCY61FZDHW`) scollegato** (data di ritorno non nota): nessuna sessione né richiesta sul telefono.
-- **Galaxy Tab S9 (`R52X50DKRBW`)** disponibile fino a mercoledì 9/12 mattina, sempre coordinato dall'engine con via esplicito. Coda del 6/12: Archive fino al ripristino entro le 16:15 (libero 16:40), poi **Fluidify con R32**, poi Keyboard.
+- **Galaxy Tab S9 (`R52X50DKRBW`)** disponibile fino a mercoledì 9/12 mattina, sempre coordinato dall'engine con via esplicito. Coda del 6/12 (aggiornamento engine 16:22): Archive ha liberato il tablet alle 16:04 (controllo pulito 16:19); **Fluid Keyboard** è entrata 16:22–17:52 (ripristino entro 17:40) mentre la R32 finisce `:sample:testDebugUnitTest`; poi **Fluidify con R32** subito dopo Keyboard, appena arriva l'hash e il via dell'engine.
 
 Sessione unica completa (`PROVE-SESSIONE.md`): nessuna finestra prenotata (Alessio, 4/12 14:30), si fa quando lo dice lui.
 
