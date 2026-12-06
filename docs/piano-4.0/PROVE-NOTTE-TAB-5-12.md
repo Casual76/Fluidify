@@ -329,3 +329,43 @@ Le correzioni dei 7 KO della notte sono in `correzioni/TAB-KO.md` (merge `6c6370
 | VR | 10 min | **Ripristino del giro.** Musica ferma, lingua italiana, tema di serie, R10 spento, `font_scale` e volume dei media ai valori annotati in V0. **La copia resta installata** con l'accesso. Si chiude solo la sua scheda nelle Recenti, poi `device_close` e «tablet libero» | Tablet come il riferimento dell'engine |
 
 Circa **1 ora e 30 minuti**. Al primo passo fallito il giro si ferma: si scrive il KO e si fa il ripristino.
+
+---
+
+## Esiti dell'aggiunta V
+
+6 dicembre 2026, orari CET. Galaxy Tab S9 fisico (SM-X710, Android 17), utente 0. APK `b8939123`, Fluidify E4 2.1.0-beta.7 (31). Riferimento del ripristino dell'engine delle 01:13.
+
+| Passo | Ora | Esito | Riscontro |
+|---|---|---|---|
+| V0 | 02:50–02:52 | **OK** | Device agganciato al Tab S9. Modello SM-X710, utente corrente 0, `isKeyguardShowing=false`. Lingua E4 `it`, volume media 1/15, poi 0. SHA-256 dell'APK conforme a quello del copione. `apksigner verify --print-certs` ha restituito lo stesso certificato SHA-256 per l'APK nuovo e la copia installata (`d7a409a3686ee645449d08741e8015af3f2fef436058167b0b86b6003e12497e`). `adb install -r --user 0` riuscito. Avvio della MainActivity esplicita, Home e Libreria aperte con la sessione Spotify conservata. |
+| V1 | 02:52–02:55 | **OK** | Un solo comando Indietro di Android ha chiuso il Wrapped in verticale e in orizzontale, in avanzamento e in pausa. Anche dopo la rotazione da orizzontale a verticale a storia ferma, la pausa è rimasta e un solo Indietro ha riportato alla pagina Wrapped con «Andiamo!». La X ha chiuso il visore. La risposta del visore durante un gesto annullato resta NV. |
+| V2 | 02:55–02:56 | **OK** | In App → Funzioni sperimentali, Soloist è visibile e spento. La scheda finisce dopo il testo informativo, senza il collegamento «Impostazioni di Soloist». |
+| V3 | 02:56–02:59 | **OK** | Letti a schermo le quattro voci del tema e i sottotitoli di Sistema e Nero assoluto in portoghese brasiliano, francese, tedesco, spagnolo, turco, hindi, inglese e italiano, con Scuro selezionato. In francese «Système», «Clair», «Sombre» e «Noir absolu» erano tutte in francese. Dopo ogni cambio `system_locales=it-IT,en-US`. La copia è tornata a `it` e «Sistema» risultava selezionato. |
+| V4 | 02:59–03:01 | **OK** | Con `font_scale=2.0`, letti tutti e sei i nomi e le descrizioni dei permessi in Informazioni, in verticale e in orizzontale fino a `playlist-modify-public`. I nomi occupano una riga intera in entrambe le orientazioni, inclusi i tre che si spezzavano dentro l'ultima parola. `font_scale=1.0` ripristinato. |
+| V5 | 03:01–03:08 | **OK** | Su Kendrick Lamar, «Ultima uscita» era sopra «Brani principali» e apriva «Super Bowl LIX Halftime Show (Live)», datato 9 febbraio 2025. Nella stessa posizione su Don Toliver apriva «NITROUS», datato 4 dicembre 2026. In entrambe le pagine la scheda è sparita con il campo «Cerca fra i brani» aperto. Il log indica `featured release=false` per Kendrick Lamar e `featured release=true` per Don Toliver. [Uscita di NITROUS del 4 dicembre, Official Charts](https://www.officialcharts.com/chart-news/new-music-friday-slayyyter-sienna-spiro-don-toliver-self-esteem-freya-skye-and-more/) |
+| V6 | 03:08–03:17 | **KO** | In verticale, il percorso di T2 «One More Time» → «Moonbelt Immolator» ha mostrato le parole di «Moonbelt Immolator». In *Discovery*, passando da «Digital Love» a «Harder, Better, Faster, Stronger», il lettore mostrava le parole del secondo brano. In orizzontale ho tenuto aperto il pannello Testo e, partendo da «Harder, Better, Faster, Stronger», ho premuto Precedente, Precedente, Successivo, Precedente con intervalli impostati a 650 ms. Il secondo Precedente ha portato la prova anche su «Aerodynamic». Alla fine, il lettore e la sessione indicavano **«Aerodynamic»**, ma il pannello mostrava le parole di **«The Brainwasher»** anche a 0:50. La sorgente del testo e il primo fotogramma dopo il cambio restano NV. [Ritaglio del pannello E4](prove-notte-tab/V6-aerodynamic-testo-brainwasher.png) · [Testo di The Brainwasher, Daft Punk](https://www.daftpunk.com/humanafterall/) |
+| V7 | — | **NV** | Giro fermato al KO di V6. |
+| V8 | — | **NV** | Giro fermato al KO di V6. |
+| VR | 03:17–03:26 | **OK** | Ripristino avviato dopo il ritaglio. **Tablet libero alle 03:26**. Avvisati entrambi gli orchestratori. |
+
+### Riscontri dal logcat di E4
+
+- V5, Kendrick Lamar. `12-06 03:03:04.027 10912 10912 I SquareUi: artist 2YZyLoL8N0Wb9xBt1NhZWg from the gateway: 10 songs, 10/11 albums, 10/23 singles, featured release=false`.
+- V5, Don Toliver. `12-06 03:07:08.856 10912 10912 I SquareUi: artist 4Gso3d4CscCijv0lmajZWs from the gateway: 10 songs, 10/10 albums, 10/79 singles, featured release=true`.
+- V6. `12-06 03:16:28.491 10912 18227 I squarecore: librespot_playback::player: <Aerodynamic> (212546 ms) loaded in 96 ms (metadata 44 ms, stream 3 ms, key 40 ms, decode 8 ms, from the cache)`. Alle 03:17 la sessione E4 riportava `PLAYING(3)`, `Aerodynamic, Daft Punk`, posizione 33.396 ms. Il ritaglio mostra il brano e il testo di un altro pezzo a 0:50.
+
+### Ripristino dell'aggiunta V
+
+| Voce | Verifica finale |
+|---|---|
+| Audio | Pausa nella copia confermata da `PAUSED(2)`. Dopo la rimozione della scheda E4, zero sessioni multimediali. Volume media ripristinato a 1/15 (valore fine 10 sull'altoparlante), con utente corrente 0. |
+| Copia E4 | Presente per l'utente 0, 2.1.0-beta.7 (31), prima installazione 5/12 alle 22:49:14, ultimo aggiornamento 6/12 alle 02:51:46. Lo SHA-256 del `base.apk` installato coincide con quello del candidato. Accesso verificato dopo l'aggiornamento. Lingua `it` come in V0, tema Sistema, R10 spento. |
+| Schermo e rotazione | `isKeyguardShowing=false` anche dopo Device Close. Dimensioni 1600 × 2560, densità 340, senza override. Rotazione utente 0 e automatica 1. |
+| Testo e animazioni | `font_scale=1.0`. Scale finestra, transizione e durata animatore a 1/1/1. |
+| Tema, lingua e tastiera del sistema | Tema chiaro (`ui_night_mode=1`), `system_locales=it-IT,en-US`, `persist.sys.locale=it-IT`, PixelBoard. |
+| Alimentazione, frequenza e termico | `stay_on_while_plugged_in=2`, `peak_refresh_rate=null`, `min_refresh_rate=null`, stato termico 0. |
+| Archivio | 87 voci in `/sdcard` in V0 e dopo Device Close. Nessun manifesto di registrazione o file di rivendicazione visibile. |
+| Recenti e Device | Due tentativi con gesto di sistema hanno mostrato la Home. Nessun tocco sulla Home. Ho usato `app-switcher` e, dopo lo snapshot, rimosso la sola scheda «Fluidify E4 Prova». La scheda Impostazioni era visibile dopo la rimozione. Device chiuso a tablet acceso e sbloccato. `device_list` non riportava dispositivi aperti per questo thread e il comando di sessione era stato rimosso. |
+
+La libreria Spotify è rimasta intatta. Le ricerche e le riproduzioni della prova possono comparire nello storico.
