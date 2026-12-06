@@ -1,13 +1,36 @@
 package dev.lelonio.square.ui.search
 
 import android.app.Application
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBar
+import dev.antigravity.fluidengine.ui.fluid.FluidNotification
+import dev.antigravity.fluidengine.ui.fluid.FluidNotificationHost
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidNotificationHostState
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidFloatingTabBarScrollConnection
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidNotificationHostState
 import dev.lelonio.square.R
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.SearchHistoryEntry
@@ -16,6 +39,7 @@ import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.theme.SquareTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,19 +60,42 @@ class SearchHistoryUiTest {
     private val album = SearchItem("spotify:album:b", "Some Album", "", null)
     private var played: Pair<List<CatalogTrack>, Int>? = null
     private var opened: SearchItem? = null
+    private lateinit var removal: HistoryRemoval
 
-    private fun show(history: List<SearchHistoryEntry>, removed: SearchHistoryEntry? = null) {
+    private fun show(history: List<SearchHistoryEntry>, informationalNotice: Boolean = false) {
         compose.setContent {
             SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
-                SearchScreen(
-                    state = MainViewModel.SearchState(query = ""), webApi = MainViewModel.WebApiState(),
-                    contentPadding = PaddingValues(0.dp), nowPlayingUri = null,
-                    onClientIdChange = {}, onConnectWebApi = {},
-                    onPlayTrack = { list, index -> played = list to index },
-                    history = history, onClearHistory = {}, onEnqueue = {},
-                    onTrackMenu = {}, onOpenContext = { opened = it },
-                    removedHistory = removed,
-                )
+                val notices = rememberFluidNotificationHostState()
+                var entries by remember { mutableStateOf(history) }
+                removal = rememberHistoryRemoval(notices) { uri -> entries = entries.filterNot { it.uri == uri } }
+                CompositionLocalProvider(LocalFluidNotificationHostState provides notices) {
+                    Box(Modifier.fillMaxSize().testTag("window")) {
+                        SearchScreen(
+                            state = MainViewModel.SearchState(query = ""), webApi = MainViewModel.WebApiState(),
+                            contentPadding = PaddingValues(0.dp), nowPlayingUri = null,
+                            onClientIdChange = {}, onConnectWebApi = {},
+                            onPlayTrack = { list, index -> played = list to index },
+                            history = removal.visible(entries), onClearHistory = {}, onEnqueue = {},
+                            onTrackMenu = {}, onOpenContext = { opened = it },
+                            onRemoveHistory = removal::remove,
+                            hasPendingHistoryRemoval = removal.hasPending,
+                        )
+                        FluidFloatingTabBar(
+                            selectedTabKey = "search",
+                            scrollConnection = rememberFluidFloatingTabBarScrollConnection(),
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                            expandedAccessory = { modifier, _ ->
+                                Box(modifier.fillMaxWidth().height(48.dp).testTag("mini-player"))
+                            },
+                        ) {
+                            tab(key = "search", title = {}, icon = {}, onClick = {})
+                        }
+                        FluidNotificationHost(notices, Modifier.align(Alignment.TopCenter))
+                    }
+                }
+                if (informationalNotice) LaunchedEffect(notices) {
+                    notices.show(FluidNotification(id = "info", title = "", message = "Information"))
+                }
             }
         }
     }
@@ -81,11 +128,48 @@ class SearchHistoryUiTest {
         }
     }
 
-    @Test fun aPageTakenOutOffersUndoWithItsName() {
-        val removed = SearchHistoryEntry.of(artist)
-        show(mixed - removed, removed)
+    @Test fun aPageTakenOutOffersUndoAboveTheMiniPlayer() {
+        show(mixed)
+        val action = compose.onNodeWithText("Some Artist").fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions].single { it.label == word(R.string.remove_from_recent_searches) }
+        compose.runOnIdle { assertTrue(action.action()) }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText("Some Artist").assertDoesNotExist()
         compose.onNodeWithText(word(R.string.removed_from_recent_searches, "Some Artist")).assertIsDisplayed()
+        val card = noticeBounds()
+        val window = compose.onNodeWithTag("window").fetchSemanticsNode().boundsInRoot
+        val miniPlayer = compose.onNodeWithTag("mini-player").fetchSemanticsNode().boundsInRoot
+        assertTrue("The notice should be in the lower half", card.top > window.center.y)
+        assertTrue("The notice should clear the mini player", card.bottom <= miniPlayer.top)
+        compose.onNodeWithText(word(R.string.undo)).performClick()
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
     }
+
+    @Test fun anInformationalNoticeAppearsAtTheTop() {
+        show(mixed, informationalNotice = true)
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText("Information").assertIsDisplayed()
+        val window = compose.onNodeWithTag("window").fetchSemanticsNode().boundsInRoot
+        assertTrue(noticeBounds().bottom < window.center.y)
+    }
+
+    @Test fun undoAfterTwoRapidRemovalsRestoresOnlyTheLatestEntry() {
+        show(mixed)
+        compose.runOnIdle {
+            removal.remove(SearchHistoryEntry.of(artist))
+            removal.remove(SearchHistoryEntry.of(album))
+        }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText(word(R.string.removed_from_recent_searches, "Some Album")).assertIsDisplayed()
+        compose.onNodeWithText(word(R.string.undo)).performClick()
+        compose.onNodeWithText("Some Album").assertIsDisplayed()
+        compose.onNodeWithText("Some Artist").assertDoesNotExist()
+    }
+
+    private fun noticeBounds() = compose.onNode(
+        SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle) and
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion),
+    ).fetchSemanticsNode().boundsInRoot
 
     private fun word(id: Int, vararg args: Any): String =
         RuntimeEnvironment.getApplication().getString(id, *args)

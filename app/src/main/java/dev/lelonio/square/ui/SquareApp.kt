@@ -42,7 +42,10 @@ import dev.antigravity.fluidengine.ui.fluid.glassSurface
 import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBar
 import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBarDefaults
 import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBarGlass
+import dev.antigravity.fluidengine.ui.fluid.FluidNotificationHost
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidNotificationHostState
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidFloatingTabBarScrollConnection
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidNotificationHostState
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,6 +66,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import dev.lelonio.square.ui.components.FriendsPanel
 import dev.lelonio.square.ui.components.SharedTrackCard
+import dev.lelonio.square.ui.search.rememberHistoryRemoval
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.pointerInput
@@ -515,14 +519,6 @@ fun SquareApp(
     val recent by viewModel.recent.collectAsStateWithLifecycle()
     val search by viewModel.search.collectAsStateWithLifecycle()
     val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
-    // L10: a recent search taken out, with a few seconds to put it back. Here,
-    // where the scope outlives the search page, and forgotten for real when the
-    // app's screen goes.
-    val historyScope = rememberCoroutineScope()
-    val historyRemoval = remember {
-        dev.lelonio.square.ui.search.HistoryRemoval(historyScope, { uri -> viewModel.forgetSearchPlay(uri) })
-    }
-    androidx.compose.runtime.DisposableEffect(historyRemoval) { onDispose { historyRemoval.flush() } }
     val webApi by viewModel.webApi.collectAsStateWithLifecycle()
     val loginWaiting by viewModel.loginWaiting.collectAsStateWithLifecycle()
     val reverb by AudioEffects.reverb.collectAsStateWithLifecycle()
@@ -957,8 +953,11 @@ fun SquareApp(
         strings = dev.lelonio.square.ui.theme.rememberFluidifyUpdateStrings(),
     )
 
+    val notifications = rememberFluidNotificationHostState()
+    val historyRemoval = rememberHistoryRemoval(notifications) { viewModel.forgetSearchPlay(it) }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalUpdateController provides updateController,
+        LocalFluidNotificationHostState provides notifications,
         dev.lelonio.square.ui.player.LocalQueueDurationSource provides
             queueTiming?.takeIf { remote == null && displayedQueue.isCurrent() }?.let {
                 dev.lelonio.square.ui.player.QueueDurationSource(it, positionMs, playback.speed)
@@ -1475,14 +1474,13 @@ fun SquareApp(
                                 },
                                 history = historyRemoval.visible(searchHistory),
                                 onClearHistory = {
-                                    historyRemoval.undo()
+                                    historyRemoval.clearPending()
                                     viewModel.clearSearchHistory()
                                 },
                                 // L10 (Square a08d90bb, 9d6f7d33).
                                 onLoadMore = viewModel::loadMoreSearch,
                                 onRemoveHistory = historyRemoval::remove,
-                                removedHistory = historyRemoval.pending,
-                                onUndoRemoveHistory = historyRemoval::undo,
+                                hasPendingHistoryRemoval = historyRemoval.hasPending,
                                 onHistoryMenu = { track ->
                                     trackMenu = TrackMenuRequest(
                                         track = track,
@@ -3401,6 +3399,25 @@ fun SquareApp(
                     state = morphMenu,
                     backdrop = if (pillHidden) playerModalGlass else pageGlass,
                 )
+                Box(
+                    Modifier.matchParentSize().layout { measurable, constraints ->
+                        // On wide windows the notice belongs to the page beside the player.
+                        val panelWidth = if (showPanel && !pillHidden) {
+                            currentGeometry.value.widthPx(reach.value).roundToInt()
+                        } else {
+                            0
+                        }
+                        val pageWidth = (constraints.maxWidth - panelWidth).coerceAtLeast(0)
+                        val page = measurable.measure(constraints.copy(minWidth = pageWidth, maxWidth = pageWidth))
+                        layout(constraints.maxWidth, page.height) { page.placeRelative(0, 0) }
+                    },
+                ) {
+                    FluidNotificationHost(
+                        state = notifications,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        backdrop = if (pillHidden) playerModalGlass else pageGlass,
+                    )
+                }
 
                 // The guide asked for again from the settings closes on a back
                 // from its first step. On a first launch it does not: there it

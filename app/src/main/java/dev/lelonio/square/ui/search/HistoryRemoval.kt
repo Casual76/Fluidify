@@ -1,64 +1,107 @@
 package dev.lelonio.square.ui.search
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import dev.antigravity.fluidengine.ui.fluid.FluidNotification
+import dev.antigravity.fluidengine.ui.fluid.FluidNotificationAction
+import dev.antigravity.fluidengine.ui.fluid.FluidNotificationHostState
+import dev.antigravity.fluidengine.ui.fluid.FluidNotificationResult
+import dev.lelonio.square.R
 import dev.lelonio.square.data.SearchHistoryEntry
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
+@Composable
+internal fun rememberHistoryRemoval(
+    notifications: FluidNotificationHostState,
+    commit: (String) -> Unit,
+): HistoryRemoval {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val currentContext by rememberUpdatedState(context)
+    val currentCommit by rememberUpdatedState(commit)
+    val removal = remember(scope, notifications) {
+        HistoryRemoval(
+            scope,
+            notifications,
+            message = { currentContext.getString(R.string.removed_from_recent_searches, it) },
+            undoLabel = { currentContext.getString(R.string.undo) },
+            commit = { currentCommit(it) },
+        )
+    }
+    DisposableEffect(removal) { onDispose { removal.flush() } }
+    return removal
+}
+
 /**
- * Taking one song, artist, album or playlist out of the recent searches, with a few seconds to change
- * one's mind (L10, Square 9d6f7d33; "Undo" as the engine's swipe card asks).
- *
- * The row leaves the list at once and comes back where it was on [undo]; the
- * store forgets it only when the time is up, when another one is taken out, or
- * when the screen goes ([flush]). Keeping it until then is what lets Undo put
- * it back in its own place instead of at the top.
+ * The row disappears at once. Keeping it in the store until the notice ends
+ * lets Undo restore it to its original place.
  */
-class HistoryRemoval(
+internal class HistoryRemoval(
     private val scope: CoroutineScope,
+    private val notifications: FluidNotificationHostState,
+    private val message: (String) -> String,
+    private val undoLabel: () -> String,
     private val commit: (String) -> Unit,
-    private val holdMillis: Long = HOLD_MILLIS,
 ) {
-    /** The entry taken out and not yet forgotten, if any. */
-    var pending: SearchHistoryEntry? by mutableStateOf(null)
-        private set
-    private var timer: Job? = null
+    private data class Pending(val entry: SearchHistoryEntry, val notice: FluidNotification)
+
+    private var pending by mutableStateOf<Pending?>(null)
+    val hasPending: Boolean get() = pending != null
 
     fun remove(entry: SearchHistoryEntry) {
         flush()
-        pending = entry
-        timer = scope.launch {
-            delay(holdMillis)
-            flush()
+        val notice = FluidNotification(
+            id = UUID.randomUUID().toString(),
+            title = "",
+            message = message(entry.title),
+            inlineActions = listOf(FluidNotificationAction(undoLabel()) {}),
+            durationMillis = 5_000,
+            replaceGroup = "recent-search-removal",
+        )
+        val removal = Pending(entry, notice)
+        pending = removal
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            // Both calls share one request. The delivery check also handles
+            // clearing the history while this notice is still queued.
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                notifications.show(notice)
+                if (pending !== removal) dismiss(notice)
+            }
+            val result = notifications.showForResult(notice)
+            if (pending === removal) {
+                if (result is FluidNotificationResult.ActionPerformed) pending = null else flush()
+            }
         }
     }
 
-    fun undo() {
-        timer?.cancel()
-        timer = null
+    fun clearPending() {
+        val notice = pending?.notice ?: return
         pending = null
+        dismiss(notice)
     }
 
-    /** Forgets the pending one now. */
     fun flush() {
         val taken = pending ?: return
-        timer?.cancel()
-        timer = null
         pending = null
-        commit(taken.uri)
+        commit(taken.entry.uri)
     }
 
-    /** The list as it should be drawn. */
     fun visible(history: List<SearchHistoryEntry>): List<SearchHistoryEntry> {
         val taken = pending ?: return history
-        return history.filterNot { it.uri == taken.uri }
+        return history.filterNot { it.uri == taken.entry.uri }
     }
 
-    companion object {
-        const val HOLD_MILLIS = 5_000L
+    private fun dismiss(notice: FluidNotification) {
+        if (notifications.updateCurrent(notice)) notifications.dismissCurrent()
     }
 }
