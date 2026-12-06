@@ -14,13 +14,23 @@
     <string name="listening_stats_empty">Bu ay kayıtlı dinleme yok</string>
     <string name="listening_stats_empty_detail">Başka bir ay seçin veya geçmiş ayarlarını kontrol edin. Bazı dinlemeler eksik olabilir.</string>
     <string name="listening_stats_song">Ayın şarkısı</string>
-    <string name="listening_stats_plays_value">%1$s dinleme</string>
+    <plurals name="listening_stats_plays_value">
+        <item quantity="one">%1$s dinleme</item>
+        <item quantity="other">%1$s dinleme</item>
+    </plurals>
     <string name="listening_stats_tracks">En çok dinlenen şarkılar</string>
     <string name="listening_stats_artists">En çok dinlenen sanatçılar</string>
     <string name="listening_stats_rank">%1$s. %2$s</string>
     <string name="listening_stats_artist_note">Katkıda bulunan her sanatçıya bir dinleme yazılır. Sanatçı toplamları şarkı dinlemelerini aşabilir.</string>
-    <string name="listening_stats_plays">Kayıtlı dinlemeler</string>
+    <plurals name="listening_stats_plays">
+        <item quantity="one">Kayıtlı dinleme</item>
+        <item quantity="other">Kayıtlı dinlemeler</item>
+    </plurals>
     <string name="listening_stats_minutes">Ölçülen yerel dakikalar</string>
+    <plurals name="listening_stats_minutes_metric">
+        <item quantity="one">Ölçülen yerel dakika</item>
+        <item quantity="other">Ölçülen yerel dakika</item>
+    </plurals>
     <string name="listening_stats_minutes_detail">Dakikalar, kısa olanlar dahil ölçülen yerel aralıkları içerir ve aşağı yuvarlanır. Yalnızca Spotify gözlemlerinin süresi bilinmez. Eşleştirilen kayıtlar bir kez sayılır.</string>
     <string name="listening_stats_under_minute">Bir dakikadan az yerel süre ölçüldü. Yalnızca Spotify gözlemlerinin süresi bilinmez. Eşleştirilen kayıtlar bir kez sayılır.</string>
     <string name="listening_stats_coverage">Kaynaklar ve kapsam</string>

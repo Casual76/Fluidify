@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.lelonio.square.R
@@ -97,9 +98,9 @@ fun ArtistInfoView(
         // caption under a portrait, and a table would make it a database entry.
         val facts = listOfNotNull(
             artist.monthlyListeners?.takeIf { it > 0 }
-                ?.let { stringResource(R.string.monthly_listeners, compactCount(it)) }
+                ?.let { pluralStringResource(R.plurals.monthly_listeners, it, compactCount(it)) }
                 ?: artist.followers.takeIf { it > 0 }
-                    ?.let { stringResource(R.string.followers_count, compactCount(it)) },
+                    ?.let { pluralStringResource(R.plurals.followers_count, it, compactCount(it)) },
             artist.genres.take(2)
                 .joinToString(" · ") { it.replaceFirstChar(Char::uppercase) }
                 .takeIf { it.isNotEmpty() },

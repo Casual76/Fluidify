@@ -14,13 +14,23 @@
     <string name="listening_stats_empty">Nenhuma escuta salva neste mês</string>
     <string name="listening_stats_empty_detail">Escolha outro mês ou confira as configurações do histórico. Algumas escutas podem estar faltando.</string>
     <string name="listening_stats_song">Música do mês</string>
-    <string name="listening_stats_plays_value">%1$s escutas</string>
+    <plurals name="listening_stats_plays_value">
+        <item quantity="one">%1$s escuta</item>
+        <item quantity="other">%1$s escutas</item>
+    </plurals>
     <string name="listening_stats_tracks">Músicas mais ouvidas</string>
     <string name="listening_stats_artists">Artistas mais ouvidos</string>
     <string name="listening_stats_rank">%1$s. %2$s</string>
     <string name="listening_stats_artist_note">Cada artista creditado recebe uma escuta. A soma por artista pode superar as escutas das músicas.</string>
-    <string name="listening_stats_plays">Escutas salvas</string>
+    <plurals name="listening_stats_plays">
+        <item quantity="one">Escuta salva</item>
+        <item quantity="other">Escutas salvas</item>
+    </plurals>
     <string name="listening_stats_minutes">Minutos locais medidos</string>
+    <plurals name="listening_stats_minutes_metric">
+        <item quantity="one">Minuto local medido</item>
+        <item quantity="other">Minutos locais medidos</item>
+    </plurals>
     <string name="listening_stats_minutes_detail">Os minutos incluem intervalos locais medidos, mesmo curtos, arredondados para baixo. A duração das observações apenas do Spotify é desconhecida. Os registros reconciliados contam uma vez.</string>
     <string name="listening_stats_under_minute">Menos de um minuto local medido. A duração das observações apenas do Spotify é desconhecida. Os registros reconciliados contam uma vez.</string>
     <string name="listening_stats_coverage">Fontes e cobertura</string>

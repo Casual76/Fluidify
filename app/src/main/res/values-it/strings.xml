@@ -179,7 +179,10 @@
     <string name="artist_playlists">Playlist con questo artista</string>
     <string name="singles_and_eps">Singoli ed EP</string>
     <string name="appears_on">Compare in</string>
-    <string name="followers_count">%1$s follower</string>
+    <plurals name="followers_count">
+        <item quantity="one">%1$s follower</item>
+        <item quantity="other">%1$s follower</item>
+    </plurals>
     <string name="follow">Segui</string>
     <string name="following">Segui già</string>
     <string name="artists_you_follow">Artisti che segui</string>
@@ -346,7 +349,10 @@
     <string name="no_artist_info">Nessuna informazione su questo artista.</string>
     <string name="no_biography">Nessuna descrizione per questo artista.</string>
     <string name="info_panel">Info</string>
-    <string name="monthly_listeners">%1$s ascoltatori mensili</string>
+    <plurals name="monthly_listeners">
+        <item quantity="one">%1$s ascoltatore mensile</item>
+        <item quantity="other">%1$s ascoltatori mensili</item>
+    </plurals>
 
     <!-- Downloads -->
     <string name="download">Scarica</string>

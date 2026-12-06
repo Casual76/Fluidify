@@ -185,7 +185,10 @@
     <string name="artist_playlists">इस कलाकार की प्लेलिस्ट</string>
     <string name="singles_and_eps">सिंगल और EP</string>
     <string name="appears_on">इनमें शामिल</string>
-    <string name="followers_count">%1$s फ़ॉलोअर</string>
+    <plurals name="followers_count">
+        <item quantity="one">%1$s फ़ॉलोअर</item>
+        <item quantity="other">%1$s फ़ॉलोअर</item>
+    </plurals>
     <string name="follow">फ़ॉलो करें</string>
     <string name="following">फ़ॉलो किया</string>
     <string name="artists_you_follow">आपके फ़ॉलो किए कलाकार</string>
@@ -354,7 +357,10 @@
     <string name="no_artist_info">इस कलाकार के बारे में दिखाने को कुछ नहीं है।</string>
     <string name="no_biography">इस कलाकार का कोई विवरण नहीं है।</string>
     <string name="info_panel">जानकारी</string>
-    <string name="monthly_listeners">%1$s मासिक श्रोता</string>
+    <plurals name="monthly_listeners">
+        <item quantity="one">%1$s मासिक श्रोता</item>
+        <item quantity="other">%1$s मासिक श्रोता</item>
+    </plurals>
 
     <!-- Downloads -->
     <string name="download">डाउनलोड</string>

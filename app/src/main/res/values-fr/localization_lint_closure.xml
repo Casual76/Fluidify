@@ -276,7 +276,10 @@
     <string name="playlist_added_oldest_first">Ajouts les plus anciens d’abord</string>
     <string name="playlist_title_a_to_z">A–Z</string>
     <string name="playlist_title_z_to_a">Z–A</string>
-    <string name="playlist_search_loaded_count">%1$d titres sur %2$d chargés</string>
+    <plurals name="playlist_search_loaded_count">
+        <item quantity="one">%1$d sur %2$d titre chargé</item>
+        <item quantity="other">%1$d titres sur %2$d chargés</item>
+    </plurals>
     <string name="playlist_search_loading_scope">D’autres titres sont en cours de chargement. La recherche porte sur les titres chargés jusqu’ici.</string>
     <string name="playlist_added_dates_unavailable">La source ne fournit pas de date d’ajout pour ces titres chargés. Leur ordre d’origine est conservé.</string>
 

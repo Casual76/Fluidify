@@ -14,13 +14,23 @@
     <string name="listening_stats_empty">No music saved this month</string>
     <string name="listening_stats_empty_detail">Choose another month or check your history settings. Music you listened to may be missing.</string>
     <string name="listening_stats_song">Song of the month</string>
-    <string name="listening_stats_plays_value">%1$s listens</string>
+    <plurals name="listening_stats_plays_value">
+        <item quantity="one">%1$s listen</item>
+        <item quantity="other">%1$s listens</item>
+    </plurals>
     <string name="listening_stats_tracks">Top tracks</string>
     <string name="listening_stats_artists">Top artists</string>
     <string name="listening_stats_rank">%1$s. %2$s</string>
     <string name="listening_stats_artist_note">Each credited artist receives a listen. Artist totals can exceed track listens.</string>
-    <string name="listening_stats_plays">Listens</string>
+    <plurals name="listening_stats_plays">
+        <item quantity="one">Listen</item>
+        <item quantity="other">Listens</item>
+    </plurals>
     <string name="listening_stats_minutes">Minutes on this device</string>
+    <plurals name="listening_stats_minutes_metric">
+        <item quantity="one">Minute on this device</item>
+        <item quantity="other">Minutes on this device</item>
+    </plurals>
     <string name="listening_stats_minutes_detail">Minutes include measured local intervals, even short listens, rounded down. Spotify-only duration is unknown. Reconciled observations count once.</string>
     <string name="listening_stats_under_minute">Less than one local minute measured. Spotify-only duration is unknown. Reconciled observations count once.</string>
     <string name="listening_stats_coverage">Sources and coverage</string>

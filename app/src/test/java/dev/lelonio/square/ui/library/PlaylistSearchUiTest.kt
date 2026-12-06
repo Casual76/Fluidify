@@ -86,7 +86,7 @@ class PlaylistSearchUiTest {
         mount()
         openFromDeepScroll()
         input().performTextInput("caffe")
-        compose.onNodeWithText(context.getString(R.string.playlist_search_loaded_count, 1, 100)).assertIsDisplayed()
+        compose.onNodeWithText(context.resources.getQuantityString(R.plurals.playlist_search_loaded_count, 100, 1, 100)).assertIsDisplayed()
         compose.onNodeWithText("Caffè").assertIsDisplayed()
         compose.onNodeWithContentDescription(context.getString(R.string.search_in_tracks)).performClick()
         compose.waitForIdle()
@@ -104,7 +104,7 @@ class PlaylistSearchUiTest {
         openFromDeepScroll()
         compose.onNodeWithText(context.getString(R.string.playlist_search_loading_scope)).assertExists()
         input().performTextInput("missing")
-        compose.onNodeWithText(context.getString(R.string.playlist_search_loaded_count, 0, 100)).assertExists()
+        compose.onNodeWithText(context.resources.getQuantityString(R.plurals.playlist_search_loaded_count, 100, 0, 100)).assertExists()
     }
 
     @Test fun detailIdentityClearsSearchAndScrollWithoutResettingGlobalTitleDirection() {

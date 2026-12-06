@@ -185,7 +185,10 @@
     <string name="artist_playlists">Bu sanatçının çalma listeleri</string>
     <string name="singles_and_eps">Single ve EP</string>
     <string name="appears_on">Yer aldığı albümler</string>
-    <string name="followers_count">%1$s takipçi</string>
+    <plurals name="followers_count">
+        <item quantity="one">%1$s takipçi</item>
+        <item quantity="other">%1$s takipçi</item>
+    </plurals>
     <string name="follow">Takip et</string>
     <string name="following">Takip ediliyor</string>
     <string name="artists_you_follow">Takip ettiğin sanatçılar</string>
@@ -354,7 +357,10 @@
     <string name="no_artist_info">Bu sanatçı hakkında gösterilecek bir şey yok.</string>
     <string name="no_biography">Bu sanatçı için açıklama yok.</string>
     <string name="info_panel">Bilgi</string>
-    <string name="monthly_listeners">aylık %1$s dinleyici</string>
+    <plurals name="monthly_listeners">
+        <item quantity="one">aylık %1$s dinleyici</item>
+        <item quantity="other">aylık %1$s dinleyici</item>
+    </plurals>
 
     <!-- Downloads -->
     <string name="download">İndir</string>
