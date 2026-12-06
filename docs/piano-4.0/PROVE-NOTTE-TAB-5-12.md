@@ -399,7 +399,7 @@ Questa aggiunta prova la verifica d'integrazione 6: le correzioni del tablet, la
 | W4 | 15 min | **V8, le parti rimaste NV**: <br>• L4: le ricerche recenti restano dopo aver riaperto la copia; la doppia prova album/brano in coda e l'ordine;<br>• L5: rimozione dalle Recenti **solo con il comando** durante il primo caricamento da avvio a freddo, con R10 acceso, poi rispento;<br>• L3: date in Libreria e un foglio fino al bordo;<br>• A26: grandezza del numero dei minuti a testo 200%, poi testo come prima | Come in A21, A14, A6 e A26 |
 | WR | 10 min | **Ripristino.** Musica ferma. Lingua della copia com'era in W0, tema di serie, R10 spento, `font_scale` e volume ai valori annotati. La copia **resta installata** con l'accesso. Si toglie solo la scheda E4 dalle Recenti (aperte con il comando), poi `device_close` e «tablet libero» | Tablet come nel riferimento dell'engine |
 
-Circa **1 ora**. Al primo passo fallito ci si ferma, si annota il KO e si ripristina.
+Circa **1 ora e 10 minuti**. X6 si fa per ultimo, prima di XR. Al primo passo fallito ci si ferma, si annota il KO e si ripristina.
 
 ---
 
@@ -518,6 +518,7 @@ Bozza scritta il 6/12 alle 08:5x, in attesa della R32. Questo giro verifica che 
 | X3 | 10 min | **Aspetto nelle 8 lingue senza ripiego** (F8.117, come V3): Sistema, Chiaro, Scuro, Nero assoluto con i sottotitoli. Alla fine tema di serie e lingua annotata | Tutte le parole del tema nella lingua della copia, nessuna in inglese fuori dall'inglese |
 | X4 | 5 min | **Riga che si accende** (F8.109): dito fermo su una riga di una lista per circa mezzo secondo, poi sollevato senza muovere; poi un trascinamento veloce che parte da una riga | La riga si accende solo col dito fermo (dopo circa 150 ms); nel trascinamento non lampeggia |
 | X5 | 8 min | **W3 di nuovo (F8.120, nella R32).** Togliere una ricerca recente in orizzontale e poi toccare il campo in basso, con l'avviso visibile; poi togliere una ricerca con la tastiera già aperta; ripetere in verticale | L'avviso non copre il campo di ricerca; con poco spazio è su una riga; «Annulla» rimette la voce |
-| XR | 10 min | **Ripristino**, come WR. La copia **resta installata** con l'accesso fino a mercoledì 9/12 | Tablet come nel riferimento dell'engine |
+| X6 | 8 min | **T4/C17, modalità aereo: Alessio ha detto sì (6/12, via l'engine alle 11:5x).** Prima annotare `settings get global airplane_mode_on` (deve essere 0), il Wi-Fi acceso e la rete collegata. Con un brano in riproduzione nella copia, toccare «successivo» e subito dopo `cmd connectivity airplane-mode enable`; **al più 10 secondi**, poi `cmd connectivity airplane-mode disable`. Controllare che `airplane_mode_on` torni a 0 e che il Wi-Fi si ricolleghi **entro un minuto**. **Se non si ricollega: stop, nessun altro tentativo, scriverlo subito all'engine.** Un solo tentativo. **Mai Bluetooth, mai le impostazioni della rete**, niente altri comandi di rete | Il brano dopo parte quando torna la rete, senza blocchi né errori fissi; rete del tablet come prima |
+| XR | 10 min | **Ripristino**, come WR, più `airplane_mode_on=0` e Wi-Fi collegato riletti. La copia **resta installata** con l'accesso fino a mercoledì 9/12 | Tablet come nel riferimento dell'engine |
 
 Circa **1 ora**. Al primo passo fallito ci si ferma, si annota il KO e si ripristina. I KO già noti e non toccati dalla R32 (L5 non coglibile a mano) non si riprovano.
