@@ -955,7 +955,7 @@ fun SquareApp(
     )
 
     val notifications = rememberFluidNotificationHostState()
-    val historyRemoval = rememberHistoryRemoval(notifications) { viewModel.forgetSearchPlay(it) }
+    val historyRemoval = rememberHistoryRemoval(notifications, searchHistory) { viewModel.forgetSearchPlay(it) }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalUpdateController provides updateController,
         LocalFluidNotificationHostState provides notifications,
