@@ -506,7 +506,7 @@ Bozza scritta il 6/12 alle 08:5x, in attesa della R32. Questo giro verifica che 
 
 **Regola nuova di Alessio (6/12, ~12:00, via l'engine), per questo giro e per tutti i prossimi:**
 - **Chi fa il giro:** un agente che lavora solo sul dispositivo e non modifica codice è **GPT-6.2 Sol xhigh** (`codex`, `gpt-6.2-sol`, `reasoningEffort: xhigh`).
-- **Gemini solo per i video:** se vuole, l'agente può chiamare **un** agente Gemini solo per analizzare i video che ha registrato: `delegate_task` su `antigravity`, modello `gemini-4-hydrogen`, `thought_level: high`. Gemini non tocca il dispositivo, non modifica file e non fa commit.
+- **Gemini solo per i video:** se vuole, l'agente può chiamare **un** agente Gemini solo per analizzare i video che ha registrato: `delegate_task` su `antigravity`, modello **`gemini-4-neon`** (Gemini 4 Neon, correzione di Alessio: non Hydrogen), `thought_level: high`. Gemini non tocca il dispositivo, non modifica file e non fa commit.
 - **Review visiva di tutta l'app:** l'agente analizza **tutte le immagini e i video raccolti** nel giro, in cerca di incoerenze o difetti visivi **in tutta l'app**, non solo in quello che prova (allineamenti, tagli, contrasto, testi sovrapposti o troncati, colori o vetri fuori posto, salti nelle animazioni). Negli esiti va la sezione **«Difetti visivi in tutta l'app»**: per ogni difetto, dove si vede, il ritaglio o il secondo del video, e quanto è grave. Questi difetti non fermano il giro: il giro si ferma solo al primo KO di un passo.
 
 | Cosa | Valore |
