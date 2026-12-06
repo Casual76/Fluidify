@@ -135,7 +135,7 @@ fun FriendsPanel(
  * `spotify:user:` uri, or as their name on its own. All three are accepted.
  */
 @Composable
-private fun AddFriendField(
+internal fun AddFriendField(
     state: dev.lelonio.square.ui.MainViewModel.AddFriend,
     onAdd: (String) -> Unit,
 ) {
@@ -155,10 +155,10 @@ private fun AddFriendField(
                 keyboardActions = KeyboardActions(onDone = { onAdd(typed) }),
                 modifier = Modifier
                     .weight(1f)
+                    .fluidNotificationFocusedField()
                     .clip(ContinuousCornerShape(14.dp))
                     .background(dev.lelonio.square.ui.theme.glassFilm(0.10f))
-                    .padding(horizontal = 14.dp, vertical = 11.dp)
-                    .fluidNotificationFocusedField(),
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
                 decorationBox = { field ->
                     if (typed.isEmpty()) {
                         Text(

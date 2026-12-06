@@ -3866,7 +3866,9 @@ internal fun BarSearchField(
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
     Row(
-        modifier.padding(horizontal = 16.dp),
+        modifier
+            .fluidNotificationFocusedField()
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -3886,8 +3888,7 @@ internal fun BarSearchField(
             modifier = Modifier
                 .weight(1f)
                 .padding(start = 12.dp)
-                .focusRequester(focus)
-                .fluidNotificationFocusedField(),
+                .focusRequester(focus),
             decorationBox = { field ->
                 if (query.isEmpty()) {
                     Text(

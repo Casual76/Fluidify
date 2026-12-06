@@ -47,6 +47,7 @@ import dev.lelonio.square.data.SearchHistoryEntry
 import dev.lelonio.square.data.SearchItem
 import dev.lelonio.square.ui.BarSearchField
 import dev.lelonio.square.ui.MainViewModel
+import dev.lelonio.square.ui.components.AddFriendField
 import dev.lelonio.square.ui.theme.SquareTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -173,14 +174,73 @@ class SearchHistoryUiTest {
     @Config(qualifiers = "it-w900dp-h400dp-land-mdpi")
     @Test fun undoClearsTheFocusedBarSearchFieldWithTheKeyboardOpen() {
         lateinit var root: View
+        var searchOpen by mutableStateOf(false)
         show(mixed) {
             root = LocalView.current
-            // Exercise the custom field's own focus reporting, without the tab bar's avoidance area.
+            if (searchOpen) {
+                // Exercise the custom field's own focus reporting over the whole search capsule,
+                // without the tab bar's avoidance area masking it.
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()) {
+                    BarSearchField(
+                        query = "",
+                        onQuery = {},
+                        onSubmit = {},
+                        modifier = Modifier.fillMaxWidth().height(56.dp).testTag("search-capsule"),
+                    )
+                }
+            }
+        }
+        // W3 sequence: remove a recent search first while the keyboard is closed, so the undo
+        // notice is already visible when the search field opens and the keyboard rises.
+        compose.runOnIdle { removal.remove(SearchHistoryEntry.of(artist)) }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText("Some Artist").assertDoesNotExist()
+        compose.onNodeWithText("Annulla").assertIsDisplayed()
+
+        compose.runOnIdle {
+            searchOpen = true
+            val keyboardHeight = (160 * root.resources.displayMetrics.density).toInt()
+            ViewCompat.dispatchApplyWindowInsets(
+                root,
+                WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardHeight))
+                    .setVisible(WindowInsetsCompat.Type.ime(), true)
+                    .build(),
+            )
+        }
+        compose.mainClock.advanceTimeBy(900)
+        val field = compose.onNode(hasSetTextAction())
+        field.assertIsFocused()
+        val undo = compose.onNodeWithText("Annulla").assertIsDisplayed()
+        val density = root.resources.displayMetrics.density
+        val window = compose.onNodeWithTag("window").fetchSemanticsNode().boundsInRoot
+        val capsuleBounds = compose.onNodeWithTag("search-capsule").fetchSemanticsNode().boundsInRoot
+        val notice = noticeBounds()
+        val keyboardTop = window.bottom - 160 * density
+        assertTrue("The focused search capsule should be above the keyboard", capsuleBounds.bottom <= keyboardTop + 1)
+        assertTrue(
+            "The notice should clear the whole search capsule with its 8 dp gap (notice=$notice, capsule=$capsuleBounds)",
+            notice.bottom <= capsuleBounds.top - 7f * density,
+        )
+        assertTrue(
+            "The notice should switch to its compact single-row form above the keyboard (height=${notice.height / density} dp)",
+            notice.height <= 76f * density,
+        )
+        undo.performClick()
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
+    }
+
+    @Config(qualifiers = "it-w900dp-h400dp-land-mdpi")
+    @Test fun undoClearsTheFullAddFriendFieldPillWithTheKeyboardOpen() {
+        lateinit var root: View
+        show(mixed) {
+            root = LocalView.current
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()) {
-                BarSearchField(query = "", onQuery = {}, onSubmit = {})
+                AddFriendField(state = MainViewModel.AddFriend.IDLE, onAdd = {})
             }
         }
         val field = compose.onNode(hasSetTextAction())
+        field.performClick()
         field.assertIsFocused()
         compose.runOnIdle {
             val keyboardHeight = (160 * root.resources.displayMetrics.density).toInt()
@@ -194,13 +254,17 @@ class SearchHistoryUiTest {
             removal.remove(SearchHistoryEntry.of(artist))
         }
         compose.mainClock.advanceTimeBy(900)
-        compose.onNodeWithText("Some Artist").assertDoesNotExist()
         val undo = compose.onNodeWithText("Annulla").assertIsDisplayed()
+        val density = root.resources.displayMetrics.density
         val window = compose.onNodeWithTag("window").fetchSemanticsNode().boundsInRoot
-        val fieldBounds = field.fetchSemanticsNode().boundsInRoot
-        val keyboardTop = window.bottom - 160 * root.resources.displayMetrics.density
-        assertTrue("The focused search field should be above the keyboard", fieldBounds.bottom <= keyboardTop + 1)
-        assertTrue("The notice should clear the focused search field", noticeBounds().bottom <= fieldBounds.top)
+        val pillBounds = field.fetchSemanticsNode().boundsInRoot
+        val notice = noticeBounds()
+        val keyboardTop = window.bottom - 160 * density
+        assertTrue("The AddFriendField pill should be above the keyboard", pillBounds.bottom <= keyboardTop + 1)
+        assertTrue(
+            "The notice should clear the full AddFriendField pill including its padding (notice=$notice, pill=$pillBounds)",
+            notice.bottom <= pillBounds.top - 7f * density,
+        )
         undo.performClick()
         compose.onNodeWithText("Some Artist").assertIsDisplayed()
     }

@@ -11,7 +11,8 @@
 
 Ogni file ha 391 stringhe e 4 plurali. La patch dell’engine contiene le stesse
 395 chiavi in inglese e in italiano. Le quattro voci già lette da `EngineWords.kt`
-usano le parole attuali dell’app. La condivisione riprende i testi di «Segnala un problema».
+usano le parole attuali dell’app. Con la R32 anche i fogli Condividi usano direttamente
+queste traduzioni riviste di `FluidShareLabels`, allineate al lessico dell’app.
 Nei plurali francesi, spagnoli e portoghesi `many` copre anche i multipli esatti di un milione
 nelle versioni Android con regole CLDR aggiornate. [Regole CLDR](https://www.unicode.org/cldr/charts/49/supplemental/language_plural_rules.html)
 
@@ -33,8 +34,8 @@ di esecuzione. Legge XML direttamente anche quando Android scarta le risorse sen
 default. Controlla chiavi mancanti, extra e duplicate, tipo, testo vuoto, quantità e
 segnaposto. Accetta il riordino degli argomenti posizionali e conserva l’ordine di
 quelli senza indice. Conta anche `%%` e segnala le sequenze di formato sconosciute.
-Se manca il file inglese dell’engine, stampa il motivo e usa un’assunzione di JUnit
-per comparire come saltato. Se il file c’è, una traduzione mancante fa fallire la prova.
+Dall’aggancio della R32 il file inglese dell’engine è obbligatorio: se manca o se
+manca una traduzione, la prova fallisce direttamente (niente più salto con assunzione).
 
 | Corsa | Esito |
 |---|---|
