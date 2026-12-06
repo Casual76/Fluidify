@@ -497,3 +497,27 @@ Per le verifiche di sistema ho usato `dumpsys` anche fuori dal pacchetto E4, leg
 | Recenti e Device | Recenti aperte con `app-switcher`. Dopo lo snapshot ho rimosso la sola scheda E4 con un gesto interno alla scheda. E4 assente e Impostazioni ancora presenti. Dopo `device_close`, `device_list` aveva `open=[]` e il comando di sessione era stato rimosso. |
 
 La libreria Spotify è rimasta intatta. I brani riprodotti possono comparire nello storico.
+
+---
+
+## Aggiunta X: verifica della R32 (APK da costruire all'aggancio)
+
+Bozza scritta il 6/12 alle 08:5x, in attesa della R32. Questo giro verifica che i ripieghi tolti all'aggancio non abbiano riaperto i KO, e prova le novità dell'engine. Lo fa un agente GPT-6.2 Sol, **dopo il via dell'engine**, con le regole del copione, di L1–L6, dell'aggiunta V e dell'aggiunta W (gesti, lingua della sola copia, Home). Alessio non serve. La libreria di Spotify resta intatta. Niente Condividi. **Niente TalkBack acceso sul tablet**: le etichette di accessibilità si leggono dall'albero di agent-device, come in W2.
+
+| Cosa | Valore |
+|---|---|
+| APK | da scrivere all'aggancio della R32 (`C:\Users\casua\Documents\Fluidify-prove\fluidify-e4-<hash>.apk`) |
+| SHA-256 | da scrivere all'aggancio |
+| Pacchetto | `dev.pampa.fluidify.e4`, chiave di debug, **lo stesso certificato** della copia installata. Si aggiorna con `install -r --user 0`, senza disinstallare |
+
+| # | Tempo | Passi | Cosa si guarda |
+|---|---|---|---|
+| X0 | 8 min | Come W0, **con** l'aggiornamento: `device_open`, comando innocuo, `isKeyguardShowing`, valori annotati, volume a 0, SHA-256 e certificato, `install -r --user 0`, `am start` | Aggiornamento riuscito, accesso ancora presente |
+| X1 | 10 min | **W2 di nuovo, senza ripiego** (F8.119). Statistiche in `pt-BR`, poi `de` e `hi` nella lingua della copia: l'azione accessibile del titolo e due o tre altre etichette dell'engine (Indietro, Chiudi, «Altro», contatori). Poi di nuovo la lingua annotata | «Voltar ao topo» in pt-BR, niente inglese nelle etichette dell'engine; in italiano le parole di prima |
+| X2 | 8 min | **Indietro nel Wrapped senza ripiego** (F8.116, come V1): storie in verticale e in orizzontale, in avanzamento e in pausa, rotazione in pausa. Un Indietro confermato chiude il visore. La X chiude | Il visore si chiude al primo Indietro, nelle due aperture di fila |
+| X3 | 10 min | **Aspetto nelle 8 lingue senza ripiego** (F8.117, come V3): Sistema, Chiaro, Scuro, Nero assoluto con i sottotitoli. Alla fine tema di serie e lingua annotata | Tutte le parole del tema nella lingua della copia, nessuna in inglese fuori dall'inglese |
+| X4 | 5 min | **Riga che si accende** (F8.109): dito fermo su una riga di una lista per circa mezzo secondo, poi sollevato senza muovere; poi un trascinamento veloce che parte da una riga | La riga si accende solo col dito fermo (dopo circa 150 ms); nel trascinamento non lampeggia |
+| X5 | 8 min | **Solo se F8.120 è nella R32: W3 di nuovo.** Togliere una ricerca recente in orizzontale, poi aprire la tastiera con l'avviso visibile; ripetere in verticale | L'avviso non copre il campo di ricerca; con poco spazio è su una riga; «Annulla» rimette la voce |
+| XR | 10 min | **Ripristino**, come WR. La copia **resta installata** con l'accesso fino a mercoledì 9/12 | Tablet come nel riferimento dell'engine |
+
+Circa **1 ora**. Al primo passo fallito ci si ferma, si annota il KO e si ripristina. I KO già noti e non toccati dalla R32 (L5 non coglibile a mano) non si riprovano.
