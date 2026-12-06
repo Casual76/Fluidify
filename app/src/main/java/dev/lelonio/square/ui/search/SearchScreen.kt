@@ -53,8 +53,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import dev.antigravity.fluidengine.ui.fluid.FluidSwipeAction
 import dev.antigravity.fluidengine.ui.fluid.fluidSwipeActions
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidSwipeState
@@ -121,9 +119,7 @@ fun SearchScreen(
     onLoadMore: (dev.lelonio.square.data.SearchResultKind) -> Unit = {},
     /** L10 (Square 9d6f7d33): one recent search out, dragged off to the right. */
     onRemoveHistory: (SearchHistoryEntry) -> Unit = {},
-    /** The one just taken out, while it can still be put back; see HistoryRemoval. */
-    removedHistory: SearchHistoryEntry? = null,
-    onUndoRemoveHistory: () -> Unit = {},
+    hasPendingHistoryRemoval: Boolean = false,
     /** The menu of a recent song, which can also take it out; the track menu otherwise. */
     onHistoryMenu: ((CatalogTrack) -> Unit)? = null,
 ) {
@@ -231,17 +227,13 @@ fun SearchScreen(
                 }
             }
 
-            state.query.isBlank() && history.isEmpty() && removedHistory == null -> item(contentType = "status") {
+            state.query.isBlank() && history.isEmpty() && !hasPendingHistoryRemoval -> item(contentType = "status") {
                 StatusBox { Message(stringResource(R.string.search_prompt)) }
             }
 
             state.query.isBlank() -> {
                 item(contentType = "history-title") {
                     HistoryTitle(onClear = onClearHistory)
-                }
-                // L10: a few seconds to put it back, in its own place.
-                if (removedHistory != null) item(key = "history-undo", contentType = "undo") {
-                    HistoryUndo(removedHistory.title, onUndoRemoveHistory)
                 }
                 // The songs alone are the queue a recent song plays in.
                 val historyTracks = history.mapNotNull { it.track }
@@ -443,34 +435,6 @@ private fun LazyListScope.section(
             round = round,
             onClick = { onOpen(item) },
             onMenu = null,
-        )
-    }
-}
-
-/** "Removed from recent searches · Undo" (L10), said to TalkBack as it appears. */
-@Composable
-private fun HistoryUndo(title: String, onUndo: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = 24.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)
-            .testTag("search-history-undo"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            stringResource(R.string.removed_from_recent_searches, title),
-            style = MaterialTheme.typography.bodyMedium,
-            color = InkDim,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
-        )
-        dev.antigravity.fluidengine.ui.fluid.FluidButton(
-            text = stringResource(R.string.undo),
-            onClick = onUndo,
-            style = dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle.Plain,
         )
     }
 }
