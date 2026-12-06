@@ -500,9 +500,9 @@ La libreria Spotify è rimasta intatta. I brani riprodotti possono comparire nel
 
 ---
 
-## Aggiunta X: verifica della R32 (APK da costruire all'aggancio)
+## Aggiunta X: verifica della R32 (APK `af63be66`, merge `290deef4`)
 
-Bozza scritta il 6/12 alle 08:5x, in attesa della R32. Questo giro verifica che i ripieghi tolti all'aggancio non abbiano riaperto i KO, e prova le novità dell'engine. Lo fa un agente GPT-6.2 Sol, **dopo il via dell'engine**, con le regole del copione, di L1–L6, dell'aggiunta V e dell'aggiunta W (gesti, lingua della sola copia, Home). Alessio non serve. La libreria di Spotify resta intatta. Niente Condividi. **Niente TalkBack acceso sul tablet**: le etichette di accessibilità si leggono dall'albero di agent-device, come in W2.
+Pronta il 6/12 alle 21:26 con l'aggancio della R32 (`610f78c5`, rapporto [R32.md](engine/R32.md), merge `290deef4` su `t3/fluidify-4`). Questo giro verifica che i ripieghi tolti all'aggancio non abbiano riaperto i KO, e prova le novità della R32 (F8.109, F8.116, F8.117, F8.119, F8.120) più X6 (modalità aereo approvata da Alessio). Lo fa un agente **GPT-6.2 Sol xhigh**, **dopo il via esplicito dell'engine**, con le regole del copione, di L1–L6, dell'aggiunta V e dell'aggiunta W (niente gesti dai bordi, Indietro e Recenti solo da comando, lingua della sola copia, stop e `am start` se compare la Home). Alessio non serve. La libreria di Spotify resta intatta. Niente Condividi. **Niente TalkBack acceso sul tablet**: le etichette di accessibilità si leggono dall'albero di agent-device, come in W2.
 
 **Regole di Alessio (6/12, ~12:00 e aggiornamento 16:16, via l'engine), per questo giro e per tutti i prossimi:**
 - **Chi fa il giro:** un agente che lavora solo sul dispositivo e non modifica codice è **GPT-6.2 Sol xhigh** (`codex`, `gpt-6.2-sol`, `reasoningEffort: xhigh`).
@@ -521,9 +521,9 @@ Bozza scritta il 6/12 alle 08:5x, in attesa della R32. Questo giro verifica che 
 
 | Cosa | Valore |
 |---|---|
-| APK | da scrivere all'aggancio della R32 (`C:\Users\casua\Documents\Fluidify-prove\fluidify-e4-<hash>.apk`) |
-| SHA-256 | da scrivere all'aggancio |
-| Pacchetto | `dev.pampa.fluidify.e4`, chiave di debug, **lo stesso certificato** della copia installata. Si aggiorna con `install -r --user 0`, senza disinstallare |
+| APK | `C:\Users\casua\Documents\Fluidify-prove\fluidify-e4-af63be66.apk` (sola lettura, 66.597.987 byte, da `af63be66`) |
+| SHA-256 | `a119f624d69587fa2b67d91e26b43ee1018165288572696dbd4f4d2faddb0986` |
+| Pacchetto | `dev.pampa.fluidify.e4`, `2.1.0-beta.7` (31), chiave di debug, **lo stesso certificato** SHA-256 `d7a409a3686ee645449d08741e8015af3f2fef436058167b0b86b6003e12497e` della copia installata. Si aggiorna con `install -r --user 0`, senza disinstallare |
 
 | # | Tempo | Passi | Cosa si guarda |
 |---|---|---|---|
@@ -536,4 +536,4 @@ Bozza scritta il 6/12 alle 08:5x, in attesa della R32. Questo giro verifica che 
 | X6 | 8 min | **T4/C17, modalità aereo: Alessio ha detto sì (6/12, via l'engine alle 11:5x).** Prima annotare `settings get global airplane_mode_on` (deve essere 0), il Wi-Fi acceso e la rete collegata. Con un brano in riproduzione nella copia, toccare «successivo» e subito dopo `cmd connectivity airplane-mode enable`; **al più 10 secondi**, poi `cmd connectivity airplane-mode disable`. Controllare che `airplane_mode_on` torni a 0 e che il Wi-Fi si ricolleghi **entro un minuto**. **Se non si ricollega: stop, nessun altro tentativo, scriverlo subito all'engine.** Un solo tentativo. **Mai Bluetooth, mai le impostazioni della rete**, niente altri comandi di rete | Il brano dopo parte quando torna la rete, senza blocchi né errori fissi; rete del tablet come prima |
 | XR | 10 min | **Ripristino**, come WR, più `airplane_mode_on=0` e Wi-Fi collegato riletti. La copia **resta installata** con l'accesso fino a mercoledì 9/12 | Tablet come nel riferimento dell'engine |
 
-Circa **1 ora**. Al primo passo fallito ci si ferma, si annota il KO e si ripristina. I KO già noti e non toccati dalla R32 (L5 non coglibile a mano) non si riprovano.
+Circa **1 ora e 15 minuti** (inclusa l'analisi video e la review visiva finale). X6 si fa per ultimo, prima di XR. Al primo passo fallito ci si ferma, si annota il KO e si ripristina. I KO già noti e non toccati dalla R32 (L5 non coglibile a mano) non si riprovano.
