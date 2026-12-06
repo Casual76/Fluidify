@@ -302,3 +302,30 @@ La libreria Spotify è rimasta intatta. Le aperture e i due avvii di brani pubbl
 | Recenti e Device | Rimossa solo la scheda «Fluidify E4 Prova» dopo lo snapshot. Verificata l'assenza del task E4 e la presenza delle Impostazioni nelle Recenti. Device chiuso a tablet acceso e sbloccato. `device_list` non riportava dispositivi aperti per il thread e il comando legato alla sessione era stato rimosso. |
 
 La libreria Spotify è rimasta intatta. I brani pubblici riprodotti possono comparire nello storico.
+
+---
+
+## Aggiunta V: verifica delle correzioni sul tablet (APK `b8939123`, fino a mercoledì 9/12 alle 7:20)
+
+Le correzioni dei 7 KO della notte sono in `correzioni/TAB-KO.md` (merge `6c6370c3` in `t3/fluidify-4`). Questo giro le verifica sul Tab S9 e completa le prove rimaste NV. Lo fa un agente GPT-6.2 Sol, **dopo il via dell'engine**, con le stesse regole del copione e di L1–L6. Non serve Alessio. La libreria di Spotify resta intatta. **Niente Condividi**: il foglio di condivisione non si apre, neanche quello dell'engine sopra il visore.
+
+| Cosa | Valore |
+|---|---|
+| APK | `C:\Users\casua\Documents\Fluidify-prove\fluidify-e4-b8939123.apk` (ramo `t3/fluidify-tab-ko`, `b8939123`) |
+| SHA-256 | `8de0595d04f285fec9e709ab9f4e8c16dd324125ee9bc9db6a107678ff69d613` |
+| Pacchetto | `dev.pampa.fluidify.e4` 2.1.0-beta.7 (31). Chiave di debug, **la stessa della copia già installata**: si aggiorna sopra e l'accesso resta |
+
+| # | Tempo | Passi | Cosa si guarda |
+|---|---|---|---|
+| V0 | 8 min | `device_open`, un comando innocuo e `isKeyguardShowing`. Annotare i valori del passo 0 e il volume dei media, poi portare il volume a 0. Verificare lo SHA-256. Controllare che il certificato della copia installata sia quello dell'APK (`dumpsys package` e `apksigner`), poi `adb install -r --user 0 <apk>`. Aprire la copia con `am start` | Aggiornamento riuscito, accesso ancora presente. Se l'accesso si è perso: V1–V8 NV e ripristino |
+| V1 | 10 min | **Indietro nel Wrapped** (L6). Storie in verticale e in orizzontale, in avanzamento e in pausa. Poi ruotare mentre la storia è in pausa. Un solo Indietro confermato chiude il visore e riporta alla schermata di sotto. La X chiude. **Niente «Condividi»** | Indietro chiude sempre |
+| V2 | 3 min | **Laboratorio** con Soloist spento | La riga di Soloist c'è, senza «Impostazioni di Soloist» (è il comportamento previsto) |
+| V3 | 12 min | **Tema nelle 8 lingue**, cambiando la lingua della copia. Pagina App: Sistema, Chiaro, Scuro. Con Scuro, guardare anche il nome e il sottotitolo di Nero assoluto. Alla fine tema di serie e lingua italiana | Tutte le parole del tema sono nella lingua scelta |
+| V4 | 6 min | **Permessi al 200%** in Informazioni, in verticale e in orizzontale, scorrendo fino all'ultima riga. Poi `font_scale` al valore annotato | Le parti dei nomi restano intere, a capo solo dopo i trattini |
+| V5 | 8 min | **Ultima uscita** (L9). Kendrick Lamar senza cercare fra i brani: la scheda sta sopra «Brani principali» e apre il disco indicato. Aprendo la ricerca fra i brani la scheda sparisce. Ripetere con un artista che ha un'uscita recente | La scheda compare. Per un artista senza dati, annotare quali scaffali arrivano |
+| V6 | 10 min | **Testi al cambio di brano** (T2). «One More Time», poi «Moonbelt Immolator» con lo stesso percorso di T2. Poi passare in fretta fra due brani con testo, anche nel pannello laterale in orizzontale | Il testo vecchio sparisce subito, poi compare quello giusto o «Nessun testo» |
+| V7 | 5 min | **Statistiche** (T5) in italiano e in **portoghese**, poi di nuovo italiano | «1 ascolto» al singolare. In portoghese niente frasi europee né in un'altra lingua |
+| V8 | 15 min | **Le parti rimaste NV**, se c'è tempo:<br>• L4: le ricerche recenti restano dopo aver riaperto la copia; la doppia prova album/brano in coda e l'ordine;<br>• L5: rimozione dalle Recenti durante il primo caricamento da un avvio a freddo, con R10 acceso e poi rispento;<br>• L3: date in Libreria e un foglio fino al bordo;<br>• L6/A26: la grandezza del numero dei minuti con il testo al 200% | Come in A21, A14, A6 e A26 |
+| VR | 10 min | **Ripristino del giro.** Musica ferma, lingua italiana, tema di serie, R10 spento, `font_scale` e volume dei media ai valori annotati in V0. **La copia resta installata** con l'accesso. Si chiude solo la sua scheda nelle Recenti, poi `device_close` e «tablet libero» | Tablet come il riferimento dell'engine |
+
+Circa **1 ora e 30 minuti**. Al primo passo fallito il giro si ferma: si scrive il KO e si fa il ripristino.
