@@ -516,6 +516,7 @@ Bozza scritta il 6/12 alle 08:5x, in attesa della R32. Questo giro verifica che 
   }
   ```
   Opzioni utili: `--effort high|xhigh`, `--prompt-file <file.txt>`, `--out <esito.md>`. Se un video supera ~15–20 MB, tagliare la clip o ridurla prima del base64.
+- **Notifiche di altre app e `OctarineActivity` (promemoria engine 6/12 17:58):** se comparisse una notifica di un'altra app o la schermata `OctarineActivity` di Google Play Services, **mai toccarla né fotografarla**: tornare subito sulla sola copia `dev.pampa.fluidify.e4` col comando di apertura o avviare il ripristino, e annotarlo.
 - **Review visiva di tutta l'app:** l'agente analizza **tutte le immagini e i video raccolti** nel giro, in cerca di incoerenze o difetti visivi **in tutta l'app**, non solo in quello che prova (allineamenti, tagli, contrasto, testi sovrapposti o troncati, colori o vetri fuori posto, salti nelle animazioni). Negli esiti va la sezione **«Difetti visivi in tutta l'app»**: per ogni difetto, dove si vede, il ritaglio o il secondo del video, e quanto è grave. Questi difetti non fermano il giro: il giro si ferma solo al primo KO di un passo.
 
 | Cosa | Valore |

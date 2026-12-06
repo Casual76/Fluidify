@@ -183,7 +183,7 @@ Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`),
 
 **Aggiornamento del 6/12 alle 15:59** (Alessio, via l'orchestratore dell'engine):
 - **Galaxy S25 (`RFCY61FZDHW`) scollegato** (data di ritorno non nota): nessuna sessione né richiesta sul telefono.
-- **Galaxy Tab S9 (`R52X50DKRBW`)** disponibile fino a mercoledì 9/12 mattina, sempre coordinato dall'engine con via esplicito. Coda del 6/12 (aggiornamento engine 16:22): Archive ha liberato il tablet alle 16:04 (controllo pulito 16:19); **Fluid Keyboard** è entrata 16:22–17:52 (ripristino entro 17:40) mentre la R32 finisce `:sample:testDebugUnitTest`; poi **Fluidify con R32** subito dopo Keyboard, appena arriva l'hash e il via dell'engine.
+- **Galaxy Tab S9 (`R52X50DKRBW`)** disponibile fino a mercoledì 9/12 mattina, sempre coordinato dall'engine con via esplicito. **Aggiornamento engine 17:56–17:58**: Fluid Keyboard ha finito e il Tab S9 è **già libero e controllato pulito alle 17:56**; è riservato a **Fluidify con R32** appena chiudiamo aggancio + revisione indipendente + APK `.e4` e mandiamo all'engine l'hash dell'APK e il copione (col suo SHA-256) per il via esplicito. Promemoria sicurezza: se compare una notifica di un'altra app o `OctarineActivity` di Play Services, mai toccarla né fotografarla.
 
 Sessione unica completa (`PROVE-SESSIONE.md`): nessuna finestra prenotata (Alessio, 4/12 14:30), si fa quando lo dice lui.
 
