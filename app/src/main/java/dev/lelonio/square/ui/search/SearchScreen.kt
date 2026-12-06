@@ -137,8 +137,8 @@ fun SearchScreen(
     // that brought some and still leaves the end in view asks for the next,
     // and a kind that has ended (or a page that failed) asks nothing until
     // the list is scrolled to its end again.
-    val removeHistoryLabel = stringResource(R.string.remove_from_recent_searches)
-    val queueLabel = stringResource(R.string.wf_i06_add_to_queue)
+    val removeHistoryLabel = stringResource(R.string.delete)
+    val queueLabel = stringResource(R.string.queue)
     val listState = rememberLazyListState()
     val nearEnd by remember {
         derivedStateOf {

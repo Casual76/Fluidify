@@ -2,6 +2,7 @@ package dev.lelonio.square.ui.search
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +24,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun rememberHistoryRemoval(
     notifications: FluidNotificationHostState,
+    history: List<SearchHistoryEntry> = emptyList(),
     commit: (String) -> Unit,
 ): HistoryRemoval {
     val context = LocalContext.current
@@ -38,13 +40,16 @@ internal fun rememberHistoryRemoval(
             commit = { currentCommit(it) },
         )
     }
+    LaunchedEffect(removal, history) { removal.sync(history) }
     DisposableEffect(removal) { onDispose { removal.flush() } }
     return removal
 }
 
 /**
  * The row disappears at once. Keeping it in the store until the notice ends
- * lets Undo restore it to its original place.
+ * lets Undo restore it to its original place, and holding a committed URI
+ * hidden until the store emits the updated list avoids a one-frame flash when
+ * the notice expires before async persistence finishes.
  */
 internal class HistoryRemoval(
     private val scope: CoroutineScope,
@@ -56,10 +61,12 @@ internal class HistoryRemoval(
     private data class Pending(val entry: SearchHistoryEntry, val notice: FluidNotification)
 
     private var pending by mutableStateOf<Pending?>(null)
+    private var committed by mutableStateOf<Set<String>>(emptySet())
     val hasPending: Boolean get() = pending != null
 
     fun remove(entry: SearchHistoryEntry) {
         flush()
+        if (entry.uri in committed) committed = committed - entry.uri
         val notice = FluidNotification(
             id = UUID.randomUUID().toString(),
             title = "",
@@ -85,6 +92,7 @@ internal class HistoryRemoval(
     }
 
     fun clearPending() {
+        committed = emptySet()
         val notice = pending?.notice ?: return
         pending = null
         dismiss(notice)
@@ -92,13 +100,22 @@ internal class HistoryRemoval(
 
     fun flush() {
         val taken = pending ?: return
+        committed = committed + taken.entry.uri
         pending = null
         commit(taken.entry.uri)
     }
 
+    fun sync(history: List<SearchHistoryEntry>) {
+        if (committed.isEmpty()) return
+        val present = history.mapTo(HashSet(history.size)) { it.uri }
+        val stillPresent = committed.filterTo(HashSet()) { it in present }
+        if (stillPresent.size != committed.size) committed = stillPresent
+    }
+
     fun visible(history: List<SearchHistoryEntry>): List<SearchHistoryEntry> {
-        val taken = pending ?: return history
-        return history.filterNot { it.uri == taken.entry.uri }
+        val pendingUri = pending?.entry?.uri
+        if (pendingUri == null && committed.isEmpty()) return history
+        return history.filterNot { it.uri == pendingUri || it.uri in committed }
     }
 
     private fun dismiss(notice: FluidNotification) {

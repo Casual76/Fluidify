@@ -77,6 +77,8 @@ class SearchHistoryUiTest {
     private fun show(
         history: List<SearchHistoryEntry>,
         informationalNotice: Boolean = false,
+        entriesState: androidx.compose.runtime.MutableState<List<SearchHistoryEntry>>? = null,
+        onCommit: ((String) -> Unit)? = null,
         bottomBar: @Composable BoxScope.() -> Unit = {
             FluidFloatingTabBar(
                 selectedTabKey = "search",
@@ -93,8 +95,12 @@ class SearchHistoryUiTest {
         compose.setContent {
             SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
                 val notices = rememberFluidNotificationHostState()
-                var entries by remember { mutableStateOf(history) }
-                removal = rememberHistoryRemoval(notices) { uri -> entries = entries.filterNot { it.uri == uri } }
+                val entriesHolder = remember { entriesState ?: mutableStateOf(history) }
+                val entries = entriesHolder.value
+                removal = rememberHistoryRemoval(notices, entries) { uri ->
+                    if (onCommit != null) onCommit(uri)
+                    else entriesHolder.value = entriesHolder.value.filterNot { it.uri == uri }
+                }
                 CompositionLocalProvider(LocalFluidNotificationHostState provides notices) {
                     Box(Modifier.fillMaxSize().testTag("window")) {
                         SearchScreen(
@@ -149,7 +155,7 @@ class SearchHistoryUiTest {
     @Test fun aPageTakenOutOffersUndoAboveTheMiniPlayer() {
         show(mixed)
         val action = compose.onNodeWithText("Some Artist").fetchSemanticsNode()
-            .config[SemanticsActions.CustomActions].single { it.label == word(R.string.remove_from_recent_searches) }
+            .config[SemanticsActions.CustomActions].single { it.label == word(R.string.delete) }
         compose.runOnIdle { assertTrue(action.action()) }
         compose.mainClock.advanceTimeBy(900)
         compose.onNodeWithText("Some Artist").assertDoesNotExist()
@@ -280,6 +286,25 @@ class SearchHistoryUiTest {
         compose.onNodeWithText(word(R.string.undo)).performClick()
         compose.onNodeWithText("Some Album").assertIsDisplayed()
         compose.onNodeWithText("Some Artist").assertDoesNotExist()
+    }
+
+    @Test fun removedEntryDoesNotFlickerBackWhileAsyncCommitIsInFlight() {
+        val entries = mutableStateOf(mixed)
+        val committed = mutableListOf<String>()
+        show(mixed, entriesState = entries, onCommit = { committed += it })
+        compose.runOnIdle { removal.remove(SearchHistoryEntry.of(artist)) }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText("Some Artist").assertDoesNotExist()
+        // Let the 5 s undo notice expire while the store has not emitted the deletion yet.
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.runOnIdle { assertEquals(listOf(artist.uri), committed) }
+        compose.onNodeWithText("Some Artist").assertDoesNotExist()
+        // Once the store emits the list without the deleted URI, searching it again shows it.
+        compose.runOnIdle { entries.value = entries.value.filterNot { it.uri == artist.uri } }
+        compose.waitForIdle()
+        compose.onNodeWithText("Some Artist").assertDoesNotExist()
+        compose.runOnIdle { entries.value = listOf(SearchHistoryEntry.of(artist)) + entries.value }
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
     }
 
     private fun noticeBounds() = compose.onNode(
