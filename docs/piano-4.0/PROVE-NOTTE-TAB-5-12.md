@@ -586,3 +586,28 @@ Ho rivisto anche la schermata Statistiche in portoghese brasiliano, la prima sto
 | Recenti e Device | Aperte le Recenti con `app-switcher`. L'albero ha identificato la scheda «Fluidify E4 Prova». Dopo il gesto interno alla scheda, E4 era assente e le Recenti rimanevano aperte. `device_list` ha confermato `open=[]`. |
 
 La libreria Spotify è rimasta intatta. I brani riprodotti durante la prova e il ripristino possono comparire nello storico.
+
+---
+
+## Aggiunta Y: chiusura X5 verticale, assenza lampo e X6 modalità aereo (APK `b73bc949`, merge `62dc0b54`)
+
+Pronta il 6/12 alle 22:15 dopo gli esiti di Aggiunta X (`0deb049e`) e le due piccole correzioni lato Fluidify (`t3/fluidify-x5-fix`, merge `62dc0b54`, revisione Opus 5.5 high PRONTO PER L'UNIONE): eliminazione del lampo di ~25 ms alla scadenza dell'avviso «Annulla» (`HistoryRemoval.kt`) ed etichette brevi sullo swipe («Elimina» e «Coda», `SearchScreen.kt`).
+
+Nota sul secondo caso di X5: in Fluidify toccare la pagina dei risultati chiude volontariamente la tastiera (`SquareApp.kt:1392-1398`), quindi il caso «rimuovere una ricerca tenendo aperta la tastiera» non si applica; resta valida la sequenza reale «rimuovi → avviso visibile → tocca il campo per far salire la tastiera» (già OK in orizzontale in X5, qui verificata in verticale).
+
+Lo fa un agente **GPT-6.2 Sol xhigh** solo-dispositivo, **dopo il via esplicito dell'engine**, con tutte le regole di Aggiunta X (niente gesti dai bordi, Indietro/Recenti solo da comando, `open` con `--activity dev.pampa.fluidify.e4/dev.lelonio.square.MainActivity` per evitare «Apri con», niente TalkBack, niente Condividi, `zen_mode=1` intatto, mai toccare/fotografare notifiche di altre app o `OctarineActivity`, libreria Spotify intatta, analisi video **solo** via OpenRouter `google/gemini-4-neon` con `Invoke-WithAgentSecret.ps1 -Name OPENROUTER_API_KEY` + `analyze_video_neon.py`, sezione «Difetti visivi in tutta l'app» negli esiti).
+
+| Cosa | Valore |
+|---|---|
+| APK | `C:\Users\casua\Documents\Fluidify-prove\fluidify-e4-b73bc949.apk` (sola lettura, 66.597.987 byte, da `b73bc949`) |
+| SHA-256 | `90173bb13b24fe9496fb10316af2b6a0875e613e09bad828bbe79e4b57493026` |
+| Pacchetto | `dev.pampa.fluidify.e4`, `2.1.0-beta.7` (31), chiave di debug, **lo stesso certificato** SHA-256 `d7a409a3686ee645449d08741e8015af3f2fef436058167b0b86b6003e12497e` della copia installata. Si aggiorna con `install -r --user 0`, senza disinstallare |
+
+| # | Tempo | Passi | Cosa si guarda |
+|---|---|---|---|
+| Y0 | 6 min | `device_open`, primo comando innocuo `agent-device`, `isKeyguardShowing=false`, annota stato (`it`, volume media, rotazione `0/1`, `font_scale=1.0`, `airplane_mode_on=0`, Wi-Fi, `zen_mode=1`, `/sdcard` 87 voci), volume media a 0, verifica SHA-256 APK e certificato uguale, `install -r --user 0`, apertura con `agent-device open --activity dev.pampa.fluidify.e4/dev.lelonio.square.MainActivity` | Aggiornamento riuscito, accesso Spotify conservato, nessun «Apri con» |
+| Y1 | 12 min | **X5 verticale + etichetta swipe + zero lampo alla scadenza.** In verticale, nella schermata Cerca (ricerche recenti): (a) registra un breve video dello swipe verso destra su una voce recente e verifica che l'etichetta rossa dica «Elimina» intera (senza «…»); con l'avviso «Annulla» visibile tocca il campo di ricerca in basso per far salire la tastiera: verifica che l'avviso resti sopra il campo senza coprirlo e che «Annulla» rimetta la voce al suo posto; (b) rimuovi di nuovo una voce (poi rimettila se serve per mantenere l'ordine) lasciando scadere i 5 s dell'avviso mentre registri il video: controlla i fotogrammi alla scadenza per confermare che la riga rimossa **non** ricompaia per ~25 ms | Etichetta «Elimina» intera; avviso sopra il campo in verticale + «Annulla» funziona; zero lampo alla scadenza |
+| Y2 | 8 min | **X6 / T4 / C17, modalità aereo (approvata da Alessio).** Prima annota `settings get global airplane_mode_on` (deve essere `0`), Wi-Fi acceso e rete collegata. Con un brano in riproduzione nella copia `.e4`, tocca «successivo» e subito dopo `adb -s R52X50DKRBW shell cmd connectivity airplane-mode enable`; **al più 10 secondi** (5–10 s), poi `cmd connectivity airplane-mode disable`. Controlla che `airplane_mode_on` torni a `0` e che il Wi-Fi si ricolleghi **entro un minuto**. **Se non si ricollega entro un minuto: stop immediato, nessun altro tentativo, scriverlo subito all'engine.** Un solo tentativo. **Mai Bluetooth, mai impostazioni di rete** | Il brano successivo parte quando torna la rete, senza blocchi né errori fissi; rete del tablet come prima |
+| YR | 8 min | **Ripristino completo**, come XR: musica in pausa (`PAUSED`), lingua `it`, tema «Sistema», R10 spento, volume media al valore di Y0, `airplane_mode_on=0`, Wi-Fi collegato, `zen_mode=1` intatto, rimuovere eventuale manifesto di registrazione residuo così `/sdcard` torna a 87 voci visibili, rimuovere solo la scheda E4 dalle Recenti (`app-switcher`), `device_close` (schermo acceso e sbloccato), `device_list` `open=[]`, avviso «tablet libero» all'engine. La copia `.e4` **resta installata** con l'accesso fino a mercoledì 9/12 | Tablet identico al riferimento dell'engine |
+
+Circa **35–45 minuti** (inclusa analisi video OpenRouter `google/gemini-4-neon` e review visiva di tutta l'app). Y2 (modalità aereo) si fa per ultimo, prima di YR. Al primo passo fallito ci si ferma, si annota il KO e si ripristina.
