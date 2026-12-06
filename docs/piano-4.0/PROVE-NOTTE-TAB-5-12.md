@@ -435,3 +435,32 @@ Circa **1 ora**. Al primo passo fallito ci si ferma, si annota il KO e si ripris
 | Recenti e Device | Recenti aperte con `app-switcher`. Dopo lo snapshot ho rimosso la sola scheda «Fluidify E4 Prova» con un gesto interno alla scheda. E4 assente, Impostazioni ancora presenti. Device chiuso a tablet acceso e sbloccato, `device_list` senza dispositivi aperti per questo thread. |
 
 Per le verifiche di sistema ho usato `dumpsys` anche fuori dal pacchetto E4, leggendo i soli campi del blocco schermo e dello stato termico. La libreria Spotify è rimasta intatta. I brani di prova possono comparire nello storico.
+
+---
+
+## Esiti dell'aggiunta W, secondo giro
+
+6 dicembre 2026, orari CET. Galaxy Tab S9 fisico (SM-X710, Android 17), utente 0. Fluidify E4 2.1.0-beta.7 (31), APK `8b34fdb8` già installato. W1 e W2 non sono stati ripetuti.
+
+| Passo | Ora | Esito | Riscontro |
+|---|---|---|---|
+| W0 | 05:47–05:49 | **OK** | Device agganciato al Tab S9. `isKeyguardShowing=false`. Lo SHA-256 del `base.apk` installato era `41508833c83078e9a58d3067c65500391f7e78c17b16afe2320d81f9de060633`, come nel copione. La copia era in italiano (`it`). Ho portato il volume media da 1/15 a 0 e l'ho riletto. La MainActivity esplicita ha aperto Home, con i mix e la scheda Libreria disponibili nella sessione Spotify già attiva. |
+| W3 | 05:49–05:57 | **KO** | Da «Altro» su «Moonbelt Immolator», il comando «Togli dalle ricerche recenti» ha mostrato «Annulla» in basso e il tocco ha rimesso la voce nella stessa posizione. In verticale l'avviso lasciava visibili il mini player, il campo e, quando aperta, la tastiera. In orizzontale a tastiera chiusa lasciava libera la barra di ricerca e restava nella colonna di sinistra. **In orizzontale, riaprendo la tastiera con l'avviso già visibile, l'avviso ha coperto il campo di ricerca.** «Annulla» era sopra la tastiera e ha funzionato. Il campo è ricomparso con la tastiera ancora aperta. Avviso solo informativo NV, nessuno osservato prima del KO. |
+| W4 | — | **NV** | Giro fermato al KO di W3. Restano da verificare la persistenza delle ricerche e l'ordine della coda, R10 durante il caricamento a freddo, date e foglio in Libreria e il numero dei minuti del Wrapped al 200%. |
+| WR | 05:58–06:02 | **OK** | Musica ferma, valori di W0 verificati e rimossa dalle Recenti solo la scheda E4. Device chiuso. **Tablet libero alle 06:02**. |
+
+### Riscontro di W3
+
+- Riproduzione del KO alle 05:57. In orizzontale, aprire «Altro» sulla riga di un brano recente, scegliere «Togli dalle ricerche recenti» e toccare il campo di ricerca mentre «Annulla» è visibile. Il campo sparisce sotto l'avviso quando sale PixelBoard. Toccando «Annulla», la voce torna al suo posto e il campo ricompare. I due ritagli mostrano la stessa zona con la tastiera aperta. [Avviso sopra la tastiera](prove-notte-tab/W3-orizzontale-tastiera-avviso.png) · [Campo visibile dopo Annulla](prove-notte-tab/W3-orizzontale-tastiera-dopo-annulla.png).
+- Nel primo tentativo in verticale con tastiera, il runner ha trovato due comandi chiamati «Annulla» e l'avviso è scaduto. Ho rimesso «Moonbelt Immolator» fra i recenti dalla ricerca e l'ho messo in pausa. La voce è passata in cima. Ho ripetuto il controllo usando il comando dell'avviso e la voce è tornata al suo posto. La libreria Spotify è rimasta intatta.
+
+### Ripristino del secondo giro
+
+| Voce | Verifica finale |
+|---|---|
+| Audio | `PAUSED(2)` per E4 prima della rimozione dalle Recenti. Zero sessioni multimediali dopo la rimozione e dopo `device_close`. Volume media di nuovo a 1/15, valore fine 10 sull'altoparlante. |
+| Copia E4 | Presente per l'utente 0, con accesso osservato durante il giro e SHA-256 del `base.apk` identico a W0. Ultimo aggiornamento ancora alle 05:33:37. Lingua E4 `it`, tema «Sistema», «Continua a suonare se chiudi l'app» spento. |
+| Schermo e rotazione | In verticale, 1600 × 2560, densità 340 senza override. Rotazione utente 0 e automatica 1 come in W0. `isKeyguardShowing=false` dopo la chiusura di Device. |
+| Testo, tema e tastiera | `font_scale=1.0`, tema chiaro (`ui_night_mode=1`), `system_locales=it-IT,en-US`, PixelBoard. Le scale delle animazioni erano 1/1/1 a W0 e non sono state modificate. |
+| Frequenza e archivio | `peak_refresh_rate=null` e `min_refresh_rate=null`, modalità attiva 1 a 120 Hz come in W0. Stato termico 0 al ripristino. 87 voci al primo livello di `/sdcard` prima e dopo. |
+| Recenti e Device | Recenti aperte con `app-switcher`. Dopo lo snapshot ho rimosso la scheda «Fluidify E4 Prova» con un gesto interno alla scheda. E4 assente, Impostazioni ancora presenti. Dopo `device_close` il tablet era acceso sulle Recenti e la sessione non risultava più aperta. |
