@@ -89,18 +89,14 @@ object Lossless {
      * asked for in the first place, and a line-timed one is no better than what
      * the caller already had.
      */
-    private fun pick(
+    internal fun pick(
         results: List<JSONObject>,
         title: String,
         artist: String,
         durationMs: Long,
     ): String? = results
         .filter { it.optString("lyricsUrl").startsWith("http") }
-        // The index answers a fuzzy question, and it answers it even when it
-        // has nothing: a track with no words of its own was being given the
-        // nearest neighbour — in practice the song played just before, which
-        // shares an artist and a record. Nothing below is a ranking; it is the
-        // check that the answer is about the song that was asked for.
+        // The index can return a medley or remix with the same artist and length.
         .filter { it.isAbout(title, artist, durationMs) }
         .minByOrNull { result ->
             val byWord = if (result.optString("timing_type") == "word") 0 else 1
@@ -114,23 +110,18 @@ object Lossless {
         ?.optString("lyricsUrl")
 
     /**
-     * Whether one result is plausibly this very track.
-     *
-     * Deliberately forgiving about *what the index calls its fields*: a name it
-     * does not carry cannot be compared, and refusing everything on a missing
-     * key would throw away every legitimate document. What it is strict about
-     * is a field that exists and disagrees.
+     * A result must name the song itself. Containment would match a medley or a
+     * remix even when the studio recording has no lyrics in the index.
      */
     private fun JSONObject.isAbout(title: String, artist: String, durationMs: Long): Boolean {
-        val theirTitle = firstOf("trackName", "name", "title", "track")
-        if (theirTitle != null && !theirTitle.matchesLoosely(title)) return false
+        val theirTitle = firstOf("track_name", "trackName", "name", "title", "track") ?: return false
+        val titleKey = title.lyricsTitle().simplify()
+        if (titleKey.isEmpty() || theirTitle.lyricsTitle().simplify() != titleKey) return false
 
-        val theirArtist = firstOf("artistName", "artist", "artists", "albumArtist")
-        if (theirArtist != null && !theirArtist.matchesLoosely(artist)) return false
+        val theirArtist = firstOf("artist_name", "artistName", "artist", "artists", "albumArtist")
+        if (artist.isNotBlank() && theirArtist?.matchesArtist(artist) != true) return false
 
-        // Length is the one field this source is documented to carry, and the
-        // one that tells a single from an album cut. Zero means the player has
-        // not published a duration yet, in which case it says nothing.
+        // Length distinguishes recordings with the same title and artist.
         val theirMs = optLong("duration") * 1000
         if (durationMs > 0 && theirMs > 0 && abs(theirMs - durationMs) > DURATION_SLACK_MS) {
             return false
@@ -141,26 +132,14 @@ object Lossless {
     private fun JSONObject.firstOf(vararg keys: String): String? = keys
         .firstNotNullOfOrNull { key -> optString(key).takeIf { it.isNotBlank() } }
 
-    /**
-     * Same song, written by two different hands.
-     *
-     * Neither side is authoritative about punctuation, case, accents or the
-     * list of guests, so both are stripped to letters and digits and one has to
-     * contain the other — which accepts "Song" against "Song (Remastered)" and
-     * an artist line that names three people when we know one.
-     */
-    private fun String.matchesLoosely(other: String): Boolean {
-        val a = simplify()
-        val b = other.simplify()
-        if (a.isEmpty() || b.isEmpty()) return true
-        return a.contains(b) || b.contains(a)
-    }
+    /** The archive may omit artists credited after the lead. */
+    private fun String.matchesArtist(other: String): Boolean =
+        simplify() == other.simplify() || leadArtist().simplify() == other.leadArtist().simplify()
 
     private fun String.simplify(): String = java.text.Normalizer
         .normalize(lowercase(), java.text.Normalizer.Form.NFD)
         .replace(Regex("""\p{Mn}+"""), "")
-        .replace(Regex("""\bfeat\.?.*$"""), "")
-        .replace(Regex("[^a-z0-9]+"), "")
+        .replace(Regex("[^\\p{L}\\p{N}]+"), "")
 
     /** How far two masters of the same song may drift and still be it. */
     private const val DURATION_SLACK_MS = 7_000L
