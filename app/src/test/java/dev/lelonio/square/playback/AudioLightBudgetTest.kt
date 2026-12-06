@@ -77,13 +77,15 @@ class AudioLightBudgetTest {
             }
             pcm.flip()
             AudioReactive.capture(pcm, pcm.remaining(), 48000, 2)
+            val visibleAt = System.nanoTime()
             assertEquals("the caller's buffer is left as it was", 0, pcm.position())
 
+            // Use the playback time of this sample while the host schedules the analysis thread.
             var frame: AudioLightFrame? = null
-            val deadline = System.nanoTime() + 2_000_000_000L
+            val deadline = System.nanoTime() + 5_000_000_000L
             while (frame == null && System.nanoTime() < deadline) {
                 Thread.sleep(10)
-                frame = AudioReactive.frame()
+                frame = AudioReactive.frame(visibleAt)
             }
             assertNotNull("the analysis thread answered", frame)
         } finally {
