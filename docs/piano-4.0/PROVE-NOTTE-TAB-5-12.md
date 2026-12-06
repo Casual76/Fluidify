@@ -537,3 +537,52 @@ Pronta il 6/12 alle 21:26 con l'aggancio della R32 (`610f78c5`, rapporto [R32.md
 | XR | 10 min | **Ripristino**, come WR, più `airplane_mode_on=0` e Wi-Fi collegato riletti. La copia **resta installata** con l'accesso fino a mercoledì 9/12 | Tablet come nel riferimento dell'engine |
 
 Circa **1 ora e 15 minuti** (inclusa l'analisi video e la review visiva finale). X6 si fa per ultimo, prima di XR. Al primo passo fallito ci si ferma, si annota il KO e si ripristina. I KO già noti e non toccati dalla R32 (L5 non coglibile a mano) non si riprovano.
+
+---
+
+## Esiti dell'aggiunta X
+
+6 dicembre 2026, orari CET. Galaxy Tab S9 fisico (SM-X710, Android 17), utente 0. Fluidify E4 2.1.0-beta.7 (31), APK `af63be66`. Il giro si è fermato al secondo caso orizzontale di X5.
+
+| Passo | Ora | Esito | Riscontro |
+|---|---|---|---|
+| X0 | 21:30–21:32 | **OK** | `isKeyguardShowing=false`, lingua E4 `it`, volume media da 1/15 (valore fine 10) a 0 e riletto. APK da 66.597.987 byte con SHA-256 `a119f624d69587fa2b67d91e26b43ee1018165288572696dbd4f4d2faddb0986`. Il certificato del candidato e della copia preesistente era `d7a409a3686ee645449d08741e8015af3f2fef436058167b0b86b6003e12497e`. `install -r --user 0` riuscito. L'hash del nuovo `base.apk` coincide con quello del candidato. La MainActivity esplicita, aperta con `agent-device`, mostrava i mix dell'account Spotify e la Libreria. |
+| X1 | 21:33–21:34 | **OK** | Nelle Statistiche di ascolto l'albero E4 riportava «Voltar ao topo», «Voltar» e «Mês anterior» in `pt-BR`, «Nach oben springen», «Zurück» e «Vorheriger Monat» in `de`, «ऊपर वापस जाएँ», «वापस» e «पिछला महीना» in `hi`. I contatori a uno e a due erano localizzati. Tornata la lingua `it`, ho riletto «Torna all'inizio», «Indietro» e «1 ascolto». |
+| X2 | 21:34–21:38 | **OK** | Un solo `back --system` ha riportato ad «Andiamo!» in quattro aperture consecutive, in verticale e in orizzontale, in avanzamento e in pausa. In un'altra apertura la storia 3 è rimasta in pausa ruotando da orizzontale a verticale, poi si è chiusa al primo Indietro. In un'ulteriore apertura ha chiuso anche la X. La rotazione è stata verificata sul display 0 e poi riportata a 0/1. |
+| X3 | 21:38–21:41 | **OK** | Con Scuro selezionato, l'albero E4 mostrava Sistema, Chiaro, Scuro, Nero assoluto e i sottotitoli di Sistema e Nero assoluto in `pt-BR`, `fr`, `de`, `es`, `tr`, `hi`, `en`, `it`. `system_locales=it-IT,en-US` confermato durante i cambi. Alla fine ho verificato `it` e «Sistema» selezionato. |
+| X4 | 21:41–21:44 | **OK** | Nelle impostazioni App, la riga «Chiaro» si è scurita durante la pressione ferma di 500 ms e prima del cambio di spunta. L'effetto è nell'ordine di un decimo di secondo dal contatto, stimato dal video. «Scuro» ha iniziato a scorrere in un trascinamento verso l'alto di 100 ms senza un lampo osservabile. Tema «Sistema» ripristinato. [Video ritagliato](prove-notte-tab/X4-pressione-e-trascinamento.mp4). |
+| X5 | 21:44–21:53 | **KO** | In orizzontale, con l'avviso già aperto, la salita di PixelBoard ha portato il campo sopra la tastiera e l'avviso si è assestato su una riga sopra il campo. «Annulla» ha rimesso «Moonbelt Immolator» in cima con la tastiera ancora aperta. Nel secondo caso, aprire «Altro» a tastiera visibile l'ha fatta chiudere. Anche lo swipe verso destra, che rimuove direttamente la voce, ha chiuso la tastiera prima dell'avviso. Durante l'ingresso dell'avviso a tastiera chiusa, il bordo inferiore si è sovrapposto brevemente al campo. La ripetizione in verticale è NV. [Avviso compatto](prove-notte-tab/X5-orizzontale-avviso-compatto.png) · [Dopo Annulla](prove-notte-tab/X5-orizzontale-dopo-annulla.png) · [Video del secondo caso](prove-notte-tab/X5-orizzontale-tastiera-chiusa.mp4). |
+| X6 | — | **NV** | Giro fermato a X5. La modalità aereo è rimasta a 0. |
+| XR | 21:53–21:57 | **OK** | Ripristino verificato, rimossa la sola scheda E4. Device chiuso a schermo acceso e sbloccato. Dopo aver rimosso il manifesto residuo della registrazione ho riletto 87 voci visibili e `open=[]`. **Tablet libero alle 21:57:12**, avviso inviato all'orchestratore del Fluid Engine alle 21:57. |
+
+### Riscontri di E4
+
+- X0. All'aggancio era in primo piano `OctarineActivity`. Ho usato il comando di apertura di E4 senza interagire con quella schermata. L'apertura per pacchetto ha portato ad «Apri con», perché E4 espone due attività di avvio. Il primo tentativo con la sola classe ha dato `COMMAND_FAILED`; il formato `pacchetto/classe` in `--activity` ha aperto E4. Il riquadro è rimasto senza selezione.
+- X3. Tema con le quattro voci nell'ordine in cui appaiono. `pt-BR`: Sistema, Claro, Escuro, Preto puro. `fr`: Système, Clair, Sombre, Noir absolu. `de`: System, Hell, Dunkel, Reines Schwarz. `es`: Sistema, Claro, Oscuro, Negro puro. `tr`: Sistem, Açık, Koyu, Saf siyah. `hi`: सिस्टम, हल्का, गहरा, शुद्ध काला. `en`: System, Light, Dark, Pure black. `it`: Sistema, Chiaro, Scuro, Nero assoluto. Ho controllato i due sottotitoli nelle descrizioni dei nodi visibili di E4.
+- X4. La tinta di «Chiaro» compare a 1,787 s nel video e la spunta cambia a circa 2,20 s. Durante il trascinamento, da 3,594 a 3,652 s, lo sfondo di «Scuro» conserva la stessa luminosità mentre la riga si sposta verso la barra superiore. Il video non marca l'istante di contatto, quindi il ritardo assoluto resta una stima.
+- X5. Nel primo tentativo l'avviso è scaduto durante la lettura dell'albero. Ho riportato «Moonbelt Immolator» in cima cercando e aprendo il brano, poi ho verificato «Annulla» con una sequenza più rapida. Nel secondo caso orizzontale ho letto `mInputShown=true` prima del gesto e `false` dopo. Il campo è passato dalla fascia alta (`y=566–668`) al fondo (`y=1450–1552`). Il tocco predisposto per «Annulla» nella posizione compatta ha avviato «One More Time» dopo lo spostamento. Durante XR ho rimesso in pausa e ripristinato e riletto l'ordine «Moonbelt Immolator», «Discovery», «Daft Punk», «One More Time».
+- Ho inviato a `google/gemini-4-neon` via OpenRouter soltanto i ritagli video di E4. Il modello ha campionato circa un fotogramma al secondo. Ho verificato la pressione, lo scorrimento e gli artefatti brevi sui fotogrammi originali. Nel primo caso X5 il ritaglio esclude la tastiera e parte del movimento in basso. I fotogrammi allegati a 3,05 s e 3,75 s mostrano il campo intero sopra la tastiera, con e dopo l'avviso.
+
+### Difetti visivi in tutta l'app
+
+| Schermata | Gravità | Riscontro |
+|---|---|---|
+| Home verticale | Bassa | Nella schermata delle 21:32 il mini player copre parte della seconda riga del titolo «Sabrina Carpenter Mix» e delle lettere di «Stazioni consigliate» nel tratto centrale della pagina. |
+| Impostazioni → App | Bassa | Intorno a 4,12 s, mentre la pagina scorre, il titolo della sezione sottostante rimane visibile come una scia scura dietro la barra superiore vicino a Indietro. Il titolo «App» rimane leggibile. [Video](prove-notte-tab/X4-pressione-e-trascinamento.mp4). |
+| Cerca in orizzontale | Bassa | All'inizio dello swipe, intorno a 0,80 s, il testo del comando rosso è «Togli dal…» anche mentre il riquadro si allarga. Durante l'ingresso dell'avviso, intorno a 1,45 s, il suo bordo inferiore passa sopra una parte del campo e dell'icona Home. A fine animazione il campo è di nuovo intero. [Video](prove-notte-tab/X5-orizzontale-tastiera-chiusa.mp4). |
+| Cerca in orizzontale, avviso scaduto | Bassa | Nel primo tentativo, a 12,364 s del video originale, la voce rimossa ricompare in cima e sparisce entro il fotogramma a 12,389 s. [Due fotogrammi E4](prove-notte-tab/X5-orizzontale-scadenza-fotogrammi.png). |
+
+Ho rivisto anche la schermata Statistiche in portoghese brasiliano, la prima storia del Wrapped in orizzontale e le impostazioni del tema scuro. In quelle schermate non ho rilevato altri tagli o sovrapposizioni.
+
+### Ripristino dell'aggiunta X
+
+| Voce | Verifica finale |
+|---|---|
+| Audio | E4 in `PAUSED(2)` prima della rimozione. Dopo la chiusura, zero sessioni multimediali. Volume media ripristinato a 1/15, valore fine 10 sull'altoparlante, come in X0. |
+| Copia E4 | Presente per l'utente 0, stesso hash del candidato R32 e accesso Spotify mantenuto. Lingua E4 `it`, tema «Sistema» selezionato, «Continua a suonare se chiudi l'app» (R10) spento. |
+| Schermo e sistema | 1600 × 2560, densità 340, nessun override osservato. Rotazione utente 0 e automatica 1. `font_scale=1.0`, `night no`, `ui_night_mode=1`, `system_locales=it-IT,en-US`, PixelBoard. Scale delle animazioni 1/1/1, `stay_on_while_plugged_in=2`, `peak_refresh_rate=null`, `min_refresh_rate=null`. Schermo acceso e `isKeyguardShowing=false` dopo il rilascio. |
+| Rete e Non disturbare | `airplane_mode_on=0`, Wi-Fi acceso e collegato, `zen_mode=1`, come in X0. |
+| Archivio | Recorder fermo. Dopo `device_close` era rimasto il manifesto della registrazione, con il nostro ID di sessione e l'export completato. Ho rimosso quel solo file. `/sdcard` è tornata a 87 voci visibili e 88 includendo quella nascosta, come in X0. |
+| Recenti e Device | Aperte le Recenti con `app-switcher`. L'albero ha identificato la scheda «Fluidify E4 Prova». Dopo il gesto interno alla scheda, E4 era assente e le Recenti rimanevano aperte. `device_list` ha confermato `open=[]`. |
+
+La libreria Spotify è rimasta intatta. I brani riprodotti durante la prova e il ripristino possono comparire nello storico.
