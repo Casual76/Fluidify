@@ -400,3 +400,38 @@ Questa aggiunta prova la verifica d'integrazione 6: le correzioni del tablet, la
 | WR | 10 min | **Ripristino.** Musica ferma. Lingua della copia com'era in W0, tema di serie, R10 spento, `font_scale` e volume ai valori annotati. La copia **resta installata** con l'accesso. Si toglie solo la scheda E4 dalle Recenti (aperte con il comando), poi `device_close` e «tablet libero» | Tablet come nel riferimento dell'engine |
 
 Circa **1 ora**. Al primo passo fallito ci si ferma, si annota il KO e si ripristina.
+
+---
+
+## Esiti dell'aggiunta W
+
+6 dicembre 2026, orari CET. Galaxy Tab S9 fisico (SM-X710, Android 17), utente 0. APK `8b34fdb8`, Fluidify E4 2.1.0-beta.7 (31). Riferimento dell'engine delle 03:27.
+
+| Passo | Ora | Esito | Riscontro |
+|---|---|---|---|
+| W0 | 05:31–05:34 | **OK** | Device agganciato al Tab S9. Modello SM-X710, utente corrente 0, `isKeyguardShowing=false`. Lingua E4 `it` e volume media 1/15 (valore fine 10), portato a 0 e riletto. SHA-256 dell'APK conforme al copione. Il `dumpsys package` della sola E4 ha identificato il `base.apk` installato. `apksigner` ha restituito per entrambi lo stesso certificato SHA-256 `d7a409a3686ee645449d08741e8015af3f2fef436058167b0b86b6003e12497e`. `install -r --user 0` riuscito. Avvio della MainActivity esplicita, senza «Apri con». Home, Libreria e Wrapped presenti dopo l'aggiornamento. |
+| W1 | 05:34–05:40 | **OK** | Da Daft Punk ho riprodotto «One More Time», poi ho messo in pausa e avviato «Moonbelt Immolator» dalla ricerca. Entrambi hanno mostrato i loro testi. In verticale, cinque tocchi rapidi tra «Harder, Better, Faster, Stronger» e «Digital Love» in 3,8 s, con i testi corretti nei campioni a caricamento concluso. In orizzontale, quattro tocchi tra gli stessi due brani in 2,2 s. Sul percorso esatto di V6 in *Discovery* (Precedente, Precedente, Successivo, Precedente dal pannello Testo), il lettore è arrivato su «Aerodynamic». Il pannello mostrava «Nessun testo per questo brano» a 0:09 e a 0:49, senza ricomparsa del testo di «The Brainwasher». I tempi includono gli snapshot intermedi. Il controllo del singolo fotogramma durante le transizioni resta NV. |
+| W2 | 05:40–05:42 | **KO** | Da Libreria → Statistiche di ascolto, dicembre mostrava «1 ascolto» in italiano. In `pt-BR` erano corretti «Seu mês em música», «Escutas salvas», «1 escuta» e i plurali campionati. Nell'albero Android il pulsante accessibile dell'intestazione resta **«Back to top»**, mentre «Mês anterior», «Mês seguinte» e «Voltar» sono in portoghese. Il nome inglese è esposto nell'albero della copia come etichetta del pulsante. Il ritaglio mostra l'area dell'intestazione. [Ritaglio della schermata E4](prove-notte-tab/W2-statistiche-pt-br-intestazione.png). |
+| W3 | — | **NV** | Giro fermato al KO di W2. Posizione dell'avviso R30 e ripristino con «Annulla» da verificare. |
+| W4 | — | **NV** | Giro fermato al KO di W2. Restano da verificare ricerche recenti e coda, R10 durante il caricamento a freddo, date e foglio in Libreria, minuti del Wrapped al 200%. |
+| WR | 05:42–05:44 | **OK** | Ripristino completato e verificato dopo `device_close`. **Tablet libero alle 05:44**. Avvisati entrambi gli orchestratori. |
+
+### Riscontri di E4
+
+- W1. `12-06 05:39:08.518  5444  8308 I squarecore: librespot_playback::player: <Aerodynamic> (212546 ms) loaded in 47 ms (metadata 45 ms, stream 0 ms, key 0 ms, decode 1 ms, from the cache)`. Il log identifica il brano caricato. Il pannello è stato verificato a schermo.
+- W2. `12-06 05:41:15.793  5444  5444 I VRI[MainActivity]@5b3c4e1: performConfigurationChange setNightDimText nightDimLevel=0`. Il log registra il cambio di configurazione. Il riscontro del KO è il nodo osservato nell'albero: `bundleId=dev.pampa.fluidify.e4`, `kind=button`, `visibleToUser=true`, `hittable=true`, `label="Back to top"`, `text=""`, rettangolo `x=0, y=64, 1600×100`. Il sorgente di `FluidScreen` assegna a quel comando `LocalFluidLabels.current.scrollToTop` come descrizione accessibile.
+
+### Ripristino dell'aggiunta W
+
+| Voce | Verifica finale |
+|---|---|
+| Audio | Riproduzione messa in pausa in E4. Zero sessioni multimediali dopo la rimozione della scheda e dopo la chiusura di Device. Volume media ripristinato a 1/15, valore fine 10. Il comando `cmd media_session volume` usa l'utente corrente, verificato a 0 prima delle regolazioni. |
+| Copia E4 | Presente per l'utente 0, 2.1.0-beta.7 (31), prima installazione il 5/12 alle 22:49:14, ultimo aggiornamento il 6/12 alle 05:33:37. Lo SHA-256 del `base.apk` installato coincide con il candidato. Accesso verificato dopo l'aggiornamento. Lingua `it` come in W0, tema Sistema selezionato, R10 spento. |
+| Schermo e rotazione | `isKeyguardShowing=false` all'inizio e dopo la chiusura di Device. Dimensioni 1600 × 2560, densità 340, senza override. Rotazione utente 0 e automatica 1. |
+| Testo e animazioni | `font_scale=1.0`. Scale finestra, transizione e durata animatore a 1/1/1. |
+| Tema, lingua e tastiera del sistema | Tema chiaro (`ui_night_mode=1`), `system_locales=it-IT,en-US`, `persist.sys.locale=it-IT`, PixelBoard. |
+| Alimentazione, frequenza e termico | `stay_on_while_plugged_in=2`, `peak_refresh_rate=null`, `min_refresh_rate=null`, stato termico 0. |
+| Archivio | 87 voci visibili in `/sdcard` in W0 e dopo Device Close. Nessun manifesto di registrazione o file di rivendicazione rilevato al primo livello. |
+| Recenti e Device | Recenti aperte con `app-switcher`. Dopo lo snapshot ho rimosso la sola scheda «Fluidify E4 Prova» con un gesto interno alla scheda. E4 assente, Impostazioni ancora presenti. Device chiuso a tablet acceso e sbloccato, `device_list` senza dispositivi aperti per questo thread. |
+
+Per le verifiche di sistema ho usato `dumpsys` anche fuori dal pacchetto E4, leggendo i soli campi del blocco schermo e dello stato termico. La libreria Spotify è rimasta intatta. I brani di prova possono comparire nello storico.
