@@ -369,3 +369,34 @@ Circa **1 ora e 30 minuti**. Al primo passo fallito il giro si ferma: si scrive 
 | Recenti e Device | Due tentativi con gesto di sistema hanno mostrato la Home. Nessun tocco sulla Home. Ho usato `app-switcher` e, dopo lo snapshot, rimosso la sola scheda «Fluidify E4 Prova». La scheda Impostazioni era visibile dopo la rimozione. Device chiuso a tablet acceso e sbloccato. `device_list` non riportava dispositivi aperti per questo thread e il comando di sessione era stato rimosso. |
 
 La libreria Spotify è rimasta intatta. Le ricerche e le riproduzioni della prova possono comparire nello storico.
+
+---
+
+## Aggiunta W: testi, statistiche, parti rimaste e R30 (APK `8b34fdb8`)
+
+Questa aggiunta prova la verifica d'integrazione 6: le correzioni del tablet, la R30 e la correzione di V6, in `INTEGRAZIONE-6.md`, merge `d8f3ba4f`. La fa un agente GPT-6.2 Sol, **dopo il via dell'engine**, con le regole del copione, di L1–L6 e dell'aggiunta V. Alessio non serve. La libreria di Spotify resta intatta. Niente Condividi.
+
+| Cosa | Valore |
+|---|---|
+| APK | `C:\Users\casua\Documents\Fluidify-prove\fluidify-e4-8b34fdb8.apk` |
+| SHA-256 | `41508833c83078e9a58d3067c65500391f7e78c17b16afe2320d81f9de060633` |
+| Pacchetto | `dev.pampa.fluidify.e4` 2.1.0-beta.7 (31), chiave di debug, **lo stesso certificato** della copia installata. Si aggiorna con `install -r --user 0`, senza disinstallare |
+
+**Regole nuove dell'engine (6/12, 03:3x):**
+- **Niente gesti dai bordi dello schermo**: sono quelli di sistema, che portano a Home e Recenti.
+- **Indietro solo con il comando**: `adb shell input keyevent KEYCODE_BACK`, oppure il comando Indietro di agent-device.
+- **Le Recenti si aprono solo con il comando dedicato.**
+- **Se compare la Home**: ci si ferma, si torna alla copia con `am start --user 0 -n` e lo si annota.
+
+**Lingua:** si cambia solo quella della copia, con `cmd locale set-app-locales dev.pampa.fluidify.e4 --user 0 --locales <xx>`. Mai quella del tablet. Alla fine torna com'era in W0.
+
+| # | Tempo | Passi | Cosa si guarda |
+|---|---|---|---|
+| W0 | 8 min | `device_open`, un comando innocuo, `isKeyguardShowing`. Annotare i valori, la lingua della copia (`cmd locale get-app-locales`) e il volume, che va a 0. Controllare SHA-256 e certificato, poi `install -r --user 0`, poi `am start` | Aggiornamento riuscito, accesso ancora presente |
+| W1 | 10 min | **V6 di nuovo.** «One More Time», poi «Moonbelt Immolator». Poi 4–5 cambi rapidi fra brani con testo, nel pannello laterale in orizzontale e nel lettore a schermo intero in verticale. Ripetere il caso di «Aerodynamic» e «The Brainwasher», se sono raggiungibili con lo stesso percorso | Il testo è sempre quello del brano che suona, oppure «Nessun testo» |
+| W2 | 5 min | **V7, statistiche**: italiano, poi portoghese nella lingua della copia, poi di nuovo la lingua annotata | «1 ascolto» al singolare. In portoghese niente frasi europee e niente frasi in un'altra lingua |
+| W3 | 8 min | **R30: «Annulla» in basso.** Togliere una ricerca recente dal menu «…» della riga: l'avviso con «Annulla» sta in basso, sopra il mini player o la pillola, e con la tastiera aperta sta sopra la tastiera. «Annulla» rimette la voce al suo posto. Un avviso solo informativo, se capita, sta in alto. In verticale e in orizzontale | Posizione degli avvisi, niente sovrapposizioni |
+| W4 | 15 min | **V8, le parti rimaste NV**: <br>• L4: le ricerche recenti restano dopo aver riaperto la copia; la doppia prova album/brano in coda e l'ordine;<br>• L5: rimozione dalle Recenti **solo con il comando** durante il primo caricamento da avvio a freddo, con R10 acceso, poi rispento;<br>• L3: date in Libreria e un foglio fino al bordo;<br>• A26: grandezza del numero dei minuti a testo 200%, poi testo come prima | Come in A21, A14, A6 e A26 |
+| WR | 10 min | **Ripristino.** Musica ferma. Lingua della copia com'era in W0, tema di serie, R10 spento, `font_scale` e volume ai valori annotati. La copia **resta installata** con l'accesso. Si toglie solo la scheda E4 dalle Recenti (aperte con il comando), poi `device_close` e «tablet libero» | Tablet come nel riferimento dell'engine |
+
+Circa **1 ora**. Al primo passo fallito ci si ferma, si annota il KO e si ripristina.
