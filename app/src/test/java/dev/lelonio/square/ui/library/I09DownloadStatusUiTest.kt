@@ -66,7 +66,9 @@ class I09DownloadStatusUiTest {
     }
     @Test fun partialCountsAndFailuresHaveExplicitRetryWhileRemovalStillWorks() {
         mount()
-        compose.onNodeWithTag("wf_i09_download_status").assertTextContains(context.getString(R.string.wf_i09_download_count, 1, 2), substring = true)
+        compose.onNodeWithTag("wf_i09_download_status").assertTextContains(
+            context.resources.getQuantityString(R.plurals.wf_i09_download_count, 2, 1, 2), substring = true,
+        )
         compose.onNodeWithTag("wf_i09_retry_download").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, retry); assertEquals(0, remove) }
         compose.onNodeWithContentDescription(context.getString(R.string.remove_download)).performClick()
@@ -102,7 +104,9 @@ class I09DownloadStatusUiTest {
     @Test fun offlineMissingFilesRemainVisibleAndRemovableWithoutNetworkRetry() {
         offline.value = true
         mount()
-        compose.onNodeWithTag("wf_i09_download_status").assertTextContains(context.getString(R.string.wf_i09_download_failed, 1), substring = true)
+        compose.onNodeWithTag("wf_i09_download_status").assertTextContains(
+            context.resources.getQuantityString(R.plurals.wf_i09_download_failed, 1, 1), substring = true,
+        )
         compose.onNodeWithTag("wf_i09_retry_download").assertDoesNotExist()
         compose.onNodeWithContentDescription(context.getString(R.string.remove_download)).performClick()
         compose.runOnIdle { assertEquals(0, retry); assertEquals(1, remove) }

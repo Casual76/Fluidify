@@ -5,11 +5,20 @@
     <string name="wf_i09_close">Aramayı kapat</string>
     <string name="wf_i09_no_results">Koleksiyon bulunamadı</string>
     <string name="wf_i09_download_collection">İndirilen koleksiyon</string>
-    <string name="wf_i09_download_count">%1$d/%2$d indirildi</string>
+    <plurals name="wf_i09_download_count">
+        <item quantity="one">%1$d/%2$d indirildi</item>
+        <item quantity="other">%1$d/%2$d indirildi</item>
+    </plurals>
     <string name="wf_i09_partial">İndirme eksik</string>
     <string name="wf_i09_retry_download">Eksik indirmeleri yeniden dene</string>
     <string name="wf_i09_file_failed">İndirme başarısız</string>
-    <string name="wf_i09_retry_pending">%1$d başarısız · yeniden denenecek</string>
-    <string name="wf_i09_download_failed">%1$d başarısız</string>
+    <plurals name="wf_i09_retry_pending">
+        <item quantity="one">%1$d başarısız · yeniden denenecek</item>
+        <item quantity="other">%1$d başarısız · yeniden denenecek</item>
+    </plurals>
+    <plurals name="wf_i09_download_failed">
+        <item quantity="one">%1$d başarısız</item>
+        <item quantity="other">%1$d başarısız</item>
+    </plurals>
     <string name="wf_i09_retry_source">Koleksiyonu yüklemeyi tamamla</string>
 </resources>

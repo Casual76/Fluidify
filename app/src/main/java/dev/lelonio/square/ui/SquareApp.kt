@@ -133,7 +133,6 @@ import dev.lelonio.square.data.CanvasClip
 import dev.lelonio.square.data.Catalog
 import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.CatalogTrack
-import dev.lelonio.square.data.Lyrics
 import dev.lelonio.square.playback.AudioEffects
 import dev.lelonio.square.ui.home.HomeScreen
 import dev.lelonio.square.ui.library.LibraryScreen
@@ -179,11 +178,13 @@ import dev.lelonio.square.ui.player.rememberRemotePositionMs
 import kotlinx.coroutines.Dispatchers
 import dev.lelonio.square.ui.player.FloatingMiniPlayer
 import dev.lelonio.square.ui.player.PlaybackState
+import dev.lelonio.square.ui.player.LyricsTrack
 import dev.lelonio.square.ui.player.MiniPlayerHeight
 import dev.lelonio.square.ui.player.NowPlayingSheet
 import dev.lelonio.square.ui.player.PlayerScreen
 import dev.lelonio.square.ui.player.progressOf
 import dev.lelonio.square.ui.player.rememberPlaybackState
+import dev.lelonio.square.ui.player.rememberPlayerLyrics
 import dev.lelonio.square.ui.player.rememberPositionMs
 import dev.lelonio.square.ui.player.seekToPreviousOrRestart
 import dev.lelonio.square.playback.rememberDisplayedPlaybackQueue
@@ -194,7 +195,6 @@ import dev.lelonio.square.ui.settings.SettingsScreen
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.SquareTheme
 import dev.lelonio.square.ui.theme.rememberArtworkColor
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.adamglin.PhosphorIcons
@@ -809,62 +809,25 @@ fun SquareApp(
     val artistInfo by viewModel.artistInfo.collectAsStateWithLifecycle()
     val artistLoading by viewModel.artistLoading.collectAsStateWithLifecycle()
 
-    var lyrics by remember { mutableStateOf<Lyrics?>(null) }
-
-    /**
-     * The track [lyrics] is the answer for.
-     *
-     * A flag set at the top of the fetch is not enough to say whether an answer
-     * is in yet: between the track changing and the effect that fetches for it
-     * starting, the flag still reads as it did for the track before — long
-     * enough for the panel to say a song has no words before anybody has asked.
-     * Naming the track the answer belongs to leaves no such moment.
-     */
-    var lyricsFor by remember { mutableStateOf<String?>(null) }
-
     // One small question per track: is this one saved? The player draws a heart
     // from the answer, and there is no other way to know without reading the
     // whole of Liked Songs.
     LaunchedEffect(playback.mediaId) { viewModel.checkLiked(playback.mediaId) }
 
-    // Fetched per track. Most of the catalogue has none, so a null result is an
-    // ordinary answer that shows an empty state rather than an error.
-    LaunchedEffect(playback.mediaId) {
-        val uri = playback.mediaId
-        lyrics = null
-        lyricsFor = null
-        if (uri == null) {
-            lyricsFor = null
-            return@LaunchedEffect
-        }
-        // Behind the song as well; see awaitAudible. The panel shows its own
-        // spinner meanwhile, so the wait is visible rather than blank.
-        awaitAudible(localState, uri)
-        // And behind the *metadata*, which is a second wait and a real one.
-        //
-        // The id of the new track is published before its title, its artist and
-        // above all its length: for a frame or two the state still reads as the
-        // track before. Two of the three lyrics sources are searched by exactly
-        // those fields, so asking too early asks about the wrong song — and the
-        // answer is filed under this one, which is how a track with no words of
-        // its own ended up showing the words of the one before it.
-        val named = withTimeoutOrNull(2_000L) {
-            snapshotFlow { playback }
-                .first { it.mediaId == uri && it.title.isNotEmpty() && it.durationMs > 0 }
-        } ?: playback
-        if (named.mediaId != uri) return@LaunchedEffect
-        lyrics = runCatching {
+    val (lyrics, lyricsLoading) = rememberPlayerLyrics(
+        track = playback.lyricsTrack,
+        awaitAudio = { uri -> awaitAudible(localState, uri) },
+        load = { track ->
             (context.applicationContext as dev.lelonio.square.SquareApplication)
                 .activeBackend
                 .lyrics(
-                    uri = uri,
-                    title = named.title,
-                    artist = named.artist,
-                    durationMs = named.durationMs,
+                    uri = track.uri,
+                    title = track.title,
+                    artist = track.artist,
+                    durationMs = track.durationMs,
                 )
-        }.getOrNull()
-        lyricsFor = uri
-    }
+        },
+    )
 
     // The language the app is read in. Changing it re-creates the activity,
     // which is the only way a Compose tree already built out of one set of
@@ -2670,8 +2633,7 @@ fun SquareApp(
                                 extension = {
                                     dev.lelonio.square.ui.player.PanelExtension(
                                         lyrics = lyrics,
-                                        lyricsLoading = playback.mediaId != null &&
-                                            lyricsFor != playback.mediaId,
+                                        lyricsLoading = lyricsLoading,
                                         positionMs = positionMs,
                                         isPlaying = playback.isPlaying,
                                         onSeek = onSeekAction,
@@ -2957,11 +2919,7 @@ fun SquareApp(
                                 onCycleRepeat = onCycleRepeatAction,
                                 queue = queue,
                                 lyrics = lyrics,
-                                // Loading until the answer in hand is this
-                                // track's, which covers the wait before the
-                                // fetch has even begun.
-                                lyricsLoading = playback.mediaId != null &&
-                                    lyricsFor != playback.mediaId,
+                                lyricsLoading = lyricsLoading,
                                 credits = credits,
                                 creditsLoading = creditsLoading,
                                 onWantCredits = viewModel::loadCredits,
@@ -3864,6 +3822,7 @@ private fun savedPlaybackSeed(context: android.content.Context): PlaybackState? 
         artist = track.artist,
         artworkUrl = track.artworkUrl,
         durationMs = track.durationMs,
+        lyricsTrack = LyricsTrack(track.uri, track.name, track.artist, track.durationMs),
         // Not "paused": what it is doing is unknown until the controller
         // answers, and a play button that flips to pause a moment later reads
         // as the app having ignored a tap.

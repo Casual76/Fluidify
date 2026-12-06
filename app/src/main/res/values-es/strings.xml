@@ -178,7 +178,10 @@
     <string name="artist_playlists">Listas con este artista</string>
     <string name="singles_and_eps">Sencillos y EP</string>
     <string name="appears_on">Aparece en</string>
-    <string name="followers_count">%1$s seguidores</string>
+    <plurals name="followers_count">
+        <item quantity="one">%1$s seguidor</item>
+        <item quantity="other">%1$s seguidores</item>
+    </plurals>
     <string name="follow">Seguir</string>
     <string name="following">Siguiendo</string>
     <string name="artists_you_follow">Artistas que sigues</string>
@@ -345,7 +348,10 @@
     <string name="no_artist_info">No hay nada que mostrar sobre este artista.</string>
     <string name="no_biography">Sin descripción para este artista.</string>
     <string name="info_panel">Información</string>
-    <string name="monthly_listeners">%1$s oyentes mensuales</string>
+    <plurals name="monthly_listeners">
+        <item quantity="one">%1$s oyente mensual</item>
+        <item quantity="other">%1$s oyentes mensuales</item>
+    </plurals>
 
     <!-- Downloads -->
     <string name="download">Descargar</string>
@@ -390,10 +396,12 @@
     <string name="offline_banner_slow">Sin conexión — la red es peor que tus descargas</string>
     <string name="offline_banner_manual">Sin conexión — lo activaste tú</string>
     <string name="theme">Tema</string>
-    <string name="theme_system">Seguir el teléfono</string>
+    <string name="theme_system">Sistema</string>
+    <string name="theme_system_detail">Sigue los ajustes del teléfono.</string>
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
     <string name="theme_amoled">Negro puro</string>
+    <string name="theme_amoled_detail">Fondos negros en el tema oscuro, para pantallas OLED.</string>
     <string name="theme_note">El claro lleva la portada hacia el papel, el oscuro la lleva hacia la sombra. Es la misma página, leída en dos sentidos.</string>
     <string name="sleep_timer">Temporizador</string>
     <string name="sleep_timer_minutes">%1$d min</string>

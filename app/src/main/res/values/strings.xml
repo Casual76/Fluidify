@@ -191,7 +191,10 @@
     <string name="artist_playlists">Playlists with this artist</string>
     <string name="singles_and_eps">Singles and EPs</string>
     <string name="appears_on">Appears on</string>
-    <string name="followers_count">%1$s followers</string>
+    <plurals name="followers_count">
+        <item quantity="one">%1$s follower</item>
+        <item quantity="other">%1$s followers</item>
+    </plurals>
     <string name="follow">Follow</string>
     <string name="following">Following</string>
     <string name="artists_you_follow">Artists you follow</string>
@@ -360,7 +363,10 @@
     <string name="no_artist_info">Nothing to show about this artist.</string>
     <string name="no_biography">No description for this artist.</string>
     <string name="info_panel">Info</string>
-    <string name="monthly_listeners">%1$s monthly listeners</string>
+    <plurals name="monthly_listeners">
+        <item quantity="one">%1$s monthly listener</item>
+        <item quantity="other">%1$s monthly listeners</item>
+    </plurals>
 
     <!-- Downloads -->
     <string name="download">Download</string>
@@ -402,10 +408,12 @@
     <string name="offline_banner_slow">Offline — the connection is worse than your downloads</string>
     <string name="offline_banner_manual">Offline — you turned this on</string>
     <string name="theme">Theme</string>
-    <string name="theme_system">Follow the phone</string>
+    <string name="theme_system">System</string>
+    <string name="theme_system_detail">Follows the phone’s settings.</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_amoled">Pure black</string>
+    <string name="theme_amoled_detail">Black backgrounds in the dark theme, for OLED screens.</string>
     <string name="theme_note">Light takes the cover up towards paper, dark takes it down towards the floor. It is the same page, read in two directions.</string>
     <string name="sleep_timer">Sleep timer</string>
     <string name="sleep_timer_minutes">%1$d min</string>

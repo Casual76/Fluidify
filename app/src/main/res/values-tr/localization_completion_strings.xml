@@ -275,7 +275,10 @@
     <string name="playlist_added_oldest_first">En eskiler önce</string>
     <string name="playlist_title_a_to_z">A–Z</string>
     <string name="playlist_title_z_to_a">Z–A</string>
-    <string name="playlist_search_loaded_count">Yüklenen %2$d şarkıdan %1$d tanesi</string>
+    <plurals name="playlist_search_loaded_count">
+        <item quantity="one">Yüklenen %2$d şarkıdan %1$d tanesi</item>
+        <item quantity="other">Yüklenen %2$d şarkıdan %1$d tanesi</item>
+    </plurals>
     <string name="playlist_search_loading_scope">Daha fazla şarkı yükleniyor. Arama şu ana kadar yüklenmiş şarkıları kapsar.</string>
     <string name="playlist_added_dates_unavailable">Kaynak, yüklenmiş bu şarkıların eklenme tarihlerini sağlamıyor. Özgün sıraları korunur.</string>
 

@@ -131,6 +131,35 @@ class ListeningStatsPageTest {
         compose.onNodeWithText("Partial history").assertExists()
     }
 
+    @Test
+    @Config(qualifiers = "it-rIT-w412dp-h892dp-xhdpi")
+    fun oneListenAndOneMinuteUseSingularInTheSummaryAndRankedRows() {
+        val song = ListeningStatsFixtures.summary.tracks.first().copy(plays = 1, localPlays = 1, spotifyOnlyPlays = 0)
+        val stats = ListeningStatsFixtures.summary.copy(
+            plays = 1, localPlays = 1, spotifyOnlyPlays = 0, measuredLocalMs = 60_000,
+            tracks = listOf(song), artists = listOf(song.track.artist to 1L),
+        )
+        compose.setContent {
+            SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
+                ListeningStatsPage(
+                    ListeningStatsFixtures.ready.copy(content = StatsContent.Ready(stats)),
+                    ListeningStatsFixtures.period.month, {}, {}, {}, {}, {}, demo = true,
+                )
+            }
+        }
+        val page = compose.onNode(hasScrollAction())
+        page.performScrollToNode(hasTestTag("listening-stats-song"))
+        compose.onAllNodesWithText("1 ascolto").onFirst().assertExists()
+        compose.onNodeWithText("1 ascolti").assertDoesNotExist()
+        page.performScrollToNode(hasTestTag("listening-stats-totals"))
+        compose.onNodeWithText("Ascolto").assertExists()
+        compose.onNodeWithText("Minuto su questo dispositivo").assertExists()
+        for (tag in listOf("listening-stats-tracks", "listening-stats-artists")) {
+            page.performScrollToNode(hasTestTag(tag))
+            compose.onNode(hasText("1 ascolto") and hasAnyAncestor(hasTestTag(tag))).assertExists()
+        }
+    }
+
     @Test fun detailsAreSecondaryAndCanCloseWhileThePartialNoticeStaysVisible() {
         compose.setContent {
             SquareTheme(darkTheme = false, amoled = false, systemBars = false) {

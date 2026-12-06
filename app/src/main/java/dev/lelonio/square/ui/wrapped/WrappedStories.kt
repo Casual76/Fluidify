@@ -71,6 +71,7 @@ import com.adamglin.phosphoricons.regular.Queue
 import com.adamglin.phosphoricons.regular.SpeakerHigh
 import com.adamglin.phosphoricons.regular.SpeakerSlash
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
+import dev.antigravity.fluidengine.ui.fluid.FluidBackHandler
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidManifestoText
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
@@ -347,6 +348,7 @@ fun WrappedStories(
         }
     }
 
+    val prepared = share?.takeIf { visible && request?.story == stories[index] }
     FluidStories(
         visible = visible,
         stories = fluidStories,
@@ -355,6 +357,9 @@ fun WrappedStories(
         title = heading,
         labels = wrappedStoriesLabels(),
         actions = { scope ->
+            // Register in the viewer's layer, above the Home and player handlers.
+            // The share sheet keeps its own Back while it is open.
+            FluidBackHandler(enabled = visible && prepared == null, onBack = ::closeViewer)
             if (stories.getOrNull(scope.index)?.audio != null) {
                 StoryButton(
                     if (muted) PhosphorIcons.Regular.SpeakerSlash else PhosphorIcons.Regular.SpeakerHigh,
@@ -367,7 +372,6 @@ fun WrappedStories(
         },
     )
     val shareLabels = fluidifyShareLabels()
-    val prepared = share?.takeIf { visible && request?.story == stories[index] }
     FluidShareSheet(
         item = prepared?.item,
         onDismissRequest = ::endShare,

@@ -178,7 +178,10 @@
     <string name="artist_playlists">Playlists com este artista</string>
     <string name="singles_and_eps">Singles e EP</string>
     <string name="appears_on">Aparece em</string>
-    <string name="followers_count">%1$s seguidores</string>
+    <plurals name="followers_count">
+        <item quantity="one">%1$s seguidor</item>
+        <item quantity="other">%1$s seguidores</item>
+    </plurals>
     <string name="follow">Seguir</string>
     <string name="following">Seguindo</string>
     <string name="artists_you_follow">Artistas que você segue</string>
@@ -345,7 +348,10 @@
     <string name="no_artist_info">Não há nada para mostrar sobre este artista.</string>
     <string name="no_biography">Sem descrição para este artista.</string>
     <string name="info_panel">Informações</string>
-    <string name="monthly_listeners">%1$s ouvintes mensais</string>
+    <plurals name="monthly_listeners">
+        <item quantity="one">%1$s ouvinte mensal</item>
+        <item quantity="other">%1$s ouvintes mensais</item>
+    </plurals>
 
     <!-- Downloads -->
     <string name="download">Baixar</string>
@@ -390,10 +396,12 @@
     <string name="offline_banner_slow">Offline — a conexão está pior que seus downloads</string>
     <string name="offline_banner_manual">Offline — você ativou isso</string>
     <string name="theme">Tema</string>
-    <string name="theme_system">Seguir o telefone</string>
+    <string name="theme_system">Sistema</string>
+    <string name="theme_system_detail">Segue as configurações do celular.</string>
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Escuro</string>
     <string name="theme_amoled">Preto puro</string>
+    <string name="theme_amoled_detail">Fundos pretos no tema escuro, para telas OLED.</string>
     <string name="theme_note">O claro leva a capa para o papel, o escuro a leva para o escuro. É a mesma página, lida em dois sentidos.</string>
     <string name="sleep_timer">Temporizador</string>
     <string name="sleep_timer_minutes">%1$d min</string>

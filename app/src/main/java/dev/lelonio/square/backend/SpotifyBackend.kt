@@ -281,13 +281,13 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
         durationMs: Long,
     ): dev.lelonio.square.data.Lyrics? {
         dev.lelonio.square.backend.lyrics.Amll.lyrics(uri)?.let { return it }
-        Lossless.lyrics(title, artist, durationMs)?.let { return it }
+        if (title.isNotBlank()) Lossless.lyrics(title, artist, durationMs)?.let { return it }
         val spotify = Catalog.lyrics(uri)
         if (spotify?.synced == true) return spotify
         // LRCLIB last (T1): for the songs nobody above has lyrics for, and for
         // the ones Spotify has only unsynced. Not while the app is kept
         // offline, where only what is already on the phone is asked.
-        if (dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value ||
+        if (title.isBlank() || dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value ||
             dev.lelonio.square.playback.OfflineMode.active.value) return spotify
         val open = runCatching { dev.lelonio.square.backend.lyrics.LrcLib.lyrics(title, artist, durationMs) }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }

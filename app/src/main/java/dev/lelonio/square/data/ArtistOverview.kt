@@ -73,8 +73,16 @@ data class ArtistOverview(
 ) {
     /** True when there is something to draw a page from. */
     val hasContent: Boolean
-        get() = topTracks.isNotEmpty() || albums.isNotEmpty() || singles.isNotEmpty() ||
+        get() = latest != null || topTracks.isNotEmpty() || albums.isNotEmpty() || singles.isNotEmpty() ||
             compilations.isNotEmpty() || appearsOn.isNotEmpty()
+
+    /** Prefer Spotify's featured release. If it is absent, use the newest dated album or single we fetched. */
+    internal fun latestOrFromDiscography(
+        artistAlbums: List<ArtistRelease>,
+        artistSingles: List<ArtistRelease>,
+    ): ArtistRelease? = latest ?: (artistAlbums.asSequence() + artistSingles.asSequence())
+        .filter { it.year > 0 && it.title.isNotBlank() }
+        .maxByOrNull { it.releaseDate }
 
     companion object {
 

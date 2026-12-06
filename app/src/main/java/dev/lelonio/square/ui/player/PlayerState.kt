@@ -75,6 +75,7 @@ data class PlaybackState(
     val albumUri: String? = null,
     /** Whether the source rates this track as explicit (L7); see EXTRA_EXPLICIT. */
     val explicit: Boolean = false,
+    val lyricsTrack: LyricsTrack? = null,
 ) {
     val canGoPrevious: Boolean get() = hasPrevious || hasItem
 }
@@ -109,6 +110,7 @@ fun dev.lelonio.square.data.RemotePlayback.asPlaybackState(on: String) = Playbac
     // and, in the same breath, that nobody had asked for it.
     wantsPlay = playing,
     durationMs = durationMs,
+    lyricsTrack = uri.takeIf(String::isNotEmpty)?.let { LyricsTrack(it, title, artist, durationMs) },
     hasNext = true,
     hasPrevious = true,
     shuffleEnabled = shuffle,
@@ -197,10 +199,11 @@ fun rememberPlaybackState(
         seenLive.value = true
 
         fun snapshot() {
+            val item = player.currentMediaItem
             val metadata = player.mediaMetadata
             val next = PlaybackState(
-                hasItem = player.currentMediaItem != null,
-                mediaId = player.currentMediaItem?.mediaId,
+                hasItem = item != null,
+                mediaId = item?.mediaId,
                 title = metadata.title?.toString().orEmpty(),
                 artist = metadata.artist?.toString().orEmpty(),
                 artworkUrl = metadata.artworkUri?.toString(),
@@ -233,6 +236,8 @@ fun rememberPlaybackState(
                 contextUri = metadata.extras?.getString(dev.lelonio.square.ui.EXTRA_CONTEXT_URI),
                 albumUri = metadata.extras?.getString(dev.lelonio.square.ui.EXTRA_ALBUM_URI),
                 explicit = metadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_EXPLICIT) == true,
+                // The merged player metadata can still describe the previous item.
+                lyricsTrack = item?.lyricsTrack(),
             )
             if (next.hasItem) {
                 seenItem.value = true

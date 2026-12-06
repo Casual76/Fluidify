@@ -2682,6 +2682,7 @@ class LibrespotPlayer(
                         MediaMetadata.Builder()
                             .setTitle(track.title)
                             .setArtist(track.artist)
+                            .setDurationMs(track.durationMs.takeIf { it > 0 })
                             // Same as MainActivity.toMediaItem: the kept copy
                             // wins, so the notification has a cover offline.
                             .setArtworkUri(track.artworkUri?.let { artwork ->

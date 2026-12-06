@@ -1,6 +1,7 @@
 package dev.lelonio.square.data
 
 import android.app.Application
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -66,11 +67,39 @@ class ArtistOverviewTest {
     }
 
     @Test fun theNewestReleaseCarriesItsDayAndItsSongs() {
-        val latest = ArtistOverview.parse(json)!!.latest!!
+        val page = ArtistOverview.parse(json)!!
+        val laterSingle = page.singles.first().copy(releaseDate = "2026-12-01")
+        val latest = page.latestOrFromDiscography(page.albums, listOf(laterSingle))!!
         assertEquals("spotify:album:1Latest000000000000000", latest.uri)
         assertEquals("2026-11-20", latest.releaseDate)
         assertEquals(1, latest.trackCount)
         assertEquals("https://i.scdn.co/image/latest300", latest.artworkUrl)
+    }
+
+    @Test fun aMissingFeaturedReleaseUsesTheNewestDatedRecordFromTheArtistsShelves() {
+        val response = JSONObject(json)
+        val discography = response.getJSONObject("data").getJSONObject("artistUnion")
+            .getJSONObject("discography")
+        discography.put("latest", JSONObject.NULL)
+        val page = ArtistOverview.parse(response.toString())!!
+        assertNull(page.latest)
+        val newerSingle = page.singles.first().copy(releaseDate = "2026-12-01")
+        val noDate = newerSingle.copy(releaseDate = "")
+        val noTitle = newerSingle.copy(title = "", releaseDate = "2026-12-05")
+        assertEquals(
+            newerSingle,
+            page.latestOrFromDiscography(page.albums, page.singles + listOf(newerSingle, noDate, noTitle)),
+        )
+        assertNull(page.latestOrFromDiscography(emptyList(), listOf(noDate, noTitle)))
+    }
+
+    @Test fun aFeaturedReleaseOnItsOwnStillCountsAsGatewayContent() {
+        val response = JSONObject(json)
+        val artist = response.getJSONObject("data").getJSONObject("artistUnion")
+        val latest = artist.getJSONObject("discography").getJSONObject("latest")
+        artist.put("discography", JSONObject().put("latest", latest))
+        artist.remove("relatedContent")
+        assertTrue(ArtistOverview.parse(response.toString())!!.hasContent)
     }
 
     @Test fun playlistsPutThisIsFirstAndSkipWhatDidNotResolve() {

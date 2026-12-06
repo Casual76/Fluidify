@@ -36,6 +36,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -227,13 +229,21 @@ fun ListeningStatsPage(
                 item("song") {
                     SongOfTheMonth(
                         track = song.track,
-                        plays = stringResource(R.string.listening_stats_plays_value, count(song.plays)),
+                        plays = pluralStringResource(R.plurals.listening_stats_plays_value, song.plays.quantity(), count(song.plays)),
                     )
                 }
             }
             item("totals") {
-                StatsTotals(count(stats.plays), if (stats.measuredLocalMs in 1L..59_999L) "< 1"
-                    else count(stats.measuredLocalMs / 60_000))
+                val minutes = stats.measuredLocalMs / 60_000
+                val underMinute = stats.measuredLocalMs in 1L..59_999L
+                StatsTotals(
+                    plays = count(stats.plays),
+                    playsLabel = pluralStringResource(R.plurals.listening_stats_plays, stats.plays.quantity()),
+                    minutes = if (underMinute) "< 1" else count(minutes),
+                    minutesLabel = pluralStringResource(
+                        R.plurals.listening_stats_minutes_metric, if (underMinute) 1 else minutes.quantity(),
+                    ),
+                )
             }
             if (stats.tracks.isNotEmpty()) {
                 item("tracks-header") { FluidSectionHeader(stringResource(R.string.listening_stats_tracks)) }
@@ -246,7 +256,7 @@ fun ListeningStatsPage(
                                 name = track.track.name,
                                 detail = track.track.artist,
                                 artwork = track.track,
-                                plays = stringResource(R.string.listening_stats_plays_value, count(track.plays)),
+                                plays = pluralStringResource(R.plurals.listening_stats_plays_value, track.plays.quantity(), count(track.plays)),
                                 roomy = roomy,
                             )
                         }
@@ -263,7 +273,7 @@ fun ListeningStatsPage(
                                 rank = count((index + 1).toLong()),
                                 name = artist.first,
                                 detail = null,
-                                plays = stringResource(R.string.listening_stats_plays_value, count(artist.second)),
+                                plays = pluralStringResource(R.plurals.listening_stats_plays_value, artist.second.quantity(), count(artist.second)),
                                 roomy = roomy,
                             )
                         }
@@ -534,35 +544,37 @@ private fun DetailToggle(title: String, expanded: Boolean, tag: String, onClick:
 }
 
 @Composable
-private fun StatsTotals(plays: String, minutes: String) {
+private fun StatsTotals(plays: String, playsLabel: String, minutes: String, minutesLabel: String) {
     val scale = LocalDensity.current.fontScale
+    val playsColor = MaterialTheme.colorScheme.primary
+    val minutesColor = MaterialTheme.colorScheme.tertiary
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("listening-stats-totals")) {
         // The large text decides whether two metrics fit; narrow phones and large fonts stack.
         // Side by side the two panes share the taller one's height, whatever its label wraps to.
         if (maxWidth / scale >= 300.dp) Row(Modifier.height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric(plays, stringResource(R.string.listening_stats_plays),
+            Metric(plays, playsLabel, playsColor,
                 Modifier.weight(1f).fillMaxHeight().testTag("listening-stats-plays"))
-            Metric(minutes, stringResource(R.string.listening_stats_minutes),
+            Metric(minutes, minutesLabel, minutesColor,
                 Modifier.weight(1f).fillMaxHeight().testTag("listening-stats-minutes"))
         } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric(plays, stringResource(R.string.listening_stats_plays), Modifier.testTag("listening-stats-plays"))
-            Metric(minutes, stringResource(R.string.listening_stats_minutes), Modifier.testTag("listening-stats-minutes"))
+            Metric(plays, playsLabel, playsColor, Modifier.testTag("listening-stats-plays"))
+            Metric(minutes, minutesLabel, minutesColor, Modifier.testTag("listening-stats-minutes"))
         }
     }
 }
 
 @Composable
-private fun Metric(value: String, label: String, modifier: Modifier = Modifier) {
+private fun Metric(value: String, label: String, color: Color, modifier: Modifier = Modifier) {
     FluidListGroup(modifier, glass = true) {
         Column(Modifier.padding(PanePadding), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(value, style = FluidTextStyles.largeNumeric,
-                color = if (label == stringResource(R.string.listening_stats_plays)) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.tertiary)
+            Text(value, style = FluidTextStyles.largeNumeric, color = color)
             Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
+
+private fun Long.quantity(): Int = coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
 /**
  * A chart of ranked rows on one pane. [rows] is told whether there is room for the rank and the

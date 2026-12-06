@@ -14,13 +14,23 @@
     <string name="listening_stats_empty">Aucune écoute enregistrée ce mois-ci</string>
     <string name="listening_stats_empty_detail">Choisissez un autre mois ou consultez les réglages de l’historique. Certaines écoutes peuvent manquer.</string>
     <string name="listening_stats_song">Titre du mois</string>
-    <string name="listening_stats_plays_value">%1$s écoutes</string>
+    <plurals name="listening_stats_plays_value">
+        <item quantity="one">%1$s écoute</item>
+        <item quantity="other">%1$s écoutes</item>
+    </plurals>
     <string name="listening_stats_tracks">Titres les plus écoutés</string>
     <string name="listening_stats_artists">Artistes les plus écoutés</string>
     <string name="listening_stats_rank">%1$s. %2$s</string>
     <string name="listening_stats_artist_note">Chaque artiste crédité reçoit une écoute. Les totaux par artiste peuvent dépasser les écoutes des titres.</string>
-    <string name="listening_stats_plays">Écoutes enregistrées</string>
+    <plurals name="listening_stats_plays">
+        <item quantity="one">Écoute enregistrée</item>
+        <item quantity="other">Écoutes enregistrées</item>
+    </plurals>
     <string name="listening_stats_minutes">Minutes locales mesurées</string>
+    <plurals name="listening_stats_minutes_metric">
+        <item quantity="one">Minute locale mesurée</item>
+        <item quantity="other">Minutes locales mesurées</item>
+    </plurals>
     <string name="listening_stats_minutes_detail">Les minutes comprennent les intervalles locaux mesurés, même courts, arrondis à l’entier inférieur. La durée des observations Spotify seules est inconnue. Les entrées rapprochées comptent une fois.</string>
     <string name="listening_stats_under_minute">Moins d’une minute locale mesurée. La durée des observations Spotify seules est inconnue. Les entrées rapprochées comptent une fois.</string>
     <string name="listening_stats_coverage">Sources et couverture</string>

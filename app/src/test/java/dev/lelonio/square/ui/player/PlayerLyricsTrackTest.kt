@@ -1,0 +1,124 @@
+package dev.lelonio.square.ui.player
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.lelonio.square.R
+import dev.lelonio.square.data.LyricLine
+import dev.lelonio.square.data.Lyrics
+import dev.lelonio.square.ui.theme.SquareTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = Application::class, qualifiers = "w800dp-h1200dp-port-mdpi")
+@androidx.annotation.OptIn(UnstableApi::class)
+class PlayerLyricsTrackTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun changingItemClearsTheWordsAndLooksUpTheNewItemsOwnMetadata() {
+        val app = RuntimeEnvironment.getApplication()
+        val first = LyricsTrack("spotify:track:first", "First", "First artist", 321_000)
+        val next = LyricsTrack("spotify:track:next", "Next", "Next artist", 1_556_957)
+        val response = CompletableDeferred<Lyrics?>()
+        val requests = mutableListOf<LyricsTrack>()
+        lateinit var player: ExoPlayer
+        lateinit var delayedMetadata: ForwardingPlayer
+        compose.runOnIdle {
+            player = ExoPlayer.Builder(app).build()
+            val firstItem = first.item()
+            player.setMediaItem(firstItem)
+            // Media3's merged metadata can lag the current item across a transition.
+            delayedMetadata = object : ForwardingPlayer(player) {
+                override fun getMediaMetadata() = firstItem.mediaMetadata
+            }
+        }
+        try {
+            compose.setContent {
+                SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
+                    val playback by rememberPlaybackState(delayedMetadata)
+                    val result = rememberPlayerLyrics(playback.lyricsTrack, awaitAudio = {}) { track ->
+                        requests += track
+                        if (track == first) words("First verse") else response.await()
+                    }
+                    LyricsStage(
+                        result.lyrics, result.loading, remember { mutableLongStateOf(0L) },
+                        isPlaying = false, onSeek = {}, expandSignal = 0,
+                    )
+                }
+            }
+            compose.onNodeWithText("First verse").assertExists()
+            compose.runOnIdle { player.setMediaItem(next.item()) }
+            compose.onNodeWithText("First verse").assertDoesNotExist()
+            compose.runOnIdle {
+                assertEquals(listOf(first, next), requests)
+                response.complete(null)
+            }
+            compose.onNodeWithText(app.getString(R.string.no_lyrics)).assertExists()
+        } finally {
+            compose.runOnIdle { player.release() }
+        }
+    }
+
+    @Test fun aLateResponseCannotReplaceTheNextTracksLyrics() {
+        val first = LyricsTrack("first", "First", "A", 100_000)
+        val next = LyricsTrack("next", "Next", "B", 200_000)
+        val track = mutableStateOf(first)
+        val oldResponse = CompletableDeferred<Lyrics?>()
+        val requests = mutableListOf<LyricsTrack>()
+        compose.setContent {
+            SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
+                val result = rememberPlayerLyrics(track.value, awaitAudio = {}) {
+                    requests += it
+                    if (it == first) withContext(NonCancellable) { oldResponse.await() }
+                    else words("Next verse")
+                }
+                LyricsStage(
+                    result.lyrics, result.loading, remember { mutableLongStateOf(0L) },
+                    isPlaying = false, onSeek = {}, expandSignal = 0,
+                )
+            }
+        }
+        try {
+            compose.runOnIdle {
+                assertEquals(listOf(first), requests)
+                track.value = next
+            }
+            compose.onNodeWithText("Next verse").assertExists()
+            compose.runOnIdle { oldResponse.complete(words("Stale verse")) }
+            compose.onNodeWithText("Next verse").assertExists()
+            compose.onNodeWithText("Stale verse").assertDoesNotExist()
+        } finally {
+            oldResponse.complete(null)
+        }
+    }
+
+    private fun LyricsTrack.item(): MediaItem = MediaItem.Builder()
+        .setUri("file:///player-lyrics-test.mp3")
+        .setMediaId(uri)
+        .setMediaMetadata(
+            MediaMetadata.Builder().setTitle(title).setArtist(artist).setDurationMs(durationMs).build(),
+        )
+        .build()
+
+    private fun words(text: String) = Lyrics(listOf(LyricLine(null, text)), synced = false)
+}

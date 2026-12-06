@@ -672,7 +672,9 @@ fun PlaylistScreen(
                                     .padding(horizontal = 24.dp, vertical = 6.dp),
                             )
                             Text(
-                                stringResource(R.string.playlist_search_loaded_count, visible.size, state.tracks.size),
+                                pluralStringResource(
+                                    R.plurals.playlist_search_loaded_count, state.tracks.size, visible.size, state.tracks.size,
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
@@ -1648,8 +1650,8 @@ private fun i09DownloadStatus(
     state: OwnerState, phase: I09DownloadPhase, failures: Int, retryPending: Boolean,
 ): String? {
     val count = when (state) {
-        is OwnerState.Partial -> stringResource(R.string.wf_i09_download_count, state.done, state.total)
-        is OwnerState.Running -> stringResource(R.string.wf_i09_download_count, state.done, state.total)
+        is OwnerState.Partial -> pluralStringResource(R.plurals.wf_i09_download_count, state.total, state.done, state.total)
+        is OwnerState.Running -> pluralStringResource(R.plurals.wf_i09_download_count, state.total, state.done, state.total)
         else -> null
     }
     val scope = when (phase) {
@@ -1659,8 +1661,8 @@ private fun i09DownloadStatus(
         I09DownloadPhase.PARTIAL -> stringResource(R.string.wf_i09_partial)
         else -> null
     }
-    val failure = if (failures > 0) stringResource(
-        if (retryPending) R.string.wf_i09_retry_pending else R.string.wf_i09_download_failed, failures,
+    val failure = if (failures > 0) pluralStringResource(
+        if (retryPending) R.plurals.wf_i09_retry_pending else R.plurals.wf_i09_download_failed, failures, failures,
     ) else null
     return listOfNotNull(count, scope, failure).takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }
@@ -2163,8 +2165,8 @@ private fun ArtistAbout(
         // Last month's listeners when Spotify says (C22), as the player's Info
         // panel already reads; the followers otherwise. Same caption, same look.
         val line = listOfNotNull(
-            monthlyListeners?.takeIf { it > 0 }?.let { stringResource(R.string.monthly_listeners, compact(it)) }
-                ?: followers.takeIf { it > 0 }?.let { stringResource(R.string.followers_count, compact(it)) },
+            monthlyListeners?.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.monthly_listeners, it, compact(it)) }
+                ?: followers.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.followers_count, it, compact(it)) },
             genres.take(2).joinToString(" · ") { it.replaceFirstChar(Char::uppercase) }
                 .takeIf { it.isNotEmpty() },
         ).joinToString(" · ")

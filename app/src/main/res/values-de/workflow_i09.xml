@@ -5,11 +5,20 @@
     <string name="wf_i09_close">Suche schließen</string>
     <string name="wf_i09_no_results">Keine Sammlungen gefunden</string>
     <string name="wf_i09_download_collection">Heruntergeladene Sammlung</string>
-    <string name="wf_i09_download_count">%1$d von %2$d heruntergeladen</string>
+    <plurals name="wf_i09_download_count">
+        <item quantity="one">%1$d von %2$d heruntergeladen</item>
+        <item quantity="other">%1$d von %2$d heruntergeladen</item>
+    </plurals>
     <string name="wf_i09_partial">Download unvollständig</string>
     <string name="wf_i09_retry_download">Fehlende Downloads erneut versuchen</string>
     <string name="wf_i09_file_failed">Download fehlgeschlagen</string>
-    <string name="wf_i09_retry_pending">%1$d fehlgeschlagen · neuer Versuch geplant</string>
-    <string name="wf_i09_download_failed">%1$d fehlgeschlagen</string>
+    <plurals name="wf_i09_retry_pending">
+        <item quantity="one">%1$d fehlgeschlagen · neuer Versuch geplant</item>
+        <item quantity="other">%1$d fehlgeschlagen · neuer Versuch geplant</item>
+    </plurals>
+    <plurals name="wf_i09_download_failed">
+        <item quantity="one">%1$d fehlgeschlagen</item>
+        <item quantity="other">%1$d fehlgeschlagen</item>
+    </plurals>
     <string name="wf_i09_retry_source">Sammlung vollständig laden</string>
 </resources>

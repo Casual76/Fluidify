@@ -275,7 +275,10 @@
     <string name="playlist_added_oldest_first">सबसे पुराने पहले</string>
     <string name="playlist_title_a_to_z">A–Z</string>
     <string name="playlist_title_z_to_a">Z–A</string>
-    <string name="playlist_search_loaded_count">लोड हुए %2$d गानों में से %1$d</string>
+    <plurals name="playlist_search_loaded_count">
+        <item quantity="one">लोड किए गए %2$d गाने में से %1$d</item>
+        <item quantity="other">लोड हुए %2$d गानों में से %1$d</item>
+    </plurals>
     <string name="playlist_search_loading_scope">और गाने लोड हो रहे हैं। खोज अभी तक लोड हुए गानों में की जाती है।</string>
     <string name="playlist_added_dates_unavailable">स्रोत में इन लोड हुए गानों को जोड़ने की तारीखें नहीं हैं। उनका मूल क्रम बना रहेगा।</string>
 
