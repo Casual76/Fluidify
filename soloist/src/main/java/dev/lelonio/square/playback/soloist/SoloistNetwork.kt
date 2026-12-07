@@ -9,7 +9,7 @@ import okhttp3.Response
 internal class SoloistNetwork {
     private val callsLock = Any()
     private val publishLock = Any()
-    private val calls = mutableSetOf<Call>()
+    private val calls = mutableMapOf<Call, Long>()
     private val generation = AtomicLong(0L)
 
     fun allowed(forPolicy: Boolean = false): Boolean {
@@ -25,20 +25,28 @@ internal class SoloistNetwork {
         return Lease(ticket, permit, forPolicy)
     }
 
-    /** Lock-free logical revocation safe on any thread, including the UI thread. */
-    fun revoke(): Long = generation.incrementAndGet()
+    /**
+     * Lock-free logical revocation safe on any thread, including the UI thread.
+     * Returns the last generation invalidated by this call so [cancelCalls] only cancels older calls.
+     */
+    fun revoke(): Long = generation.getAndIncrement()
 
-    /** Cancels in-flight OkHttp calls without blocking on [Lease.publish]. */
-    fun cancelCalls() {
-        val snapshot = synchronized(callsLock) {
-            calls.toList().also { calls.clear() }
+    /**
+     * Cancels in-flight OkHttp calls captured at or before [upToGeneration] without blocking on
+     * [Lease.publish] and without touching newer calls started after returning online.
+     */
+    fun cancelCalls(upToGeneration: Long = generation.get() - 1L) {
+        val toCancel = synchronized(callsLock) {
+            val victims = calls.entries.filter { it.value <= upToGeneration }.map { it.key }
+            victims.forEach { calls.remove(it) }
+            victims
         }
-        snapshot.forEach { runCatching { it.cancel() } }
+        toCancel.forEach { runCatching { it.cancel() } }
     }
 
     fun cancel() {
-        revoke()
-        cancelCalls()
+        val revoked = revoke()
+        cancelCalls(revoked)
     }
 
     inner class Lease(
@@ -59,13 +67,13 @@ internal class SoloistNetwork {
         fun <T> execute(call: Call, block: (Response) -> T): T {
             synchronized(callsLock) {
                 check()
-                calls += call
+                calls[call] = ticket
             }
             return try {
                 check()
                 call.execute().use(block)
             } finally {
-                synchronized(callsLock) { calls -= call }
+                synchronized(callsLock) { calls.remove(call) }
             }
         }
     }

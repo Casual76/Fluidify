@@ -271,16 +271,24 @@ data class SoloistRemotePolicy(
     fun allows(sha256: String?): Boolean = !suspended && (sha256 == null || sha256.lowercase() !in blockedSha256)
 
     /** As the manifest says it, for [parse] to read back. */
-    fun toManifest(): String = buildJsonObject {
-        put("soloist", buildJsonObject {
-            put("suspended", suspended)
-            put("blockedSha256", JsonArray(blockedSha256.sorted().map { JsonPrimitive(it) }))
-            message?.let { put("message", it) }
-        })
-    }.toString()
+    fun toManifest(): String {
+        val normalizedBlocked = blockedSha256.map { hash ->
+            val lower = hash.lowercase()
+            require(lower.matches(SHA256_REGEX)) { "invalid SHA-256 in policy" }
+            lower
+        }.toSortedSet()
+        return buildJsonObject {
+            put("soloist", buildJsonObject {
+                put("suspended", suspended)
+                put("blockedSha256", JsonArray(normalizedBlocked.map { JsonPrimitive(it) }))
+                message?.let { put("message", it) }
+            })
+        }.toString()
+    }
 
     companion object {
         val NONE = SoloistRemotePolicy()
+        private val SHA256_REGEX = Regex("[0-9a-f]{64}")
 
         /**
          * The policy in a manifest's JSON text; [NONE] when it says nothing or cannot be read.
@@ -322,9 +330,9 @@ data class SoloistRemotePolicy(
             }.getOrNull()
         }
 
-        /** Strict schema validation for local `policy.json` written by [toManifest]. */
+        /** Strict schema validation for local `policy.json` written by [toManifest]. Rejects duplicate keys. */
         internal fun parseLocalFileOrNull(text: String?): SoloistRemotePolicy? {
-            if (text.isNullOrBlank()) return null
+            if (text.isNullOrBlank() || !hasNoDuplicateJsonKeys(text)) return null
             return runCatching {
                 val root = Json.parseToJsonElement(text) as? JsonObject ?: return null
                 if (root.keys != setOf("soloist")) return null
@@ -337,7 +345,7 @@ data class SoloistRemotePolicy(
                 val blocked = blockedArr.map { elem ->
                     val prim = elem as? JsonPrimitive ?: return null
                     if (!prim.isString) return null
-                    prim.content.lowercase().takeIf { hash -> hash.matches(Regex("[0-9a-f]{64}")) } ?: return null
+                    prim.content.lowercase().takeIf { hash -> hash.matches(SHA256_REGEX) } ?: return null
                 }.toSet()
                 val message = soloist["message"]?.let { elem ->
                     val prim = elem as? JsonPrimitive ?: return null
@@ -346,6 +354,129 @@ data class SoloistRemotePolicy(
                 }
                 SoloistRemotePolicy(suspended = suspended, blockedSha256 = blocked, message = message)
             }.getOrNull()
+        }
+
+        /** Single-pass RFC 8259 JSON key uniqueness check, decoding escapes before comparing keys. */
+        private fun hasNoDuplicateJsonKeys(text: String): Boolean {
+            var i = 0
+            val n = text.length
+            fun skipWs() {
+                while (i < n && (text[i] == ' ' || text[i] == '\t' || text[i] == '\r' || text[i] == '\n')) i++
+            }
+            fun readString(): String? {
+                if (i >= n || text[i] != '"') return null
+                i++
+                val sb = StringBuilder()
+                while (i < n) {
+                    val c = text[i++]
+                    when {
+                        c == '"' -> return sb.toString()
+                        c == '\\' -> {
+                            if (i >= n) return null
+                            when (val esc = text[i++]) {
+                                '"', '\\', '/' -> sb.append(esc)
+                                'b' -> sb.append('\b')
+                                'f' -> sb.append('\u000C')
+                                'n' -> sb.append('\n')
+                                'r' -> sb.append('\r')
+                                't' -> sb.append('\t')
+                                'u' -> {
+                                    if (i + 4 > n) return null
+                                    val code = text.substring(i, i + 4).toIntOrNull(16) ?: return null
+                                    sb.append(code.toChar())
+                                    i += 4
+                                }
+                                else -> return null
+                            }
+                        }
+                        c.code < 0x20 -> return null
+                        else -> sb.append(c)
+                    }
+                }
+                return null
+            }
+            fun parseValue(depth: Int): Boolean {
+                if (depth > 32) return false
+                skipWs()
+                if (i >= n) return false
+                when (text[i]) {
+                    '{' -> {
+                        i++
+                        skipWs()
+                        val seen = mutableSetOf<String>()
+                        if (i < n && text[i] == '}') {
+                            i++
+                            return true
+                        }
+                        while (true) {
+                            skipWs()
+                            val key = readString() ?: return false
+                            if (!seen.add(key)) return false
+                            skipWs()
+                            if (i >= n || text[i] != ':') return false
+                            i++
+                            if (!parseValue(depth + 1)) return false
+                            skipWs()
+                            if (i >= n) return false
+                            when (text[i]) {
+                                ',' -> i++
+                                '}' -> {
+                                    i++
+                                    return true
+                                }
+                                else -> return false
+                            }
+                        }
+                    }
+                    '[' -> {
+                        i++
+                        skipWs()
+                        if (i < n && text[i] == ']') {
+                            i++
+                            return true
+                        }
+                        while (true) {
+                            if (!parseValue(depth + 1)) return false
+                            skipWs()
+                            if (i >= n) return false
+                            when (text[i]) {
+                                ',' -> i++
+                                ']' -> {
+                                    i++
+                                    return true
+                                }
+                                else -> return false
+                            }
+                        }
+                    }
+                    '"' -> return readString() != null
+                    't' -> return if (text.startsWith("true", i)) { i += 4; true } else false
+                    'f' -> return if (text.startsWith("false", i)) { i += 5; true } else false
+                    'n' -> return if (text.startsWith("null", i)) { i += 4; true } else false
+                    '-', in '0'..'9' -> {
+                        val start = i
+                        if (text[i] == '-') i++
+                        if (i >= n || text[i] !in '0'..'9') return false
+                        if (text[i] == '0') i++ else while (i < n && text[i] in '0'..'9') i++
+                        if (i < n && text[i] == '.') {
+                            i++
+                            if (i >= n || text[i] !in '0'..'9') return false
+                            while (i < n && text[i] in '0'..'9') i++
+                        }
+                        if (i < n && (text[i] == 'e' || text[i] == 'E')) {
+                            i++
+                            if (i < n && (text[i] == '+' || text[i] == '-')) i++
+                            if (i >= n || text[i] !in '0'..'9') return false
+                            while (i < n && text[i] in '0'..'9') i++
+                        }
+                        return i > start
+                    }
+                    else -> return false
+                }
+            }
+            if (!parseValue(0)) return false
+            skipWs()
+            return i == n
         }
 
     }
@@ -405,6 +536,7 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
 
     private val clockLock = Any()
     private val inPublish = java.util.concurrent.atomic.AtomicInteger(0)
+    private val clockFloorPendingPersist = java.util.concurrent.atomic.AtomicBoolean(false)
 
     @Volatile
     private var memClockFloor: Long = 0L
@@ -421,20 +553,47 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
     internal var diskWrites: Int = 0
         private set
 
-    fun read(): SoloistBuilds = (readStrict() ?: SoloistBuilds()).also { builds ->
-        synchronized(clockLock) {
-            if (builds.clockFloor > persistedClockFloor) persistedClockFloor = builds.clockFloor
-        }
+    private sealed interface RecordRead {
+        data class Valid(val builds: SoloistBuilds) : RecordRead
+        data object Absent : RecordRead
+        data object Invalid : RecordRead
     }
 
-    private fun readStrict(): SoloistBuilds? {
-        val text = try {
-            String(java.nio.file.Files.readAllBytes(record.toPath()), Charsets.UTF_8)
-        } catch (_: Throwable) {
-            return null
+    fun read(): SoloistBuilds {
+        val valid = (readRecord() as? RecordRead.Valid)?.builds ?: return SoloistBuilds()
+        synchronized(clockLock) {
+            if (valid.clockFloor > persistedClockFloor) persistedClockFloor = valid.clockFloor
         }
-        return runCatching { json.decodeFromString(SoloistBuilds.serializer(), text) }.getOrNull()
+        return valid
     }
+
+    private fun readRecord(): RecordRead {
+        val path = record.toPath()
+        val bytes = try {
+            val attrs = java.nio.file.Files.readAttributes(
+                path,
+                java.nio.file.attribute.BasicFileAttributes::class.java,
+                java.nio.file.LinkOption.NOFOLLOW_LINKS,
+            )
+            if (!attrs.isRegularFile) return RecordRead.Invalid
+            java.nio.file.Files.readAllBytes(path)
+        } catch (_: java.nio.file.NoSuchFileException) {
+            return RecordRead.Absent
+        } catch (_: Throwable) {
+            return RecordRead.Invalid
+        }
+        val text = runCatching { String(bytes, Charsets.UTF_8) }.getOrNull() ?: return RecordRead.Invalid
+        val root = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return RecordRead.Invalid
+        if (root.isEmpty() || !root.keys.any { it in BUILDS_SCHEMA_KEYS }) return RecordRead.Invalid
+        val builds = runCatching { json.decodeFromString(SoloistBuilds.serializer(), text) }.getOrNull()
+            ?: return RecordRead.Invalid
+        return RecordRead.Valid(builds)
+    }
+
+    private fun hasBuildFilesOnDisk(): Boolean =
+        home.listFiles().orEmpty().any { file ->
+            file.isFile && (BUILD_FILE.matches(file.name) || file.name == "soloist" || file.name == "soloist.previous")
+        }
 
     private fun advanceClock(diskFloor: Long): Long = synchronized(clockLock) {
         val next = maxOf(now(), diskFloor, memClockFloor)
@@ -446,23 +605,45 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
     fun write(builds: SoloistBuilds, publish: (() -> Unit) -> Unit = { it() }) {
         home.mkdirs()
         var committed = false
-        writeAtomically(record, json.encodeToString(SoloistBuilds.serializer(), builds)) { replace ->
-            inPublish.incrementAndGet()
-            try {
-                publish {
-                    replace()
-                    committed = true
+        try {
+            writeAtomically(record, json.encodeToString(SoloistBuilds.serializer(), builds)) { replace ->
+                inPublish.incrementAndGet()
+                try {
+                    publish {
+                        replace()
+                        committed = true
+                    }
+                } finally {
+                    inPublish.decrementAndGet()
                 }
-            } finally {
-                inPublish.decrementAndGet()
+            }
+            if (committed) {
+                diskWrites++
+                synchronized(clockLock) {
+                    persistedClockFloor = builds.clockFloor
+                    if (builds.clockFloor > memClockFloor) memClockFloor = builds.clockFloor
+                    if (memClockFloor <= persistedClockFloor) clockFloorPendingPersist.set(false)
+                }
+            }
+        } finally {
+            if (inPublish.get() == 0 && clockFloorPendingPersist.get()) {
+                runCatching { flushPendingClockFloorLocked() }
             }
         }
-        if (committed) {
-            diskWrites++
-            synchronized(clockLock) {
-                persistedClockFloor = builds.clockFloor
-                if (builds.clockFloor > memClockFloor) memClockFloor = builds.clockFloor
-            }
+    }
+
+    private fun flushPendingClockFloorLocked() {
+        if (!clockFloorPendingPersist.getAndSet(false)) return
+        val state = readRecord()
+        val builds = (state as? RecordRead.Valid)?.builds ?: SoloistBuilds()
+        val at = advanceClock(builds.clockFloor)
+        val canWrite = when (state) {
+            is RecordRead.Valid -> true
+            RecordRead.Absent -> !hasBuildFilesOnDisk()
+            RecordRead.Invalid -> false
+        }
+        if (canWrite && at > builds.clockFloor) {
+            write(builds.copy(clockFloor = at))
         }
     }
 
@@ -505,26 +686,50 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
     /**
      * The recorded floor survives process and device restarts, including a backwards wall clock.
      * Advances the in-memory floor immediately; writes `builds.json` only when [persist] is true
-     * or the floor has moved at least [CLOCK_FLOOR_PERSIST_MS] past disk.
+     * or the floor has moved at least [CLOCK_FLOOR_PERSIST_MS] past disk, and never overwrites a
+     * corrupt or missing record while binary files exist on disk.
      */
     @Synchronized
     fun effectiveNow(persist: Boolean = false): Long {
-        val builds = read()
+        val state = readRecord()
+        val builds = (state as? RecordRead.Valid)?.builds ?: SoloistBuilds()
         val at = advanceClock(builds.clockFloor)
-        if (at > builds.clockFloor && (persist || at - builds.clockFloor >= CLOCK_FLOOR_PERSIST_MS)) {
-            write(builds.copy(clockFloor = at))
+        val canWrite = when (state) {
+            is RecordRead.Valid -> true
+            RecordRead.Absent -> !hasBuildFilesOnDisk()
+            RecordRead.Invalid -> false
+        }
+        if (canWrite) {
+            if (at > builds.clockFloor && (persist || at - builds.clockFloor >= CLOCK_FLOOR_PERSIST_MS)) {
+                write(builds.copy(clockFloor = at))
+            } else if (persist) {
+                clockFloorPendingPersist.set(false)
+            }
         }
         return at
     }
 
     /** Persists an advanced clock floor during forced stops without deadlocking an in-flight publish. */
     internal fun persistClockFloorIfIdle() {
-        if (inPublish.get() > 0) return
         val advanced = synchronized(clockLock) {
             val highest = maxOf(now(), memClockFloor)
+            if (highest > memClockFloor) memClockFloor = highest
             highest > 0L && (persistedClockFloor < 0L || highest > persistedClockFloor)
         }
-        if (advanced) effectiveNow(persist = true)
+        if (!advanced && !clockFloorPendingPersist.get()) return
+        clockFloorPendingPersist.set(true)
+        if (inPublish.get() > 0) return
+        effectiveNow(persist = true)
+    }
+
+    /** Flushes any deferred clock-floor persistence once no publish holds the store. */
+    internal fun flushPendingClockFloor() {
+        if (!clockFloorPendingPersist.get() || inPublish.get() > 0) return
+        synchronized(this) {
+            if (inPublish.get() == 0 && clockFloorPendingPersist.get()) {
+                flushPendingClockFloorLocked()
+            }
+        }
     }
 
     @Synchronized
@@ -594,7 +799,7 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
      */
     @Synchronized
     fun prune(keepSha: Set<String> = emptySet()) {
-        val builds = readStrict() ?: return
+        val builds = (readRecord() as? RecordRead.Valid)?.builds ?: return
         val keep = buildSet {
             builds.current?.sha256?.lowercase()?.let(::add)
             builds.previous?.sha256?.lowercase()?.let(::add)
@@ -715,6 +920,7 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
         const val DAY_MS = 24L * 60 * 60 * 1000
         const val CLOCK_FLOOR_PERSIST_MS = 60L * 60 * 1000
         private val BUILD_FILE = Regex("^build-([0-9a-f]{64})$")
+        private val BUILDS_SCHEMA_KEYS = setOf("current", "previous", "checkedAt", "clockFloor", "deadlines")
 
         fun sha256(file: File): String = file.inputStream().use { input ->
             val digest = MessageDigest.getInstance("SHA-256")

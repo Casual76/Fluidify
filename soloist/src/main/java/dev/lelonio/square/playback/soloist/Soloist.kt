@@ -298,7 +298,7 @@ class Soloist private constructor(context: Context) {
         isOffline = { SpotifyNetworkPolicy.manual.value },
         isWanted = { SoloistSwitch.current.wanted && !SoloistSwitch.current.remoteOff },
         revokeRequests = { requests.revoke() },
-        cancelNetworkCalls = { requests.cancelCalls() },
+        cancelNetworkCalls = { upTo -> if (upTo != null) requests.cancelCalls(upTo) else requests.cancelCalls() },
         revokeEngine = { if (engineLazy.isInitialized()) engineLazy.value.revokeForNetworkStop() else null },
         finishEngineStop = { revoked ->
             if (engineLazy.isInitialized()) {
@@ -405,8 +405,8 @@ internal class SoloistNetworkController(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val isOffline: () -> Boolean,
     private val isWanted: () -> Boolean,
-    private val revokeRequests: () -> Unit,
-    private val cancelNetworkCalls: () -> Unit = {},
+    private val revokeRequests: () -> Long?,
+    private val cancelNetworkCalls: (Long?) -> Unit = {},
     private val revokeEngine: () -> Long?,
     private val finishEngineStop: (Long?) -> Unit,
     private val cancelRenewal: () -> Unit,
@@ -415,20 +415,23 @@ internal class SoloistNetworkController(
     private val lock = Any()
     private val epoch = AtomicLong(0L)
     private var stopPending = false
+    private var revokedRequestGeneration: Long? = null
     private var revokedGeneration: Long? = null
     private var dirty = false
     private var activeWorker: Any? = null
 
     fun onNetworkChanged(offline: Boolean) {
         epoch.incrementAndGet()
-        val revoked = if (offline) {
-            runCatching { revokeRequests() }
-            runCatching { revokeEngine() }.getOrNull()
-        } else null
+        val revokedReq = if (offline) runCatching { revokeRequests() }.getOrNull() else null
+        val revokedEng = if (offline) runCatching { revokeEngine() }.getOrNull() else null
         val startToken = synchronized(lock) {
             if (offline) {
                 stopPending = true
-                if (revoked != null) revokedGeneration = revoked
+                if (revokedReq != null) {
+                    val prev = revokedRequestGeneration
+                    revokedRequestGeneration = if (prev == null) revokedReq else maxOf(prev, revokedReq)
+                }
+                if (revokedEng != null) revokedGeneration = revokedEng
             }
             dirty = true
             if (activeWorker == null) Any().also { activeWorker = it } else null
@@ -457,24 +460,27 @@ internal class SoloistNetworkController(
 
     private fun drain(token: Any) {
         while (true) {
-            val (mustStop, revoked) = synchronized(lock) {
+            val (mustStop, revokedReq, revokedEng) = synchronized(lock) {
                 val pending = stopPending
-                val gen = revokedGeneration
+                val reqGen = revokedRequestGeneration
+                val engGen = revokedGeneration
                 stopPending = false
+                revokedRequestGeneration = null
                 revokedGeneration = null
                 dirty = false
-                pending to gen
+                Triple(pending, reqGen, engGen)
             }
             if (mustStop) {
-                runCatching { cancelNetworkCalls() }
-                runCatching { finishEngineStop(revoked) }
+                runCatching { cancelNetworkCalls(revokedReq) }
+                runCatching { finishEngineStop(revokedEng) }
                 runCatching { cancelRenewal() }
             }
             val observedEpoch = epoch.get()
             val currentlyOffline = runCatching { isOffline() }.getOrDefault(true)
             if (currentlyOffline) {
                 if (!mustStop) {
-                    runCatching { cancelNetworkCalls() }
+                    val gen = runCatching { revokeRequests() }.getOrNull()
+                    runCatching { cancelNetworkCalls(gen) }
                     runCatching { finishEngineStop(null) }
                     runCatching { cancelRenewal() }
                 }

@@ -79,7 +79,10 @@ class SoloistNetworkTest {
             ioDispatcher = Dispatchers.IO,
             isOffline = { SpotifyNetworkPolicy.manual.value },
             isWanted = { true },
-            revokeRequests = { requestsCancelledOnCaller.set(Thread.currentThread() === callerThread) },
+            revokeRequests = {
+                requestsCancelledOnCaller.set(Thread.currentThread() === callerThread)
+                1L
+            },
             revokeEngine = {
                 engineRevokedOnCaller.set(Thread.currentThread() === callerThread)
                 42L
@@ -134,7 +137,7 @@ class SoloistNetworkTest {
             ioDispatcher = Dispatchers.IO,
             isOffline = { SpotifyNetworkPolicy.manual.value },
             isWanted = { true },
-            revokeRequests = {},
+            revokeRequests = { 1L },
             revokeEngine = { stops.get().toLong() + 1L },
             finishEngineStop = {
                 if (stops.incrementAndGet() == 1) {
@@ -188,7 +191,7 @@ class SoloistNetworkTest {
             ioDispatcher = Dispatchers.IO,
             isOffline = { SpotifyNetworkPolicy.manual.value },
             isWanted = { true },
-            revokeRequests = {},
+            revokeRequests = { 1L },
             revokeEngine = { null },
             finishEngineStop = {},
             cancelRenewal = {
@@ -229,8 +232,8 @@ class SoloistNetworkTest {
             isOffline = { SpotifyNetworkPolicy.manual.value },
             isWanted = { true },
             revokeRequests = { network.revoke() },
-            cancelNetworkCalls = {
-                network.cancelCalls()
+            cancelNetworkCalls = { upTo ->
+                if (upTo != null) network.cancelCalls(upTo) else network.cancelCalls()
                 callsCancelled.countDown()
             },
             revokeEngine = { null },
@@ -265,6 +268,59 @@ class SoloistNetworkTest {
             SoloistSwitch.set(initial)
             SpotifyNetworkPolicy.setManual(wasManual)
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun cancelCallsCancelsOldGenerationAndSparesNewerOnlineCall() {
+        val initial = SoloistSwitch.current
+        val wasManual = SpotifyNetworkPolicy.manual.value
+        val network = SoloistNetwork()
+        val oldStarted = CountDownLatch(1)
+        val newStarted = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        var oldThread: Thread? = null
+        var newThread: Thread? = null
+        try {
+            SpotifyNetworkPolicy.setManual(false)
+            SoloistSwitch.set(SoloistChoice(wanted = true))
+
+            val oldLease = network.capture()
+            val oldClient = OkHttpClient.Builder().addInterceptor {
+                oldStarted.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+                throw IOException("old fixture")
+            }.build()
+            val oldCall = oldClient.newCall(Request.Builder().url("https://example.invalid/old").build())
+            oldThread = kotlin.concurrent.thread(isDaemon = true) {
+                runCatching { oldLease.execute(oldCall) { Unit } }
+            }
+            assertTrue(oldStarted.await(5, TimeUnit.SECONDS))
+
+            // Offline revokes oldLease's generation; then online resumes and starts a newer call.
+            val revokedGen = network.revoke()
+            val newLease = network.capture()
+            val newClient = OkHttpClient.Builder().addInterceptor {
+                newStarted.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+                throw IOException("new fixture")
+            }.build()
+            val newCall = newClient.newCall(Request.Builder().url("https://example.invalid/new").build())
+            newThread = kotlin.concurrent.thread(isDaemon = true) {
+                runCatching { newLease.execute(newCall) { Unit } }
+            }
+            assertTrue(newStarted.await(5, TimeUnit.SECONDS))
+
+            // Deferred IO cancellation for revokedGen must cancel oldCall and spare newCall.
+            network.cancelCalls(revokedGen)
+            assertTrue(oldCall.isCanceled())
+            assertFalse(newCall.isCanceled())
+        } finally {
+            release.countDown()
+            oldThread?.join(5_000)
+            newThread?.join(5_000)
+            SoloistSwitch.set(initial)
+            SpotifyNetworkPolicy.setManual(wasManual)
         }
     }
 }

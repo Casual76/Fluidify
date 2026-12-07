@@ -10,6 +10,7 @@ package dev.lelonio.square.playback.soloist
 
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -149,12 +150,21 @@ class SoloistEngine(
     /** Everything Soloist's WebSocket says, for the player (S4). */
     val events: SharedFlow<SoloistEvent> = _events.asSharedFlow()
 
+    private data class ActiveBuilds(val launching: String? = null, val running: String? = null) {
+        fun shas(): Set<String> = when {
+            launching != null && running != null -> setOf(launching, running)
+            launching != null -> setOf(launching)
+            running != null -> setOf(running)
+            else -> emptySet()
+        }
+    }
+
     private val lock = Any()
     @Volatile private var process: SoloistProcess? = null
     @Volatile private var pendingProcess: SoloistProcess? = null
     private val keyMutex = Mutex()
     @Volatile private var launching = false
-    @Volatile private var launchingSha: String? = null
+    private val activeBuilds = AtomicReference(ActiveBuilds())
     private var pairStartQueued = false
 
     /** Bumped by every [stop] or network revocation: lock-free so callers never wait on launch I/O. */
@@ -167,8 +177,7 @@ class SoloistEngine(
     private var networkRetryDelay: Long? = null
 
     /** The SHA-256 of the build the running Soloist was started from. */
-    @Volatile
-    private var runningSha: String? = null
+    private val runningSha: String? get() = activeBuilds.get().running
     @Volatile private var runningBuild: SoloistBuild? = null
     private var runningPairMode = false
     @Volatile private var runningOwner: String? = null
@@ -192,7 +201,7 @@ class SoloistEngine(
     val qualityWatch = SoloistQualityWatch(clock)
 
     init {
-        store.activeShas = { setOfNotNull(runningSha, launchingSha) }
+        store.activeShas = { activeBuilds.get().shas() }
         store.launchInFlight = { launching }
     }
 
@@ -296,6 +305,7 @@ class SoloistEngine(
                 if (_status.value.pairing) forgetPairing() else stop(force = true)
             }
         }
+        runCatching { store.flushPendingClockFloor() }
     }
 
     /** Starts Soloist if it should run and is not running. */
@@ -314,7 +324,7 @@ class SoloistEngine(
                 if (synchronized(lock) { generation.get() == launch }) diagnostics.add(SoloistDiagnostics.Event.START_FAILED)
             } finally {
                 val pairNext = synchronized(lock) {
-                    launchingSha = null
+                    activeBuilds.updateAndGet { it.copy(launching = null) }
                     launching = false
                     pairStartQueued.also { pairStartQueued = false }
                 }
@@ -355,7 +365,7 @@ class SoloistEngine(
         if (killed > 0) diagnostics.add(SoloistDiagnostics.Event.STRAYS_STOPPED)
         val hadRunning = running != null || runningSha != null
         withdraw()
-        runningSha = null
+        activeBuilds.updateAndGet { it.copy(running = null) }
         runningBuild = null
         runningOwner = null
         runningPairMode = false
@@ -519,7 +529,7 @@ class SoloistEngine(
             return
         }
         if (state.owner != owner) return
-        val candidate = store.pinLaunchCandidate { launchingSha = it } ?: return
+        val candidate = store.pinLaunchCandidate { sha -> activeBuilds.updateAndGet { it.copy(launching = sha) } } ?: return
         val (build, file) = candidate
         val sha = build.sha256
         if (!host.policy().allows(sha)) return
@@ -558,7 +568,7 @@ class SoloistEngine(
                 synchronized(lock) {
                     if (generation.get() != launch) throw SoloistBuildRejected("launch cancelled")
                     pendingProcess = child
-                    runningSha = sha
+                    activeBuilds.updateAndGet { it.copy(running = sha) }
                 }
             },
             admit = { approve ->
@@ -572,6 +582,10 @@ class SoloistEngine(
                         if (buildExpired(build)) throw SoloistLaunchExpired()
                         if (generation.get() != launch || !host.networkAllowed()) throw SoloistBuildRejected("launch revoked")
                         approve()
+                        if (generation.get() != launch || !host.networkAllowed()) {
+                            pendingProcess?.kill()
+                            throw SoloistBuildRejected("launch revoked")
+                        }
                     }
                 }
             },
@@ -584,7 +598,7 @@ class SoloistEngine(
             synchronized(lock) {
                 if (generation.get() == launch) {
                     pendingProcess = null
-                    runningSha = null
+                    activeBuilds.updateAndGet { it.copy(running = null) }
                 }
             }
             host.closeAudio()
@@ -603,7 +617,7 @@ class SoloistEngine(
                 expiredSaid = false
                 pendingProcess = null
                 startedAt = clock()
-                runningSha = sha
+                activeBuilds.updateAndGet { it.copy(running = sha, launching = null) }
                 runningBuild = build
                 runningPairMode = pairing
                 runningOwner = owner
@@ -620,7 +634,7 @@ class SoloistEngine(
             synchronized(lock) {
                 if (generation.get() == launch) {
                     pendingProcess = null
-                    runningSha = null
+                    activeBuilds.updateAndGet { it.copy(running = null) }
                     diagnostics.add(SoloistDiagnostics.Event.LAUNCH_CANCELLED)
                 }
             }
@@ -750,7 +764,7 @@ class SoloistEngine(
             val ranFor = clock() - startedAt
             synchronized(lock) {
                 process = null
-                runningSha = null
+                activeBuilds.updateAndGet { it.copy(running = null) }
                 runningBuild = null
                 runningPairMode = false
                 runningOwner = null

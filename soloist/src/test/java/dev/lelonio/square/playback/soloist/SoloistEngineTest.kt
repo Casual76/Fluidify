@@ -848,7 +848,7 @@ class SoloistEngineTest {
             isOffline = { dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value },
             isWanted = { true },
             revokeRequests = { network.revoke() },
-            cancelNetworkCalls = { network.cancelCalls() },
+            cancelNetworkCalls = { upTo -> if (upTo != null) network.cancelCalls(upTo) else network.cancelCalls() },
             revokeEngine = { s.engine.revokeForNetworkStop() },
             finishEngineStop = { revoked ->
                 if (revoked != null) s.engine.finishNetworkStop(revoked)

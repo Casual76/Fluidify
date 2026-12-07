@@ -499,7 +499,7 @@ abstract class CheckManifestComponents : DefaultTask() {
                             val actions = sortedSetOf<String>()
                             val categories = sortedSetOf<String>()
                             val datas = sortedSetOf<String>()
-                            val uriGroups = sortedSetOf<String>()
+                            val uriGroups = mutableListOf<String>()
                             val filterChildren = child.childNodes
                             for (k in 0 until filterChildren.length) {
                                 val entry = filterChildren.item(k) as? org.w3c.dom.Element ?: continue
