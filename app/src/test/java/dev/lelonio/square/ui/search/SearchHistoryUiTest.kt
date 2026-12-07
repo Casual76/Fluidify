@@ -25,11 +25,14 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -103,7 +106,8 @@ class SearchHistoryUiTest {
                 val entriesHolder = remember { entriesState ?: mutableStateOf(history) }
                 val entries = entriesHolder.value
                 val accountHolder = remember { accountState ?: mutableStateOf<String?>("account-a") }
-                removal = rememberHistoryRemoval(notices, entries, accountHolder.value) { uri, owner ->
+                val currentSession = accountHolder.value
+                removal = rememberHistoryRemoval(notices, entries, currentSession) { uri, owner ->
                     commitAccounts += owner
                     if (onCommit != null) onCommit(uri)
                     else {
@@ -118,9 +122,11 @@ class SearchHistoryUiTest {
                             contentPadding = PaddingValues(0.dp), nowPlayingUri = null,
                             onClientIdChange = {}, onConnectWebApi = {},
                             onPlayTrack = { list, index -> played = list to index },
-                            history = removal.visible(entries), onClearHistory = {}, onEnqueue = {},
+                            history = removal.visible(entries),
+                            historySession = currentSession,
+                            onClearHistory = {}, onEnqueue = {},
                             onTrackMenu = {}, onOpenContext = { opened = it },
-                            onRemoveHistory = { removal.remove(it, accountHolder.value) },
+                            onRemoveHistory = { removal.remove(it, currentSession) },
                             hasPendingHistoryRemoval = removal.hasPending,
                         )
                         bottomBar()
@@ -559,6 +565,59 @@ class SearchHistoryUiTest {
         }
         compose.waitForIdle()
         assertEquals(emptyList<Pair<String, String?>>(), written)
+    }
+
+    @Test fun anOpenSwipeCapsuleOnSessionAClosesWhenSessionBHasTheSameEntry() {
+        val entries = mutableStateOf(mixed)
+        val session = mutableStateOf<String?>("lineage-a")
+        val committed = mutableListOf<String>()
+        show(mixed, entriesState = entries, accountState = session, onCommit = {
+            committed += it
+            Job().apply { complete() }
+        })
+        fun openStartCapsule(index: Int) {
+            compose.onAllNodesWithTag("search-history-row")[index].performTouchInput {
+                down(center)
+                repeat(5) { moveBy(androidx.compose.ui.geometry.Offset(18f, 0f)) }
+                advanceEventTime(160)
+                up()
+            }
+            compose.mainClock.advanceTimeBy(500)
+            compose.waitForIdle()
+        }
+        // Control on session A: the drag opens the start capsule without committing, and tapping
+        // the revealed left action zone removes the row.
+        openStartCapsule(0)
+        compose.runOnIdle { assertTrue(!removal.hasPending) }
+        compose.onAllNodesWithTag("search-history-row")[0].performTouchInput {
+            click(androidx.compose.ui.geometry.Offset(32.dp.toPx(), centerY))
+        }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText("Some Artist").assertDoesNotExist()
+        compose.onNodeWithText(word(R.string.undo)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
+
+        // Repeat the exact same open-capsule drag on session A, then switch to session B while B
+        // has the same URI at the same position.
+        opened = null
+        openStartCapsule(0)
+        compose.runOnIdle { assertTrue(!removal.hasPending) }
+        compose.runOnIdle { session.value = "lineage-b" }
+        compose.waitForIdle()
+
+        // Tapping the exact same left zone where A's Remove capsule sat must NOT remove B's entry.
+        compose.onAllNodesWithTag("search-history-row")[0].performTouchInput {
+            click(androidx.compose.ui.geometry.Offset(32.dp.toPx(), centerY))
+        }
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.runOnIdle {
+            removal.flush()
+            assertTrue(!removal.hasPending)
+            assertEquals(emptyList<String>(), committed)
+            assertEquals(artist, opened)
+        }
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
     }
 
     private fun noticeBounds() = compose.onNode(

@@ -1484,6 +1484,7 @@ fun SquareApp(
                                     playSelection(tracks, index, null, false, searchLabel, 0L)
                                 },
                                 history = historyRemoval.visible(searchHistory),
+                                historySession = searchHistorySession,
                                 onClearHistory = {
                                     historyRemoval.clearPending()
                                     viewModel.clearSearchHistory()
