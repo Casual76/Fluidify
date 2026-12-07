@@ -283,6 +283,7 @@
     <string name="new_playlist">New playlist</string>
     <string name="rename">Rename</string>
     <string name="delete">Delete</string>
+    <string name="remove">Remove</string>
     <string name="playlist_name">Playlist name</string>
     <string name="create">Create</string>
     <string name="update_prompt">Download and install it now?</string>

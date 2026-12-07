@@ -277,6 +277,7 @@
     <string name="new_playlist">नई प्लेलिस्ट</string>
     <string name="rename">नाम बदलें</string>
     <string name="delete">मिटाएँ</string>
+    <string name="remove">हटाएँ</string>
     <string name="playlist_name">प्लेलिस्ट का नाम</string>
     <string name="create">बनाएँ</string>
     <string name="update_prompt">अभी डाउनलोड करके इंस्टॉल करें?</string>

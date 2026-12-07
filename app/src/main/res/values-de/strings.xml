@@ -262,6 +262,7 @@
     <string name="new_playlist">Neue Playlist</string>
     <string name="rename">Umbenennen</string>
     <string name="delete">Löschen</string>
+    <string name="remove">Entfernen</string>
     <string name="playlist_name">Name der Playlist</string>
     <string name="create">Erstellen</string>
     <string name="update_prompt">Jetzt herunterladen und installieren?</string>

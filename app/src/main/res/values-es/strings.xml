@@ -267,6 +267,7 @@
     <string name="new_playlist">Nueva lista</string>
     <string name="rename">Renombrar</string>
     <string name="delete">Eliminar</string>
+    <string name="remove">Quitar</string>
     <string name="playlist_name">Nombre de la lista</string>
     <string name="create">Crear</string>
     <string name="update_prompt">¿Descargarlo e instalarlo ahora?</string>

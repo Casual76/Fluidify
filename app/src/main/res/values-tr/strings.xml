@@ -277,6 +277,7 @@
     <string name="new_playlist">Yeni çalma listesi</string>
     <string name="rename">Yeniden adlandır</string>
     <string name="delete">Sil</string>
+    <string name="remove">Kaldır</string>
     <string name="playlist_name">Çalma listesi adı</string>
     <string name="create">Oluştur</string>
     <string name="update_prompt">Şimdi indirilip yüklensin mi?</string>
