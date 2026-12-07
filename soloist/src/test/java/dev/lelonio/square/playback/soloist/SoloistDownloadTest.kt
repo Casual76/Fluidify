@@ -485,4 +485,157 @@ class SoloistDownloadTest {
         assertNull(SoloistRemotePolicy.parseOrNull("{}"))
     }
 
+    @Test
+    fun corruptOrEmptyPolicyFileFailsClosedUntilValidPolicyIsWritten() {
+        val home = tempDir()
+        val policyFile = SoloistPolicyFile(home)
+        val diskFile = File(home, "policy.json")
+
+        // Absent file -> NONE.
+        assertEquals(SoloistRemotePolicy.NONE, policyFile.read())
+
+        // Valid policy written -> read back accurately.
+        val blocked = SoloistRemotePolicy(suspended = false, blockedSha256 = setOf("a".repeat(64)), message = "stop")
+        policyFile.write(blocked)
+        assertEquals(blocked, policyFile.read())
+
+        // Corrupt JSON, empty file, empty object, or invalid schema -> fail closed (suspended = true).
+        for (bad in listOf("{broken", "", "   ", "{}", """{"soloist":{"suspended":"yes"}}""")) {
+            diskFile.writeText(bad)
+            val read = policyFile.read()
+            assertTrue("Expected suspended=true for '$bad'", read.suspended)
+            assertFalse(read.allows("a".repeat(64)))
+            assertFalse(read.allows(null))
+        }
+
+        // Unreadable path (directory at policy.json) -> fail closed.
+        val dirHome = tempDir()
+        File(dirHome, "policy.json").mkdirs()
+        assertTrue(SoloistPolicyFile(dirHome).read().suspended)
+
+        // Recovery after a valid refresh writes a clean policy.
+        policyFile.write(SoloistRemotePolicy.NONE)
+        assertEquals(SoloistRemotePolicy.NONE, policyFile.read())
+    }
+
+    @Test
+    fun pruneRemovesObsoleteBuildsAndMigratedLegacyCopiesWhileKeepingCurrentPreviousAndRunning() {
+        val home = tempDir()
+        var now = 10_000L
+        val store = SoloistBuildStore(home) { now }
+
+        // Start from legacy soloist + soloist.previous layout before migration.
+        val legacyPrev = File(home, "soloist.previous").apply { writeBytes(elf(4096)) }
+        val legacyCur = File(home, "soloist").apply { writeBytes(elf(8192)) }
+        val sha0 = SoloistBuildStore.sha256(legacyPrev)
+        val sha1 = SoloistBuildStore.sha256(legacyCur)
+        store.write(
+            SoloistBuilds(
+                current = SoloistBuild(sha1, legacyCur.length(), "L1", now, confirmed = true),
+                previous = SoloistBuild(sha0, legacyPrev.length(), "L0", now - 1_000L, confirmed = true),
+                clockFloor = now,
+            ),
+        )
+
+        // Before migration, legacy copies are still referenced and must not be deleted.
+        store.prune()
+        assertTrue(legacyCur.isFile)
+        assertTrue(legacyPrev.isFile)
+
+        fun stage(size: Int): Pair<File, String> {
+            val file = File(home, "incoming-$size").apply { writeBytes(elf(size)) }
+            return file to SoloistBuildStore.sha256(file)
+        }
+
+        // Install build 2: migrates sha1 -> build-<sha1>, prunes sha0 and both legacy copies.
+        now += 1_000L
+        val (f2, sha2) = stage(12_288)
+        assertTrue(store.install(f2, sha2, "L2"))
+        assertTrue(File(home, "build-$sha2").isFile)
+        assertTrue(File(home, "build-$sha1").isFile)
+        assertFalse(File(home, "build-$sha0").exists())
+        assertFalse(legacyCur.exists())
+        assertFalse(legacyPrev.exists())
+
+        // Confirm build 2, keep sha1 protected as currently running, install build 3.
+        store.confirmLaunch(sha2)
+        var running: String? = sha1
+        store.activeSha = { running }
+        now += 1_000L
+        val (f3, sha3) = stage(16_384)
+        assertTrue(store.install(f3, sha3, "L3"))
+        assertEquals(sha3, store.read().current?.sha256)
+        assertEquals(sha2, store.read().previous?.sha256)
+        assertTrue(File(home, "build-$sha3").isFile)
+        assertTrue(File(home, "build-$sha2").isFile)
+        assertTrue("runningSha must stay intact while running", File(home, "build-$sha1").isFile)
+
+        // Confirm build 3 and install build 4: sha2 is pruned, sha1 still protected by activeSha.
+        store.confirmLaunch(sha3)
+        now += 1_000L
+        val (f4, sha4) = stage(20_480)
+        assertTrue(store.install(f4, sha4, "L4"))
+        assertTrue(File(home, "build-$sha4").isFile)
+        assertTrue(File(home, "build-$sha3").isFile)
+        assertTrue(File(home, "build-$sha1").isFile)
+        assertFalse(File(home, "build-$sha2").exists())
+
+        // After running process stops, explicit keepSha still protects sha1, empty prune removes it.
+        running = null
+        store.prune(keepSha = setOf(sha1))
+        assertTrue(File(home, "build-$sha1").isFile)
+        store.prune()
+        assertFalse(File(home, "build-$sha1").exists())
+        assertTrue(File(home, "build-$sha4").isFile)
+        assertTrue(File(home, "build-$sha3").isFile)
+
+        // Rollback removes displaced sha4 and keeps restored sha3.
+        assertTrue(store.rollBack())
+        assertEquals(sha3, store.read().current?.sha256)
+        assertTrue(File(home, "build-$sha3").isFile)
+        assertFalse(File(home, "build-$sha4").exists())
+    }
+
+    @Test
+    fun effectiveNowAvoidsFrequentDiskWritesDetectsInHourRollbackAndPersistsHourlyOrOnDemand() {
+        val home = tempDir()
+        var now = 1_000_000L
+        val store = SoloistBuildStore(home) { now }
+        val candidate = File(home, "b").apply { writeBytes(elf(4096)) }
+        store.install(candidate, SoloistBuildStore.sha256(candidate), "L0")
+        val baselineWrites = store.diskWrites
+        assertEquals(1_000_000L, store.read().clockFloor)
+
+        // 20 ticks every 30 s (10 minutes): advances in memory with zero disk rewrites.
+        repeat(20) {
+            now += 30_000L
+            assertEquals(now, store.effectiveNow())
+        }
+        assertEquals(1_600_000L, now)
+        assertEquals(baselineWrites, store.diskWrites)
+        assertEquals(1_000_000L, store.read().clockFloor)
+
+        // Clock rollback inside the hour (still above disk floor, below memClockFloor) is detected immediately.
+        now = 1_300_000L
+        assertTrue(store.clockRolledBack())
+        assertEquals(1_600_000L, store.effectiveNow())
+        assertEquals(baselineWrites, store.diskWrites)
+
+        // Reaching >= 1 hour past disk floor persists durably to builds.json.
+        now = 1_000_000L + SoloistBuildStore.CLOCK_FLOOR_PERSIST_MS
+        assertFalse(store.clockRolledBack())
+        assertEquals(now, store.effectiveNow())
+        assertEquals(baselineWrites + 1, store.diskWrites)
+        assertEquals(now, store.read().clockFloor)
+        assertTrue(SoloistBuildStore(home) { now - 1L }.clockRolledBack())
+
+        // Explicit persist = true writes immediately when advanced, and skips redundant writes at same time.
+        now += 300_000L
+        assertEquals(now, store.effectiveNow(persist = true))
+        assertEquals(baselineWrites + 2, store.diskWrites)
+        assertEquals(now, store.read().clockFloor)
+        assertEquals(now, store.effectiveNow(persist = true))
+        assertEquals(baselineWrites + 2, store.diskWrites)
+    }
+
 }

@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import dev.lelonio.square.playback.ConnectName
 import dev.lelonio.square.data.SpotifyNetworkPolicy
 import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -195,16 +196,30 @@ class Soloist private constructor(context: Context) {
         }
     }
 
+    private val networkController = SoloistNetworkController(
+        scope = scope,
+        isOffline = { SpotifyNetworkPolicy.manual.value },
+        isWanted = { SoloistSwitch.current.wanted && !SoloistSwitch.current.remoteOff },
+        cancelRequests = { requests.cancel() },
+        revokeEngine = { if (engineLazy.isInitialized()) engineLazy.value.revokeForNetworkStop() else null },
+        finishEngineStop = { revoked ->
+            if (engineLazy.isInitialized()) {
+                val e = engineLazy.value
+                if (revoked != null) e.finishNetworkStop(revoked)
+                e.reevaluate()
+            }
+        },
+        cancelRenewal = { SoloistRenewalWorker.cancel(app) },
+        scheduleRenewal = {
+            if (SoloistRuntime.isSupported(app) && !SpotifyNetworkPolicy.manual.value) {
+                SoloistRenewalWorker.schedule(app)
+            }
+        },
+    )
+
     private fun observeNetwork() {
         SpotifyNetworkPolicy.observe { offline ->
-            if (offline) {
-                engine.killForNetworkStop()
-                requests.cancel()
-                engine.reevaluate()
-                runCatching { SoloistRenewalWorker.cancel(app) }
-            } else if (SoloistSwitch.current.wanted) {
-                runCatching { SoloistRenewalWorker.schedule(app) }
-            }
+            networkController.onNetworkChanged(offline)
         }
     }
 
@@ -268,7 +283,7 @@ class Soloist private constructor(context: Context) {
 
     val diagnostics = SoloistDiagnostics()
 
-    val engine: SoloistEngine by lazy {
+    private val engineLazy = lazy {
         SoloistEngine(
             host = AndroidSoloistHost(
                 app, settings, { effectivePolicy() }, { verifiedUsername.takeIf { pendingCleanups.value == 0 } },
@@ -293,6 +308,8 @@ class Soloist private constructor(context: Context) {
             scope = scope,
         )
     }
+
+    val engine: SoloistEngine get() = engineLazy.value
 
     val updater: SoloistUpdater by lazy {
         SoloistUpdater(
@@ -372,5 +389,105 @@ class Soloist private constructor(context: Context) {
             pendingCleanups.first { it == 0 }
         }
 
+    }
+}
+
+/**
+ * Handles [SpotifyNetworkPolicy] transitions without blocking or throwing on the caller's thread.
+ * Revocation of in-flight network requests and engine generation runs synchronously; process
+ * teardown, `/proc` stray scans and WorkManager updates are serialized on [ioDispatcher].
+ */
+internal class SoloistNetworkController(
+    private val scope: CoroutineScope,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val isOffline: () -> Boolean,
+    private val isWanted: () -> Boolean,
+    private val cancelRequests: () -> Unit,
+    private val revokeEngine: () -> Long?,
+    private val finishEngineStop: (Long?) -> Unit,
+    private val cancelRenewal: () -> Unit,
+    private val scheduleRenewal: () -> Unit,
+) {
+    private val lock = Any()
+    private var stopPending = false
+    private var revokedGeneration: Long? = null
+    private var dirty = false
+    private var activeWorker: Any? = null
+
+    fun onNetworkChanged(offline: Boolean) {
+        if (offline) {
+            runCatching { cancelRequests() }
+            val revoked = runCatching { revokeEngine() }.getOrNull()
+            synchronized(lock) {
+                stopPending = true
+                if (revoked != null) revokedGeneration = revoked
+                dirty = true
+                ensureWorkerLocked()
+            }
+        } else {
+            synchronized(lock) {
+                dirty = true
+                ensureWorkerLocked()
+            }
+        }
+    }
+
+    private fun ensureWorkerLocked() {
+        if (activeWorker != null) return
+        val token = Any()
+        activeWorker = token
+        val launched = runCatching {
+            scope.launch(ioDispatcher) {
+                try {
+                    drain(token)
+                } finally {
+                    synchronized(lock) {
+                        if (activeWorker === token) activeWorker = null
+                    }
+                }
+            }
+        }
+        if (launched.isFailure) {
+            activeWorker = null
+        }
+    }
+
+    private fun drain(token: Any) {
+        while (true) {
+            val (mustStop, revoked) = synchronized(lock) {
+                val pending = stopPending
+                val gen = revokedGeneration
+                stopPending = false
+                revokedGeneration = null
+                dirty = false
+                pending to gen
+            }
+            if (mustStop) {
+                runCatching { finishEngineStop(revoked) }
+                runCatching { cancelRenewal() }
+            }
+            val currentlyOffline = runCatching { isOffline() }.getOrDefault(true)
+            if (currentlyOffline) {
+                if (!mustStop) {
+                    runCatching { finishEngineStop(null) }
+                    runCatching { cancelRenewal() }
+                }
+            } else {
+                val hasPendingStop = synchronized(lock) { stopPending }
+                if (!hasPendingStop &&
+                    runCatching { isWanted() }.getOrDefault(false) &&
+                    !runCatching { isOffline() }.getOrDefault(true)
+                ) {
+                    runCatching { scheduleRenewal() }
+                }
+            }
+            val more = synchronized(lock) {
+                if (dirty || stopPending) true else {
+                    if (activeWorker === token) activeWorker = null
+                    false
+                }
+            }
+            if (!more) break
+        }
     }
 }

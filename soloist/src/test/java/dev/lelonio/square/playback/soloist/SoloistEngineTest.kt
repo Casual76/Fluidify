@@ -759,4 +759,52 @@ class SoloistEngineTest {
         } finally { s.engine.stop() }
     }
 
+    @Test
+    fun revokeForNetworkStopInvalidatesSynchronouslyAndFinishNetworkStopTearsDownSafely() {
+        val s = setup(listOf(running to 0), holding = true)
+        val host = s.host as Host
+        try {
+            s.engine.start()
+            waitFor("ready") { s.engine.accountConfirmed() }
+            host.networkAllowed = false
+            val revoked = s.engine.revokeForNetworkStop()
+            assertTrue(revoked != null)
+            // Revocation is non-blocking and logical: commands are immediately refused,
+            // while process teardown happens when finishNetworkStop runs off the caller thread.
+            assertFalse(s.engine.send(SoloistMessages.play()))
+            assertTrue(s.launcher.processes.single().isAlive())
+            s.engine.finishNetworkStop(revoked!!)
+            assertFalse(s.launcher.processes.single().isAlive())
+            assertFalse(s.engine.status.value.running)
+
+            // Back online with a new session: a stale finishNetworkStop must not kill the newer session.
+            host.networkAllowed = true
+            s.engine.start()
+            waitFor("restarted") { s.engine.accountConfirmed() }
+            s.engine.finishNetworkStop(revoked)
+            assertTrue(s.launcher.processes.last().isAlive())
+            assertTrue(s.engine.status.value.running)
+        } finally { s.engine.stop() }
+    }
+
+    @Test
+    fun inMemoryClockRollbackWithinTheHourStopsRunningProcess() {
+        var now = 1_000_000L
+        val s = setup(listOf(emptyList<String>() to 0), holding = true, wallClock = { now })
+        try {
+            s.engine.start()
+            s.scope.runCurrent()
+            assertTrue(s.launcher.processes.single().isAlive())
+            now += 5 * 60_000L
+            assertEquals(now, s.store.effectiveNow())
+            assertEquals(1_000_000L, s.store.read().clockFloor)
+            // Roll back inside the hour (still above disk floor, below memClockFloor).
+            now -= 2 * 60_000L
+            s.engine.onClockChanged()
+            assertFalse(s.launcher.processes.single().isAlive())
+            assertTrue(s.engine.status.value.expired)
+            assertEquals(1, (s.host as Host).expired)
+        } finally { s.engine.stop() }
+    }
+
 }

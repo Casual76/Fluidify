@@ -189,6 +189,10 @@ class SoloistEngine(
     private val signInRetry = SignInRetry(clock)
     val qualityWatch = SoloistQualityWatch(clock)
 
+    init {
+        store.activeSha = { runningSha }
+    }
+
     // ------------------------------------------------------------ the choice
 
     /** Everything the choice of engine depends on, now. */
@@ -265,6 +269,32 @@ class SoloistEngine(
         (process ?: pendingProcess)?.kill()
     }
 
+    /** Immediate, non-blocking logical revocation on the caller's thread. */
+    internal fun revokeForNetworkStop(): Long? = synchronized(lock) {
+        val active = process != null || pendingProcess != null || launching || _status.value.pairing
+        if (!active) return null
+        ++generation
+    }.also {
+        if (it != null) socketGeneration++
+    }
+
+    /** Completes a network stop off the caller's thread without killing a newer online session. */
+    internal fun finishNetworkStop(revokedGeneration: Long) {
+        synchronized(lock) {
+            if (generation != revokedGeneration && host.networkAllowed()) return
+            (process ?: pendingProcess)?.kill()
+        }
+        synchronized(this) {
+            val shouldStop = synchronized(lock) {
+                val active = process != null || pendingProcess != null || launching || _status.value.pairing
+                active && (generation == revokedGeneration || !host.networkAllowed())
+            }
+            if (shouldStop) {
+                if (_status.value.pairing) forgetPairing() else stop(force = true)
+            }
+        }
+    }
+
     /** Starts Soloist if it should run and is not running. */
     @Synchronized
     fun start() {
@@ -319,6 +349,7 @@ class SoloistEngine(
         }
         val killed = strays(host.home)
         if (killed > 0) diagnostics.add(SoloistDiagnostics.Event.STRAYS_STOPPED)
+        val hadRunning = running != null || runningSha != null
         withdraw()
         runningSha = null
         runningBuild = null
@@ -331,6 +362,10 @@ class SoloistEngine(
                 // A restart in the middle of a pairing (the sign-in retry) goes on pairing.
                 pairing = it.pairing,
             )
+        }
+        if (!force) {
+            if (hadRunning) runCatching { store.effectiveNow(persist = true) }
+            runCatching { store.prune() }
         }
     }
 
@@ -485,6 +520,7 @@ class SoloistEngine(
             return
         }
         store.effectiveNow()
+        runCatching { store.prune(setOf(sha)) }
         val secret = runBlocking { keyMutex.withLock { readKey()?.takeIf { it.owner == owner }?.secret } }
         if (secret == null) {
             diagnostics.add(SoloistDiagnostics.Event.NO_KEY)
@@ -600,7 +636,7 @@ class SoloistEngine(
 
     private fun expired(builds: SoloistBuilds, deadline: Long?): Boolean {
         val now = store.currentTime()
-        return now < builds.clockFloor || deadline != null && now >= deadline
+        return now < store.clockFloor(builds) || deadline != null && now >= deadline
     }
 
     private fun buildExpired(build: SoloistBuild): Boolean {
@@ -723,6 +759,8 @@ class SoloistEngine(
                 account = null, deviceId = null, accountMatch = AccountMatch.UNKNOWN) }
             diagnostics.add(SoloistDiagnostics.Event.EXITED)
             if (!host.wanted() || !host.networkAllowed() || owner != owner()) return
+            runCatching { store.effectiveNow(persist = true) }
+            runCatching { store.prune() }
             if (code == SoloistCrashPolicy.EXIT_EXPIRED || expiredSaid) {
                 onExpiredExit(sha)
                 return

@@ -322,12 +322,23 @@ data class SoloistRemotePolicy(
 class SoloistPolicyFile(private val home: File) {
     private val file get() = File(home, "policy.json")
 
-    fun read(): SoloistRemotePolicy = runCatching { SoloistRemotePolicy.parse(file.readText()) }.getOrDefault(SoloistRemotePolicy.NONE)
+    @Synchronized
+    fun read(): SoloistRemotePolicy {
+        if (!java.nio.file.Files.exists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            return SoloistRemotePolicy.NONE
+        }
+        val text = runCatching { file.readText() }.getOrNull() ?: return FAIL_CLOSED
+        return SoloistRemotePolicy.parseOrNull(text) ?: FAIL_CLOSED
+    }
 
     @Synchronized
     fun write(policy: SoloistRemotePolicy) {
         home.mkdirs()
         writeAtomically(file, policy.toManifest())
+    }
+
+    private companion object {
+        val FAIL_CLOSED = SoloistRemotePolicy(suspended = true)
     }
 }
 
@@ -344,13 +355,32 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
     private val legacyPrevious get() = File(home, "soloist.previous")
     private val record get() = File(home, "builds.json")
 
+    @Volatile
+    private var memClockFloor: Long = 0L
+
+    @Volatile
+    internal var activeSha: () -> String? = { null }
+
+    internal var diskWrites: Int = 0
+        private set
+
     fun read(): SoloistBuilds = runCatching { json.decodeFromString(SoloistBuilds.serializer(), record.readText()) }
         .getOrDefault(SoloistBuilds())
 
     @Synchronized
     fun write(builds: SoloistBuilds, publish: (() -> Unit) -> Unit = { it() }) {
         home.mkdirs()
-        writeAtomically(record, json.encodeToString(SoloistBuilds.serializer(), builds), publish)
+        var committed = false
+        writeAtomically(record, json.encodeToString(SoloistBuilds.serializer(), builds)) { replace ->
+            publish {
+                replace()
+                committed = true
+            }
+        }
+        if (committed) {
+            diskWrites++
+            if (builds.clockFloor > memClockFloor) memClockFloor = builds.clockFloor
+        }
     }
 
     private fun digestFile(sha: String): File {
@@ -376,23 +406,35 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
     @Synchronized
     fun isBroken(): Boolean = read().current != null && verifiedBinary() == null
 
-    /** The recorded floor survives process and device restarts, including a backwards wall clock. */
+    /** Highest wall clock observed across disk and this process. */
+    fun clockFloor(builds: SoloistBuilds = read()): Long = maxOf(builds.clockFloor, memClockFloor)
+
+    /**
+     * The recorded floor survives process and device restarts, including a backwards wall clock.
+     * Advances the in-memory floor immediately; writes `builds.json` only when [persist] is true
+     * or the floor has moved at least [CLOCK_FLOOR_PERSIST_MS] past disk.
+     */
     @Synchronized
-    fun effectiveNow(): Long {
+    fun effectiveNow(persist: Boolean = false): Long {
         val builds = read()
-        val at = maxOf(now(), builds.clockFloor)
-        if (at > builds.clockFloor) write(builds.copy(clockFloor = at))
+        val at = maxOf(now(), builds.clockFloor, memClockFloor)
+        memClockFloor = at
+        if (at > builds.clockFloor && (persist || at - builds.clockFloor >= CLOCK_FLOOR_PERSIST_MS)) {
+            write(builds.copy(clockFloor = at))
+        }
         return at
     }
 
     @Synchronized
     fun install(candidate: File, sha256: String, lastModified: String?, publish: (() -> Unit) -> Unit = { it() }): Boolean {
         val builds = read()
-        val at = maxOf(now(), builds.clockFloor)
+        val at = maxOf(now(), builds.clockFloor, memClockFloor)
+        memClockFloor = at
         val current = builds.current
         if (current?.sha256 == sha256 && verifiedBinary() != null) {
             candidate.delete()
             write(builds.copy(checkedAt = at, clockFloor = at), publish)
+            prune()
             return false
         }
         // Copy legacy builds without touching their old paths until the new pointer is durable.
@@ -418,6 +460,7 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
             deadlines = builds.deadlines + listOfNotNull(current, builds.previous, downloaded)
                 .associate { it.sha256 to minOf(it.expiry(), builds.deadlines[it.sha256] ?: Long.MAX_VALUE) },
         ), publish)
+        prune()
         return true
     }
 
@@ -429,9 +472,49 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
     }
 
     /** If the wall clock rolls back, admission fails closed until time catches up. */
-    fun clockRolledBack(): Boolean = now() < read().clockFloor
+    fun clockRolledBack(builds: SoloistBuilds = read()): Boolean = now() < clockFloor(builds)
 
     internal fun currentTime(): Long = now()
+
+    /**
+     * Deletes unreferenced `build-<sha>` binaries and migrated legacy copies while keeping
+     * `current`, `previous`, any active running build, and [keepSha].
+     */
+    @Synchronized
+    fun prune(keepSha: Set<String> = emptySet()) {
+        val builds = read()
+        val keep = buildSet {
+            builds.current?.sha256?.lowercase()?.let(::add)
+            builds.previous?.sha256?.lowercase()?.let(::add)
+            activeSha()?.lowercase()?.let(::add)
+            keepSha.forEach { add(it.lowercase()) }
+        }
+        home.listFiles().orEmpty().forEach { file ->
+            if (!file.isFile) return@forEach
+            val match = BUILD_FILE.matchEntire(file.name) ?: return@forEach
+            if (match.groupValues[1] !in keep) runCatching { file.delete() }
+        }
+        if (legacyCurrent.isFile || legacyPrevious.isFile) {
+            val verified = mutableMapOf<String, Boolean>()
+            fun hasDigestFile(sha: String): Boolean = verified.getOrPut(sha.lowercase()) {
+                val file = runCatching { digestFile(sha.lowercase()) }.getOrNull() ?: return@getOrPut false
+                file.isFile && runCatching { sha256(file) }.getOrNull() == sha.lowercase()
+            }
+            val currentReady = builds.current == null || hasDigestFile(builds.current.sha256)
+            val previousReady = builds.previous == null || hasDigestFile(builds.previous.sha256)
+            val missingKeep = keep.filterNot(::hasDigestFile).toSet()
+            if (legacyCurrent.isFile && currentReady &&
+                (missingKeep.isEmpty() || runCatching { sha256(legacyCurrent) }.getOrNull() !in missingKeep)
+            ) {
+                runCatching { legacyCurrent.delete() }
+            }
+            if (legacyPrevious.isFile && previousReady &&
+                (missingKeep.isEmpty() || runCatching { sha256(legacyPrevious) }.getOrNull() !in missingKeep)
+            ) {
+                runCatching { legacyPrevious.delete() }
+            }
+        }
+    }
 
     private fun preserve(build: SoloistBuild, legacy: File): Boolean {
         val destination = digestFile(build.sha256)
@@ -454,44 +537,56 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
     /** Rolls back by changing only the pointer. The candidate cannot displace the reserve again. */
     @Synchronized
     fun rollBack(allowed: (String) -> Boolean = { true }): Boolean {
-        val at = effectiveNow()
         val builds = read()
+        val at = maxOf(now(), builds.clockFloor, memClockFloor)
+        memClockFloor = at
         val previous = builds.previous ?: return false
         if (!allowed(previous.sha256) || previous.expiry() <= at || !preserve(previous, legacyPrevious)) return false
         var restored = false
-        write(builds.copy(current = previous, previous = null)) { replace ->
+        write(builds.copy(current = previous, previous = null, clockFloor = at)) { replace ->
             val currentTime = now()
-            if (allowed(previous.sha256) && currentTime >= builds.clockFloor && currentTime < previous.expiry()) {
+            if (allowed(previous.sha256) && currentTime >= at && currentTime < previous.expiry()) {
                 replace()
                 restored = true
             }
         }
+        if (restored) prune()
         return restored
     }
 
     @Synchronized
     fun recordExpiry(sha256: String, daysLeft: Int) {
-        val now = effectiveNow()
+        val at = effectiveNow(persist = false)
         val days = daysLeft.toLong().coerceIn(-1L, SoloistRenewal.LIFETIME_DAYS)
-        recordDeadline(sha256, now + days * DAY_MS)
+        recordDeadline(sha256, at + days * DAY_MS, at)
     }
 
     @Synchronized
-    fun markExpired(sha256: String) = recordDeadline(sha256, effectiveNow())
+    fun markExpired(sha256: String) {
+        val at = effectiveNow(persist = false)
+        recordDeadline(sha256, at, at)
+    }
 
-    private fun recordDeadline(sha: String, deadline: Long) {
+    private fun recordDeadline(sha: String, deadline: Long, floor: Long) {
         val builds = read()
+        val newFloor = maxOf(builds.clockFloor, memClockFloor, floor)
+        memClockFloor = newFloor
         val old = listOfNotNull(builds.current, builds.previous).firstOrNull { it.sha256 == sha }
         val expiry = minOf(deadline, old?.expiresAt ?: Long.MAX_VALUE, builds.deadlines[sha] ?: Long.MAX_VALUE)
         fun SoloistBuild?.withDeadline() = this?.let { if (it.sha256 == sha) it.copy(expiresAt = expiry) else it }
-        write(builds.copy(current = builds.current.withDeadline(), previous = builds.previous.withDeadline(),
-            deadlines = builds.deadlines + (sha to expiry)))
+        write(builds.copy(
+            current = builds.current.withDeadline(),
+            previous = builds.previous.withDeadline(),
+            clockFloor = newFloor,
+            deadlines = builds.deadlines + (sha to expiry),
+        ))
     }
 
     @Synchronized
     fun recordChecked(lastModified: String? = null, publish: (() -> Unit) -> Unit = { it() }) {
         val builds = read()
-        val at = maxOf(now(), builds.clockFloor)
+        val at = maxOf(now(), builds.clockFloor, memClockFloor)
+        memClockFloor = at
         val current = builds.current
         val updated = if (current != null && lastModified != null) {
             current.copy(lastModified = lastModified, expiresAt = current.expiry())
@@ -501,6 +596,8 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
 
     companion object {
         const val DAY_MS = 24L * 60 * 60 * 1000
+        const val CLOCK_FLOOR_PERSIST_MS = 60L * 60 * 1000
+        private val BUILD_FILE = Regex("^build-([0-9a-f]{64})$")
 
         fun sha256(file: File): String = file.inputStream().use { input ->
             val digest = MessageDigest.getInstance("SHA-256")

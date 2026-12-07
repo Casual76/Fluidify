@@ -56,13 +56,27 @@ data class SoloistAudioState(
  * cannot be handled is dropped, never the FIFO: closed while Soloist writes,
  * it would kill Soloist (SIGPIPE).
  */
-class SoloistAudio(
-    private val context: Context,
-    private val output: SoloistOutput = SoloistOutput(context),
-    private val now: () -> Long = System::currentTimeMillis,
+class SoloistAudio internal constructor(
+    private val fifo: File,
+    private val output: SoloistAudioSink,
+    private val now: () -> Long,
+    private val paceSleep: ((Long) -> Unit)? = null,
 ) : SoloistAudioPort {
-    private val fifo = File(context.cacheDir, "soloist-pcm")
+    constructor(
+        context: Context,
+        output: SoloistOutput = SoloistOutput(context),
+        now: () -> Long = System::currentTimeMillis,
+    ) : this(
+        fifo = File(context.cacheDir, "soloist-pcm"),
+        output = output,
+        now = now,
+        paceSleep = null,
+    )
+
     private var reader: Thread? = null
+    private val paceLock = java.util.concurrent.locks.ReentrantLock()
+    private val paceCondition = paceLock.newCondition()
+    private var unconfirmedRemainderMs = 0.0
 
     @Volatile
     private var open = false
@@ -126,8 +140,27 @@ class SoloistAudio(
         val feed = ++feedGeneration
         lastFormat = null
         formatPending = true
+        unconfirmedRemainderMs = 0.0
         reader = thread(name = "soloist-audio", isDaemon = true) { readLoop(feed) }
         return fifo
+    }
+
+    @Synchronized
+    internal fun openForTest(): Long {
+        open = true
+        lastFormat = null
+        formatPending = true
+        unconfirmedRemainderMs = 0.0
+        return ++feedGeneration
+    }
+
+    internal fun wakePacer() {
+        paceLock.lock()
+        try {
+            paceCondition.signalAll()
+        } finally {
+            paceLock.unlock()
+        }
     }
 
     @Synchronized
@@ -135,6 +168,8 @@ class SoloistAudio(
         if (!open) return
         open = false
         feedGeneration++
+        unconfirmedRemainderMs = 0.0
+        wakePacer()
         // A reader waiting in open() for a writer is let go by a writer that comes and goes.
         runCatching { Os.close(Os.open(fifo.path, OsConstants.O_WRONLY or OsConstants.O_NONBLOCK, 0)) }
         reader?.interrupt()
@@ -187,12 +222,21 @@ class SoloistAudio(
         }
     }
 
-    private fun handle(packet: PcmPacket, feed: Long) {
+    internal fun handle(packet: PcmPacket, feed: Long) {
         if (packet is PcmPacket.Format) {
             lastFormat = packet
             formatPending = true
+            unconfirmedRemainderMs = 0.0
         }
-        if (!accountConfirmed()) return
+        if (!accountConfirmed()) {
+            when (packet) {
+                is PcmPacket.Audio -> paceUnconfirmed(packet, feed)
+                PcmPacket.Flush -> unconfirmedRemainderMs = 0.0
+                else -> Unit
+            }
+            return
+        }
+        unconfirmedRemainderMs = 0.0
         if (formatPending) lastFormat?.let { configure(it) }
         when (packet) {
             is PcmPacket.Format -> Unit
@@ -265,12 +309,90 @@ class SoloistAudio(
         PcmEncoding.S32 -> "s32"
     }
 
+    private fun shouldPaceUnconfirmed(feed: Long): Boolean =
+        open && feedGeneration == feed && !accountConfirmed()
+
+    private fun unconfirmedFormat(): Triple<Int, Int, Int>? {
+        val fmt = lastFormat
+        if (fmt != null) {
+            val bytesPerSample = when (fmt.encoding) {
+                1 -> PcmEncoding.S16.bytesPerSample
+                2 -> PcmEncoding.FLOAT.bytesPerSample
+                3 -> PcmEncoding.S32.bytesPerSample
+                else -> return null
+            }
+            return if (fmt.rate > 0 && fmt.channels > 0) Triple(fmt.rate, fmt.channels, bytesPerSample) else null
+        }
+        val rate = output.rate
+        val channels = output.channels
+        val bytesPerSample = output.source.bytesPerSample
+        return if (rate > 0 && channels > 0 && bytesPerSample > 0) Triple(rate, channels, bytesPerSample) else null
+    }
+
+    private fun paceUnconfirmed(packet: PcmPacket.Audio, feed: Long) {
+        if (!shouldPaceUnconfirmed(feed) || packet.length <= 0) {
+            unconfirmedRemainderMs = 0.0
+            return
+        }
+        val (rate, channels, bytesPerSample) = unconfirmedFormat() ?: return
+        val frameBytes = bytesPerSample.toLong() * channels.toLong()
+        if (frameBytes <= 0L) return
+        val frames = packet.length.toLong() / frameBytes
+        if (frames <= 0L) return
+        val totalMs = unconfirmedRemainderMs + frames * 1000.0 / rate
+        var remainingMs = totalMs.toLong()
+        unconfirmedRemainderMs = totalMs - remainingMs
+        if (remainingMs <= 0L) return
+        while (remainingMs > 0L && shouldPaceUnconfirmed(feed)) {
+            val slice = minOf(remainingMs, UNCONFIRMED_PACE_STEP_MS)
+            if (!waitSlice(slice, feed)) {
+                unconfirmedRemainderMs = 0.0
+                return
+            }
+            remainingMs -= slice
+        }
+        if (!shouldPaceUnconfirmed(feed)) {
+            unconfirmedRemainderMs = 0.0
+        }
+    }
+
+    private fun waitSlice(ms: Long, feed: Long): Boolean {
+        val custom = paceSleep
+        if (custom != null) {
+            return try {
+                custom(ms)
+                true
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                false
+            }
+        }
+        var leftNs = ms * 1_000_000L
+        paceLock.lock()
+        try {
+            while (leftNs > 0L && shouldPaceUnconfirmed(feed)) {
+                leftNs = try {
+                    paceCondition.awaitNanos(leftNs)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return false
+                }
+            }
+            return leftNs <= 0L && shouldPaceUnconfirmed(feed)
+        } finally {
+            paceLock.unlock()
+        }
+    }
+
     private companion object {
         /** Linux's F_SETPIPE_SZ (not in OsConstants). */
         const val F_SETPIPE_SZ = 1031
 
         /** 16 KB: under 50 ms of float stereo at 44.1 kHz. */
         const val PIPE_BYTES = 16 * 1024
+
+        /** Short interruptible step while pacing audio dropped before account confirmation. */
+        const val UNCONFIRMED_PACE_STEP_MS = 10L
     }
 }
 
@@ -310,7 +432,10 @@ class SoloistVolumeBridge(
             // Restore Android's volume after the connection confirms the account.
             scope.launch {
                 engine.status.map { engine.accountConfirmed() }.distinctUntilChanged().collect { confirmed ->
-                    if (confirmed) sync()
+                    if (confirmed) {
+                        audio.wakePacer()
+                        sync()
+                    }
                 }
             },
         )
