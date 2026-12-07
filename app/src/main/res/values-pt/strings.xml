@@ -267,6 +267,7 @@
     <string name="new_playlist">Nova playlist</string>
     <string name="rename">Renomear</string>
     <string name="delete">Excluir</string>
+    <string name="remove">Remover</string>
     <string name="playlist_name">Nome da playlist</string>
     <string name="create">Criar</string>
     <string name="update_prompt">Baixar e instalar agora?</string>

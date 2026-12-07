@@ -2,7 +2,7 @@ package dev.lelonio.square.ui.search
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,13 +19,14 @@ import dev.lelonio.square.data.SearchHistoryEntry
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun rememberHistoryRemoval(
     notifications: FluidNotificationHostState,
-    history: List<SearchHistoryEntry> = emptyList(),
-    commit: (String) -> Unit,
+    history: List<SearchHistoryEntry>,
+    commit: (String) -> Job?,
 ): HistoryRemoval {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -35,12 +36,13 @@ internal fun rememberHistoryRemoval(
         HistoryRemoval(
             scope,
             notifications,
+            history,
             message = { currentContext.getString(R.string.removed_from_recent_searches, it) },
             undoLabel = { currentContext.getString(R.string.undo) },
             commit = { currentCommit(it) },
         )
     }
-    LaunchedEffect(removal, history) { removal.sync(history) }
+    SideEffect { removal.sync(history) }
     DisposableEffect(removal) { onDispose { removal.flush() } }
     return removal
 }
@@ -54,19 +56,20 @@ internal fun rememberHistoryRemoval(
 internal class HistoryRemoval(
     private val scope: CoroutineScope,
     private val notifications: FluidNotificationHostState,
+    history: List<SearchHistoryEntry>,
     private val message: (String) -> String,
     private val undoLabel: () -> String,
-    private val commit: (String) -> Unit,
+    private val commit: (String) -> Job?,
 ) {
     private data class Pending(val entry: SearchHistoryEntry, val notice: FluidNotification)
 
     private var pending by mutableStateOf<Pending?>(null)
-    private var committed by mutableStateOf<Set<String>>(emptySet())
+    private var committed by mutableStateOf<Map<String, String>>(emptyMap())
+    private var observedHistory = history
     val hasPending: Boolean get() = pending != null
 
     fun remove(entry: SearchHistoryEntry) {
         flush()
-        if (entry.uri in committed) committed = committed - entry.uri
         val notice = FluidNotification(
             id = UUID.randomUUID().toString(),
             title = "",
@@ -92,7 +95,6 @@ internal class HistoryRemoval(
     }
 
     fun clearPending() {
-        committed = emptySet()
         val notice = pending?.notice ?: return
         pending = null
         dismiss(notice)
@@ -100,15 +102,30 @@ internal class HistoryRemoval(
 
     fun flush() {
         val taken = pending ?: return
-        committed = committed + taken.entry.uri
+        val uri = taken.entry.uri
+        val noticeId = taken.notice.id
+        val stillPresent = observedHistory.any { it.uri == uri }
+        if (stillPresent) committed = committed + (uri to noticeId)
         pending = null
-        commit(taken.entry.uri)
+        val job = commit(uri)
+        if (!stillPresent) return
+        if (job == null) {
+            committed = committed - uri
+        } else {
+            job.invokeOnCompletion { cause ->
+                if (cause != null) scope.launch {
+                    // The same URI may have been removed again after a history refresh.
+                    if (committed[uri] == noticeId) committed = committed - uri
+                }
+            }
+        }
     }
 
     fun sync(history: List<SearchHistoryEntry>) {
+        observedHistory = history
         if (committed.isEmpty()) return
         val present = history.mapTo(HashSet(history.size)) { it.uri }
-        val stillPresent = committed.filterTo(HashSet()) { it in present }
+        val stillPresent = committed.filterKeys { it in present }
         if (stillPresent.size != committed.size) committed = stillPresent
     }
 

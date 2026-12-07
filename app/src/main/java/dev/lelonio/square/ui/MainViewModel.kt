@@ -1839,7 +1839,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun forgetSearchPlay(uri: String): Job? {
         val access = container.accountLocalData.capture() ?: return null
-        return viewModelScope.launch { container.searchHistory.remove(access, uri) }
+        // HistoryRemoval observes completion and restores the row if the write fails.
+        return viewModelScope.async { container.searchHistory.remove(access, uri) }
     }
 
     fun clearSearchHistory(): Job? {

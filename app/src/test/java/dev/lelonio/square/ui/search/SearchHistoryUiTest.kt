@@ -49,6 +49,8 @@ import dev.lelonio.square.ui.BarSearchField
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.AddFriendField
 import dev.lelonio.square.ui.theme.SquareTheme
+import java.io.IOException
+import kotlinx.coroutines.Job
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -78,7 +80,7 @@ class SearchHistoryUiTest {
         history: List<SearchHistoryEntry>,
         informationalNotice: Boolean = false,
         entriesState: androidx.compose.runtime.MutableState<List<SearchHistoryEntry>>? = null,
-        onCommit: ((String) -> Unit)? = null,
+        onCommit: ((String) -> Job?)? = null,
         bottomBar: @Composable BoxScope.() -> Unit = {
             FluidFloatingTabBar(
                 selectedTabKey = "search",
@@ -99,7 +101,10 @@ class SearchHistoryUiTest {
                 val entries = entriesHolder.value
                 removal = rememberHistoryRemoval(notices, entries) { uri ->
                     if (onCommit != null) onCommit(uri)
-                    else entriesHolder.value = entriesHolder.value.filterNot { it.uri == uri }
+                    else {
+                        entriesHolder.value = entriesHolder.value.filterNot { it.uri == uri }
+                        Job().apply { complete() }
+                    }
                 }
                 CompositionLocalProvider(LocalFluidNotificationHostState provides notices) {
                     Box(Modifier.fillMaxSize().testTag("window")) {
@@ -155,7 +160,7 @@ class SearchHistoryUiTest {
     @Test fun aPageTakenOutOffersUndoAboveTheMiniPlayer() {
         show(mixed)
         val action = compose.onNodeWithText("Some Artist").fetchSemanticsNode()
-            .config[SemanticsActions.CustomActions].single { it.label == word(R.string.delete) }
+            .config[SemanticsActions.CustomActions].single { it.label == word(R.string.remove) }
         compose.runOnIdle { assertTrue(action.action()) }
         compose.mainClock.advanceTimeBy(900)
         compose.onNodeWithText("Some Artist").assertDoesNotExist()
@@ -291,7 +296,11 @@ class SearchHistoryUiTest {
     @Test fun removedEntryDoesNotFlickerBackWhileAsyncCommitIsInFlight() {
         val entries = mutableStateOf(mixed)
         val committed = mutableListOf<String>()
-        show(mixed, entriesState = entries, onCommit = { committed += it })
+        val save = Job()
+        show(mixed, entriesState = entries, onCommit = {
+            committed += it
+            save
+        })
         compose.runOnIdle { removal.remove(SearchHistoryEntry.of(artist)) }
         compose.mainClock.advanceTimeBy(900)
         compose.onNodeWithText("Some Artist").assertDoesNotExist()
@@ -299,12 +308,60 @@ class SearchHistoryUiTest {
         compose.mainClock.advanceTimeBy(6_000)
         compose.runOnIdle { assertEquals(listOf(artist.uri), committed) }
         compose.onNodeWithText("Some Artist").assertDoesNotExist()
+        compose.runOnIdle { removal.clearPending() }
+        compose.onNodeWithText("Some Artist").assertDoesNotExist()
         // Once the store emits the list without the deleted URI, searching it again shows it.
-        compose.runOnIdle { entries.value = entries.value.filterNot { it.uri == artist.uri } }
+        compose.runOnIdle {
+            entries.value = entries.value.filterNot { it.uri == artist.uri }
+            save.complete()
+        }
         compose.waitForIdle()
         compose.onNodeWithText("Some Artist").assertDoesNotExist()
         compose.runOnIdle { entries.value = listOf(SearchHistoryEntry.of(artist)) + entries.value }
         compose.onNodeWithText("Some Artist").assertIsDisplayed()
+    }
+
+    @Test fun recentEntryReturnsWhenThereIsNoAccountToSaveTo() {
+        val committed = mutableListOf<String>()
+        show(mixed, onCommit = {
+            committed += it
+            null
+        })
+        compose.runOnIdle { removal.remove(mixed.first()) }
+        compose.onNodeWithText("Some Artist").assertDoesNotExist()
+        compose.runOnIdle {
+            removal.flush()
+            assertEquals(listOf(artist.uri), committed)
+        }
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
+    }
+
+    @Test fun recentEntryReturnsAfterAnAsynchronousSaveFailure() {
+        val save = Job()
+        show(mixed, onCommit = { save })
+        compose.runOnIdle {
+            removal.remove(mixed.first())
+            removal.flush()
+        }
+        compose.onNodeWithText("Some Artist").assertDoesNotExist()
+        // Complete from the test thread, as a job may complete away from the UI.
+        save.completeExceptionally(IOException("Could not save search history"))
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
+    }
+
+    @Test fun flushingAnEntryMissingFromTheCurrentAccountDoesNotHideItsNextOccurrence() {
+        val entries = mutableStateOf(mixed)
+        val save = Job()
+        show(mixed, entriesState = entries, onCommit = { save })
+        compose.runOnIdle {
+            removal.remove(mixed.first())
+            entries.value = mixed.drop(1)
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { removal.flush() }
+        compose.runOnIdle { entries.value = mixed }
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
+        save.complete()
     }
 
     private fun noticeBounds() = compose.onNode(
