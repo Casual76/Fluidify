@@ -64,7 +64,8 @@ class AudioLightBudgetTest {
 
     @Test fun analysisOnlyRunsWhileSomeoneShowsIt() {
         val owner = Any()
-        AudioReactive.source("spotify:track:test", playing = true, positionMs = 0)
+        val track = "spotify:track:test"
+        AudioReactive.source(track, playing = true, positionMs = 0)
         assertNull("nobody holds the light", AudioReactive.frame())
 
         AudioReactive.acquire(owner)
@@ -76,18 +77,22 @@ class AudioLightBudgetTest {
                 pcm.putShort(value)
             }
             pcm.flip()
-            AudioReactive.capture(pcm, pcm.remaining(), 48000, 2)
-            val visibleAt = System.nanoTime()
-            assertEquals("the caller's buffer is left as it was", 0, pcm.position())
 
-            // Use the playback time of this sample while the host schedules the analysis thread.
+            // Capture can drop a window. Feed PCM as playback does while the host schedules
+            // the analysis thread, and read at the playback time of the latest window.
             var frame: AudioLightFrame? = null
-            val deadline = System.nanoTime() + 5_000_000_000L
+            val deadline = System.nanoTime() + 15_000_000_000L
             while (frame == null && System.nanoTime() < deadline) {
+                AudioReactive.capture(pcm, pcm.remaining(), 48000, 2)
+                val visibleAt = System.nanoTime()
+                assertEquals("the caller's buffer is left as it was", 0, pcm.position())
                 Thread.sleep(10)
                 frame = AudioReactive.frame(visibleAt)
             }
             assertNotNull("the analysis thread answered", frame)
+            val analyzed = frame!!
+            assertEquals(track, analyzed.track)
+            assertTrue("the frame contains the test signal", analyzed.energy > 0f)
         } finally {
             AudioReactive.release(owner)
             AudioReactive.source("", playing = false, positionMs = 0)
