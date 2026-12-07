@@ -724,3 +724,32 @@ Lo fa un agente **GPT-6.2 Sol xhigh** solo-dispositivo, **dopo il via esplicito 
 | AAR | 6 min | **Ripristino completo**, come ZR/YR: musica in pausa (`PAUSED`), lingua `it`, tema «Sistema», R10 spento, volume media al valore di AA0, rotazione `0/1`, `airplane_mode_on=0`, Wi-Fi collegato, `zen_mode=1` intatto, rimuovere eventuale manifesto di registrazione residuo così `/sdcard` torna a 87 voci visibili, rimuovere solo la scheda E4 dalle Recenti (`app-switcher`), `device_close` (schermo acceso e sbloccato), `device_list` `open=[]`, avviso «tablet libero» all'engine. La copia `.e4` **resta installata** con l'accesso fino a mercoledì 9/12 | Tablet identico al riferimento dell'engine |
 
 Circa **28–30 minuti** (inclusa analisi video OpenRouter `google/gemini-4-neon` e review visiva di tutta l'app). Al primo passo fallito ci si ferma, si annota il KO e si ripristina.
+
+## Esiti dell'aggiunta AA
+
+7/12/2026, Galaxy Tab S9 fisico (SM-X710, Android 17, utente 0). Orari CET letti con `Get-Date`. Per AA valevano i riferimenti diurni del via operativo, `zen_mode=0` e 88 voci **visibili** in `/sdcard`.
+
+| Passo | Ora CET | Esito | Riscontro |
+|---|---|---|---|
+| AA0 | 12:53:02–12:53:44 | **KO preflight** | L'APK R34 `9e297823` misura 72.518.328 byte. SHA-256 `80e687755477d01d9a954b94977fb54b46999e83d12264d218ad2a8d4331af18` e certificato SHA-256 `d7a409a3686ee645449d08741e8015af3f2fef436058167b0b86b6003e12497e` coincidono con il copione. Il tablet era acceso e sbloccato, con `OctarineActivity` in primo piano. `ls -1` ha contato **87 voci visibili**. `ls -1A` ha contato **88 voci totali**, di cui una nascosta. Entrambi i conteggi sono stati confermati in `/sdcard/` e `/storage/emulated/0/`. Lo scarto rispetto alle 88 voci visibili richieste ha fatto scattare AAR prima di modificare il volume, installare R34 o aprire E4. Accesso Spotify e apertura con activity esplicita NV. |
+| AA1 | — | **NV** | FY-56 in Impostazioni → App, SwipeToQueue e Wrapped in Home. Nessuna cattura. |
+| AA2 | — | **NV** | F8.131, F8.149, FY-55 / F8.144 e ripristino con «Annulla» sopra PixelBoard in entrambe le orientazioni. Nessuna cattura. |
+| AAR | 12:54:00–12:54:15 | **OK sullo stato rilevato in AA0** | Chiusa la sessione Device e verificato `open=[]`. **Tablet libero alle 12:54:15 CET**, con lo stesso stato rilevato all'aggancio. Avviso «Tab S9 libero alle 12:54 (Aggiunta AA Fluidify R34)» consegnato al thread Fluid Engine. |
+
+### Riscontri di E4
+
+- **FY-56, SwipeToQueue e Wrapped** restano NV. Lo stop al preflight ha preceduto l'apertura di E4. Misure RGB del bordo e della pagina NV.
+- **F8.131, F8.149 e FY-55 / F8.144** restano NV. Larghezza in dp, centratura, opacità, capsula «Togli», ingresso e uscita dell'avviso e verifica con PixelBoard NV.
+- **Analisi video** NV. La sessione si è chiusa prima delle registrazioni. L'analisi OpenRouter `google/gemini-4-neon` e l'ispezione dei fotogrammi originali non sono state eseguite. Nessun artefatto AA prodotto.
+
+### Difetti visivi in tutta l'app
+
+**NV.** AA non ha prodotto catture di E4 da esaminare.
+
+### Ripristino dell'aggiunta AA
+
+| Area | Verifica finale |
+|---|---|
+| E4 e audio | La copia E4 preesistente `2.1.0-beta.7` (31) è rimasta installata per l'utente 0. La sessione non ha aperto E4 né modificato Spotify, lingua, tema o R10. I valori interni dell'app e `PAUSED(2)` restano NV. `dumpsys media_session` indicava `Media button session is null`. Volume media sullo speaker **1/15** (valore fine **10**), uguale ad AA0. |
+| Schermo e rete | `Display State=ON`, `isKeyguardShowing=false`, locale di sistema primario `it-IT`, `ui_night_mode=1`, `font_scale=1.0`, PixelBoard, rotazione utente 0 e automatica 1, `airplane_mode_on=0`, Wi-Fi collegato (`COMPLETED`), `zen_mode=0`. |
+| Recenti e archivio | Nessuna interazione con Recenti o `OctarineActivity`. L'activity in primo piano era la stessa all'aggancio e al rilascio. `device_close` senza spegnimento, `device_list` con `open=[]`. `/sdcard` ancora a **87 voci visibili e 88 totali**, come in AA0. La sessione non ha creato un manifesto di registrazione né scritto o cancellato file dal tablet. |
