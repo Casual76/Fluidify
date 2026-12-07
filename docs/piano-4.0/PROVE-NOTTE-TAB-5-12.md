@@ -646,3 +646,26 @@ Prova del 6 dicembre 2026 sul Galaxy Tab S9 fisico (SM-X710, Android 17, utente 
 | Recenti e archivio | Rimossa solo la scheda E4. Dopo `device_close`, `device_list` mostrava `open=[]`. Recorder fermo. Rimosso soltanto il manifesto di registrazione della sessione corrente. `/sdcard` di nuovo a 87 voci visibili. |
 
 La libreria Spotify è rimasta intatta. I brani riprodotti durante la prova possono comparire nello storico di ascolto.
+
+---
+
+## Aggiunta Z: verifica visiva della R33 (F8.127, F8.131, F8.129 e swipe «Togli», APK `4accadc2`, merge `2adde523`)
+
+Pronta il 7/12 alle 05:32 con l'aggancio della **R33** (`13eab5e8`, rapporto [R33.md](engine/R33.md), merge `2adde523` su `t3/fluidify-4`, revisionata da Opus 5.5 high e Gemini 4 Neon xhigh: entrambe PRONTO PER L'UNIONE). Verifica sul Tab S9 le novità visive della R33 — in particolare **F8.127** (scia scura / striscia verticale dietro la barra superiore durante lo scorrimento vista in X4), **F8.131** (avviso con vetro opaco durante entrata/uscita, testo primario senza titolo e larghezza massima 560 dp centrata sul tablet), **F8.129** (pressione 80 ms sulle righe senza lampo allo scorrimento) e la nuova etichetta breve **«Togli»** (`R.string.remove`) sullo swipe delle ricerche recenti.
+
+Lo fa un agente **GPT-6.2 Sol xhigh** solo-dispositivo, **dopo il via esplicito dell'engine**, con tutte le regole di Aggiunta X e Y (niente gesti dai bordi, Indietro/Recenti solo da comando, `open` con `--activity dev.pampa.fluidify.e4/dev.lelonio.square.ui.MainActivity` per evitare «Apri con», niente TalkBack, niente Condividi, `zen_mode=1` intatto, mai toccare/fotografare notifiche di altre app o `OctarineActivity`, libreria Spotify intatta, analisi video **solo** via OpenRouter `google/gemini-4-neon` con `Invoke-WithAgentSecret.ps1 -Name OPENROUTER_API_KEY` + `analyze_video_neon.py`, sezione «Difetti visivi in tutta l'app» negli esiti).
+
+| Cosa | Valore |
+|---|---|
+| APK | `C:\Users\casua\Documents\Fluidify-prove\fluidify-e4-4accadc2.apk` (sola lettura, 66.317.880 byte, da `4accadc2`) |
+| SHA-256 | `b079047692b2fc211ef5a6766ca121a35a6ecb64d51dc29125fa7f96e39b0132` |
+| Pacchetto | `dev.pampa.fluidify.e4`, `2.1.0-beta.7` (31), chiave di debug, **lo stesso certificato** SHA-256 `d7a409a3686ee645449d08741e8015af3f2fef436058167b0b86b6003e12497e` della copia installata. Si aggiorna con `install -r --user 0`, senza disinstallare |
+
+| # | Tempo | Passi | Cosa si guarda |
+|---|---|---|---|
+| Z0 | 6 min | `device_open`, primo comando innocuo `agent-device`, `isKeyguardShowing=false`, annota stato (`it`, volume media, rotazione `0/1`, `font_scale=1.0`, `airplane_mode_on=0`, Wi-Fi, `zen_mode=1`, `/sdcard` 87 voci), volume media a 0, verifica SHA-256 APK e certificato uguale, `install -r --user 0`, apertura con `agent-device open --activity dev.pampa.fluidify.e4/dev.lelonio.square.ui.MainActivity` | Aggiornamento riuscito, accesso Spotify conservato, nessun «Apri con» |
+| Z1 | 10 min | **F8.127 (sfocatura barra superiore durante lo scorrimento) + F8.129 (pressione 80 ms).** In «Impostazioni → App» (in verticale, stesso percorso di X4): registra un breve video di scorrimenti rapidi su e giù e poi una pressione ferma (~500 ms) su una voce del tema seguita da un trascinamento rapido; rimetti «Sistema» se cambiato | Nessuna scia scura o striscia verticale dietro la barra superiore vicino a Indietro durante lo scorrimento; pressione ferma si illumina senza lampo nello scroll |
+| Z2 | 10 min | **F8.131 (avviso opaco, max 560 dp centrato su tablet) + etichetta swipe «Togli».** In Cerca (orizzontale e poi verticale): registra un breve video dello swipe verso destra su una ricerca recente verificando l'etichetta rossa **«Togli»** intera; osserva l'avviso «Annulla» in orizzontale sul tablet (centrato nella colonna, largo al massimo 560 dp, testo leggibile, vetro pieno durante entrata/uscita), tocca il campo per far salire la tastiera e verifica che l'avviso non copra il campo e che «Annulla» rimetta la voce al suo posto | Etichetta «Togli» intera; avviso centrato <= 560 dp con vetro opaco e testo leggibile; «Annulla» ripristina la voce |
+| ZR | 8 min | **Ripristino completo**, come YR: musica in pausa (`PAUSED`), lingua `it`, tema «Sistema», R10 spento, volume media al valore di Z0, rotazione `0/1`, `airplane_mode_on=0`, Wi-Fi collegato, `zen_mode=1` intatto, rimuovere eventuale manifesto di registrazione residuo così `/sdcard` torna a 87 voci visibili, rimuovere solo la scheda E4 dalle Recenti (`app-switcher`), `device_close` (schermo acceso e sbloccato), `device_list` `open=[]`, avviso «tablet libero» all'engine. La copia `.e4` **resta installata** con l'accesso fino a mercoledì 9/12 | Tablet identico al riferimento dell'engine |
+
+Circa **35 minuti** (inclusa analisi video OpenRouter `google/gemini-4-neon` e review visiva di tutta l'app). Al primo passo fallito ci si ferma, si annota il KO e si ripristina. Nota: FY-55 (breve incrocio dell'avviso in ingresso/uscita) è prevista per la R34 (F8.144), non nella R33, quindi segnalarla solo come già nota se si rivede, non come KO di Z2.
