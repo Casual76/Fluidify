@@ -120,7 +120,7 @@ class SearchHistoryUiTest {
                             onPlayTrack = { list, index -> played = list to index },
                             history = removal.visible(entries), onClearHistory = {}, onEnqueue = {},
                             onTrackMenu = {}, onOpenContext = { opened = it },
-                            onRemoveHistory = removal::remove,
+                            onRemoveHistory = { removal.remove(it, accountHolder.value) },
                             hasPendingHistoryRemoval = removal.hasPending,
                         )
                         bottomBar()
@@ -479,6 +479,86 @@ class SearchHistoryUiTest {
         save.cancel()
         compose.onNodeWithText("Some Artist").assertIsDisplayed()
         assertEquals(0, ShadowLog.getLogsForTag("HistoryRemoval").size)
+    }
+
+    @Test fun aMenuCallbackCapturedOnSessionACannotRemoveSessionBsMatchingEntry() {
+        val entries = mutableStateOf(mixed)
+        val session = mutableStateOf<String?>("lineage-a")
+        val committed = mutableListOf<String>()
+        show(mixed, entriesState = entries, accountState = session, onCommit = {
+            committed += it
+            Job().apply { complete() }
+        })
+        // Simulate opening a track menu on session A and keeping its callback across a switch to B,
+        // where B's recent searches happen to contain the exact same URI.
+        val capturedSession = session.value
+        val staleMenuCallback = { removal.remove(SearchHistoryEntry.of(artist), capturedSession) }
+        compose.runOnIdle { session.value = "lineage-b" }
+        compose.waitForIdle()
+        compose.runOnIdle { staleMenuCallback() }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
+        compose.onNodeWithText(word(R.string.removed_from_recent_searches, "Some Artist")).assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.runOnIdle {
+            removal.flush()
+            assertTrue(!removal.hasPending)
+            assertEquals(emptyList<String>(), committed)
+        }
+    }
+
+    @Test fun signingBackIntoTheSameAccountWithANewLineageDropsPendingRemoval() {
+        val entries = mutableStateOf(mixed)
+        val session = mutableStateOf<String?>("lineage-a-1")
+        val committed = mutableListOf<String>()
+        show(mixed, entriesState = entries, accountState = session, onCommit = {
+            committed += it
+            Job().apply { complete() }
+        })
+        compose.runOnIdle { removal.remove(SearchHistoryEntry.of(artist), session.value) }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText(word(R.string.removed_from_recent_searches, "Some Artist")).assertIsDisplayed()
+        // Logout + re-login to the same account while paused (skipping null) produces a new lineage.
+        compose.runOnIdle { session.value = "lineage-a-2" }
+        compose.waitForIdle()
+        compose.runOnIdle { assertTrue(!removal.hasPending) }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText(word(R.string.removed_from_recent_searches, "Some Artist")).assertDoesNotExist()
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.runOnIdle {
+            removal.flush()
+            assertEquals(emptyList<String>(), committed)
+        }
+    }
+
+    @Test fun onDisposeBeforeRecompositionAfterSessionChangeRejectsStaleCommit() {
+        val mounted = mutableStateOf(true)
+        var liveAuthoritySession: String? = "lineage-a-1"
+        val written = mutableListOf<Pair<String, String?>>()
+        lateinit var localRemoval: HistoryRemoval<String?>
+        compose.setContent {
+            SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
+                val notices = rememberFluidNotificationHostState()
+                if (mounted.value) {
+                    localRemoval = rememberHistoryRemoval(notices, mixed, "lineage-a-1") { uri, owner ->
+                        // Mirrors MainViewModel.forgetSearchPlay checking live Binding.lineage.
+                        if (owner == null || owner != liveAuthoritySession) return@rememberHistoryRemoval null
+                        written += uri to owner
+                        Job().apply { complete() }
+                    }
+                }
+            }
+        }
+        compose.runOnIdle { localRemoval.remove(SearchHistoryEntry.of(artist), "lineage-a-1") }
+        // Authority revokes and signs back into A (new lineage) before Compose recomposes, then the
+        // composable disposes and triggers flush() with the stale observed session.
+        compose.runOnIdle {
+            liveAuthoritySession = "lineage-a-2"
+            mounted.value = false
+        }
+        compose.waitForIdle()
+        assertEquals(emptyList<Pair<String, String?>>(), written)
     }
 
     private fun noticeBounds() = compose.onNode(

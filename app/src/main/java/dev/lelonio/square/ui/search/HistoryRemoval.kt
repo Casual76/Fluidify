@@ -25,18 +25,19 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * [account] is whose history [history] is — any value with equality, null when signed out. A
- * removal belongs to the account it was started on: when the account changes, a removal still
- * waiting for its Undo is dropped unsaved and its notice closed, and [commit] is handed the account
- * the removal was started on so the caller can refuse to write it anywhere else.
+ * [session] identifies the authority session (e.g. `Binding.lineage`) that owns [history], or null
+ * when signed out. A removal belongs to the session captured when the row or its menu was opened:
+ * stale callbacks from another session are dropped immediately, when the session changes a removal
+ * still waiting for its Undo is dropped unsaved and its notice closed, and [commit] receives the
+ * originating session so the caller can refuse to write it anywhere else.
  */
 @Composable
-internal fun <A> rememberHistoryRemoval(
+internal fun <S> rememberHistoryRemoval(
     notifications: FluidNotificationHostState,
     history: List<SearchHistoryEntry>,
-    account: A,
-    commit: (uri: String, account: A) -> Job?,
-): HistoryRemoval<A> {
+    session: S,
+    commit: (uri: String, session: S) -> Job?,
+): HistoryRemoval<S> {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val currentContext by rememberUpdatedState(context)
@@ -46,13 +47,13 @@ internal fun <A> rememberHistoryRemoval(
             scope,
             notifications,
             history,
-            account,
+            session,
             message = { currentContext.getString(R.string.removed_from_recent_searches, it) },
             undoLabel = { currentContext.getString(R.string.undo) },
             commit = { uri, owner -> currentCommit(uri, owner) },
         )
     }
-    SideEffect { removal.sync(history, account) }
+    SideEffect { removal.sync(history, session) }
     DisposableEffect(removal) { onDispose { removal.flush() } }
     return removal
 }
@@ -63,27 +64,30 @@ internal fun <A> rememberHistoryRemoval(
  * hidden until the store emits the updated list avoids a one-frame flash when
  * the notice expires before async persistence finishes.
  */
-internal class HistoryRemoval<A>(
+internal class HistoryRemoval<S>(
     private val scope: CoroutineScope,
     private val notifications: FluidNotificationHostState,
     history: List<SearchHistoryEntry>,
-    account: A,
+    session: S,
     private val message: (String) -> String,
     private val undoLabel: () -> String,
-    private val commit: (uri: String, account: A) -> Job?,
+    private val commit: (uri: String, session: S) -> Job?,
 ) {
-    private class Pending<A>(val entry: SearchHistoryEntry, val account: A, val notice: FluidNotification)
+    private class Pending<S>(val entry: SearchHistoryEntry, val session: S, val notice: FluidNotification)
 
-    private var pending by mutableStateOf<Pending<A>?>(null)
+    private var pending by mutableStateOf<Pending<S>?>(null)
     private var committed by mutableStateOf<Map<String, String>>(emptyMap())
     private var observedHistory = history
-    private var observedAccount = account
+    private var observedSession = session
     val hasPending: Boolean get() = pending != null
 
-    fun remove(entry: SearchHistoryEntry) {
+    fun remove(entry: SearchHistoryEntry, session: S = observedSession) {
+        // Signed out, or a callback captured on a previous session (e.g. a track menu left open
+        // across an account switch or re-login): ignore without touching the current session.
+        if (session == null || session != observedSession) return
         // A second tap or swipe on the row already waiting for its Undo, in the same frame, is the
         // same request: it must neither save the first nor queue a second notice.
-        if (pending?.entry?.uri == entry.uri) return
+        if (pending?.entry?.uri == entry.uri && pending?.session == session) return
         flush()
         val notice = FluidNotification(
             id = UUID.randomUUID().toString(),
@@ -93,7 +97,7 @@ internal class HistoryRemoval<A>(
             durationMillis = 5_000,
             replaceGroup = "recent-search-removal",
         )
-        val removal = Pending(entry, observedAccount, notice)
+        val removal = Pending<S>(entry, session, notice)
         pending = removal
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             // Both calls share one request. The delivery check also handles
@@ -120,19 +124,20 @@ internal class HistoryRemoval<A>(
         val uri = taken.entry.uri
         val noticeId = taken.notice.id
         pending = null
-        // Started on another account: never saved anywhere. `sync` normally drops it first; this
-        // covers a flush that lands between the switch and the next composition.
-        if (taken.account != observedAccount) return
+        // Defensive local check: `sync` normally drops mismatches first, while a flush or dispose
+        // arriving before recomposition after a session change is rejected by `commit` comparing
+        // `Binding.lineage` and by `AccountLocalDataCoordinator.use`.
+        if (taken.session == null || taken.session != observedSession) return
         // Gone already — cleared, or the list was replaced. Nothing to write, and nothing to hide.
         if (observedHistory.none { it.uri == uri }) return
         committed = committed + (uri to noticeId)
-        val job = commit(uri, taken.account)
+        val job = commit(uri, taken.session)
         if (job == null) {
             committed = committed - uri
         } else {
             job.invokeOnCompletion { cause ->
                 if (cause != null && cause !is CancellationException) {
-                    // The kind of failure only: no URI, no account, no message text.
+                    // The kind of failure only: no URI, no session/account, no message text.
                     Log.w(TAG, "Recent search removal was not saved (${cause.javaClass.simpleName})")
                 }
                 if (cause != null) scope.launch {
@@ -143,11 +148,11 @@ internal class HistoryRemoval<A>(
         }
     }
 
-    fun sync(history: List<SearchHistoryEntry>, account: A) {
+    fun sync(history: List<SearchHistoryEntry>, session: S) {
         observedHistory = history
-        if (account != observedAccount) {
-            observedAccount = account
-            // A removal started on the previous account is not carried over: its notice closes and
+        if (session != observedSession) {
+            observedSession = session
+            // A removal started on the previous session is not carried over: its notice closes and
             // nothing is written. What was hidden belonged to the previous list.
             clearPending()
             if (committed.isNotEmpty()) committed = emptyMap()

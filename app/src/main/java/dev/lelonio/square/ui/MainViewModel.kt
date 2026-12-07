@@ -1838,25 +1838,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Whose recent searches [searchHistory] is showing, or null when signed out. Only the account,
-     * not its proof: going from local to verified on the same account is not a change here.
+     * Recent searches paired atomically with the authority session lineage (`Binding.lineage`)
+     * that owns them, or null when signed out. Preserved across LOCAL -> ONLINE verification of
+     * the same session and changed on every revocation or logout, even if the same account signs
+     * back in before Compose recomposes.
      */
-    val searchHistoryAccount: StateFlow<dev.lelonio.square.data.HistoryAccount?> =
-        container.accountLocalData.access
-            .map { it?.account }
-            .stateIn(
-                viewModelScope,
-                SharingStarted.Eagerly,
-                container.accountLocalData.capture()?.account,
-            )
+    val searchHistoryState: StateFlow<dev.lelonio.square.data.SearchHistorySnapshot> =
+        container.searchHistory.state
 
     /**
-     * Forgets [uri] for [account], the account the removal was started on. If that is no longer the
-     * signed-in account nothing is written and null comes back, as for no account at all.
+     * Forgets [uri] for [session], the authority lineage the removal was started on. If that is no
+     * longer the active session (switch, logout, or logout + re-login to the same account) nothing
+     * is written and null comes back.
      */
-    fun forgetSearchPlay(uri: String, account: dev.lelonio.square.data.HistoryAccount?): Job? {
+    fun forgetSearchPlay(uri: String, session: String?): Job? {
         val access = container.accountLocalData.capture() ?: return null
-        if (account == null || access.account != account) return null
+        if (session == null || access.binding.lineage != session) return null
         // HistoryRemoval observes completion and restores the row if the write fails.
         return viewModelScope.async { container.searchHistory.remove(access, uri) }
     }
