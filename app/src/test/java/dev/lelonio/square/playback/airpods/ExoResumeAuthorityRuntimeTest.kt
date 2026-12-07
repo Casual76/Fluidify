@@ -131,12 +131,11 @@ class ExoResumeAuthorityRuntimeTest {
                 remaining -= step
             }
         }
-        fun await(label: String, predicate: () -> Boolean) {
-            repeat(500) {
+        fun await(label: String, virtualTimeoutMs: Int = 1_000, predicate: () -> Boolean) {
+            repeat(virtualTimeoutMs / 2) {
                 idle(2)
                 player.playerError?.let { throw AssertionError("$label; actual renderer error", it) }
                 if (predicate()) return
-                // idle(2) already yields to the real playback queue; the original 1000 ms virtual bound stays.
             }
             fail(label)
         }
@@ -218,8 +217,8 @@ class ExoResumeAuthorityRuntimeTest {
     @Test fun naturalEosIsObservableAndNeverMasqueradesAsAnUnacknowledgedEarPause() {
         val r = Rig(mediaDurationUs = 2_000_000L)
         try {
-            r.idle(2_500)
-            r.await("finite PCM must still reach its real EOS with the paced track") {
+            // Give the renderer time to refill its finite buffer between virtual clock ticks.
+            r.await("finite PCM must still reach its real EOS with the paced track", virtualTimeoutMs = 3_500) {
                 r.player.playbackState == Player.STATE_ENDED
             }
             // Media3 exposes the renderer clock position without clamping it to timeline duration.

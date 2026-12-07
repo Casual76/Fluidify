@@ -633,7 +633,8 @@ class AirPodsRepositoryTest {
             repository.await(AacpStage.ERROR)
             assertTrue(repository.state.value.generation > g)
             assertTrue(repository.state.value.diagnostic.contains("EVENT_BUFFER_OVERFLOW"))
-            assertTrue(socket.closed.get() > 0)
+            // ERROR is published before the old transport closes.
+            withTimeout(2_000) { while (socket.closed.get() == 0) delay(1) }
             collector.cancelAndJoin()
         } finally { release.complete(Unit); repository.close(); scope.cancel() }
     }
