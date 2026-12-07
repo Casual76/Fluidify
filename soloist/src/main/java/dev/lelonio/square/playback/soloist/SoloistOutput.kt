@@ -24,7 +24,25 @@ import android.os.Build
  * bit-perfect in the best format the DAC takes at the song's own rate:
  * Android neither mixes, resamples nor changes its volume.
  */
-class SoloistOutput(context: Context) {
+internal interface SoloistAudioSink {
+    var watcher: SoloistOutput.TrackWatcher?
+    val audioSessionId: Int
+    val rate: Int
+    val channels: Int
+    val source: PcmEncoding
+    val output: PcmEncoding
+    val bitPerfect: Boolean
+    fun duck(on: Boolean)
+    fun configure(rate: Int, channels: Int, encoding: Int): Boolean
+    fun write(data: ByteArray, length: Int, allowed: () -> Boolean): Long
+    fun pause()
+    fun play()
+    fun flush()
+    fun playedMs(): Double
+    fun release()
+}
+
+class SoloistOutput(context: Context) : SoloistAudioSink {
     private val audio = context.applicationContext.getSystemService(AudioManager::class.java)
     private var track: AudioTrack? = null
 
@@ -37,7 +55,7 @@ class SoloistOutput(context: Context) {
     @Volatile
     private var duckVolume = 1f
 
-    fun duck(on: Boolean) {
+    override fun duck(on: Boolean) {
         duckVolume = if (on) DUCK_VOLUME else 1f
         runCatching { track?.setVolume(duckVolume) }
     }
@@ -45,15 +63,15 @@ class SoloistOutput(context: Context) {
     private var scratch = ByteArray(0)
     private val dither = PcmConvert.Dither()
 
-    var rate = 0
+    override var rate = 0
         private set
-    var channels = 0
+    override var channels = 0
         private set
-    var source = PcmEncoding.FLOAT
+    override var source = PcmEncoding.FLOAT
         private set
-    var output = PcmEncoding.FLOAT
+    override var output = PcmEncoding.FLOAT
         private set
-    val bitPerfect get() = bitPerfectDevice != null
+    override val bitPerfect get() = bitPerfectDevice != null
 
     /**
      * Who follows the track (the AirPods bridge): told when one is made, plays,
@@ -67,10 +85,10 @@ class SoloistOutput(context: Context) {
     }
 
     @Volatile
-    var watcher: TrackWatcher? = null
+    override var watcher: TrackWatcher? = null
 
     /** The track's audio session, for whoever follows it (the AirPods bridge, in S4). */
-    val audioSessionId: Int get() = track?.audioSessionId ?: 0
+    override val audioSessionId: Int get() = track?.audioSessionId ?: 0
 
     private val media: AudioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -83,7 +101,7 @@ class SoloistOutput(context: Context) {
      * counts it as heard).
      */
     @Synchronized
-    fun configure(rate: Int, channels: Int, encoding: Int): Boolean {
+    override fun configure(rate: Int, channels: Int, encoding: Int): Boolean {
         val from = when (encoding) {
             1 -> PcmEncoding.S16
             3 -> PcmEncoding.S32
@@ -138,7 +156,7 @@ class SoloistOutput(context: Context) {
      * if that fails too, the call still takes as long as the music would have
      * played, so Soloist is never let run through its songs in silence.
      */
-    fun write(data: ByteArray, length: Int, allowed: () -> Boolean): Long {
+    override fun write(data: ByteArray, length: Int, allowed: () -> Boolean): Long {
         val frameBytes = source.bytesPerSample * channels.coerceAtLeast(1)
         val frames = (length / frameBytes.coerceAtLeast(1)).toLong()
         val bytes: ByteArray
@@ -176,20 +194,20 @@ class SoloistOutput(context: Context) {
     }
 
     @Synchronized
-    fun pause() {
+    override fun pause() {
         track?.pause()
         watcher?.paused()
     }
 
     @Synchronized
-    fun play() {
+    override fun play() {
         track?.play()
         watcher?.played()
     }
 
     /** Drops what is buffered (a seek, a skip): the head starts again from 0. */
     @Synchronized
-    fun flush() {
+    override fun flush() {
         track?.let {
             it.pause()
             it.flush()
@@ -204,7 +222,7 @@ class SoloistOutput(context: Context) {
 
     /** Music played out of this track since it was made or flushed, in ms (the 32-bit head wraps; counted on). */
     @Synchronized
-    fun playedMs(): Double {
+    override fun playedMs(): Double {
         val out = track ?: return 0.0
         val head = out.playbackHeadPosition.toLong() and 0xffffffffL
         if (head < lastHead) playedBase += 1L shl 32
@@ -213,7 +231,7 @@ class SoloistOutput(context: Context) {
     }
 
     @Synchronized
-    fun release() {
+    override fun release() {
         track?.let { runCatching { it.pause(); it.flush(); it.release() } }
         if (track != null) watcher?.reset()
         track = null

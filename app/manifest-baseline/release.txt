@@ -6,10 +6,39 @@
 #    only to holders of BLUETOOTH_PRIVILEGED (the system's Bluetooth), no display, no DEFAULT category: it
 #    answers the probe with which Bluetooth on Android 16 and 17 lists media players for AVRCP browsing;
 #  - receiver dev.lelonio.square.playback.ColdMediaButtonReceiver: media buttons with the app closed (C25).
+# Since S8 Muse hardening (D7): includes <application> security attributes plus canonical <intent-filter>
+# and <meta-data> entries for <application> and exported components.
 activity androidx.media3.session.BluetoothValidationActivity exported=true permission=android.permission.BLUETOOTH_PRIVILEGED
 activity com.google.android.gms.common.api.GoogleApiActivity exported=false
 activity dev.lelonio.square.ui.MainActivity exported=true
-application <application>
+application <application> allowBackup=false dataExtractionRules=@xml/soloist_data_extraction
+intent-filter activity androidx.media3.session.BluetoothValidationActivity action=android.intent.action.VIEW data(host=media) data(mimeType=audio/*) data(pathPrefix=/internal/audio/media/) data(scheme=content)
+intent-filter activity dev.lelonio.square.ui.MainActivity action=android.intent.action.MAIN category=android.intent.category.APP_MUSIC category=android.intent.category.DEFAULT
+intent-filter activity dev.lelonio.square.ui.MainActivity action=android.intent.action.MAIN category=android.intent.category.LAUNCHER
+intent-filter activity dev.lelonio.square.ui.MainActivity action=android.intent.action.VIEW category=android.intent.category.BROWSABLE category=android.intent.category.DEFAULT data(scheme=spotify)
+intent-filter activity dev.lelonio.square.ui.MainActivity action=android.media.action.MEDIA_PLAY_FROM_SEARCH category=android.intent.category.DEFAULT
+intent-filter activity dev.lelonio.square.ui.MainActivity autoVerify=true action=android.intent.action.VIEW category=android.intent.category.BROWSABLE category=android.intent.category.DEFAULT data(scheme=http,host=open.spotify.com) data(scheme=https,host=link.tospotify.com) data(scheme=https,host=open.spotify.com)
+intent-filter receiver androidx.profileinstaller.ProfileInstallReceiver action=androidx.profileinstaller.action.BENCHMARK_OPERATION
+intent-filter receiver androidx.profileinstaller.ProfileInstallReceiver action=androidx.profileinstaller.action.INSTALL_PROFILE
+intent-filter receiver androidx.profileinstaller.ProfileInstallReceiver action=androidx.profileinstaller.action.SAVE_PROFILE
+intent-filter receiver androidx.profileinstaller.ProfileInstallReceiver action=androidx.profileinstaller.action.SKIP_FILE
+intent-filter receiver androidx.work.impl.diagnostics.DiagnosticsReceiver action=androidx.work.diagnostics.REQUEST_DIAGNOSTICS
+intent-filter receiver dev.antigravity.fluidengine.account.PampaAccountChangedReceiver action=dev.pampa.account.CHANGED
+intent-filter receiver dev.lelonio.square.playback.ColdMediaButtonReceiver action=android.intent.action.MEDIA_BUTTON
+intent-filter receiver dev.lelonio.square.widget.media.NowPlayingWidget action=android.appwidget.action.APPWIDGET_UPDATE
+intent-filter service dev.lelonio.square.airpods.runtime.android.AirPodsCompanionService action=android.companion.CompanionDeviceService
+intent-filter service dev.lelonio.square.airpods.runtime.android.AirPodsQuickSettingsTile action=android.service.quicksettings.action.QS_TILE
+intent-filter service dev.lelonio.square.airpods.runtime.media.AirPodsMediaNotificationListener action=android.service.notification.NotificationListenerService
+intent-filter service dev.lelonio.square.playback.ConnectRouteProvider action=android.media.MediaRoute2ProviderService
+intent-filter service dev.lelonio.square.playback.PlaybackService action=android.intent.action.MEDIA_BUTTON
+intent-filter service dev.lelonio.square.playback.PlaybackService action=android.media.browse.MediaBrowserService
+intent-filter service dev.lelonio.square.playback.PlaybackService action=androidx.media3.session.MediaLibraryService
+intent-filter service dev.lelonio.square.wear.PhoneWearListenerService action=com.google.android.gms.wearable.CHANNEL_EVENT action=com.google.android.gms.wearable.DATA_CHANGED action=com.google.android.gms.wearable.MESSAGE_RECEIVED data(scheme=wear,host=*,pathPrefix=/fluidify)
+meta-data activity dev.lelonio.square.ui.MainActivity android.app.shortcuts resource=@xml/shortcuts
+meta-data application <application> com.google.android.gms.car.application resource=@xml/automotive_app_desc
+meta-data application <application> com.google.android.gms.version value=@integer/google_play_services_version
+meta-data provider dev.lelonio.square.bridge.FluidifyToolHost dev.antigravity.fluidengine.ai.TOOL_HOST value=1
+meta-data receiver dev.lelonio.square.widget.media.NowPlayingWidget android.appwidget.provider resource=@xml/now_playing_widget
 permission dev.pampa.fluidify.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION protectionLevel=signature
 provider androidx.startup.InitializationProvider exported=false authorities=dev.pampa.fluidify.androidx-startup
 provider dev.antigravity.fluidengine.ui.fluid.share.FluidShareFileProvider exported=false authorities=dev.pampa.fluidify.fluid.share grantUriPermissions=true

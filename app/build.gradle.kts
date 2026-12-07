@@ -447,8 +447,17 @@ abstract class CheckManifestComponents : DefaultTask() {
         val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
         val document = factory.newDocumentBuilder().parse(manifest.get().asFile)
         val found = sortedSetOf<String>()
-        val componentAttributes = listOf("exported", "permission", "readPermission", "writePermission",
-            "authorities", "grantUriPermissions")
+        val applicationAttributes = listOf("allowBackup", "allowTaskReparenting", "dataExtractionRules",
+            "fullBackupContent", "usesCleartextTraffic", "networkSecurityConfig", "debuggable", "permission")
+        val componentTags = setOf("activity", "activity-alias", "service", "receiver", "provider")
+        val componentAttributes = listOf("exported", "allowTaskReparenting", "permission", "readPermission",
+            "writePermission", "authorities", "grantUriPermissions")
+        val dataAttributes = listOf("scheme", "host", "port", "path", "pathPrefix", "pathPattern",
+            "pathSuffix", "pathAdvancedPattern", "mimeType")
+        val uriGroupDataAttributes = listOf("path", "pathPrefix", "pathPattern", "pathSuffix",
+            "pathAdvancedPattern", "query", "queryPrefix", "queryPattern", "querySuffix",
+            "queryAdvancedPattern", "fragment", "fragmentPrefix", "fragmentPattern",
+            "fragmentSuffix", "fragmentAdvancedPattern")
         val uriRules = setOf("grant-uri-permission", "path-permission")
         val tags = listOf("application", "activity", "activity-alias", "service", "receiver", "provider",
             "permission", "uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m")
@@ -458,6 +467,7 @@ abstract class CheckManifestComponents : DefaultTask() {
                 val element = nodes.item(i) as org.w3c.dom.Element
                 val name = if (tag == "application") "<application>" else element.getAttributeNS(android, "name")
                 val attributes = when {
+                    tag == "application" -> applicationAttributes
                     tag == "permission" -> listOf("protectionLevel")
                     tag.startsWith("uses-permission") -> listOf("maxSdkVersion", "usesPermissionFlags")
                     else -> componentAttributes
@@ -465,16 +475,74 @@ abstract class CheckManifestComponents : DefaultTask() {
                 val properties = attributes.filter { element.hasAttributeNS(android, it) }
                     .map { property -> "$property=${element.getAttributeNS(android, property)}" }
                 found += (listOf(tag, name) + properties).joinToString(" ")
-                if (tag != "provider") continue
+                val isComponent = tag in componentTags
+                val isExported = isComponent && element.getAttributeNS(android, "exported") != "false"
                 val children = element.childNodes
                 for (j in 0 until children.length) {
                     val child = children.item(j) as? org.w3c.dom.Element ?: continue
-                    if (child.tagName !in uriRules) continue
-                    val rules = (0 until child.attributes.length).map { child.attributes.item(it) }
-                        .filter { it.namespaceURI == android }
-                        .map { "${it.localName}=${it.nodeValue}" }
-                        .sorted()
-                    found += (listOf("provider-rule", name, child.tagName) + rules).joinToString(" ")
+                    when {
+                        tag == "provider" && child.tagName in uriRules -> {
+                            val rules = (0 until child.attributes.length).map { child.attributes.item(it) }
+                                .filter { it.namespaceURI == android }
+                                .map { "${it.localName}=${it.nodeValue}" }
+                                .sorted()
+                            found += (listOf("provider-rule", name, child.tagName) + rules).joinToString(" ")
+                        }
+                        isExported && child.tagName == "intent-filter" -> {
+                            val parts = mutableListOf<String>()
+                            if (child.hasAttributeNS(android, "autoVerify")) {
+                                parts += "autoVerify=${child.getAttributeNS(android, "autoVerify")}"
+                            }
+                            if (child.hasAttributeNS(android, "priority")) {
+                                parts += "priority=${child.getAttributeNS(android, "priority")}"
+                            }
+                            val actions = sortedSetOf<String>()
+                            val categories = sortedSetOf<String>()
+                            val datas = sortedSetOf<String>()
+                            val uriGroups = mutableListOf<String>()
+                            val filterChildren = child.childNodes
+                            for (k in 0 until filterChildren.length) {
+                                val entry = filterChildren.item(k) as? org.w3c.dom.Element ?: continue
+                                when (entry.tagName) {
+                                    "action" -> entry.getAttributeNS(android, "name")
+                                        .takeIf { it.isNotEmpty() }?.let { actions += "action=$it" }
+                                    "category" -> entry.getAttributeNS(android, "name")
+                                        .takeIf { it.isNotEmpty() }?.let { categories += "category=$it" }
+                                    "data" -> {
+                                        val attrs = dataAttributes.filter { entry.hasAttributeNS(android, it) }
+                                            .map { attr -> "$attr=${entry.getAttributeNS(android, attr)}" }
+                                        if (attrs.isNotEmpty()) datas += "data(${attrs.joinToString(",")})"
+                                    }
+                                    "uri-relative-filter-group" -> {
+                                        val allow = entry.getAttributeNS(android, "allow").ifEmpty { "true" }
+                                        val groupDatas = sortedSetOf<String>()
+                                        val groupChildren = entry.childNodes
+                                        for (m in 0 until groupChildren.length) {
+                                            val dataEl = groupChildren.item(m) as? org.w3c.dom.Element ?: continue
+                                            if (dataEl.tagName != "data") continue
+                                            val attrs = uriGroupDataAttributes.filter { dataEl.hasAttributeNS(android, it) }
+                                                .map { attr -> "$attr=${dataEl.getAttributeNS(android, attr)}" }
+                                            if (attrs.isNotEmpty()) groupDatas += "data(${attrs.joinToString(",")})"
+                                        }
+                                        val body = (listOf("allow=$allow") + groupDatas).joinToString(",")
+                                        uriGroups += "uri-relative-filter-group($body)"
+                                    }
+                                }
+                            }
+                            parts += actions
+                            parts += categories
+                            parts += datas
+                            parts += uriGroups
+                            found += (listOf("intent-filter", tag, name) + parts).joinToString(" ")
+                        }
+                        (tag == "application" || isExported) && child.tagName == "meta-data" -> {
+                            val metaName = child.getAttributeNS(android, "name")
+                            val metaAttrs = listOf("value", "resource")
+                                .filter { child.hasAttributeNS(android, it) }
+                                .map { attr -> "$attr=${child.getAttributeNS(android, attr)}" }
+                            found += (listOf("meta-data", tag, name, metaName) + metaAttrs).joinToString(" ")
+                        }
+                    }
                 }
             }
         }

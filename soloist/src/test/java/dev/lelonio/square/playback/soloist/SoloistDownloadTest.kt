@@ -485,4 +485,301 @@ class SoloistDownloadTest {
         assertNull(SoloistRemotePolicy.parseOrNull("{}"))
     }
 
+    @Test
+    fun corruptOrEmptyPolicyFileFailsClosedUntilValidPolicyIsWritten() {
+        val home = tempDir()
+        val policyFile = SoloistPolicyFile(home)
+        val diskFile = File(home, "policy.json")
+
+        // Absent file -> NONE.
+        assertEquals(SoloistRemotePolicy.NONE, policyFile.read())
+
+        // Valid policy written -> read back accurately.
+        val blocked = SoloistRemotePolicy(suspended = false, blockedSha256 = setOf("a".repeat(64)), message = "stop")
+        policyFile.write(blocked)
+        assertEquals(blocked, policyFile.read())
+
+        // Corrupt JSON, empty file, empty object, duplicate keys, or foreign/invalid schemas -> fail closed (suspended = true).
+        for (bad in listOf(
+            "{broken",
+            "",
+            "   ",
+            "{}",
+            """{"version": null}""",
+            """{"version": "2.1"}""",
+            """{"app": {}}""",
+            """{"soloist": {}}""",
+            """{"soloist":{"suspended":"yes"}}""",
+            """{"soloist":{"suspended":"false","blockedSha256":[]}}""",
+            """{"soloist":{"suspended":false,"blockedSha256":[]},"extra":true}""",
+            """{"soloist":{"suspended":true,"suspended":false,"blockedSha256":[]}}""",
+            """{"soloist":{"suspended":true,"\u0073uspended":false,"blockedSha256":[]}}""",
+            """{"soloist":{"suspended":true,"blockedSha256":[]},"soloist":{"suspended":false,"blockedSha256":[]}}""",
+        )) {
+            diskFile.writeText(bad)
+            val read = policyFile.read()
+            assertTrue("Expected suspended=true for '$bad'", read.suspended)
+            assertFalse(read.allows("a".repeat(64)))
+            assertFalse(read.allows(null))
+        }
+        assertNull(SoloistRemotePolicy.parseOrNull("""{"version": null}"""))
+
+        // Uppercase SHA-256 is normalized on write and round-trips identically; invalid SHA-256 is rejected before touching disk.
+        val upper = SoloistRemotePolicy(suspended = false, blockedSha256 = setOf("A".repeat(64)))
+        policyFile.write(upper)
+        assertEquals(SoloistRemotePolicy(suspended = false, blockedSha256 = setOf("a".repeat(64))), policyFile.read())
+        assertTrue(runCatching { policyFile.write(SoloistRemotePolicy(blockedSha256 = setOf("not-a-sha"))) }.isFailure)
+        assertEquals(SoloistRemotePolicy(suspended = false, blockedSha256 = setOf("a".repeat(64))), policyFile.read())
+
+        // Unreadable path (directory at policy.json) -> fail closed.
+        val dirHome = tempDir()
+        File(dirHome, "policy.json").mkdirs()
+        assertTrue(SoloistPolicyFile(dirHome).read().suspended)
+
+        // Recovery after a valid refresh writes a clean policy.
+        policyFile.write(SoloistRemotePolicy.NONE)
+        assertEquals(SoloistRemotePolicy.NONE, policyFile.read())
+    }
+
+    @Test
+    fun pruneRemovesObsoleteBuildsAndMigratedLegacyCopiesWhileKeepingCurrentPreviousAndRunning() {
+        val home = tempDir()
+        var now = 10_000L
+        val store = SoloistBuildStore(home) { now }
+
+        // Start from legacy soloist + soloist.previous layout before migration.
+        val legacyPrev = File(home, "soloist.previous").apply { writeBytes(elf(4096)) }
+        val legacyCur = File(home, "soloist").apply { writeBytes(elf(8192)) }
+        val sha0 = SoloistBuildStore.sha256(legacyPrev)
+        val sha1 = SoloistBuildStore.sha256(legacyCur)
+        store.write(
+            SoloistBuilds(
+                current = SoloistBuild(sha1, legacyCur.length(), "L1", now, confirmed = true),
+                previous = SoloistBuild(sha0, legacyPrev.length(), "L0", now - 1_000L, confirmed = true),
+                clockFloor = now,
+            ),
+        )
+
+        // Before migration, legacy copies are still referenced and must not be deleted.
+        store.prune()
+        assertTrue(legacyCur.isFile)
+        assertTrue(legacyPrev.isFile)
+
+        fun stage(size: Int): Pair<File, String> {
+            val file = File(home, "incoming-$size").apply { writeBytes(elf(size)) }
+            return file to SoloistBuildStore.sha256(file)
+        }
+
+        // Install build 2: migrates sha1 -> build-<sha1>, prunes sha0 and both legacy copies.
+        now += 1_000L
+        val (f2, sha2) = stage(12_288)
+        assertTrue(store.install(f2, sha2, "L2"))
+        assertTrue(File(home, "build-$sha2").isFile)
+        assertTrue(File(home, "build-$sha1").isFile)
+        assertFalse(File(home, "build-$sha0").exists())
+        assertFalse(legacyCur.exists())
+        assertFalse(legacyPrev.exists())
+
+        // Confirm build 2, keep sha1 protected as currently running, install build 3.
+        store.confirmLaunch(sha2)
+        var running: String? = sha1
+        store.activeShas = { setOfNotNull(running) }
+        now += 1_000L
+        val (f3, sha3) = stage(16_384)
+        assertTrue(store.install(f3, sha3, "L3"))
+        assertEquals(sha3, store.read().current?.sha256)
+        assertEquals(sha2, store.read().previous?.sha256)
+        assertTrue(File(home, "build-$sha3").isFile)
+        assertTrue(File(home, "build-$sha2").isFile)
+        assertTrue("runningSha must stay intact while running", File(home, "build-$sha1").isFile)
+
+        // Confirm build 3 and install build 4: sha2 is pruned, sha1 still protected by activeSha.
+        store.confirmLaunch(sha3)
+        now += 1_000L
+        val (f4, sha4) = stage(20_480)
+        assertTrue(store.install(f4, sha4, "L4"))
+        assertTrue(File(home, "build-$sha4").isFile)
+        assertTrue(File(home, "build-$sha3").isFile)
+        assertTrue(File(home, "build-$sha1").isFile)
+        assertFalse(File(home, "build-$sha2").exists())
+
+        // After running process stops, explicit keepSha still protects sha1, empty prune removes it.
+        running = null
+        store.prune(keepSha = setOf(sha1))
+        assertTrue(File(home, "build-$sha1").isFile)
+        store.prune()
+        assertFalse(File(home, "build-$sha1").exists())
+        assertTrue(File(home, "build-$sha4").isFile)
+        assertTrue(File(home, "build-$sha3").isFile)
+
+        // Rollback removes displaced sha4 and keeps restored sha3.
+        assertTrue(store.rollBack())
+        assertEquals(sha3, store.read().current?.sha256)
+        assertTrue(File(home, "build-$sha3").isFile)
+        assertFalse(File(home, "build-$sha4").exists())
+    }
+
+    @Test
+    fun pruneSkipsDeletionWhenBuildsJsonIsCorruptOrMissingAndKeepsLegacyWhileLaunching() {
+        val home = tempDir()
+        val store = SoloistBuildStore(home) { 10_000L }
+        val f1 = File(home, "b1").apply { writeBytes(elf(4096)) }
+        val sha1 = SoloistBuildStore.sha256(f1)
+        assertTrue(store.install(f1, sha1, "L1"))
+        val legacy = File(home, "soloist").apply { writeBytes(elf(4096)) }
+
+        // While a launch is in flight, legacy copy must not be pruned.
+        store.launchInFlight = { true }
+        store.prune()
+        assertTrue(legacy.isFile)
+        store.launchInFlight = { false }
+
+        // Corrupt builds.json: neither effectiveNow(persist=true) nor prune() may overwrite it or delete binaries.
+        val record = File(home, "builds.json")
+        val backup = record.readText()
+        record.writeText("{corrupt")
+        store.effectiveNow(persist = true)
+        store.prune()
+        assertEquals("{corrupt", record.readText())
+        assertTrue(File(home, "build-$sha1").isFile)
+        assertTrue(legacy.isFile)
+
+        // Empty JSON object `{}`: neither effectiveNow(persist=true) nor prune() may accept or wipe binaries.
+        record.writeText("{}")
+        store.effectiveNow(persist = true)
+        store.prune()
+        assertEquals("{}", record.readText())
+        assertTrue(File(home, "build-$sha1").isFile)
+        assertTrue(legacy.isFile)
+
+        // Missing builds.json while binaries exist: neither effectiveNow(persist=true) nor prune() may create empty defaults or wipe binaries.
+        assertTrue(record.delete())
+        store.effectiveNow(persist = true)
+        store.prune()
+        assertFalse(record.exists())
+        assertTrue(File(home, "build-$sha1").isFile)
+        assertTrue(legacy.isFile)
+
+        // Restored valid builds.json with no launch in flight: legacy copy is now safely pruned.
+        record.writeText(backup)
+        store.prune()
+        assertTrue(File(home, "build-$sha1").isFile)
+        assertFalse(legacy.exists())
+    }
+
+    @Test
+    fun clockFloorPersistsAfterRevokedPublishDuringForcedStop() {
+        val home = tempDir()
+        val now = java.util.concurrent.atomic.AtomicLong(1_000_000L)
+        val store = SoloistBuildStore(home) { now.get() }
+        val f1 = File(home, "b1").apply { writeBytes(elf(4096)) }
+        val sha1 = SoloistBuildStore.sha256(f1)
+        assertTrue(store.install(f1, sha1, "L1"))
+
+        val f2 = File(home, "b2").apply { writeBytes(elf(8192)) }
+        val sha2 = SoloistBuildStore.sha256(f2)
+        val publishEntered = java.util.concurrent.CountDownLatch(1)
+        val releasePublish = java.util.concurrent.CountDownLatch(1)
+        var installResult: Result<Boolean>? = null
+        val writer = kotlin.concurrent.thread(isDaemon = true) {
+            installResult = runCatching {
+                store.install(f2, sha2, "L2") {
+                    publishEntered.countDown()
+                    check(releasePublish.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    throw dev.lelonio.square.data.SpotifyNetworkPolicy.Offline()
+                }
+            }
+        }
+        try {
+            assertTrue(publishEntered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            now.set(1_300_000L)
+            // Simulates stop(force = true) while publish holds the store lock: must return immediately
+            // and mark the advanced clock floor as pending persistence.
+            val started = System.nanoTime()
+            store.persistClockFloorIfIdle()
+            val elapsedMs = (System.nanoTime() - started) / 1_000_000L
+            assertTrue("persistClockFloorIfIdle blocked for ${elapsedMs}ms", elapsedMs < 500L)
+            releasePublish.countDown()
+            writer.join(5_000)
+        } finally {
+            releasePublish.countDown()
+            writer.join(5_000)
+        }
+
+        assertTrue(installResult?.exceptionOrNull() is dev.lelonio.square.data.SpotifyNetworkPolicy.Offline)
+        assertEquals(sha1, store.read().current?.sha256)
+        assertEquals(1_300_000L, store.read().clockFloor)
+        // Fresh store instance (process restart) at a rolled-back wall clock must still reject it.
+        assertTrue(SoloistBuildStore(home) { 1_100_000L }.clockRolledBack())
+    }
+
+    @Test
+    fun concurrentForwardClockReadsNeverReportFalseRollback() {
+        val home = tempDir()
+        val clock = java.util.concurrent.atomic.AtomicLong(1_000_000L)
+        val store = SoloistBuildStore(home) { clock.incrementAndGet() }
+        val b = File(home, "b").apply { writeBytes(elf(4096)) }
+        store.install(b, SoloistBuildStore.sha256(b), "L0")
+        val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+        val falseRollbacks = java.util.concurrent.atomic.AtomicInteger(0)
+        val advancer = kotlin.concurrent.thread(isDaemon = true) {
+            while (!stop.get()) {
+                store.effectiveNow()
+            }
+        }
+        try {
+            val builds = store.read()
+            repeat(2_000) {
+                if (store.clockRolledBack(builds)) falseRollbacks.incrementAndGet()
+                if (store.isExpired(builds, Long.MAX_VALUE)) falseRollbacks.incrementAndGet()
+            }
+        } finally {
+            stop.set(true)
+            advancer.join(5_000)
+        }
+        assertEquals(0, falseRollbacks.get())
+    }
+
+    @Test
+    fun effectiveNowAvoidsFrequentDiskWritesDetectsInHourRollbackAndPersistsHourlyOrOnDemand() {
+        val home = tempDir()
+        var now = 1_000_000L
+        val store = SoloistBuildStore(home) { now }
+        val candidate = File(home, "b").apply { writeBytes(elf(4096)) }
+        store.install(candidate, SoloistBuildStore.sha256(candidate), "L0")
+        val baselineWrites = store.diskWrites
+        assertEquals(1_000_000L, store.read().clockFloor)
+
+        // 20 ticks every 30 s (10 minutes): advances in memory with zero disk rewrites.
+        repeat(20) {
+            now += 30_000L
+            assertEquals(now, store.effectiveNow())
+        }
+        assertEquals(1_600_000L, now)
+        assertEquals(baselineWrites, store.diskWrites)
+        assertEquals(1_000_000L, store.read().clockFloor)
+
+        // Clock rollback inside the hour (still above disk floor, below memClockFloor) is detected immediately.
+        now = 1_300_000L
+        assertTrue(store.clockRolledBack())
+        assertEquals(1_600_000L, store.effectiveNow())
+        assertEquals(baselineWrites, store.diskWrites)
+
+        // Reaching >= 1 hour past disk floor persists durably to builds.json.
+        now = 1_000_000L + SoloistBuildStore.CLOCK_FLOOR_PERSIST_MS
+        assertFalse(store.clockRolledBack())
+        assertEquals(now, store.effectiveNow())
+        assertEquals(baselineWrites + 1, store.diskWrites)
+        assertEquals(now, store.read().clockFloor)
+        assertTrue(SoloistBuildStore(home) { now - 1L }.clockRolledBack())
+
+        // Explicit persist = true writes immediately when advanced, and skips redundant writes at same time.
+        now += 300_000L
+        assertEquals(now, store.effectiveNow(persist = true))
+        assertEquals(baselineWrites + 2, store.diskWrites)
+        assertEquals(now, store.read().clockFloor)
+        assertEquals(now, store.effectiveNow(persist = true))
+        assertEquals(baselineWrites + 2, store.diskWrites)
+    }
+
 }
