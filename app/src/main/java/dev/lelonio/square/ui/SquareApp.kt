@@ -955,7 +955,15 @@ fun SquareApp(
     )
 
     val notifications = rememberFluidNotificationHostState()
-    val historyRemoval = rememberHistoryRemoval(notifications, searchHistory, viewModel::forgetSearchPlay)
+    // Tied to the account: a removal still waiting for its Undo when the account changes, or signs
+    // out, is dropped unsaved rather than written to whoever is signed in by then.
+    val searchHistoryAccount by viewModel.searchHistoryAccount.collectAsStateWithLifecycle()
+    val historyRemoval = rememberHistoryRemoval(
+        notifications,
+        searchHistory,
+        searchHistoryAccount,
+        viewModel::forgetSearchPlay,
+    )
     androidx.compose.runtime.CompositionLocalProvider(
         LocalUpdateController provides updateController,
         LocalFluidNotificationHostState provides notifications,

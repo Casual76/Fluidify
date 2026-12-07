@@ -1837,8 +1837,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return viewModelScope.launch { container.searchHistory.record(access, item) }
     }
 
-    fun forgetSearchPlay(uri: String): Job? {
+    /**
+     * Whose recent searches [searchHistory] is showing, or null when signed out. Only the account,
+     * not its proof: going from local to verified on the same account is not a change here.
+     */
+    val searchHistoryAccount: StateFlow<dev.lelonio.square.data.HistoryAccount?> =
+        container.accountLocalData.access
+            .map { it?.account }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.Eagerly,
+                container.accountLocalData.capture()?.account,
+            )
+
+    /**
+     * Forgets [uri] for [account], the account the removal was started on. If that is no longer the
+     * signed-in account nothing is written and null comes back, as for no account at all.
+     */
+    fun forgetSearchPlay(uri: String, account: dev.lelonio.square.data.HistoryAccount?): Job? {
         val access = container.accountLocalData.capture() ?: return null
+        if (account == null || access.account != account) return null
         // HistoryRemoval observes completion and restores the row if the write fails.
         return viewModelScope.async { container.searchHistory.remove(access, uri) }
     }
