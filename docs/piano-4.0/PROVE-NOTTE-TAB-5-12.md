@@ -669,3 +669,32 @@ Lo fa un agente **GPT-6.2 Sol xhigh** solo-dispositivo, **dopo il via esplicito 
 | ZR | 8 min | **Ripristino completo**, come YR: musica in pausa (`PAUSED`), lingua `it`, tema «Sistema», R10 spento, volume media al valore di Z0, rotazione `0/1`, `airplane_mode_on=0`, Wi-Fi collegato, `zen_mode=1` intatto, rimuovere eventuale manifesto di registrazione residuo così `/sdcard` torna a 87 voci visibili, rimuovere solo la scheda E4 dalle Recenti (`app-switcher`), `device_close` (schermo acceso e sbloccato), `device_list` `open=[]`, avviso «tablet libero» all'engine. La copia `.e4` **resta installata** con l'accesso fino a mercoledì 9/12 | Tablet identico al riferimento dell'engine |
 
 Circa **35 minuti** (inclusa analisi video OpenRouter `google/gemini-4-neon` e review visiva di tutta l'app). Al primo passo fallito ci si ferma, si annota il KO e si ripristina. Nota: FY-55 (breve incrocio dell'avviso in ingresso/uscita) è prevista per la R34 (F8.144), non nella R33, quindi segnalarla solo come già nota se si rivede, non come KO di Z2.
+
+## Esiti dell'aggiunta Z
+
+7/12/2026, Galaxy Tab S9 fisico (SM-X710, Android 17, utente 0). APK E4 R33 `4accadc2`, versione `2.1.0-beta.7` (31). Orari locali CET.
+
+| Passo | Ora | Esito | Riscontro |
+|---|---|---|---|
+| Z0 | 05:34–05:36 | **OK** | Tablet acceso e sbloccato. E4 in italiano, PixelBoard, verticale 1600 × 2560 a 340 dpi, rotazione 0/1, `font_scale=1.0`, modalità aereo 0, Wi-Fi collegato, `zen_mode=1`, 87 voci visibili in `/sdcard`. Volume media 1/15, portato a 0 e riletto. APK di 66.317.880 byte con SHA-256 `b079047692b2fc211ef5a6766ca121a35a6ecb64d51dc29125fa7f96e39b0132`. `apksigner` ha letto in entrambi gli APK lo stesso certificato SHA-256 `d7a409a3686ee645449d08741e8015af3f2fef436058167b0b86b6003e12497e`. `install -r --user 0` riuscito. Alla prima apertura il runner ha dichiarato successo con Recenti ancora in primo piano. Con il pacchetto come argomento e l'activity completa `dev.pampa.fluidify.e4/dev.lelonio.square.ui.MainActivity` il focus è passato a E4 e la Home ha mostrato i contenuti Spotify dell'account già connesso. Nessun «Apri con». |
+| Z1 | 05:36–05:38 | **KO** | **F8.127** riprodotta in verticale su Impostazioni → App. Durante gli scorrimenti rapidi si rivede la scia di testo scuro accanto a Indietro, mentre «App» resta leggibile. **F8.129** osservata nella sua parte comportamentale. «Chiaro» si evidenzia col dito fermo prima della spunta e «Scuro» scorre senza un lampo osservabile. Il valore esatto di 80 ms resta NV. Tema «Sistema» ripristinato. [Scorrimento](prove-notte-tab/Z1-barra-superiore.mp4) · [Fotogrammi](prove-notte-tab/Z1-barra-superiore-fotogrammi.png) · [Pressione e trascinamento](prove-notte-tab/Z1-pressione-e-trascinamento.mp4). |
+| Z2 | — | **NV** | Il KO di Z1 ha fatto scattare il ripristino. F8.131, limite di 560 dp, «Togli», «Annulla» con PixelBoard e FY-55 non osservati durante Z. |
+| ZR | 05:38:29–05:39:55 | **OK** | Ripristino verificato, rimossa la sola scheda «Fluidify E4 Prova» e chiusa la sessione del pannello Device. **Tablet libero alle 05:39:55**. Notifica «Tab S9 libero alle 05:39 (Aggiunta Z Fluidify R33)» inviata all'orchestratore. |
+
+### Riscontri di E4
+
+- **F8.127.** Nei fotogrammi originali intorno a 1,10–1,16 s una scia orizzontale scura di testo passa dietro Indietro, sopra «VETRO». Intorno a 2,55 s il titolo «Effetti luminosi sulla musica» resta molto visibile sotto il vetro vicino a Indietro. A circa 3,01 s la macchia sopra «Soloist» ricompare nella stessa zona documentata in X4 a 4,12 s. Gli elementi della barra rimangono nitidi. Il KO riguarda il testo scuro visibile durante il transito sotto la barra. Una scia che persista dopo il transito e una striscia verticale autonoma restano NV. [Fotogrammi R33](prove-notte-tab/Z1-barra-superiore-fotogrammi.png) · [Clip X4](prove-notte-tab/X4-pressione-e-trascinamento.mp4).
+- **F8.129.** La pressione ferma comandata su «Chiaro» era di 500 ms. Nel sorgente video il primo fotogramma con la riga scurita è a 1,245 s. Segue il cambio della spunta al rilascio, intorno a 1,74 s. Nel trascinamento verticale da «Scuro», comandato a 100 ms, il primo movimento visibile è intorno a 2,62 s e non si vede un'accensione della riga prima di scorrere. La clip e la telemetria di comando non danno un marcatore di contatto sincronizzato con i fotogrammi, quindi non permettono di misurare gli 80 ms. [Clip della pressione](prove-notte-tab/Z1-pressione-e-trascinamento.mp4).
+- **Analisi video.** Ho inviato a `google/gemini-4-neon` via OpenRouter soltanto i due ritagli della pagina App. Con un campione al secondo, il modello ha rilevato il testo scuro sotto la barra a 1 e 4 s nella clip dello scorrimento e intorno a 3 s in quella della pressione. Ho ricontrollato il contorno circolare di Indietro ai secondi 2, 4 e 5, dove resta visibile nel video originale. Il cambio di spunta e la tinta prima del rilascio sono documentati dai fotogrammi originali della pressione, che hanno risoluzione temporale maggiore del campionamento del modello. [Scorrimento](prove-notte-tab/Z1-barra-superiore.mp4) · [Pressione](prove-notte-tab/Z1-pressione-e-trascinamento.mp4).
+
+### Difetti visivi in tutta l'app
+
+La revisione ha coperto tutte le catture raccolte in Z, dalla pagina App a riposo fino ai due filmati con scorrimento e pressione. La scia scura dietro la barra superiore è l'unico difetto visivo riprodotto in queste catture. Il resto delle schermate di E4 rimane NV in questo giro, incluso Cerca in entrambe le orientazioni.
+
+### Ripristino dell'aggiunta Z
+
+| Area | Verifica finale |
+|---|---|
+| E4 e audio | E4 presente per l'utente 0 con l'accesso Spotify conservato. Lingua `it`, tema «Sistema», «Continua a suonare se chiudi l'app» (R10) spento. Sessione E4 `PAUSED(2)` prima delle Recenti, zero sessioni dopo la rimozione della scheda. Volume media 1/15, come in Z0. |
+| Schermo e rete | `SCREEN_STATE_ON`, `isKeyguardShowing=false`, rotazione utente 0 e automatica 1, `font_scale=1.0`, PixelBoard, `night no`, `ui_night_mode=1`, `stay_on_while_plugged_in=2`, frequenze minima e massima a `null`. `airplane_mode_on=0`, stesso Wi-Fi nello stato `COMPLETED`, `zen_mode=1` intatto. |
+| Recenti e archivio | Rimossa unicamente la scheda E4, verificata assente nello snapshot delle Recenti. `device_close` senza spegnimento, `device_list` con `open=[]`. Recorder fermo e segmenti esportati. Rimosso soltanto il manifesto di registrazione verificato come appartenente alla sessione Z. `/sdcard` di nuovo a 87 voci visibili. |
