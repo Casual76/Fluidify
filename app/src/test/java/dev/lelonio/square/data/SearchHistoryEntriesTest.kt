@@ -3,6 +3,9 @@ package dev.lelonio.square.data
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -102,5 +105,33 @@ class SearchHistoryEntriesTest {
         // Cleared stays cleared: the old list does not come back.
         val reopened = SearchHistoryStore(context, fixture.accounts, StandardTestDispatcher(testScheduler))
         assertTrue(reopened.entries.value.isEmpty())
+    }
+
+    @Test fun statePairsEntriesWithAuthorityLineageAcrossSwitchLogoutAndSameAccountRelogin() = runTest {
+        val context = accountDataTestContext()
+        val fixture = AccountLocalDataFixture()
+        val store = SearchHistoryStore(context, fixture.accounts, StandardTestDispatcher(testScheduler))
+        assertEquals(SearchHistorySnapshot(emptyList(), null), store.state.value)
+
+        val a1 = fixture.connect()
+        assertEquals(a1.binding.lineage, store.state.value.session)
+        assertNotNull(store.state.value.session)
+        store.record(a1, artist)
+        assertEquals(listOf(artist.uri), store.state.value.entries.map { it.uri })
+        assertEquals(a1.binding.lineage, store.state.value.session)
+
+        val b = fixture.connect("account-b")
+        assertTrue(store.state.value.entries.isEmpty())
+        assertEquals(b.binding.lineage, store.state.value.session)
+        assertNotEquals(a1.binding.lineage, b.binding.lineage)
+
+        fixture.logout()
+        assertEquals(SearchHistorySnapshot(emptyList(), null), store.state.value)
+        assertNull(store.state.value.session)
+
+        val a2 = fixture.connect()
+        assertEquals(listOf(artist.uri), store.state.value.entries.map { it.uri })
+        assertEquals(a2.binding.lineage, store.state.value.session)
+        assertNotEquals(a1.binding.lineage, a2.binding.lineage)
     }
 }

@@ -107,6 +107,8 @@ fun SearchScreen(
      * things somebody already wanted belongs.
      */
     history: List<SearchHistoryEntry>,
+    /** Authority session (`Binding.lineage`) owning [history], so row & swipe state reset on switch. */
+    historySession: String? = null,
     onClearHistory: () -> Unit,
     onEnqueue: (CatalogTrack) -> Unit,
     /** Opens the same track sheet the library rows open. */
@@ -239,14 +241,16 @@ fun SearchScreen(
                 val historyTracks = history.mapNotNull { it.track }
                 items(
                     count = history.size,
-                    key = { "history-${history[it].uri}" },
+                    key = { "history-${historySession.orEmpty()}-${history[it].uri}" },
                     contentType = { if (history[it].track != null) "track" else "result" },
                 ) { index ->
                     val entry = history[index]
                     // L10 (Square 9d6f7d33): to the right takes it out of the
                     // recent searches, to the left still queues a song. The
                     // engine's gesture, so both are TalkBack actions too.
-                    val swipe = rememberFluidSwipeState()
+                    val swipe = androidx.compose.runtime.key(historySession, entry.uri) {
+                        rememberFluidSwipeState()
+                    }
                     val removeAction = FluidSwipeAction(
                         label = removeHistoryLabel,
                         icon = PhosphorIcons.Regular.Trash,

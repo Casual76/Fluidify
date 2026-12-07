@@ -4,7 +4,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.lelonio.square.R
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,7 +94,11 @@ fun SwipeToQueue(
             Modifier
                 .fillMaxWidth()
                 .graphicsLayer { translationX = offset.value }
-                .background(MaterialTheme.colorScheme.background)
+                // No fill of its own. This used to paint `colorScheme.background`, which was a
+                // no-op while that was transparent; now that it is the page's opaque floor it would
+                // lay a flat slab over the blurred cover behind Playlist and Search. The row stays
+                // see-through, exactly as it has always looked; the label behind it fades in with
+                // the drag (its alpha above), not by being uncovered.
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(
                         onDragEnd = {

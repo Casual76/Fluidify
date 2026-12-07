@@ -25,11 +25,14 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -60,6 +63,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLog
 
 /** Recent searches with artists, albums and playlists among the songs (Alessio, 4/12). Synthetic data. */
 @RunWith(AndroidJUnit4::class)
@@ -74,13 +78,15 @@ class SearchHistoryUiTest {
     private val album = SearchItem("spotify:album:b", "Some Album", "", null)
     private var played: Pair<List<CatalogTrack>, Int>? = null
     private var opened: SearchItem? = null
-    private lateinit var removal: HistoryRemoval
+    private val commitAccounts = mutableListOf<String?>()
+    private lateinit var removal: HistoryRemoval<String?>
 
     private fun show(
         history: List<SearchHistoryEntry>,
         informationalNotice: Boolean = false,
         entriesState: androidx.compose.runtime.MutableState<List<SearchHistoryEntry>>? = null,
         onCommit: ((String) -> Job?)? = null,
+        accountState: androidx.compose.runtime.MutableState<String?>? = null,
         bottomBar: @Composable BoxScope.() -> Unit = {
             FluidFloatingTabBar(
                 selectedTabKey = "search",
@@ -99,7 +105,10 @@ class SearchHistoryUiTest {
                 val notices = rememberFluidNotificationHostState()
                 val entriesHolder = remember { entriesState ?: mutableStateOf(history) }
                 val entries = entriesHolder.value
-                removal = rememberHistoryRemoval(notices, entries) { uri ->
+                val accountHolder = remember { accountState ?: mutableStateOf<String?>("account-a") }
+                val currentSession = accountHolder.value
+                removal = rememberHistoryRemoval(notices, entries, currentSession) { uri, owner ->
+                    commitAccounts += owner
                     if (onCommit != null) onCommit(uri)
                     else {
                         entriesHolder.value = entriesHolder.value.filterNot { it.uri == uri }
@@ -113,9 +122,11 @@ class SearchHistoryUiTest {
                             contentPadding = PaddingValues(0.dp), nowPlayingUri = null,
                             onClientIdChange = {}, onConnectWebApi = {},
                             onPlayTrack = { list, index -> played = list to index },
-                            history = removal.visible(entries), onClearHistory = {}, onEnqueue = {},
+                            history = removal.visible(entries),
+                            historySession = currentSession,
+                            onClearHistory = {}, onEnqueue = {},
                             onTrackMenu = {}, onOpenContext = { opened = it },
-                            onRemoveHistory = removal::remove,
+                            onRemoveHistory = { removal.remove(it, currentSession) },
                             hasPendingHistoryRemoval = removal.hasPending,
                         )
                         bottomBar()
@@ -352,16 +363,261 @@ class SearchHistoryUiTest {
     @Test fun flushingAnEntryMissingFromTheCurrentAccountDoesNotHideItsNextOccurrence() {
         val entries = mutableStateOf(mixed)
         val save = Job()
-        show(mixed, entriesState = entries, onCommit = { save })
+        val committed = mutableListOf<String>()
+        show(mixed, entriesState = entries, onCommit = {
+            committed += it
+            save
+        })
         compose.runOnIdle {
             removal.remove(mixed.first())
             entries.value = mixed.drop(1)
         }
         compose.waitForIdle()
-        compose.runOnIdle { removal.flush() }
+        compose.runOnIdle {
+            removal.flush()
+            // Already gone from the list: nothing is written for it.
+            assertEquals(emptyList<String>(), committed)
+        }
         compose.runOnIdle { entries.value = mixed }
         compose.onNodeWithText("Some Artist").assertIsDisplayed()
         save.complete()
+    }
+
+    @Test fun aRemovalStartedOnOneAccountIsNeverSavedOnTheNext() {
+        val entries = mutableStateOf(mixed)
+        val account = mutableStateOf<String?>("account-a")
+        val committed = mutableListOf<String>()
+        show(mixed, entriesState = entries, accountState = account, onCommit = {
+            committed += it
+            Job().apply { complete() }
+        })
+        compose.runOnIdle { removal.remove(SearchHistoryEntry.of(artist)) }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText(word(R.string.removed_from_recent_searches, "Some Artist")).assertIsDisplayed()
+        // Account B signs in with its own history, which also has the artist, inside the 5 s.
+        compose.runOnIdle { account.value = "account-b" }
+        compose.waitForIdle()
+        compose.runOnIdle { assertTrue(!removal.hasPending) }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText(word(R.string.removed_from_recent_searches, "Some Artist")).assertDoesNotExist()
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
+        // The notice's own timeout and any later flush write nothing.
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.runOnIdle {
+            removal.flush()
+            assertEquals(emptyList<String>(), committed)
+        }
+        // A removal on B is saved, and saved for B.
+        compose.runOnIdle {
+            removal.remove(SearchHistoryEntry.of(album))
+            removal.flush()
+            assertEquals(listOf(album.uri), committed)
+            assertEquals(listOf<String?>("account-b"), commitAccounts)
+        }
+    }
+
+    @Test fun signingOutDuringUndoDropsTheRemovalUnsaved() {
+        val account = mutableStateOf<String?>("account-a")
+        val committed = mutableListOf<String>()
+        show(mixed, accountState = account, onCommit = {
+            committed += it
+            Job().apply { complete() }
+        })
+        compose.runOnIdle { removal.remove(SearchHistoryEntry.of(artist)) }
+        compose.runOnIdle { account.value = null }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(7_000)
+        compose.runOnIdle {
+            removal.flush()
+            assertTrue(!removal.hasPending)
+            assertEquals(emptyList<String>(), committed)
+        }
+    }
+
+    @Test fun removingTheSameEntryTwiceInOneFrameIsOneRequest() {
+        val committed = mutableListOf<String>()
+        show(mixed, onCommit = {
+            committed += it
+            Job().apply { complete() }
+        })
+        compose.runOnIdle {
+            removal.remove(SearchHistoryEntry.of(artist))
+            removal.remove(SearchHistoryEntry.of(artist))
+            // The second call neither saved the first nor started over.
+            assertEquals(emptyList<String>(), committed)
+            assertTrue(removal.hasPending)
+        }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText(word(R.string.undo)).performClick()
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
+        compose.runOnIdle {
+            assertTrue(!removal.hasPending)
+            assertEquals(emptyList<String>(), committed)
+        }
+    }
+
+    @Test fun aFailedSaveIsLoggedWithoutTheEntry() {
+        ShadowLog.clear()
+        val save = Job()
+        show(mixed, onCommit = { save })
+        compose.runOnIdle {
+            removal.remove(mixed.first())
+            removal.flush()
+        }
+        save.completeExceptionally(IOException("spotify:artist:a could not be saved"))
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
+        val logs = ShadowLog.getLogsForTag("HistoryRemoval")
+        assertEquals(1, logs.size)
+        assertEquals(android.util.Log.WARN, logs.single().type)
+        assertTrue(logs.single().msg.contains("IOException"))
+        assertTrue("No URI in the log", !logs.single().msg.contains("spotify:"))
+        assertNull("No exception attached, so no message text", logs.single().throwable)
+    }
+
+    @Test fun aCancelledSaveRestoresTheRowWithoutAWarning() {
+        ShadowLog.clear()
+        val save = Job()
+        show(mixed, onCommit = { save })
+        compose.runOnIdle {
+            removal.remove(mixed.first())
+            removal.flush()
+        }
+        save.cancel()
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
+        assertEquals(0, ShadowLog.getLogsForTag("HistoryRemoval").size)
+    }
+
+    @Test fun aMenuCallbackCapturedOnSessionACannotRemoveSessionBsMatchingEntry() {
+        val entries = mutableStateOf(mixed)
+        val session = mutableStateOf<String?>("lineage-a")
+        val committed = mutableListOf<String>()
+        show(mixed, entriesState = entries, accountState = session, onCommit = {
+            committed += it
+            Job().apply { complete() }
+        })
+        // Simulate opening a track menu on session A and keeping its callback across a switch to B,
+        // where B's recent searches happen to contain the exact same URI.
+        val capturedSession = session.value
+        val staleMenuCallback = { removal.remove(SearchHistoryEntry.of(artist), capturedSession) }
+        compose.runOnIdle { session.value = "lineage-b" }
+        compose.waitForIdle()
+        compose.runOnIdle { staleMenuCallback() }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
+        compose.onNodeWithText(word(R.string.removed_from_recent_searches, "Some Artist")).assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.runOnIdle {
+            removal.flush()
+            assertTrue(!removal.hasPending)
+            assertEquals(emptyList<String>(), committed)
+        }
+    }
+
+    @Test fun signingBackIntoTheSameAccountWithANewLineageDropsPendingRemoval() {
+        val entries = mutableStateOf(mixed)
+        val session = mutableStateOf<String?>("lineage-a-1")
+        val committed = mutableListOf<String>()
+        show(mixed, entriesState = entries, accountState = session, onCommit = {
+            committed += it
+            Job().apply { complete() }
+        })
+        compose.runOnIdle { removal.remove(SearchHistoryEntry.of(artist), session.value) }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText(word(R.string.removed_from_recent_searches, "Some Artist")).assertIsDisplayed()
+        // Logout + re-login to the same account while paused (skipping null) produces a new lineage.
+        compose.runOnIdle { session.value = "lineage-a-2" }
+        compose.waitForIdle()
+        compose.runOnIdle { assertTrue(!removal.hasPending) }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText(word(R.string.removed_from_recent_searches, "Some Artist")).assertDoesNotExist()
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.runOnIdle {
+            removal.flush()
+            assertEquals(emptyList<String>(), committed)
+        }
+    }
+
+    @Test fun onDisposeBeforeRecompositionAfterSessionChangeRejectsStaleCommit() {
+        val mounted = mutableStateOf(true)
+        var liveAuthoritySession: String? = "lineage-a-1"
+        val written = mutableListOf<Pair<String, String?>>()
+        lateinit var localRemoval: HistoryRemoval<String?>
+        compose.setContent {
+            SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
+                val notices = rememberFluidNotificationHostState()
+                if (mounted.value) {
+                    localRemoval = rememberHistoryRemoval(notices, mixed, "lineage-a-1") { uri, owner ->
+                        // Mirrors MainViewModel.forgetSearchPlay checking live Binding.lineage.
+                        if (owner == null || owner != liveAuthoritySession) return@rememberHistoryRemoval null
+                        written += uri to owner
+                        Job().apply { complete() }
+                    }
+                }
+            }
+        }
+        compose.runOnIdle { localRemoval.remove(SearchHistoryEntry.of(artist), "lineage-a-1") }
+        // Authority revokes and signs back into A (new lineage) before Compose recomposes, then the
+        // composable disposes and triggers flush() with the stale observed session.
+        compose.runOnIdle {
+            liveAuthoritySession = "lineage-a-2"
+            mounted.value = false
+        }
+        compose.waitForIdle()
+        assertEquals(emptyList<Pair<String, String?>>(), written)
+    }
+
+    @Test fun anOpenSwipeCapsuleOnSessionAClosesWhenSessionBHasTheSameEntry() {
+        val entries = mutableStateOf(mixed)
+        val session = mutableStateOf<String?>("lineage-a")
+        val committed = mutableListOf<String>()
+        show(mixed, entriesState = entries, accountState = session, onCommit = {
+            committed += it
+            Job().apply { complete() }
+        })
+        fun openStartCapsule(index: Int) {
+            compose.onAllNodesWithTag("search-history-row")[index].performTouchInput {
+                down(center)
+                repeat(5) { moveBy(androidx.compose.ui.geometry.Offset(18f, 0f)) }
+                advanceEventTime(160)
+                up()
+            }
+            compose.mainClock.advanceTimeBy(500)
+            compose.waitForIdle()
+        }
+        // Control on session A: the drag opens the start capsule without committing, and tapping
+        // the revealed left action zone removes the row.
+        openStartCapsule(0)
+        compose.runOnIdle { assertTrue(!removal.hasPending) }
+        compose.onAllNodesWithTag("search-history-row")[0].performTouchInput {
+            click(androidx.compose.ui.geometry.Offset(32.dp.toPx(), centerY))
+        }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText("Some Artist").assertDoesNotExist()
+        compose.onNodeWithText(word(R.string.undo)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
+
+        // Repeat the exact same open-capsule drag on session A, then switch to session B while B
+        // has the same URI at the same position.
+        opened = null
+        openStartCapsule(0)
+        compose.runOnIdle { assertTrue(!removal.hasPending) }
+        compose.runOnIdle { session.value = "lineage-b" }
+        compose.waitForIdle()
+
+        // Tapping the exact same left zone where A's Remove capsule sat must NOT remove B's entry.
+        compose.onAllNodesWithTag("search-history-row")[0].performTouchInput {
+            click(androidx.compose.ui.geometry.Offset(32.dp.toPx(), centerY))
+        }
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.runOnIdle {
+            removal.flush()
+            assertTrue(!removal.hasPending)
+            assertEquals(emptyList<String>(), committed)
+            assertEquals(artist, opened)
+        }
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
     }
 
     private fun noticeBounds() = compose.onNode(

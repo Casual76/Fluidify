@@ -49,6 +49,16 @@ data class SearchHistoryEntry(
     }
 }
 
+/**
+ * Recent searches paired atomically with the authority lineage (`Binding.lineage`) that owns them,
+ * or null when signed out. Publishing both in one flow ensures the UI never pairs one session's
+ * list with another session's identity.
+ */
+data class SearchHistorySnapshot(
+    val entries: List<SearchHistoryEntry> = emptyList(),
+    val session: String? = null,
+)
+
 /** Search plays and opens are local to the verified Spotify account; unowned legacy history is never read. */
 class SearchHistoryStore internal constructor(
     context: Context,
@@ -59,8 +69,12 @@ class SearchHistoryStore internal constructor(
     private val prefs = context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = ListSerializer(SearchHistoryEntry.serializer())
+    private val mutableState = MutableStateFlow(SearchHistorySnapshot())
     private val mutable = MutableStateFlow<List<SearchHistoryEntry>>(emptyList())
     private val mutableTracks = MutableStateFlow<List<CatalogTrack>>(emptyList())
+
+    /** Recent searches together with the session lineage that owns them. */
+    val state: StateFlow<SearchHistorySnapshot> = mutableState.asStateFlow()
 
     /** Everything in the recent searches, newest first. */
     val entries: StateFlow<List<SearchHistoryEntry>> = mutable.asStateFlow()
@@ -71,7 +85,11 @@ class SearchHistoryStore internal constructor(
     init {
         accounts.observe { access ->
             val restored = access?.let { load(it.namespace) }.orEmpty()
-            publish(if (access != null && accounts.isCurrent(access)) restored else emptyList())
+            if (access != null && accounts.isCurrent(access)) {
+                publish(restored, access.binding.lineage)
+            } else {
+                publish(emptyList(), null)
+            }
         }
     }
 
@@ -106,11 +124,12 @@ class SearchHistoryStore internal constructor(
             if (legacy != null && loadCurrent(namespace) == next) {
                 prefs.edit().remove(oldKey(namespace)).commit()
             }
-            publish(next)
+            publish(next, access.binding.lineage)
         }
     }
 
-    private fun publish(next: List<SearchHistoryEntry>) {
+    private fun publish(next: List<SearchHistoryEntry>, session: String?) {
+        mutableState.value = SearchHistorySnapshot(next, session)
         mutable.value = next
         mutableTracks.value = next.mapNotNull { it.track }
     }

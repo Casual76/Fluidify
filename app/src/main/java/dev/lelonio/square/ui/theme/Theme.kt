@@ -67,8 +67,9 @@ val LocalInkOverride = compositionLocalOf<Color?> { null }
  * The engine's [FluidTheme] provides the ladder — accent scale, continuous
  * shapes, the motion scheme, the typography — and what this adds on top is the
  * one thing this app's design insists on: the structural roles stay the
- * translucent films every screen here is drawn with, and `background` stays
- * transparent for the backdrop to show through.
+ * translucent films every screen here is drawn with, and `background` is the
+ * page's opaque floor ([pageFloor]) — the colour the engine's veils fade towards,
+ * not a paint any page lays down over the backdrop.
  *
  * The playing cover supplies the accent. With no artwork, the theme uses the
  * shared Pampa Store accent and falls back to Iris.
@@ -135,16 +136,29 @@ fun SquareTheme(
             ink,
             0.07f,
         )
-        val scheme = remember(engine, ink, film, filmStrong, groupFill) {
+        val scheme = remember(engine, ink, film, filmStrong, groupFill, darkTheme, amoled) {
             engine.copy(
                 surfaceContainerLow = groupFill,
                 onPrimary = if (darkTheme) Color(0xFF0B0D10) else Color.White,
                 primaryContainer = film,
                 onPrimaryContainer = ink,
                 secondary = ink.copy(alpha = 0.66f),
-                // The backdrop shows through this; an opaque page colour would
-                // cover it.
-                background = Color.Transparent,
+                // The page's own opaque floor, never a see-through colour. The
+                // backdrop does not show through *this*: the hosts are handed
+                // `pageFloor` explicitly, and a `FluidScreen` paints `background`
+                // only when no canvas is inherited — inside the app there always
+                // is one (`LocalFluidCanvasBackdrop`, the artwork ground), so the
+                // cover stays visible. Without a canvas (a bare test host) the
+                // floor is exactly what such a page should stand on.
+                //
+                // What does read it is the engine, as the colour a veil fades
+                // *towards*: the scroll-edge strip under a bar, a sheet's rim, the
+                // accent ink sums. `Color.Transparent` is 0x00000000, which in RGB
+                // is pure black, so on the light side those veils went towards
+                // black and drew a grey band across the top bar (FY-56). Opaque
+                // `pageFloor`, worked out from the same arguments here, is the
+                // honest answer to "what is under this page".
+                background = schemeBackground(darkTheme, amoled),
                 onBackground = ink,
                 // Glass, not a card: a translucent film is what every surface in
                 // this design is made of, and the refraction on top comes from
@@ -436,14 +450,23 @@ val LocalPageEndInset = compositionLocalOf { 0.dp }
  * about to offer.
  */
 val pageFloor: Color
-    @Composable get() = when {
-        LocalLightTheme.current -> PageFloorLight
-        LocalAmoledTheme.current -> Color.Black
-        else -> PageFloorDark
-    }
+    @Composable get() = schemeBackground(
+        darkTheme = !LocalLightTheme.current,
+        amoled = LocalAmoledTheme.current,
+    )
 
 private val PageFloorDark = Color(0xFF0A0A0C)
 private val PageFloorLight = Color(0xFFF1F2F6)
+
+/**
+ * The scheme's `background`: [pageFloor], from the arguments [SquareTheme] was given rather than
+ * from the locals it is about to provide. Always opaque — see the note where it is used.
+ */
+internal fun schemeBackground(darkTheme: Boolean, amoled: Boolean): Color = when {
+    !darkTheme -> PageFloorLight
+    amoled -> Color.Black
+    else -> PageFloorDark
+}
 
 /**
  * The ink a given colour can be read against.

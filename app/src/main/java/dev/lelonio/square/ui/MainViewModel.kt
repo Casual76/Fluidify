@@ -1837,8 +1837,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return viewModelScope.launch { container.searchHistory.record(access, item) }
     }
 
-    fun forgetSearchPlay(uri: String): Job? {
+    /**
+     * Recent searches paired atomically with the authority session lineage (`Binding.lineage`)
+     * that owns them, or null when signed out. Preserved across LOCAL -> ONLINE verification of
+     * the same session and changed on every revocation or logout, even if the same account signs
+     * back in before Compose recomposes.
+     */
+    val searchHistoryState: StateFlow<dev.lelonio.square.data.SearchHistorySnapshot> =
+        container.searchHistory.state
+
+    /**
+     * Forgets [uri] for [session], the authority lineage the removal was started on. If that is no
+     * longer the active session (switch, logout, or logout + re-login to the same account) nothing
+     * is written and null comes back.
+     */
+    fun forgetSearchPlay(uri: String, session: String?): Job? {
         val access = container.accountLocalData.capture() ?: return null
+        if (session == null || access.binding.lineage != session) return null
         // HistoryRemoval observes completion and restores the row if the write fails.
         return viewModelScope.async { container.searchHistory.remove(access, uri) }
     }

@@ -519,7 +519,9 @@ fun SquareApp(
 
     val recent by viewModel.recent.collectAsStateWithLifecycle()
     val search by viewModel.search.collectAsStateWithLifecycle()
-    val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
+    val searchHistoryState by viewModel.searchHistoryState.collectAsStateWithLifecycle()
+    val searchHistory = searchHistoryState.entries
+    val searchHistorySession = searchHistoryState.session
     val webApi by viewModel.webApi.collectAsStateWithLifecycle()
     val loginWaiting by viewModel.loginWaiting.collectAsStateWithLifecycle()
     val reverb by AudioEffects.reverb.collectAsStateWithLifecycle()
@@ -955,7 +957,15 @@ fun SquareApp(
     )
 
     val notifications = rememberFluidNotificationHostState()
-    val historyRemoval = rememberHistoryRemoval(notifications, searchHistory, viewModel::forgetSearchPlay)
+    // Tied to the authority session (entries + Binding.lineage from one flow): a removal still
+    // waiting for its Undo when the session changes, signs out, or re-logs in is dropped unsaved
+    // rather than written to another session.
+    val historyRemoval = rememberHistoryRemoval(
+        notifications,
+        searchHistory,
+        searchHistorySession,
+        viewModel::forgetSearchPlay,
+    )
     androidx.compose.runtime.CompositionLocalProvider(
         LocalUpdateController provides updateController,
         LocalFluidNotificationHostState provides notifications,
@@ -1474,20 +1484,27 @@ fun SquareApp(
                                     playSelection(tracks, index, null, false, searchLabel, 0L)
                                 },
                                 history = historyRemoval.visible(searchHistory),
+                                historySession = searchHistorySession,
                                 onClearHistory = {
                                     historyRemoval.clearPending()
                                     viewModel.clearSearchHistory()
                                 },
                                 // L10 (Square a08d90bb, 9d6f7d33).
                                 onLoadMore = viewModel::loadMoreSearch,
-                                onRemoveHistory = historyRemoval::remove,
+                                onRemoveHistory = { entry ->
+                                    historyRemoval.remove(entry, searchHistorySession)
+                                },
                                 hasPendingHistoryRemoval = historyRemoval.hasPending,
                                 onHistoryMenu = { track ->
+                                    val menuSession = searchHistorySession
                                     trackMenu = TrackMenuRequest(
                                         track = track,
                                         removable = false,
                                         removeFromHistory = {
-                                            historyRemoval.remove(dev.lelonio.square.data.SearchHistoryEntry.of(track))
+                                            historyRemoval.remove(
+                                                dev.lelonio.square.data.SearchHistoryEntry.of(track),
+                                                menuSession,
+                                            )
                                         },
                                     )
                                 },
