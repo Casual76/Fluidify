@@ -1,14 +1,16 @@
 package dev.lelonio.square.playback.soloist
 
 import dev.lelonio.square.data.SpotifyNetworkPolicy
+import java.util.concurrent.atomic.AtomicLong
 import okhttp3.Call
 import okhttp3.Response
 
-/** Network admission for the CDN and brake. Revocation also cancels bodies already being read. */
+/** Network admission for the CDN and brake. Revocation is lock-free; call cancellation runs off the caller. */
 internal class SoloistNetwork {
-    private val lock = Any()
+    private val callsLock = Any()
+    private val publishLock = Any()
     private val calls = mutableSetOf<Call>()
-    private var generation = 0L
+    private val generation = AtomicLong(0L)
 
     fun allowed(forPolicy: Boolean = false): Boolean {
         val choice = SoloistSwitch.current
@@ -16,16 +18,27 @@ internal class SoloistNetwork {
             runCatching { SpotifyNetworkPolicy.checkAllowed() }.isSuccess
     }
 
-    fun capture(forPolicy: Boolean = false): Lease = synchronized(lock) {
+    fun capture(forPolicy: Boolean = false): Lease {
+        val ticket = generation.get()
         val permit = SpotifyNetworkPolicy.capture()
-        if (!allowed(forPolicy)) throw SpotifyNetworkPolicy.Offline()
-        Lease(generation, permit, forPolicy)
+        if (!allowed(forPolicy) || ticket != generation.get()) throw SpotifyNetworkPolicy.Offline()
+        return Lease(ticket, permit, forPolicy)
     }
 
-    fun cancel() = synchronized(lock) {
-        generation++
-        calls.forEach(Call::cancel)
-        calls.clear()
+    /** Lock-free logical revocation safe on any thread, including the UI thread. */
+    fun revoke(): Long = generation.incrementAndGet()
+
+    /** Cancels in-flight OkHttp calls without blocking on [Lease.publish]. */
+    fun cancelCalls() {
+        val snapshot = synchronized(callsLock) {
+            calls.toList().also { calls.clear() }
+        }
+        snapshot.forEach { runCatching { it.cancel() } }
+    }
+
+    fun cancel() {
+        revoke()
+        cancelCalls()
     }
 
     inner class Lease(
@@ -33,18 +46,18 @@ internal class SoloistNetwork {
         private val permit: SpotifyNetworkPolicy.Permit,
         private val forPolicy: Boolean,
     ) {
-        fun check() = synchronized(lock) {
+        fun check() {
             permit.check()
-            if (ticket != generation || !allowed(forPolicy)) throw SpotifyNetworkPolicy.Offline()
+            if (ticket != generation.get() || !allowed(forPolicy)) throw SpotifyNetworkPolicy.Offline()
         }
 
-        fun <T> publish(block: () -> T): T = synchronized(lock) {
+        fun <T> publish(block: () -> T): T = synchronized(publishLock) {
             check()
             block()
         }
 
         fun <T> execute(call: Call, block: (Response) -> T): T {
-            synchronized(lock) {
+            synchronized(callsLock) {
                 check()
                 calls += call
             }
@@ -52,7 +65,7 @@ internal class SoloistNetwork {
                 check()
                 call.execute().use(block)
             } finally {
-                synchronized(lock) { calls -= call }
+                synchronized(callsLock) { calls -= call }
             }
         }
     }

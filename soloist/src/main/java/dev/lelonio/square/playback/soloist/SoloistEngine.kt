@@ -9,6 +9,7 @@
 package dev.lelonio.square.playback.soloist
 
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -149,14 +150,15 @@ class SoloistEngine(
     val events: SharedFlow<SoloistEvent> = _events.asSharedFlow()
 
     private val lock = Any()
-    private var process: SoloistProcess? = null
-    private var pendingProcess: SoloistProcess? = null
+    @Volatile private var process: SoloistProcess? = null
+    @Volatile private var pendingProcess: SoloistProcess? = null
     private val keyMutex = Mutex()
-    private var launching = false
+    @Volatile private var launching = false
+    @Volatile private var launchingSha: String? = null
     private var pairStartQueued = false
 
-    /** Bumped by every [stop]: a launch that began before it does not leave a Soloist running after it. */
-    private var generation = 0L
+    /** Bumped by every [stop] or network revocation: lock-free so callers never wait on launch I/O. */
+    private val generation = AtomicLong(0L)
 
     @Volatile
     private var channel: SoloistChannel? = null
@@ -172,7 +174,7 @@ class SoloistEngine(
     @Volatile private var runningOwner: String? = null
     @Volatile private var runningUsername: String? = null
     @Volatile private var rebinding = false
-    @Volatile private var socketGeneration = 0L
+    private val socketGeneration = AtomicLong(0L)
     private var socketPort = 0
     private var socketAuthenticated = false
     private var zeroConf: SoloistLogEvent.ZeroConf? = null
@@ -190,7 +192,8 @@ class SoloistEngine(
     val qualityWatch = SoloistQualityWatch(clock)
 
     init {
-        store.activeSha = { runningSha }
+        store.activeShas = { setOfNotNull(runningSha, launchingSha) }
+        store.launchInFlight = { launching }
     }
 
     // ------------------------------------------------------------ the choice
@@ -265,29 +268,29 @@ class SoloistEngine(
 
     /** Signal first, even if a callback holds the engine monitor while writing to disk. */
     internal fun killForNetworkStop() = synchronized(lock) {
-        generation++
+        generation.incrementAndGet()
         (process ?: pendingProcess)?.kill()
     }
 
-    /** Immediate, non-blocking logical revocation on the caller's thread. */
-    internal fun revokeForNetworkStop(): Long? = synchronized(lock) {
+    /** Immediate, completely lock-free logical revocation on the caller's thread. */
+    internal fun revokeForNetworkStop(): Long? {
         val active = process != null || pendingProcess != null || launching || _status.value.pairing
         if (!active) return null
-        ++generation
-    }.also {
-        if (it != null) socketGeneration++
+        val revoked = generation.incrementAndGet()
+        socketGeneration.incrementAndGet()
+        return revoked
     }
 
     /** Completes a network stop off the caller's thread without killing a newer online session. */
     internal fun finishNetworkStop(revokedGeneration: Long) {
         synchronized(lock) {
-            if (generation != revokedGeneration && host.networkAllowed()) return
+            if (generation.get() != revokedGeneration && host.networkAllowed()) return
             (process ?: pendingProcess)?.kill()
         }
         synchronized(this) {
             val shouldStop = synchronized(lock) {
                 val active = process != null || pendingProcess != null || launching || _status.value.pairing
-                active && (generation == revokedGeneration || !host.networkAllowed())
+                active && (generation.get() == revokedGeneration || !host.networkAllowed())
             }
             if (shouldStop) {
                 if (_status.value.pairing) forgetPairing() else stop(force = true)
@@ -302,15 +305,16 @@ class SoloistEngine(
         synchronized(lock) {
             if (launching || process?.isAlive() == true) return
             launching = true
-            launch = ++generation
+            launch = generation.incrementAndGet()
         }
         background("soloist-launch") {
             try {
                 launch(launch)
             } catch (t: Throwable) {
-                if (synchronized(lock) { generation == launch }) diagnostics.add(SoloistDiagnostics.Event.START_FAILED)
+                if (synchronized(lock) { generation.get() == launch }) diagnostics.add(SoloistDiagnostics.Event.START_FAILED)
             } finally {
                 val pairNext = synchronized(lock) {
+                    launchingSha = null
                     launching = false
                     pairStartQueued.also { pairStartQueued = false }
                 }
@@ -324,7 +328,7 @@ class SoloistEngine(
     fun stop(force: Boolean = false) {
         val running: SoloistProcess?
         synchronized(lock) {
-            generation++
+            generation.incrementAndGet()
             running = process ?: pendingProcess
             process = null
             pendingProcess = null
@@ -337,7 +341,7 @@ class SoloistEngine(
         if (force) running?.kill()
         signInRetry.onCancelled()
         restartWhenIdle = false
-        socketGeneration++
+        socketGeneration.incrementAndGet()
         socketAuthenticated = false
         val closing = channel
         channel = null
@@ -363,9 +367,13 @@ class SoloistEngine(
                 pairing = it.pairing,
             )
         }
-        if (!force) {
-            if (hadRunning) runCatching { store.effectiveNow(persist = true) }
-            runCatching { store.prune() }
+        if (hadRunning) {
+            if (force) {
+                runCatching { store.persistClockFloorIfIdle() }
+            } else {
+                runCatching { store.effectiveNow(persist = true) }
+                runCatching { store.prune() }
+            }
         }
     }
 
@@ -494,7 +502,7 @@ class SoloistEngine(
     private fun launch(launch: Long) {
         if (!host.wanted() || !host.supported() || !host.networkAllowed()) return
         host.refreshBrake()
-        if (synchronized(lock) { generation != launch }) return
+        if (generation.get() != launch) return
         val username = host.appUsername()?.takeIf(String::isNotBlank) ?: return
         val owner = accountDigest(username)
         val state = readState()
@@ -511,7 +519,7 @@ class SoloistEngine(
             return
         }
         if (state.owner != owner) return
-        val candidate = store.launchCandidate() ?: return
+        val candidate = store.pinLaunchCandidate { launchingSha = it } ?: return
         val (build, file) = candidate
         val sha = build.sha256
         if (!host.policy().allows(sha)) return
@@ -530,7 +538,7 @@ class SoloistEngine(
         val quality = qualityWatch.effective(host.quality())
         cleanOnStart()
         val fifo = synchronized(this) {
-            if (synchronized(lock) { generation != launch } || owner != owner()) return
+            if (generation.get() != launch || owner != owner()) return
             val killed = strays(host.home)
             if (killed > 0) diagnostics.add(SoloistDiagnostics.Event.STRAYS_STOPPED)
             host.prepareRuntime()
@@ -548,7 +556,7 @@ class SoloistEngine(
             pairingDeadline = pairDeadline,
             onSpawned = { child ->
                 synchronized(lock) {
-                    if (generation != launch) throw SoloistBuildRejected("launch cancelled")
+                    if (generation.get() != launch) throw SoloistBuildRejected("launch cancelled")
                     pendingProcess = child
                     runningSha = sha
                 }
@@ -556,12 +564,13 @@ class SoloistEngine(
             admit = { approve ->
                 host.admitWithBrake {
                     synchronized(lock) {
-                        if (generation != launch || owner() != owner || !host.wanted() ||
+                        if (generation.get() != launch || owner() != owner || !host.wanted() ||
                             !host.networkAllowed() || !host.policy().allows(sha)) throw SoloistBuildRejected("launch revoked")
                         if (pairDeadline != null && host.elapsedRealtime() >= pairDeadline) {
                             throw SoloistBuildRejected("pairing expired")
                         }
                         if (buildExpired(build)) throw SoloistLaunchExpired()
+                        if (generation.get() != launch || !host.networkAllowed()) throw SoloistBuildRejected("launch revoked")
                         approve()
                     }
                 }
@@ -573,20 +582,20 @@ class SoloistEngine(
             launcher.start(spec)
         } catch (error: Exception) {
             synchronized(lock) {
-                if (generation == launch) {
+                if (generation.get() == launch) {
                     pendingProcess = null
                     runningSha = null
                 }
             }
             host.closeAudio()
-            if (synchronized(lock) { generation == launch }) {
+            if (generation.get() == launch) {
                 if (error is SoloistLaunchExpired) reportLaunchExpiry()
                 else if (error is SoloistBuildRejected && store.verifiedBinary() == null) recoverBinary()
             }
             throw error
         }
         val calledOff = synchronized(lock) {
-            if (generation != launch || owner() != owner || !host.wanted() || !host.networkAllowed() ||
+            if (generation.get() != launch || owner() != owner || !host.wanted() || !host.networkAllowed() ||
                 !host.policy().allows(sha) || buildExpired(build)) {
                 true
             } else {
@@ -609,13 +618,13 @@ class SoloistEngine(
             SoloistStop.stop(started)
             host.closeAudio()
             synchronized(lock) {
-                if (generation == launch) {
+                if (generation.get() == launch) {
                     pendingProcess = null
                     runningSha = null
                     diagnostics.add(SoloistDiagnostics.Event.LAUNCH_CANCELLED)
                 }
             }
-            if (synchronized(lock) { generation == launch } && buildExpired(build)) reportLaunchExpiry()
+            if (generation.get() == launch && buildExpired(build)) reportLaunchExpiry()
             return
         }
         synchronized(this) {
@@ -634,10 +643,8 @@ class SoloistEngine(
         host.onExpired()
     }
 
-    private fun expired(builds: SoloistBuilds, deadline: Long?): Boolean {
-        val now = store.currentTime()
-        return now < store.clockFloor(builds) || deadline != null && now >= deadline
-    }
+    private fun expired(builds: SoloistBuilds, deadline: Long?): Boolean =
+        store.isExpired(builds, deadline)
 
     private fun buildExpired(build: SoloistBuild): Boolean {
         val builds = store.read()
@@ -663,20 +670,23 @@ class SoloistEngine(
     /** A wall clock change can invalidate a running build or move its deadline closer. */
     fun onClockChanged() {
         val revoked = synchronized(lock) {
-            val build = runningBuild ?: return
-            if (!buildExpired(build)) null else {
+            val build = runningBuild
+            if (build == null || !buildExpired(build)) null else {
                 process?.kill()
-                ++generation
+                generation.incrementAndGet()
             }
         }
+        // Persist the highest observed floor to disk on both rollbacks and forward jumps so a
+        // subsequent process restart cannot re-admit a rolled-back wall clock.
+        runCatching { store.effectiveNow(persist = true) }
         synchronized(this) {
             if (revoked != null) {
-                if (synchronized(lock) { generation } != revoked) return
+                if (generation.get() != revoked) return
                 if (_status.value.pairing) forgetPairing() else stop(force = true)
                 reportLaunchExpiry()
             } else {
                 val build = runningBuild ?: return
-                val launch = synchronized(lock) { generation }
+                val launch = generation.get()
                 if (isGeneration(launch)) watchExpiry(launch, build)
             }
         }
@@ -706,7 +716,7 @@ class SoloistEngine(
                     for (event in SoloistLog.read(line)) {
                         if (event is SoloistLogEvent.Expires && event.days <= 0) {
                             synchronized(lock) {
-                                if (generation == launch && process === running && !expiredSaid) {
+                                if (generation.get() == launch && process === running && !expiredSaid) {
                                     expiredSaid = true
                                     running.kill()
                                 }
@@ -745,11 +755,11 @@ class SoloistEngine(
                 runningPairMode = false
                 runningOwner = null
                 runningUsername = null
-                generation++
+                generation.incrementAndGet()
             }
             portJob?.cancel()
             expiryJob?.cancel()
-            socketGeneration++
+            socketGeneration.incrementAndGet()
             val closing = channel
             channel = null
             closing?.close()
@@ -788,18 +798,18 @@ class SoloistEngine(
     }
 
     private fun scheduleRestart(afterMs: Long) {
-        val expected = synchronized(lock) { generation }
+        val expected = generation.get()
         restartJob?.cancel()
         restartJob = scope.launch {
             delay(afterMs)
             synchronized(this@SoloistEngine) {
-                if (synchronized(lock) { generation == expected }) start()
+                if (generation.get() == expected) start()
             }
         }
     }
 
     private fun isGeneration(expected: Long): Boolean =
-        synchronized(lock) { generation == expected && process != null }
+        synchronized(lock) { generation.get() == expected && process != null }
 
     /**
      * The build Soloist ran has expired. If a newer one is in place already
@@ -906,7 +916,7 @@ class SoloistEngine(
         val wait = signInRetry.onNetworkError() ?: return
         networkRetryDelay = wait
         diagnostics.add(SoloistDiagnostics.Event.NETWORK_RETRY)
-        val expected = synchronized(lock) { generation }
+        val expected = generation.get()
         restartJob?.cancel()
         restartJob = scope.launch {
             delay(wait)
@@ -937,14 +947,14 @@ class SoloistEngine(
 
     private fun connect(port: Int, launch: Long) {
         if (channel != null || runningPairMode || !isGeneration(launch)) return
-        val ticket = ++socketGeneration
+        val ticket = socketGeneration.incrementAndGet()
         socketPort = port
         socketAuthenticated = false
         val opening = connector.connect(
             port,
             onText = { text ->
                 synchronized(this) {
-                    if (ticket == socketGeneration && isGeneration(launch)) onSocketText(text)
+                    if (ticket == socketGeneration.get() && isGeneration(launch)) onSocketText(text)
                 }
             },
             onClosed = {
@@ -953,7 +963,7 @@ class SoloistEngine(
                 }
             },
         )
-        if (ticket != socketGeneration || !isGeneration(launch)) {
+        if (ticket != socketGeneration.get() || !isGeneration(launch)) {
             opening.close()
             return
         }
@@ -963,8 +973,8 @@ class SoloistEngine(
     }
 
     private fun socketLost(ticket: Long, launch: Long) {
-        if (ticket != socketGeneration || !isGeneration(launch)) return
-        socketGeneration++
+        if (ticket != socketGeneration.get() || !isGeneration(launch)) return
+        socketGeneration.incrementAndGet()
         socketAuthenticated = false
         val closing = channel
         channel = null
@@ -976,11 +986,11 @@ class SoloistEngine(
     private fun refreshAfterReconnect() {
         if (!_status.value.reconnecting || !socketAuthenticated || !accountConfirmed()) return
         val opened = channel ?: return
-        val launch = synchronized(lock) { generation }
-        val ticket = socketGeneration
+        val launch = generation.get()
+        val ticket = socketGeneration.get()
         if (!opened.send(SoloistMessages.getState()) || !opened.send(SoloistMessages.getQueue())) {
             socketLost(ticket, launch)
-        } else if (ticket == socketGeneration) {
+        } else if (ticket == socketGeneration.get()) {
             _status.update { it.copy(reconnecting = false) }
         }
     }
@@ -1008,7 +1018,7 @@ class SoloistEngine(
     }
 
     private fun onPlayback(playback: String) {
-        val expected = synchronized(lock) { generation }
+        val expected = generation.get()
         val was = _status.value.playback
         _status.update { it.copy(playback = playback) }
         if (playback == "buffering" && was == "playing") qualityWatch.onBuffering()
@@ -1049,15 +1059,15 @@ class SoloistEngine(
 
     /** Sends [message] (from [SoloistMessages]); false while control is unavailable. */
     @Synchronized
-    fun send(message: String): Boolean = send(message, socketGeneration)
+    fun send(message: String): Boolean = send(message, socketGeneration.get())
 
-    internal fun controlTicket(): Long? = socketGeneration.takeUnless { _status.value.reconnecting }
+    internal fun controlTicket(): Long? = socketGeneration.get().takeUnless { _status.value.reconnecting }
 
     @Synchronized
     internal fun send(message: String, ticket: Long): Boolean {
         if (ticket != controlTicket() || !accountConfirmed()) return false
         val opened = channel ?: return false
-        val launch = synchronized(lock) { generation }
+        val launch = generation.get()
         if (opened.send(message)) return true
         socketLost(ticket, launch)
         return false

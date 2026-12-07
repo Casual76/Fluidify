@@ -79,7 +79,7 @@ class SoloistNetworkTest {
             ioDispatcher = Dispatchers.IO,
             isOffline = { SpotifyNetworkPolicy.manual.value },
             isWanted = { true },
-            cancelRequests = { requestsCancelledOnCaller.set(Thread.currentThread() === callerThread) },
+            revokeRequests = { requestsCancelledOnCaller.set(Thread.currentThread() === callerThread) },
             revokeEngine = {
                 engineRevokedOnCaller.set(Thread.currentThread() === callerThread)
                 42L
@@ -134,7 +134,7 @@ class SoloistNetworkTest {
             ioDispatcher = Dispatchers.IO,
             isOffline = { SpotifyNetworkPolicy.manual.value },
             isWanted = { true },
-            cancelRequests = {},
+            revokeRequests = {},
             revokeEngine = { stops.get().toLong() + 1L },
             finishEngineStop = {
                 if (stops.incrementAndGet() == 1) {
@@ -172,6 +172,97 @@ class SoloistNetworkTest {
         } finally {
             releaseStop.countDown()
             observer.close()
+            SpotifyNetworkPolicy.setManual(wasManual)
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun offlineToggleMidScheduleImmediatelyCancelsRenewal() {
+        val wasManual = SpotifyNetworkPolicy.manual.value
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val events = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val cancelledAfterSchedule = CountDownLatch(1)
+        val controller = SoloistNetworkController(
+            scope = scope,
+            ioDispatcher = Dispatchers.IO,
+            isOffline = { SpotifyNetworkPolicy.manual.value },
+            isWanted = { true },
+            revokeRequests = {},
+            revokeEngine = { null },
+            finishEngineStop = {},
+            cancelRenewal = {
+                events += "cancel"
+                if ("schedule" in events) cancelledAfterSchedule.countDown()
+            },
+            scheduleRenewal = {
+                events += "schedule"
+                // Offline arrives during scheduleRenewal(): controller must cancel immediately afterwards.
+                SpotifyNetworkPolicy.setManual(true)
+            },
+        )
+        val observer = SpotifyNetworkPolicy.observe { controller.onNetworkChanged(it) }
+        try {
+            SpotifyNetworkPolicy.setManual(true)
+            SpotifyNetworkPolicy.setManual(false)
+            assertTrue(cancelledAfterSchedule.await(5, TimeUnit.SECONDS))
+            assertEquals("cancel", events.last())
+        } finally {
+            observer.close()
+            SpotifyNetworkPolicy.setManual(wasManual)
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun offlineObserverDoesNotBlockWhenRealPublishLockIsHeld() {
+        val initial = SoloistSwitch.current
+        val wasManual = SpotifyNetworkPolicy.manual.value
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val network = SoloistNetwork()
+        val publishEntered = CountDownLatch(1)
+        val releasePublish = CountDownLatch(1)
+        val callsCancelled = CountDownLatch(1)
+        val controller = SoloistNetworkController(
+            scope = scope,
+            ioDispatcher = Dispatchers.IO,
+            isOffline = { SpotifyNetworkPolicy.manual.value },
+            isWanted = { true },
+            revokeRequests = { network.revoke() },
+            cancelNetworkCalls = {
+                network.cancelCalls()
+                callsCancelled.countDown()
+            },
+            revokeEngine = { null },
+            finishEngineStop = {},
+            cancelRenewal = {},
+            scheduleRenewal = {},
+        )
+        val observer = SpotifyNetworkPolicy.observe { controller.onNetworkChanged(it) }
+        var publisher: Thread? = null
+        try {
+            SpotifyNetworkPolicy.setManual(false)
+            SoloistSwitch.set(SoloistChoice(wanted = true))
+            val lease = network.capture()
+            publisher = kotlin.concurrent.thread(isDaemon = true) {
+                lease.publish {
+                    publishEntered.countDown()
+                    check(releasePublish.await(5, TimeUnit.SECONDS))
+                }
+            }
+            assertTrue(publishEntered.await(5, TimeUnit.SECONDS))
+            val started = System.nanoTime()
+            // Must return immediately even while Lease.publish() holds its real lock!
+            SpotifyNetworkPolicy.setManual(true)
+            val elapsedMs = (System.nanoTime() - started) / 1_000_000L
+            assertTrue("setManual blocked for ${elapsedMs}ms while publish held lock", elapsedMs < 500L)
+            assertTrue(runCatching { lease.check() }.isFailure)
+            assertTrue(callsCancelled.await(5, TimeUnit.SECONDS))
+        } finally {
+            releasePublish.countDown()
+            publisher?.join(5_000)
+            observer.close()
+            SoloistSwitch.set(initial)
             SpotifyNetworkPolicy.setManual(wasManual)
             scope.cancel()
         }

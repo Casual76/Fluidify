@@ -294,20 +294,57 @@ data class SoloistRemotePolicy(
             if (manifest.isNullOrBlank()) return null
             return runCatching {
                 val root = Json.parseToJsonElement(manifest) as? JsonObject ?: return null
-                if ("version" !in root && "soloist" !in root && root["engine"] !is JsonObject && root["app"] !is JsonObject) return null
+                val hasVersion = (root["version"] as? JsonPrimitive)?.let { it.isString && it.content.isNotBlank() } == true
+                if (!hasVersion && "soloist" !in root && root["engine"] !is JsonObject && root["app"] !is JsonObject) return null
                 val off = SoloistRemoteFlag.validated(root, applicationId) ?: return null
                 val soloist = root["soloist"]?.let { it as? JsonObject ?: return null }
                     ?: return NONE.withRemoteOff(off)
                 SoloistRemotePolicy(
-                    suspended = soloist["suspended"]?.let { it.jsonPrimitive.booleanOrNull ?: return null } ?: false,
+                    suspended = soloist["suspended"]?.let { elem ->
+                        val prim = elem as? JsonPrimitive ?: return null
+                        if (prim.isString) return null
+                        prim.booleanOrNull ?: return null
+                    } ?: false,
                     blockedSha256 = soloist["blockedSha256"]?.let { list ->
-                        (list as? JsonArray ?: return null).map {
-                            it.jsonPrimitive.contentOrNull?.lowercase()?.takeIf { hash -> hash.matches(Regex("[0-9a-f]{64}")) }
+                        (list as? JsonArray ?: return null).map { elem ->
+                            val prim = elem as? JsonPrimitive ?: return null
+                            if (!prim.isString) return null
+                            prim.content.lowercase().takeIf { hash -> hash.matches(Regex("[0-9a-f]{64}")) }
                                 ?: return null
                         }.toSet()
                     }.orEmpty(),
-                    message = soloist["message"]?.jsonPrimitive?.contentOrNull,
+                    message = soloist["message"]?.let { elem ->
+                        val prim = elem as? JsonPrimitive ?: return null
+                        if (!prim.isString) return null
+                        prim.content
+                    },
                 ).withRemoteOff(off)
+            }.getOrNull()
+        }
+
+        /** Strict schema validation for local `policy.json` written by [toManifest]. */
+        internal fun parseLocalFileOrNull(text: String?): SoloistRemotePolicy? {
+            if (text.isNullOrBlank()) return null
+            return runCatching {
+                val root = Json.parseToJsonElement(text) as? JsonObject ?: return null
+                if (root.keys != setOf("soloist")) return null
+                val soloist = root["soloist"] as? JsonObject ?: return null
+                if (!soloist.keys.all { it == "suspended" || it == "blockedSha256" || it == "message" }) return null
+                val suspendedPrim = soloist["suspended"] as? JsonPrimitive ?: return null
+                if (suspendedPrim.isString) return null
+                val suspended = suspendedPrim.booleanOrNull ?: return null
+                val blockedArr = soloist["blockedSha256"] as? JsonArray ?: return null
+                val blocked = blockedArr.map { elem ->
+                    val prim = elem as? JsonPrimitive ?: return null
+                    if (!prim.isString) return null
+                    prim.content.lowercase().takeIf { hash -> hash.matches(Regex("[0-9a-f]{64}")) } ?: return null
+                }.toSet()
+                val message = soloist["message"]?.let { elem ->
+                    val prim = elem as? JsonPrimitive ?: return null
+                    if (!prim.isString) return null
+                    prim.content
+                }
+                SoloistRemotePolicy(suspended = suspended, blockedSha256 = blocked, message = message)
             }.getOrNull()
         }
 
@@ -324,11 +361,22 @@ class SoloistPolicyFile(private val home: File) {
 
     @Synchronized
     fun read(): SoloistRemotePolicy {
-        if (!java.nio.file.Files.exists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        val path = file.toPath()
+        val bytes = try {
+            val attrs = java.nio.file.Files.readAttributes(
+                path,
+                java.nio.file.attribute.BasicFileAttributes::class.java,
+                java.nio.file.LinkOption.NOFOLLOW_LINKS,
+            )
+            if (!attrs.isRegularFile) return FAIL_CLOSED
+            java.nio.file.Files.readAllBytes(path)
+        } catch (_: java.nio.file.NoSuchFileException) {
             return SoloistRemotePolicy.NONE
+        } catch (_: Throwable) {
+            return FAIL_CLOSED
         }
-        val text = runCatching { file.readText() }.getOrNull() ?: return FAIL_CLOSED
-        return SoloistRemotePolicy.parseOrNull(text) ?: FAIL_CLOSED
+        val text = runCatching { String(bytes, Charsets.UTF_8) }.getOrNull() ?: return FAIL_CLOSED
+        return SoloistRemotePolicy.parseLocalFileOrNull(text) ?: FAIL_CLOSED
     }
 
     @Synchronized
@@ -355,31 +403,66 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
     private val legacyPrevious get() = File(home, "soloist.previous")
     private val record get() = File(home, "builds.json")
 
+    private val clockLock = Any()
+    private val inPublish = java.util.concurrent.atomic.AtomicInteger(0)
+
     @Volatile
     private var memClockFloor: Long = 0L
 
     @Volatile
-    internal var activeSha: () -> String? = { null }
+    private var persistedClockFloor: Long = -1L
+
+    @Volatile
+    internal var activeShas: () -> Set<String> = { emptySet() }
+
+    @Volatile
+    internal var launchInFlight: () -> Boolean = { false }
 
     internal var diskWrites: Int = 0
         private set
 
-    fun read(): SoloistBuilds = runCatching { json.decodeFromString(SoloistBuilds.serializer(), record.readText()) }
-        .getOrDefault(SoloistBuilds())
+    fun read(): SoloistBuilds = (readStrict() ?: SoloistBuilds()).also { builds ->
+        synchronized(clockLock) {
+            if (builds.clockFloor > persistedClockFloor) persistedClockFloor = builds.clockFloor
+        }
+    }
+
+    private fun readStrict(): SoloistBuilds? {
+        val text = try {
+            String(java.nio.file.Files.readAllBytes(record.toPath()), Charsets.UTF_8)
+        } catch (_: Throwable) {
+            return null
+        }
+        return runCatching { json.decodeFromString(SoloistBuilds.serializer(), text) }.getOrNull()
+    }
+
+    private fun advanceClock(diskFloor: Long): Long = synchronized(clockLock) {
+        val next = maxOf(now(), diskFloor, memClockFloor)
+        memClockFloor = next
+        next
+    }
 
     @Synchronized
     fun write(builds: SoloistBuilds, publish: (() -> Unit) -> Unit = { it() }) {
         home.mkdirs()
         var committed = false
         writeAtomically(record, json.encodeToString(SoloistBuilds.serializer(), builds)) { replace ->
-            publish {
-                replace()
-                committed = true
+            inPublish.incrementAndGet()
+            try {
+                publish {
+                    replace()
+                    committed = true
+                }
+            } finally {
+                inPublish.decrementAndGet()
             }
         }
         if (committed) {
             diskWrites++
-            if (builds.clockFloor > memClockFloor) memClockFloor = builds.clockFloor
+            synchronized(clockLock) {
+                persistedClockFloor = builds.clockFloor
+                if (builds.clockFloor > memClockFloor) memClockFloor = builds.clockFloor
+            }
         }
     }
 
@@ -398,6 +481,14 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
         return (build to file).takeIf { file.isFile && file.length() == build.size }
     }
 
+    /** Atomically reads the launch candidate and pins its digest under the store lock against [prune]. */
+    @Synchronized
+    internal fun pinLaunchCandidate(pin: (String) -> Unit): Pair<SoloistBuild, File>? {
+        val candidate = launchCandidate() ?: return null
+        pin(candidate.first.sha256)
+        return candidate
+    }
+
     @Synchronized
     fun verifiedBinary(): File? = launchCandidate()?.let { (build, file) ->
         file.takeIf { runCatching { sha256(file) }.getOrNull() == build.sha256 }
@@ -407,7 +498,9 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
     fun isBroken(): Boolean = read().current != null && verifiedBinary() == null
 
     /** Highest wall clock observed across disk and this process. */
-    fun clockFloor(builds: SoloistBuilds = read()): Long = maxOf(builds.clockFloor, memClockFloor)
+    fun clockFloor(builds: SoloistBuilds = read()): Long = synchronized(clockLock) {
+        maxOf(builds.clockFloor, memClockFloor)
+    }
 
     /**
      * The recorded floor survives process and device restarts, including a backwards wall clock.
@@ -417,19 +510,27 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
     @Synchronized
     fun effectiveNow(persist: Boolean = false): Long {
         val builds = read()
-        val at = maxOf(now(), builds.clockFloor, memClockFloor)
-        memClockFloor = at
+        val at = advanceClock(builds.clockFloor)
         if (at > builds.clockFloor && (persist || at - builds.clockFloor >= CLOCK_FLOOR_PERSIST_MS)) {
             write(builds.copy(clockFloor = at))
         }
         return at
     }
 
+    /** Persists an advanced clock floor during forced stops without deadlocking an in-flight publish. */
+    internal fun persistClockFloorIfIdle() {
+        if (inPublish.get() > 0) return
+        val advanced = synchronized(clockLock) {
+            val highest = maxOf(now(), memClockFloor)
+            highest > 0L && (persistedClockFloor < 0L || highest > persistedClockFloor)
+        }
+        if (advanced) effectiveNow(persist = true)
+    }
+
     @Synchronized
     fun install(candidate: File, sha256: String, lastModified: String?, publish: (() -> Unit) -> Unit = { it() }): Boolean {
         val builds = read()
-        val at = maxOf(now(), builds.clockFloor, memClockFloor)
-        memClockFloor = at
+        val at = advanceClock(builds.clockFloor)
         val current = builds.current
         if (current?.sha256 == sha256 && verifiedBinary() != null) {
             candidate.delete()
@@ -472,21 +573,32 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
     }
 
     /** If the wall clock rolls back, admission fails closed until time catches up. */
-    fun clockRolledBack(builds: SoloistBuilds = read()): Boolean = now() < clockFloor(builds)
+    fun clockRolledBack(builds: SoloistBuilds = read()): Boolean = synchronized(clockLock) {
+        val floor = maxOf(builds.clockFloor, memClockFloor)
+        now() < floor
+    }
+
+    /** Atomic check against clock rollback and [deadline], immune to concurrent [effectiveNow]. */
+    internal fun isExpired(builds: SoloistBuilds, deadline: Long?): Boolean = synchronized(clockLock) {
+        val floor = maxOf(builds.clockFloor, memClockFloor)
+        val current = now()
+        current < floor || (deadline != null && current >= deadline)
+    }
 
     internal fun currentTime(): Long = now()
 
     /**
      * Deletes unreferenced `build-<sha>` binaries and migrated legacy copies while keeping
-     * `current`, `previous`, any active running build, and [keepSha].
+     * `current`, `previous`, any active or launching build, and [keepSha]. Skips pruning if
+     * `builds.json` is missing or unreadable, and keeps legacy copies while a launch is in flight.
      */
     @Synchronized
     fun prune(keepSha: Set<String> = emptySet()) {
-        val builds = read()
+        val builds = readStrict() ?: return
         val keep = buildSet {
             builds.current?.sha256?.lowercase()?.let(::add)
             builds.previous?.sha256?.lowercase()?.let(::add)
-            activeSha()?.lowercase()?.let(::add)
+            activeShas().forEach { add(it.lowercase()) }
             keepSha.forEach { add(it.lowercase()) }
         }
         home.listFiles().orEmpty().forEach { file ->
@@ -494,7 +606,7 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
             val match = BUILD_FILE.matchEntire(file.name) ?: return@forEach
             if (match.groupValues[1] !in keep) runCatching { file.delete() }
         }
-        if (legacyCurrent.isFile || legacyPrevious.isFile) {
+        if (!launchInFlight() && (legacyCurrent.isFile || legacyPrevious.isFile)) {
             val verified = mutableMapOf<String, Boolean>()
             fun hasDigestFile(sha: String): Boolean = verified.getOrPut(sha.lowercase()) {
                 val file = runCatching { digestFile(sha.lowercase()) }.getOrNull() ?: return@getOrPut false
@@ -538,14 +650,17 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
     @Synchronized
     fun rollBack(allowed: (String) -> Boolean = { true }): Boolean {
         val builds = read()
-        val at = maxOf(now(), builds.clockFloor, memClockFloor)
-        memClockFloor = at
+        val at = advanceClock(builds.clockFloor)
         val previous = builds.previous ?: return false
         if (!allowed(previous.sha256) || previous.expiry() <= at || !preserve(previous, legacyPrevious)) return false
         var restored = false
         write(builds.copy(current = previous, previous = null, clockFloor = at)) { replace ->
-            val currentTime = now()
-            if (allowed(previous.sha256) && currentTime >= at && currentTime < previous.expiry()) {
+            val ok = synchronized(clockLock) {
+                val currentTime = now()
+                val floor = maxOf(at, memClockFloor)
+                currentTime >= floor && currentTime < previous.expiry()
+            }
+            if (allowed(previous.sha256) && ok) {
                 replace()
                 restored = true
             }
@@ -569,8 +684,11 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
 
     private fun recordDeadline(sha: String, deadline: Long, floor: Long) {
         val builds = read()
-        val newFloor = maxOf(builds.clockFloor, memClockFloor, floor)
-        memClockFloor = newFloor
+        val newFloor = synchronized(clockLock) {
+            val next = maxOf(builds.clockFloor, memClockFloor, floor)
+            memClockFloor = next
+            next
+        }
         val old = listOfNotNull(builds.current, builds.previous).firstOrNull { it.sha256 == sha }
         val expiry = minOf(deadline, old?.expiresAt ?: Long.MAX_VALUE, builds.deadlines[sha] ?: Long.MAX_VALUE)
         fun SoloistBuild?.withDeadline() = this?.let { if (it.sha256 == sha) it.copy(expiresAt = expiry) else it }
@@ -585,8 +703,7 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
     @Synchronized
     fun recordChecked(lastModified: String? = null, publish: (() -> Unit) -> Unit = { it() }) {
         val builds = read()
-        val at = maxOf(now(), builds.clockFloor, memClockFloor)
-        memClockFloor = at
+        val at = advanceClock(builds.clockFloor)
         val current = builds.current
         val updated = if (current != null && lastModified != null) {
             current.copy(lastModified = lastModified, expiresAt = current.expiry())
@@ -612,9 +729,17 @@ class SoloistBuildStore(private val home: File, private val now: () -> Long = Sy
     }
 }
 
+private fun syncParentDir(file: File) {
+    val dir = file.parentFile ?: return
+    runCatching {
+        java.nio.channels.FileChannel.open(dir.toPath(), java.nio.file.StandardOpenOption.READ).use { it.force(true) }
+    }
+}
+
 private fun replaceAtomically(source: File, target: File) {
     java.nio.file.Files.move(source.toPath(), target.toPath(),
         java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    syncParentDir(target)
 }
 
 internal fun writeAtomically(target: File, text: String, publish: (() -> Unit) -> Unit = { it() }) {

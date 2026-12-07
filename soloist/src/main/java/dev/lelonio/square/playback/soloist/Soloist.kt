@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import dev.lelonio.square.playback.ConnectName
 import dev.lelonio.square.data.SpotifyNetworkPolicy
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -185,38 +186,6 @@ class Soloist private constructor(context: Context) {
     }
 
 
-    init {
-        if (SoloistRuntime.isSupported(app)) {
-            observeNetwork()
-            ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
-                override fun onReceive(context: Context, intent: Intent) {
-                    if (intent.action == Intent.ACTION_TIME_CHANGED) scope.launch { engine.onClockChanged() }
-                }
-            }, IntentFilter(Intent.ACTION_TIME_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
-        }
-    }
-
-    private val networkController = SoloistNetworkController(
-        scope = scope,
-        isOffline = { SpotifyNetworkPolicy.manual.value },
-        isWanted = { SoloistSwitch.current.wanted && !SoloistSwitch.current.remoteOff },
-        cancelRequests = { requests.cancel() },
-        revokeEngine = { if (engineLazy.isInitialized()) engineLazy.value.revokeForNetworkStop() else null },
-        finishEngineStop = { revoked ->
-            if (engineLazy.isInitialized()) {
-                val e = engineLazy.value
-                if (revoked != null) e.finishNetworkStop(revoked)
-                e.reevaluate()
-            }
-        },
-        cancelRenewal = { SoloistRenewalWorker.cancel(app) },
-        scheduleRenewal = {
-            if (SoloistRuntime.isSupported(app) && !SpotifyNetworkPolicy.manual.value) {
-                SoloistRenewalWorker.schedule(app)
-            }
-        },
-    )
-
     private fun observeNetwork() {
         SpotifyNetworkPolicy.observe { offline ->
             networkController.onNetworkChanged(offline)
@@ -324,6 +293,39 @@ class Soloist private constructor(context: Context) {
         )
     }
 
+    private val networkController = SoloistNetworkController(
+        scope = scope,
+        isOffline = { SpotifyNetworkPolicy.manual.value },
+        isWanted = { SoloistSwitch.current.wanted && !SoloistSwitch.current.remoteOff },
+        revokeRequests = { requests.revoke() },
+        cancelNetworkCalls = { requests.cancelCalls() },
+        revokeEngine = { if (engineLazy.isInitialized()) engineLazy.value.revokeForNetworkStop() else null },
+        finishEngineStop = { revoked ->
+            if (engineLazy.isInitialized()) {
+                val e = engineLazy.value
+                if (revoked != null) e.finishNetworkStop(revoked)
+                e.reevaluate()
+            }
+        },
+        cancelRenewal = { SoloistRenewalWorker.cancel(app) },
+        scheduleRenewal = {
+            if (SoloistRuntime.isSupported(app) && !SpotifyNetworkPolicy.manual.value) {
+                SoloistRenewalWorker.schedule(app)
+            }
+        },
+    )
+
+    init {
+        if (SoloistRuntime.isSupported(app)) {
+            observeNetwork()
+            ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    if (intent.action == Intent.ACTION_TIME_CHANGED) scope.launch { engine.onClockChanged() }
+                }
+            }, IntentFilter(Intent.ACTION_TIME_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        }
+    }
+
     companion object {
         @Volatile private var manifestUrl: String? = null
 
@@ -394,48 +396,47 @@ class Soloist private constructor(context: Context) {
 
 /**
  * Handles [SpotifyNetworkPolicy] transitions without blocking or throwing on the caller's thread.
- * Revocation of in-flight network requests and engine generation runs synchronously; process
- * teardown, `/proc` stray scans and WorkManager updates are serialized on [ioDispatcher].
+ * Logical revocation of network leases and engine generation is lock-free on the caller's thread;
+ * call cancellation, process teardown, `/proc` stray scans and WorkManager updates are serialized
+ * on [ioDispatcher].
  */
 internal class SoloistNetworkController(
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val isOffline: () -> Boolean,
     private val isWanted: () -> Boolean,
-    private val cancelRequests: () -> Unit,
+    private val revokeRequests: () -> Unit,
+    private val cancelNetworkCalls: () -> Unit = {},
     private val revokeEngine: () -> Long?,
     private val finishEngineStop: (Long?) -> Unit,
     private val cancelRenewal: () -> Unit,
     private val scheduleRenewal: () -> Unit,
 ) {
     private val lock = Any()
+    private val epoch = AtomicLong(0L)
     private var stopPending = false
     private var revokedGeneration: Long? = null
     private var dirty = false
     private var activeWorker: Any? = null
 
     fun onNetworkChanged(offline: Boolean) {
-        if (offline) {
-            runCatching { cancelRequests() }
-            val revoked = runCatching { revokeEngine() }.getOrNull()
-            synchronized(lock) {
+        epoch.incrementAndGet()
+        val revoked = if (offline) {
+            runCatching { revokeRequests() }
+            runCatching { revokeEngine() }.getOrNull()
+        } else null
+        val startToken = synchronized(lock) {
+            if (offline) {
                 stopPending = true
                 if (revoked != null) revokedGeneration = revoked
-                dirty = true
-                ensureWorkerLocked()
             }
-        } else {
-            synchronized(lock) {
-                dirty = true
-                ensureWorkerLocked()
-            }
+            dirty = true
+            if (activeWorker == null) Any().also { activeWorker = it } else null
         }
+        if (startToken != null) launchWorker(startToken)
     }
 
-    private fun ensureWorkerLocked() {
-        if (activeWorker != null) return
-        val token = Any()
-        activeWorker = token
+    private fun launchWorker(token: Any) {
         val launched = runCatching {
             scope.launch(ioDispatcher) {
                 try {
@@ -448,7 +449,9 @@ internal class SoloistNetworkController(
             }
         }
         if (launched.isFailure) {
-            activeWorker = null
+            synchronized(lock) {
+                if (activeWorker === token) activeWorker = null
+            }
         }
     }
 
@@ -463,12 +466,15 @@ internal class SoloistNetworkController(
                 pending to gen
             }
             if (mustStop) {
+                runCatching { cancelNetworkCalls() }
                 runCatching { finishEngineStop(revoked) }
                 runCatching { cancelRenewal() }
             }
+            val observedEpoch = epoch.get()
             val currentlyOffline = runCatching { isOffline() }.getOrDefault(true)
             if (currentlyOffline) {
                 if (!mustStop) {
+                    runCatching { cancelNetworkCalls() }
                     runCatching { finishEngineStop(null) }
                     runCatching { cancelRenewal() }
                 }
@@ -479,6 +485,12 @@ internal class SoloistNetworkController(
                     !runCatching { isOffline() }.getOrDefault(true)
                 ) {
                     runCatching { scheduleRenewal() }
+                    if (epoch.get() != observedEpoch ||
+                        synchronized(lock) { stopPending } ||
+                        runCatching { isOffline() }.getOrDefault(true)
+                    ) {
+                        runCatching { cancelRenewal() }
+                    }
                 }
             }
             val more = synchronized(lock) {

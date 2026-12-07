@@ -499,14 +499,27 @@ class SoloistDownloadTest {
         policyFile.write(blocked)
         assertEquals(blocked, policyFile.read())
 
-        // Corrupt JSON, empty file, empty object, or invalid schema -> fail closed (suspended = true).
-        for (bad in listOf("{broken", "", "   ", "{}", """{"soloist":{"suspended":"yes"}}""")) {
+        // Corrupt JSON, empty file, empty object, or foreign/invalid schemas -> fail closed (suspended = true).
+        for (bad in listOf(
+            "{broken",
+            "",
+            "   ",
+            "{}",
+            """{"version": null}""",
+            """{"version": "2.1"}""",
+            """{"app": {}}""",
+            """{"soloist": {}}""",
+            """{"soloist":{"suspended":"yes"}}""",
+            """{"soloist":{"suspended":"false","blockedSha256":[]}}""",
+            """{"soloist":{"suspended":false,"blockedSha256":[]},"extra":true}""",
+        )) {
             diskFile.writeText(bad)
             val read = policyFile.read()
             assertTrue("Expected suspended=true for '$bad'", read.suspended)
             assertFalse(read.allows("a".repeat(64)))
             assertFalse(read.allows(null))
         }
+        assertNull(SoloistRemotePolicy.parseOrNull("""{"version": null}"""))
 
         // Unreadable path (directory at policy.json) -> fail closed.
         val dirHome = tempDir()
@@ -560,7 +573,7 @@ class SoloistDownloadTest {
         // Confirm build 2, keep sha1 protected as currently running, install build 3.
         store.confirmLaunch(sha2)
         var running: String? = sha1
-        store.activeSha = { running }
+        store.activeShas = { setOfNotNull(running) }
         now += 1_000L
         val (f3, sha3) = stage(16_384)
         assertTrue(store.install(f3, sha3, "L3"))
@@ -594,6 +607,69 @@ class SoloistDownloadTest {
         assertEquals(sha3, store.read().current?.sha256)
         assertTrue(File(home, "build-$sha3").isFile)
         assertFalse(File(home, "build-$sha4").exists())
+    }
+
+    @Test
+    fun pruneSkipsDeletionWhenBuildsJsonIsCorruptOrMissingAndKeepsLegacyWhileLaunching() {
+        val home = tempDir()
+        val store = SoloistBuildStore(home) { 10_000L }
+        val f1 = File(home, "b1").apply { writeBytes(elf(4096)) }
+        val sha1 = SoloistBuildStore.sha256(f1)
+        assertTrue(store.install(f1, sha1, "L1"))
+        val legacy = File(home, "soloist").apply { writeBytes(elf(4096)) }
+
+        // While a launch is in flight, legacy copy must not be pruned.
+        store.launchInFlight = { true }
+        store.prune()
+        assertTrue(legacy.isFile)
+        store.launchInFlight = { false }
+
+        // Corrupt builds.json: prune() must not delete build-<sha1> or legacy.
+        val record = File(home, "builds.json")
+        val backup = record.readText()
+        record.writeText("{corrupt")
+        store.prune()
+        assertTrue(File(home, "build-$sha1").isFile)
+        assertTrue(legacy.isFile)
+
+        // Missing builds.json: prune() must not delete build-<sha1> or legacy.
+        assertTrue(record.delete())
+        store.prune()
+        assertTrue(File(home, "build-$sha1").isFile)
+        assertTrue(legacy.isFile)
+
+        // Restored valid builds.json with no launch in flight: legacy copy is now safely pruned.
+        record.writeText(backup)
+        store.prune()
+        assertTrue(File(home, "build-$sha1").isFile)
+        assertFalse(legacy.exists())
+    }
+
+    @Test
+    fun concurrentForwardClockReadsNeverReportFalseRollback() {
+        val home = tempDir()
+        val clock = java.util.concurrent.atomic.AtomicLong(1_000_000L)
+        val store = SoloistBuildStore(home) { clock.incrementAndGet() }
+        val b = File(home, "b").apply { writeBytes(elf(4096)) }
+        store.install(b, SoloistBuildStore.sha256(b), "L0")
+        val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+        val falseRollbacks = java.util.concurrent.atomic.AtomicInteger(0)
+        val advancer = kotlin.concurrent.thread(isDaemon = true) {
+            while (!stop.get()) {
+                store.effectiveNow()
+            }
+        }
+        try {
+            val builds = store.read()
+            repeat(2_000) {
+                if (store.clockRolledBack(builds)) falseRollbacks.incrementAndGet()
+                if (store.isExpired(builds, Long.MAX_VALUE)) falseRollbacks.incrementAndGet()
+            }
+        } finally {
+            stop.set(true)
+            advancer.join(5_000)
+        }
+        assertEquals(0, falseRollbacks.get())
     }
 
     @Test

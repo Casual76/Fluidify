@@ -804,7 +804,141 @@ class SoloistEngineTest {
             assertFalse(s.launcher.processes.single().isAlive())
             assertTrue(s.engine.status.value.expired)
             assertEquals(1, (s.host as Host).expired)
+            // Floor must be durably persisted on disk so a restarted process still rejects the rollback!
+            assertEquals(1_300_000L, s.store.read().clockFloor)
+            val restartedStore = SoloistBuildStore(s.host.home) { now }
+            assertTrue(restartedStore.clockRolledBack())
+            val restarted = setup(listOf(running to 0), home = s.host.home, wallClock = { now })
+            restarted.engine.start()
+            assertTrue(restarted.launcher.specs.isEmpty())
+            assertFalse(restarted.engine.status.value.running)
         } finally { s.engine.stop() }
+    }
+
+    @Test
+    fun offlineRevocationDoesNotBlockWhileLauncherAndPublishHoldRealLocks() {
+        val initialSwitch = SoloistSwitch.current
+        val wasManual = dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value
+        val controllerScope = kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default,
+        )
+        val engineLockEntered = CountDownLatch(1)
+        val publishLockEntered = CountDownLatch(1)
+        val releaseLocks = CountDownLatch(1)
+        val now = java.util.concurrent.atomic.AtomicLong(1_000_000L)
+        val inAdmit = java.util.concurrent.atomic.AtomicBoolean(false)
+        val network = SoloistNetwork()
+        val s = setup(
+            listOf(running to 0),
+            holding = true,
+            wallClock = {
+                if (inAdmit.get()) {
+                    engineLockEntered.countDown()
+                    check(releaseLocks.await(5, SECONDS))
+                }
+                now.get()
+            },
+        )
+        val host = s.host as Host
+        val launchDone = CountDownLatch(1)
+        val stopFinished = CountDownLatch(1)
+        val controller = SoloistNetworkController(
+            scope = controllerScope,
+            ioDispatcher = kotlinx.coroutines.Dispatchers.IO,
+            isOffline = { dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value },
+            isWanted = { true },
+            revokeRequests = { network.revoke() },
+            cancelNetworkCalls = { network.cancelCalls() },
+            revokeEngine = { s.engine.revokeForNetworkStop() },
+            finishEngineStop = { revoked ->
+                if (revoked != null) s.engine.finishNetworkStop(revoked)
+                s.engine.reevaluate()
+                stopFinished.countDown()
+            },
+            cancelRenewal = {},
+            scheduleRenewal = {},
+        )
+        val observer = dev.lelonio.square.data.SpotifyNetworkPolicy.observe { offline ->
+            if (offline) host.networkAllowed = false
+            controller.onNetworkChanged(offline)
+        }
+        // Inside spec.admit, synchronized(engine.lock) calls buildExpired(build) which calls wallClock().
+        s.launcher.beforeApproval = { inAdmit.set(true) }
+        var publisherThread: Thread? = null
+        var launcherThread: Thread? = null
+        try {
+            dev.lelonio.square.data.SpotifyNetworkPolicy.setManual(false)
+            SoloistSwitch.set(SoloistChoice(wanted = true))
+            val lease = network.capture()
+            publisherThread = kotlin.concurrent.thread(isDaemon = true) {
+                lease.publish {
+                    publishLockEntered.countDown()
+                    check(releaseLocks.await(5, SECONDS))
+                }
+            }
+            launcherThread = kotlin.concurrent.thread(isDaemon = true) {
+                try {
+                    s.engine.start()
+                } finally {
+                    inAdmit.set(false)
+                    launchDone.countDown()
+                }
+            }
+            assertTrue("publish must hold its real lock", publishLockEntered.await(5, SECONDS))
+            assertTrue("launch must hold engine.lock inside admit", engineLockEntered.await(5, SECONDS))
+
+            val started = System.nanoTime()
+            dev.lelonio.square.data.SpotifyNetworkPolicy.setManual(true)
+            val elapsedMs = (System.nanoTime() - started) / 1_000_000L
+            assertTrue("offline observer blocked for ${elapsedMs}ms while real locks were held", elapsedMs < 500L)
+            assertTrue(runCatching { lease.check() }.isFailure)
+
+            releaseLocks.countDown()
+            assertTrue(launchDone.await(5, SECONDS))
+            assertTrue(stopFinished.await(5, SECONDS))
+            assertTrue(s.launcher.specs.isEmpty())
+            assertFalse(s.engine.status.value.running)
+        } finally {
+            releaseLocks.countDown()
+            publisherThread?.join(5_000)
+            launcherThread?.join(5_000)
+            observer.close()
+            SoloistSwitch.set(initialSwitch)
+            dev.lelonio.square.data.SpotifyNetworkPolicy.setManual(wasManual)
+            controllerScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+            s.engine.stop()
+        }
+    }
+
+    @Test
+    fun concurrentRenewalCannotPrunePinnedBuildBeforeLauncherOpensIt() {
+        val s = setup(listOf(running to 0), holding = true)
+        val home = s.host.home
+        val initialSha = requireNotNull(s.store.read().current).sha256
+        s.store.confirmLaunch(initialSha)
+        // Simulate two consecutive confirmed renewals arriving AFTER launch pinned initialSha
+        // and BEFORE streamVerifiedBuild opens its binary file.
+        s.launcher.beforeApproval = {
+            val f2 = File(home, "r2").apply { writeText("renewal build two") }
+            val sha2 = SoloistBuildStore.sha256(f2)
+            s.store.install(f2, sha2, "L2")
+            s.store.confirmLaunch(sha2)
+            val f3 = File(home, "r3").apply { writeText("renewal build three") }
+            val sha3 = SoloistBuildStore.sha256(f3)
+            s.store.install(f3, sha3, "L3")
+            // Even though current=sha3 and previous=sha2, initialSha is pinned by launchingSha!
+            assertTrue(File(home, "build-$initialSha").isFile)
+        }
+        try {
+            s.engine.start()
+            waitFor("launched despite concurrent renewals") { s.engine.status.value.running }
+            assertEquals(1, s.launcher.specs.size)
+            assertEquals(initialSha, s.launcher.specs.single().build!!.first.sha256)
+        } finally {
+            s.engine.stop()
+        }
+        // After clean stop, initialSha is no longer running or launching, so prune removed it.
+        assertFalse(File(home, "build-$initialSha").exists())
     }
 
 }

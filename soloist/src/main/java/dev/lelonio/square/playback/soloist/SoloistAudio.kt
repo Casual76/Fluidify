@@ -76,7 +76,10 @@ class SoloistAudio internal constructor(
     private var reader: Thread? = null
     private val paceLock = java.util.concurrent.locks.ReentrantLock()
     private val paceCondition = paceLock.newCondition()
-    private var unconfirmedRemainderMs = 0.0
+    @Volatile
+    private var testPacer: Pair<Long, UnconfirmedPacerState>? = null
+
+    internal class UnconfirmedPacerState(var remainderMs: Double = 0.0)
 
     @Volatile
     private var open = false
@@ -140,7 +143,6 @@ class SoloistAudio internal constructor(
         val feed = ++feedGeneration
         lastFormat = null
         formatPending = true
-        unconfirmedRemainderMs = 0.0
         reader = thread(name = "soloist-audio", isDaemon = true) { readLoop(feed) }
         return fifo
     }
@@ -150,8 +152,15 @@ class SoloistAudio internal constructor(
         open = true
         lastFormat = null
         formatPending = true
-        unconfirmedRemainderMs = 0.0
-        return ++feedGeneration
+        val feed = ++feedGeneration
+        testPacer = feed to UnconfirmedPacerState()
+        return feed
+    }
+
+    private fun testPacerFor(feed: Long): UnconfirmedPacerState {
+        val current = testPacer
+        if (current != null && current.first == feed) return current.second
+        return UnconfirmedPacerState().also { testPacer = feed to it }
     }
 
     internal fun wakePacer() {
@@ -168,7 +177,7 @@ class SoloistAudio internal constructor(
         if (!open) return
         open = false
         feedGeneration++
-        unconfirmedRemainderMs = 0.0
+        testPacer = null
         wakePacer()
         // A reader waiting in open() for a writer is let go by a writer that comes and goes.
         runCatching { Os.close(Os.open(fifo.path, OsConstants.O_WRONLY or OsConstants.O_NONBLOCK, 0)) }
@@ -192,6 +201,7 @@ class SoloistAudio internal constructor(
     }
 
     private fun readLoop(feed: Long) {
+        val pacer = UnconfirmedPacerState()
         while (open && feedGeneration == feed) {
             try {
                 FileInputStream(fifo).use { input ->
@@ -203,7 +213,7 @@ class SoloistAudio internal constructor(
                     while (open && feedGeneration == feed) {
                         val packet = packets.next()
                         try {
-                            if (feedGeneration == feed) handle(packet, feed)
+                            if (feedGeneration == feed) handle(packet, feed, pacer)
                         } catch (e: Exception) {
                             onProblem?.invoke("audio packet dropped: ${e.javaClass.simpleName}: ${e.message}")
                         }
@@ -211,10 +221,12 @@ class SoloistAudio internal constructor(
                 }
             } catch (_: EOFException) {
                 // Soloist has gone; the next run opens the FIFO again.
+                pacer.remainderMs = 0.0
                 if (feedGeneration != feed) return
                 runCatching { output.pause() }
                 _state.update { it.copy(playing = false) }
             } catch (e: Exception) {
+                pacer.remainderMs = 0.0
                 if (!open || feedGeneration != feed) return
                 onProblem?.invoke("audio reader: ${e.javaClass.simpleName}: ${e.message}")
                 runCatching { Thread.sleep(200) }
@@ -222,21 +234,21 @@ class SoloistAudio internal constructor(
         }
     }
 
-    internal fun handle(packet: PcmPacket, feed: Long) {
+    internal fun handle(packet: PcmPacket, feed: Long, pacer: UnconfirmedPacerState = testPacerFor(feed)) {
         if (packet is PcmPacket.Format) {
             lastFormat = packet
             formatPending = true
-            unconfirmedRemainderMs = 0.0
+            pacer.remainderMs = 0.0
         }
         if (!accountConfirmed()) {
             when (packet) {
-                is PcmPacket.Audio -> paceUnconfirmed(packet, feed)
-                PcmPacket.Flush -> unconfirmedRemainderMs = 0.0
+                is PcmPacket.Audio -> paceUnconfirmed(packet, feed, pacer)
+                PcmPacket.Flush -> pacer.remainderMs = 0.0
                 else -> Unit
             }
             return
         }
-        unconfirmedRemainderMs = 0.0
+        pacer.remainderMs = 0.0
         if (formatPending) lastFormat?.let { configure(it) }
         when (packet) {
             is PcmPacket.Format -> Unit
@@ -321,17 +333,21 @@ class SoloistAudio internal constructor(
                 3 -> PcmEncoding.S32.bytesPerSample
                 else -> return null
             }
-            return if (fmt.rate > 0 && fmt.channels > 0) Triple(fmt.rate, fmt.channels, bytesPerSample) else null
+            return if (fmt.rate in MIN_PACE_RATE_HZ..MAX_PACE_RATE_HZ && fmt.channels in 1..MAX_PACE_CHANNELS) {
+                Triple(fmt.rate, fmt.channels, bytesPerSample)
+            } else null
         }
         val rate = output.rate
         val channels = output.channels
         val bytesPerSample = output.source.bytesPerSample
-        return if (rate > 0 && channels > 0 && bytesPerSample > 0) Triple(rate, channels, bytesPerSample) else null
+        return if (rate in MIN_PACE_RATE_HZ..MAX_PACE_RATE_HZ && channels in 1..MAX_PACE_CHANNELS && bytesPerSample > 0) {
+            Triple(rate, channels, bytesPerSample)
+        } else null
     }
 
-    private fun paceUnconfirmed(packet: PcmPacket.Audio, feed: Long) {
+    private fun paceUnconfirmed(packet: PcmPacket.Audio, feed: Long, pacer: UnconfirmedPacerState) {
         if (!shouldPaceUnconfirmed(feed) || packet.length <= 0) {
-            unconfirmedRemainderMs = 0.0
+            pacer.remainderMs = 0.0
             return
         }
         val (rate, channels, bytesPerSample) = unconfirmedFormat() ?: return
@@ -339,20 +355,21 @@ class SoloistAudio internal constructor(
         if (frameBytes <= 0L) return
         val frames = packet.length.toLong() / frameBytes
         if (frames <= 0L) return
-        val totalMs = unconfirmedRemainderMs + frames * 1000.0 / rate
-        var remainingMs = totalMs.toLong()
-        unconfirmedRemainderMs = totalMs - remainingMs
+        val packetMs = (frames * 1000.0 / rate).coerceAtMost(MAX_UNCONFIRMED_PACKET_WAIT_MS.toDouble())
+        val totalMs = pacer.remainderMs + packetMs
+        var remainingMs = totalMs.toLong().coerceAtMost(MAX_UNCONFIRMED_PACKET_WAIT_MS)
+        pacer.remainderMs = if (totalMs >= MAX_UNCONFIRMED_PACKET_WAIT_MS) 0.0 else totalMs - remainingMs
         if (remainingMs <= 0L) return
         while (remainingMs > 0L && shouldPaceUnconfirmed(feed)) {
             val slice = minOf(remainingMs, UNCONFIRMED_PACE_STEP_MS)
             if (!waitSlice(slice, feed)) {
-                unconfirmedRemainderMs = 0.0
+                pacer.remainderMs = 0.0
                 return
             }
             remainingMs -= slice
         }
         if (!shouldPaceUnconfirmed(feed)) {
-            unconfirmedRemainderMs = 0.0
+            pacer.remainderMs = 0.0
         }
     }
 
@@ -393,6 +410,12 @@ class SoloistAudio internal constructor(
 
         /** Short interruptible step while pacing audio dropped before account confirmation. */
         const val UNCONFIRMED_PACE_STEP_MS = 10L
+
+        /** Bounds preventing malformed headers from stalling the FIFO reader. */
+        const val MIN_PACE_RATE_HZ = 8_000
+        const val MAX_PACE_RATE_HZ = 768_000
+        const val MAX_PACE_CHANNELS = 8
+        const val MAX_UNCONFIRMED_PACKET_WAIT_MS = 2_000L
     }
 }
 

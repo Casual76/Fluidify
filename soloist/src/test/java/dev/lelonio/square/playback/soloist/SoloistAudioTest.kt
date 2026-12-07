@@ -122,6 +122,36 @@ class SoloistAudioTest {
         fallbackAudio.handle(PcmPacket.Audio(fallbackPacket, fallbackPacket.size), fallbackFeed)
         assertEquals(25L, sleeps.sum())
         assertEquals(0, preconfiguredSink.writtenBytes)
+
+        // Anomalous rates or channel counts are ignored rather than wedging the reader,
+        // and a huge packet is capped at 2_000 ms.
+        sleeps.clear()
+        audio.handle(PcmPacket.Format(rate = 1, channels = 2, encoding = 2), feed)
+        audio.handle(PcmPacket.Audio(ByteArray(8 * 10), 80), feed)
+        audio.handle(PcmPacket.Format(rate = 1_000_000, channels = 2, encoding = 2), feed)
+        audio.handle(PcmPacket.Audio(ByteArray(8 * 10), 80), feed)
+        audio.handle(PcmPacket.Format(rate = 44_100, channels = 16, encoding = 2), feed)
+        audio.handle(PcmPacket.Audio(ByteArray(16 * 4 * 10), 16 * 4 * 10), feed)
+        assertTrue(sleeps.isEmpty())
+
+        audio.handle(PcmPacket.Format(rate = 44_100, channels = 2, encoding = 2), feed)
+        val hugePacket = ByteArray(44_100 * 5 * 8) // 5 seconds -> capped at 2,000 ms
+        audio.handle(PcmPacket.Audio(hugePacket, hugePacket.size), feed)
+        assertEquals(2_000L, sleeps.sum())
+
+        // Per-generation pacer state does not leak fractional remainders across feeds.
+        sleeps.clear()
+        val pacer1 = SoloistAudio.UnconfirmedPacerState()
+        val pacer2 = SoloistAudio.UnconfirmedPacerState()
+        audio.handle(PcmPacket.Format(rate = 48_000, channels = 1, encoding = 1), feed, pacer1)
+        val subMs = ByteArray(16 * 2) // 0.333... ms
+        audio.handle(PcmPacket.Audio(subMs, subMs.size), feed, pacer1)
+        audio.handle(PcmPacket.Audio(subMs, subMs.size), feed, pacer1)
+        assertTrue(sleeps.isEmpty())
+        assertTrue(pacer1.remainderMs > 0.5)
+        // A separate generation pacer starts at 0 ms remainder and does not immediately emit 1 ms.
+        audio.handle(PcmPacket.Audio(subMs, subMs.size), feed, pacer2)
+        assertTrue(sleeps.isEmpty())
     }
 
     @Test

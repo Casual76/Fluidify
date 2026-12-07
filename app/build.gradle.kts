@@ -447,13 +447,17 @@ abstract class CheckManifestComponents : DefaultTask() {
         val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
         val document = factory.newDocumentBuilder().parse(manifest.get().asFile)
         val found = sortedSetOf<String>()
-        val applicationAttributes = listOf("allowBackup", "dataExtractionRules", "fullBackupContent",
-            "usesCleartextTraffic", "networkSecurityConfig", "debuggable", "permission")
+        val applicationAttributes = listOf("allowBackup", "allowTaskReparenting", "dataExtractionRules",
+            "fullBackupContent", "usesCleartextTraffic", "networkSecurityConfig", "debuggable", "permission")
         val componentTags = setOf("activity", "activity-alias", "service", "receiver", "provider")
-        val componentAttributes = listOf("exported", "permission", "readPermission", "writePermission",
-            "authorities", "grantUriPermissions")
+        val componentAttributes = listOf("exported", "allowTaskReparenting", "permission", "readPermission",
+            "writePermission", "authorities", "grantUriPermissions")
         val dataAttributes = listOf("scheme", "host", "port", "path", "pathPrefix", "pathPattern",
             "pathSuffix", "pathAdvancedPattern", "mimeType")
+        val uriGroupDataAttributes = listOf("path", "pathPrefix", "pathPattern", "pathSuffix",
+            "pathAdvancedPattern", "query", "queryPrefix", "queryPattern", "querySuffix",
+            "queryAdvancedPattern", "fragment", "fragmentPrefix", "fragmentPattern",
+            "fragmentSuffix", "fragmentAdvancedPattern")
         val uriRules = setOf("grant-uri-permission", "path-permission")
         val tags = listOf("application", "activity", "activity-alias", "service", "receiver", "provider",
             "permission", "uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m")
@@ -489,9 +493,13 @@ abstract class CheckManifestComponents : DefaultTask() {
                             if (child.hasAttributeNS(android, "autoVerify")) {
                                 parts += "autoVerify=${child.getAttributeNS(android, "autoVerify")}"
                             }
+                            if (child.hasAttributeNS(android, "priority")) {
+                                parts += "priority=${child.getAttributeNS(android, "priority")}"
+                            }
                             val actions = sortedSetOf<String>()
                             val categories = sortedSetOf<String>()
                             val datas = sortedSetOf<String>()
+                            val uriGroups = sortedSetOf<String>()
                             val filterChildren = child.childNodes
                             for (k in 0 until filterChildren.length) {
                                 val entry = filterChildren.item(k) as? org.w3c.dom.Element ?: continue
@@ -505,11 +513,26 @@ abstract class CheckManifestComponents : DefaultTask() {
                                             .map { attr -> "$attr=${entry.getAttributeNS(android, attr)}" }
                                         if (attrs.isNotEmpty()) datas += "data(${attrs.joinToString(",")})"
                                     }
+                                    "uri-relative-filter-group" -> {
+                                        val allow = entry.getAttributeNS(android, "allow").ifEmpty { "true" }
+                                        val groupDatas = sortedSetOf<String>()
+                                        val groupChildren = entry.childNodes
+                                        for (m in 0 until groupChildren.length) {
+                                            val dataEl = groupChildren.item(m) as? org.w3c.dom.Element ?: continue
+                                            if (dataEl.tagName != "data") continue
+                                            val attrs = uriGroupDataAttributes.filter { dataEl.hasAttributeNS(android, it) }
+                                                .map { attr -> "$attr=${dataEl.getAttributeNS(android, attr)}" }
+                                            if (attrs.isNotEmpty()) groupDatas += "data(${attrs.joinToString(",")})"
+                                        }
+                                        val body = (listOf("allow=$allow") + groupDatas).joinToString(",")
+                                        uriGroups += "uri-relative-filter-group($body)"
+                                    }
                                 }
                             }
                             parts += actions
                             parts += categories
                             parts += datas
+                            parts += uriGroups
                             found += (listOf("intent-filter", tag, name) + parts).joinToString(" ")
                         }
                         (tag == "application" || isExported) && child.tagName == "meta-data" -> {
