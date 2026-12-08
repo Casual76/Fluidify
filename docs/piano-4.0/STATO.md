@@ -29,7 +29,11 @@ La verifica finale compila tutto insieme senza rossi. `master` non è toccato, e
 Lista completa: [PROVE-SESSIONE.md](PROVE-SESSIONE.md).
 
 ## Regola sugli agenti (Alessio, 4/12 ~15:20, via l'orchestratore dell'engine)
-- **Direttiva subagent (Alessio, 8/12 10:44, via l'engine — rettifica definitiva che sostituisce quella delle 10:33)**:
+- **Direttiva modelli (Alessio, 8/12 14:37, via l'engine — sostituisce quella delle 10:44)**:
+  - **Niente più Codex Sol (`gpt-6.2-sol`)** per nessun nuovo subagent.
+  - **Usare solo Claude account primario (`providerInstanceId: "claudeAgent"`: `claude-opus-5-5` / `claude-sonnet-5-5`, mai secondario/terziario) e Gemini (`antigravity` / `gemini-4-neon`)**: tutto ciò che prima andava su Sol (incluse review, analisi visive di screenshot/frame e QA/prove sui dispositivi) passa a **Sonnet 5.5 / Opus 5.5** (o Gemini 4 Neon).
+  - Non interrompere eventuali subagent già in corso; le chiamate via API (es. OpenRouter `google/gemini-4-neon` per l'analisi video) restano invariate.
+- **Direttiva subagent (Alessio, 8/12 10:44, via l'engine — superata alle 14:37)**:
   1. **Nuovi subagent di implementazione / lavoro**: concentrarli su **Claude account primario** (`providerInstanceId: "claudeAgent"`, es. `claude-opus-5-5` / `claude-sonnet-5-5`, mai secondario/terziario), evitando Gemini 4 Neon.
   2. **Review / verifiche codice**: **restano ammesse anche su Gemini 4 Neon**, oltre a **Claude primario** (`claudeAgent`) e **Codex `gpt-6.2-sol`**.
   3. **Analisi visive (subagent su screenshot/frame)**: usare **Codex `gpt-6.2-sol`**, **NON Gemini 4 Neon**.
@@ -59,7 +63,7 @@ Lista completa: [PROVE-SESSIONE.md](PROVE-SESSIONE.md).
 
 ## Ultimo aggiornamento
 
-2026-12-08 10:45 — orchestratore di Fluidify.
+2026-12-08 14:38 — orchestratore di Fluidify.
 
 ## Dove siamo
 
