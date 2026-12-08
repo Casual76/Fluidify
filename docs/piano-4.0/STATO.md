@@ -29,6 +29,7 @@ La verifica finale compila tutto insieme senza rossi. `master` non è toccato, e
 Lista completa: [PROVE-SESSIONE.md](PROVE-SESSIONE.md).
 
 ## Regola sugli agenti (Alessio, 4/12 ~15:20, via l'orchestratore dell'engine)
+- **Direttiva immediata — solo Claude primario per tutti i nuovi subagent (Alessio, 8/12 10:33, via l'engine, fino a nuovo avviso)**: concentrare **tutti i nuovi subagent unicamente su Claude account primario** (`providerInstanceId: "claudeAgent"`, es. `claude-opus-5-5` / `claude-sonnet-5-5`, mai secondario/terziario), **evitando di lanciare nuovi subagent su Gemini 4 Neon** per implementazione, refactoring, analisi o review codice. **Unica eccezione: le verifiche visive** (ispezioni visive di screenshot/video restano su Gemini 4 Neon / OpenRouter `google/gemini-4-neon`). Non interrompere i subagent già in corso.
 - **VM Cloud Linux per le build Gradle pesanti (Alessio, 7/12 12:34, potenziata alle 22:45, via l'engine)**: ambiente `e65e3032-3940-4033-bd91-d85f785c8115` (`computeinstance-e07ygww4cvs71pb2ht`, potenziata da 8 vCPU / 31 GiB a **16 core / 62 GiB RAM**, Ubuntu 24.04, JDK 21/17, Android SDK 35–37, NDK 28.2.13676358, Cargo 1.100.1, `cargo-ndk` 4.1.2, `gradle-slots`). Spostare sulla VM Cloud compilazioni, suite JVM/Robolectric e build APK/R8; tenere sul PC locale revisioni, modifiche leggere, APK `.e4` col certificato debug locale (`d7a409a3…`, diverso da quello della VM `f95bf6c3…`) per aggiornamenti in posto sul Tab S9, prove sul Tab S9 ed emulatori (niente `/dev/kvm` sulla VM). Non sbloccare mai `gradle-slots` se è in pausa senza il via di Alessio.
 - **Account Claude (Alessio, 7/12 11:00, via l'engine)**: d'ora in poi **tutti i prossimi agenti Claude** vanno sull'account **primario** (`providerInstanceId: "claudeAgent"`, «Claude primary»), non più sul secondario né sul terziario.
 - **Agenti sui dispositivi** (Alessio, 6/12 ~12:00 e **aggiornamento video 16:16**, via l'engine, per tutti i thread): chi lavora solo sul dispositivo e non modifica codice è **GPT-6.2 Sol xhigh**. Per analizzare i **video (e SOLO i video)** **non lanciare più un sottoagente Antigravity/Gemini dentro Sol**: chiamare direttamente `google/gemini-4-neon` via OpenRouter (`Invoke-WithAgentSecret.ps1 -Name OPENROUTER_API_KEY`, **mai** stampare/loggare/salvare la chiave) con lo script `C:\Users\casua\.t3\worktrees\fluid-engine\t3-8663befb\artifacts\liquid-glass\tools\analyze_video_neon.py` (`--effort high|xhigh`, `--prompt-file`, `--out`; video >15–20 MB da tagliare/ridurre prima del base64). Analizza **tutte le immagini e i video** raccolti in cerca di difetti visivi **in tutta l'app**, con la sezione «Difetti visivi in tutta l'app» negli esiti. Scritto nel brief di ogni giro e nell'aggiunta X del tablet. (In implementazione/review le regole di Neon restano invariate: implementazione solo `xhigh`).
@@ -53,7 +54,7 @@ Lista completa: [PROVE-SESSIONE.md](PROVE-SESSIONE.md).
 
 ## Ultimo aggiornamento
 
-2026-12-08 00:35 — orchestratore di Fluidify.
+2026-12-08 10:33 — orchestratore di Fluidify.
 
 ## Dove siamo
 
