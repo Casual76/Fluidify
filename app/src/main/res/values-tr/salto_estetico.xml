@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="salto_soloist_downloading">İndiriliyor</string>
+    <string name="salto_soloist_downloaded">İndirildi</string>
+    <string name="salto_soloist_connecting">Bağlanıyor</string>
+    <string name="salto_soloist_connected">Bağlandı</string>
+    <string name="salto_soloist_ready_title">Soloist hazır</string>
+    <string name="salto_soloist_ready_subtitle">Fluidify artık Spotify’ın kendi oynatıcısı Soloist ile çalıyor.</string>
+    <string name="salto_soloist_ready_close">Tamam</string>
+</resources>

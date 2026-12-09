@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="salto_soloist_downloading">डाउनलोड हो रहा है</string>
+    <string name="salto_soloist_downloaded">डाउनलोड हो गया</string>
+    <string name="salto_soloist_connecting">जुड़ रहा है</string>
+    <string name="salto_soloist_connected">जुड़ गया</string>
+    <string name="salto_soloist_ready_title">Soloist तैयार है</string>
+    <string name="salto_soloist_ready_subtitle">अब Fluidify, Spotify के अपने प्लेयर Soloist से चलता है।</string>
+    <string name="salto_soloist_ready_close">हो गया</string>
+</resources>

@@ -1274,53 +1274,27 @@ fun PlayerScreen(
                                         shrinkTowards = Alignment.Start,
                                     ) + androidx.compose.animation.fadeOut(FluidMotion.fadeOut(CHROME_FADE_MS)),
                                 ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                // A station built from this track, the way the
-                                // official client's own radio button does it.
-                                if (onRadio != null) {
-                                    RoundGlassButton(
-                                        size = 48.dp,
-                                        onClick = onRadio,
-                                    ) {
-                                        Icon(
-                                            PhosphorIcons.Regular.Broadcast,
-                                            contentDescription = stringResource(R.string.radio),
-                                            tint = panelTint(false),
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                    Spacer(Modifier.size(8.dp))
-                                }
-                                // The queue's one control. It is a sheet that
-                                // opens over the player rather than a view of
-                                // it, which is why it sits here and not in the
-                                // segmented switch below.
-                                RoundGlassButton(
-                                    size = 48.dp,
-                                    onClick = {
+                                // The track's own actions in one body of glass (Salto Estetico,
+                                // F8.137): radio, queue and playlist are one group of commands about
+                                // this track, so they share a capsule and respond to the finger as
+                                // one piece, instead of three discs side by side. The two that open a
+                                // panel are switches and say so to TalkBack (on while their panel is
+                                // the one open), and still close it on a second press.
+                                TrackActionsGroup(
+                                    onRadio = onRadio,
+                                    queueOpen = panel == PlayerPanel.QUEUE,
+                                    onToggleQueue = {
                                         panel = if (panel == PlayerPanel.QUEUE) {
                                             PlayerPanel.NONE
                                         } else {
                                             PlayerPanel.QUEUE
                                         }
                                     },
-                                ) {
-                                    Icon(
-                                        PhosphorIcons.Regular.Queue,
-                                        contentDescription = stringResource(R.string.queue),
-                                        // Coloured while its panel is the one
-                                        // open: these buttons stay on screen
-                                        // with the panel showing, and nothing
-                                        // else said which of them put it there.
-                                        tint = panelTint(panel == PlayerPanel.QUEUE),
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                if (playlistEditAvailable) {
-                                Spacer(Modifier.size(8.dp))
-                                RoundGlassButton(
-                                    size = 48.dp,
-                                    onClick = {
+                                    playlistEditAvailable = playlistEditAvailable,
+                                    playlistOpen = panel == PlayerPanel.ADD_TO_PLAYLIST,
+                                    inLikedSongs = inLikedSongs,
+                                    alreadySaved = alreadySaved,
+                                    onTogglePlaylist = {
                                         panel = if (panel == PlayerPanel.ADD_TO_PLAYLIST) {
                                             PlayerPanel.NONE
                                         } else {
@@ -1328,31 +1302,7 @@ fun PlayerScreen(
                                             PlayerPanel.ADD_TO_PLAYLIST
                                         }
                                     },
-                                ) {
-                                    Icon(
-                                        when {
-                                            inLikedSongs -> PhosphorIcons.Fill.Heart
-                                            alreadySaved -> PhosphorIcons.Regular.Check
-                                            else -> PhosphorIcons.Regular.Plus
-                                        },
-                                        contentDescription = stringResource(
-                                            when {
-                                                inLikedSongs -> R.string.liked_songs
-                                                alreadySaved -> R.string.in_a_playlist
-                                                else -> R.string.add_to_playlist
-                                            },
-                                        ),
-                                        tint = when {
-                                            panel == PlayerPanel.ADD_TO_PLAYLIST ->
-                                                panelTint(true)
-                                            inLikedSongs || alreadySaved -> panelTint(true)
-                                            else -> panelTint(false)
-                                        },
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                }
-                                }
+                                )
                                 }
                             }
                         }
@@ -2437,6 +2387,69 @@ private fun PlayerGlassButton(
 private fun panelTint(active: Boolean) =
     if (active) MaterialTheme.colorScheme.primary else GlassInk
 
+
+/**
+ * The current track's own commands — a radio built from it, the queue, the playlists it can go
+ * in — as one engine glass group (F8.137): one capsule, one capture of the page behind it, one
+ * elastic response to whichever of them is pressed. Regular size: the items are 44 dp tall in a
+ * 52 dp capsule, and the touch reaches the 48 dp minimum through Compose's own target expansion.
+ *
+ * Only these three are a group. The transport has a play button that is larger on purpose and
+ * stands apart, and the two buttons of the top bar lead to different places (another app, the
+ * devices), so neither is folded into a capsule.
+ */
+@Composable
+private fun TrackActionsGroup(
+    onRadio: (() -> Unit)?,
+    queueOpen: Boolean,
+    onToggleQueue: () -> Unit,
+    playlistEditAvailable: Boolean,
+    playlistOpen: Boolean,
+    inLikedSongs: Boolean,
+    alreadySaved: Boolean,
+    onTogglePlaylist: () -> Unit,
+) {
+    dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonGroup(
+        modifier = Modifier.testTag("player-track-actions"),
+        size = dev.antigravity.fluidengine.ui.fluid.FluidGlassSize.Regular,
+    ) {
+        if (onRadio != null) {
+            dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonGroupItem(
+                icon = PhosphorIcons.Regular.Broadcast,
+                contentDescription = stringResource(R.string.radio),
+                onClick = onRadio,
+            )
+        }
+        // The queue is a sheet over the player rather than a view of it, which is why it sits
+        // here and not in the tabs below. Coloured while its panel is the one open.
+        dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonGroupItem(
+            icon = PhosphorIcons.Regular.Queue,
+            contentDescription = stringResource(R.string.queue),
+            onClick = onToggleQueue,
+            selected = queueOpen,
+        )
+        if (playlistEditAvailable) {
+            dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonGroupItem(
+                icon = when {
+                    inLikedSongs -> PhosphorIcons.Fill.Heart
+                    alreadySaved -> PhosphorIcons.Regular.Check
+                    else -> PhosphorIcons.Regular.Plus
+                },
+                contentDescription = stringResource(
+                    when {
+                        inLikedSongs -> R.string.liked_songs
+                        alreadySaved -> R.string.in_a_playlist
+                        else -> R.string.add_to_playlist
+                    },
+                ),
+                onClick = onTogglePlaylist,
+                selected = playlistOpen,
+                // Already somewhere: the accent says so even with the panel closed, as before.
+                tint = if (inLikedSongs || alreadySaved) panelTint(true) else Color.Unspecified,
+            )
+        }
+    }
+}
 
 @Composable
 private fun ToggleIcon(

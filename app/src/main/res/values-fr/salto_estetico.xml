@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="salto_soloist_downloading">Téléchargement</string>
+    <string name="salto_soloist_downloaded">Téléchargé</string>
+    <string name="salto_soloist_connecting">Connexion</string>
+    <string name="salto_soloist_connected">Connecté</string>
+    <string name="salto_soloist_ready_title">Soloist est prêt</string>
+    <string name="salto_soloist_ready_subtitle">Fluidify joue désormais avec Soloist, le lecteur de Spotify.</string>
+    <string name="salto_soloist_ready_close">Terminé</string>
+</resources>

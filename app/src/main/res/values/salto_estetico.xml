@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Salto Estetico (engine R35/R36): the short words of the droplet buttons in the Soloist guide
+     and the full-screen confirmation at the end of its setup. -->
+<resources>
+    <string name="salto_soloist_downloading">Downloading</string>
+    <string name="salto_soloist_downloaded">Downloaded</string>
+    <string name="salto_soloist_connecting">Connecting</string>
+    <string name="salto_soloist_connected">Connected</string>
+    <string name="salto_soloist_ready_title">Soloist is ready</string>
+    <string name="salto_soloist_ready_subtitle">Fluidify now plays with Soloist, Spotify’s own player.</string>
+    <string name="salto_soloist_ready_close">Done</string>
+</resources>

@@ -130,6 +130,10 @@ fun PlaylistPicker(
 
                 I09CollectionSearch(
                     query = query, onQueryChange = { query = it },
+                    matches = shown.size,
+                    matchesLabel = androidx.compose.ui.res.pluralStringResource(
+                        R.plurals.playlist_count, shown.size, shown.size,
+                    ),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)
                         .testTag("wf_i09_picker_search"),
                 )
@@ -160,10 +164,11 @@ fun PlaylistPicker(
                     )
                 }
 
-                if (shown.isEmpty()) {
+                if (shown.isEmpty() && state.playlists.isNotEmpty()) {
+                    // A search with no match says so inside the glass that opened under the bar.
+                } else if (shown.isEmpty()) {
                     Text(
-                        stringResource(if (state.playlists.isEmpty()) R.string.no_playlists_in_account
-                            else R.string.wf_i09_no_results),
+                        stringResource(R.string.no_playlists_in_account),
                         style = MaterialTheme.typography.bodyMedium,
                         color = GlassInkDim,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
