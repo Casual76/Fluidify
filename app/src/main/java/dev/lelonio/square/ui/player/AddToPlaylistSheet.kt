@@ -164,10 +164,10 @@ fun PlaylistPicker(
                     )
                 }
 
-                if (shown.isEmpty() && state.playlists.isNotEmpty()) {
-                    // A search with no match says so inside the glass that opened under the bar.
-                } else if (shown.isEmpty()) {
-                    Text(
+                // A search with no match says so inside the glass that opened under the bar; here
+                // only an account without playlists is said.
+                if (shown.isEmpty()) {
+                    if (state.playlists.isEmpty()) Text(
                         stringResource(R.string.no_playlists_in_account),
                         style = MaterialTheme.typography.bodyMedium,
                         color = GlassInkDim,

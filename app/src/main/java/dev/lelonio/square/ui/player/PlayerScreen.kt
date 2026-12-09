@@ -2399,7 +2399,7 @@ private fun panelTint(active: Boolean) =
  * devices), so neither is folded into a capsule.
  */
 @Composable
-private fun TrackActionsGroup(
+internal fun TrackActionsGroup(
     onRadio: (() -> Unit)?,
     queueOpen: Boolean,
     onToggleQueue: () -> Unit,

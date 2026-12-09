@@ -16,7 +16,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.FluidConfirmationPreset
 import dev.antigravity.fluidengine.ui.fluid.FluidFullScreenConfirmation
+import dev.antigravity.fluidengine.ui.fluid.FluidSweepHost
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidSweepController
 import dev.lelonio.square.R
+import dev.lelonio.square.playback.soloist.SoloistRuntime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -106,9 +109,12 @@ internal fun SoloistReadyConfirmation(modifier: Modifier = Modifier) {
     val accessibility = LocalAccessibilityManager.current
     val screenReader = remember(visible) { visible && touchExplorationEnabled(context) }
     val hold = remember(accessibility) {
-        accessibility?.calculateRecommendedTimeoutMillis(
-            READY_HOLD_MS, containsIcons = true, containsText = true,
-        ) ?: READY_HOLD_MS
+        // Stretched by the system's «Time to take action», never shortened below the base.
+        (
+            accessibility?.calculateRecommendedTimeoutMillis(
+                READY_HOLD_MS, containsIcons = true, containsText = true,
+            ) ?: READY_HOLD_MS
+        ).coerceAtLeast(READY_HOLD_MS)
     }
     FluidFullScreenConfirmation(
         visible = visible,
@@ -120,6 +126,27 @@ internal fun SoloistReadyConfirmation(modifier: Modifier = Modifier) {
         holdDurationMs = if (screenReader) null else hold,
         modifier = modifier.testTag(SOLOIST_READY_TAG),
     )
+}
+
+/**
+ * The engine's wave host (F8.146b) around the whole app, only in the builds that carry Soloist: the
+ * one confirmation that uses it is at the end of Soloist's setup, and a build without Soloist keeps
+ * exactly the tree it had.
+ *
+ * At rest the host costs one layer that does nothing (no effect, no overlay, no touch taken). While
+ * the wave runs, it refracts the page from the guide's button outwards. The page does not lean
+ * (`enablePageLean = false`): the lean scales the whole page to 97.6%, and the page is made of glass
+ * — the engine's own rule is never to scale a glass node from an ancestor, because the glass then
+ * refracts content that is no longer where it was.
+ */
+@Composable
+internal fun SoloistSweepRoot(content: @Composable () -> Unit) {
+    if (!SoloistRuntime.packaged) {
+        content()
+        return
+    }
+    val controller = rememberFluidSweepController()
+    FluidSweepHost(controller = controller, enablePageLean = false) { content() }
 }
 
 /** How long the confirmation stays without TalkBack, before «Time to take action» stretches it. */

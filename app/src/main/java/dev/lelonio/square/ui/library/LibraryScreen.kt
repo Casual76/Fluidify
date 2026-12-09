@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -387,6 +388,10 @@ fun LibraryScreen(
             val bodyGlass = rememberGlassBackdrop()
             val barBackdrop = rememberCombinedGlassBackdrop(ground, bodyGlass)
 
+            // The sort's select draws its list here, in the page's own window (Salto Estetico):
+            // left to itself it would open a pop-up window, where the list cannot be the same body
+            // of glass as the button it grows out of.
+            dev.antigravity.fluidengine.ui.fluid.FluidSelectHost(Modifier.fillMaxSize()) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -672,6 +677,7 @@ fun LibraryScreen(
                 },
             )
             }
+            }
         }
     }
 }
@@ -810,6 +816,7 @@ private fun LibraryDirectionSwitch(descending: Boolean, onToggle: () -> Unit) {
             .size(48.dp)
             .testTag("library-sort-direction")
             .semantics {
+                role = androidx.compose.ui.semantics.Role.Switch
                 toggleableState = androidx.compose.ui.state.ToggleableState(descending)
             },
         selected = descending,
