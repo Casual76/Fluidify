@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="salto_soloist_downloading">Scarico</string>
+    <string name="salto_soloist_downloading">Scaricamento</string>
     <string name="salto_soloist_downloaded">Scaricato</string>
     <string name="salto_soloist_connecting">Collegamento</string>
     <string name="salto_soloist_connected">Collegato</string>
