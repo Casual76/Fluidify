@@ -114,14 +114,58 @@ Il comportamento di prima resta lo stesso: la ricerca tiene la parola cercata, l
 
 | File | Cosa prova |
 |---|---|
-| `app/src/test/java/dev/lelonio/square/ui/library/SaltoLibrarySearchSortTest.kt` | La ricerca si apre con il conteggio dentro il vetro, le raccolte restano nella pagina, «nessun risultato» c'è una volta sola ed è «polite», svuotando si richiude; anche in griglia; il selettore si chiama «Ordina», dice il criterio, salva la scelta e la ritrova; il verso è un interruttore salvato e ritrovato |
-| `app/src/test/java/dev/lelonio/square/ui/player/SaltoPlayerControlsTest.kt` | Schede «Copertina/Testo»: ruolo scheda, nome letto una volta, cambio, tocco sulla scheda già scelta senza effetto, crediti a parte, testo al 200%; gruppo: radio come comando, coda e playlist come interruttori che si aprono e chiudono, nomi giusti per cuore, spunta e più, radio assente |
-| `app/src/test/java/dev/lelonio/square/ui/soloist/SoloistSaltoEsteticoTest.kt` | Stati delle gocce dai fatti della guida; goccia di download e di collegamento: nome detto in ogni stato, tocco accettato solo a riposo e dopo l'errore; pillola d'errore della chiave (errore del campo, regione «polite», sostituita e tolta); regola «una volta per configurazione» (anche fra processi, e di nuovo per una configurazione nuova); conferma: spunta, parole, annuncio unico, chiusura col tocco, chiusura da sola senza TalkBack, tasto «Fatto» e nessuna chiusura da sola con TalkBack, «Rimuovi animazioni» |
-| `app/src/test/java/dev/lelonio/square/ui/settings/WatchInstallFieldErrorsTest.kt` | Quale errore va sotto quale campo, e quando sparisce |
+| `app/src/test/java/dev/lelonio/square/ui/library/SaltoLibrarySearchSortTest.kt` (4 test) | La ricerca si apre con il conteggio dentro il vetro, le raccolte restano nella pagina, «nessun risultato» c'è una volta sola ed è «polite», svuotando si richiude; anche in griglia; il selettore si chiama «Ordina», dice il criterio, salva la scelta e la ritrova; il verso è un interruttore salvato e ritrovato |
+| `app/src/test/java/dev/lelonio/square/ui/player/SaltoPlayerControlsTest.kt` (5 test) | Schede «Copertina/Testo»: ruolo scheda, nome letto una volta, cambio, tocco sulla scheda già scelta senza effetto, crediti a parte, testo al 200%; gruppo: radio come comando, coda e playlist come interruttori che si aprono e chiudono, nomi giusti per cuore, spunta e più, radio assente |
+| `app/src/test/java/dev/lelonio/square/ui/soloist/SoloistSaltoEsteticoTest.kt` (11 test) | Stati delle gocce dai fatti della guida; goccia di download e di collegamento: nome detto in ogni stato, tocco accettato solo a riposo e dopo l'errore; pillola d'errore della chiave (errore del campo, regione «polite», sostituita e tolta); regola «una volta per configurazione» (anche fra processi, e di nuovo per una configurazione nuova); conferma: spunta, parole, annuncio unico, chiusura col tocco, chiusura da sola senza TalkBack, tasto «Fatto» e nessuna chiusura da sola con TalkBack, «Rimuovi animazioni» |
+| `app/src/test/java/dev/lelonio/square/ui/settings/WatchInstallFieldErrorsTest.kt` (5 test) | Quale errore va sotto quale campo, e quando sparisce |
+
+In tutto **25 test nuovi in 4 classi**, tutti in `:app`. Girano uguali con e senza Soloist: la regola della conferma e i tasti a goccia si provano da soli, senza il runtime.
 
 **Prova esistente adattata:** `AdaptivePlayerScreenshots.openPanel` cercava «Testo» per descrizione del contenuto. Sotto gli 840 dp la scheda ora si chiama con la sua parola, cioè come testo con ruolo di scheda, e non più con una descrizione dell'icona. L'aiuto ora accetta l'una o l'altra. Le asserzioni del tablet (barra di azioni) non cambiano.
 
-<!-- ESITI -->
+## Esiti delle corse sulla VM
+
+Tutte le corse passano da `gradle-slots`, con le stesse opzioni della R36: Java 21, `JAVA_TOOL_OPTIONS="-Duser.language=it -Duser.country=IT"`, `-Pkotlin.daemon.jvmargs=-Xmx4096m`, `--max-workers=2`, `--no-daemon --no-watch-fs --no-build-cache --continue`, e il wrapper LF (`sh gradlew.lf`). Prima di ogni corsa completa ho tolto gli XML e il rapporto D7 della corsa precedente, così i numeri vengono solo da quella corsa. Log, XML, rapporti D7 e APK sono archiviati sulla VM in `build/salto-verifica/` (non tracciata).
+
+### Le due corse complete
+
+| Corsa | Esito | Durata | Attesa in coda | Picco RAM | XML JUnit | Manifest D7 |
+|---|---|---:|---:|---:|---|---|
+| `fy-salto-con-soloist` | **PASS** | **18 min 17 s** | 17 min 17 s | 14.988 MB | **436 classi, 3.216 test** | **PASS**, 89 voci, identico a `release-soloist.txt` |
+| `fy-salto-senza-soloist` | **PASS** | **18 min 3 s** | 9 min 58 s | 9.042 MB | **388 classi, 2.869 test** | **PASS**, 85 voci, identico a `release.txt` |
+
+Con Soloist la corsa è `:app:testDebugUnitTest :core:testDebugUnitTest :soloist:testDebugUnitTest :wear:testDebugUnitTest :wear-protocol:test :app:checkReleaseManifestComponents :app:assembleDebug :wear:assembleDebug -Pfluidify.soloist=true`. Senza Soloist è `:app:testDebugUnitTest :wear:testDebugUnitTest --rerun :app:checkReleaseManifestComponents`, come nella R36. La corsa con Soloist ha ricompilato anche il core Rust (`:core:cargoBuild`), perché questa cartella di lavoro non aveva ancora output di Cargo.
+
+Tutti gli XML riportano `failures=0`, `errors=0` e `skipped=0`.
+
+| Modulo | Con Soloist, classi / test | Senza Soloist, classi / test | Base R36 (con / senza) |
+|---|---:|---:|---:|
+| `:app` | 348 / 2.666 | 348 / 2.666 | 344 / 2.641 |
+| `:core` | 16 / 62 | — | 16 / 62 |
+| `:soloist` | 17 / 188 | — | 17 / 188 |
+| `:wear` | 40 / 203 | 40 / 203 | 40 / 203 |
+| `:wear-protocol` | 15 / 97 | — | 15 / 97 |
+| **Totale** | **436 / 3.216** | **388 / 2.869** | 432 / 3.191 · 384 / 2.844 |
+
+La differenza con la base è esattamente quella delle prove nuove: 4 classi e 25 test in `:app`. Nessuna prova esistente è stata tolta o saltata.
+
+**APK debug con Soloist** (compilati sulla VM, quindi firmati con il certificato debug della VM: per il Tab S9 vanno ricompilati sul PC locale, vedi R36):
+
+| APK | Dimensione | SHA-256 |
+|---|---:|---|
+| `app-debug.apk` | 72.453.797 byte | `9012d728221b06002c6165a3a42f096b1c2c61af9c7f2877a779b0d4cc114082` |
+| `wear-debug.apk` | 162.565.517 byte | `c40b42d12f84b605be8bfcbc819516ba3810152963bbbf238d1f0d9b8d1a4b22` |
+
+L'APK dell'orologio ha la stessa dimensione della R36: questo lavoro non tocca `:wear`.
+
+### Corse mirate prima delle complete
+
+| Corsa | Esito | Cosa ho imparato e corretto |
+|---|---|---|
+| `fy-salto-compile-1` | FAIL subito (0 s) | Il runner lancia `./gradlew`, che ha fine riga CRLF. Da lì in poi tutte le corse usano `sh gradlew.lf`, come nella R36. |
+| `fy-salto-mirati-1` | Interrotta (SIGTERM dopo 69 s) | Fermata dallo stop dell'account Claude secondario. Nessun processo Java è rimasto vivo. |
+| `fy-salto-mirati-2` | FAIL in compilazione delle prove | Il codice dell'app compilava già. Un nome di prova conteneva «:», che la JVM non accetta: l'ho cambiato in «-». |
+| `fy-salto-mirati-3` | 77 test, 3 rossi | Le tre prove sulla chiusura della conferma non trovavano il nodo dell'engine. Il tag di prova che avevo messo sulla conferma, sullo stesso nodo, copriva quello dell'engine (`fluid_confirmation_overlay`). Ho tolto il tag dell'app: la conferma non ne ha bisogno. |
 
 ## Richieste per l'engine
 
