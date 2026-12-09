@@ -11,7 +11,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.FluidConfirmationPreset
@@ -124,7 +123,8 @@ internal fun SoloistReadyConfirmation(modifier: Modifier = Modifier) {
         preset = FluidConfirmationPreset.Success,
         actionLabel = if (screenReader) stringResource(R.string.salto_soloist_ready_close) else null,
         holdDurationMs = if (screenReader) null else hold,
-        modifier = modifier.testTag(SOLOIST_READY_TAG),
+        // No tag of the app's own: on the same node it would hide the engine's overlay tag.
+        modifier = modifier,
     )
 }
 
@@ -152,4 +152,3 @@ internal fun SoloistSweepRoot(content: @Composable () -> Unit) {
 /** How long the confirmation stays without TalkBack, before «Time to take action» stretches it. */
 internal const val READY_HOLD_MS = 2_000L
 
-internal const val SOLOIST_READY_TAG = "soloist-ready-confirmation"
