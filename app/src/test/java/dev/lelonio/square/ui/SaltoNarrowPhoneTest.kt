@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -121,9 +122,34 @@ class SaltoNarrowPhoneTest {
             .filter { layouts(it).isNotEmpty() }
         assertTrue("$where: «$text» is not on screen", nodes.isNotEmpty())
         for (node in nodes) for (layout in layouts(node)) {
-            assertFalse("$where: «$text» is cut (${layout.lineCount} lines)", layout.hasVisualOverflow)
+            assertFalse("$where: «$text» is cut: ${describe(layout)}", cut(layout))
         }
     }
+
+    /**
+     * Whether some of the text is not seen: a line ends in «…», the lines ran past the limit, a
+     * character is left out, or a line or the last line's bottom reaches past the box.
+     *
+     * Not [TextLayoutResult.hasVisualOverflow]: for Devanagari the paragraph is laid out wider than
+     * the box the text ends up in (its intrinsic width is measured apart from the shaping), so the
+     * flag is raised for a single line that is whole and inside the box.
+     */
+    private fun cut(layout: TextLayoutResult): Boolean {
+        val last = layout.lineCount - 1
+        return layout.multiParagraph.didExceedMaxLines ||
+            (0..last).any { layout.isLineEllipsized(it) } ||
+            layout.getLineEnd(last) < layout.layoutInput.text.length ||
+            (0..last).any { layout.getLineRight(it) > layout.size.width + 0.5f } ||
+            layout.getLineBottom(last) > layout.size.height + 0.5f
+    }
+
+    private fun describe(layout: TextLayoutResult) =
+        "lines=${layout.lineCount} size=${layout.size} paragraph=${layout.multiParagraph.width}x${layout.multiParagraph.height} " +
+            "overflowW=${layout.didOverflowWidth} overflowH=${layout.didOverflowHeight} " +
+            "exceeded=${layout.multiParagraph.didExceedMaxLines} " +
+            "ellipsized=${(0 until layout.lineCount).map { layout.isLineEllipsized(it) }} " +
+            "rights=${(0 until layout.lineCount).map { layout.getLineRight(it) }} " +
+            "ends=${(0 until layout.lineCount).map { layout.getLineEnd(it) }}/${layout.layoutInput.text.length}"
 
     @Test fun `the fields' errors are whole, in the pill or in the red line`() {
         val watch = listOf(R.string.salto_watch_code_invalid, R.string.watch_install_not_found)
@@ -223,9 +249,15 @@ class SaltoNarrowPhoneTest {
                 val nodes = compose.onAllNodes(hasText(text) and hasAnyAncestor(hasTestTag("player-panel-tabs")), useUnmergedTree = true)
                     .fetchSemanticsNodes().filter { layouts(it).isNotEmpty() }
                 assertTrue("$language: «$text» is not in the tabs", nodes.isNotEmpty())
-                for (node in nodes) for (layout in layouts(node)) {
-                    assertFalse("$language: «$text» is cut", layout.hasVisualOverflow)
-                }
+                // The tabs draw each word more than once: at rest, through the lens and under the
+                // accent. The copies under the lens are clipped to it by design; the word read at
+                // rest is the one that must be whole.
+                val whole = nodes.filter { node -> layouts(node).none { cut(it) } }
+                assertTrue(
+                    "$language: «$text» is cut in every copy: " +
+                        nodes.flatMap { layouts(it) }.joinToString { describe(it) },
+                    whole.isNotEmpty(),
+                )
             }
         }
     }

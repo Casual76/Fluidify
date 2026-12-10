@@ -198,25 +198,18 @@ class SoloistSaltoEsteticoTest {
 
         compose.runOnIdle { error.value = R.string.soloist_guide_key_refused }
         compose.waitForIdle()
-        assertWhole(refused)
+        // Whole at 200% on a phone, in eight languages: SaltoNarrowPhoneTest (real text measurement).
+        compose.onNodeWithText(refused, useUnmergedTree = true).assertExists()
 
         // Another reason replaces it; none takes it away.
         compose.runOnIdle { error.value = R.string.soloist_guide_key_account_refused }
         compose.waitForIdle()
         compose.onNodeWithText(refused, useUnmergedTree = true).assertDoesNotExist()
-        assertWhole(string(R.string.soloist_guide_key_account_refused))
+        compose.onNodeWithText(string(R.string.soloist_guide_key_account_refused), useUnmergedTree = true).assertExists()
         compose.runOnIdle { error.value = null }
         compose.waitForIdle()
         compose.onNodeWithText(string(R.string.soloist_guide_key_account_refused), useUnmergedTree = true)
             .assertDoesNotExist()
-    }
-
-    /** The text is on screen with all its words: no line cut, no ellipsis. */
-    private fun assertWhole(text: String) {
-        val node = compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
-        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
-        assertFalse(text, layouts.single().hasVisualOverflow)
     }
 
     // ---- «Soloist is ready», once per configuration ---------------------------------------------
@@ -345,19 +338,40 @@ class SoloistSaltoEsteticoTest {
     // ---- The press that a confirmation answers ----------------------------------------------------
 
     /** The guide's tracker with one of its real buttons, the pairing droplet, wired as the step wires it. */
+    private var presses = 0
+
     private fun mountTracker(visible: MutableState<Boolean>, complete: MutableState<Boolean?>) {
+        presses = 0
         compose.setContent {
             Host {
                 val markActed = rememberSoloistReadyTracker(visible.value, complete.value)
-                SoloistPairAction(done = false, pairing = false, problem = null, onClick = { markActed() })
+                SoloistPairAction(done = false, pairing = false, problem = null, onClick = { presses++; markActed() })
             }
         }
     }
 
+    /** The press TalkBack makes as well as a finger: the droplet's own click action. */
+    private fun press() {
+        compose.onNodeWithTag(SOLOIST_PAIR_ACTION_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        compose.runOnIdle { assertEquals(1, presses) }
+    }
+
+    /**
+     * Waits for [condition], letting the main looper run between checks: the readings go to the disk
+     * off the main thread, and on Robolectric's paused looper `waitUntil` alone never recomposes.
+     */
+    private fun eventually(what: String, condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + 5_000
+        while (true) {
+            compose.waitForIdle()
+            if (condition()) return
+            assertTrue("Timed out waiting: $what", System.currentTimeMillis() < end)
+            Thread.sleep(5)
+        }
+    }
+
     private fun settle() {
-        compose.waitForIdle()
-        // The reading goes to the disk off the main thread: wait for it to be written.
-        compose.waitUntil(5_000) { SoloistReady.celebratedForTest(context) }
+        eventually("the reading written") { SoloistReady.celebratedForTest(context) }
         compose.waitForIdle()
     }
 
@@ -365,16 +379,17 @@ class SoloistSaltoEsteticoTest {
         val visible = mutableStateOf(true)
         val complete = mutableStateOf<Boolean?>(false)
         mountTracker(visible, complete)
-        compose.onNodeWithTag(SOLOIST_PAIR_ACTION_TAG).performClick()
+        press()
         compose.runOnIdle { complete.value = true }
-        compose.waitUntil(5_000) { SoloistReady.visible.value }
+        eventually("the confirmation shown") { SoloistReady.visible.value }
+        assertTrue(SoloistReady.celebratedForTest(context))
     }
 
     @Test fun `closing the guide forgets the press`() {
         val visible = mutableStateOf(true)
         val complete = mutableStateOf<Boolean?>(false)
         mountTracker(visible, complete)
-        compose.onNodeWithTag(SOLOIST_PAIR_ACTION_TAG).performClick()
+        press()
         // «Later», or Back: the guide closes, and opens again later on a setup now complete.
         compose.runOnIdle { visible.value = false }
         compose.runOnIdle { complete.value = true; visible.value = true }

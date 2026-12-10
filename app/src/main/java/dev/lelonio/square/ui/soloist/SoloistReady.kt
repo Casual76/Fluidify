@@ -69,20 +69,26 @@ internal object SoloistReady {
     private val _visible = MutableStateFlow(false)
     val visible: StateFlow<Boolean> = _visible.asStateFlow()
 
-    /** One reading at a time: the guide reads every second, and two readings must not both show. */
+    /**
+     * One reading at a time, in the order the guide made them. The lock is fair (first come, first
+     * served) and is taken on the caller's thread, before going to the disk.
+     */
     private val reading = Mutex()
 
     /**
      * Applies [SoloistReadyGate] to a reading of the guide, and shows the confirmation if it says so.
      *
-     * The preferences are read and written off the main thread (the first read of the file waits on
-     * the disk). Not cancellable once started: a reading that marked the configuration as
-     * celebrated also shows it, even if the guide's effect that asked moves on meanwhile.
+     * Readings apply in the order they were made: an older one («not complete yet») landing after a
+     * newer one would mark the configuration as not celebrated again, and the next reading would
+     * show the confirmation a second time. A reading still waiting its turn when the guide's effect
+     * moves on is dropped. Once its turn comes it is not cancellable: a reading that marks the
+     * configuration as celebrated also shows it. The preferences are read and written off the main
+     * thread (the first read of the file waits on the disk).
      */
     suspend fun onGuideRead(context: Context, complete: Boolean, acted: Boolean) {
         val app = context.applicationContext
-        withContext(NonCancellable + Dispatchers.IO) {
-            reading.withLock {
+        reading.withLock {
+            withContext(NonCancellable + Dispatchers.IO) {
                 val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 val celebrated = prefs.getBoolean(KEY_CELEBRATED, false)
                 val decision = SoloistReadyGate.next(complete, celebrated, acted)
@@ -104,8 +110,13 @@ internal object SoloistReady {
 
     /** For tests: back to a phone that never celebrated anything. */
     internal fun resetForTest(context: Context) {
-        _visible.value = false
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+        // After any reading still under way: a test's last reading must not land in the next one.
+        kotlinx.coroutines.runBlocking {
+            reading.withLock {
+                _visible.value = false
+                context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+            }
+        }
     }
 }
 
