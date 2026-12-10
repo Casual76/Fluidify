@@ -42,6 +42,18 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.runtime.MutableState
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.unit.dp
+import dev.antigravity.fluidengine.ui.fluid.FluidSweepController
+import dev.antigravity.fluidengine.ui.fluid.FluidTextFieldErrorStyle
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidSweepController
+import dev.lelonio.square.ui.components.fieldErrorStyle
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertNull
 
 /**
  * Salto Estetico in the Soloist guide: the droplet buttons that carry a step from «start» to its
@@ -127,7 +139,7 @@ class SoloistSaltoEsteticoTest {
         fun node() = compose.onNodeWithTag(SOLOIST_DOWNLOAD_ACTION_TAG)
         fun said() = node().fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
 
-        assertEquals(string(R.string.soloist_guide_download_button), said())
+        assertEquals(string(R.string.salto_soloist_download), said())
         node().assertIsEnabled().assertHasClickAction().performClick()
         compose.runOnIdle { assertEquals(1, taps); downloading.value = true }
 
@@ -135,7 +147,7 @@ class SoloistSaltoEsteticoTest {
         node().assertIsNotEnabled()
 
         compose.runOnIdle { downloading.value = false; failed.value = true }
-        assertEquals(string(R.string.soloist_retry), said())
+        assertEquals(string(R.string.salto_soloist_retry), said())
         node().assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
         compose.runOnIdle { assertEquals(2, taps); failed.value = false; done.value = true }
 
@@ -156,14 +168,14 @@ class SoloistSaltoEsteticoTest {
         fun node() = compose.onNodeWithTag(SOLOIST_PAIR_ACTION_TAG)
         fun said() = node().fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
 
-        assertEquals(string(R.string.soloist_guide_pair_start), said())
+        assertEquals(string(R.string.salto_soloist_connect), said())
         node().performClick()
         compose.runOnIdle { assertEquals(1, taps); pairing.value = true }
         assertEquals(string(R.string.salto_soloist_connecting), said())
         node().assertIsNotEnabled()
 
         compose.runOnIdle { pairing.value = false; problem.value = SoloistGuideProblem.PAIRING_TIMED_OUT }
-        assertEquals(string(R.string.soloist_retry), said())
+        assertEquals(string(R.string.salto_soloist_retry), said())
         node().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(2, taps); problem.value = null; done.value = true }
         assertEquals(string(R.string.salto_soloist_connected), said())
@@ -172,7 +184,13 @@ class SoloistSaltoEsteticoTest {
 
     // ---- The key's error pill --------------------------------------------------------------------
 
-    @Test fun `the key's exact error is the engine's pill, said as the field's error`() {
+    @Test fun `the key's exact error is said whole under the field, as the red line`() {
+        // The three reasons are sentences with an instruction: too long for the pill's two lines at
+        // 200% on a phone, so the field keeps the red line, which wraps (Salto Estetico review).
+        for (reason in listOf(
+            R.string.soloist_guide_key_refused, R.string.soloist_guide_key_account_refused, R.string.soloist_guide_key_failed,
+        )) assertEquals(FluidTextFieldErrorStyle.Inline, fieldErrorStyle(reason))
+
         val error = mutableStateOf<Int?>(null)
         compose.setContent { Host { SoloistKeyField(value = "", onValueChange = {}, error = error.value) } }
         val refused = string(R.string.soloist_guide_key_refused)
@@ -180,24 +198,25 @@ class SoloistSaltoEsteticoTest {
 
         compose.runOnIdle { error.value = R.string.soloist_guide_key_refused }
         compose.waitForIdle()
-        val pill = compose.onNode(
-            SemanticsMatcher.expectValue(SemanticsProperties.Error, refused),
-            useUnmergedTree = true,
-        )
-        pill.assertExists()
-        assertTrue(SemanticsProperties.LiveRegion in pill.fetchSemanticsNode().config)
+        assertWhole(refused)
 
         // Another reason replaces it; none takes it away.
-        compose.runOnIdle { error.value = R.string.soloist_guide_key_failed }
+        compose.runOnIdle { error.value = R.string.soloist_guide_key_account_refused }
         compose.waitForIdle()
-        compose.onNode(
-            SemanticsMatcher.expectValue(SemanticsProperties.Error, string(R.string.soloist_guide_key_failed)),
-            useUnmergedTree = true,
-        ).assertExists()
+        compose.onNodeWithText(refused, useUnmergedTree = true).assertDoesNotExist()
+        assertWhole(string(R.string.soloist_guide_key_account_refused))
         compose.runOnIdle { error.value = null }
         compose.waitForIdle()
-        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error), useUnmergedTree = true)
+        compose.onNodeWithText(string(R.string.soloist_guide_key_account_refused), useUnmergedTree = true)
             .assertDoesNotExist()
+    }
+
+    /** The text is on screen with all its words: no line cut, no ellipsis. */
+    private fun assertWhole(text: String) {
+        val node = compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        assertFalse(text, layouts.single().hasVisualOverflow)
     }
 
     // ---- «Soloist is ready», once per configuration ---------------------------------------------
@@ -217,27 +236,30 @@ class SoloistSaltoEsteticoTest {
             SoloistReadyGate.next(complete = false, celebrated = true, acted = true))
     }
 
+    private fun read(complete: Boolean, acted: Boolean) =
+        runBlocking { SoloistReady.onGuideRead(context, complete = complete, acted = acted) }
+
     @Test fun `the confirmation is remembered across processes and opens again for a new configuration`() {
-        SoloistReady.onGuideRead(context, complete = false, acted = true)
+        read(complete = false, acted = true)
         assertFalse(SoloistReady.visible.value)
-        SoloistReady.onGuideRead(context, complete = true, acted = true)
+        read(complete = true, acted = true)
         assertTrue(SoloistReady.visible.value)
         SoloistReady.dismiss()
 
         // Read again (the guide polls every second): no second show.
-        SoloistReady.onGuideRead(context, complete = true, acted = true)
+        read(complete = true, acted = true)
         assertFalse(SoloistReady.visible.value)
 
         // A setup found complete on a phone that celebrated nothing yet is marked silently.
         SoloistReady.resetForTest(context)
-        SoloistReady.onGuideRead(context, complete = true, acted = false)
+        read(complete = true, acted = false)
         assertFalse(SoloistReady.visible.value)
-        SoloistReady.onGuideRead(context, complete = true, acted = true)
+        read(complete = true, acted = true)
         assertFalse(SoloistReady.visible.value)
 
         // Pairing forgotten, then done again with a press: a new configuration, a new confirmation.
-        SoloistReady.onGuideRead(context, complete = false, acted = false)
-        SoloistReady.onGuideRead(context, complete = true, acted = true)
+        read(complete = false, acted = false)
+        read(complete = true, acted = true)
         assertTrue(SoloistReady.visible.value)
     }
 
@@ -246,7 +268,7 @@ class SoloistSaltoEsteticoTest {
         compose.onNodeWithTag(FluidConfirmationTestTags.Overlay).assertDoesNotExist()
 
         compose.mainClock.autoAdvance = false
-        compose.runOnIdle { SoloistReady.onGuideRead(context, complete = true, acted = true) }
+        read(complete = true, acted = true)
         compose.mainClock.advanceTimeBy(800)
         compose.onNodeWithTag(FluidConfirmationTestTags.Medallion, useUnmergedTree = true).assertExists()
         compose.onNodeWithText(string(R.string.salto_soloist_ready_title), useUnmergedTree = true).assertExists()
@@ -273,7 +295,7 @@ class SoloistSaltoEsteticoTest {
     @Test fun `without TalkBack it leaves by itself`() {
         compose.setContent { Host(reducedMotion = false) { SoloistReadyConfirmation() } }
         compose.mainClock.autoAdvance = false
-        compose.runOnIdle { SoloistReady.onGuideRead(context, complete = true, acted = true) }
+        read(complete = true, acted = true)
         compose.mainClock.advanceTimeBy(500)
         compose.onNodeWithTag(FluidConfirmationTestTags.Overlay).assertExists()
         // Enter, the hold (at least READY_HOLD_MS) and the exit, with room to spare.
@@ -288,12 +310,15 @@ class SoloistSaltoEsteticoTest {
         screenReader(true)
         compose.setContent { Host(reducedMotion = false) { SoloistReadyConfirmation() } }
         compose.mainClock.autoAdvance = false
-        compose.runOnIdle { SoloistReady.onGuideRead(context, complete = true, acted = true) }
+        read(complete = true, acted = true)
         compose.mainClock.advanceTimeBy(READY_HOLD_MS + 8_000)
         // Still there long after the hold: nobody is rushed while the reader speaks.
         assertTrue(SoloistReady.visible.value)
         val done = compose.onNodeWithTag(FluidConfirmationTestTags.ActionButton, useUnmergedTree = true)
         done.assertExists()
+        // The whole-screen layer is no button for TalkBack: «Done» is the one way out it offers.
+        compose.onNodeWithTag(FluidConfirmationTestTags.Overlay)
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
         compose.onNodeWithText(string(R.string.salto_soloist_ready_close), useUnmergedTree = true).assertExists()
         compose.onNodeWithText(string(R.string.salto_soloist_ready_close)).performClick()
         compose.mainClock.advanceTimeBy(1_000)
@@ -305,7 +330,7 @@ class SoloistSaltoEsteticoTest {
     @Test fun `with Remove animations it still shows and closes`() {
         compose.setContent { Host(reducedMotion = true) { SoloistReadyConfirmation() } }
         compose.mainClock.autoAdvance = false
-        compose.runOnIdle { SoloistReady.onGuideRead(context, complete = true, acted = true) }
+        read(complete = true, acted = true)
         // A short fade, with the tick already drawn.
         compose.mainClock.advanceTimeBy(300)
         compose.onNodeWithText(string(R.string.salto_soloist_ready_title), useUnmergedTree = true).assertExists()
@@ -315,5 +340,91 @@ class SoloistSaltoEsteticoTest {
         compose.waitForIdle()
         assertFalse(SoloistReady.visible.value)
         compose.onNodeWithTag(FluidConfirmationTestTags.Overlay).assertDoesNotExist()
+    }
+
+    // ---- The press that a confirmation answers ----------------------------------------------------
+
+    /** The guide's tracker with one of its real buttons, the pairing droplet, wired as the step wires it. */
+    private fun mountTracker(visible: MutableState<Boolean>, complete: MutableState<Boolean?>) {
+        compose.setContent {
+            Host {
+                val markActed = rememberSoloistReadyTracker(visible.value, complete.value)
+                SoloistPairAction(done = false, pairing = false, problem = null, onClick = { markActed() })
+            }
+        }
+    }
+
+    private fun settle() {
+        compose.waitForIdle()
+        // The reading goes to the disk off the main thread: wait for it to be written.
+        compose.waitUntil(5_000) { SoloistReady.celebratedForTest(context) }
+        compose.waitForIdle()
+    }
+
+    @Test fun `a press in the guide, then the setup completing, shows the confirmation`() {
+        val visible = mutableStateOf(true)
+        val complete = mutableStateOf<Boolean?>(false)
+        mountTracker(visible, complete)
+        compose.onNodeWithTag(SOLOIST_PAIR_ACTION_TAG).performClick()
+        compose.runOnIdle { complete.value = true }
+        compose.waitUntil(5_000) { SoloistReady.visible.value }
+    }
+
+    @Test fun `closing the guide forgets the press`() {
+        val visible = mutableStateOf(true)
+        val complete = mutableStateOf<Boolean?>(false)
+        mountTracker(visible, complete)
+        compose.onNodeWithTag(SOLOIST_PAIR_ACTION_TAG).performClick()
+        // «Later», or Back: the guide closes, and opens again later on a setup now complete.
+        compose.runOnIdle { visible.value = false }
+        compose.runOnIdle { complete.value = true; visible.value = true }
+        settle()
+        assertFalse(SoloistReady.visible.value)
+    }
+
+    @Test fun `Later, then the setup completing while the guide is shut, shows nothing`() {
+        val visible = mutableStateOf(true)
+        val complete = mutableStateOf<Boolean?>(false)
+        mountTracker(visible, complete)
+        // «Later» without pressing anything; the pairing finishes from the Spotify app meanwhile.
+        compose.runOnIdle { visible.value = false }
+        compose.runOnIdle { complete.value = true }
+        compose.waitForIdle()
+        assertFalse(SoloistReady.celebratedForTest(context))
+        // Opened again: found complete, marked without a show.
+        compose.runOnIdle { visible.value = true }
+        settle()
+        assertFalse(SoloistReady.visible.value)
+    }
+
+    // ---- The wave's host -------------------------------------------------------------------------
+
+    @Test fun `the wave's host is there only in the builds that carry Soloist`() {
+        var hosted: FluidSweepController? = null
+        var bare: FluidSweepController? = null
+        compose.setContent {
+            Host {
+                Column {
+                    Box(Modifier.size(120.dp)) {
+                        SoloistSweepRoot(packaged = true) {
+                            hosted = LocalFluidSweepController.current
+                            Text("with Soloist")
+                        }
+                    }
+                    Box(Modifier.size(120.dp)) {
+                        SoloistSweepRoot(packaged = false) {
+                            bare = LocalFluidSweepController.current
+                            Text("without Soloist")
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("with Soloist").assertExists()
+        compose.onNodeWithText("without Soloist").assertExists()
+        compose.runOnIdle {
+            assertTrue(hosted != null)
+            assertNull(bare)
+        }
     }
 }

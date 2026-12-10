@@ -12,6 +12,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
@@ -193,5 +194,38 @@ class SaltoLibrarySearchSortTest {
         compose.onNodeWithTag("library-sort-direction").assertIsOn().performClick()
         compose.onNodeWithTag("library-sort-direction").assertIsOff()
         compose.runOnIdle { assertFalse(app.libraryView.descending) }
+    }
+
+    // ---- Salto Estetico review ---------------------------------------------------------------------
+
+    @Test fun `while searching the number under the title is the number the search says`() {
+        // «All» with artists: two collections and three artists match, and both lines say five.
+        assertEquals(2, libraryHeaderCount(collections = 2, matches = 5, query = ""))
+        assertEquals(5, libraryHeaderCount(collections = 2, matches = 5, query = "caffe"))
+
+        mount()
+        val count = compose.onNodeWithTag("library-count")
+        count.assertTextEquals(items(3))
+        field().performTextInput("caffe")
+        compose.waitForIdle()
+        count.assertTextEquals(items(2))
+        compose.onNode(insideSearch(items(2))).assertExists()
+        field().performTextClearance()
+        compose.waitForIdle()
+        count.assertTextEquals(items(3))
+    }
+
+    @Test fun `an account without playlists says so once, and a search says only its own answer`() {
+        val noPlaylists = context.getString(R.string.no_playlists_in_account)
+        val noResults = context.getString(R.string.wf_i09_no_results)
+        val state = MainViewModel.AddToPlaylistState(open = true, trackUri = "spotify:track:t", trackTitle = "Track")
+        compose.setContent { Host { dev.lelonio.square.ui.player.PlaylistPicker(state, onSelect = {}) } }
+        compose.onNodeWithText(noPlaylists).assertExists()
+        compose.onNodeWithText(noResults).assertDoesNotExist()
+
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("wf_i09_picker_search"))).performTextInput("x")
+        compose.waitForIdle()
+        compose.onNodeWithText(noPlaylists).assertDoesNotExist()
+        assertEquals(1, compose.onAllNodes(hasText(noResults)).fetchSemanticsNodes().size)
     }
 }

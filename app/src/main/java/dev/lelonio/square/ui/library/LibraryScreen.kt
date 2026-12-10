@@ -719,8 +719,11 @@ private fun Header(
     matches: Int,
 ) {
     // Counting whatever the chips are showing, and saying so: the same number labelled
-    // "playlists" under the albums chip is a line that contradicts the screen it sits on.
-    val countLabel = pluralStringResource(filter.count, count, count)
+    // "playlists" under the albums chip is a line that contradicts the screen it sits on. While
+    // searching it is the number the search's glass says, artists included under «All»: two
+    // different numbers one above the other was the same kind of contradiction (Salto review).
+    val shownCount = libraryHeaderCount(count, matches, query)
+    val countLabel = pluralStringResource(filter.count, shownCount, shownCount)
     Column(Modifier.fillMaxWidth()) {
         FluidCollapsingTitle(title, collapse)
 
@@ -735,6 +738,7 @@ private fun Header(
                 countLabel,
                 style = MaterialTheme.typography.bodySmall,
                 color = InkDim,
+                modifier = Modifier.testTag("library-count"),
             )
             // On the ground, not on the page: these controls live inside the recording the
             // page's own glass is made from, and glass that samples a layer it is drawn into
@@ -783,6 +787,13 @@ private fun Header(
         }
     }
 }
+
+/**
+ * The number under the title: the collections shown, or, while searching, everything the search
+ * leaves on the page ([matches], artists included under «All»), which is the number its glass says.
+ */
+internal fun libraryHeaderCount(collections: Int, matches: Int, query: String): Int =
+    if (query.isBlank()) collections else matches
 
 /**
  * The library's sort as the engine's select (F8.145): the button shows the criterion in use, and

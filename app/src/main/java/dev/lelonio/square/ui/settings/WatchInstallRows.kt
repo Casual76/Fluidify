@@ -30,9 +30,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.antigravity.fluidengine.ui.fluid.FluidIndeterminateBar
 import dev.antigravity.fluidengine.ui.fluid.FluidProgressBar
 import dev.antigravity.fluidengine.ui.fluid.FluidTextField
-import dev.antigravity.fluidengine.ui.fluid.FluidTextFieldErrorStyle
 import dev.lelonio.square.R
 import dev.lelonio.square.SquareApplication
+import dev.lelonio.square.ui.components.fieldErrorStyle
 import dev.lelonio.square.wear.install.WatchInstaller
 
 /**
@@ -103,50 +103,43 @@ internal fun WatchInstallRows(app: SquareApplication) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         // The engine's field, which is the one the rest of the app's forms are made of: Material's
-        // outlined box was the only one of its kind on these pages. Its label sits above the box;
-        // an error is the engine's pill of tinted glass under it (F8.142b), said by TalkBack.
-        FluidTextField(
+        // outlined box was the only one of its kind on these pages. Its label sits above the box; an
+        // error is the engine's pill of tinted glass under it (F8.142b) when the message is short
+        // enough for it, and the red line otherwise (see fieldErrorStyle).
+        WatchInstallField(
             value = shownAddress,
             onValueChange = {
                 address = it
                 addressInvalid = false
             },
-            label = stringResource(R.string.watch_install_address),
-            isError = fieldErrors.address != null,
-            supportingText = fieldErrors.address?.let { stringResource(it) },
-            errorStyle = FluidTextFieldErrorStyle.Pill,
-            singleLine = true,
+            label = R.string.watch_install_address,
+            error = fieldErrors.address,
             modifier = Modifier.padding(top = 10.dp).testTag(WATCH_ADDRESS_TAG),
         )
-        FluidTextField(
+        WatchInstallField(
             value = code,
             onValueChange = {
                 code = it.filter(Char::isDigit).take(6)
                 codeInvalid = false
                 codeTypedSince = true
             },
-            label = stringResource(R.string.watch_install_code),
-            isError = fieldErrors.code != null,
-            supportingText = fieldErrors.code?.let { stringResource(it) },
-            errorStyle = FluidTextFieldErrorStyle.Pill,
-            singleLine = true,
+            label = R.string.watch_install_code,
+            error = fieldErrors.code,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
             modifier = Modifier.padding(top = 10.dp).testTag(WATCH_CODE_TAG),
         )
         // The other address on the watch: the main Wireless debugging screen's, which is where
         // the app is installed once paired. Filled by itself when the phone hears the watch;
-        // typed when the network keeps it quiet. Its hint gives way to the pill on an error.
-        FluidTextField(
+        // typed when the network keeps it quiet. Its hint gives way to the error.
+        WatchInstallField(
             value = shownConnect,
             onValueChange = {
                 connectAddress = it
                 connectTypedSince = true
             },
-            label = stringResource(R.string.watch_install_connect_address),
-            isError = fieldErrors.connect != null,
-            supportingText = stringResource(fieldErrors.connect ?: R.string.watch_install_connect_hint),
-            errorStyle = FluidTextFieldErrorStyle.Pill,
-            singleLine = true,
+            label = R.string.watch_install_connect_address,
+            error = fieldErrors.connect,
+            hint = R.string.watch_install_connect_hint,
             modifier = Modifier.padding(top = 10.dp).testTag(WATCH_CONNECT_TAG),
         )
         pickedApk?.let { uri ->
@@ -201,6 +194,34 @@ internal fun WatchInstallRows(app: SquareApplication) {
     }
 }
 
+/**
+ * One of the three fields: the engine's field with its label above, and under it the error, or the
+ * hint when there is none. The error takes the pill only when it is short enough for it
+ * ([fieldErrorStyle]); a longer one is the red line, which wraps and is never cut.
+ */
+@Composable
+internal fun WatchInstallField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    @androidx.annotation.StringRes label: Int,
+    @androidx.annotation.StringRes error: Int?,
+    modifier: Modifier = Modifier,
+    @androidx.annotation.StringRes hint: Int? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+) {
+    FluidTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = stringResource(label),
+        isError = error != null,
+        supportingText = (error ?: hint)?.let { stringResource(it) },
+        errorStyle = fieldErrorStyle(error),
+        singleLine = true,
+        keyboardOptions = keyboardOptions,
+        modifier = modifier,
+    )
+}
+
 /** The error under each of the three fields, as string resources (null: none). */
 internal data class WatchInstallFieldErrors(
     @androidx.annotation.StringRes val address: Int?,
@@ -215,8 +236,11 @@ internal data class WatchInstallFieldErrors(
  *   digits) stay on their field until it is typed in, as before.
  * - Of the install's own failures, only two are about one field: the watch refusing the pairing
  *   code, and the Wireless debugging port never heard after pairing (the third field, when the
- *   phone has to find it by itself). The others — the network, a timeout, the download, the
- *   install — are about the whole attempt and stay in the line under the fields.
+ *   phone has to find it by itself). The others — the network, a timeout, a pairing that failed
+ *   for an unknown reason, the download, the install — are about the whole attempt and stay in
+ *   the line under the fields.
+ * - The code's message is the short one (it fits the pill); the line under the fields keeps the
+ *   longer sentence that says to check the code and try again.
  */
 internal fun watchInstallFieldErrors(
     addressInvalid: Boolean,
@@ -227,8 +251,8 @@ internal fun watchInstallFieldErrors(
 ): WatchInstallFieldErrors = WatchInstallFieldErrors(
     address = if (addressInvalid) R.string.watch_install_not_found else null,
     code = when {
-        codeInvalid -> R.string.watch_install_wrong_code
-        failure == WatchInstaller.Reason.WRONG_CODE && !codeTypedSince -> R.string.watch_install_wrong_code
+        codeInvalid -> R.string.salto_watch_code_invalid
+        failure == WatchInstaller.Reason.WRONG_CODE && !codeTypedSince -> R.string.salto_watch_code_invalid
         else -> null
     },
     connect = if (failure == WatchInstaller.Reason.NOT_FOUND && !connectTypedSince) R.string.watch_install_not_found else null,
@@ -254,6 +278,7 @@ private fun describe(step: WatchInstaller.Step): String = when (step) {
     WatchInstaller.Step.Done -> stringResource(R.string.watch_install_done)
     is WatchInstaller.Step.Failed -> when (step.reason) {
         WatchInstaller.Reason.WRONG_CODE -> stringResource(R.string.watch_install_wrong_code)
+        WatchInstaller.Reason.UNKNOWN -> stringResource(R.string.salto_watch_pair_failed)
         WatchInstaller.Reason.NETWORK -> stringResource(R.string.watch_install_network)
         WatchInstaller.Reason.TIMEOUT -> stringResource(R.string.watch_install_timeout)
         WatchInstaller.Reason.NOT_FOUND -> stringResource(R.string.watch_install_not_found)

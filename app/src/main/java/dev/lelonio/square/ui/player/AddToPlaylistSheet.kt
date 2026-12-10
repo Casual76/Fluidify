@@ -165,9 +165,10 @@ fun PlaylistPicker(
                 }
 
                 // A search with no match says so inside the glass that opened under the bar; here
-                // only an account without playlists is said.
+                // only an account without playlists is said, and only while nothing is typed, so the
+                // two never stand one above the other (Salto review).
                 if (shown.isEmpty()) {
-                    if (state.playlists.isEmpty()) Text(
+                    if (state.playlists.isEmpty() && query.isBlank()) Text(
                         stringResource(R.string.no_playlists_in_account),
                         style = MaterialTheme.typography.bodyMedium,
                         color = GlassInkDim,

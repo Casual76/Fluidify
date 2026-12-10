@@ -1,10 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="salto_soloist_downloading">डाउनलोड हो रहा है</string>
-    <string name="salto_soloist_downloaded">डाउनलोड हो गया</string>
+    <string name="salto_soloist_downloading">डाउनलोड जारी</string>
+    <string name="salto_soloist_downloaded">डाउनलोड हुआ</string>
     <string name="salto_soloist_connecting">जुड़ रहा है</string>
     <string name="salto_soloist_connected">जुड़ गया</string>
     <string name="salto_soloist_ready_title">Soloist तैयार है</string>
     <string name="salto_soloist_ready_subtitle">अब Fluidify, Spotify के अपने प्लेयर Soloist से चलता है।</string>
     <string name="salto_soloist_ready_close">हो गया</string>
+    <!-- Review: the droplets' short words, which fit a phone at 200% text. -->
+    <string name="salto_soloist_download">डाउनलोड</string>
+    <string name="salto_soloist_connect">जोड़ें</string>
+    <string name="salto_soloist_retry">पुनः प्रयास</string>
+    <!-- Review: the watch's code, short enough for the error pill; and a pairing that failed for a reason other than the code. -->
+    <string name="salto_watch_code_invalid">कोड अमान्य है: जाँचें</string>
+    <string name="salto_watch_pair_failed">जोड़ना नहीं हो पाया: देखें कि घड़ी पर कोड अब भी दिख रहा है, फिर कोशिश करें</string>
 </resources>

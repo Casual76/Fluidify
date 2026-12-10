@@ -19,9 +19,14 @@ import dev.antigravity.fluidengine.ui.fluid.FluidSweepHost
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidSweepController
 import dev.lelonio.square.R
 import dev.lelonio.square.playback.soloist.SoloistRuntime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * When the end of the setup is celebrated: a pure rule, read at every new reading of the guide.
@@ -53,8 +58,10 @@ internal object SoloistReadyGate {
  */
 internal object SoloistReady {
     /** The sweep's keys for the guide's buttons (see Modifier.fluidSweepOrigin). */
+    const val SWEEP_KEY = "soloist-guide-key"
     const val SWEEP_DOWNLOAD = "soloist-guide-download"
     const val SWEEP_PAIR = "soloist-guide-pair"
+    const val SWEEP_FORGET = "soloist-guide-forget"
 
     private const val PREFS = "fluidify_soloist_ready"
     private const val KEY_CELEBRATED = "celebrated"
@@ -62,20 +69,38 @@ internal object SoloistReady {
     private val _visible = MutableStateFlow(false)
     val visible: StateFlow<Boolean> = _visible.asStateFlow()
 
-    /** Applies [SoloistReadyGate] to a reading of the guide, and shows the confirmation if it says so. */
-    fun onGuideRead(context: Context, complete: Boolean, acted: Boolean) {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val celebrated = prefs.getBoolean(KEY_CELEBRATED, false)
-        val decision = SoloistReadyGate.next(complete, celebrated, acted)
-        if (decision.celebrated != celebrated) {
-            prefs.edit().putBoolean(KEY_CELEBRATED, decision.celebrated).apply()
+    /** One reading at a time: the guide reads every second, and two readings must not both show. */
+    private val reading = Mutex()
+
+    /**
+     * Applies [SoloistReadyGate] to a reading of the guide, and shows the confirmation if it says so.
+     *
+     * The preferences are read and written off the main thread (the first read of the file waits on
+     * the disk). Not cancellable once started: a reading that marked the configuration as
+     * celebrated also shows it, even if the guide's effect that asked moves on meanwhile.
+     */
+    suspend fun onGuideRead(context: Context, complete: Boolean, acted: Boolean) {
+        val app = context.applicationContext
+        withContext(NonCancellable + Dispatchers.IO) {
+            reading.withLock {
+                val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val celebrated = prefs.getBoolean(KEY_CELEBRATED, false)
+                val decision = SoloistReadyGate.next(complete, celebrated, acted)
+                if (decision.celebrated != celebrated) {
+                    prefs.edit().putBoolean(KEY_CELEBRATED, decision.celebrated).apply()
+                }
+                if (decision.show) _visible.value = true
+            }
         }
-        if (decision.show) _visible.value = true
     }
 
     fun dismiss() {
         _visible.value = false
     }
+
+    /** For tests: whether the current configuration is marked as celebrated on disk. */
+    internal fun celebratedForTest(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_CELEBRATED, false)
 
     /** For tests: back to a phone that never celebrated anything. */
     internal fun resetForTest(context: Context) {
@@ -99,7 +124,10 @@ internal fun touchExplorationEnabled(context: Context): Boolean =
  *
  * Closing: a tap anywhere, Back, or by itself after a while that follows the system's «Time to
  * take action». With TalkBack on it never goes by itself: it says the title and the sentence once
- * (the engine's polite live region) and waits on a «Done» button, which TalkBack can reach.
+ * (the engine's polite live region) and waits on a «Done» button, which TalkBack can reach; the
+ * whole-screen layer then takes no tap, so exploring by touch never lands on a nameless button.
+ *
+ * It does not vibrate: the droplet that finished the setup has just played its own success.
  */
 @Composable
 internal fun SoloistReadyConfirmation(modifier: Modifier = Modifier) {
@@ -123,6 +151,8 @@ internal fun SoloistReadyConfirmation(modifier: Modifier = Modifier) {
         preset = FluidConfirmationPreset.Success,
         actionLabel = if (screenReader) stringResource(R.string.salto_soloist_ready_close) else null,
         holdDurationMs = if (screenReader) null else hold,
+        dismissOnTap = !screenReader,
+        haptic = false,
         // No tag of the app's own: on the same node it would hide the engine's overlay tag.
         modifier = modifier,
     )
@@ -140,8 +170,12 @@ internal fun SoloistReadyConfirmation(modifier: Modifier = Modifier) {
  * refracts content that is no longer where it was.
  */
 @Composable
-internal fun SoloistSweepRoot(content: @Composable () -> Unit) {
-    if (!SoloistRuntime.packaged) {
+internal fun SoloistSweepRoot(
+    /** Whether this build carries Soloist; a parameter only so that both trees can be tested. */
+    packaged: Boolean = SoloistRuntime.packaged,
+    content: @Composable () -> Unit,
+) {
+    if (!packaged) {
         content()
         return
     }

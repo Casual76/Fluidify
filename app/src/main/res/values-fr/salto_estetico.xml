@@ -7,4 +7,11 @@
     <string name="salto_soloist_ready_title">Soloist est prêt</string>
     <string name="salto_soloist_ready_subtitle">Fluidify joue désormais avec Soloist, le lecteur de Spotify.</string>
     <string name="salto_soloist_ready_close">Terminé</string>
+    <!-- Review: the droplets' short words, which fit a phone at 200% text. -->
+    <string name="salto_soloist_download">Télécharger</string>
+    <string name="salto_soloist_connect">Connecter</string>
+    <string name="salto_soloist_retry">Réessayer</string>
+    <!-- Review: the watch's code, short enough for the error pill; and a pairing that failed for a reason other than the code. -->
+    <string name="salto_watch_code_invalid">Code non valide : vérifiez-le</string>
+    <string name="salto_watch_pair_failed">L’association a échoué : vérifiez que la montre affiche toujours le code, puis réessayez</string>
 </resources>

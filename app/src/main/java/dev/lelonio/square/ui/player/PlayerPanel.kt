@@ -153,6 +153,10 @@ fun PlayerPanelSection(
             modifier = Modifier
                 .weight(1f, fill = false)
                 .testTag("player-panel-tabs"),
+            // Large (Salto review): a 48 dp track, so each tab is a full touch target and the track
+            // lines up with the round credits button beside it. The two words fit a phone at 100%;
+            // at 200% the tabs scroll sideways rather than cut a word.
+            size = dev.antigravity.fluidengine.ui.fluid.FluidGlassTabsSize.Large,
             icon = { option, isSelected ->
                 if (option == PlayerPanel.LYRICS) {
                     PanelTab(

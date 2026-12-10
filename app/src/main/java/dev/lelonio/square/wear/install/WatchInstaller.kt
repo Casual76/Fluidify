@@ -58,9 +58,11 @@ class WatchInstaller(private val context: Context) {
     /**
      * Why an install stopped. [WRONG_CODE] is only the pairing code being refused: a watch that
      * could not be reached at all is [NETWORK], and one that took too long to answer [TIMEOUT],
-     * which asked the person to retype a code that was never at fault.
+     * which asked the person to retype a code that was never at fault. [UNKNOWN] is a pairing that
+     * failed for any other reason (a handshake refused, a port that is not the pairing one): said
+     * in the line under the fields, never pinned on the code (Salto Estetico review).
      */
-    enum class Reason { WRONG_CODE, NETWORK, TIMEOUT, NOT_FOUND, REFUSED, NO_APK, NO_RELEASE, INSTALL_FAILED }
+    enum class Reason { WRONG_CODE, NETWORK, TIMEOUT, NOT_FOUND, REFUSED, NO_APK, NO_RELEASE, INSTALL_FAILED, UNKNOWN }
 
     /** What the watch announced on the network: where to pair and where to connect. */
     data class Found(val host: String? = null, val pairingPort: Int? = null, val connectPort: Int? = null)
@@ -229,7 +231,7 @@ class WatchInstaller(private val context: Context) {
                 pairing.exceptionOrNull()?.let { error ->
                     // A watch that could not be reached is not a wrong code: said for what it is.
                     Log.i(TAG, "pairing failed: ${error.javaClass.simpleName}")
-                    _step.value = Step.Failed(pairingFailure(error))
+                    _step.value = Step.Failed(watchPairingFailure(error))
                     return@launch
                 }
                 if (!pairing.getOrDefault(false)) {
@@ -343,16 +345,6 @@ class WatchInstaller(private val context: Context) {
         }
     }
 
-    /** Which reason a failure to pair is, looking through the exceptions it was wrapped in. */
-    private fun pairingFailure(error: Throwable): Reason =
-        generateSequence(error) { it.cause }.take(CAUSE_DEPTH).firstNotNullOfOrNull { cause ->
-            when (cause) {
-                is SocketTimeoutException, is TimeoutException -> Reason.TIMEOUT
-                is ConnectException, is NoRouteToHostException, is UnknownHostException -> Reason.NETWORK
-                else -> null
-            }
-        } ?: Reason.WRONG_CODE
-
     private companion object {
         const val TAG = "WatchInstaller"
         const val ACTIVITY = "dev.pampa.fluidify.wear.MainActivity"
@@ -365,7 +357,6 @@ class WatchInstaller(private val context: Context) {
         const val NSD_PAIRING = "_adb-tls-pairing._tcp"
         const val NSD_CONNECT = "_adb-tls-connect._tcp"
         const val RESOLVE_ATTEMPTS = 5
-        const val CAUSE_DEPTH = 5
         val ERROR_MARKERS = listOf("error", "exception", "unknown operation", "permission denied")
         const val RESOLVE_RETRY_MS = 400L
     }
@@ -374,3 +365,29 @@ class WatchInstaller(private val context: Context) {
 /** The store has no watch build to offer yet: pick an APK on the phone instead. */
 class NoReleaseException : IllegalStateException("no watch build is published")
 
+/**
+ * Which reason a failure to pair is, looking through the exceptions it was wrapped in. Pure.
+ *
+ * libadb (3.0.0) has no exception of its own for a wrong code. With a wrong code the TLS handshake
+ * succeeds and the SPAKE2 exchange that follows does not: the peer info cannot be decrypted
+ * («Could not exchange peer info.»), the messages cannot be exchanged («Exchanging message wasn't
+ * successful.»), or the watch hangs up in the middle ([java.io.EOFException]). Those are [WatchInstaller.Reason.WRONG_CODE].
+ * Anything else that is not the network or a timeout is [WatchInstaller.Reason.UNKNOWN]: before, it was all a
+ * wrong code, and the code field turned red for a code that may have been right.
+ */
+internal fun watchPairingFailure(error: Throwable): WatchInstaller.Reason =
+    generateSequence(error) { it.cause }.take(PAIRING_CAUSE_DEPTH).firstNotNullOfOrNull { cause ->
+        when {
+            cause is SocketTimeoutException || cause is TimeoutException -> WatchInstaller.Reason.TIMEOUT
+            cause is ConnectException || cause is NoRouteToHostException || cause is UnknownHostException ->
+                WatchInstaller.Reason.NETWORK
+            cause is java.io.EOFException -> WatchInstaller.Reason.WRONG_CODE
+            cause is java.io.IOException && cause.message in WRONG_CODE_MESSAGES -> WatchInstaller.Reason.WRONG_CODE
+            else -> null
+        }
+    } ?: WatchInstaller.Reason.UNKNOWN
+
+/** libadb 3.0.0's words for an exchange that failed after the handshake (see [watchPairingFailure]). */
+private val WRONG_CODE_MESSAGES = setOf("Could not exchange peer info.", "Exchanging message wasn't successful.")
+
+private const val PAIRING_CAUSE_DEPTH = 5
