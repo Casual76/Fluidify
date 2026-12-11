@@ -47,7 +47,9 @@ import dev.lelonio.square.R
 import dev.lelonio.square.data.Lyrics
 import androidx.compose.foundation.layout.RowScope
 import dev.lelonio.square.ui.components.GlassButton
-import dev.antigravity.fluidengine.ui.fluid.FluidSegmentedControl
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.fillMaxSize
 import dev.antigravity.fluidengine.ui.fluid.glassSurface
 import kotlin.math.ln
 import kotlin.math.pow
@@ -137,26 +139,29 @@ fun PlayerPanelSection(
         val coverLabel = stringResource(R.string.cover)
         val lyricsLabel = stringResource(R.string.lyrics)
 
-        // The engine's segmented control, which is the same three-surface
-        // arrangement the tab bar uses stood down to the size of a control: the
-        // chosen view is *seen through* the lens rather than painted a different
-        // colour. It arrived with a content slot in 1.33.0 for exactly this — a
-        // control whose segments are glyphs and not words — and `label` stays,
-        // because with a glyph in the segment it is the only thing a screen
-        // reader has to go on.
-        FluidSegmentedControl(
+        // The engine's adaptive glass tabs (Salto Estetico, F8.135): the track hugs the two words
+        // instead of a fixed share of the row, and the pill travels between them as a lens that
+        // magnifies what it crosses. Same two views and the same rule as the segmented control
+        // it replaces: a tap on the view already shown does nothing, and INFO is not one of the
+        // two, so opening the credits leaves the tabs on the cover, which is behind the panel.
+        // The glyph stays beside the word, filled for the view being shown, and the karaoke's
+        // halo still says from outside the lyrics that they are doing something.
+        dev.antigravity.fluidengine.ui.fluid.FluidGlassTabs(
             options = views,
-            // INFO is not one of the two: opening the credits leaves the switch
-            // showing the cover, which is what is behind the panel anyway.
             selected = if (panel == PlayerPanel.LYRICS) PlayerPanel.LYRICS else PlayerPanel.NONE,
             onSelect = onSelect,
-            modifier = Modifier.fillMaxWidth(0.46f),
-            content = { option, isSelected ->
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .testTag("player-panel-tabs"),
+            // Large (Salto review): a 48 dp track, so each tab is a full touch target and the track
+            // lines up with the round credits button beside it. The two words fit a phone at 100%;
+            // at 200% the tabs scroll sideways rather than cut a word.
+            size = dev.antigravity.fluidengine.ui.fluid.FluidGlassTabsSize.Large,
+            icon = { option, isSelected ->
                 if (option == PlayerPanel.LYRICS) {
                     PanelTab(
                         icon = PhosphorIcons.Regular.TextAlignLeft,
                         activeIcon = PhosphorIcons.Fill.TextAlignLeft,
-                        label = lyricsLabel,
                         selected = isSelected,
                         // The karaoke lives in this view and keeps working with
                         // the panel shut, so the halo says so from outside it.
@@ -166,7 +171,6 @@ fun PlayerPanelSection(
                     PanelTab(
                         icon = PhosphorIcons.Regular.VinylRecord,
                         activeIcon = PhosphorIcons.Fill.VinylRecord,
-                        label = coverLabel,
                         selected = isSelected,
                     )
                 }
@@ -213,53 +217,56 @@ private fun InfoButton(
     }
 }
 
+/**
+ * The glyph beside a tab's word in the glass tabs.
+ *
+ * Inked with the colour the tabs hand down ([LocalContentColor]) rather than a fixed one: the
+ * tabs draw each face more than once — at rest, through the lens, and in the accent under it —
+ * and a glyph painted its own colour would stay grey inside the lens while the word beside it
+ * changed. Filled for the view being shown, so the state does not rest on a shade alone.
+ */
 @Composable
 private fun PanelTab(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     /** The filled cut of the same glyph, for the view being shown. */
     activeIcon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
     selected: Boolean,
     /**
      * A light on the tab: what is behind it is doing something right now.
      *
-     * Used by the effects, which are the one view whose settings go on working
-     * after it is closed — a song playing a third slower with the panel shut
-     * looks, from this row, exactly like a song playing normally.
+     * Used by the karaoke, which goes on working after the lyrics are closed — a song with the
+     * voice taken out looks, from this row, exactly like a song playing normally.
      */
     marked: Boolean = false,
 ) {
-    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-        if (marked) {
-            // A halo rather than a badge stuck to the corner: the tabs are
-            // small and round-ended, and a dot on the edge of one reads as
-            // damage to the capsule.
-            androidx.compose.foundation.layout.Box(
-                Modifier
-                    .size(30.dp)
-                    .background(
-                        androidx.compose.ui.graphics.Brush.radialGradient(
-                            listOf(GlassInk.copy(alpha = 0.28f), androidx.compose.ui.graphics.Color.Transparent),
-                        ),
-                        androidx.compose.foundation.shape.CircleShape,
-                    ),
-            )
-        }
-        Icon(
-            // Filled rather than only brighter. The indicator behind the icon
-            // moves, so at a glance the two states differed by a shade of grey
-            // sliding around; a solid glyph says which view you are in without
-            // being read against its neighbours.
-            imageVector = if (selected) activeIcon else icon,
-            contentDescription = label,
-            tint = when {
-                selected -> GlassInk
-                marked -> GlassInk.copy(alpha = 0.85f)
-                else -> GlassInkDim
-            },
-            modifier = Modifier.size(19.dp),
-        )
-    }
+    val ink = androidx.compose.material3.LocalContentColor.current
+    Icon(
+        imageVector = if (selected) activeIcon else icon,
+        // The tab's own word is its name; the glyph would only say it twice.
+        contentDescription = null,
+        tint = ink,
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (marked) {
+                    // A halo rather than a badge stuck to the corner, drawn past the glyph's
+                    // small box so it reads as light rather than as a spot on the capsule.
+                    Modifier.drawBehind {
+                        val radius = 15.dp.toPx()
+                        drawCircle(
+                            brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                                listOf(ink.copy(alpha = 0.28f), androidx.compose.ui.graphics.Color.Transparent),
+                                center = center,
+                                radius = radius,
+                            ),
+                            radius = radius,
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+    )
 }
 
 /** One row of the upcoming-tracks list. */

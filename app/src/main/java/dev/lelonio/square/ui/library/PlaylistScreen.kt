@@ -99,7 +99,6 @@ import dev.lelonio.square.data.OwnerState
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.Artwork
 import dev.antigravity.fluidengine.ui.fluid.FluidFastScroller
-import dev.antigravity.fluidengine.ui.fluid.FluidSearchField
 import dev.lelonio.square.ui.components.SwipeToQueue
 import dev.lelonio.square.ui.components.GlassButton
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
@@ -659,37 +658,41 @@ fun PlaylistScreen(
 
                 item(key = "playlist-search", contentType = "search") {
                     if (searching && searchReady) {
-                        Column {
-                            // The engine's search field, which brings its own clear button and glass.
-                            FluidSearchField(
-                                query = query,
-                                onQueryChange = { query = it },
-                                placeholder = stringResource(R.string.search_in_tracks),
-                                autoFocus = true,
-                                modifier = Modifier
-                                    .testTag("playlist-track-search")
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 24.dp, vertical = 6.dp),
-                            )
-                            Text(
-                                pluralStringResource(
-                                    R.plurals.playlist_search_loaded_count, state.tracks.size, visible.size, state.tracks.size,
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
-                            )
-                            if (state.loadingMore) Text(
-                                stringResource(R.string.playlist_search_loading_scope),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
-                            )
+                        // The engine's expandable search (Salto Estetico, F8.142b): one body of
+                        // glass, with its own clear droplet, that opens downwards while there is
+                        // something to say about the search — how many of the loaded songs match,
+                        // and that only the loaded ones are searched while more arrive. The songs
+                        // that match stay the rows below, with their menus, swipes and downloads.
+                        val searchLabel = stringResource(R.string.search_in_tracks)
+                        dev.antigravity.fluidengine.ui.fluid.FluidExpandableSearch(
+                            query = query,
+                            onQueryChange = { query = it },
+                            expanded = query.isNotBlank() || state.loadingMore,
+                            placeholder = searchLabel,
+                            labels = dev.antigravity.fluidengine.ui.fluid.LocalFluidLabels.current.search
+                                .copy(search = searchLabel),
+                            autoFocus = true,
+                            modifier = Modifier
+                                .testTag("playlist-track-search")
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 6.dp),
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                I09SearchSummary(
+                                    pluralStringResource(
+                                        R.plurals.playlist_search_loaded_count, state.tracks.size, visible.size, state.tracks.size,
+                                    ),
+                                    Modifier.testTag("playlist-search-count"),
+                                )
+                                if (state.loadingMore) I09SearchSummary(
+                                    stringResource(R.string.playlist_search_loading_scope),
+                                )
+                            }
                         }
                     } else if (searching) {
                         // A zero-height lazy item can be skipped by scrollToItem. Reserve the
                         // field's height until it is in view, then compose it with autofocus.
-                        Spacer(Modifier.height(dev.antigravity.fluidengine.ui.fluid.FluidSearchFieldDefaults.Height))
+                        Spacer(Modifier.height(dev.antigravity.fluidengine.ui.fluid.FluidExpandableSearchDefaults.HeaderMinHeight))
                     }
                 }
                 if (addedDatesUnavailable) item(contentType = "addedDatesUnavailable") {

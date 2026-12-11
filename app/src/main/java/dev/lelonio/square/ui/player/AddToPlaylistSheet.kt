@@ -130,6 +130,10 @@ fun PlaylistPicker(
 
                 I09CollectionSearch(
                     query = query, onQueryChange = { query = it },
+                    matches = shown.size,
+                    matchesLabel = androidx.compose.ui.res.pluralStringResource(
+                        R.plurals.playlist_count, shown.size, shown.size,
+                    ),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)
                         .testTag("wf_i09_picker_search"),
                 )
@@ -160,10 +164,12 @@ fun PlaylistPicker(
                     )
                 }
 
+                // A search with no match says so inside the glass that opened under the bar; here
+                // only an account without playlists is said, and only while nothing is typed, so the
+                // two never stand one above the other (Salto review).
                 if (shown.isEmpty()) {
-                    Text(
-                        stringResource(if (state.playlists.isEmpty()) R.string.no_playlists_in_account
-                            else R.string.wf_i09_no_results),
+                    if (state.playlists.isEmpty() && query.isBlank()) Text(
+                        stringResource(R.string.no_playlists_in_account),
                         style = MaterialTheme.typography.bodyMedium,
                         color = GlassInkDim,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),

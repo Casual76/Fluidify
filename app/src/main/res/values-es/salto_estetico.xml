@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="salto_soloist_downloading">Descargando</string>
+    <string name="salto_soloist_downloaded">Descargado</string>
+    <string name="salto_soloist_connecting">Conectando</string>
+    <string name="salto_soloist_connected">Conectado</string>
+    <string name="salto_soloist_ready_title">Soloist está listo</string>
+    <string name="salto_soloist_ready_subtitle">Ahora Fluidify suena con Soloist, el reproductor propio de Spotify.</string>
+    <string name="salto_soloist_ready_close">Listo</string>
+    <!-- Review: the droplets' short words, which fit a phone at 200% text. -->
+    <string name="salto_soloist_download">Descargar</string>
+    <string name="salto_soloist_connect">Conectar</string>
+    <string name="salto_soloist_retry">Reintentar</string>
+    <!-- Review: the watch's code, short enough for the error pill; and a pairing that failed for a reason other than the code. -->
+    <string name="salto_watch_code_invalid">Código no válido: revísalo</string>
+    <string name="salto_watch_pair_failed">No se pudo vincular: comprueba que el reloj siga mostrando el código y vuelve a intentarlo</string>
+</resources>

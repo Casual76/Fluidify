@@ -127,7 +127,14 @@ class AdaptivePlayerScreenshots {
 
     private fun openPanel(label: Int) {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        compose.onNodeWithContentDescription(context.getString(label)).performScrollTo().performClick()
+        val name = context.getString(label)
+        // The tablet rail's buttons are named by their glyph; below the breakpoint the two views
+        // are the engine's glass tabs (Salto Estetico), named by their word.
+        compose.onNode(
+            hasContentDescription(name) or (hasText(name) and androidx.compose.ui.test.SemanticsMatcher.expectValue(
+                androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Tab,
+            )),
+        ).performScrollTo().performClick()
         compose.mainClock.advanceTimeBy(1000)
     }
 

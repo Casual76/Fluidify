@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="salto_soloist_downloading">İndiriliyor</string>
+    <string name="salto_soloist_downloaded">İndirildi</string>
+    <string name="salto_soloist_connecting">Bağlanıyor</string>
+    <string name="salto_soloist_connected">Bağlandı</string>
+    <string name="salto_soloist_ready_title">Soloist hazır</string>
+    <string name="salto_soloist_ready_subtitle">Fluidify artık Spotify’ın kendi oynatıcısı Soloist ile çalıyor.</string>
+    <string name="salto_soloist_ready_close">Tamam</string>
+    <!-- Review: the droplets' short words, which fit a phone at 200% text. -->
+    <string name="salto_soloist_download">İndir</string>
+    <string name="salto_soloist_connect">Bağlan</string>
+    <string name="salto_soloist_retry">Tekrar dene</string>
+    <!-- Review: the watch's code, short enough for the error pill; and a pairing that failed for a reason other than the code. -->
+    <string name="salto_watch_code_invalid">Geçersiz kod: kontrol et</string>
+    <string name="salto_watch_pair_failed">Eşleme olmadı: saatin kodu hâlâ gösterdiğini kontrol edip tekrar dene</string>
+</resources>

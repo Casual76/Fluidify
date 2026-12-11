@@ -53,6 +53,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.lazy.LazyRow
@@ -90,7 +93,8 @@ import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.fill.PushPin
 import com.adamglin.phosphoricons.Regular
-import com.adamglin.phosphoricons.regular.ArrowsDownUp
+import com.adamglin.phosphoricons.regular.SortAscending
+import com.adamglin.phosphoricons.regular.SortDescending
 import com.adamglin.phosphoricons.regular.CloudSlash
 import com.adamglin.phosphoricons.regular.ListBullets
 import com.adamglin.phosphoricons.regular.Plugs
@@ -283,28 +287,13 @@ fun LibraryScreen(
                 order = it
                 view.order = it.key
             }
-            // The sort is the engine's menu (3.0.1): the button becomes the
-            // panel, the choice has its tick, and the finger that opened it can
-            // pick by sliding. The direction starts its own section. Choosing it
-            // closes the menu like any other row -- the app's own menu used to
-            // stay open on it so the two directions could be compared; the
-            // engine's menus have no row that keeps them open.
-            val orderLabels = Order.entries.associateWith { stringResource(it.label) }
-            val descendingLabel = stringResource(R.string.sort_descending)
-            val sortActions: () -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> = {
-                Order.entries.map { entry ->
-                    dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                        label = orderLabels.getValue(entry),
-                        selected = entry == order,
-                    ) { onOrderChosen(entry) }
-                } + dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                    label = descendingLabel,
-                    startsSection = true,
-                    selected = descending,
-                ) {
-                    descending = !descending
-                    view.descending = descending
-                }
+            // The sort is the engine's select (Salto Estetico, F8.145): the button and the list it
+            // opens are one body of glass, the list growing out of the button. It holds the one
+            // choice a select can hold, the criterion; the direction is a switch beside it, as the
+            // two were two sections of the old menu. Both are written where they always were.
+            val onToggleDescending: () -> Unit = {
+                descending = !descending
+                view.descending = descending
             }
 
             val artistItems = remember(artists) {
@@ -399,6 +388,10 @@ fun LibraryScreen(
             val bodyGlass = rememberGlassBackdrop()
             val barBackdrop = rememberCombinedGlassBackdrop(ground, bodyGlass)
 
+            // The sort's select draws its list here, in the page's own window (Salto Estetico):
+            // left to itself it would open a pop-up window, where the list cannot be the same body
+            // of glass as the button it grows out of.
+            dev.antigravity.fluidengine.ui.fluid.FluidSelectHost(Modifier.fillMaxSize()) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -501,11 +494,14 @@ fun LibraryScreen(
                                 filter = shownFilter,
                                 title = title,
                                 collapse = collapse,
-                                onOrder = { onOrderChosen(it) },
+                                onOrder = onOrderChosen,
+                                descending = descending,
+                                onToggleDescending = onToggleDescending,
                                 onFilter = { filter = it },
-                                sortActions = sortActions,
                                 query = query,
                                 onQueryChange = { query = it },
+                                matches = playlists.size +
+                                    if (shownFilter == Filter.ALL) matchingArtists.size else 0,
                             )
                         }
 
@@ -538,14 +534,8 @@ fun LibraryScreen(
                             }
                         }
 
-                        if (query.isNotBlank() && playlists.isEmpty() &&
-                            (shownFilter != Filter.ALL || matchingArtists.isEmpty())) {
-                            item(span = { GridItemSpan(maxLineSpan) }, key = "search-empty") {
-                                Text(stringResource(R.string.wf_i09_no_results),
-                                    style = MaterialTheme.typography.bodyMedium, color = InkDim,
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
-                            }
-                        }
+                        // An empty search says so inside the glass that opened under the bar
+                        // (I09CollectionSearch), not in a line of its own among the tiles.
 
                         items(playlists, key = { libraryRowKey(it) }) { playlist ->
                             GridTile(
@@ -575,11 +565,14 @@ fun LibraryScreen(
                                 filter = shownFilter,
                                 title = title,
                                 collapse = collapse,
-                                onOrder = { onOrderChosen(it) },
+                                onOrder = onOrderChosen,
+                                descending = descending,
+                                onToggleDescending = onToggleDescending,
                                 onFilter = { filter = it },
-                                sortActions = sortActions,
                                 query = query,
                                 onQueryChange = { query = it },
+                                matches = playlists.size +
+                                    if (shownFilter == Filter.ALL) matchingArtists.size else 0,
                             )
                         }
 
@@ -619,14 +612,7 @@ fun LibraryScreen(
                             item(key = "artists") { ArtistShelf(matchingArtists, onOpenArtist) }
                         }
 
-                        if (query.isNotBlank() && playlists.isEmpty() &&
-                            (shownFilter != Filter.ALL || matchingArtists.isEmpty())) {
-                            item(key = "search-empty") {
-                                Text(stringResource(R.string.wf_i09_no_results),
-                                    style = MaterialTheme.typography.bodyMedium, color = InkDim,
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
-                            }
-                        }
+                        // An empty search says so inside the glass that opened under the bar.
 
                         items(playlists, key = { libraryRowKey(it) }) { playlist ->
                             ListRow(
@@ -691,6 +677,7 @@ fun LibraryScreen(
                 },
             )
             }
+            }
         }
     }
 }
@@ -717,91 +704,142 @@ private fun Header(
     count: Int,
     layout: Layout,
     order: Order,
+    /** The direction of [order], and the switch beside the select that turns it round. */
+    descending: Boolean,
+    onToggleDescending: () -> Unit,
     filter: Filter,
     title: String,
     /** The heading's handover; the type itself is the engine's to draw. */
     collapse: FluidTitleCollapse,
     onOrder: (Order) -> Unit,
     onFilter: (Filter) -> Unit,
-    /** The sort, as the rows of the menu the sort button becomes. */
-    sortActions: () -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
     query: String,
     onQueryChange: (String) -> Unit,
+    /** What the search leaves on the page, said inside the glass that opens under it. */
+    matches: Int,
 ) {
+    // Counting whatever the chips are showing, and saying so: the same number labelled
+    // "playlists" under the albums chip is a line that contradicts the screen it sits on. While
+    // searching it is the number the search's glass says, artists included under «All»: two
+    // different numbers one above the other was the same kind of contradiction (Salto review).
+    val shownCount = libraryHeaderCount(count, matches, query)
+    val countLabel = pluralStringResource(filter.count, shownCount, shownCount)
     Column(Modifier.fillMaxWidth()) {
+        FluidCollapsingTitle(title, collapse)
+
+        // The count and the sort share a line: the count says how many, the select in what
+        // order, and the switch at the end which way round.
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().padding(top = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                FluidCollapsingTitle(title, collapse)
-                // Counting whatever the chips are showing, and saying so: the
-                // same number labelled "playlists" under the albums chip is a
-                // line that contradicts the screen it sits on.
-                Text(
-                    pluralStringResource(filter.count, count, count),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InkDim,
-                )
-            }
-
-        }
-
-        I09CollectionSearch(
-            query = query, onQueryChange = onQueryChange,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
-                .testTag("wf_i09_library_search"),
-        )
-
-        // The chips say what is being shown; the sort sits at the end of the
-        // same row as a menu, because it is a choice among three that is made
-        // once and then left alone.
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Scrollable, because there are five of them now and "Scaricati"
-            // does not fit across a phone beside the other four. The sort
-            // button stays put at the end of the row, where it has always been.
-            val chipScroll = rememberScrollState()
-            Row(
-                Modifier
-                    .weight(1f)
-                    .fadingSides(chipScroll)
-                    .horizontalScroll(chipScroll),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Filter.entries.forEach { entry ->
-                    dev.antigravity.fluidengine.ui.fluid.FluidChip(
-                        label = stringResource(entry.label),
-                        selected = entry == filter,
-                        onClick = { onFilter(entry) },
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-            }
-
-            // On the ground, not on the page: this button lives inside the
-            // recording the page's own glass is made from, and glass that
-            // samples a layer it is drawn into recurses until the process dies.
+            Text(
+                countLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = InkDim,
+                modifier = Modifier.testTag("library-count"),
+            )
+            // On the ground, not on the page: these controls live inside the recording the
+            // page's own glass is made from, and glass that samples a layer it is drawn into
+            // recurses until the process dies.
             androidx.compose.runtime.CompositionLocalProvider(
                 dev.antigravity.fluidengine.ui.fluid.LocalGlassBackdrop provides
                     (dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current
                         ?: dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop()),
             ) {
-                dev.antigravity.fluidengine.ui.fluid.FluidBarAction(
-                    icon = PhosphorIcons.Regular.ArrowsDownUp,
-                    contentDescription = stringResource(R.string.sort),
-                    onClick = {},
-                    actions = sortActions,
-                    opensOn = dev.antigravity.fluidengine.ui.fluid.FluidMenuOpensOn.Tap,
+                LibrarySortSelect(
+                    order = order,
+                    onOrder = onOrder,
+                    modifier = Modifier.weight(1f).testTag("library-sort-select"),
+                )
+                LibraryDirectionSwitch(descending, onToggleDescending)
+            }
+        }
+
+        val matchesLabel = pluralStringResource(filter.count, matches, matches)
+        I09CollectionSearch(
+            query = query, onQueryChange = onQueryChange,
+            matches = matches, matchesLabel = matchesLabel,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+                .testTag("wf_i09_library_search"),
+        )
+
+        // The chips say what is being shown. Scrollable, because there are five of them and
+        // "Scaricati" does not fit across a phone beside the other four.
+        val chipScroll = rememberScrollState()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp)
+                .fadingSides(chipScroll)
+                .horizontalScroll(chipScroll),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Filter.entries.forEach { entry ->
+                dev.antigravity.fluidengine.ui.fluid.FluidChip(
+                    label = stringResource(entry.label),
+                    selected = entry == filter,
+                    onClick = { onFilter(entry) },
                 )
             }
         }
+    }
+}
+
+/**
+ * The number under the title: the collections shown, or, while searching, everything the search
+ * leaves on the page ([matches], artists included under «All»), which is the number its glass says.
+ */
+internal fun libraryHeaderCount(collections: Int, matches: Int, query: String): Int =
+    if (query.isBlank()) collections else matches
+
+/**
+ * The library's sort as the engine's select (F8.145): the button shows the criterion in use, and
+ * the list it opens grows out of the same glass. Its name for TalkBack is «Sort» (the select reads
+ * the placeholder when it has no label), followed by the criterion and whether it is open.
+ */
+@Composable
+private fun LibrarySortSelect(order: Order, onOrder: (Order) -> Unit, modifier: Modifier = Modifier) {
+    val options = Order.entries.map {
+        dev.antigravity.fluidengine.ui.fluid.FluidSelectOption(value = it, label = stringResource(it.label))
+    }
+    dev.antigravity.fluidengine.ui.fluid.FluidSelect(
+        options = options,
+        selected = order,
+        onSelect = onOrder,
+        placeholder = stringResource(R.string.sort),
+        modifier = modifier,
+    )
+}
+
+/**
+ * Which way round the sort runs: a switch of its own, because a select holds one choice and the
+ * direction is a second one. Lit while the order is reversed, and said as on or off.
+ */
+@Composable
+private fun LibraryDirectionSwitch(descending: Boolean, onToggle: () -> Unit) {
+    val label = stringResource(R.string.sort_descending)
+    GlassButton(
+        onClick = onToggle,
+        modifier = Modifier
+            .size(48.dp)
+            .testTag("library-sort-direction")
+            .semantics {
+                role = androidx.compose.ui.semantics.Role.Switch
+                toggleableState = androidx.compose.ui.state.ToggleableState(descending)
+            },
+        selected = descending,
+        contentHeight = 48.dp,
+        contentPadding = 0.dp,
+    ) {
+        Icon(
+            if (descending) PhosphorIcons.Regular.SortDescending else PhosphorIcons.Regular.SortAscending,
+            contentDescription = label,
+            tint = if (descending) MaterialTheme.colorScheme.primary else Ink,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

@@ -1045,6 +1045,11 @@ fun SquareApp(
             // from this rather than from the configuration's height, which is
             // the display's and not the activity's.
             var windowHeightPx by remember { mutableStateOf(0) }
+            // The engine's wave host around the whole app, in the builds that carry Soloist: the
+            // guide's sheet is drawn by the modal host below, so this is the nearest place that
+            // holds both the button the wave leaves from and the page it washes over. See
+            // SoloistSweepRoot for what it costs and why the page does not lean.
+            dev.lelonio.square.ui.soloist.SoloistSweepRoot {
             Box(Modifier.fillMaxSize().onSizeChanged { windowHeightPx = it.height }) {
                 val navController = rememberNavController()
                 val currentEntry by navController.currentBackStackEntryAsState()
@@ -3437,6 +3442,10 @@ fun SquareApp(
                     )
                 }
 
+                // «Soloist is ready» (Salto Estetico): over the guide's sheet, which the modal
+                // host above draws, and under the onboarding, which nothing may cover.
+                dev.lelonio.square.ui.soloist.SoloistReadyConfirmation()
+
                 // The guide asked for again from the settings closes on a back
                 // from its first step. On a first launch it does not: there it
                 // is the way in, and a back leaves the app as it always has.
@@ -3471,6 +3480,7 @@ fun SquareApp(
                         )
                     }
                 }
+            }
             }
         }
         }
