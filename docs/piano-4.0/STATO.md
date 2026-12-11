@@ -251,6 +251,8 @@ Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`),
 
 ## Finestre sui dispositivi
 
+**11 dicembre, richiesta AC inviata all'engine.** [Copione AC](PROVE-TAB-AC.md) per il solo Tab S9, 45 minuti inclusi 8 di ripristino. La disponibilità fino alle 06:30 del 12 dicembre non assegna il turno. Attendere finestra e VIA esplicito, inclusa la destinazione finale della copia E4. Nessun dispositivo aperto alla richiesta. Verificati sul PC pacchetto, firma e SHA-256 dell'APK di `f34b430f` riportato in testa al diario. SHA-256 del copione sul PC con fine riga CRLF `80d919e144ebc1ecc7416f747b64b401f02d0b674480ac49de7da77c41b2b978`.
+
 **11 dicembre.** Nessuna finestra attiva. Le disponibilità elencate sotto sono storiche. Prima di qualsiasi uso serve una nuova autorizzazione esplicita.
 
 **Aggiornamento del 6/12 alle 15:59** (Alessio, via l'orchestratore dell'engine):
