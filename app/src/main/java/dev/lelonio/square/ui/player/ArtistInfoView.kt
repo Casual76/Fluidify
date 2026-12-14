@@ -10,7 +10,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
+import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
+import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,14 +55,12 @@ fun ArtistInfoView(
     if (artist == null) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (loading) {
-                FluidSpinner(size = 36.dp, color = Ink)
+                FluidLoadingBlock(minHeight = 120.dp)
             } else {
-                Text(
-                    stringResource(R.string.no_artist_info),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = InkDim,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 32.dp),
+                FluidEmptyState(
+                    title = stringResource(R.string.no_artist_info),
+                    detail = "",
+                    modifier = Modifier.padding(horizontal = 24.dp),
                 )
             }
         }

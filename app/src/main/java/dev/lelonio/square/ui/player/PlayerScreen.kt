@@ -59,7 +59,8 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleAction
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidIconSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -2459,12 +2460,15 @@ private fun ToggleIcon(
     onClick: () -> Unit,
     enabled: Boolean = true,
 ) {
-    IconButton(onClick = onClick, enabled = enabled) {
-        Icon(
-            icon,
+    CompositionLocalProvider(LocalFluidIconSize provides 22.dp) {
+        FluidCapsuleAction(
+            icon = icon,
             contentDescription = description,
+            onClick = onClick,
+            enabled = enabled,
+            selected = active,
             tint = if (active) GlassInk else GlassInkDim,
-            modifier = Modifier.size(22.dp),
+            size = 48.dp,
         )
     }
 }
@@ -2591,7 +2595,7 @@ internal fun LyricsStage(
                     // the panel's controls, and a second one loose on the other
                     // side would read as belonging to something else.
                     .align(Alignment.BottomEnd)
-                    .padding(end = 6.dp, bottom = 56.dp),
+                    .padding(end = 4.dp, bottom = 54.dp),
             )
         }
 
@@ -2627,7 +2631,7 @@ internal fun LyricsStage(
                 // it, and out of the way of the line being sung, which sits in
                 // the middle of the panel.
                 .align(Alignment.BottomEnd)
-                .padding(end = 6.dp, bottom = 6.dp),
+                .padding(end = 4.dp, bottom = 4.dp),
         )
     }
 }

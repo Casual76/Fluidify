@@ -23,12 +23,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,7 +43,10 @@ import androidx.compose.ui.unit.dp
 import dev.lelonio.square.R
 import dev.lelonio.square.data.Lyrics
 import androidx.compose.foundation.layout.RowScope
-import dev.lelonio.square.ui.components.GlassButton
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassIconButton
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
+import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
+import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.fillMaxSize
@@ -202,11 +202,11 @@ private fun InfoButton(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    GlassButton(
+    FluidGlassIconButton(
         onClick = onClick,
-        modifier = Modifier.size(48.dp),
-        contentHeight = 48.dp,
-        contentPadding = 0.dp,
+        size = 48.dp,
+        backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
+        selected = selected,
     ) {
         Icon(
             if (selected) PhosphorIcons.Fill.Info else PhosphorIcons.Regular.Info,
@@ -705,16 +705,9 @@ private val QueueHeldElevation = 10.dp
 
 @Composable
 internal fun EmptyPanel(message: String) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 40.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = GlassInkDim,
-        )
-    }
+    FluidEmptyState(
+        title = message,
+        detail = "",
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp),
+    )
 }
