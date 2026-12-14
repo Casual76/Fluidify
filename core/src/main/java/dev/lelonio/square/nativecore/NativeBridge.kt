@@ -358,6 +358,15 @@ object NativeBridge {
         get() = runCatching { nativePlaybackElsewhere() }.getOrDefault(false)
 
     /**
+     * The device [playbackElsewhere] is about, by its Connect id, or null when
+     * the playback is not elsewhere: the same reading of the cluster, so the two
+     * cannot disagree. Soloist on this phone is another device to the engine;
+     * the caller tells it from a PC by its id ([dev.lelonio.square.data.RemoteConnect.soloistDevice]).
+     */
+    val playbackElsewhereDevice: String?
+        get() = runCatching { nativePlaybackElsewhereDevice() }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    /**
      * Republishes the queue as the playlist it came from.
      *
      * For the moment before playback is handed to another device: a queue sent
@@ -809,6 +818,7 @@ object NativeBridge {
     private external fun nativeRefreshCluster()
     private external fun nativeRemoteQueue(): String
     private external fun nativePlaybackElsewhere(): Boolean
+    private external fun nativePlaybackElsewhereDevice(): String
     private external fun nativePublishContext(positionMs: Int): Boolean
     private external fun nativeResumeHere(contextUri: String, trackUri: String, positionMs: Int)
     private external fun nativeTakeOver()

@@ -42,7 +42,8 @@ debian-sources/         the Debian source packages, exactly as Debian publishes 
 fluidify/tools/         rebuild_glibc.py (makes the eight libraries from Debian's binary packages and
                         our six changes), make_source_archive.py (made this archive)
 fluidify/glibc/         SHA256SUMS of the eight libraries as they are in the APK
-fluidify/c/             launch.c, pulse.c, audit.c, guard.c: the C programs of the runtime (not Debian's)
+fluidify/c/             launch.c (with launch_crashpad.h, which it includes), pulse.c, audit.c, guard.c:
+                        the C programs of the runtime (not Debian's)
 fluidify/LICENSE        GPL-3.0 text;  fluidify/LICENSES/Square-Soloist.md: who wrote what
 ```
 

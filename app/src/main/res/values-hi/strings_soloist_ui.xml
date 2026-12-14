@@ -11,7 +11,7 @@
     <string name="soloist_guide_key_create_text">अपने Premium खाते से साइन इन करें, कुंजी बनाएँ और कॉपी करें।</string>
     <string name="soloist_guide_key_kept">इसी फ़ोन पर रहती है</string>
     <string name="soloist_guide_key_kept_text">फ़ोन की तिजोरी में बंद। यह कभी फ़ोन से बाहर नहीं जाती और किसी लॉग में नहीं दिखती।</string>
-    <string name="soloist_guide_key_open_site">Spotify की डेवलपर साइट खोलें</string>
+    <string name="soloist_guide_key_open_site">Spotify की साइट पर कुंजी बनाएँ</string>
     <string name="soloist_guide_key_field">Soloist कुंजी</string>
     <string name="soloist_guide_key_placeholder">कुंजी यहाँ चिपकाएँ</string>
     <string name="soloist_guide_key_save">कुंजी सहेजें</string>
@@ -29,6 +29,7 @@
     </plurals>
     <string name="soloist_guide_download_blocked">आगे बढ़ने के लिए Soloist डाउनलोड करें।</string>
     <string name="soloist_guide_pair_title">अपना खाता जोड़ें</string>
+    <string name="soloist_guide_pair_title_connected">खाता जुड़ गया</string>
     <string name="soloist_guide_pair_wifi">वही Wi-Fi</string>
     <string name="soloist_guide_pair_wifi_text">इस फ़ोन वाले Wi-Fi पर किसी कंप्यूटर या दूसरे फ़ोन में Spotify खोलें।</string>
     <string name="soloist_guide_pair_choose">यह फ़ोन चुनें</string>
@@ -37,10 +38,12 @@
     <string name="soloist_guide_pair_account_text">वही Spotify खाता इस्तेमाल करें जिससे आप यहाँ साइन इन हैं, वरना Fluidify Soloist को नहीं चला पाएगा।</string>
     <string name="soloist_guide_pair_name_label">Spotify में चुनने वाला नाम</string>
     <string name="soloist_guide_pair_start">जोड़ना शुरू करें</string>
-    <string name="soloist_guide_pairing">इंतज़ार: Spotify ऐप में फ़ोन चुनें (10 मिनट तक)…</string>
+    <string name="soloist_guide_pairing">PC का इंतज़ार: Spotify ऐप में ऊपर दिए नाम वाला फ़ोन चुनें (10 मिनट तक)…</string>
+    <string name="soloist_guide_pair_channel">आपके खाते से जुड़ गया। Fluidify, Soloist शुरू कर रहा है…</string>
     <string name="soloist_guide_pair_cancel">इंतज़ार बंद करें</string>
     <string name="soloist_guide_paired">जुड़ गया। Soloist तैयार है।</string>
     <string name="soloist_guide_pair_blocked">पूरा करने के लिए Spotify ऐप से फ़ोन जोड़ें।</string>
+    <string name="soloist_guide_pair_blocked_connected">पूरा करने के लिए Fluidify को अभी Soloist तक पहुँचना है।</string>
     <string name="soloist_guide_done">हो गया</string>
     <string name="soloist_guide_later">बाद में</string>
 
@@ -48,6 +51,7 @@
     <string name="soloist_problem_not_starting">इस फ़ोन पर Soloist शुरू नहीं हुआ। तब तक Fluidify का प्लेयर चलता है।</string>
     <string name="soloist_problem_download">Soloist डाउनलोड नहीं हो सका। कनेक्शन जाँचें और फिर से कोशिश करें।</string>
     <string name="soloist_problem_pairing_timed_out">किसी ने समय पर Spotify ऐप में फ़ोन नहीं चुना।</string>
+    <string name="soloist_problem_no_control">जुड़ गया, पर Fluidify, Soloist से बात नहीं कर पा रहा।</string>
     <string name="soloist_retry">फिर से कोशिश करें</string>
     <string name="soloist_forget_and_pair">भूलें और फिर से जोड़ें</string>
 

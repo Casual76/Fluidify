@@ -13,10 +13,13 @@ mod playlists;
 mod rootlist_rules;
 mod playlist_add_rules;
 mod release_rules;
+mod inactive_rules;
 mod engine;
 mod local_player;
 #[cfg(test)]
 mod manual_offline_tests;
+#[cfg(test)]
+mod let_go_tests;
 mod events;
 mod ffi;
 mod pathfinder;

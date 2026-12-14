@@ -71,6 +71,10 @@ class AndroidSoloistHost(
     override val nativeDir: File = SoloistRuntime.nativeDir(context)
     override val tmpDir: File = context.cacheDir
     override val testBuild: Boolean = ConnectName.isTestBuild(context.packageName)
+    override val fullLog: Boolean = SoloistFullLog.allowed(
+        (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0,
+        context.packageName,
+    )
 
     override fun openAudio(): File? = audio?.open()
     override fun closeAudio() {
@@ -84,6 +88,9 @@ class AndroidSoloistHost(
 
     // SoloistConnectName resolves the commercial name from this hardware model.
     override fun deviceName(): String = Build.MODEL
+
+    // The name the listener chose, as SoloistSetup's privateNames: kept out of what leaves the phone.
+    override fun phoneName(): String? = dev.lelonio.square.playback.soloist.phoneName(context).takeIf { !it.equals(Build.MODEL, ignoreCase = true) }
 
     override fun appUsername(): String? = username()
     override fun prepareRuntime() {
@@ -270,7 +277,7 @@ class Soloist private constructor(context: Context) {
             store = store,
             launcher = ProcessLauncher,
             connector = PrivateSocketConnector(SoloistRuntime.home(app)),
-            announcer = NsdAnnouncer(app),
+            announcer = NsdAnnouncer(app) { event, detail -> diagnostics.add(event, detail) },
             strays = { SoloistStrays().killAll(it) },
             cleanOnStart = { cleanStraysOnStartup(app) },
             diagnostics = diagnostics,

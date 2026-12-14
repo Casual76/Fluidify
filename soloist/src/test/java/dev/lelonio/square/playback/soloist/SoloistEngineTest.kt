@@ -64,7 +64,12 @@ class SoloistEngineTest {
         override fun kill() = terminate()
     }
 
-    private class FakeSoloist(val runs: MutableList<Pair<List<String>, Int>>, val holding: Boolean = false) : SoloistLauncher {
+    private class FakeSoloist(
+        val runs: MutableList<Pair<List<String>, Int>>,
+        val holding: Boolean = false,
+        /** From this many starts on, the processes stay up (a pairing that exits, then playback that runs). */
+        val holdAfter: Int? = null,
+    ) : SoloistLauncher {
         val specs = mutableListOf<SoloistLaunchSpec>()
         val processes = mutableListOf<SoloistProcess>()
         var onStart: (() -> Unit)? = null
@@ -77,7 +82,8 @@ class SoloistEngineTest {
             specs += spec
             onStart?.invoke()
             val (lines, code) = if (runs.size > 1) runs.removeAt(0) else runs.first()
-            return (if (holding) HoldingProcess(lines, input) else FakeProcess(lines, code)).also { processes += it }
+            val hold = holding || holdAfter != null && specs.size > holdAfter
+            return (if (hold) HoldingProcess(lines, input) else FakeProcess(lines, code)).also { processes += it }
         }
     }
 
@@ -111,7 +117,7 @@ class SoloistEngineTest {
         }
     }
 
-    private inner class Host(override val home: File, var user: String? = "alice") : SoloistHost {
+    private inner class Host(override val home: File, var user: String? = "alice", override val fullLog: Boolean = false) : SoloistHost {
         override val nativeDir = File(home, "native")
         override val tmpDir = File(home, "tmp")
         override val testBuild = false
@@ -135,7 +141,10 @@ class SoloistEngineTest {
         override fun wanted() = true
         override fun online() = true
         override fun networkAllowed() = networkAllowed
-        override fun deviceName() = "Galaxy S25"
+        var device: String? = "Galaxy S25"
+        var phone: String? = null
+        override fun deviceName() = device
+        override fun phoneName() = phone
         override fun appUsername() = user
         override fun prepareRuntime() {
             File(home, "data").mkdirs()
@@ -161,16 +170,18 @@ class SoloistEngineTest {
         wallClock: () -> Long = System::currentTimeMillis,
         keyStore: SoloistKeyStore = MemorySoloistKeyStore(ownedKey(user ?: "alice")),
         home: File = Files.createTempDirectory("soloist").toFile().apply { deleteOnExit() },
+        holdAfter: Int? = null,
+        fullLog: Boolean = false,
     ): Setup {
         val store = SoloistBuildStore(home, wallClock)
         val binary = File(home, "candidate").apply { writeBytes(ByteArray(64) { it.toByte() }) }
         store.install(binary, SoloistBuildStore.sha256(binary), "L0")
         if (paired && user != null) File(home, "engine.json").writeText("""{"paired":true,"owner":"${SoloistEngine.accountDigest(user)}"}""")
-        val launcher = FakeSoloist(runs.toMutableList(), holding)
+        val launcher = FakeSoloist(runs.toMutableList(), holding, holdAfter)
         val socket = FakeSocket(answers)
         val announcer = FakeAnnouncer()
         val scope = TestScope()
-        val host = Host(home, user)
+        val host = Host(home, user, fullLog)
         host.elapsed = { 100L + scope.testScheduler.currentTime }
         val engine = SoloistEngine(
             host = host,
@@ -184,7 +195,9 @@ class SoloistEngineTest {
             scope = scope,
             clock = { scope.testScheduler.currentTime },
             // The log is read on a thread of its own when Soloist stays up; all else inline.
-            background = { name, work -> if (holding && name == "soloist-log") kotlin.concurrent.thread(isDaemon = true) { work() } else work() },
+            background = { name, work ->
+                if ((holding || holdAfter != null) && name == "soloist-log") kotlin.concurrent.thread(isDaemon = true) { work() } else work()
+            },
         )
         return Setup(engine, launcher, socket, announcer, scope, store, host)
     }
@@ -941,4 +954,586 @@ class SoloistEngineTest {
         assertFalse(File(home, "build-$initialSha").exists())
     }
 
+    // ---- 14/12: connected by the PC, never reached by Fluidify (the S25) ------------------------
+
+    private val pairLines = listOf("I [zeroconf] ZeroConf service on port 43210 path /zc")
+    private val unanswered = listOf("I [api] api: websocket server listening on 127.0.0.1:39716")
+
+    private fun Setup.home() = (host as Host).home
+    private fun Setup.state() = File(home(), "engine.json").readText()
+
+    /** The pairing process has exited 0 and its follower has finished with it (paired, restart scheduled). */
+    private fun Setup.awaitPcSignIn() {
+        waitFor("the PC's sign-in") { "\"paired\":true" in state() }
+        synchronized(engine) {}
+    }
+
+    @Test
+    fun `connected by the PC but never reached, Soloist stops and its session is kept until Retry`() {
+        val s = setup(listOf(pairLines to 0, unanswered to 0), paired = false, answers = { emptyList() }, holdAfter = 1)
+        val home = s.home()
+        try {
+            s.launcher.onStart = {
+                if (s.launcher.specs.size == 1) File(home, "data/credentials.json").apply { parentFile?.mkdirs() }.writeText("fixture")
+            }
+            s.engine.startPairing()
+            s.awaitPcSignIn()
+            s.scope.advanceTimeBy(101)
+            s.scope.runCurrent()
+            assertEquals(2, s.launcher.specs.size)
+            assertFalse(s.launcher.specs.last().pairing)
+            waitFor("the control attempt") { s.socket.ports.isNotEmpty() }
+            assertFalse(s.engine.accountConfirmed())
+
+            s.scope.advanceTimeBy(SoloistEngine.PAIRING_TIMEOUT_MS)
+            s.scope.runCurrent()
+            // Stopped, not forgotten (Alessio's choice to confirm).
+            assertFalse(s.launcher.processes.last().isAlive())
+            assertFalse(s.engine.status.value.pairing)
+            assertTrue(File(home, "data/credentials.json").isFile)
+            assertTrue(s.engine.facts().unreachable)
+            assertEquals(FallbackReason.NO_CONTROL, s.engine.decision().reason)
+            val log = s.engine.diagnostics.dump()
+            assertTrue(log, "pairing process ended: code 0, Soloist saved its session (1 files)" in log)
+            assertTrue(log, SoloistDiagnostics.Event.NO_CONTROL.label in log)
+
+            // Not started again by itself...
+            s.engine.start()
+            assertEquals(2, s.launcher.specs.size)
+            // ...but on «Retry», with ten more minutes to be reached.
+            s.engine.retry()
+            assertFalse(s.engine.facts().unreachable)
+            s.engine.start()
+            assertEquals(3, s.launcher.specs.size)
+            assertFalse(s.launcher.specs.last().pairing)
+            waitFor("the second attempt") { s.socket.ports.size >= 2 }
+            s.scope.advanceTimeBy(SoloistEngine.CONTROL_TIMEOUT_MS + 1)
+            s.scope.runCurrent()
+            assertFalse(s.launcher.processes.last().isAlive())
+            assertTrue(s.engine.facts().unreachable)
+            assertTrue(File(home, "data/credentials.json").isFile)
+
+            // Signing out still deletes it all.
+            (s.host as Host).user = null
+            s.engine.onAppAccountChanged()
+            assertFalse(File(home, "data").exists())
+            assertFalse(s.engine.facts().unreachable)
+        } finally {
+            s.engine.stop()
+        }
+    }
+
+    @Test
+    fun `Soloist reached in time confirms the account and nothing is stopped`() {
+        val s = setup(listOf(pairLines to 0, running to 0), paired = false, holdAfter = 1)
+        try {
+            s.engine.startPairing()
+            s.awaitPcSignIn()
+            s.scope.advanceTimeBy(101)
+            s.scope.runCurrent()
+            // The account is confirmed, then the pairing finished, on the log's thread.
+            waitFor("confirmed") { s.engine.accountConfirmed() && !s.engine.status.value.pairing }
+            s.scope.advanceTimeBy(SoloistEngine.PAIRING_TIMEOUT_MS + SoloistEngine.CONTROL_TIMEOUT_MS)
+            s.scope.runCurrent()
+            assertTrue(s.launcher.processes.last().isAlive())
+            assertTrue("\"confirmed\":true" in s.state())
+            assertFalse(s.engine.facts().unreachable)
+            assertTrue(s.engine.diagnostics.dump().contains("control connection opened"))
+        } finally {
+            s.engine.stop()
+        }
+    }
+
+    @Test
+    fun `a pairing stopped after the PC's sign-in keeps the session, and the next start has its own ten minutes`() {
+        val s = setup(listOf(pairLines to 0, unanswered to 0), paired = false, answers = { emptyList() }, holdAfter = 1)
+        val home = s.home()
+        try {
+            s.engine.startPairing()
+            s.awaitPcSignIn()
+            File(home, "data/session").writeText("fixture")
+            s.engine.stopPairing()
+            assertFalse(s.engine.status.value.pairing)
+            assertTrue(File(home, "data/session").isFile)
+            assertEquals(FallbackReason.NOT_SIGNED_IN, s.engine.decision().reason)
+            // The app opened again: playback, and the window to be reached.
+            s.engine.start()
+            assertEquals(2, s.launcher.specs.size)
+            assertFalse(s.launcher.specs.last().pairing)
+            s.scope.advanceTimeBy(SoloistEngine.CONTROL_TIMEOUT_MS + 1)
+            s.scope.runCurrent()
+            assertFalse(s.launcher.processes.last().isAlive())
+            assertEquals(FallbackReason.NO_CONTROL, s.engine.decision().reason)
+            assertTrue(File(home, "data/session").isFile)
+        } finally {
+            s.engine.stop()
+        }
+    }
+
+    @Test
+    fun `a pairing nobody answered is still forgotten whole`() {
+        val s = setup(listOf(pairLines to 0), paired = false, answers = { emptyList() }, holding = true)
+        val home = s.home()
+        try {
+            s.engine.startPairing()
+            waitFor("the announcement") { s.engine.status.value.announced }
+            File(home, "data/leftover").writeText("fixture")
+            s.scope.advanceTimeBy(SoloistEngine.PAIRING_TIMEOUT_MS + 1)
+            s.scope.runCurrent()
+            assertFalse(File(home, "data").exists())
+            assertFalse(s.engine.facts().unreachable)
+            assertEquals(FallbackReason.NOT_SIGNED_IN, s.engine.decision().reason)
+        } finally {
+            s.engine.stop()
+        }
+    }
+
+    @Test
+    fun `Soloist's own words reach the page cleaned, and the last error is kept`() {
+        val lines = listOf(
+            "2026-12-14 14:21:40 E [cli] bad option -k $key",
+            "2026-12-14 14:21:41 E [zeroconf] Unable to bind for alice at 192.168.1.20",
+            "2026-12-14 14:21:42 W [net] slow answer from 10.0.0.2",
+            "SQGUARD control bind matched family=ipv4 len=16 epoll=moved",
+            "SQSECCOMP syscall=293",
+        ) + running
+        val s = setup(listOf(lines to 0))
+        s.engine.start()
+        val log = s.engine.diagnostics.dump()
+        assertTrue(log, "process reported a problem: Unable to bind for [account] at [ip]" in log)
+        assertTrue(log, "process warned: slow answer from [ip]" in log)
+        assertTrue(log, "guard: control bind matched family=ipv4 len=16 epoll=moved" in log)
+        assertTrue(log, "sandbox refused a system call: syscall 293" in log)
+        assertTrue(log, "control connection attempt" in log && "control connection opened" in log)
+        assertTrue(log, "exited: code 0, playback" in log)
+        assertTrue(log, "account seen: same" in log)
+        assertFalse(log, key in log)
+        assertFalse(log, "alice" in log)
+        assertFalse(log, "192.168" in log)
+        assertEquals("Unable to bind for [account] at [ip]", s.engine.status.value.lastError)
+    }
+
+    @Test
+    fun `a failed control connection says why, without an address`() {
+        val failing = object : SoloistConnector {
+            override fun connect(port: Int, onText: (String) -> Unit, onClosed: (Throwable?) -> Unit): SoloistChannel {
+                // With an address in its words, as a connector's exception may have: it must not reach the log.
+                onClosed(java.net.SocketTimeoutException("connect to 192.168.1.20 timed out"))
+                return object : SoloistChannel {
+                    override fun send(text: String) = false
+                    override fun close() = Unit
+                }
+            }
+        }
+        val home = Files.createTempDirectory("soloist").toFile().apply { deleteOnExit() }
+        val base = setup(listOf(running to 0), home = home, holding = true)
+        val engine = SoloistEngine(
+            host = base.host, keys = MemorySoloistKeyStore(ownedKey("alice")), store = base.store,
+            launcher = base.launcher, connector = failing, announcer = base.announcer, strays = { 0 },
+            diagnostics = SoloistDiagnostics(), scope = base.scope, clock = { base.scope.testScheduler.currentTime },
+            background = { name, work -> if (name == "soloist-log") kotlin.concurrent.thread(isDaemon = true) { work() } else work() },
+        )
+        try {
+            engine.start()
+            waitFor("the failure") { "control connection failed" in engine.diagnostics.dump() }
+            val log = engine.diagnostics.dump()
+            assertTrue(log, "control connection failed: SocketTimeoutException: connect to [ip] timed out" in log)
+            assertFalse(log, "192.168" in log)
+            assertFalse(log, "control connection opened" in log)
+        } finally {
+            engine.stop()
+        }
+    }
+
+    @Test
+    fun `a test build keeps Soloist's whole output in its private file, the key masked, and forgetting deletes it`() {
+        val s = setup(listOf((running + "E [cli] bad option -k $key") to 0), fullLog = true)
+        val file = File(s.home(), SoloistFullLog.NAME)
+        s.engine.start()
+        val text = file.readText()
+        assertTrue(text, "start playback" in text && "exit code 0" in text)
+        // Whole, unlike the page: the account's name is there, the key is not.
+        assertTrue(text, "logged in as alice" in text)
+        assertFalse(text, key in text)
+        s.engine.forgetPairing()
+        assertFalse(file.exists())
+    }
+
+    @Test
+    fun `a build that is not a test build never keeps it, and deletes one left behind`() {
+        val home = Files.createTempDirectory("soloist").toFile().apply { deleteOnExit() }
+        File(home, SoloistFullLog.NAME).writeText("old")
+        File(home, "${SoloistFullLog.NAME}.1").writeText("older")
+        val s = setup(listOf(running to 0), home = home)
+        s.engine.start()
+        assertEquals(1, s.launcher.specs.size)
+        assertFalse(File(home, SoloistFullLog.NAME).exists())
+        assertFalse(File(home, "${SoloistFullLog.NAME}.1").exists())
+    }
+
+    // ---- the review of 14/12 (Gemini 4 Neon) ----------------------------------------------------
+
+    @Test
+    fun `the ten minutes to be reached do not start again with each restart`() {
+        // An unconfirmed session that cannot sign in: started again after 10 s, then every minute (CURL 6).
+        val offline = listOf("E [http] CURL error: 6 (Could not resolve host)")
+        val s = setup(listOf(offline to 0), holding = true, answers = { emptyList() })
+        val home = s.home()
+        File(home, "data").mkdirs()
+        File(home, "data/credentials.json").writeText("fixture")
+        fun retries() = s.engine.diagnostics.entries().count { it.message == SoloistDiagnostics.Event.NETWORK_RETRY.label }
+        try {
+            s.engine.start()
+            waitFor("the first retry") { retries() == 1 }
+            var waited = 0L
+            while (!s.engine.facts().unreachable) {
+                check(waited <= SoloistEngine.CONTROL_TIMEOUT_MS) {
+                    "not stopped after ${waited / 1000} s and ${s.launcher.specs.size} starts: the restarts made the ten minutes start again"
+                }
+                s.scope.advanceTimeBy(30_000)
+                s.scope.runCurrent()
+                waited += 30_000
+                if (!s.engine.facts().unreachable) waitFor("the restart's retry") { retries() == s.launcher.specs.size }
+            }
+            // Started again several times within the ten minutes, and stopped when they ended.
+            assertTrue("${s.launcher.specs.size} starts", s.launcher.specs.size >= 5)
+            assertFalse(s.launcher.processes.last().isAlive())
+            assertTrue(File(home, "data/credentials.json").isFile)
+            assertEquals(FallbackReason.NO_CONTROL, s.engine.decision().reason)
+        } finally {
+            s.engine.stop()
+        }
+    }
+
+    @Test
+    fun `Soloist that gives up after the PC's sign-in keeps the session`() {
+        // The pairing exits 0 (the PC signed it in), then playback exits at once, twice: given up.
+        val s = setup(listOf(pairLines to 0, emptyList<String>() to 1), paired = false, answers = { emptyList() })
+        val home = s.home()
+        s.launcher.onStart = {
+            if (s.launcher.specs.size == 1) File(home, "data/credentials.json").apply { parentFile?.mkdirs() }.writeText("fixture")
+        }
+        s.engine.startPairing()
+        assertTrue(s.state(), "\"paired\":true" in s.state())
+        repeat(3) {
+            s.scope.advanceTimeBy(SoloistCrashPolicy.RESTART_AFTER_MS + 1)
+            s.scope.runCurrent()
+        }
+        assertTrue(s.engine.status.value.gaveUp)
+        assertTrue(s.engine.status.value.pairing)
+        // What the app asks again after any change: not a pairing nobody answered.
+        s.engine.reevaluate()
+        assertTrue(File(home, "data/credentials.json").isFile)
+        assertFalse(s.engine.status.value.pairing)
+        assertTrue(s.engine.facts().unreachable)
+        // «Retry» starts it again, without a pairing.
+        s.engine.retry()
+        assertFalse(s.engine.status.value.gaveUp)
+        assertFalse(s.engine.facts().unreachable)
+    }
+
+    @Test
+    fun `Retry waits for a forgetting under way and never brings the session back`() {
+        val s = setup(listOf(running to 0))
+        File(s.home(), "engine.json").writeText("""{"paired":true,"owner":"${SoloistEngine.accountDigest("alice")}","unreachable":true}""")
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val retried = CountDownLatch(1)
+        val forgetting = kotlin.concurrent.thread(isDaemon = true) {
+            synchronized(s.engine) {
+                entered.countDown()
+                release.await(5, SECONDS)
+                s.engine.forgetPairing()
+            }
+        }
+        assertTrue(entered.await(5, SECONDS))
+        val retrying = kotlin.concurrent.thread(isDaemon = true) {
+            s.engine.retry()
+            retried.countDown()
+        }
+        assertFalse("Retry did not wait for the engine's lock", retried.await(300, java.util.concurrent.TimeUnit.MILLISECONDS))
+        release.countDown()
+        forgetting.join(5_000)
+        retrying.join(5_000)
+        assertTrue(retried.await(5, SECONDS))
+        assertFalse(s.state(), "\"paired\":true" in s.state())
+        assertFalse(s.engine.facts().signedIn)
+    }
+
+    @Test
+    fun `Retry leaves the state of another account alone`() {
+        val s = setup(listOf(running to 0), user = "bob")
+        val alice = """{"paired":true,"owner":"${SoloistEngine.accountDigest("alice")}","unreachable":true}"""
+        File(s.home(), "engine.json").writeText(alice)
+        s.engine.retry()
+        assertEquals(alice, s.state())
+    }
+
+    private class FailingSocket(val now: () -> Long) : SoloistConnector {
+        val attempts = java.util.Collections.synchronizedList(mutableListOf<Long>())
+        @Volatile var waiting = false
+        override val busy: Boolean get() = waiting
+        override fun connect(port: Int, onText: (String) -> Unit, onClosed: (Throwable?) -> Unit): SoloistChannel {
+            attempts += now()
+            onClosed(java.io.IOException("Connection refused"))
+            return object : SoloistChannel {
+                override fun send(text: String) = false
+                override fun close() = Unit
+            }
+        }
+    }
+
+    private fun failingEngine(socket: (TestScope) -> FailingSocket): Pair<SoloistEngine, Pair<TestScope, FailingSocket>> {
+        val home = Files.createTempDirectory("soloist").toFile().apply { deleteOnExit() }
+        val base = setup(listOf(running to 0), home = home, holding = true)
+        val failing = socket(base.scope)
+        val engine = SoloistEngine(
+            host = base.host, keys = MemorySoloistKeyStore(ownedKey("alice")), store = base.store,
+            launcher = base.launcher, connector = failing, announcer = base.announcer, strays = { 0 },
+            diagnostics = SoloistDiagnostics(), scope = base.scope, clock = { base.scope.testScheduler.currentTime },
+            background = { name, work -> if (name == "soloist-log") kotlin.concurrent.thread(isDaemon = true) { work() } else work() },
+        )
+        return engine to (base.scope to failing)
+    }
+
+    @Test
+    fun `a control socket that keeps failing is tried again less and less often`() {
+        val (engine, rest) = failingEngine { scope -> FailingSocket { scope.testScheduler.currentTime } }
+        val (scope, socket) = rest
+        try {
+            engine.start()
+            waitFor("the first attempt") { socket.attempts.isNotEmpty() }
+            repeat(600) {
+                scope.advanceTimeBy(100)
+                scope.runCurrent()
+            }
+            // 14/12: one every half second, 120 a minute, and the log emptied in about 100 s.
+            // Now 0.5, 1, 2, 4, 8, 16, 30 s apart: seven in the first minute.
+            assertTrue("${socket.attempts.size} attempts in a minute", socket.attempts.size in 6..8)
+            val gaps = socket.attempts.zipWithNext { a, b -> b - a }
+            assertEquals(gaps.sorted(), gaps)
+            val failures = engine.diagnostics.entries().count { it.message.startsWith(SoloistDiagnostics.Event.SOCKET_FAILED.label) }
+            assertTrue("$failures failures", failures <= 8)
+        } finally {
+            engine.stop()
+        }
+    }
+
+    @Test
+    fun `no new control connection starts while an earlier one still waits`() {
+        val (engine, rest) = failingEngine { scope -> FailingSocket { scope.testScheduler.currentTime } }
+        val (scope, socket) = rest
+        try {
+            engine.start()
+            waitFor("the first attempt") { socket.attempts.isNotEmpty() }
+            // An abandoned connect still waits in the connector: nothing new for as long as it does.
+            socket.waiting = true
+            repeat(120) {
+                scope.advanceTimeBy(1_000)
+                scope.runCurrent()
+            }
+            assertEquals(1, socket.attempts.size)
+            socket.waiting = false
+            repeat(31) {
+                scope.advanceTimeBy(1_000)
+                scope.runCurrent()
+            }
+            // Free again: tried within the longest wait.
+            assertTrue("${socket.attempts.size} attempts", socket.attempts.size >= 2)
+            assertTrue(socket.attempts[1] >= 120_000)
+        } finally {
+            engine.stop()
+        }
+    }
+
+    @Test
+    fun `the whole log stays deleted after Forget, whatever the run still had to write`() {
+        val pipe = PipedOutputStream()
+        val s = setup(listOf(emptyList<String>() to 0), holding = true, fullLog = true)
+        s.launcher.input = PipedInputStream(pipe, 64 * 1024)
+        val file = File(s.home(), SoloistFullLog.NAME)
+        try {
+            s.engine.start()
+            pipe.write("I [session] logged in as alice\n".toByteArray())
+            pipe.flush()
+            waitFor("the whole log") { file.isFile && "logged in as alice" in file.readText() }
+            synchronized(s.engine) {
+                // A line read while «Forget» is under way: its event waits for the engine, then the run ends.
+                pipe.write("I [audio] codec: flac\n".toByteArray())
+                pipe.flush()
+                waitFor("the line read") { "codec: flac" in file.readText() }
+                s.engine.forgetPairing()
+            }
+            // Soloist's output ends: the reader stops, and the run writes its exit.
+            pipe.close()
+            val until = System.currentTimeMillis() + 500
+            while (System.currentTimeMillis() < until) {
+                assertFalse("the whole log came back after Forget", file.exists())
+                Thread.sleep(10)
+            }
+        } finally {
+            s.engine.stop()
+        }
+    }
+
+    // ---- the re-check of 14/12 (Gemini 4 Neon, NEON-2) ------------------------------------------
+
+    @Test
+    fun `the phone's name never reaches the page, not even in part`() {
+        val lines = listOf("2026-12-14 14:21:41 E [zeroconf] Unable to register Telefono di Marta · Soloist (Fluidify)") + running
+        val s = setup(listOf(lines to 0))
+        (s.host as Host).device = "Telefono di Marta"
+        s.engine.start()
+        assertEquals("Unable to register [device name] · Soloist (Fluidify)", s.engine.status.value.lastError)
+        val log = s.engine.diagnostics.dump()
+        assertFalse(log, "Marta" in log)
+        // As the page copies it, with the phone's name to leave out: no piece of it is left to find.
+        val copied = SoloistShareableLog.dump(s.engine.diagnostics.entries(), account = null, names = listOf("Telefono di Marta"))
+        assertFalse(copied, "Marta" in copied)
+    }
+
+    @Test
+    fun `the name the listener gave the phone is left out whole as well`() {
+        val lines = listOf("2026-12-14 14:21:41 E [zeroconf] Unable to register Studio di Marta, retry in 2 s") + running
+        val s = setup(listOf(lines to 0))
+        (s.host as Host).phone = "Studio di Marta"
+        s.engine.start()
+        assertEquals("Unable to register [device name], retry in 2 s", s.engine.status.value.lastError)
+    }
+
+    private fun Setup.keepSession() {
+        File(home(), "data").mkdirs()
+        File(home(), "data/credentials.json").writeText("fixture")
+    }
+
+    @Test
+    fun `a stop from outside ends the ten minutes, and the next start has ten of its own`() {
+        val s = setup(listOf(unanswered to 0), holding = true, answers = { emptyList() })
+        s.keepSession()
+        try {
+            s.engine.start()
+            assertEquals(1, s.launcher.specs.size)
+            s.scope.advanceTimeBy(60_000)
+            s.scope.runCurrent()
+            // Offline by hand, Soloist turned off in the Lab, the service released: a stop from outside.
+            s.engine.stop()
+            s.scope.advanceTimeBy(SoloistEngine.CONTROL_TIMEOUT_MS + 60_000)
+            s.scope.runCurrent()
+            assertFalse(s.engine.facts().unreachable)
+            s.engine.start()
+            assertEquals(2, s.launcher.specs.size)
+            s.scope.advanceTimeBy(60_000)
+            s.scope.runCurrent()
+            // Not stopped at once for ten minutes that ended while it was off.
+            assertTrue(s.launcher.processes.last().isAlive())
+            assertFalse(s.engine.facts().unreachable)
+            // Its own ten minutes still end.
+            s.scope.advanceTimeBy(SoloistEngine.CONTROL_TIMEOUT_MS)
+            s.scope.runCurrent()
+            assertFalse(s.launcher.processes.last().isAlive())
+            assertTrue(s.engine.facts().unreachable)
+            assertTrue(File(s.home(), "data/credentials.json").isFile)
+        } finally {
+            s.engine.stop()
+        }
+    }
+
+    @Test
+    fun `ten minutes that end while a restart waits stop it there, and no Soloist is started for nothing`() {
+        val s = setup(listOf(unanswered to 0), holding = true, answers = { emptyList() })
+        s.keepSession()
+        try {
+            s.engine.start()
+            s.scope.advanceTimeBy(SoloistEngine.CONTROL_TIMEOUT_MS - 1_000)
+            s.scope.runCurrent()
+            assertTrue(s.launcher.processes.last().isAlive())
+            // Soloist ends on its own a second before the ten minutes (the system took its memory):
+            // started again in two seconds, after them.
+            s.launcher.processes.last().kill()
+            waitFor("the exit") { "exited: code 143" in s.engine.diagnostics.dump() }
+            synchronized(s.engine) {}
+            s.scope.advanceTimeBy(1_001)
+            s.scope.runCurrent()
+            // Stopped when the ten minutes ended, while the restart waited.
+            assertTrue(s.engine.facts().unreachable)
+            assertEquals(FallbackReason.NO_CONTROL, s.engine.decision().reason)
+            s.scope.advanceTimeBy(SoloistCrashPolicy.RESTART_AFTER_MS + 1)
+            s.scope.runCurrent()
+            // And no 33 MB process started only to be stopped.
+            assertEquals(1, s.launcher.specs.size)
+            assertTrue(File(s.home(), "data/credentials.json").isFile)
+        } finally {
+            s.engine.stop()
+        }
+    }
+
+    private class SpeakingSocket(val now: () -> Long, val speaksAt: Int) : SoloistConnector {
+        val attempts = java.util.Collections.synchronizedList(mutableListOf<Long>())
+        override fun connect(port: Int, onText: (String) -> Unit, onClosed: (Throwable?) -> Unit): SoloistChannel {
+            attempts += now()
+            // This once Soloist says something on the channel before it drops.
+            if (attempts.size == speaksAt) onText("""{"type":"pong"}""")
+            onClosed(java.io.IOException("Connection reset"))
+            return object : SoloistChannel {
+                override fun send(text: String) = false
+                override fun close() = Unit
+            }
+        }
+    }
+
+    @Test
+    fun `the waits between tries go back to the first once Soloist speaks on the channel`() {
+        val home = Files.createTempDirectory("soloist").toFile().apply { deleteOnExit() }
+        val base = setup(listOf(running to 0), home = home, holding = true)
+        val socket = SpeakingSocket({ base.scope.testScheduler.currentTime }, speaksAt = 5)
+        val engine = SoloistEngine(
+            host = base.host, keys = MemorySoloistKeyStore(ownedKey("alice")), store = base.store,
+            launcher = base.launcher, connector = socket, announcer = base.announcer, strays = { 0 },
+            diagnostics = SoloistDiagnostics(), scope = base.scope, clock = { base.scope.testScheduler.currentTime },
+            background = { name, work -> if (name == "soloist-log") kotlin.concurrent.thread(isDaemon = true) { work() } else work() },
+        )
+        try {
+            engine.start()
+            waitFor("the first attempt") { socket.attempts.isNotEmpty() }
+            repeat(300) {
+                base.scope.advanceTimeBy(100)
+                base.scope.runCurrent()
+            }
+            val gaps = socket.attempts.zipWithNext { a, b -> b - a }
+            assertTrue("$gaps", gaps.size >= 6)
+            // 0.5, 1, 2, 4 s: longer each time, until the fifth try, on which Soloist spoke...
+            assertEquals(gaps.take(4), gaps.take(4).sorted())
+            assertTrue("$gaps", gaps[3] >= 4_000)
+            // ...then the first wait again, and longer from there.
+            assertEquals("$gaps", SoloistEngine.SOCKET_RETRY_FIRST_MS, gaps[4])
+            assertTrue("$gaps", gaps[5] > gaps[4])
+        } finally {
+            engine.stop()
+        }
+    }
+
+    @Test
+    fun `the remote brake on the build during the pairing forgets the session, with Soloist already stopped`() {
+        // As «Soloist that gives up after the PC's sign-in»: paired, not reached, given up, still pairing.
+        val s = setup(listOf(pairLines to 0, emptyList<String>() to 1), paired = false, answers = { emptyList() })
+        val home = s.home()
+        s.launcher.onStart = {
+            if (s.launcher.specs.size == 1) File(home, "data/credentials.json").apply { parentFile?.mkdirs() }.writeText("fixture")
+        }
+        s.engine.startPairing()
+        repeat(3) {
+            s.scope.advanceTimeBy(SoloistCrashPolicy.RESTART_AFTER_MS + 1)
+            s.scope.runCurrent()
+        }
+        assertTrue(s.engine.status.value.gaveUp)
+        assertTrue(s.engine.status.value.pairing)
+        // The brake on this build, between two restarts: S8 forgets everything, as for a running Soloist.
+        val sha = requireNotNull(s.store.read().current).sha256
+        (s.host as Host).remotePolicy = SoloistRemotePolicy(blockedSha256 = setOf(sha))
+        s.engine.reevaluate()
+        assertFalse(File(home, "data").exists())
+        assertFalse(s.engine.status.value.pairing)
+        assertFalse(s.engine.facts().unreachable)
+        assertFalse(s.engine.facts().signedIn)
+    }
 }

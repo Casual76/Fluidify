@@ -42,12 +42,16 @@ import dev.antigravity.fluidengine.ui.fluid.LocalGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.lelonio.square.R
 import dev.lelonio.square.playback.soloist.SoloistGuideProblem
+import dev.lelonio.square.playback.soloist.SoloistPairPhase
 import dev.lelonio.square.ui.player.PlayerPanel
 import dev.lelonio.square.ui.player.PlayerPanelSection
 import dev.lelonio.square.ui.settings.WatchInstallField
 import dev.lelonio.square.ui.soloist.SoloistDownloadAction
 import dev.lelonio.square.ui.soloist.SoloistKeyField
 import dev.lelonio.square.ui.soloist.SoloistPairAction
+import dev.lelonio.square.ui.soloist.soloistPairAction
+import dev.lelonio.square.ui.soloist.soloistPairPendingLabel
+import dev.antigravity.fluidengine.ui.fluid.action.FluidActionState
 import dev.lelonio.square.ui.theme.SquareTheme
 import java.util.Locale
 import org.junit.Assert.assertFalse
@@ -194,6 +198,12 @@ class SaltoNarrowPhoneTest {
         val pairings = listOf<Triple<Boolean, Boolean, SoloistGuideProblem?>>(
             Triple(false, false, null), Triple(false, true, null), Triple(true, false, null),
             Triple(false, false, SoloistGuideProblem.PAIRING_TIMED_OUT),
+            // Connected (14/12): «Starting Soloist» while Fluidify reaches it, «Retry» once it could not.
+            Triple(false, false, null), Triple(false, false, SoloistGuideProblem.NO_CONTROL),
+        )
+        val phases = listOf(
+            SoloistPairPhase.NOT_CONNECTED, SoloistPairPhase.WAITING_FOR_PC, SoloistPairPhase.READY,
+            SoloistPairPhase.NOT_CONNECTED, SoloistPairPhase.CONNECTED_NO_CHANNEL, SoloistPairPhase.CONNECTED_UNREACHABLE,
         )
         val tags = mutableListOf<String>()
         compose.setContent {
@@ -207,7 +217,7 @@ class SaltoNarrowPhoneTest {
                     }
                     pairings.forEachIndexed { i, (done, pairing, problem) ->
                         Guide {
-                            SoloistPairAction(done, pairing, problem, onClick = {},
+                            SoloistPairAction(done, pairing, problem, phases[i], onClick = {},
                                 modifier = Modifier.align(Alignment.CenterHorizontally).testTag("pair-$language-$i"))
                         }
                     }
@@ -244,10 +254,10 @@ class SaltoNarrowPhoneTest {
                 }))
             }
             pairings.forEachIndexed { i, (done, pairing, problem) ->
-                check("pair-$language-$i", words.getString(when {
-                    done -> R.string.salto_soloist_connected
-                    pairing -> R.string.salto_soloist_connecting
-                    problem != null -> R.string.soloist_retry
+                check("pair-$language-$i", words.getString(when (soloistPairAction(done, pairing, problem, phases[i])) {
+                    is FluidActionState.Succeeded -> R.string.salto_soloist_connected
+                    is FluidActionState.Working -> soloistPairPendingLabel(phases[i])
+                    is FluidActionState.Failed -> R.string.soloist_retry
                     else -> R.string.soloist_guide_pair_start
                 }))
             }

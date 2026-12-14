@@ -947,6 +947,15 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativePla
     engine::elsewhere_active() as jboolean
 }
 
+/// The device the account plays on when it is not this one, or "".
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativePlaybackElsewhereDevice(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    guard_string(&mut env, "PlaybackElsewhereDevice", || Ok(engine::elsewhere_device().unwrap_or_default()))
+}
+
 /// Republishes the queue as its real context, before handing playback over.
 #[no_mangle]
 pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativePublishContext(

@@ -49,6 +49,18 @@ class SoloistDeviceTest {
             RemoteConnect.placement(nativeElsewhere = false, active = "", soloistId = null))
     }
 
+    // Second review of the 14/12 fix (NEON-2.md): who has the music is the device the engine
+    // names, from one reading of the cluster, against Soloist's id; not a state drawn late.
+    @Test fun anotherDeviceIsOneThatIsNeitherThisPhoneNorSoloist() {
+        assertTrue(RemoteConnect.isAnotherDevice(active = "pc", soloist = "solo"))
+        assertFalse(RemoteConnect.isAnotherDevice(active = "solo", soloist = "solo"))
+        assertFalse("the engine names nobody: the music is here, or nowhere",
+            RemoteConnect.isAnotherDevice(active = null, soloist = "solo"))
+        assertFalse(RemoteConnect.isAnotherDevice(active = "", soloist = null))
+        // Without Soloist any device the engine names is another one.
+        assertTrue(RemoteConnect.isAnotherDevice(active = "solo", soloist = null))
+    }
+
     @Test fun aSessionEndingForgetsSoloistsDevice() {
         RemoteConnect.setSoloistDevice("solo-1")
         RemoteConnect.clear()
