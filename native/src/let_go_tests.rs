@@ -188,6 +188,7 @@ fn a_reload_of_the_same_track_during_a_move_to_soloist_keeps_the_let_go() {
 
     assert_eq!(r.reloaded(), request, "the player put the same request back on");
     r.settled();
+    assert!(host_device::knows(), "a reload during the move: not yet");
 
     engine::set_keep_sounding(false);
     r.settled();
@@ -210,6 +211,7 @@ fn a_seek_while_the_track_reloads_keeps_the_let_go() {
         PlayerEvent::PlayRequestIdChanged { play_request_id } => Some(*play_request_id), _ => None });
     assert_eq!(again, request, "a seek while loading is the same request");
     r.settled();
+    assert!(host_device::knows(), "a seek during the move: not yet");
 
     engine::set_keep_sounding(false);
     r.settled();
@@ -244,13 +246,41 @@ fn a_let_go_of_a_replaced_device_does_not_settle_on_the_new_one() {
     r.let_go(CONNECTION);
     assert!(host_device::knows(), "sounding: settled when it stops");
 
-    // The new device, active: Spirc's handle_activate says so through the player.
+    // The new device, active: Spirc's handle_activate says so through the
+    // player. What holds the let-go off it is that it is another device
+    // (DEVICE_GENERATION), not its activation.
     host_device::replaced("c2").unwrap();
     r.player.emit_session_connected_event("c2".into(), String::new());
     r.player.pause();
     r.next("that it paused", |e| matches!(e, PlayerEvent::Paused { .. }).then_some(()));
     r.settled();
     assert!(host_device::knows(), "the pause on the new device is not the old let-go's");
+}
+
+// A move to Soloist with the let-go pending, and the listener choosing "this
+// phone" meanwhile: `engine::take_over` activates the same device, and Spirc
+// says so (`handle_activate`) with its context still empty. That activation
+// cancelled the let-go, and SPIRC_KNOWS stayed up over a device with no queue:
+// after the move, play and next went to a device that drops them.
+#[test]
+fn taking_the_music_back_on_this_phone_during_a_move_keeps_the_let_go() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(60_000);
+    r.playing();
+    engine::set_keep_sounding(true);
+    r.let_go(CONNECTION);
+
+    // What take_over brings about, on the same device and connection.
+    r.player.emit_session_connected_event(CONNECTION.into(), String::new());
+    r.settled();
+    assert!(host_device::knows(), "still sounding for the move: not yet");
+
+    // The move over: the app pauses librespot, then clears the mark.
+    r.player.pause();
+    r.next("that it paused", |e| matches!(e, PlayerEvent::Paused { .. }).then_some(()));
+    engine::set_keep_sounding(false);
+    r.settled();
+    assert!(!host_device::knows(), "an activation alone gave the device no queue");
 }
 
 // The same with the pause before the new device has said it is active.

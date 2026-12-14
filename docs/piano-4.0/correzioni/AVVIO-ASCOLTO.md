@@ -582,3 +582,56 @@ ricarica dello stesso brano o un seek mentre carica non contano.
 4. **Brano lasciato da un altro dispositivo.** Chiudi Spotify sul PC mentre è in pausa. Apri l'app
    e premi play sul brano del PC che vedi a schermo.
    - **Atteso:** parte quel brano, non la vecchia coda del telefono.
+
+## Ritocchi finali
+
+Lavoro del 14 dicembre 2026, notte, sulla VM, ramo `t3/fluidify-avvio-4` partito da `71a19d64` e
+pubblicato anche come `t3/fluidify-avvio`. Il controllo finale diceva **«pronto con ritocchi»**: gli
+8 punti del giro prima chiusi, tre minori ancora aperti. Niente telefono, solo prove automatiche.
+
+### In breve, per Alessio
+
+- **Soloist, poi «questo telefono».** Se durante una prova di Soloist scegli «questo telefono» nel
+  selettore dei dispositivi, il motore non crede più che il dispositivo di librespot abbia la coda.
+  Prima ci credeva, e play e salti finivano a un dispositivo che li butta: lo stesso difetto di
+  partenza, per un'altra strada.
+- Il resto sono prove più strette, nessun altro cambio di comportamento.
+
+### Punto per punto
+
+| # | Punto | Esito | Cosa e perché |
+|---|---|---|---|
+| 1 | `inactive_rules.rs`: `SessionConnected` azzera il let-go | **fatto** | Il ramo è tolto: `Heard::SessionConnected` si sente e non cambia niente. `take_over()` (`engine.rs`) manda solo `activate()`, e Spirc resta con il contesto vuoto. La riconnessione resta coperta da `DEVICE_GENERATION`. Un'attivazione che porta davvero la coda arriva con un `PlayRequestIdChanged` nuovo, oppure da `adopt_now`. Commento del modulo e di `Heard` aggiornati. Nella regola, il secondo blocco di `a_let_go_of_a_device_since_replaced_is_not_settled_on_the_new_one` ora dice il contrario: stesso dispositivo attivo di nuovo, niente caricato, il let-go si chiude allo `Stopped`. Il primo blocco sente anche l'attivazione del dispositivo nuovo. Nella prova nativa `a_let_go_of_a_replaced_device_does_not_settle_on_the_new_one` cambia solo il commento: a tenere su `SPIRC_KNOWS` è la generazione, non l'attivazione. Prove nuove, una per parte: `taking_the_music_back_on_this_phone_during_a_move_keeps_the_let_go`. Suona, parte il passaggio a Soloist, il dispositivo lascia, arriva il `SessionConnected` dello stesso dispositivo (quello che fa `take_over`), poi pausa e fine del passaggio. A fine prova `SPIRC_KNOWS` è giù. |
+| 2 | `let_go_tests.rs`: manca il controllo intermedio | **fatto** | Dopo il `r.settled()` che segue la ricarica e quello che segue il seek, e prima di `set_keep_sounding(false)`, c'è `assert!(host_device::knows())`. Così le due prove dicono anche che la ricarica e il seek non fanno scendere la bandiera troppo presto. |
+| 3 | `InactiveDeviceResumeTest`: lo stato in ritardo mai acceso | **fatto** | Nuovo `screenSaysSoloist()`, che scrive `RemoteConnect._soloistActive` per riflessione come fa già `PlaybackServiceReviewTest`. `@After` lo rimette a falso. `aPlayRightAfterThePcTookTheMusicFromSoloistTakesNothing` lo accende prima del let-go: lo schermo dice ancora Soloist, la lettura viva dice il PC. |
+
+### Le corse «rosse»
+
+| Corsa | Su cosa | Esito |
+|---|---|---|
+| Rust, sull'host | Le prove nuove e adattate, con il vecchio ramo `SessionConnected` rimesso per l'occasione | **FAIL voluto**: 3 su 21 (`inactive_rules` e `let_go_tests`). Cadono il secondo blocco adattato e le due `taking_the_music_back_on_this_phone_during_a_move_keeps_the_let_go`, sull'asserzione di `SPIRC_KNOWS`. |
+| `fy-avvio4-rosso` | `InactiveDeviceResumeTest` con `musicElsewhere()` riportata alla logica di `9d7d9208` (`soloistActive` letto per primo, poi `elsewhereCommand`) | **FAIL voluto** in 2 min 58 s: 2 su 25. `aPlayRightAfterThePcTookTheMusicFromSoloistTakesNothing` cade con `[Load(index=0, playing=true, position=12000)]`, cioè la musica rubata al PC. Senza lo stato in ritardo passava. L'altra è `aPlayWithSoloistOnTheAccountLoadsTheQueue`, già rossa sul codice vecchio nel giro prima. |
+
+### Le corse
+
+| Corsa | Cosa | Esito |
+|---|---|---|
+| Rust | `cargo test --lib` sull'host, fuori dalla coda | **PASS**: 59 su 59 (erano 57: +1 `inactive_rules`, +1 `let_go_tests`). `let_go_tests` e `manual_offline_tests` ripetute 3 volte: sempre 14 su 14. `rustc --test native/src/inactive_rules.rs`: 14 su 14. |
+| `fy-avvio4-con-soloist` | Con Soloist: `-Pfluidify.soloist=true -Pfluidify.coreAbis=arm64-v8a,armeabi-v7a :app:assembleDebug :wear:assembleDebug :app:checkReleaseManifestComponents :wear-protocol:test :soloist:testDebugUnitTest :core:testDebugUnitTest :wear:testDebugUnitTest :app:testDebugUnitTest` | **FAIL d'ambiente** in 14 min 18 s, picco 10.059 MB. Core Rust ricompilato per le due ABI (solo l'avviso già noto di `squarecore`), due APK fatti, manifest D7 a posto. Prove: app 2.708 (352 classi), core 63, soloist 197, wear 203, wear-protocol 97, cioè **3.268**. 25 rosse, tutte con `User limit of inotify instances reached or too many open files`, in 6 classi d'interfaccia che non toccano il lettore: `I09CollectionSearchUiTest` (7), `SaltoLibrarySearchSortTest` (6), `I09DownloadStatusUiTest` (4), `L9ArtistPageUiTest` (4), `C14LibraryDuplicatesTest` (3), `L10SearchPagingUiTest` (1). |
+| `fy-avvio4-con-soloist-rilancio` | Le 6 classi colpite, con Soloist | **PASS** in 97 s: 25 su 25. |
+| `fy-avvio4-senza-soloist` | Senza Soloist: `:app:checkReleaseManifestComponents :app:testDebugUnitTest :wear:testDebugUnitTest` | **FAIL d'ambiente** in 11 min 5 s, picco 7.889 MB. Manifest D7 passato. Prove: app 2.708 (352 classi), wear 203 (40 classi). Le stesse 25 rosse, nelle stesse 6 classi, tutte per il limite `inotify`. |
+| `fy-avvio4-senza-soloist-rilancio` | Le 6 classi colpite, senza Soloist | **PASS** in 142 s: 25 su 25. |
+
+Il numero di prove Kotlin non cambia: la prova del punto 3 era già contata, ora è più stretta. Con
+le corse complete e i rilanci, tutto è verde con e senza Soloist. Nessun fallimento viene dal codice
+di questo ramo.
+
+### File toccati in questo giro
+
+| File | Cosa |
+|---|---|
+| `native/src/inactive_rules.rs` | Tolto il ramo che azzerava il let-go su `SessionConnected`. Commenti del modulo e di `Heard` aggiornati. Prova adattata e prova nuova: le prove passano da 13 a 14. |
+| `native/src/let_go_tests.rs` | Due controlli intermedi. Commento della prova sulla riconnessione. Prova nuova sul motore vero: da 6 a 7. |
+| `app/.../playback/InactiveDeviceResumeTest.kt` | `screenSaysSoloist()`, azzerato in `@After`. Lo stato in ritardo acceso nella prova del PC. |
+
+Non sono toccati il sottomodulo `engine`, `engine.rs` né il codice Kotlin di produzione.

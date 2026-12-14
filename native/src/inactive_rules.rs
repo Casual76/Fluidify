@@ -38,8 +38,11 @@
 //!   seek while a track loads: nobody told the device anything then;
 //! * never on another device than the one that let go: a reconnection puts
 //!   a new one in place ([`Now::device`], `DEVICE_GENERATION`), which adopts
-//!   the queue, and the device becoming active again (`SessionConnected`,
-//!   Spirc's `handle_activate`) holds it as well.
+//!   the queue. The same device becoming active again (`SessionConnected`,
+//!   Spirc's `handle_activate`) is not enough: `engine::take_over` activates
+//!   it and nothing more, and Spirc's context stays empty. An activation that
+//!   does bring the queue back comes with a load, a new `PlayRequestIdChanged`,
+//!   or through the engine's own adoption (`adopt_now`).
 
 /// The player events the let-go reads, by librespot's names, and the one the
 /// engine adds. The forwarder maps `PlayerEvent` onto these one to one.
@@ -48,7 +51,8 @@ pub enum Heard<'a> {
     /// `SessionDisconnected` for `connection_id`; `current` is the engine's
     /// session now.
     SessionDisconnected { connection_id: &'a str, current: &'a str },
-    /// `SessionConnected`: Spirc says its device is active again.
+    /// `SessionConnected`: Spirc says its device is active again. Heard and
+    /// let pass: an activation alone gives the device no queue.
     SessionConnected { connection_id: &'a str, current: &'a str },
     /// Sent by every load, before anything else about it, and again with the
     /// same id by a seek while that load is still loading.
@@ -105,12 +109,10 @@ impl LetGo {
                     true
                 }
             }
-            Heard::SessionConnected { connection_id, current } => {
-                if same_session(connection_id, current) {
-                    self.pending = None;
-                }
-                false
-            }
+            // Not the end of a let-go: `take_over` activates the device and
+            // leaves Spirc with no context. Whatever does give it one back is
+            // a load, heard below, or the adoption.
+            Heard::SessionConnected { .. } => false,
             Heard::PlayRequestIdChanged { play_request_id } => {
                 if self.request != Some(play_request_id) {
                     self.pending = None;
@@ -352,23 +354,45 @@ mod tests {
         f.hear(Heard::Playing);
         f.disconnected();
         f.now.device += 1;
+        f.hear(Heard::SessionConnected { connection_id: "c2", current: "c2" });
         f.hear(Heard::Paused);
         assert!(f.knows);
 
+        // The same device active again, and nothing loaded: Spirc's context is
+        // still empty, and the let-go stands.
         let mut f = Forwarder::new();
         f.hear(Heard::Playing);
         f.disconnected();
         f.hear(Heard::SessionConnected { connection_id: "c1", current: "c1" });
         f.hear(Heard::Stopped);
-        assert!(f.knows, "active again: it holds what it plays");
+        assert!(!f.knows, "an activation alone gives the device no queue");
 
-        // Another session's word does not end it.
+        // Another session's word does not end it either.
         let mut f = Forwarder::new();
         f.hear(Heard::Playing);
         f.disconnected();
         f.hear(Heard::SessionConnected { connection_id: "old", current: "c1" });
         f.hear(Heard::Stopped);
         assert!(!f.knows);
+    }
+
+    // A move to Soloist with the let-go pending, and the listener choosing
+    // "this phone" in the device picker meanwhile: `take_over` activates the
+    // device and Spirc says so, with its context still empty. Taken for the end
+    // of the let-go, SPIRC_KNOWS stayed up over a device with no queue: the
+    // song on screen did not start after the move, nor did the next.
+    #[test]
+    fn taking_the_music_back_on_this_phone_during_a_move_keeps_the_let_go() {
+        let mut f = Forwarder::new();
+        f.hear(Heard::Playing);
+        f.keep_sounding(true);
+        f.disconnected();
+        f.hear(Heard::SessionConnected { connection_id: "c1", current: "c1" });
+        assert!(f.knows, "still sounding for the move");
+        f.hear(Heard::Paused);
+        f.keep_sounding(false);
+        f.hear(Heard::KeepSoundingOff);
+        assert!(!f.knows, "the end of the move settles the let-go");
     }
 
     // The end of a move with no let-go in it, and a pause with none: nothing.

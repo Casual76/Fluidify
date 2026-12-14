@@ -7,10 +7,12 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Looper
 import androidx.media3.common.Player
+import dev.lelonio.square.data.RemoteConnect
 import dev.lelonio.square.data.RemotePlayback
 import dev.lelonio.square.data.RemoteQueue
 import dev.lelonio.square.data.RemoteQueueItem
 import dev.lelonio.square.data.SpotifyNetworkPolicy
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,11 +47,23 @@ class InactiveDeviceResumeTest {
     @After fun release() {
         rigs.asReversed().forEach { it.player.release() }
         idle()
+        screenSaysSoloist(false)
         SpotifyNetworkPolicy.setManual(false)
         idle()
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    /**
+     * What the screen last drew about Soloist (RemoteConnect.soloistActive),
+     * which follows the cluster a moment late; set by hand, as
+     * PlaybackServiceReviewTest does.
+     */
+    private fun screenSaysSoloist(onSoloist: Boolean) {
+        org.robolectric.util.ReflectionHelpers.getField<MutableStateFlow<Boolean>>(RemoteConnect, "_soloistActive")
+            .value = onSoloist
+        idle()
+    }
     private data class Load(val index: Int, val playing: Boolean, val position: Int)
 
     /**
@@ -471,6 +485,7 @@ class InactiveDeviceResumeTest {
         r.soloist = "soloist"
         r.pausedOn(0)
         r.elsewhere = true; r.activeDevice = "pc"
+        screenSaysSoloist(true) // the late word: the cluster update not drawn yet
         r.deviceWentInactive(0, adopted)
         r.remoteRefreshes = 0
 
