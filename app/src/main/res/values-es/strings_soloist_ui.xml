@@ -116,6 +116,7 @@
     <string name="soloist_quality_high">Alta</string>
     <string name="soloist_quality_very_high">Muy alta</string>
     <string name="soloist_quality_lossless">Sin pérdida</string>
+    <string name="soloist_lossless_hint">Disponible con Soloist, una función experimental, si tu plan de Spotify lo incluye.</string>
     <string name="soloist_quality_wifi_note">Aquí «Automática» significa %1$s. Sin pérdida funciona también con Bluetooth, pero se nota con cable o un DAC USB. Si la red no aguanta, la calidad baja sola.</string>
     <string name="soloist_quality_mobile_note">Aquí «Automática» significa %1$s, o Normal en itinerancia o con el ahorro de datos. Sin pérdida gasta unos 600 MB por hora.</string>
     <string name="soloist_crossfade_note">Con Soloist este fundido está apagado: Soloist suena tal cual, con las transiciones de Spotify.</string>

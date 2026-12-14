@@ -117,6 +117,7 @@
     <string name="soloist_quality_high">Alta</string>
     <string name="soloist_quality_very_high">Molto alta</string>
     <string name="soloist_quality_lossless">Lossless</string>
+    <string name="soloist_lossless_hint">Disponibile con Soloist, una funzione sperimentale, se il tuo abbonamento Spotify lo include.</string>
     <string name="soloist_quality_wifi_note">Qui «Automatica» vuol dire %1$s. Il lossless va anche col Bluetooth, ma lo senti con un cavo o un DAC USB. Se la rete non regge, la qualità scende da sola.</string>
     <string name="soloist_quality_mobile_note">Qui «Automatica» vuol dire %1$s, oppure Normale in roaming o col risparmio dati. Il lossless consuma circa 600 MB l’ora.</string>
     <string name="soloist_crossfade_note">Con Soloist questa dissolvenza è spenta: Soloist suona la musica così com’è, con le transizioni di Spotify.</string>

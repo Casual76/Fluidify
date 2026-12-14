@@ -78,6 +78,7 @@ import dev.antigravity.fluidengine.ui.fluid.fluidAppearanceSection
 import dev.antigravity.fluidengine.ui.fluid.lab.fluidExperimentsSection
 import dev.antigravity.fluidengine.foundation.EngineSettings
 import dev.antigravity.fluidengine.foundation.ThemeMode
+import dev.antigravity.fluidengine.foundation.lab.FluidLab
 import dev.antigravity.fluidengine.ui.fluid.fluidUpdateSection
 import dev.antigravity.fluidengine.ui.fluid.release
 import dev.lelonio.square.SquareApplication
@@ -108,6 +109,7 @@ import dev.lelonio.square.playback.SoloistFront
 import dev.lelonio.square.ui.player.SoloistPlayerEffects
 import dev.lelonio.square.data.EffectQuality
 import dev.lelonio.square.data.Quality
+import dev.lelonio.square.data.QualityStore
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.Artwork
 import dev.lelonio.square.ui.theme.Ink
@@ -403,7 +405,7 @@ fun SettingsScreen(
         }
 
         if (open == SettingsPage.Playback) item("quality") {
-            QualitySection()
+            QualitySection(app.quality, app.experimentLab)
 
             DownloadsSection()
         }
@@ -932,11 +934,7 @@ internal fun CrossfadeSection(store: CrossfadeStore, soloistOn: Boolean) {
 }
 
 @Composable
-private fun QualitySection() {
-    val context = LocalContext.current
-    val store = remember(context) {
-        (context.applicationContext as dev.lelonio.square.SquareApplication).quality
-    }
+internal fun QualitySection(store: QualityStore, lab: FluidLab) {
     val chosen by store.quality.collectAsStateWithLifecycle()
 
     Section(
@@ -965,6 +963,7 @@ private fun QualitySection() {
                 },
             )
         }
+        SoloistLosslessRow(lab)
     }
 }
 

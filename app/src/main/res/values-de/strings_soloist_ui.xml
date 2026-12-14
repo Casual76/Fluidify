@@ -116,6 +116,7 @@
     <string name="soloist_quality_high">Hoch</string>
     <string name="soloist_quality_very_high">Sehr hoch</string>
     <string name="soloist_quality_lossless">Verlustfrei</string>
+    <string name="soloist_lossless_hint">Mit der experimentellen Funktion Soloist verfügbar, wenn dein Spotify-Abo diese Qualität bietet.</string>
     <string name="soloist_quality_wifi_note">Automatisch heißt hier %1$s. Verlustfrei geht auch mit Bluetooth, hören kannst du es aber mit Kabel oder USB-DAC. Hält das Netz nicht mit, sinkt die Qualität von selbst.</string>
     <string name="soloist_quality_mobile_note">Automatisch heißt hier %1$s, oder Normal beim Roaming und mit Datensparmodus. Verlustfrei braucht etwa 600 MB pro Stunde.</string>
     <string name="soloist_crossfade_note">Mit Soloist ist diese Überblendung aus: Soloist spielt unverändert, mit den Übergängen von Spotify.</string>

@@ -116,6 +116,7 @@
     <string name="soloist_quality_high">ऊँची</string>
     <string name="soloist_quality_very_high">बहुत ऊँची</string>
     <string name="soloist_quality_lossless">लॉसलेस</string>
+    <string name="soloist_lossless_hint">अगर आपका Spotify प्लान इसे सपोर्ट करता है, तो आप प्रायोगिक सुविधा Soloist से सुन सकते हैं।</string>
     <string name="soloist_quality_wifi_note">यहाँ स्वचालित का मतलब %1$s है। लॉसलेस Bluetooth पर भी चलता है, पर फ़र्क़ केबल या USB DAC से सुनाई देता है। नेटवर्क साथ न दे तो क्वालिटी अपने आप घटती है।</string>
     <string name="soloist_quality_mobile_note">यहाँ स्वचालित का मतलब %1$s है, या रोमिंग में और डेटा सेवर चालू हो तो सामान्य। लॉसलेस लगभग 600 MB प्रति घंटा लेता है।</string>
     <string name="soloist_crossfade_note">Soloist के साथ यह क्रॉसफ़ेड बंद है: Soloist संगीत को जैसा है वैसा, Spotify के अपने ट्रांज़िशन के साथ चलाता है।</string>

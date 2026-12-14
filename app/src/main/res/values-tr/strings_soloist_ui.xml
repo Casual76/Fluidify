@@ -116,6 +116,7 @@
     <string name="soloist_quality_high">Yüksek</string>
     <string name="soloist_quality_very_high">Çok yüksek</string>
     <string name="soloist_quality_lossless">Kayıpsız</string>
+    <string name="soloist_lossless_hint">Spotify aboneliğin destekliyorsa deneysel Soloist özelliğiyle dinleyebilirsin.</string>
     <string name="soloist_quality_wifi_note">Burada «Otomatik» %1$s demek. Kayıpsız Bluetooth ile de çalışır ama farkı kabloyla ya da USB DAC ile duyarsın. Ağ yetişmezse kalite kendiliğinden düşer.</string>
     <string name="soloist_quality_mobile_note">Burada «Otomatik» %1$s demek; dolaşımda ya da Veri Tasarrufu açıkken Normal. Kayıpsız saatte yaklaşık 600 MB kullanır.</string>
     <string name="soloist_crossfade_note">Soloist ile bu geçiş kapalıdır: Soloist müziği olduğu gibi, Spotify’ın kendi geçişleriyle çalar.</string>
