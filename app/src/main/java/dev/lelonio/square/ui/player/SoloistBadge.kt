@@ -39,16 +39,12 @@ import dev.lelonio.square.playback.soloist.Soloist
 import dev.lelonio.square.playback.soloist.SoloistBadges
 
 /**
- * Which of the player's effect controls apply. With Soloist in front none
- * does (Alessio, D2: Soloist plays untouched): karaoke is hidden, the lyrics
- * button stops marking it, and the badge says why. Pure, for the tests.
+ * D2. The karaoke dial and marks, effect quality (speed/pitch) and our crossfade all
+ * follow the player in front. Soloist has its own output, including Spotify's Mix
+ * transitions. Switching players never writes the listener's effect preferences.
  */
 object SoloistPlayerEffects {
-    /** The karaoke dial, its badge and its mark on the lyrics button. */
-    fun karaoke(soloistFront: Boolean): Boolean = !soloistFront
-
-    /** Fluidify's own crossfade (Soloist's transitions are Spotify's: Mix). */
-    fun crossfade(soloistFront: Boolean): Boolean = !soloistFront
+    fun available(soloistFront: Boolean): Boolean = !soloistFront
 }
 
 /**

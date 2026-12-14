@@ -916,7 +916,7 @@ fun PlayerScreen(
                                 SoloistPlayerBadge()
                             }
                             androidx.compose.animation.AnimatedVisibility(
-                                visible = karaokeAmount > 0f && SoloistPlayerEffects.karaoke(soloistFront),
+                                visible = karaokeAmount > 0f && SoloistPlayerEffects.available(soloistFront),
                                 enter = fadeIn(FluidMotion.fadeIn(220)),
                                 exit = fadeOut(FluidMotion.fadeOut(180)),
                                 modifier = Modifier
@@ -2675,7 +2675,7 @@ internal fun LyricsStage(
 
         // Not with Soloist in front: its audio does not go through Fluidify's output (S6).
         val soloistFront by dev.lelonio.square.playback.SoloistFront.active.collectAsStateWithLifecycle()
-        if (SoloistPlayerEffects.karaoke(soloistFront)) KaraokeDial(
+        if (SoloistPlayerEffects.available(soloistFront)) KaraokeDial(
             amount = karaoke,
             onChange = dev.lelonio.square.playback.AudioEffects::setKaraoke,
             expandSignal = expandSignal,

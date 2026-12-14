@@ -124,7 +124,7 @@
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
     <string name="soloist_badge_spoken">Suena con Soloist, %1$s</string>
     <string name="soloist_badge_title">Suena con Soloist</string>
-    <string name="soloist_effects_off">Soloist es el reproductor de Spotify y suena la música tal cual: el karaoke y el fundido de Fluidify están apagados mientras suena. Los ajustes de Soloist están en Ajustes, App.</string>
+    <string name="soloist_effects_off">Soloist mantiene la velocidad y el tono originales, sin reverberación, karaoke ni fundido de Fluidify. Tus ajustes vuelven a aplicarse cuando suena el reproductor integrado.</string>
     <string name="soloist_ok">OK</string>
 
     <string name="soloist_licences">Licencias de Soloist</string>

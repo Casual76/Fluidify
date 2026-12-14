@@ -133,7 +133,7 @@
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
     <string name="soloist_badge_spoken">Plays with Soloist, %1$s</string>
     <string name="soloist_badge_title">Playing with Soloist</string>
-    <string name="soloist_effects_off">Soloist is Spotify’s player and plays the music untouched: karaoke and Fluidify’s crossfade are off while it plays. Soloist’s settings are in Settings, App.</string>
+    <string name="soloist_effects_off">Soloist plays music at its original speed and pitch, without reverb, karaoke or Fluidify’s crossfade. Your settings return when the built-in player takes over.</string>
     <string name="soloist_ok">OK</string>
 
     <!-- Licences -->

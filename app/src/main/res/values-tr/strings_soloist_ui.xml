@@ -124,7 +124,7 @@
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
     <string name="soloist_badge_spoken">Soloist ile çalıyor, %1$s</string>
     <string name="soloist_badge_title">Soloist ile çalıyor</string>
-    <string name="soloist_effects_off">Soloist, Spotify’ın oynatıcısıdır ve müziği olduğu gibi çalar: o çalarken karaoke ve Fluidify’ın geçişi kapalıdır. Soloist ayarları Ayarlar, Uygulama altındadır.</string>
+    <string name="soloist_effects_off">Soloist müziği orijinal hızında ve tonunda çalar. Yankı, karaoke ve Fluidify’ın geçişi kapalıdır. Yerleşik oynatıcı devreye girdiğinde ayarların yeniden geçerli olur.</string>
     <string name="soloist_ok">Tamam</string>
 
     <string name="soloist_licences">Soloist lisansları</string>

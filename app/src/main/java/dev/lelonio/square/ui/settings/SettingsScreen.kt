@@ -102,6 +102,10 @@ import dev.lelonio.square.R
 import dev.lelonio.square.data.AppThemeMode
 import dev.lelonio.square.data.AppLanguages
 import dev.lelonio.square.data.CrossfadeSteps
+import dev.lelonio.square.data.CrossfadeStore
+import dev.lelonio.square.data.EffectQualityStore
+import dev.lelonio.square.playback.SoloistFront
+import dev.lelonio.square.ui.player.SoloistPlayerEffects
 import dev.lelonio.square.data.EffectQuality
 import dev.lelonio.square.data.Quality
 import dev.lelonio.square.ui.MainViewModel
@@ -406,11 +410,7 @@ fun SettingsScreen(
 
         // Also librespot's: the crossfade is mixed by the engine's own player.
         if (open == SettingsPage.Playback) item("crossfade") {
-            CrossfadeSection()
-            // With Soloist the effects are off and its transitions are Spotify's (S6, S7).
-            if (soloistOn) {
-                FluidSectionFootnote(stringResource(R.string.soloist_crossfade_note))
-            }
+            CrossfadeSection(app.crossfade, soloistOn)
         }
 
         // Under Playback and not in the player, which is where the app this fork
@@ -451,9 +451,8 @@ fun SettingsScreen(
             }
         }
 
-        // The effects run on our own output, so this one holds for both backends.
         if (open == SettingsPage.Playback) item("effect-quality") {
-            EffectQualitySection()
+            EffectQualitySection(app.effectQuality)
         }
 
         // First under App, and deliberately above the glass: this is the one
@@ -748,11 +747,9 @@ private fun CanvasSection() {
 }
 
 @Composable
-private fun EffectQualitySection() {
-    val context = LocalContext.current
-    val store = remember(context) {
-        (context.applicationContext as dev.lelonio.square.SquareApplication).effectQuality
-    }
+internal fun EffectQualitySection(store: EffectQualityStore) {
+    val soloistFront by SoloistFront.active.collectAsStateWithLifecycle()
+    if (!SoloistPlayerEffects.available(soloistFront)) return
     val chosen by store.quality.collectAsStateWithLifecycle()
 
     Section(
@@ -906,10 +903,11 @@ private fun WidgetSection() {
 }
 
 @Composable
-private fun CrossfadeSection() {
-    val context = LocalContext.current
-    val store = remember(context) {
-        (context.applicationContext as dev.lelonio.square.SquareApplication).crossfade
+internal fun CrossfadeSection(store: CrossfadeStore, soloistOn: Boolean) {
+    val soloistFront by SoloistFront.active.collectAsStateWithLifecycle()
+    if (!SoloistPlayerEffects.available(soloistFront)) {
+        FluidSectionFootnote(stringResource(R.string.soloist_effects_off))
+        return
     }
     val chosen by store.seconds.collectAsStateWithLifecycle()
 
@@ -930,6 +928,7 @@ private fun CrossfadeSection() {
             ) { store.set(seconds) }
         }
     }
+    if (soloistOn) FluidSectionFootnote(stringResource(R.string.soloist_crossfade_note))
 }
 
 @Composable

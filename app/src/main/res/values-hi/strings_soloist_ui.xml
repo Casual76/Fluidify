@@ -124,7 +124,7 @@
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
     <string name="soloist_badge_spoken">Soloist से चल रहा है, %1$s</string>
     <string name="soloist_badge_title">Soloist से चल रहा है</string>
-    <string name="soloist_effects_off">Soloist, Spotify का प्लेयर है और संगीत को जैसा है वैसा चलाता है: इसके चलते समय कराओके और Fluidify का क्रॉसफ़ेड बंद रहते हैं। Soloist की सेटिंग सेटिंग, ऐप में हैं।</string>
+    <string name="soloist_effects_off">Soloist संगीत को मूल गति और सुर में चलाता है। गूँज, कराओके और Fluidify का क्रॉसफ़ेड बंद रहते हैं। बिल्ट-इन प्लेयर के चालू होते ही आपकी सेटिंग फिर से लागू हो जाती हैं।</string>
     <string name="soloist_ok">ठीक है</string>
 
     <string name="soloist_licences">Soloist के लाइसेंस</string>

@@ -16,10 +16,8 @@ class SoloistUiTest {
 
     @Test
     fun `with Soloist in front the effect controls are hidden`() {
-        assertFalse(SoloistPlayerEffects.karaoke(soloistFront = true))
-        assertFalse(SoloistPlayerEffects.crossfade(soloistFront = true))
-        assertTrue(SoloistPlayerEffects.karaoke(soloistFront = false))
-        assertTrue(SoloistPlayerEffects.crossfade(soloistFront = false))
+        assertFalse(SoloistPlayerEffects.available(soloistFront = true))
+        assertTrue(SoloistPlayerEffects.available(soloistFront = false))
     }
 
     @Test
