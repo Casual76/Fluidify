@@ -101,6 +101,11 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
   - **Integrazione 8:** con Soloist 3.426 PASS, senza Soloist 2.992 PASS, manifest uguali, `cargo test` 59/59. Nessuna caduta inotify, e le tre instabili note sono passate.
   - Da guardare sul telefono: i volti degli amici in Home ora mostrano «+N» oltre 4 (prima il numero era tolto apposta); il disco di Ripeti non segue la pressione come Casuale (servirebbe l'engine).
   - **APK `.e4` con Soloist** in compilazione sul PC dalle 22:5x (`fy-integr8-e4`).
+- **APK `.e4` per la prova con Alessio pronto alle 23:0x** (PC, `fy-integr8-e4`, PASS in 15 min, `:app:assembleDebug -Pfluidify.soloist=true -Pfluidify.coreAbis=arm64-v8a` su `5a30494f`, cioè il codice di `69f194d0`).
+  - Copia in sola lettura: `C:\Users\casua\Documents\Fluidify-prove\fluidify-e4-5a30494f.apk`, 78.418.297 byte, SHA-256 `20cd0123f36523c1ec3f5f5669bd260d659635088869194d4a95cedf11887950`.
+  - `aapt2`: `dev.pampa.fluidify.e4`, 2.1.0-beta.7 (31), `application-debuggable`. `apksigner`: firma di debug locale `d7a409a3…`.
+  - Le 12 librerie di Soloist più `libsquarecore.so`, solo ARM64. `libsqguard.so` `4af04d1b…` e `libsqlaunch.so` `fb019c44…` sono compilate sul PC: gli hash diversi da quelli della VM sono normali, il sorgente è lo stesso.
+  - **Non installato.** Si installa nella finestra S25 con Alessio.
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
