@@ -409,6 +409,14 @@
     <string name="fluid_appearance_theme_dark">गहरा</string>
     <string name="fluid_appearance_pure_black">शुद्ध काला</string>
     <string name="fluid_appearance_pure_black_detail">OLED स्क्रीन के लिए गहरी थीम में काली पृष्ठभूमि।</string>
+    <string name="fluid_appearance_glass_preference">काँच का रूप</string>
+    <string name="fluid_appearance_glass_preference_detail">पारदर्शी से, जो पीछे की चीज़ें दिखाता है, डिफ़ॉल्ट काँच तक, जो ज़्यादा धुंधला है।</string>
+    <string name="fluid_appearance_glass_preference_transparent">पारदर्शी</string>
+    <string name="fluid_appearance_glass_preference_default">डिफ़ॉल्ट</string>
+    <string name="fluid_appearance_from_shared">Pampa Store से</string>
+    <string name="fluid_appearance_local_choice">सिर्फ़ इस ऐप में</string>
+    <string name="fluid_appearance_follow_shared">फिर से Pampa Store के अनुसार</string>
+    <string name="fluid_appearance_follow_shared_detail">इस ऐप में किए गए चुनाव फिर से Pampa Store वाले हो जाते हैं।</string>
     <string name="theme_note">हल्का कवर को कागज़ की ओर ले जाता है, गहरा उसे अंधेरे की ओर। एक ही पृष्ठ, दो दिशाओं में पढ़ा हुआ।</string>
     <string name="sleep_timer">स्लीप टाइमर</string>
     <string name="sleep_timer_minutes">%1$d मिनट</string>

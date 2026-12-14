@@ -42,6 +42,7 @@ import dev.antigravity.fluidengine.ui.fluid.glassSurface
 import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBar
 import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBarDefaults
 import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBarGlass
+import dev.antigravity.fluidengine.ui.fluid.fluidNotificationFocusedField
 import dev.antigravity.fluidengine.ui.fluid.FluidNotificationHost
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidNotificationHostState
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidFloatingTabBarScrollConnection
@@ -64,8 +65,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import dev.lelonio.square.ui.components.FriendsPanel
-import dev.lelonio.square.ui.components.SharedTrackCard
 import dev.lelonio.square.ui.search.rememberHistoryRemoval
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -76,15 +75,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.text.style.TextOverflow
-import com.adamglin.phosphoricons.fill.XCircle
 import androidx.compose.ui.unit.sp
-import dev.antigravity.fluidengine.ui.fluid.fluidPressable
-import dev.antigravity.fluidengine.ui.fluid.fluidNotificationFocusedField
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.draggable
@@ -108,7 +100,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.navigation.NavBackStackEntry
@@ -142,11 +133,8 @@ import dev.lelonio.square.playback.AudioEffects
 import dev.lelonio.square.ui.home.HomeScreen
 import dev.lelonio.square.ui.library.LibraryScreen
 import dev.lelonio.square.ui.library.PlaylistScreen
-import dev.lelonio.square.ui.player.AddToPlaylistSheet
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.IntOffset
-import dev.lelonio.square.ui.components.TrackSheet
-import dev.lelonio.square.ui.components.TrackSheetAction
 import dev.lelonio.square.update.FluidifyUpdates
 import dev.lelonio.square.update.LocalUpdateController
 import dev.lelonio.square.update.UpdatePrompt
@@ -213,17 +201,7 @@ import com.adamglin.phosphoricons.regular.House
 import com.adamglin.phosphoricons.regular.MagnifyingGlass
 import com.adamglin.phosphoricons.regular.MusicNotes
 
-/** A name being asked for: null playlist means one that does not exist yet. */
-private data class NamingRequest(val playlist: CatalogPlaylist?)
-
-/** A track menu waiting to be drawn: what it is about, and where it points. */
-private data class TrackMenuRequest(
-    val track: dev.lelonio.square.data.CatalogTrack,
-    val removable: Boolean,
-    val removeOccurrence: (() -> Unit)? = null,
-    /** A recent search: the menu can take it out of the list too (L10). */
-    val removeFromHistory: (() -> Unit)? = null,
-)
+// NamingRequest and TrackMenuRequest live with the menus that draw them: see RootMenus.kt.
 
 /**
  * The tabs, in the order the bar puts them.
@@ -358,8 +336,9 @@ fun SquareApp(
 ) {
     val logIn: () -> Unit = { viewModel.logIn(openSpotifyLogin) }
     val connectWebApi: () -> Unit = { viewModel.connectWebApi(openSpotifyLogin) }
+    // P0: one count per run of this body. The tests hold it at one while a menu opens.
+    RecompositionMark(RootRecompositionName)
     val saveWrappedFile = dev.lelonio.square.ui.wrapped.rememberWrappedFileSave()
-    val radioRequest by viewModel.radioRequest.collectAsStateWithLifecycle()
     val playSelection: (List<CatalogTrack>, Int, String?, Boolean, String, Long) -> Unit =
         { tracks, index, uri, asContext, label, position ->
             viewModel.cancelRadio()
@@ -368,7 +347,6 @@ fun SquareApp(
     DisposableEffect(viewModel) { onDispose { viewModel.cancelRadio() } }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val playlistEntryRevision by viewModel.playlistEntryRevision.collectAsStateWithLifecycle()
-    val playlistEditFeedback by viewModel.playlistEditFeedback.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     // Read here, where every screen that needs them can be handed them. The two
@@ -418,10 +396,7 @@ fun SquareApp(
     val offlineNow by dev.lelonio.square.playback.OfflineMode.active
         .collectAsStateWithLifecycle()
     val offlineReason by dev.lelonio.square.playback.OfflineMode.reason.collectAsStateWithLifecycle()
-    val artistDownload by viewModel.artistDownload.collectAsStateWithLifecycle()
-    val downloadRemoval by viewModel.downloadRemoval.collectAsStateWithLifecycle()
-    val legacyDownloadChoice by viewModel.legacyDownloadChoice.collectAsStateWithLifecycle()
-    val legacyDownloadError by viewModel.legacyDownloadError.collectAsStateWithLifecycle()
+    // The download questions (artist, removal, the old downloads) are read by RootPlaylistAlerts.
 
     // The session as it was left, so the player has something to draw before
     // the media controller connects. Read once, off the saved queue.
@@ -451,7 +426,6 @@ fun SquareApp(
      */
     val elsewhereActive by dev.lelonio.square.data.RemoteConnect.elsewhereActive
         .collectAsStateWithLifecycle()
-    val inPlaylists by viewModel.inPlaylists.collectAsStateWithLifecycle()
     val homeShelves by viewModel.homeShelves.collectAsStateWithLifecycle()
     val remote = elsewhere?.takeIf { elsewhereActive }
     val remoteLabel = stringResource(R.string.playing_on, remote?.deviceName.orEmpty())
@@ -499,26 +473,13 @@ fun SquareApp(
     // someone who put the phone down to keep listening, is the one thing
     // leaving the app must not do.
 
-    // Speed and pitch, written to the player only once the slider settles.
-    //
-    // A drag produces a value every frame, and each one reconfigures the audio
-    // sink: on the ExoPlayer the local files play through, that is a flush every
-    // 8ms, which starves the output — the sound stops and the position falls
-    // back to where it stalled. The wait is short enough not to be felt after
-    // letting go, and the slider draws its own value meanwhile.
-    val effectsScope = rememberCoroutineScope()
-    var effectsJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    val setPlaybackParameters: (PlaybackParameters) -> Unit = { params ->
-        effectsJob?.cancel()
-        effectsJob = effectsScope.launch {
-            kotlinx.coroutines.delay(120)
-            player?.playbackParameters = params
-        }
-    }
+    // P12: the speed and pitch sheet is gone, and the debounced setter it used was never called
+    // again (PRESTAZIONI.md, menu 8). Removed with it.
     val accent by rememberArtworkColor(playback.artworkUrl)
 
     val recent by viewModel.recent.collectAsStateWithLifecycle()
-    val search by viewModel.search.collectAsStateWithLifecycle()
+    // The search state is collected by the search page and by the field in the bar, not here:
+    // read here, every keystroke recomposed the whole app.
     val searchHistoryState by viewModel.searchHistoryState.collectAsStateWithLifecycle()
     val searchHistory = searchHistoryState.entries
     val searchHistorySession = searchHistoryState.session
@@ -528,9 +489,7 @@ fun SquareApp(
     val feed by viewModel.feed.collectAsStateWithLifecycle()
     val playlistOrder by viewModel.playlistOrder.collectAsStateWithLifecycle()
     val pinnedPlaylists by viewModel.pinnedPlaylists.collectAsStateWithLifecycle()
-    val likedTracks by viewModel.likedTracks.collectAsStateWithLifecycle()
-    val friends by viewModel.friends.collectAsStateWithLifecycle()
-    val addFriendState by viewModel.addFriendState.collectAsStateWithLifecycle()
+    // Liked Songs, the friends and the player's lists are collected where they are drawn (P3).
     val followedArtists by viewModel.followedArtists.collectAsStateWithLifecycle()
     val savedAlbums by viewModel.savedAlbums.collectAsStateWithLifecycle()
     val videoFileId by viewModel.videoFileId.collectAsStateWithLifecycle()
@@ -555,33 +514,19 @@ fun SquareApp(
         if (!awaitAudible(localState, uri)) return@LaunchedEffect
         viewModel.lookUpVideo(uri)
     }
-    val devices by viewModel.devices.collectAsStateWithLifecycle()
-    val addToPlaylist by viewModel.addToPlaylist.collectAsStateWithLifecycle()
     // L11: each page's own order, by its address.
     val trackOrders by viewModel.trackOrders.collectAsStateWithLifecycle()
-    val onboarded by viewModel.onboarded.collectAsStateWithLifecycle()
+    val onboardedState = viewModel.onboarded.collectAsStateWithLifecycle()
+    val onboarded by onboardedState
 
     // Asked for again from the settings, after it has already been finished.
-    var showTutorial by remember { mutableStateOf(false) }
+    val showTutorialState = remember { mutableStateOf(false) }
+    var showTutorial by showTutorialState
 
-    // The open track menu, if any. Held here because the menu is drawn above
-    // everything the app puts over its screens.
-    var trackMenu by remember { mutableStateOf<TrackMenuRequest?>(null) }
-    // The playlist a long press opened the actions for.
-    var playlistMenu by remember { mutableStateOf<CatalogPlaylist?>(null) }
-    // What the menu may offer for the playlist it is open on. Defaults say yes,
-    // because the library's own rows are the account's own library: only the
-    // detail page, which can be a playlist belonging to anyone, ever says no.
-    var playlistMenuMine by remember { mutableStateOf(true) }
-    var playlistMenuSaved by remember { mutableStateOf(true) }
-    var deleting by remember { mutableStateOf<CatalogPlaylist?>(null) }
-    // A song somebody sent, waiting to be looked at; see SharedTrackCard.
-    var sharedTrack by remember { mutableStateOf<CatalogTrack?>(null) }
-    // Whether the friend list is open; the faces in the header open it.
-    var friendsOpen by remember { mutableStateOf(false) }
-    // Open when a name is being asked for; the playlist is null when the name is
-    // for one that does not exist yet.
-    var naming by remember { mutableStateOf<NamingRequest?>(null) }
+    // What is open above everything the app puts over its screens: the track and playlist menus,
+    // the shared song, the friends, the questions. Held here and written from here, read only by
+    // the menus themselves (RootMenus.kt): opening one does not run this body again (P3).
+    val menus = remember { RootMenus() }
 
     // Once, on the first composition that has a usable Web API session. The
     // ViewModel keeps what it fetched, so navigating away and back does not
@@ -606,7 +551,8 @@ fun SquareApp(
     // Fullscreen player is outside pageGlass. Modals above it must sample the player,
     // otherwise their blurred scrim replaces it with the library underneath.
     val playerModalGlass = dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop()
-    var playerAirPodsSettings by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // Held as a state and read only where it is drawn (the overlay and the player's back): P1.
+    val playerAirPodsSettingsState = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     /**
      * The artwork wash on its own, with nothing of the pages on top of it.
@@ -637,7 +583,12 @@ fun SquareApp(
      * What is actually behind a disc in a panel is the panel, and this is that.
      */
     val panelSurface = dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop()
-    val airPodsHost = dev.lelonio.square.ui.airpods.host.rememberAirPodsHostBinding()
+    // The app's one notice host, made here so the earbuds' host can speak through it too (their
+    // failures used to be the system's toasts). Provided to everything below, further down.
+    val notifications = rememberFluidNotificationHostState()
+    // P1: one stable object; the quick pane's flag and the earbuds' state are read where they are
+    // drawn, never here (see AirPodsHostBinding).
+    val airPodsHost = dev.lelonio.square.ui.airpods.host.rememberAirPodsHostBinding(notifications)
     val modalHost = dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassModalHostState()
     val morphMenu = dev.antigravity.fluidengine.ui.fluidphysics.rememberFluidMorphMenuState()
 
@@ -707,6 +658,27 @@ fun SquareApp(
     val haptics = dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics.current
     val scope = rememberCoroutineScope()
 
+    // P0: the add-to-playlist sheet is traced from the tap, from every place in here that opens it.
+    val openAddToPlaylist: (String?, String) -> Unit = { uri, name ->
+        FluidifyTrace.menuOpening(RootMenus.ADD_TO_PLAYLIST)
+        viewModel.openAddToPlaylist(uri, name)
+    }
+    // «Album not found» as the app's own notice, not the system's toast (COMPONENTI.md, the seven
+    // toasts): the same card, glass and place as every other message of the app, the sentence said once
+    // (no title: revisione, grave 3), and a second one in place of the first.
+    val albumNotFound = stringResource(R.string.album_not_found)
+    val sayAlbumNotFound: () -> Unit = {
+        scope.launch {
+            notifications.show(
+                AppNotices.notification(
+                    albumNotFound,
+                    dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning,
+                    group = "album-not-found",
+                ),
+            )
+        }
+    }
+
     // Remembered for the next launch. Written when the animation settles rather
     // than on every frame of the drag.
     LaunchedEffect(Unit) {
@@ -767,8 +739,23 @@ fun SquareApp(
     // there is nobody to ask.
     val canvasEnabled by preferences.canvasEnabled.collectAsStateWithLifecycle()
     val keepPlayerScreenOn by preferences.keepPlayerScreenOn.collectAsStateWithLifecycle()
-    val i13PlayerBackEnabled = !playerAirPodsSettings && !modalHost.isPresenting &&
-        !morphMenu.isOpen && !showTutorial && onboarded
+    // Whether the player's own back is live. Every modal in the app takes it away while it is up,
+    // so this changes with every menu that opens anywhere: it was read right here, and opening any
+    // modal (the earbuds' pane included) ran this whole body again. A derived state, read by the
+    // player's two back handlers only (P1, P3). Keyed on what it reads, so a new holder is never read
+    // through an old one.
+    val i13PlayerBackEnabled = remember(playerAirPodsSettingsState, modalHost, morphMenu, showTutorialState, onboardedState) {
+        derivedStateOf {
+            !playerAirPodsSettingsState.value && !modalHost.isPresenting &&
+                !morphMenu.isOpen && !showTutorialState.value && onboardedState.value
+        }
+    }
+    // The page under a player that has a modal over it is the player, recorded only while one is up
+    // (PRESTAZIONI.md: keeping it recorded always does not help the first opening). Read by the
+    // player's box, not here.
+    val playerModalSourceOn = remember(modalHost, morphMenu) {
+        derivedStateOf { modalHost.isOnScreen || morphMenu.isOnScreen }
+    }
 
     LaunchedEffect(playback.mediaId, canvasEnabled) {
         val uri = playback.mediaId
@@ -803,10 +790,8 @@ fun SquareApp(
         }
     }
 
-    val credits by viewModel.credits.collectAsStateWithLifecycle()
-    val creditsLoading by viewModel.creditsLoading.collectAsStateWithLifecycle()
-    val artistInfo by viewModel.artistInfo.collectAsStateWithLifecycle()
-    val artistLoading by viewModel.artistLoading.collectAsStateWithLifecycle()
+    // Credits and the artist's page are collected by the player (P3): opening Informazioni used to
+    // recompose the whole app twice, once for the spinner and once for the answer.
 
     // One small question per track: is this one saved? The player draws a heart
     // from the answer, and there is no other way to know without reading the
@@ -956,7 +941,6 @@ fun SquareApp(
         strings = dev.lelonio.square.ui.theme.rememberFluidifyUpdateStrings(),
     )
 
-    val notifications = rememberFluidNotificationHostState()
     // Tied to the authority session (entries + Binding.lineage from one flow): a removal still
     // waiting for its Undo when the session changes, signs out, or re-logs in is dropped unsaved
     // rather than written to another session.
@@ -983,6 +967,8 @@ fun SquareApp(
         dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop provides groundGlass,
         LocalFluidifyPageAmbient provides pageAmbient,
     ) {
+    // What the activity and the Wrapped saver say, into the same host (AppNotices).
+    NoticeRelay(notifications)
     SquareTheme(seed = accent.takeIf { playback.hasItem }) {
         dev.lelonio.square.ui.settings.FluidifyProblemReportHost(
             lab = (context.applicationContext as dev.lelonio.square.SquareApplication).experimentLab,
@@ -1001,7 +987,9 @@ fun SquareApp(
         val glassStore = remember(context) {
             (context.applicationContext as dev.lelonio.square.SquareApplication).glass
         }
-        val glassConfig by glassStore.config.collectAsStateWithLifecycle()
+        // What is left of the app's own glass settings (VETRO): the player's Canvas, read by the
+        // player, and the bar's fold, read by the bar. The glass itself follows the engine's
+        // setting shared through Pampa Store, which the theme reads (SquareTheme).
 
         // Asking to read the music on the phone.
         //
@@ -1164,7 +1152,7 @@ fun SquareApp(
                 LaunchedEffect(link) {
                     val uri = link?.uri ?: return@LaunchedEffect
                     if (uri.startsWith("spotify:track:")) {
-                        sharedTrack = viewModel.resolveTrack(uri)
+                        menus.openShared(viewModel.resolveTrack(uri))
                     } else {
                         openPlaylist(CatalogPlaylist(uri, ""))
                     }
@@ -1432,6 +1420,9 @@ fun SquareApp(
                         pageColor = dev.lelonio.square.ui.theme.pageFloor,
                     ) {
                         fluidifyComposable(Routes.HOME) {
+                            // Collected by the page that shows the faces, not by the root: the
+                            // list is read again every time the friends open (P3).
+                            val friends by viewModel.friends.collectAsStateWithLifecycle()
                             HomeScreen(
                                 airPods = airPodsHost.binding,
                                 state = state,
@@ -1464,7 +1455,7 @@ fun SquareApp(
                                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                                 friends = friends,
                                 onOpenFriends = {
-                                    friendsOpen = true
+                                    menus.openFriends()
                                     // Read again as it opens: what somebody is
                                     // playing is only worth showing if it is
                                     // what they are playing now.
@@ -1474,6 +1465,7 @@ fun SquareApp(
                         }
 
                         fluidifyComposable(Routes.SEARCH) {
+                            val search by viewModel.search.collectAsStateWithLifecycle()
                             SearchScreen(
                                 state = search,
                                 webApi = webApi,
@@ -1502,7 +1494,7 @@ fun SquareApp(
                                 hasPendingHistoryRemoval = historyRemoval.hasPending,
                                 onHistoryMenu = { track ->
                                     val menuSession = searchHistorySession
-                                    trackMenu = TrackMenuRequest(
+                                    menus.openTrack(TrackMenuRequest(
                                         track = track,
                                         removable = false,
                                         removeFromHistory = {
@@ -1511,16 +1503,16 @@ fun SquareApp(
                                                 menuSession,
                                             )
                                         },
-                                    )
+                                    ))
                                 },
                                 onEnqueue = onEnqueue,
                                 onTrackMenu = { track ->
-                                    trackMenu = TrackMenuRequest(
+                                    menus.openTrack(TrackMenuRequest(
                                         track = track,
                                         // Nothing to take a search result out
                                         // of: it belongs to no playlist here.
                                         removable = false,
-                                    )
+                                    ))
                                 },
                                 onOpenContext = { item ->
                                     // Remembered among the recent searches, as Square does (Alessio, 4/12).
@@ -1547,8 +1539,8 @@ fun SquareApp(
                                 playlistOrder = playlistOrder,
                                 pinned = pinnedPlaylists,
                                 canEdit = viewModel.canEditPlaylists,
-                                onCreatePlaylist = { naming = NamingRequest(null) },
-                                onPlaylistMenu = { playlistMenu = it },
+                                onCreatePlaylist = { menus.askName(NamingRequest(null)) },
+                                onPlaylistMenu = { menus.openPlaylist(it) },
                                 playlistActions = actions@{ playlist ->
                                     // The phone's own shelf and Liked Songs are
                                     // fixtures: pinnable at most, never renamed
@@ -1589,14 +1581,14 @@ fun SquareApp(
                                                 dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
                                                     label = rowRenameLabel,
                                                     icon = PhosphorIcons.Regular.PencilSimple,
-                                                ) { naming = NamingRequest(playlist) },
+                                                ) { menus.askName(NamingRequest(playlist)) },
                                             )
                                             add(
                                                 dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
                                                     label = rowDeleteLabel,
                                                     icon = PhosphorIcons.Regular.Trash,
                                                     destructive = true,
-                                                ) { deleting = playlist },
+                                                ) { menus.askDelete(playlist) },
                                             )
                                         }
                                     }
@@ -1784,10 +1776,10 @@ fun SquareApp(
                                         playback.contextUri == playlist.uri &&
                                         playback.isPlaying,
                                     onAddToPlaylist = { track ->
-                                        viewModel.openAddToPlaylist(track.uri, track.name)
+                                        openAddToPlaylist(track.uri, track.name)
                                     },
                                     onTrackMenu = { track ->
-                                        trackMenu = TrackMenuRequest(
+                                        menus.openTrack(TrackMenuRequest(
                                             track = track,
                                             // Only a playlist can have
                                             // something taken out of it.
@@ -1797,7 +1789,7 @@ fun SquareApp(
                                             removable = playlist.kind == MainViewModel.DetailKind.PLAYLIST &&
                                                 playlist.uri?.startsWith("spotify:playlist:") == true,
                                             removeOccurrence = viewModel.playlistRemovalAction(playlist, track, -1),
-                                        )
+                                        ))
                                     },
                                     // L11 (Square d188e86a): this page's own
                                     // order, not one shared by every page.
@@ -1889,7 +1881,7 @@ fun SquareApp(
                                                 dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
                                                     label = addToPlaylistLabel,
                                                     icon = PhosphorIcons.Regular.Plus,
-                                                ) { viewModel.openAddToPlaylist(track.uri, track.name) },
+                                                ) { openAddToPlaylist(track.uri, track.name) },
                                             )
                                             // L1 (Square 067fe5d5): the record and
                                             // the artists, except the page this
@@ -1915,10 +1907,7 @@ fun SquareApp(
                                                             if (album != null) {
                                                                 openPlaylist(album)
                                                             } else {
-                                                                android.widget.Toast.makeText(
-                                                                    context, context.getString(R.string.album_not_found),
-                                                                    android.widget.Toast.LENGTH_SHORT,
-                                                                ).show()
+                                                                sayAlbumNotFound()
                                                             }
                                                         }
                                                     },
@@ -2018,6 +2007,7 @@ fun SquareApp(
                                                         icon = PhosphorIcons.Regular.Plus,
                                                     ) {
                                                         if (viewModel.isCurrentPlaylistEntry(entry.id)) {
+                                                            FluidifyTrace.menuOpening(RootMenus.ADD_TO_PLAYLIST)
                                                             viewModel.openAddAllToPlaylist(tracks, addAllTitle, uri)
                                                         }
                                                     },
@@ -2053,14 +2043,14 @@ fun SquareApp(
                                                 dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
                                                     label = renameLabel,
                                                     icon = PhosphorIcons.Regular.PencilSimple,
-                                                ) { naming = NamingRequest(target) },
+                                                ) { menus.askName(NamingRequest(target)) },
                                             )
                                             if (editable) add(
                                                 dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
                                                     label = deleteLabel,
                                                     icon = PhosphorIcons.Regular.Trash,
                                                     destructive = true,
-                                                ) { deleting = target },
+                                                ) { menus.askDelete(target) },
                                             )
                                         }
                                         if (actions.isNotEmpty()) {
@@ -2090,15 +2080,14 @@ fun SquareApp(
 
                 }
 
-                // Out here for the same reason as the bars below: it refracts
-                // `pageGlass`, so it cannot be drawn inside it.
+                // The expired Web API session, said by the app's one notice host
+                // (COMPONENTI.md: it was a hand-made pane of glass of its own).
+                // Not over the guide (ricontrollo, medio): see sessionNoticeWanted.
                 SessionExpiredNotice(
-                    visible = webApi.expired && !webApi.connecting,
+                    expired = sessionNoticeWanted(webApi.expired, webApi.connecting, onboarded, showTutorial),
+                    notifications = notifications,
                     onReconnect = connectWebApi,
                     onDismiss = viewModel::dismissWebApiExpiry,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = statusBar + 8.dp),
                 )
 
                 // Outside the recorded layer, and that is structural rather than
@@ -2331,6 +2320,10 @@ fun SquareApp(
                         if (searching || !barFolds || barStaysOpen) tabBarScroll.expand()
                     }
 
+                    // The chosen tab's colour (PILLOLA): the cover's, made legible on the bar
+                    // whatever the cover is, worked out in a scope of its own around the bar and
+                    // not in this body (revisione, medio). See TabSelectionAccent.
+                    WithTabSelectionAccent(artwork = accent.takeIf { playback.hasItem }) { tabAccent ->
                     FluidFloatingTabBar(
                         // Always the tab the page belongs to, search included.
                         //
@@ -2359,14 +2352,11 @@ fun SquareApp(
                             // matches the row, shorter with it.
                             tabWidth = (272.dp - 8.dp) / 2,
                         ),
-                        // The bar's own knobs, which are the ones the settings
-                        // screen moves. Everything else about its glass is the
-                        // engine's business now.
-                        glass = FluidFloatingTabBarGlass(
-                            blurRadius = glassConfig.blurRadius.dp,
-                            puckColor = glassConfig.puckColor,
-                            puckOpacity = glassConfig.puckOpacity,
-                        ),
+                        // The engine's glass, all of it: the frost follows the glass
+                        // setting shared by the Pampa apps (Pampa Store), not a
+                        // number of this app's own any more (VETRO, see GlassStore).
+                        glass = FluidFloatingTabBarGlass(),
+                        accentColor = tabAccent,
                         inlineAccessory = accessory,
                         expandedAccessory = accessory,
                         // The engine's record of the page, not the vendored one.
@@ -2376,6 +2366,9 @@ fun SquareApp(
                         searchMode = searching,
                         searchBarContent = if (searching) {
                             { fieldModifier ->
+                                // Read here, in the field's own scope: a keystroke wakes
+                                // the field and the results, not the app.
+                                val search by viewModel.search.collectAsStateWithLifecycle()
                                 BarSearchField(
                                     query = search.query,
                                     onQuery = viewModel::onSearchQuery,
@@ -2433,6 +2426,7 @@ fun SquareApp(
                             },
                         )
                     }
+                    } // WithTabSelectionAccent
                 }
 
 
@@ -2728,8 +2722,12 @@ fun SquareApp(
                 }
 
                 if (playback.hasItem && chrome > 0.01f) {
+                    // Whether a modal is up is read in this gate and not in the app's body: it
+                    // changes with every menu anywhere, and here it only decides whether the
+                    // player is recorded for the modals over it (P1, P3).
+                    ReadGate({ pillHidden && playerModalSourceOn.value }) { recordPlayer ->
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = chrome }
-                        .then(if (pillHidden && (modalHost.isOnScreen || morphMenu.isOnScreen))
+                        .then(if (recordPlayer)
                             Modifier.glassBackdropSource(playerModalGlass) else Modifier)) {
                     // Dark while a Canvas is playing, whatever the phone is set to.
                     //
@@ -2776,9 +2774,14 @@ fun SquareApp(
                         }
                     }
 
+                    // The player's back, read in its own gate (see i13PlayerBackEnabled), and only while the
+                    // player is open: with the pill in the bar there is no player to go back from, and a
+                    // menu opening anywhere must not wake the player (revisione, minore). The back gesture's
+                    // preview never takes the window below MorphDrawGate, so no gesture is cut short.
+                    ReadGate({ pillHidden && i13PlayerBackEnabled.value }) { playerBackEnabled ->
                     NowPlayingSheet(
                         progress = expand,
-                        backEnabled = i13PlayerBackEnabled,
+                        backEnabled = playerBackEnabled,
                         pillBounds = pillBoundsState,
                         // The page it is leaving, which is what a window growing
                         // out of that page has to refract.
@@ -2871,16 +2874,31 @@ fun SquareApp(
                           // a wide margin, so the settings' switch for it is the
                           // one that buys the most. Off leaves the film every
                           // pane falls back to, not a hole.
+                          val playerGlassEnabled by glassStore.playerEnabled.collectAsStateWithLifecycle()
                           androidx.compose.runtime.CompositionLocalProvider(
                               dev.lelonio.square.ui.player.LocalGlassEnabled provides
-                                  (glassConfig.playerEnabled &&
+                                  (playerGlassEnabled &&
                                       dev.lelonio.square.ui.player.LocalGlassEnabled.current),
                           ) {
+                            // What only the player shows, collected here and not in the app's
+                            // body (P3): the devices, the credits, the artist, the add-to-playlist
+                            // panel and the two memberships. Each of them changed as a menu of
+                            // the player opened, and each change ran the whole app again.
+                            val devices by viewModel.devices.collectAsStateWithLifecycle()
+                            val addToPlaylist by viewModel.addToPlaylist.collectAsStateWithLifecycle()
+                            val credits by viewModel.credits.collectAsStateWithLifecycle()
+                            val creditsLoading by viewModel.creditsLoading.collectAsStateWithLifecycle()
+                            val artistInfo by viewModel.artistInfo.collectAsStateWithLifecycle()
+                            val artistLoading by viewModel.artistLoading.collectAsStateWithLifecycle()
+                            val inPlaylists by viewModel.inPlaylists.collectAsStateWithLifecycle()
+                            val likedTracks by viewModel.likedTracks.collectAsStateWithLifecycle()
+                            // P0: how often the player is handed its parameters again.
+                            RecompositionMark(PlayerSlotRecompositionName)
                             PlayerScreen(
                                 airPods = airPodsHost.binding,
                                 state = playerState,
                                 keepScreenOn = keepPlayerScreenOn,
-                                backEnabled = i13PlayerBackEnabled,
+                                backEnabled = playerBackEnabled,
                                 positionMs = positionMs,
                                 onCanvasVisible = { canvasVisible = it },
                                 videoFileId = videoFileId,
@@ -3018,14 +3036,14 @@ fun SquareApp(
                                             if (albumUri == null && expand.value > 0f) expand.animateTo(0f, PlayerMorphSpec)
                                             openPlaylist(CatalogPlaylist(uri, ""))
                                         } else {
-                                            android.widget.Toast.makeText(
-                                                context, context.getString(R.string.album_not_found),
-                                                android.widget.Toast.LENGTH_SHORT,
-                                            ).show()
+                                            sayAlbumNotFound()
                                         }
                                     }
                                 },
                                 onAddToPlaylist = {
+                                    // Not traced as the sheet (ricontrollo, minore): from the player the list
+                                    // is a panel of the player, the sheet never opens, and its section stayed
+                                    // open until the next sheet.
                                     viewModel.openAddToPlaylist(
                                         playback.mediaId,
                                         playback.title,
@@ -3044,353 +3062,77 @@ fun SquareApp(
                          }
                         },
                     )
+                    } // ReadGate: the player's back
                     }
+                    } // ReadGate: the player recorded for its modals
                 }
 
                 }
 
                 // Above the tab bar and the now-playing bar, which is the whole
-                // reason it lives here instead of in the screen that asked for
-                // it.
-                var lastPlaylistMenu by remember { mutableStateOf<CatalogPlaylist?>(null) }
-                LaunchedEffect(playlistMenu) { playlistMenu?.let { lastPlaylistMenu = it } }
-                val shownPlaylist = playlistMenu ?: lastPlaylistMenu
-                TrackSheet(
-                    visible = playlistMenu != null,
-                    title = shownPlaylist?.name.orEmpty(),
-                    subtitle = stringResource(R.string.playlist),
-                    artworkUrl = shownPlaylist?.artworkUrl,
-                    onDismiss = { playlistMenu = null },
-                ) {
-                    if (shownPlaylist != null) {
-                        // First action: this is the one that costs nothing and
-                        // can be undone by pressing it again.
-                        val isPinned = shownPlaylist.uri in pinnedPlaylists
-                        // Pinning is about where a row sits in the library, so
-                        // it is offered for what is in the library. A playlist
-                        // you are only looking at has no row to move.
-                        if (playlistMenuSaved) TrackSheetAction(
-                            stringResource(if (isPinned) R.string.unpin else R.string.pin),
-                            PhosphorIcons.Regular.PushPin,
-                        ) {
-                            viewModel.togglePinned(shownPlaylist.uri)
-                            playlistMenu = null
-                        }
-                        // Liked Songs is Spotify's own list: it can be pinned
-                        // like any other row, but there is no name to change
-                        // and no way to delete it. Nor is anything editable on
-                        // somebody else's playlist — Spotify has no request for
-                        // "delete the list an editor made", and the app offering
-                        // one meant offering a button whose only outcome was an
-                        // error.
-                        val editable = !shownPlaylist.uri.endsWith(":collection") &&
-                            playlistMenuMine
-                        if (editable) TrackSheetAction(
-                            stringResource(R.string.rename),
-                            PhosphorIcons.Regular.PencilSimple,
-                        ) {
-                            naming = NamingRequest(shownPlaylist)
-                            playlistMenu = null
-                        }
-                        if (editable) TrackSheetAction(
-                            stringResource(R.string.delete),
-                            PhosphorIcons.Regular.Trash,
-                            destructive = true,
-                        ) {
-                            // Asked rather than done: see ConfirmDialog.
-                            deleting = shownPlaylist
-                            playlistMenu = null
-                        }
-                    }
-                }
+                // reason they live here instead of in the screen that asked for
+                // them. Each reads its own state (RootMenus.kt): opening one wakes
+                // that one, not this body (P3).
+                RootPlaylistMenu(
+                    menus = menus,
+                    pinned = { pinnedPlaylists },
+                    onTogglePinned = viewModel::togglePinned,
+                )
 
                 // A new release, offered in a sheet. Here and not at the top: the sheet is a modal
                 // and opens in the host, which the root does not have yet.
                 UpdatePrompt()
 
-                // The engine's alert, in the modal host: real glass over the
-                // page, and an exit that is seen after the question is gone.
-                deleting?.let { target ->
-                    dev.antigravity.fluidengine.ui.fluid.FluidAlert(
-                        onDismissRequest = { deleting = null },
-                        title = stringResource(R.string.delete_playlist_title),
-                        message = stringResource(R.string.delete_playlist_message, target.name),
-                        actions = listOf(
-                            dev.antigravity.fluidengine.ui.fluid.FluidAlertAction(
-                                stringResource(R.string.cancel),
-                                { deleting = null },
-                            ),
-                            dev.antigravity.fluidengine.ui.fluid.FluidAlertAction(
-                                stringResource(R.string.delete),
-                                {
-                                    viewModel.deletePlaylist(target.uri)
-                                    deleting = null
-                                },
-                                dev.antigravity.fluidengine.ui.fluid.FluidAlertAction.Emphasis.Destructive,
-                            ),
-                        ),
-                    )
-                }
-
-                dev.lelonio.square.ui.requests.I07RadioFeedback(
-                    radioRequest, viewModel::cancelRadio,
+                RootRadioFeedback(
+                    viewModel,
                     Modifier.align(Alignment.TopCenter).padding(top = statusBar + 8.dp, start = 16.dp, end = 16.dp),
                 )
 
-                dev.lelonio.square.ui.playlist.PlaylistEditAlert(
-                    playlistEditFeedback.firstOrNull(), viewModel::dismissPlaylistEditFeedback,
-                )
+                // The engine's alerts and prompt, in the modal host: real glass over
+                // the page, and an exit that is seen after the question is gone.
+                RootPlaylistAlerts(menus, viewModel)
 
-                // The one tap in the app that can cost gigabytes. The albums
-                // have already been resolved by the time this appears, so the
-                // numbers in it are real rather than a guess.
-                downloadRemoval?.let { asked ->
-                    dev.antigravity.fluidengine.ui.fluid.FluidAlert(
-                        onDismissRequest = { viewModel.dismissDownloadRemoval(asked) },
-                        title = stringResource(R.string.download_removal_title),
-                        message = stringResource(R.string.download_removal_message, asked.name),
-                        actions = listOf(
-                            dev.antigravity.fluidengine.ui.fluid.FluidAlertAction(
-                                stringResource(R.string.cancel),
-                                { viewModel.dismissDownloadRemoval(asked) },
-                            ),
-                            dev.antigravity.fluidengine.ui.fluid.FluidAlertAction(
-                                stringResource(R.string.remove_download),
-                                { viewModel.confirmDownloadRemoval(asked) },
-                                dev.antigravity.fluidengine.ui.fluid.FluidAlertAction.Emphasis.Destructive,
-                            ),
-                        ),
-                    )
-                }
-                legacyDownloadChoice?.let { choice ->
-                    dev.lelonio.square.ui.downloads.LegacyDownloadsChoice(choice, legacyDownloadError,
-                        viewModel::confirmLegacyDownloads, viewModel::dismissLegacyDownloads)
-                }
-                artistDownload?.let { asked ->
-                    dev.antigravity.fluidengine.ui.fluid.FluidAlert(
-                        onDismissRequest = viewModel::dismissArtistDownload,
-                        title = stringResource(R.string.download),
-                        message = pluralStringResource(
-                            R.plurals.download_artist_confirm,
-                            asked.tracks.size,
-                            asked.tracks.size,
-                            asked.name,
-                            android.text.format.Formatter.formatShortFileSize(
-                                context,
-                                asked.estimate,
-                            ),
-                        ),
-                        actions = listOf(
-                            dev.antigravity.fluidengine.ui.fluid.FluidAlertAction(
-                                stringResource(R.string.cancel),
-                                viewModel::dismissArtistDownload,
-                            ),
-                            // Not red: a download costs room, not anything that
-                            // cannot be had back.
-                            dev.antigravity.fluidengine.ui.fluid.FluidAlertAction(
-                                stringResource(R.string.download),
-                                viewModel::confirmArtistDownload,
-                                dev.antigravity.fluidengine.ui.fluid.FluidAlertAction.Emphasis.Preferred,
-                            ),
-                        ),
-                    )
-                }
-
-                // The engine's prompt: one line of text, the button is the
-                // validation, and Enter confirms.
-                naming?.let { request ->
-                    dev.antigravity.fluidengine.ui.fluid.FluidPromptAlert(
-                        title = stringResource(
-                            if (request.playlist == null) R.string.new_playlist else R.string.rename,
-                        ),
-                        initialValue = request.playlist?.name.orEmpty(),
-                        confirmLabel = stringResource(
-                            if (request.playlist == null) R.string.create else R.string.save,
-                        ),
-                        cancelLabel = stringResource(R.string.cancel),
-                        onConfirm = { name ->
-                            val playlist = request.playlist
-                            if (playlist == null) {
-                                viewModel.createPlaylist(name)
+                RootTrackMenu(
+                    menus = menus,
+                    resolveReleaseDate = { uri -> viewModel.resolveTrack(uri)?.releaseDate },
+                    onPlay = { track -> playSelection(listOf(track), 0, null, false, "", 0L) },
+                    onEnqueue = onEnqueue,
+                    onAddToPlaylist = { track -> openAddToPlaylist(track.uri, track.name) },
+                    // L1 (Square 067fe5d5): the player folds away first, so the page
+                    // arrives in front of it; when the album cannot be found the player
+                    // stays as it was.
+                    onOpenAlbum = { track, known ->
+                        scope.launch {
+                            val album = known ?: viewModel.resolveTrack(track.uri)
+                                ?.let { dev.lelonio.square.ui.components.trackMenuDestinations(it).album }
+                            if (album != null) {
+                                if (expand.value > 0f) expand.animateTo(0f, PlayerMorphSpec)
+                                openPlaylist(album)
                             } else {
-                                viewModel.renamePlaylist(playlist.uri, name)
-                            }
-                            naming = null
-                        },
-                        onDismissRequest = { naming = null },
-                    )
-
-                }
-
-                // Held one beat longer than the state that opened it: the
-                // sheet slides out over a couple of hundred milliseconds, and
-                // reading the track straight off `trackMenu` emptied the title,
-                // the artist and every action the instant it was dismissed —
-                // the sheet was seen leaving with nothing in it.
-                var lastMenu by remember { mutableStateOf<TrackMenuRequest?>(null) }
-                LaunchedEffect(trackMenu) { trackMenu?.let { lastMenu = it } }
-                val menu = trackMenu ?: lastMenu
-                // L8: the day the record came out. A song from a search or the
-                // home page usually comes without it (the gateway does not
-                // say), so the catalogue is asked once the menu is open, and
-                // the answer kept for the next time the same song's menu opens.
-                val menuDates = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
-                LaunchedEffect(trackMenu?.track?.uri) {
-                    val track = trackMenu?.track ?: return@LaunchedEffect
-                    if (track.releaseDate.isNotBlank() || track.uri in menuDates) return@LaunchedEffect
-                    if (!track.uri.startsWith("spotify:track:")) return@LaunchedEffect
-                    viewModel.resolveTrack(track.uri)?.releaseDate?.let { menuDates[track.uri] = it }
-                }
-                val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-                TrackSheet(
-                    visible = trackMenu != null,
-                    title = menu?.track?.name.orEmpty(),
-                    // L8 (Square 0975aabb): and when it came out, where the
-                    // source says.
-                    subtitle = dev.lelonio.square.ui.components.trackMenuSubtitle(
-                        menu?.track?.artist.orEmpty(),
-                        dev.lelonio.square.ui.library.releaseDateLabel(
-                            menu?.track?.releaseDate?.ifBlank { null }
-                                ?: menu?.track?.uri?.let { menuDates[it] }.orEmpty(),
-                        ),
-                    ),
-                    artworkUrl = menu?.track?.artworkUrl,
-                    onDismiss = { trackMenu = null },
-                ) {
-                    if (menu != null) {
-                        TrackSheetAction(stringResource(R.string.play), PhosphorIcons.Fill.Play) {
-                            trackMenu = null
-                            playSelection(listOf(menu.track), 0, null, false, "", 0L)
-                        }
-                        TrackSheetAction(stringResource(R.string.add_to_queue), PhosphorIcons.Regular.Queue) {
-                            trackMenu = null
-                            onEnqueue(menu.track)
-                        }
-                        TrackSheetAction(stringResource(R.string.add_to_playlist), PhosphorIcons.Regular.Plus) {
-                            trackMenu = null
-                            viewModel.openAddToPlaylist(menu.track.uri, menu.track.name)
-                        }
-                        // L1 (Square 067fe5d5): the record the song is on, and
-                        // each artist with a page. The player folds away first,
-                        // so the page arrives in front of it.
-                        val destinations = remember(menu.track) {
-                            dev.lelonio.square.ui.components.trackMenuDestinations(menu.track)
-                        }
-                        if (destinations.offersAlbum) {
-                            TrackSheetAction(stringResource(R.string.go_to_album), PhosphorIcons.Regular.VinylRecord) {
-                                val track = menu.track
-                                trackMenu = null
-                                scope.launch {
-                                    val album = destinations.album ?: viewModel.resolveTrack(track.uri)
-                                        ?.let { dev.lelonio.square.ui.components.trackMenuDestinations(it).album }
-                                    if (album != null) {
-                                        if (expand.value > 0f) expand.animateTo(0f, PlayerMorphSpec)
-                                        openPlaylist(album)
-                                    } else {
-                                        // The player stays as it was (L1).
-                                        android.widget.Toast.makeText(
-                                            context, context.getString(R.string.album_not_found),
-                                            android.widget.Toast.LENGTH_SHORT,
-                                        ).show()
-                                    }
-                                }
+                                sayAlbumNotFound()
                             }
                         }
-                        destinations.artists.forEach { credit ->
-                            val label = if (destinations.artists.size == 1) {
-                                stringResource(R.string.go_to_artist)
-                            } else {
-                                stringResource(R.string.go_to_named_artist, credit.name)
-                            }
-                            TrackSheetAction(label, PhosphorIcons.Regular.User) {
-                                trackMenu = null
-                                scope.launch {
-                                    if (expand.value > 0f) expand.animateTo(0f, PlayerMorphSpec)
-                                    openPlaylist(CatalogPlaylist(credit.uri!!, credit.name))
-                                }
-                            }
-                        }
-                        TrackSheetAction(stringResource(R.string.copy_link), PhosphorIcons.Regular.LinkSimple) {
-                            trackMenu = null
-                            clipboard.setText(AnnotatedString(menu.track.openLink()))
-                        }
-                        menu.removeFromHistory?.let { remove ->
-                            TrackSheetAction(
-                                stringResource(R.string.remove_from_recent_searches),
-                                PhosphorIcons.Regular.Trash,
-                            ) {
-                                trackMenu = null
-                                remove()
-                            }
-                        }
-                        if (menu.removable) {
-                            TrackSheetAction(
-                                stringResource(R.string.remove_from_playlist),
-                                PhosphorIcons.Regular.Trash,
-                                destructive = true,
-                            ) {
-                                trackMenu = null
-                                menu.removeOccurrence?.invoke()
-                            }
-                        }
-                    }
-                }
-
-                FriendsPanel(
-                    visible = friendsOpen,
-                    friends = friends,
-                    onOpenTrack = { friend ->
-                        friendsOpen = false
-                        sharedTrack = dev.lelonio.square.data.CatalogTrack(
-                            uri = friend.trackUri,
-                            name = friend.trackName,
-                            artist = friend.artist,
-                            artworkUrl = friend.artworkUrl,
-                        )
                     },
-                    onAddFriend = viewModel::addFriend,
-                    addState = addFriendState,
-                    onDismiss = {
-                        friendsOpen = false
-                        viewModel.clearAddFriend()
+                    onOpenArtist = { artist ->
+                        scope.launch {
+                            if (expand.value > 0f) expand.animateTo(0f, PlayerMorphSpec)
+                            openPlaylist(artist)
+                        }
                     },
                 )
 
-                // A song that arrived by link. Held one beat past the dismissal
-                // for the same reason the track sheet is: the card is still on
-                // its way out, and reading the track off the state that closed
-                // it would empty the cover and the title as it goes.
-                var lastShared by remember { mutableStateOf<CatalogTrack?>(null) }
-                LaunchedEffect(sharedTrack) { sharedTrack?.let { lastShared = it } }
-                SharedTrackCard(
-                    visible = sharedTrack != null,
-                    track = sharedTrack ?: lastShared,
-                    onPlay = {
-                        val track = sharedTrack ?: return@SharedTrackCard
-                        sharedTrack = null
-                        playSelection(listOf(track), 0, null, false, "", 0L)
-                    },
-                    onAddToPlaylist = {
-                        val track = sharedTrack ?: return@SharedTrackCard
-                        sharedTrack = null
-                        viewModel.openAddToPlaylist(track.uri, track.name)
-                    },
-                    onDismiss = { sharedTrack = null },
+                RootFriends(menus, viewModel)
+
+                RootSharedTrack(
+                    menus = menus,
+                    onPlay = { track -> playSelection(listOf(track), 0, null, false, "", 0L) },
+                    onAddToPlaylist = { track -> openAddToPlaylist(track.uri, track.name) },
                 )
 
                 // Over everything, including the player: the same sheet is
                 // opened from a track row in the library and from the plus in
                 // the player, and it is one sheet with one state.
-                val collectionBatch by viewModel.collectionBatch.collectAsStateWithLifecycle()
-                AddToPlaylistSheet(
-                    state = addToPlaylist,
-                    onSelect = viewModel::addToPlaylist,
-                    onDismiss = viewModel::closeAddToPlaylist,
-                    // L5: the whole album or playlist on its way.
-                    batch = collectionBatch,
-                    onStopBatch = viewModel::stopCollectionBatch,
-                    onResumeBatch = viewModel::resumeCollectionBatch,
-                )
+                RootAddToPlaylist(viewModel)
 
                 // Above everything, bars and player included: until it is done
                 // there is nothing underneath worth reaching, and on a fresh
@@ -3401,18 +3143,26 @@ fun SquareApp(
                 // can sit on top of is not a modal — but under the onboarding,
                 // which nothing may cover.
                 dev.lelonio.square.ui.airpods.host.AirPodsHostQuick(airPodsHost) {
-                    if (pillHidden) playerAirPodsSettings = true
-                    else navController.navigate(Routes.AIRPODS)
+                    if (pillHidden) {
+                        FluidifyTrace.menuOpening(RootMenus.AIRPODS_SETTINGS)
+                        playerAirPodsSettingsState.value = true
+                    } else {
+                        navController.navigate(Routes.AIRPODS)
+                    }
                 }
-                dev.lelonio.square.ui.airpods.AirPodsPlayerSettingsOverlay(
-                    visible = playerAirPodsSettings,
-                    onDismiss = { playerAirPodsSettings = false },
-                    ground = groundGlass,
-                ) { close, backdrop ->
-                    dev.lelonio.square.ui.airpods.host.AirPodsHostPage(
-                        host = airPodsHost, padding = settingsPadding,
-                        backdrop = backdrop, active = true, onBack = close,
-                    )
+                // Read in its own gate: P1.
+                ReadGate({ playerAirPodsSettingsState.value }) { airPodsSettingsOpen ->
+                    MenuFirstFrame(RootMenus.AIRPODS_SETTINGS, airPodsSettingsOpen, inPlace = true)
+                    dev.lelonio.square.ui.airpods.AirPodsPlayerSettingsOverlay(
+                        visible = airPodsSettingsOpen,
+                        onDismiss = { playerAirPodsSettingsState.value = false },
+                        ground = groundGlass,
+                    ) { close, backdrop ->
+                        dev.lelonio.square.ui.airpods.host.AirPodsHostPage(
+                            host = airPodsHost, padding = settingsPadding,
+                            backdrop = backdrop, active = true, onBack = close,
+                        )
+                    }
                 }
                 dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost(
                     state = modalHost,
@@ -3422,26 +3172,6 @@ fun SquareApp(
                     state = morphMenu,
                     backdrop = if (pillHidden) playerModalGlass else pageGlass,
                 )
-                Box(
-                    Modifier.matchParentSize().layout { measurable, constraints ->
-                        // On wide windows the notice belongs to the page beside the player.
-                        val panelWidth = if (showPanel && !pillHidden) {
-                            currentGeometry.value.widthPx(reach.value).roundToInt()
-                        } else {
-                            0
-                        }
-                        val pageWidth = (constraints.maxWidth - panelWidth).coerceAtLeast(0)
-                        val page = measurable.measure(constraints.copy(minWidth = pageWidth, maxWidth = pageWidth))
-                        layout(constraints.maxWidth, page.height) { page.placeRelative(0, 0) }
-                    },
-                ) {
-                    FluidNotificationHost(
-                        state = notifications,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                        backdrop = if (pillHidden) playerModalGlass else pageGlass,
-                    )
-                }
-
                 // «Soloist is ready» (Salto Estetico): over the guide's sheet, which the modal
                 // host above draws, and under the onboarding, which nothing may cover.
                 dev.lelonio.square.ui.soloist.SoloistReadyConfirmation()
@@ -3479,6 +3209,35 @@ fun SquareApp(
                             },
                         )
                     }
+                }
+
+                // The app's notices, above everything including the onboarding (revisione, grave 4): the
+                // earbuds can be set up from the onboarding, and their messages were drawn under it,
+                // where nobody saw them. Over the onboarding the card is opaque (no backdrop): the
+                // recorded page is not what is under it there.
+                val noticesOverOnboarding = showTutorial || !onboarded
+                Box(
+                    Modifier.matchParentSize().layout { measurable, constraints ->
+                        // On wide windows the notice belongs to the page beside the player.
+                        val panelWidth = if (showPanel && !pillHidden && !noticesOverOnboarding) {
+                            currentGeometry.value.widthPx(reach.value).roundToInt()
+                        } else {
+                            0
+                        }
+                        val pageWidth = (constraints.maxWidth - panelWidth).coerceAtLeast(0)
+                        val page = measurable.measure(constraints.copy(minWidth = pageWidth, maxWidth = pageWidth))
+                        layout(constraints.maxWidth, page.height) { page.placeRelative(0, 0) }
+                    },
+                ) {
+                    FluidNotificationHost(
+                        state = notifications,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        backdrop = when {
+                            noticesOverOnboarding -> null
+                            pillHidden -> playerModalGlass
+                            else -> pageGlass
+                        },
+                    )
                 }
             }
             }
@@ -3878,9 +3637,11 @@ private fun savedPlaybackSeed(context: android.content.Context): PlaybackState? 
 /**
  * The search field, living in the bar.
  *
- * The circle the listener tapped grows into this, so it is focused as it
- * arrives: whoever pressed the magnifier wants to type. The cross clears the
- * field and appears only once there is something to clear.
+ * The circle the listener tapped grows into this, so it is focused as it arrives: whoever pressed the
+ * magnifier wants to type. The engine's field now (COMPONENTI.md, «BarSearchField»): it was a
+ * `BasicTextField` of the app's own with a 22 dp cross under the 48 dp a finger needs. In the bar's slot
+ * the field takes the circle's size and material, keeps clear of the notices while it has the focus, and
+ * its clear button is the engine's, with its full target.
  */
 @Composable
 internal fun BarSearchField(
@@ -3889,58 +3650,30 @@ internal fun BarSearchField(
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-
-    Row(
-        modifier
-            .fluidNotificationFocusedField()
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            PhosphorIcons.Regular.MagnifyingGlass,
-            contentDescription = null,
-            tint = Ink.copy(alpha = 0.7f),
-            modifier = Modifier.size(20.dp),
-        )
-        BasicTextField(
-            value = query,
-            onValueChange = onQuery,
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSubmit() }),
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink),
-            cursorBrush = androidx.compose.ui.graphics.SolidColor(Ink),
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 12.dp)
-                .focusRequester(focus),
-            decorationBox = { field ->
-                if (query.isEmpty()) {
-                    Text(
-                        stringResource(R.string.search_placeholder),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = Ink.copy(alpha = 0.5f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                field()
-            },
-        )
-        if (query.isNotEmpty()) {
-            Icon(
-                PhosphorIcons.Fill.XCircle,
-                contentDescription = stringResource(R.string.clear),
-                tint = Ink.copy(alpha = 0.55f),
-                modifier = Modifier
-                    .size(22.dp)
-                    .fluidPressable(onClick = { onQuery("") }, pressedScale = 0.9f),
-            )
-        }
-    }
+    dev.antigravity.fluidengine.ui.fluid.FluidSearchField(
+        query = query,
+        onQueryChange = onQuery,
+        // The whole capsule, as before: the engine's field reports its own text box, which is
+        // shorter than the capsule the bar hands it, and a notice must clear all of the capsule
+        // while the keyboard is up (SearchHistoryUiTest, the 8 dp gap).
+        modifier = modifier.fluidNotificationFocusedField(),
+        placeholder = stringResource(R.string.search_placeholder),
+        onSearch = onSubmit,
+        autoFocus = true,
+        // The app's own words, in every language it has (revisione, medio): without them TalkBack read
+        // the engine's, «Clear» in German and Spanish too. As I09CollectionSearch does.
+        labels = dev.antigravity.fluidengine.ui.fluid.LocalFluidLabels.current.search.copy(
+            search = stringResource(R.string.search),
+            clear = stringResource(R.string.clear),
+        ),
+    )
 }
+
+/** P0: the name the root's own recompositions are counted under. */
+internal const val RootRecompositionName = "root"
+
+/** P0: and the player's slot, where the player is handed its parameters. */
+internal const val PlayerSlotRecompositionName = "player-slot"
 
 /**
  * Waits for the song to be playing before fetching what surrounds it.

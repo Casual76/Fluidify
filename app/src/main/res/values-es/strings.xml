@@ -403,6 +403,14 @@
     <string name="fluid_appearance_theme_dark">Oscuro</string>
     <string name="fluid_appearance_pure_black">Negro puro</string>
     <string name="fluid_appearance_pure_black_detail">Fondos negros en el tema oscuro, para pantallas OLED.</string>
+    <string name="fluid_appearance_glass_preference">Aspecto del cristal</string>
+    <string name="fluid_appearance_glass_preference_detail">De transparente, que deja ver lo que hay detrás, al cristal predeterminado, más difuminado.</string>
+    <string name="fluid_appearance_glass_preference_transparent">Transparente</string>
+    <string name="fluid_appearance_glass_preference_default">Predeterminado</string>
+    <string name="fluid_appearance_from_shared">De Pampa Store</string>
+    <string name="fluid_appearance_local_choice">Solo en esta app</string>
+    <string name="fluid_appearance_follow_shared">Volver a seguir Pampa Store</string>
+    <string name="fluid_appearance_follow_shared_detail">Las elecciones hechas en esta app vuelven a ser las de Pampa Store.</string>
     <string name="theme_note">El claro lleva la portada hacia el papel, el oscuro la lleva hacia la sombra. Es la misma página, leída en dos sentidos.</string>
     <string name="sleep_timer">Temporizador</string>
     <string name="sleep_timer_minutes">%1$d min</string>

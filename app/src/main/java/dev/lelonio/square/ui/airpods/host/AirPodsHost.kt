@@ -58,14 +58,39 @@ internal class HostBluetooth(
     fun close() { closed = true; profile?.let { runCatching { releaseProfile(BluetoothProfile.A2DP, it) } }; profile = null }
 }
 
+/**
+ * What the host published: the state the screen draws and the stamp it was made with, **as one value**
+ * (PRESTAZIONI, revisione, grave 1).
+ *
+ * The stamp is what makes a tap on a stale screen fail instead of acting on a pair or a consent that changed
+ * under it. Until the review the state and the stamp were two fields, written one after the other, and the
+ * binding read the stamp aside whenever the state flow spoke. A state flow does not speak for an equal
+ * value: a new consent or a new generation with the same screen (two refreshes in the same millisecond, or
+ * a change nothing on screen shows) moved the stamp and said nothing, the screen kept the old one, and from
+ * then on every command of the earbuds was refused as stale. As one value, a new stamp is a new snapshot
+ * even on the same screen, and the state is never drawn with another one's stamp.
+ */
+internal data class HostSnapshot(val state: AirPodsUiState, val stamp: HostStamp?)
+
 internal class AirPodsHost(private val context: Context, val owner: AirPodsAndroidController?,
     private val associationRegistry: dev.lelonio.square.airpods.runtime.lifecycle.CompanionRegistryFacade? = owner?.companionRegistry,
     private val functionalAuthority: AirPodsFunctionalUiAuthority? = null,
     private val ingressCurrent: () -> Boolean = { true },
+    /** The clock the screen's freshness is read against; a test holds it still. */
+    private val now: () -> Long = SystemClock::elapsedRealtime,
 ) {
-    val state = MutableStateFlow(AirPodsUiState())
-    var stamp: HostStamp? = null
-        private set
+    private val published = MutableStateFlow(HostSnapshot(AirPodsUiState(), null))
+    /** The state with its stamp ([HostSnapshot]): what the binding collects, and the only source of the stamp. */
+    val snapshot: StateFlow<HostSnapshot> = published.asStateFlow()
+    private val stateOnly = MutableStateFlow(AirPodsUiState())
+    /** The state alone, for whoever only draws or inspects it (the battery's deadline, the tests). */
+    val state: StateFlow<AirPodsUiState> = stateOnly.asStateFlow()
+    /** The stamp published with the current state. */
+    val stamp: HostStamp? get() = published.value.stamp
+    private fun publish(next: AirPodsUiState, nextStamp: HostStamp?) {
+        published.value = HostSnapshot(next, nextStamp)
+        stateOnly.value = next
+    }
     private val ids = CandidateIds()
     private val bluetooth = HostBluetooth(context)
     private val commands = Mutex()
@@ -74,7 +99,7 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
     private var mainToggleIssue: Pair<HostStamp, AirPodsMainToggleIssue>? = null
     @Volatile private var closed = false
     private fun text(id: Int) = context.getString(id)
-    fun close() { closed = true; stamp = null; bluetooth.close() }
+    fun close() { closed = true; published.value = published.value.copy(stamp = null); bluetooth.close() }
 
     suspend fun refreshCandidates() {
         candidates = owner?.bondedPairs().orEmpty()
@@ -92,8 +117,7 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
         val revision = o?.store?.revision
         val data = withContext(Dispatchers.IO) { o?.store?.snapshot()?.getOrNull() }
         if (closed || !ingressCurrent() || o == null || data == null) {
-            state.value = AirPodsUiState(diagnostics = listOf(text(if(o == null) R.string.airpods_host_absent else R.string.airpods_host_storage)))
-            stamp = null
+            publish(AirPodsUiState(diagnostics = listOf(text(if(o == null) R.string.airpods_host_absent else R.string.airpods_host_storage))), null)
             return
         }
         bluetooth.prepare()
@@ -103,7 +127,7 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
         val domain = if (observed.sessionPair == selectedPair) observed else o.state.value
         val runtime = o.runtime.value
         val mapped = mapAirPodsUiState(domain, data, bluetooth.connected(data.selectedPair), bluetooth.granted(),
-            runtime.productConformance, Build.FINGERPRINT, SystemClock.elapsedRealtime(), cached)
+            runtime.productConformance, Build.FINGERPRINT, now(), cached)
         val callAccess = CallGestureAccess(
             readPhoneState = context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED,
             answerPhoneCalls = context.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED,
@@ -287,7 +311,7 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
             GestureSide.NOD to gestureName(p.nodAction), GestureSide.SHAKE to gestureName(p.shakeAction))
             .mapNotNull { (side, name) -> GestureAction.entries.firstOrNull { it.name == name }?.let { side to it } }.toMap()
         if (closed || !ingressCurrent() || o.store.revision != revision) return
-        state.value = base.copy(pendingCleanupCount = data.pendingCleanup.size,
+        val next = base.copy(pendingCleanupCount = data.pendingCleanup.size,
             mainToggleIssue = mainToggleIssue?.takeIf { it.first.matches(data, domain.generation) }?.second,
             candidates = candidates.mapIndexed { index, address -> PairCandidate(ids.id(address),
             bluetooth.label(address) ?: context.getString(R.string.airpods_host_candidate, index + 1), "") },
@@ -295,7 +319,12 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
             gestureAssignments = assignments, headSamples = (o as? AirPodsHeadSampleSource)?.headSamples,
             localVolumePercent = o.volume.value?.let { it.current * 100 / it.maximum },
             diagnostics = listOfNotNull(failure, runtime.failure, o.sanitizedDiagnostics()) + o.diagnostics.records.value.map { "${it.id} ${it.atMillis} ${it.kind} ${it.stage}" })
-        stamp = HostStamp.capture(data, domain.generation)
+        val nextStamp = HostStamp.capture(data, domain.generation)
+        // P5: a refresh that found nothing to show publishes nothing. The stamp is compared too: it travels
+        // with the state (HostSnapshot), so a new stamp is a new snapshot even on the same screen.
+        val current = published.value
+        if (nextStamp == current.stamp && current.state.sameScreenAs(next)) return
+        publish(next, nextStamp)
     }
 
     suspend fun dispatch(captured: HostStamp?, action: AirPodsUiAction, platform: (SetupAction, PairAddress?) -> Unit) = commands.withLock {
@@ -308,7 +337,7 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
         if(closed || !ingressCurrent() || latest == null || !captured.matches(latest, o.state.value.generation)) {
             failure = text(R.string.airpods_host_stale); refresh(); return@withLock
         }
-        val s = state.value
+        val s = published.value.state
         val key = if (action is AirPodsUiAction.Toggle)
             "local.${action.toggle}.${if (action.enabled) "enable" else "disable"}" else actionKey(action)
         if(key?.let { !s.allowed(it) } == true) { failure = s.availability[key]?.reason ?: text(R.string.airpods_host_requirements); refresh(); return@withLock }
