@@ -368,3 +368,41 @@ In `:app` la differenza è quella delle prove nuove: 6 classi con 19 prove (`Air
 **La bozza nuova per l'engine.** `FluidNotificationHostState.cancel(id)`: togliere dalla coda una scheda non ancora a schermo, senza mostrarla (se è a schermo, come `dismissCurrent`). Serve a ogni app con un avviso legato a uno stato che può smettere di valere mentre aspetta il suo turno (sessione tornata valida, rete tornata, download finito). Oggi l'unico modo è aspettare il suo turno e chiuderla, e la scheda compare per un istante. Priorità bassa.
 
 **Coerenza con `t3/fluidify-componenti`.** Lì la sessione scaduta è diventata una notifica da 24 ore; all'unione vince questa versione, che non dipende da niente di quel ramo: usa solo l'host degli avvisi dell'engine e `sessionNoticeWanted`, ed è provata da sé.
+
+### Le corse
+
+Da `gradle-slots`, come nei giri prima: Java 21, `JAVA_TOOL_OPTIONS="-Duser.language=it -Duser.country=IT"`, `-Pkotlin.daemon.jvmargs=-Xmx4096m`, `--max-workers=2 --no-daemon --no-watch-fs --no-build-cache --continue`, `bash gradlew.lf`. Gli XML sono in `build/prest3-xml/` (non tracciata).
+
+| Corsa | Esito | Durata | Cosa dice |
+|---|---|---:|---|
+| `fy-prest3-rossa-closethen` | FAIL, come atteso: 51 prove, 5 rosse | 4 min 28 s | Tutte le prove nuove, con `closeThen` ancora per identità. Rosse **solo** le 5 che riaprono lo stesso brano o la stessa playlist (`RootRecompositionTest` 3, `CloseThenTest` 2). Già verdi tutte le altre prove nuove: vetro (14), avvisi (8), sessione (5), scrittore del vetro (5) |
+| `fy-prest3-mirati` | **PASS**, 78 prove in 10 classi | 1 min 12 s | Con `closeThen` per valore: le classi toccate, più `SharedGlassControlTest`, `ReviewWrappedShareLifetimeTest` (il salvataggio del Wrapped) e `SearchHistoryUiTest` (i menu del brano dalla ricerca) |
+| `fy-prest3-con-soloist` | 3.414 prove, 6 rosse | 15 min 26 s | La corsa con Soloist (assemblaggio di `:app` e `:wear`, manifest, tutte le prove dei cinque moduli). Le 6 rosse sono tutte «User limit of inotify instances reached», in `SaltoLibrarySearchSortTest` (5) e `L10SearchPagingUiTest` (1), due delle classi già viste nei giri prima; niente di questo lavoro. D7 **PASS**, identico a `release-soloist.txt` (89 voci) |
+| `fy-prest3-con-soloist-rilancio` | **PASS**, 7 prove | 55 s | Le 2 classi da sole, con Soloist: tutte verdi |
+| `fy-prest3-senza-soloist` | **PASS** | 10 min 44 s | `:app` 365 / 2.780, `:wear` 40 / 203, nessuna rossa; D7 **PASS**, identico a `release.txt` (85 voci) |
+
+Corsa finale con Soloist, per modulo (le rosse inotify rilanciate qui sopra):
+
+| Modulo | Classi / prove | Secondo giro (`bb3ae18f`) |
+|---:|---:|---:|
+| `:app` | 365 / 2.780 | 361 / 2.722 |
+| `:core` | 16 / 63 | 16 / 62 |
+| `:soloist` | 20 / 271 | 17 / 188 |
+| `:wear` | 40 / 203 | 40 / 203 |
+| `:wear-protocol` | 15 / 97 | 15 / 97 |
+| **Totale** | **456 / 3.414** | 449 / 3.272 |
+
+In `:app` le prove in più sono 25 di questo giro (`CloseThenTest` 4 e `SharedGlassControlTest` 1, nuove; `RootRecompositionTest` da 8 a 11, `GlassMigrationStoreTest` da 4 a 14, `AppNoticesTest` da 5 a 8, `SessionNoticeTest` da 2 a 5, `SharedGlassWriterTest` da 4 a 5) e 33 arrivate con l'unione di `t3/fluidify-4` (`InactiveDeviceResumeTest`, `SoloistLostListPlayerTest` e le prove ritoccate di Salto e Soloist); da lì vengono anche le differenze di `:core` e `:soloist`. Nessuna prova tolta o saltata.
+
+**APK debug con Soloist** (cartella di build della VM, non copiati né installati; firma di debug della VM):
+
+| APK | Byte | SHA-256 |
+|---|---:|---|
+| `app-debug.apk` | 68.601.256 | `1e2b03a368aca9399ddc0dc02f0d83af7ae54ad64ba3157294a212c57c9e4e1c` |
+| `wear-debug.apk` | 152.766.972 | `54c19ebafcb4cdc7acce55ab64f5dc1588e77dc46b380b95f8f39d4cacd317af` |
+
+`aapt2`: `dev.pampa.fluidify.e4`, 2.1.0-beta.7 (31).
+
+**I limiti, detti chiari.** La scheda della sessione scaduta ancora in coda quando la sessione torna compare per l'istante della sua entrata: toglierla dalla coda senza mostrarla chiede l'engine (bozza `cancel(id)` sopra). L'ordine della scheda rispetto alla guida e la chiamata di `sessionNoticeWanted` sono in `SquareApp`, che nessuna prova compone; la regola e il comportamento della scheda sono provati da sé. `SharedGlassControlTest` prova il controllo del cursore, non tutta `SettingsScreen`.
+
+**Da guardare sul telefono:** riaprire due volte di fila il menu dello stesso brano (Cerca, Album, Brani che ti piacciono) e usare una voce; annullare «Elimina playlist» e riaprirlo; con Pampa Store installato e fermo (forzato l'arresto) aggiornare da una 3.x con la sfocatura abbassata, poi riaprire lo Store; la guida riaperta da Impostazioni con la sessione Web API scaduta (nessuna scheda in basso); in schermo diviso, con il fuoco sull'altra app, un errore di riproduzione (deve essere un `Toast`).
