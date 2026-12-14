@@ -302,6 +302,8 @@ Una volta installato un APK firmato dal PC (non quelli della VM), ecco le scherm
 
 **Prima l'unione.** `origin/t3/fluidify-4` (`eb6fcfd9`: correzione d'avvio, Soloist che non si collega, revisioni) è unito in `cb566410`. Non ci sono stati conflitti: i due lati non toccano nessun file in comune, e nessun file nuovo di `t3/fluidify-4` usa ciò che questo ramo ha tolto (`SwipeToQueue`, i vecchi `GlassCapsule`/`CapsuleAction`).
 
+Commit del giro: `cb566410` (unione), `4b9ad398` (ritocchi nel codice e prove), poi il commit di questo rapporto con gli esiti.
+
 ### Punto per punto
 
 | Gravità | Punto della revisione | Cosa è stato fatto | Dove |
@@ -359,4 +361,37 @@ L'engine non è toccato. I numeri si assegnano all'invio (FY-74 è l'ultimo usat
 
 ### Corse
 
-_(da completare con gli esiti)_
+Tutte tramite `gradle-slots`, con Java 21, `JAVA_TOOL_OPTIONS="-Duser.language=it -Duser.country=IT"`, `-Pkotlin.daemon.jvmargs=-Xmx4096m`, `--max-workers=2 --no-daemon --no-watch-fs --no-build-cache --continue` e `bash gradlew.lf`. Codice al commit `4b9ad398`. Attesa in coda sempre 0 s.
+
+| Corsa | Cosa | Esito | Durata | Picco RAM |
+|---|---|---|---:|---:|
+| `fy-comp2-mirata` | 20 classi toccate dai ritocchi | **FAIL di compilazione**: manca l'import di `drawOutline` in `HomeScreen.kt`. Corretto. | 132 s | 2.121 MB |
+| `fy-comp2-mirata-2` | le stesse 20 classi | 120 prove, 119 passate. 1 caduta per `inotify` (`L10SearchPagingUiTest`). `SquareThemeBackgroundTest` 7/7, comprese le due prove nuove del trascinamento. `SkeletonBreathTest` 3/3. | 155 s | 3.436 MB |
+| `fy-comp2-l10-rilancio` | `L10SearchPagingUiTest` | **PASS** | 50 s | 1.800 MB |
+| `fy-comp2-con-soloist` | corsa completa con Soloist (comando qui sotto) | exit 1 solo per 24 cadute `inotify` | 885 s | 12.840 MB |
+| `fy-comp2-con-soloist-rilancio` | le 5 classi colpite, con gli stessi flag | **PASS**: 5 classi, 24 prove | 32 s | 2.020 MB |
+| `fy-comp2-senza-soloist` | `:app:checkReleaseManifestComponents :app:testDebugUnitTest :wear:testDebugUnitTest` | exit 1 per 6 cadute: 5 `inotify` e 1 asserzione, vedi sotto | 642 s | 7.867 MB |
+| `fy-comp2-senza-soloist-rilancio` | `PlaybackServiceReviewTest`, `I10DiscoveryAccessUiTest` | **PASS**: 2 classi, 23 prove | 29 s | 2.060 MB |
+
+**Con Soloist** (`-Pfluidify.soloist=true -Pfluidify.coreAbis=arm64-v8a,armeabi-v7a :app:assembleDebug :wear:assembleDebug :app:checkReleaseManifestComponents :wear-protocol:test :soloist:testDebugUnitTest :core:testDebugUnitTest :wear:testDebugUnitTest :app:testDebugUnitTest`):
+- `:app:assembleDebug` → OK (`app-debug.apk`, 65 MB). `:wear:assembleDebug` → OK (`wear-debug.apk`, 146 MB). Non installati: certificato della VM.
+- `:app:checkReleaseManifestComponents` (D7) → **PASS**.
+
+| Modulo | Classi | Prove | Fallite | Esito |
+|---|---:|---:|---:|---|
+| `:wear-protocol:test` | 15 | 97 | 0 | **PASS** |
+| `:soloist:testDebugUnitTest` | 20 | 271 | 0 | **PASS** |
+| `:core:testDebugUnitTest` | 16 | 63 | 0 | **PASS** |
+| `:wear:testDebugUnitTest` | 40 | 203 | 0 | **PASS** |
+| `:app:testDebugUnitTest` | 354 | 2.718 | 24, tutte `inotify` | **PASS al rilancio** |
+| **Totale** | **445** | **3.352** | **0 di codice** | |
+
+Le 24 cadute `inotify` (`ShadowFileObserver` → *User limit of inotify instances reached*) stanno in 5 classi: `SaltoLibrarySearchSortTest` 6, `I09CollectionSearchUiTest` 7, `I09DownloadStatusUiTest` 4, `L9ArtistPageUiTest` 4, `C14LibraryDuplicatesTest` 3. Sono le stesse del giro precedente, e al rilancio sono passate tutte.
+
+**Senza Soloist:**
+- `:app:checkReleaseManifestComponents` (D7) → **PASS**.
+- `:wear:testDebugUnitTest` → 40 classi, 203 prove, **PASS**.
+- `:app:testDebugUnitTest` → 354 classi, 2.718 prove, 6 cadute:
+  - 5 per `inotify`: 4 in `PlaybackServiceReviewTest`, 1 in `I10DiscoveryAccessUiTest`;
+  - 1 asserzione in `PlaybackServiceReviewTest.timedOutCleanupClearsKeepSoundingAndRechecksAnExternalTransfer` (`startTrial`, riga 264: atteso `LibrespotPlayer`, trovato `SoloistPlayer`). La prova è del servizio di riproduzione, che questo ramo non tocca. È passata nella corsa con Soloist e al rilancio. Ipotesi, non verificata: è rimasto in giro lo stato di Soloist delle 4 prove della stessa classe cadute in partenza per `inotify`. Va tenuta d'occhio come le altre instabili segnalate in `STATO.md`.
+- Al rilancio le due classi sono passate (23 prove). In tutto senza Soloist: **394 classi, 2.921 prove, 0 fallimenti di codice**.
