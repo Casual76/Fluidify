@@ -161,10 +161,13 @@ object SoloistLog {
  * Soloist's own words as the app may keep and show them (14/12): the text of
  * an error, a warning or a note, with what could tell who the listener is
  * taken out. The key ([SoloistKeys.redact]) and the account's names first,
- * then what looks like one: an e-mail, «logged in as …», a user or token
- * field, a URL's query and user, an IP address (but the loopback, which says
- * how the control socket goes) and a MAC, a long hex, base64 or Spotify id,
- * a long number; Soloist's home becomes `~`. At most [MAX] characters.
+ * then what looks like one: a URL's user, query and fragment (relative ones
+ * too), an e-mail, «logged in as …», a user's path, a token (Bearer, Basic,
+ * a JWT), a field that names a person, a device or a secret (in JSON, in a
+ * form body, camelCase or not, its value whole up to the closing quote), an
+ * mDNS host name, an IP address (but the loopback, which says how the control
+ * socket goes) and a MAC, a long hex, base64 or Spotify id (with or without
+ * digits), a long number; Soloist's home becomes `~`. At most [MAX] characters.
  *
  * The full text, untouched but for the key, is only in the test builds' file
  * ([SoloistFullLog]); the shareable log filters what is kept here once more
@@ -173,22 +176,143 @@ object SoloistLog {
 object SoloistScrub {
     const val MAX = 200
 
-    private val email = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
-    private val loggedIn = Regex("""(?i)(logged in as\s+)['"]?[^\s'",;]+""")
+    private val email = Regex("""[A-Za-z0-9._%+-]+(?:@|%40)[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
+    private val loggedIn = Regex("""(?i)(logged in as\s+)(?:"[^"]*"?|'[^']*'?|[^\s'",;]+)""")
     private val spotifyUser = Regex("""(?i)(spotify:user:)[^\s:'",;]+""")
-    private val field = Regex(
-        """(?i)\b(user(?:_?name)?|account|login|e-?mail|display_name|owner|token|access_token|refresh_token|password|secret|blob|credentials?|api_key|device_name)(['"]?\s*[=:]\s*)(['"]?)(?!\[)[^\s'",;&}]+""",
-    )
-    private val bearer = Regex("""(?i)\b(bearer\s+)[^\s'",;&]+""")
-    private val url = Regex("""(?i)\b([a-z][a-z0-9+.-]*://)(?:[^\s/?#@]*@)?([^\s?#]*)(\?[^\s#]*)?(#\S*)?""")
+    private val userPath = Regex("""(?i)(/users?/)(?!\[)[^/\s?#"'<>]+""")
+    private val spotifyId = Regex("""(?i)\b(spotify:(?!user:)[a-z]+:)[A-Za-z0-9]{16,}""")
+    private val bearer = Regex("""(?i)\b(bearer\s+)(?!\[)[^\s'",;&]+""")
+    private val basic = Regex("""(?i)\b(basic\s+)[A-Za-z0-9+/]{8,}={0,2}""")
+    private val jwt = Regex("""\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]*)?""")
+    private val url = Regex("""(?i)\b([a-z][a-z0-9+.-]*://)(?:[^\s/?#@"'<>]*@)?([^\s?#"'<>]*)(\?[^\s#"'<>]*)?(#[^\s"'<>]*)?""")
+    // A query or a fragment with a «name=value» in it, after a relative path or a bare name ("/zc?action=…").
+    private val query = Regex("""(?<=[\w/.~%-])\?(?=[^\s#"'<>?]*=)[^\s#"'<>]*""")
+    private val fragment = Regex("""(?<=[\w/.~%-])#(?=[^\s"'<>#]*=)[^\s"'<>]*""")
+    private val mdnsHost = Regex("""(?i)(?<![\w.-])[a-z0-9][a-z0-9-]*\.local\b""")
     private val mac = Regex("""(?i)\b[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}\b""")
     private val ipv4 = Regex("""(?<![\w.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\w.])""")
-    private val ipv6 = Regex("""(?i)(?<![\w:])[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?:%\w+)?(?![\w:])""")
+    // Up to eight groups and a port ("…:7334:443" reads as a ninth group); never a time with its fraction.
+    private val ipv6 = Regex("""(?i)(?<![\w:.])[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,8}(?:%[\w.-]+)?(?::\d{1,5})?(?![\w:%]|\.\d)""")
+    private val loopbackWithPort = Regex("""::1?:\d{1,5}""")
     private val hex = Regex("""(?i)\b[0-9a-f]{16,}\b""")
     private val dashedId = Regex("""(?i)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b""")
+    private val padded = Regex("""(?<![\w+/=-])[A-Za-z0-9+/_-]{12,}={1,2}(?![\w+/=-])""")
     private val opaque = Regex("""[A-Za-z0-9+/_-]{22,}={0,2}""")
     private val digits = Regex("""(?<![\w])\d{7,}(?![\w])""")
     private val space = Regex("""\s+""")
+
+    // ---- fields: «name=value», «name: value», "name":"value", 'name': 'value'
+
+    private val fieldName = Regex("""(?<![\w.])(["']?)([A-Za-z][\w.-]*)\1\s*[=:]\s*""")
+
+    /** Words a field's name contains (any case, without «_», «-», «.») when its value may tell who the listener is. */
+    private val sensitiveWords = listOf(
+        "user", "name", "account", "login", "mail", "owner", "token", "password", "passwd", "passphrase", "pwd",
+        "secret", "blob", "credential", "key", "auth", "cookie", "alias", "phone", "ssid", "sessionid", "signature",
+    )
+    private val marker = Regex("""\[(?:account|hidden|ip|id|n|mac|email|token|host)]|${SoloistKeys.MASK}""")
+    private val word = Regex("""\[(?:account|hidden|ip|id|n|mac|email|token|host)]|[^\s,;&|)\]}"<>]+""")
+    private val looksLikeField = Regex("""^["']?[A-Za-z][\w.-]*["']?[=:]""")
+    private val scheme = Regex("""(?i)bearer|basic|digest|negotiate|token""")
+    private val kept = setOf("null", "true", "false")
+
+    /** A bare word before «:» that is a field, not a module's tag ("user: …", not "login5: error …"). */
+    private val fieldWords = setOf(
+        "user", "username", "name", "account", "email", "mail", "owner", "login", "password", "passwd", "pwd", "passphrase",
+        "token", "secret", "blob", "credential", "credentials", "key", "apikey", "cookie", "phone", "alias", "aliases", "ssid",
+        "authorization", "signature",
+    )
+
+    /**
+     * Whether the value after this name may tell who the listener is. After «=», in quotes, or for a
+     * compound name (camelCase, «_», «-», «.»), any name with one of [sensitiveWords] in it; a plain word
+     * before «:» only if it is one of [fieldWords] (Soloist's modules tag their lines «login5: …»).
+     */
+    private fun sensitive(name: String, quoted: Boolean, equals: Boolean): Boolean {
+        val plain = name.lowercase().filter(Char::isLetterOrDigit)
+        if (sensitiveWords.none { it in plain }) return false
+        val compound = name.any { it == '_' || it == '-' || it == '.' } || name.drop(1).any(Char::isUpperCase)
+        return equals || quoted || compound || plain in fieldWords
+    }
+
+    /** Every sensitive field's value hidden; the other fields' values are read on, for the fields in them. */
+    private fun hideFields(text: String): String {
+        val out = StringBuilder(text.length)
+        var at = 0
+        while (at < text.length) {
+            val name = fieldName.find(text, at) ?: break
+            val end = name.range.last + 1
+            out.append(text, at, end)
+            at = end
+            val equals = '=' in name.value
+            if (!sensitive(name.groupValues[2], quoted = name.groupValues[1].isNotEmpty(), equals = equals)) continue
+            val (valueEnd, hidden) = value(text, end, oneWord = equals) ?: continue
+            out.append(hidden)
+            at = valueEnd
+        }
+        out.append(text, at, text.length)
+        return out.toString()
+    }
+
+    /**
+     * The value at [start] and what it becomes, or null to leave it (an object, a marker, nothing).
+     * Not quoted, it is one word after «=» (a log quotes a value with spaces, a form body encodes
+     * them: «token=abc from …» goes on), and the words up to a delimiter or the next field after «:»
+     * («deviceName: Telefono di Mario, port=…»).
+     */
+    private fun value(text: String, start: Int, oneWord: Boolean): Pair<Int, String>? {
+        if (start >= text.length) return null
+        val first = text[start]
+        if (first == '"' || first == '\'') {
+            var i = start + 1
+            while (i < text.length && text[i] != first) i += if (text[i] == '\\') 2 else 1
+            val closed = i < text.length
+            val inner = text.substring(start + 1, minOf(i, text.length))
+            val end = if (closed) i + 1 else text.length
+            val keep = inner.isEmpty() || inner.lowercase() in kept || marker.matches(inner)
+            return end to if (keep) text.substring(start, end) else "$first[hidden]" + (if (closed) "$first" else "")
+        }
+        if (first == '{') return null
+        if (first == '[') {
+            if (marker.matchAt(text, start) != null) return null
+            val close = text.indexOf(']', start)
+            if (close < 0 || '{' in text.substring(start, close)) return null
+            return close + 1 to "[hidden]"
+        }
+        val words = mutableListOf<String>()
+        var at = start
+        var next: MatchResult? = word.matchAt(text, at) ?: return null
+        while (next != null) {
+            words += next.value
+            at = next.range.last + 1
+            var gap = at
+            while (gap < text.length && (text[gap] == ' ' || text[gap] == '\t')) gap++
+            if (gap == at || oneWord) break
+            next = word.matchAt(text, gap)?.takeUnless { looksLikeField.containsMatchIn(it.value) }
+            if (next != null) at = gap
+        }
+        val shown = words.mapIndexed { i, w ->
+            when {
+                marker.matches(w) -> w
+                i == 0 && words.size > 1 && scheme.matches(w) -> w
+                w.lowercase() in kept && words.size == 1 -> w
+                else -> "[hidden]"
+            }
+        }
+        val joined = shown.fold(mutableListOf<String>()) { acc, w ->
+            if (!(w == "[hidden]" && acc.lastOrNull() == "[hidden]")) acc += w
+            acc
+        }.joinToString(" ")
+        return at to joined
+    }
+
+    /** A run of letters with no digits that switches case as random text does, not as words do. */
+    private fun looksRandom(run: String): Boolean {
+        val letters = run.count(Char::isLetter)
+        if (letters < 20 || run.none(Char::isUpperCase) || run.none(Char::isLowerCase)) return false
+        val switches = run.zipWithNext().count { (a, b) -> a.isLetter() && b.isLetter() && a.isUpperCase() != b.isUpperCase() }
+        return switches * 3 >= letters
+    }
 
     fun clean(
         text: String,
@@ -203,15 +327,31 @@ object SoloistScrub {
             val query = if (m.groupValues[3].isNotEmpty()) "?…" else ""
             m.groupValues[1] + m.groupValues[2] + query
         }
+        out = query.replace(out, "?…")
+        out = fragment.replace(out, "#…")
         out = email.replace(out, "[email]")
         names.filterNotNull().map(String::trim).filter { it.length >= 2 }.distinct().sortedByDescending { it.length }.forEach { name ->
             out = out.replace(Regex(Regex.escape(name), RegexOption.IGNORE_CASE), "[account]")
         }
         out = loggedIn.replace(out) { it.groupValues[1] + "[account]" }
         out = spotifyUser.replace(out) { it.groupValues[1] + "[account]" }
+        out = userPath.replace(out) { it.groupValues[1] + "[account]" }
         out = bearer.replace(out) { it.groupValues[1] + "[hidden]" }
-        out = field.replace(out) { m -> m.groupValues[1] + m.groupValues[2] + m.groupValues[3] + "[hidden]" }
+        out = basic.replace(out) { it.groupValues[1] + "[hidden]" }
+        out = jwt.replace(out, "[token]")
+        out = hideFields(out)
+        out = mdnsHost.replace(out, "[host].local")
         out = mac.replace(out, "[mac]")
+        // IPv6 first: «::ffff:192.168.1.5» keeps its prefix and loses its address.
+        out = ipv6.replace(out) { m ->
+            val v = m.value
+            val address = v.substringBefore('%')
+            when {
+                address == "::1" || address == "::" || loopbackWithPort.matches(v) -> v
+                "::" in address || address.count { it == ':' } >= 5 -> "[ip]"
+                else -> v
+            }
+        }
         out = ipv4.replace(out) { m ->
             val parts = (1..4).map { m.groupValues[it].toInt() }
             when {
@@ -220,20 +360,13 @@ object SoloistScrub {
                 else -> "[ip]"
             }
         }
-        out = ipv6.replace(out) { m ->
-            val v = m.value
-            val colons = v.count { it == ':' }
-            when {
-                v == "::1" || v == "::" -> v
-                "::" in v || colons >= 5 -> "[ip]"
-                else -> v
-            }
-        }
+        out = spotifyId.replace(out) { it.groupValues[1] + "[id]" }
         out = dashedId.replace(out, "[id]")
         out = hex.replace(out, "[id]")
+        out = padded.replace(out) { m -> if (m.value.any(Char::isLetter)) "[id]" else m.value }
         out = opaque.replace(out) { m ->
             val v = m.value
-            if (v.any(Char::isDigit) && v.any(Char::isLetter)) "[id]" else v
+            if (v.any(Char::isDigit) && v.any(Char::isLetter) || looksRandom(v)) "[id]" else v
         }
         out = digits.replace(out, "[n]")
         out = space.replace(out, " ").trim()

@@ -195,6 +195,17 @@ class SoloistEngine(
     /** The ten minutes an unconfirmed session has to be reached, outside a pairing ([watchControl]). */
     private var controlJob: Job? = null
 
+    /**
+     * When those ten minutes end ([SoloistHost.elapsedRealtime]): set at the first start of an
+     * attempt, kept through the restarts within it (a network error, an exit, a new quality), so
+     * they cannot make the ten minutes last for ever; cleared only by the account confirmed,
+     * the session forgotten or «Retry» (review of 14/12).
+     */
+    @Volatile private var controlDeadline: Long? = null
+
+    /** The wait before the next try to reach a lost control socket: doubled at each, back to the first once Soloist speaks. */
+    private var socketRetryMs = SOCKET_RETRY_FIRST_MS
+
     /** Soloist's whole output, in debuggable test builds only. */
     private val fullLog: SoloistFullLog? = if (host.fullLog) SoloistFullLog(host.home) else null
     @Volatile private var fullLogChecked = false
@@ -275,7 +286,14 @@ class SoloistEngine(
         val allowed = host.wanted() && host.networkAllowed() && host.policy().allows(runningSha) && owner() != null
         val facts = if (allowed) facts() else null
         if (facts == null || !SoloistFallback.shouldRun(facts, _status.value.pairing)) {
-            if (_status.value.pairing) forgetPairing() else stop(force = true)
+            when {
+                !_status.value.pairing -> stop(force = true)
+                // After the PC's sign-in, a Soloist that will not run (two exits, given up) is not a
+                // pairing nobody answered: stopped, the session kept, «Retry» (review of 14/12). What the
+                // listener or the remote brake took away (facts null) still forgets it all, as in S8.
+                facts != null && !facts.expired && pairedAwaitingControl() -> noControl()
+                else -> forgetPairing()
+            }
             if (facts?.expired == true) {
                 _status.update { it.copy(expired = true) }
                 host.onExpired()
@@ -405,11 +423,20 @@ class SoloistEngine(
         start()
     }
 
-    /** Something changed that may let Soloist run again: a key, a new build, the choice made again. */
+    /**
+     * Something changed that may let Soloist run again: a key, a new build, the choice made again.
+     * Under the engine's lock, as every other writer of `engine.json` (forgetting the pairing, a new
+     * one, the account confirmed): read and written back in one go, so a session forgotten
+     * meanwhile never comes back (review of 14/12).
+     */
+    @Synchronized
     fun retry() {
         crashes.reset()
         // Connected, not reached (14/12): «Retry» gives Soloist another ten minutes to answer.
-        readState().takeIf { it.unreachable }?.let { writeState(it.copy(unreachable = false)) }
+        controlDeadline = null
+        val owner = owner()
+        val state = readState()
+        if (state.unreachable && owner != null && state.owner == owner) writeState(state.copy(unreachable = false))
         _status.update { it.copy(gaveUp = false, expired = facts().expired, lastError = null) }
         diagnostics.add(SoloistDiagnostics.Event.RETRY)
     }
@@ -659,16 +686,20 @@ class SoloistEngine(
             if (generation.get() == launch && buildExpired(build)) reportLaunchExpiry()
             return
         }
-        synchronized(this) {
+        val fullLogEpoch = synchronized(this) {
             if (!isGeneration(launch)) return
             diagnostics.add(SoloistDiagnostics.Event.STARTED, if (pairing) "pairing" else "playback")
             watchExpiry(launch, build)
             if (!pairing) {
+                socketRetryMs = SOCKET_RETRY_FIRST_MS
                 watchPortFile(launch)
                 if (!_status.value.pairing && !state.confirmed) watchControl(launch)
             }
+            // Taken under the lock that forgetting the session takes too: what this run writes
+            // to the whole log after a «Forget» (or a sign-out) is dropped, not a new file.
+            fullLog?.epoch()
         }
-        background("soloist-log") { follow(started, launch, secret, pairing) }
+        background("soloist-log") { follow(started, launch, secret, pairing, fullLogEpoch) }
     }
 
     private class SoloistLaunchExpired : java.io.IOException("launch expired")
@@ -743,14 +774,14 @@ class SoloistEngine(
     private fun canRestoreBuild(sha: String) = host.wanted() && host.networkAllowed() && host.policy().allows(sha)
 
     /** Reads what Soloist writes until it exits, then decides what comes next. */
-    private fun follow(running: SoloistProcess, launch: Long, key: String? = null, pairing: Boolean = false) {
+    private fun follow(running: SoloistProcess, launch: Long, key: String? = null, pairing: Boolean = false, epoch: Long? = null) {
         val log = Channel<SoloistLogEvent>(Channel.UNLIMITED)
-        val full = fullLog
-        full?.mark("start ${if (pairing) "pairing (--pair)" else "playback"} pid=${running.pid}")
+        val full = fullLog.takeIf { epoch != null }
+        full?.mark("start ${if (pairing) "pairing (--pair)" else "playback"} pid=${running.pid}", epoch)
         thread(name = "soloist-log-reader", isDaemon = true) {
             try {
                 running.output.bufferedReader().forEachLine { line ->
-                    full?.line(SoloistKeys.redact(line, key))
+                    full?.line(SoloistKeys.redact(line, key), epoch)
                     for (event in SoloistLog.read(line)) {
                         if (event is SoloistLogEvent.Expires && event.days <= 0) {
                             synchronized(lock) {
@@ -780,7 +811,8 @@ class SoloistEngine(
         }
         log.cancel()
         val code = runCatching { running.waitFor() }.getOrNull()
-        full?.mark("exit code ${code ?: "?"}")
+        // Not after a «Forget» or a sign-out (the epoch moved on): the file they deleted stays deleted.
+        full?.mark("exit code ${code ?: "?"}", epoch)
         full?.close()
         synchronized(this) {
             if (!isGeneration(launch)) return
@@ -979,6 +1011,7 @@ class SoloistEngine(
         if (owner != null && state.owner == owner && runningOwner == owner) {
             if (!state.confirmed || state.unreachable) writeState(state.copy(confirmed = true, unreachable = false))
             controlJob?.cancel()
+            controlDeadline = null
             runningSha?.let(store::confirmLaunch)
             diagnostics.add(SoloistDiagnostics.Event.ACCOUNT_CONFIRMED)
             if (_status.value.pairing) finishPairing()
@@ -1015,15 +1048,27 @@ class SoloistEngine(
 
     // ------------------------------------------------------------ WebSocket
 
-    /** Soloist writes its port to `data/ws.port`, steadier than its log: read a few times after a start. */
-    private fun watchPortFile(launch: Long, knownPort: Int? = null) {
+    /**
+     * Soloist writes its port to `data/ws.port`, steadier than its log: read a few times after a
+     * start (0.5, 1, 2, 4, 8 s), and after a lost connection tried again from [first] on, each wait
+     * twice the one before up to [SOCKET_RETRY_MAX_MS]. While an earlier connect still waits in
+     * the connector ([SoloistConnector.busy]) no new one starts, and that wait does not count:
+     * on 14/12 the failures came every half second and pushed every other line out of the log.
+     */
+    private fun watchPortFile(launch: Long, knownPort: Int? = null, first: Long = SOCKET_RETRY_FIRST_MS) {
         portJob?.cancel()
         portJob = scope.launch {
-            for (wait in longArrayOf(500, 1_000, 2_000, 4_000, 8_000)) {
+            var wait = first
+            var tries = 0
+            while (tries < PORT_TRIES) {
                 delay(wait)
+                wait = (wait * 2).coerceAtMost(SOCKET_RETRY_MAX_MS)
                 synchronized(this@SoloistEngine) {
                     if (!isGeneration(launch)) return@launch
-                    if (channel == null) (knownPort ?: SoloistArgs.readPort(host.home))?.let { connect(it, launch) }
+                    if (channel != null) return@launch
+                    if (connector.busy) return@synchronized
+                    tries++
+                    (knownPort ?: SoloistArgs.readPort(host.home))?.let { connect(it, launch) }
                 }
             }
         }
@@ -1045,7 +1090,11 @@ class SoloistEngine(
             },
             onText = { text ->
                 synchronized(this) {
-                    if (ticket == socketGeneration.get() && isGeneration(launch)) onSocketText(text)
+                    if (ticket == socketGeneration.get() && isGeneration(launch)) {
+                        // Soloist speaks on this channel: the next loss is tried again at once.
+                        socketRetryMs = SOCKET_RETRY_FIRST_MS
+                        onSocketText(text)
+                    }
                 }
             },
             onClosed = { cause ->
@@ -1074,7 +1123,9 @@ class SoloistEngine(
         channel = null
         _status.update { it.copy(reconnecting = true) }
         closing?.close()
-        watchPortFile(launch, socketPort)
+        val wait = socketRetryMs
+        socketRetryMs = (wait * 2).coerceAtMost(SOCKET_RETRY_MAX_MS)
+        watchPortFile(launch, socketPort, first = wait)
     }
 
     private fun refreshAfterReconnect() {
@@ -1242,15 +1293,27 @@ class SoloistEngine(
         if (pairedAwaitingControl()) noControl() else forgetPairing()
     }
 
-    /** Outside a pairing, an unconfirmed session (after «Retry», or an app started again) gets the same ten minutes. */
+    /**
+     * Outside a pairing, an unconfirmed session (after «Retry», or an app started again) gets the
+     * same ten minutes, counted from its first start ([controlDeadline]): a restart within them
+     * watches the rest, and one after them ends at once.
+     */
     private fun watchControl(launch: Long) {
         controlJob?.cancel()
+        val deadline = controlDeadline ?: (host.elapsedRealtime() + CONTROL_TIMEOUT_MS).also { controlDeadline = it }
         controlJob = scope.launch {
-            delay(CONTROL_TIMEOUT_MS)
+            delay((deadline - host.elapsedRealtime()).coerceAtLeast(0))
             synchronized(this@SoloistEngine) {
                 if (isGeneration(launch) && !_status.value.pairing && pairedAwaitingControl()) noControl()
             }
         }
+    }
+
+    /** The PC gave Soloist this account's session (its files are kept), confirmed or not. */
+    fun pairingKept(): Boolean {
+        val state = readState()
+        val owner = owner()
+        return owner != null && state.owner == owner && state.paired
     }
 
     /** The PC gave Soloist this account's session, and Fluidify has not confirmed it yet. */
@@ -1344,6 +1407,7 @@ class SoloistEngine(
     }
 
     private fun clearSession() {
+        controlDeadline = null
         writeState(EngineState())
         File(host.home, "data").deleteRecursively()
         File(host.home, "cache").deleteRecursively()
@@ -1365,6 +1429,13 @@ class SoloistEngine(
 
         /** What is left at least, after the PC's sign-in, to reach Soloist within a pairing. */
         const val CONTROL_GRACE_MS = 2 * 60_000L
+
+        /** The first wait before trying a lost control socket again, and the longest. */
+        const val SOCKET_RETRY_FIRST_MS = 500L
+        const val SOCKET_RETRY_MAX_MS = 30_000L
+
+        /** How many times the port file is read, or a lost socket tried, before waiting for the log again. */
+        private const val PORT_TRIES = 5
 
         // In the companion: the status is made from the saved state while the
         // instance's own properties are still being initialised.

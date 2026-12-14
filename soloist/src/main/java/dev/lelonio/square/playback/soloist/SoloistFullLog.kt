@@ -27,15 +27,31 @@ class SoloistFullLog(private val home: File, private val maxBytes: Long = MAX_BY
     private var out: FileOutputStream? = null
     private var size = 0L
 
+    /** Moved on by [delete]: what a run started before writes after it is dropped (review of 14/12). */
+    private var epoch = 0L
+
     val file: File get() = File(home, NAME)
     val previous: File get() = File(home, "$NAME.1")
 
-    /** A line of the app's own, between Soloist's: a start, an exit. */
+    /** The current epoch, for a run to write with: see [line]. */
     @Synchronized
-    fun mark(text: String) = write("==== ${stamp()} $text")
+    fun epoch(): Long = epoch
 
+    /** A line of the app's own, between Soloist's: a start, an exit. Dropped if [since] is an epoch before a [delete]. */
     @Synchronized
-    fun line(text: String) = write(text)
+    fun mark(text: String, since: Long? = null) {
+        if (since == null || since == epoch) write("==== ${stamp()} $text")
+    }
+
+    /**
+     * One of Soloist's lines. Dropped if [since] is an epoch before a [delete]: the reader of a
+     * Soloist being stopped still has lines in hand when «Forget» deletes the file, and they must
+     * not bring it back. The check and the write are one step, under the same lock as [delete].
+     */
+    @Synchronized
+    fun line(text: String, since: Long? = null) {
+        if (since == null || since == epoch) write(text)
+    }
 
     @Synchronized
     fun close() {
@@ -45,6 +61,7 @@ class SoloistFullLog(private val home: File, private val maxBytes: Long = MAX_BY
 
     @Synchronized
     fun delete() {
+        epoch++
         close()
         deleteIn(home)
     }

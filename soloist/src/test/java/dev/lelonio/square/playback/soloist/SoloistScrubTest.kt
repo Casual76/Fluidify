@@ -65,6 +65,147 @@ class SoloistScrubTest {
         assertEquals("Authorization: Bearer [hidden]", clean("Authorization: Bearer eyJhbGciOi"))
     }
 
+    // ---- scrub cases: what the review of 14/12 (Gemini 4 Neon) found let through, and the like ----
+
+    private fun assertHidden(out: String, vararg secrets: String) =
+        secrets.forEach { assertFalse("«$it» left in: $out", it.lowercase() in out.lowercase()) }
+
+    @Test
+    fun `a quoted value is hidden up to its closing quote, spaces and escaped quotes included`() {
+        val json = clean("""getInfo: {"status":101,"device_name": "Telefono di Mario Rossi","spotifyError":0}""")
+        assertHidden(json, "Telefono", "Mario", "Rossi")
+        assertTrue(json, """"device_name": "[hidden]"""" in json)
+        assertTrue(json, """"status":101""" in json && """"spotifyError":0""" in json)
+        val single = clean("device_name='Telefono di Mario Rossi' port=43210")
+        assertHidden(single, "Telefono", "Mario", "Rossi")
+        assertTrue(single, "port=43210" in single)
+        val escaped = clean("""{"remoteName":"Mario \"il Grande\" Rossi","status":101}""")
+        assertHidden(escaped, "Mario", "Grande", "Rossi")
+        assertTrue(escaped, """"status":101""" in escaped)
+        // Not quoted: up to the next field or the end of the clause.
+        val bare = clean("zeroconf: deviceName: Telefono di Mario Rossi, port=43210")
+        assertHidden(bare, "Telefono", "Mario", "Rossi")
+        assertTrue(bare, "port=43210" in bare)
+        val words = clean("user: Mario Rossi status=ok")
+        assertHidden(words, "Mario", "Rossi")
+        assertTrue(words, "status=ok" in words)
+        // After «=» a value is one word: what follows is read on.
+        assertEquals("token=[hidden] from [ip] in 2 s", clean("token=AbC123xyz from 192.168.1.44 in 2 s"))
+        // A line cut before the closing quote.
+        assertHidden(clean("""addUser: {"deviceName":"Telefono di Mario"""), "Telefono", "Mario")
+        assertHidden(clean("""session: logged in as "Mario Rossi" (premium)"""), "Mario", "Rossi")
+    }
+
+    @Test
+    fun `ZeroConf's and camelCase fields are hidden, and what tells the pairing stays`() {
+        val info = clean(
+            """getInfo response: {"status":101,"statusString":"OK","spotifyError":0,"version":"2.10.0",""" +
+                """"deviceType":"SMARTPHONE","activeUser":"mario.rossi","remoteName":"Salotto di Mario",""" +
+                """"displayName":"Mario Rossi","publicKey":"QUJDREVGR0hJSktMTU5PUA","accountReq":"PREMIUM"}""",
+        )
+        assertHidden(info, "mario", "Salotto", "Rossi", "QUJDREVGR0hJSktMTU5PUA", "PREMIUM")
+        listOf(""""status":101""", """"spotifyError":0""", """"deviceType":"SMARTPHONE"""", """"version":"2.10.0"""", """"activeUser":"[hidden]"""")
+            .forEach { assertTrue(info, it in info) }
+        // An empty user says the pairing did not happen (H2): it stays empty.
+        assertEquals("""{"status":101,"activeUser":""}""", clean("""{"status":101,"activeUser":""}"""))
+        val fields = mapOf(
+            "activeUser" to "mario.rossi", "remoteName" to "Salotto", "deviceName" to "Telefono", "displayName" to "Mariolino",
+            "clientKey" to "ClientKeyValue", "publicKey" to "PublicKeyValue", "accessToken" to "AccessValue",
+            "refreshToken" to "RefreshValue", "apiKey" to "ApiKeyValue", "loginId" to "LoginValue", "userName" to "bobby",
+        )
+        for ((field, value) in fields) {
+            for (line in listOf("$field=$value", "$field: $value", "\"$field\":\"$value\"", "'$field': '$value'")) {
+                assertHidden(clean("zc $line done"), value)
+            }
+        }
+    }
+
+    @Test
+    fun `canonical_username is a user field too`() {
+        assertHidden(clean("canonical_username=mario.rossi"), "mario")
+        assertHidden(clean("""{"canonical_username":"mario.rossi","status":101}"""), "mario")
+        assertHidden(clean("canonical_username: mario.rossi"), "mario")
+    }
+
+    @Test
+    fun `a relative URL's query and fragment go, as an absolute one's`() {
+        assertEquals("POST /zc?… 200", clean("POST /zc?action=addUser&userName=mario&blob=AbC&clientKey=XyZ 200"))
+        assertEquals("GET zc?… failed", clean("GET zc?action=getInfo&deviceId=0011 failed"))
+        assertEquals("redirect /callback#… seen", clean("redirect /callback#access_token=AbCdEf&expires_in=3600 seen"))
+        val json = clean("""{"path":"/zc?action=addUser&userName=mario","status":101}""")
+        assertHidden(json, "mario")
+        assertTrue(json, """"status":101""" in json)
+        // The quote ends an absolute URL's query too: what follows it stays.
+        assertEquals("""{"url":"https://api.spotify.com/v1/me?…","status":101}""", clean("""{"url":"https://api.spotify.com/v1/me?x=1","status":101}"""))
+        // A form body, as addUser sends it.
+        val body = clean("body action=addUser&userName=mario.rossi&blob=QWxhZGRpbjpvcGVuIHNlc2FtZQ&clientKey=Zm9vYmFy&tokenType=accesstoken")
+        assertHidden(body, "mario", "QWxhZGRpbjpvcGVuIHNlc2FtZQ", "Zm9vYmFy")
+        assertTrue(body, "action=addUser" in body)
+    }
+
+    @Test
+    fun `tokens without digits are hidden too, JWTs and base64`() {
+        val jwt = "eyJhbGciOiJSUzIi.eyJzdWIiOiJtYXJpbyJ.SflKxwRJSMeKKFQTfwpMeJfPOkyJVadQssw"
+        val out = clean("session $jwt rejected")
+        assertHidden(out, "eyJ", "SflKxwRJSMeKKFQTfwpMeJfPOkyJVadQssw")
+        assertTrue(out, out.startsWith("session ") && out.endsWith(" rejected"))
+        assertHidden(clean("blob AbCdEfGhIjKlMnOpQr== sent"), "AbCdEfGhIjKlMnOpQr")
+        assertHidden(clean("cookie value QwErTyUiOpAsDfGhJkLzXcVbNmQwErTy"), "QwErTyUiOpAsDfGhJkLzXcVbNmQwErTy")
+        // The words of a program are not tokens.
+        val words = "SocketTimeoutException: IllegalArgumentException in AudioTrackCallbackHandler"
+        assertEquals(words, clean(words))
+    }
+
+    @Test
+    fun `an IPv6 address with eight groups and a port is hidden, the loopback stays`() {
+        assertEquals("peer [ip] lost", clean("peer 2001:db8:85a3:0:0:8a2e:370:7334:443 lost"))
+        assertEquals("peer [ip] lost", clean("peer fe80:0:0:0:1c2b:3c4d:5e6f:7a8b:39716 lost"))
+        assertEquals("peer [[ip]]:443 lost", clean("peer [2001:db8::1]:443 lost"))
+        assertHidden(clean("mdns on fe80::1c2b:3c4d%wlan0"), "1c2b", "fe80")
+        assertHidden(clean("mapped ::ffff:192.168.1.5"), "192.168")
+        assertEquals("ws: listening on [::1]:39716", clean("ws: listening on [::1]:39716"))
+        assertEquals("bound ::ffff:127.0.0.1:39716", clean("bound ::ffff:127.0.0.1:39716"))
+        assertEquals("retry at 14:21:17 in 2 s", clean("retry at 14:21:17 in 2 s"))
+    }
+
+    @Test
+    fun `other ways a name or a secret reached the log are closed too`() {
+        assertEquals(
+            "GET https://api.spotify.com/v1/users/[account]/playlists",
+            clean("GET https://api.spotify.com/v1/users/mario.rossi/playlists"),
+        )
+        assertEquals("open /user/[account]", clean("open /user/mario.rossi"))
+        assertHidden(clean("sent to mario.rossi%40example.com"), "mario", "example.com")
+        assertEquals("resolved [host].local", clean("resolved Marios-MacBook-Pro.local"))
+        assertEquals("Authorization: Basic [hidden]", clean("Authorization: Basic bWFyaW86c2VncmV0bw=="))
+        assertHidden(clean("""{"aliases":["Salotto di Mario","Cucina"],"status":101}"""), "Salotto", "Cucina")
+        assertHidden(clean("""{"user":{"name":"Mario Rossi","id":7}}"""), "Mario", "Rossi")
+        assertHidden(clean("Cookie: sp_dc=AQBxyzSecret; sp_t=abc"), "AQBxyzSecret")
+        assertHidden(clean("phoneNumber: +39 333 1234567"), "333", "+39")
+        assertTrue(clean("_spotify-connect._tcp.local. registered").contains("_spotify-connect._tcp.local"))
+    }
+
+    @Test
+    fun `the lines that tell the pairing and the channel stay as they are`() {
+        listOf(
+            "Received addUser response: {\"status\":101,\"spotifyError\":0,\"statusString\":\"OK\"}",
+            "Started ZeroConf service on port 43567 path /zc",
+            "No credentials found, run with --pair first",
+            "control bind matched family=ipv4 len=16 epoll=moved",
+            "control option level=6 opt=1 taken as set",
+            "listen refused family=2 port=0 where=any type=1",
+            "bind unmatched family=10 len=28 port=39716 where=other type=1",
+            "api: websocket server listening on 127.0.0.1:39716",
+            "GET /zc?… 200",
+            "symbol lookup error: memcpy@GLIBC_2.14 not found",
+            // A module's tag is not a field.
+            "login5: error 13 at 14:21:40",
+            "session: auth failed: invalid credentials (code 3)",
+        ).forEach { assertEquals(it, clean(it)) }
+    }
+
+    // ---- end of the scrub cases ----
+
     @Test
     fun `a long line is cut and words are not glued`() {
         val out = clean("E [x] " + "word ".repeat(100))
@@ -166,5 +307,48 @@ class SoloistScrubTest {
         assertTrue("free again once the first ended", ok)
         val refused = runCatching { bounded.run(connect = { throw java.io.IOException("Connection refused") }, abandon = {}) }.exceptionOrNull()
         assertEquals("Connection refused", refused?.message)
+    }
+
+    @Test
+    fun `a control connection given up by its caller is abandoned, and the connector says busy until it ends`() {
+        val bounded = BoundedConnect(timeoutMs = 10_000)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val abandoned = java.util.concurrent.atomic.AtomicInteger()
+        var failure: Throwable? = null
+        val caller = Thread {
+            failure = runCatching {
+                bounded.run(connect = { release.await() }, abandon = { abandoned.incrementAndGet(); release.countDown() })
+            }.exceptionOrNull()
+        }
+        caller.start()
+        val until = System.currentTimeMillis() + 2_000
+        while (!bounded.busy && System.currentTimeMillis() < until) Thread.sleep(5)
+        assertTrue(bounded.busy)
+        // OkHttp's call cancelled: the caller's thread interrupted.
+        caller.interrupt()
+        caller.join(2_000)
+        assertFalse(caller.isAlive)
+        assertTrue("$failure", failure is java.io.InterruptedIOException)
+        assertEquals(1, abandoned.get())
+        val free = System.currentTimeMillis() + 2_000
+        while (bounded.busy && System.currentTimeMillis() < free) Thread.sleep(5)
+        assertFalse("still busy after the socket was abandoned", bounded.busy)
+    }
+
+    @Test
+    fun `what a run writes to the whole log after it was deleted is dropped`() {
+        val home = Files.createTempDirectory("full").toFile().apply { deleteOnExit() }
+        val log = SoloistFullLog(home)
+        val run = log.epoch()
+        log.mark("start playback", run)
+        log.line("I [session] logged in as alice", run)
+        assertTrue(log.file.isFile)
+        log.delete()
+        log.line("I [audio] a line read before the deletion", run)
+        log.mark("exit code 143", run)
+        assertFalse(log.file.exists())
+        // The next run writes again.
+        log.mark("start playback", log.epoch())
+        assertTrue(log.file.isFile)
     }
 }

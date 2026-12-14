@@ -293,6 +293,19 @@ class SoloistScreensTest {
     }
 
     @Test
+    fun `a pairing the PC answered is never said timed out, however it ended`() {
+        // The review of 14/12: «Account connected» and «nobody chose the phone in time» together.
+        val ready = none.copy(hasKey = true, hasBinary = true)
+        val stopped = SoloistGuide.state(ready.copy(paired = true, pairingTimedOut = true))
+        assertNull(stopped.problem)
+        assertEquals(SoloistPairPhase.CONNECTED_NO_CHANNEL, stopped.pairPhase)
+        val confirmed = SoloistGuide.state(ready.copy(paired = true, signedIn = true, account = AccountMatch.SAME, pairingTimedOut = true))
+        assertNull(confirmed.problem)
+        // Nobody answered: still said.
+        assertEquals(SoloistGuideProblem.PAIRING_TIMED_OUT, SoloistGuide.state(ready.copy(pairingTimedOut = true)).problem)
+    }
+
+    @Test
     fun `the page offers Retry when Soloist was connected but not reached`() {
         val stopped = SoloistStatus()
         val state = SoloistPage.state(

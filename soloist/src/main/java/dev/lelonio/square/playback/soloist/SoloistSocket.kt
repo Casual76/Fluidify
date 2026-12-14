@@ -26,6 +26,9 @@ fun interface SoloistConnector {
      */
     fun connect(port: Int, onOpen: () -> Unit, onText: (String) -> Unit, onClosed: (Throwable?) -> Unit): SoloistChannel =
         connect(port, onText, onClosed).also { onOpen() }
+
+    /** An earlier connect still waits ([BoundedConnect]): a new one now would only fail at once. */
+    val busy: Boolean get() = false
 }
 
 /**
@@ -39,6 +42,9 @@ fun interface SoloistConnector {
  */
 class BoundedConnect(private val timeoutMs: Long) {
     private val pending = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** A connect is still waiting, its own or an abandoned one. */
+    val busy: Boolean get() = pending.get()
 
     fun run(connect: () -> Unit, abandon: () -> Unit) {
         if (!pending.compareAndSet(false, true)) throw java.io.IOException("an earlier connection to Soloist is still waiting")
@@ -55,7 +61,15 @@ class BoundedConnect(private val timeoutMs: Long) {
             }
         }, "soloist-control-connect").apply { isDaemon = true }
         worker.start()
-        if (!done.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+        val finished = try {
+            done.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (interrupted: InterruptedException) {
+            // The caller gives up (OkHttp's call cancelled): the socket goes, so the worker ends too.
+            runCatching(abandon)
+            Thread.currentThread().interrupt()
+            throw java.io.InterruptedIOException("the control connection was interrupted").apply { initCause(interrupted) }
+        }
+        if (!finished) {
             runCatching(abandon)
             throw java.net.SocketTimeoutException("Soloist did not take the control connection in $timeoutMs ms")
         }
@@ -89,6 +103,8 @@ class PrivateSocketConnector(home: java.io.File) : SoloistConnector {
         .pingInterval(20, TimeUnit.SECONDS)
         .build()
     private val bounded = BoundedConnect(CONNECT_TIMEOUT_S * 1000)
+
+    override val busy: Boolean get() = bounded.busy
 
     override fun connect(port: Int, onText: (String) -> Unit, onClosed: (Throwable?) -> Unit): SoloistChannel =
         connect(port, {}, onText, onClosed)

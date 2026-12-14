@@ -125,7 +125,8 @@ object SoloistGuide {
             !facts.hasBinary && facts.downloadFailed && !facts.downloading -> SoloistGuideProblem.DOWNLOAD_FAILED
             facts.hasBinary && facts.gaveUp && !facts.expired -> SoloistGuideProblem.NOT_STARTING
             facts.hasBinary && !pairDone && facts.notRunningAfterStart -> SoloistGuideProblem.NOT_STARTING
-            !pairDone && facts.pairingTimedOut && !facts.pairing -> SoloistGuideProblem.PAIRING_TIMED_OUT
+            // Connected by the PC, the pairing did not time out, whatever ended it (review of 14/12).
+            !pairDone && facts.pairingTimedOut && !facts.pairing && !facts.paired -> SoloistGuideProblem.PAIRING_TIMED_OUT
             else -> null
         }
         val step = when {
