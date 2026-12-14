@@ -343,9 +343,72 @@ class SoloistScrubTest {
             "getInfo response: {\"deviceID\":\"0123456789abcdef0123456789abcdef01234567\",\"remoteName\":\"Galaxy S25 · Soloist (Fluidify)\"," +
                 "\"publicKey\":\"QUJDREVGR0hJSktMTU5PUA\",\"activeUser\":\"\"}" to
                 "getInfo response: {\"deviceID\":\"[hidden]\",\"remoteName\":\"[hidden]\",\"publicKey\":\"[hidden]\",\"activeUser\":\"\"}",
-            // The limit: a name made only of the messages' words stays (see the report).
-            "Device 'Living Room' became unavailable" to "Device 'Living Room' became unavailable",
+            // Quoted by Soloist: hidden even when made only of the messages' words (final touches of 14/12).
+            "Device 'Living Room' became unavailable" to "Device '[hidden]' became unavailable",
         ).forEach { (line, cleaned) -> assertEquals(line, cleaned, clean(line)) }
+    }
+
+    // ---- the final touches of 14/12: what the check before merging still let through ----
+
+    @Test
+    fun `what Soloist puts in quotes, a device's or a song's name, is hidden even when made of known words`() {
+        mapOf(
+            "Device 'Living Room' became unavailable" to "Device '[hidden]' became unavailable",
+            "cannot play \"Shape of You\" on 'Max Walker's speaker'" to "cannot play \"[hidden]\" on '[hidden]'",
+            "now playing «Let It Be», next 'Shape of You'" to "now playing «[hidden]», next '[hidden]'",
+            "track “Let It Be” skipped" to "track “[hidden]” skipped",
+            "transfer to 'Max Walker's speaker' failed: Connection refused" to "transfer to '[hidden]' failed: Connection refused",
+            // In JSON the keys stay, a value that tells a name goes, whatever its key.
+            """{"status":101,"title":"Let It Be","device":"Living Room"}""" to """{"status":101,"title":"[hidden]","device":"[hidden]"}""",
+            """body {\"track\":\"Shape of You\",\"status\":101}""" to """body {\"track\":\"[hidden]\",\"status\":101}""",
+            """{'title': 'Let It Be', 'status': 101}""" to """{'title': '[hidden]', 'status': 101}""",
+        ).forEach { (line, cleaned) ->
+            assertEquals(line, cleaned, clean(line))
+            assertEquals(line, cleaned, clean(cleaned))
+        }
+        // An apostrophe is not a quote, and what a quote says of the program stays.
+        listOf(
+            "Soloist's sign-in server is up (port 43567)",
+            "ProtocolException: Expected HTTP 101 response but was '404 Not Found'",
+            "dlopen failed: library \"libsqc.so\" not found",
+            "getInfo response: {\"status\":101,\"version\":\"2.10.0\",\"deviceType\":\"SMARTPHONE\",\"activeUser\":\"\"}",
+            "Received addUser response: {\"status\":101,\"spotifyError\":0,\"statusString\":\"OK\"}",
+            "Could not resolve host: 'apresolve.spotify.com'",
+            "state \"\" is empty, value \"[hidden]\" stays",
+        ).forEach { assertEquals(it, clean(it)) }
+    }
+
+    @Test
+    fun `a phone number in two groups goes, and a long hex constant or number glued to a known word`() {
+        assertEquals("call [n] now", clean("call 0571 123456 now"))
+        assertEquals("call [n] now", clean("call 3331 234567 now"))
+        assertEquals("call [n] now", clean("call 0571-123456 now"))
+        assertHidden(clean("call +39 0571 123456"), "0571", "123456", "+39")
+        assertHidden(clean("call 1234 5678"), "1234 5678")
+        // Two short groups, a port, a version, a decimal and a time stay.
+        listOf(
+            "frames 512 1024 dropped",
+            "Failed to connect to ap-gew4.spotify.com port 4070 after 10003 ms: Connection refused",
+            "position 1234.5678 s",
+            "retry at 14:21:17.123 in 2 s",
+            "version 2.10.0",
+        ).forEach { assertEquals(it, clean(it)) }
+        // A constant of up to eight hex digits stays; a longer one may be an address or an id.
+        assertEquals("fault at 0x7f3a12bc", clean("fault at 0x7f3a12bc"))
+        assertEquals("fault at [hidden]", clean("fault at 0x7f3a12bc4"))
+        assertEquals("fault at [hidden]", clean("fault at 0x00007f3a12bc4567"))
+        // A known word does not let the long number glued to it through.
+        assertEquals("session of user_[n] closed", clean("session of user_482913 closed"))
+        assertEquals("session of user-[n] closed", clean("session of user-482913 closed"))
+        assertEquals("session of [hidden] closed", clean("session of user482913 closed"))
+        assertEquals("session of user_[n] closed", clean(clean("session of user_482913 closed")))
+        // A short one stays: x86_64, login5, slot_12.
+        listOf("abi x86_64", "login5: error 13", "slot_12 ready").forEach { assertEquals(it, clean(it)) }
+        // A path or a URL in quotes is read as one outside them.
+        listOf(
+            "cannot open '~/data/credentials.json'",
+            """{"url":"https://api.spotify.com/v1/me?…","status":101}""",
+        ).forEach { assertEquals(it, clean(it)) }
     }
 
     @Test
