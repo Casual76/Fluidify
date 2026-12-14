@@ -6,7 +6,13 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-/** The exported record contains only event templates and bounded audio fields. */
+/**
+ * The record of what Soloist did, shown on its page and copied from there.
+ * Each entry is an event's fixed label, and since 14/12 may carry Soloist's
+ * own words after it ([add] with a detail): always already passed through
+ * [SoloistScrub] by the engine, so with no account, token, address or long
+ * number. A detail said again right after itself is one entry, «×N».
+ */
 class SoloistDiagnostics(
     private val capacity: Int = 400,
     private val now: () -> Long = System::currentTimeMillis,
@@ -32,10 +38,21 @@ class SoloistDiagnostics(
         SYSCALL_REFUSED(Kind.LOG, "sandbox refused a system call"),
         LAUNCH_ERROR(Kind.PROCESS, "launcher reported an error"),
         LOG_PROBLEM(Kind.LOG, "process reported a problem"),
+        LOG_WARNING(Kind.LOG, "process warned"),
+        GUARD(Kind.PROCESS, "guard"),
+        PAIR_NOTE(Kind.PAIRING, "pairing"),
+        CONTROL_NOTE(Kind.SOCKET, "control"),
+        ACCOUNT_SEEN(Kind.ENGINE, "account seen"),
+        PAIR_EXIT(Kind.PAIRING, "pairing process ended"),
+        PAIR_REGISTERED(Kind.PAIRING, "announcement registered"),
+        PAIR_REGISTRATION_FAILED(Kind.PAIRING, "announcement failed"),
+        NO_CONTROL(Kind.PAIRING, "connected, but Fluidify cannot reach Soloist: stopped, session kept"),
         ACCOUNT_MISMATCH(Kind.FALLBACK, "account mismatch"),
         ACCOUNT_CONFIRMED(Kind.ENGINE, "account confirmed"),
         NETWORK_RETRY(Kind.ENGINE, "retrying sign-in after network error"),
+        SOCKET_CONNECTING(Kind.SOCKET, "control connection attempt"),
         SOCKET_OPENED(Kind.SOCKET, "control connection opened"),
+        SOCKET_FAILED(Kind.SOCKET, "control connection failed"),
         SOCKET_ERROR(Kind.SOCKET, "control error"),
         PAIR_FINISHED(Kind.PAIRING, "pairing completed"),
         PAIR_ADVERTISED(Kind.PAIRING, "pairing advertised"),
@@ -52,7 +69,28 @@ class SoloistDiagnostics(
     data class Entry(val at: Long, val kind: Kind, val message: String)
     private val entries = ArrayDeque<Entry>()
 
+    /** The last detailed entry and how many times in a row it was said. */
+    private var repeated: Pair<String, Int>? = null
+
     fun add(event: Event) = append(event, event.label)
+
+    /** The event with Soloist's words after it ([detail], already cleaned by [SoloistScrub]). */
+    fun add(event: Event, detail: String) {
+        val message = if (detail.isBlank()) event.label else "${event.label}: $detail"
+        synchronized(entries) {
+            val last = entries.lastOrNull()
+            val (said, times) = repeated ?: ("" to 0)
+            if (last != null && said == message && last.kind == event.kind) {
+                val now = times + 1
+                repeated = message to now
+                entries[entries.size - 1] = Entry(now(), event.kind, "$message ×$now")
+                return
+            }
+            repeated = message to 1
+            entries.addLast(Entry(now(), event.kind, message))
+            while (entries.size > capacity) entries.removeFirst()
+        }
+    }
 
     fun pcm(format: Int, rate: Int, channels: Int, supported: Boolean) {
         if (!supported || format !in 0..31 || rate !in 8_000..384_000 || channels !in 1..8) {
@@ -64,6 +102,7 @@ class SoloistDiagnostics(
 
     private fun append(event: Event, message: String) {
         synchronized(entries) {
+            repeated = null
             entries.addLast(Entry(now(), event.kind, message))
             while (entries.size > capacity) entries.removeFirst()
         }
@@ -71,7 +110,10 @@ class SoloistDiagnostics(
 
     fun entries(): List<Entry> = synchronized(entries) { entries.toList() }
 
-    fun clear() = synchronized(entries) { entries.clear() }
+    fun clear() = synchronized(entries) {
+        entries.clear()
+        repeated = null
+    }
 
     fun dump(): String {
         val format = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }

@@ -53,6 +53,22 @@ sealed interface SoloistLogEvent {
 
     /** An error or a warning line, kept for the diagnostics and the last error shown. */
     data class Problem(val error: Boolean, val message: String) : SoloistLogEvent
+
+    /**
+     * A line of libsqguard (`SQGUARD ...`) or the launcher's word that it
+     * refused to run as Crashpad's handler: Fluidify's own, with no address
+     * but the loopback marker and nothing of the account.
+     */
+    data class Guard(val text: String) : SoloistLogEvent
+
+    /**
+     * A line that says how the pairing or the control channel goes and that no
+     * event above carries (14/12: what tells H2 from H4 at the next test on the
+     * phone). Its text still goes through [SoloistScrub] before it is kept.
+     */
+    data class Note(val about: About, val text: String) : SoloistLogEvent {
+        enum class About { PAIRING, CONTROL }
+    }
 }
 
 object SoloistLog {
@@ -69,6 +85,9 @@ object SoloistLog {
     private val seccomp = Regex("""SQSECCOMP syscall=(\d+)""")
     private val pcm = Regex("""^SQPCM (-?\d+) (\d+) (\d+)( unsupported)?""")
     private val level = Regex("""\s([EW])\s\[""")
+    private val pairingNote = Regex("""(?i)addUser|zeroconf|--pair\b|credentials|getInfo""")
+    // Not a «listening on» line: with a good port it is the WebSocket event, with a bad one nothing.
+    private val controlNote = Regex("""(?i)^(?!.*websocket server listening)(?:.*websocket|ws:|api:)""")
 
     /** The line as it reads without terminal colours. */
     fun clean(raw: String): String = raw.replace(colour, "").trimEnd()
@@ -109,9 +128,21 @@ object SoloistLog {
             val c = m.groupValues[3].toIntOrNull()
             if (f != null && r != null && c != null) events += SoloistLogEvent.Pcm(f, r, c, m.groupValues[4].isEmpty())
         }
-        if (line.startsWith("SQLAUNCH")) events += SoloistLogEvent.LaunchError(line.removePrefix("SQLAUNCH").trim())
+        when {
+            line.startsWith("SQGUARD") -> events += SoloistLogEvent.Guard(line.removePrefix("SQGUARD").trim())
+            line.startsWith("SQLAUNCH crashpad") -> events += SoloistLogEvent.Guard(line.removePrefix("SQLAUNCH").trim())
+            line.startsWith("SQLAUNCH") -> events += SoloistLogEvent.LaunchError(line.removePrefix("SQLAUNCH").trim())
+        }
         level.find(line)?.let { m ->
             if (events.isEmpty()) events += SoloistLogEvent.Problem(m.groupValues[1] == "E", message(line))
+        }
+        // A note only where nothing else says it: the lines above keep reading as one event each.
+        if (events.isEmpty() || events.all { it is SoloistLogEvent.DeviceId }) {
+            val text = message(line)
+            when {
+                pairingNote.containsMatchIn(text) -> events += SoloistLogEvent.Note(SoloistLogEvent.Note.About.PAIRING, text)
+                controlNote.containsMatchIn(text) -> events += SoloistLogEvent.Note(SoloistLogEvent.Note.About.CONTROL, text)
+            }
         }
         return events
     }
@@ -124,4 +155,88 @@ object SoloistLog {
     }
 
     private fun MatchResult.port(group: Int): Int? = groupValues[group].toIntOrNull()?.takeIf { it in 1..65535 }
+}
+
+/**
+ * Soloist's own words as the app may keep and show them (14/12): the text of
+ * an error, a warning or a note, with what could tell who the listener is
+ * taken out. The key ([SoloistKeys.redact]) and the account's names first,
+ * then what looks like one: an e-mail, «logged in as …», a user or token
+ * field, a URL's query and user, an IP address (but the loopback, which says
+ * how the control socket goes) and a MAC, a long hex, base64 or Spotify id,
+ * a long number; Soloist's home becomes `~`. At most [MAX] characters.
+ *
+ * The full text, untouched but for the key, is only in the test builds' file
+ * ([SoloistFullLog]); the shareable log filters what is kept here once more
+ * ([SoloistShareableLog]).
+ */
+object SoloistScrub {
+    const val MAX = 200
+
+    private val email = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
+    private val loggedIn = Regex("""(?i)(logged in as\s+)['"]?[^\s'",;]+""")
+    private val spotifyUser = Regex("""(?i)(spotify:user:)[^\s:'",;]+""")
+    private val field = Regex(
+        """(?i)\b(user(?:_?name)?|account|login|e-?mail|display_name|owner|token|access_token|refresh_token|password|secret|blob|credentials?|api_key|device_name)(['"]?\s*[=:]\s*)(['"]?)(?!\[)[^\s'",;&}]+""",
+    )
+    private val bearer = Regex("""(?i)\b(bearer\s+)[^\s'",;&]+""")
+    private val url = Regex("""(?i)\b([a-z][a-z0-9+.-]*://)(?:[^\s/?#@]*@)?([^\s?#]*)(\?[^\s#]*)?(#\S*)?""")
+    private val mac = Regex("""(?i)\b[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}\b""")
+    private val ipv4 = Regex("""(?<![\w.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\w.])""")
+    private val ipv6 = Regex("""(?i)(?<![\w:])[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?:%\w+)?(?![\w:])""")
+    private val hex = Regex("""(?i)\b[0-9a-f]{16,}\b""")
+    private val dashedId = Regex("""(?i)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b""")
+    private val opaque = Regex("""[A-Za-z0-9+/_-]{22,}={0,2}""")
+    private val digits = Regex("""(?<![\w])\d{7,}(?![\w])""")
+    private val space = Regex("""\s+""")
+
+    fun clean(
+        text: String,
+        names: List<String?> = emptyList(),
+        key: String? = null,
+        home: String? = null,
+    ): String {
+        var out = SoloistKeys.redact(text, key)
+        home?.takeIf { it.length > 1 }?.let { out = out.replace(it, "~") }
+        // A URL's user and query first (a «user:pw@host» is not an e-mail), then e-mails, then the names.
+        out = url.replace(out) { m ->
+            val query = if (m.groupValues[3].isNotEmpty()) "?…" else ""
+            m.groupValues[1] + m.groupValues[2] + query
+        }
+        out = email.replace(out, "[email]")
+        names.filterNotNull().map(String::trim).filter { it.length >= 2 }.distinct().sortedByDescending { it.length }.forEach { name ->
+            out = out.replace(Regex(Regex.escape(name), RegexOption.IGNORE_CASE), "[account]")
+        }
+        out = loggedIn.replace(out) { it.groupValues[1] + "[account]" }
+        out = spotifyUser.replace(out) { it.groupValues[1] + "[account]" }
+        out = bearer.replace(out) { it.groupValues[1] + "[hidden]" }
+        out = field.replace(out) { m -> m.groupValues[1] + m.groupValues[2] + m.groupValues[3] + "[hidden]" }
+        out = mac.replace(out, "[mac]")
+        out = ipv4.replace(out) { m ->
+            val parts = (1..4).map { m.groupValues[it].toInt() }
+            when {
+                parts.any { it > 255 } -> m.value
+                parts[0] == 127 || parts.all { it == 0 } -> m.value
+                else -> "[ip]"
+            }
+        }
+        out = ipv6.replace(out) { m ->
+            val v = m.value
+            val colons = v.count { it == ':' }
+            when {
+                v == "::1" || v == "::" -> v
+                "::" in v || colons >= 5 -> "[ip]"
+                else -> v
+            }
+        }
+        out = dashedId.replace(out, "[id]")
+        out = hex.replace(out, "[id]")
+        out = opaque.replace(out) { m ->
+            val v = m.value
+            if (v.any(Char::isDigit) && v.any(Char::isLetter)) "[id]" else v
+        }
+        out = digits.replace(out, "[n]")
+        out = space.replace(out, " ").trim()
+        return if (out.length > MAX) out.take(MAX - 1).trimEnd() + "…" else out
+    }
 }

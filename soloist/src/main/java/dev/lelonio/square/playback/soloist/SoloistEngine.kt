@@ -55,6 +55,9 @@ interface SoloistHost {
     fun deviceName(): String?
     val testBuild: Boolean
 
+    /** Whether everything Soloist writes is kept in a private file ([SoloistFullLog]): debuggable test builds only. */
+    val fullLog: Boolean get() = false
+
     /** The account the app (librespot) is signed in to, if known. */
     fun appUsername(): String?
 
@@ -189,6 +192,12 @@ class SoloistEngine(
     private var zeroConf: SoloistLogEvent.ZeroConf? = null
     private var pairingJob: Job? = null
     @Volatile private var pairingDeadline: Long? = null
+    /** The ten minutes an unconfirmed session has to be reached, outside a pairing ([watchControl]). */
+    private var controlJob: Job? = null
+
+    /** Soloist's whole output, in debuggable test builds only. */
+    private val fullLog: SoloistFullLog? = if (host.fullLog) SoloistFullLog(host.home) else null
+    @Volatile private var fullLogChecked = false
     private var expiryJob: Job? = null
     private var restartJob: Job? = null
     private var portJob: Job? = null
@@ -225,6 +234,7 @@ class SoloistEngine(
             hasKey = owner != null && hasKey(owner),
             hasBinary = running != null || store.launchCandidate() != null,
             signedIn = owner != null && state.owner == owner && state.paired,
+            unreachable = owner != null && state.owner == owner && state.paired && state.unreachable,
             account = if (status.otherAccount || owner != null && owner == runningOwner) status.accountMatch else AccountMatch.UNKNOWN,
             gaveUp = status.gaveUp,
             expired = expired(builds, deadline),
@@ -347,6 +357,7 @@ class SoloistEngine(
             restartJob?.cancel()
             portJob?.cancel()
             expiryJob?.cancel()
+            controlJob?.cancel()
         }
         if (force) running?.kill()
         signInRetry.onCancelled()
@@ -397,6 +408,8 @@ class SoloistEngine(
     /** Something changed that may let Soloist run again: a key, a new build, the choice made again. */
     fun retry() {
         crashes.reset()
+        // Connected, not reached (14/12): «Retry» gives Soloist another ten minutes to answer.
+        readState().takeIf { it.unreachable }?.let { writeState(it.copy(unreachable = false)) }
         _status.update { it.copy(gaveUp = false, expired = facts().expired, lastError = null) }
         diagnostics.add(SoloistDiagnostics.Event.RETRY)
     }
@@ -510,6 +523,11 @@ class SoloistEngine(
     }
 
     private fun launch(launch: Long) {
+        if (fullLog == null && !fullLogChecked) {
+            // A release build never keeps Soloist's whole output (14/12).
+            fullLogChecked = true
+            runCatching { SoloistFullLog.deleteIn(host.home) }
+        }
         if (!host.wanted() || !host.supported() || !host.networkAllowed()) return
         host.refreshBrake()
         if (generation.get() != launch) return
@@ -643,11 +661,14 @@ class SoloistEngine(
         }
         synchronized(this) {
             if (!isGeneration(launch)) return
-            diagnostics.add(SoloistDiagnostics.Event.STARTED)
+            diagnostics.add(SoloistDiagnostics.Event.STARTED, if (pairing) "pairing" else "playback")
             watchExpiry(launch, build)
-            if (!pairing) watchPortFile(launch)
+            if (!pairing) {
+                watchPortFile(launch)
+                if (!_status.value.pairing && !state.confirmed) watchControl(launch)
+            }
         }
-        background("soloist-log") { follow(started, launch) }
+        background("soloist-log") { follow(started, launch, secret, pairing) }
     }
 
     private class SoloistLaunchExpired : java.io.IOException("launch expired")
@@ -722,11 +743,14 @@ class SoloistEngine(
     private fun canRestoreBuild(sha: String) = host.wanted() && host.networkAllowed() && host.policy().allows(sha)
 
     /** Reads what Soloist writes until it exits, then decides what comes next. */
-    private fun follow(running: SoloistProcess, launch: Long) {
+    private fun follow(running: SoloistProcess, launch: Long, key: String? = null, pairing: Boolean = false) {
         val log = Channel<SoloistLogEvent>(Channel.UNLIMITED)
+        val full = fullLog
+        full?.mark("start ${if (pairing) "pairing (--pair)" else "playback"} pid=${running.pid}")
         thread(name = "soloist-log-reader", isDaemon = true) {
             try {
                 running.output.bufferedReader().forEachLine { line ->
+                    full?.line(SoloistKeys.redact(line, key))
                     for (event in SoloistLog.read(line)) {
                         if (event is SoloistLogEvent.Expires && event.days <= 0) {
                             synchronized(lock) {
@@ -750,12 +774,14 @@ class SoloistEngine(
         runCatching {
             runBlocking {
                 for (event in log) synchronized(this@SoloistEngine) {
-                    if (isGeneration(launch)) onLogEvent(event, launch)
+                    if (isGeneration(launch)) onLogEvent(event, launch, key)
                 }
             }
         }
         log.cancel()
         val code = runCatching { running.waitFor() }.getOrNull()
+        full?.mark("exit code ${code ?: "?"}")
+        full?.close()
         synchronized(this) {
             if (!isGeneration(launch)) return
             val sha = runningSha
@@ -781,7 +807,10 @@ class SoloistEngine(
             host.closeAudio()
             _status.update { it.copy(running = false, loggedIn = false, reconnecting = false, active = null, playback = null, quality = null,
                 account = null, deviceId = null, accountMatch = AccountMatch.UNKNOWN) }
-            diagnostics.add(SoloistDiagnostics.Event.EXITED)
+            diagnostics.add(
+                SoloistDiagnostics.Event.EXITED,
+                "code ${code ?: "?"}, ${if (pairMode) "pairing" else "playback"}, after ${ranFor / 1000} s",
+            )
             if (!host.wanted() || !host.networkAllowed() || owner != owner()) return
             runCatching { store.effectiveNow(persist = true) }
             runCatching { store.prune() }
@@ -791,9 +820,17 @@ class SoloistEngine(
             }
             if (pairMode) {
                 if (code == 0 && _status.value.pairing) {
+                    // H2 of 14/12: an exit 0 with nothing saved is a pairing that did not happen.
+                    val saved = sessionFiles()
+                    diagnostics.add(
+                        SoloistDiagnostics.Event.PAIR_EXIT,
+                        if (saved > 0) "code 0, Soloist saved its session ($saved files)" else "code 0, but Soloist saved no session",
+                    )
                     writeState(readState().copy(paired = true))
+                    keepPairingOpenAtLeast(CONTROL_GRACE_MS)
                     scheduleRestart(100)
                 } else {
+                    diagnostics.add(SoloistDiagnostics.Event.PAIR_EXIT, "code ${code ?: "?"}, nothing kept")
                     cancelPairing()
                     clearSession()
                 }
@@ -844,11 +881,15 @@ class SoloistEngine(
         host.onExpired()
     }
 
-    private fun onLogEvent(event: SoloistLogEvent, launch: Long) {
+    private fun onLogEvent(event: SoloistLogEvent, launch: Long, key: String? = null) {
         when (event) {
-            is SoloistLogEvent.WebSocket -> if (!runningPairMode) connect(event.port, launch)
+            is SoloistLogEvent.WebSocket -> if (!runningPairMode) {
+                diagnostics.add(SoloistDiagnostics.Event.CONTROL_NOTE, "Soloist's WebSocket is listening")
+                connect(event.port, launch)
+            }
             is SoloistLogEvent.ZeroConf -> {
                 zeroConf = event
+                diagnostics.add(SoloistDiagnostics.Event.PAIR_NOTE, "Soloist's sign-in server is up (port ${event.port})")
                 if (runningPairMode && _status.value.pairing) announce()
             }
             is SoloistLogEvent.Expires -> {
@@ -865,18 +906,46 @@ class SoloistEngine(
             is SoloistLogEvent.Speech -> _status.update { it.copy(speechNext = event.speech) }
             SoloistLogEvent.Automix -> _status.update { it.copy(automix = true) }
             is SoloistLogEvent.OwnCrossfade -> _status.update { it.copy(ownCrossfade = event.on) }
-            is SoloistLogEvent.Seccomp -> diagnostics.add(SoloistDiagnostics.Event.SYSCALL_REFUSED)
+            is SoloistLogEvent.Seccomp -> diagnostics.add(SoloistDiagnostics.Event.SYSCALL_REFUSED, "syscall ${event.syscall}")
             is SoloistLogEvent.Pcm -> diagnostics.pcm(event.format, event.rate, event.channels, event.supported)
-            is SoloistLogEvent.LaunchError -> diagnostics.add(SoloistDiagnostics.Event.LAUNCH_ERROR)
-            is SoloistLogEvent.Problem -> diagnostics.add(SoloistDiagnostics.Event.LOG_PROBLEM)
+            is SoloistLogEvent.LaunchError -> {
+                val text = scrub(event.message, key)
+                diagnostics.add(SoloistDiagnostics.Event.LAUNCH_ERROR, text)
+                _status.update { it.copy(lastError = text) }
+            }
+            is SoloistLogEvent.Problem -> {
+                val text = scrub(event.message, key)
+                diagnostics.add(if (event.error) SoloistDiagnostics.Event.LOG_PROBLEM else SoloistDiagnostics.Event.LOG_WARNING, text)
+                if (event.error) _status.update { it.copy(lastError = text) }
+            }
+            is SoloistLogEvent.Guard -> diagnostics.add(SoloistDiagnostics.Event.GUARD, scrub(event.text, key))
+            is SoloistLogEvent.Note -> diagnostics.add(
+                if (event.about == SoloistLogEvent.Note.About.PAIRING) SoloistDiagnostics.Event.PAIR_NOTE else SoloistDiagnostics.Event.CONTROL_NOTE,
+                scrub(event.text, key),
+            )
         }
     }
+
+    /** Soloist's words as they may be kept and shown: see [SoloistScrub]. */
+    private fun scrub(text: String, key: String?): String = SoloistScrub.clean(
+        text,
+        names = listOf(_status.value.account, host.appUsername(), runningUsername),
+        key = key,
+        home = host.home.path,
+    )
+
+    /** Files Soloist keeps in its data dir, its own bookkeeping aside: a count, never a name. */
+    private fun sessionFiles(): Int = runCatching {
+        File(host.home, "data").walkTopDown()
+            .count { it.isFile && it.name !in setOf("ws.port", "ws.addr", "soloist.pid") }
+    }.getOrDefault(0)
 
     private fun onAccount(username: String) {
         val match = SoloistAccountCheck.match(username, host.appUsername())
         _status.update { it.copy(account = username, accountMatch = match) }
         if (match == AccountMatch.DIFFERENT) stopForOtherAccount()
         else if (match == AccountMatch.SAME && _status.value.loggedIn) confirmAccount()
+        diagnostics.add(SoloistDiagnostics.Event.ACCOUNT_SEEN, match.name.lowercase())
     }
 
     /** The sighting belongs to the account that fetched it and to this process's device. */
@@ -908,7 +977,8 @@ class SoloistEngine(
         val state = readState()
         val owner = owner()
         if (owner != null && state.owner == owner && runningOwner == owner) {
-            if (!state.confirmed) writeState(state.copy(confirmed = true))
+            if (!state.confirmed || state.unreachable) writeState(state.copy(confirmed = true, unreachable = false))
+            controlJob?.cancel()
             runningSha?.let(store::confirmLaunch)
             diagnostics.add(SoloistDiagnostics.Event.ACCOUNT_CONFIRMED)
             if (_status.value.pairing) finishPairing()
@@ -964,16 +1034,23 @@ class SoloistEngine(
         val ticket = socketGeneration.incrementAndGet()
         socketPort = port
         socketAuthenticated = false
+        // An attempt is not an open channel (14/12): «opened» only once Soloist answers the handshake.
+        diagnostics.add(SoloistDiagnostics.Event.SOCKET_CONNECTING)
         val opening = connector.connect(
             port,
+            onOpen = {
+                synchronized(this) {
+                    if (ticket == socketGeneration.get() && isGeneration(launch)) diagnostics.add(SoloistDiagnostics.Event.SOCKET_OPENED)
+                }
+            },
             onText = { text ->
                 synchronized(this) {
                     if (ticket == socketGeneration.get() && isGeneration(launch)) onSocketText(text)
                 }
             },
-            onClosed = {
+            onClosed = { cause ->
                 synchronized(this) {
-                    socketLost(ticket, launch)
+                    socketLost(ticket, launch, cause)
                 }
             },
         )
@@ -983,11 +1060,14 @@ class SoloistEngine(
         }
         channel = opening
         refreshAfterReconnect()
-        diagnostics.add(SoloistDiagnostics.Event.SOCKET_OPENED)
     }
 
-    private fun socketLost(ticket: Long, launch: Long) {
+    private fun socketLost(ticket: Long, launch: Long, cause: Throwable? = null) {
         if (ticket != socketGeneration.get() || !isGeneration(launch)) return
+        if (cause != null) {
+            val said = cause.message?.let { scrub(it, null).take(80) }
+            diagnostics.add(SoloistDiagnostics.Event.SOCKET_FAILED, listOfNotNull(cause.javaClass.simpleName, said).joinToString(": "))
+        }
         socketGeneration.incrementAndGet()
         socketAuthenticated = false
         val closing = channel
@@ -1109,10 +1189,7 @@ class SoloistEngine(
         } finally {
             rebinding = false
         }
-        pairingJob = scope.launch {
-            delay((deadline - host.elapsedRealtime()).coerceAtLeast(0))
-            synchronized(this@SoloistEngine) { if (_status.value.pairing) stopPairing() }
-        }
+        armPairingTimer(deadline)
         val queued = synchronized(lock) {
             if (launching) pairStartQueued = true
             launching
@@ -1120,9 +1197,82 @@ class SoloistEngine(
         if (!queued) start()
     }
 
+    /**
+     * The pairing ends before its time (the guide's «Stop waiting», the
+     * service going away). Before the PC has signed Soloist in, nothing is
+     * kept, as in S8. After (14/12, Alessio's choice to confirm): the session
+     * the PC gave is kept, Soloist stopped, and the next start has its ten
+     * minutes to be reached ([watchControl]).
+     */
     @Synchronized
     fun stopPairing() {
-        if (_status.value.pairing) forgetPairing()
+        if (!_status.value.pairing) return
+        if (pairedAwaitingControl()) {
+            cancelPairing()
+            stop(force = true)
+        } else {
+            forgetPairing()
+        }
+    }
+
+    private fun armPairingTimer(deadline: Long) {
+        pairingJob?.cancel()
+        pairingJob = scope.launch {
+            delay((deadline - host.elapsedRealtime()).coerceAtLeast(0))
+            synchronized(this@SoloistEngine) { if (_status.value.pairing) pairingWindowEnded() }
+        }
+    }
+
+    /** After the PC's sign-in, at least [ms] for Fluidify to reach Soloist, however late in the ten minutes it came. */
+    private fun keepPairingOpenAtLeast(ms: Long) {
+        val deadline = pairingDeadline ?: return
+        val least = host.elapsedRealtime() + ms
+        if (deadline < least) {
+            pairingDeadline = least
+            armPairingTimer(least)
+        }
+    }
+
+    /**
+     * The ten minutes are over. Nobody signed Soloist in: everything is
+     * forgotten (S8). Signed in by the PC, but never reached by Fluidify
+     * (14/12, the S25): [noControl].
+     */
+    private fun pairingWindowEnded() {
+        if (pairedAwaitingControl()) noControl() else forgetPairing()
+    }
+
+    /** Outside a pairing, an unconfirmed session (after «Retry», or an app started again) gets the same ten minutes. */
+    private fun watchControl(launch: Long) {
+        controlJob?.cancel()
+        controlJob = scope.launch {
+            delay(CONTROL_TIMEOUT_MS)
+            synchronized(this@SoloistEngine) {
+                if (isGeneration(launch) && !_status.value.pairing && pairedAwaitingControl()) noControl()
+            }
+        }
+    }
+
+    /** The PC gave Soloist this account's session, and Fluidify has not confirmed it yet. */
+    private fun pairedAwaitingControl(): Boolean {
+        val state = readState()
+        val owner = owner()
+        return owner != null && state.owner == owner && state.paired && !state.confirmed
+    }
+
+    /**
+     * Alessio's choice of 14/12, to confirm: connected, but Fluidify could
+     * not talk to Soloist. Soloist stops; its session is **kept** (not
+     * deleted, as before, for a fault of the phone's side); the guide and the
+     * page say so, with «Retry». It still goes with signing out, another
+     * account (S8's check) and «Forget and connect again».
+     */
+    private fun noControl() {
+        cancelPairing()
+        stop(force = true)
+        val state = readState()
+        if (state.paired) writeState(state.copy(unreachable = true))
+        diagnostics.add(SoloistDiagnostics.Event.NO_CONTROL)
     }
 
     private fun cancelPairing() {
@@ -1161,6 +1311,8 @@ class SoloistEngine(
         val paired: Boolean = false,
         val owner: String? = null,
         val confirmed: Boolean = false,
+        /** Paired, but Fluidify could not reach Soloist in its ten minutes: kept stopped until «Retry» (14/12). */
+        val unreachable: Boolean = false,
     )
 
     fun savedPairingConfirmed(): Boolean {
@@ -1196,6 +1348,8 @@ class SoloistEngine(
         File(host.home, "data").deleteRecursively()
         File(host.home, "cache").deleteRecursively()
         File(host.home, SoloistArgs.CONTROL_SOCKET).delete()
+        // It may name the account: it goes with the session.
+        fullLog?.delete() ?: SoloistFullLog.deleteIn(host.home)
         _status.value = SoloistStatus()
     }
 
@@ -1205,6 +1359,12 @@ class SoloistEngine(
                 .joinToString("") { "%02x".format(it) }
 
         const val PAIRING_TIMEOUT_MS = 10 * 60_000L
+
+        /** How long an unconfirmed session may run to be reached, outside a pairing (14/12). */
+        const val CONTROL_TIMEOUT_MS = 10 * 60_000L
+
+        /** What is left at least, after the PC's sign-in, to reach Soloist within a pairing. */
+        const val CONTROL_GRACE_MS = 2 * 60_000L
 
         // In the companion: the status is made from the saved state while the
         // instance's own properties are still being initialised.

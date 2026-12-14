@@ -28,6 +28,38 @@ enum class SoloistGuideProblem {
 
     /** Nobody chose the phone in the Spotify app while it was announced: «Retry». */
     PAIRING_TIMED_OUT,
+
+    /**
+     * Connected by the PC, but Fluidify could not talk to Soloist in ten
+     * minutes (14/12): Soloist is stopped, the session kept, «Retry».
+     */
+    NO_CONTROL,
+}
+
+/**
+ * Where the pairing stands, as the guide says it (Alessio, 14/12: the step
+ * said «connect» while the phone was connected). Only [NOT_CONNECTED] asks to
+ * connect; the others say what is happening.
+ */
+enum class SoloistPairPhase {
+    /** Never connected, or forgotten: how to connect, and «Connect». */
+    NOT_CONNECTED,
+
+    /** Soloist announced on the Wi-Fi, waiting for the Spotify app on the PC (or another phone). */
+    WAITING_FOR_PC,
+
+    /** The PC connected it; Fluidify is starting Soloist and reaching it. */
+    CONNECTED_NO_CHANNEL,
+
+    /** Connected, but Fluidify could not talk to Soloist: «Retry» ([SoloistGuideProblem.NO_CONTROL]). */
+    CONNECTED_UNREACHABLE,
+
+    /** Connected and confirmed: Soloist is ready. */
+    READY,
+    ;
+
+    /** The PC has connected it: the step no longer asks to connect. */
+    val connected: Boolean get() = this == CONNECTED_NO_CHANNEL || this == CONNECTED_UNREACHABLE || this == READY
 }
 
 /** Everything the guide depends on, read from the engine, the store and the guide's own actions. */
@@ -37,8 +69,12 @@ data class SoloistGuideFacts(
     val downloading: Boolean = false,
     val downloadFailed: Boolean = false,
     val pairing: Boolean = false,
-    /** Signed in now, or once (Soloist keeps its session). */
+    /** Signed in now, or once (Soloist keeps its session), and confirmed for this account. */
     val signedIn: Boolean = false,
+    /** The PC has signed Soloist in for this account (its session is kept), confirmed or not. */
+    val paired: Boolean = false,
+    /** Paired, but not reached in its ten minutes: stopped until «Retry». */
+    val unreachable: Boolean = false,
     val account: AccountMatch = AccountMatch.UNKNOWN,
     val gaveUp: Boolean = false,
     val expired: Boolean = false,
@@ -55,6 +91,7 @@ data class SoloistGuideState(
     val downloadDone: Boolean,
     val pairDone: Boolean,
     val problem: SoloistGuideProblem?,
+    val pairPhase: SoloistPairPhase = if (pairDone) SoloistPairPhase.READY else SoloistPairPhase.NOT_CONNECTED,
 ) {
     val complete: Boolean get() = keyDone && downloadDone && pairDone
 
@@ -84,6 +121,7 @@ object SoloistGuide {
         val pairDone = facts.signedIn && facts.account != AccountMatch.DIFFERENT
         val problem = when {
             facts.account == AccountMatch.DIFFERENT -> SoloistGuideProblem.OTHER_ACCOUNT
+            !pairDone && facts.paired && facts.unreachable -> SoloistGuideProblem.NO_CONTROL
             !facts.hasBinary && facts.downloadFailed && !facts.downloading -> SoloistGuideProblem.DOWNLOAD_FAILED
             facts.hasBinary && facts.gaveUp && !facts.expired -> SoloistGuideProblem.NOT_STARTING
             facts.hasBinary && !pairDone && facts.notRunningAfterStart -> SoloistGuideProblem.NOT_STARTING
@@ -95,7 +133,15 @@ object SoloistGuide {
             !downloadDone -> SoloistGuideStep.DOWNLOAD
             else -> SoloistGuideStep.PAIR
         }
-        return SoloistGuideState(step, keyDone, downloadDone, pairDone, problem)
+        val phase = when {
+            pairDone -> SoloistPairPhase.READY
+            facts.account == AccountMatch.DIFFERENT -> SoloistPairPhase.NOT_CONNECTED
+            facts.paired && facts.unreachable -> SoloistPairPhase.CONNECTED_UNREACHABLE
+            facts.paired -> SoloistPairPhase.CONNECTED_NO_CHANNEL
+            facts.pairing -> SoloistPairPhase.WAITING_FOR_PC
+            else -> SoloistPairPhase.NOT_CONNECTED
+        }
+        return SoloistGuideState(step, keyDone, downloadDone, pairDone, problem, phase)
     }
 
     /**
@@ -187,7 +233,7 @@ object SoloistPage {
             bitPerfectBlock = block,
             lastError = status.lastError,
             canForget = signedInOnce || status.loggedIn || status.account != null,
-            canRetry = status.gaveUp || status.expired || status.otherAccount,
+            canRetry = status.gaveUp || status.expired || status.otherAccount || decision?.reason == FallbackReason.NO_CONTROL,
         )
     }
 }

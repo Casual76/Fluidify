@@ -266,4 +266,45 @@ class SoloistScreensTest {
     private companion object {
         const val DAY = 24L * 60 * 60 * 1000
     }
+
+    // ------------------------------------------------- the pairing as it is (14/12)
+
+    @Test
+    fun `the pairing step says where it stands and asks to connect only when not connected`() {
+        val ready = none.copy(hasKey = true, hasBinary = true)
+        assertEquals(SoloistPairPhase.NOT_CONNECTED, SoloistGuide.state(ready).pairPhase)
+        assertEquals(SoloistPairPhase.WAITING_FOR_PC, SoloistGuide.state(ready.copy(pairing = true)).pairPhase)
+        val noChannel = SoloistGuide.state(ready.copy(pairing = true, paired = true))
+        assertEquals(SoloistPairPhase.CONNECTED_NO_CHANNEL, noChannel.pairPhase)
+        assertTrue(noChannel.pairPhase.connected)
+        assertFalse(noChannel.pairDone)
+        assertNull(noChannel.problem)
+        val unreachable = SoloistGuide.state(ready.copy(paired = true, unreachable = true, pairingTimedOut = true))
+        assertEquals(SoloistPairPhase.CONNECTED_UNREACHABLE, unreachable.pairPhase)
+        assertEquals(SoloistGuideProblem.NO_CONTROL, unreachable.problem)
+        val done = SoloistGuide.state(ready.copy(paired = true, signedIn = true, account = AccountMatch.SAME))
+        assertEquals(SoloistPairPhase.READY, done.pairPhase)
+        assertTrue(done.complete)
+        // Another account: not connected for Fluidify, «forget and connect again».
+        val other = SoloistGuide.state(ready.copy(paired = true, signedIn = true, account = AccountMatch.DIFFERENT))
+        assertEquals(SoloistPairPhase.NOT_CONNECTED, other.pairPhase)
+        assertEquals(SoloistGuideProblem.OTHER_ACCOUNT, other.problem)
+        assertFalse(SoloistPairPhase.NOT_CONNECTED.connected || SoloistPairPhase.WAITING_FOR_PC.connected)
+    }
+
+    @Test
+    fun `the page offers Retry when Soloist was connected but not reached`() {
+        val stopped = SoloistStatus()
+        val state = SoloistPage.state(
+            stopped, EngineDecision(SoloistEngineChoice.LIBRESPOT, FallbackReason.NO_CONTROL), front = false, build = null,
+            now = 0, audio = SoloistAudioState(), normalize = false, signedInOnce = true,
+        )
+        assertEquals(FallbackReason.NO_CONTROL, state.reason)
+        assertTrue(state.canRetry)
+        assertTrue(state.canForget)
+        assertFalse(
+            SoloistPage.state(stopped, EngineDecision(SoloistEngineChoice.LIBRESPOT, FallbackReason.NOT_SIGNED_IN), false, null, 0,
+                SoloistAudioState(), false, true).canRetry,
+        )
+    }
 }
