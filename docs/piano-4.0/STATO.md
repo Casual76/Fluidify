@@ -64,6 +64,17 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
   - Corse VM verdi: con Soloist 3.414 prove, 6 cadute inotify verdi al rilancio; senza Soloist verde.
   - Inviata all'engine **FY-75** (`cancel(id)` sull'host degli avvisi, bassa).
   - **Controllo finale** con Opus high dalle 21:3x.
+- **Ritocchi degli elementi vecchi consegnati alle 21:5x** (VM, Opus, `t3/fluidify-componenti` `dc308d29`, con dentro l'unione di `t3/fluidify-4` fino a `eb6fcfd9`, senza conflitti; rapporto `correzioni/COMPONENTI.md` §7). Chiusi 6 medi e 11 minori; `SessionNotice.kt` non toccato.
+  - Wrapped: `endShare()` prima della notifica.
+  - `YieldsToScroll` sul «…» e sui tasti nelle liste.
+  - Tasti con tinta su foto tornati ai vecchi, in attesa di FY-67.
+  - Stati vuoti scelti uno per uno: icona o vecchio messaggio centrato.
+  - Prova dello swipe con un trascinamento vero.
+  - Segnaposto della Home con una sola pulsazione per pagina, ferma con le animazioni ridotte.
+  - Ripeti a tre stati, parole dei gruppi in 8 lingue, tessera delle statistiche di Fluidify.
+  - Corse VM verdi al rilancio, dopo 30 cadute inotify. Un'altra prova instabile da tenere d'occhio: `PlaybackServiceReviewTest.timedOutCleanupClearsKeepSoundingAndRechecksAnExternalTransfer`, una volta `SoloistPlayer` al posto di `LibrespotPlayer`, dopo cadute inotify nella stessa classe.
+  - Inviate all'engine **FY-76…FY-80** e un'aggiunta a FY-67.
+  - **Ricontrollo** con Neon xhigh dalle 21:5x.
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
@@ -330,6 +341,11 @@ secret` con decode che rifiuta un proprietario non valido; arresto sotto `lock` 
 | FY-73 | Marcatori di traccia sui modali (`fluid.modal.open/.firstFrame/.close`) e nomi dei composable in Perfetto nelle build di prova | Media. Inviata il 14/12 |
 | FY-74 | Profilo di avvio per `engine-ui` dentro la libreria | Bassa. Inviata il 14/12 |
 | FY-75 | `FluidNotificationHostState.cancel(id)`: togliere dalla coda una scheda non ancora a schermo | Bassa. Inviata il 14/12 (sessione scaduta, `correzioni/PRESTAZIONI.md` terzo giro) |
+| FY-76 | `FluidEmptyState`: `detail` facoltativo e centratura senza illustrazione | Media. Inviata il 14/12 (`correzioni/COMPONENTI.md` §7) |
+| FY-77 | `FluidMetricTile`: `detail` facoltativo, maiuscolo secondo la lingua | Bassa. Inviata il 14/12 |
+| FY-78 | `FluidSkeletonGroup` pubblico (respiro condiviso per i `FluidSkeleton` liberi) | Bassa. Inviata il 14/12 |
+| FY-79 | `FluidButton(loading)` letto da TalkBack come «in corso», non «disattivato» | Bassa. Inviata il 14/12 |
+| FY-80 | Parole dei componenti nelle lingue dell'app | Media. Inviata il 14/12 |
 
 Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`), adottati in A3.
 
