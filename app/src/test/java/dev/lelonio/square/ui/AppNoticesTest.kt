@@ -1,11 +1,16 @@
 package dev.lelonio.square.ui
 
 import android.app.Application
+import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.lifecycle.Lifecycle
@@ -17,12 +22,18 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.antigravity.fluidengine.ui.fluid.FluidNotificationHost
 import dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidNotificationHostState
+import java.time.Duration
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
 
@@ -73,6 +84,26 @@ class AppNoticesTest {
         compose.waitForIdle()
     }
 
+    /** The relay and the host, both on [activity]'s lifecycle and on a window whose focus is [focused]. */
+    private fun relayAndHost(activity: Activity, focused: androidx.compose.runtime.State<Boolean>? = null) {
+        compose.setContent {
+            val real = LocalWindowInfo.current
+            val window = remember(real, focused) {
+                if (focused == null) real else object : WindowInfo by real {
+                    override val isWindowFocused: Boolean get() = focused.value
+                }
+            }
+            CompositionLocalProvider(LocalLifecycleOwner provides activity, LocalWindowInfo provides window) {
+                val notices = rememberFluidNotificationHostState()
+                Box(Modifier.fillMaxSize()) {
+                    NoticeRelay(notices)
+                    FluidNotificationHost(notices, Modifier.align(Alignment.TopCenter))
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
     private fun shown(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().size
 
     @Test fun aMessageIsSaidOnce() {
@@ -94,16 +125,78 @@ class AppNoticesTest {
         assertEquals("La riproduzione non è partita", ShadowToast.getTextOfLatestToast())
     }
 
+    /**
+     * Back in front, the card says it, on a real host (ricontrollo: the old test mounted the relay alone and only
+     * counted no toast, which a message lost on the way also gives).
+     */
     @Test fun backInFrontTheAppSaysItAgain() {
         val activity = Activity()
-        relayOnly(activity)
+        relayAndHost(activity)
         compose.runOnIdle { activity.registry.currentState = Lifecycle.State.STARTED }
         compose.waitForIdle()
         compose.runOnIdle { activity.registry.currentState = Lifecycle.State.RESUMED }
         compose.waitForIdle()
         compose.runOnIdle { AppNotices.say(context, "Immagine salvata") }
-        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(900)
         assertEquals(0, ShadowToast.shownToastCount())
+        assertEquals("the card did not come", 1, shown("Immagine salvata"))
+        // And it goes in its time: the host's clock runs.
+        compose.mainClock.advanceTimeBy(9_000)
+        assertEquals(0, shown("Immagine salvata"))
+    }
+
+    /**
+     * Resumed without the window's focus (split screen with the focus on the other app, the shade, a dialog of the
+     * system; ricontrollo, medio): the host's clock does not run there, and a card handed to it stayed on screen
+     * and held every card after it. The toast says it; with the focus back, the card does again.
+     */
+    @Test fun withoutTheWindowsFocusTheToastSaysIt() {
+        val activity = Activity()
+        val focused = mutableStateOf(true)
+        relayAndHost(activity, focused)
+        compose.runOnIdle { focused.value = false }
+        compose.waitForIdle()
+        compose.runOnIdle { AppNotices.say(context, "La riproduzione non è partita", FluidNotificationTone.Error) }
+        compose.mainClock.advanceTimeBy(900)
+        assertEquals("La riproduzione non è partita", ShadowToast.getTextOfLatestToast())
+        assertEquals("a card for a host whose clock does not run", 0, shown("La riproduzione non è partita"))
+        compose.runOnIdle { focused.value = true }
+        compose.waitForIdle()
+        compose.runOnIdle { AppNotices.say(context, "Album non trovato") }
+        compose.mainClock.advanceTimeBy(900)
+        assertEquals(1, ShadowToast.shownToastCount())
+        assertEquals(1, shown("Album non trovato"))
+    }
+
+    /**
+     * A result from another activity (the Wrapped saver's file picker) comes before the app is resumed and focused
+     * again (ricontrollo, minore): it waits a moment for the relay and is a card, not a toast.
+     */
+    @Test fun aResultFromThePickerWaitsForTheAppToBeInFront() {
+        val activity = Activity().apply { registry.currentState = Lifecycle.State.STARTED }
+        relayAndHost(activity)
+        val main = CoroutineScope(Dispatchers.Main)
+        val said = main.launch { AppNotices.sayOnReturn(context, "Immagine salvata") }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("said before the app was in front", said.isCompleted)
+        compose.runOnIdle { activity.registry.currentState = Lifecycle.State.RESUMED }
+        compose.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.mainClock.advanceTimeBy(900)
+        assertTrue(said.isCompleted)
+        assertEquals("a toast with the app about to be in front", 0, ShadowToast.shownToastCount())
+        assertEquals(1, shown("Immagine salvata"))
+    }
+
+    /** And if the app does not come back in front, it is the toast, a moment later. */
+    @Test fun aResultFromThePickerWithTheAppBehindIsAToast() {
+        val activity = Activity().apply { registry.currentState = Lifecycle.State.STARTED }
+        relayAndHost(activity)
+        CoroutineScope(Dispatchers.Main).launch { AppNotices.sayOnReturn(context, "Immagine salvata") }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0, ShadowToast.shownToastCount())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AppNotices.ReturnMillis + 100))
+        assertEquals("Immagine salvata", ShadowToast.getTextOfLatestToast())
     }
 
     @Test fun manyMessagesNeverWaitForTheCardBeforeThem() {

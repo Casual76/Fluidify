@@ -4,6 +4,8 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -13,7 +15,10 @@ import dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The short messages said from outside the app's tree: the activity (a song that would not start) and
@@ -56,6 +61,25 @@ internal object AppNotices {
     }
 
     /**
+     * [say], for a result that comes back from another activity (a file picker, ricontrollo, minore): the result is
+     * handed over before the activity is resumed and has its window's focus again, when the relay is not listening
+     * yet, and it went to the toast with the app about to be in front. Waits a moment ([ReturnMillis]) for the
+     * relay; past that it is the toast, as for any message said with the app behind.
+     */
+    suspend fun sayOnReturn(
+        context: Context,
+        text: String,
+        tone: FluidNotificationTone = FluidNotificationTone.Info,
+        group: String = text,
+    ) {
+        withTimeoutOrNull(ReturnMillis) { messages.subscriptionCount.first { it > 0 } }
+        say(context, text, tone, group)
+    }
+
+    /** How long a result from another activity waits for the app to be in front before it is a toast. */
+    internal const val ReturnMillis = 1_500L
+
+    /**
      * One of the app's notices: the sentence **once**, as the text, with no title (revisione, grave 3).
      *
      * The messages that were toasts are one sentence. Handed over as both the title and the text, the card
@@ -85,6 +109,11 @@ internal object AppNotices {
  *   stopped behind another app included, and a relay listening all that time took the message from the
  *   toast and gave it to a host that cannot show it: it came up later, old, when the app was opened again.
  *   Paused, the relay stops listening and [AppNotices.say] falls back to the toast.
+ * - **And only while the window has the focus** (ricontrollo, medio): the condition of the host itself
+ *   (`FluidNotificationHost` counts a card's time only when RESUMED and focused). In split screen with the
+ *   focus on the other app, or under the shade, a dialog of the system or picture-in-picture, the activity
+ *   stays RESUMED: the card went to a host whose clock does not run, stayed on screen and held every card
+ *   after it. Without the focus it is the toast.
  * - **Never waiting for a card.** The host's `show` answers when the card is on screen, which for the
  *   second message is after the first one has gone. Waiting for it held every other message behind the
  *   first, and past the buffer they turned into toasts with the app open. Each message is handed over in
@@ -96,12 +125,16 @@ internal object AppNotices {
 @Composable
 internal fun NoticeRelay(notifications: FluidNotificationHostState) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(notifications, lifecycle) {
+    val window = LocalWindowInfo.current
+    LaunchedEffect(notifications, lifecycle, window) {
         val handing = this
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            AppNotices.stream.collect { notice ->
-                handing.launch {
-                    notifications.show(AppNotices.notification(notice.text, notice.tone, "app-notice:" + notice.group))
+            snapshotFlow { window.isWindowFocused }.collectLatest { focused ->
+                if (!focused) return@collectLatest
+                AppNotices.stream.collect { notice ->
+                    handing.launch {
+                        notifications.show(AppNotices.notification(notice.text, notice.tone, "app-notice:" + notice.group))
+                    }
                 }
             }
         }

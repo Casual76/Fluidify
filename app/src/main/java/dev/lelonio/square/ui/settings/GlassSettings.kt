@@ -121,12 +121,23 @@ internal class SharedGlassWriter(
     private val follow: suspend () -> Unit,
     private val shown: StateFlow<Float?>,
     scope: CoroutineScope,
+    /**
+     * A choice made by hand (ricontrollo, medio): the old glass's move is done and is never written over it
+     * (`GlassStore.choseByHand`). Called before the write is queued, so the move sees it inside its own edit.
+     */
+    private val choseByHand: () -> Unit = {},
 ) {
-    constructor(store: EngineSettingsStore, shown: StateFlow<Float?>, scope: CoroutineScope) : this(
+    constructor(
+        store: EngineSettingsStore,
+        shown: StateFlow<Float?>,
+        scope: CoroutineScope,
+        choseByHand: () -> Unit,
+    ) : this(
         write = { value -> store.updateFromApp { visible -> visible.copy(glassPreference = value) } },
         follow = { store.followShared(GlassOnly) },
         shown = shown,
         scope = scope,
+        choseByHand = choseByHand,
     )
 
     private val writes = MutableStateFlow<GlassWrite?>(null)
@@ -134,11 +145,13 @@ internal class SharedGlassWriter(
     val draft: StateFlow<Float?> = drafts.asStateFlow()
 
     fun set(value: Float) {
+        choseByHand()
         drafts.value = value
         writes.value = GlassWrite(value)
     }
 
     fun followShared() {
+        choseByHand()
         drafts.value = null
         writes.value = GlassWrite(null)
     }

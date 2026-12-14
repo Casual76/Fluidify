@@ -2082,8 +2082,9 @@ fun SquareApp(
 
                 // The expired Web API session, said by the app's one notice host
                 // (COMPONENTI.md: it was a hand-made pane of glass of its own).
+                // Not over the guide (ricontrollo, medio): see sessionNoticeWanted.
                 SessionExpiredNotice(
-                    expired = webApi.expired && !webApi.connecting,
+                    expired = sessionNoticeWanted(webApi.expired, webApi.connecting, onboarded, showTutorial),
                     notifications = notifications,
                     onReconnect = connectWebApi,
                     onDismiss = viewModel::dismissWebApiExpiry,
@@ -3040,7 +3041,9 @@ fun SquareApp(
                                     }
                                 },
                                 onAddToPlaylist = {
-                                    FluidifyTrace.menuOpening(RootMenus.ADD_TO_PLAYLIST)
+                                    // Not traced as the sheet (ricontrollo, minore): from the player the list
+                                    // is a panel of the player, the sheet never opens, and its section stayed
+                                    // open until the next sheet.
                                     viewModel.openAddToPlaylist(
                                         playback.mediaId,
                                         playback.title,
@@ -3149,7 +3152,7 @@ fun SquareApp(
                 }
                 // Read in its own gate: P1.
                 ReadGate({ playerAirPodsSettingsState.value }) { airPodsSettingsOpen ->
-                    MenuFirstFrame(RootMenus.AIRPODS_SETTINGS, airPodsSettingsOpen)
+                    MenuFirstFrame(RootMenus.AIRPODS_SETTINGS, airPodsSettingsOpen, inPlace = true)
                     dev.lelonio.square.ui.airpods.AirPodsPlayerSettingsOverlay(
                         visible = airPodsSettingsOpen,
                         onDismiss = { playerAirPodsSettingsState.value = false },

@@ -149,9 +149,15 @@ internal fun <T> ReadGate(read: () -> T, content: @Composable (T) -> Unit) {
  * medio). A menu keeps its item on screen while it leaves (about 200 ms), and its rows are still there under
  * the finger: a second tap on «Add to queue», «Pin» or «Remove» did it twice. The first tap closes it; a tap
  * on a menu on its way out, or on one already replaced by another, does nothing.
+ *
+ * Compared by value, not by identity (ricontrollo, grave). The engine's portal and alert keep the item they
+ * were last given in a state with structural equality: opened again on the same track, the app hands a new
+ * request equal to the old one, the portal keeps the old object, and [shown] is that one while the state holds
+ * the new. Checked by identity, every row of the reopened menu did nothing. By value: on the way out the state
+ * is null, and replaced by another item it is a different one, so the double tap stays stopped.
  */
 internal inline fun <T : Any> androidx.compose.runtime.MutableState<T?>.closeThen(shown: T, action: () -> Unit) {
-    if (value !== shown) return
+    if (value != shown) return
     value = null
     action()
 }

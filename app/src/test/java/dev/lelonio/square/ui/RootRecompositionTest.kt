@@ -72,6 +72,7 @@ class RootRecompositionTest {
     private lateinit var menus: RootMenus
     private lateinit var airPods: AirPodsHostBinding
     private var enqueued = 0
+    private var pinned = 0
 
     @Before fun reset() {
         FluidifyTrace.resetCounts()
@@ -117,7 +118,7 @@ class RootRecompositionTest {
                             onPlay = {}, onEnqueue = { enqueued++ }, onAddToPlaylist = {},
                             onOpenAlbum = { _, _ -> }, onOpenArtist = {},
                         )
-                        RootPlaylistMenu(menus, pinned = { emptySet() }, onTogglePinned = {})
+                        RootPlaylistMenu(menus, pinned = { emptySet() }, onTogglePinned = { pinned++ })
                         AirPodsHostQuick(airPods) {}
                         FluidGlassModalHost(modal, ground)
                     }
@@ -252,6 +253,68 @@ class RootRecompositionTest {
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         assertEquals("added to the queue twice", 1, enqueued)
+    }
+
+    private fun label(id: Int) = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>().getString(id)
+
+    /**
+     * The same track's menu opened a second time (ricontrollo, grave). The app makes a new request for every
+     * opening, equal to the one before but not the same object; the engine's portal keeps the item it had when
+     * the new one is equal, so the rows were handed the old request while the state held the new one, and a
+     * check by identity made every row of the reopened menu do nothing. Each action must run, and close it.
+     */
+    @Test fun theSameTracksMenuOpenedAgainStillActs() {
+        root()
+        val first = TrackMenuRequest(track, removable = false)
+        compose.runOnIdle { menus.openTrack(first) }
+        compose.waitForIdle()
+        compose.onAllNodesWithText(label(dev.lelonio.square.R.string.add_to_queue)).onFirst().performClick()
+        compose.waitForIdle()
+        assertEquals(1, enqueued)
+        assertEquals("the first tap closes the menu", null, menus.track.value)
+        // Gone from the screen, then opened again on the same track: equal, and a new object.
+        val second = TrackMenuRequest(track, removable = false)
+        assertTrue(second == first && second !== first)
+        compose.runOnIdle { menus.openTrack(second) }
+        compose.waitForIdle()
+        compose.onAllNodesWithText(label(dev.lelonio.square.R.string.add_to_queue)).onFirst().performClick()
+        compose.waitForIdle()
+        assertEquals("the reopened menu's row did nothing", 2, enqueued)
+        assertEquals("the reopened menu did not close", null, menus.track.value)
+    }
+
+    /** The same for a playlist: the library reloaded hands an equal playlist, a new object. */
+    @Test fun theSamePlaylistsMenuOpenedAgainStillActs() {
+        root()
+        compose.runOnIdle { menus.openPlaylist(playlist.copy()) }
+        compose.waitForIdle()
+        compose.onAllNodesWithText(label(dev.lelonio.square.R.string.pin)).onFirst().performClick()
+        compose.waitForIdle()
+        assertEquals(1, pinned)
+        compose.runOnIdle { menus.openPlaylist(playlist.copy()) }
+        compose.waitForIdle()
+        compose.onAllNodesWithText(label(dev.lelonio.square.R.string.pin)).onFirst().performClick()
+        compose.waitForIdle()
+        assertEquals("the reopened playlist menu's row did nothing", 2, pinned)
+        assertEquals(null, menus.playlist.value)
+    }
+
+    /** And the double tap stays stopped on the reopened menu too: the second tap is on a menu on its way out. */
+    @Test fun theReopenedMenuStillIgnoresTheSecondTap() {
+        root()
+        compose.runOnIdle { menus.openTrack(TrackMenuRequest(track, removable = false)) }
+        compose.waitForIdle()
+        compose.onAllNodesWithText(label(dev.lelonio.square.R.string.add_to_queue)).onFirst().performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { menus.openTrack(TrackMenuRequest(track, removable = false)) }
+        compose.waitForIdle()
+        val queue = compose.onAllNodesWithText(label(dev.lelonio.square.R.string.add_to_queue)).onFirst()
+        compose.mainClock.autoAdvance = false
+        queue.performClick()
+        queue.performClick()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals("once for each opening, not twice for the second", 2, enqueued)
     }
 
     @Test fun rootThatReadsTheMenuIsCounted() {

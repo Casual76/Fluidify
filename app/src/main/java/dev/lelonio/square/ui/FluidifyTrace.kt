@@ -4,9 +4,10 @@ import android.os.Build
 import android.os.Trace
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.withFrameNanos
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -42,8 +43,13 @@ internal object FluidifyTrace {
      * The latest opening of each menu, as state: [MenuFirstFrame] is keyed on it, so every opening is waited
      * for on its own, the second one of a menu that is already on screen included. Written at the tap, on
      * the main thread, and read only by [MenuFirstFrame] (never by the root).
+     *
+     * One state per menu (ricontrollo, minore): it was one state map, and a read of a key of a state map is a
+     * read of the whole map, so opening one menu woke the [MenuFirstFrame] of all the others.
      */
-    private val openings = mutableStateMapOf<String, Int>()
+    private val openings = ConcurrentHashMap<String, MutableIntState>()
+
+    private fun openingOf(menu: String): MutableIntState = openings.computeIfAbsent(menu) { mutableIntStateOf(0) }
 
     /** The bodies whose runs are reported with every opening (see [menuFirstFrame]). */
     val watched = listOf("root", "player-slot", "airpods-quick", "airpods-capsule")
@@ -59,14 +65,14 @@ internal object FluidifyTrace {
         if (!enabled) return
         countsAtOpening[menu] = watched.associateWith(::count)
         val cookie = cookies.incrementAndGet()
-        openings[menu] = cookie
+        openingOf(menu).intValue = cookie
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         open.put(menu, cookie)?.let { previous -> Trace.endAsyncSection(sectionName(menu), previous) }
         Trace.beginAsyncSection(sectionName(menu), cookie)
     }
 
     /** The latest opening of [menu] (0: none yet). A snapshot read: see [openings]. */
-    internal fun opening(menu: String): Int = openings[menu] ?: 0
+    internal fun opening(menu: String): Int = openingOf(menu).intValue
 
     /**
      * The first frame of the opening [cookie] of [menu] has been drawn: closes the section [menuOpening]
@@ -75,7 +81,7 @@ internal object FluidifyTrace {
      * The phone's measurement plan reads it with `adb logcat -s FluidifyTrace`.
      */
     fun menuFirstFrame(menu: String, cookie: Int) {
-        if (!enabled || openings[menu] != cookie) return
+        if (!enabled || openingOf(menu).intValue != cookie) return
         countsAtOpening.remove(menu)?.let { before ->
             val woke = watched.joinToString(" ") { name -> "$name+${count(name) - (before[name] ?: 0)}" }
             runCatching { android.util.Log.i("FluidifyTrace", "menu=$menu $woke") }
@@ -122,20 +128,23 @@ internal fun RecompositionMark(name: String) {
  * host had composed or drawn anything, and the measures came out lower than the truth. Now it waits two
  * frames: `withFrameNanos` resumes at the start of a frame, after the previous one has been drawn, so the
  * second resumption is after the host's frame was drawn. The section covers the tap, the composition it
- * caused, the host's composition and the pane's first draw. (A pane drawn in place, without a host, is
- * counted one frame long: never shorter than the truth.)
+ * caused, the host's composition and the pane's first draw.
+ *
+ * [inPlace]: a pane drawn where it is declared, without a host (the earbuds' settings over the player), is
+ * drawn in the frame it is composed in, and its section closes one frame after it (ricontrollo, minore: it
+ * counted the host's frame it does not have).
  *
  * Keyed on each opening ([FluidifyTrace.opening]), not only on [visible]: a menu opened again while it
  * is still on screen (another track's menu over the first) is a new opening, waited for and closed on its
  * own. It used to stay open until the next opening ended it, with that much time in it.
  */
 @Composable
-internal fun MenuFirstFrame(menu: String, visible: Boolean) {
+internal fun MenuFirstFrame(menu: String, visible: Boolean, inPlace: Boolean = false) {
     if (!FluidifyTrace.enabled) return
     val opening = FluidifyTrace.opening(menu)
     LaunchedEffect(visible, opening) {
         if (!visible || opening == 0) return@LaunchedEffect
-        withFrameNanos { } // The host's frame: the pane is composed and drawn in it.
+        if (!inPlace) withFrameNanos { } // The host's frame: the pane is composed and drawn in it.
         withFrameNanos { } // The one after: that frame has been drawn.
         FluidifyTrace.menuFirstFrame(menu, opening)
     }

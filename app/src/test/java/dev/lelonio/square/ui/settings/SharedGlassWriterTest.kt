@@ -35,18 +35,40 @@ class SharedGlassWriterTest {
     private val written = Collections.synchronizedList(mutableListOf<Float>())
     private val followed = Collections.synchronizedList(mutableListOf<Unit>())
 
+    /** What happened, in order: «chosen» is the old glass's move ended by hand (`GlassStore.choseByHand`). */
+    private val order = Collections.synchronizedList(mutableListOf<String>())
+
     private fun writer(fail: Boolean = false, answer: CompletableDeferred<Unit>? = null) = SharedGlassWriter(
         write = { value ->
+            order += "write"
             answer?.await()
             delay(50)
             if (fail) error("disk full")
             written += value
             shown.value = value
         },
-        follow = { followed += Unit; shown.value = null },
+        follow = { order += "follow"; followed += Unit; shown.value = null },
         shown = shown,
         scope = scope,
+        choseByHand = { order += "chosen" },
     )
+
+    /**
+     * A move of the slider, or «Follow Pampa Store again», is a choice made by hand (ricontrollo, medio): the old
+     * glass's move is ended before the write is even queued, so it can never be written over it.
+     */
+    @Test fun aChoiceByHandEndsTheOldGlassMoveBeforeItsWrite() = runBlocking {
+        val writer = writer()
+        writer.set(0.35f)
+        assertEquals("ended at the tap, before the write", listOf("chosen"), order.toList())
+        withTimeout(5_000) { writer.draft.first { it == null } }
+        assertEquals(listOf("chosen", "write"), order.toList())
+        order.clear()
+        writer.followShared()
+        assertEquals("chosen", order.first())
+        withTimeout(5_000) { while (followed.isEmpty()) delay(10) }
+        assertEquals(listOf("chosen", "follow"), order.toList())
+    }
 
     @After fun stop() = scope.cancel()
 
