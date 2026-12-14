@@ -97,6 +97,10 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
   1. l'orchestratore controlla la risoluzione dei conflitti e unisce in `t3/fluidify-4`;
   2. APK `.e4` debuggable con Soloist compilato **sul PC**;
   3. finestra S25 dall'engine e prova con Alessio.
+- **Prestazioni ed elementi vecchi: UNITI alle 22:5x** (merge `69f194d0` di `t3/fluidify-unione` `9ca18378`, VM, Opus; `INTEGRAZIONE-8.md`). I 4 conflitti sono risolti come deciso; ho controllato io che i file di Wrapped siano uguali a quelli delle prestazioni e che `TrackSheet.kt` sia tolto. L'elemento 25 è chiuso. Gli 8 minori delle due revisioni sono sistemati: la prova della sessione «avanti e indietro» era rossa sul codice di prima (2 su 6).
+  - **Integrazione 8:** con Soloist 3.426 PASS, senza Soloist 2.992 PASS, manifest uguali, `cargo test` 59/59. Nessuna caduta inotify, e le tre instabili note sono passate.
+  - Da guardare sul telefono: i volti degli amici in Home ora mostrano «+N» oltre 4 (prima il numero era tolto apposta); il disco di Ripeti non segue la pressione come Casuale (servirebbe l'engine).
+  - **APK `.e4` con Soloist** in compilazione sul PC dalle 22:5x (`fy-integr8-e4`).
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
