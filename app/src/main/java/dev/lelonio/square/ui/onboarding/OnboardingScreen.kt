@@ -1,8 +1,20 @@
 package dev.lelonio.square.ui.onboarding
 
+import dev.antigravity.fluidengine.ui.fluid.FluidBackHandler
+import dev.antigravity.fluidengine.ui.fluid.FluidButton
+import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
+import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidChip
+import dev.antigravity.fluidengine.ui.fluid.FluidCopyButton
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassIconButton
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
-import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
+import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
+import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
+import dev.antigravity.fluidengine.ui.theme.FluidListGroup
+import dev.antigravity.fluidengine.ui.theme.FluidListRow
+import dev.antigravity.fluidengine.ui.theme.FluidTone
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -32,11 +44,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import dev.antigravity.fluidengine.ui.fluid.FluidPagerDots
-import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,10 +57,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.adamglin.PhosphorIcons
@@ -62,7 +69,6 @@ import dev.lelonio.square.R
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.AppIcon
 import dev.lelonio.square.ui.components.FluidifyWordmark
-import dev.lelonio.square.ui.components.GlassButton
 import dev.lelonio.square.ui.settings.WebApiSetupInline
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.InkDim
@@ -116,7 +122,7 @@ fun OnboardingScreen(
     // overlay below swallows every touch meant for the app under it, and it
     // used to let the back through: a back in the middle of the guide acted on
     // the page underneath, or left the app.
-    androidx.activity.compose.BackHandler(enabled = step > 0) { leaveStep(); step-- }
+    FluidBackHandler(enabled = step > 0) { leaveStep(); step-- }
     val last = STEP_COUNT - 1
 
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -151,14 +157,20 @@ fun OnboardingScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (step > 0) {
-                    GlassButton(onClick = { leaveStep(); step-- }) {
+                    FluidGlassIconButton(
+                        onClick = { leaveStep(); step-- },
+                        size = 48.dp,
+                        backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
+                    ) {
                         Icon(PhosphorIcons.Regular.ArrowLeft, contentDescription = stringResource(R.string.back))
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = finish) {
-                    Text(stringResource(if (step == last) R.string.close else R.string.skip), color = InkDim)
-                }
+                FluidButton(
+                    text = stringResource(if (step == last) R.string.close else R.string.skip),
+                    onClick = finish,
+                    style = FluidButtonStyle.Plain,
+                )
             }
 
             AnimatedContent(
@@ -200,12 +212,12 @@ fun OnboardingScreen(
                 }
             }
 
-            dev.antigravity.fluidengine.ui.fluid.FluidButton(
+            FluidButton(
                 text = stringResource(R.string.airpods_entry_settings),
                 onClick = { leaveStep(); onOpenAirPods() },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 26.dp)
                     .heightIn(min = 48.dp).testTag("onboarding-airpods-entry"),
-                style = dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle.Plain,
+                style = FluidButtonStyle.Plain,
             )
             Row(
                 Modifier
@@ -223,17 +235,12 @@ fun OnboardingScreen(
                     pageLabel = { page, count -> stepLabelResources.getString(R.string.onboarding_step_of, page, count) },
                 )
                 Spacer(Modifier.weight(1f))
-                GlassButton(
+                FluidButton(
+                    text = stringResource(if (step == last) R.string.onboarding_start else R.string.next_step),
                     onClick = { leaveStep(); if (step == last) onFinish() else step++ },
-                    tint = MaterialTheme.colorScheme.primary,
-                    contentHeight = 52.dp,
-                    contentPadding = 26.dp,
-                ) {
-                    Text(
-                        stringResource(if (step == last) R.string.onboarding_start else R.string.next_step),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
+                    style = FluidButtonStyle.Filled,
+                    size = FluidButtonSize.Large,
+                )
             }
         }
     }
@@ -278,22 +285,20 @@ private fun LogIn(
             Text(error, style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 12.dp))
         }
-        GlassButton(
-            onClick = { if (!connecting) onLogIn() },
-            tint = MaterialTheme.colorScheme.primary,
-            contentHeight = 52.dp,
-        ) {
-            if (connecting) {
-                FluidSpinner(size = 18.dp, color = MaterialTheme.colorScheme.onPrimary)
-            } else {
-                Text(stringResource(R.string.log_in_with_spotify), style = MaterialTheme.typography.titleMedium)
-            }
-        }
+        FluidButton(
+            text = stringResource(R.string.log_in_with_spotify),
+            onClick = onLogIn,
+            style = FluidButtonStyle.Filled,
+            size = FluidButtonSize.Large,
+            enabled = !connecting,
+            loading = connecting,
+        )
     }
     if (connecting) {
-        dev.antigravity.fluidengine.ui.fluid.FluidButton(
-            text = stringResource(R.string.wf_i10_cancel_wait), onClick = onCancel,
-            style = dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle.Plain,
+        FluidButton(
+            text = stringResource(R.string.wf_i10_cancel_wait),
+            onClick = onCancel,
+            style = FluidButtonStyle.Plain,
         )
     }
 }
@@ -301,34 +306,24 @@ private fun LogIn(
 @Composable
 private fun Dashboard(redirectUri: String) {
     val uriHandler = LocalUriHandler.current
-    val clipboard = LocalClipboardManager.current
 
     StepTitle(stringResource(R.string.onboarding_key_title))
     Body(stringResource(R.string.onboarding_key_intro))
 
-    Row(
-        Modifier
-            .padding(top = 16.dp)
-            .fillMaxWidth()
-            .clip(ContinuousCornerShape(18.dp))
-            .background(Ink.copy(alpha = 0.08f))
-            .clickable { uriHandler.openUri(DASHBOARD_URL) }
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.onboarding_open_dashboard), style = MaterialTheme.typography.titleMedium)
-            Text(
-                DASHBOARD_URL.removePrefix("https://"),
-                style = MaterialTheme.typography.bodySmall,
-                color = InkDim,
-            )
-        }
-        Icon(
-            PhosphorIcons.Regular.ArrowUpRight,
-            contentDescription = null,
-            tint = InkDim,
-            modifier = Modifier.size(18.dp),
+    FluidListGroup(Modifier.padding(top = 16.dp)) {
+        FluidListRow(
+            title = stringResource(R.string.onboarding_open_dashboard),
+            subtitle = DASHBOARD_URL.removePrefix("https://"),
+            badge = {
+                Icon(
+                    PhosphorIcons.Regular.ArrowUpRight,
+                    contentDescription = null,
+                    tint = InkDim,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            disclosure = false,
+            onClick = { uriHandler.openUri(DASHBOARD_URL) },
         )
     }
 
@@ -343,7 +338,7 @@ private fun Dashboard(redirectUri: String) {
             .fillMaxWidth()
             .clip(ContinuousCornerShape(14.dp))
             .background(Ink.copy(alpha = 0.08f))
-            .padding(start = 14.dp),
+            .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -351,9 +346,12 @@ private fun Dashboard(redirectUri: String) {
             style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = { clipboard.setText(AnnotatedString(redirectUri)) }) {
-            Text(stringResource(R.string.copy))
-        }
+        FluidCopyButton(
+            text = { redirectUri },
+            label = stringResource(R.string.copy),
+            expireAfter = null,
+            backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
+        )
     }
 
     Numbered(5, stringResource(R.string.onboarding_step_api))
@@ -412,16 +410,10 @@ private fun LanguageChips(language: String, onLanguage: (String) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         AppLanguages.forEach { (tag, name) ->
-            val selected = tag == language
-            Text(
-                name.ifEmpty { stringResource(R.string.system_language) },
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (selected) Ink else InkDim,
-                modifier = Modifier
-                    .clip(FluidCapsuleShape)
-                    .background(Ink.copy(alpha = if (selected) 0.18f else 0.07f))
-                    .clickable { onLanguage(tag) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            FluidChip(
+                label = name.ifEmpty { stringResource(R.string.system_language) },
+                selected = tag == language,
+                onClick = { onLanguage(tag) },
             )
         }
     }
@@ -475,16 +467,13 @@ private fun Numbered(index: Int, text: String) {
 /** Something that will cost the user time if skipped, rather than mere prose. */
 @Composable
 private fun Note(text: String) {
-    Row(
-        Modifier
+    FluidInlineMessage(
+        message = text,
+        tone = FluidTone.Info,
+        modifier = Modifier
             .padding(top = 16.dp)
-            .fillMaxWidth()
-            .clip(ContinuousCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-    ) {
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = Ink)
-    }
+            .fillMaxWidth(),
+    )
 }
 
 @Composable
