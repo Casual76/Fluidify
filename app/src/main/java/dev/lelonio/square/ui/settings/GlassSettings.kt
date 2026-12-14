@@ -1,32 +1,40 @@
 package dev.lelonio.square.ui.settings
 
-import dev.antigravity.fluidengine.ui.fluid.FluidToggleRow
-import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.antigravity.fluidengine.ui.fluid.FluidSliderRow
+import dev.antigravity.fluidengine.foundation.EngineAppearanceItem
+import dev.antigravity.fluidengine.foundation.EngineAppearanceOrigin
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassPreference
+import dev.antigravity.fluidengine.ui.fluid.FluidToggleRow
+import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.lelonio.square.R
 import dev.lelonio.square.SquareApplication
-import kotlin.math.roundToInt
+import dev.antigravity.fluidengine.storage.EngineSettingsStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * The glass, and the part of it that is still the listener's to set.
+ * The glass, as far as it is still this app's to set.
  *
- * Until 1.7.5 this page tuned the app's own glass renderer: three profiles and
- * thirteen knobs (colour, frost, edge depth, bend, edge light, film, colour
- * splitting, depth, and where the glass was allowed to be). With engine 3.0 the
- * app has one glass, the engine's, and the engine's glass has one recipe per
- * role rather than numbers to move, so most of those knobs had nothing left to
- * turn. They are not deleted: what was set is still stored (see GlassStore) and
- * the choice of what this page becomes is Alessio's. What is left here is what
- * still changes something on screen:
+ * Until 4.0 this page had the bar's frost and the wash under the chosen tab, two numbers of the app's
+ * own glass. The glass is the engine's, and so is its setting now (VETRO): the slider the Pampa apps
+ * share through Pampa Store sits in the Appearance section above this one ([rememberSharedGlass]), with
+ * «From Pampa Store» or «Only in this app» over it. What is left here is what the engine does not cover:
  *
- * - the frost of the bottom bar, which is the bar's own base radius;
- * - the wash under the selected tab;
  * - whether the player's Canvas plays behind its glass;
  * - whether the bar folds away as you scroll.
  */
@@ -36,32 +44,13 @@ fun GlassSection() {
     val store = remember(context) {
         (context.applicationContext as SquareApplication).glass
     }
-    val config by store.config.collectAsStateWithLifecycle()
+    val playerEnabled by store.playerEnabled.collectAsStateWithLifecycle()
     val folds by store.barFolds.collectAsStateWithLifecycle()
 
     Section(stringResource(R.string.glass)) {
-        // The bar's base radius: the engine multiplies it for the role, so the
-        // useful range is short. Above a few dp the bar shows the average of
-        // what is behind it rather than the thing itself, which is a fill.
-        FluidSliderRow(
-            title = stringResource(R.string.glass_blur),
-            value = config.blurRadius.coerceIn(0f, MaxBarFrost),
-            onValueChange = store::setBlur,
-            valueRange = 0f..MaxBarFrost,
-            valueLabel = "${config.blurRadius.coerceIn(0f, MaxBarFrost).roundToInt()} dp",
-        )
-        FluidListDivider()
-        FluidSliderRow(
-            title = stringResource(R.string.glass_indicator),
-            value = config.puckOpacity,
-            onValueChange = store::setPuckOpacity,
-            valueRange = 0f..1f,
-            valueLabel = "${(config.puckOpacity * 100).roundToInt()}%",
-        )
-        FluidListDivider()
         FluidToggleRow(
             title = stringResource(R.string.glass_where_player),
-            checked = config.playerEnabled,
+            checked = playerEnabled,
             onCheckedChange = store::setPlayerEnabled,
         )
         FluidListDivider()
@@ -74,5 +63,127 @@ fun GlassSection() {
     }
 }
 
-/** The most frost the bar is offered, as its base radius in dp. */
-private const val MaxBarFrost = 8f
+/**
+ * VETRO · The engine's shared glass slider, as the Appearance section ([fluidAppearanceSection]) wants it.
+ *
+ * The value is what the theme paints with (the Store's, or this app's exception to it); a move of the
+ * slider becomes this app's exception (`EngineSettingsStore.updateFromApp`), and «Follow Pampa Store
+ * again» takes it away. Only the glass is reported to the section: Fluidify's light and dark are its own
+ * setting and do not follow the Store, so the section must not say «From Pampa Store» under them.
+ *
+ * After the review (medio): [value] and [origin] are read where the slider is drawn, inside the list's
+ * builder, never in the body of the settings screen, so a move of the slider wakes the list's rows and not
+ * the whole of Settings. The writes are the app's ([SharedGlassWriter]), not the screen's.
+ */
+@Stable
+internal class SharedGlassControl(
+    private val writer: SharedGlassWriter,
+    private val stored: State<Float?>,
+    private val shared: State<EngineAppearanceOrigin?>,
+    private val draft: State<Float?>,
+) {
+    val value: Float get() = draft.value ?: stored.value ?: FluidGlassPreference.Default
+    val origin: EngineAppearanceOrigin?
+        get() = shared.value?.let { EngineAppearanceOrigin(shared = it.shared intersect GlassOnly, local = it.local intersect GlassOnly) }
+    val onChange: (Float) -> Unit = writer::set
+    val onFollowShared: () -> Unit = writer::followShared
+}
+
+/** The slider's control, for the App page only: nothing here is collected while another page is open. */
+@Composable
+internal fun rememberSharedGlass(): SharedGlassControl {
+    val context = LocalContext.current
+    val app = remember(context) { context.applicationContext as SquareApplication }
+    val store = app.engineSettingsStore
+    val stored = app.glassPreference.collectAsStateWithLifecycle()
+    val origin = remember(store) { store.appearanceOrigin }.collectAsStateWithLifecycle(initialValue = null)
+    val draft = app.sharedGlass.draft.collectAsStateWithLifecycle()
+    return remember(app, stored, origin, draft) { SharedGlassControl(app.sharedGlass, stored, origin, draft) }
+}
+
+/**
+ * VETRO · The writes of the shared glass slider, for the whole process (revisione, medio).
+ *
+ * They used to run in the settings screen's effect: a slider moved and the page left at once lost the move,
+ * cancelled with the screen. Here they run in the app's scope, one at a time and the latest one (a drag sends
+ * a value a frame); a null value is «follow Pampa Store again», in the same line, so it can never be
+ * overtaken by a write that came before.
+ *
+ * [draft] is what the slider shows while a finger is on it: the store answers a moment later, and a slider
+ * that waited for it would jump back under the finger. It used to stay for the life of the screen, so a
+ * change made in Pampa Store afterwards never showed: now it goes as soon as the theme has the value written
+ * ([shown] equal to it), or when the write fails.
+ */
+internal class SharedGlassWriter(
+    /** Makes [Float] this app's own glass (`EngineSettingsStore.updateFromApp`). */
+    private val write: suspend (Float) -> Unit,
+    /** «Follow Pampa Store again» for the glass (`EngineSettingsStore.followShared`). */
+    private val follow: suspend () -> Unit,
+    private val shown: StateFlow<Float?>,
+    scope: CoroutineScope,
+    /**
+     * A choice made by hand (ricontrollo, medio): the old glass's move is done and is never written over it
+     * (`GlassStore.choseByHand`). Called before the write is queued, so the move sees it inside its own edit.
+     */
+    private val choseByHand: () -> Unit = {},
+) {
+    constructor(
+        store: EngineSettingsStore,
+        shown: StateFlow<Float?>,
+        scope: CoroutineScope,
+        choseByHand: () -> Unit,
+    ) : this(
+        write = { value -> store.updateFromApp { visible -> visible.copy(glassPreference = value) } },
+        follow = { store.followShared(GlassOnly) },
+        shown = shown,
+        scope = scope,
+        choseByHand = choseByHand,
+    )
+
+    private val writes = MutableStateFlow<GlassWrite?>(null)
+    private val drafts = MutableStateFlow<Float?>(null)
+    val draft: StateFlow<Float?> = drafts.asStateFlow()
+
+    fun set(value: Float) {
+        choseByHand()
+        drafts.value = value
+        writes.value = GlassWrite(value)
+    }
+
+    fun followShared() {
+        choseByHand()
+        drafts.value = null
+        writes.value = GlassWrite(null)
+    }
+
+    init {
+        scope.launch {
+            writes.filterNotNull().collectLatest { write ->
+                val value = write.value
+                try {
+                    if (value == null) follow()
+                    else {
+                        write(value)
+                        withTimeoutOrNull(SettleMillis) { shown.first { it == value } }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failed: Exception) {
+                    // Not saved: the slider goes back to what the store has.
+                    runCatching { android.util.Log.w("FluidifyGlass", "glass not saved: ${failed.javaClass.simpleName}") }
+                }
+                if (value != null) drafts.compareAndSet(value, null)
+            }
+        }
+    }
+
+    private companion object {
+        /** How long the slider keeps the finger's value after the write, waiting for the theme to have it. */
+        const val SettleMillis = 2_000L
+    }
+}
+
+/** A write of the glass slider; a new object each time, so two «follow the Store» in a row are two. */
+private class GlassWrite(val value: Float?)
+
+private val GlassOnly = setOf(EngineAppearanceItem.Glass)

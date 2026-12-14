@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
+import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,8 +40,11 @@ fun CreditsView(
 ) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         when {
-            loading && credits == null -> FluidSpinner(size = 36.dp, color = Ink)
+            loading && credits == null -> FluidLoadingBlock(minHeight = 120.dp)
 
+            // A quiet centred line on the player's glass, as it was: a
+            // `FluidEmptyState` with no illustration sets it as a bold heading
+            // flush left, in the theme's ink rather than the glass's.
             credits == null || credits.isEmpty -> Text(
                 stringResource(R.string.credits_none),
                 style = MaterialTheme.typography.bodyMedium,

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words TalkBack says for controls that came from the engine and would otherwise speak only
+     Italian or English (the components pass, «Ritocchi dopo la revisione»). -->
+<resources>
+    <!-- The player's repeat button goes round three states, so it says the state in words. -->
+    <string name="repeat_state_off">Kapalı</string>
+    <string name="repeat_state_all">Tüm şarkılar</string>
+    <string name="repeat_state_one">Bu şarkı</string>
+    <!-- A section that opens and closes (FluidDisclosureGroup): its state, and the two actions. -->
+    <string name="disclosure_expanded">Genişletildi</string>
+    <string name="disclosure_collapsed">Daraltıldı</string>
+    <string name="disclosure_expand">Genişlet</string>
+    <string name="disclosure_collapse">Daralt</string>
+</resources>

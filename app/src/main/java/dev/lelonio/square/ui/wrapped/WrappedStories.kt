@@ -298,7 +298,7 @@ fun WrappedStories(
         } catch (failed: Exception) {
             if (stillViewing()) {
                 android.util.Log.w("FluidifyWrapped", "share: " + failed.javaClass.simpleName)
-                android.widget.Toast.makeText(context, shareFailed, android.widget.Toast.LENGTH_SHORT).show()
+                dev.lelonio.square.ui.AppNotices.say(context, shareFailed)
             }
             if (request === started) endShare()
         }

@@ -1,28 +1,26 @@
 package dev.lelonio.square.ui.settings
 
-import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
+import dev.antigravity.fluidengine.ui.fluid.FluidButton
+import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
+import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidCopyButton
+import dev.antigravity.fluidengine.ui.fluid.FluidTextField
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
+import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.fluidNotificationFocusedField
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.lelonio.square.R
 import dev.lelonio.square.ui.MainViewModel
-import dev.lelonio.square.ui.components.GlassButton
 
 /**
  * Optional registered application used by the existing artist and personal-data readers.
@@ -36,7 +34,6 @@ internal fun WebApiSetup(
     onConnect: () -> Unit,
     onCancel: () -> Unit = {},
 ) {
-    val clipboard = LocalClipboardManager.current
     Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
         Text(stringResource(R.string.wf_i10_web_api_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Text(
@@ -61,9 +58,12 @@ internal fun WebApiSetup(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = { clipboard.setText(AnnotatedString(state.redirectUri)) }) {
-                Text(stringResource(R.string.copy))
-            }
+            FluidCopyButton(
+                text = { state.redirectUri },
+                label = stringResource(R.string.copy),
+                expireAfter = null,
+                backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
+            )
         }
 
         WebApiSetupInline(state, onClientIdChange, onConnect, onCancel)
@@ -93,17 +93,21 @@ internal fun WebApiSetupInline(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp),
         )
-        TextButton(onClick = {
-            // A real setup destination from every entry, including an artist result.
-            uriHandler.openUri("https://developer.spotify.com/dashboard")
-        }) { Text(stringResource(R.string.wf_i10_open_dashboard)) }
-        OutlinedTextField(
+        FluidButton(
+            text = stringResource(R.string.wf_i10_open_dashboard),
+            onClick = {
+                // A real setup destination from every entry, including an artist result.
+                uriHandler.openUri("https://developer.spotify.com/dashboard")
+            },
+            style = FluidButtonStyle.Plain,
+        )
+        FluidTextField(
             value = state.clientId,
             onValueChange = onClientIdChange,
-            label = { Text(stringResource(R.string.client_id)) },
+            label = stringResource(R.string.client_id),
             singleLine = true,
             enabled = !state.connecting,
-            shape = ContinuousCornerShape(16.dp),
+            glass = false,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 16.dp)
@@ -127,23 +131,21 @@ internal fun WebApiSetupInline(
             )
         }
 
-        GlassButton(
-            onClick = { if (!state.connecting) onConnect() },
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .padding(top = 16.dp)
-                .height(50.dp),
-        ) {
-            if (state.connecting) {
-                FluidSpinner(size = 18.dp, color = MaterialTheme.colorScheme.onPrimary)
-            } else {
-                Text(stringResource(R.string.connect), style = MaterialTheme.typography.titleMedium)
-            }
-        }
+        FluidButton(
+            text = stringResource(R.string.connect),
+            onClick = onConnect,
+            style = FluidButtonStyle.Filled,
+            size = FluidButtonSize.Large,
+            // Only `loading`: it already keeps the button from starting twice, and
+            // `enabled = false` on top veiled it at 40 %, so it looked switched off.
+            loading = state.connecting,
+            modifier = Modifier.padding(top = 16.dp),
+        )
         if (state.connecting) {
-            dev.antigravity.fluidengine.ui.fluid.FluidButton(
-                text = stringResource(R.string.wf_i10_cancel_wait), onClick = onCancel,
-                style = dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle.Plain,
+            FluidButton(
+                text = stringResource(R.string.wf_i10_cancel_wait),
+                onClick = onCancel,
+                style = FluidButtonStyle.Plain,
             )
         }
     }

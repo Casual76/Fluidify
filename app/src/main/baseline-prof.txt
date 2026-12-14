@@ -18,3 +18,12 @@
 HSPLdev/lelonio/square/ui/**->**(**)**
 HSPLdev/lelonio/square/playback/**->**(**)**
 HSPLdev/lelonio/square/data/**->**(**)**
+# P2 (docs/piano-4.0/ricontrollo-14-12/PRESTAZIONI.md, 14/12): the engine's interface too.
+# The menus, sheets, popovers and the glass every one of them is made of are the engine's
+# code, and none of it was in here: after an install or an update the first menu ran the
+# engine interpreted, which is part of why its first opening was the slowest. Only the
+# interface module (glass, popover, sheets, menus, pages, theme, haptics), not the whole
+# engine: the assistant and its bridge are large and never on the first frame of a menu.
+HSPLdev/antigravity/fluidengine/ui/**->**(**)**
+# And the earbuds' own code under their pane (runtime and protocol), outside ui/.
+HSPLdev/lelonio/square/airpods/**->**(**)**

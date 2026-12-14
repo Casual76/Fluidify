@@ -76,8 +76,12 @@ private const val CapsuleMaxFontScale = 1.3f
 @Composable
 fun AirPodsCapsule(binding: AirPodsUiBinding, modifier: Modifier = Modifier,
     backdrop: GlassBackdropState = currentGlassBackdrop()) {
+    dev.lelonio.square.ui.RecompositionMark("airpods-capsule")
     val s = binding.state
-    var origin by remember { mutableStateOf<Rect?>(null) }
+    // Where the capsule is, for the pane to grow from. A plain holder, not a state: it moves with
+    // every layout of the player and is read only by the tap, so writing a snapshot state for it
+    // on every frame of a scroll bought nothing (PRESTAZIONI.md, menu 2).
+    val origin = remember { arrayOfNulls<Rect>(1) }
     val choice = s.artworkChoice()
     val live = choice.known && s.homeVisible
     val missing = stringResource(R.string.airpods_ui_missing)
@@ -104,7 +108,7 @@ fun AirPodsCapsule(binding: AirPodsUiBinding, modifier: Modifier = Modifier,
         if (s.testAuthorized) "TEST/NV" else capsuleBatteryLabel(s))
 
     FluidFloatingCapsule(
-        modifier = modifier.testTag("airpods-home-capsule").onGloballyPositioned { origin = it.boundsInWindow() },
+        modifier = modifier.testTag("airpods-home-capsule").onGloballyPositioned { origin[0] = it.boundsInWindow() },
         backdrop = backdrop, contentPadding = PaddingValues(0.dp), minHeight = CapsuleMinHeight,
     ) {
         Row(
@@ -113,7 +117,7 @@ fun AirPodsCapsule(binding: AirPodsUiBinding, modifier: Modifier = Modifier,
                 .heightIn(min = CapsuleMinHeight)
                 .testTag("airpods-capsule-body")
                 .fluidPressable(onClick = {
-                    val rect = origin
+                    val rect = origin[0]
                     val open = binding.openQuickFrom
                     if (rect != null && open != null) open(rect) else binding.openQuick()
                 }, role = Role.Button)

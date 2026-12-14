@@ -1,18 +1,9 @@
 package dev.lelonio.square.ui.components
 
-import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -20,36 +11,33 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
+import dev.antigravity.fluidengine.ui.fluid.FluidButton
+import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
+import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidTextField
+import dev.antigravity.fluidengine.ui.fluid.fluidNotificationFocusedField
+import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
+import dev.antigravity.fluidengine.ui.theme.FluidListRow
+import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.lelonio.square.R
 import dev.lelonio.square.data.FriendListen
-import dev.antigravity.fluidengine.ui.fluid.fluidPressable
-import dev.antigravity.fluidengine.ui.fluid.fluidNotificationFocusedField
 import dev.lelonio.square.ui.theme.Ink
-import dev.lelonio.square.ui.theme.softShadow
 
 /**
  * Who the account follows, and what they were last heard playing.
@@ -92,18 +80,17 @@ fun FriendsPanel(
                 stringResource(R.string.friends_listening),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = dev.lelonio.square.ui.theme.Ink,
+                color = Ink,
                 modifier = Modifier.padding(horizontal = 22.dp),
             )
 
             if (friends.isEmpty()) {
                 // Says why it is empty, because there are three reasons and
                 // none of them is a failure the listener could act on.
-                Text(
-                    stringResource(R.string.friends_none),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp),
+                FluidInlineMessage(
+                    message = stringResource(R.string.friends_none),
+                    tone = FluidTone.Neutral,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
                 )
                 AddFriendField(addState, onAddFriend)
                 return@Column
@@ -143,60 +130,48 @@ internal fun AddFriendField(
     val working = state == dev.lelonio.square.ui.MainViewModel.AddFriend.WORKING
 
     Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicTextField(
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            FluidTextField(
                 value = typed,
                 onValueChange = { typed = it },
+                placeholder = stringResource(R.string.add_friend_hint),
                 singleLine = true,
                 enabled = !working,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = dev.lelonio.square.ui.theme.Ink),
-                cursorBrush = SolidColor(dev.lelonio.square.ui.theme.Ink),
+                glass = false,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onAdd(typed) }),
+                keyboardActions = KeyboardActions(onDone = { if (!working) onAdd(typed) }),
                 modifier = Modifier
                     .weight(1f)
-                    .fluidNotificationFocusedField()
-                    .clip(ContinuousCornerShape(14.dp))
-                    .background(dev.lelonio.square.ui.theme.glassFilm(0.10f))
-                    .padding(horizontal = 14.dp, vertical = 11.dp),
-                decorationBox = { field ->
-                    if (typed.isEmpty()) {
-                        Text(
-                            stringResource(R.string.add_friend_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.45f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    field()
-                },
+                    .fluidNotificationFocusedField(),
             )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                stringResource(R.string.add_friend),
-                style = MaterialTheme.typography.labelLarge,
-                color = if (working) Ink.copy(alpha = 0.4f) else Ink,
-                modifier = Modifier
-                    .clip(ContinuousCornerShape(14.dp))
-                    .fluidPressable(onClick = { if (!working) onAdd(typed) })
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            FluidButton(
+                text = stringResource(R.string.add_friend),
+                onClick = { onAdd(typed) },
+                style = FluidButtonStyle.Tinted,
+                size = FluidButtonSize.Medium,
+                // `loading` alone (ricontrollo dei componenti, minore): it already stops a second tap, and with
+                // `enabled = false` too the button was veiled at 40% under its own spinner.
+                loading = working,
             )
         }
 
-        val message = when (state) {
-            dev.lelonio.square.ui.MainViewModel.AddFriend.DONE -> R.string.add_friend_done
-            dev.lelonio.square.ui.MainViewModel.AddFriend.FAILED -> R.string.add_friend_failed
+        val status = when (state) {
+            dev.lelonio.square.ui.MainViewModel.AddFriend.DONE ->
+                R.string.add_friend_done to FluidTone.Success
+            dev.lelonio.square.ui.MainViewModel.AddFriend.FAILED ->
+                R.string.add_friend_failed to FluidTone.Danger
             dev.lelonio.square.ui.MainViewModel.AddFriend.UNSUPPORTED ->
-                R.string.add_friend_unsupported
+                R.string.add_friend_unsupported to FluidTone.Info
             else -> null
         }
-        if (message != null) {
-            Text(
-                stringResource(message),
-                style = MaterialTheme.typography.bodySmall,
-                color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.6f),
-                modifier = Modifier.padding(top = 8.dp),
+        if (status != null) {
+            FluidInlineMessage(
+                message = stringResource(status.first),
+                tone = status.second,
+                modifier = Modifier.padding(top = 10.dp),
             )
         }
     }
@@ -204,75 +179,48 @@ internal fun AddFriendField(
 
 @Composable
 private fun FriendRow(friend: FriendListen, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .fluidPressable(onClick = onClick, pressedScale = 0.98f)
-            .padding(horizontal = 22.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box {
-            Artwork(
-                url = friend.avatarUrl,
-                title = friend.userName,
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape),
-                corner = 22.dp,
-                decodeSize = 44.dp,
-            )
-            // The cover, tucked into the corner of the person. Two pictures of
-            // equal size would be a row about two things; this one is about a
-            // person, and what they are playing is the caption.
-            Artwork(
-                url = friend.artworkUrl,
-                title = friend.trackName,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(start = 20.dp, top = 20.dp)
-                    .size(22.dp),
-                corner = 6.dp,
-                decodeSize = 22.dp,
-            )
-        }
-
-        Column(
-            Modifier
-                .weight(1f)
-                .padding(start = 14.dp),
-        ) {
-            Text(
-                friend.userName,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = dev.lelonio.square.ui.theme.Ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                "${friend.trackName} · ${friend.artist}",
-                style = MaterialTheme.typography.bodySmall,
-                color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.7f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            // Where they were playing it from, and how long ago. Both are what
-            // makes this activity rather than a list of names.
-            val detail = listOfNotNull(
-                friend.contextName.takeIf { it.isNotEmpty() },
-                ago(friend.at),
-            ).joinToString(" · ")
-            if (detail.isNotEmpty()) {
-                Text(
-                    detail,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.45f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+    // Where they were playing it from, and how long ago. Both are what
+    // makes this activity rather than a list of names.
+    val detail = listOfNotNull(
+        friend.contextName.takeIf { it.isNotEmpty() },
+        ago(friend.at),
+    ).joinToString(" · ")
+    FluidListRow(
+        title = friend.userName,
+        subtitle = "${friend.trackName} · ${friend.artist}",
+        meta = detail.takeIf { it.isNotEmpty() },
+        titleMaxLines = 1,
+        subtitleMaxLines = 1,
+        leading = {
+            Box {
+                Artwork(
+                    url = friend.avatarUrl,
+                    title = friend.userName,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape),
+                    corner = 22.dp,
+                    decodeSize = 44.dp,
+                )
+                // The cover, tucked into the corner of the person. Two pictures of
+                // equal size would be a row about two things; this one is about a
+                // person, and what they are playing is the caption.
+                Artwork(
+                    url = friend.artworkUrl,
+                    title = friend.trackName,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(start = 20.dp, top = 20.dp)
+                        .size(22.dp),
+                    corner = 6.dp,
+                    decodeSize = 22.dp,
                 )
             }
-        }
-    }
+        },
+        leadingTile = false,
+        disclosure = false,
+        onClick = onClick,
+    )
 }
 
 /**

@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -100,10 +101,36 @@ internal fun earbudsReadAsOne(left: BatteryValue?, right: BatteryValue?): Boolea
     return left.status == right.status && (l - r) in -3..3
 }
 
+/**
+ * P10 (PRESTAZIONI.md, menu 1.f): the earbuds' pictures, decoded once for the process.
+ *
+ * `painterResource` decodes a PNG again in every new composition that asks for it, and the quick pane
+ * is a new composition each time it opens: two decodes of 1.4 and 1.9 ms in the first frame of the
+ * pane, measured, for pictures the capsule beside it had already decoded. Kept by resource and density,
+ * a few megabytes at most; anything that is not a bitmap is left to `painterResource`.
+ */
+private object AirPodsPictures {
+    private val cache = object : android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(PictureCacheBytes) {
+        override fun sizeOf(key: String, value: androidx.compose.ui.graphics.ImageBitmap) = value.width * value.height * 4
+    }
+
+    fun painter(resources: android.content.res.Resources, id: Int): androidx.compose.ui.graphics.painter.Painter? {
+        val key = "$id@${resources.configuration.densityDpi}"
+        val bitmap = cache.get(key) ?: runCatching {
+            androidx.compose.ui.graphics.ImageBitmap.imageResource(resources, id)
+        }.getOrNull()?.also { cache.put(key, it) } ?: return null
+        return androidx.compose.ui.graphics.painter.BitmapPainter(bitmap)
+    }
+}
+
+private const val PictureCacheBytes = 12 * 1024 * 1024
+
 /** One picture, as wide as it is given and as tall as its own proportions make it. */
 @Composable
 internal fun AirPodsPicture(resource: Int, modifier: Modifier = Modifier, live: Boolean = true) {
-    val painter = painterResource(resource)
+    val resources = androidx.compose.ui.platform.LocalContext.current.resources
+    val cached = androidx.compose.runtime.remember(resource, resources) { AirPodsPictures.painter(resources, resource) }
+    val painter = cached ?: painterResource(resource)
     val size = painter.intrinsicSize
     val ratio = if (size.width > 0f && size.height > 0f) size.width / size.height else 1f
     Image(

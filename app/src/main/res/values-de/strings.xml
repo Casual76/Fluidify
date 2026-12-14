@@ -394,6 +394,14 @@
     <string name="fluid_appearance_theme_dark">Dunkel</string>
     <string name="fluid_appearance_pure_black">Reines Schwarz</string>
     <string name="fluid_appearance_pure_black_detail">Schwarze Hintergründe im dunklen Design, für OLED-Displays.</string>
+    <string name="fluid_appearance_glass_preference">Aussehen des Glases</string>
+    <string name="fluid_appearance_glass_preference_detail">Von klar, das zeigt, was dahinter liegt, bis zum Standardglas, das stärker verschwimmt.</string>
+    <string name="fluid_appearance_glass_preference_transparent">Klar</string>
+    <string name="fluid_appearance_glass_preference_default">Standard</string>
+    <string name="fluid_appearance_from_shared">Aus Pampa Store</string>
+    <string name="fluid_appearance_local_choice">Nur in dieser App</string>
+    <string name="fluid_appearance_follow_shared">Wieder Pampa Store folgen</string>
+    <string name="fluid_appearance_follow_shared_detail">Die Auswahl in dieser App wird wieder die von Pampa Store.</string>
     <string name="theme_note">Hell zieht das Cover Richtung Papier, dunkel zieht es Richtung Dunkelheit. Dieselbe Seite, in zwei Richtungen gelesen.</string>
     <string name="sleep_timer">Sleeptimer</string>
     <string name="sleep_timer_minutes">%1$d Min.</string>

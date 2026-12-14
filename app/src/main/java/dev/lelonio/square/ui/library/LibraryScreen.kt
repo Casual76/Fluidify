@@ -1,8 +1,15 @@
 package dev.lelonio.square.ui.library
 
+import dev.antigravity.fluidengine.ui.fluid.FluidButton
+import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassButton
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassIconButton
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassSize
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
+import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollContent
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollEdge
 import dev.antigravity.fluidengine.ui.fluid.FluidCollapsingTitle
@@ -39,11 +46,13 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
+import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
+import dev.antigravity.fluidengine.ui.theme.FluidListRow
+import dev.antigravity.fluidengine.ui.theme.FluidTone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,7 +88,6 @@ import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.loadingSemantics
 import dev.lelonio.square.ui.components.Artwork
 import dev.lelonio.square.ui.components.PlaylistCover
-import dev.lelonio.square.ui.components.GlassButton
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.lelonio.square.ui.player.GlassFilm
 import dev.lelonio.square.ui.theme.Ink
@@ -215,6 +223,8 @@ fun LibraryScreen(
 ) {
     when (state) {
         MainViewModel.UiState.LoggedOut -> Centered {
+            // The name large and the line under it centred, as the page around them
+            // is. A `FluidEmptyState` with no illustration set both flush left.
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displayLarge)
             Text(
                 stringResource(R.string.unofficial_client),
@@ -230,14 +240,10 @@ fun LibraryScreen(
             // who picked the wrong account, or skipped the guide, has exactly one door and it leads
             // to a service they may not want. Quieter than the button above it, because it is not
             // what most people came here to do.
-            Text(
-                stringResource(R.string.settings),
-                style = MaterialTheme.typography.labelLarge,
-                color = InkDim,
-                modifier = Modifier
-                    .clip(FluidCapsuleShape)
-                    .clickable(onClick = onOpenSettings)
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
+            FluidButton(
+                text = stringResource(R.string.settings),
+                onClick = onOpenSettings,
+                style = FluidButtonStyle.Plain,
             )
         }
 
@@ -252,6 +258,7 @@ fun LibraryScreen(
         }
 
         is MainViewModel.UiState.Failed -> Centered {
+            // The error's own sentence, centred and quiet, as it was.
             Text(
                 state.message,
                 style = MaterialTheme.typography.bodyMedium,
@@ -827,23 +834,21 @@ private fun LibrarySortSelect(order: Order, onOrder: (Order) -> Unit, modifier: 
 @Composable
 private fun LibraryDirectionSwitch(descending: Boolean, onToggle: () -> Unit) {
     val label = stringResource(R.string.sort_descending)
-    GlassButton(
+    FluidGlassIconButton(
         onClick = onToggle,
+        size = 48.dp,
+        selected = descending,
+        backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
         modifier = Modifier
-            .size(48.dp)
             .testTag("library-sort-direction")
-            .semantics {
+            .semantics(mergeDescendants = true) {
                 role = androidx.compose.ui.semantics.Role.Switch
                 toggleableState = androidx.compose.ui.state.ToggleableState(descending)
             },
-        selected = descending,
-        contentHeight = 48.dp,
-        contentPadding = 0.dp,
     ) {
         Icon(
             if (descending) PhosphorIcons.Regular.SortDescending else PhosphorIcons.Regular.SortAscending,
             contentDescription = label,
-            tint = if (descending) MaterialTheme.colorScheme.primary else Ink,
             modifier = Modifier.size(20.dp),
         )
     }
@@ -958,51 +963,26 @@ private fun ListRow(
     onClick: () -> Unit,
     contextActions: List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
 ) {
-    // See GridTile: the engine lifts the pressed row itself.
-    val contextMenu = dev.antigravity.fluidengine.ui.fluid.rememberFluidContextMenu(
-        actions = { contextActions },
-    )
-    // The menu's own word, the engine's Open, and only if it opens: the
-    // platform LongPress that was here came on top of it, outside the 70 ms
-    // net, and read as a knock-knock.
-    val haptics = dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(ContinuousCornerShape(16.dp))
-            .fluidContextMenuAnchor(contextMenu)
-            .fluidPressable(
-                onClick = onClick,
-                onLongClick = {
-                    if (contextMenu.open()) {
-                        haptics.play(dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent.Open)
-                    }
-                },
-                longClickHaptic = null,
-                pressedScale = 0.98f,
+    FluidListRow(
+        title = playlist.name,
+        subtitle = "",
+        titleMaxLines = 1,
+        leading = {
+            PlaylistCover(
+                playlist = playlist,
+                modifier = Modifier
+                    .size(52.dp)
+                    .softShadow(ContinuousCornerShape(14.dp), elevation = 10.dp),
+                corner = 14.dp,
+                decodeSize = 52.dp,
             )
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PlaylistCover(
-            playlist = playlist,
-            modifier = Modifier
-                .size(52.dp)
-                .softShadow(ContinuousCornerShape(14.dp), elevation = 10.dp),
-            corner = 14.dp,
-            decodeSize = 52.dp,
-        )
-        Text(
-            playlist.name,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .padding(start = 16.dp)
-                .weight(1f),
-        )
-        if (pinned) PinMark()
-    }
+        },
+        leadingTile = false,
+        disclosure = false,
+        badge = if (pinned) ({ PinMark() }) else null,
+        onClick = onClick,
+        contextActions = { contextActions },
+    )
 }
 
 /** The quiet mark on a pinned row. Small: the position is the message. */
@@ -1070,51 +1050,33 @@ private fun Notice(
     action: String?,
     onAction: () -> Unit,
 ) {
-    Row(
-        Modifier
+    FluidInlineMessage(
+        message = text,
+        action = action,
+        onClick = if (action != null) onAction else null,
+        tone = FluidTone.Neutral,
+        leading = {
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+        },
+        modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 10.dp)
-            .clip(ContinuousCornerShape(16.dp))
-            .background(Ink.copy(alpha = 0.06f))
-            .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = InkDim,
-            modifier = Modifier.size(18.dp),
-        )
-        Text(
-            text,
-            style = MaterialTheme.typography.bodySmall,
-            color = InkDim,
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 10.dp),
-        )
-        if (action != null) Text(
-            action,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .fluidPressable(onClick = onAction, pressedScale = 0.96f)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        )
-    }
+            .padding(bottom = 10.dp),
+    )
 }
 
 /** A glass pill, for the handful of places that need a button at all. */
 @Composable
 private fun GlassAction(label: String, onClick: () -> Unit) {
-
-    GlassButton(
+    FluidGlassButton(
+        text = label,
         onClick = onClick,
-        contentHeight = 50.dp,
-        contentPadding = 26.dp,
-    ) {
-        Text(label, style = MaterialTheme.typography.titleMedium, color = Ink)
-    }
+        backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
+        size = FluidGlassSize.Large,
+    )
 }
 
 @Composable

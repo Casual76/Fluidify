@@ -1,15 +1,25 @@
 package dev.lelonio.square.ui.library
 
+import dev.antigravity.fluidengine.ui.fluid.FluidButton
+import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
+import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleAction
+import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
+import dev.antigravity.fluidengine.ui.fluid.FluidSwipeAction
+import dev.antigravity.fluidengine.ui.fluid.FluidSwipeActionsContainer
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidIconSize
 import dev.antigravity.fluidengine.ui.fluid.fluidReadingWidth
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
-import dev.antigravity.fluidengine.ui.fluid.glassSurface
 import dev.antigravity.fluidengine.ui.fluid.fluidContextMenuAnchor
+import dev.antigravity.fluidengine.ui.fluid.glassSurface
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidSwipeState
+import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
+import dev.antigravity.fluidengine.ui.theme.FluidEmptyStateDefaults
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.layout.RowScope
 import dev.lelonio.square.ui.player.GlassFilm
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.aspectRatio
@@ -19,6 +29,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,9 +43,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -77,8 +86,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
-import dev.lelonio.square.ui.player.GlassSurface
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalDensity
@@ -99,8 +108,8 @@ import dev.lelonio.square.data.OwnerState
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.Artwork
 import dev.antigravity.fluidengine.ui.fluid.FluidFastScroller
-import dev.lelonio.square.ui.components.SwipeToQueue
 import dev.lelonio.square.ui.components.GlassButton
+import dev.lelonio.square.ui.components.seeThroughSwipe
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.lelonio.square.ui.theme.InkDim
 import dev.lelonio.square.ui.theme.rememberArtworkColor
@@ -114,6 +123,7 @@ import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.fill.ArrowCircleDown
 import com.adamglin.phosphoricons.fill.Check
 import com.adamglin.phosphoricons.fill.MagnifyingGlass
+import com.adamglin.phosphoricons.regular.MagnifyingGlass
 import com.adamglin.phosphoricons.fill.Pause
 import com.adamglin.phosphoricons.fill.Play
 import com.adamglin.phosphoricons.fill.Stop
@@ -587,6 +597,8 @@ fun PlaylistScreen(
             onToggleWatch = onToggleWatch,
         )
 
+        val queueLabel = stringResource(R.string.wf_i06_add_to_queue)
+        FluidSwipeActionsContainer {
         LazyColumn(
             state = listState,
             // Recorded so the sort menu has something to blur. It opens over
@@ -732,53 +744,62 @@ fun PlaylistScreen(
 
             when {
                 state.loading -> item(contentType = "status") {
-                    StatusBox { FluidSpinner(size = 36.dp) }
+                    FluidLoadingBlock(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp),
+                    )
                 }
 
                 // The one empty list in the app that is a question rather than
                 // an answer: there may well be music here, and nobody has been
                 // allowed to look.
+                //
+                // A sentence, not a heading: it stays the quiet centred line it
+                // was. `FluidEmptyState` without an illustration would set it as a
+                // bold title flush left, with an empty detail line under it.
                 state.needsPermission -> item(contentType = "status") {
                     StatusBox {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                stringResource(R.string.local_files_needs_permission),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                            )
+                            StatusMessage(stringResource(R.string.local_files_needs_permission))
                             Spacer(Modifier.height(14.dp))
-                            GlassButton(
+                            FluidButton(
+                                text = stringResource(R.string.local_files_allow),
                                 onClick = onAskLocalPermission,
-                                contentPadding = 18.dp,
-                            ) {
-                                Text(
-                                    stringResource(R.string.local_files_allow),
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            }
+                                style = FluidButtonStyle.Tinted,
+                                grip = dev.antigravity.fluidengine.ui.fluid.FluidPressGrip.YieldsToScroll,
+                            )
                         }
                     }
                 }
 
+                // Errors are whatever the server said, often two lines: centred
+                // and quiet, as before.
                 state.error != null -> item(contentType = "status") {
-                    StatusBox {
-                        Text(
-                            state.error,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
+                    StatusBox { StatusMessage(state.error) }
                 }
 
+                // A search inside the record with nothing to show is the one
+                // "nothing here" with a title and a reason, so it takes the
+                // engine's empty state with its symbol, which centres it. An
+                // empty record says two words and stays a line.
                 visible.isEmpty() -> item(contentType = "status") {
-                    StatusBox {
-                        Text(
-                            if (query.isBlank()) stringResource(R.string.no_tracks)
-                            else stringResource(R.string.no_results_for, query),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (query.isBlank()) {
+                        StatusBox { StatusMessage(stringResource(R.string.no_tracks)) }
+                    } else {
+                        FluidEmptyState(
+                            title = stringResource(R.string.no_results_for, query),
+                            detail = stringResource(R.string.wf_i14_no_results_detail),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 12.dp),
+                            illustration = {
+                                dev.antigravity.fluidengine.ui.fluid.FluidIcon(
+                                    imageVector = PhosphorIcons.Regular.MagnifyingGlass,
+                                    contentDescription = null,
+                                    size = FluidEmptyStateDefaults.IconSize,
+                                )
+                            },
                         )
                     }
                 }
@@ -790,21 +811,26 @@ fun PlaylistScreen(
                     key = { index, track -> "$index ${track.uri}" },
                     contentType = { _, _ -> "track" },
                 ) { index, track ->
-                    SwipeToQueue(onQueue = { onEnqueue(track) }) {
-                        TrackRow(
-                            track = track,
-                            position = index + 1,
-                            isCurrent = track.uri == nowPlayingUri,
-                            onClick = { onPlay(visible, index, asContext) },
-                            contextActions = trackActionsAt?.invoke(track, visibleRows[index].index) ?: trackActions(track),
-                            download = trackDownload(track),
-                            // The phone's own files play offline like anything
-                            // else — they were never coming over the network.
-                            unavailable = offline &&
-                                !track.uri.startsWith("local:") &&
-                                trackDownload(track) != DownloadState.Done,
-                        )
-                    }
+                    val swipe = rememberFluidSwipeState()
+                    val queueAction = FluidSwipeAction(
+                        label = queueLabel,
+                        icon = PhosphorIcons.Regular.Queue,
+                        color = MaterialTheme.colorScheme.primary,
+                    ) { onEnqueue(track) }
+                    TrackRow(
+                        track = track,
+                        position = index + 1,
+                        isCurrent = track.uri == nowPlayingUri,
+                        onClick = { onPlay(visible, index, asContext) },
+                        contextActions = trackActionsAt?.invoke(track, visibleRows[index].index) ?: trackActions(track),
+                        download = trackDownload(track),
+                        // The phone's own files play offline like anything
+                        // else — they were never coming over the network.
+                        unavailable = offline &&
+                            !track.uri.startsWith("local:") &&
+                            trackDownload(track) != DownloadState.Done,
+                        modifier = Modifier.seeThroughSwipe(swipe, endAction = queueAction),
+                    )
                 }
             }
 
@@ -898,6 +924,7 @@ fun PlaylistScreen(
             }
         }
         }
+        }
 
         // The engine's fast scroller: a glass handle on the edge of a long list, with a bubble that
         // says which track you have reached. The bubble is the track's number, worked out from the
@@ -942,6 +969,12 @@ fun PlaylistScreen(
         var capsuleBounds by remember {
             androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
         }
+        // The app's own capsule and back button, not `FluidGlassButtonGroup` and
+        // `FluidGlassIconButton`, until FY-67: on a cover they take the photo
+        // tints (`floatingTintOnPhoto`, `controlTintOnPhoto` through
+        // `LocalOnPicture`), and the engine's buttons cannot be handed a tint.
+        // Their contrast on a light or a dark sleeve matters more than the
+        // migration (components report, «Ritocchi dopo la revisione»).
         GlassCapsule(
             modifier = Modifier
                 .padding(top = contentPadding.calculateTopPadding() + 8.dp, end = 14.dp)
@@ -1143,43 +1176,22 @@ private fun DetailHeader(
                     onClick = onToggleShuffle,
                     active = shuffleOn,
                 )
-                // The one solid control on the screen, and the only one that
+                // The one prominent control on the screen, and the only one that
                 // says what it does in words. Everything else here is glass, so
-                // weight has to come from the fill rather than from size.
-                Row(
-                    Modifier
-                        .softShadow(CircleShape, elevation = 18.dp, spot = 0.3f)
-                        .clip(CircleShape)
-                        // The ink, filled. It was a literal white, which is the
-                        // same thing on a dark page and is a white button with
-                        // white letters on a light one: the fill and what is
-                        // written on it have to be each other's opposite, not
-                        // two constants that happened to be.
-                        .background(dev.lelonio.square.ui.theme.Ink)
-                        .fluidPressable(onClick = onPlay, pressedScale = 0.95f)
-                        // Narrower with a word button beside it. Three controls
-                        // and two labels do not fit across a phone at the width
-                        // this has to itself on every other page.
-                        .padding(
-                            horizontal = if (tight) 26.dp else 40.dp,
-                            vertical = 14.dp,
-                        ),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        if (playing) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play,
-                        contentDescription = null,
-                        tint = dev.lelonio.square.ui.theme.InkInverse,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Text(
-                        stringResource(if (playing) R.string.pause else R.string.play),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = dev.lelonio.square.ui.theme.InkInverse,
-                    )
-                }
+                // weight comes from the filled pill (narrower when extras >= 2).
+                FluidButton(
+                    text = stringResource(if (playing) R.string.pause else R.string.play),
+                    onClick = onPlay,
+                    style = FluidButtonStyle.Filled,
+                    size = if (tight) FluidButtonSize.Medium else FluidButtonSize.Large,
+                    leading = {
+                        Icon(
+                            if (playing) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                )
                 // Keeping the page, which is what the reference puts here.
                 // Absent while the answer is unknown and on the pages the
                 // question does not apply to: a button that cannot say whether
@@ -1270,12 +1282,13 @@ private fun DetailHeader(
             // add-to-library button on every album page.
             if (!barActive) return@Row
 
-            IconButton(onClick = onBack, enabled = barActive) {
-                Icon(
-                    PhosphorIcons.Regular.ArrowLeft,
+            CompositionLocalProvider(LocalFluidIconSize provides 20.dp) {
+                FluidCapsuleAction(
+                    icon = PhosphorIcons.Regular.ArrowLeft,
                     contentDescription = stringResource(R.string.back),
+                    onClick = onBack,
+                    enabled = barActive,
                     tint = dev.lelonio.square.ui.theme.Ink,
-                    modifier = Modifier.size(20.dp),
                 )
             }
             Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
@@ -1288,30 +1301,29 @@ private fun DetailHeader(
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            IconButton(onClick = onToggleSearch, enabled = barActive) {
-                Icon(
-                    if (searching) PhosphorIcons.Regular.X else PhosphorIcons.Fill.MagnifyingGlass,
+            CompositionLocalProvider(LocalFluidIconSize provides 18.dp) {
+                FluidCapsuleAction(
+                    icon = if (searching) PhosphorIcons.Regular.X else PhosphorIcons.Fill.MagnifyingGlass,
                     contentDescription = stringResource(R.string.search_in_tracks),
+                    onClick = onToggleSearch,
+                    enabled = barActive,
                     tint = dev.lelonio.square.ui.theme.Ink,
-                    modifier = Modifier.size(18.dp),
                 )
-            }
-            IconButton(onClick = onToggleShuffle, enabled = barActive) {
-                Icon(
-                    PhosphorIcons.Regular.Shuffle,
+                FluidCapsuleAction(
+                    icon = PhosphorIcons.Regular.Shuffle,
                     contentDescription = stringResource(R.string.shuffle),
+                    onClick = onToggleShuffle,
+                    enabled = barActive,
                     tint = if (shuffleOn) MaterialTheme.colorScheme.primary else dev.lelonio.square.ui.theme.Ink,
-                    modifier = Modifier.size(18.dp),
                 )
             }
             if (canDownload) {
                 val downloaded = downloadPhase == I09DownloadPhase.COMPLETE
                 val kept = downloadState !is OwnerState.None || downloadPhase != I09DownloadPhase.NONE
                 val busy = downloadState is OwnerState.Running
-                IconButton(onClick = onToggleDownload, enabled = barActive && downloadEnabled,
-                    modifier = Modifier.semantics { stateDescription = downloadStatus.orEmpty() }) {
-                    Icon(
-                        when {
+                CompositionLocalProvider(LocalFluidIconSize provides if (busy) 14.dp else 18.dp) {
+                    FluidCapsuleAction(
+                        icon = when {
                             busy -> PhosphorIcons.Fill.Stop
                             downloaded -> PhosphorIcons.Fill.ArrowCircleDown
                             downloadPhase == I09DownloadPhase.PARTIAL || downloadPhase == I09DownloadPhase.INCOMPLETE ->
@@ -1321,6 +1333,8 @@ private fun DetailHeader(
                         contentDescription = stringResource(
                             if (kept) R.string.remove_download else R.string.download,
                         ),
+                        onClick = onToggleDownload,
+                        enabled = barActive && downloadEnabled,
                         tint = if (downloadError) {
                             MaterialTheme.colorScheme.error
                         } else if (downloaded || busy) {
@@ -1328,16 +1342,17 @@ private fun DetailHeader(
                         } else {
                             dev.lelonio.square.ui.theme.Ink
                         },
-                        modifier = Modifier.size(if (busy) 14.dp else 18.dp),
+                        modifier = Modifier.semantics { stateDescription = downloadStatus.orEmpty() },
                     )
                 }
             }
-            IconButton(onClick = onPlay, enabled = barActive) {
-                Icon(
-                    if (playing) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play,
+            CompositionLocalProvider(LocalFluidIconSize provides 22.dp) {
+                FluidCapsuleAction(
+                    icon = if (playing) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play,
                     contentDescription = stringResource(if (playing) R.string.pause else R.string.play),
+                    onClick = onPlay,
+                    enabled = barActive,
                     tint = dev.lelonio.square.ui.theme.Ink,
-                    modifier = Modifier.size(22.dp),
                 )
             }
         }
@@ -1528,6 +1543,7 @@ private fun CapsuleAction(
     }
 }
 
+/** On the cover, so the app's [GlassButton] with the photo tint until FY-67; see [GlassCapsule]. */
 @Composable
 private fun CircleAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -1919,6 +1935,7 @@ private fun TrackRow(
      * about a song you cannot play right now.
      */
     unavailable: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val shape = ContinuousCornerShape(14.dp)
     // One menu, two ways in: the long press the hand expects, and the dots the
@@ -1945,7 +1962,7 @@ private fun TrackRow(
     )
     val rowInk = MaterialTheme.colorScheme.onSurface
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             // The panel's room is the list's now; see the note on it.
             .padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 2.dp)
@@ -2112,15 +2129,27 @@ fun openLinkOf(uri: String): String {
     return "https://open.spotify.com/$kind/$id"
 }
 
+/** The room a status takes in the list, with what it says in the middle. */
 @Composable
 private fun StatusBox(content: @Composable () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(180.dp)
-            .padding(horizontal = 24.dp),
+            .heightIn(min = 180.dp)
+            .padding(horizontal = 24.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center,
     ) { content() }
+}
+
+/** A status in a sentence: quiet and centred, never a heading. */
+@Composable
+private fun StatusMessage(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
 }
 
 private fun TrackSort.comparator(): Comparator<CatalogTrack> = when (this) {
@@ -2313,30 +2342,12 @@ private fun ArtistBiography(biography: String) {
  */
 @Composable
 private fun FollowPill(following: Boolean, onClick: () -> Unit) {
-    val shape = FluidCapsuleShape
-    Row(
-        Modifier
-            .clip(shape)
-            .background(if (following) Color.Transparent else dev.lelonio.square.ui.theme.Ink, shape)
-            .then(
-                if (following) {
-                    Modifier.border(1.dp, dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.4f), shape)
-                } else {
-                    Modifier
-                },
-            )
-            .fluidPressable(onClick = onClick, pressedScale = 0.94f)
-            .padding(horizontal = 18.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            stringResource(if (following) R.string.following else R.string.follow),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = if (following) dev.lelonio.square.ui.theme.Ink else dev.lelonio.square.ui.theme.InkInverse,
-            maxLines = 1,
-        )
-    }
+    FluidButton(
+        text = stringResource(if (following) R.string.following else R.string.follow),
+        onClick = onClick,
+        style = if (following) FluidButtonStyle.Tinted else FluidButtonStyle.Filled,
+        size = FluidButtonSize.Medium,
+    )
 }
 
 /**

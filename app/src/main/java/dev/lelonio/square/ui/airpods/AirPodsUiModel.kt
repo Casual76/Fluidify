@@ -136,9 +136,35 @@ data class PairCandidate(val id: String, val displayName: String, val identityHi
 
 data class UiAvailability(val enabled: Boolean, val reason: String? = null)
 
-data class AirPodsUiBinding(val state: AirPodsUiState, val dispatch: (AirPodsUiAction) -> Unit, val openQuick: () -> Unit,
+/**
+ * What the screens are handed to draw the earbuds and act on them.
+ *
+ * P1 (PRESTAZIONI.md): one object for the life of the host, with the state read **where it is drawn**.
+ * It used to be a data class made again on every composition of the app's root, holding the state
+ * itself: the root had to read the state to build it, so every refresh of the earbuds and every
+ * opening of the quick pane recomposed the whole app, and a new object every time meant that
+ * nothing it was handed to (Home, the player, the capsule) could skip. Now [state] is read through
+ * [stateSource] by whoever reads [state] — the capsule, the pane, a settings page — and only they
+ * wake when it changes.
+ */
+@androidx.compose.runtime.Stable
+class AirPodsUiBinding(
+    private val stateSource: androidx.compose.runtime.State<AirPodsUiState>,
+    val dispatch: (AirPodsUiAction) -> Unit,
+    val openQuick: () -> Unit,
+    val openQuickFrom: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+) {
+    /** A fixed state: for the tests and the screenshots, which hand in one snapshot. */
+    constructor(
+        state: AirPodsUiState,
+        dispatch: (AirPodsUiAction) -> Unit,
+        openQuick: () -> Unit,
+        openQuickFrom: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    ) : this(androidx.compose.runtime.mutableStateOf(state), dispatch, openQuick, openQuickFrom)
 
-    val openQuickFrom: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null)
+    /** Read in the caller's scope: the reader, not the holder, recomposes when it changes. */
+    val state: AirPodsUiState get() = stateSource.value
+}
 
 enum class LocalToggle { AUTOMATIONS, OTHER_APPS, BACKGROUND, EAR_PAUSE, EAR_RESUME, CA_DUCK, CA_PAUSE, CA_RELATIVE, HEAD_GESTURES, ALTERNATE_PACKETS, DISCONNECT_UNWORN }
 
@@ -229,6 +255,23 @@ internal fun gestureOptions(side: GestureSide): List<GestureAction> = when (side
 internal fun AirPodsUiState.freshBattery(component: Int): BatteryValue? =
 
     domain.liveBattery(component, nowMs).takeIf { homeVisible }
+
+/**
+ * P5 (PRESTAZIONI.md): [next] draws exactly what this state draws.
+ *
+ * Every refresh stamps the state with the time ([AirPodsUiState.nowMs]), so two refreshes that found
+ * nothing new still made two unequal states, and each one woke whatever reads the earbuds — at a
+ * random moment, an opening pane's animation included. The clock is read by one thing only, the
+ * freshness of a battery reading ([freshBattery]), so a new state that differs only in the time and
+ * leaves every reading as fresh or as stale as it was is the same screen.
+ */
+internal fun AirPodsUiState.sameScreenAs(next: AirPodsUiState): Boolean {
+    if (next.nowMs != nowMs && next.copy(nowMs = nowMs) != this) return false
+    if (next.nowMs == nowMs) return next == this
+    return domain.batteries.keys.all { component ->
+        (domain.liveBattery(component, nowMs) == null) == (domain.liveBattery(component, next.nowMs) == null)
+    }
+}
 
 
 /** Generic charge represents fresh earbuds only. Case charge always has an explicit label. */

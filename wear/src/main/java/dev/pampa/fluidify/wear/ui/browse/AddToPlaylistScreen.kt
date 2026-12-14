@@ -7,15 +7,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
-import androidx.wear.compose.material3.CircularProgressIndicator
 import androidx.wear.compose.material3.ConfirmationDialogDefaults
 import androidx.wear.compose.material3.SuccessConfirmationDialog
 import androidx.wear.compose.material3.confirmationDialogCurvedText
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.Modifier
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.Playlist
+import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
 import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
 import dev.antigravity.fluidengine.wear.components.FluidWearListRow
@@ -79,7 +77,7 @@ fun AddToPlaylistScreen(
                         },
                         leading = { Thumb(playlist.artKey, playlist.artUrl, app.art, PhosphorIcons.Regular.Playlist) },
                         trailing = if (busy == playlist.uri) {
-                            { CircularProgressIndicator(modifier = Modifier.size(WearDimens.PillIcon)) }
+                            { FluidSpinner(size = WearDimens.PillIcon) }
                         } else {
                             null
                         },

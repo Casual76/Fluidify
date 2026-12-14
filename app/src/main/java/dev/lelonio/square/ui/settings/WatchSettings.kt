@@ -1,27 +1,23 @@
 package dev.lelonio.square.ui.settings
 
+import dev.antigravity.fluidengine.ui.fluid.FluidDisclosureGroup
+import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
 import dev.antigravity.fluidengine.ui.fluid.FluidToggleRow
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidDisclosureState
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.unit.dp
-import com.adamglin.PhosphorIcons
-import com.adamglin.phosphoricons.Regular
-import com.adamglin.phosphoricons.regular.CaretDown
-import com.adamglin.phosphoricons.regular.CaretUp
 import dev.antigravity.fluidengine.foundation.UpdateChannel
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import dev.lelonio.square.ui.theme.InkDim
@@ -112,8 +108,9 @@ internal fun WatchSection() {
         if (uri != null) updates.pushFile(uri)
     }
 
+    Column {
+    val current = watch
     Section(stringResource(R.string.page_watch)) {
-        val current = watch
         if (current != null) {
             InfoRow(
                 stringResource(R.string.watch_status),
@@ -127,10 +124,8 @@ internal fun WatchSection() {
             // Nothing answered. Said, with the way to ask again, rather than left as a status
             // that looks final: the watch may simply have been out of Bluetooth range.
             InfoRow(stringResource(R.string.watch_status), stringResource(R.string.watch_none))
-            Text(
-                stringResource(R.string.watch_none_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = InkDim,
+            FluidSectionFootnote(
+                text = stringResource(R.string.watch_none_hint),
                 modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 12.dp),
             )
             ActionRow(stringResource(R.string.retry), destructive = false) { attempt++ }
@@ -138,14 +133,10 @@ internal fun WatchSection() {
 
         FluidListDivider()
         InfoRow(stringResource(R.string.watch_update), describe(state, outcome))
-        // What the version being offered, sent or installed brings, when the release says.
-        whatsNew(state, outcome, current?.hello?.versionName)?.let { (version, notes) ->
-            FluidListDivider()
-            WhatsNewRow(version, notes)
-        }
         // Not while one is under way: pressed again, it started the same transfer twice. After a
         // failure it says what it does, which is try again.
         if (current != null && canStartUpdate(state)) {
+            FluidListDivider()
             ActionRow(
                 stringResource(if (state is State.Failed) R.string.retry else R.string.watch_update_now),
                 destructive = false,
@@ -153,8 +144,14 @@ internal fun WatchSection() {
                 updates.checkAndPush()
             }
         }
+    }
 
-        FluidListDivider()
+    // What the version being offered, sent or installed brings, when the release says.
+    whatsNew(state, outcome, current?.hello?.versionName)?.let { (version, notes) ->
+        WhatsNewRow(version, notes)
+    }
+
+    Section(null) {
         UpdateChannelRows(showLabel = true)
 
         FluidListDivider()
@@ -180,6 +177,7 @@ internal fun WatchSection() {
                 picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
             }
         }
+    }
     }
 }
 
@@ -242,33 +240,20 @@ private fun describe(state: State, outcome: WatchUpdateCoordinator.Outcome?): St
  */
 @Composable
 private fun WhatsNewRow(version: String, notes: String) {
-    var open by remember(version) { mutableStateOf(false) }
-    Column {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable { open = !open }
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    key(version) {
+        val state = rememberFluidDisclosureState(initiallyExpanded = false)
+        FluidDisclosureGroup(
+            title = stringResource(R.string.watch_whats_new, version),
+            state = state,
+            backdrop = null,
+            labels = dev.lelonio.square.ui.components.appDisclosureLabels(),
+            modifier = Modifier.padding(vertical = 6.dp),
         ) {
-            Text(
-                stringResource(R.string.watch_whats_new, version),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                if (open) PhosphorIcons.Regular.CaretUp else PhosphorIcons.Regular.CaretDown,
-                contentDescription = null,
-                tint = InkDim,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        if (open) {
             Text(
                 notes,
                 style = MaterialTheme.typography.bodySmall,
                 color = InkDim,
-                modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
             )
         }
     }
@@ -327,10 +312,8 @@ internal fun UpdateChannelRows(showLabel: Boolean) {
         choose(UpdateChannel.BETA)
     }
     FluidListDivider()
-    Text(
-        stringResource(R.string.update_channel_note),
-        style = MaterialTheme.typography.bodySmall,
-        color = InkDim,
+    FluidSectionFootnote(
+        text = stringResource(R.string.update_channel_note),
         modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
     )
 }
@@ -347,16 +330,13 @@ private fun withProgress(text: String, progress: Float?): String =
 /** A line of status with the spinner in front, for something that is being looked for. */
 @Composable
 private fun ProgressRow(label: String) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        FluidSpinner(size = 18.dp, color = InkDim)
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = InkDim)
-    }
+    FluidListRow(
+        title = AnnotatedString(label, SpanStyle(color = InkDim)),
+        subtitle = "",
+        leading = { FluidSpinner(size = 18.dp, color = InkDim) },
+        leadingTile = false,
+        disclosure = false,
+    )
 }
 
 /**
@@ -464,10 +444,8 @@ private fun WatchDownloadsRows(app: SquareApplication, watchKnown: Boolean) {
 @Composable
 private fun WaitingNote(count: Int) {
     if (count <= 0) return
-    Text(
-        pluralStringResource(R.plurals.watch_downloads_waiting, count, count),
-        style = MaterialTheme.typography.bodySmall,
-        color = InkDim,
+    FluidSectionFootnote(
+        text = pluralStringResource(R.plurals.watch_downloads_waiting, count, count),
         modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
     )
 }
