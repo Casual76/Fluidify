@@ -64,6 +64,29 @@ object RemoteConnect {
     /** Soloist's Connect id while it is this phone's player. */
     val soloistDevice: String? get() = soloistId
 
+    /**
+     * Whether [active], the device the engine names as having the account's
+     * playback when it is not this phone's librespot
+     * ([NativeBridge.playbackElsewhereDevice]), is another device: not Soloist
+     * ([soloist], its id) playing on this phone. Pure, so it is tested without
+     * the engine.
+     */
+    fun isAnotherDevice(active: String?, soloist: String?): Boolean =
+        !active.isNullOrEmpty() && active != soloist
+
+    /**
+     * Whether another device has the account's music right now: one reading
+     * of the engine, compared with Soloist's id. Not [elsewhereActive] or
+     * [soloistActive], which follow the cluster a moment late. False in manual
+     * offline mode, which has no account to take anything from.
+     */
+    fun anotherDeviceNow(): Boolean {
+        val permit = runCatching { SpotifyNetworkPolicy.capture() }.getOrNull() ?: return false
+        return runCatching {
+            permit.dispatch { isAnotherDevice(NativeBridge.playbackElsewhereDevice, soloistId) }
+        }.getOrDefault(false)
+    }
+
     private val _playback = MutableStateFlow<RemotePlayback?>(null)
 
     /**

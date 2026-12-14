@@ -6,7 +6,7 @@ use librespot_core::{config::SessionConfig, http_client::{HttpClient, HttpTransp
 use librespot_playback::{audio_backend::{Sink, SinkResult}, config::PlayerConfig, convert::Converter,
     decoder::AudioPacket, mixer::NoOpVolume, player::PlayerEvent};
 
-static SOURCE_TEST: Mutex<()> = Mutex::new(());
+pub(crate) static SOURCE_TEST: Mutex<()> = Mutex::new(());
 const URI: &str = "spotify:track:0000000000000000000001";
 const ID: &str = "00000000000000000000000000000001";
 

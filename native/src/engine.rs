@@ -21,6 +21,7 @@ use librespot_playback::{
     player::{Player, PlayerEvent},
 };
 use crate::events::{self, EndReason, EventService, Listen};
+use crate::inactive_rules::{Heard, LetGo, Now};
 use once_cell::sync::OnceCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -84,9 +85,32 @@ pub fn set_soloist_owns(on: bool) {
 
 /// librespot goes on sounding while the account moves to Soloist; see
 /// `librespot_connect::KEEP_SOUNDING`.
+///
+/// Cleared, the move is over, Soloist heard or not, and whatever the device
+/// let go of meanwhile is settled ([`Heard::KeepSoundingOff`] in
+/// `inactive_rules`). Said through the player, as the event marked
+/// [`KEEP_SOUNDING_OFF`], so the forwarder hears it after the events of any
+/// command sent before it: the app pauses librespot and then clears this, and
+/// read before that pause had come through, a player still "playing" would
+/// have been adopted, and the account taken back from Soloist.
 pub fn set_keep_sounding(on: bool) {
-    librespot_connect::KEEP_SOUNDING.store(on, Ordering::SeqCst);
+    let was = librespot_connect::KEEP_SOUNDING.swap(on, Ordering::SeqCst);
+    if was && !on {
+        let _ = with_engine(|e| {
+            e.player.emit_session_client_changed_event(
+                KEEP_SOUNDING_OFF.to_string(),
+                String::new(),
+                String::new(),
+                String::new(),
+            )
+        });
+    }
 }
+
+/// The client id of the player event that says `KEEP_SOUNDING` was cleared;
+/// see [`set_keep_sounding`]. Spirc sends real ones only when it activates,
+/// with the account's client id, and the pump passes none on to the app.
+const KEEP_SOUNDING_OFF: &str = "fluidify:keep-sounding-off";
 
 /// This Connect device hidden from the account's lists; see
 /// `librespot_connect::HIDE_DEVICE`.
@@ -1065,6 +1089,38 @@ pub(crate) fn host_state() -> EngineResult<(Arc<Player>, Vec<String>, u64)> {
     with_engine(|engine| (engine.player.clone(), QUEUE.lock().unwrap().clone(), GENERATION.load(Ordering::SeqCst)))
 }
 
+/// The Connect device's side of the bookkeeping, for host tests of the event
+/// forwarder (`let_go_tests`): there is no Spirc offline, so what a load or an
+/// adoption through it leaves behind is set here, and everything after that
+/// is the real player and the real forwarder.
+#[cfg(test)]
+pub(crate) mod host_device {
+    use super::*;
+
+    /// Whether the device is taken to hold the player's queue.
+    pub(crate) fn knows() -> bool {
+        SPIRC_KNOWS.load(Ordering::SeqCst)
+    }
+
+    /// A device on the dealer connection `connection_id` that holds the queue.
+    pub(crate) fn told(connection_id: &str) -> EngineResult<()> {
+        with_engine(|engine| engine.session.set_connection_id(connection_id))?;
+        SPIRC_KNOWS.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+
+    /// What `install_device` leaves for a new device, on a new connection,
+    /// once it has adopted the queue.
+    pub(crate) fn replaced(connection_id: &str) -> EngineResult<()> {
+        DEVICE_GENERATION.fetch_add(1, Ordering::SeqCst);
+        told(connection_id)
+    }
+
+    pub(crate) fn adopt() -> EngineResult<()> {
+        adopt_now()
+    }
+}
+
 /// Where a reusable credential is kept, apart from librespot's own cache.
 ///
 /// The credential the access point issued the first time this device logged
@@ -1477,6 +1533,17 @@ fn install_device(
     Ok(())
 }
 
+/// Notes that the Connect device no longer holds the player's queue, without
+/// touching the player: the device is still there, only no longer the active
+/// one. Commands go straight to the player until a load or an adoption tells
+/// it again, and the app hands the queue over on the next play; see
+/// `inactive_rules` and LibrespotPlayer.engineEmpty.
+fn forget_spirc_queue() {
+    if SPIRC_KNOWS.swap(false, Ordering::SeqCst) {
+        log::info!("the connect device let go of playback; it no longer holds the queue");
+    }
+}
+
 /// Notes that the Connect device is gone, without touching the player.
 fn device_lost() {
     CONNECTED.store(false, Ordering::SeqCst);
@@ -1517,6 +1584,8 @@ fn spawn_event_forwarder(
     rt.spawn(async move {
         // The track whose successor has already been fetched.
         let mut preloaded: Option<String> = None;
+        // The device letting go of the account's playback; see `inactive_rules`.
+        let mut let_go = LetGo::default();
 
         while let Some(event) = events.recv().await {
             if GENERATION.load(Ordering::SeqCst) != generation {
@@ -1550,6 +1619,55 @@ fn spawn_event_forwarder(
                     CURRENT_DURATION_MS.store(audio_item.duration_ms, Ordering::SeqCst);
                 }
                 _ => {}
+            }
+
+            // Spotify gave the account's playback to another device, or to
+            // none, and Spirc forgot its context. Left up, SPIRC_KNOWS sent
+            // play, next and previous to a device that drops them: the song on
+            // screen did not start after a long pause, nor did the next. When
+            // it goes down is `inactive_rules`'s to say; here the events are
+            // only named, after LOCAL_PLAYING has followed them.
+            let current_connection = match &event {
+                PlayerEvent::SessionDisconnected { .. } | PlayerEvent::SessionConnected { .. } => {
+                    with_engine(|e| e.session.connection_id()).unwrap_or_default()
+                }
+                _ => String::new(),
+            };
+            let keep_sounding_off = matches!(
+                &event,
+                PlayerEvent::SessionClientChanged { client_id, .. } if client_id == KEEP_SOUNDING_OFF
+            );
+            // Not `Loading`: the player says it again when it puts the same
+            // request back on after a stream failed (`reload_track`).
+            let heard = match &event {
+                PlayerEvent::SessionDisconnected { connection_id, .. } => {
+                    Some(Heard::SessionDisconnected { connection_id: connection_id.as_str(), current: &current_connection })
+                }
+                PlayerEvent::SessionConnected { connection_id, .. } => {
+                    Some(Heard::SessionConnected { connection_id: connection_id.as_str(), current: &current_connection })
+                }
+                PlayerEvent::PlayRequestIdChanged { play_request_id } => {
+                    Some(Heard::PlayRequestIdChanged { play_request_id: *play_request_id })
+                }
+                PlayerEvent::Playing { .. } => Some(Heard::Playing),
+                PlayerEvent::Paused { .. } => Some(Heard::Paused),
+                PlayerEvent::Stopped { .. } => Some(Heard::Stopped),
+                _ if keep_sounding_off => Some(Heard::KeepSoundingOff),
+                _ => None,
+            };
+            if let Some(heard) = heard {
+                let now = Now {
+                    keep_sounding: librespot_connect::KEEP_SOUNDING.load(Ordering::SeqCst),
+                    playing: LOCAL_PLAYING.load(Ordering::SeqCst),
+                    device: DEVICE_GENERATION.load(Ordering::SeqCst),
+                };
+                if let_go.heard(heard, now) {
+                    forget_spirc_queue();
+                }
+            }
+            // The engine's own mark, nobody else's business.
+            if keep_sounding_off {
+                continue;
             }
 
             // The track the app asked for is on its way: let it be heard.
@@ -1591,8 +1709,13 @@ fn spawn_event_forwarder(
                 }
 
                 // A device that came up after the track did, or a load that went
-                // past it: told now, once a second, until it has been told.
-                if CONNECTED.load(Ordering::SeqCst) && !SPIRC_KNOWS.load(Ordering::SeqCst) {
+                // past it: told now, once a second, until it has been told. Not
+                // while the account moves to Soloist: see `inactive_rules::adopts`.
+                if crate::inactive_rules::adopts(
+                    CONNECTED.load(Ordering::SeqCst),
+                    SPIRC_KNOWS.load(Ordering::SeqCst),
+                    librespot_connect::KEEP_SOUNDING.load(Ordering::SeqCst),
+                ) {
                     let _ = adopt_now();
                 }
             }
@@ -2644,6 +2767,13 @@ fn watch_load(sequence: u64, intent: u64, uris: Vec<String>, index: u32, play: b
 /// needs the device to know the track. Fails harmlessly when there is nothing
 /// to describe, or nobody listening yet.
 fn adopt_now() -> EngineResult<()> {
+    // The account is moving to Soloist on this phone, and librespot sounds
+    // only to bridge the move: activating its device would take the account
+    // back from Soloist. Whoever asks (the forwarder's once a second, a
+    // reconnection, a play) asks again once the move is over.
+    if librespot_connect::KEEP_SOUNDING.load(Ordering::SeqCst) {
+        return Err("the account is moving to Soloist".into());
+    }
     let uri = current_uri();
     if uri.is_empty() {
         return Err("nothing to adopt".into());
@@ -2849,6 +2979,18 @@ static LOCAL_PLAYING: AtomicBool = AtomicBool::new(false);
 /// The cluster is still the fallback, for the moment before there is a device
 /// at all.
 pub fn elsewhere_active() -> bool {
+    elsewhere_device().is_some()
+}
+
+/// The device [`elsewhere_active`] says has the account's playback, by its
+/// Connect id, from the one reading that answer comes from.
+///
+/// Soloist on this phone is another device to librespot's session. The app
+/// tells it from a PC by this id and Soloist's own (`RemoteConnect`), not by
+/// what the screen last drew: that follows the cluster a moment late, and in
+/// that moment a play from a headset took the music back from a PC that had
+/// just taken it from Soloist.
+pub fn elsewhere_device() -> Option<String> {
     // Sound coming out of this phone settles it.
     //
     // The other two answers can both be wrong at once, and were: after
@@ -2858,13 +3000,12 @@ pub fn elsewhere_active() -> bool {
     // the bookkeeping says, the device making the sound is the device the
     // buttons belong to.
     if LOCAL_PLAYING.load(Ordering::SeqCst) {
-        return false;
+        return None;
     }
 
     match with_engine(|engine| engine.spirc.as_ref().is_some_and(Spirc::is_active)) {
-        Ok(true) => false,
-        Ok(false) => crate::remote::elsewhere_active(),
-        Err(_) => crate::remote::elsewhere_active(),
+        Ok(true) => None,
+        Ok(false) | Err(_) => crate::remote::elsewhere_device(),
     }
 }
 

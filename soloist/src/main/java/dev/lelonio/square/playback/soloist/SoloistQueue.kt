@@ -75,6 +75,19 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     private var pending: Long? = null
     private var orderedRepeat: Int? = null
 
+    /**
+     * [pending] holds a list Soloist was given and has lost ([lost]), not a new
+     * one: Soloist starting a song of its own again is its word, and wins.
+     */
+    private var resend = false
+
+    /** Where the list held again after [lost] starts, while it waits for play. */
+    val heldAfterLoss: Long? get() = pending.takeIf { resend }
+
+    /** How many times Soloist has said it holds no song ([lost]): SoloistPlayer gives the focus back on each. */
+    var losses = 0
+        private set
+
     /** What the listener asked for last, shown until Soloist says otherwise. */
     private var wanted: Boolean? = null
 
@@ -100,21 +113,29 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     }
 
     fun shown(): Shown<T> {
-        if (!smartShuffle && listShown()) return Shown(list, emptyList(), listIndex)
+        // A list held since Soloist lost it is what the next play sends, so it
+        // is what is shown, Smart Shuffle or not (see lost).
+        if ((!smartShuffle || resend) && listShown()) return Shown(list, emptyList(), listIndex)
         val window = previous + listOfNotNull(current) + upcoming.mapNotNull { it.item }
         return Shown(null, window, if (current == null) -1 else previous.size)
     }
 
     // ------------------------------------------------------------ Soloist's word
 
-    /** True when [event] changed what is shown. */
-    fun onEvent(event: SoloistEvent, preserveHandoverOrder: Boolean = false): Boolean {
+    /**
+     * True when [event] changed what is shown. [positionMs] is where the music
+     * was before it: where a list Soloist has lost starts again; see [lost].
+     */
+    fun onEvent(event: SoloistEvent, preserveHandoverOrder: Boolean = false, positionMs: Long = 0L): Boolean {
         when (event) {
             is SoloistEvent.PlaybackState -> {
                 status = event.status ?: status
-                event.item?.let(::playing)
                 wanted = null
+                // Before the song: a loss in the same word has the last say on Smart Shuffle.
                 if (!preserveHandoverOrder) event.options?.smartShuffle?.let { smartShuffle = it }
+                // No song, and not about to have one: a new process, or the
+                // device taken off the account. A state while one loads keeps it.
+                event.item?.let(::playing) ?: run { if (status != "playing" && status != "buffering") lost(positionMs) }
                 event.context?.uri?.takeIf { it.isNotEmpty() }?.let { soloistContext = it }
             }
             is SoloistEvent.ContextChanged -> event.context?.uri?.takeIf { it.isNotEmpty() }?.let { soloistContext = it } ?: return false
@@ -122,7 +143,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
                 if (preserveHandoverOrder) return false
                 event.options.smartShuffle?.let { smartShuffle = it } ?: return false
             }
-            is SoloistEvent.TrackChanged -> event.item?.let(::playing) ?: run { current = null }
+            is SoloistEvent.TrackChanged -> event.item?.let(::playing) ?: lost(positionMs)
             is SoloistEvent.PlaybackChanged -> {
                 status = event.status
                 wanted = null
@@ -137,8 +158,52 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         return true
     }
 
+    /**
+     * Soloist says it holds no song: a new process (a restart, a crash) or
+     * Spotify taking its device off the account. Whatever it was given went
+     * with it, and a bare play or a step would go to nothing, which is how the
+     * song on screen stayed silent. So the app's list, which is what the screen
+     * shows once Soloist holds nothing, is held again at the song on screen,
+     * and the next play sends it whole, as for a new list: from where the
+     * music stopped when that song was Soloist's last, else from its start.
+     *
+     * Nothing is sent from here, and nothing starts until the listener asks:
+     * the device may have gone to someone else, who keeps it. A song Soloist
+     * starts afterwards is its own word and wins; see [playing].
+     *
+     * What the listener asked for before went with the music: [requested]
+     * falls, so a list set from now on (a restore, a list chosen while paused)
+     * waits for play instead of starting by itself; and so does what Soloist
+     * last said it was doing: the button shows play even when the song goes
+     * with no idle before it, and a song Soloist plays afterwards is a new
+     * start (SoloistPlayer asks for the focus again). Smart Shuffle was Soloist's
+     * word on a queue it no longer holds: off, so the list that play sends is
+     * the one shown; Soloist turns it on again after that play when the
+     * listener wants it (SoloistPlayer.run, SoloistShuffle.wanted).
+     */
+    private fun lost(positionMs: Long) {
+        val was = current
+        val ours = list?.getOrNull(listIndex)?.let(uriOf)?.let { was == null || it == was.uri } == true
+        current = null
+        losses++
+        requested = false
+        wanted = null
+        status = "idle"
+        smartShuffle = false
+        if (list.isNullOrEmpty() || pending != null) return
+        // Run on past the end, a position held while playing starts the song over.
+        val at = positionMs.coerceAtLeast(0).let { p -> if (was?.durationMs?.let { p >= it } == true) 0L else p }
+        pending = if (ours) at else 0L
+        resend = true
+    }
+
     /** Soloist plays [item]: where it is in the app's list (the next one first), if it is there. */
     private fun playing(item: SoloistEntity) {
+        // A song of Soloist's own again: the list held since it was lost stands down.
+        if (resend) {
+            resend = false
+            pending = null
+        }
         if (item.uri == current?.uri) return
         current = item
         val items = list ?: return
@@ -162,6 +227,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         // A new list: the marks of the last one's recommendations go with it.
         recommended.clear()
         pending = positionMs.coerceAtLeast(0)
+        resend = false
         if (items.isEmpty()) {
             pending = null
             return emptyList()
@@ -205,6 +271,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     private fun flush(): List<SoloistCommand> {
         val at = pending ?: return emptyList()
         pending = null
+        resend = false
         val items = list ?: return emptyList()
         val repeat = orderedRepeat
         orderedRepeat = null
@@ -222,6 +289,16 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
             if (shown.app != null && target in shown.app.indices) listIndex = target
             pending = at
             return emptyList()
+        }
+        // The list shown, and no song of it on Soloist yet: sent, and not
+        // started. A step or a seek would go to whatever Soloist held before,
+        // so the list goes again, whole, at the song chosen: now if the
+        // listener wants music, else with the next play.
+        if (shown.app != null && current == null) {
+            if (target !in shown.app.indices) return emptyList()
+            listIndex = target
+            pending = at
+            return if (requested) flush() else emptyList()
         }
         return when {
             target == here -> listOf(SoloistCommand.Socket(SoloistMessages.seek(at)))
@@ -261,6 +338,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         if (from == 0 && end >= shown.size) {
             list = null
             pending = null
+            resend = false
             return emptyList()
         }
         val here = shown.index
@@ -328,7 +406,9 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         val items = list?.takeIf { it.isNotEmpty() } ?: return null
         val now = current?.uri
         val at = now?.let { uri -> items.indices.firstOrNull { uriOf(items[it]) == uri } }
-        return Handover(items, at ?: listIndex.coerceIn(0, items.lastIndex), if (at != null) positionMs.coerceAtLeast(0) else 0L, context)
+        // A list held since Soloist lost it starts where it was left; see lost.
+        val from = if (at != null) positionMs.coerceAtLeast(0) else heldAfterLoss ?: 0L
+        return Handover(items, at ?: listIndex.coerceIn(0, items.lastIndex), from, context)
     }
 
     data class Handover<T>(val items: List<T>, val index: Int, val positionMs: Long, val contextUri: String?)
