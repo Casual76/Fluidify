@@ -8,6 +8,17 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 **Richiesta di Alessio (14/12 15:1x):** ricontrollare se il piano originale è stato fatto tutto. Ricorda il **lossless** (pensa che manchi), le **prestazioni** di alcuni menu (per esempio le cuffie nel lettore) e gli **elementi vecchi** fatti a mano invece di quelli dell'engine. Tre controlli in sola lettura, rapporti in `ricontrollo-14-12/`: piano contro codice (Sonnet 5.5 high), componenti contro engine (Gemini 4 Neon high), prestazioni dei menu (Sonnet 5.5 xhigh). Prima lettura dell'orchestratore: il lossless **c'è nel codice ma solo dentro Soloist** (`SoloistQuality.LOSSLESS`, sezione qualità visibile solo con Soloist acceso), che è sperimentale (Laboratorio), richiede la chiave Soloist e **non è mai stato provato su un telefono** (B33–B37 ancora da fare). Con librespot il lossless non esiste (Ogg Vorbis).
 
+**Risposte di Alessio (14/12 ~15:30, dopo aver provato l'app firmata con Soloist):**
+- **Soloist e lossless funzionano** sul suo telefono: errore suo, erano già fatti. Il S25 è disponibile e si può usare coordinandosi con l'engine.
+- **Guida di Soloist**: solo due ritocchi. (1) Un **tasto dedicato che porta al sito** per creare la chiave, nel passo della chiave: non l'aveva visto, anche se poi è partito un reindirizzamento giusto. (2) Il **testo del collegamento** diceva di collegare anche se il telefono era già collegato e la musica suonava, forse per colpa del difetto d'ascolto qui sotto.
+- **Difetto d'avvio dell'ascolto**, con **Soloist e con librespot**: a volte la canzone scelta e la successiva non partono; la terza sì, e tornando indietro partono anche le prime. Alessio pensava di averlo già sistemato. Permesso dato: **leggere i registri dell'app vera** sul S25 mentre la usa lui (sola lettura).
+- **Pillola della barra delle schede in basso**: con il colore della canzone non si vede quale scheda è scelta.
+- **Vetro non sincronizzato con Pampa Store** (le impostazioni del vetro dell'engine dello Store non arrivano a Fluidify).
+- **AirPods**: sistemate («applauso»), ma le prestazioni restano da rivedere.
+- **Da fare assolutamente**: gli **elementi vecchi** (rapporto `ricontrollo-14-12/COMPONENTI.md`: 49, di cui 42 migrabili subito e 7 con richieste all'engine, da rinumerare da FY-65 perché Neon ha usato numeri già presi) e le **prestazioni** (aggiornare all'ultimo engine, la R38). Le cose dimenticate del piano si fanno pure (rapporto `ricontrollo-14-12/PIANO-VS-CODICE.md`).
+
+**Partiti alle 15:4x:** aggancio della **R38** (`2f13ea06`, Opus 5.5 xhigh, ramo `t3/fluidify-r38`); indagine in sola lettura sul difetto d'avvio (Opus 5.5 high, `ricontrollo-14-12/AVVIO-ASCOLTO.md`); richiesta all'engine di una finestra sul S25 in sola lettura (logcat dell'app vera). In corso anche il controllo delle prestazioni (Sonnet 5.5 xhigh). Dopo la R38: un pacchetto d'interfaccia (guida Soloist, pillola, vetro di Pampa Store, migrazione dei componenti, correzioni di prestazioni).
+
 ## Ripresa dell'11 dicembre 2026
 
 **Direttiva di Alessio, via l'engine.** Tutti i subagenti, compresi revisori e sostituti, usano solo Codex GPT-6.3 Astra (`gpt-6.3-astra`). Vale sul PC e sulla VM. Le indicazioni precedenti su modelli, account e date di rinnovo sono superate. Nessun ripiego su Claude. Prima di riprendere un lavoro, verificare consegna, commit, file in corso e build salvate. Restano valide le pause decise da Alessio.
