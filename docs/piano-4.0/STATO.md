@@ -75,6 +75,16 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
   - Corse VM verdi al rilancio, dopo 30 cadute inotify. Un'altra prova instabile da tenere d'occhio: `PlaybackServiceReviewTest.timedOutCleanupClearsKeepSoundingAndRechecksAnExternalTransfer`, una volta `SoloistPlayer` al posto di `LibrespotPlayer`, dopo cadute inotify nella stessa classe.
   - Inviate all'engine **FY-76…FY-80** e un'aggiunta a FY-67.
   - **Ricontrollo** con Neon xhigh dalle 21:5x.
+- **Controllo finale di prestazioni, pillola e vetro: «pronto con ritocchi»** (Opus high, `revisioni/PRESTAZIONI/OPUS.md`). Gli 8 punti del ricontrollo sono chiusi, senza difetti nuovi gravi o medi. Restano due minori:
+  - una corsa rara in `SessionNotice.kt:100-106`: se `expired` torna vero durante l'uscita della scheda, viene chiamato «Più tardi» da solo;
+  - la prova «avanti e indietro veloce», che non è davvero veloce.
+  Si sistemano nell'unione.
+- **Prova d'unione (21:5x, copia usa e getta, niente commit).** `t3/fluidify-4` più prestazioni si unisce pulita. Aggiungendo i componenti escono 4 conflitti:
+  - `SessionNotice.kt`: vince prestazioni.
+  - `components/TrackSheet.kt`: vince la cancellazione di prestazioni (popover dell'engine in `RootMenus`), non il `FluidGlassSheet` con detents dei componenti.
+  - `WrappedFileSave.kt` e `WrappedStories.kt`: vince `AppNotices.say`/`sayOnReturn` di prestazioni. Si tolgono `showNotice` e `noticeScope` dei componenti, e si tiene `endShare()` dopo l'avviso.
+  - `SquareApp.kt` e `SettingsScreen.kt` si uniscono da sole: vanno compilate.
+  **Prossimo passo:** quando arriva il ricontrollo dei componenti, un agente sulla VM unisce tutto su un ramo `t3/fluidify-unione`, applica i ritocchi delle due revisioni e fa la corsa d'integrazione 8.
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
