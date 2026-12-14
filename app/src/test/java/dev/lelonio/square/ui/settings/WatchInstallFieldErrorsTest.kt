@@ -8,7 +8,8 @@ import org.junit.Test
 
 /**
  * Salto Estetico in the watch install: each error under the field it is about, in the engine's
- * pill when it is short enough for it. The checks made on pressing «Install» stay where they were;
+ * pill (whole however long since engine R38, FY-64: `SaltoNarrowPhoneTest` measures it at 200% on a
+ * phone). The checks made on pressing «Install» stay where they were;
  * of the install's own failures only the two that are about one field move under it, and a pairing
  * that failed for an unknown reason is never pinned on the code.
  */
@@ -51,19 +52,6 @@ class WatchInstallFieldErrorsTest {
             Reason.UNKNOWN,
         )) {
             assertEquals(reason.name, WatchInstallFieldErrors(null, null, null), errors(failure = reason))
-        }
-    }
-
-    @Test fun `only the short code message takes the pill, the long ones stay the red line`() {
-        assertEquals(
-            dev.antigravity.fluidengine.ui.fluid.FluidTextFieldErrorStyle.Pill,
-            dev.lelonio.square.ui.components.fieldErrorStyle(R.string.salto_watch_code_invalid),
-        )
-        for (long in listOf(R.string.watch_install_not_found, R.string.watch_install_wrong_code, null)) {
-            assertEquals(
-                dev.antigravity.fluidengine.ui.fluid.FluidTextFieldErrorStyle.Inline,
-                dev.lelonio.square.ui.components.fieldErrorStyle(long),
-            )
         }
     }
 }

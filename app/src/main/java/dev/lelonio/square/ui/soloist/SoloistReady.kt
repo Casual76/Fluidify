@@ -135,8 +135,10 @@ internal fun touchExplorationEnabled(context: Context): Boolean =
  *
  * Closing: a tap anywhere, Back, or by itself after a while that follows the system's «Time to
  * take action». With TalkBack on it never goes by itself: it says the title and the sentence once
- * (the engine's polite live region) and waits on a «Done» button, which TalkBack can reach; the
- * whole-screen layer then takes no tap, so exploring by touch never lands on a nameless button.
+ * (the engine's polite live region) and waits on a «Done» button, which TalkBack can reach. Since
+ * engine R38 (FY-62) the whole-screen layer has a name of its own (`fluid_confirmation_dismiss`,
+ * «Dismiss», «Chiudi», and the app's six other languages) with the Dismiss action, so it stays a way
+ * out with TalkBack too and exploring by touch never lands on a nameless button.
  *
  * It does not vibrate: the droplet that finished the setup has just played its own success.
  */
@@ -162,7 +164,6 @@ internal fun SoloistReadyConfirmation(modifier: Modifier = Modifier) {
         preset = FluidConfirmationPreset.Success,
         actionLabel = if (screenReader) stringResource(R.string.salto_soloist_ready_close) else null,
         holdDurationMs = if (screenReader) null else hold,
-        dismissOnTap = !screenReader,
         haptic = false,
         // No tag of the app's own: on the same node it would hide the engine's overlay tag.
         modifier = modifier,
@@ -175,10 +176,10 @@ internal fun SoloistReadyConfirmation(modifier: Modifier = Modifier) {
  * exactly the tree it had.
  *
  * At rest the host costs one layer that does nothing (no effect, no overlay, no touch taken). While
- * the wave runs, it refracts the page from the guide's button outwards. The page does not lean
- * (`enablePageLean = false`): the lean scales the whole page to 97.6%, and the page is made of glass
- * — the engine's own rule is never to scale a glass node from an ancestor, because the glass then
- * refracts content that is no longer where it was.
+ * the wave runs, it refracts the page from the guide's button outwards. The page does not lean: since
+ * engine R38 (FY-60) that is the host's default, and a lean turned on would only shift the page,
+ * never scale it, because the page is made of glass and the engine never scales a glass node from an
+ * ancestor.
  */
 @Composable
 internal fun SoloistSweepRoot(
@@ -191,7 +192,7 @@ internal fun SoloistSweepRoot(
         return
     }
     val controller = rememberFluidSweepController()
-    FluidSweepHost(controller = controller, enablePageLean = false) { content() }
+    FluidSweepHost(controller = controller) { content() }
 }
 
 /** How long the confirmation stays without TalkBack, before «Time to take action» stretches it. */

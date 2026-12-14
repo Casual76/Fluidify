@@ -407,4 +407,5 @@
     <string name="fluid_label_sidebar_expanded">Ausgeklappt</string>
     <string name="fluid_label_sidebar_collapsed">Eingeklappt</string>
     <string name="fluid_label_close_sidebar">Seitenleiste schließen</string>
+    <string name="fluid_label_licenses_sources">Quellcode</string>
 </resources>

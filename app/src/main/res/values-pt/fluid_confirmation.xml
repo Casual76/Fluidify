@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Engine R38 (FY-62): TalkBack's name for the whole-screen layer of FluidFullScreenConfirmation. The engine has it in English and Italian only. -->
+    <string name="fluid_confirmation_dismiss">Fechar</string>
+</resources>

@@ -407,4 +407,5 @@
     <string name="fluid_label_sidebar_expanded">खुला है</string>
     <string name="fluid_label_sidebar_collapsed">सिमटा है</string>
     <string name="fluid_label_close_sidebar">साइडबार बंद करें</string>
+    <string name="fluid_label_licenses_sources">सोर्स कोड</string>
 </resources>

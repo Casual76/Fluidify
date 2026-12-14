@@ -407,4 +407,5 @@
     <string name="fluid_label_sidebar_expanded">Genişletildi</string>
     <string name="fluid_label_sidebar_collapsed">Daraltıldı</string>
     <string name="fluid_label_close_sidebar">Kenar çubuğunu kapat</string>
+    <string name="fluid_label_licenses_sources">Kaynak kodu</string>
 </resources>

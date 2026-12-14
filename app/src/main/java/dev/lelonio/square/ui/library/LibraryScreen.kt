@@ -398,7 +398,13 @@ fun LibraryScreen(
                     .fluidTitleCollapseOrigin(collapse),
             ) {
             Column(Modifier.fillMaxSize()) {
-                val overscroll = rememberFluidEdgeOverscroll()
+                // The bottom edge gives only when the shown list can scroll (AC-V1, as in
+                // Settings): a short library, or a search with few results, otherwise pulled its
+                // rows up past the end and under the title, which stops below the bar.
+                val overscroll = rememberFluidEdgeOverscroll(canScroll = {
+                    if (layout == Layout.GRID) gridState.canScrollForward || gridState.canScrollBackward
+                    else rowsState.canScrollForward || rowsState.canScrollBackward
+                })
 
             val listPadding = PaddingValues(
                     start = 20.dp,
