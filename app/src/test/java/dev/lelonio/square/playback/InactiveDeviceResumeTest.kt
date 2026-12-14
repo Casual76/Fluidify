@@ -66,7 +66,11 @@ class InactiveDeviceResumeTest {
         val fades = mutableListOf<() -> Unit>()
         val loads = mutableListOf<Load>()
         var playCommands = 0
+        /** The engine's live reading: the music is on another device, [activeDevice]. */
         var elsewhere = false
+        var activeDevice = "pc"
+        /** Soloist's Connect id while it is the phone's other player. */
+        var soloist: String? = null
         var remoteRefreshes = 0
         val player = LibrespotPlayer(RuntimeEnvironment.getApplication(), Looper.getMainLooper(), queue,
             onSpeedAndPitch = { _, _ -> }, fadeOutThen = { fades += it }, fadeIn = {},
@@ -77,6 +81,7 @@ class InactiveDeviceResumeTest {
             queueIsAdopted = { adopted }, nativeQueueSnapshot = { "{}" },
             remoteDeviceVolume = { null }, remoteIsThisPhone = { false },
             elsewhereCommand = { elsewhere }, takeOverCommand = {},
+            elsewhereDevice = { activeDevice.takeIf { elsewhere } }, soloistDevice = { soloist },
         ).apply { shutdownEngineOnRelease = false }
 
         init {
@@ -436,4 +441,149 @@ class InactiveDeviceResumeTest {
         assertEquals("the screen follows what plays", 0, r.queue.currentIndex)
         assertTrue(r.loads.isEmpty())
     }
+
+    // ------------------------------------------------------------------
+    // After the second review (docs/piano-4.0/revisioni/AVVIO-ASCOLTO/NEON-2.md).
+
+    // Soloist has the account by the engine's live reading of the cluster, and
+    // what the screen last drew about it has not caught up. librespot asked to
+    // play is the service bringing it back in Soloist's place, and it loads.
+    // Read from the late word, Soloist was "another device": silence.
+    @Test fun aPlayWithSoloistOnTheAccountLoadsTheQueue() = bothWays { adopted ->
+        SpotifyNetworkPolicy.setManual(false); idle()
+        val r = Rig(5)
+        r.soloist = "soloist"
+        r.pausedOn(0)
+        r.elsewhere = true; r.activeDevice = "soloist"
+        r.deviceWentInactive(0, adopted)
+
+        r.media3Play()
+
+        assertEquals("adopted=$adopted", listOf(Load(0, true, 12_000)), r.loads)
+    }
+
+    // Soloist had the account and the PC has just taken it: the live reading
+    // names the PC, the screen still says Soloist. A play from a headset, the
+    // car or the notification took the music back from the PC.
+    @Test fun aPlayRightAfterThePcTookTheMusicFromSoloistTakesNothing() = bothWays { adopted ->
+        SpotifyNetworkPolicy.setManual(false); idle()
+        val r = Rig(5)
+        r.soloist = "soloist"
+        r.pausedOn(0)
+        r.elsewhere = true; r.activeDevice = "pc"
+        r.deviceWentInactive(0, adopted)
+        r.remoteRefreshes = 0
+
+        r.media3Play()
+
+        assertTrue("adopted=$adopted: ${r.loads}", r.loads.isEmpty())
+        assertFalse(r.player.playWhenReady)
+        assertTrue(r.remoteRefreshes > 0)
+    }
+
+    // The account's last track on screen (standby), play takes it here
+    // (resumeAccount), and a stop received just before is handled after it:
+    // it loaded this phone's old queue over the account's track.
+    @Test fun aStopJustBeforeAPlayOfTheAccountsLastTrackLoadsNothing() {
+        SpotifyNetworkPolicy.setManual(false); idle()
+        val r = Rig(5)
+        r.pausedOn(0)
+        r.deviceWentInactive(0)
+        r.player.showAccountLast(remote("", "spotify:track:account", playing = false)); idle()
+        assertEquals("spotify:track:account", r.player.currentMediaItem?.mediaId)
+
+        r.player.onEvent("stopped", r.tracks[0].uri, 0) // received, not handled yet
+        r.player.prepare(); r.player.play()
+        idle(); r.finishFades()
+
+        assertTrue("the old queue is not loaded over the account's track: ${r.loads}", r.loads.isEmpty())
+    }
+
+    // The same with another device shown when the old stop is handled: what
+    // plays is that device's.
+    @Test fun aStopJustBeforeAPlayWithAnotherDeviceShownLoadsNothing() {
+        SpotifyNetworkPolicy.setManual(false); idle()
+        val r = Rig(5)
+        r.pausedOn(0)
+        r.player.onEvent("stopped", r.tracks[0].uri, 0) // received, not handled yet
+        r.player.prepare(); r.player.play()
+        r.player.showRemote(remote("pc", "spotify:track:elsewhere", playing = true))
+        idle(); r.finishFades()
+
+        assertTrue(r.player.isRemotePlayback)
+        assertTrue("nothing loaded under the PC: ${r.loads}", r.loads.isEmpty())
+    }
+
+    // The end of a call that does reach focus.onResume: the queue on its way
+    // to an empty engine when the call came, and the PC taking the music during
+    // it. The first version of this test never got there (NEON-2.md, minor 1).
+    @Test fun theEndOfACallOnAnEmptyEngineTakesNothingFromAnotherDevice() = bothWays { adopted ->
+        SpotifyNetworkPolicy.setManual(false); idle()
+        val r = Rig(5)
+        r.pausedOn(0)
+        r.deviceWentInactive(0, adopted)
+        r.player.prepare(); r.player.play(); idle() // the load waits behind the fade
+        r.focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        r.elsewhere = true
+        r.finishFades()
+
+        r.focus(AudioManager.AUDIOFOCUS_GAIN)
+        r.finishFades()
+
+        assertTrue("adopted=$adopted: ${r.loads}", r.loads.none { it.playing })
+        assertFalse(r.player.playWhenReady)
+    }
+
+    // The same call with nobody else on the account: its end runs onResume,
+    // which loads the queue playing. The guard is what stops the one above.
+    @Test fun theEndOfACallOnAnEmptyEngineLoadsTheQueue() = bothWays { adopted ->
+        SpotifyNetworkPolicy.setManual(false); idle()
+        val r = Rig(5)
+        r.pausedOn(0)
+        r.deviceWentInactive(0, adopted)
+        r.player.prepare(); r.player.play(); idle()
+        r.focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        r.finishFades()
+
+        r.focus(AudioManager.AUDIOFOCUS_GAIN)
+        r.finishFades()
+
+        assertEquals("adopted=$adopted", Load(0, true, 12_000), r.loads.last())
+        assertTrue(r.player.playWhenReady)
+    }
+
+    // Offline the end of the queue is ENDED, not a stop (advanceOffline). A
+    // seek after it is a place chosen: play starts there, not from 0:00.
+    @Test fun aSeekAfterTheEndOfTheQueueOfflinePlaysFromThere() {
+        val r = Rig(3, start = 2, adopted = false)
+        r.player.play(); idle(); r.finishFades()
+        r.emit("playing", 2)
+        r.emit("end_of_track", 2)
+        assertEquals(Player.STATE_ENDED, r.player.playbackState)
+        r.loads.clear()
+
+        r.player.seekTo(30_000); idle()
+        r.media3Play()
+
+        assertEquals(listOf(Load(2, true, 30_000)), r.loads)
+    }
+
+    // And with nothing chosen after it, the last song starts over.
+    @Test fun playAfterTheEndOfTheQueueOfflineStartsTheLastSongOver() {
+        val r = Rig(3, start = 2, adopted = false)
+        r.player.play(); idle(); r.finishFades()
+        r.emit("playing", 2)
+        r.emit("position", 2, position = 59_000)
+        r.emit("end_of_track", 2)
+        r.loads.clear()
+
+        r.media3Play()
+
+        assertEquals(listOf(Load(2, true, 0)), r.loads)
+    }
+
+    private fun remote(device: String, uri: String, playing: Boolean) = RemotePlayback(
+        device, device.uppercase(), uri, "Song", "Artist", "Album", "", "", 0, 60_000,
+        playing = playing, shuffle = false, repeatContext = false, repeatTrack = false,
+    )
 }

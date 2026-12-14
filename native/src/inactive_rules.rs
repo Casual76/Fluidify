@@ -28,10 +28,18 @@
 //!   over; the end of the move itself ([`Heard::KeepSoundingOff`]), whether
 //!   Soloist was heard (librespot was paused just before) or not (librespot
 //!   still plays, and the adoption that follows takes the account back, which
-//!   is what the app's reclaim wants then);
+//!   is what the app's reclaim wants then). An end of a move read while
+//!   another has begun (two tries close together) is not the end of it;
 //! * never, once a track has been loaded since: whoever loaded it told the
-//!   device. Every load sends `PlayRequestIdChanged`, a preloaded track too,
-//!   which skips `Loading`.
+//!   device. Every load sends `PlayRequestIdChanged` with a new id, a
+//!   preloaded track too, which skips `Loading`. Not `Loading` itself, which
+//!   the player also sends when it puts the same request back on after a
+//!   stream failed (`reload_track`), and not the same id again, which is a
+//!   seek while a track loads: nobody told the device anything then;
+//! * never on another device than the one that let go: a reconnection puts
+//!   a new one in place ([`Now::device`], `DEVICE_GENERATION`), which adopts
+//!   the queue, and the device becoming active again (`SessionConnected`,
+//!   Spirc's `handle_activate`) holds it as well.
 
 /// The player events the let-go reads, by librespot's names, and the one the
 /// engine adds. The forwarder maps `PlayerEvent` onto these one to one.
@@ -40,10 +48,11 @@ pub enum Heard<'a> {
     /// `SessionDisconnected` for `connection_id`; `current` is the engine's
     /// session now.
     SessionDisconnected { connection_id: &'a str, current: &'a str },
-    /// Sent by every load, before anything else about it.
-    PlayRequestIdChanged,
-    /// A load that was not preloaded.
-    Loading,
+    /// `SessionConnected`: Spirc says its device is active again.
+    SessionConnected { connection_id: &'a str, current: &'a str },
+    /// Sent by every load, before anything else about it, and again with the
+    /// same id by a seek while that load is still loading.
+    PlayRequestIdChanged { play_request_id: u64 },
     /// Started or resumed.
     Playing,
     Paused,
@@ -54,69 +63,114 @@ pub enum Heard<'a> {
     KeepSoundingOff,
 }
 
+/// What the forwarder reads as it hears an event.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Now {
+    /// `KEEP_SOUNDING`: the account is moving to Soloist.
+    pub keep_sounding: bool,
+    /// `LOCAL_PLAYING`.
+    pub playing: bool,
+    /// Which Connect device is the engine's (`DEVICE_GENERATION`).
+    pub device: u64,
+}
+
 /// What the event forwarder remembers between a let-go and the moment it is
 /// settled.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct LetGo {
-    /// The engine's own device let go while the player sounded, or was meant
-    /// to, and nothing has been loaded since.
-    pending: bool,
+    /// The device that let go while the player sounded, or was meant to, and
+    /// nothing has been loaded since.
+    pending: Option<u64>,
+    /// The request the player is on, so a seek while it loads, which says the
+    /// same one again, is not taken for a new load.
+    request: Option<u64>,
 }
 
 impl LetGo {
-    /// One event, with `keep_sounding` and `playing` (`LOCAL_PLAYING`) as they
-    /// are now. True when the device no longer holds the queue: `SPIRC_KNOWS`
-    /// goes down. True once per let-go.
-    pub fn heard(&mut self, event: Heard<'_>, keep_sounding: bool, playing: bool) -> bool {
+    /// One event, with things as they are [`Now`]. True when the device no
+    /// longer holds the queue: `SPIRC_KNOWS` goes down. True once per let-go.
+    pub fn heard(&mut self, event: Heard<'_>, now: Now) -> bool {
         match event {
             Heard::SessionDisconnected { connection_id, current } => {
                 // Someone else's session: whatever is pending stays so.
-                if connection_id.is_empty() || connection_id != current {
+                if !same_session(connection_id, current) {
                     return false;
                 }
                 // Lowered now, or later: not both.
-                self.pending = keep_sounding || playing;
-                !self.pending
+                if now.keep_sounding || now.playing {
+                    self.pending = Some(now.device);
+                    false
+                } else {
+                    self.pending = None;
+                    true
+                }
             }
-            Heard::PlayRequestIdChanged | Heard::Loading => {
-                self.pending = false;
+            Heard::SessionConnected { connection_id, current } => {
+                if same_session(connection_id, current) {
+                    self.pending = None;
+                }
+                false
+            }
+            Heard::PlayRequestIdChanged { play_request_id } => {
+                if self.request != Some(play_request_id) {
+                    self.pending = None;
+                }
+                self.request = Some(play_request_id);
                 false
             }
             Heard::Playing => false,
             // Paused while the move is still on is the app fading librespot
             // out; the end of the move settles it.
-            Heard::Paused => !keep_sounding && std::mem::take(&mut self.pending),
-            Heard::Stopped | Heard::KeepSoundingOff => std::mem::take(&mut self.pending),
+            Heard::Paused => !now.keep_sounding && self.settle(now),
+            Heard::Stopped => self.settle(now),
+            // A move begun again since: the end of this one is not its end.
+            Heard::KeepSoundingOff => !now.keep_sounding && self.settle(now),
         }
     }
+
+    fn settle(&mut self, now: Now) -> bool {
+        self.pending.take() == Some(now.device)
+    }
+}
+
+fn same_session(connection_id: &str, current: &str) -> bool {
+    !connection_id.is_empty() && connection_id == current
+}
+
+/// Whether the forwarder tells the device what the player is on: there is a
+/// device, it has not been told, and the account is not moving to Soloist,
+/// whose device the activation would take it back from.
+pub fn adopts(connected: bool, knows: bool, keep_sounding: bool) -> bool {
+    connected && !knows && !keep_sounding
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Heard, LetGo};
+    use super::{adopts, Heard, LetGo, Now};
 
     /// The forwarder as far as `SPIRC_KNOWS` goes: up when the device holds
-    /// the queue, and what the rules make of each event.
+    /// the queue, and what the rules make of each event. The same events from
+    /// the real player and the real forwarder: `let_go_tests`.
     struct Forwarder {
         knows: bool,
         let_go: LetGo,
-        keep_sounding: bool,
-        playing: bool,
+        now: Now,
+        request: u64,
     }
 
     impl Forwarder {
         fn new() -> Self {
-            Forwarder { knows: true, let_go: LetGo::default(), keep_sounding: false, playing: false }
+            Forwarder { knows: true, let_go: LetGo::default(), now: Now { device: 1, ..Now::default() }, request: 0 }
         }
 
         fn hear(&mut self, event: Heard<'_>) {
             // LOCAL_PLAYING is set from these before the rules read it.
             match event {
-                Heard::Playing => self.playing = true,
-                Heard::Paused | Heard::Stopped => self.playing = false,
+                Heard::Playing => self.now.playing = true,
+                Heard::Paused | Heard::Stopped => self.now.playing = false,
                 _ => {}
             }
-            if self.let_go.heard(event, self.keep_sounding, self.playing) {
+            if self.let_go.heard(event, self.now) {
                 self.knows = false;
             }
         }
@@ -125,12 +179,14 @@ mod tests {
             self.hear(Heard::SessionDisconnected { connection_id: "c1", current: "c1" });
         }
 
+        fn keep_sounding(&mut self, on: bool) {
+            self.now.keep_sounding = on;
+        }
+
         /// A track loaded by whoever, which tells the device again.
-        fn loaded(&mut self, preloaded: bool) {
-            self.hear(Heard::PlayRequestIdChanged);
-            if !preloaded {
-                self.hear(Heard::Loading);
-            }
+        fn loaded(&mut self) {
+            self.request += 1;
+            self.hear(Heard::PlayRequestIdChanged { play_request_id: self.request });
             self.knows = true;
             self.hear(Heard::Playing);
         }
@@ -169,14 +225,14 @@ mod tests {
     fn a_move_to_soloist_that_worked_forgets_the_queue_when_it_is_over() {
         let mut f = Forwarder::new();
         f.hear(Heard::Playing);
-        f.keep_sounding = true;
+        f.keep_sounding(true);
         f.disconnected();
         assert!(f.knows, "still sounding for the move: no adoption over Soloist");
 
         // The pause the app sends before clearing the flag.
         f.hear(Heard::Paused);
         assert!(f.knows);
-        f.keep_sounding = false;
+        f.keep_sounding(false);
         f.hear(Heard::KeepSoundingOff);
         assert!(!f.knows);
     }
@@ -186,9 +242,9 @@ mod tests {
     fn a_pause_after_the_move_is_over_forgets_the_queue_once() {
         let mut f = Forwarder::new();
         f.hear(Heard::Playing);
-        f.keep_sounding = true;
+        f.keep_sounding(true);
         f.disconnected();
-        f.keep_sounding = false;
+        f.keep_sounding(false);
         f.hear(Heard::Paused);
         assert!(!f.knows);
         f.knows = true;
@@ -204,10 +260,27 @@ mod tests {
     fn a_move_to_soloist_that_failed_forgets_the_queue_while_still_playing() {
         let mut f = Forwarder::new();
         f.hear(Heard::Playing);
-        f.keep_sounding = true;
+        f.keep_sounding(true);
         f.disconnected();
         assert!(f.knows);
-        f.keep_sounding = false;
+        f.keep_sounding(false);
+        f.hear(Heard::KeepSoundingOff);
+        assert!(!f.knows);
+    }
+
+    // The end of a first try read once a second one has begun is not the end
+    // of the second: settled by the second's own end.
+    #[test]
+    fn the_end_of_a_move_read_during_the_next_one_settles_nothing() {
+        let mut f = Forwarder::new();
+        f.hear(Heard::Playing);
+        f.keep_sounding(true);
+        f.disconnected();
+        // Cleared and set again before the forwarder reads the first mark.
+        f.hear(Heard::KeepSoundingOff);
+        assert!(f.knows);
+        assert!(!adopts(true, f.knows, f.now.keep_sounding));
+        f.keep_sounding(false);
         f.hear(Heard::KeepSoundingOff);
         assert!(!f.knows);
     }
@@ -219,10 +292,10 @@ mod tests {
     fn a_preloaded_track_after_the_let_go_ends_it() {
         let mut f = Forwarder::new();
         f.hear(Heard::Playing);
-        f.keep_sounding = true;
+        f.keep_sounding(true);
         f.disconnected();
-        f.loaded(true);
-        f.keep_sounding = false;
+        f.loaded();
+        f.keep_sounding(false);
         f.hear(Heard::KeepSoundingOff);
         f.hear(Heard::Stopped);
         assert!(f.knows);
@@ -233,9 +306,23 @@ mod tests {
         let mut f = Forwarder::new();
         f.hear(Heard::Playing);
         f.disconnected();
-        f.loaded(false);
+        f.loaded();
         f.hear(Heard::Stopped);
         assert!(f.knows);
+    }
+
+    // A seek while the track loads says the same request again: nothing was
+    // loaded, and the let-go stands.
+    #[test]
+    fn the_same_request_again_is_not_a_load() {
+        let mut f = Forwarder::new();
+        f.loaded();
+        f.keep_sounding(true);
+        f.disconnected();
+        f.hear(Heard::PlayRequestIdChanged { play_request_id: f.request });
+        f.keep_sounding(false);
+        f.hear(Heard::KeepSoundingOff);
+        assert!(!f.knows);
     }
 
     #[test]
@@ -249,11 +336,38 @@ mod tests {
 
         // Nor does it cancel a let-go of the current session still pending.
         f.hear(Heard::Playing);
-        f.keep_sounding = true;
+        f.keep_sounding(true);
         f.disconnected();
         f.hear(Heard::SessionDisconnected { connection_id: "old", current: "c1" });
-        f.keep_sounding = false;
+        f.keep_sounding(false);
         f.hear(Heard::KeepSoundingOff);
+        assert!(!f.knows);
+    }
+
+    // A reconnection: a new device, which adopts the queue. The old let-go is
+    // not settled on it, whether or not it has said it is active yet.
+    #[test]
+    fn a_let_go_of_a_device_since_replaced_is_not_settled_on_the_new_one() {
+        let mut f = Forwarder::new();
+        f.hear(Heard::Playing);
+        f.disconnected();
+        f.now.device += 1;
+        f.hear(Heard::Paused);
+        assert!(f.knows);
+
+        let mut f = Forwarder::new();
+        f.hear(Heard::Playing);
+        f.disconnected();
+        f.hear(Heard::SessionConnected { connection_id: "c1", current: "c1" });
+        f.hear(Heard::Stopped);
+        assert!(f.knows, "active again: it holds what it plays");
+
+        // Another session's word does not end it.
+        let mut f = Forwarder::new();
+        f.hear(Heard::Playing);
+        f.disconnected();
+        f.hear(Heard::SessionConnected { connection_id: "old", current: "c1" });
+        f.hear(Heard::Stopped);
         assert!(!f.knows);
     }
 
@@ -266,5 +380,13 @@ mod tests {
         f.hear(Heard::Paused);
         f.hear(Heard::Stopped);
         assert!(f.knows);
+    }
+
+    #[test]
+    fn nothing_is_adopted_while_the_account_moves_to_soloist() {
+        assert!(adopts(true, false, false));
+        assert!(!adopts(true, false, true));
+        assert!(!adopts(false, false, false));
+        assert!(!adopts(true, true, false));
     }
 }

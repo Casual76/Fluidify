@@ -116,6 +116,13 @@ class SoloistPlayer(
     /** Released: the hooks on Soloist's audio come off. */
     private val onReleased: () -> Unit = {},
     private val focus: SoloistFocus? = null,
+    /**
+     * Whether another device has the account's music right now, read live
+     * (SoloistLink: the engine's one reading of the cluster, against Soloist's
+     * own id). Asked before a list Soloist has lost goes again: see
+     * [handleSetPlayWhenReady].
+     */
+    private val musicElsewhere: () -> Boolean = { false },
 ) : SimpleBasePlayer(looper) {
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val queue = SoloistQueue<MediaItem> { it.mediaId }
@@ -252,7 +259,12 @@ class SoloistPlayer(
         // held, not only the first: a restart says "no song" and then a state at 0:00.
         queue.heldAfterLoss?.let { position = SoloistPosition(it, System.currentTimeMillis(), 0.0) }
         // And the focus goes back, with the resume of a call: see SoloistFocus.abandon.
-        if (queue.losses != lossesBefore) focus?.abandon()
+        // Shown as not playing, so a song Soloist plays afterwards asks for it again
+        // (followFocus); left "playing", Soloist played on with no focus at all.
+        if (queue.losses != lossesBefore) {
+            focus?.abandon()
+            playingShown = false
+        }
         return changed || queue.current?.uri != before || event is SoloistEvent.PositionSync || event is SoloistEvent.OptionsChanged
     }
 
@@ -385,6 +397,14 @@ class SoloistPlayer(
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
+        // A list Soloist has lost goes again with this play, as a Connect play: with another
+        // device on the account it would take the music from it. That is the second and a
+        // half before the service puts librespot back in front (PlaybackService,
+        // SOLOIST_ELSEWHERE_MS), and a play from a headset, the car or the notification then
+        // is not the listener choosing this phone. Nothing goes, and no focus is taken.
+        if (playWhenReady && queue.heldAfterLoss != null && runCatching { musicElsewhere() }.getOrDefault(false)) {
+            return Futures.immediateVoidFuture()
+        }
         // Focus first: a call in progress keeps the music off. The listener's own play takes a
         // suspended focus back.
         if (playWhenReady && !(handoverFocus?.invoke() ?: gate.listenerPlays())) {

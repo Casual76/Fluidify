@@ -173,7 +173,10 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
      *
      * What the listener asked for before went with the music: [requested]
      * falls, so a list set from now on (a restore, a list chosen while paused)
-     * waits for play instead of starting by itself. Smart Shuffle was Soloist's
+     * waits for play instead of starting by itself; and so does what Soloist
+     * last said it was doing: the button shows play even when the song goes
+     * with no idle before it, and a song Soloist plays afterwards is a new
+     * start (SoloistPlayer asks for the focus again). Smart Shuffle was Soloist's
      * word on a queue it no longer holds: off, so the list that play sends is
      * the one shown; Soloist turns it on again after that play when the
      * listener wants it (SoloistPlayer.run, SoloistShuffle.wanted).
@@ -184,6 +187,8 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         current = null
         losses++
         requested = false
+        wanted = null
+        status = "idle"
         smartShuffle = false
         if (list.isNullOrEmpty() || pending != null) return
         // Run on past the end, a position held while playing starts the song over.

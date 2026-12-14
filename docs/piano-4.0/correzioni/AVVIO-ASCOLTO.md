@@ -400,3 +400,185 @@ annulla.
 
 Righe nuove da cercare: `the engine holds nothing and another device has the music: leaving
 it there` (un comando lasciato al PC) e `the engine holds nothing: loading the queue at N`.
+
+## Correzioni dopo il ricontrollo
+
+Lavoro del 14 dicembre 2026, sera, sulla VM, ramo `t3/fluidify-avvio-3` partito da `9d7d9208`
+e pubblicato anche come `t3/fluidify-avvio`. Risponde al ricontrollo
+`docs/piano-4.0/revisioni/AVVIO-ASCOLTO/NEON-2.md` (ramo `t3/fluidify-4`), che diceva **«pronto
+con ritocchi»**: 5 difetti medi e 3 minori. Niente telefono, solo prove automatiche.
+
+Come nei giri prima, ho scritto le prove nuove e le ho lanciate sul codice di `9d7d9208` prima di
+correggere (corse «rosse» più sotto).
+
+### In breve, per Alessio
+
+- **Soloist e il PC.** Per capire se la musica è su un altro dispositivo, il telefono ora guarda
+  *chi* ha la musica in quell'istante, e lo confronta con Soloist. Prima guardava quello che lo
+  schermo aveva disegnato l'ultima volta, che arriva con un attimo di ritardo. In quell'attimo un
+  play dalle cuffie poteva rubare la musica al PC che l'aveva appena presa a Soloist, oppure lasciare
+  muto il telefono quando a suonare era Soloist.
+- **Ultimo brano dell'account.** Se sullo schermo c'è il brano lasciato da un altro dispositivo e
+  premi play, il telefono non ci carica più sopra la sua vecchia coda.
+- **Soloist che perde il brano.** Il tasto torna su play anche quando Soloist dice solo «nessun
+  brano». Se poi Soloist riparte da solo, chiede di nuovo il focus audio: si ferma per le chiamate e
+  quando stacchi le cuffie.
+- **Soloist e il PC, nel secondo e mezzo del cambio.** Un play in quella finestra non rimanda la
+  lista a Soloist se il PC ha preso la musica.
+- **Passaggi a Soloist ravvicinati, riconnessioni, rete che salta.** Il motore non si confonde più su
+  chi tiene la coda. Questo lo provano adesso test sul motore vero, non su una copia finta.
+- **Offline, fine coda.** Se a coda finita sposti la barra e premi play, riparte dal punto scelto,
+  non da 0:00.
+
+### Punto per punto
+
+| # | Gravità | Punto del ricontrollo | Esito | Cosa e perché |
+|---|---|---|---|---|
+| 1 | medio | `musicElsewhere()` legge lo stato differito `RemoteConnect.soloistActive` | **fatto** | Il motore dice anche **quale** dispositivo ha la musica: `engine::elsewhere_device()`, dalla stessa lettura del cluster e sotto lo stesso lucchetto di `elsewhere_active()`, che ora ne è solo il `.is_some()`. Arriva in Kotlin come `NativeBridge.playbackElsewhereDevice`. `musicElsewhere()` lo confronta con l'id di Soloist (`RemoteConnect.soloistDevice`, un'identità e non uno stato disegnato) con la funzione pura `RemoteConnect.isAnotherDevice`. La cucitura `soloistPlaysHere` non c'è più. Ho preferito restituire l'id invece di passare a Rust l'id di Soloist: il confronto è uguale, ma così si prova in Kotlin senza motore. |
+| 2 | medio | `emptiedUnderAPlay()` con `standby` o riproduzione remota | **fatto** | Esce subito con `isRemotePlayback \|\| standby != null`. In quei casi il play non era per questa coda: è il brano dell'account preso qui (`resumeAccount`) o un comando all'altro dispositivo. |
+| 3 | medio | `lost()` lascia `status` e `wanted`; `apply()` lascia `playingShown` | **fatto** | `lost()` azzera `wanted` e porta `status` a `idle`. `apply()`, a ogni perdita, oltre ad abbandonare il focus mette `playingShown = false`. Così il brano che Soloist fa ripartire dopo passa da `followFocus()` e chiede il focus (`echoPlays`). |
+| 4 | medio | `KeepSoundingOff` durante una seconda prova; `adopt_now()` con `KEEP_SOUNDING` | **fatto** | `Heard::KeepSoundingOff` vale solo con `KEEP_SOUNDING` spento. L'adozione del forwarder passa da `inactive_rules::adopts(connected, knows, keep_sounding)`. Inoltre `adopt_now()` stessa rifiuta con `KEEP_SOUNDING` acceso: la chiamano anche `install_device` (dopo una riconnessione) e `play()`, e durante un passaggio a Soloist nessuno dei tre deve attivare il dispositivo di librespot. |
+| 5 | medio | `LetGo`: `Loading` dai retry, stesso id, reconnect | **fatto**, con tutte e due le strade | `Heard::Loading` tolto: lo manda anche `reload_track`. `PlayRequestIdChanged` porta l'id, e `LetGo` ricorda l'ultimo: lo stesso id (seek durante il caricamento) non annulla niente. Il `pending` ora è la generazione del dispositivo (`DEVICE_GENERATION`) che ha lasciato: si chiude solo se il dispositivo è ancora quello. In più, `SessionConnected` della sessione corrente (Spirc `handle_activate`) annulla il `pending`. La generazione copre anche la pausa che arriva prima dell'attivazione del dispositivo nuovo. |
+| 6 | minore | Prove: `focus.onResume` mai eseguito; `trackEnded`; offline `STATE_ENDED` | **fatto** | Nuova coppia di prove dove `onResume` gira davvero: play in viaggio verso un motore vuoto, chiamata, fine chiamata. Senza altri dispositivi la fine della chiamata carica la coda; col PC no. `trackEnded = false` in `handleSeek`, `requestSkipTo`, `handleSetMediaItems`, `restore` e `adopt`. Due prove offline su `STATE_ENDED`. |
+| 7 | minore | Soloist: `flush()` nei 1,5 s prima che il servizio tolga Soloist | **fatto** | `SoloistPlayer` riceve `musicElsewhere`. `SoloistLink` gli passa `RemoteConnect::anotherDeviceNow`, cioè la stessa lettura viva del punto 1. Con una lista tenuta dopo una perdita (`heldAfterLoss`) e un altro dispositivo attivo, il play non manda niente e non prende il focus. Il controllo viene prima del focus. |
+| 8 | — | Prove native vere | **fatto** | `native/src/let_go_tests.rs`: 6 prove sul motore vero (`engine::start_host`, la stessa strada di `manual_offline_tests.rs`), col suo `Player` e il suo forwarder. Vedi sotto. |
+
+### Le prove native vere (punto 8)
+
+Si potevano fare, e la nota del giro prima («`cargo test` non gira per il core Android») non era
+giusta: sull'host della VM `cargo test --lib` compila e fa girare tutto `squarecore`, comprese le
+prove di `manual_offline_tests.rs` che accendono il motore intero. Prima di questo giro erano 46 su
+46.
+
+`native/src/let_go_tests.rs` usa la stessa strada: `engine::start_host` in modalità offline
+manuale, un tono sintetico cifrato come unico brano, il `Player` vero e il forwarder vero, che è
+quello che decide quando scende `SPIRC_KNOWS`. Senza rete non c'è uno Spirc. Per questo
+`engine::host_device` (solo `#[cfg(test)]`) imposta a mano quello che lascerebbe Spirc: il
+dispositivo che tiene la coda, la sua connessione e il suo cambio dopo una riconnessione. Gli eventi
+di sessione passano dal player come li manda Spirc (`emit_session_disconnected_event`,
+`emit_session_connected_event`). Una barriera (`ShuffleChanged` attraverso il player, poi fuori
+dalla pompa) dice quando il forwarder ha letto tutto. Sono `#[test]` normali e non
+`#[tokio::test]`, perché il motore crea il suo runtime, come sul telefono, e uno non si avvia dentro
+un altro.
+
+| Prova | Cosa fa il player vero |
+|---|---|
+| `a_reload_of_the_same_track_during_a_move_to_soloist_keeps_the_let_go` | Il brano è dichiarato di 60 s ma ne dura 1,2: il flusso «finisce presto» e il player lo rimette su da solo (`reload_track`, `Loading` con lo stesso id). La fine del passaggio abbassa comunque `SPIRC_KNOWS`. |
+| `a_seek_while_the_track_reloads_keeps_the_let_go` | Seek mentre il brano si ricarica: il player manda `PlayRequestIdChanged` **con lo stesso id** (la prova lo verifica). Il let-go resta. |
+| `a_new_load_after_the_let_go_ends_it` | Guardia: un carico vero (id nuovo) chiude il let-go. |
+| `a_let_go_of_a_replaced_device_does_not_settle_on_the_new_one` | Let-go mentre suona, riconnessione con dispositivo nuovo che si attiva (`SessionConnected`), pausa: `SPIRC_KNOWS` resta su. |
+| `a_let_go_of_a_replaced_device_does_not_settle_before_the_new_one_is_active` | Lo stesso, con la pausa prima dell'attivazione. |
+| `the_end_of_one_move_read_during_the_next_settles_nothing` | Due prove di Soloist ravvicinate. L'uscita audio tiene fermo il thread del player, così la fine della prima e l'inizio della seconda gli arrivano insieme. `SPIRC_KNOWS` resta su, `adopt_now()` rifiuta, e la fine della seconda chiude. |
+
+In più, in `remote.rs`, `the_device_elsewhere_is_named` prova il nome del dispositivo letto dal
+cluster. Sul motore di prova non si può: `device_id()` passa dal permesso di rete, negato offline.
+`inactive_rules.rs` passa da 9 a 13 prove: stesso id, fine di un passaggio letta durante il
+successivo, dispositivo sostituito, `adopts`.
+
+**Rosso sul codice di `9d7d9208`:** 5 su 6 prove di `let_go_tests` falliscono, ognuna
+sull'asserzione centrale del suo caso. Passa solo la guardia del carico nuovo. Ripetute 5 volte
+dopo la correzione: sempre verdi, circa 7 s a corsa.
+
+### Le prove Kotlin nuove
+
+**`InactiveDeviceResumeTest`** (da 17 a 25 prove). Il banco ha due cuciture nuove, come in
+produzione: il dispositivo che il motore nomina (`elsewhereDevice`) e l'id di Soloist
+(`soloistDevice`).
+
+| Prova | Punto | Cosa controlla |
+|---|---|---|
+| `aPlayWithSoloistOnTheAccountLoadsTheQueue` | 1 | La lettura viva dice Soloist, lo schermo è in ritardo: il play carica la coda (librespot torna al posto di Soloist). Prima: silenzio. |
+| `aPlayRightAfterThePcTookTheMusicFromSoloistTakesNothing` | 1 | La lettura viva dice PC, lo schermo dice ancora Soloist: niente carico, tasto su play, stato dell'account richiesto. Prima: il PC perdeva la musica. |
+| `aStopJustBeforeAPlayOfTheAccountsLastTrackLoadsNothing` | 2 | Brano dell'account a schermo, stop vecchio gestito dopo il play: la vecchia coda non viene caricata sopra. |
+| `aStopJustBeforeAPlayWithAnotherDeviceShownLoadsNothing` | 2 | Lo stesso con il PC mostrato quando arriva lo stop. |
+| `theEndOfACallOnAnEmptyEngineTakesNothingFromAnotherDevice` | 6 | Play in viaggio verso un motore vuoto, chiamata, il PC prende la musica, fine chiamata: `focus.onResume` gira e non carica niente che suoni. |
+| `theEndOfACallOnAnEmptyEngineLoadsTheQueue` | 6 | Guardia: la stessa chiamata senza PC carica la coda suonando. Dimostra che `onResume` gira davvero. |
+| `aSeekAfterTheEndOfTheQueueOfflinePlaysFromThere` | 6 | Offline, fine coda (`STATE_ENDED`), barra a 0:30, play: parte da 0:30. Prima: da 0:00. |
+| `playAfterTheEndOfTheQueueOfflineStartsTheLastSongOver` | 6 | Guardia: senza seek l'ultimo brano riparte da 0. |
+
+La vecchia `theEndOfACallTakesNothingFromAnotherDevice` resta: copre lo stop arrivato prima del
+play.
+
+**`SoloistLostListPlayerTest`** (da 2 a 4 prove, `SoloistPlayer` vero con il controller del focus
+dell'app):
+- `aLossWithNoIdleShowsPlayAndTheNextSongAsksForTheFocus` (punto 3): `track_changed` vuoto senza
+  idle, il tasto torna su play e il focus viene restituito. Se poi Soloist fa ripartire un brano,
+  il focus viene chiesto di nuovo.
+- `aPlayAfterALossWithAnotherDeviceActiveSendsNothing` (punto 7): lista tenuta dopo la perdita, PC
+  attivo. Il play non manda niente e non prende il focus. Senza PC la lista parte.
+
+**`SoloistQueueTest`** (2 prove nuove, punto 3): perdita senza idle dopo uno stato «playing», e
+subito dopo un play non ancora confermato. In entrambi i casi il tasto torna su play.
+
+**`SoloistDeviceTest`** (`:core`, 1 prova nuova, punto 1): `RemoteConnect.isAnotherDevice`.
+
+### Le corse
+
+Le corse Gradle passano tutte da `gradle-slots`: Java 21,
+`JAVA_TOOL_OPTIONS="-Duser.language=it -Duser.country=IT"`, `-Pkotlin.daemon.jvmargs=-Xmx4096m`,
+`--max-workers=2`, `--no-daemon --no-watch-fs --no-build-cache --continue`, `bash gradlew.lf`. Prima
+delle due corse complete ho tolto i risultati XML della corsa precedente. Log e XML sono sulla VM in
+`build/avvio3/`, cartella non tracciata.
+
+| Corsa | Cosa | Esito |
+|---|---|---|
+| Rust «rosso» | `cargo test --lib let_go_tests` sul forwarder di `9d7d9208` (solo gli agganci di prova aggiunti) | **FAIL voluto**: 5 su 6. Passa solo la guardia del carico nuovo. |
+| `fy-avvio3-rosso` | `InactiveDeviceResumeTest`, `SoloistLostListPlayerTest`, `SoloistQueueTest` sulla logica di `9d7d9208`, con le sole cuciture nuove aggiunte e ancora inutilizzate. In più, solo per questa corsa, la guardia di `focus.onResume` tolta apposta | **FAIL voluto** in 2 min 29 s: 10 prove rosse su 47. In `:app` 8 su 29: i casi dei punti 1, 2, 3, 6 e 7. In `:soloist` 2 su 18: il punto 3. Ognuna cade sull'asserzione del suo difetto (per esempio `Load(2, true, 0)` invece di 30 s, oppure «no list sent over the PC» con la lista mandata). Senza la guardia, la nuova `theEndOfACallOnAnEmptyEngineTakesNothingFromAnotherDevice` cade. La vecchia `theEndOfACallTakesNothingFromAnotherDevice` passa lo stesso, come diceva il ricontrollo. |
+| Rust | `cargo test --lib` sull'host, fuori dalla coda | **PASS**: 57 su 57 (erano 46: +6 `let_go_tests`, +4 `inactive_rules`, +1 `remote`). `let_go_tests` e `manual_offline_tests` ripetute 5 volte: sempre 14 su 14. `rustc --test native/src/inactive_rules.rs`: 13 su 13. |
+| `cargo ndk -t arm64-v8a -P 26 check --release --offline` | Compilazione Android del nativo, fuori da Gradle | **PASS**. `squarecore` ha solo l'avviso già noto (`engine.rs:485`, un commento su `thread_local!`). |
+| `fy-avvio3-mirata` | Tutto `dev.lelonio.square.playback.*` di `:app`, tutto `:soloist`, `SoloistDeviceTest` | **PASS** in 84 s: `:app` 44 classi e 308 prove, `:soloist` 17 e 197, `:core` 1 e 5. Nessun fallimento. |
+| `fy-avvio3-con-soloist` | Con Soloist: `-Pfluidify.soloist=true -Pfluidify.coreAbis=arm64-v8a,armeabi-v7a :app:assembleDebug :wear:assembleDebug :app:checkReleaseManifestComponents :wear-protocol:test :soloist:testDebugUnitTest :core:testDebugUnitTest :wear:testDebugUnitTest :app:testDebugUnitTest` | **FAIL d'ambiente** in 16 min 18 s, picco 10.695 MB. Core Rust ricompilato per le due ABI (solo l'avviso già noto), due APK fatti, manifest D7 a posto. Prove: app 2.708 (352 classi), core 63, soloist 197, wear 203, wear-protocol 97, cioè **3.268**. 7 rosse, tutte in `SaltoLibrarySearchSortTest` (6) e `L10SearchPagingUiTest` (1), tutte con `User limit of inotify instances reached or too many open files`. È il limite `inotify` della VM, lo stesso del giro prima. Sono prove d'interfaccia che non toccano il lettore. Rispetto a `fy-avvio-rev-con-soloist` (3.255) ci sono +13 prove, cioè le nuove: +10 in app, +1 in core, +2 in soloist. |
+| `fy-avvio3-con-soloist-rilancio` | Le due classi colpite, con Soloist | **PASS** in 35 s: 7 su 7 |
+| `fy-avvio3-senza-soloist` | Senza Soloist: `:app:checkReleaseManifestComponents :app:testDebugUnitTest :wear:testDebugUnitTest` | **PASS** in 11 min 30 s, picco 7.902 MB. Prove: app 2.708 (352 classi), wear 203 (40 classi), **nessun fallimento né salto**. Manifest D7 passato. Questa volta il limite `inotify` non è scattato. |
+
+Con Soloist il risultato è quindi questo:
+- **app**: 2.708 prove, 352 classi. 2.701 sono passate nella corsa completa, le altre 7 nel rilancio.
+- **core**: 63 prove.
+- **soloist**: 197 prove.
+- **wear**: 203 prove.
+- **wear-protocol**: 97 prove.
+
+Senza Soloist è tutto verde nella corsa completa. Nessun fallimento viene dal codice di questo ramo.
+
+### File toccati in questo giro
+
+| File | Cosa |
+|---|---|
+| `native/src/inactive_rules.rs` | `Heard` senza `Loading`, con `SessionConnected` e l'id di `PlayRequestIdChanged`. `Now` (passaggio a Soloist, suono, generazione del dispositivo). `LetGo` ricorda il dispositivo che ha lasciato e l'ultimo id. `KeepSoundingOff` vale solo a passaggio finito. `adopts()`. Le prove passano da 9 a 13. |
+| `native/src/engine.rs` | Il forwarder nomina gli eventi nuovi e passa `Now`. L'adozione del forwarder passa da `adopts()`, e `adopt_now()` rifiuta durante un passaggio a Soloist. Nuovo `elsewhere_device()`, che serve anche `elsewhere_active()`. Agganci di prova `host_device` (solo `#[cfg(test)]`). |
+| `native/src/remote.rs` | `elsewhere_device()` e `named_elsewhere()`, dalla stessa lettura del cluster di `elsewhere_active()`. Una prova. |
+| `native/src/ffi.rs`, `core/.../nativecore/NativeBridge.kt` | `nativePlaybackElsewhereDevice` / `playbackElsewhereDevice`. |
+| `native/src/let_go_tests.rs` (nuovo), `native/src/lib.rs`, `native/src/manual_offline_tests.rs` | Le prove sul motore vero. Il modulo è registrato solo per i test. Il lucchetto `SOURCE_TEST` è condiviso: `pub(crate)`, nessun'altra modifica. |
+| `core/.../data/RemoteConnect.kt` | `isAnotherDevice()` (pura) e `anotherDeviceNow()`. |
+| `core/.../playback/LibrespotPlayer.kt` | `musicElsewhere()` sulla lettura viva. Cuciture `elsewhereDevice` e `soloistDevice` al posto di `soloistPlaysHere`. `emptiedUnderAPlay()` esce con `standby` o remoto. `trackEnded` azzerato nei cinque punti. |
+| `soloist/.../SoloistQueue.kt` | `lost()` azzera `wanted` e porta `status` a `idle`. |
+| `soloist/.../SoloistPlayer.kt` | `playingShown = false` a ogni perdita. Nuovo `musicElsewhere`, chiesto prima di rimandare una lista persa. |
+| `app/.../playback/SoloistLink.kt` | Una riga: passa `RemoteConnect::anotherDeviceNow` al `SoloistPlayer`. |
+| Prove Kotlin | `InactiveDeviceResumeTest`, `SoloistLostListPlayerTest`, `SoloistQueueTest`, `SoloistDeviceTest`. |
+
+Non sono toccati il sottomodulo `engine`, `PlaybackService.kt` e `native/vendor/`.
+
+La parte «Il motore (Rust)» più sopra, dopo questo giro, va letta così. Con `KEEP_SOUNDING` acceso,
+`SPIRC_KNOWS` scende al primo di questi eventi:
+- lo `Stopped`;
+- un `Paused` a passaggio finito;
+- la fine del passaggio, se nel frattempo non ne è cominciato un altro.
+
+E solo se il dispositivo è ancora quello che ha lasciato e nessuno ha caricato un brano nuovo. Una
+ricarica dello stesso brano o un seek mentre carica non contano.
+
+### Cosa provare sul telefono, in più
+
+1. **Soloist, poi il PC.** Con Soloist che suona, fai partire la musica dal PC. Subito dopo, entro
+   un secondo, premi play dalle cuffie o dalla notifica.
+   - **Atteso:** il PC continua, il telefono resta muto.
+2. **Soloist che si riavvia mentre suona.** Per esempio cambia la qualità mentre suona.
+   - **Atteso:** il tasto torna su play.
+   - Se poi Soloist riparte (anche comandato dal PC), una chiamata lo mette in pausa e staccare le
+     cuffie lo ferma.
+3. **Offline, fine coda.** In modalità offline ascolta l'ultimo brano fino in fondo, sposta la
+   barra a metà e premi play.
+   - **Atteso:** parte da metà.
+4. **Brano lasciato da un altro dispositivo.** Chiudi Spotify sul PC mentre è in pausa. Apri l'app
+   e premi play sul brano del PC che vedi a schermo.
+   - **Atteso:** parte quel brano, non la vecchia coda del telefono.

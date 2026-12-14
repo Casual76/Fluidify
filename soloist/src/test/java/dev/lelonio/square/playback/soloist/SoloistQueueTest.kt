@@ -258,4 +258,35 @@ class SoloistQueueTest {
         assertEquals(listOf(track(1), track(2)), request.uris)
         assertFalse(request.paused)
     }
+
+    // Second review (NEON-2.md): Soloist says only that the song went, with no
+    // idle before it. What was asked and the last state went with the music:
+    // the button goes back to play, and a song Soloist plays afterwards shows
+    // playing again.
+    @Test
+    fun `a loss with no idle before it shows play`() {
+        queue.setItems(list.take(10), 2, 0, null)
+        queue.setPlayWhenReady(true)
+        queue.onEvent(SoloistEvent.PlaybackState("playing", entity(2), null, null, null, true, null))
+        assertTrue(queue.playWhenReady)
+
+        queue.onEvent(SoloistEvent.TrackChanged(null), positionMs = 30_000)
+        assertFalse("the button goes back to play", queue.playWhenReady)
+        assertEquals("idle", queue.status)
+
+        queue.onEvent(SoloistEvent.PlaybackState("playing", entity(4), null, null, null, true, null))
+        assertTrue(queue.playWhenReady)
+    }
+
+    // The same before Soloist has said a word on the play asked for.
+    @Test
+    fun `a loss right after a play forgets the play`() {
+        queue.setItems(list.take(10), 2, 0, null)
+        queue.onEvent(SoloistEvent.TrackChanged(entity(2)))
+        queue.setPlayWhenReady(true)
+        assertTrue(queue.playWhenReady)
+
+        queue.onEvent(SoloistEvent.TrackChanged(null), positionMs = 30_000)
+        assertFalse(queue.playWhenReady)
+    }
 }

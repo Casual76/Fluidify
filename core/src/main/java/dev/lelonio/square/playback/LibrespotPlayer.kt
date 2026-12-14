@@ -95,8 +95,10 @@ class LibrespotPlayer(
     private val elsewhereCommand: () -> Boolean = { NativeBridge.playbackElsewhere },
     private val takeOverCommand: () -> Unit = { NativeBridge.takeOver() },
     private val remoteQueueCommand: (String, String) -> Unit = { id, body -> NativeBridge.remoteCommand(id, body) },
-    /** Whether the account plays on Soloist, this phone's other player (S5), not on another device. Seam for the tests. */
-    private val soloistPlaysHere: () -> Boolean = { dev.lelonio.square.data.RemoteConnect.soloistActive.value },
+    /** The device the engine says has the account's playback when it is not this one (one reading of the cluster). Seam for the tests. */
+    private val elsewhereDevice: () -> String? = { NativeBridge.playbackElsewhereDevice },
+    /** Soloist's Connect id while it is this phone's player (S5), null when it is not. Seam for the tests. */
+    private val soloistDevice: () -> String? = { dev.lelonio.square.data.RemoteConnect.soloistDevice },
 ) : SimpleBasePlayer(looper), NativeEvents {
 
     /** Revokes a deferred load when the queue is replaced, cleared or stopped. */
@@ -1311,13 +1313,21 @@ class LibrespotPlayer(
      * place where taking it back is what the listener meant.
      *
      * Soloist holding the account is not "elsewhere": librespot asked to play
-     * then is the service bringing it back in Soloist's place. Manual offline
-     * mode has no account to take anything from.
+     * then is the service bringing it back in Soloist's place. Told apart by
+     * the device the engine names, from the same reading of the cluster that
+     * says the music is elsewhere, and Soloist's id: not by what the screen
+     * last drew (RemoteConnect.soloistActive), which follows the cluster a
+     * moment late. In that moment a PC that had just taken the music from
+     * Soloist lost it to a play from a headset. Manual offline mode has no
+     * account to take anything from.
      */
     private fun musicElsewhere(): Boolean {
         val permit = runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture() }.getOrNull() ?: return false
-        if (runCatching { soloistPlaysHere() }.getOrDefault(false)) return false
-        return runCatching { permit.dispatch { elsewhereCommand() } }.getOrDefault(false)
+        return runCatching {
+            permit.dispatch {
+                dev.lelonio.square.data.RemoteConnect.isAnotherDevice(elsewhereDevice(), soloistDevice())
+            }
+        }.getOrDefault(false)
     }
 
     /**
@@ -1353,9 +1363,13 @@ class LibrespotPlayer(
      * The queue goes over now, as the play would have sent it had the stop come
      * first; unless something already on its way carries the play (a load,
      * whose own events clear engineEmpty, or an engine still to come), or the
-     * music is on another device, which keeps it.
+     * music is on another device, which keeps it. Nor when the play was not
+     * for this queue at all: the account's last track taken here
+     * ([resumeAccount], which loads nothing of this queue's) or another device
+     * shown, whose buttons the play went to.
      */
     private fun emptiedUnderAPlay() {
+        if (isRemotePlayback || standby != null) return
         if (queueLoadPending || ownQueuePending || awaitingEngine) return
         if (musicElsewhere()) {
             playbackState = Player.STATE_IDLE
@@ -1485,6 +1499,7 @@ class LibrespotPlayer(
         }
 
         queue.currentIndex = index.coerceIn(0, maxOf(0, queue.items.lastIndex))
+        trackEnded = false
         // A skip starts the new track at its beginning. Media3 sends
         // C.TIME_UNSET for "wherever it starts", which as a number is very
         // negative and made the bar draw itself backwards.
@@ -1868,6 +1883,8 @@ class LibrespotPlayer(
         }
 
         queue.items.getOrNull(mediaItemIndex) ?: return Futures.immediateVoidFuture()
+        // A place chosen after the end of the queue is where the next play starts.
+        trackEnded = false
 
         if (mediaItemIndex == queue.currentIndex && !skipPending) {
             engine("seek") { NativeBridge.seek(newPositionMs) }
@@ -1893,6 +1910,7 @@ class LibrespotPlayer(
         // what they meant. Everything else that reaches the engine leaves the
         // other device alone; see engine.rs.
         cancelQueueLoad()
+        trackEnded = false
         val takeover = runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture() }.getOrNull()
         if (takeover != null && runCatching { takeover.dispatch { elsewhereCommand() } }.getOrDefault(false)) {
             android.util.Log.i("SquarePlayer", "taking playback back for this device")
@@ -2128,6 +2146,7 @@ class LibrespotPlayer(
         engineIndex = -1
         deferredSkip = false
         sounding = false
+        trackEnded = false
         shuffleOrder?.let(queue::applyShuffleOrder)
         queue.currentIndex = index.coerceIn(0, queue.items.lastIndex)
         queue.restoreCycleAnchor(cycleAnchorIndex)
@@ -2235,6 +2254,7 @@ class LibrespotPlayer(
         engineIndex = queue.currentIndex
         engineQueueStale = false
         engineEmpty = false
+        trackEnded = false
         // Whatever was held while paused belonged to the queue just replaced.
         if (deferredSkip) {
             deferredSkip = false

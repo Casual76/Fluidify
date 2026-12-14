@@ -137,18 +137,25 @@ fn Message_from_raw(
 /// playback the moment a cluster update names someone else, and never taking it
 /// back on its own.
 pub fn elsewhere_active() -> bool {
-    let Ok(guard) = CLUSTER.lock() else {
-        return false;
-    };
-    let Some(cluster) = guard.as_ref() else {
-        return false;
-    };
+    elsewhere_device().is_some()
+}
+
+/// The device [`elsewhere_active`] is about, by its Connect id: the same
+/// reading of the cluster, under the same lock, so the answer and the name
+/// cannot come from two different updates.
+pub fn elsewhere_device() -> Option<String> {
+    let guard = CLUSTER.lock().ok()?;
+    let cluster = guard.as_ref()?;
     if cluster.active_device_id.is_empty() {
-        return false;
+        return None;
     }
-    device_id()
-        .map(|own| cluster.active_device_id != own)
-        .unwrap_or(false)
+    named_elsewhere(cluster, &device_id().ok()?)
+}
+
+/// The cluster's active device, unless it is none or `own`.
+fn named_elsewhere(cluster: &Cluster, own: &str) -> Option<String> {
+    let active = cluster.active_device_id.as_str();
+    (!active.is_empty() && active != own).then(|| active.to_string())
 }
 
 /// This device's own Connect id, so the caller can tell "here" from "there".
@@ -552,4 +559,26 @@ fn now_ms() -> u128 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|since| since.as_millis())
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::named_elsewhere;
+    use librespot_protocol::connect::Cluster;
+
+    fn active(id: &str) -> Cluster {
+        let mut cluster = Cluster::new();
+        cluster.active_device_id = id.into();
+        cluster
+    }
+
+    // Soloist on this phone is another device to librespot's session: it is
+    // named, and the app tells it from a PC by its id (RemoteConnect).
+    #[test]
+    fn the_device_elsewhere_is_named() {
+        assert_eq!(named_elsewhere(&active("soloist"), "phone").as_deref(), Some("soloist"));
+        assert_eq!(named_elsewhere(&active("pc"), "phone").as_deref(), Some("pc"));
+        assert_eq!(named_elsewhere(&active("phone"), "phone"), None);
+        assert_eq!(named_elsewhere(&active(""), "phone"), None);
+    }
 }

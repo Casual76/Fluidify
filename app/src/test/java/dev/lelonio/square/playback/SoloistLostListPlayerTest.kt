@@ -30,6 +30,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -64,7 +65,7 @@ class SoloistLostListPlayerTest {
     private val looper: Looper get() = Looper.getMainLooper()
     private fun idle() = shadowOf(looper).idle()
 
-    private inner class Rig(withFocus: Boolean) : AutoCloseable {
+    private inner class Rig(withFocus: Boolean, musicElsewhere: () -> Boolean = { false }) : AutoCloseable {
         val scope = TestScope()
         private val callbacks = mutableListOf<SocketCallbacks>()
         val sent = mutableListOf<String>()
@@ -134,6 +135,7 @@ class SoloistLostListPlayerTest {
                         override fun release() = controller.release()
                     }
                 },
+                musicElsewhere = musicElsewhere,
             )
             player = made
             settle()
@@ -150,6 +152,9 @@ class SoloistLostListPlayerTest {
             callbacks.last().text(json)
             settle()
         }
+
+        fun holdsFocus(): Boolean = AudioFocusController::class.java.getDeclaredField("holdsFocus")
+            .apply { isAccessible = true }.getBoolean(requireNotNull(focus))
 
         fun focusChange(change: Int) {
             val controller = requireNotNull(focus)
@@ -223,6 +228,57 @@ class SoloistLostListPlayerTest {
             r.focusChange(AudioManager.AUDIOFOCUS_GAIN)
 
             assertEquals("no list sent again over the PC: ${r.plays}", 1, r.plays.size)
+        }
+    }
+
+    // Second review (NEON-2.md): Soloist says only that the song went, with no
+    // idle before it. The button stayed on pause, and the focus, given back at
+    // the loss, was not asked for again when Soloist played a song after: it
+    // played over calls and on through an unplugged headset.
+    @Test
+    fun aLossWithNoIdleShowsPlayAndTheNextSongAsksForTheFocus() {
+        Rig(withFocus = true).use { r ->
+            r.player.setMediaItems((0 until 3).map { MediaItem.Builder().setMediaId(track(it)).build() }, 1, 0L)
+            r.settle()
+            r.player.prepare(); r.player.play()
+            r.settle()
+            r.says(state("playing", track(1), 30_000, 1.0))
+            assertTrue(r.holdsFocus())
+
+            r.says("""{"type":"track_changed","item":null}""")
+            assertFalse("the button goes back to play", r.player.playWhenReady)
+            assertFalse("the focus is given back", r.holdsFocus())
+
+            // Soloist plays a song again by its own word (a PC pressing play on it).
+            r.says(state("playing", track(2), 0, 1.0))
+            assertTrue(r.player.playWhenReady)
+            assertTrue("Soloist plays with the focus", r.holdsFocus())
+        }
+    }
+
+    // Second review: in the second and a half before the service puts
+    // librespot back in front, a play (headset, car, notification) sent the
+    // list Soloist had lost over a PC that had taken the music. The live
+    // cluster is asked first: nothing goes, and no focus is taken for it.
+    @Test
+    fun aPlayAfterALossWithAnotherDeviceActiveSendsNothing() {
+        var pc = true
+        Rig(withFocus = true, musicElsewhere = { pc }).use { r ->
+            r.pausedOnTheSecond()
+            r.says("""{"type":"track_changed","item":null}""")
+            r.says("""{"type":"playback_state","status":"idle"}""")
+
+            r.player.prepare(); r.player.play()
+            r.settle()
+            assertEquals("no list sent over the PC: ${r.plays}", 1, r.plays.size)
+            assertFalse(r.player.playWhenReady)
+            assertFalse("no focus taken for it", r.holdsFocus())
+
+            // Nobody else on the account: the play sends the list.
+            pc = false
+            r.player.play()
+            r.settle()
+            assertEquals(2, r.plays.size)
         }
     }
 
