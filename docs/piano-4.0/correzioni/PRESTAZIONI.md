@@ -407,3 +407,18 @@ In `:app` le prove in più sono 25 di questo giro (`CloseThenTest` 4 e `SharedGl
 **I limiti, detti chiari.** La scheda della sessione scaduta ancora in coda quando la sessione torna compare per l'istante della sua entrata: toglierla dalla coda senza mostrarla chiede l'engine (bozza `cancel(id)` sopra). L'ordine della scheda rispetto alla guida e la chiamata di `sessionNoticeWanted` sono in `SquareApp`, che nessuna prova compone; la regola e il comportamento della scheda sono provati da sé. `SharedGlassControlTest` prova il controllo del cursore, non tutta `SettingsScreen`.
 
 **Da guardare sul telefono:** riaprire due volte di fila il menu dello stesso brano (Cerca, Album, Brani che ti piacciono) e usare una voce; annullare «Elimina playlist» e riaprirlo; con Pampa Store installato e fermo (forzato l'arresto) aggiornare da una 3.x con la sfocatura abbassata, poi riaprire lo Store; la guida riaperta da Impostazioni con la sessione Web API scaduta (nessuna scheda in basso); in schermo diviso, con il fuoco sull'altra app, un errore di riproduzione (deve essere un `Toast`).
+
+## Ritocchi del controllo finale (Integrazione 8)
+
+14/12/2026, ramo `t3/fluidify-unione`, dopo l'unione con `t3/fluidify-componenti`. Il controllo finale (`revisioni/PRESTAZIONI/OPUS.md`) diceva «pronto con ritocchi», con due minori. Il resoconto delle unioni e delle corse è in [`INTEGRAZIONE-8.md`](../INTEGRAZIONE-8.md).
+
+| Punto | Che cosa è stato fatto | Dove |
+|---|---|---|
+| La corsa di `SessionNotice.kt:100-106` | Ogni consegna ([`Handed`]) ha un segno `closedByApp`. Il ramo `!expired` lo accende quando chiude la scheda. Nel ciclo, una consegna è la scheda vecchia ripresa se ha già l'esito al momento della consegna, oppure se la consegna di prima era chiusa dall'app e non aveva ancora l'esito. In quel caso il suo esito (`Dismissed`, o l'azione già scelta) non è la risposta di chi ascolta. Il ciclo aspetta `SessionNoticeRetakeMillis` (250 ms) e consegna di nuovo, finché la scheda vecchia non è uscita dalla coda dell'host. Così non si chiama più «Più tardi» per una scheda tolta dall'app. E dopo «Riconnetti» fallito subito la sessione scaduta ha di nuovo la sua scheda: prima il ciclo usciva senza mostrare niente. Un rifiuto (`Rejected`) resta com'era: nessuna scheda e nessuna attesa. | `ui/SessionNotice.kt` |
+| La prova «avanti e indietro veloce» | Ora gira a orologio fermo (`autoAdvance = false`), un fotogramma alla volta, con `waitForIdle` dopo ogni fotogramma: senza, l'effetto per `false` non partiva mai, e la corsa restava fuori dalla prova (la prima versione a orologio fermo passava anche sul codice di prima). La sessione torna valida, dopo 48 ms la scheda è ancora a schermo mentre esce, e la sessione scade di nuovo entro 100 ms. La prova controlla che `dismissed` resti 0 e che ci sia una sola scheda a schermo, poi che non resti niente quando la sessione torna valida per davvero. Ho aggiunto `aReconnectionThatFailsAtOnceBringsTheCardBack`, lo stesso caso dopo «Riconnetti». | `test/.../SessionNoticeTest.kt` |
+
+**Rosse sul codice di prima.** Ho lanciato `SessionNoticeTest` con `SessionNotice.kt` uguale a `83714111` e le prove nuove (`fy-integr8-sessione-prima-2`). Su 6 prove, 2 sono cadute, come dovevano:
+- `aQuickBackAndForthLeavesOneCardAndThenNone`: ««Later» called for a card the app took away expected:<0> but was:<1>»;
+- `aReconnectionThatFailsAtOnceBringsTheCardBack`: «a session expired again and no card for it expected:<1> but was:<0>».
+
+Con la correzione sono passate tutte e 6 (`fy-integr8-ritocchi-mirata`).

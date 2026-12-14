@@ -79,6 +79,11 @@ fun AddToPlaylistSheet(
         PlaylistPicker(
             state = state, onSelect = onSelect,
             batch = batch, onStopBatch = onStopBatch, onResumeBatch = onResumeBatch,
+            // The sheet's column is as tall as the sheet at its detent: the list takes what is left of it, and
+            // pulled up to Large it fills the sheet (ricontrollo dei componenti, minore) instead of stopping at
+            // 360 dp with half the sheet empty under it.
+            fillHeight = true,
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -96,13 +101,19 @@ fun PlaylistPicker(
     batch: dev.lelonio.square.ui.library.BatchAdd? = null,
     onStopBatch: () -> Unit = {},
     onResumeBatch: () -> Unit = {},
+    /**
+     * In a container of a given height (the sheet): the list takes all the height left, instead of the 360 dp it
+     * keeps in the player's panel, where the panel itself scrolls and has no height to give.
+     */
+    fillHeight: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     // L5: only the sheet for a whole album or playlist shows the batch.
     val shownBatch = batch.takeIf { state.batch != null }
     val batchRunning = shownBatch?.running == true
     var query by remember(state.open, state.trackUri) { mutableStateOf("") }
     val shown = remember(state.playlists, query) { i09FilterCollectionsByName(state.playlists, query) }
-    Column(Modifier.padding(vertical = 18.dp)) {
+    Column(modifier.padding(vertical = 18.dp)) {
         Text(
             stringResource(R.string.add_to_playlist),
             style = MaterialTheme.typography.titleLarge,
@@ -171,8 +182,7 @@ fun PlaylistPicker(
             }
         } else {
             Column(
-                Modifier
-                    .heightIn(max = 360.dp)
+                (if (fillHeight) Modifier.weight(1f) else Modifier.heightIn(max = 360.dp))
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {

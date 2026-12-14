@@ -9,6 +9,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.antigravity.fluidengine.ui.fluid.FluidNotification
@@ -57,6 +59,15 @@ class SessionNoticeTest {
     }
 
     private fun cards() = compose.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().size
+
+    /**
+     * With the clock held: frame by frame, letting the test go idle after each one. `advanceTimeBy` alone does not
+     * recompose after a change made in `runOnIdle`, and the effect that closes the card would never run.
+     */
+    private fun frames(millis: Long) = repeat(((millis + 15) / 16).toInt()) {
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+    }
     private fun others() = compose.onAllNodesWithText("Cuffie collegate", useUnmergedTree = true).fetchSemanticsNodes().size
 
     @Test fun theCardGoesWhenTheSessionIsBack() {
@@ -107,21 +118,68 @@ class SessionNoticeTest {
     /**
      * Back and forth in a moment (a reconnection that fails at once, ricontrollo): one card, never two, and once the
      * session is back for good nothing is left, now or a minute later.
+     *
+     * Controllo finale (minore): really quick, with the clock held. The session expires again while the card the app
+     * has just closed is still on its way out: that card was joined again, already answered `Dismissed`, and taken
+     * for «Later», so the expired session was never said again. Red on `83714111`.
      */
     @Test fun aQuickBackAndForthLeavesOneCardAndThenNone() {
         show()
         compose.mainClock.advanceTimeBy(900)
         assertEquals(1, cards())
+        compose.mainClock.autoAdvance = false
         compose.runOnIdle { expired.value = false }
+        // A few frames: the app has closed the card, which is leaving and still drawn.
+        frames(48)
+        assertEquals("the card left at once: nothing to race with", 1, cards())
+        // Expired again within 100 ms, inside the card's exit.
         compose.runOnIdle { expired.value = true }
-        compose.mainClock.advanceTimeBy(1_500)
-        assertTrue("two cards for one session", cards() <= 1)
+        frames(48)
+        assertEquals("«Later» called for a card the app took away", 0, dismissed)
+        frames(2_000)
+        assertEquals("«Later» called for a card the app took away", 0, dismissed)
+        assertEquals("the expired session is not said again", 1, cards())
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals("two cards for one session", 1, cards())
         compose.runOnIdle { expired.value = false }
         compose.mainClock.advanceTimeBy(2_000)
         assertEquals(0, cards())
         compose.mainClock.advanceTimeBy(SessionNoticeAgainMillis + 62_000)
         assertEquals("a card left for a session that is back", 0, cards())
         assertEquals(0, dismissed)
+    }
+
+    /**
+     * The same moment after «Reconnect» (controllo finale, minore): the reconnection fails at once and the session is
+     * expired again while the card is leaving. The joined card answered «Reconnect» already, and the session was left
+     * without a card; now the card is handed over again.
+     */
+    @Test fun aReconnectionThatFailsAtOnceBringsTheCardBack() {
+        var reconnects = 0
+        compose.setContent {
+            notices = rememberFluidNotificationHostState()
+            Box(Modifier.fillMaxSize()) {
+                SessionExpiredNotice(
+                    expired.value, notices,
+                    onReconnect = { reconnects++; expired.value = false },
+                    onDismiss = { dismissed++; expired.value = false },
+                )
+                FluidNotificationHost(notices, Modifier.align(Alignment.TopCenter))
+            }
+        }
+        compose.mainClock.advanceTimeBy(900)
+        assertEquals(1, cards())
+        compose.mainClock.autoAdvance = false
+        val reconnect = ApplicationProvider.getApplicationContext<Application>().getString(R.string.web_api_expired_action)
+        compose.onAllNodesWithText(reconnect, useUnmergedTree = true).onFirst().performClick()
+        frames(48)
+        assertEquals(1, reconnects)
+        compose.runOnIdle { expired.value = true }
+        frames(2_000)
+        assertEquals("a session expired again and no card for it", 1, cards())
+        assertEquals(0, dismissed)
+        compose.mainClock.autoAdvance = true
     }
 
     @Test fun anUnansweredCardComesBackWhileTheSessionStaysExpired() {

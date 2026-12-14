@@ -1396,7 +1396,7 @@ private fun TrackTile(track: CatalogTrack, onClick: () -> Unit) {
  * with the same breath ([SkeletonBreath]); with animations off it holds still.
  */
 @Composable
-private fun SkeletonSection(
+internal fun SkeletonSection(
     breath: SkeletonBreath,
     tileWidth: Dp,
     tileHeight: Dp,
@@ -1464,7 +1464,7 @@ private const val SKELETON_TILES = 3
  * does, so it beats with every other breath on screen.
  */
 @androidx.compose.runtime.Stable
-private class SkeletonBreath {
+internal class SkeletonBreath {
     /** Sections on screen now; the loop runs while there is one. */
     var users by androidx.compose.runtime.mutableIntStateOf(0)
 
@@ -1473,7 +1473,7 @@ private class SkeletonBreath {
 }
 
 @Composable
-private fun rememberSkeletonBreath(): SkeletonBreath {
+internal fun rememberSkeletonBreath(): SkeletonBreath {
     val breath = remember { SkeletonBreath() }
     val moving = dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy.current.allowDecorativeMotion
     LaunchedEffect(breath, moving) {
@@ -1503,6 +1503,13 @@ internal fun skeletonBreathAt(nowMillis: Long): Float {
     return androidx.compose.animation.core.EaseInOut.transform(rising)
 }
 
+/** A placeholder's opacity at [level] of the breath: the engine's resting one while the breath holds still. */
+internal fun skeletonAlphaAt(level: Float): Float = if (level < 0f) {
+    FluidSkeletonDefaults.RestAlpha
+} else {
+    androidx.compose.ui.util.lerp(FluidSkeletonDefaults.LowAlpha, FluidSkeletonDefaults.HighAlpha, level)
+}
+
 /** One placeholder block, at the engine's skeleton opacities, breathing with [breath]. */
 @Composable
 private fun SkeletonBlock(
@@ -1518,13 +1525,7 @@ private fun SkeletonBlock(
             .drawWithCache {
                 val outline = shape.createOutline(size, layoutDirection, this)
                 onDrawBehind {
-                    val level = breath.level
-                    val alpha = if (level < 0f) {
-                        FluidSkeletonDefaults.RestAlpha
-                    } else {
-                        androidx.compose.ui.util.lerp(FluidSkeletonDefaults.LowAlpha, FluidSkeletonDefaults.HighAlpha, level)
-                    }
-                    drawOutline(outline = outline, color = ink, alpha = alpha)
+                    drawOutline(outline = outline, color = ink, alpha = skeletonAlphaAt(breath.level))
                 }
             },
     )
@@ -1652,12 +1653,18 @@ private const val CAROUSEL_SIZE = 8
 private const val LIBRARY_SIZE = 30
 
 /**
- * Up to three friends, overlapping, as one control.
+ * The friends, as one control: the engine's mosaic of faces.
  *
  * Stacked rather than listed: the header has room for a gesture, not for a row
- * of names, and overlapping faces are the one shape everybody already reads as
- * "these people, together". The count is left off deliberately — a badge would
- * turn a glance into a number to keep at zero.
+ * of names, and faces together are the one shape everybody already reads as
+ * "these people, together".
+ *
+ * Ricontrollo dei componenti (minore):
+ * - **The whole list goes to the mosaic.** It was cut to four first, so the
+ *   engine's last cell could never say how many more there are («+N»).
+ * - **A photo only where there is one.** Without a picture the cell is the
+ *   engine's initial on the friend's own colour; `Artwork` was passed for every
+ *   friend and painted its generated cover over that initial.
  */
 @Composable
 private fun FriendFaces(
@@ -1665,18 +1672,20 @@ private fun FriendFaces(
     onClick: () -> Unit,
 ) {
     val items = remember(friends) {
-        friends.take(4).map { friend ->
+        friends.map { friend ->
             FluidAvatarItem(
                 name = friend.userName,
                 key = friend.userUri,
-                image = {
-                    Artwork(
-                        url = friend.avatarUrl,
-                        title = friend.userName,
-                        modifier = Modifier.fillMaxSize(),
-                        corner = 0.dp,
-                        decodeSize = FACE,
-                    )
+                image = friend.avatarUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                    @Composable {
+                        Artwork(
+                            url = url,
+                            title = friend.userName,
+                            modifier = Modifier.fillMaxSize(),
+                            corner = 0.dp,
+                            decodeSize = FACE,
+                        )
+                    }
                 },
             )
         }

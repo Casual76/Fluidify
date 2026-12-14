@@ -48,6 +48,12 @@ import kotlinx.coroutines.delay
  * moment its turn comes (the engine has no way to take a card out of its queue: a `cancel(id)` is asked of
  * it, and until then that card shows for the instant of its entrance). Nothing new is ever handed over for
  * a session that is back.
+ *
+ * After the final check (minore): a card the app has just taken away is not «Later». Closed by the app, the card
+ * stays in the host's hands until its exit is over (about 300 ms, and paused with the app behind): a session
+ * expired again in that moment joined that very card, found it already answered `Dismissed` and called «Later»
+ * (or, answered with an action, ended without a card). Now a card joined already answered, or one the app is
+ * closing, is never taken for the listener's answer: the card is handed over again once the old one has left.
  */
 @Composable
 fun SessionExpiredNotice(
@@ -85,6 +91,7 @@ fun SessionExpiredNotice(
             val last = handed[0]?.takeIf { !it.result.isCompleted } ?: return@LaunchedEffect
             // On screen: it goes now.
             if (notifications.updateCurrent(card)) {
+                last.closedByApp = true
                 notifications.dismissCurrent()
                 return@LaunchedEffect
             }
@@ -93,13 +100,26 @@ fun SessionExpiredNotice(
             if (last.presented.await() == FluidNotificationDelivery.Presented &&
                 !last.result.isCompleted && notifications.updateCurrent(card)
             ) {
+                last.closedByApp = true
                 notifications.dismissCurrent()
             }
             return@LaunchedEffect
         }
         while (true) {
-            val next = Handed.of(scope, notifications, card).also { handed[0] = it }
-            when (next.result.await()) {
+            val before = handed[0]
+            val next = Handed.of(scope, notifications, card)
+            // The card the app is taking away, joined again (the host joins a card with the same id until its exit
+            // is over): answered before it was handed over, or closed by the app and not answered yet. Its answer
+            // is not the listener's: wait for it to leave and hand over a new one.
+            next.closedByApp = next.result.isCompleted || (before?.closedByApp == true && !before.result.isCompleted)
+            handed[0] = next
+            val result = next.result.await()
+            // A refusal is no card at all (it answers at once too): not waited out.
+            if (next.closedByApp && result != FluidNotificationResult.Rejected) {
+                delay(SessionNoticeRetakeMillis)
+                continue
+            }
+            when (result) {
                 // Unanswered: said again in a while, for as long as the session stays expired.
                 FluidNotificationResult.TimedOut -> delay(SessionNoticeAgainMillis)
                 // Swiped away: «Later».
@@ -122,6 +142,12 @@ private class Handed(
     val result: Deferred<FluidNotificationResult>,
     val presented: Deferred<FluidNotificationDelivery>,
 ) {
+    /**
+     * The app closed this card (the session was back), or this is that card joined again on its way out: its
+     * `Dismissed` is the app's, never «Later». Read and written on the main thread only.
+     */
+    var closedByApp = false
+
     companion object {
         fun of(scope: CoroutineScope, notifications: FluidNotificationHostState, card: FluidNotification): Handed {
             val result = scope.async(start = CoroutineStart.UNDISPATCHED) { notifications.showForResult(card) }
@@ -147,3 +173,9 @@ private const val SessionNoticeMillis = 60_000L
 
 /** How long an unanswered card waits before it is said again, while the session is still expired. */
 internal const val SessionNoticeAgainMillis = 120_000L
+
+/**
+ * How often a card joined on its way out is handed over again: the host keeps it until its exit is over, a few
+ * frames with the app in front, longer (the exit is paused) with the app behind.
+ */
+internal const val SessionNoticeRetakeMillis = 250L

@@ -2480,7 +2480,10 @@ private fun ToggleIcon(
 ) {
     val ink = if (active) GlassInk else GlassInkDim
     val reducedMotion = dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy.current.reducedMotion
-    val disc by animateFloatAsState(
+    // Read only where it is drawn (ricontrollo dei componenti, minore): through `by` every frame of the change
+    // recomposed this button. The disc stays still under the finger while the icon grows: the engine's own disc
+    // grows with it, but `modifier` comes before its press and no press state is handed out (a bozza for it).
+    val disc = animateFloatAsState(
         targetValue = if (stateLabel != null && active) ToggleDiscAlpha else 0f,
         animationSpec = if (reducedMotion) androidx.compose.animation.core.snap() else FluidMotion.flick(),
         label = "toggle disc",
@@ -2500,7 +2503,7 @@ private fun ToggleIcon(
                 Modifier
                     .semantics { stateDescription = stateLabel }
                     .drawBehind {
-                        val alpha = disc * (if (enabled) 1f else ToggleDisabledAlpha)
+                        val alpha = disc.value * (if (enabled) 1f else ToggleDisabledAlpha)
                         if (alpha <= 0.001f) return@drawBehind
                         val inset = ToggleDiscInset.toPx()
                         val w = size.width - inset * 2f

@@ -41,7 +41,6 @@ import dev.antigravity.fluidengine.qr.FluidZxingQr
 import dev.antigravity.fluidengine.qr.ProvideFluidQr
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionHeader
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
-import dev.antigravity.fluidengine.ui.fluid.LocalFluidLabels
 import dev.antigravity.fluidengine.ui.fluid.share.FluidQrCode
 import dev.antigravity.fluidengine.ui.fluid.share.FluidShareItem
 import dev.antigravity.fluidengine.ui.fluid.share.FluidShareSheet
@@ -187,12 +186,13 @@ internal fun JamSection() {
             )
         }
     }
-    // The engine's share sheet, with «Show as QR» (engine-qr) and localized labels across all app languages.
+    // The engine's share sheet, with «Show as QR» (engine-qr). Its words are the engine's own: Italian on an
+    // Italian phone, English otherwise (ricontrollo dei componenti, minore: not the app's 8 languages, which
+    // would mean the 31 labels of `FluidShareLabels` in six more, for the Wrapped sheet as well).
     ProvideFluidQr {
         FluidShareSheet(
             item = share,
             onDismissRequest = { share = null },
-            labels = LocalFluidLabels.current.viewer.share,
         )
     }
 }

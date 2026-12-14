@@ -152,7 +152,8 @@ internal fun AddFriendField(
                 onClick = { onAdd(typed) },
                 style = FluidButtonStyle.Tinted,
                 size = FluidButtonSize.Medium,
-                enabled = !working,
+                // `loading` alone (ricontrollo dei componenti, minore): it already stops a second tap, and with
+                // `enabled = false` too the button was veiled at 40% under its own spinner.
                 loading = working,
             )
         }
