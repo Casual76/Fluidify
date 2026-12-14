@@ -36,7 +36,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidGlassSheet
 import dev.antigravity.fluidengine.ui.fluid.FluidProgressBar
 import dev.antigravity.fluidengine.ui.fluid.FluidSheetDetent
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
-import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
 import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidTone
@@ -162,10 +161,12 @@ fun PlaylistPicker(
         // two never stand one above the other (Salto review).
         if (shown.isEmpty()) {
             if (state.playlists.isEmpty() && query.isBlank()) {
-                FluidEmptyState(
-                    title = stringResource(R.string.no_playlists_in_account),
-                    detail = "",
-                    modifier = Modifier.padding(horizontal = 18.dp),
+                // One quiet line, as it was; see DevicePicker.
+                Text(
+                    stringResource(R.string.no_playlists_in_account),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = GlassInkDim,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
                 )
             }
         } else {

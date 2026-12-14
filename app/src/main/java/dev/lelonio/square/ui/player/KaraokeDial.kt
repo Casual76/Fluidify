@@ -225,7 +225,10 @@ fun KaraokeDial(
                     shape = FluidCapsuleShape,
                     tint = if (onPicture) controlTintOnPhoto() else GlassDefaults.controlTint(),
                     optics = GlassDefaults.buttonOptics(),
-                    selected = amount > 0f,
+                    // Not lit in the accent, as the translation button is not: the
+                    // filled microphone says it is on, and the page's glyph on a pale
+                    // accent taken from the cover would not be read.
+                    selected = false,
                     interactive = true,
                 )
                 .clip(FluidCapsuleShape),

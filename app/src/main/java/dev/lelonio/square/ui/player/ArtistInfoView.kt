@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
-import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,10 +56,13 @@ fun ArtistInfoView(
             if (loading) {
                 FluidLoadingBlock(minHeight = 120.dp)
             } else {
-                FluidEmptyState(
-                    title = stringResource(R.string.no_artist_info),
-                    detail = "",
-                    modifier = Modifier.padding(horizontal = 24.dp),
+                // A quiet centred line, as it was; see CreditsView.
+                Text(
+                    stringResource(R.string.no_artist_info),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = InkDim,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 32.dp),
                 )
             }
         }

@@ -269,6 +269,7 @@ fun WrappedStories(
     // sheet over the stories. Only on the listener's tap; one at a time. The story waits meanwhile.
     val renderer = rememberFluidShareImageRenderer()
     val notifications = dev.antigravity.fluidengine.ui.fluid.LocalFluidNotificationHostState.current
+    val noticeScope = rememberCoroutineScope()
     val shareFailed = stringResource(R.string.wrapped_share_failed)
     val shareTitle = stringResource(R.string.wrapped_share)
     val heading = stringResource(R.string.wrapped_title, year)
@@ -297,20 +298,27 @@ fun WrappedStories(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failed: Exception) {
-            if (stillViewing()) {
+            val tell = stillViewing()
+            // The story first, the notice after. `show` waits until the card is on screen, and
+            // with another one up (an undo, a result) that can be a while: waited for here, the
+            // story stayed paused and Share did nothing until the queue moved. And the notice in
+            // a scope of its own, because `endShare` cancels this one.
+            if (request === started) endShare()
+            if (tell) {
                 android.util.Log.w("FluidifyWrapped", "share: " + failed.javaClass.simpleName)
                 if (notifications != null) {
-                    notifications.show(
-                        dev.antigravity.fluidengine.ui.fluid.FluidNotification.result(
-                            success = false,
-                            title = shareFailed,
-                        ),
-                    )
+                    noticeScope.launch {
+                        notifications.show(
+                            dev.antigravity.fluidengine.ui.fluid.FluidNotification.result(
+                                success = false,
+                                title = shareFailed,
+                            ),
+                        )
+                    }
                 } else {
                     android.widget.Toast.makeText(context, shareFailed, android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
-            if (request === started) endShare()
         }
     }
 

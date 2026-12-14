@@ -101,7 +101,10 @@ fun TranslationToggle(
                     shape = FluidCapsuleShape,
                     tint = if (onPicture) controlTintOnPhoto() else GlassDefaults.controlTint(),
                     optics = GlassDefaults.buttonOptics(),
-                    selected = on,
+                    // Never lit in the accent: the accent comes from the cover, and a
+                    // light one under the page's white glyph is a glyph nobody can
+                    // read. The filled glyph says it is on (see below).
+                    selected = false,
                     interactive = true,
                 ),
             contentAlignment = Alignment.Center,

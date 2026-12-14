@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words TalkBack says for controls that came from the engine and would otherwise speak only
+     Italian or English (the components pass, «Ritocchi dopo la revisione»). -->
+<resources>
+    <!-- The player's repeat button goes round three states, so it says the state in words. -->
+    <string name="repeat_state_off">Spento</string>
+    <string name="repeat_state_all">Tutti i brani</string>
+    <string name="repeat_state_one">Questo brano</string>
+    <!-- A section that opens and closes (FluidDisclosureGroup): its state, and the two actions. -->
+    <string name="disclosure_expanded">Espanso</string>
+    <string name="disclosure_collapsed">Compresso</string>
+    <string name="disclosure_expand">Espandi</string>
+    <string name="disclosure_collapse">Comprimi</string>
+</resources>

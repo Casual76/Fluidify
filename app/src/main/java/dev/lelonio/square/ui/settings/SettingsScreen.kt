@@ -1128,6 +1128,7 @@ private fun Licences() {
         title = stringResource(R.string.licences),
         summary = LICENCES.size.toString(),
         backdrop = null,
+        labels = dev.lelonio.square.ui.components.appDisclosureLabels(),
         modifier = Modifier.padding(vertical = 6.dp),
     ) {
         LICENCES.forEachIndexed { index, (what, licence) ->

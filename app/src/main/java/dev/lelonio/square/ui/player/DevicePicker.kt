@@ -42,7 +42,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidSlider
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
 import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
-import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
 import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidTone
@@ -119,10 +118,13 @@ fun DeviceList(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
             )
 
-            state.devices.isEmpty() -> FluidEmptyState(
-                title = stringResource(R.string.no_devices),
-                detail = "",
-                modifier = Modifier.padding(horizontal = 18.dp),
+            // One quiet line in the list's place, as it was: a heading in bold
+            // would outweigh the sheet's own title for what is a non-event.
+            state.devices.isEmpty() -> androidx.compose.material3.Text(
+                stringResource(R.string.no_devices),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
             )
 
             else -> Column(

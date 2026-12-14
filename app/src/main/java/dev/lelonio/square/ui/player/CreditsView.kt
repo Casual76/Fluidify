@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
-import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,10 +42,15 @@ fun CreditsView(
         when {
             loading && credits == null -> FluidLoadingBlock(minHeight = 120.dp)
 
-            credits == null || credits.isEmpty -> FluidEmptyState(
-                title = stringResource(R.string.credits_none),
-                detail = "",
-                modifier = Modifier.padding(horizontal = 28.dp),
+            // A quiet centred line on the player's glass, as it was: a
+            // `FluidEmptyState` with no illustration sets it as a bold heading
+            // flush left, in the theme's ink rather than the glass's.
+            credits == null || credits.isEmpty -> Text(
+                stringResource(R.string.credits_none),
+                style = MaterialTheme.typography.bodyMedium,
+                color = InkDim,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 40.dp),
             )
 
             else -> Column(

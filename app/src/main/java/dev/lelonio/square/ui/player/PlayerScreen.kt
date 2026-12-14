@@ -42,6 +42,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.customActions
@@ -2244,6 +2246,13 @@ internal fun Controls(
             active = state.repeatMode != Player.REPEAT_MODE_OFF,
             enabled = isInteractive && togglesEnabled && state.transportAvailable,
             onClick = onCycleRepeat,
+            stateLabel = stringResource(
+                when (state.repeatMode) {
+                    Player.REPEAT_MODE_ONE -> R.string.repeat_state_one
+                    Player.REPEAT_MODE_ALL -> R.string.repeat_state_all
+                    else -> R.string.repeat_state_off
+                },
+            ),
         )
     }
 
@@ -2459,19 +2468,60 @@ private fun ToggleIcon(
     active: Boolean,
     onClick: () -> Unit,
     enabled: Boolean = true,
+    /**
+     * What TalkBack says the button is set to, for a button that goes round more than two states.
+     *
+     * Null keeps it a switch, which shuffle is. Repeat is not: it goes off, all, one, and a switch
+     * says "on" for both of the last two and promises that a tap turns it off, when a tap from
+     * "all" goes to "one". So repeat is a plain button that says its state in words, and the lit
+     * disc a switch gets from the engine is drawn here, so the two still look like a pair.
+     */
+    stateLabel: String? = null,
 ) {
+    val ink = if (active) GlassInk else GlassInkDim
+    val reducedMotion = dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy.current.reducedMotion
+    val disc by animateFloatAsState(
+        targetValue = if (stateLabel != null && active) ToggleDiscAlpha else 0f,
+        animationSpec = if (reducedMotion) androidx.compose.animation.core.snap() else FluidMotion.flick(),
+        label = "toggle disc",
+    )
     CompositionLocalProvider(LocalFluidIconSize provides 22.dp) {
         FluidCapsuleAction(
             icon = icon,
             contentDescription = description,
             onClick = onClick,
             enabled = enabled,
-            selected = active,
-            tint = if (active) GlassInk else GlassInkDim,
+            selected = if (stateLabel == null) active else null,
+            tint = ink,
             size = 48.dp,
+            modifier = if (stateLabel == null) {
+                Modifier
+            } else {
+                Modifier
+                    .semantics { stateDescription = stateLabel }
+                    .drawBehind {
+                        val alpha = disc * (if (enabled) 1f else ToggleDisabledAlpha)
+                        if (alpha <= 0.001f) return@drawBehind
+                        val inset = ToggleDiscInset.toPx()
+                        val w = size.width - inset * 2f
+                        val h = size.height - inset * 2f
+                        if (w <= 0f || h <= 0f) return@drawBehind
+                        drawRoundRect(
+                            color = ink.copy(alpha = alpha),
+                            topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                            size = androidx.compose.ui.geometry.Size(w, h),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(minOf(w, h) / 2f),
+                        )
+                    }
+            },
         )
     }
 }
+
+/** The engine's lit disc behind a capsule action that is on (`FluidCapsuleAction(selected = true)`). */
+private const val ToggleDiscAlpha = 0.16f
+private val ToggleDiscInset = 3.dp
+private const val ToggleDisabledAlpha = 0.38f
 
 /**
  * The page's ink, which is what it should have been all along.
@@ -2630,8 +2680,13 @@ internal fun LyricsStage(
                 // Low on the right, just above the transport — where Apple puts
                 // it, and out of the way of the line being sung, which sits in
                 // the middle of the panel.
+                //
+                // Six from the bottom, as before the dial had a 48 dp target: the
+                // lens sits on the bottom of that target, and it lines up with the
+                // translation lens above it, and with where it stood, only if the
+                // target starts 6 dp up.
                 .align(Alignment.BottomEnd)
-                .padding(end = 4.dp, bottom = 4.dp),
+                .padding(end = 4.dp, bottom = 6.dp),
         )
     }
 }

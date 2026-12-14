@@ -120,8 +120,8 @@ class ListeningStatsPageTest {
             }
         }
         compose.onNodeWithTag("listening-stats-empty").assertDoesNotExist()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Minutes on this device", ignoreCase = true))
-        compose.onNodeWithText("Minutes on this device", ignoreCase = true).assertExists()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Minutes on this device"))
+        compose.onNodeWithText("Minutes on this device").assertExists()
         compose.onNodeWithText("0").assertExists()
         compose.onNodeWithTag("listening-stats-partial").assertIsDisplayed()
         compose.onNodeWithTag("listening-stats-coverage").assertDoesNotExist()
@@ -152,8 +152,8 @@ class ListeningStatsPageTest {
         compose.onAllNodesWithText("1 ascolto").onFirst().assertExists()
         compose.onNodeWithText("1 ascolti").assertDoesNotExist()
         page.performScrollToNode(hasTestTag("listening-stats-totals"))
-        compose.onNodeWithText("Ascolto", ignoreCase = true).assertExists()
-        compose.onNodeWithText("Minuto su questo dispositivo", ignoreCase = true).assertExists()
+        compose.onNodeWithText("Ascolto").assertExists()
+        compose.onNodeWithText("Minuto su questo dispositivo").assertExists()
         for (tag in listOf("listening-stats-tracks", "listening-stats-artists")) {
             page.performScrollToNode(hasTestTag(tag))
             compose.onNode(hasText("1 ascolto") and hasAnyAncestor(hasTestTag(tag))).assertExists()

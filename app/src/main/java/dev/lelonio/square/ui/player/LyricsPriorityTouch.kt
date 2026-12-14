@@ -7,6 +7,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import kotlin.math.abs
@@ -33,17 +34,21 @@ internal fun Modifier.lyricsPriorityTap(
             )
             first.consume()
             var moved = 0f
+            var lifted = false
 
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val pointer = event.changes.firstOrNull { it.id == first.id } ?: break
-                if (!pointer.pressed) break
+                if (!pointer.pressed) {
+                    lifted = pointer.isLift()
+                    break
+                }
                 val delta = pointer.positionChange()
                 moved += abs(delta.x) + abs(delta.y)
                 pointer.consume()
             }
 
-            if (moved < viewConfiguration.touchSlop) {
+            if (lifted && moved < viewConfiguration.touchSlop) {
                 currentTap()
             }
         }
@@ -73,22 +78,37 @@ internal fun Modifier.lyricsPriorityVerticalDial(
             currentDown()
             var moved = 0f
             val slop = viewConfiguration.touchSlop
+            var lifted = false
 
-            try {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val pointer = event.changes.firstOrNull { it.id == first.id } ?: break
-                    if (!pointer.pressed) break
-                    val stepY = pointer.positionChange().y
-                    pointer.consume()
-                    if (stepY != 0f) {
-                        moved += abs(stepY)
-                        currentStep(stepY, moved, slop)
-                    }
+            // Released only when the finger really comes up. A gesture the system
+            // takes away (the panel changing under it, a system gesture) and one
+            // cut short by this node leaving are neither a tap nor a drag that
+            // ended: the dial must not open, close or knock on its own.
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val pointer = event.changes.firstOrNull { it.id == first.id } ?: break
+                if (!pointer.pressed) {
+                    lifted = pointer.isLift()
+                    break
                 }
-            } finally {
-                currentRelease(moved < slop)
+                val stepY = pointer.positionChange().y
+                pointer.consume()
+                if (stepY != 0f) {
+                    moved += abs(stepY)
+                    currentStep(stepY, moved, slop)
+                }
             }
+            if (lifted) currentRelease(moved < slop)
         }
     }
 }
+
+/**
+ * True when this up is the finger leaving, false when it is a cancel.
+ *
+ * Compose turns a cancel (`ACTION_CANCEL`, the pointer node going away) into an up whose change
+ * is already consumed when it is delivered (`isInitiallyConsumed = previousPressed` in
+ * `SuspendingPointerInputModifierNodeImpl.onCancelPointerInput`). A real lift reaches the
+ * [PointerEventPass.Initial] pass unconsumed: nothing above these controls takes an up there.
+ */
+private fun PointerInputChange.isLift(): Boolean = !pressed && previousPressed && !isConsumed

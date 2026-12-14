@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleAction
+import dev.antigravity.fluidengine.ui.fluid.FluidPressGrip
 import dev.antigravity.fluidengine.ui.fluid.FluidProgressBar
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidIconSize
@@ -335,6 +336,9 @@ fun FloatingMiniPlayer(
                         enabled = state.transportAvailable && state.hasNext,
                         tint = contentColor,
                         size = ControlSize,
+                        // The pill is swiped sideways to change track, and the
+                        // swipe has to start here as well as on the words.
+                        grip = FluidPressGrip.YieldsToScroll,
                     )
                 }
             }
@@ -357,6 +361,7 @@ fun FloatingMiniPlayer(
                         enabled = state.transportAvailable,
                         tint = contentColor,
                         size = if (inline) 36.dp else ControlSize,
+                        grip = FluidPressGrip.YieldsToScroll,
                     )
                 }
             }

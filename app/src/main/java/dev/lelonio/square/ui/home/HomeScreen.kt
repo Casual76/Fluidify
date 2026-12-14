@@ -8,7 +8,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidGlassButton
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassSize
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
-import dev.antigravity.fluidengine.ui.fluid.FluidSkeleton
+import dev.antigravity.fluidengine.ui.fluid.FluidSkeletonDefaults
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
 import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
@@ -48,7 +48,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.zIndex
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
-import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.foundation.clickable
@@ -59,6 +58,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawOutline
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -212,10 +215,15 @@ fun HomeScreen(
         MainViewModel.UiState.LoggedOut -> Centered {
             AppIcon(84.dp)
             FluidifyWordmark(height = 28.dp)
-            FluidEmptyState(
-                title = stringResource(R.string.unofficial_client),
-                detail = "",
-                modifier = Modifier.padding(horizontal = 24.dp),
+            // A line under the mark, centred like everything around it. As a
+            // `FluidEmptyState` with no illustration it became a bold heading
+            // flush left under a centred logo and button.
+            Text(
+                stringResource(R.string.unofficial_client),
+                style = MaterialTheme.typography.bodyMedium,
+                color = InkDim,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 40.dp),
             )
             GlassAction(stringResource(R.string.log_in_with_spotify), onLogIn)
             // A way out of this page that is not the one button on it.
@@ -242,10 +250,14 @@ fun HomeScreen(
         }
 
         is MainViewModel.UiState.Failed -> Centered {
-            FluidEmptyState(
-                title = state.message,
-                detail = "",
-                modifier = Modifier.padding(horizontal = 24.dp),
+            // The error's own sentence, centred and quiet, as it was: not a
+            // bold heading flush left (see the signed-out page above).
+            Text(
+                state.message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = InkDim,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 40.dp),
             )
             GlassAction(stringResource(R.string.retry), onRetry)
             GlassAction(stringResource(R.string.log_out), onLogOut)
@@ -470,6 +482,8 @@ fun HomeScreen(
                 val filter = current
                 val notice = if (current == Feed.WRAPPED) null else i10HomeNotice(I10HomeFilter.valueOf(current.name), feed,
                     visibleShelves.isNotEmpty(), playlists.isNotEmpty(), recent.isNotEmpty())
+                // One breath for every placeholder on the page; see SkeletonBreath.
+                val skeletonBreath = rememberSkeletonBreath()
 
                 LazyColumn(
                     Modifier
@@ -579,7 +593,7 @@ fun HomeScreen(
                     }
                     if (wrappedHub == null && wrappedHubLoading) {
                         item(contentType = "skeleton") {
-                            SkeletonSection(tileWidth = 152.dp, tileHeight = 152.dp)
+                            SkeletonSection(skeletonBreath, tileWidth = 152.dp, tileHeight = 152.dp)
                         }
                     }
                 }
@@ -598,7 +612,7 @@ fun HomeScreen(
                 if (showForYou && feed.topTracks.isEmpty() &&
                     feed.sections[dev.lelonio.square.ui.requests.I07FeedSection.TOP_TRACKS] == dev.lelonio.square.ui.requests.I07FeedStatus.LOADING) {
                     item(contentType = "skeleton") {
-                        SkeletonSection(tileWidth = 152.dp, tileHeight = 152.dp)
+                        SkeletonSection(skeletonBreath, tileWidth = 152.dp, tileHeight = 152.dp)
                     }
                 }
 
@@ -614,7 +628,7 @@ fun HomeScreen(
                 if (showForYou && feed.jumpBackIn.isEmpty() &&
                     feed.sections[dev.lelonio.square.ui.requests.I07FeedSection.RECENT_CONTEXTS] == dev.lelonio.square.ui.requests.I07FeedStatus.LOADING) {
                     item(contentType = "skeleton") {
-                        SkeletonSection(tileWidth = 152.dp, tileHeight = 152.dp)
+                        SkeletonSection(skeletonBreath, tileWidth = 152.dp, tileHeight = 152.dp)
                     }
                 }
 
@@ -642,7 +656,7 @@ fun HomeScreen(
                 if (showReleases && feed.newReleases.isEmpty() &&
                     feed.sections[dev.lelonio.square.ui.requests.I07FeedSection.RELEASES] == dev.lelonio.square.ui.requests.I07FeedStatus.LOADING) {
                     item(contentType = "skeleton") {
-                        SkeletonSection(tileWidth = 0.dp, tileHeight = 200.dp, card = true)
+                        SkeletonSection(skeletonBreath, tileWidth = 0.dp, tileHeight = 200.dp, card = true)
                     }
                 }
 
@@ -676,7 +690,7 @@ fun HomeScreen(
                 if (showArtists && feed.topArtists.isEmpty() &&
                     feed.sections[dev.lelonio.square.ui.requests.I07FeedSection.ARTISTS] == dev.lelonio.square.ui.requests.I07FeedStatus.LOADING) {
                     item(contentType = "skeleton") {
-                        SkeletonSection(tileWidth = 120.dp, tileHeight = 120.dp, round = true)
+                        SkeletonSection(skeletonBreath, tileWidth = 120.dp, tileHeight = 120.dp, round = true)
                     }
                 }
 
@@ -1375,21 +1389,30 @@ private fun TrackTile(track: CatalogTrack, onClick: () -> Unit) {
 /**
  * A section's shape, before the section has arrived.
  *
- * Deliberately still — no shimmer. A sweep across half the page draws the eye
- * to the part of it that has nothing to look at, and these are gone within a
- * second or two anyway. What they are for is the layout: holding the space
- * means the rows that land later land in the place they already occupied.
+ * What it is for is the layout: holding the space means the rows that land
+ * later land in the place they already occupied. It breathes, as the engine's
+ * placeholders do (Alessio's call, 14/12/2026) — an opacity that comes and goes,
+ * never a sweep of light across the page — and every block on the page breathes
+ * with the same breath ([SkeletonBreath]); with animations off it holds still.
  */
 @Composable
 private fun SkeletonSection(
+    breath: SkeletonBreath,
     tileWidth: Dp,
     tileHeight: Dp,
     round: Boolean = false,
     card: Boolean = false,
 ) {
+    // Counted while it is on screen, so the breath runs only while there is a
+    // placeholder to draw: an animation left going keeps the render thread awake.
+    DisposableEffect(breath) {
+        breath.users++
+        onDispose { breath.users-- }
+    }
     Column(Modifier.padding(top = 22.dp)) {
         // Stands in for the heading.
-        FluidSkeleton(
+        SkeletonBlock(
+            breath = breath,
             modifier = Modifier
                 .padding(start = 20.dp, end = 20.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current)
                 .width(140.dp),
@@ -1397,7 +1420,8 @@ private fun SkeletonSection(
             shape = ContinuousCornerShape(6.dp),
         )
         if (card) {
-            FluidSkeleton(
+            SkeletonBlock(
+                breath = breath,
                 modifier = Modifier
                     .padding(start = 20.dp, end = 20.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current, top = 14.dp, bottom = 14.dp)
                     .fillMaxWidth(),
@@ -1412,7 +1436,8 @@ private fun SkeletonSection(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 repeat(SKELETON_TILES) {
-                    FluidSkeleton(
+                    SkeletonBlock(
+                        breath = breath,
                         modifier = Modifier.width(tileWidth),
                         height = tileHeight,
                         shape = if (round) CircleShape else ContinuousCornerShape(18.dp),
@@ -1425,6 +1450,85 @@ private fun SkeletonSection(
 
 /** Enough to reach the edge of the screen, which is all a placeholder row is. */
 private const val SKELETON_TILES = 3
+
+/**
+ * The one breath every placeholder on the home page shares.
+ *
+ * `FluidSkeleton` on its own makes a breath per block, and the page's sections
+ * are a dozen blocks or more; the engine shares one only inside its ready-made
+ * rows, tiles and paragraphs, whose group is not public (asked of the engine in
+ * the components report, «Ritocchi dopo la revisione»). So the page keeps one
+ * here: a frame loop that runs while at least one section is on screen and the
+ * motion policy allows decoration, and a level the blocks read when they draw,
+ * never in composition. The level comes off the clock, as the engine's pulse
+ * does, so it beats with every other breath on screen.
+ */
+@androidx.compose.runtime.Stable
+private class SkeletonBreath {
+    /** Sections on screen now; the loop runs while there is one. */
+    var users by androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** Where the breath is, 0 (low) to 1 (high); negative while it holds still. */
+    var level by mutableFloatStateOf(-1f)
+}
+
+@Composable
+private fun rememberSkeletonBreath(): SkeletonBreath {
+    val breath = remember { SkeletonBreath() }
+    val moving = dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy.current.allowDecorativeMotion
+    LaunchedEffect(breath, moving) {
+        breath.level = -1f
+        if (!moving) return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow { breath.users > 0 }.collectLatest { shown ->
+            if (!shown) return@collectLatest
+            while (true) {
+                androidx.compose.runtime.withFrameMillis {
+                    breath.level = skeletonBreathAt(System.currentTimeMillis())
+                }
+            }
+        }
+    }
+    return breath
+}
+
+/**
+ * The breath at [nowMillis]: up for [FluidMotion.PulseMillis], down as long, eased, counted from
+ * the clock — the engine's `FluidMotion.pulse` started at the clock's phase, which is how its
+ * own placeholders and live dots stay in step with each other.
+ */
+internal fun skeletonBreathAt(nowMillis: Long): Float {
+    val half = FluidMotion.PulseMillis
+    val phase = Math.floorMod(nowMillis, (half * 2).toLong()).toInt()
+    val rising = if (phase < half) phase.toFloat() / half else (half * 2 - phase).toFloat() / half
+    return androidx.compose.animation.core.EaseInOut.transform(rising)
+}
+
+/** One placeholder block, at the engine's skeleton opacities, breathing with [breath]. */
+@Composable
+private fun SkeletonBlock(
+    breath: SkeletonBreath,
+    modifier: Modifier,
+    height: Dp,
+    shape: androidx.compose.ui.graphics.Shape,
+) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    Box(
+        modifier
+            .height(height)
+            .drawWithCache {
+                val outline = shape.createOutline(size, layoutDirection, this)
+                onDrawBehind {
+                    val level = breath.level
+                    val alpha = if (level < 0f) {
+                        FluidSkeletonDefaults.RestAlpha
+                    } else {
+                        androidx.compose.ui.util.lerp(FluidSkeletonDefaults.LowAlpha, FluidSkeletonDefaults.HighAlpha, level)
+                    }
+                    drawOutline(outline = outline, color = ink, alpha = alpha)
+                }
+            },
+    )
+}
 
 @Composable
 private fun TrackRow(tracks: List<CatalogTrack>, onPlay: (Int) -> Unit) {

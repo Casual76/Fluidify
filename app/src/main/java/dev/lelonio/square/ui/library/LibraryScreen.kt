@@ -46,7 +46,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
-import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
 import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidTone
@@ -224,10 +223,15 @@ fun LibraryScreen(
 ) {
     when (state) {
         MainViewModel.UiState.LoggedOut -> Centered {
-            FluidEmptyState(
-                title = stringResource(R.string.app_name),
-                detail = stringResource(R.string.unofficial_client),
-                modifier = Modifier.padding(horizontal = 24.dp),
+            // The name large and the line under it centred, as the page around them
+            // is. A `FluidEmptyState` with no illustration set both flush left.
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displayLarge)
+            Text(
+                stringResource(R.string.unofficial_client),
+                style = MaterialTheme.typography.bodyMedium,
+                color = InkDim,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 40.dp),
             )
             GlassAction(stringResource(R.string.log_in_with_spotify), onLogIn)
             // A way out of this page that is not the one button on it.
@@ -254,10 +258,13 @@ fun LibraryScreen(
         }
 
         is MainViewModel.UiState.Failed -> Centered {
-            FluidEmptyState(
-                title = state.message,
-                detail = "",
-                modifier = Modifier.padding(horizontal = 24.dp),
+            // The error's own sentence, centred and quiet, as it was.
+            Text(
+                state.message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = InkDim,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 40.dp),
             )
             GlassAction(stringResource(R.string.retry), onRetry)
             GlassAction(stringResource(R.string.log_out), onLogOut)

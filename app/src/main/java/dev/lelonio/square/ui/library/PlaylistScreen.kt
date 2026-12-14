@@ -4,26 +4,20 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleAction
-import dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonGroup
-import dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonGroupItem
-import dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonGroupSeparator
-import dev.antigravity.fluidengine.ui.fluid.FluidGlassIconButton
-import dev.antigravity.fluidengine.ui.fluid.FluidGlassSize
 import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidSwipeAction
 import dev.antigravity.fluidengine.ui.fluid.FluidSwipeActionsContainer
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
-import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidIconSize
-import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.fluidReadingWidth
-import dev.antigravity.fluidengine.ui.fluid.fluidSwipeActions
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import dev.antigravity.fluidengine.ui.fluid.fluidContextMenuAnchor
+import dev.antigravity.fluidengine.ui.fluid.glassSurface
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidSwipeState
 import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
+import dev.antigravity.fluidengine.ui.theme.FluidEmptyStateDefaults
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import dev.lelonio.square.ui.player.GlassFilm
@@ -35,6 +29,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -114,6 +109,7 @@ import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.Artwork
 import dev.antigravity.fluidengine.ui.fluid.FluidFastScroller
 import dev.lelonio.square.ui.components.GlassButton
+import dev.lelonio.square.ui.components.seeThroughSwipe
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.lelonio.square.ui.theme.InkDim
 import dev.lelonio.square.ui.theme.rememberArtworkColor
@@ -127,6 +123,7 @@ import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.fill.ArrowCircleDown
 import com.adamglin.phosphoricons.fill.Check
 import com.adamglin.phosphoricons.fill.MagnifyingGlass
+import com.adamglin.phosphoricons.regular.MagnifyingGlass
 import com.adamglin.phosphoricons.fill.Pause
 import com.adamglin.phosphoricons.fill.Play
 import com.adamglin.phosphoricons.fill.Stop
@@ -757,37 +754,54 @@ fun PlaylistScreen(
                 // The one empty list in the app that is a question rather than
                 // an answer: there may well be music here, and nobody has been
                 // allowed to look.
+                //
+                // A sentence, not a heading: it stays the quiet centred line it
+                // was. `FluidEmptyState` without an illustration would set it as a
+                // bold title flush left, with an empty detail line under it.
                 state.needsPermission -> item(contentType = "status") {
-                    FluidEmptyState(
-                        title = stringResource(R.string.local_files_needs_permission),
-                        detail = "",
-                        actionLabel = stringResource(R.string.local_files_allow),
-                        onAction = onAskLocalPermission,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 28.dp),
-                    )
+                    StatusBox {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            StatusMessage(stringResource(R.string.local_files_needs_permission))
+                            Spacer(Modifier.height(14.dp))
+                            FluidButton(
+                                text = stringResource(R.string.local_files_allow),
+                                onClick = onAskLocalPermission,
+                                style = FluidButtonStyle.Tinted,
+                                grip = dev.antigravity.fluidengine.ui.fluid.FluidPressGrip.YieldsToScroll,
+                            )
+                        }
+                    }
                 }
 
+                // Errors are whatever the server said, often two lines: centred
+                // and quiet, as before.
                 state.error != null -> item(contentType = "status") {
-                    FluidEmptyState(
-                        title = state.error,
-                        detail = "",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 28.dp),
-                    )
+                    StatusBox { StatusMessage(state.error) }
                 }
 
+                // A search inside the record with nothing to show is the one
+                // "nothing here" with a title and a reason, so it takes the
+                // engine's empty state with its symbol, which centres it. An
+                // empty record says two words and stays a line.
                 visible.isEmpty() -> item(contentType = "status") {
-                    FluidEmptyState(
-                        title = if (query.isBlank()) stringResource(R.string.no_tracks)
-                        else stringResource(R.string.no_results_for, query),
-                        detail = "",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 28.dp),
-                    )
+                    if (query.isBlank()) {
+                        StatusBox { StatusMessage(stringResource(R.string.no_tracks)) }
+                    } else {
+                        FluidEmptyState(
+                            title = stringResource(R.string.no_results_for, query),
+                            detail = stringResource(R.string.wf_i14_no_results_detail),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 12.dp),
+                            illustration = {
+                                dev.antigravity.fluidengine.ui.fluid.FluidIcon(
+                                    imageVector = PhosphorIcons.Regular.MagnifyingGlass,
+                                    contentDescription = null,
+                                    size = FluidEmptyStateDefaults.IconSize,
+                                )
+                            },
+                        )
+                    }
                 }
 
                 else -> itemsIndexed(
@@ -815,11 +829,7 @@ fun PlaylistScreen(
                         unavailable = offline &&
                             !track.uri.startsWith("local:") &&
                             trackDownload(track) != DownloadState.Done,
-                        modifier = Modifier.fluidSwipeActions(
-                            state = swipe,
-                            endAction = queueAction,
-                            fill = Color.Transparent,
-                        ),
+                        modifier = Modifier.seeThroughSwipe(swipe, endAction = queueAction),
                     )
                 }
             }
@@ -959,10 +969,13 @@ fun PlaylistScreen(
         var capsuleBounds by remember {
             androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
         }
-        val chromeBackdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop()
-        FluidGlassButtonGroup(
-            backdrop = chromeBackdrop,
-            size = FluidGlassSize.Compact,
+        // The app's own capsule and back button, not `FluidGlassButtonGroup` and
+        // `FluidGlassIconButton`, until FY-67: on a cover they take the photo
+        // tints (`floatingTintOnPhoto`, `controlTintOnPhoto` through
+        // `LocalOnPicture`), and the engine's buttons cannot be handed a tint.
+        // Their contrast on a light or a dark sleeve matters more than the
+        // migration (components report, «Ritocchi dopo la revisione»).
+        GlassCapsule(
             modifier = Modifier
                 .padding(top = contentPadding.calculateTopPadding() + 8.dp, end = 14.dp)
                 .align(Alignment.TopEnd)
@@ -974,16 +987,21 @@ fun PlaylistScreen(
                     alpha = (1f - collapseFraction()) * (if (menuShown()) 0f else 1f)
                 },
         ) {
-            FluidGlassButtonGroupItem(
+            CapsuleAction(
                 icon = PhosphorIcons.Regular.Export,
-                contentDescription = stringResource(R.string.copy_link),
+                description = stringResource(R.string.copy_link),
                 onClick = onShare,
                 enabled = chromeExpanded,
             )
-            FluidGlassButtonGroupSeparator()
-            FluidGlassButtonGroupItem(
+            Box(
+                Modifier
+                    .height(20.dp)
+                    .width(1.dp)
+                    .background(dev.lelonio.square.ui.theme.glassFilm(0.22f)),
+            )
+            CapsuleAction(
                 icon = PhosphorIcons.Regular.DotsThree,
-                contentDescription = stringResource(R.string.more),
+                description = stringResource(R.string.more),
                 onClick = { capsuleBounds?.let(onMenuAt) },
                 enabled = chromeExpanded,
             )
@@ -992,19 +1010,20 @@ fun PlaylistScreen(
         // Floating rather than a top bar: the list scrolls under it, so the
         // picture stays uninterrupted. It gives way to the collapsed bar, which
         // carries a back button of its own.
-        FluidGlassIconButton(
+        GlassButton(
             onClick = onBack,
-            size = 48.dp,
-            backdrop = chromeBackdrop,
-            enabled = chromeExpanded,
             modifier = Modifier
                 .padding(top = contentPadding.calculateTopPadding() + 8.dp, start = 14.dp)
                 .align(Alignment.TopStart)
+                .size(42.dp)
                 .graphicsLayer { alpha = 1f - collapseFraction() },
+            contentHeight = 42.dp,
+            contentPadding = 0.dp,
         ) {
             Icon(
                 PhosphorIcons.Regular.ArrowLeft,
                 contentDescription = stringResource(R.string.back),
+                tint = dev.lelonio.square.ui.theme.Ink,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -1452,25 +1471,79 @@ private fun Modifier.heroCollapse(
 @Composable
 fun CapsuleFace() {
     Row(
-        Modifier.height(48.dp).padding(horizontal = 4.dp),
+        Modifier.height(42.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             PhosphorIcons.Regular.Export,
             contentDescription = null,
             tint = dev.lelonio.square.ui.theme.Ink,
-            modifier = Modifier.padding(horizontal = 12.dp).size(20.dp),
+            modifier = Modifier.padding(horizontal = 13.dp).size(19.dp),
         )
-        FluidGlassButtonGroupSeparator()
+        Box(
+            Modifier
+                .height(20.dp)
+                .width(1.dp)
+                .background(dev.lelonio.square.ui.theme.glassFilm(0.22f)),
+        )
         Icon(
             PhosphorIcons.Regular.DotsThree,
             contentDescription = null,
             tint = dev.lelonio.square.ui.theme.Ink,
-            modifier = Modifier.padding(horizontal = 12.dp).size(20.dp),
+            modifier = Modifier.padding(horizontal = 13.dp).size(19.dp),
         )
     }
 }
 
+@Composable
+private fun GlassCapsule(
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit,
+) {
+    // The engine's floating glass, on a photograph: the same family as the bar
+    // and the pill, with the film the engine keeps for pictures. It was the
+    // app's own renderer until 3.0, with a hand-drawn edge on top; the engine's
+    // rim is the edge now, and there is one.
+    Row(
+        modifier
+            .height(42.dp)
+            .glassSurface(
+                state = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current
+                    ?: dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop(),
+                tint = dev.antigravity.fluidengine.ui.fluid.GlassDefaults.floatingTintOnPhoto(),
+                shape = dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape,
+                role = dev.antigravity.fluidengine.ui.fluid.GlassRole.Floating,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+/** One half of [GlassCapsule], sized so the two halves are the same target. */
+@Composable
+private fun CapsuleAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    /** False while the collapsed bar owns the touch; see `chromeExpanded`. */
+    enabled: Boolean = true,
+) {
+    Box(
+        Modifier
+            .size(width = 46.dp, height = 42.dp)
+            .fluidPressable(onClick = onClick, enabled = enabled, pressedScale = 0.92f),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = description,
+            tint = dev.lelonio.square.ui.theme.Ink,
+            modifier = Modifier.size(19.dp),
+        )
+    }
+}
+
+/** On the cover, so the app's [GlassButton] with the photo tint until FY-67; see [GlassCapsule]. */
 @Composable
 private fun CircleAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -1480,15 +1553,26 @@ private fun CircleAction(
     /** Lit in the accent when the thing it switches is on. */
     active: Boolean = false,
 ) {
-    FluidGlassIconButton(
+    // Animated, because this one is now a switch: a state that changes under
+    // the finger has to be seen changing.
+    val tint by androidx.compose.animation.animateColorAsState(
+        if (active) MaterialTheme.colorScheme.primary else dev.lelonio.square.ui.theme.Ink,
+        label = "circle action",
+    )
+    GlassButton(
         onClick = onClick,
-        size = size,
-        selected = active,
-        backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
+        // See GlassCapsule: over the page's flat colour the refraction has
+        // nothing to bend, and only the film and the rim say this is glass.
+        modifier = Modifier
+            .size(size)
+            .border(0.6.dp, dev.lelonio.square.ui.theme.glassEdge(0.30f), CircleShape),
+        contentHeight = size,
+        contentPadding = 0.dp,
     ) {
         Icon(
             icon,
             contentDescription = description,
+            tint = tint,
             modifier = Modifier.size(size * 0.44f),
         )
     }
@@ -2043,6 +2127,29 @@ fun openLinkOf(uri: String): String {
     }
     val kind = uri.split(':').getOrNull(1) ?: "playlist"
     return "https://open.spotify.com/$kind/$id"
+}
+
+/** The room a status takes in the list, with what it says in the middle. */
+@Composable
+private fun StatusBox(content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 180.dp)
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+/** A status in a sentence: quiet and centred, never a heading. */
+@Composable
+private fun StatusMessage(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
 }
 
 private fun TrackSort.comparator(): Comparator<CatalogTrack> = when (this) {

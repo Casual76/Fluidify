@@ -12,12 +12,17 @@ import dev.antigravity.fluidengine.ui.fluid.fluidReadingWidth
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollEdge
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidEdgeOverscroll
 import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
+import dev.antigravity.fluidengine.ui.theme.FluidEmptyStateDefaults
+import dev.antigravity.fluidengine.ui.fluid.FluidIcon
+import dev.antigravity.fluidengine.ui.fluid.FluidPressGrip
+import com.adamglin.phosphoricons.regular.MagnifyingGlass
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidStatusBadge
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -40,7 +45,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -55,12 +59,12 @@ import dev.lelonio.square.data.SearchResultScope
 import dev.lelonio.square.data.countOf
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.Artwork
+import dev.lelonio.square.ui.components.seeThroughSwipe
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.testTag
 import dev.antigravity.fluidengine.ui.fluid.FluidSwipeAction
-import dev.antigravity.fluidengine.ui.fluid.fluidSwipeActions
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidSwipeState
 import com.adamglin.phosphoricons.regular.Queue
 import com.adamglin.phosphoricons.regular.Trash
@@ -227,37 +231,30 @@ fun SearchScreen(
                 )
             }
 
+            // The server's sentence, often two lines long: a quiet centred line,
+            // as it was, and not a bold heading flush left (which is what
+            // `FluidEmptyState` makes of it without an illustration).
             state.error != null -> item(contentType = "status") {
-                val canRetry = state.retryAvailable && retryOnline &&
-                    state.resultScope != SearchResultScope.DOWNLOADS_NETWORK_FALLBACK
-                if (canRetry) {
-                    FluidEmptyState(
-                        title = state.error,
-                        detail = "",
-                        actionLabel = stringResource(R.string.wf_i07_search_retry),
-                        onAction = onRetrySearch,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 32.dp, vertical = 40.dp),
-                    )
-                } else {
-                    FluidEmptyState(
-                        title = state.error,
-                        detail = "",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 32.dp, vertical = 40.dp),
-                    )
+                StatusBox {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Message(state.error)
+                        if (state.retryAvailable && retryOnline &&
+                            state.resultScope != SearchResultScope.DOWNLOADS_NETWORK_FALLBACK) SearchRetry(onRetrySearch)
+                    }
                 }
             }
 
+            // The empty search page, which is the engine's empty state with its
+            // symbol: the symbol centres it, and the line under the title says
+            // what can be looked for rather than being left blank.
             state.query.isBlank() && history.isEmpty() && !hasPendingHistoryRemoval -> item(contentType = "status") {
                 FluidEmptyState(
                     title = stringResource(R.string.search_prompt),
-                    detail = "",
+                    detail = stringResource(R.string.search_placeholder),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 32.dp, vertical = 40.dp),
+                        .padding(horizontal = 32.dp, vertical = 28.dp),
+                    illustration = { EmptySymbol() },
                 )
             }
 
@@ -307,12 +304,7 @@ fun SearchScreen(
                             explicit = track.explicit,
                             modifier = Modifier
                                 .testTag("search-history-row")
-                                .fluidSwipeActions(
-                                    swipe,
-                                    startAction = removeAction,
-                                    endAction = queueAction,
-                                    fill = Color.Transparent,
-                                ),
+                                .seeThroughSwipe(swipe, startAction = removeAction, endAction = queueAction),
                         )
                     } else if (opened != null) {
                         // An artist, album or playlist opened from the results
@@ -328,28 +320,29 @@ fun SearchScreen(
                             onMenu = null,
                             modifier = Modifier
                                 .testTag("search-history-row")
-                                .fluidSwipeActions(
-                                    swipe,
-                                    startAction = removeAction,
-                                    fill = Color.Transparent,
-                                ),
+                                .seeThroughSwipe(swipe, startAction = removeAction),
                         )
                     }
                 }
                 item(contentType = "tail") { Box(Modifier.height(24.dp)) }
             }
 
+            // Nothing found online is a heading and a reason, with the symbol;
+            // nothing found among the downloads is already two sentences (what
+            // was searched, and where), so it stays the quiet centred line.
             state.results.isEmpty -> item(contentType = "status") {
-                FluidEmptyState(
-                    title = stringResource(
-                        if (localResults) R.string.search_downloads_empty else R.string.no_results_for,
-                        state.query,
-                    ),
-                    detail = "",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 32.dp, vertical = 40.dp),
-                )
+                if (localResults) {
+                    StatusBox { Message(stringResource(R.string.search_downloads_empty, state.query)) }
+                } else {
+                    FluidEmptyState(
+                        title = stringResource(R.string.no_results_for, state.query),
+                        detail = stringResource(R.string.wf_i14_no_results_detail),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 32.dp, vertical = 28.dp),
+                        illustration = { EmptySymbol() },
+                    )
+                }
             }
 
             else -> {
@@ -361,20 +354,21 @@ fun SearchScreen(
                     Kind.ALBUMS -> state.results.albums.isEmpty()
                     Kind.PLAYLISTS -> state.results.playlists.isEmpty()
                 }
+                // A sentence with a way out under it: the centred line and the
+                // plain button, as before the components pass.
                 if (categoryEmpty) item(contentType = "category-empty") {
-                    FluidEmptyState(
-                        title = stringResource(
-                            R.string.wf_i10_search_category_empty,
-                            stringResource(kind.label),
-                            state.query,
-                        ),
-                        detail = "",
-                        actionLabel = stringResource(R.string.wf_i10_show_all),
-                        onAction = { kind = Kind.ALL },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 32.dp, vertical = 40.dp),
-                    )
+                    StatusBox {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Message(stringResource(R.string.wf_i10_search_category_empty,
+                                stringResource(kind.label), state.query))
+                            FluidButton(
+                                text = stringResource(R.string.wf_i10_show_all),
+                                onClick = { kind = Kind.ALL },
+                                style = FluidButtonStyle.Plain,
+                                grip = FluidPressGrip.YieldsToScroll,
+                            )
+                        }
+                    }
                 }
                 val tracks = state.results.tracks
                     .let { if (all && !localResults) it.take(TOP_RESULTS) else it }
@@ -408,11 +402,7 @@ fun SearchScreen(
                             badge = stringResource(R.string.lyrics_match)
                                 .takeIf { track.uri in state.results.lyricMatches },
                             explicit = track.explicit,
-                            modifier = Modifier.fluidSwipeActions(
-                                state = swipe,
-                                endAction = queueAction,
-                                fill = Color.Transparent,
-                            ),
+                            modifier = Modifier.seeThroughSwipe(swipe, endAction = queueAction),
                         )
                     }
                 }
@@ -442,9 +432,10 @@ fun SearchScreen(
 
 @Composable
 private fun SearchRetry(onRetry: () -> Unit) {
-    dev.antigravity.fluidengine.ui.fluid.FluidButton(
+    FluidButton(
         text = stringResource(R.string.wf_i07_search_retry), onClick = onRetry,
-        style = dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle.Plain,
+        style = FluidButtonStyle.Plain,
+        grip = FluidPressGrip.YieldsToScroll,
     )
 }
 
@@ -589,6 +580,9 @@ private fun ResultRow(
                     onClick = onMenu,
                     tint = InkDim,
                     size = 48.dp,
+                    // One on every row, along the edge the thumb scrolls from:
+                    // it gives the finger back to the list and to the swipe.
+                    grip = FluidPressGrip.YieldsToScroll,
                 )
             }
         } else {
@@ -607,6 +601,28 @@ private fun Message(text: String) {
         style = MaterialTheme.typography.bodyMedium,
         color = InkDim,
         textAlign = TextAlign.Center,
+    )
+}
+
+/** The room a status takes in the list, with what it says in the middle. */
+@Composable
+private fun StatusBox(content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 220.dp)
+            .padding(horizontal = 32.dp, vertical = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+/** The symbol over the search page's empty states, at the engine's size for one. */
+@Composable
+private fun EmptySymbol() {
+    FluidIcon(
+        imageVector = PhosphorIcons.Regular.MagnifyingGlass,
+        contentDescription = null,
+        size = FluidEmptyStateDefaults.IconSize,
     )
 }
 

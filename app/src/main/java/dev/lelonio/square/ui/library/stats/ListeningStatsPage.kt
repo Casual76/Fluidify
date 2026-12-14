@@ -78,10 +78,9 @@ import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
-import dev.antigravity.fluidengine.ui.theme.FluidMetricTile
-import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.antigravity.fluidengine.ui.theme.FluidToneTile
 import dev.lelonio.square.R
+import dev.lelonio.square.ui.components.appDisclosureLabels
 import dev.lelonio.square.ui.components.Artwork
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.HistoryCoverage
@@ -177,6 +176,13 @@ fun ListeningStatsPage(
     val date = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM).withLocale(locale).withZone(period.zone)
     fun time(at: Long) = date.format(Instant.ofEpochMilli(at))
     fun count(value: Long) = numbers.format(value)
+    // The page's own words for the two sections that open, in the app's language: they were
+    // translated into all eight before the sections became `FluidDisclosureGroup`, whose own
+    // words speak only Italian or English.
+    val detailLabels = appDisclosureLabels(
+        expand = stringResource(R.string.listening_stats_show_details),
+        collapse = stringResource(R.string.listening_stats_hide_details),
+    )
 
     FluidScreen(
         title = stringResource(R.string.listening_stats_page_title),
@@ -340,6 +346,7 @@ fun ListeningStatsPage(
                     state = disclosure,
                     backdrop = currentCanvasBackdrop(),
                     onExpandedChange = { calculationExpanded = it },
+                    labels = detailLabels,
                     modifier = Modifier.testTag("listening-stats-calculation-toggle"),
                 ) {
                     FluidListRow(title = stringResource(R.string.listening_stats_minutes),
@@ -363,6 +370,7 @@ fun ListeningStatsPage(
                         state = disclosure,
                         backdrop = currentCanvasBackdrop(),
                         onExpandedChange = { importsExpanded = it },
+                        labels = detailLabels,
                         modifier = Modifier.testTag("listening-stats-imports-toggle"),
                     ) {
                         Column(Modifier.testTag("listening-stats-receipts-anchor")) {
@@ -558,32 +566,40 @@ private fun SongOfTheMonth(track: CatalogTrack, plays: String) {
 @Composable
 private fun StatsTotals(plays: String, playsLabel: String, minutes: String, minutesLabel: String) {
     val scale = LocalDensity.current.fontScale
+    val playsColor = MaterialTheme.colorScheme.primary
+    val minutesColor = MaterialTheme.colorScheme.tertiary
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("listening-stats-totals")) {
         // The large text decides whether two metrics fit; narrow phones and large fonts stack.
         // Side by side the two panes share the taller one's height, whatever its label wraps to.
         if (maxWidth / scale >= 300.dp) Row(Modifier.height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric(plays, playsLabel, FluidTone.Info,
+            Metric(plays, playsLabel, playsColor,
                 Modifier.weight(1f).fillMaxHeight().testTag("listening-stats-plays"))
-            Metric(minutes, minutesLabel, FluidTone.Neutral,
+            Metric(minutes, minutesLabel, minutesColor,
                 Modifier.weight(1f).fillMaxHeight().testTag("listening-stats-minutes"))
         } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric(plays, playsLabel, FluidTone.Info, Modifier.testTag("listening-stats-plays"))
-            Metric(minutes, minutesLabel, FluidTone.Neutral, Modifier.testTag("listening-stats-minutes"))
+            Metric(plays, playsLabel, playsColor, Modifier.testTag("listening-stats-plays"))
+            Metric(minutes, minutesLabel, minutesColor, Modifier.testTag("listening-stats-minutes"))
         }
     }
 }
 
+/**
+ * One total: the number large, what it counts under it, on a pane of the page's glass.
+ *
+ * Built here rather than with `FluidMetricTile`, which draws its `detail` line even when there is
+ * none (an empty line under the number) and capitalises the label with `uppercase()` in no
+ * language, so a Turkish label loses its dotted capital I. Both are asked of the engine in the
+ * components report («Ritocchi dopo la revisione»).
+ */
 @Composable
-private fun Metric(value: String, label: String, tone: FluidTone, modifier: Modifier = Modifier) {
-    FluidMetricTile(
-        label = label,
-        value = value,
-        detail = "",
-        tone = tone,
-        glass = true,
-        modifier = modifier,
-    )
+private fun Metric(value: String, label: String, color: Color, modifier: Modifier = Modifier) {
+    FluidListGroup(modifier, glass = true) {
+        Column(Modifier.padding(PanePadding), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(value, style = FluidTextStyles.largeNumeric, color = color)
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 private fun Long.quantity(): Int = coerceAtMost(Int.MAX_VALUE.toLong()).toInt()

@@ -290,7 +290,8 @@ private fun LogIn(
             onClick = onLogIn,
             style = FluidButtonStyle.Filled,
             size = FluidButtonSize.Large,
-            enabled = !connecting,
+            // Only `loading`, which already blocks a second tap: with `enabled = false`
+            // as well the main button went pale while the browser was opening.
             loading = connecting,
         )
     }

@@ -136,7 +136,8 @@ internal fun WebApiSetupInline(
             onClick = onConnect,
             style = FluidButtonStyle.Filled,
             size = FluidButtonSize.Large,
-            enabled = !state.connecting,
+            // Only `loading`: it already keeps the button from starting twice, and
+            // `enabled = false` on top veiled it at 40 %, so it looked switched off.
             loading = state.connecting,
             modifier = Modifier.padding(top = 16.dp),
         )

@@ -8,7 +8,7 @@ Questo rapporto racconta cosa è stato aggiornato su Fluidify (ramo `t3/fluidify
 
 ### Componenti comuni, avvisi e schermate di supporto
 - **Avviso di sessione scaduta**: al posto della vecchia striscia di vetro disegnata a mano, compare ora come una vera notifica Fluid in alto, con i due tasti «Riconnetti» e «Più tardi» integrati e chiusura pulita.
-- **Salvataggio immagini Wrapped**: i vecchi fumetti grigi di sistema (`Toast`) vengono sostituiti dalle notifiche Fluid (con ripiego automatico se il contenitore delle notifiche non è attivo; resta solo da spostare il punto di collegamento in `SquareApp.kt` quando verrà unito il ramo prestazioni).
+- **Salvataggio immagini Wrapped**: i vecchi fumetti grigi di sistema (`Toast`) vengono sostituiti dalle notifiche Fluid (con ripiego automatico se il contenitore delle notifiche non è attivo). Per il salvataggio il ripiego è oggi sempre attivo, quindi si vede ancora il `Toast`: l'elemento resta aperto finché il ramo prestazioni non sposta `rememberWrappedFileSave()` sotto il provider delle notifiche (vedi sezione 7).
 - **Dialoghi di conferma e avviso**: gli avvisi sulle modifiche playlist, sullo svuotamento dei download, sulla cancellazione della cronologia e sulla spiegazione del badge Soloist ora si chiudono con l'animazione fluida del vetro invece di sparire di colpo.
 - **Foglio azioni brano/playlist (`TrackSheet`)**: è diventato un vero foglio di vetro Fluid con maniglia superiore, trascinamento col dito per chiuderlo e righe uniformi con risposta elastica al tocco.
 - **Pannello Amici e scheda brano condiviso**: il campo per aggiungere un amico è ora un campo di testo Fluid con pulsante tinto e rotellina integrata; le righe amici e i pulsanti «Riproduci» e «Salva» della scheda di condivisione usano gli stessi controlli Fluid del resto dell'app.
@@ -17,25 +17,25 @@ Questo rapporto racconta cosa è stato aggiornato su Fluidify (ramo `t3/fluidify
 
 ### Lettore e mini player
 - **Mini player e pulsanti Casuale / Ripeti**: via i vecchi cerchi con l'onda grigia di Material 3; i tasti rispondono al dito con il rimbalzo elastico Fluid, mantenendo la rotellina di caricamento intorno a Play/Pausa.
-- **Pulsante Crediti, pannelli Coda / Crediti / Info artista**: il tasto «Crediti» è un vero tasto di vetro Fluid da 48 dp, mentre gli stati vuoti e di caricamento usano i blocchi standard Fluid.
+- **Pulsante Crediti, pannelli Coda / Crediti / Info artista**: il caricamento usa il blocco standard Fluid; il tasto «Crediti» e gli stati vuoti restano quelli di prima (vedi sezione 7: il tasto aspetta la tinta su foto, FY-67).
 - **Foglio «Aggiungi a playlist»**: aperto dal lettore o dal menu di un brano, ha ora la maniglia del foglio Fluid, le altezze di aggancio (medio/grande), la chiusura col dito e righe Fluid con risposta tattile; errori e conferme usano i messaggi in linea Fluid.
 - **Pannello Dispositivi («Riproduci su») e sezione Jam**: il tasto Aggiorna è un tasto di vetro Fluid, le righe dei dispositivi, «Continua sull'orologio» e le azioni Jam sono righe Fluid senza doppio vetro (così lo scorrimento resta leggero), e il foglio «Condividi» della Jam ora parla tutte e 8 le lingue dell'app.
 - **Traduzione e cursore Karaoke sopra i testi**: ricostruiti in Fluidify sopra la superficie di vetro reale dell'engine e con le molle Fluid, così rispondono al dito con il bagliore liquido senza più scalare il vetro in modo scorretto e senza farsi rubare il tocco dallo scorrimento dei testi o dalla chiusura del lettore.
 
 ### Playlist, Album e Pagine Artista
 - **Barra superiore chiusa allo scorrimento**: i 5 vecchi pulsanti Material 3 (Indietro, Cerca, Casuale, Scarica, Play) sono ora azioni Fluid coerenti e continue con il resto delle barre.
-- **Capsula in alto a destra (Condividi + «…»)** e **tasto Indietro flottante**: la capsula è un gruppo di vetro unico dell'engine (`FluidGlassButtonGroup`) con separatore interno nativo e passaggio fluido verso il menu; il tasto Indietro sale da 42 dp a 48 dp, più comodo da toccare senza errori.
-- **Pulsanti dell'intestazione**: Casuale, Salva in libreria e Tieni sull'orologio sono tasti tondi di vetro Fluid senza bordi disegnati a mano; **Play/Pausa** e **Segui / Seguito** sono ora pillole `FluidButton` (vetro tinto in evidenza su Android 13+ con contrasto garantito) che si compattano automaticamente quando ci sono più pulsanti affiancati.
+- **Capsula in alto a destra (Condividi + «…»)** e **tasto Indietro flottante**: restano quelli di prima, con la tinta su foto che li tiene leggibili su copertine chiare e scure. Aspettano FY-67 (sezione 7).
+- **Pulsanti dell'intestazione**: Casuale, Salva in libreria e Tieni sull'orologio restano i tasti tondi di prima, per la tinta su foto (FY-67, sezione 7); **Play/Pausa** e **Segui / Seguito** sono ora pillole `FluidButton` (vetro tinto in evidenza su Android 13+ con contrasto garantito) che si compattano automaticamente quando ci sono più pulsanti affiancati.
 - **Trascinamento per mettere in coda (`Swipe`)**: via il gesto artigianale; ora le righe usano il trascinamento nativo dell'engine con capsula a comparsa, sfondo trasparente sulla copertina sfocata e azioni TalkBack automatiche.
-- **Stati vuoti, errori e permesso file locali**: usano `FluidLoadingBlock` e `FluidEmptyState` con pulsante integrato per concedere il permesso.
+- **Stati vuoti, errori e permesso file locali**: il caricamento usa `FluidLoadingBlock`; una ricerca senza risultati è un `FluidEmptyState` con il simbolo, il resto torna al messaggio centrato (sezione 7).
 
 ### Libreria, Cronologia e Statistiche
 - **Libreria**: il selettore crescente/decrescente accanto a Ordina e i pulsanti Accedi / Riprova / Esci / Impostazioni abbandonano il vecchio `GlassButton`; gli avvisi «Sei offline» e «Collega la tua app Spotify» diventano `FluidInlineMessage`; la vista a lista delle raccolte usa `FluidListRow` col menu contestuale nativo.
 - **Cronologia ascolti**: invece di tante schede staccate una per riga, le voci formano finalmente un'unica lista raggruppata continua (`fluidGroupedItems`), più pulita da leggere e più leggera da scorrere.
-- **Statistiche di ascolto**: i riquadri Ascolti e Minuti usano le tessere metriche di vetro Fluid (`FluidMetricTile`); le sezioni apribili «Come viene calcolato» e «Importazioni recenti» usano `FluidDisclosureGroup`, dove il vetro del contenuto si stacca elasticamente dal titolo quando lo apri.
+- **Statistiche di ascolto**: i riquadri Ascolti e Minuti restano le tessere di vetro costruite in Fluidify (sezione 7); le sezioni apribili «Come viene calcolato» e «Importazioni recenti» usano `FluidDisclosureGroup`, dove il vetro del contenuto si stacca elasticamente dal titolo quando lo apri.
 
 ### Home, Ricerca e Soloist
-- **Home**: i pulsanti degli stati disconnesso/errore usano `FluidGlassButton` e `FluidButton(Plain)`; i segnaposto durante il caricamento diventano `FluidSkeleton` (che rispetta «Riduci animazioni»); il gruppo di volti degli amici nell'intestazione diventa `FluidAvatarStack` con bersaglio comodo da 48 dp e iniziali di ripiego se manca la foto.
+- **Home**: i pulsanti degli stati disconnesso/errore usano `FluidGlassButton` e `FluidButton(Plain)`; i segnaposto durante il caricamento pulsano con un solo respiro per tutta la pagina, alle opacità di `FluidSkeleton`, e stanno fermi con «Riduci animazioni» (sezione 7); il gruppo di volti degli amici nell'intestazione diventa `FluidAvatarStack` con bersaglio comodo da 48 dp e iniziali di ripiego se manca la foto.
 - **Ricerca**: anche i brani nei risultati (non più solo le ricerche recenti) usano il trascinamento nativo dell'engine per accodare, e il vecchio file `SwipeToQueue.kt` è stato eliminato del tutto. Titoli sezione, stati vuoti, pulsante «Cancella» e righe risultato (con badge «Testo» e tasto «…» portato a 48 dp) usano tutti i componenti Fluid.
 - **Riga DJ di Spotify (Soloist in Home)**: ora è racchiusa in una card di vetro Fluid coerente con Cronologia e Statistiche.
 
@@ -64,11 +64,11 @@ Legenda stato:
 |---|---|---|---|
 | 1 | `FloatingMiniPlayer.kt` — 2 `IconButton` M3 (Avanti, Play/Pausa) | **Fatto** | Passati a `FluidCapsuleAction`, mantenendo lo spinner di buffering e il bersaglio tattile. |
 | 2 | `PlayerScreen.kt` — `ToggleIcon` Casuale/Ripeti (`IconButton` M3) | **Fatto** | Passato a `FluidCapsuleAction(selected = active, size = 48.dp)`. |
-| 3 | `PlayerPanel.kt` — `InfoButton` Crediti (vecchio `GlassButton`) | **Fatto** | Passato a `FluidGlassIconButton(size = 48.dp, selected = selected)`. |
+| 3 | `PlayerPanel.kt` — `InfoButton` Crediti (vecchio `GlassButton`) | **Rimandato (FY-67)** | Tornato a `GlassButton`: sopra la copertina prende `controlTintOnPhoto()`, e `FluidGlassIconButton` non accetta una tinta (sezione 7). |
 | 4 | `PlayerScreen.kt` — `KaraokeBadge` sopra copertina/video | **Rimandato (FY-67)** | Usa la tinta su foto `controlTintOnPhoto()`; aspetta le tinte su foto nell'engine (FY-67). |
 | 5 | `AddToPlaylistSheet.kt` — portale generico e `PlaylistRow` a mano | **Fatto** | Migrato a `FluidGlassSheet` (detent e maniglia), `FluidListRow`, `FluidInlineMessage`, `FluidEmptyState`. |
 | 6 | `DevicePicker.kt` — Aggiorna, `DeviceRow`, «Continua sull'orologio», stati | **Fatto** | `FluidGlassIconButton` 44 dp, `FluidListRow` senza doppio vetro, `FluidLoadingBlock`, `FluidInlineMessage`, `FluidEmptyState`. |
-| 7 | `PlayerPanel.kt` (`EmptyPanel`), `CreditsView.kt`, `ArtistInfoView.kt` | **Fatto** | Migrati a `FluidEmptyState` e `FluidLoadingBlock`. |
+| 7 | `PlayerPanel.kt` (`EmptyPanel`), `CreditsView.kt`, `ArtistInfoView.kt` | **Fatto in parte** | Caricamento su `FluidLoadingBlock`; gli stati vuoti tornano al messaggio centrato sul vetro del lettore (sezione 7). |
 | 8 | `TranslationToggle.kt` — tasto Traduzione sopra i testi | **Fatto in Fluidify** | Ex FY-58: costruito con `LyricsPriorityTouch.kt` + `Modifier.glassControlSurface(interactive = true)` + `FluidMotion.snappy()` + `LocalFluidHaptics` + bersaglio 48 dp. |
 | 9 | `PlayerPanel.kt` — `QueueList` / `QueueHandle` (riordino con maniglia) | **Rimandato (FY-69)** | Aspetta la maniglia dedicata su `fluidReorderable` nell'engine (FY-69). |
 | 10 | `KaraokeDial.kt` — cursore verticale Karaoke sopra i testi | **Fatto in Fluidify** | Ex FY-55: ricostruito su `Modifier.glassControlSurface(interactive = true)` + `LyricsPriorityTouch.kt` + `FluidMotion.snappy()` + `LocalFluidHaptics`, mantenendo tutta la semantica slider/tastiera. |
@@ -78,17 +78,17 @@ Legenda stato:
 | # | Elemento e file | Esito | Dettaglio / Motivo |
 |---|---|---|---|
 | 11 | `PlaylistScreen.kt` — 5 `IconButton` M3 nella barra chiusa | **Fatto** | Migrati a `FluidCapsuleAction` con `LocalFluidIconSize`, mantenendo `if (!barActive)` e `stateDescription`. |
-| 12 | `PlaylistScreen.kt` — `GlassCapsule`, `CapsuleAction`, `CapsuleFace` | **Fatto** | Migrati a `FluidGlassButtonGroup(Compact)` + `FluidGlassButtonGroupItem` + `FluidGlassButtonGroupSeparator`; `CapsuleFace()` aggiornata a 48 dp per il morph in `SquareApp.kt`. |
-| 13 | `PlaylistScreen.kt` — Indietro flottante (42 dp) e `CircleAction` | **Fatto** | Migrati a `FluidGlassIconButton` (48 dp per Indietro, 52 dp per `CircleAction`); rimosso `.border` manuale. |
+| 12 | `PlaylistScreen.kt` — `GlassCapsule`, `CapsuleAction`, `CapsuleFace` | **Rimandato (FY-67)** | Tornati com'erano (`floatingTintOnPhoto`, 42 dp, `CapsuleFace` coerente): `FluidGlassButtonGroup` non accetta una tinta su foto (sezione 7). |
+| 13 | `PlaylistScreen.kt` — Indietro flottante (42 dp) e `CircleAction` | **Rimandato (FY-67)** | Tornati a `GlassButton` con `controlTintOnPhoto()` (sezione 7). |
 | 14 | `PlaylistScreen.kt` — pillola Play/Pausa e `FollowPill` | **Fatto** | Migrati a `FluidButton` (`Filled` per Play e Segui, `Tinted` per Seguito; `Medium` quando `tight = extras >= 2`). |
-| 15 | `PlaylistScreen.kt` — `StatusBox` (caricamento, permesso, errore, vuoto) | **Fatto** | Migrato a `FluidLoadingBlock` e `FluidEmptyState` (con azione integrata per il permesso file locali). |
+| 15 | `PlaylistScreen.kt` — `StatusBox` (caricamento, permesso, errore, vuoto) | **Fatto in parte** | `FluidLoadingBlock`; `FluidEmptyState` con il simbolo per una ricerca senza risultati; permesso, errore e playlist vuota tornano al messaggio centrato, il tasto del permesso è `FluidButton(Tinted)` (sezione 7). |
 | 16 | `PlaylistScreen.kt` + `SwipeToQueue.kt` — trascinamento a sinistra | **Fatto** | Migrato a `FluidSwipeActionsContainer` + `Modifier.fluidSwipeActions(..., fill = Color.Transparent)`; `SwipeToQueue.kt` eliminato. |
 | 17 | `PlaylistScreen.kt` — `DownloadAction` (download interrompibile) | **Rimandato (FY-68)** | Aspetta lo stato `Working` interrompibile di `FluidActionButton` nell'engine (FY-68). |
 | 18 | `LibraryScreen.kt` — `LibraryDirectionSwitch` e `GlassAction` | **Fatto** | Migrati a `FluidGlassIconButton(48.dp, selected)` (con `Role.Switch`/`ToggleableState`) e `FluidGlassButton`. |
 | 19 | `LibraryScreen.kt` — `Notice` (offline / collega app Spotify) | **Fatto** | Migrato a `FluidInlineMessage` con `action` e `onClick`. |
-| 20 | `LibraryScreen.kt` — stati disconnesso/errore e `ListRow` | **Fatto** | Migrati a `FluidEmptyState`, `FluidButton(Plain)` e `FluidListRow(contextActions = ...)`. |
+| 20 | `LibraryScreen.kt` — stati disconnesso/errore e `ListRow` | **Fatto in parte** | `FluidButton(Plain)` e `FluidListRow(contextActions = ...)`; i testi di accesso e d'errore tornano centrati (sezione 7). |
 | 21 | `ListeningHistoryPage.kt` — un `FluidListGroup` per riga | **Fatto** | Migrato a `LazyListScope.fluidGroupedItems`. |
-| 22 | `ListeningStatsPage.kt` — `PartialNotice`, `DetailToggle`, `Metric` | **Fatto (con nota su `PartialNotice`)** | `DetailToggle` → `FluidDisclosureGroup`; `Metric` → `FluidMetricTile(glass = true)`; `PartialNotice` resta sul mattone `Modifier.glassSurface(..., GlassRole.Floating)` perché `FluidFloatingCapsule` e `FluidCard`/`Surface` intercettano i tocchi destinati alle righe che scorrono sotto (vedi sezione 3). |
+| 22 | `ListeningStatsPage.kt` — `PartialNotice`, `DetailToggle`, `Metric` | **Fatto in parte** | `DetailToggle` → `FluidDisclosureGroup` con le parole TalkBack dell'app; `Metric` resta la tessera di Fluidify (sezione 7, bozza FY sulla `FluidMetricTile`); `PartialNotice` resta sul mattone `Modifier.glassSurface(..., GlassRole.Floating)` perché `FluidFloatingCapsule` e `FluidCard`/`Surface` intercettano i tocchi destinati alle righe che scorrono sotto (vedi sezione 3). |
 
 ### Home, Ricerca e Componenti comuni (11 elementi)
 
@@ -96,13 +96,13 @@ Legenda stato:
 |---|---|---|---|
 | 23 | `SquareApp.kt` — `BarSearchField` (`BasicTextField`) | **Rimandato (altro ramo)** | `SquareApp.kt` è in carico all'agente parallelo sul ramo `t3/fluidify-prestazioni`. |
 | 24 | `SessionNotice.kt` — `SessionExpiredNotice` su `GlassSurface` | **Fatto** | Migrato a `LocalFluidNotificationHostState.current` (`FluidNotification` in alto con `inlineActions`) con ripiego `FluidInlineMessage(glass = true)`; nessun chiamante usa più `GlassSurface(...)` (`GlassSurface.kt` resta intatto per FY-67). |
-| 25 | 7 `Toast` di sistema (`WrappedFileSave`, `WrappedStories`, `SquareApp`, `MainActivity`) | **Fatto (3/7 qui; 4 altrove)** | I 3 Toast di Wrapped passano a `FluidNotification.result(...)` con fallback; i 3 in `SquareApp.kt` spettano al ramo prestazioni (con spostamento di `rememberWrappedFileSave()` sotto il provider), e `MainActivity.kt:101` è fuori dall'host Compose. |
+| 25 | 7 `Toast` di sistema (`WrappedFileSave`, `WrappedStories`, `SquareApp`, `MainActivity`) | **Aperto fino all'unione con le prestazioni** | Il codice dei 3 Toast di Wrapped passa a `FluidNotification.result(...)` con ripiego, ma `rememberWrappedFileSave()` è chiamato in `SquareApp.kt` prima del provider, quindi il salvataggio mostra ancora il `Toast`; i 3 in `SquareApp.kt` spettano al ramo prestazioni (con spostamento di `rememberWrappedFileSave()` sotto il provider), e `MainActivity.kt:101` è fuori dall'host Compose. |
 | 26 | `TrackSheet.kt` — foglio azioni brano/playlist | **Fatto** | Migrato internamente a `FluidGlassSheet` + `FluidHairline` + `FluidListRow`, preservando la firma per `SquareApp.kt`. |
 | 27 | `FriendsPanel.kt` — `AddFriendField`, stato vuoto, `FriendRow` | **Fatto** | Migrati a `FluidTextField(glass = false)` + `FluidButton(Tinted, loading)`, `FluidInlineMessage`, `FluidListRow`. |
 | 28 | `SharedTrackCard.kt` — `CardButton` | **Fatto** | Migrato a `FluidButton(Filled / Tinted)`. |
 | 29 | `ExplicitMark.kt` — `RoundedCornerShape(3.dp)` | **Fatto** | Sostituito con `ContinuousCornerShape(3.dp)`. |
-| 30 | `HomeScreen.kt` — `GlassAction`, stati disconnesso/errore, `SkeletonSection`, `FriendFaces` | **Fatto** | Migrati a `FluidGlassButton`, `FluidEmptyState` + `FluidButton(Plain)`, `FluidSkeleton`, `FluidAvatarStack`. |
-| 31 | `SearchScreen.kt` — `SwipeToQueue`, `StatusBox`, titoli, `ResultRow` + badge + «…» | **Fatto** | Migrati a `Modifier.fluidSwipeActions(..., fill = Color.Transparent)`, `FluidLoadingBlock`/`FluidEmptyState`, `FluidSectionHeader` + `FluidButton(Plain)`, `FluidListRow` + `FluidStatusBadge` + `FluidCapsuleAction` (48 dp). |
+| 30 | `HomeScreen.kt` — `GlassAction`, stati disconnesso/errore, `SkeletonSection`, `FriendFaces` | **Fatto in parte** | `FluidGlassButton`, `FluidButton(Plain)`, `FluidAvatarStack`; testi d'accesso e d'errore centrati come prima; scheletri con un solo respiro per la pagina costruito in Fluidify (sezione 7, bozza FY per un gruppo pubblico). |
+| 31 | `SearchScreen.kt` — `SwipeToQueue`, `StatusBox`, titoli, `ResultRow` + badge + «…» | **Fatto** | Migrati a `Modifier.seeThroughSwipe(...)` (cioè `fluidSwipeActions(..., fill = Color.Transparent)`, sezione 7), `FluidLoadingBlock`/`FluidEmptyState` dove c'è un titolo (errori e frasi lunghe tornano centrati), `FluidSectionHeader` + `FluidButton(Plain)`, `FluidListRow` + `FluidStatusBadge` + `FluidCapsuleAction` (48 dp). |
 | 32 | `GlassButton.kt` + `Wordmark.kt` — vecchio `GlassButton`, disco inerte e tinte su foto | **Fatto in parte + FY-67** | Costruito `InertGlassDisc` in Fluidify (chiude ex FY-52 su `RoundGlassButton(isInteractive = false)` e `AppPlate`); rimosso `GlassButton` da ogni altro chiamante tranne `DownloadAction` (FY-68); le tinte su foto aspettano FY-67. |
 | 33 | `FluidAlert` condizionali (`PlaylistEditAlert`, `SettingsScreen` ×2, `SoloistBadge`; più `SquareApp` ×3 e `SoloistSettings` ×1) | **Fatto sui file di questo ramo** | I 4 dialoghi nei file di nostra competenza sono passati a `FluidAlert(item = ...)`; i 3 in `SquareApp.kt` spettano al ramo prestazioni e quello in `SoloistSettings.kt` è su altro ramo aperto. |
 
@@ -178,6 +178,8 @@ Seguendo la regola di Alessio (non appesantire l'engine con controlli utili solo
 ---
 
 ## 4. Prove cambiate
+
+> **Dopo la revisione (sezione 7):** `ListeningStatsPageTest` è tornata com'era (senza `ignoreCase`), perché la tessera non mette più l'etichetta in maiuscolo. `SquareThemeBackgroundTest` ora legge i pixel durante un trascinamento vero di `seeThroughSwipe`, con una prova di controllo sul fondo di serie. `SkeletonBreathTest` è nuova. Il testo qui sotto è quello della prima consegna.
 
 Solo **2 file di prova** sono stati aggiornati, entrambi per rispecchiare un comportamento nuovo e intenzionale dei componenti dell'engine:
 
@@ -291,3 +293,70 @@ Una volta installato un APK firmato dal PC (non quelli della VM), ecco le scherm
 7. **Sull'orologio (Wear OS)**
    - Aprire la schermata **Volume** e girare la ghiera / premere i due tasti: l'arco sul bordo con alone deve corrispondere esattamente a `VolumeOverlay`.
    - Aggiungere un brano a una playlist sull'orologio: verificare il nuovo `FluidSpinner` sulla riga mentre salva.
+
+---
+
+## 7. Ritocchi dopo la revisione
+
+14/12/2026, ramo `t3/fluidify-componenti-2` (da `979228af`), poi avanzato su `t3/fluidify-componenti`. La revisione Opus (`docs/piano-4.0/revisioni/COMPONENTI/OPUS.md` su `t3/fluidify-4`) diceva «pronto con ritocchi»: nessun grave, sei medi, undici minori.
+
+**Prima l'unione.** `origin/t3/fluidify-4` (`eb6fcfd9`: correzione d'avvio, Soloist che non si collega, revisioni) è unito in `cb566410`. Non ci sono stati conflitti: i due lati non toccano nessun file in comune, e nessun file nuovo di `t3/fluidify-4` usa ciò che questo ramo ha tolto (`SwipeToQueue`, i vecchi `GlassCapsule`/`CapsuleAction`).
+
+### Punto per punto
+
+| Gravità | Punto della revisione | Cosa è stato fatto | Dove |
+|---|---|---|---|
+| medio | Avviso di sessione scaduta come `FluidNotification` da 24 ore | **Non toccato**, su indicazione dell'orchestratore: `t3/fluidify-prestazioni` ne ha una versione sua (60 secondi, poi torna dopo 2 minuti), che vincerà all'unione. | `ui/SessionNotice.kt` |
+| medio | Wrapped: `notifications.show(...)` aspetta la notifica prima di `endShare()` | `endShare()` subito, poi la notifica in un `rememberCoroutineScope()` della pagina. Serve anche la coroutine a parte: `endShare()` cancella il lavoro della condivisione (`request.job`), cioè proprio la coroutine in cui gira il `catch`. | `ui/wrapped/WrappedStories.kt` |
+| medio | Ricerca: il «…» di ogni risultato tiene il dito | `grip = FluidPressGrip.YieldsToScroll`. Anche i tasti testuali dentro la lista (Riprova, Mostra tutto, Consenti) cedono il dito. | `ui/search/SearchScreen.kt`, `ui/library/PlaylistScreen.kt` |
+| medio | Tinte su foto perse (capsula, Indietro, tasti tondi, Crediti) | `FluidGlassButtonGroup` e `FluidGlassIconButton` non accettano una tinta, e `FluidGlassButtonStyle.Clear` è il contrario (vetro più limpido, non più coperto). Quindi tornano i tasti di prima: `GlassCapsule` con `floatingTintOnPhoto()`, `GlassButton` con `controlTintOnPhoto()` per Indietro, Casuale/Salva/Orologio e Crediti. Anche `CapsuleFace` torna a 42 dp, coerente con la capsula per il passaggio al menu. Aspettano **FY-67**, come `KaraokeBadge` e il badge Soloist. | `ui/library/PlaylistScreen.kt`, `ui/player/PlayerPanel.kt` |
+| medio | `FluidEmptyState(detail = "")`: titolo in grassetto a sinistra, riga vuota sotto | Nessun `detail = ""` rimasto. Scelta punto per punto, qui sotto. | 16 punti in 10 file |
+| medio | `SquareThemeBackgroundTest` monta lo swipe da fermo | Le righe di Playlist e Ricerca usano ora un solo modificatore, `Modifier.seeThroughSwipe(...)` (`fluidSwipeActions` con `fill = Color.Transparent`). La prova trascina proprio quello di un quinto della riga, col dito giù, e legge il colore: deve restare la copertina, con al più il velo del 7% della riga presa. Una seconda prova fa lo stesso trascinamento col fondo di serie e deve trovare il fondo opaco: se il trascinamento non partisse, cadrebbe lei. | `ui/components/SeeThroughSwipe.kt`, `test/.../SquareThemeBackgroundTest.kt` |
+| minore | Traduzione e Karaoke accesi con l'accento | `selected = false` sul vetro: lo stato lo dice il glifo pieno, come prima e come dice il commento. | `ui/player/TranslationToggle.kt`, `ui/player/KaraokeDial.kt` |
+| minore | `LyricsPriorityTouch`: `onRelease` anche su un gesto annullato | Il rilascio (e il tocco della Traduzione, che aveva lo stesso difetto) parte solo quando il dito si alza davvero. Compose trasforma un annullamento in un «su» già consumato (`isInitiallyConsumed = previousPressed` in `SuspendingPointerInputModifierNodeImpl.onCancelPointerInput`, verificato nel bytecode di Compose UI 1.11.4). Un vero sollevamento arriva al passo `Initial` non consumato. La coroutine cancellata non rilascia più. | `ui/player/LyricsPriorityTouch.kt` |
+| minore | Mini player: Avanti e Play/Pausa tengono il dito | `grip = FluidPressGrip.YieldsToScroll` su tutti e due: lo swipe per cambiare brano parte anche dai tasti. | `ui/player/FloatingMiniPlayer.kt` |
+| minore | Ripeti come interruttore acceso/spento | Ripeti è un tasto semplice (`selected = null`) con `stateDescription` a tre stati («Spento», «Tutti i brani», «Questo brano», nelle 8 lingue). Il disco acceso che l'engine dà a un interruttore lo disegna Fluidify, alle stesse misure (16%, 3 dp), così Casuale e Ripeti restano una coppia. Casuale resta un interruttore. | `ui/player/PlayerScreen.kt`, `res/values*/strings_componenti.xml` |
+| minore | Lente del Karaoke 2 dp più in basso | Margine inferiore a 6 dp: la lente chiusa torna dov'era e in colonna con quella della Traduzione. | `ui/player/PlayerScreen.kt` |
+| minore | Playlist: `enabled = chromeExpanded` vela Indietro e capsula | Risolto col ritorno ai tasti di prima: la capsula toglie i tocchi con `fluidPressable(enabled = …)` senza velare, e il tasto Indietro non ha più `enabled`. | `ui/library/PlaylistScreen.kt` |
+| minore | `FluidDisclosureGroup` parla solo italiano e inglese | `appDisclosureLabels()` costruisce le `FluidDisclosureLabels` dalle stringhe dell'app (8 lingue). Le Statistiche usano «Mostra/Nascondi dettagli» come prima. Lo stesso aiuto va anche su Licenze e «Novità» in Impostazioni. | `ui/components/DisclosureLabels.kt`, `ListeningStatsPage.kt`, `SettingsScreen.kt`, `WatchSettings.kt` |
+| minore | Scheletri della Home: pulsano, ma il commento dice «Deliberately still» | Alessio ha deciso che **pulsano**. Il gruppo dell'engine (`SkeletonGroup`) è privato. Quindi la Home tiene un respiro solo per tutta la pagina (`SkeletonBreath`): un ciclo di fotogrammi che gira solo mentre c'è almeno un segnaposto a schermo e il movimento decorativo è permesso. Il livello si legge nel disegno, mai in composizione, e viene dall'orologio come `FluidMotion.pulse`, quindi batte con gli altri respiri dell'engine. I blocchi usano le opacità di `FluidSkeletonDefaults` (6–13%, fermo al 9%). Il commento è corretto, e c'è una prova del respiro (`SkeletonBreathTest`). | `ui/home/HomeScreen.kt`, `test/.../SkeletonBreathTest.kt` |
+| minore | `FluidMetricTile` con `detail = ""` e etichetta in maiuscolo senza lingua | Torna la tessera di Fluidify (gruppo di vetro, numero grande, etichetta sotto): non c'è un `detail` vero da dare, e l'`uppercase()` senza lingua rompe la İ turca. La prova delle Statistiche torna esatta (senza `ignoreCase`). | `ui/library/stats/ListeningStatsPage.kt`, `ListeningStatsPageTest.kt` |
+| minore | `enabled = !connecting` insieme a `loading = connecting` | Solo `loading`, che già blocca il secondo tocco: il tasto non si vela più. TalkBack però lo dice ancora «disattivato», perché l'engine passa `enabled && !loading` al tocco: bozza FY qui sotto. | `ui/onboarding/OnboardingScreen.kt`, `ui/settings/WebApiSetup.kt` |
+| minore | `rememberWrappedFileSave()` prima del provider | **Elemento 25 aperto fino all'unione con le prestazioni**: lo spostamento della chiamata in `SquareApp.kt` è del ramo prestazioni, e `SquareApp.kt` qui non è toccato. Tabella della sezione 2 aggiornata. | — |
+
+### Gli stati vuoti, uno per uno
+
+La regola: **un titolo breve, «qui non c'è niente», senza azione** → `FluidEmptyState` con un simbolo (che lo centra) e una frase vera sotto, presa da stringhe che esistono già nelle 8 lingue. **Una frase, un errore, o uno stato con un tasto** → il messaggio centrato di prima.
+
+| Punto | Scelta | Perché |
+|---|---|---|
+| Home, non connesso («Client non ufficiale…») | messaggio centrato | È la riga sotto il logo e il marchio, centrati. |
+| Home, errore | messaggio centrato | È la frase dell'errore, spesso su due righe. |
+| Libreria, non connesso (nome + riga) | nome in `displayLarge` e riga centrata, come prima | Anche il nome finiva a sinistra in grassetto. |
+| Libreria, errore | messaggio centrato | Come in Home. |
+| Ricerca, errore (con e senza Riprova) | messaggio centrato + `Riprova` (`Plain`) | Frase del server, più un tasto. |
+| Ricerca, pagina vuota | `FluidEmptyState` + lente, sotto «Brani, artisti, album, playlist» (`search_placeholder`) | È il «niente qui» della pagina, e la riga sotto dice cosa si può cercare. |
+| Ricerca, nessun risultato in rete | `FluidEmptyState` + lente, sotto «Prova un altro titolo o artista.» (`wf_i14_no_results_detail`) | Titolo e motivo, come `ContentUnavailableView.search`. |
+| Ricerca, nessun risultato nei download | messaggio centrato | La stringa è già due frasi. |
+| Ricerca, categoria vuota + «Mostra tutto» | messaggio centrato + tasto `Plain` | Frase con un tasto. |
+| Playlist, permesso file locali + «Consenti» | messaggio centrato + `FluidButton(Tinted)` | Frase con un tasto. |
+| Playlist, errore | messaggio centrato | Frase del server. |
+| Playlist, ricerca nei brani senza risultati | `FluidEmptyState` + lente, sotto `wf_i14_no_results_detail` | Come la Ricerca. |
+| Playlist vuota («Nessun brano») | messaggio centrato | Due parole, senza una frase da mettere sotto. Con il simbolo resterebbe la riga vuota. |
+| Lettore: coda vuota, Crediti, Info artista | messaggio centrato, inchiostro del vetro | Sul vetro sopra la copertina il colore del tema (`onSurface`) non è quello del pannello. |
+| Dispositivi, Aggiungi a playlist | riga sobria come prima | Un titolo in grassetto peserebbe più del titolo del foglio. |
+
+### Bozze per l'engine
+
+L'engine non è toccato. I numeri si assegnano all'invio (FY-74 è l'ultimo usato).
+
+1. **`FluidEmptyState` senza `detail`.** Non disegnare la riga quando `detail` è vuoto, oppure `detail: String? = null`. Serve anche un modo di centrare senza illustrazione (`alignment` o `centered`). Oggi «centrato» vuol dire «con un disegno», e un titolo senza disegno finisce in grassetto a sinistra. Sbloccherebbe i messaggi centrati qui sopra.
+2. **`FluidMetricTile`.** `detail` facoltativo, come al punto 1. L'etichetta in maiuscolo nella lingua corrente (`uppercase(locale)`), o lasciata all'app: `uppercase()` senza lingua scrive «DINLEME» in turco.
+3. **`FluidSkeletonGroup { … }` pubblico.** Il respiro condiviso di `SkeletonGroup` per i `FluidSkeleton` liberi, non solo dentro le forme pronte. La Home tornerebbe a `FluidSkeleton` e toglierebbe `SkeletonBreath`.
+4. **`FluidButton(loading = true)` per TalkBack.** Oggi passa `enabled && !loading` al tocco, e TalkBack dice «disattivato» mentre il tasto lavora. Meglio uno stato «in corso» con il tasto non attivabile.
+5. **Parole dei componenti nelle lingue dell'app.** `FluidDisclosureLabels`, `FluidContentStateStrings` e le altre parole di serie conoscono solo italiano e inglese, e seguono il telefono invece dell'app. Fluidify ora passa le sue (`appDisclosureLabels`). Una tabella per lingua nell'engine, o la lingua dell'app al posto di quella del telefono, eviterebbe di farlo componente per componente.
+6. **Da aggiungere a FY-67 (tinte su foto).** Oltre a `GlassDefaults.controlTintOnPhoto()`, serve un modo di darle a `FluidGlassIconButton` e a `FluidGlassButtonGroup`: un `tint: GlassTint?` o uno stile «su foto». Senza, tre tasti della Playlist e Crediti restano su `GlassButton`.
+
+### Corse
+
+_(da completare con gli esiti)_

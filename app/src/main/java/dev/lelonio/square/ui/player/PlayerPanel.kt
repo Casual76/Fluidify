@@ -43,10 +43,7 @@ import androidx.compose.ui.unit.dp
 import dev.lelonio.square.R
 import dev.lelonio.square.data.Lyrics
 import androidx.compose.foundation.layout.RowScope
-import dev.antigravity.fluidengine.ui.fluid.FluidGlassIconButton
-import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
-import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
-import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
+import dev.lelonio.square.ui.components.GlassButton
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.fillMaxSize
@@ -202,11 +199,14 @@ private fun InfoButton(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    FluidGlassIconButton(
+    // The app's own glass button, not the engine's, until FY-67: over the cover this one
+    // takes `controlTintOnPhoto()` (see `LocalOnPicture`), and `FluidGlassIconButton` has no
+    // way to be handed a tint, so it would stand on a sleeve with the page's almost-nothing film.
+    GlassButton(
         onClick = onClick,
-        size = 48.dp,
-        backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
-        selected = selected,
+        modifier = Modifier.size(48.dp),
+        contentHeight = 48.dp,
+        contentPadding = 0.dp,
     ) {
         Icon(
             if (selected) PhosphorIcons.Fill.Info else PhosphorIcons.Regular.Info,
@@ -705,9 +705,21 @@ private val QueueHeldElevation = 10.dp
 
 @Composable
 internal fun EmptyPanel(message: String) {
-    FluidEmptyState(
-        title = message,
-        detail = "",
-        modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp),
-    )
+    // A quiet line in the middle of the glass, as it was. `FluidEmptyState` without an
+    // illustration sets a single line as a bold title flush left, over a cover (see the
+    // components report, «Ritocchi dopo la revisione»).
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 40.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = GlassInkDim,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 24.dp),
+        )
+    }
 }
