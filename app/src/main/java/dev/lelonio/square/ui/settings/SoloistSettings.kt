@@ -220,6 +220,7 @@ private fun reasonText(reason: FallbackReason): Int = when (reason) {
     FallbackReason.NO_BINARY -> R.string.soloist_reason_no_binary
     FallbackReason.NOT_SIGNED_IN -> R.string.soloist_reason_not_signed_in
     FallbackReason.OTHER_ACCOUNT -> R.string.soloist_problem_other_account
+    FallbackReason.NO_CONTROL -> R.string.soloist_problem_no_control
     FallbackReason.GAVE_UP -> R.string.soloist_problem_not_starting
     FallbackReason.EXPIRED -> R.string.soloist_reason_expired
     FallbackReason.OFFLINE -> R.string.soloist_reason_offline

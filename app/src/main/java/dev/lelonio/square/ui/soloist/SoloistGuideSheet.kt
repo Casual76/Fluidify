@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,10 +36,12 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
+import com.adamglin.phosphoricons.regular.ArrowUpRight
 import com.adamglin.phosphoricons.regular.Devices
 import com.adamglin.phosphoricons.regular.DownloadSimple
 import com.adamglin.phosphoricons.regular.Key
@@ -59,6 +63,7 @@ import dev.lelonio.square.playback.soloist.Soloist
 import dev.lelonio.square.playback.soloist.SoloistGuide
 import dev.lelonio.square.playback.soloist.SoloistGuideProblem
 import dev.lelonio.square.playback.soloist.SoloistGuideState
+import dev.lelonio.square.playback.soloist.SoloistPairPhase
 import dev.lelonio.square.playback.soloist.SoloistRenewal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -97,7 +102,10 @@ internal fun SoloistGuideSheet(visible: Boolean, onClose: () -> Unit) {
     val state = rememberSoloistGuideState(visible)
     val keyTitle = stringResource(R.string.soloist_guide_key_title)
     val downloadTitle = stringResource(R.string.soloist_guide_download_title)
-    val pairTitle = stringResource(R.string.soloist_guide_pair_title)
+    // Once the PC has connected it, the step no longer asks to connect (Alessio, 14/12): its title
+    // says so, the how-to rows go, and the reason under the held button is the one left.
+    val connected = state?.pairPhase?.connected == true
+    val pairTitle = stringResource(if (connected) R.string.soloist_guide_pair_title_connected else R.string.soloist_guide_pair_title)
     val keyCreate = stringResource(R.string.soloist_guide_key_create)
     val keyCreateText = stringResource(R.string.soloist_guide_key_create_text)
     val keyKept = stringResource(R.string.soloist_guide_key_kept)
@@ -110,7 +118,7 @@ internal fun SoloistGuideSheet(visible: Boolean, onClose: () -> Unit) {
     val pairAccountText = stringResource(R.string.soloist_guide_pair_account_text)
     val keyBlocked = stringResource(R.string.soloist_guide_key_blocked)
     val downloadBlocked = stringResource(R.string.soloist_guide_download_blocked)
-    val pairBlocked = stringResource(R.string.soloist_guide_pair_blocked)
+    val pairBlocked = stringResource(if (connected) R.string.soloist_guide_pair_blocked_connected else R.string.soloist_guide_pair_blocked)
     val done = stringResource(R.string.soloist_guide_done)
     val download = stringResource(R.string.soloist_guide_download_message)
 
@@ -118,7 +126,7 @@ internal fun SoloistGuideSheet(visible: Boolean, onClose: () -> Unit) {
     // is read inside the lambdas and the content, in the composition.
     val current = rememberUpdatedStateOf(state)
     val markActed = rememberSoloistReadyTracker(visible, state?.complete)
-    val pages = remember(keyTitle) {
+    val pages = remember(keyTitle, pairTitle, pairBlocked, connected) {
         listOf(
             FluidWelcomePage(
                 title = keyTitle,
@@ -142,11 +150,15 @@ internal fun SoloistGuideSheet(visible: Boolean, onClose: () -> Unit) {
             FluidWelcomePage(
                 title = pairTitle,
                 icon = PhosphorIcons.Regular.Devices,
-                features = listOf(
-                    FluidWelcomeFeature(PhosphorIcons.Regular.WifiHigh, pairWifi, pairWifiText),
-                    FluidWelcomeFeature(PhosphorIcons.Regular.Devices, pairChoose, pairChooseText),
-                    FluidWelcomeFeature(PhosphorIcons.Regular.UserCircle, pairAccount, pairAccountText),
-                ),
+                features = if (connected) {
+                    emptyList()
+                } else {
+                    listOf(
+                        FluidWelcomeFeature(PhosphorIcons.Regular.WifiHigh, pairWifi, pairWifiText),
+                        FluidWelcomeFeature(PhosphorIcons.Regular.Devices, pairChoose, pairChooseText),
+                        FluidWelcomeFeature(PhosphorIcons.Regular.UserCircle, pairAccount, pairAccountText),
+                    )
+                },
                 content = { PairStep(current.value, onClose, markActed) },
                 canContinue = { current.value?.pairDone == true },
                 blockedReason = pairBlocked,
@@ -201,11 +213,9 @@ private fun ColumnScope.KeyStep(state: SoloistGuideState?, onClose: () -> Unit, 
     var typed by remember { mutableStateOf("") }
     ExcludeFromAutofill()
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        FluidButton(
-            text = stringResource(R.string.soloist_guide_key_open_site),
+        SoloistKeySiteButton(
+            prominent = state?.keyDone != true && typed.isBlank(),
             onClick = { runCatching { uri.openUri(SoloistGuide.KEY_URL) } },
-            style = FluidButtonStyle.Tinted,
-            fillWidth = true,
         )
         if (state?.keyDone == true && keyError == null && progress.keySave != SoloistSetup.KeySave.SAVING) {
             StatusLine(stringResource(R.string.soloist_guide_key_saved))
@@ -223,9 +233,39 @@ private fun ColumnScope.KeyStep(state: SoloistGuideState?, onClose: () -> Unit, 
                 SoloistSetup.saveKey(context, key)
             },
             enabled = typed.isNotBlank() && progress.keySave != SoloistSetup.KeySave.SAVING,
+            // One filled button at a time: the site's until a key is typed, then this one.
+            style = if (typed.isNotBlank()) FluidButtonStyle.Filled else FluidButtonStyle.Tinted,
             fillWidth = true,
         )
         LaterButton(onClose)
+    }
+}
+
+/**
+ * The key's own button to Spotify's site (Alessio, 14/12: he had not seen the
+ * one before). The engine's button, filled while it is the step's next thing
+ * to do (no key yet, nothing typed), with the arrow the app gives every link
+ * that leaves it and the address under it, so where it goes is said before
+ * the tap.
+ */
+@Composable
+internal fun SoloistKeySiteButton(prominent: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FluidButton(
+            text = stringResource(R.string.soloist_guide_key_open_site),
+            onClick = onClick,
+            style = if (prominent) FluidButtonStyle.Filled else FluidButtonStyle.Tinted,
+            fillWidth = true,
+            leading = { Icon(PhosphorIcons.Regular.ArrowUpRight, contentDescription = null, modifier = Modifier.size(16.dp)) },
+            modifier = Modifier.testTag(SOLOIST_KEY_SITE_TAG),
+        )
+        Text(
+            SoloistGuide.KEY_URL.removePrefix("https://"),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -351,14 +391,16 @@ internal fun SoloistPairAction(
     done: Boolean,
     pairing: Boolean,
     problem: SoloistGuideProblem?,
+    phase: SoloistPairPhase = SoloistPairPhase.NOT_CONNECTED,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     FluidDropletActionButton(
+        // «Connect» only at rest, which is only before any connection (14/12).
         label = stringResource(R.string.salto_soloist_connect),
-        state = soloistPairAction(done, pairing, problem),
+        state = soloistPairAction(done, pairing, problem, phase),
         onClick = onClick,
-        pendingLabel = stringResource(R.string.salto_soloist_connecting),
+        pendingLabel = stringResource(soloistPairPendingLabel(phase)),
         successLabel = stringResource(R.string.salto_soloist_connected),
         errorLabel = stringResource(R.string.salto_soloist_retry),
         icon = PhosphorIcons.Regular.Devices,
@@ -380,12 +422,33 @@ internal fun soloistDownloadAction(done: Boolean, downloading: Boolean, failed: 
  * The pairing as the droplet's state. «Does not start» wins over a pairing still said to be under
  * way, as it did in the guide's branches before; a timed-out pairing is a failure to retry. Pure.
  */
-internal fun soloistPairAction(done: Boolean, pairing: Boolean, problem: SoloistGuideProblem?): FluidActionState = when {
-    done -> FluidActionState.Succeeded
-    problem == SoloistGuideProblem.NOT_STARTING -> FluidActionState.Failed
-    pairing -> FluidActionState.Working()
+internal fun soloistPairAction(
+    done: Boolean,
+    pairing: Boolean,
+    problem: SoloistGuideProblem?,
+    phase: SoloistPairPhase = SoloistPairPhase.NOT_CONNECTED,
+): FluidActionState = when {
+    // A connected step is never at rest: at rest the droplet says «Connect» (14/12).
+    done || phase == SoloistPairPhase.READY -> FluidActionState.Succeeded
+    problem == SoloistGuideProblem.NOT_STARTING || problem == SoloistGuideProblem.NO_CONTROL ||
+        phase == SoloistPairPhase.CONNECTED_UNREACHABLE -> FluidActionState.Failed
+    pairing || phase == SoloistPairPhase.CONNECTED_NO_CHANNEL -> FluidActionState.Working()
     problem == SoloistGuideProblem.PAIRING_TIMED_OUT -> FluidActionState.Failed
     else -> FluidActionState.Idle
+}
+
+/** What the droplet says while it works: waiting for the PC, or (connected) starting Soloist. Pure. */
+@StringRes
+internal fun soloistPairPendingLabel(phase: SoloistPairPhase): Int =
+    if (phase.connected) R.string.salto_soloist_starting else R.string.salto_soloist_waiting_pc
+
+/** What the step says under the droplet, as things are (14/12); null when the droplet or a problem says it. Pure. */
+@StringRes
+internal fun soloistPairStatusText(phase: SoloistPairPhase, problem: SoloistGuideProblem?): Int? = when {
+    problem != null && problem != SoloistGuideProblem.PAIRING_TIMED_OUT -> null
+    phase == SoloistPairPhase.WAITING_FOR_PC -> R.string.soloist_guide_pairing
+    phase == SoloistPairPhase.CONNECTED_NO_CHANNEL -> R.string.soloist_guide_pair_channel
+    else -> null
 }
 
 @Composable
@@ -396,37 +459,37 @@ private fun ColumnScope.PairStep(state: SoloistGuideState?, onClose: () -> Unit,
     // Seen at work while this step was on screen: the droplet then stays, to show the tick.
     var sawWorking by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(status.pairing) { if (status.pairing) sawWorking = true }
+    val phase = state?.pairPhase ?: SoloistPairPhase.NOT_CONNECTED
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // The name, exactly: the one to pick among the devices in the Spotify app (#261).
-        Text(
-            stringResource(R.string.soloist_guide_pair_name_label),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            name,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
+        if (!phase.connected) {
+            // The name, exactly: the one to pick among the devices in the Spotify app (#261).
+            Text(
+                stringResource(R.string.soloist_guide_pair_name_label),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
         val done = state?.pairDone == true
         val problem = state?.problem
         if (!done && problem == SoloistGuideProblem.OTHER_ACCOUNT) {
             // Not a retry but another action (forget, then pair): it keeps its own button.
             ProblemLine(stringResource(R.string.soloist_problem_other_account))
-            FluidButton(
-                text = stringResource(R.string.soloist_forget_and_pair),
-                modifier = Modifier.fluidSweepOrigin(key = SoloistReady.SWEEP_FORGET),
-                onClick = {
-                    onActed()
-                    SoloistSetup.forget(context)
-                    SoloistSetup.pair(context)
-                },
-                fillWidth = true,
-            )
+            ForgetAndPairButton(onActed, FluidButtonStyle.Filled)
         } else {
             val notStarting = !done && problem == SoloistGuideProblem.NOT_STARTING
+            val noControl = !done && problem == SoloistGuideProblem.NO_CONTROL
             val timedOut = !done && !status.pairing && problem == SoloistGuideProblem.PAIRING_TIMED_OUT
+            if (noControl) {
+                // Connected, and kept: «Retry» starts Soloist again; only «Forget» drops the session.
+                ProblemLine(stringResource(R.string.soloist_problem_no_control))
+                status.lastError?.let { ProblemDetail(it) }
+            }
             if (notStarting) {
                 ProblemLine(stringResource(R.string.soloist_problem_not_starting))
                 status.lastError?.let { ProblemDetail(it) }
@@ -438,16 +501,17 @@ private fun ColumnScope.PairStep(state: SoloistGuideState?, onClose: () -> Unit,
                     done = done,
                     pairing = status.pairing,
                     problem = problem,
+                    phase = phase,
                     onClick = {
                         onActed()
-                        SoloistSetup.pair(context)
+                        // Connected already: Soloist again, never a new pairing (that would forget the session).
+                        if (phase.connected) SoloistSetup.retry(context) else SoloistSetup.pair(context)
                     },
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
             }
-            if (status.pairing && !notStarting && !done) {
-                // What to do meanwhile, in words: the droplet says it is waiting, this says for what.
-                StatusText(stringResource(R.string.soloist_guide_pairing))
+            soloistPairStatusText(phase, problem.takeIf { notStarting || noControl })?.let { StatusText(stringResource(it)) }
+            if (phase == SoloistPairPhase.WAITING_FOR_PC && status.pairing && !notStarting && !done) {
                 FluidButton(
                     text = stringResource(R.string.soloist_guide_pair_cancel),
                     onClick = { SoloistSetup.cancelPairing(context) },
@@ -455,10 +519,28 @@ private fun ColumnScope.PairStep(state: SoloistGuideState?, onClose: () -> Unit,
                     fillWidth = true,
                 )
             }
+            if (noControl) ForgetAndPairButton(onActed, FluidButtonStyle.Plain)
             if (done && !showDroplet) StatusLine(stringResource(R.string.soloist_guide_paired))
         }
         if (!done) LaterButton(onClose)
     }
+}
+
+/** «Forget and connect again»: the session goes, and a new pairing starts. */
+@Composable
+private fun ForgetAndPairButton(onActed: () -> Unit, style: FluidButtonStyle) {
+    val context = LocalContext.current
+    FluidButton(
+        text = stringResource(R.string.soloist_forget_and_pair),
+        modifier = Modifier.fluidSweepOrigin(key = SoloistReady.SWEEP_FORGET),
+        onClick = {
+            onActed()
+            SoloistSetup.forget(context)
+            SoloistSetup.pair(context)
+        },
+        style = style,
+        fillWidth = true,
+    )
 }
 
 @Composable
@@ -534,3 +616,4 @@ internal fun SoloistGuideHost() {
 internal const val SOLOIST_KEY_FIELD_TAG = "soloist-key-field"
 internal const val SOLOIST_DOWNLOAD_ACTION_TAG = "soloist-download-action"
 internal const val SOLOIST_PAIR_ACTION_TAG = "soloist-pair-action"
+internal const val SOLOIST_KEY_SITE_TAG = "soloist-key-site"

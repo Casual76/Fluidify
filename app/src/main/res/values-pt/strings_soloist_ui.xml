@@ -11,7 +11,7 @@
     <string name="soloist_guide_key_create_text">Entre com a sua conta Premium, crie a chave e copie.</string>
     <string name="soloist_guide_key_kept">Fica neste telefone</string>
     <string name="soloist_guide_key_kept_text">Guardada no cofre do telefone. Nunca sai do telefone e nunca aparece em um registro.</string>
-    <string name="soloist_guide_key_open_site">Abrir o site de desenvolvedores do Spotify</string>
+    <string name="soloist_guide_key_open_site">Criar a chave no site do Spotify</string>
     <string name="soloist_guide_key_field">Chave do Soloist</string>
     <string name="soloist_guide_key_placeholder">Cole a chave aqui</string>
     <string name="soloist_guide_key_save">Salvar a chave</string>
@@ -29,6 +29,7 @@
     </plurals>
     <string name="soloist_guide_download_blocked">Baixe o Soloist para continuar.</string>
     <string name="soloist_guide_pair_title">Conecte a sua conta</string>
+    <string name="soloist_guide_pair_title_connected">Conta conectada</string>
     <string name="soloist_guide_pair_wifi">Mesmo Wi-Fi</string>
     <string name="soloist_guide_pair_wifi_text">Abra o Spotify em um computador ou outro telefone, no mesmo Wi-Fi deste telefone.</string>
     <string name="soloist_guide_pair_choose">Escolha este telefone</string>
@@ -37,10 +38,12 @@
     <string name="soloist_guide_pair_account_text">Use a conta do Spotify com que você entrou aqui, senão o Fluidify não consegue controlar o Soloist.</string>
     <string name="soloist_guide_pair_name_label">O nome a escolher no Spotify</string>
     <string name="soloist_guide_pair_start">Começar a conectar</string>
-    <string name="soloist_guide_pairing">Aguardando: escolha o telefone no app do Spotify (até 10 minutos)…</string>
+    <string name="soloist_guide_pairing">Aguardando o PC: no app do Spotify, escolha o telefone com o nome acima (até 10 minutos)…</string>
+    <string name="soloist_guide_pair_channel">Conectado à sua conta. O Fluidify está iniciando o Soloist…</string>
     <string name="soloist_guide_pair_cancel">Parar de aguardar</string>
     <string name="soloist_guide_paired">Conectado. O Soloist está pronto.</string>
     <string name="soloist_guide_pair_blocked">Conecte o telefone pelo app do Spotify para terminar.</string>
+    <string name="soloist_guide_pair_blocked_connected">O Fluidify ainda precisa alcançar o Soloist para terminar.</string>
     <string name="soloist_guide_done">Pronto</string>
     <string name="soloist_guide_later">Mais tarde</string>
 
@@ -48,6 +51,7 @@
     <string name="soloist_problem_not_starting">O Soloist não inicia neste telefone. Enquanto isso, toca o player do Fluidify.</string>
     <string name="soloist_problem_download">Não foi possível baixar o Soloist. Verifique a conexão e tente de novo.</string>
     <string name="soloist_problem_pairing_timed_out">Ninguém escolheu o telefone no app do Spotify a tempo.</string>
+    <string name="soloist_problem_no_control">Conectado, mas o Fluidify não consegue falar com o Soloist.</string>
     <string name="soloist_retry">Tentar de novo</string>
     <string name="soloist_forget_and_pair">Esquecer e conectar de novo</string>
 

@@ -11,7 +11,7 @@
     <string name="soloist_guide_key_create_text">Premium hesabınla giriş yap, anahtarı oluştur ve kopyala.</string>
     <string name="soloist_guide_key_kept">Bu telefonda kalır</string>
     <string name="soloist_guide_key_kept_text">Telefonun kasasında saklanır. Telefondan hiç çıkmaz ve hiçbir kayıtta görünmez.</string>
-    <string name="soloist_guide_key_open_site">Spotify geliştirici sitesini aç</string>
+    <string name="soloist_guide_key_open_site">Anahtarı Spotify’ın sitesinde oluştur</string>
     <string name="soloist_guide_key_field">Soloist anahtarı</string>
     <string name="soloist_guide_key_placeholder">Anahtarı buraya yapıştır</string>
     <string name="soloist_guide_key_save">Anahtarı kaydet</string>
@@ -29,6 +29,7 @@
     </plurals>
     <string name="soloist_guide_download_blocked">Devam etmek için Soloist’ı indir.</string>
     <string name="soloist_guide_pair_title">Hesabını bağla</string>
+    <string name="soloist_guide_pair_title_connected">Hesap bağlandı</string>
     <string name="soloist_guide_pair_wifi">Aynı Wi-Fi</string>
     <string name="soloist_guide_pair_wifi_text">Spotify’ı bu telefonla aynı Wi-Fi’daki bir bilgisayarda veya başka bir telefonda aç.</string>
     <string name="soloist_guide_pair_choose">Bu telefonu seç</string>
@@ -37,10 +38,12 @@
     <string name="soloist_guide_pair_account_text">Burada giriş yaptığın Spotify hesabını kullan, yoksa Fluidify Soloist’ı yönetemez.</string>
     <string name="soloist_guide_pair_name_label">Spotify’da seçilecek ad</string>
     <string name="soloist_guide_pair_start">Bağlanmayı başlat</string>
-    <string name="soloist_guide_pairing">Bekleniyor: Spotify uygulamasında telefonu seç (en fazla 10 dakika)…</string>
+    <string name="soloist_guide_pairing">PC bekleniyor: Spotify uygulamasında yukarıdaki adı taşıyan telefonu seç (en fazla 10 dakika)…</string>
+    <string name="soloist_guide_pair_channel">Hesabına bağlandı. Fluidify, Soloist’i başlatıyor…</string>
     <string name="soloist_guide_pair_cancel">Beklemeyi bırak</string>
     <string name="soloist_guide_paired">Bağlandı. Soloist hazır.</string>
     <string name="soloist_guide_pair_blocked">Bitirmek için telefonu Spotify uygulamasından bağla.</string>
+    <string name="soloist_guide_pair_blocked_connected">Bitirmek için Fluidify’ın önce Soloist’e ulaşması gerekiyor.</string>
     <string name="soloist_guide_done">Tamam</string>
     <string name="soloist_guide_later">Sonra</string>
 
@@ -48,6 +51,7 @@
     <string name="soloist_problem_not_starting">Soloist bu telefonda başlamıyor. Bu arada Fluidify’ın oynatıcısı çalıyor.</string>
     <string name="soloist_problem_download">Soloist indirilemedi. Bağlantıyı kontrol edip tekrar dene.</string>
     <string name="soloist_problem_pairing_timed_out">Kimse zamanında Spotify uygulamasında telefonu seçmedi.</string>
+    <string name="soloist_problem_no_control">Bağlandı, ama Fluidify Soloist ile konuşamıyor.</string>
     <string name="soloist_retry">Tekrar dene</string>
     <string name="soloist_forget_and_pair">Unut ve yeniden bağla</string>
 

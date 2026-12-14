@@ -203,6 +203,8 @@ object SoloistSetup {
             downloadFailed = progress.downloadFailed,
             pairing = status.pairing,
             signedIn = engine.savedPairingConfirmed(),
+            paired = facts.signedIn,
+            unreachable = facts.unreachable,
             account = status.accountMatch,
             gaveUp = status.gaveUp,
             expired = status.expired,

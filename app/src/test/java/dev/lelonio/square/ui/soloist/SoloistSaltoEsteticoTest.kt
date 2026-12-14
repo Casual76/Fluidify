@@ -31,6 +31,7 @@ import dev.antigravity.fluidengine.ui.fluid.action.FluidActionState
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.lelonio.square.R
 import dev.lelonio.square.playback.soloist.SoloistGuideProblem
+import dev.lelonio.square.playback.soloist.SoloistPairPhase
 import dev.lelonio.square.ui.theme.SquareTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -92,6 +93,12 @@ class SoloistSaltoEsteticoTest {
 
     private fun string(id: Int) = context.getString(id)
 
+    private fun localized(language: String): Context {
+        val configuration = android.content.res.Configuration(context.resources.configuration)
+        configuration.setLocale(java.util.Locale.forLanguageTag(language))
+        return context.createConfigurationContext(configuration)
+    }
+
     // ---- The droplets' states, from the facts the guide already has ------------------------------
 
     @Test fun `the download follows the guide's facts`() {
@@ -124,6 +131,68 @@ class SoloistSaltoEsteticoTest {
             FluidActionState.Succeeded,
             soloistPairAction(done = true, pairing = false, problem = SoloistGuideProblem.NOT_STARTING),
         )
+        // Connected by the PC (14/12): at work while Fluidify reaches Soloist, «Retry» once it could not.
+        assertTrue(
+            soloistPairAction(done = false, pairing = false, problem = null, phase = SoloistPairPhase.CONNECTED_NO_CHANNEL)
+                is FluidActionState.Working,
+        )
+        assertEquals(
+            FluidActionState.Failed,
+            soloistPairAction(done = false, pairing = false, problem = SoloistGuideProblem.NO_CONTROL,
+                phase = SoloistPairPhase.CONNECTED_UNREACHABLE),
+        )
+    }
+
+    @Test fun `the pairing step says what is true, and never «connect» once connected`() {
+        // The droplet's working words: the PC awaited, or (connected) Soloist starting.
+        assertEquals(R.string.salto_soloist_waiting_pc, soloistPairPendingLabel(SoloistPairPhase.WAITING_FOR_PC))
+        assertEquals(R.string.salto_soloist_waiting_pc, soloistPairPendingLabel(SoloistPairPhase.NOT_CONNECTED))
+        for (connected in listOf(SoloistPairPhase.CONNECTED_NO_CHANNEL, SoloistPairPhase.CONNECTED_UNREACHABLE, SoloistPairPhase.READY)) {
+            assertEquals(R.string.salto_soloist_starting, soloistPairPendingLabel(connected))
+            // «Connect» is the droplet's word at rest only, and a connected step is never at rest.
+            assertTrue(connected.name, soloistPairAction(false, false, null, connected) != FluidActionState.Idle)
+        }
+        assertEquals(FluidActionState.Succeeded, soloistPairAction(false, false, null, SoloistPairPhase.READY))
+        assertEquals(FluidActionState.Failed, soloistPairAction(false, false, null, SoloistPairPhase.CONNECTED_UNREACHABLE))
+        assertEquals(FluidActionState.Idle, soloistPairAction(false, false, null, SoloistPairPhase.NOT_CONNECTED))
+        // The line under it.
+        assertEquals(R.string.soloist_guide_pairing, soloistPairStatusText(SoloistPairPhase.WAITING_FOR_PC, null))
+        assertEquals(R.string.soloist_guide_pair_channel, soloistPairStatusText(SoloistPairPhase.CONNECTED_NO_CHANNEL, null))
+        assertNull(soloistPairStatusText(SoloistPairPhase.CONNECTED_UNREACHABLE, SoloistGuideProblem.NO_CONTROL))
+        assertNull(soloistPairStatusText(SoloistPairPhase.READY, null))
+        assertNull(soloistPairStatusText(SoloistPairPhase.NOT_CONNECTED, null))
+        // The words, in all eight languages: the three states, none of them asking to connect.
+        for (language in listOf("en", "it", "de", "es", "fr", "hi", "pt", "tr")) {
+            val words = localized(language)
+            // The imperative as a word of its own («Collega», not «Collegato»).
+            val connect = Regex("^" + Regex.escape(words.getString(R.string.salto_soloist_connect)) + "(?![\\p{L}\\p{M}])")
+            for (id in listOf(
+                R.string.soloist_guide_pairing, R.string.soloist_guide_pair_channel, R.string.soloist_problem_no_control,
+                R.string.soloist_guide_paired, R.string.soloist_guide_pair_title_connected, R.string.soloist_guide_pair_blocked_connected,
+                R.string.salto_soloist_waiting_pc, R.string.salto_soloist_starting,
+            )) {
+                val text = words.getString(id)
+                assertTrue("$language/$id is empty", text.isNotBlank())
+                assertFalse("$language/$id asks to connect: $text", connect.containsMatchIn(text))
+            }
+        }
+        val italian = localized("it")
+        assertEquals("Collegato, ma Fluidify non riesce a parlare con Soloist.", italian.getString(R.string.soloist_problem_no_control))
+        assertTrue(italian.getString(R.string.soloist_guide_pairing).startsWith("In attesa del PC"))
+    }
+
+    @Test fun `the key's step has its own button to Spotify's site, filled until a key is typed`() {
+        val prominent = mutableStateOf(true)
+        var taps = 0
+        compose.setContent { Host { SoloistKeySiteButton(prominent = prominent.value, onClick = { taps++ }) } }
+        compose.onNodeWithTag(SOLOIST_KEY_SITE_TAG).assertIsEnabled().assertHasClickAction().performClick()
+        compose.runOnIdle { assertEquals(1, taps) }
+        compose.onNodeWithText(string(R.string.soloist_guide_key_open_site)).assertExists()
+        // Where it goes, said before the tap.
+        compose.onNodeWithText("developer.spotify.com/dashboard/soloist").assertExists()
+        compose.runOnIdle { prominent.value = false }
+        compose.onNodeWithTag(SOLOIST_KEY_SITE_TAG).assertIsEnabled()
+        assertEquals("https://developer.spotify.com/dashboard/soloist", dev.lelonio.square.playback.soloist.SoloistGuide.KEY_URL)
     }
 
     @Test fun `the download droplet says each state and takes a tap only when it can`() {
@@ -157,7 +226,7 @@ class SoloistSaltoEsteticoTest {
         compose.runOnIdle { assertEquals(2, taps) }
     }
 
-    @Test fun `the pairing droplet says connecting, retry and connected`() {
+    @Test fun `the pairing droplet says waiting for the PC, retry and connected`() {
         val pairing = mutableStateOf(false)
         val problem = mutableStateOf<SoloistGuideProblem?>(null)
         val done = mutableStateOf(false)
@@ -171,7 +240,7 @@ class SoloistSaltoEsteticoTest {
         assertEquals(string(R.string.salto_soloist_connect), said())
         node().performClick()
         compose.runOnIdle { assertEquals(1, taps); pairing.value = true }
-        assertEquals(string(R.string.salto_soloist_connecting), said())
+        assertEquals(string(R.string.salto_soloist_waiting_pc), said())
         node().assertIsNotEnabled()
 
         compose.runOnIdle { pairing.value = false; problem.value = SoloistGuideProblem.PAIRING_TIMED_OUT }

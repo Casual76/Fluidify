@@ -40,6 +40,7 @@ import dev.antigravity.fluidengine.ui.fluid.LocalGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.lelonio.square.R
 import dev.lelonio.square.playback.soloist.SoloistGuideProblem
+import dev.lelonio.square.playback.soloist.SoloistPairPhase
 import dev.lelonio.square.ui.components.PillSafeFieldErrors
 import dev.lelonio.square.ui.player.PlayerPanel
 import dev.lelonio.square.ui.player.PlayerPanelSection
@@ -183,6 +184,12 @@ class SaltoNarrowPhoneTest {
         val pairings = listOf<Triple<Boolean, Boolean, SoloistGuideProblem?>>(
             Triple(false, false, null), Triple(false, true, null), Triple(true, false, null),
             Triple(false, false, SoloistGuideProblem.PAIRING_TIMED_OUT),
+            // Connected (14/12): «Starting Soloist» while Fluidify reaches it, «Retry» once it could not.
+            Triple(false, false, null), Triple(false, false, SoloistGuideProblem.NO_CONTROL),
+        )
+        val phases = listOf(
+            SoloistPairPhase.NOT_CONNECTED, SoloistPairPhase.WAITING_FOR_PC, SoloistPairPhase.READY,
+            SoloistPairPhase.NOT_CONNECTED, SoloistPairPhase.CONNECTED_NO_CHANNEL, SoloistPairPhase.CONNECTED_UNREACHABLE,
         )
         val tags = mutableListOf<String>()
         compose.setContent {
@@ -196,7 +203,7 @@ class SaltoNarrowPhoneTest {
                     }
                     pairings.forEachIndexed { i, (done, pairing, problem) ->
                         Guide {
-                            SoloistPairAction(done, pairing, problem, onClick = {},
+                            SoloistPairAction(done, pairing, problem, phases[i], onClick = {},
                                 modifier = Modifier.align(Alignment.CenterHorizontally).testTag("pair-$language-$i"))
                         }
                     }

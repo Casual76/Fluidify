@@ -4,7 +4,8 @@
 <resources>
     <string name="salto_soloist_downloading">Downloading</string>
     <string name="salto_soloist_downloaded">Downloaded</string>
-    <string name="salto_soloist_connecting">Connecting</string>
+    <string name="salto_soloist_waiting_pc">Waiting for PC</string>
+    <string name="salto_soloist_starting">Starting Soloist</string>
     <string name="salto_soloist_connected">Connected</string>
     <string name="salto_soloist_ready_title">Soloist is ready</string>
     <string name="salto_soloist_ready_subtitle">Fluidify now plays with Soloist, Spotify’s own player.</string>
