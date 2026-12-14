@@ -49,3 +49,5 @@ Le modifiche (indirizzo dei sorgenti, testo A in 8 lingue, link su `master`, ris
 ## 14/12 · Da confermare: le credenziali di Soloist dopo un collegamento a metà
 
 Quando il PC collega Soloist ma Fluidify poi non riesce a parlargli entro 10 minuti, oggi l'app cancella tutto e bisogna ricollegarsi da capo. Ho scelto di **tenerle**: Soloist si ferma e la pagina dice «Collegato, ma Fluidify non riesce a parlare con Soloist» con «Riprova». Si cancellano ancora se esci dall'account, se cambi account o con «Dimentica e ricollega». Se preferisci la regola di prima (cancellare sempre dopo 10 minuti), dimmelo e la rimetto.
+
+Due aggiunte della correzione, da confermare insieme: le credenziali restano anche se chiudi l'app o premi «Smetti di aspettare» **dopo** che il PC si è già collegato (prima chiudere l'app in quei 10 minuti cancellava un collegamento riuscito); e ogni avvio di Soloist non ancora confermato ha di nuovo il suo limite di 10 minuti (prima, dopo un riavvio dell'app, poteva restare acceso senza limite).
