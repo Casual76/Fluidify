@@ -590,3 +590,278 @@ della VM non vanno installati.
   segnaposto; i numeri dicono quale.
 - Se il canale cade e non torna, i tentativi ora si diradano fino a uno ogni 30 s: il registro non si svuota più in
   pochi minuti e le righe d'avvio (`SQGUARD`, `SQLAUNCH`, ZeroConf, `pairing process ended`) restano da leggere.
+
+## Correzioni dopo il ricontrollo
+
+Il ricontrollo (Gemini 4 Neon, `revisioni/SOLOIST-COLLEGAMENTO/NEON-2.md` su `t3/fluidify-4`) aveva detto **«pronto
+con ritocchi»**: quattro punti medi e tre minori. Le correzioni sono sullo stesso ramo, sopra `8442249a`, fatte sulla
+VM Linux senza dispositivi. Il sottomodulo `engine` e le librerie glibc fissate non sono cambiati.
+
+### Punto per punto
+
+| # | Gravità | Punto del ricontrollo | Esito | Come |
+|---|---|---|---|---|
+| 1 | medio | `SoloistScrub` fa ancora passare dati: cookie dopo `;`, valori con spazi dopo `=`, campi minuscoli o di due parole, chiavi con spazio o `_`, JSON con escape, annidato o con liste, IPv6 con un IPv4 dentro; il nome del telefono non arriva allo scrub | **fatto, per esclusione** | Ho scelto l'approccio per esclusione (sotto). Il primo passo di prima resta, perché dice che cosa ha tolto (`[ip]`, `[account]`, `[id]`…), e chiude anche tutti i casi del ricontrollo: header `Cookie`/`Set-Cookie` nascosto fino a fine riga; dopo `=` la prima parola come prima e le altre al passo per esclusione; campi minuscoli che finiscono come un campo (`devicename`, `accesstoken`), `sessionid` e simili, nomi di due parole (`user id`, `display name`), chiavi tra virgolette con spazi o `_`; chiavi e valori con `\"`; sotto una chiave sensibile un oggetto o una lista spariscono interi, anche troncati o con `]` tra virgolette; IPv6 con IPv4 dentro (`64:ff9b::192.0.2.33`) nascosto intero; numeri di telefono a gruppi (`333 123 4567`). Il nome che l'utente ha dato al telefono (`phoneName()`, nuovo nell'host) e il modello vanno allo scrub interi, come `[device name]`. **In più**: il nome di un file prima di `:` non è più un campo, e `credentials.json: No such file or directory` resta leggibile (prima diventava `credentials.json: [hidden]`) |
+| 2 | medio | `controlDeadline` sopravvive a uno `stop()` esterno e non si guarda durante l'attesa di `restartJob` | **fatto** | `stop()` chiesto da fuori la azzera; i riavvii del motore (`restart()`) no. Si controlla all'inizio di `launch()`, prima di tutto il resto, e durante l'attesa di un riavvio: l'attesa si sveglia alla scadenza, se viene prima, e chiama `noControl()` senza avviare niente. Anche l'attesa del nuovo accesso dopo `CURL error: 6` la guarda |
+| 3 | medio | `guard.c`: `dlsym(RTLD_NEXT)` negli `exec*` e `dprintf` in `say()` dopo un `fork()` con più thread; puntatori `real` statici senza sincronizzazione | **fatto** | Tutte le 22 funzioni della libreria C si cercano una volta sola in `guard_start()` (il costruttore, a thread singolo), in puntatori letti e scritti in modo atomico; dopo l'avvio la guardia non chiama più `dlsym`, nemmeno in `is_control()` e `type_of()`. Una funzione chiesta prima dell'avvio (dal costruttore di un'altra libreria) si cerca allora, sullo stesso thread. Le righe si scrivono con `write(2)` e un piccolo formattatore (`%d`, `%u`, `%s`), senza stdio. La parte SIGSYS di Square usa lo stesso meccanismo: l'intestazione del file lo dice |
+| 4 | medio | `launch_crashpad.h` manca dall'archivio dei sorgenti (S8.10) | **fatto** | In `REPO_FILES` di `make_source_archive.py`, e nell'elenco nuovo `REQUIRED` che `--verify-archive` controlla (ora con tutti i file C del runtime). README e LEGGIMI dell'archivio lo citano. Una prova nuova, `SoloistSourceArchiveTest`, controlla che ogni file C del runtime e ogni `#include` locale finiscano nell'archivio |
+| 5 | minore | `reevaluate()` sceglie `noControl()` anche con il freno remoto sulla build | **fatto** | `&& !facts.suspended`: con il freno, durante l'abbinamento, si dimentica tutto anche a Soloist fermo, come nella tabella di S8 |
+| 6 | minore | `guard.c`: lucchetto senza TTAS né `yield`, contatori non atomici, niente `execveat` né il nome nudo `libsqlaunch.so` | **fatto** | Il lucchetto legge finché lo vede libero e solo allora prova a prenderlo; tra due letture `yield` (ARM) o `pause` (x86), e ogni 64 giri `sched_yield()`. L'attesa limitata di `close()` è ora di 16.384 giri. I contatori delle righe sono atomici e non superano più il limite. `execveat` è intercettata; `libsqlaunch.so` senza `/` (cercato nel `PATH`) è un «self run» come il percorso intero |
+| 7 | minore | Prove che coprono meno di quanto dicono | **fatto** | Cookie: si controllano entrambi (e la vecchia asserzione ora vuole `Cookie: [hidden]`). Backoff: prova nuova sull'azzeramento al primo messaggio. Scadenza: prove nuove su `stop()` esterno e sull'attesa del riavvio. `errno`: sentinella 4321 prima di ogni chiamata, e più chiamate controllate (`socket`, `epoll_ctl`, `bind`, `accept`, `getpeername`, il `close` di un socket qualunque). `fork()`: un caso nuovo con tre thread dentro la guardia |
+
+### La pulizia per esclusione
+
+È la terza volta che si mette mano all'elenco di ciò che va nascosto, e due volte ne mancavano dei pezzi. Ora il testo
+che esce dal telefono passa alla fine per un filtro che **tiene solo ciò che conosce** (`SoloistScrub.known()`), e il
+resto diventa `[hidden]`. Vale per tutto ciò che viene da Soloist: il registro della pagina, la sua copia,
+«Segnala un problema» e l'ultimo errore.
+
+- **Il primo passo** è quello descritto in «Registro leggibile», più sopra, con i casi del ricontrollo in più: dice
+  che cosa ha tolto. Ma non è più lui a garantire che non esca niente.
+- **Dove.** È l'ultimo passo di `SoloistScrub.clean()`, quindi di ogni riga che il motore tiene e di `lastError`. In
+  più, `SoloistDiagnostics.add()` ci rimette ogni dettaglio, chiunque lo scriva. Il passo è idempotente: rifatto
+  sul suo risultato non cambia niente, e una prova lo controlla.
+- **Che cosa resta.**
+  - Le parole di `SoloistWords.kt`, in qualunque maiuscola: le parole dei messaggi, non di ciò di cui parlano. Ci
+    sono l'inglese che tiene insieme una frase, i verbi e i nomi dei programmi, gli errori di curl, di OpenSSL e
+    della libreria C (con i nomi `ECONNREFUSED`…), Java, Android e OkHttp, Spotify Connect e Soloist, il lanciatore
+    e la guardia, le unità. Nessun nome proprio, luogo o titolo.
+  - Le stesse parole con le desinenze inglesi (`-s`, `-ed`, `-ing`, `-er`, `-ly`), due attaccate (`devicename`),
+    in camelCase (`addUser`, `AudioTrackCallback`), o seguite da un numero corto (`login5`, `ipv4`, `arm64`). Le
+    lettere singole.
+  - Alcune forme sicure:
+    - i segni del primo passo (`[account]`, `[ip]`, `[id]`, `[device name]`…) e la chiave mascherata;
+    - il loopback (`127.0.0.1:39716`, `::1`, `::ffff:127.0.0.1`, `0.0.0.0`);
+    - gli host di Spotify (`ap-gew4.spotify.com`, `apresolve.spotify.com:443`);
+    - date, orari, versioni (`2.10.0`), costanti `0x…`;
+    - i simboli con la versione glibc (`memcpy@GLIBC_2.14`);
+    - i nomi delle librerie (`libsqc.so`, `ld-linux-aarch64.so.1`);
+    - le classi di eccezione (`SocketTimeoutException`);
+    - i numeri fino a sei cifre, anche con la loro unità (`10000ms`, `44100`, `-32`).
+  - La punteggiatura e gli spazi.
+- **Che cosa sparisce.** Ogni parola che non è nell'elenco, con ciò che le è attaccato (`mario.rossi`,
+  `Mario's`, `db8:85a3`) diventa `[hidden]`, e più `[hidden]` vicini diventano uno solo. Un numero di sette cifre o
+  più diventa `[n]`. Vale per qualunque lingua e alfabeto: `Телефон`, `電話` e `Salotto di Marta` spariscono allo
+  stesso modo.
+
+**Righe tipiche che restano leggibili, uguali** (sono in `SoloistScrubTest`, che le confronta carattere per
+carattere):
+
+```
+api: websocket server listening on 127.0.0.1:39716
+Started ZeroConf service on port 43567 path /zc
+Unable to initialize ZeroConf service
+Received addUser response: {"status":101,"spotifyError":0,"statusString":"OK"}
+getInfo response: {"status":101,"version":"2.10.0","deviceType":"SMARTPHONE","activeUser":""}
+No credentials found, run with --pair first
+CURL error: 6 (Could not resolve host: apresolve.spotify.com)
+Failed to connect to ap-gew4.spotify.com port 4070 after 10003 ms: Connection refused
+Timeout was reached
+SSL connect error
+login5: error 13 at 14:21:40
+session: auth failed: invalid credentials (code 3)
+symbol lookup error: memcpy@GLIBC_2.14 not found
+dlopen failed: library "libsqc.so" not found
+cannot open ~/data/credentials.json: No such file or directory
+SocketTimeoutException: failed to connect to /127.0.0.1 (port 39716) from /127.0.0.1 (port 45678) after 10000ms
+ErrnoException: connect failed: ECONNREFUSED (Connection refused)
+ProtocolException: Expected HTTP 101 response but was '404 Not Found'
+pa_context_connect() failed: Connection refused
+AudioTrack write failed: -32 (EPIPE)
+audio sink underrun, 512 frames dropped
+client expires in 42 days
+codec: flac, average bitrate: 1411
+track unavailable, skipping to next
+control bind matched family=ipv4 len=16 epoll=moved
+listen refused family=2 port=0 where=any type=1
+control option level=6 opt=1 taken as set
+retry at 14:21:17.123 in 2 s
+ws: listening on [::1]:39716
+bound ::ffff:127.0.0.1:39716
+Soloist's sign-in server is up (port 43567)
+_spotify-connect._tcp.local. registered
+mapping refused, trying the loader on the memfd
+```
+
+Restano uguali anche **tutte** le righe `SQGUARD` e `SQLAUNCH` dei sorgenti C: una prova le legge da `guard.c` e
+`launch.c` e le controlla una per una. Restano uguali le etichette fisse del registro e i dettagli che scrive il
+motore (`exited: code 0, playback, after 12 s`, `pairing process ended: code 0, Soloist saved its session (3 files)`…).
+
+**Come esce una riga con dati** (anche queste righe sono in `SoloistScrubTest`, uguali):
+
+| Entra | Esce |
+|---|---|
+| `Unable to bind for alice_99 at 192.168.1.20` | `Unable to bind for [account] at [ip]` |
+| `getInfo response: {…"deviceID":"0123…","remoteName":"Galaxy S25 · Soloist (Fluidify)",…,"publicKey":"QUJD…","activeUser":""}` | `… "deviceID":"[hidden]","remoteName":"[hidden]",…,"publicKey":"[hidden]","activeUser":""}` |
+| `Track spotify:track:4uLU6hMCjMI75M1A2tKUQC is not available in your country` | uguale, con `spotify:track:[id]` |
+| `Received addUser request from Pixel 7 di Marta` | `Received addUser request from [hidden] 7 [hidden]` |
+| `E [player] cannot play Bohemian Rhapsody by Queen on Salotto di Marta: rate 44100 Hz` | `E [player] cannot play [hidden] by [hidden] on [hidden]: rate 44100 Hz` |
+| `std::runtime_error: failed to open /data/user/0/dev.pampa.fluidify/files/soloist/cache/index.db` | `std::runtime_error: failed to open ~/cache/index.db` |
+
+**Il limite, da sapere.** Un nome fatto solo di parole dell'elenco resta: «Device 'Living Room' became
+unavailable» esce con «Living Room», perché *live* e *room* sono parole dei messaggi. Non è un nome di persona, e il
+nome del telefono, quello dell'account e quello che dice Soloist vanno comunque via interi nel primo passo. Al
+contrario, una parola utile che manca nell'elenco costa un `[hidden]` nella riga, non una fuga: se una riga del
+telefono ne ha troppi, basta aggiungere la parola a `SoloistWords.kt`.
+
+### Le prove, e che cosa dicevano sul codice di prima
+
+Prima le prove, poi le correzioni. Le prove nuove usano solo le API che c'erano già (tranne due, aggiunte dopo:
+`phoneName()` e il parametro `devices`), così sono girate sul codice di `8442249a` prima di ogni correzione.
+
+`fy-soloist-ric-prima`, `:soloist:testDebugUnitTest` con le quattro classi toccate: **99 test, 29 falliti**, tutti
+per il motivo giusto (XML in `build/collega-ric/prima-xml/`).
+
+- `SoloistScrubTest`, 8 falliti. Tra questi:
+  - `GET /v1/me Cookie: [hidden]; sp_dc=AQBxyzSecret`;
+  - `device_name=[hidden] di Mario`;
+  - `devicename: Kitchen Speaker`, lasciato intero;
+  - `body {\"username\":\"marta\",…}`, lasciato intero;
+  - `peer 64:ff9b::[ip] lost`;
+  - `cannot play Bohemian Rhapsody by Queen on Salotto di Marta`, lasciato intero;
+  - un dettaglio messo nel registro senza filtro.
+
+  E una riga che doveva restare leggibile non lo era: `credentials.json: No such file or directory` usciva come
+  `credentials.json: [hidden]`.
+- `SoloistEngineTest`, 4 falliti:
+  - `lastError` = `Unable to register Telefono di Marta · Soloist (Fluidify)`;
+  - dopo uno `stop()` esterno e 11 minuti, la ripartenza veniva fermata subito;
+  - durante l'attesa del riavvio, alla scadenza non succedeva niente, e dopo partiva un processo solo per essere
+    fermato;
+  - il freno sulla build dava `noControl()`, con la sessione tenuta.
+- `SoloistGuardNativeTest`, 14 falliti. In ogni caso: `FAIL the guard asked the loader N times after it started`,
+  con N da 6 a 103.294 nel caso con i thread. In `spawns`: `FAIL the launcher by its bare name spawned`.
+- `SoloistSourceArchiveTest`, 3 falliti: manca `launch_crashpad.h`.
+
+Tre prove nuove passano anche sul codice di prima, ed è giusto così:
+- le righe della guardia e del lanciatore, e le parole fisse del registro, restano leggibili: anche prima le
+  lasciava stare;
+- il backoff torna a 0,5 s al primo messaggio: la funzione c'era già, mancava la prova.
+
+Per queste due prove, e per `errno`, ho fatto una **mutazione**:
+
+| Mutazione | Prova | Esito |
+|---|---|---|
+| tolto `socketRetryMs = SOCKET_RETRY_FIRST_MS` al primo messaggio | «the waits between tries go back to the first…» | **FAIL**, attese `[500, 1000, 2000, 4000, 8000]` (`fy-soloist-ric-mutazione-backoff`) |
+| in `setsockopt` della guardia, `ERRNO = 0` al posto di `ERRNO = saved` | caso nativo `errno` | **FAIL** `setsockopt left errno (errno 0)`. Con `errno` che partiva da 0, come prima, sarebbe passata |
+
+**Il `fork()` con più thread, e il suo limite.** Sulla VM (glibc 2.39), nel figlio di un `fork()` la glibc rimette a
+zero il lucchetto del loader. Un `dlsym` nel figlio quindi non si blocca, e lo stallo del ricontrollo **non si
+riproduce** qui: l'ho provato con un programma a parte, con un thread fermo dentro `dlopen` durante il `fork()`. Per
+questo il banco nativo non aspetta lo stallo: conta le chiamate.
+- Il banco ha un suo `dlsym`, esportato con `-rdynamic`, a cui si legano le chiamate della guardia. Conta in memoria
+  condivisa con i figli ogni chiamata fatta dopo l'avvio.
+- Con la guardia vecchia ogni caso ne contava. Con la nuova, zero.
+- Il caso nuovo `forkthreads` fa 64 `fork()` mentre tre thread sono dentro la guardia: `socket`, `epoll_ctl` e
+  `close` di continuo, che prendono il lucchetto, e `getsockname` sul server. Ogni figlio apre un socket, chiude le
+  sue copie, chiede il segnaposto (rifiutato) e fa `execv`.
+- Nessun figlio deve restare appeso (5 s ciascuno), e il server del padre deve servire ancora una connessione.
+
+Prove nuove o cambiate, in tutto:
+
+| Classe | Prima | Dopo | Che cosa |
+|---|---:|---:|---|
+| `SoloistScrubTest` | 19 | 31 | i casi del ricontrollo, l'esclusione, righe leggibili, righe con dati, righe C, dettagli del registro, nomi del telefono |
+| `SoloistEngineTest` | 47 | 53 | nome del telefono (2), `stop()` esterno, attesa del riavvio, backoff, freno |
+| `SoloistGuardNativeTest` | 13 | 15 | `forkthreads`, nessun `dlsym` dopo l'avvio. Cambiati: `errno` con sentinella, `spawns` da 11 a 12 «crashpad blocked» e da 3 a 6 «self run blocked» |
+| `SoloistSourceArchiveTest` | — | 3 | nuova |
+
+Nessuna prova tolta. Una sola asserzione cambiata: quella vecchia del cookie, che ora vuole `Cookie: [hidden]`.
+
+### Corse sulla VM
+
+Tutte via `gradle-slots`, con le opzioni di prima:
+- Java 21 e `JAVA_TOOL_OPTIONS="-Duser.language=it -Duser.country=IT"`;
+- `-Pkotlin.daemon.jvmargs=-Xmx4096m --max-workers=2 --no-daemon --no-watch-fs --no-build-cache --continue`;
+- `bash gradlew.lf`.
+
+Prima di ogni corsa finale ho tolto gli XML della precedente. Log e XML sono sulla VM in `build/collega-ric/`,
+cartella non tracciata. Le due corse finali sono su `de320f53`, il codice di questa sezione.
+
+| Corsa | Esito | Durata | Attesa | Picco RAM | XML JUnit | Manifest release |
+|---|---|---:|---:|---:|---|---|
+| `fy-soloist-ric-con-soloist-2` (`-Pfluidify.soloist=true -Pfluidify.coreAbis=arm64-v8a,armeabi-v7a :app:assembleDebug :wear:assembleDebug :app:checkReleaseManifestComponents :wear-protocol:test :soloist:testDebugUnitTest :core:testDebugUnitTest :wear:testDebugUnitTest :app:testDebugUnitTest`) | FAIL **solo per la VM**: 20 cadute per il limite `inotify` | 15 min 4 s | 0 s | 9.682 MB | **441 classi, 3.307 test**, 20 falliti (tutti `inotify`), 0 saltati | **PASS**, 89 voci, uguali a `release-soloist.txt` |
+| `fy-soloist-ric-rilancio-5classi` (le 5 classi cadute, da sole, con Soloist) | **PASS** | 29 s | 0 s | 2.061 MB | 22 test su 22 | — |
+| `fy-soloist-ric-senza-soloist` (`:app:checkReleaseManifestComponents :app:testDebugUnitTest :wear:testDebugUnitTest`) | FAIL **solo per la VM**: 25 cadute per il limite `inotify` | 10 min 59 s | 0 s | 7.658 MB | **390 classi, 2.886 test**, 25 falliti (tutti `inotify`), 0 saltati | **PASS**, 85 voci, uguali a `release.txt` |
+| `fy-soloist-ric-rilancio-6classi` (le 6 classi cadute, da sole, senza Soloist) | **PASS** | 53 s | 0 s | 2.105 MB | 25 test su 25 | — |
+
+**Le cadute per `inotify`, da annotare.** Tutte dicono `java.io.IOException: User limit of inotify instances
+reached or too many open files`, dentro Robolectric. Nessuna è di Soloist:
+- con Soloist: `I09CollectionSearchUiTest` (5), `SaltoLibrarySearchSortTest` (6), `I09DownloadStatusUiTest` (4),
+  `L9ArtistPageUiTest` (4), `L10SearchPagingUiTest` (1);
+- senza Soloist: le stesse classi, più `C14LibraryDuplicatesTest` (3), con 7 cadute in `I09CollectionSearchUiTest`.
+
+In quei minuti giravano sulla VM altre tre corse Robolectric di Fluidify (`fy-prest2-con-soloist`,
+`fy-avvio4-con-soloist`, `fy-prest2-senza-soloist`). Il limite è sempre `fs.inotify.max_user_instances = 128`; al
+rilancio ne erano in uso 80 e 91. Rilanciate da sole, tutte e undici le classi passano.
+
+In entrambi i log c'è la solita riga `Exception in thread "DefaultDispatcher-worker-3 …"` senza seguito, già
+annotata nelle corse precedenti; nessun XML ha errori.
+
+| Modulo | Con Soloist, classi / test | Senza Soloist, classi / test | Prima del ricontrollo (con / senza) |
+|---|---:|---:|---:|
+| `:app` | 350 / 2.683 | 350 / 2.683 | 350 / 2.683 |
+| `:core` | 16 / 62 | — | 16 / 62 |
+| `:soloist` | 20 / 262 | — | 19 / 239 |
+| `:wear` | 40 / 203 | 40 / 203 | 40 / 203 |
+| `:wear-protocol` | 15 / 97 | — | 15 / 97 |
+| **Totale** | **441 / 3.307** | **390 / 2.886** | 440 / 3.284 · 390 / 2.886 |
+
+La differenza è tutta in `:soloist`: la classe nuova `SoloistSourceArchiveTest` e 23 test in più.
+`SoloistGuardNativeTest` è girata davvero sulla VM, con 0 saltati.
+
+Corse brevi durante il lavoro, tutte via `gradle-slots`:
+- `fy-soloist-ric-prima`: le prove nuove sul codice di `8442249a`. **FAIL**, 29 su 99, come dovevano (sopra).
+- `fy-soloist-ric-mirata-1`: `:soloist:testDebugUnitTest` sul codice nuovo. FAIL, 10: mancavano parole
+  nell'elenco (`control`, `api`, `ws`, `post`, `restart`, `aliases`…) e la regola delle due parole attaccate.
+- `fy-soloist-ric-mirata-2`: FAIL, 1 (`sessionid`).
+- `fy-soloist-ric-mirata-3`: **PASS**, 261 test.
+- `fy-soloist-ric-scratch`: una prova temporanea che scriveva su file come escono righe realistiche; poi tolta.
+- `fy-soloist-ric-mutazione-backoff`: la mutazione del backoff. FAIL, come doveva.
+- `fy-soloist-ric-mirata-4`: `SoloistScrubTest` con la prova delle righe con dati. **PASS**, 31 test.
+- `fy-soloist-ric-con-soloist`: fermata da me dopo 77 s, per aggiungere quella prova prima delle corse finali.
+
+### Hash delle librerie native
+
+Le otto glibc coincidono con `soloist/runtime/glibc/SHA256SUMS` (non cambiate). Le quattro compilate dall'NDK
+r28c sulla VM (`:soloist:compileSoloistRuntime`) sono le stesse dentro l'APK debug della corsa con Soloist. In
+tutto coincidono i 12 hash del runtime.
+
+| File | SHA-256 | Rispetto a `8442249a` |
+|---|---|---|
+| `libsqguard.so` | `12995b63e10cc77813279a5b68b62927e497fd53c4a5f3da81b7f6fa4d094bec` | **cambia** (`guard.c`) |
+| `libsqlaunch.so` | `7ec55dbb35af7759d6b775881d26bc051990ab154c7c57b0d675ceb6c05fded0` | uguale |
+| `libsqaudit.so` | `2a813436f6a92d0dadf6dd34c0aec8f2d519c040d8d969a844f989a059c55da4` | uguale |
+| `libsqpulse.so` | `7992925b2409944d29099e1694513c255798d70f70a42de4c0e68a72acabcf15` | uguale |
+
+`libsqguard.so` ora chiede alla libreria C: `write` e `sched_yield` in più; `dprintf` non più. Come prima, una
+build sul PC Windows può dare un hash diverso per la libreria cambiata, solo nella sezione `.comment`. Gli APK
+della VM non vanno installati.
+
+### File toccati
+
+Commit sul ramo, sopra `8442249a`:
+- `1b98c03b`: guardia nativa, banco nativo, archivio dei sorgenti;
+- `4d2f24d1`: pulizia per esclusione, motore, prove di `:soloist`;
+- `de320f53`: la prova delle righe con dati;
+- un commit finale con questa sezione.
+
+| File | Cosa |
+|---|---|
+| `soloist/runtime/c/guard.c` | funzioni trovate all'avvio, `write(2)` e formattatore, TTAS con `yield`, contatori atomici, `execveat`, nome nudo del lanciatore |
+| `soloist/runtime/tools/make_source_archive.py`, `runtime/sources/README.md`, `LEGGIMI.md` | `launch_crashpad.h` nell'archivio e tra i file richiesti |
+| `soloist/src/main/…/SoloistLog.kt` | `SoloistScrub`: casi del ricontrollo, `devices`, passo per esclusione `known()`, taglio tra due parole |
+| `soloist/src/main/…/SoloistWords.kt` (nuovo) | il vocabolario dell'esclusione |
+| `soloist/src/main/…/SoloistDiagnostics.kt` | ogni dettaglio passa per `known()` |
+| `soloist/src/main/…/SoloistEngine.kt` | `phoneName()` nell'host, nomi allo scrub, `controlDeadline` e `stop()` esterno, attesa del riavvio, `controlExpired()`, `!facts.suspended` |
+| `soloist/src/main/…/Soloist.kt` | `phoneName()` dell'host Android (il nome scelto, se non è il modello) |
+| prove: `SoloistScrubTest`, `SoloistEngineTest`, `SoloistGuardNativeTest`, `src/test/c/guard_harness.c`, `SoloistSourceArchiveTest` (nuova) | vedi sopra |
+
+Non ho toccato il sottomodulo `engine`, le librerie glibc fissate, la guida nell'app né file fuori da Soloist.
+
+### Sul telefono, in più
+
+- Nel registro copiato una parola che il filtro non conosce è `[hidden]`. Se una riga utile ne ha troppi, mandami
+  la riga e la stessa riga di `soloist.log` (build `.e4`): si aggiunge la parola a `SoloistWords.kt`.
+- Le righe `guard: …` sono quelle di prima, carattere per carattere. Le scrive un'altra funzione (`write(2)`), e una
+  prova lo controlla.
