@@ -144,6 +144,18 @@ internal fun <T> ReadGate(read: () -> T, content: @Composable (T) -> Unit) {
     content(read())
 }
 
+/**
+ * Closes the menu held in this state and runs [action], **only if** the menu is still [shown] (revisione,
+ * medio). A menu keeps its item on screen while it leaves (about 200 ms), and its rows are still there under
+ * the finger: a second tap on «Add to queue», «Pin» or «Remove» did it twice. The first tap closes it; a tap
+ * on a menu on its way out, or on one already replaced by another, does nothing.
+ */
+internal inline fun <T : Any> androidx.compose.runtime.MutableState<T?>.closeThen(shown: T, action: () -> Unit) {
+    if (value !== shown) return
+    value = null
+    action()
+}
+
 /** The head of a menu about one thing: its cover, its name and a line under it. */
 @Composable
 private fun ColumnScope.MenuHeader(title: String, subtitle: String, artworkUrl: String?) {
@@ -222,21 +234,18 @@ internal fun RootPlaylistMenu(
             // in the library.
             val isPinned = shown.uri in pinned()
             MenuAction(stringResource(if (isPinned) R.string.unpin else R.string.pin), PhosphorIcons.Regular.PushPin) {
-                onTogglePinned(shown.uri)
-                menus.playlist.value = null
+                menus.playlist.closeThen(shown) { onTogglePinned(shown.uri) }
             }
             // Liked Songs is Spotify's own list: it can be pinned like any other row, but there is
             // no name to change and no way to delete it.
             val editable = !shown.uri.endsWith(":collection")
             if (editable) {
                 MenuAction(stringResource(R.string.rename), PhosphorIcons.Regular.PencilSimple) {
-                    menus.playlist.value = null
-                    menus.askName(NamingRequest(shown))
+                    menus.playlist.closeThen(shown) { menus.askName(NamingRequest(shown)) }
                 }
                 MenuAction(stringResource(R.string.delete), PhosphorIcons.Regular.Trash, destructive = true) {
                     // Asked rather than done: see RootPlaylistAlerts.
-                    menus.playlist.value = null
-                    menus.askDelete(shown)
+                    menus.playlist.closeThen(shown) { menus.askDelete(shown) }
                 }
             }
         }
@@ -291,23 +300,19 @@ internal fun RootTrackMenu(
                 artworkUrl = track.artworkUrl,
             )
             MenuAction(stringResource(R.string.play), PhosphorIcons.Fill.Play) {
-                menus.track.value = null
-                onPlay(track)
+                menus.track.closeThen(menu) { onPlay(track) }
             }
             MenuAction(stringResource(R.string.add_to_queue), PhosphorIcons.Regular.Queue) {
-                menus.track.value = null
-                onEnqueue(track)
+                menus.track.closeThen(menu) { onEnqueue(track) }
             }
             MenuAction(stringResource(R.string.add_to_playlist), PhosphorIcons.Regular.Plus) {
-                menus.track.value = null
-                onAddToPlaylist(track)
+                menus.track.closeThen(menu) { onAddToPlaylist(track) }
             }
             // L1 (Square 067fe5d5): the record the song is on, and each artist with a page.
             val destinations = remember(track) { dev.lelonio.square.ui.components.trackMenuDestinations(track) }
             if (destinations.offersAlbum) {
                 MenuAction(stringResource(R.string.go_to_album), PhosphorIcons.Regular.VinylRecord) {
-                    menus.track.value = null
-                    onOpenAlbum(track, destinations.album)
+                    menus.track.closeThen(menu) { onOpenAlbum(track, destinations.album) }
                 }
             }
             destinations.artists.forEach { credit ->
@@ -317,24 +322,20 @@ internal fun RootTrackMenu(
                     stringResource(R.string.go_to_named_artist, credit.name)
                 }
                 MenuAction(label, PhosphorIcons.Regular.User) {
-                    menus.track.value = null
-                    onOpenArtist(CatalogPlaylist(credit.uri!!, credit.name))
+                    menus.track.closeThen(menu) { onOpenArtist(CatalogPlaylist(credit.uri!!, credit.name)) }
                 }
             }
             MenuAction(stringResource(R.string.copy_link), PhosphorIcons.Regular.LinkSimple) {
-                menus.track.value = null
-                clipboard.setText(AnnotatedString(track.openLink()))
+                menus.track.closeThen(menu) { clipboard.setText(AnnotatedString(track.openLink())) }
             }
             menu.removeFromHistory?.let { remove ->
                 MenuAction(stringResource(R.string.remove_from_recent_searches), PhosphorIcons.Regular.Trash) {
-                    menus.track.value = null
-                    remove()
+                    menus.track.closeThen(menu) { remove() }
                 }
             }
             if (menu.removable) {
                 MenuAction(stringResource(R.string.remove_from_playlist), PhosphorIcons.Regular.Trash, destructive = true) {
-                    menus.track.value = null
-                    menu.removeOccurrence?.invoke()
+                    menus.track.closeThen(menu) { menu.removeOccurrence?.invoke() }
                 }
             }
         }
@@ -371,10 +372,8 @@ internal fun RootPlaylistAlerts(
                 FluidAlertAction(cancel, { menus.deleting.value = null }),
                 FluidAlertAction(
                     delete,
-                    {
-                        viewModel.deletePlaylist(target.uri)
-                        menus.deleting.value = null
-                    },
+                    // Once: a second tap on the alert on its way out does not delete again.
+                    { menus.deleting.closeThen(target) { viewModel.deletePlaylist(target.uri) } },
                     FluidAlertAction.Emphasis.Destructive,
                 ),
             )

@@ -2,6 +2,7 @@ package dev.lelonio.square.ui
 
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
@@ -11,10 +12,9 @@ import kotlin.math.abs
  * PILLOLA: the chosen tab in the bottom bar is legible and told apart from the others, whatever the
  * cover, on both sides.
  *
- * The references are the engine's own (FluidFloatingTabBar.kt): the bubble a chosen tab is read on at
- * standard contrast stands on `systemGray5`, #2C2C2E on the dark side and #E5E5EA on the light one, and
- * the word wants 4.6:1 there (`PuckRestLabelContrast`). If the colour already makes it, the engine
- * leaves it as it is: that is what keeps the hue. The other tabs are written in the side's ink.
+ * These are the colour rules, on a dozen covers. The contrast on the engine's **real** bubble, for all 360
+ * hues, is in [TabSelectionAccentBubbleTest] (revisione: the first round measured it on the bare page
+ * behind the bubble, #E5E5EA, where the bubble is #DBDBDD). The other tabs are written in the side's ink.
  */
 class TabSelectionAccentTest {
     private val darkBubble = Color(0xFF2C2C2E)
@@ -38,10 +38,13 @@ class TabSelectionAccentTest {
         "the same as Iris" to iris,
     )
 
-    @Test fun everyCoverReadsOnTheBubbleWithoutTheEnginePushingIt() {
-        for ((name, cover) in covers) {
+    /** The covers with a colour of their own: the ones the bar's colour is recomputed for. */
+    private val coloured = covers.filterValues { Oklch.of(it).c >= TabSelectionAccent.NeutralChroma }
+
+    @Test fun everyColouredCoverReadsOnThePageWithoutTheEnginePushingIt() {
+        for ((name, cover) in coloured) {
             for (dark in listOf(true, false)) {
-                val ink = TabSelectionAccent.of(cover, iris, dark)
+                val ink = TabSelectionAccent.of(cover, iris, dark)!!
                 val bubble = if (dark) darkBubble else lightBubble
                 val contrast = Oklch.contrast(ink, bubble)
                 assertTrue("$name, ${side(dark)}: $contrast:1 on the bubble", contrast >= 4.6f)
@@ -52,7 +55,7 @@ class TabSelectionAccentTest {
     @Test fun theChosenTabIsAColourAndTheOthersAreInk() {
         for ((name, cover) in covers) {
             for (dark in listOf(true, false)) {
-                val ink = TabSelectionAccent.of(cover, iris, dark)
+                val ink = TabSelectionAccent.of(cover, iris, dark)!!
                 val others = if (dark) darkInk else lightInk
                 val chroma = Oklch.of(ink).c
                 assertTrue("$name, ${side(dark)}: chroma $chroma", chroma >= 0.08f)
@@ -66,28 +69,39 @@ class TabSelectionAccentTest {
         for (name in listOf("saturated red", "yellow", "cyan", "forest green", "dark navy", "deep red")) {
             val cover = covers.getValue(name)
             for (dark in listOf(true, false)) {
-                val ink = TabSelectionAccent.of(cover, iris, dark)
+                val ink = TabSelectionAccent.of(cover, iris, dark)!!
                 val delta = hueDistance(Oklch.of(cover).h, Oklch.of(ink).h)
                 assertTrue("$name, ${side(dark)}: hue moved by $delta rad", delta < 0.35f)
             }
         }
     }
 
-    @Test fun aGreyCoverHandsOverToTheAppsAccent() {
+    @Test fun aGreyCoverHandsOverToTheAppsAccentAsItIs() {
+        // The app's accent is the colour the rest of the app wears: not recomputed (revisione, medio).
+        val blue = Color(0xFF0A84FF)
         for (name in listOf("black", "white", "grey", "sepia, almost grey")) {
-            val ink = TabSelectionAccent.of(covers.getValue(name), iris, dark = true)
-            val delta = hueDistance(Oklch.of(iris).h, Oklch.of(ink).h)
-            assertTrue("$name: hue $delta away from the app's accent", delta < 0.2f)
+            for (dark in listOf(true, false)) {
+                assertEquals("$name, ${side(dark)}", blue, TabSelectionAccent.of(covers.getValue(name), blue, dark))
+            }
         }
     }
 
-    @Test fun nothingPlayingIsTheAppsAccentToo() {
-        assertEquals(TabSelectionAccent.of(null, iris, dark = false), TabSelectionAccent.of(Color(0xFF777777), iris, dark = false))
+    @Test fun nothingPlayingLeavesTheThemesAccent() {
+        // With the preset Blue and the music stopped, the bar takes the theme's accent: the Blue of the
+        // rest of the app, not a recomputed blue.
+        for (dark in listOf(true, false)) assertNull(TabSelectionAccent.of(null, Color(0xFF0A84FF), dark))
     }
 
-    @Test fun aGreyFallbackStillGivesAColour() {
-        val ink = TabSelectionAccent.of(Color.Gray, Color(0xFF8E8E93), dark = true)
-        assertTrue(Oklch.of(ink).c >= 0.08f)
+    @Test fun aGreyAppAccentStillGivesAColourWithTheBrandsHue() {
+        val systemGrey = Color(0xFF8E8E93)
+        for (artwork in listOf(null, Color.Gray)) {
+            for (dark in listOf(true, false)) {
+                val ink = TabSelectionAccent.of(artwork, systemGrey, dark)!!
+                assertTrue(Oklch.of(ink).c >= 0.08f)
+                val delta = hueDistance(Oklch.of(dev.antigravity.fluidengine.ui.theme.FluidDefaultBrand.light).h, Oklch.of(ink).h)
+                assertTrue("hue $delta away from the brand's", delta < 0.2f)
+            }
+        }
     }
 
     @Test fun theOldColourWasTheProblem() {

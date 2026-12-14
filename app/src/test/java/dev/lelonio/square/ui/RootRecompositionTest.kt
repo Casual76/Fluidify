@@ -32,7 +32,10 @@ import dev.lelonio.square.ui.airpods.host.AirPodsHostBinding
 import dev.lelonio.square.ui.airpods.host.AirPodsHostQuick
 import dev.lelonio.square.ui.airpods.host.rememberAirPodsHostBinding
 import dev.lelonio.square.ui.theme.SquareTheme
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -41,6 +44,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowTrace
 
 /**
  * P0.e (docs/piano-4.0/ricontrollo-14-12/PRESTAZIONI.md): opening a menu does not recompose the root.
@@ -67,8 +71,17 @@ class RootRecompositionTest {
     private val playlist = CatalogPlaylist("spotify:playlist:fixture", "Fixture playlist")
     private lateinit var menus: RootMenus
     private lateinit var airPods: AirPodsHostBinding
+    private var enqueued = 0
 
-    @Before fun reset() = FluidifyTrace.resetCounts()
+    @Before fun reset() {
+        FluidifyTrace.resetCounts()
+        ShadowTrace.reset()
+    }
+
+    @After fun noTrace() {
+        ShadowTrace.setEnabled(false)
+        ShadowTrace.reset()
+    }
 
     private fun root(readsMenuInBody: Boolean = false) {
         compose.setContent {
@@ -101,7 +114,7 @@ class RootRecompositionTest {
                         RootTrackMenu(
                             menus = menus,
                             resolveReleaseDate = { null },
-                            onPlay = {}, onEnqueue = {}, onAddToPlaylist = {},
+                            onPlay = {}, onEnqueue = { enqueued++ }, onAddToPlaylist = {},
                             onOpenAlbum = { _, _ -> }, onOpenArtist = {},
                         )
                         RootPlaylistMenu(menus, pinned = { emptySet() }, onTogglePinned = {})
@@ -164,14 +177,81 @@ class RootRecompositionTest {
         assertTrue("a new binding would make Home, the player and the capsule recompose", first === airPods)
     }
 
-    @Test fun theOpeningIsTracedFromTheTap() {
+    /**
+     * The trace really starts at the tap, and ends only once the host has drawn the menu (revisione: it
+     * closed at the start of the host's frame, before anything of the menu was composed or drawn, and the
+     * old test looked only at the end, where «nothing open» is also what a trace that never started says).
+     */
+    @Test fun theOpeningIsTracedFromTheTapToTheMenusFirstDrawnFrame() {
+        ShadowTrace.setEnabled(true)
+        root()
+        val section = FluidifyTrace.sectionName(RootMenus.TRACK)
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("open-track").performClick()
+        // Before any frame: the section is open and the counts of what wakes are kept.
+        assertNotNull("the section did not start at the tap", FluidifyTrace.sinceOpening(RootMenus.TRACK, "root"))
+        assertTrue("no section in the trace", ShadowTrace.getCurrentAsyncSections().any { it.sectionName == section })
+        // Frame by frame, up to the one in which the host composes the menu: not drawn yet, still open.
+        var frames = 0
+        while (compose.onAllNodesWithText("Fixture song").fetchSemanticsNodes().isEmpty()) {
+            compose.mainClock.advanceTimeByFrame()
+            assertTrue("the menu never came", ++frames < 20)
+        }
+        assertTrue("closed before the host's frame was drawn", FluidifyTrace.isOpen(RootMenus.TRACK))
+        // And closed once that frame has been drawn.
+        repeat(3) { if (FluidifyTrace.isOpen(RootMenus.TRACK)) compose.mainClock.advanceTimeByFrame() }
+        compose.mainClock.autoAdvance = true
+        assertFalse("still open after the menu's first frame", FluidifyTrace.isOpen(RootMenus.TRACK))
+        assertEquals(null, FluidifyTrace.sinceOpening(RootMenus.TRACK, "root"))
+        assertTrue(ShadowTrace.getCurrentAsyncSections().none { it.sectionName == section })
+        assertEquals(1, ShadowTrace.getPreviousAsyncSections().count { it.sectionName == section })
+    }
+
+    /** A menu opened again while it is on screen (another track over the first) is an opening of its own. */
+    @Test fun aSecondOpeningOfAMenuAlreadyOnScreenIsClosedToo() {
+        ShadowTrace.setEnabled(true)
+        root()
+        val section = FluidifyTrace.sectionName(RootMenus.TRACK)
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("open-track").performClick()
+        framesUntilClosed(RootMenus.TRACK)
+        val other = CatalogTrack(uri = "spotify:track:other", name = "Other song", artist = "Fixture artist")
+        compose.runOnIdle { menus.openTrack(TrackMenuRequest(other, removable = false)) }
+        assertTrue(FluidifyTrace.isOpen(RootMenus.TRACK))
+        framesUntilClosed(RootMenus.TRACK)
+        compose.mainClock.autoAdvance = true
+        compose.onAllNodesWithText("Other song").onFirst().assertIsDisplayed()
+        assertTrue("the second opening was left open", ShadowTrace.getCurrentAsyncSections().none { it.sectionName == section })
+        assertEquals(2, ShadowTrace.getPreviousAsyncSections().count { it.sectionName == section })
+    }
+
+    /**
+     * Frame by frame (the clock held), until the section of [menu] is closed; a bound, not a wait. After each
+     * frame the test lets what that frame started run (effects launched, layout), without moving the clock.
+     */
+    private fun framesUntilClosed(menu: String) {
+        var frames = 0
+        compose.waitForIdle()
+        while (FluidifyTrace.isOpen(menu)) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            assertTrue("the section of $menu never closed", ++frames < 30)
+        }
+    }
+
+    /** A row of a menu on its way out does nothing: the first tap closed it (revisione, medio). */
+    @Test fun aMenuOnItsWayOutIgnoresTheSecondTap() {
         root()
         compose.onNodeWithTag("open-track").performClick()
-        // Between the tap and the first frame the counts are kept for the log line.
         compose.waitForIdle()
-        compose.mainClock.advanceTimeByFrame()
+        val queue = compose.onAllNodesWithText(androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>().getString(dev.lelonio.square.R.string.add_to_queue)).onFirst()
+        compose.mainClock.autoAdvance = false
+        queue.performClick()
+        // The pane is still there, sliding out: a second tap on the same row.
+        queue.performClick()
+        compose.mainClock.autoAdvance = true
         compose.waitForIdle()
-        assertEquals("no menu still waiting for its first frame", null, FluidifyTrace.sinceOpening(RootMenus.TRACK, "root"))
+        assertEquals("added to the queue twice", 1, enqueued)
     }
 
     @Test fun rootThatReadsTheMenuIsCounted() {

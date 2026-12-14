@@ -198,8 +198,9 @@ fun SettingsScreen(
     val themeMode by prefs.themeMode.collectAsStateWithLifecycle()
     val themeTitle = stringResource(R.string.theme)
     val themeNote = stringResource(R.string.theme_note)
-    // VETRO: the engine's glass slider shared by the Pampa apps, shown in Appearance.
-    val sharedGlass = rememberSharedGlass()
+    // VETRO: the engine's glass slider shared by the Pampa apps, shown in Appearance. Collected only on
+    // the App page, and read inside the list (SharedGlassControl), so moving it does not run this body.
+    val sharedGlass = if (open == SettingsPage.App) rememberSharedGlass() else null
     val engineLicencesTitle = stringResource(R.string.engine_licences_title)
     val engineLicencesFootnote = stringResource(
         R.string.engine_licences_footnote,
@@ -475,7 +476,7 @@ fun SettingsScreen(
         // First under App, and deliberately above the glass: this is the one
         // choice that changes every screen at once, and the glass numbers below
         // it are read against whichever side it has chosen.
-        if (open == SettingsPage.App) {
+        if (open == SettingsPage.App && sharedGlass != null) {
             themeSection(themeMode, prefs::setThemeMode, themeTitle, themeNote, sharedGlass)
         }
 

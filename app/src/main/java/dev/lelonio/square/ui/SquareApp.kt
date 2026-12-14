@@ -664,17 +664,16 @@ fun SquareApp(
         viewModel.openAddToPlaylist(uri, name)
     }
     // «Album not found» as the app's own notice, not the system's toast (COMPONENTI.md, the seven
-    // toasts): the same card, glass and place as every other message of the app.
+    // toasts): the same card, glass and place as every other message of the app, the sentence said once
+    // (no title: revisione, grave 3), and a second one in place of the first.
     val albumNotFound = stringResource(R.string.album_not_found)
     val sayAlbumNotFound: () -> Unit = {
         scope.launch {
             notifications.show(
-                dev.antigravity.fluidengine.ui.fluid.FluidNotification(
-                    id = "album-not-found-" + java.util.UUID.randomUUID(),
-                    title = albumNotFound,
-                    message = albumNotFound,
-                    tone = dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning,
-                    replaceGroup = "album-not-found",
+                AppNotices.notification(
+                    albumNotFound,
+                    dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning,
+                    group = "album-not-found",
                 ),
             )
         }
@@ -743,8 +742,9 @@ fun SquareApp(
     // Whether the player's own back is live. Every modal in the app takes it away while it is up,
     // so this changes with every menu that opens anywhere: it was read right here, and opening any
     // modal (the earbuds' pane included) ran this whole body again. A derived state, read by the
-    // player's two back handlers only (P1, P3).
-    val i13PlayerBackEnabled = remember {
+    // player's two back handlers only (P1, P3). Keyed on what it reads, so a new holder is never read
+    // through an old one.
+    val i13PlayerBackEnabled = remember(playerAirPodsSettingsState, modalHost, morphMenu, showTutorialState, onboardedState) {
         derivedStateOf {
             !playerAirPodsSettingsState.value && !modalHost.isPresenting &&
                 !morphMenu.isOpen && !showTutorialState.value && onboardedState.value
@@ -753,7 +753,7 @@ fun SquareApp(
     // The page under a player that has a modal over it is the player, recorded only while one is up
     // (PRESTAZIONI.md: keeping it recorded always does not help the first opening). Read by the
     // player's box, not here.
-    val playerModalSourceOn = remember {
+    val playerModalSourceOn = remember(modalHost, morphMenu) {
         derivedStateOf { modalHost.isOnScreen || morphMenu.isOnScreen }
     }
 
@@ -2301,11 +2301,6 @@ fun SquareApp(
                     // And the same lock serves the setting: a bar told not to
                     // fold is a bar whose scrolling is not allowed to change it.
                     val barFolds by glassStore.barFolds.collectAsStateWithLifecycle()
-                    // The chosen tab's colour (PILLOLA): the cover's, made legible on the bar
-                    // whatever the cover is. See TabSelectionAccent.
-                    val tabAccent = rememberTabSelectionAccent(
-                        artwork = accent.takeIf { playback.hasItem },
-                    )
                     // And while the player is on its way: the journey starts at
                     // the pill's measured rectangle, so a bar that folds
                     // mid-flight moves the very thing the window is growing out
@@ -2324,6 +2319,10 @@ fun SquareApp(
                         if (searching || !barFolds || barStaysOpen) tabBarScroll.expand()
                     }
 
+                    // The chosen tab's colour (PILLOLA): the cover's, made legible on the bar
+                    // whatever the cover is, worked out in a scope of its own around the bar and
+                    // not in this body (revisione, medio). See TabSelectionAccent.
+                    WithTabSelectionAccent(artwork = accent.takeIf { playback.hasItem }) { tabAccent ->
                     FluidFloatingTabBar(
                         // Always the tab the page belongs to, search included.
                         //
@@ -2426,6 +2425,7 @@ fun SquareApp(
                             },
                         )
                     }
+                    } // WithTabSelectionAccent
                 }
 
 
@@ -2773,8 +2773,11 @@ fun SquareApp(
                         }
                     }
 
-                    // The player's back, read in its own gate (see i13PlayerBackEnabled).
-                    ReadGate({ i13PlayerBackEnabled.value }) { playerBackEnabled ->
+                    // The player's back, read in its own gate (see i13PlayerBackEnabled), and only while the
+                    // player is open: with the pill in the bar there is no player to go back from, and a
+                    // menu opening anywhere must not wake the player (revisione, minore). The back gesture's
+                    // preview never takes the window below MorphDrawGate, so no gesture is cut short.
+                    ReadGate({ pillHidden && i13PlayerBackEnabled.value }) { playerBackEnabled ->
                     NowPlayingSheet(
                         progress = expand,
                         backEnabled = playerBackEnabled,
@@ -3166,26 +3169,6 @@ fun SquareApp(
                     state = morphMenu,
                     backdrop = if (pillHidden) playerModalGlass else pageGlass,
                 )
-                Box(
-                    Modifier.matchParentSize().layout { measurable, constraints ->
-                        // On wide windows the notice belongs to the page beside the player.
-                        val panelWidth = if (showPanel && !pillHidden) {
-                            currentGeometry.value.widthPx(reach.value).roundToInt()
-                        } else {
-                            0
-                        }
-                        val pageWidth = (constraints.maxWidth - panelWidth).coerceAtLeast(0)
-                        val page = measurable.measure(constraints.copy(minWidth = pageWidth, maxWidth = pageWidth))
-                        layout(constraints.maxWidth, page.height) { page.placeRelative(0, 0) }
-                    },
-                ) {
-                    FluidNotificationHost(
-                        state = notifications,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                        backdrop = if (pillHidden) playerModalGlass else pageGlass,
-                    )
-                }
-
                 // «Soloist is ready» (Salto Estetico): over the guide's sheet, which the modal
                 // host above draws, and under the onboarding, which nothing may cover.
                 dev.lelonio.square.ui.soloist.SoloistReadyConfirmation()
@@ -3223,6 +3206,35 @@ fun SquareApp(
                             },
                         )
                     }
+                }
+
+                // The app's notices, above everything including the onboarding (revisione, grave 4): the
+                // earbuds can be set up from the onboarding, and their messages were drawn under it,
+                // where nobody saw them. Over the onboarding the card is opaque (no backdrop): the
+                // recorded page is not what is under it there.
+                val noticesOverOnboarding = showTutorial || !onboarded
+                Box(
+                    Modifier.matchParentSize().layout { measurable, constraints ->
+                        // On wide windows the notice belongs to the page beside the player.
+                        val panelWidth = if (showPanel && !pillHidden && !noticesOverOnboarding) {
+                            currentGeometry.value.widthPx(reach.value).roundToInt()
+                        } else {
+                            0
+                        }
+                        val pageWidth = (constraints.maxWidth - panelWidth).coerceAtLeast(0)
+                        val page = measurable.measure(constraints.copy(minWidth = pageWidth, maxWidth = pageWidth))
+                        layout(constraints.maxWidth, page.height) { page.placeRelative(0, 0) }
+                    },
+                ) {
+                    FluidNotificationHost(
+                        state = notifications,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        backdrop = when {
+                            noticesOverOnboarding -> null
+                            pillHidden -> playerModalGlass
+                            else -> pageGlass
+                        },
+                    )
                 }
             }
             }
@@ -3645,6 +3657,12 @@ internal fun BarSearchField(
         placeholder = stringResource(R.string.search_placeholder),
         onSearch = onSubmit,
         autoFocus = true,
+        // The app's own words, in every language it has (revisione, medio): without them TalkBack read
+        // the engine's, «Clear» in German and Spanish too. As I09CollectionSearch does.
+        labels = dev.antigravity.fluidengine.ui.fluid.LocalFluidLabels.current.search.copy(
+            search = stringResource(R.string.search),
+            clear = stringResource(R.string.clear),
+        ),
     )
 }
 

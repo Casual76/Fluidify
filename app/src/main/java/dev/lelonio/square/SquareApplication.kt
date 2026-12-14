@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import dev.lelonio.square.nativecore.NativeBridge
 
 /**
@@ -90,7 +91,7 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
         downloadSettings.offlineMode.value
         // The Lab follows the manifest's flags (the cached copy at once, then a refresh when it
         // is old), and Soloist follows the Lab: before anything can ask whether it is on.
-        CoroutineScope(SupervisorJob() + Dispatchers.Default).let { appScope ->
+        run {
             appScope.launch(Dispatchers.IO) {
                 try {
                     FluidShareFiles.clean(this@SquareApplication)
@@ -101,14 +102,16 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
                 }
                 dev.lelonio.square.playback.soloist.Soloist.cleanStraysOnStartup(this@SquareApplication)
             }
-            // VETRO: the app's old glass numbers to the engine's shared slider, once (GlassMigration).
+            // VETRO: the app's old glass numbers to the engine's shared slider, once (GlassMigration),
+            // written once Pampa Store has been read (revisione, grave 2).
             appScope.launch(Dispatchers.IO) {
                 runCatching {
-                    val legacy = glass.legacyGlass() ?: return@runCatching
-                    dev.lelonio.square.data.GlassMigration.carriedPreference(legacy)?.let { carried ->
-                        engineSettingsStore.updateFromApp { shown -> shown.copy(glassPreference = carried) }
-                    }
-                    glass.markMigrated()
+                    dev.lelonio.square.data.GlassMigration.run(
+                        legacy = glass::legacyGlass,
+                        markMigrated = glass::markMigrated,
+                        store = engineSettingsStore,
+                        storeSettled = ::pampaStoreSettled,
+                    )
                 }.onFailure { if (it is CancellationException) throw it }
             }
             experimentLab.followRemoteConfig(remoteConfig, appScope)
@@ -255,6 +258,35 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
      * Store (accent, glass), with this app's own choices and exceptions under it.
      */
     val engineSettingsStore: EngineSettingsStore by lazy { EngineSettingsStore(this) }
+
+    /**
+     * The process's own scope, for work that must outlive the screen that asked for it (the glass slider's
+     * writes, revisione: a move made just before leaving Settings is still saved).
+     */
+    internal val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** VETRO · The writes of the shared glass slider, for the whole process (see SharedGlassWriter). */
+    internal val sharedGlass by lazy {
+        dev.lelonio.square.ui.settings.SharedGlassWriter(engineSettingsStore, glassPreference, appScope)
+    }
+
+    /**
+     * VETRO · Pampa Store has been read, or there is none: the layer the glass migration is written against is
+     * the Store's real one (revisione, grave 2).
+     *
+     * At a cold start the engine first answers from Pampa Store's local copy, which on the first launch after
+     * this update is empty: «no Store» until the Store itself has been read. Written in that moment, the moved
+     * glass went under the Store instead of becoming this app's exception, and the Store's glass won as soon
+     * as it was read. So the migration asks for a read first. False (try again at the next launch) when the
+     * Store is there but did not answer, or did not answer in time.
+     */
+    private suspend fun pampaStoreSettled(): Boolean = runCatching {
+        withTimeoutOrNull(PampaStoreReadMillis) {
+            val state = dev.antigravity.fluidengine.account.PampaAccount.refresh(this@SquareApplication)
+            state !is dev.antigravity.fluidengine.account.AccountState.NoStore ||
+                dev.antigravity.fluidengine.account.PampaAccount.client(this@SquareApplication).store == null
+        } ?: false
+    }.getOrElse { if (it is CancellationException) throw it else false }
 
     /** What the engine's store says now: the shared look over this app's own, read once and shared. */
     private val engineSettings by lazy {
@@ -492,3 +524,6 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
     val activeBackend: dev.lelonio.square.backend.MusicBackend
         get() = spotifyBackend
 }
+
+/** How long the glass migration waits for Pampa Store to answer before leaving the move for the next launch. */
+private const val PampaStoreReadMillis = 10_000L

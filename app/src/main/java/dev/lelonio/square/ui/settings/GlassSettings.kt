@@ -1,12 +1,10 @@
 package dev.lelonio.square.ui.settings
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -17,9 +15,17 @@ import dev.antigravity.fluidengine.ui.fluid.FluidToggleRow
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.lelonio.square.R
 import dev.lelonio.square.SquareApplication
+import dev.antigravity.fluidengine.storage.EngineSettingsStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The glass, as far as it is still this app's to set.
@@ -64,47 +70,104 @@ fun GlassSection() {
  * slider becomes this app's exception (`EngineSettingsStore.updateFromApp`), and «Follow Pampa Store
  * again» takes it away. Only the glass is reported to the section: Fluidify's light and dark are its own
  * setting and do not follow the Store, so the section must not say «From Pampa Store» under them.
+ *
+ * After the review (medio): [value] and [origin] are read where the slider is drawn, inside the list's
+ * builder, never in the body of the settings screen, so a move of the slider wakes the list's rows and not
+ * the whole of Settings. The writes are the app's ([SharedGlassWriter]), not the screen's.
  */
 @Stable
 internal class SharedGlassControl(
-    val value: Float,
-    val origin: EngineAppearanceOrigin?,
-    val onChange: (Float) -> Unit,
-    val onFollowShared: () -> Unit,
-)
+    private val writer: SharedGlassWriter,
+    private val stored: State<Float?>,
+    private val shared: State<EngineAppearanceOrigin?>,
+    private val draft: State<Float?>,
+) {
+    val value: Float get() = draft.value ?: stored.value ?: FluidGlassPreference.Default
+    val origin: EngineAppearanceOrigin?
+        get() = shared.value?.let { EngineAppearanceOrigin(shared = it.shared intersect GlassOnly, local = it.local intersect GlassOnly) }
+    val onChange: (Float) -> Unit = writer::set
+    val onFollowShared: () -> Unit = writer::followShared
+}
 
+/** The slider's control, for the App page only: nothing here is collected while another page is open. */
 @Composable
 internal fun rememberSharedGlass(): SharedGlassControl {
     val context = LocalContext.current
     val app = remember(context) { context.applicationContext as SquareApplication }
     val store = app.engineSettingsStore
-    val stored by app.glassPreference.collectAsStateWithLifecycle()
-    val origin by remember(store) { store.appearanceOrigin }.collectAsStateWithLifecycle(initialValue = null)
-    // The slider's own value while a finger is on it: the store answers a moment later, and a
-    // slider that waited for it would jump back under the finger.
-    var draft by remember { mutableStateOf<Float?>(null) }
-    // One write at a time, the latest one: a drag sends a value a frame. A null value is «follow
-    // Pampa Store again», in the same line, so it can never be overtaken by a write that came before.
-    val writes = remember { MutableStateFlow<GlassWrite?>(null) }
-    LaunchedEffect(store) {
-        writes.filterNotNull().collectLatest { write ->
-            val value = write.value
-            if (value == null) store.followShared(GlassOnly)
-            else store.updateFromApp { shown -> shown.copy(glassPreference = value) }
+    val stored = app.glassPreference.collectAsStateWithLifecycle()
+    val origin = remember(store) { store.appearanceOrigin }.collectAsStateWithLifecycle(initialValue = null)
+    val draft = app.sharedGlass.draft.collectAsStateWithLifecycle()
+    return remember(app, stored, origin, draft) { SharedGlassControl(app.sharedGlass, stored, origin, draft) }
+}
+
+/**
+ * VETRO · The writes of the shared glass slider, for the whole process (revisione, medio).
+ *
+ * They used to run in the settings screen's effect: a slider moved and the page left at once lost the move,
+ * cancelled with the screen. Here they run in the app's scope, one at a time and the latest one (a drag sends
+ * a value a frame); a null value is «follow Pampa Store again», in the same line, so it can never be
+ * overtaken by a write that came before.
+ *
+ * [draft] is what the slider shows while a finger is on it: the store answers a moment later, and a slider
+ * that waited for it would jump back under the finger. It used to stay for the life of the screen, so a
+ * change made in Pampa Store afterwards never showed: now it goes as soon as the theme has the value written
+ * ([shown] equal to it), or when the write fails.
+ */
+internal class SharedGlassWriter(
+    /** Makes [Float] this app's own glass (`EngineSettingsStore.updateFromApp`). */
+    private val write: suspend (Float) -> Unit,
+    /** «Follow Pampa Store again» for the glass (`EngineSettingsStore.followShared`). */
+    private val follow: suspend () -> Unit,
+    private val shown: StateFlow<Float?>,
+    scope: CoroutineScope,
+) {
+    constructor(store: EngineSettingsStore, shown: StateFlow<Float?>, scope: CoroutineScope) : this(
+        write = { value -> store.updateFromApp { visible -> visible.copy(glassPreference = value) } },
+        follow = { store.followShared(GlassOnly) },
+        shown = shown,
+        scope = scope,
+    )
+
+    private val writes = MutableStateFlow<GlassWrite?>(null)
+    private val drafts = MutableStateFlow<Float?>(null)
+    val draft: StateFlow<Float?> = drafts.asStateFlow()
+
+    fun set(value: Float) {
+        drafts.value = value
+        writes.value = GlassWrite(value)
+    }
+
+    fun followShared() {
+        drafts.value = null
+        writes.value = GlassWrite(null)
+    }
+
+    init {
+        scope.launch {
+            writes.filterNotNull().collectLatest { write ->
+                val value = write.value
+                try {
+                    if (value == null) follow()
+                    else {
+                        write(value)
+                        withTimeoutOrNull(SettleMillis) { shown.first { it == value } }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failed: Exception) {
+                    // Not saved: the slider goes back to what the store has.
+                    runCatching { android.util.Log.w("FluidifyGlass", "glass not saved: ${failed.javaClass.simpleName}") }
+                }
+                if (value != null) drafts.compareAndSet(value, null)
+            }
         }
     }
-    return SharedGlassControl(
-        value = draft ?: stored ?: FluidGlassPreference.Default,
-        origin = origin?.let { EngineAppearanceOrigin(shared = it.shared intersect GlassOnly, local = it.local intersect GlassOnly) },
-        onChange = { value ->
-            draft = value
-            writes.value = GlassWrite(value)
-        },
-        onFollowShared = {
-            draft = null
-            writes.value = GlassWrite(null)
-        },
-    )
+
+    private companion object {
+        /** How long the slider keeps the finger's value after the write, waiting for the theme to have it. */
+        const val SettleMillis = 2_000L
+    }
 }
 
 /** A write of the glass slider; a new object each time, so two «follow the Store» in a row are two. */

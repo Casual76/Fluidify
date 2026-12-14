@@ -64,26 +64,20 @@ class AirPodsHostBinding internal constructor(
 }
 
 /**
- * The state the host published, with the stamp it was published with.
- *
- * They are written together by [AirPodsHost.refresh] (state, then stamp, on the main thread with no
- * suspension between them), and read together here, so a state is never drawn with another one's
- * stamp.
- */
-private class HostView(val state: AirPodsUiState, val stamp: HostStamp?)
-
-/**
  * The stamp of the state that was last **drawn**, kept for the commands.
  *
  * The stamp is what makes a tap on a stale screen fail instead of acting on a pair or a consent that
  * changed under it (`AirPodsHost.dispatch`). It used to be captured in the root's composition, which
  * was right only because the root recomposed on every change. Now the root does not, so the stamp is
- * committed by this small scope, which recomposes with every published state and commits after the
+ * committed by this small scope, which recomposes with every published snapshot and commits after the
  * frame is applied: a tap between a refresh and the frame that shows it still carries the stamp of
  * what was on screen, exactly as before.
+ *
+ * The state and its stamp arrive as one value ([HostSnapshot], revisione, grave 1): the stamp is never
+ * read aside, and a new stamp on the same screen is a new snapshot that reaches this scope.
  */
 @Composable
-private fun CommitRenderedStamp(view: State<HostView>, rendered: Array<HostStamp?>) {
+private fun CommitRenderedStamp(view: State<HostSnapshot>, rendered: Array<HostStamp?>) {
     val stamp = view.value.stamp
     SideEffect { rendered[0] = stamp }
 }
@@ -112,11 +106,23 @@ fun rememberAirPodsHostBinding(
         ingress?.hostVisible?.invoke(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
         onDispose { lifecycle.removeObserver(observer); ingress?.hostVisible?.invoke(false) }
     }
+    return rememberAirPodsHostBinding(host, notices)
+}
+
+/** The binding for a [host] already made: the app's, or a test's on an owner of its own. */
+@Composable
+internal fun rememberAirPodsHostBinding(
+    host: AirPodsHost,
+    notices: dev.antigravity.fluidengine.ui.fluid.FluidNotificationHostState?,
+): AirPodsHostBinding {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
-    // Collected into one holder and never read here: see [AirPodsHostBinding].
-    val view = remember(host) { mutableStateOf(HostView(host.state.value, host.stamp)) }
-    LaunchedEffect(host) { host.state.collect { s -> view.value = HostView(s, host.stamp) } }
-    val rendered = remember(host) { arrayOf<HostStamp?>(host.stamp) }
+    // Collected into one holder and never read here: see [AirPodsHostBinding]. One value, the state with
+    // its stamp (HostSnapshot).
+    val view = remember(host) { mutableStateOf(host.snapshot.value) }
+    LaunchedEffect(host) { host.snapshot.collect { snapshot -> view.value = snapshot } }
+    val rendered = remember(host) { arrayOf(host.snapshot.value.stamp) }
     CommitRenderedStamp(view, rendered)
     val quick = remember(host) { mutableStateOf(false) }
     val origin = remember(host) { mutableStateOf<Rect?>(null) }
@@ -127,13 +133,13 @@ fun rememberAirPodsHostBinding(
     val failureText = stringResource(R.string.airpods_host_platform_failure)
     val tileText = stringResource(R.string.airpods_host_tile)
     // The app's own notices, not the system's toast (COMPONENTI.md, the seven toasts): the same card
-    // every other message of the app uses. Outside the app's tree (no host) the toast is still there.
+    // every other message of the app uses, the sentence said once (no title: revisione, grave 3), and the
+    // same message again in place of the one before. Outside the app's tree (no host) the toast is still there.
     fun notify(text: String) {
         if (notices == null) Toast.makeText(context, text, Toast.LENGTH_LONG).show()
         else scope.launch {
-            notices.show(dev.antigravity.fluidengine.ui.fluid.FluidNotification(
-                id = "airpods-host-" + java.util.UUID.randomUUID(), title = text, message = text,
-                tone = dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning))
+            notices.show(dev.lelonio.square.ui.AppNotices.notification(text,
+                dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning, group = "airpods-host:$text"))
         }
     }
     fun platform(action: SetupAction, pair: dev.lelonio.square.airpods.runtime.storage.PairAddress?) {

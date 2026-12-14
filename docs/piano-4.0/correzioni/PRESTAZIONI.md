@@ -254,3 +254,82 @@ Serve una build **`dev`** (release senza R8, ora con `profileable`), compilata s
 4. **A occhio:** la scheda scelta nella barra in basso con tre copertine diverse (una scura, una chiara, una molto colorata) nei due temi; il vetro dopo aver mosso il cursore in Pampa Store (Fluidify deve seguirlo) e dopo averlo mosso in Fluidify («Solo in quest'app», poi «Torna a seguire Pampa Store»).
 
 **Soglie di partenza** (dall'analisi, da correggere dopo la prima misura): picco mediano della prima apertura ≤ 33 ms, delle successive ≤ 25 ms; una correzione «vale» se la mediana dei picchi scende di almeno il 30% e gli intervalli prima/dopo non si sovrappongono.
+
+## Correzioni dopo la revisione
+
+- **Revisione** `origin/t3/fluidify-4:docs/piano-4.0/revisioni/PRESTAZIONI/NEON.md` (Gemini 4 Neon): «non pronto», 4 gravi, 7 medi, 1 minore
+- **Ramo** `t3/fluidify-prestazioni-2`, partito da `c247f311`; engine R38 `2f13ea06`, non toccato
+- **Dove** VM Cloud Linux, Gradle da `gradle-slots`, niente dispositivi
+
+### In parole semplici
+
+1. **Cuffie.** Un comando poteva essere rifiutato per sempre come «schermo vecchio» dopo un cambio di consenso che sullo schermo non si vede. Ora stato e timbro viaggiano insieme in un valore solo, e il timbro nuovo arriva sempre.
+2. **Vetro.** Chi aveva reso il vetro più trasparente e ha Pampa Store poteva ritrovarsi il vetro dello Store al primo avvio. Ora la migrazione scrive solo dopo aver letto lo Store; se lo Store c'è ma non risponde, riprova all'avvio dopo.
+3. **Avvisi.** La frase compariva due volte (titolo e testo). Ora una volta sola.
+4. **Avvisi in sottofondo e durante la prima configurazione.** In sottofondo torna il `Toast`; nessun avviso resta in fila dietro un altro; lo stesso errore ripetuto prende il posto del precedente; gli avvisi stanno sopra l'onboarding.
+5. **I medi e il minore** sono tutti corretti (tabella). Le prove deboli sono rifatte: il timbro con il consenso che cambia da solo, il contrasto su 360 tinte contro la bolla vera dell'engine, la migrazione con lo Store che risponde in ritardo, la traccia che deve partire davvero.
+
+### Punto per punto
+
+Per i gravi ho scritto prima le prove e le ho viste cadere sul codice di `c247f311`. Dove ho cambiato la proposta della revisione, la ragione è nella colonna «Correzione», in una riga.
+
+| # | Gravità | Punto | Correzione | Prova | Sul codice di prima |
+|---|---|---|---|---|---|
+| G1 | grave | Timbro delle cuffie non atomico (`AirPodsHost`, `AirPodsHostComposition`) | Un solo `StateFlow<HostSnapshot(state, stamp)>` scritto in un colpo (`publish`); il binding raccoglie solo quello, e un timbro nuovo sullo stesso schermo è un valore nuovo. `state` resta come flusso di sola lettura per chi disegna e basta (scadenza della batteria, prove esistenti), mai per i comandi. In più l'host ha un orologio iniettabile (di serie `SystemClock`), così la prova tiene fermo il millisecondo | `AirPodsHostSnapshotTest` (2): proprietario con coppia scelta, **cambia solo il consenso**, orologio fermo, schermo identico, poi un comando dal binding vero (`rememberAirPodsHostBinding(host, …)`); e un avviso delle cuffie | **Rosse tutte e due**, per «comando rifiutato come stale»: il collettore partiva quando `refresh()` scriveva `state`, prima di `stamp`, e il timbro disegnato restava vecchio (o `null`) |
+| G2 | grave | Migrazione del vetro in corsa con Pampa Store (`SquareApplication`) | `GlassMigration.run`: se c'è un valore da portare, prima `PampaAccount.refresh()` (al massimo 10 s), poi `updateFromApp`. **Diverso dalla proposta:** se lo Store c'è ma non risponde, la migrazione non scrive e resta per l'avvio dopo, invece di scrivere comunque sotto uno Store che non si conosce. Niente da portare: non chiede niente allo Store | `GlassMigrationStoreTest` (4): `EngineSettingsStore` vero e uno Store finto il cui strato arriva 300 ms dopo; senza Store; Store che non risponde; niente da portare | **2 rosse su 4**: col ritardo il vetro diventava quello dello Store (0,5 invece di 0); con lo Store muto scriveva lo stesso |
+| G3 | grave | Avvisi con il testo due volte (`AppNotices`, `SquareApp`, cuffie) | `AppNotices.notification(...)`: `title = ""`, `message = testo`, come `FluidNotification.result`. La usano il relè, «Album non trovato» e l'host delle cuffie | `AppNoticesTest.aMessageIsSaidOnce`, `AirPodsHostSnapshotTest.aMessageOfTheEarbudsIsSaidOnce`: un solo nodo con quella frase nella scheda vera | **Rossa**: 2 nodi |
+| G4 | grave | Avvisi persi in sottofondo, in fila, sotto l'onboarding | (a) Il relè ascolta solo con l'Activity `RESUMED` (`repeatOnLifecycle`): in sottofondo `say()` trova zero iscritti e usa il `Toast`. (b) Ogni avviso passa all'host in una coroutine sua: `show` non blocca più la raccolta. (c) `replaceGroup` per ogni messaggio, di serie la frase stessa: lo stesso errore ripetuto prende il posto del precedente; l'errore di riproduzione di `MainActivity` ha il gruppo `playback-failure`, uno alla volta come il vecchio `Toast` annullato; anche i `Toast` di ripiego si sostituiscono per gruppo. (d) L'host degli avvisi è sopra `OnboardingScreen`; lì la scheda è opaca (senza sfondo di vetro: la pagina registrata non è quella sotto l'onboarding) | `AppNoticesTest` (5): in sottofondo arriva il `Toast`; tornati in primo piano no; 12 avvisi uno dopo l'altro senza `Toast`; lo stesso errore 3 volte non resta in fila. L'ordine sopra l'onboarding è in `SquareApp`, che nessuna prova compone (vedi i limiti) | **3 rosse su 4** per (a)–(c): nessun `Toast` in sottofondo; 3 `Toast` con l'app aperta; dopo 9 s la seconda copia dell'errore era ancora lì. La prova «di nuovo in primo piano» è il controllo e passava già |
+| M1 | medio | Avviso della sessione scaduta (`SessionNotice`) | Quando `expired` torna falso la scheda va via, sia se è a schermo sia se aspetta il suo turno (stesso id: `show` si aggancia alla stessa consegna, poi `dismissCurrent`). Lasciata scadere senza risposta torna dopo 2 minuti finché la sessione resta scaduta. **Diverso dalla proposta:** non subito, per non avere un avviso perpetuo | `SessionNoticeTest` (2) | — |
+| M2 | medio | Vetro in Impostazioni (`GlassSettings`, `SettingsScreen`) | Scritture in `SharedGlassWriter` sullo `appScope` dell'app (una alla volta, l'ultima vince). `draft` sta nello scrittore e va via appena il tema ha il valore scritto, o se la scrittura fallisce. `rememberSharedGlass()` solo sulla pagina App, e il valore si legge dentro la lista: muovere il cursore non ricompone `SettingsScreen` | `SharedGlassWriterTest` (4), con uno store finto che risponde in ritardo: l'ultima mossa è quella scritta, il cursore tiene il valore del dito finché lo store risponde, una scrittura fallita lo restituisce allo store, «Torna a seguire» non viene scavalcata. Lo store vero dell'engine è provato in `GlassMigrationStoreTest`: la prima versione di questa prova lo usava e nella corsa completa cadeva a seconda dell'ordine delle classi (il `DataStore` dell'engine è uno per tutto il processo delle prove) | — |
+| M3 | medio | Accento della scheda (`TabSelectionAccent`) | Calcolato in `WithTabSelectionAccent` attorno alla barra, non nella radice; tavolozza di sistema ricordata (chiave: lato e configurazione); tinta del marchio da `FluidDefaultBrand.light`. Ricalcolati solo i colori delle copertine e un accento grigio. Copertina grigia: l'accento dell'app com'è. **Musica ferma: `null`**, cioè l'accento del tema, lo stesso del resto dell'app (meglio che ricalcolarlo). Luminosità sul chiaro da 0,47 a 0,45 (sotto) | `TabSelectionAccentTest` (7, aggiornata) e `TabSelectionAccentBubbleTest` (2, sotto) | — |
+| M4 | medio | Traccia `MenuFirstFrame` (`FluidifyTrace`) | Chiave per apertura (`FluidifyTrace.opening`, uno stato letto solo da `MenuFirstFrame`) e chiusura solo del cookie di quell'apertura. Chiude due fotogrammi dopo: il portale si registra all'host in un effetto e l'host compone e disegna il menu al fotogramma dopo. **Diverso dalla proposta:** niente aggancio al disegno dentro ogni menu; così vale anche per i menu dell'engine e dei file dell'altro agente, e la misura non è mai più corta del vero (per un pannello disegnato sul posto, un fotogramma in più) | `RootRecompositionTest`: la sezione è aperta subito dopo il tocco, prima di ogni fotogramma (`ShadowTrace`), è ancora aperta nel fotogramma in cui l'host compone il menu, si chiude dopo; una seconda apertura con il menu già aperto si chiude anche lei | — |
+| M5 | medio | Menu cliccabili durante la chiusura (`RootMenus`) | `closeThen(shown)`: l'azione parte solo se il menu mostrato è ancora quello aperto. Menu del brano, della playlist e «Elimina playlist» | `RootRecompositionTest.aMenuOnItsWayOutIgnoresTheSecondTap`: due tocchi su «Aggiungi alla coda» → una volta | — |
+| M6 | medio | `BarSearchField` senza `labels` | `labels` dell'engine con `R.string.search` e `R.string.clear`, come `I09CollectionSearch` | `SearchHistoryUiTest` (20) resta verde | — |
+| M7 | medio | Prove deboli | Rifatte: timbro (G1), contrasto (M3), migrazione (G2), traccia (M4) | — | — |
+| m1 | minore | `ReadGate` del lettore e `remember` senza chiavi | `ReadGate({ pillHidden && … })`: con la pillola chiusa un menu che si apre non sveglia `NowPlayingSheet`. Il gesto Indietro non porta mai il lettore sotto 0,5, quindi non viene interrotto. Chiavi a `remember { derivedStateOf }` per i due cancelli | Corse complete | — |
+
+**Il contrasto, rifatto.** `TabSelectionAccentBubbleTest` prova tutte le 360 tinte, ognuna con tre saturazioni (appena colorata, normale, la massima che lo schermo ha a quella tinta), sui due lati: 2.160 colori. Per ognuno compone `SquareTheme` con quella copertina e legge la pellicola vera della barra (`GlassDefaults.floatingTint()`). Poi chiede alle funzioni dell'engine (`puckRestLabelInk` per la scritta a 4,6:1, `puckRestInk` per l'icona a 3:1, raggiunte per riflessione) se lasciano il colore com'è: sì per tutti. La bolla calcolata come l'engine (`#DBDBDD` sul chiaro con la pellicola di serie) dà come contrasto più debole **5,02:1** sul chiaro (tinta 143, verde) e **6,09:1** sullo scuro. Con la luminosità di prima (0,47) il verde saturo stava a 4,62:1, un soffio sopra la soglia; per questo ora è 0,45.
+
+**I limiti.** Nessuna prova compone tutta `SquareApp` (serve il view model vero, il servizio e l'account): l'host degli avvisi sopra l'onboarding (G4.d), il `ReadGate` con la pillola e il cancello dell'accento attorno alla barra si vedono solo leggendo il codice e nelle misure sul telefono (piano sopra). `pampaStoreSettled()` usa il vero `PampaAccount`, che sulla VM non ha uno Store: la prova d'integrazione usa uno Store finto al suo posto, con lo stesso comportamento (prima la copia locale vuota, poi la lettura).
+
+### Le corse
+
+Tutte da `gradle-slots`, come sopra: Java 21, `JAVA_TOOL_OPTIONS="-Duser.language=it -Duser.country=IT"`, `-Pkotlin.daemon.jvmargs=-Xmx4096m`, `--max-workers=2 --no-daemon --no-watch-fs --no-build-cache --continue`, `bash gradlew.lf`. Gli XML sono archiviati in `build/prest-xml/` (non tracciata).
+
+| Corsa | Esito | Durata | Cosa dice |
+|---|---|---:|---|
+| `fy-prest2-rosse` | FAIL, come atteso: 11 prove, 8 rosse | 3 min 46 s | Le prove nuove dei gravi sul codice di prima (con solo due rifattorizzazioni senza effetti: la migrazione in una funzione, il binding con l'host passato da fuori). Rosse: migrazione 2/4, avvisi 4/5, cuffie 2/2. Le cuffie però cadevano anche sulla precondizione: sulla VM `SystemClock` avanza fra due aggiornamenti e lo schermo non restava identico |
+| `fy-prest2-rosse-cuffie` | FAIL, 2/2 | 25 s | Stessa cosa con l'SDK 36: la prova dell'avviso cade già per «stale» |
+| `fy-prest2-rosso-timbro` | FAIL, come atteso: 2/2 rosse | 2 min 54 s | Un worktree temporaneo a `c247f311` con l'orologio iniettabile e la prova finale: schermo identico, **comando rifiutato come stale** in tutte e due. È la prova rossa del grave 1 |
+| `fy-prest2-mirati-1` | 611 prove in 59 classi, 1 rossa | 5 min 22 s | Prove nuove, cuffie, ricerca, impostazioni, accento, migrazione: tutte verdi con le correzioni tranne la seconda apertura della traccia, perché la prova aspettava con `waitUntil` |
+| `fy-prest2-debug-traccia`, `fy-prest2-traccia-2` | PASS, 8/8 | 48 s, 27 s | La traccia si chiude un fotogramma dopo quello dell'host. La prova ora fa avanzare i fotogrammi a mano (con l'orologio fermo) |
+| `fy-prest2-mirati-2` | 611 / 59, 1 rossa | 4 min 54 s | La stessa prova, ancora senza `waitForIdle` fra i fotogrammi; corretta in `fy-prest2-traccia-2` |
+| `fy-prest2-con-soloist` | 3.270 prove, 1 rossa | 16 min | La prima versione di `SharedGlassWriterTest`, sul `DataStore` vero dell'engine condiviso da tutte le classi: la scrittura finiva ma il valore non arrivava. Rifatta con uno store finto (sopra); lo scrittore ora registra nel log una scrittura non riuscita. Il resto verde, D7 **PASS** e identico a `release-soloist.txt` (89 voci) |
+| `fy-prest2-senza-soloist` | 2.925 prove, 25 rosse | 11 min 14 s | Le 25 rosse sono tutte «User limit of inotify instances reached», nelle stesse 6 classi del rapporto sopra (`C14LibraryDuplicatesTest`, `I09CollectionSearchUiTest`, `I09DownloadStatusUiTest`, `L9ArtistPageUiTest`, `SaltoLibrarySearchSortTest`, `L10SearchPagingUiTest`); niente di questo lavoro. `:wear` 203/203. D7 **PASS**, identico a `release.txt` (85 voci) |
+| `fy-prest2-senza-soloist-rilancio` | **PASS**, 25 prove | 27 s | Le 6 classi da sole: tutte verdi |
+| `fy-prest2-con-soloist-2` | 3.272 prove, 26 rosse | 11 min 15 s | Il codice finale. Le 26 rosse sono tutte «inotify», nelle 6 classi di sopra più `I10DiscoveryAccessUiTest` (1 prova, stessa pila da `SquareApplication.onCreate`). D7 **PASS**, identico a `release-soloist.txt` (89 voci) |
+| `fy-prest2-con-soloist-rilancio` | **PASS**, 31 prove | 1 min 26 s | Le 7 classi da sole, con Soloist: tutte verdi |
+
+Corsa finale con Soloist, per modulo (le rosse inotify rilanciate qui sopra):
+
+| Modulo | Classi / prove | Prima della revisione (`c247f311`) |
+|---:|---:|---:|
+| `:app` | 361 / 2.722 | 355 / 2.701 |
+| `:core` | 16 / 62 | 16 / 62 |
+| `:soloist` | 17 / 188 | 17 / 188 |
+| `:wear` | 40 / 203 | 40 / 203 |
+| `:wear-protocol` | 15 / 97 | 15 / 97 |
+| **Totale** | **449 / 3.272** | 443 / 3.251 |
+
+In `:app` la differenza è quella delle prove nuove: 6 classi con 19 prove (`AirPodsHostSnapshotTest` 2, `GlassMigrationStoreTest` 4, `AppNoticesTest` 5, `TabSelectionAccentBubbleTest` 2, `SessionNoticeTest` 2, `SharedGlassWriterTest` 4) e 2 in più in `RootRecompositionTest` (8 invece di 6: la prova della traccia è rifatta, più la seconda apertura e il doppio tocco). `TabSelectionAccentTest` resta a 7, aggiornata. Nessuna prova tolta o saltata. Senza Soloist: `:app` 361 / 2.722, `:wear` 40 / 203, totale **401 / 2.925**.
+
+**APK debug con Soloist** (cartella di build della VM, non copiati né installati; firma di debug della VM):
+
+| APK | Byte | SHA-256 |
+|---|---:|---|
+| `app-debug.apk` | 68.787.129 | `f1a2fdb87648dd6e5213f1f0fef2deaebee42dcc166425f18d050edb2c0e2250` |
+| `wear-debug.apk` | 152.750.588 | `88c0848dc03b9b1b76b907caa64b28bdfed07d5c305346bf6823f4130e557852` |
+
+`aapt2`: `dev.pampa.fluidify.e4`, 2.1.0-beta.7 (31).
+
+**Da guardare sul telefono**, oltre al piano di misura sopra: un avviso detto con l'app in sottofondo (deve arrivare come `Toast`, e non ricomparire alla riapertura); gli avvisi durante la configurazione delle cuffie nell'onboarding (sopra, opachi); la scheda della sessione scaduta che sparisce dopo «Riconnetti»; il vetro dopo l'aggiornamento su un telefono con Pampa Store e la sfocatura abbassata («Solo in quest'app»); la scheda scelta con il preset Blu e la musica ferma (lo stesso Blu del resto dell'app); `adb logcat -s FluidifyTrace` deve scrivere una riga per ogni apertura, anche per un secondo menu del brano aperto sopra il primo.

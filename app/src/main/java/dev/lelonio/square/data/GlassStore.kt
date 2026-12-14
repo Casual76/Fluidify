@@ -110,6 +110,32 @@ internal object GlassMigration {
 
     data class Legacy(val frost: Float?, val profile: String?)
 
+    /**
+     * The move, once: reads [legacy], carries what is to be carried into [store] as this app's own, and
+     * [markMigrated].
+     *
+     * A value to carry is written only once [storeSettled] says Pampa Store has been read (or is not there)
+     * (revisione, grave 2): `updateFromApp` makes it this app's exception only if it sees the Store's layer,
+     * and at a cold start the engine's first answer comes from the Store's local copy, empty on the first
+     * launch after the update. Written against that, the value went under the Store and the Store's glass won
+     * as soon as it was read. A Store that cannot be read now leaves the move, unmarked, for the next launch.
+     * Nothing to carry asks nothing.
+     */
+    suspend fun run(
+        legacy: () -> Legacy?,
+        markMigrated: () -> Unit,
+        store: dev.antigravity.fluidengine.storage.EngineSettingsStore,
+        storeSettled: suspend () -> Boolean,
+    ) {
+        val old = legacy() ?: return
+        val carried = carriedPreference(old)
+        if (carried != null) {
+            if (!storeSettled()) return
+            store.updateFromApp { shown -> shown.copy(glassPreference = carried) }
+        }
+        markMigrated()
+    }
+
     /** The engine glass value to keep as Fluidify's own, or null to follow the shared setting. */
     fun carriedPreference(legacy: Legacy): Float? {
         val frost = legacy.frost ?: return null

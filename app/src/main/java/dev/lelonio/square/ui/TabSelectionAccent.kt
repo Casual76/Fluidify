@@ -6,6 +6,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.foundation.AccentMode
@@ -35,19 +36,25 @@ import kotlin.math.sin
  * colour the engine cannot know is the background.
  *
  * **What this does, in the app and with the engine's own parameter** (`FluidFloatingTabBar(accentColor
- * = …)`): it keeps the cover's hue, so the bar still follows the music, and fixes the two things the
- * cover cannot be trusted with.
- * - **Lightness**, by side: light on the dark side and deep on the light side, at a level that reads at
- *   more than 4.6:1 on the engine's bubble on its own, so the engine does not have to push it (and wash
- *   it out) at all.
- * - **Colour**: never less than [MinChroma], so the chosen tab is a colour and the others are ink. A cover
- *   with no colour to speak of (black, white, grey, a sepia photo) hands over to the app's own accent
- *   (Pampa Store's, or Iris), which goes through the same two rules.
+ * = …)`), and only where the engine's own reading would fail (revisione, medio):
+ * - **a cover with a colour**: its hue, so the bar still follows the music, with the two things the cover
+ *   cannot be trusted with fixed. **Lightness** by side, light on the dark side and deep on the light
+ *   side, at a level that reads at more than 4.6:1 on the engine's real bubble for every hue (the 360 of
+ *   them, `TabSelectionAccentBubbleTest`), so the engine does not have to push it at all; and **colour**,
+ *   never less than [MinChroma], so the chosen tab is a colour and the others are ink;
+ * - **a grey cover** (black, white, grey, a sepia photo): the app's own accent, Pampa Store's or a preset
+ *   or Iris, **as it is**, the colour the rest of the app wears, which the engine reads on its bubble as
+ *   it does for every Pampa app;
+ * - **nothing playing**: nothing at all ([of] answers null), so the bar takes the theme's accent, which is
+ *   then the app's: with the preset Blue and the music stopped, the chosen tab is the Blue of the rest of
+ *   the app, not a recomputed one;
+ * - **a grey app accent** (the system's colours on a black-and-white wallpaper): the brand's hue, through
+ *   the same two rules, so there is always a colour.
  *
  * The filled icon of the chosen tab stays as it was: colour and shape both say which one it is.
  */
 internal object TabSelectionAccent {
-    /** Below this a cover is grey, as far as a tab can tell (OKLCH chroma). */
+    /** Below this a colour is grey, as far as a tab can tell (OKLCH chroma). */
     const val NeutralChroma = 0.045f
 
     /** The least colour a chosen tab is given (OKLCH chroma), clipped to what sRGB can show. */
@@ -56,51 +63,75 @@ internal object TabSelectionAccent {
     /** Lightness of the chosen tab on the dark side (OKLab L): a light tint of the hue. */
     const val DarkSideLightness = 0.76f
 
-    /** On the light side: a deep shade of the hue. */
-    const val LightSideLightness = 0.47f
+    /**
+     * On the light side: a deep shade of the hue. 0.45 and not the 0.47 of the first round: on the engine's
+     * real bubble (#DBDBDD with the default film, not the bare #E5E5EA page) a saturated green at 0.47 read
+     * at 4.62:1, a hair over the engine's 4.6. At 0.45 every hue has a margin.
+     */
+    const val LightSideLightness = 0.45f
+
+    /** The engine's brand hue (Iris, its light side), for an app accent that turned out grey. */
+    private val BrandHue = Oklch.of(FluidifyDefaultBrand.light).h
 
     /**
-     * The colour to hand the bar.
+     * The colour to hand the bar, or null to leave it the theme's accent.
      *
      * @param artwork the playing cover's colour, or null when nothing is playing.
-     * @param fallback the app's own accent, used when the cover has no colour of its own.
+     * @param appAccent the app's own accent (Pampa Store's, a preset, Iris, the system's colours).
      * @param dark whether the app is on its dark side.
      */
-    fun of(artwork: Color?, fallback: Color, dark: Boolean): Color {
-        val source = artwork?.takeIf { Oklch.of(it).c >= NeutralChroma } ?: fallback
-        val lch = Oklch.of(source)
-        // The fallback can itself be grey (a system palette on a monochrome wallpaper): the hue of the
-        // app's brand then, so there is always a colour.
-        val hue = if (lch.c >= NeutralChroma) lch.h else Oklch.of(FluidifyBrandProbe).h
-        val lightness = if (dark) DarkSideLightness else LightSideLightness
-        return Oklch(lightness, maxOf(lch.c, MinChroma), hue).toSrgbInGamut()
+    fun of(artwork: Color?, appAccent: Color, dark: Boolean): Color? {
+        val cover = artwork?.let(Oklch::of)
+        if (cover != null && cover.c >= NeutralChroma) return reshape(cover.c, cover.h, dark)
+        val app = Oklch.of(appAccent)
+        return when {
+            app.c < NeutralChroma -> reshape(app.c, BrandHue, dark)
+            artwork == null -> null
+            else -> appAccent
+        }
     }
 
-    /** Iris's hue, for a fallback that turned out grey: the engine's default brand, light side. */
-    private val FluidifyBrandProbe = Color(0xFF5E5CE6)
+    private fun reshape(chroma: Float, hue: Float, dark: Boolean): Color =
+        Oklch(if (dark) DarkSideLightness else LightSideLightness, maxOf(chroma, MinChroma), hue).toSrgbInGamut()
 }
 
 /**
- * The chosen tab's colour for the cover [artwork], in this theme. The app's accent (Pampa Store's, or
- * Iris) is worked out here and not read from the theme, which is the cover's while something plays.
+ * The chosen tab's colour for the cover [artwork], in this theme, or null for the theme's own accent.
+ *
+ * Read in [WithTabSelectionAccent]'s scope, not in the root's (revisione, medio): the side, the app's
+ * accent and the system's palette are read here. The system's palette is asked once per side and
+ * configuration (a wallpaper change is a configuration change), not at every composition, and the scheme
+ * built from it is remembered with it.
  */
 @Composable
-internal fun rememberTabSelectionAccent(artwork: Color?): Color {
+internal fun rememberTabSelectionAccent(artwork: Color?): Color? {
     val dark = !LocalLightTheme.current
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val app = context.applicationContext as? SquareApplication
     val settings = app?.fallbackAccent?.collectAsStateWithLifecycle()?.value ?: FluidifyDefaultAccentSettings
-    val dynamic = if (settings.accentMode == AccentMode.DYNAMIC && settings.dynamicColorEnabled &&
+    val useDynamic = settings.accentMode == AccentMode.DYNAMIC && settings.dynamicColorEnabled &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    ) {
-        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else {
-        null
+    val dynamic = remember(context, configuration, dark, useDynamic) {
+        if (!useDynamic) null
+        else if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     }
-    val fallback = remember(settings, dark, dynamic) {
+    val appAccent = remember(settings, dark, dynamic) {
         fluidColorScheme(settings, isDark = dark, brand = FluidifyDefaultBrand, dynamicScheme = dynamic).primary
     }
-    return remember(artwork, fallback, dark) { TabSelectionAccent.of(artwork, fallback, dark) }
+    return remember(artwork, appAccent, dark) { TabSelectionAccent.of(artwork, appAccent, dark) }
+}
+
+/**
+ * The bottom bar, given its chosen tab's colour in a scope of its own.
+ *
+ * Until the review the colour was worked out in the root's body: the app's accent collected there, the
+ * side read there, the system's palette asked there at every run. Here it is this scope that wakes when
+ * one of them changes, and [content] (the bar) with it; the root does not.
+ */
+@Composable
+internal fun WithTabSelectionAccent(artwork: Color?, content: @Composable (Color?) -> Unit) {
+    content(rememberTabSelectionAccent(artwork))
 }
 
 /** OKLab in polar form (Björn Ottosson's): perceptual lightness, chroma and hue, from sRGB and back. */
