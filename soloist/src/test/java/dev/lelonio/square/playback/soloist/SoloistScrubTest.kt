@@ -332,6 +332,23 @@ class SoloistScrubTest {
     }
 
     @Test
+    fun `a line with data keeps its words and loses the data`() {
+        mapOf(
+            "Unable to bind for alice_99 at 192.168.1.20" to "Unable to bind for [account] at [ip]",
+            "Track spotify:track:4uLU6hMCjMI75M1A2tKUQC is not available in your country" to
+                "Track spotify:track:[id] is not available in your country",
+            "Received addUser request from Pixel 7 di Marta" to "Received addUser request from [hidden] 7 [hidden]",
+            "std::runtime_error: failed to open /data/user/0/dev.pampa.fluidify/files/soloist/cache/index.db" to
+                "std::runtime_error: failed to open ~/cache/index.db",
+            "getInfo response: {\"deviceID\":\"0123456789abcdef0123456789abcdef01234567\",\"remoteName\":\"Galaxy S25 · Soloist (Fluidify)\"," +
+                "\"publicKey\":\"QUJDREVGR0hJSktMTU5PUA\",\"activeUser\":\"\"}" to
+                "getInfo response: {\"deviceID\":\"[hidden]\",\"remoteName\":\"[hidden]\",\"publicKey\":\"[hidden]\",\"activeUser\":\"\"}",
+            // The limit: a name made only of the messages' words stays (see the report).
+            "Device 'Living Room' became unavailable" to "Device 'Living Room' became unavailable",
+        ).forEach { (line, cleaned) -> assertEquals(line, cleaned, clean(line)) }
+    }
+
+    @Test
     fun `every line the guard and the launcher write stays readable`() {
         val format = Regex(""""(SQ(?:GUARD|LAUNCH) (?:[^"\\]|\\.)*)"""")
         val lines = listOf("runtime/c/guard.c", "runtime/c/launch.c").flatMap { path ->
