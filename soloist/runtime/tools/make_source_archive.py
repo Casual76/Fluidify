@@ -125,12 +125,29 @@ REPO_FILES = [
     ("soloist/runtime/tools/make_source_archive.py", "fluidify/tools/make_source_archive.py"),
     ("soloist/runtime/glibc/SHA256SUMS", "fluidify/glibc/SHA256SUMS"),
     ("soloist/runtime/c/launch.c", "fluidify/c/launch.c"),
+    # Included by launch.c: without it the launcher does not build from the archive (re-check of 14/12).
+    ("soloist/runtime/c/launch_crashpad.h", "fluidify/c/launch_crashpad.h"),
     ("soloist/runtime/c/pulse.c", "fluidify/c/pulse.c"),
     ("soloist/runtime/c/audit.c", "fluidify/c/audit.c"),
     ("soloist/runtime/c/guard.c", "fluidify/c/guard.c"),
     ("LICENSE", "fluidify/LICENSE"),
     ("LICENSES/Square-Soloist.md", "fluidify/LICENSES/Square-Soloist.md"),
 ]
+
+# What --verify-archive wants in every archive besides the Debian sources: the guides, the tools,
+# the pinned list of the libraries, and every C file of the runtime (all of them, so each builds).
+REQUIRED = (
+    "LEGGIMI.md",
+    "README.md",
+    "PATCHES.md",
+    "fluidify/tools/rebuild_glibc.py",
+    "fluidify/glibc/SHA256SUMS",
+    "fluidify/c/launch.c",
+    "fluidify/c/launch_crashpad.h",
+    "fluidify/c/pulse.c",
+    "fluidify/c/audit.c",
+    "fluidify/c/guard.c",
+)
 
 MAX_FILE = 128 * 1024 * 1024
 CHUNK = 1024 * 1024
@@ -373,7 +390,7 @@ def verify_archive(path):
         for rel in listed:
             if rel not in members:
                 problems.append(f"MANIFEST.sha256 lists a file that is not there: {rel}")
-    for rel in ("LEGGIMI.md", "README.md", "PATCHES.md", "fluidify/tools/rebuild_glibc.py", "fluidify/glibc/SHA256SUMS"):
+    for rel in REQUIRED:
         if rel not in members:
             problems.append(f"missing: {rel}")
     if problems:

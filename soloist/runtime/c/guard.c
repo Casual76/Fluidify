@@ -1,31 +1,66 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  *
  * From Square (Lelonio, GPL-3.0-or-later): soloist/seccomp/guard.c as of
- * 62633757 (fa0666d7): the SIGSYS part, unchanged. The private control socket
- * (S8) and everything after it are Fluidify's. See LICENSES/Square-Soloist.md.
+ * 62633757 (fa0666d7): the SIGSYS part, as it was but for how it finds the C
+ * library's functions and writes its line (once at the start, and write(2):
+ * the re-check of 14/12). The private control socket (S8) and everything
+ * after it are Fluidify's. See LICENSES/Square-Soloist.md.
  */
 /* LD_PRELOAD for Soloist on Android: keeps libsqaudit's SIGSYS handler in
  * place. Everything else about signals is Soloist's own. */
 typedef void (*fn_sigaction)(void);
 extern void *dlsym(void *, const char *);
-extern int dprintf(int, const char *, ...);
+extern long write(int, const void *, unsigned long);
+extern unsigned long strlen(const char *);
+extern int *__errno_location(void);
 #define RTLD_NEXT ((void *)-1l)
 #define SIGSYS 31
 #define EXPORT __attribute__((visibility("default")))
-static int (*real_sigaction)(int, const void *, void *);
-EXPORT int sigaction(int sig, const void *act, void *old) {
-    if (!real_sigaction) real_sigaction = (int (*)(int, const void *, void *))dlsym(RTLD_NEXT, "sigaction");
-    if (sig == SIGSYS && act) {
-        dprintf(2, "SQSECCOMP kept the SIGSYS handler\n");
-        return real_sigaction(sig, (const void *)0, old);
+#define ERRNO (*__errno_location())
+
+/* ---------------------------------------------- the C library's functions
+ *
+ * Each function the guard stands for is found in the C library once, when
+ * the guard starts (guard_start, below): the process has one thread then.
+ * Never afterwards: dlsym() takes the loader's lock, and a child forked from
+ * a process with threads may find it held for ever (re-check of 14/12). One
+ * asked for before the start (another library's constructor) is looked up
+ * then, still on that single thread; stored atomically either way. */
+static int started;
+static void *found(void **slot, const char *name) {
+    void *f = __atomic_load_n(slot, __ATOMIC_ACQUIRE);
+    if (!f && !__atomic_load_n(&started, __ATOMIC_ACQUIRE)) {
+        f = dlsym(RTLD_NEXT, name);
+        __atomic_store_n(slot, f, __ATOMIC_RELEASE);
     }
-    return real_sigaction(sig, act, old);
+    return f;
+}
+#define REAL(name) ((__typeof__(&name))found(&real_##name, #name))
+#define REAL_SLOT(name) static void *real_##name
+
+/* A line, errno left as it was: write(2) only, which a forked child may call
+ * (no stdio, no lock, no memory taken). */
+static void say(const char *line) {
+    int saved = ERRNO;
+    if (write(2, line, strlen(line)) < 0) { /* nowhere else to say it */ }
+    ERRNO = saved;
+}
+
+REAL_SLOT(sigaction);
+REAL_SLOT(signal);
+REAL_SLOT(sigprocmask);
+REAL_SLOT(pthread_sigmask);
+
+EXPORT int sigaction(int sig, const void *act, void *old) {
+    if (sig == SIGSYS && act) {
+        say("SQSECCOMP kept the SIGSYS handler\n");
+        return REAL(sigaction)(sig, (const void *)0, old);
+    }
+    return REAL(sigaction)(sig, act, old);
 }
 EXPORT void *signal(int sig, void *handler) {
     if (sig == SIGSYS) return (void *)0;
-    static void *(*real_signal)(int, void *);
-    if (!real_signal) real_signal = (void *(*)(int, void *))dlsym(RTLD_NEXT, "signal");
-    return real_signal(sig, handler);
+    return REAL(signal)(sig, handler);
 }
 
 /* A thread with SIGSYS blocked is killed by the kernel when the filter
@@ -38,16 +73,12 @@ static const sigset128 *unblock_sys(const sigset128 *set, sigset128 *copy) {
     return copy;
 }
 EXPORT int sigprocmask(int how, const void *set, void *old) {
-    static int (*real)(int, const void *, void *);
-    if (!real) real = (int (*)(int, const void *, void *))dlsym(RTLD_NEXT, "sigprocmask");
     sigset128 c;
-    return real(how, how == 2 /* SIG_SETMASK */ || how == 0 /* SIG_BLOCK */ ? unblock_sys(set, &c) : set, old);
+    return REAL(sigprocmask)(how, how == 2 /* SIG_SETMASK */ || how == 0 /* SIG_BLOCK */ ? unblock_sys(set, &c) : set, old);
 }
 EXPORT int pthread_sigmask(int how, const void *set, void *old) {
-    static int (*real)(int, const void *, void *);
-    if (!real) real = (int (*)(int, const void *, void *))dlsym(RTLD_NEXT, "pthread_sigmask");
     sigset128 c;
-    return real(how, how == 2 || how == 0 ? unblock_sys(set, &c) : set, old);
+    return REAL(pthread_sigmask)(how, how == 2 || how == 0 ? unblock_sys(set, &c) : set, old);
 }
 
 
@@ -77,7 +108,7 @@ EXPORT int pthread_sigmask(int how, const void *set, void *old) {
  *
  * Every call here leaves errno as the call it stands for would: what is done
  * around it (a name asked, a line written, an epoll entry moved) does not
- * show.
+ * show. And none asks the loader for anything once the guard has started.
  *
  * Every line written here starts with SQGUARD and reaches Fluidify's log: no
  * address but the loopback marker, no name, nothing of the account. */
@@ -93,11 +124,10 @@ extern int dup3(int, int, int);
 extern int getpid(void);
 extern int strcmp(const char *, const char *);
 extern int strncmp(const char *, const char *, unsigned long);
-extern unsigned long strlen(const char *);
 extern void *memcpy(void *, const void *, unsigned long);
 extern void *memset(void *, int, unsigned long);
-extern int *__errno_location(void);
 extern int fcntl(int, int, ...);
+extern int sched_yield(void);
 
 #define AF_UNIX 1
 #define AF_INET 2
@@ -109,6 +139,7 @@ extern int fcntl(int, int, ...);
 #define EPERM 1
 #define EACCES 13
 #define E2BIG 7
+#define ENOSYS 38
 #define SOL_SOCKET 1
 #define SO_TYPE 3
 #define EPOLL_CTL_ADD 1
@@ -117,7 +148,6 @@ extern int fcntl(int, int, ...);
 #define CONTROL_PORT 39716
 #define PORT_HI (CONTROL_PORT >> 8)
 #define PORT_LO (CONTROL_PORT & 0xff)
-#define ERRNO (*__errno_location())
 
 /* glibc's struct epoll_event: packed on x86-64 only (the host the native test
  * runs on); aarch64, the phone, has it naturally aligned, 16 bytes. */
@@ -134,6 +164,28 @@ struct guard_epoll_event {
 /* The marker's forms, as bind gave them: the names said back use the same. */
 enum { FAMILY_NONE = 0, FAMILY_V4 = 4, FAMILY_V6 = 6 /* ::1 */, FAMILY_V6_MAPPED = 7 /* ::ffff:127.0.0.1 */ };
 
+REAL_SLOT(socket);
+REAL_SLOT(epoll_ctl);
+REAL_SLOT(bind);
+REAL_SLOT(listen);
+REAL_SLOT(close);
+REAL_SLOT(getsockname);
+REAL_SLOT(getpeername);
+REAL_SLOT(setsockopt);
+REAL_SLOT(getsockopt);
+REAL_SLOT(accept4);
+REAL_SLOT(posix_spawn);
+REAL_SLOT(posix_spawnp);
+REAL_SLOT(execve);
+REAL_SLOT(execv);
+REAL_SLOT(execvp);
+REAL_SLOT(execvpe);
+REAL_SLOT(fexecve);
+REAL_SLOT(execveat);
+/* Stood for below, and asked by the helpers before. */
+EXPORT int getsockname(int fd, struct address *address, socklen *length);
+EXPORT int getsockopt(int fd, int level, int name, void *value, socklen *length);
+
 /* The launcher's listener, from SQ_CONTROL_FD; -1 in --pair (no confinement).
  * Kept open for the whole run (close-on-exec): each bind of the marker gets a
  * copy of it, so a WebSocket server that stops and starts again finds it. */
@@ -145,8 +197,12 @@ static int owner_pid = -1;
  * audit libraries do not change for this process. A child started under
  * Android's linker (crashpad re-runs /proc/self/exe, which is our bionic
  * launcher) would otherwise preload this glibc library and die in the
- * relocation of libsqc.so (the four tombstones of 14/12). */
+ * relocation of libsqc.so (the four tombstones of 14/12).
+ *
+ * And every C library function the guard stands for is found here, once. */
+static void find_them_all(void);
 __attribute__((constructor)) static void guard_start(void) {
+    find_them_all();
     const char *fd = getenv("SQ_CONTROL_FD");
     control_fd = fd ? atoi(fd) : -1;
     owner_pid = getpid();
@@ -159,19 +215,47 @@ __attribute__((constructor)) static void guard_start(void) {
 /* The process the launcher started, not a child of it made by fork(). */
 static int in_owner(void) { return getpid() == owner_pid; }
 
-/* A line, errno left as it was. */
-static void say(const char *line) {
+/* A line with numbers and words in it, as say(): %d, %u and %s only, at most
+ * 255 characters, put together here (no stdio: dprintf may take a lock a fork
+ * copied held, and is no safer in a signal handler). */
+static void sayf(const char *format, ...) {
     int saved = ERRNO;
-    dprintf(2, "%s", line);
+    char line[256];
+    unsigned long n = 0;
+    __builtin_va_list args;
+    __builtin_va_start(args, format);
+    for (const char *f = format; *f && n < sizeof line - 1; f++) {
+        if (f[0] != '%' || !f[1]) {
+            line[n++] = *f;
+            continue;
+        }
+        f++;
+        if (*f == 's') {
+            const char *text = __builtin_va_arg(args, const char *);
+            for (; text && *text && n < sizeof line - 1; text++) line[n++] = *text;
+            continue;
+        }
+        long long v = *f == 'u' ? (long long)__builtin_va_arg(args, unsigned) : (long long)__builtin_va_arg(args, int);
+        unsigned long long u = v < 0 ? 0ull - (unsigned long long)v : (unsigned long long)v;
+        char digits[24];
+        int k = 0;
+        do {
+            digits[k++] = (char)('0' + u % 10);
+            u /= 10;
+        } while (u);
+        if (v < 0) digits[k++] = '-';
+        while (k && n < sizeof line - 1) line[n++] = digits[--k];
+    }
+    __builtin_va_end(args);
+    if (write(2, line, n) < 0) { /* nowhere else to say it */ }
     ERRNO = saved;
 }
 
 static int is_control(int fd) {
     int saved = ERRNO;
-    int (*real_name)(int, void *, socklen *) = dlsym(RTLD_NEXT, "getsockname");
     struct address address = {0};
     socklen length = sizeof address;
-    int control = real_name(fd, &address, &length) == 0 && address.family == AF_UNIX &&
+    int control = REAL(getsockname)(fd, &address, &length) == 0 && address.family == AF_UNIX &&
         length == 15 && strcmp((const char *)address.bytes, "control.sock") == 0;
     ERRNO = saved;
     return control;
@@ -179,17 +263,20 @@ static int is_control(int fd) {
 
 static int type_of(int fd) {
     int saved = ERRNO;
-    int (*real)(int, int, int, void *, socklen *) = dlsym(RTLD_NEXT, "getsockopt");
     int type = 0;
     socklen length = sizeof type;
-    int known = real(fd, SOL_SOCKET, SO_TYPE, &type, &length) == 0;
+    int known = REAL(getsockopt)(fd, SOL_SOCKET, SO_TYPE, &type, &length) == 0;
     ERRNO = saved;
     return known ? type & 0xf : -1;
 }
 
-/* A few lines, not one every two seconds for ten minutes. */
-static int said_listen, said_option, said_bind;
+/* A few lines, not one every two seconds for ten minutes: counted atomically,
+ * from any thread, and never past SAY_AT_MOST + the threads asking at once. */
+static unsigned said_listen, said_option, said_bind;
 #define SAY_AT_MOST 5
+static int may_say(unsigned *said) {
+    return __atomic_load_n(said, __ATOMIC_RELAXED) < SAY_AT_MOST && __atomic_fetch_add(said, 1, __ATOMIC_RELAXED) < SAY_AT_MOST;
+}
 
 /* --------------------------------------------------- epoll registrations */
 
@@ -206,13 +293,30 @@ static struct watch watches[WATCHED];
 static unsigned char family_of[WATCHED];
 static char watch_lock;
 
-/* Taken for a few instructions only. close() asks with [patient] 0: a signal
- * handler that closes a descriptor while its own thread holds the lock gives
- * up on the notes instead of spinning for ever (the epoll entry of a listener
- * copy then stays, as before 14/12). The others wait as long as it takes. */
+/* Taken for a few instructions only. Test and test-and-set: a waiting thread
+ * reads the lock until it looks free, and only then tries to take it, so the
+ * waiters do not pull its cache line from one core to another; between two
+ * reads the core is told it may rest (yield on ARM, pause on x86), and every
+ * 64 the thread gives its turn away, for a holder that was descheduled.
+ * close() asks with [patient] 0: a signal handler that closes a descriptor
+ * while its own thread holds the lock gives up on the notes instead of
+ * spinning for ever (the epoll entry of a listener copy then stays, as before
+ * 14/12). The others wait as long as it takes. */
+static void relax(unsigned spins) {
+    if (spins % 64 == 63) {
+        sched_yield();
+        return;
+    }
+#if defined(__aarch64__) || defined(__arm__)
+    __asm__ __volatile__("yield" ::: "memory");
+#elif defined(__x86_64__) || defined(__i386__)
+    __builtin_ia32_pause();
+#endif
+}
 static int lock(int patient) {
-    for (unsigned spins = 0; patient || spins < (1u << 20); spins++) {
-        if (!__atomic_test_and_set(&watch_lock, __ATOMIC_ACQUIRE)) return 1;
+    for (unsigned spins = 0; patient || spins < (1u << 14); spins++) {
+        if (!__atomic_load_n(&watch_lock, __ATOMIC_RELAXED) && !__atomic_test_and_set(&watch_lock, __ATOMIC_ACQUIRE)) return 1;
+        relax(spins);
     }
     return 0;
 }
@@ -227,18 +331,10 @@ static void set_family(int fd, int family) {
     if (fd >= 0 && fd < WATCHED) __atomic_store_n(&family_of[fd], (unsigned char)family, __ATOMIC_RELAXED);
 }
 
-static int (*real_epoll(void))(int, int, int, struct guard_epoll_event *) {
-    static int (*real)(int, int, int, struct guard_epoll_event *);
-    if (!real) real = (int (*)(int, int, int, struct guard_epoll_event *))dlsym(RTLD_NEXT, "epoll_ctl");
-    return real;
-}
-
 /* A new socket starts with nothing noted: what an older one under the same
  * number had is gone with it. */
 EXPORT int socket(int domain, int type, int protocol) {
-    static int (*real)(int, int, int);
-    if (!real) real = (int (*)(int, int, int))dlsym(RTLD_NEXT, "socket");
-    int fd = real(domain, type, protocol);
+    int fd = REAL(socket)(domain, type, protocol);
     if (control_fd >= 0 && fd >= 0 && fd < WATCHED) {
         int saved = ERRNO;
         if (in_owner() && lock(1)) {
@@ -252,7 +348,7 @@ EXPORT int socket(int domain, int type, int protocol) {
 }
 
 EXPORT int epoll_ctl(int epfd, int op, int fd, struct guard_epoll_event *event) {
-    int result = real_epoll()(epfd, op, fd, event);
+    int result = REAL(epoll_ctl)(epfd, op, fd, event);
     if (result == 0 && control_fd >= 0 && fd >= 0 && fd < WATCHED) {
         int saved = ERRNO;
         if (in_owner() && lock(1)) {
@@ -327,8 +423,7 @@ static int family_number(const struct address *a, socklen length) {
 }
 
 EXPORT int bind(int fd, const struct address *address, socklen length) {
-    int (*real_bind)(int, const void *, socklen) = dlsym(RTLD_NEXT, "bind");
-    if (control_fd < 0) return real_bind(fd, address, length);
+    if (control_fd < 0) return REAL(bind)(fd, address, length);
     int saved = ERRNO;
     int family = marker_family(address, length);
     int type = family ? type_of(fd) : -1;
@@ -336,12 +431,12 @@ EXPORT int bind(int fd, const struct address *address, socklen length) {
         /* Not the marker, or not a stream (a datagram socket there is not the
          * WebSocket). Said when it may be the WebSocket meant another way (its
          * port), so the next log shows what Soloist asked for. */
-        if (port_of(address, length) == CONTROL_PORT && said_bind++ < SAY_AT_MOST) {
-            dprintf(2, "SQGUARD bind unmatched family=%d len=%u port=%d where=%s type=%d\n",
+        if (port_of(address, length) == CONTROL_PORT && may_say(&said_bind)) {
+            sayf("SQGUARD bind unmatched family=%d len=%u port=%d where=%s type=%d\n",
                 family_number(address, length), length, CONTROL_PORT, where_of(address, length), type_of(fd));
         }
         ERRNO = saved;
-        return real_bind(fd, address, length);
+        return REAL(bind)(fd, address, length);
     }
     if (!in_owner()) {
         /* A child of Soloist's: the listener belongs to the process the launcher started. */
@@ -366,11 +461,11 @@ EXPORT int bind(int fd, const struct address *address, socklen length) {
     /* Still in that set, under this number and this file? Asked with the
      * same events and data, which changes nothing if so. */
     struct guard_epoll_event event = {seen.events, seen.data};
-    int registered = seen.epfd >= 0 && real_epoll()(seen.epfd, EPOLL_CTL_MOD, fd, &event) == 0;
+    int registered = seen.epfd >= 0 && REAL(epoll_ctl)(seen.epfd, EPOLL_CTL_MOD, fd, &event) == 0;
 
     if (dup3(listener, fd, O_CLOEXEC) < 0) {
         int failed = ERRNO;
-        dprintf(2, "SQGUARD bind matched but dup3 failed errno=%d\n", failed);
+        sayf("SQGUARD bind matched but dup3 failed errno=%d\n", failed);
         ERRNO = failed;
         return -1;
     }
@@ -381,7 +476,7 @@ EXPORT int bind(int fd, const struct address *address, socklen length) {
     if (registered) {
         event.events = seen.events;
         event.data = seen.data;
-        if (real_epoll()(seen.epfd, EPOLL_CTL_ADD, fd, &event) == 0) {
+        if (REAL(epoll_ctl)(seen.epfd, EPOLL_CTL_ADD, fd, &event) == 0) {
             epoll = "moved";
             if (fd < WATCHED && lock(1)) {
                 watches[fd].epfd = seen.epfd;
@@ -394,7 +489,7 @@ EXPORT int bind(int fd, const struct address *address, socklen length) {
             epoll = "failed";
         }
     }
-    dprintf(2, "SQGUARD control bind matched family=ipv%d len=%u epoll=%s\n", family == FAMILY_V4 ? 4 : 6, length, epoll);
+    sayf("SQGUARD control bind matched family=ipv%d len=%u epoll=%s\n", family == FAMILY_V4 ? 4 : 6, length, epoll);
     ERRNO = saved;
     return 0;
 }
@@ -406,16 +501,14 @@ EXPORT int listen(int fd, int backlog) {
         say("SQGUARD control listening\n");
         return 0;
     }
-    int (*real_listen)(int, int) = dlsym(RTLD_NEXT, "listen");
-    int result = real_listen(fd, backlog);
-    if (result != 0 && control_fd >= 0 && ERRNO == EACCES && said_listen++ < SAY_AT_MOST) {
+    int result = REAL(listen)(fd, backlog);
+    if (result != 0 && control_fd >= 0 && ERRNO == EACCES && may_say(&said_listen)) {
         int errno_was = ERRNO;
-        int (*real_name)(int, void *, socklen *) = dlsym(RTLD_NEXT, "getsockname");
         struct address address = {0};
         socklen length = sizeof address;
-        int named = real_name(fd, &address, &length) == 0;
+        int named = REAL(getsockname)(fd, &address, &length) == 0;
         if (length > sizeof address) length = sizeof address;
-        dprintf(2, "SQGUARD listen refused family=%d port=%d where=%s type=%d\n",
+        sayf("SQGUARD listen refused family=%d port=%d where=%s type=%d\n",
             named ? family_number(&address, length) : -1, named ? port_of(&address, length) : -1,
             named ? where_of(&address, length) : "none", type_of(fd));
         ERRNO = errno_was;
@@ -431,8 +524,6 @@ EXPORT int listen(int fd, int backlog) {
  * started only (a forked child's close must not touch the sets it shares).
  * Nothing to do, and no system call, for every other descriptor. */
 EXPORT int close(int fd) {
-    static int (*real)(int);
-    if (!real) real = (int (*)(int))dlsym(RTLD_NEXT, "close");
     if (control_fd >= 0 && fd >= 0 && fd < WATCHED && fd != control_fd &&
         __atomic_load_n(&watches[fd].kind, __ATOMIC_ACQUIRE) == CONTROL) {
         int saved = ERRNO;
@@ -443,13 +534,13 @@ EXPORT int close(int fd) {
             unlock();
             if (was.kind == CONTROL && was.epfd >= 0) {
                 struct guard_epoll_event none = {0, 0};
-                real_epoll()(was.epfd, EPOLL_CTL_DEL, fd, &none);
+                REAL(epoll_ctl)(was.epfd, EPOLL_CTL_DEL, fd, &none);
             }
             set_family(fd, FAMILY_NONE);
         }
         ERRNO = saved;
     }
-    return real(fd);
+    return REAL(close)(fd);
 }
 
 /* ------------------------------------------------- names, options, accept */
@@ -490,17 +581,15 @@ EXPORT int getsockname(int fd, struct address *address, socklen *length) {
         *length = name_for(address, *length, family_at(fd), 1);
         return 0;
     }
-    int (*real_name)(int, void *, socklen *) = dlsym(RTLD_NEXT, "getsockname");
-    return real_name(fd, address, length);
+    return REAL(getsockname)(fd, address, length);
 }
 
 /* The other end of a control connection is the app, on this phone: said as
  * the loopback, in the family the server bound, as the accept below says it,
  * for a server that checks. */
 EXPORT int getpeername(int fd, struct address *address, socklen *length) {
-    int (*real)(int, void *, socklen *) = dlsym(RTLD_NEXT, "getpeername");
     socklen capacity = length ? *length : 0;
-    int result = real(fd, address, length);
+    int result = REAL(getpeername)(fd, address, length);
     if (result == 0 && control_fd >= 0 && address && capacity >= sizeof address->family &&
         address->family == AF_UNIX && is_control(fd)) {
         *length = name_for(address, capacity, family_at(fd), 0);
@@ -513,10 +602,9 @@ EXPORT int getpeername(int fd, struct address *address, socklen *length) {
  * that sets them on its connections does not drop them. */
 EXPORT int setsockopt(int fd, int level, int name, const void *value, socklen length) {
     int saved = ERRNO;
-    int (*real)(int, int, int, const void *, socklen) = dlsym(RTLD_NEXT, "setsockopt");
-    int result = real(fd, level, name, value, length);
+    int result = REAL(setsockopt)(fd, level, name, value, length);
     if (result != 0 && control_fd >= 0 && is_control(fd)) {
-        if (said_option++ < SAY_AT_MOST) dprintf(2, "SQGUARD control option level=%d opt=%d taken as set\n", level, name);
+        if (may_say(&said_option)) sayf("SQGUARD control option level=%d opt=%d taken as set\n", level, name);
         ERRNO = saved;
         return 0;
     }
@@ -525,8 +613,7 @@ EXPORT int setsockopt(int fd, int level, int name, const void *value, socklen le
 
 EXPORT int getsockopt(int fd, int level, int name, void *value, socklen *length) {
     int saved = ERRNO;
-    int (*real)(int, int, int, void *, socklen *) = dlsym(RTLD_NEXT, "getsockopt");
-    int result = real(fd, level, name, value, length);
+    int result = REAL(getsockopt)(fd, level, name, value, length);
     if (result != 0 && control_fd >= 0 && value && length && is_control(fd)) {
         memset(value, 0, *length);
         ERRNO = saved;
@@ -536,9 +623,8 @@ EXPORT int getsockopt(int fd, int level, int name, void *value, socklen *length)
 }
 
 EXPORT int accept4(int fd, struct address *address, socklen *length, int flags) {
-    int (*real)(int, void *, socklen *, int) = dlsym(RTLD_NEXT, "accept4");
-    if (control_fd < 0 || !is_control(fd)) return real(fd, address, length, flags);
-    int peer = real(fd, 0, 0, flags);
+    if (control_fd < 0 || !is_control(fd)) return REAL(accept4)(fd, address, length, flags);
+    int peer = REAL(accept4)(fd, 0, 0, flags);
     if (peer >= 0) {
         int family = family_at(fd);
         /* A connection: nothing of an older descriptor under its number is its own. */
@@ -563,10 +649,11 @@ EXPORT int accept(int fd, struct address *address, socklen *length) {
 /* Soloist starts Crashpad's handler by running itself again (/proc/self/exe,
  * that is our launcher, libsqlaunch.so) with --type=crashpad-handler. It would
  * send Spotify crash reports from this phone: never started, whichever way it
- * is asked for (posix_spawn, or fork and any exec), and with the flag
- * anywhere among the arguments. Any other run of itself is refused too: it
- * could not work under the launcher anyway. Crashpad is looked for first, so
- * the line says what it was. */
+ * is asked for (posix_spawn, or fork and any exec, execveat too), and with the
+ * flag anywhere among the arguments. Any other run of itself is refused too,
+ * the launcher by its path or by its bare name (looked for in PATH): it could
+ * not work under the launcher anyway. Crashpad is looked for first, so the
+ * line says what it was. */
 static int ends_with(const char *text, const char *tail) {
     unsigned long n = strlen(text), m = strlen(tail);
     return n >= m && strcmp(text + n - m, tail) == 0;
@@ -576,7 +663,8 @@ static int forbidden_spawn(const char *path, char *const argv[]) {
     for (int i = 0; argv && argv[i]; i++) {
         if (strncmp(argv[i], "--type=crashpad-handler", 23) == 0) return 2;
     }
-    if (path && ((strncmp(path, "/proc/", 6) == 0 && ends_with(path, "/exe")) || ends_with(path, "/libsqlaunch.so"))) return 1;
+    if (path && ((strncmp(path, "/proc/", 6) == 0 && ends_with(path, "/exe")) || strcmp(path, "libsqlaunch.so") == 0 ||
+                 ends_with(path, "/libsqlaunch.so"))) return 1;
     return 0;
 }
 
@@ -585,22 +673,26 @@ static int refused(int why) {
     return EPERM;
 }
 
+/* What a missing function (a C library without it) answers: as the kernel does for an unknown call. */
+static int missing(void) {
+    ERRNO = ENOSYS;
+    return -1;
+}
+
 EXPORT int posix_spawn(int *pid, const char *path, const void *actions, const void *attributes,
                        char *const argv[], char *const envp[]) {
     int why = forbidden_spawn(path, argv);
     if (why) return refused(why);
-    int (*real)(int *, const char *, const void *, const void *, char *const[], char *const[]) =
-        dlsym(RTLD_NEXT, "posix_spawn");
-    return real(pid, path, actions, attributes, argv, envp);
+    if (!REAL(posix_spawn)) return ENOSYS;
+    return REAL(posix_spawn)(pid, path, actions, attributes, argv, envp);
 }
 
 EXPORT int posix_spawnp(int *pid, const char *file, const void *actions, const void *attributes,
                         char *const argv[], char *const envp[]) {
     int why = forbidden_spawn(file, argv);
     if (why) return refused(why);
-    int (*real)(int *, const char *, const void *, const void *, char *const[], char *const[]) =
-        dlsym(RTLD_NEXT, "posix_spawnp");
-    return real(pid, file, actions, attributes, argv, envp);
+    if (!REAL(posix_spawnp)) return ENOSYS;
+    return REAL(posix_spawnp)(pid, file, actions, attributes, argv, envp);
 }
 
 EXPORT int execve(const char *path, char *const argv[], char *const envp[]) {
@@ -609,8 +701,7 @@ EXPORT int execve(const char *path, char *const argv[], char *const envp[]) {
         ERRNO = refused(why);
         return -1;
     }
-    int (*real)(const char *, char *const[], char *const[]) = dlsym(RTLD_NEXT, "execve");
-    return real(path, argv, envp);
+    return REAL(execve) ? REAL(execve)(path, argv, envp) : missing();
 }
 
 EXPORT int execv(const char *path, char *const argv[]) {
@@ -619,8 +710,7 @@ EXPORT int execv(const char *path, char *const argv[]) {
         ERRNO = refused(why);
         return -1;
     }
-    int (*real)(const char *, char *const[]) = dlsym(RTLD_NEXT, "execv");
-    return real(path, argv);
+    return REAL(execv) ? REAL(execv)(path, argv) : missing();
 }
 
 EXPORT int execvp(const char *file, char *const argv[]) {
@@ -629,8 +719,7 @@ EXPORT int execvp(const char *file, char *const argv[]) {
         ERRNO = refused(why);
         return -1;
     }
-    int (*real)(const char *, char *const[]) = dlsym(RTLD_NEXT, "execvp");
-    return real(file, argv);
+    return REAL(execvp) ? REAL(execvp)(file, argv) : missing();
 }
 
 EXPORT int execvpe(const char *file, char *const argv[], char *const envp[]) {
@@ -639,8 +728,7 @@ EXPORT int execvpe(const char *file, char *const argv[], char *const envp[]) {
         ERRNO = refused(why);
         return -1;
     }
-    int (*real)(const char *, char *const[], char *const[]) = dlsym(RTLD_NEXT, "execvpe");
-    return real(file, argv, envp);
+    return REAL(execvpe) ? REAL(execvpe)(file, argv, envp) : missing();
 }
 
 EXPORT int fexecve(int fd, char *const argv[], char *const envp[]) {
@@ -649,8 +737,17 @@ EXPORT int fexecve(int fd, char *const argv[], char *const envp[]) {
         ERRNO = refused(why);
         return -1;
     }
-    int (*real)(int, char *const[], char *const[]) = dlsym(RTLD_NEXT, "fexecve");
-    return real(fd, argv, envp);
+    return REAL(fexecve) ? REAL(fexecve)(fd, argv, envp) : missing();
+}
+
+/* A path relative to a directory, or none with AT_EMPTY_PATH (then as fexecve: the arguments). */
+EXPORT int execveat(int dirfd, const char *path, char *const argv[], char *const envp[], int flags) {
+    int why = forbidden_spawn(path, argv);
+    if (why) {
+        ERRNO = refused(why);
+        return -1;
+    }
+    return REAL(execveat) ? REAL(execveat)(dirfd, path, argv, envp, flags) : missing();
 }
 
 /* The list forms, gathered into an array and checked as the others. */
@@ -703,4 +800,32 @@ EXPORT int execle(const char *path, const char *arg, ...) {
         return -1;
     }
     return execve(path, args, envp);
+}
+
+/* ------------------------------------------------- found once, at the start */
+
+static void find_them_all(void) {
+    (void)REAL(sigaction);
+    (void)REAL(signal);
+    (void)REAL(sigprocmask);
+    (void)REAL(pthread_sigmask);
+    (void)REAL(socket);
+    (void)REAL(epoll_ctl);
+    (void)REAL(bind);
+    (void)REAL(listen);
+    (void)REAL(close);
+    (void)REAL(getsockname);
+    (void)REAL(getpeername);
+    (void)REAL(setsockopt);
+    (void)REAL(getsockopt);
+    (void)REAL(accept4);
+    (void)REAL(posix_spawn);
+    (void)REAL(posix_spawnp);
+    (void)REAL(execve);
+    (void)REAL(execv);
+    (void)REAL(execvp);
+    (void)REAL(execvpe);
+    (void)REAL(fexecve);
+    (void)REAL(execveat);
+    __atomic_store_n(&started, 1, __ATOMIC_RELEASE);
 }

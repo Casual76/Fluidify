@@ -58,7 +58,8 @@ class SoloistGuardNativeTest {
             val so = File(out, "libsqguard-host.so")
             val bin = File(out, "guard_harness")
             build(cc, "-shared", "-fPIC", "-O2", "-fno-builtin", "-o", so.path, source.path, "-ldl")
-            build(cc, "-O2", "-o", bin.path, test.path)
+            // -rdynamic: the harness's own dlsym() is the one the guard binds to, and counts its calls.
+            build(cc, "-O2", "-pthread", "-rdynamic", "-o", bin.path, test.path, "-ldl")
             dir = out
             guard = so
             harness = bin
@@ -117,7 +118,22 @@ class SoloistGuardNativeTest {
 
     @Test
     fun `errno stays as the call the guard stands for leaves it`() {
+        // Set before each call to a value no call sets (not 0), still there after.
         assertOk("errno")
+    }
+
+    @Test
+    fun `children forked among threads inside the guard neither hang nor touch the parent's epoll set`() {
+        assertOk("forkthreads")
+    }
+
+    @Test
+    fun `the guard never asks the loader once it has started`() {
+        // Every case fails with «the guard asked the loader N times» if a call resolves its symbol late:
+        // in a child forked from a process with threads, dlsym() may wait for a lock held for ever.
+        for (case in listOf("v4", "restart", "fork", "errno", "dgram", "short", "spawns", "forkthreads")) {
+            assertFalse(case, "asked the loader" in assertOk(case))
+        }
     }
 
     @Test
@@ -156,10 +172,11 @@ class SoloistGuardNativeTest {
     fun `crashpad's handler is never started, by a spawn or by any exec, and says it was crashpad`() {
         val out = assertOk("spawns")
         // posix_spawn twice, posix_spawnp, the launcher's path, then execv, execve (the flag third),
-        // execvp, execvpe, execl, execlp, execle and fexecve in forked children.
-        assertEquals(out, 11, out.lines().count { it == "SQGUARD crashpad blocked" })
-        // /proc/self/exe and libsqlaunch.so with no flag, by a spawn, by the launcher's path and by execv.
-        assertEquals(out, 3, out.lines().count { it == "SQGUARD self run blocked" })
+        // execvp, execvpe, execl, execlp, execle, fexecve and execveat in forked children.
+        assertEquals(out, 12, out.lines().count { it == "SQGUARD crashpad blocked" })
+        // /proc/self/exe and libsqlaunch.so with no flag: by a spawn, by the launcher's path, by its bare
+        // name (posix_spawnp, execvp), by execv and by execveat.
+        assertEquals(out, 6, out.lines().count { it == "SQGUARD self run blocked" })
     }
 
     @Test
@@ -178,7 +195,7 @@ class SoloistGuardNativeTest {
 
     @Test
     fun `the guard's lines carry no address but the loopback marker`() {
-        val out = listOf("v4", "unmatched", "dgram", "short", "fork", "spawns").joinToString("") { assertOk(it) }
+        val out = listOf("v4", "unmatched", "dgram", "short", "fork", "spawns", "forkthreads").joinToString("") { assertOk(it) }
         val guardLines = out.lines().filter { it.startsWith("SQGUARD") }
         assertTrue(guardLines.isNotEmpty())
         val ip = Regex("""\b\d{1,3}(\.\d{1,3}){3}\b""")

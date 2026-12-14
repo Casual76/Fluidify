@@ -22,15 +22,25 @@
  * errno, a datagram socket on the marker, an address shorter than its family,
  * the names said in the family bound, Crashpad by spawn and by every exec,
  * and the launcher's own refusal (runtime/c/launch_crashpad.h).
+ *
+ * After its re-check (NEON-2): errno set to a value no call sets before each
+ * call, children forked while other threads are in the guard, execveat and the
+ * launcher's bare name, and in every case the loader never asked by the guard
+ * once it has started: this program's own dlsym() stands in for the loader's
+ * (the guard's calls bind to it) and counts, in memory its children share.
+ * Built with -rdynamic, so the guard sees it.
  */
 #define _GNU_SOURCE
 #include <arpa/inet.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/filter.h>
 #include <linux/seccomp.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <pthread.h>
+#include <signal.h>
 #include <spawn.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -50,11 +60,36 @@
 extern char **environ;
 
 #define PORT 39716
+/* An errno no call sets: still there after a call that succeeded, or the guard wrote it. */
+#define SENTINEL 4321
 
 static int fail(const char *why) {
     printf("FAIL %s (errno %d)\n", why, errno);
     fflush(stdout);
     return 1;
+}
+
+/* ------------------------------------------------------ the loader, watched */
+
+/* How many times the guard asked the loader for a symbol since this program's
+ * main() began: in a shared page, so a forked child's calls count too. The
+ * guard resolves what it needs once, when it starts (review of 14/12): asking
+ * later is not safe in a child forked from a process with threads. */
+static volatile int *loader_calls;
+static int counting;
+
+void *dlsym(void *handle, const char *name) {
+    static void *(*real)(void *, const char *);
+    static void *libc;
+    if (!real) {
+        libc = dlopen("libc.so.6", RTLD_NOW | RTLD_NOLOAD);
+        real = (void *(*)(void *, const char *))dlvsym(libc, "dlsym", "GLIBC_2.34");
+        if (!real) real = (void *(*)(void *, const char *))dlvsym(libc, "dlsym", "GLIBC_2.17");
+        if (!real) real = (void *(*)(void *, const char *))dlvsym(libc, "dlsym", "GLIBC_2.2.5");
+    }
+    if (counting && loader_calls) __atomic_fetch_add(loader_calls, 1, __ATOMIC_RELAXED);
+    /* The guard asks for the next definition: libc's, as the loader would give it. */
+    return real(handle == RTLD_NEXT ? libc : handle, name);
 }
 
 /* ------------------------------------------------------------ the launcher */
@@ -223,6 +258,10 @@ static void by_fexecve(void) {
     fexecve(fd, crash_late, environ);
 }
 static void self_by_execv(void) { execv("/proc/self/exe", self_only); }
+static void by_execveat(void) { execveat(AT_FDCWD, "/bin/true", crash_late, environ, 0); }
+static void self_by_execveat(void) { execveat(AT_FDCWD, "/proc/self/exe", self_only, environ, 0); }
+static char *bare_launcher[] = { "libsqlaunch.so", "/data/soloist", NULL };
+static void bare_by_execvp(void) { execvp("libsqlaunch.so", bare_launcher); }
 
 static int ordinary_in_child(void) {
     fflush(stdout);
@@ -236,7 +275,7 @@ static int ordinary_in_child(void) {
     return child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
-/* Crashpad's handler, however it is asked for, and any run of Soloist again: 11 «crashpad blocked», 3 «self run blocked». */
+/* Crashpad's handler, however it is asked for, and any run of Soloist again: 12 «crashpad blocked», 6 «self run blocked». */
 static int spawns(void) {
     pid_t pid;
     /* The flag wins over the path: this is Crashpad, and the line says so. */
@@ -252,11 +291,14 @@ static int spawns(void) {
     if (posix_spawn(&pid, "/data/app/x/lib/arm64/libsqlaunch.so", NULL, NULL, launcher_again, environ) != EPERM) {
         return fail("the launcher run again");
     }
+    /* Its bare name, looked for in PATH. */
+    if (posix_spawnp(&pid, "libsqlaunch.so", NULL, NULL, bare_launcher, environ) != EPERM) return fail("the launcher by its bare name spawned");
     if (refused_in_child("execv", by_execv) || refused_in_child("execve", by_execve) ||
         refused_in_child("execvp", by_execvp) || refused_in_child("execvpe", by_execvpe) ||
         refused_in_child("execl", by_execl) || refused_in_child("execlp", by_execlp) ||
         refused_in_child("execle", by_execle) || refused_in_child("fexecve", by_fexecve) ||
-        refused_in_child("self run by execv", self_by_execv)) {
+        refused_in_child("self run by execv", self_by_execv) || refused_in_child("execveat", by_execveat) ||
+        refused_in_child("self run by execveat", self_by_execveat) || refused_in_child("the bare name by execvp", bare_by_execvp)) {
         return 1;
     }
     char *fine[] = { "true", NULL };
@@ -282,9 +324,102 @@ static int launcher_rule(void) {
     return 0;
 }
 
+/* ------------------------------------------------ fork among threads */
+
+static volatile int hammering = 1;
+
+/* What Asio's threads do all the time: sockets opened, put in an epoll set and
+ * closed (each a turn of the guard's lock), and the server's name asked. */
+static void *hammer(void *arg) {
+    int epoll = *(int *)arg;
+    while (__atomic_load_n(&hammering, __ATOMIC_RELAXED)) {
+        int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        struct epoll_event event = { .events = EPOLLIN, .data.u64 = 1 };
+        if (fd >= 0) {
+            epoll_ctl(epoll, EPOLL_CTL_ADD, fd, &event);
+            close(fd);
+        }
+    }
+    return NULL;
+}
+
+static void *naming(void *arg) {
+    int server = *(int *)arg;
+    while (__atomic_load_n(&hammering, __ATOMIC_RELAXED)) {
+        struct sockaddr_storage name;
+        socklen_t length = sizeof name;
+        getsockname(server, (struct sockaddr *)&name, &length);
+    }
+    return NULL;
+}
+
+/* Waits up to [ms] for [child]; 1 with its status, 0 if it is still there. */
+static int exited_within(pid_t child, int ms, int *status) {
+    for (int waited = 0; waited <= ms; waited++) {
+        pid_t got = waitpid(child, status, WNOHANG);
+        if (got == child) return 1;
+        if (got < 0) return 0;
+        usleep(1000);
+    }
+    return 0;
+}
+
+/* Children forked while three other threads are inside the guard, each doing what a
+ * child does before its exec (a socket of its own, its copies closed, the marker asked
+ * for) and then an exec: none may hang on a lock the fork copied held, nor touch the
+ * parent's epoll set. */
+static int fork_among_threads(int epoll, unsigned long long data) {
+    int server = open_server(epoll, 4, sizeof(struct sockaddr_in), data);
+    if (server < 0) return fail("open the server");
+    int other = epoll_create1(EPOLL_CLOEXEC);
+    pthread_t threads[3];
+    if (pthread_create(&threads[0], NULL, hammer, &other) || pthread_create(&threads[1], NULL, hammer, &other) ||
+        pthread_create(&threads[2], NULL, naming, &server)) {
+        return fail("threads");
+    }
+    int failed = 0;
+    for (int i = 0; i < 64 && !failed; i++) {
+        fflush(stdout);
+        pid_t child = fork();
+        if (child < 0) {
+            failed = fail("fork");
+            break;
+        }
+        if (child == 0) {
+            int own = socket(AF_INET, SOCK_STREAM, 0);
+            close(own);
+            close(server);
+            int again = socket(AF_INET, SOCK_STREAM, 0);
+            struct sockaddr_in at = { .sin_family = AF_INET, .sin_port = htons(PORT), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+            if (bind(again, (struct sockaddr *)&at, sizeof at) == 0) _exit(4);
+            char *argv[] = { "true", NULL };
+            execv("/bin/true", argv);
+            _exit(3);
+        }
+        int status = 0;
+        if (!exited_within(child, 5000, &status)) {
+            kill(child, SIGKILL);
+            waitpid(child, &status, 0);
+            printf("FAIL a child forked among threads hung (fork %d)\n", i);
+            failed = 1;
+        } else if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+            printf("FAIL a child forked among threads ended with status %d (fork %d)\n", status, i);
+            failed = 1;
+        }
+    }
+    __atomic_store_n(&hammering, 0, __ATOMIC_RELAXED);
+    for (int i = 0; i < 3; i++) pthread_join(threads[i], NULL);
+    if (failed) return 1;
+    /* The children's closes left the server in the parent's set. */
+    return serve_one(epoll, server, data, 4);
+}
+
 /* --------------------------------------------------------------- the cases */
 
 static int run(const char *which) {
+    loader_calls = mmap(NULL, sizeof *loader_calls, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    if (loader_calls == MAP_FAILED) return fail("shared page");
+    counting = 1;
     int seccomp = getenv("SQ_TEST_NO_SECCOMP") == NULL;
     if (!getenv("SQ_CONTROL_FD")) return fail("SQ_CONTROL_FD lost");
     int epoll = epoll_create1(EPOLL_CLOEXEC);
@@ -344,35 +479,53 @@ static int run(const char *which) {
         }
         if (serve_one(epoll, server, data, 4)) return 1;
     } else if (strcmp(which, "errno") == 0) {
-        /* What the guard does around a call never shows in errno. */
-        int server = open_server(epoll, 4, sizeof(struct sockaddr_in), data);
-        if (server < 0) return fail("open the server");
+        /* What the guard does around a call never shows in errno: set to a value no call
+         * sets before each call that succeeds, it is still that value after. */
+        errno = SENTINEL;
+        int server = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        if (server < 0 || errno != SENTINEL) return fail("socket left errno");
+        struct epoll_event event = { .events = EPOLLIN | EPOLLET, .data.u64 = data };
+        errno = SENTINEL;
+        if (epoll_ctl(epoll, EPOLL_CTL_ADD, server, &event) != 0 || errno != SENTINEL) return fail("epoll_ctl left errno");
+        struct sockaddr_in at = { .sin_family = AF_INET, .sin_port = htons(PORT), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+        errno = SENTINEL;
+        if (bind(server, (struct sockaddr *)&at, sizeof at) != 0 || errno != SENTINEL) return fail("bind left errno");
+        errno = SENTINEL;
+        if (listen(server, 16) != 0 || errno != SENTINEL) return fail("listen left errno");
         int client = connect_app();
         struct epoll_event got;
         if (client < 0 || epoll_wait(epoll, &got, 1, 2000) != 1) return fail("no connection");
-        int connection = accept(server, NULL, NULL);
-        if (connection < 0) return fail("accept");
+        struct sockaddr_storage peer;
+        socklen_t peer_length = sizeof peer;
+        errno = SENTINEL;
+        int connection = accept(server, (struct sockaddr *)&peer, &peer_length);
+        if (connection < 0 || errno != SENTINEL) return fail("accept left errno");
         int one = 1;
-        errno = 0;
-        if (setsockopt(connection, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one) != 0 || errno != 0) return fail("setsockopt left errno");
+        errno = SENTINEL;
+        if (setsockopt(connection, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one) != 0 || errno != SENTINEL) return fail("setsockopt left errno");
         socklen_t size = sizeof one;
-        errno = 0;
-        if (getsockopt(connection, IPPROTO_TCP, TCP_NODELAY, &one, &size) != 0 || errno != 0) return fail("getsockopt left errno");
+        errno = SENTINEL;
+        if (getsockopt(connection, IPPROTO_TCP, TCP_NODELAY, &one, &size) != 0 || errno != SENTINEL) return fail("getsockopt left errno");
         struct sockaddr_storage name;
         socklen_t length = sizeof name;
-        errno = 0;
-        if (getsockname(server, (struct sockaddr *)&name, &length) != 0 || errno != 0) return fail("getsockname left errno");
-        errno = 0;
-        if (listen(server, 16) != 0 || errno != 0) return fail("listen left errno");
+        errno = SENTINEL;
+        if (getsockname(server, (struct sockaddr *)&name, &length) != 0 || errno != SENTINEL) return fail("getsockname left errno");
+        length = sizeof name;
+        errno = SENTINEL;
+        if (getpeername(connection, (struct sockaddr *)&name, &length) != 0 || errno != SENTINEL) return fail("getpeername left errno");
         /* A listener copy whose epoll set is gone: taking it out fails, the close does not. */
         int other_epoll = epoll_create1(EPOLL_CLOEXEC);
         int second = open_server(other_epoll, 4, sizeof(struct sockaddr_in), data + 1);
         if (second < 0) return fail("second server");
         close(other_epoll);
-        errno = 0;
-        if (close(second) != 0 || errno != 0) return fail("close left errno");
-        errno = 0;
-        if (close(connection) != 0 || errno != 0) return fail("close of a connection left errno");
+        errno = SENTINEL;
+        if (close(second) != 0 || errno != SENTINEL) return fail("close left errno");
+        errno = SENTINEL;
+        if (close(connection) != 0 || errno != SENTINEL) return fail("close of a connection left errno");
+        /* A plain socket, not the guard's: its close, untouched. */
+        int plain = socket(AF_INET, SOCK_STREAM, 0);
+        errno = SENTINEL;
+        if (close(plain) != 0 || errno != SENTINEL) return fail("close of a plain socket left errno");
         close(client);
     } else if (strcmp(which, "dgram") == 0) {
         /* A datagram socket on the marker's address is not the WebSocket: bound for real. */
@@ -384,6 +537,8 @@ static int run(const char *which) {
         if (getsockopt(udp, SOL_SOCKET, SO_TYPE, &type, &size) != 0 || type != SOCK_DGRAM) return fail("datagram socket replaced");
         int server = open_server(epoll, 4, sizeof(struct sockaddr_in), data);
         if (server < 0 || serve_one(epoll, server, data, 4)) return fail("the WebSocket after a datagram bind");
+    } else if (strcmp(which, "forkthreads") == 0) {
+        if (fork_among_threads(epoll, data)) return 1;
     } else if (strcmp(which, "short") == 0) {
         /* An address shorter than its family's, at the very end of readable memory: read no further than its length. */
         long page = sysconf(_SC_PAGESIZE);
@@ -424,6 +579,11 @@ static int run(const char *which) {
         if (launcher_rule()) return 1;
     } else {
         return fail("unknown case");
+    }
+    int asked = __atomic_load_n(loader_calls, __ATOMIC_RELAXED);
+    if (asked) {
+        printf("FAIL the guard asked the loader %d times after it started\n", asked);
+        return 1;
     }
     printf("OK %s\n", which);
     fflush(stdout);
