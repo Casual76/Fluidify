@@ -625,7 +625,9 @@ resto diventa `[hidden]`. Vale per tutto ciò che viene da Soloist: il registro 
   - Le parole di `SoloistWords.kt`, in qualunque maiuscola: le parole dei messaggi, non di ciò di cui parlano. Ci
     sono l'inglese che tiene insieme una frase, i verbi e i nomi dei programmi, gli errori di curl, di OpenSSL e
     della libreria C (con i nomi `ECONNREFUSED`…), Java, Android e OkHttp, Spotify Connect e Soloist, il lanciatore
-    e la guardia, le unità. Nessun nome proprio, luogo o titolo.
+    e la guardia, le unità. Nessun nome proprio, luogo o titolo messo apposta; ma con queste parole si possono
+    comporre nomi e titoli («Living Room», «Shape of You», «Let It Be»), e per questo il primo passo nasconde il
+    testo tra virgolette (vedi «Ritocchi finali», in fondo).
   - Le stesse parole con le desinenze inglesi (`-s`, `-ed`, `-ing`, `-er`, `-ly`), due attaccate (`devicename`),
     in camelCase (`addUser`, `AudioTrackCallback`), o seguite da un numero corto (`login5`, `ipv4`, `arm64`). Le
     lettere singole.
@@ -633,7 +635,7 @@ resto diventa `[hidden]`. Vale per tutto ciò che viene da Soloist: il registro 
     - i segni del primo passo (`[account]`, `[ip]`, `[id]`, `[device name]`…) e la chiave mascherata;
     - il loopback (`127.0.0.1:39716`, `::1`, `::ffff:127.0.0.1`, `0.0.0.0`);
     - gli host di Spotify (`ap-gew4.spotify.com`, `apresolve.spotify.com:443`);
-    - date, orari, versioni (`2.10.0`), costanti `0x…`;
+    - date, orari, versioni (`2.10.0`), costanti `0x…` fino a 8 cifre esadecimali;
     - i simboli con la versione glibc (`memcpy@GLIBC_2.14`);
     - i nomi delle librerie (`libsqc.so`, `ld-linux-aarch64.so.1`);
     - le classi di eccezione (`SocketTimeoutException`);
@@ -698,8 +700,9 @@ motore (`exited: code 0, playback, after 12 s`, `pairing process ended: code 0, 
 | `E [player] cannot play Bohemian Rhapsody by Queen on Salotto di Marta: rate 44100 Hz` | `E [player] cannot play [hidden] by [hidden] on [hidden]: rate 44100 Hz` |
 | `std::runtime_error: failed to open /data/user/0/dev.pampa.fluidify/files/soloist/cache/index.db` | `std::runtime_error: failed to open ~/cache/index.db` |
 
-**Il limite, da sapere.** Un nome fatto solo di parole dell'elenco resta: «Device 'Living Room' became
-unavailable» esce con «Living Room», perché *live* e *room* sono parole dei messaggi. Non è un nome di persona, e il
+**Il limite, da sapere.** Un nome fatto solo di parole dell'elenco resta se **non** è tra virgolette: *live* e
+*room* sono parole dei messaggi. Dai ritocchi finali «Device 'Living Room' became unavailable» esce come
+«Device '[hidden]' became unavailable», perché Soloist mette tra virgolette i nomi dei dispositivi e dei brani; il
 nome del telefono, quello dell'account e quello che dice Soloist vanno comunque via interi nel primo passo. Al
 contrario, una parola utile che manca nell'elenco costa un `[hidden]` nella riga, non una fuga: se una riga del
 telefono ne ha troppi, basta aggiungere la parola a `SoloistWords.kt`.
@@ -865,3 +868,68 @@ Non ho toccato il sottomodulo `engine`, le librerie glibc fissate, la guida nell
   la riga e la stessa riga di `soloist.log` (build `.e4`): si aggiunge la parola a `SoloistWords.kt`.
 - Le righe `guard: …` sono quelle di prima, carattere per carattere. Le scrive un'altra funzione (`write(2)`), e una
   prova lo controlla.
+
+## Ritocchi finali
+
+Il controllo finale ha detto **«pronto da unire»**, con tre punti minori. Li ho chiusi sul ramo
+`t3/fluidify-soloist-ritocchi`, partito da `t3/fluidify-4` a `8183d762`, che contiene già l'unione con la R38 e
+con la correzione d'avvio. Lavoro sulla VM, senza dispositivi. Prima le prove, poi le correzioni.
+
+| # | Punto | Esito | Come |
+|---|---|---|---|
+| 1 | Le parole dell'elenco compongono nomi e titoli («Shape of You», «Let It Be», «Max Walker's speaker»), e `known()` li lasciava passare | **fatto** | Nel primo passo di `SoloistScrub.clean()`, subito dopo i campi, il testo tra virgolette diventa `[hidden]`: `'…'`, `"…"`, `«…»`, `“…”`, `‘…’` e `\"…\"` nel JSON con escape. Resta solo ciò che non è un nome: una chiave JSON (dopo `{` o `,`, prima di `:`), il vuoto, un segno del primo passo, `null`/`true`/`false`, un pezzo solo di forma sicura (versione, libreria, host di Spotify, numero, percorso o URL già ripulito), un valore d'enumerazione fatto di parole note (`OK`, `SMARTPHONE`), uno stato HTTP (`'404 Not Found'`). Un apostrofo non apre e non chiude: `Soloist's` e `Walker's` restano parole |
+| 2 | Numeri: telefono in due gruppi, `0x` lunghi, parola nota + numero lungo | **fatto** | `phoneGroups` accetta due gruppi, se insieme fanno almeno 8 cifre e sono separati da spazio o `-` (`0571 123456`, `3331 234567`, `0571-123456`); da tre gruppi in su vale ancora la soglia di 7 cifre. Due gruppi separati da `.` restano, perché sono un decimale (`1234.5678`). La forma `0x…` tiene al massimo 8 cifre esadecimali: una più lunga diventa `[hidden]`. In `known()`, un numero di 4 cifre o più attaccato con `_`, `-` o `.` a una parola diventa `[n]`: `user_482913` esce come `user_[n]`. Senza separatore (`user482913`) era già `[hidden]`: `knows()` ammette dopo una parola solo un numero fino a 3 cifre |
+| 3 | `controlExpired()` non era controllata dentro `admit` | **fatto** | In `admit`, sotto `lock`, prima di `approve()`: se i dieci minuti sono finiti mentre la build veniva inviata, `SoloistControlExpired`. Il ramo d'errore di `launcher.start` chiama `noControl()` sotto il lucchetto del motore, come il controllo all'inizio di `launch()`: il processo non parte, la sessione resta, la pagina offre «Riprova». Non c'è il falso «start failed» nel registro: `noControl()` fa avanzare la generazione |
+
+`controlExpired()` dentro `admit` legge `controlDeadline` (volatile), l'orologio, lo stato e `engine.json`. Non prende il
+lucchetto del motore, quindi l'ordine dei lucchetti non cambia: `admit` tiene `lock`, e `noControl()` gira dopo,
+fuori da `admit`.
+
+**Il limite che resta.** Un nome **senza** virgolette fatto solo di parole dell'elenco passa ancora («Device Living
+Room became unavailable»). Le righe di Soloist viste finora mettono sempre tra virgolette i nomi dei dispositivi e
+dei brani. Un valore JSON di una parola sola, fatto di una parola nota scritta tutta in maiuscolo, resta (`"OK"`,
+`"SMARTPHONE"`).
+
+### Le prove, e che cosa dicevano sul codice di prima
+
+| Classe | Prova | Che cosa |
+|---|---|---|
+| `SoloistScrubTest` | `what Soloist puts in quotes, a device's or a song's name, is hidden even when made of known words` | i tre casi del controllo, `«…»`, `“…”`, valori JSON (anche con escape e con apici), idempotenza; restano uguali `Soloist's …`, `'404 Not Found'`, `"libsqc.so"`, i JSON di `getInfo` e `addUser`, `'apresolve.spotify.com'` |
+| `SoloistScrubTest` | `a phone number in two groups goes, and a long hex constant or number glued to a known word` | `0571 123456`, `3331 234567`, `0571-123456`, `+39 0571 123456`, `1234 5678`; restano due gruppi corti, porte, decimali, orari, versioni; `0x7f3a12bc` resta, `0x7f3a12bc4` e `0x00007f3a12bc4567` no; `user_482913`, `user-482913`, `user482913`; `x86_64`, `login5`, `slot_12` restano; percorsi e URL tra virgolette |
+| `SoloistScrubTest` | `a line with data keeps its words and loses the data` | **asserzione cambiata**: `Device 'Living Room' became unavailable` ora esce `Device '[hidden]' became unavailable` |
+| `SoloistEngineTest` | `ten minutes that end while a start waits for its approval stop it there, and nothing is started` | sessione non confermata, primo avvio, uscita da sola senza `stop()`; al secondo `start()` i dieci minuti finiscono durante l'invio della build. Deve risultare `NO_CONTROL`, sessione tenuta, `specs` fermo a 1, niente «start failed», e un altro `start()` non riparte |
+
+`fy-soloist-rit-prima`, `:soloist:testDebugUnitTest` con `SoloistScrubTest` e `SoloistEngineTest` sul codice di
+`8183d762`: **87 test, 4 falliti**, tutti per il motivo giusto (XML in `build/soloist-rit/prima-xml/`):
+- `'Living Room'` lasciato intero (due prove);
+- `call 0571 123456 now` lasciato intero;
+- `a process approved after its ten minutes expected:<1> but was:<2>`.
+
+Una prova JUnit si ferma alla prima asserzione. Per vedere anche gli altri casi li ho messi in una classe temporanea,
+un caso per prova (`fy-soloist-rit-prima-casi`, sempre sul registro di `8183d762`), e poi l'ho tolta. Sono caduti
+**11 casi su 12**: `Shape of You`, `Let It Be`, il titolo JSON, i tre telefoni, i due `0x`, `user_482913`,
+`user-482913`. È passato solo `user482913`, che era già nascosto.
+
+Corse brevi durante il lavoro, tutte via `gradle-slots`:
+- `fy-soloist-rit-mirata-1`, `:soloist:testDebugUnitTest`: FAIL, 2 su 274. Un URL tra virgolette veniva nascosto,
+  e un percorso o un URL di un pezzo solo ora resta, perché lo legge `known()`. Nella mia prova c'era `arm64-v8a`,
+  che anche prima usciva `arm64-[hidden]` (`v8a` non è nell'elenco): l'ho tolto dalla prova.
+- `fy-soloist-rit-mirata-2`: **PASS**, 274 test.
+
+| Classe | Prima | Dopo |
+|---|---:|---:|
+| `SoloistScrubTest` | 31 | 33 |
+| `SoloistEngineTest` | 53 | 54 |
+
+Nessuna prova tolta. Una sola asserzione cambiata, quella di «Living Room».
+
+### File toccati
+
+| File | Cosa |
+|---|---|
+| `soloist/src/main/…/SoloistLog.kt` | `hideQuoted()` nel primo passo, `phoneGroups` a due gruppi, `0x` fino a 8 cifre, numero attaccato a una parola nota in `known()` |
+| `soloist/src/main/…/SoloistWords.kt` | solo il commento: le parole possono comporre nomi, e le virgolette |
+| `soloist/src/main/…/SoloistEngine.kt` | `controlExpired()` in `admit`, `SoloistControlExpired`, `noControl()` nel ramo d'errore |
+| `soloist/src/test/…/SoloistScrubTest.kt`, `SoloistEngineTest.kt` | vedi sopra |
+
+Le corse complete su questo ramo, che contiene anche l'unione, sono in [Integrazione 7](../INTEGRAZIONE-7.md).
