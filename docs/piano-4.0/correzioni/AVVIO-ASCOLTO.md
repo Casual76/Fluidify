@@ -239,3 +239,164 @@ findstr /C:"device became inactive" /C:"let go of playback" /C:"holds nothing" /
 Se Soloist si riavvia mentre è in pausa (per esempio dopo un cambio di qualità), premi
 play: deve ripartire il brano a schermo. Il registro di Soloist si vede da «Segnala un
 problema».
+
+## Correzioni dopo la revisione
+
+Lavoro del 14 dicembre 2026, sera, sullo stesso ramo, partito da `d0d17557`. Risponde alla
+revisione indipendente `docs/piano-4.0/revisioni/AVVIO-ASCOLTO/NEON.md` (ramo
+`t3/fluidify-4`), che diceva **«non pronto»**. Niente telefono: solo prove automatiche.
+
+Prima ho scritto le prove che mancavano e le ho lanciate sul codice di `d0d17557`: falliscono
+tutte quelle che dovevano fallire (corsa `fy-avvio-rev-rosso` e prova Rust «rossa», sotto).
+Poi ho corretto.
+
+### In breve, per Alessio
+
+- **Il telefono non ruba più la musica.** Se un altro dispositivo (il PC, la TV) ha preso la
+  musica e il motore è vuoto, play, «avanti», «indietro» e la fine di una chiamata non la
+  riportano sul telefono. Vale anche nel secondo prima che l'app mostri il PC, e
+  sull'orologio, che il PC non lo mostra mai. Il tasto torna su play e lo schermo passa al PC.
+  La musica torna sul telefono solo se scegli un brano sul telefono.
+- **Soloist non ruba più la musica dopo una chiamata.** Se durante la chiamata il PC prende
+  la musica, a fine chiamata Soloist non la riprende.
+- **Passaggio a Soloist, riuscito o no:** il motore non resta più convinto di avere la coda
+  quando non ce l'ha. Prima, dopo una prova di Soloist andata male, «avanti» poteva dire
+  «nessun altro brano» e il play dopo una pausa restare muto.
+- **Posizioni:** il brano dopo un «avanti» parte dall'inizio (prima a volte da 1 ms). A fine
+  coda, play fa ripartire l'ultimo brano dall'inizio, non dall'ultimo secondo. Con Soloist la
+  barra resta dove la musica si era fermata anche quando Soloist si riavvia.
+- **Il primo tocco al risveglio non va più perso** se lo stop arriva un istante prima del
+  play.
+
+### Punto per punto
+
+| # | Gravità | Punto della revisione | Esito | Cosa e perché |
+|---|---|---|---|---|
+| 1 | grave | I percorsi `engineEmpty` caricano la coda suonando senza guardare se un altro dispositivo è attivo | **fatto**, con una differenza | Un solo controllo, `musicElsewhere()`, prima di ogni carico verso un motore vuoto: `handleSetPlayWhenReady` (prima di chiedere il focus), `focus.onResume`, `playHeldSkip`, `settleSkip` e il nuovo stop «in ritardo» (punto 10). Se un altro dispositivo è attivo: nessun carico, `refreshRemoteState()`, tasto su play, focus restituito, salto tenuto lasciato tenuto. Differenza: **Soloist sullo stesso telefono non conta come «altro dispositivo»** (`RemoteConnect.soloistActive`), perché un play a librespot mentre Soloist ha l'account è il servizio che torna a librespot, e bloccarlo darebbe silenzio. In modalità offline manuale non c'è account da rubare, quindi il controllo risponde no. Il carico con presa di possesso resta solo in `handleSetMediaItems`. |
+| 2 | grave | `SPIRC_KNOWS` resta acceso durante il passaggio a Soloist | **fatto diversamente** | `LetGo` chiude il let-go anche su `Paused` quando `KEEP_SOUNDING` è spento. Per la prova fallita, `set_keep_sounding(false)` **non** abbassa `SPIRC_KNOWS` da sé: manda un evento marcato attraverso il player (`emit_session_client_changed_event` con `client_id` `fluidify:keep-sounding-off`), e il forwarder decide quando lo riceve. Così arriva dopo gli eventi di ogni comando già mandato. Nel passaggio riuscito l'app mette in pausa librespot e subito dopo spegne `KEEP_SOUNDING`. Abbassato subito, un `PositionChanged` ancora in coda avrebbe fatto adottare un player «che suona» e ripreso l'account a Soloist. Con la prova fallita, librespot suona ancora: `SPIRC_KNOWS` scende e l'adozione di ogni secondo ridà la coda al dispositivo. L'evento marcato non arriva né all'app né a Spirc. |
+| 3 | grave | Soloist non abbandona il focus quando perde il brano | **fatto** | Nuovo `SoloistFocus.abandon()`: di base chiama `release()`, che nel controller dell'app è `abandonFocus()`. Così `SoloistLink` non cambia. `SoloistPlayer` lo chiama a ogni perdita (`SoloistQueue.losses`): il «riprendi» lasciato dalla chiamata sparisce. |
+| 4 | medio | Partenza a 1 ms (`C.TIME_UNSET` rimesso da `handleSeek`) | **fatto** | `handleSeek` non riscrive più la posizione dopo `requestSkipTo`. `coerceAtLeast(0)` su tutti i `pushQueue` di `settleSkip` e su quello di `handleSetPlayWhenReady`. In `settleSkip` il ramo `engineEmpty` viene prima di `offline`: un motore vuoto è quasi sempre anche «offline». |
+| 5 | medio | `pending` resta acceso dopo l'abbassamento; `on_track` solo su `Loading` | **fatto diversamente** | `pending = stessa sessione && (keep_sounding \|\| playing)`, come proposto. Una disconnessione di un'altra sessione non tocca più un `pending` in corso. Il «brano caricato» si legge da `PlayRequestIdChanged`, che ogni carico manda, anche precaricato, e da `Loading`, non da `Playing`/`Paused`. Motivo: `Paused` deve **chiudere** il let-go (punto 2), non cancellarlo. E un `Playing`/`Paused` dello stesso brano non dice niente di nuovo al dispositivo. |
+| 6 | medio | A fine coda il play riparte dall'ultimo secondo | **fatto**, con un altro segnale | Nuovo `trackEnded`: acceso da `end_of_track` del brano a schermo, spento da `loading`, `playing` e `paused`. Lo `stopped` che segue porta la posizione a 0. Ho preferito questo a «stop vicino alla durata»: una pausa negli ultimi secondi resta una posizione vera. Vale anche offline, dove la fine coda è `ENDED` e non uno stop. |
+| 7 | medio | `SoloistPlayer`: il secondo evento di perdita azzera la barra | **fatto** | Finché la lista è tenuta (`heldAfterLoss`), ogni evento riporta la posizione a quella tenuta. |
+| 8 | medio | `SoloistQueue.lost()`: `requested` e Smart Shuffle | **fatto** | `lost()` mette `requested = false` e `smartShuffle = false`. In più, le opzioni di un `PlaybackState` si leggono prima della perdita, quindi lo stesso evento non riaccende Smart Shuffle. Inoltre `shown()` mostra la lista tenuta anche se un'opzione successiva lo riaccende: si vede la lista che il play manderà. |
+| 9 | minore | Salto tenuto su motore vuoto con `deferredHeldUri` sul brano vecchio | **fatto** | `deferredHeldUri = null` quando il motore è vuoto: qualunque brano parta, anche lo stesso trasferito dal PC, vince sul salto tenuto. |
+| 10 | minore | Uno `stopped` arrivato un istante prima del play lascia lo stato incoerente | **fatto** (prima opzione) | Se lo stop è più vecchio del play e l'ascoltatore vuole musica: si ricarica subito la coda al brano a schermo. Non si ricarica se c'è già un carico in viaggio o il motore deve ancora arrivare. Se la musica è su un altro dispositivo: niente carico, `IDLE`, `wantPlay = false`, focus restituito. |
+| 11 | minore | Test che non provano quello che dichiarano | **fatto** | Vedi «Le prove nuove». |
+
+### Le prove nuove
+
+**`InactiveDeviceResumeTest`** (da 9 a 17 prove). Sei prove di prima ora girano **due volte**:
+- con il motore che dice «adottato» (il caso dei registri);
+- con «non adottato» (quello che dice ora il nativo dopo il let-go).
+
+Le prove nuove:
+
+| Prova | Cosa controlla |
+|---|---|
+| `aPlayWithAnotherDeviceActiveTakesNothingBeforeItIsShown` | PC attivo, **nessuna `showRemote`**: play (come Media3) non carica niente, tasto su play, stato dell'account richiesto. |
+| `aHeldSkipWithAnotherDeviceActiveTakesNothing` | Lo stesso con un salto tenuto: il play non lo manda e lo schermo resta sul brano scelto. |
+| `aSkipWithAnotherDeviceTakingTheMusicMeanwhileTakesNothing` | Play partito, il PC prende la musica, «avanti»: nessun secondo carico. |
+| `aStopJustBeforeThePlayLoadsTheTrackOnScreen` | Stop ricevuto prima del play e gestito dopo: la coda parte al brano a schermo, a 12 s. |
+| `theEndOfACallTakesNothingFromAnotherDevice` | Lo stesso stop con il PC attivo, poi una chiamata (`focus.onResume`): niente carico. |
+| `playAfterTheEndOfTheQueueStartsTheLastSongOver` | Fine coda: play riparte dall'ultimo brano a 0, non a 59 s. |
+| `aPauseAfterTheEndWasAnnouncedKeepsItsPlace` | Guardia: pausa dopo un `end_of_track` anticipato (dissolvenza): la posizione resta. |
+| `aTransferOfTheOldSongWinsOverASkipHeldOnAnEmptyEngine` | Il PC ridà al telefono proprio il brano vecchio: lo schermo lo segue, il salto tenuto cede. |
+
+`anotherDeviceTakingTheMusicIsLeftWithIt` ora ha una coda remota di **due** brani e verifica che
+«avanti» esista davvero (`hasNextMediaItem`). Con un brano solo Media3 non chiamava nemmeno il
+player.
+
+**`SoloistLostListPlayerTest`** (nuovo, 2 prove). È il vero `SoloistPlayer`, con il banco di
+`SoloistReconnectPlayerTest` (motore Soloist vero su processo e socket finti) e il controller
+del focus collegato come in `SoloistLink`:
+- `theSecondWordOfALossKeepsThePlaceAndPlaySendsTheListFromIt`: in pausa a 1:35, Soloist si
+  riavvia (`track_changed` vuoto, poi `playback_state` idle a 0). La barra resta a 1:35, e
+  `prepare(); play()` manda la lista intera al secondo brano da 95 s.
+- `theEndOfACallDoesNotTakeTheMusicBackFromAPcThatTookIt`: chiamata, il PC prende la musica,
+  la chiamata finisce. Nessuna lista mandata di nuovo.
+
+**`SoloistQueueTest`** (2 prove nuove): una lista impostata dopo una perdita in riproduzione
+aspetta il play; con Smart Shuffle la lista tenuta si vede ed è quella che il play manda.
+
+**Rust, `native/src/inactive_rules.rs`** (9 prove, riscritte). Il forwarder ora non decide
+niente da sé. Dà un nome a ogni evento del player (`Heard`, uno a uno con `PlayerEvent`) e
+chiama `LetGo::heard`. Le prove sono la **prova del forwarder**: rigiocano gli eventi
+nell'ordine in cui il player li manda, con uno `SPIRC_KNOWS` simulato:
+- dispositivo in pausa tolto, abbassato una volta sola;
+- tolto mentre suona;
+- passaggio a Soloist riuscito (pausa, poi fine del passaggio, nei due ordini);
+- passaggio fallito con librespot che suona ancora;
+- brano precaricato (senza `Loading`) dopo il let-go;
+- brano caricato;
+- sessione vecchia che chiude in ritardo;
+- nessun let-go.
+
+La traduzione da `PlayerEvent` a `Heard` resta in `engine.rs`. Lì `cargo test` non gira per
+il core Android (vedi `docs/piano-4.0/square/LIBRERIA.md`), ma `cargo ndk check` e le due ABI
+della corsa con Soloist la compilano.
+
+### Le corse
+
+| Corsa | Cosa | Esito |
+|---|---|---|
+| Rust «rosso» | Le 9 prove nuove contro la logica del forwarder di `d0d17557` (che guardava solo `SessionDisconnected`, `Loading` e `Stopped`), riscritta in termini di `heard` in una copia fuori dal ramo | **FAIL voluto**: 6 su 9. Sono le prove sul passaggio a Soloist (riuscito, fallito, pausa dopo), il doppio abbassamento, il brano precaricato e la sessione vecchia. |
+| Rust | `rustc --edition 2021 --test native/src/inactive_rules.rs`, fuori dalla coda | **PASS**, 9 su 9 |
+| `cargo ndk -t arm64-v8a -P 26 check --release --offline` | Compilazione di `engine.rs` con il forwarder nuovo, fuori da Gradle | **PASS**. `squarecore` ha un solo avviso, quello già noto sul commento di `thread_local!` (ora `engine.rs:485`). |
+| `fy-avvio-rev-rosso` | Le tre classi di prova nuove o cambiate, sul codice di `d0d17557` | **FAIL voluto** in 3 min 33 s: `InactiveDeviceResumeTest` 8 su 17, `SoloistLostListPlayerTest` 2 su 2, `SoloistQueueTest` 2 su 16. Falliscono le 12 prove che coprono i difetti; passano le guardie. |
+| `fy-avvio-rev-mirata` | 24 classi del lettore e di Soloist in `:app` (C15, C18, C26, I04, I05, I06, AirPods, offline manuale, servizio…) più tutto `:soloist` | **PASS** in 59 s: 41 classi, 392 prove, nessun fallimento |
+| `fy-avvio-rev-con-soloist` | Con Soloist: `-Pfluidify.soloist=true -Pfluidify.coreAbis=arm64-v8a,armeabi-v7a :app:assembleDebug :wear:assembleDebug :app:checkReleaseManifestComponents :wear-protocol:test :soloist:testDebugUnitTest :core:testDebugUnitTest :wear:testDebugUnitTest :app:testDebugUnitTest` | **PASS** in 19 min 8 s, picco 11.349 MB. Core Rust ricompilato per le due ABI (solo l'avviso già noto), due APK fatti, manifest D7 a posto. Prove: app 2.698 (352 classi), core 62, soloist 195, wear 203, wear-protocol 97: **3.255, nessun fallimento né salto**. Rispetto a `fy-avvio-soloist`: +10 in app e +2 in soloist, cioè le prove nuove. |
+| `fy-avvio-rev-senza-soloist` | Senza Soloist: `:app:checkReleaseManifestComponents :app:testDebugUnitTest :wear:testDebugUnitTest` | **FAIL d'ambiente** in 7 min 17 s: il disco della VM era pieno (`No space left on device`, 938 MB liberi su 465 GB) e Gradle non riusciva a scrivere i risultati. Il manifest D7 era già passato. Ho liberato solo spazio mio e rigenerabile: la cartella del controllo cargo nello scratchpad e `native/target` di questo worktree, 1,7 GB. |
+| `fy-avvio-rev-senza-soloist-2` | La stessa | **FAIL d'ambiente** in 10 min 50 s: app 2.698 prove, 7 rosse; wear 203, tutte verdi. Le 7 sono tutte in `SaltoLibrarySearchSortTest` (6) e `L10SearchPagingUiTest` (1), con la stessa causa: `User limit of inotify instances reached or too many open files`. È il limite di 128 istanze `inotify` della VM, condiviso da tutte le build, che `ShadowFileObserver` di Robolectric non ottiene. Sono prove di interfaccia che non toccano il lettore e nella corsa con Soloist, con lo stesso codice, erano passate. |
+| `fy-avvio-rev-senza-rilancio` | Le due classi colpite, senza Soloist | **PASS** in 29 s: 7 su 7 |
+
+Senza Soloist il risultato è quindi questo:
+- **app**: 2.698 prove, 352 classi. 2.691 sono passate nella corsa completa, le altre 7 nel
+  rilancio.
+- **wear**: 203 prove, tutte verdi.
+- **manifest D7**: passato.
+
+Nessun fallimento viene dal codice di questo ramo.
+
+### File toccati in questo giro
+
+| File | Cosa |
+|---|---|
+| `core/.../playback/LibrespotPlayer.kt` | `musicElsewhere()` e `leaveTheMusicElsewhere()` davanti a ogni carico verso un motore vuoto; `emptiedUnderAPlay()` per lo stop più vecchio del play; `trackEnded`; `loadIntoEmptyEngine()`; posizioni mai sotto 0 e niente `C.TIME_UNSET` dopo `requestSkipTo`; `deferredHeldUri` nullo su motore vuoto; nuovo parametro `soloistPlaysHere` (con valore predefinito, nessun chiamante cambia). |
+| `native/src/inactive_rules.rs` | `Heard` e `LetGo::heard`: le regole del punto 2 e del punto 5, con la prova del forwarder. |
+| `native/src/engine.rs` | Il forwarder dà un nome agli eventi e chiama `LetGo::heard`; `set_keep_sounding(false)` manda l'evento marcato attraverso il player. |
+| `soloist/.../SoloistQueue.kt` | `lost()`: `requested`, Smart Shuffle, `losses`; opzioni lette prima della perdita; `shown()` con la lista tenuta. |
+| `soloist/.../SoloistPlayer.kt` | `SoloistFocus.abandon()`; focus restituito e posizione tenuta a ogni evento di perdita. |
+| `app/src/test/.../InactiveDeviceResumeTest.kt`, `SoloistLostListPlayerTest.kt` (nuovo), `soloist/src/test/.../SoloistQueueTest.kt` | Le prove sopra. |
+
+Il sottomodulo `engine`, `SoloistLink.kt`, `PlaybackService.kt` e `native/vendor/` non sono
+toccati.
+
+La parte «Il motore (Rust)» più sopra va letta così, dopo questo giro: con `KEEP_SOUNDING`
+acceso `SPIRC_KNOWS` non scende subito. Scende al primo di questi eventi:
+- lo `Stopped`;
+- un `Paused` a passaggio finito;
+- la fine del passaggio stesso.
+
+Non scende più due volte per lo stesso let-go, e un brano caricato dopo, anche precaricato, lo
+annulla.
+
+### Cosa provare sul telefono, in più
+
+1. **Il PC prende la musica, il telefono non la ruba.** Telefono in pausa. Dal PC fai partire
+   la musica sul PC. Subito, prima che l'app mostri il PC, premi play dalle cuffie o dalla
+   notifica.
+   - **Atteso:** il PC continua, il telefono resta muto e poco dopo mostra il PC.
+2. **Chiamata con Soloist.** Con Soloist che suona, ricevi una chiamata breve. Durante la
+   chiamata fai partire la musica dal PC. Chiudi la chiamata.
+   - **Atteso:** il PC continua, Soloist non riparte.
+3. **Fine coda.** Ascolta l'ultimo brano di una playlist fino in fondo, senza ripetizione,
+   poi premi play.
+   - **Atteso:** l'ultimo brano riparte dall'inizio e suona tutto.
+4. **Passaggio a Soloist che non riesce.** Se capita che Soloist non parta e la musica resti
+   su librespot, premi «avanti» e poi pausa e play.
+   - **Atteso:** il brano successivo parte, e il play dopo la pausa suona.
+   - Nel registro: `the connect device let go of playback` subito dopo la fine del passaggio.
+
+Righe nuove da cercare: `the engine holds nothing and another device has the music: leaving
+it there` (un comando lasciato al PC) e `the engine holds nothing: loading the queue at N`.

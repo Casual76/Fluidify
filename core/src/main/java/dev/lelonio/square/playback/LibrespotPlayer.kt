@@ -95,6 +95,8 @@ class LibrespotPlayer(
     private val elsewhereCommand: () -> Boolean = { NativeBridge.playbackElsewhere },
     private val takeOverCommand: () -> Unit = { NativeBridge.takeOver() },
     private val remoteQueueCommand: (String, String) -> Unit = { id, body -> NativeBridge.remoteCommand(id, body) },
+    /** Whether the account plays on Soloist, this phone's other player (S5), not on another device. Seam for the tests. */
+    private val soloistPlaysHere: () -> Boolean = { dev.lelonio.square.data.RemoteConnect.soloistActive.value },
 ) : SimpleBasePlayer(looper), NativeEvents {
 
     /** Revokes a deferred load when the queue is replaced, cleared or stopped. */
@@ -245,12 +247,20 @@ class LibrespotPlayer(
             onPlaybackActive(false)
         },
         onResume = {
-            if (!released && !isRemotePlayback) {
+            // The end of a call takes nothing back from another device: with
+            // the engine empty, the resume would be a load that starts playing;
+            // see musicElsewhere.
+            if (!released && !isRemotePlayback &&
+                engineEmpty && !waitsForQueueLoad && !awaitingEngine && musicElsewhere()
+            ) {
+                leaveTheMusicElsewhere()
+            } else if (!released && !isRemotePlayback) {
                 setPlaybackIntent(true)
                 // A skip held while paused (C15) goes out here too: otherwise
                 // the end of a call played the old track for a moment.
                 if (!waitsForQueueLoad && !awaitingEngine && !playHeldSkip()) {
-                    if (engineQueueStale || engineEmpty) pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
+                    if (engineEmpty) loadIntoEmptyEngine()
+                    else if (engineQueueStale) pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
                     else engine("play", playCommand)
                 }
                 onPlaybackActive(true)
@@ -1269,6 +1279,95 @@ class LibrespotPlayer(
      */
     private var engineEmpty = false
 
+    /**
+     * The track on screen was heard to its end ("end_of_track") and nothing has
+     * loaded, played or paused since. The stop that follows is the end of the
+     * queue, repeat off: the next play starts that song over, not a second
+     * before its end, where it played on for a moment and stopped again.
+     */
+    private var trackEnded = false
+
+    /**
+     * Gives an engine that holds nothing ([engineEmpty]) the queue, at the track
+     * on screen and from where it was left. Callers have asked [musicElsewhere]
+     * first.
+     */
+    private fun loadIntoEmptyEngine() {
+        android.util.Log.i("SquarePlayer", "the engine holds nothing: loading the queue at ${queue.currentIndex}")
+        pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
+    }
+
+    /**
+     * Another device has the account's playback, by the engine's own reckoning
+     * (engine::elsewhere_active), and it is not Soloist on this phone.
+     *
+     * Asked wherever [engineEmpty] would load the queue playing. A load that
+     * starts playing goes through with the account elsewhere (engine.rs,
+     * load_queue_owned refuses only a paused one), and it takes the music back.
+     * Until the service shows the other device here ([showRemote]), and on the
+     * watch, where it never does, nothing else stood in the way: a play from a
+     * headset, the car, the notification or the end of a call took the music
+     * back from the PC. Choosing a track ([handleSetMediaItems]) stays the one
+     * place where taking it back is what the listener meant.
+     *
+     * Soloist holding the account is not "elsewhere": librespot asked to play
+     * then is the service bringing it back in Soloist's place. Manual offline
+     * mode has no account to take anything from.
+     */
+    private fun musicElsewhere(): Boolean {
+        val permit = runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture() }.getOrNull() ?: return false
+        if (runCatching { soloistPlaysHere() }.getOrDefault(false)) return false
+        return runCatching { permit.dispatch { elsewhereCommand() } }.getOrDefault(false)
+    }
+
+    /**
+     * What was asked for goes nowhere, as a play does in the engine itself
+     * (engine::play): the engine holds nothing and the music is on another
+     * device, which keeps it. The button goes back to play, and the account's
+     * state is asked for, so the screen shows that device and its buttons
+     * drive it ([onRemote]). A skip held while paused stays held.
+     */
+    private fun leaveTheMusicElsewhere() {
+        android.util.Log.i("SquarePlayer", "the engine holds nothing and another device has the music: leaving it there")
+        setPlaybackIntent(false)
+        handler.removeCallbacks(settleSkip)
+        if (!deferredSkip) {
+            skipPending = false
+            skipInFlight = false
+            handler.removeCallbacks(skipGaveUp)
+        }
+        onPlaybackActive(false)
+        focus.abandonFocus()
+        if (playbackState == Player.STATE_BUFFERING) playbackState = Player.STATE_IDLE
+        invalidateState()
+        refreshRemoteState()
+    }
+
+    /**
+     * A stop received just before play was pressed, and handled after it: the
+     * play went to an engine that was emptying (a bare play, dropped), and the
+     * stop, older than the play, may not undo it. Left at that, the first tap
+     * after waking the phone was silent, with the button on pause and the
+     * focus held, and a call after it could take the music back from the PC.
+     *
+     * The queue goes over now, as the play would have sent it had the stop come
+     * first; unless something already on its way carries the play (a load,
+     * whose own events clear engineEmpty, or an engine still to come), or the
+     * music is on another device, which keeps it.
+     */
+    private fun emptiedUnderAPlay() {
+        if (queueLoadPending || ownQueuePending || awaitingEngine) return
+        if (musicElsewhere()) {
+            playbackState = Player.STATE_IDLE
+            playWhenReady = false
+            leaveTheMusicElsewhere()
+            return
+        }
+        // A step still to settle lands where this load does: on the track on screen.
+        handler.removeCallbacks(settleSkip)
+        loadIntoEmptyEngine()
+    }
+
     /** A skip the user has made and the engine has not been told about yet. */
     private var skipPending = false
 
@@ -1320,6 +1419,12 @@ class LibrespotPlayer(
      */
     private fun playHeldSkip(): Boolean {
         if (!deferredSkip) return false
+        // Held on an engine that holds nothing, with the music on another
+        // device: nothing goes out, and the skip stays held (musicElsewhere).
+        if (engineEmpty && musicElsewhere()) {
+            leaveTheMusicElsewhere()
+            return true
+        }
         deferredSkip = false
         deferredHeldUri = null
         // A skip to the next item arrives as "its default position",
@@ -1336,7 +1441,7 @@ class LibrespotPlayer(
         invalidateState()
         handler.removeCallbacks(skipGaveUp)
         handler.postDelayed(skipGaveUp, SKIP_CONFIRM_MS)
-        pushQueue(positionMs = positionMs.toInt())
+        if (engineEmpty) loadIntoEmptyEngine() else pushQueue(positionMs = positionMs.toInt())
         return true
     }
 
@@ -1394,7 +1499,10 @@ class LibrespotPlayer(
         if (!wantPlay && !playWhenReady && !deviceGone &&
             (engineEmpty || engineIndex >= 0 && (deferredSkip || playbackState == Player.STATE_READY))
         ) {
-            if (!deferredSkip) deferredHeldUri = queue.items.getOrNull(engineIndex)?.uri
+            // An empty engine is paused on nothing: whatever starts playing is
+            // someone else's choice, the old song too (the PC handing it back),
+            // and the held skip gives way to it.
+            if (!deferredSkip) deferredHeldUri = if (engineEmpty) null else queue.items.getOrNull(engineIndex)?.uri
             deferredSkip = true
             skipPending = true
             handler.removeCallbacks(settleSkip)
@@ -1462,6 +1570,16 @@ class LibrespotPlayer(
         val from = engineIndex
 
         when {
+            // The engine holds nothing (see engineEmpty): a step, or a seek,
+            // is relative to a track it no longer has and is dropped. The
+            // queue goes over at the target itself, so no track is passed.
+            // Asked before [offline], which an empty engine usually is as well
+            // (the native side lowers SPIRC_KNOWS at the let-go): there a step
+            // with the music on another device took it back.
+            engineEmpty -> {
+                if (musicElsewhere()) leaveTheMusicElsewhere() else loadIntoEmptyEngine()
+            }
+
             // Nothing is listening for a skip: a step command to a device
             // that does not know the track — or is not there — would be
             // accepted and discarded, and the old track would play on. The
@@ -1470,14 +1588,6 @@ class LibrespotPlayer(
             offline -> {
                 // Even at the same index: a completed native request needs a
                 // fresh load for repeat-one and a one-track repeat-all queue.
-                pushQueue(positionMs = positionMs.toInt())
-            }
-
-            // The engine holds nothing (see engineEmpty): a step, or a seek,
-            // is relative to a track it no longer has and is dropped. The
-            // queue goes over at the target itself, so no track is passed.
-            engineEmpty -> {
-                android.util.Log.i("SquarePlayer", "the engine holds nothing: loading the queue at $target")
                 pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
             }
 
@@ -1505,7 +1615,7 @@ class LibrespotPlayer(
             }
 
             else -> {
-                pushQueue(positionMs = positionMs.toInt())
+                pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
             }
         }
     }
@@ -1578,6 +1688,13 @@ class LibrespotPlayer(
         }
 
         if (playWhenReady) {
+            // Nothing in the engine and the music on another device not shown
+            // here yet: not the listener taking it back; see musicElsewhere.
+            // Asked before the focus, which would pause whatever else sounds.
+            if (engineEmpty && !awaitingEngine && !waitsForQueueLoad && musicElsewhere()) {
+                leaveTheMusicElsewhere()
+                return Futures.immediateVoidFuture()
+            }
             // Refusing focus means something else owns the output — starting
             // anyway would talk over it.
             if (!focus.requestFocus()) return Futures.immediateVoidFuture()
@@ -1605,10 +1722,11 @@ class LibrespotPlayer(
             // Media3 prepares before it plays, and the prepare has already
             // turned IDLE into BUFFERING by the time this runs.
             if (engineEmpty) {
-                android.util.Log.i("SquarePlayer", "the engine holds nothing: loading the queue at ${queue.currentIndex}")
-                pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
+                loadIntoEmptyEngine()
             } else if (engineQueueStale || playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
-                pushQueue(positionMs = positionMs.toInt())
+                // A song heard to its end starts over (see trackEnded): offline,
+                // the end of the queue is ENDED rather than a stop.
+                pushQueue(positionMs = if (trackEnded) 0 else positionMs.coerceAtLeast(0).toInt())
             } else {
                 val origin = airPodsOrigin
                 if (origin == null) engine("play", playCommand)
@@ -1758,8 +1876,9 @@ class LibrespotPlayer(
             return Futures.immediateVoidFuture()
         }
 
+        // requestSkipTo sets the position, never below 0. Setting it again here
+        // put a skip's C.TIME_UNSET back, and settleSkip sent that as 1 ms.
         requestSkipTo(mediaItemIndex, newPositionMs)
-        positionMs = newPositionMs
         return Futures.immediateVoidFuture()
     }
 
@@ -1931,6 +2050,7 @@ class LibrespotPlayer(
         sounding = false
         engineQueueStale = false
         engineEmpty = false
+        trackEnded = false
         skipPending = false
         skipInFlight = false
         handler.removeCallbacks(settleSkip)
@@ -2423,14 +2543,29 @@ class LibrespotPlayer(
         // came in before the last command emptied the player all the same.
         // Events arrive in order, so a later load or play still clears it.
         when (type) {
-            "stopped" -> engineEmpty = true
-            "loading", "playing", "paused" -> if (uri.isNotEmpty()) engineEmpty = false
+            "stopped" -> {
+                engineEmpty = true
+                // The end of the queue: the song starts over; see trackEnded.
+                if (trackEnded) {
+                    trackEnded = false
+                    positionMs = 0
+                }
+            }
+            "loading", "playing", "paused" -> {
+                if (uri.isNotEmpty()) engineEmpty = false
+                trackEnded = false
+            }
+            "end_of_track" -> trackEnded = uri.isEmpty() || uri == queue.items.getOrNull(queue.currentIndex)?.uri
         }
         if (type in setOf("playing", "paused", "stopped") && rxSequence <= playbackIntentRxFloor) {
             // A prior pause still confirms a current pause, including one
             // received just before a focus interruption. Only a newer play or
             // a full stop makes that old confirmation irrelevant.
-            if (type == "playing" || wantPlay || playbackState == Player.STATE_IDLE) return
+            if (type == "playing" || wantPlay || playbackState == Player.STATE_IDLE) {
+                // Except that a stop empties the engine whatever came after it.
+                if (type == "stopped" && wantPlay) emptiedUnderAPlay()
+                return
+            }
         }
         if (type == "playback_restore_bound") {
             runCatching {

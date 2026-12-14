@@ -211,6 +211,45 @@ class SoloistQueueTest {
         assertEquals(0L, queue.heldAfterLoss)
     }
 
+    // Review of the 14/12 fix (NEON.md): Soloist restarted while it played. The
+    // play asked for before the restart is not a play asked for now: a list set
+    // while paused afterwards waits for play like any other.
+    @Test
+    fun `a list set after Soloist lost the music while playing waits for play`() {
+        queue.setItems(list.take(10), 2, 0, null)
+        queue.setPlayWhenReady(true)
+        queue.onEvent(SoloistEvent.TrackChanged(entity(2)))
+        queue.onEvent(idleWithNothing(), positionMs = 30_000)
+
+        assertFalse(queue.requested)
+        assertTrue("nothing starts by itself", queue.setItems(list.take(5), 0, 0, null).isEmpty())
+        assertEquals(0, queue.setPlayWhenReady(true).plays().single().index)
+    }
+
+    // With Smart Shuffle the queue shown is Soloist's own: lost, it showed
+    // nothing at all (index -1) while play sent the app's list. The list that
+    // the next play sends is the one shown.
+    @Test
+    fun `with Smart Shuffle a list Soloist has lost is shown, and is what play sends`() {
+        queue.setItems(list.take(10), 2, 0, "spotify:playlist:p")
+        queue.setPlayWhenReady(true)
+        val smart = SoloistOptions(shuffle = true, repeat = "off", smartShuffle = true)
+        queue.onEvent(SoloistEvent.PlaybackState("playing", entity(2), null, null, null, true, smart))
+        queue.onEvent(SoloistEvent.QueueChanged(emptyList(), listOf(entry(50), entry(3))))
+        assertTrue(queue.smartShuffle)
+        assertNull("Soloist's own queue is shown", queue.shown().app)
+
+        // Soloist restarts; its first word may still carry the old options.
+        queue.onEvent(SoloistEvent.PlaybackState("idle", null, null, null, null, false, smart), positionMs = 20_000)
+
+        assertFalse(queue.smartShuffle)
+        assertEquals(list.take(10), queue.shown().app)
+        assertEquals(2, queue.shown().index)
+        val request = queue.setPlayWhenReady(true).plays().single()
+        assertEquals(2, request.index)
+        assertEquals(20_000, request.positionMs)
+    }
+
     @Test
     fun `songs added to an empty player are a new list that starts with play`() {
         assertTrue(queue.add(0, listOf(track(1), track(2))).isEmpty())

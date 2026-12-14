@@ -66,6 +66,15 @@ interface SoloistFocus {
     fun paused()
 
     fun release()
+
+    /**
+     * Soloist lost what it played (SoloistQueue.lost): given back, the resume
+     * a call left behind included. Nothing plays here any more, and the end of
+     * the call would otherwise send the list again over the device that took
+     * the music. The app's controller releases by abandoning, so by default
+     * the same thing.
+     */
+    fun abandon() = release()
 }
 
 data class SoloistPlayRequest(
@@ -205,7 +214,7 @@ class SoloistPlayer(
     private fun apply(event: SoloistEvent): Boolean {
         if (handoverWaitsForPlay) return false
         val before = queue.current?.uri
-        val heldBefore = queue.heldAfterLoss
+        val lossesBefore = queue.losses
         // Where the music was, for a list Soloist turns out to have lost (SoloistQueue.lost).
         val changed = queue.onEvent(event, preserveHandoverOrder = handoverOrder,
             positionMs = position?.let(::positionNow) ?: 0L)
@@ -239,8 +248,11 @@ class SoloistPlayer(
             }
         }
         // Soloist lost the list: the place shown stays where the music stopped, paused,
-        // which is where the next play sends it from.
-        if (heldBefore == null) queue.heldAfterLoss?.let { position = SoloistPosition(it, System.currentTimeMillis(), 0.0) }
+        // which is where the next play sends it from. On every word while the list is
+        // held, not only the first: a restart says "no song" and then a state at 0:00.
+        queue.heldAfterLoss?.let { position = SoloistPosition(it, System.currentTimeMillis(), 0.0) }
+        // And the focus goes back, with the resume of a call: see SoloistFocus.abandon.
+        if (queue.losses != lossesBefore) focus?.abandon()
         return changed || queue.current?.uri != before || event is SoloistEvent.PositionSync || event is SoloistEvent.OptionsChanged
     }
 

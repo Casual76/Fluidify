@@ -21,7 +21,7 @@ use librespot_playback::{
     player::{Player, PlayerEvent},
 };
 use crate::events::{self, EndReason, EventService, Listen};
-use crate::inactive_rules::LetGo;
+use crate::inactive_rules::{Heard, LetGo};
 use once_cell::sync::OnceCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -85,9 +85,32 @@ pub fn set_soloist_owns(on: bool) {
 
 /// librespot goes on sounding while the account moves to Soloist; see
 /// `librespot_connect::KEEP_SOUNDING`.
+///
+/// Cleared, the move is over, Soloist heard or not, and whatever the device
+/// let go of meanwhile is settled ([`Heard::KeepSoundingOff`] in
+/// `inactive_rules`). Said through the player, as the event marked
+/// [`KEEP_SOUNDING_OFF`], so the forwarder hears it after the events of any
+/// command sent before it: the app pauses librespot and then clears this, and
+/// read before that pause had come through, a player still "playing" would
+/// have been adopted, and the account taken back from Soloist.
 pub fn set_keep_sounding(on: bool) {
-    librespot_connect::KEEP_SOUNDING.store(on, Ordering::SeqCst);
+    let was = librespot_connect::KEEP_SOUNDING.swap(on, Ordering::SeqCst);
+    if was && !on {
+        let _ = with_engine(|e| {
+            e.player.emit_session_client_changed_event(
+                KEEP_SOUNDING_OFF.to_string(),
+                String::new(),
+                String::new(),
+                String::new(),
+            )
+        });
+    }
 }
+
+/// The client id of the player event that says `KEEP_SOUNDING` was cleared;
+/// see [`set_keep_sounding`]. Spirc sends real ones only when it activates,
+/// with the account's client id, and the pump passes none on to the app.
+const KEEP_SOUNDING_OFF: &str = "fluidify:keep-sounding-off";
 
 /// This Connect device hidden from the account's lists; see
 /// `librespot_connect::HIDE_DEVICE`.
@@ -1551,26 +1574,7 @@ fn spawn_event_forwarder(
                     if let Ok(mut current) = CURRENT_URI.lock() {
                         current.clear();
                     }
-                    if let_go.on_stopped() {
-                        forget_spirc_queue();
-                    }
                 }
-                // Spotify gave the account's playback to another device, or to
-                // none, and Spirc forgot its context. Left up, SPIRC_KNOWS sent
-                // play, next and previous to a device that drops them: the song
-                // on screen did not start after a long pause, nor did the next.
-                PlayerEvent::SessionDisconnected { connection_id, .. } => {
-                    let current = with_engine(|e| e.session.connection_id()).unwrap_or_default();
-                    if let_go.on_disconnect(
-                        connection_id,
-                        &current,
-                        librespot_connect::KEEP_SOUNDING.load(Ordering::SeqCst),
-                        LOCAL_PLAYING.load(Ordering::SeqCst),
-                    ) {
-                        forget_spirc_queue();
-                    }
-                }
-                PlayerEvent::Loading { .. } => let_go.on_track(),
                 PlayerEvent::PositionChanged { position_ms, .. }
                 | PlayerEvent::Seeked { position_ms, .. }
                 | PlayerEvent::PositionCorrection { position_ms, .. } => {
@@ -1583,6 +1587,48 @@ fn spawn_event_forwarder(
                     CURRENT_DURATION_MS.store(audio_item.duration_ms, Ordering::SeqCst);
                 }
                 _ => {}
+            }
+
+            // Spotify gave the account's playback to another device, or to
+            // none, and Spirc forgot its context. Left up, SPIRC_KNOWS sent
+            // play, next and previous to a device that drops them: the song on
+            // screen did not start after a long pause, nor did the next. When
+            // it goes down is `inactive_rules`'s to say; here the events are
+            // only named, after LOCAL_PLAYING has followed them.
+            let current_connection = match &event {
+                PlayerEvent::SessionDisconnected { .. } => {
+                    with_engine(|e| e.session.connection_id()).unwrap_or_default()
+                }
+                _ => String::new(),
+            };
+            let keep_sounding_off = matches!(
+                &event,
+                PlayerEvent::SessionClientChanged { client_id, .. } if client_id == KEEP_SOUNDING_OFF
+            );
+            let heard = match &event {
+                PlayerEvent::SessionDisconnected { connection_id, .. } => {
+                    Some(Heard::SessionDisconnected { connection_id: connection_id.as_str(), current: &current_connection })
+                }
+                PlayerEvent::PlayRequestIdChanged { .. } => Some(Heard::PlayRequestIdChanged),
+                PlayerEvent::Loading { .. } => Some(Heard::Loading),
+                PlayerEvent::Playing { .. } => Some(Heard::Playing),
+                PlayerEvent::Paused { .. } => Some(Heard::Paused),
+                PlayerEvent::Stopped { .. } => Some(Heard::Stopped),
+                _ if keep_sounding_off => Some(Heard::KeepSoundingOff),
+                _ => None,
+            };
+            if let Some(heard) = heard {
+                if let_go.heard(
+                    heard,
+                    librespot_connect::KEEP_SOUNDING.load(Ordering::SeqCst),
+                    LOCAL_PLAYING.load(Ordering::SeqCst),
+                ) {
+                    forget_spirc_queue();
+                }
+            }
+            // The engine's own mark, nobody else's business.
+            if keep_sounding_off {
+                continue;
             }
 
             // The track the app asked for is on its way: let it be heard.
