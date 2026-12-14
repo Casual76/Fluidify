@@ -1206,6 +1206,40 @@ class SoloistEngineTest {
     }
 
     @Test
+    fun `ten minutes that end while a start waits for its approval stop it there, and nothing is started`() {
+        // An unconfirmed session: its first start has ten minutes to be reached, then it exits by
+        // itself, with no stop() that ends them.
+        val s = setup(listOf(unanswered to 0), answers = { emptyList() })
+        val host = s.host as Host
+        val home = s.home()
+        File(home, "data").mkdirs()
+        File(home, "data/credentials.json").writeText("fixture")
+        try {
+            s.engine.start()
+            assertEquals(1, s.launcher.specs.size)
+            assertFalse(s.engine.facts().unreachable)
+            // The next start passes the launch's own check in time; the ten minutes end while the
+            // build is streamed, before the approval (final touches of 14/12).
+            s.launcher.beforeApproval = { host.elapsed = { 100L + SoloistEngine.CONTROL_TIMEOUT_MS + 1 } }
+            s.engine.start()
+            assertEquals("a process approved after its ten minutes", 1, s.launcher.specs.size)
+            assertFalse(s.engine.status.value.running)
+            assertTrue(s.engine.facts().unreachable)
+            assertEquals(FallbackReason.NO_CONTROL, s.engine.decision().reason)
+            assertTrue(File(home, "data/credentials.json").isFile)
+            val log = s.engine.diagnostics.dump()
+            assertTrue(log, SoloistDiagnostics.Event.NO_CONTROL.label in log)
+            assertFalse(log, SoloistDiagnostics.Event.START_FAILED.label in log)
+            // Not started again by itself.
+            s.launcher.beforeApproval = null
+            s.engine.start()
+            assertEquals(1, s.launcher.specs.size)
+        } finally {
+            s.engine.stop()
+        }
+    }
+
+    @Test
     fun `Soloist that gives up after the PC's sign-in keeps the session`() {
         // The pairing exits 0 (the PC signed it in), then playback exits at once, twice: given up.
         val s = setup(listOf(pairLines to 0, emptyList<String>() to 1), paired = false, answers = { emptyList() })

@@ -650,6 +650,9 @@ class SoloistEngine(
                             throw SoloistBuildRejected("pairing expired")
                         }
                         if (buildExpired(build)) throw SoloistLaunchExpired()
+                        // Its ten minutes to be reached may end while the build is streamed, after the
+                        // launch's own check: not approved then (final touches of 14/12).
+                        if (controlExpired()) throw SoloistControlExpired()
                         if (generation.get() != launch || !host.networkAllowed()) throw SoloistBuildRejected("launch revoked")
                         approve()
                         if (generation.get() != launch || !host.networkAllowed()) {
@@ -672,6 +675,10 @@ class SoloistEngine(
                 }
             }
             host.closeAudio()
+            if (error is SoloistControlExpired) {
+                // Stopped there, the session kept, as when the ten minutes end before the start.
+                synchronized(this) { if (generation.get() == launch) noControl() }
+            }
             if (generation.get() == launch) {
                 if (error is SoloistLaunchExpired) reportLaunchExpiry()
                 else if (error is SoloistBuildRejected && store.verifiedBinary() == null) recoverBinary()
@@ -728,6 +735,8 @@ class SoloistEngine(
     }
 
     private class SoloistLaunchExpired : java.io.IOException("launch expired")
+
+    private class SoloistControlExpired : java.io.IOException("ten minutes to be reached ended")
 
     private fun reportLaunchExpiry() {
         _status.update { it.copy(expired = true) }
