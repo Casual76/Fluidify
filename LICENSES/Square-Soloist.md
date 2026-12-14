@@ -13,9 +13,9 @@ Soloist in Square comes from commits `fa0666d7` (16 November 2026) to `6c5b0f28`
 
 | Fluidify | Square (at `62633757`) | What changed |
 |---|---|---|
-| `soloist/runtime/c/launch.c` | `soloist/launch/launch.c` (`1649147f`, `8e847e28`) | A fixed-address (ET_EXEC) image is placed with `MAP_FIXED_NOREPLACE`, not `MAP_FIXED`, and refused if its address is taken (Square's maps it over whatever is there). Soloist is a PIE, so the path Soloist takes is Square's. Licence header added (S8). |
+| `soloist/runtime/c/launch.c` | `soloist/launch/launch.c` (`1649147f`, `8e847e28`) | A fixed-address (ET_EXEC) image is placed with `MAP_FIXED_NOREPLACE`, not `MAP_FIXED`, and refused if its address is taken (Square's maps it over whatever is there). Soloist is a PIE, so the path Soloist takes is Square's. Licence header added (S8). Fluidify's own additions: the private control listener and the pairing supervisor (S8); an immediate exit when started as Crashpad's handler (`--type=…`, 14/12). |
 | `soloist/runtime/c/audit.c` | `soloist/seccomp/audit.c` (`fa0666d7`) | Nothing but a licence header (S8). |
-| `soloist/runtime/c/guard.c` | `soloist/seccomp/guard.c` (`fa0666d7`) | Nothing but a licence header (S8). |
+| `soloist/runtime/c/guard.c` | `soloist/seccomp/guard.c` (`fa0666d7`) | Square's SIGSYS part unchanged. Added by Fluidify: the private control socket in place of the WebSocket's (S8), its epoll registration moved with it, IPv6 and longer addresses recognised, TCP options taken on it, `SQGUARD` lines (14/12); the loader variables removed for Soloist's children and Crashpad's handler never spawned (14/12). |
 | `soloist/runtime/c/pulse.c` | `soloist/pulse/pulse.c` (`fa0666d7` … `3e64d78e`) | No crossfade or skip dissolve (Soloist plays untouched in Fluidify); the stream volume is sent to the app (`V` packet) instead of scaling the samples; 32-bit integer streams sent as they are (encoding 3); unsupported formats dropped and said. Licence line added (S8). |
 | `soloist/runtime/glibc/arm64-v8a/libsq*.so` | `app/src/soloist/jniLibs/arm64-v8a/libsq*.so` (`1649147f`) | Not copied: rebuilt from Debian's packages by `soloist/runtime/tools/rebuild_glibc.py`, byte for byte the same as Square's (SHA-256 in `soloist/runtime/glibc/SHA256SUMS`). |
 | `soloist/src/main/java/.../SoloistRuntime.kt` | `SoloistRuntime.kt` | Adapted: no copy from the external files dir (Square makes anything staged there executable, release builds included); no key in clear; runtime checked whole before Soloist is offered. |
@@ -36,7 +36,8 @@ bit-perfect USB path (`HiFi.kt`, `1e8b5716`). Every file that follows Square say
 Square's; Square's four C sources, built here, give Square's binaries exactly, apart from the
 `.comment` section, which holds the compiler's name (the Linux build of the same clang adds
 "+pgo, -bolt, +lto, -mlgo"); `audit.c` and `guard.c` are Square's sources and give the same
-binaries; `pulse.c` and, since the review of 3 December, `launch.c` differ on purpose.
+binaries; `pulse.c` and, since the review of 3 December, `launch.c` differ on purpose. Since S8
+(5 December) and 14 December `guard.c` differs on purpose too (see the table above).
 
 ## GNU C Library (LGPL-2.1-or-later)
 

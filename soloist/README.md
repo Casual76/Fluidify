@@ -41,7 +41,9 @@ The app extracts native libraries at install (`useLegacyPackaging`) and keeps
     libsqm, libsqpthread, libsqdl, libsqrt, libsqgcc, libsqatomic   (Debian's, as they are)
     libsqpulse.so     c/pulse.c (libpulse.so.0)
     libsqaudit.so     c/audit.c (LD_AUDIT: SIGSYS -> -ENOSYS, logged as SQSECCOMP)
-    libsqguard.so     c/guard.c (LD_PRELOAD: keeps that handler)
+    libsqguard.so     c/guard.c (LD_PRELOAD: keeps that handler; the private control
+                      socket in place of the WebSocket, its epoll entry moved with
+                      it; no loader variables for children; never Crashpad)
 
 `SoloistRuntime` keeps in `filesDir/soloist`: `soloist` (Spotify's binary),
 `lib/` (links under glibc's names), `ca.pem` (Android's system roots), `r`

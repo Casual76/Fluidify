@@ -25,6 +25,7 @@ class SoloistPolicyTest {
             ready.copy(gaveUp = true) to FallbackReason.GAVE_UP,
             ready.copy(signedIn = false) to FallbackReason.NOT_SIGNED_IN,
             ready.copy(account = AccountMatch.DIFFERENT) to FallbackReason.OTHER_ACCOUNT,
+            ready.copy(unreachable = true, account = AccountMatch.UNKNOWN) to FallbackReason.NO_CONTROL,
             ready.copy(online = false) to FallbackReason.OFFLINE,
         )
         cases.forEach { (facts, reason) ->
@@ -175,5 +176,17 @@ class SoloistPolicyTest {
         assertTrue(SoloistQualityWatch.restartNow(SoloistQuality.LOSSLESS, SoloistQuality.VERY_HIGH, playing = false))
         assertFalse(SoloistQualityWatch.restartNow(SoloistQuality.LOSSLESS, SoloistQuality.VERY_HIGH, playing = true))
         assertFalse(SoloistQualityWatch.restartNow(null, SoloistQuality.VERY_HIGH, playing = false))
+    }
+
+    @Test
+    fun `connected but not reached, Soloist waits for Retry and does not start by itself`() {
+        val unreachable = ready.copy(unreachable = true, account = AccountMatch.UNKNOWN)
+        assertFalse(SoloistFallback.shouldRun(unreachable, pairing = false))
+        assertFalse(SoloistFallback.shouldRun(unreachable, pairing = true))
+        assertTrue(SoloistFallback.shouldRun(unreachable.copy(unreachable = false), pairing = false))
+        // Another account still wins: that is S8's check, and it forgets.
+        assertEquals(FallbackReason.OTHER_ACCOUNT, SoloistFallback.decide(unreachable.copy(account = AccountMatch.DIFFERENT)).reason)
+        // Not a reason that passes in seconds: the player does not wait on it.
+        assertFalse(SoloistPlaysGrace.transient(SoloistFallback.decide(unreachable), loggedIn = false))
     }
 }
