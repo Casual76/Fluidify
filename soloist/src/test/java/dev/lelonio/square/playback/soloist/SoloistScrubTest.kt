@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.lelonio.square.playback.soloist
 
+import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -180,7 +181,8 @@ class SoloistScrubTest {
         assertEquals("Authorization: Basic [hidden]", clean("Authorization: Basic bWFyaW86c2VncmV0bw=="))
         assertHidden(clean("""{"aliases":["Salotto di Mario","Cucina"],"status":101}"""), "Salotto", "Cucina")
         assertHidden(clean("""{"user":{"name":"Mario Rossi","id":7}}"""), "Mario", "Rossi")
-        assertHidden(clean("Cookie: sp_dc=AQBxyzSecret; sp_t=abc"), "AQBxyzSecret")
+        // Both cookies, not only the first (re-check of 14/12).
+        assertEquals("Cookie: [hidden]", clean("Cookie: sp_dc=AQBxyzSecret; sp_t=abc"))
         assertHidden(clean("phoneNumber: +39 333 1234567"), "333", "+39")
         assertTrue(clean("_spotify-connect._tcp.local. registered").contains("_spotify-connect._tcp.local"))
     }
@@ -202,6 +204,172 @@ class SoloistScrubTest {
             "login5: error 13 at 14:21:40",
             "session: auth failed: invalid credentials (code 3)",
         ).forEach { assertEquals(it, clean(it)) }
+    }
+
+    // ---- the re-check of 14/12 (Gemini 4 Neon, NEON-2): what the list of cases still let through ----
+
+    @Test
+    fun `a Cookie header is hidden whole, the cookies after the first included`() {
+        assertEquals("GET /v1/me Cookie: [hidden]", clean("GET /v1/me Cookie: sp_t=abc; sp_dc=AQBxyzSecret"))
+        assertHidden(clean("cookie: sp_dc=AQBxyzSecret;sp_t=abc; sp_key=QwErTyZx"), "AQBxyzSecret", "abc", "QwErTyZx")
+        assertHidden(clean("Set-Cookie: sp_dc=AQBxyzSecret; Path=/; HttpOnly"), "AQBxyzSecret")
+    }
+
+    @Test
+    fun `a value with spaces after = is hidden whole`() {
+        assertEquals("device_name=[hidden]", clean("device_name=Telefono di Mario"))
+        assertEquals("zc remoteName=[hidden] status=101", clean("zc remoteName=Salotto di Mario Rossi status=101"))
+    }
+
+    @Test
+    fun `fields in lower case, of two words, and keys with a space or a leading underscore are fields too`() {
+        mapOf(
+            "devicename: Kitchen Speaker" to "devicename: [hidden]",
+            "sessionid: 4fJkLmNoPq" to "sessionid: [hidden]",
+            "accesstoken: QwErTyUiOp" to "accesstoken: [hidden]",
+            "user id: marta.rossi" to "user id: [hidden]",
+            "user name: Marta Speaker" to "user name: [hidden]",
+            "display name: Speaker" to "display name: [hidden]",
+            """{"user name": "Marta Speaker", "status": 101}""" to """{"user name": "[hidden]", "status": 101}""",
+            """{"_user":"marta","status":101}""" to """{"_user":"[hidden]","status":101}""",
+            """{"_username": "Speaker"}""" to """{"_username": "[hidden]"}""",
+        ).forEach { (line, cleaned) -> assertEquals(line, cleaned, clean(line)) }
+        // A module's tag is still not a field.
+        assertEquals("login5: error 13", clean("login5: error 13"))
+    }
+
+    @Test
+    fun `escaped JSON, objects under a name and arrays cut or with a bracket inside are hidden`() {
+        val escaped = clean("""body {\"username\":\"marta\",\"status\":101}""")
+        assertHidden(escaped, "marta")
+        assertTrue(escaped, "status" in escaped && "101" in escaped)
+        assertHidden(clean("""{\"user\":{\"name\":\"Marta Speaker\"}}"""), "Marta", "Speaker")
+        assertEquals(
+            """{"user":[hidden],"status":101}""",
+            clean("""{"user":{"id":"marta","display":"Marta Speaker","plan":"premium"},"status":101}"""),
+        )
+        assertEquals("""{"aliases":[hidden],"status":101}""", clean("""{"aliases":["Mar]ta","Salotto di Marta"],"status":101}"""))
+        assertEquals("""{"aliases":[hidden]""", clean("""{"aliases":["Marta","Salotto"""))
+        assertEquals("""{"user":[hidden]""", clean("""{"user":{"name":"Marta Speaker","id":7"""))
+    }
+
+    @Test
+    fun `an IPv6 address with an IPv4 inside is hidden whole, its prefix too`() {
+        assertEquals("peer [ip] lost", clean("peer 64:ff9b::192.0.2.33 lost"))
+        assertEquals("peer [ip] port 443", clean("peer 2001:db8:85a3::192.168.1.5 port 443"))
+        assertEquals("via [[ip]]:443", clean("via [2001:db8:85a3:8d3::203.0.113.9]:443"))
+        assertEquals("bound ::ffff:127.0.0.1:39716", clean("bound ::ffff:127.0.0.1:39716"))
+    }
+
+    @Test
+    fun `the phone's own names are said as such, whole, before anything else takes a piece of them`() {
+        assertEquals(
+            "announced as [device name] · Soloist (Fluidify), device_name=[device name]",
+            SoloistScrub.clean(
+                "announced as Telefono di Mario · Soloist (Fluidify), device_name=Telefono di Mario",
+                devices = listOf("Telefono di Mario", null, "SM-S931B"),
+            ),
+        )
+    }
+
+    // ---- the exclusion: only what a known, safe pattern says is kept ----
+
+    @Test
+    fun `what no known pattern says is hidden, in any language and any shape`() {
+        assertEquals(
+            "E [player] cannot play [hidden] by [hidden] on [hidden]: rate 44100 Hz",
+            clean("E [player] cannot play Bohemian Rhapsody by Queen on Salotto di Marta: rate 44100 Hz"),
+        )
+        assertEquals("device [hidden] not found", clean("device Телефон Марии not found"))
+        assertEquals("device [hidden] not found", clean("device 電話 not found"))
+        assertEquals("got [hidden] and [hidden]", clean("got x7Gh2Kq9 and QwErTy"))
+        assertEquals("from [hidden] at 14:21:40", clean("from MarioRossi's Pixel at 14:21:40"))
+        // Short numbers groups that make a phone number together.
+        assertHidden(clean("call 333 123 4567 now"), "333 123", "4567")
+    }
+
+    @Test
+    fun `the lines that tell what happened stay as they are`() {
+        listOf(
+            "api: websocket server listening on 127.0.0.1:39716",
+            "Started ZeroConf service on port 43567 path /zc",
+            "Unable to initialize ZeroConf service",
+            "Received addUser response: {\"status\":101,\"spotifyError\":0,\"statusString\":\"OK\"}",
+            "getInfo response: {\"status\":101,\"version\":\"2.10.0\",\"deviceType\":\"SMARTPHONE\",\"activeUser\":\"\"}",
+            "No credentials found, run with --pair first",
+            "CURL error: 6 (Could not resolve host: apresolve.spotify.com)",
+            "Failed to connect to ap-gew4.spotify.com port 4070 after 10003 ms: Connection refused",
+            "Timeout was reached",
+            "SSL connect error",
+            "login5: error 13 at 14:21:40",
+            "session: auth failed: invalid credentials (code 3)",
+            "symbol lookup error: memcpy@GLIBC_2.14 not found",
+            "dlopen failed: library \"libsqc.so\" not found",
+            "cannot open ~/data/credentials.json: No such file or directory",
+            "SocketTimeoutException: failed to connect to /127.0.0.1 (port 39716) from /127.0.0.1 (port 45678) after 10000ms",
+            "ErrnoException: connect failed: ECONNREFUSED (Connection refused)",
+            "ProtocolException: Expected HTTP 101 response but was '404 Not Found'",
+            "pa_context_connect() failed: Connection refused",
+            "AudioTrack write failed: -32 (EPIPE)",
+            "audio sink underrun, 512 frames dropped",
+            "client expires in 42 days",
+            "codec: flac, average bitrate: 1411",
+            "track unavailable, skipping to next",
+            "control bind matched family=ipv4 len=16 epoll=moved",
+            "listen refused family=2 port=0 where=any type=1",
+            "control option level=6 opt=1 taken as set",
+            "retry at 14:21:17.123 in 2 s",
+            "ws: listening on [::1]:39716",
+            "bound ::ffff:127.0.0.1:39716",
+            "Soloist's sign-in server is up (port 43567)",
+            "_spotify-connect._tcp.local. registered",
+            "mapping refused, trying the loader on the memfd",
+        ).forEach { line ->
+            assertEquals(line, clean(line))
+            // Cleaned twice is cleaned once.
+            assertEquals(line, clean(clean(line)))
+        }
+    }
+
+    @Test
+    fun `every line the guard and the launcher write stays readable`() {
+        val format = Regex(""""(SQ(?:GUARD|LAUNCH) (?:[^"\\]|\\.)*)"""")
+        val lines = listOf("runtime/c/guard.c", "runtime/c/launch.c").flatMap { path ->
+            val text = (File(path).takeIf(File::isFile) ?: File("soloist/$path")).readText()
+            format.findAll(text).map { it.groupValues[1] }.toList()
+        }
+        assertTrue("${lines.size} lines", lines.size >= 20)
+        for (raw in lines) {
+            // Numbers for the numbers, a word for the words (a path, strerror()).
+            val line = raw.removeSuffix("\\n").replace("%d", "7").replace("%u", "16").replace("%s", "loopback").substringAfter(' ')
+            assertEquals(raw, line, clean(line))
+        }
+    }
+
+    @Test
+    fun `the record's own words pass unchanged`() {
+        val fixed = SoloistDiagnostics.Event.values().map { it.label } + listOf(
+            "pairing", "playback", "code 0, pairing, after 12 s", "code 143, playback, after 600 s",
+            "code 0, Soloist saved its session (3 files)", "code 0, but Soloist saved no session", "code 1, nothing kept",
+            "Soloist's WebSocket is listening", "Soloist's sign-in server is up (port 43567)", "syscall 293",
+            "same", "different", "unknown", "port 43210, name as asked", "port 43210, name changed by Android",
+            "code 3", "withdrawal, code 0", "IllegalArgumentException", "SocketTimeoutException: connect to [ip] timed out",
+        )
+        fixed.forEach { assertEquals(it, clean(it)) }
+    }
+
+    @Test
+    fun `a detail enters the record only as the exclusion lets it`() {
+        val diagnostics = SoloistDiagnostics(now = { 0L })
+        diagnostics.add(SoloistDiagnostics.Event.LOG_PROBLEM, "Unable to reach Salotto di Marta")
+        diagnostics.add(SoloistDiagnostics.Event.SOCKET_FAILED, "SocketTimeoutException: connect to [ip] timed out")
+        assertEquals(
+            listOf(
+                "process reported a problem: Unable to reach [hidden]",
+                "control connection failed: SocketTimeoutException: connect to [ip] timed out",
+            ),
+            diagnostics.entries().map { it.message },
+        )
     }
 
     // ---- end of the scrub cases ----

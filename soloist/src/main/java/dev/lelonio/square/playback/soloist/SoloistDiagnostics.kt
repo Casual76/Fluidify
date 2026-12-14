@@ -9,9 +9,11 @@ import java.util.TimeZone
 /**
  * The record of what Soloist did, shown on its page and copied from there.
  * Each entry is an event's fixed label, and since 14/12 may carry Soloist's
- * own words after it ([add] with a detail): always already passed through
- * [SoloistScrub] by the engine, so with no account, token, address or long
- * number. A detail said again right after itself is one entry, «×N».
+ * own words after it ([add] with a detail): passed through [SoloistScrub] by
+ * the engine, so with no account, token, address or long number, and through
+ * its exclusion once more here ([SoloistScrub.known], re-check of 14/12):
+ * whatever a caller passes, only what a known pattern says enters the record.
+ * A detail said again right after itself is one entry, «×N».
  */
 class SoloistDiagnostics(
     private val capacity: Int = 400,
@@ -74,9 +76,9 @@ class SoloistDiagnostics(
 
     fun add(event: Event) = append(event, event.label)
 
-    /** The event with Soloist's words after it ([detail], already cleaned by [SoloistScrub]). */
+    /** The event with Soloist's words after it ([detail], cleaned by [SoloistScrub], kept only as [SoloistScrub.known] lets it). */
     fun add(event: Event, detail: String) {
-        val message = if (detail.isBlank()) event.label else "${event.label}: $detail"
+        val message = if (detail.isBlank()) event.label else "${event.label}: ${SoloistScrub.known(detail)}"
         synchronized(entries) {
             val last = entries.lastOrNull()
             val (said, times) = repeated ?: ("" to 0)

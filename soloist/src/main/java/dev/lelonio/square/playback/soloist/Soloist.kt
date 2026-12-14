@@ -89,6 +89,9 @@ class AndroidSoloistHost(
     // SoloistConnectName resolves the commercial name from this hardware model.
     override fun deviceName(): String = Build.MODEL
 
+    // The name the listener chose, as SoloistSetup's privateNames: kept out of what leaves the phone.
+    override fun phoneName(): String? = dev.lelonio.square.playback.soloist.phoneName(context).takeIf { !it.equals(Build.MODEL, ignoreCase = true) }
+
     override fun appUsername(): String? = username()
     override fun prepareRuntime() {
         SoloistRuntime.install(context)

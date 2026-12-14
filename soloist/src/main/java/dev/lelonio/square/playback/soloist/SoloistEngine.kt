@@ -53,6 +53,12 @@ interface SoloistHost {
 
     /** The phone's name, for Soloist's own Connect name. */
     fun deviceName(): String?
+
+    /**
+     * The name the listener gave the phone (Android's «Device name»), when it is not the model: never
+     * in what leaves the phone, not even in part (re-check of 14/12). Null when there is none.
+     */
+    fun phoneName(): String? = null
     val testBuild: Boolean
 
     /** Whether everything Soloist writes is kept in a private file ([SoloistFullLog]): debuggable test builds only. */
@@ -198,8 +204,9 @@ class SoloistEngine(
     /**
      * When those ten minutes end ([SoloistHost.elapsedRealtime]): set at the first start of an
      * attempt, kept through the restarts within it (a network error, an exit, a new quality), so
-     * they cannot make the ten minutes last for ever; cleared only by the account confirmed,
-     * the session forgotten or «Retry» (review of 14/12).
+     * they cannot make the ten minutes last for ever (review of 14/12); cleared by the account
+     * confirmed, the session forgotten, «Retry», and a [stop] asked from outside (offline by hand,
+     * Soloist off in the Lab, the service released): the next start is a new attempt (re-check).
      */
     @Volatile private var controlDeadline: Long? = null
 
@@ -290,8 +297,9 @@ class SoloistEngine(
                 !_status.value.pairing -> stop(force = true)
                 // After the PC's sign-in, a Soloist that will not run (two exits, given up) is not a
                 // pairing nobody answered: stopped, the session kept, «Retry» (review of 14/12). What the
-                // listener or the remote brake took away (facts null) still forgets it all, as in S8.
-                facts != null && !facts.expired && pairedAwaitingControl() -> noControl()
+                // listener or the remote brake took away still forgets it all, as in S8: the switch and
+                // the network (facts null), and the brake, on the build even between two runs (re-check).
+                facts != null && !facts.expired && !facts.suspended && pairedAwaitingControl() -> noControl()
                 else -> forgetPairing()
             }
             if (facts?.expired == true) {
@@ -361,9 +369,18 @@ class SoloistEngine(
         }
     }
 
-    /** Stops it, asked: no relaunch, no giving up. A launch under way is called off. */
+    /**
+     * Stops it, asked: no relaunch, no giving up. A launch under way is called off. Asked from
+     * outside, it also ends the attempt's ten minutes to be reached ([controlDeadline]): the next
+     * start has its own (re-check of 14/12).
+     */
     @Synchronized
-    fun stop(force: Boolean = false) {
+    fun stop(force: Boolean = false) = stop(force, restarting = false)
+
+    /** [restarting]: one of the engine's own restarts, within the same attempt and its ten minutes. */
+    @Synchronized
+    private fun stop(force: Boolean, restarting: Boolean) {
+        if (!restarting) controlDeadline = null
         val running: SoloistProcess?
         synchronized(lock) {
             generation.incrementAndGet()
@@ -419,7 +436,7 @@ class SoloistEngine(
     /** For what Soloist reads only when it starts (the quality, the normalisation, a new build). */
     @Synchronized
     fun restart() {
-        stop()
+        stop(force = false, restarting = true)
         start()
     }
 
@@ -556,6 +573,14 @@ class SoloistEngine(
             runCatching { SoloistFullLog.deleteIn(host.home) }
         }
         if (!host.wanted() || !host.supported() || !host.networkAllowed()) return
+        synchronized(this) {
+            // The ten minutes to be reached ended before this start (a restart that waited, a start
+            // asked meanwhile): stopped there, not a 33 MB process started only to be stopped.
+            if (generation.get() == launch && controlExpired()) {
+                noControl()
+                return
+            }
+        }
         host.refreshBrake()
         if (generation.get() != launch) return
         val username = host.appUsername()?.takeIf(String::isNotBlank) ?: return
@@ -880,13 +905,31 @@ class SoloistEngine(
         }
     }
 
+    /**
+     * Starts Soloist again in [afterMs], within the same attempt. If its ten minutes to be reached
+     * end first ([controlDeadline]), it stops there instead, with the session kept, and nothing is
+     * started (re-check of 14/12).
+     */
     private fun scheduleRestart(afterMs: Long) {
         val expected = generation.get()
+        val at = host.elapsedRealtime() + afterMs
         restartJob?.cancel()
         restartJob = scope.launch {
-            delay(afterMs)
-            synchronized(this@SoloistEngine) {
-                if (generation.get() == expected) start()
+            while (true) {
+                val now = host.elapsedRealtime()
+                val deadline = controlDeadline
+                delay(((if (deadline != null && deadline in now + 1 until at) deadline else at) - now).coerceAtLeast(0))
+                synchronized(this@SoloistEngine) {
+                    if (generation.get() != expected) return@launch
+                    if (controlExpired()) {
+                        noControl()
+                        return@launch
+                    }
+                    if (host.elapsedRealtime() >= at) {
+                        start()
+                        return@launch
+                    }
+                }
             }
         }
     }
@@ -958,12 +1001,16 @@ class SoloistEngine(
         }
     }
 
-    /** Soloist's words as they may be kept and shown: see [SoloistScrub]. */
+    /**
+     * Soloist's words as they may be kept and shown: see [SoloistScrub]. The phone's own names go in
+     * whole: hidden word by word, a part of one would be left for the shareable log's filter not to find.
+     */
     private fun scrub(text: String, key: String?): String = SoloistScrub.clean(
         text,
         names = listOf(_status.value.account, host.appUsername(), runningUsername),
         key = key,
         home = host.home.path,
+        devices = listOf(host.phoneName(), host.deviceName()),
     )
 
     /** Files Soloist keeps in its data dir, its own bookkeeping aside: a count, never a name. */
@@ -1038,7 +1085,9 @@ class SoloistEngine(
         restartJob = scope.launch {
             delay(wait)
             synchronized(this@SoloistEngine) {
-                if (isGeneration(expected) && !_status.value.loggedIn && host.wanted() && host.networkAllowed()) {
+                if (isGeneration(expected) && controlExpired()) {
+                    noControl()
+                } else if (isGeneration(expected) && !_status.value.loggedIn && host.wanted() && host.networkAllowed()) {
                     signInRetry.onRestarted()
                     restart()
                 }
@@ -1307,6 +1356,12 @@ class SoloistEngine(
                 if (isGeneration(launch) && !_status.value.pairing && pairedAwaitingControl()) noControl()
             }
         }
+    }
+
+    /** The ten minutes of an unconfirmed session outside a pairing are over ([watchControl]). */
+    private fun controlExpired(): Boolean {
+        val deadline = controlDeadline ?: return false
+        return host.elapsedRealtime() >= deadline && !_status.value.pairing && pairedAwaitingControl()
     }
 
     /** The PC gave Soloist this account's session (its files are kept), confirmed or not. */
