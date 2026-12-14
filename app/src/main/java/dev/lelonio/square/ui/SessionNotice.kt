@@ -1,90 +1,65 @@
 package dev.lelonio.square.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import dev.antigravity.fluidengine.ui.fluid.FluidNotification
+import dev.antigravity.fluidengine.ui.fluid.FluidNotificationAction
+import dev.antigravity.fluidengine.ui.fluid.FluidNotificationHostState
+import dev.antigravity.fluidengine.ui.fluid.FluidNotificationResult
+import dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone
 import dev.lelonio.square.R
-import dev.antigravity.fluidengine.ui.fluid.fluidPressable
-import dev.lelonio.square.ui.player.GlassSurface
 
 /**
  * The one thing an expired Web API session should cost the listener: a tap.
  *
- * Spotify's own application, the one search and the home feed are metered
- * against, holds a token that lapses on its own schedule, and until now the only
- * sign of it was a search that quietly answered nothing and a settings screen
- * the user had to think to open. The client id is already stored and does not
- * expire, so the way back is the same OAuth flow with nothing to type: this says
- * what happened and runs it.
+ * Spotify's own application, the one search and the home feed are metered against, holds a token that
+ * lapses on its own schedule, and until now the only sign of it was a search that quietly answered
+ * nothing and a settings screen the user had to think to open. The client id is already stored and
+ * does not expire, so the way back is the same OAuth flow with nothing to type: this says what happened
+ * and runs it.
+ *
+ * The engine's notice now (COMPONENTI.md, «SessionExpiredNotice»): it was a pane of the app's own glass
+ * (`GlassSurface`) with two words drawn as links. The card is the one every message of the app uses,
+ * with «Reconnect» and «Later» as its two actions in line, near the thumb, and TalkBack reads it like the
+ * others. Swiping it away is «Later»; letting it time out leaves the session marked expired, as it is.
  */
 @Composable
 fun SessionExpiredNotice(
-    visible: Boolean,
+    expired: Boolean,
+    notifications: FluidNotificationHostState,
     onReconnect: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = slideInVertically { -it } + fadeIn(),
-        exit = slideOutVertically { -it } + fadeOut(),
-        modifier = modifier,
-    ) {
-        GlassSurface(
-            shape = dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape(26.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        ) {
-            Column(
-                Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    stringResource(R.string.web_api_expired_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = dev.lelonio.square.ui.theme.Ink,
-                )
-                Text(
-                    stringResource(R.string.web_api_expired_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.75f),
-                )
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.web_api_expired_action),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = dev.lelonio.square.ui.theme.Ink,
-                        modifier = Modifier.fluidPressable(onClick = onReconnect),
-                    )
-                    Text(
-                        stringResource(R.string.later),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.6f),
-                        modifier = Modifier.fluidPressable(onClick = onDismiss),
-                    )
-                }
-            }
-        }
+    val title = stringResource(R.string.web_api_expired_title)
+    val body = stringResource(R.string.web_api_expired_body)
+    val reconnect = stringResource(R.string.web_api_expired_action)
+    val later = stringResource(R.string.later)
+    val currentReconnect by rememberUpdatedState(onReconnect)
+    val currentDismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(expired) {
+        if (!expired) return@LaunchedEffect
+        val result = notifications.showForResult(
+            FluidNotification(
+                id = SessionNoticeId,
+                title = title,
+                message = body,
+                tone = FluidNotificationTone.Warning,
+                durationMillis = SessionNoticeMillis,
+                inlineActions = listOf(
+                    FluidNotificationAction(reconnect, { currentReconnect() }),
+                    FluidNotificationAction(later, { currentDismiss() }),
+                ),
+                replaceGroup = SessionNoticeId,
+            ),
+        )
+        if (result == FluidNotificationResult.Dismissed) currentDismiss()
     }
 }
+
+private const val SessionNoticeId = "web-api-session-expired"
+
+/** Long enough to be found after looking away; the old notice stayed until it was answered. */
+private const val SessionNoticeMillis = 60_000L

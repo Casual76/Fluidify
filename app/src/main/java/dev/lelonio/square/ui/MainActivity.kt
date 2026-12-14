@@ -70,7 +70,6 @@ class MainActivity : ComponentActivity() {
         val accountEpoch: Long,
     )
     private val playbackApp get() = application as dev.lelonio.square.SquareApplication
-    private var playbackNotice: android.widget.Toast? = null
     private val playbackIntents by lazy {
         I06PlaybackIntents<PlaybackOwner, MediaController>(
             lifecycleScope,
@@ -97,9 +96,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showPlaybackFailure(message: Int) {
-        playbackNotice?.cancel()
-        playbackNotice = android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG)
-            .also { it.show() }
+        // The app's notice host (COMPONENTI.md, the seven toasts); a toast only with no app on screen.
+        AppNotices.say(this, getString(message), dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Error)
     }
 
     private val airPodsOpening = dev.lelonio.square.airpods.runtime.AirPodsAppOpening()

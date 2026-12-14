@@ -105,6 +105,9 @@ fun SquareTheme(
         FluidifyDefaultAccentSettings
     }
     val brand = remember(seed) { seed?.let(::artworkAccentPreset) ?: FluidifyDefaultBrand }
+    // VETRO: the glass slider the Pampa apps share through Pampa Store (or this app's own exception
+    // to it), whatever the accent is made of. Null leaves the engine's default, as before.
+    val glassPreference = app?.glassPreference?.collectAsStateWithLifecycle()?.value
     FluidTheme(
         systemBars = systemBars,
         settings = accentSettings.copy(
@@ -113,6 +116,7 @@ fun SquareTheme(
                 amoled -> EngineThemeMode.AMOLED
                 else -> EngineThemeMode.DARK
             },
+            glassPreference = glassPreference,
         ),
         brand = brand,
     ) {

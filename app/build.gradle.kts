@@ -180,6 +180,12 @@ android {
             // The engine modules only declare debug/release; without a fallback
             // Gradle cannot pick a variant of them for this build type.
             matchingFallbacks += "release"
+            // P0 (PRESTAZIONI.md): the build that is measured has to be one a
+            // profiler can attach to without being debuggable, which is what
+            // `<profileable android:shell="true"/>` says. Only here: release
+            // keeps its manifest as it is (D7 baseline), and debug is already
+            // debuggable, which implies it.
+            isProfileable = true
             // The real key when there is one: a build signed with a different
             // key than the copy already on the phone cannot replace it, and
             // uninstalling first would take the login and the saved queue with
@@ -255,6 +261,15 @@ android {
 }
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
+// P0.d (PRESTAZIONI.md): the Compose compiler's own report of what it can skip, once, on request:
+// -Pfluidify.composeReports=true writes build/compose-reports and build/compose-metrics.
+composeCompiler {
+    if (providers.gradleProperty("fluidify.composeReports").orNull == "true") {
+        reportsDestination = layout.buildDirectory.dir("compose-reports")
+        metricsDestination = layout.buildDirectory.dir("compose-metrics")
+    }
+}
 
 dependencies {
     implementation(libs.androidx.room.runtime)

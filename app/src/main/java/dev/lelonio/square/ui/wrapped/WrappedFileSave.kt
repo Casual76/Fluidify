@@ -2,7 +2,6 @@ package dev.lelonio.square.ui.wrapped
 
 import android.content.ContentResolver
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -37,7 +36,8 @@ internal fun rememberWrappedFileSave(): (FluidShareItem) -> Boolean {
         if (source != null && destination != null) {
             save.copy(context.contentResolver, source, destination) { copied ->
                 val message = if (copied) labels.saved else labels.saveFailed
-                Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
+                // The app's notice host (COMPONENTI.md, the seven toasts), the toast only without one.
+                dev.lelonio.square.ui.AppNotices.say(context, message)
             }
         }
     }
@@ -51,7 +51,7 @@ internal fun rememberWrappedFileSave(): (FluidShareItem) -> Boolean {
                 true
             } else {
                 pending = null
-                Toast.makeText(context, labels.saveFailed, Toast.LENGTH_SHORT).show()
+                dev.lelonio.square.ui.AppNotices.say(context, labels.saveFailed)
                 false
             }
         }

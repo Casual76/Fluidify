@@ -32,16 +32,68 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 
+/**
+ * The earbuds' host as the app holds it: one object per host, made once.
+ *
+ * P1 (PRESTAZIONI.md, the cause of the quick pane's stutter on the app side). This used to be a
+ * value built again on every composition of [rememberAirPodsHostBinding], with the pane's open flag
+ * and origin read there to build it. That function is called from the root of the app and returns a
+ * value, so it cannot restart on its own: every read in it was a read of the root. Opening the pane
+ * recomposed the whole of `SquareApp`, and the new object it produced every time was unequal to the
+ * last, so Home, the player and the capsule could not skip either.
+ *
+ * Now nothing in here is read when it is made. [quickVisible] and [quickOrigin] are read by the pane
+ * ([AirPodsHostQuick]) and nobody else; the state is read through [binding] by whoever draws it.
+ */
+@Stable
 class AirPodsHostBinding internal constructor(
     val binding: AirPodsUiBinding,
     internal val host: AirPodsHost,
-    val quickVisible: Boolean,
-    val quickOrigin: Rect?,
+    private val quick: State<Boolean>,
+    private val origin: State<Rect?>,
     val dismissQuick: () -> Unit,
-)
+) {
+    /** A fixed snapshot, for the tests that hand in their own state. */
+    internal constructor(binding: AirPodsUiBinding, host: AirPodsHost, quickVisible: Boolean,
+        quickOrigin: Rect?, dismissQuick: () -> Unit) :
+        this(binding, host, mutableStateOf(quickVisible), mutableStateOf(quickOrigin), dismissQuick)
+
+    /** Whether the quick pane is open. Read it only where the pane is drawn. */
+    val quickVisible: Boolean get() = quick.value
+    val quickOrigin: Rect? get() = origin.value
+}
+
+/**
+ * The state the host published, with the stamp it was published with.
+ *
+ * They are written together by [AirPodsHost.refresh] (state, then stamp, on the main thread with no
+ * suspension between them), and read together here, so a state is never drawn with another one's
+ * stamp.
+ */
+private class HostView(val state: AirPodsUiState, val stamp: HostStamp?)
+
+/**
+ * The stamp of the state that was last **drawn**, kept for the commands.
+ *
+ * The stamp is what makes a tap on a stale screen fail instead of acting on a pair or a consent that
+ * changed under it (`AirPodsHost.dispatch`). It used to be captured in the root's composition, which
+ * was right only because the root recomposed on every change. Now the root does not, so the stamp is
+ * committed by this small scope, which recomposes with every published state and commits after the
+ * frame is applied: a tap between a refresh and the frame that shows it still carries the stamp of
+ * what was on screen, exactly as before.
+ */
+@Composable
+private fun CommitRenderedStamp(view: State<HostView>, rendered: Array<HostStamp?>) {
+    val stamp = view.value.stamp
+    SideEffect { rendered[0] = stamp }
+}
 
 @Composable
-fun rememberAirPodsHostBinding(): AirPodsHostBinding {
+fun rememberAirPodsHostBinding(
+    /** Where its messages go; the root creates it before this, so it is passed rather than read. */
+    notices: dev.antigravity.fluidengine.ui.fluid.FluidNotificationHostState? =
+        dev.antigravity.fluidengine.ui.fluid.LocalFluidNotificationHostState.current,
+): AirPodsHostBinding {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // Capture this composition's entry: retained callbacks must not read a replacement owner.
@@ -61,15 +113,29 @@ fun rememberAirPodsHostBinding(): AirPodsHostBinding {
         onDispose { lifecycle.removeObserver(observer); ingress?.hostVisible?.invoke(false) }
     }
     val scope = rememberCoroutineScope()
-    val state by host.state.collectAsState()
-    var quick by remember(host) { mutableStateOf(false) }
-    var origin by remember(host) { mutableStateOf<Rect?>(null) }
+    // Collected into one holder and never read here: see [AirPodsHostBinding].
+    val view = remember(host) { mutableStateOf(HostView(host.state.value, host.stamp)) }
+    LaunchedEffect(host) { host.state.collect { s -> view.value = HostView(s, host.stamp) } }
+    val rendered = remember(host) { arrayOf<HostStamp?>(host.stamp) }
+    CommitRenderedStamp(view, rendered)
+    val quick = remember(host) { mutableStateOf(false) }
+    val origin = remember(host) { mutableStateOf<Rect?>(null) }
     fun result() { scope.launch { host.permissionsChanged() } }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result() }
     val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result() }
     val association = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result() }
     val failureText = stringResource(R.string.airpods_host_platform_failure)
     val tileText = stringResource(R.string.airpods_host_tile)
+    // The app's own notices, not the system's toast (COMPONENTI.md, the seven toasts): the same card
+    // every other message of the app uses. Outside the app's tree (no host) the toast is still there.
+    fun notify(text: String) {
+        if (notices == null) Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+        else scope.launch {
+            notices.show(dev.antigravity.fluidengine.ui.fluid.FluidNotification(
+                id = "airpods-host-" + java.util.UUID.randomUUID(), title = text, message = text,
+                tone = dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning))
+        }
+    }
     fun platform(action: SetupAction, pair: dev.lelonio.square.airpods.runtime.storage.PairAddress?) {
         runCatching {
             when(action) {
@@ -81,7 +147,8 @@ fun rememberAirPodsHostBinding(): AirPodsHostBinding {
                 SetupAction.COMPANION_ASSOCIATION -> {
                     val owner = requireNotNull(host.owner)
                     val selected = requireNotNull(pair)
-                    val captured = host.stamp
+                    // At the tap, the stamp of what was drawn: see CommitRenderedStamp.
+                    val captured = rendered[0]
                     owner.companionRegistry.associate(selected, object: CompanionDeviceManager.Callback() {
                         @Deprecated("Legacy CDM callback")
                         override fun onDeviceFound(chooserLauncher: IntentSender) { launchChooser(chooserLauncher) }
@@ -93,7 +160,7 @@ fun rememberAirPodsHostBinding(): AirPodsHostBinding {
                                     association.launch(IntentSenderRequest.Builder(sender).build())
                             }
                         }
-                        override fun onFailure(error: CharSequence?) { Toast.makeText(context, failureText, Toast.LENGTH_LONG).show(); result() }
+                        override fun onFailure(error: CharSequence?) { notify(failureText); result() }
                         override fun onAssociationCreated(info: android.companion.AssociationInfo) { result() }
                     }, Handler(Looper.getMainLooper()))
                 }
@@ -102,11 +169,16 @@ fun rememberAirPodsHostBinding(): AirPodsHostBinding {
                     settings.launch(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_TEXT, owner.sanitizedDiagnostics() + "\n" + owner.diagnostics.export()), null))
                 }
-                SetupAction.TILE_INSTRUCTIONS -> Toast.makeText(context, tileText, Toast.LENGTH_LONG).show()
+                SetupAction.TILE_INSTRUCTIONS -> notify(tileText)
                 else -> error("UNAVAILABLE_ACTION")
             }
-        }.onFailure { Toast.makeText(context, failureText, Toast.LENGTH_LONG).show(); result() }
+        }.onFailure { notify(failureText); result() }
     }
+    // The commands are made once per host, so they reach this composition's launchers and words
+    // through a reference that each composition brings up to date.
+    val currentPlatform = rememberUpdatedState<(SetupAction, dev.lelonio.square.airpods.runtime.storage.PairAddress?) -> Unit>(::platform)
+    val currentNotify = rememberUpdatedState<(String) -> Unit>(::notify)
+    val currentFailure = rememberUpdatedState(failureText)
     LaunchedEffect(host, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             host.refreshCandidates()
@@ -129,16 +201,25 @@ fun rememberAirPodsHostBinding(): AirPodsHostBinding {
         }
     }
     DisposableEffect(host) { onDispose { host.close() } }
-    val captured = host.stamp
-    val binding = AirPodsUiBinding(state,
-        dispatch = { action -> scope.launch {
-            try { host.dispatch(captured, action, ::platform) }
-            catch(e: CancellationException) { throw e }
-            catch(_: Exception) { Toast.makeText(context, failureText, Toast.LENGTH_LONG).show(); host.refresh() }
-        } },
-        openQuick = { origin = null; quick = true },
-        openQuickFrom = { rect -> origin = rect; quick = true })
-    return AirPodsHostBinding(binding, host, quick, origin, { quick = false })
+    return remember(host) {
+        val binding = AirPodsUiBinding(
+            derivedStateOf { view.value.state },
+            dispatch = { action -> scope.launch {
+                try { host.dispatch(rendered[0], action) { a, p -> currentPlatform.value(a, p) } }
+                catch(e: CancellationException) { throw e }
+                catch(_: Exception) { currentNotify.value(currentFailure.value); host.refresh() }
+            } },
+            openQuick = {
+                dev.lelonio.square.ui.FluidifyTrace.menuOpening("airpods-quick")
+                origin.value = null; quick.value = true
+            },
+            openQuickFrom = { rect ->
+                dev.lelonio.square.ui.FluidifyTrace.menuOpening("airpods-quick")
+                origin.value = rect; quick.value = true
+            },
+        )
+        AirPodsHostBinding(binding, host, quick, origin, { quick.value = false })
+    }
 }
 
 @Composable
@@ -153,9 +234,16 @@ fun AirPodsHostPage(host: AirPodsHostBinding, padding: PaddingValues, backdrop: 
         notice = if(host.host.owner == null) stringResource(R.string.airpods_host_absent) else null)
 }
 
-/** One portal in SquareApp's existing modal host; no new backdrop recorder. */
+/**
+ * One portal in SquareApp's existing modal host; no new backdrop recorder.
+ *
+ * The only reader of the pane's open flag (P1): opening it recomposes this and the pane, not the app.
+ */
 @Composable
 fun AirPodsHostQuick(host: AirPodsHostBinding, openSettings: () -> Unit) {
-    AirPodsQuickOverlay(host.binding.state, host.quickVisible, host.dismissQuick,
+    dev.lelonio.square.ui.RecompositionMark("airpods-quick")
+    val visible = host.quickVisible
+    dev.lelonio.square.ui.MenuFirstFrame("airpods-quick", visible)
+    AirPodsQuickOverlay(host.binding.state, visible, host.dismissQuick,
         host.binding.dispatch, { host.dismissQuick(); openSettings() }, origin = { host.quickOrigin })
 }

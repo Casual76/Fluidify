@@ -287,7 +287,7 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
             GestureSide.NOD to gestureName(p.nodAction), GestureSide.SHAKE to gestureName(p.shakeAction))
             .mapNotNull { (side, name) -> GestureAction.entries.firstOrNull { it.name == name }?.let { side to it } }.toMap()
         if (closed || !ingressCurrent() || o.store.revision != revision) return
-        state.value = base.copy(pendingCleanupCount = data.pendingCleanup.size,
+        val next = base.copy(pendingCleanupCount = data.pendingCleanup.size,
             mainToggleIssue = mainToggleIssue?.takeIf { it.first.matches(data, domain.generation) }?.second,
             candidates = candidates.mapIndexed { index, address -> PairCandidate(ids.id(address),
             bluetooth.label(address) ?: context.getString(R.string.airpods_host_candidate, index + 1), "") },
@@ -295,7 +295,12 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
             gestureAssignments = assignments, headSamples = (o as? AirPodsHeadSampleSource)?.headSamples,
             localVolumePercent = o.volume.value?.let { it.current * 100 / it.maximum },
             diagnostics = listOfNotNull(failure, runtime.failure, o.sanitizedDiagnostics()) + o.diagnostics.records.value.map { "${it.id} ${it.atMillis} ${it.kind} ${it.stage}" })
-        stamp = HostStamp.capture(data, domain.generation)
+        val nextStamp = HostStamp.capture(data, domain.generation)
+        // P5: a refresh that found nothing to show publishes nothing. The stamp is compared too: the
+        // stamp travels with the state (see rememberAirPodsHostBinding), so a new stamp is a new state.
+        if (nextStamp == stamp && state.value.sameScreenAs(next)) return
+        state.value = next
+        stamp = nextStamp
     }
 
     suspend fun dispatch(captured: HostStamp?, action: AirPodsUiAction, platform: (SetupAction, PairAddress?) -> Unit) = commands.withLock {

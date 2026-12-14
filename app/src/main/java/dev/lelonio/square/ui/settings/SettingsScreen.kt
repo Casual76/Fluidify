@@ -198,6 +198,8 @@ fun SettingsScreen(
     val themeMode by prefs.themeMode.collectAsStateWithLifecycle()
     val themeTitle = stringResource(R.string.theme)
     val themeNote = stringResource(R.string.theme_note)
+    // VETRO: the engine's glass slider shared by the Pampa apps, shown in Appearance.
+    val sharedGlass = rememberSharedGlass()
     val engineLicencesTitle = stringResource(R.string.engine_licences_title)
     val engineLicencesFootnote = stringResource(
         R.string.engine_licences_footnote,
@@ -474,7 +476,7 @@ fun SettingsScreen(
         // choice that changes every screen at once, and the glass numbers below
         // it are read against whichever side it has chosen.
         if (open == SettingsPage.App) {
-            themeSection(themeMode, prefs::setThemeMode, themeTitle, themeNote)
+            themeSection(themeMode, prefs::setThemeMode, themeTitle, themeNote, sharedGlass)
         }
 
         // How the app looks and what that costs, so under the app rather than
@@ -798,6 +800,7 @@ private fun LazyListScope.themeSection(
     setMode: (AppThemeMode) -> Unit,
     title: String,
     footnote: String,
+    glass: SharedGlassControl,
 ) = fluidAppearanceSection(
     settings = EngineSettings(
         themeMode = when (mode) {
@@ -822,6 +825,12 @@ private fun LazyListScope.themeSection(
     pureBlack = mode == AppThemeMode.Dark || mode == AppThemeMode.Amoled,
     accent = false,
     haptics = false,
+    // VETRO: the glass slider every Pampa app shares through Pampa Store, with where its value
+    // comes from and the way back to the Store. It replaced the app's own frost and tab wash.
+    glassPreference = glass.value,
+    onGlassPreferenceChange = glass.onChange,
+    shared = glass.origin,
+    onFollowShared = glass.onFollowShared,
 )
 
 /**

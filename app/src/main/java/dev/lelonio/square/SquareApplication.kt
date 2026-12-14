@@ -101,6 +101,16 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
                 }
                 dev.lelonio.square.playback.soloist.Soloist.cleanStraysOnStartup(this@SquareApplication)
             }
+            // VETRO: the app's old glass numbers to the engine's shared slider, once (GlassMigration).
+            appScope.launch(Dispatchers.IO) {
+                runCatching {
+                    val legacy = glass.legacyGlass() ?: return@runCatching
+                    dev.lelonio.square.data.GlassMigration.carriedPreference(legacy)?.let { carried ->
+                        engineSettingsStore.updateFromApp { shown -> shown.copy(glassPreference = carried) }
+                    }
+                    glass.markMigrated()
+                }.onFailure { if (it is CancellationException) throw it }
+            }
             experimentLab.followRemoteConfig(remoteConfig, appScope)
             if (FluidifyExperiments.wantsManifest(experimentLab) && !dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value) {
                 appScope.launch { runCatching { remoteConfig.refreshIfStale() } }
@@ -240,14 +250,47 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
         dev.lelonio.square.data.LibraryViewStore(this)
     }
     val preferences: PreferencesStore by lazy { PreferencesStore(this) }
+    /**
+     * The engine's settings store, one for the process: the look the Pampa apps share through Pampa
+     * Store (accent, glass), with this app's own choices and exceptions under it.
+     */
+    val engineSettingsStore: EngineSettingsStore by lazy { EngineSettingsStore(this) }
+
+    /** What the engine's store says now: the shared look over this app's own, read once and shared. */
+    private val engineSettings by lazy {
+        engineSettingsStore.settings
+            .stateIn(
+                CoroutineScope(SupervisorJob() + Dispatchers.Default),
+                SharingStarted.Lazily,
+                engineSettingsStore.lastKnown() ?: dev.antigravity.fluidengine.foundation.EngineSettings(),
+            )
+    }
+
     val fallbackAccent by lazy {
-        val store = EngineSettingsStore(this)
-        store.settings.map { it.accentSettings() }
+        engineSettings.map { it.accentSettings() }
             .distinctUntilChanged()
             .stateIn(
                 CoroutineScope(SupervisorJob() + Dispatchers.Default),
                 SharingStarted.Lazily,
-                store.lastKnown()?.accentSettings() ?: FluidifyDefaultAccentSettings,
+                engineSettings.value.accentSettings(),
+            )
+    }
+
+    /**
+     * VETRO · The glass slider the Pampa apps share (Pampa Store), or this app's own exception to it.
+     *
+     * Null when nobody has chosen: the theme then leaves the engine's default alone. The theme reads it
+     * and hands it to `FluidTheme`, so every glass in the app follows it — the bar, the player, the menus.
+     * Until 4.0 the theme kept only the accent out of these settings and dropped the glass, which is why
+     * moving the slider in Pampa Store changed every Pampa app except this one.
+     */
+    val glassPreference by lazy {
+        engineSettings.map { it.glassPreference }
+            .distinctUntilChanged()
+            .stateIn(
+                CoroutineScope(SupervisorJob() + Dispatchers.Default),
+                SharingStarted.Lazily,
+                engineSettings.value.glassPreference,
             )
     }
     val audioLightPreferences by lazy { dev.lelonio.square.playback.AudioLightPreferences(this) }

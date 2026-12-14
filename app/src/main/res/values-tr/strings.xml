@@ -409,6 +409,14 @@
     <string name="fluid_appearance_theme_dark">Koyu</string>
     <string name="fluid_appearance_pure_black">Saf siyah</string>
     <string name="fluid_appearance_pure_black_detail">OLED ekranlar için koyu temada siyah arka planlar.</string>
+    <string name="fluid_appearance_glass_preference">Cam görünümü</string>
+    <string name="fluid_appearance_glass_preference_detail">Arkasını gösteren saydamdan, daha bulanık olan varsayılan cama kadar.</string>
+    <string name="fluid_appearance_glass_preference_transparent">Saydam</string>
+    <string name="fluid_appearance_glass_preference_default">Varsayılan</string>
+    <string name="fluid_appearance_from_shared">Pampa Store’dan</string>
+    <string name="fluid_appearance_local_choice">Yalnızca bu uygulamada</string>
+    <string name="fluid_appearance_follow_shared">Yeniden Pampa Store’u izle</string>
+    <string name="fluid_appearance_follow_shared_detail">Bu uygulamada yapılan seçimler yeniden Pampa Store’dakiler olur.</string>
     <string name="theme_note">Açık, kapağı kâğıda doğru çeker; koyu ise karanlığa. Aynı sayfa, iki yönde okunuyor.</string>
     <string name="sleep_timer">Uyku zamanlayıcısı</string>
     <string name="sleep_timer_minutes">%1$d dk</string>

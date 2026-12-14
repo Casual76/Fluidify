@@ -403,6 +403,14 @@
     <string name="fluid_appearance_theme_dark">Sombre</string>
     <string name="fluid_appearance_pure_black">Noir absolu</string>
     <string name="fluid_appearance_pure_black_detail">Des fonds noirs avec le thème sombre, pour les écrans OLED.</string>
+    <string name="fluid_appearance_glass_preference">Aspect du verre</string>
+    <string name="fluid_appearance_glass_preference_detail">Du transparent, qui laisse voir ce qu’il y a derrière, au verre par défaut, plus flou.</string>
+    <string name="fluid_appearance_glass_preference_transparent">Transparent</string>
+    <string name="fluid_appearance_glass_preference_default">Par défaut</string>
+    <string name="fluid_appearance_from_shared">De Pampa Store</string>
+    <string name="fluid_appearance_local_choice">Seulement dans cette app</string>
+    <string name="fluid_appearance_follow_shared">Suivre à nouveau Pampa Store</string>
+    <string name="fluid_appearance_follow_shared_detail">Les choix faits dans cette app redeviennent ceux de Pampa Store.</string>
     <string name="theme_note">Le clair tire la pochette vers le papier, le sombre la tire vers le noir. C&#8217;est la même page, lue dans deux sens.</string>
     <string name="sleep_timer">Minuteur</string>
     <string name="sleep_timer_minutes">%1$d min</string>
