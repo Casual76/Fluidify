@@ -205,7 +205,10 @@ class SoloistPlayer(
     private fun apply(event: SoloistEvent): Boolean {
         if (handoverWaitsForPlay) return false
         val before = queue.current?.uri
-        val changed = queue.onEvent(event, preserveHandoverOrder = handoverOrder)
+        val heldBefore = queue.heldAfterLoss
+        // Where the music was, for a list Soloist turns out to have lost (SoloistQueue.lost).
+        val changed = queue.onEvent(event, preserveHandoverOrder = handoverOrder,
+            positionMs = position?.let(::positionNow) ?: 0L)
         if (event is SoloistEvent.PlaybackState || event is SoloistEvent.PlaybackChanged) lastTransport = null
         when (event) {
             is SoloistEvent.PlaybackState -> position = event.position ?: position
@@ -235,6 +238,9 @@ class SoloistPlayer(
                 SoloistShuffle.smart.value = smart
             }
         }
+        // Soloist lost the list: the place shown stays where the music stopped, paused,
+        // which is where the next play sends it from.
+        if (heldBefore == null) queue.heldAfterLoss?.let { position = SoloistPosition(it, System.currentTimeMillis(), 0.0) }
         return changed || queue.current?.uri != before || event is SoloistEvent.PositionSync || event is SoloistEvent.OptionsChanged
     }
 

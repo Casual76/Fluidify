@@ -13,6 +13,7 @@ mod playlists;
 mod rootlist_rules;
 mod playlist_add_rules;
 mod release_rules;
+mod inactive_rules;
 mod engine;
 mod local_player;
 #[cfg(test)]

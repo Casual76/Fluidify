@@ -127,6 +127,90 @@ class SoloistQueueTest {
         assertEquals(8, jump.index)
         assertEquals(10, jump.uris.size)
     }
+    // The twin of the librespot defect of 14/12 (AVVIO-ASCOLTO.md, H3): Soloist
+    // restarted, or its device taken off the account, holds no song any more.
+    private fun idleWithNothing() = SoloistEvent.PlaybackState("idle", null, null, null, null, false, null)
+
+    @Test
+    fun `a list Soloist has lost goes again whole with the next play, from where it was`() {
+        queue.setItems(list.take(10), 2, 0, "spotify:playlist:p")
+        queue.setPlayWhenReady(true)
+        queue.onEvent(SoloistEvent.TrackChanged(entity(2)))
+        queue.setPlayWhenReady(false)
+
+        assertTrue(queue.onEvent(idleWithNothing(), positionMs = 95_000))
+        // Nothing is sent by the loss itself, and nothing is shown as playing.
+        assertFalse(queue.playWhenReady)
+        assertEquals(95_000L, queue.heldAfterLoss)
+        assertEquals(2, queue.shown().index)
+        assertEquals(10, queue.shown().size)
+
+        val sent = queue.setPlayWhenReady(true)
+        assertTrue("not a bare play to an empty Soloist: $sent", sent.none { it is SoloistCommand.Socket })
+        val request = sent.plays().single()
+        assertEquals(2, request.index)
+        assertEquals(95_000, request.positionMs)
+        assertEquals(10, request.uris.size)
+        assertEquals("spotify:playlist:p", request.contextUri)
+        assertFalse(request.paused)
+    }
+
+    @Test
+    fun `a step after Soloist lost the list is held and goes as the list at the song chosen`() {
+        queue.setItems(list.take(10), 2, 0, null)
+        queue.setPlayWhenReady(true)
+        queue.onEvent(SoloistEvent.TrackChanged(entity(2)))
+        queue.setPlayWhenReady(false)
+        queue.onEvent(SoloistEvent.TrackChanged(null), positionMs = 40_000)
+
+        // Forward one, then two, then back one: never skip_next or skip_prev.
+        assertTrue(queue.seek(3, 0).isEmpty())
+        assertTrue(queue.seek(4, 0).isEmpty())
+        assertTrue(queue.seek(3, 0).isEmpty())
+        val request = queue.setPlayWhenReady(true).plays().single()
+        assertEquals(3, request.index)
+        assertEquals(0, request.positionMs)
+    }
+
+    @Test
+    fun `a step on a list sent but not started yet goes as the whole list, not skip_next`() {
+        queue.setItems(list.take(10), 2, 0, null)
+        queue.setPlayWhenReady(true)
+        // Soloist has not said what it plays yet.
+        val jump = queue.seek(3, 0)
+        assertTrue(jump.none { it == SoloistCommand.Socket(SoloistMessages.skipNext()) })
+        assertEquals(3, jump.plays().single().index)
+        assertFalse(jump.plays().single().paused)
+    }
+
+    @Test
+    fun `Soloist starting a song of its own after the loss wins over the held list`() {
+        queue.setItems(list.take(10), 2, 0, null)
+        queue.setPlayWhenReady(true)
+        queue.onEvent(SoloistEvent.TrackChanged(entity(2)))
+        queue.onEvent(idleWithNothing(), positionMs = 10_000)
+        queue.seek(5, 0)
+
+        // Another client starts song 7 on Soloist.
+        queue.onEvent(SoloistEvent.TrackChanged(entity(7)))
+        assertNull(queue.heldAfterLoss)
+        assertEquals(7, queue.shown().index)
+        assertEquals(listOf(SoloistCommand.Socket(SoloistMessages.play())), queue.setPlayWhenReady(true))
+    }
+
+    @Test
+    fun `a state while a song loads is not a loss, and a position past the end starts over`() {
+        queue.setItems(list.take(10), 2, 0, null)
+        queue.setPlayWhenReady(true)
+        queue.onEvent(SoloistEvent.PlaybackState("buffering", null, null, null, null, true, null), positionMs = 5_000)
+        assertNull(queue.heldAfterLoss)
+
+        val timed = SoloistEntity(track(2), "track", null, 60_000, null, emptyList(), null)
+        queue.onEvent(SoloistEvent.TrackChanged(timed))
+        queue.onEvent(SoloistEvent.TrackChanged(null), positionMs = 61_000)
+        assertEquals(0L, queue.heldAfterLoss)
+    }
+
     @Test
     fun `songs added to an empty player are a new list that starts with play`() {
         assertTrue(queue.add(0, listOf(track(1), track(2))).isEmpty())

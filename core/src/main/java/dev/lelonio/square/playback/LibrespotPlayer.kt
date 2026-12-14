@@ -250,7 +250,7 @@ class LibrespotPlayer(
                 // A skip held while paused (C15) goes out here too: otherwise
                 // the end of a call played the old track for a moment.
                 if (!waitsForQueueLoad && !awaitingEngine && !playHeldSkip()) {
-                    if (engineQueueStale) pushQueue(positionMs = positionMs.toInt())
+                    if (engineQueueStale || engineEmpty) pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
                     else engine("play", playCommand)
                 }
                 onPlaybackActive(true)
@@ -1246,6 +1246,29 @@ class LibrespotPlayer(
      */
     private var engineQueueStale = false
 
+    /**
+     * True from the engine saying it stopped until it loads, plays or pauses a
+     * track again: its player holds nothing, and Spirc no queue.
+     *
+     * Spotify takes the Connect device off an account left paused for a while
+     * (another device, or none, becomes the active one), and Spirc answers by
+     * stopping the player and forgetting the context. Play, next and previous
+     * are all relative to a track the engine no longer has, and Spirc drops
+     * them without a word: the song on screen stayed silent, "next" was a step
+     * along an empty queue, and only a jump of two, which reloads, brought the
+     * music back. While this is set those commands go out as a load of the
+     * queue at the track the listener is on, from where it was left.
+     *
+     * Nothing is sent when this is set, only when the listener asks: the stop
+     * may be another device taking the music, and that is not undone from here.
+     *
+     * Not [playbackState]: [handlePrepare] turns IDLE into BUFFERING, and Media3
+     * prepares before every play. Not [engineQueueStale] either: a stop in the
+     * middle of a load would leave that set, and the next one-step skip would
+     * reload for nothing.
+     */
+    private var engineEmpty = false
+
     /** A skip the user has made and the engine has not been told about yet. */
     private var skipPending = false
 
@@ -1302,7 +1325,7 @@ class LibrespotPlayer(
         // A skip to the next item arrives as "its default position",
         // C.TIME_UNSET, which as a number is very negative.
         positionMs = positionMs.coerceAtLeast(0)
-        if (!engineQueueStale && engineIndex == queue.currentIndex) {
+        if (!engineQueueStale && !engineEmpty && engineIndex == queue.currentIndex) {
             skipPending = false
             val at = positionMs
             engine("seek") { NativeBridge.seek(at) }
@@ -1365,8 +1388,11 @@ class LibrespotPlayer(
         // Paused on a loaded track: nothing is loaded until play; see
         // deferredSkip. Held as a pending skip so what the engine says about
         // the track it is still on does not pull the screen back to it.
-        if (!wantPlay && !playWhenReady && !deviceGone && engineIndex >= 0 &&
-            (deferredSkip || playbackState == Player.STATE_READY)
+        //
+        // Paused on an engine that holds nothing (see engineEmpty) the same:
+        // the play that follows loads the queue at the track chosen.
+        if (!wantPlay && !playWhenReady && !deviceGone &&
+            (engineEmpty || engineIndex >= 0 && (deferredSkip || playbackState == Player.STATE_READY))
         ) {
             if (!deferredSkip) deferredHeldUri = queue.items.getOrNull(engineIndex)?.uri
             deferredSkip = true
@@ -1445,6 +1471,14 @@ class LibrespotPlayer(
                 // Even at the same index: a completed native request needs a
                 // fresh load for repeat-one and a one-track repeat-all queue.
                 pushQueue(positionMs = positionMs.toInt())
+            }
+
+            // The engine holds nothing (see engineEmpty): a step, or a seek,
+            // is relative to a track it no longer has and is dropped. The
+            // queue goes over at the target itself, so no track is passed.
+            engineEmpty -> {
+                android.util.Log.i("SquarePlayer", "the engine holds nothing: loading the queue at $target")
+                pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
             }
 
             from == target -> {
@@ -1566,7 +1600,14 @@ class LibrespotPlayer(
             // else is a play, whether or not there is a Connect device at that
             // moment — the engine plays the player directly when there is
             // none, and tells the device afterwards.
-            if (engineQueueStale || playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
+            //
+            // A stop is read from engineEmpty and not from the state alone:
+            // Media3 prepares before it plays, and the prepare has already
+            // turned IDLE into BUFFERING by the time this runs.
+            if (engineEmpty) {
+                android.util.Log.i("SquarePlayer", "the engine holds nothing: loading the queue at ${queue.currentIndex}")
+                pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
+            } else if (engineQueueStale || playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
                 pushQueue(positionMs = positionMs.toInt())
             } else {
                 val origin = airPodsOrigin
@@ -1889,6 +1930,7 @@ class LibrespotPlayer(
         deferredSkip = false
         sounding = false
         engineQueueStale = false
+        engineEmpty = false
         skipPending = false
         skipInFlight = false
         handler.removeCallbacks(settleSkip)
@@ -2072,6 +2114,7 @@ class LibrespotPlayer(
         // learned of it.
         engineIndex = queue.currentIndex
         engineQueueStale = false
+        engineEmpty = false
         // Whatever was held while paused belonged to the queue just replaced.
         if (deferredSkip) {
             deferredSkip = false
@@ -2375,6 +2418,14 @@ class LibrespotPlayer(
     }
 
     private fun publishEventState(type: String, uri: String, eventPositionMs: Long, rxSequence: Long) {
+        // What the engine holds is a fact about the engine, not about what the
+        // listener wants, so it is read before the filter below: a stop that
+        // came in before the last command emptied the player all the same.
+        // Events arrive in order, so a later load or play still clears it.
+        when (type) {
+            "stopped" -> engineEmpty = true
+            "loading", "playing", "paused" -> if (uri.isNotEmpty()) engineEmpty = false
+        }
         if (type in setOf("playing", "paused", "stopped") && rxSequence <= playbackIntentRxFloor) {
             // A prior pause still confirms a current pause, including one
             // received just before a focus interruption. Only a newer play or
@@ -2405,7 +2456,7 @@ class LibrespotPlayer(
                 "SquarePlayer",
                 "engine $type $uri at ${eventPositionMs}ms " +
                     "(queue ${queue.currentIndex}/${queue.items.size}, engine $engineIndex, " +
-                    "sounding=$sounding, skipPending=$skipPending, own=$ownQueuePending)",
+                    "sounding=$sounding, skipPending=$skipPending, own=$ownQueuePending, empty=$engineEmpty)",
             )
         }
 
@@ -2548,6 +2599,8 @@ class LibrespotPlayer(
             }
             "stopped" -> {
                 // Nothing loaded any more: a held skip has nothing to step from.
+                // The track it chose stays on screen, though, and the next play
+                // loads it where the listener left it; see engineEmpty, set above.
                 dropDeferredSkip()
                 playbackState = Player.STATE_IDLE
                 playWhenReady = false

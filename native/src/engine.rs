@@ -21,6 +21,7 @@ use librespot_playback::{
     player::{Player, PlayerEvent},
 };
 use crate::events::{self, EndReason, EventService, Listen};
+use crate::inactive_rules::LetGo;
 use once_cell::sync::OnceCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -1477,6 +1478,17 @@ fn install_device(
     Ok(())
 }
 
+/// Notes that the Connect device no longer holds the player's queue, without
+/// touching the player: the device is still there, only no longer the active
+/// one. Commands go straight to the player until a load or an adoption tells
+/// it again, and the app hands the queue over on the next play; see
+/// `inactive_rules` and LibrespotPlayer.engineEmpty.
+fn forget_spirc_queue() {
+    if SPIRC_KNOWS.swap(false, Ordering::SeqCst) {
+        log::info!("the connect device let go of playback; it no longer holds the queue");
+    }
+}
+
 /// Notes that the Connect device is gone, without touching the player.
 fn device_lost() {
     CONNECTED.store(false, Ordering::SeqCst);
@@ -1517,6 +1529,8 @@ fn spawn_event_forwarder(
     rt.spawn(async move {
         // The track whose successor has already been fetched.
         let mut preloaded: Option<String> = None;
+        // The device letting go of the account's playback; see `inactive_rules`.
+        let mut let_go = LetGo::default();
 
         while let Some(event) = events.recv().await {
             if GENERATION.load(Ordering::SeqCst) != generation {
@@ -1537,7 +1551,26 @@ fn spawn_event_forwarder(
                     if let Ok(mut current) = CURRENT_URI.lock() {
                         current.clear();
                     }
+                    if let_go.on_stopped() {
+                        forget_spirc_queue();
+                    }
                 }
+                // Spotify gave the account's playback to another device, or to
+                // none, and Spirc forgot its context. Left up, SPIRC_KNOWS sent
+                // play, next and previous to a device that drops them: the song
+                // on screen did not start after a long pause, nor did the next.
+                PlayerEvent::SessionDisconnected { connection_id, .. } => {
+                    let current = with_engine(|e| e.session.connection_id()).unwrap_or_default();
+                    if let_go.on_disconnect(
+                        connection_id,
+                        &current,
+                        librespot_connect::KEEP_SOUNDING.load(Ordering::SeqCst),
+                        LOCAL_PLAYING.load(Ordering::SeqCst),
+                    ) {
+                        forget_spirc_queue();
+                    }
+                }
+                PlayerEvent::Loading { .. } => let_go.on_track(),
                 PlayerEvent::PositionChanged { position_ms, .. }
                 | PlayerEvent::Seeked { position_ms, .. }
                 | PlayerEvent::PositionCorrection { position_ms, .. } => {
