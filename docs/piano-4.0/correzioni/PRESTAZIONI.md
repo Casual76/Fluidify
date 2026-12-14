@@ -56,7 +56,7 @@ Ogni voce è valutata sulla R38. La R38 porta già la rampa del popover per il m
 |---|---|---|---|
 | **P0** | Strumenti di misura | **Sì** | (a) `FluidifyTrace.menuOpening(nome)` al tocco e `MenuFirstFrame` nel menu: una sezione di traccia `fluidify.menu.open.<nome>` dal tocco al fotogramma dopo il primo disegnato. Nomi: `airpods-quick`, `airpods-settings`, `track-sheet`, `playlist-sheet`, `add-to-playlist`, `friends`, `shared-track`, `delete-playlist`, `name-playlist`. (b) Contatori di ricomposizione (`RecompositionMark`) su radice, posto del lettore, menu delle cuffie e capsula; a ogni apertura il registro (`adb logcat -s FluidifyTrace`) scrive per esempio `menu=airpods-quick root+0 player-slot+1 airpods-quick+2 airpods-capsule+0`. (c) `isProfileable = true` sulla build `dev` (AGP lo scrive nel manifest come `<profileable android:shell="true"/>`); il manifest di release non cambia. (d) Rapporti del compilatore Compose a richiesta: `-Pfluidify.composeReports=true`. (e) La prova sul PC `RootRecompositionTest`. Tutto acceso solo nelle build `debug` e `dev`. |
 | **P1** | Menu cuffie fuori dalla radice | **Sì** | `AirPodsHostBinding` e `AirPodsUiBinding` sono ora **un oggetto solo per tutta la vita dell'host**: lo stato delle cuffie e il menu aperto si leggono dove si disegnano (il menu rapido, la capsula, le pagine). Più il tasto Indietro del lettore e il vetro del lettore per i modali, letti nei loro cancelli. Il punto delicato, `host.stamp`, è sotto. |
-| **P2** | Profilo di avvio | **Sì** | Aggiunte due regole a `baseline-prof.txt`: `dev/antigravity/fluidengine/ui/**` (l'interfaccia dell'engine: vetro, popover, fogli, menu, pagine, tema) e `dev/lelonio/square/airpods/**`. Non tutto l'engine: l'assistente e il ponte sono grandi e non servono al primo menu. Il profilo generato da un modulo apposito resta un passo futuro. |
+| **P2** | Profilo di avvio | **Sì** | Aggiunte due regole a `baseline-prof.txt`: `dev/antigravity/fluidengine/ui/**` (l'interfaccia dell'engine: vetro, popover, fogli, menu, pagine, tema) e `dev/lelonio/square/airpods/**`. Non tutto l'engine: l'assistente e il ponte sono grandi e non servono al primo menu. Il profilo generato da un modulo apposito resta un passo futuro. Verificato sulla VM con `:app:compileDevArtProfile` (PASS): il profilo binario della build `dev` passa da 13.165 a 14.923 byte con le due regole, quindi vengono espanse sulle classi vere. Negli APK `debug` il profilo non c'è (è così per tutte le build `debug`): si prova con la `dev`. |
 | **P3** | Gli altri menu e fogli della radice | **Sì** | Nuovo file `RootMenus.kt`: `RootMenus` (gli stati come oggetti, con le funzioni che aprono e segnano la traccia), `RootTrackMenu`, `RootPlaylistMenu`, `RootPlaylistAlerts`, `RootFriends`, `RootSharedTrack`, `RootAddToPlaylist`, `RootRadioFeedback`. I dati che servono solo al lettore (dispositivi, crediti, artista, «aggiungi a playlist», cuore, playlist) si raccolgono dentro il posto del lettore; gli amici dentro la Home; la ricerca dentro la pagina e il campo. |
 | P4 | «Aggiungi a playlist» pigro | No | È `player/AddToPlaylistSheet.kt`, un file del lettore, che fa l'altro agente (`t3/fluidify-componenti`) nella migrazione a `FluidGlassSheet` + `FluidListRow`. Consiglio per lui: nella migrazione usare una lista pigra con chiavi. P3 toglie già la ricomposizione della radice all'apertura. |
 | **P5** | Meno aggiornamenti inutili dalle cuffie | **Sì** | `AirPodsHost.refresh` non pubblica uno stato nuovo se è cambiata solo l'ora e nessuna lettura della batteria è scaduta nel frattempo (`AirPodsUiState.sameScreenAs`). La scadenza esatta della batteria non cambia: il suo aggiornamento programmato pubblica, perché la lettura passa da fresca a scaduta. |
@@ -74,7 +74,11 @@ Ogni voce è valutata sulla R38. La R38 porta già la rampa del popover per il m
 
 Il timbro serve a una cosa sola: se tocchi un comando delle cuffie mentre sullo schermo c'è uno stato vecchio (un'altra coppia scelta, un consenso cambiato), il comando deve fallire invece di agire. Prima il timbro veniva preso nella ricomposizione della radice, ed era giusto solo perché la radice si ricomponeva a ogni cambiamento.
 
-Ora lo stato e il timbro viaggiano **insieme** (`HostView`): l'host li scrive uno dopo l'altro sul thread principale, senza pause in mezzo, e io li leggo insieme. Un pezzo piccolo, `CommitRenderedStamp`, si ricompone con ogni stato pubblicato e **dopo** che il fotogramma è stato applicato salva il timbro di ciò che è sullo schermo. I comandi usano quello. Quindi un tocco che arriva fra un aggiornamento e il fotogramma che lo mostra porta ancora il timbro di ciò che si vedeva: esattamente come prima.
+Ora lo stato e il timbro viaggiano **insieme** (`HostView`): l'host li scrive uno dopo l'altro sul thread principale, senza pause in mezzo, e io li leggo insieme. Un pezzo piccolo, `CommitRenderedStamp`, si ricompone con ogni stato pubblicato e salva il timbro solo **dopo** che la composizione che mostra quello stato è stata applicata (`SideEffect`), cioè quando lo stato è davvero quello sullo schermo. I comandi usano quello. Quindi un tocco che arriva fra un aggiornamento e il fotogramma che lo mostra porta ancora il timbro di ciò che si vedeva: esattamente come prima.
+
+### Il rapporto del compilatore Compose (P0.d)
+
+L'analisi lasciava un dubbio (§6): «se il compilatore avesse reso `rememberAirPodsHostBinding` riavviabile, l'effetto sarebbe più piccolo». Il rapporto generato con `-Pfluidify.composeReports=true` lo scioglie: le funzioni che restituiscono un valore, come `rememberLocalAudioPermission` e `rememberBackdropDrift` nello stesso file, compaiono **senza** `restartable`. Non possono ripartire da sole, quindi ogni stato letto dentro di loro ricade su chi le chiama: per `rememberAirPodsHostBinding`, su `SquareApp`. `SquareApp` stessa è `restartable skippable`, ed è proprio per questo che ogni lettura nel suo corpo la fa ripartire tutta.
 
 ## La pillola della barra in basso
 
@@ -142,6 +146,12 @@ I vecchi numeri **non si cancellano**: restano nel file `square_glass`, che ora 
 
 `ExplicitMark`, `FriendsPanel`, `SharedTrackCard`, `AddToPlaylistSheet`, Home e Ricerca non li ho toccati: sono dell'altro agente.
 
+## Note per l'unione con `t3/fluidify-componenti`
+
+- **File in comune possibili.** `SquareApp.kt` (molto cambiato: i menu in fondo, i cancelli del lettore, le letture spostate), `settings/SettingsScreen.kt` (solo `themeSection` e una riga sopra), `settings/GlassSettings.kt`, `theme/Theme.kt` (una riga in `SquareTheme`), `MainActivity.kt` e i due file del Wrapped (solo i `Toast`), le sei `values-*/strings.xml` (otto righe dopo `fluid_appearance_pure_black_detail`).
+- **Cose lasciate all'altro agente.** `player/GlassSurface.kt` non lo usa più nessuno (era solo dell'avviso di sessione). `components/SharedTrackCard.kt` cita ancora `TrackSheet` in un commento. Per P4: migrando `AddToPlaylistSheet` usare una lista pigra con chiavi. Per P8: le righe di `LibraryScreen` e `PlaylistScreen` dovrebbero chiamare `playlistActions`/`trackActionsAt` al tocco, non a ogni riga. Per P9: in `SharedTrackCard` togliere `blur(60.dp)` sopra il solo gradiente e dare `decodeSize` alla copertina.
+- **`AirPodsUiBinding` non è più una `data class`.** Chi la costruiva con uno stato (`AirPodsUiBinding(state, {}, {})`) continua a farlo: c'è un costruttore apposta. Non ha più `copy()`, `equals` per contenuto né `component1()`; nel codice nessuno li usava.
+
 ## Bozze di richieste all'engine
 
 Solo cose generali, utili anche alle altre app Pampa (regola di Alessio del 14/12). Senza numero: lo assegna l'orchestratore. Nessuna è bloccante, Fluidify è già corretta con i mattoni di oggi. Le richieste di prestazioni dell'analisi (vetro del lettore congelato, riscaldamento, menu contestuali nelle liste, marcatori sui modali, profilo di avvio in `engine-ui`) sono già partite come FY-65…FY-74 e non le ripeto.
@@ -166,7 +176,47 @@ Nuove, tutte sul PC (Robolectric e JVM), senza dispositivi:
 
 Il limite, detto chiaro: nessuna prova dell'app compone tutta `SquareApp` (serve il view model vero, il servizio di riproduzione e l'account). La prova usa i pezzi veri dentro una radice costruita come quella. Sulla radice vera la misura la dà il registro delle build di prova (piano qui sotto).
 
-(corse)
+## Le corse sulla VM
+
+Tutte da `gradle-slots`, con Java 21, `JAVA_TOOL_OPTIONS="-Duser.language=it -Duser.country=IT"`, `-Pkotlin.daemon.jvmargs=-Xmx4096m`, `--max-workers=2 --no-daemon --no-watch-fs --no-build-cache --continue` e il wrapper LF (`bash gradlew.lf`). Prima di ogni corsa completa ho tolto gli XML JUnit e il rapporto D7 della corsa precedente; gli XML sono archiviati in `build/prest-logs/` (non tracciata).
+
+| Corsa | Esito | Durata | Cosa ho imparato |
+|---|---|---:|---|
+| `fy-prest-compile-1` | FAIL | 2 min | Un solo errore: `pinnedPlaylists` è una lista, non un insieme. Corretto |
+| `fy-prest-mirati-1` | 555 prove, 1 rossa | 8 min 38 s | Tutte le prove nuove verdi. Rossa `SearchHistoryUiTest.undoClearsTheFocusedBarSearchFieldWithTheKeyboardOpen`: il campo dell'engine segnala alle notifiche solo la sua casella di testo, più bassa della capsula. Ho rimesso il segnale «campo con il fuoco» su tutta la capsula, com'era prima |
+| `fy-prest-mirati-2` | **PASS**, 26 prove | 1 min 11 s | `SearchHistoryUiTest` 20/20 e `RootRecompositionTest` 6/6; con `-Pfluidify.composeReports=true` (sopra, P0.d) |
+| `fy-prest-con-soloist` | 3.251 prove, 29 rosse | 17 min 4 s | 28 rosse con «User limit of inotify instances reached»: la VM aveva cinque build di altri progetti insieme e l'utente ha esaurito le 128 istanze inotify. Sono prove di libreria, ricerca, artista e orologio che non toccano niente di questo lavoro. La 29ª è la nota instabile `SoloistNetworkTest.rapidOfflineOnline…` |
+| `fy-prest-con-soloist-rilancio` | **PASS**, 49 prove | 1 min 55 s | Le 9 classi rosse da sole: `L10SearchPagingUiTest`, `SaltoLibrarySearchSortTest`, `I09DownloadStatusUiTest`, `I09CollectionSearchUiTest`, `C14LibraryDuplicatesTest`, `L9ArtistPageUiTest` (app), `SheetScreenshots`, `WatchAuthTest` (orologio), `SoloistNetworkTest` (Soloist): tutte verdi |
+| `fy-prest-senza-soloist` | Interrotta | 3 min 33 s | **Disco della VM pieno** (465 GB su 465, «No space left on device»): non per questo lavoro, la sua cartella occupa circa 1 GB. Un esecutore delle prove è caduto (`hs_err_pid…log`, tolto). Nessun file di altri toccato; mezz'ora dopo il disco era tornato all'80% |
+| `fy-prest-profilo-dev`, `fy-prest-profilo-base` | **PASS** | 4 min + 9 s | Il profilo di avvio della build `dev`, con e senza le regole di P2 |
+| `fy-prest-senza-soloist-2` | 2.904 prove, 25 rosse | 10 min 32 s | Le stesse 25 rosse inotify del giro con Soloist (le sei classi di app: sotto la spiegazione). `:wear` 203/203. Manifest D7 **PASS**, 85 voci, identico a `release.txt` |
+| `fy-prest-senza-soloist-rilancio` | **PASS**, 25 prove | 36 s | Le sei classi da sole: tutte verdi |
+
+Con Soloist, per modulo (corsa completa; le rosse sono quelle rilanciate qui sopra):
+
+| Modulo | Classi / prove | Base R38 (`engine/R38.md`) |
+|---:|---:|---:|
+| `:app` | 355 / 2.701 | 351 / 2.681 |
+| `:core` | 16 / 62 | 16 / 62 |
+| `:soloist` | 17 / 188 | 17 / 188 |
+| `:wear` | 40 / 203 | 40 / 203 |
+| `:wear-protocol` | 15 / 97 | 15 / 97 |
+| **Totale** | **443 / 3.251** | 439 / 3.231 |
+
+In `:app` la differenza è esattamente quella attesa: 4 classi nuove con 20 prove (`RootRecompositionTest` 6, `TabSelectionAccentTest` 7, `GlassMigrationTest` 4, `AirPodsSameScreenTest` 3). Nessuna prova tolta o saltata. Manifest D7: **PASS**, 89 voci, identico a `release-soloist.txt`; `<profileable>` va solo nella build `dev`.
+
+**Le rosse «inotify»: una perdita vecchia nelle prove, non questo lavoro.** La pila di ogni errore parte da `SquareApplication.onCreate` → `downloadSettings` → `accountLocalData` → `LocalSpotifyAuthority.forContext` → `watch`, codice che questo ramo non tocca (la riga 90 di `onCreate` viene prima della migrazione del vetro). `forContext` tiene in una mappa statica un'istanza per ogni cartella, e sotto Robolectric ogni prova ha una cartella nuova: ogni prova con la vera `SquareApplication` lascia aperti due `FileObserver`, cioè due istanze inotify, fino alla fine della JVM delle prove. La VM ne concede 128 per utente, in comune con le altre build che girano insieme; quando finiscono, cadono le ultime classi che creano l'applicazione, sempre le stesse. Da sole passano tutte. Le prove nuove di questo ramo non usano `SquareApplication`. Rimedio possibile (non mio: `auth/` è fuori dal perimetro): in `LocalSpotifyAuthority` fermare i `FileObserver` quando l'istanza non serve più, oppure, solo per le prove, un `@Config(shadows)` che non avvii `onCreate`; sulla VM si può anche alzare `fs.inotify.max_user_instances`, se Alessio vuole.
+
+Senza Soloist, per modulo: `:app` 355 classi / 2.701 prove, `:wear` 40 / 203; totale **395 / 2.904** (base R38: 391 / 2.884, la differenza è la stessa del giro con Soloist).
+
+**APK debug con Soloist** (nella cartella di build della VM, non copiati né installati):
+
+| APK | Byte | SHA-256 |
+|---|---:|---|
+| `app-debug.apk` | 68.514.204 | `9c3399542e8534e2675f065fa5c3a37541b5561675082ec273a5de72081b7b00` |
+| `wear-debug.apk` | 152.750.588 | `4ad08987a6d178762659763611034b3bab83a994fd4e68052baa7fb0f4fec36c` |
+
+`aapt2`: `dev.pampa.fluidify.e4`, 2.1.0-beta.7 (31). Firma di debug **della VM** (`f95bf6c3…`): non si installa sopra la copia E4 del telefono, serve una build sul PC.
 
 ## Piano di misura sul telefono
 
@@ -175,7 +225,7 @@ Serve una build **`dev`** (release senza R8, ora con `profileable`), compilata s
 **Prima di cominciare**
 
 1. Batteria sopra il 40%, luminosità fissa, animazioni di sistema a 1×, telefono fresco (non dopo una ricarica rapida).
-2. `adb shell pm compile -m speed-profile -f dev.pampa.fluidify.e4` **non** va fatto: si vuole vedere anche la prima apertura col solo profilo di avvio.
+2. Non forzare la compilazione dell'app (`adb shell pm compile …`): la prima apertura dopo l'installazione va vista così com'è, col solo profilo di avvio (P2).
 3. Due APK: «prima» (`t3/fluidify-4`, senza queste modifiche) e «dopo» (questo ramo), con lo stesso certificato. Si alternano (prima, dopo, dopo, prima, …).
 4. In un terminale: `adb logcat -s FluidifyTrace` (solo nell'APK «dopo»: scrive una riga per ogni apertura).
 
