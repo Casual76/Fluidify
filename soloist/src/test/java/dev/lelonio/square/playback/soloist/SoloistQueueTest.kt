@@ -127,6 +127,129 @@ class SoloistQueueTest {
         assertEquals(8, jump.index)
         assertEquals(10, jump.uris.size)
     }
+    // The twin of the librespot defect of 14/12 (AVVIO-ASCOLTO.md, H3): Soloist
+    // restarted, or its device taken off the account, holds no song any more.
+    private fun idleWithNothing() = SoloistEvent.PlaybackState("idle", null, null, null, null, false, null)
+
+    @Test
+    fun `a list Soloist has lost goes again whole with the next play, from where it was`() {
+        queue.setItems(list.take(10), 2, 0, "spotify:playlist:p")
+        queue.setPlayWhenReady(true)
+        queue.onEvent(SoloistEvent.TrackChanged(entity(2)))
+        queue.setPlayWhenReady(false)
+
+        assertTrue(queue.onEvent(idleWithNothing(), positionMs = 95_000))
+        // Nothing is sent by the loss itself, and nothing is shown as playing.
+        assertFalse(queue.playWhenReady)
+        assertEquals(95_000L, queue.heldAfterLoss)
+        assertEquals(2, queue.shown().index)
+        assertEquals(10, queue.shown().size)
+
+        val sent = queue.setPlayWhenReady(true)
+        assertTrue("not a bare play to an empty Soloist: $sent", sent.none { it is SoloistCommand.Socket })
+        val request = sent.plays().single()
+        assertEquals(2, request.index)
+        assertEquals(95_000, request.positionMs)
+        assertEquals(10, request.uris.size)
+        assertEquals("spotify:playlist:p", request.contextUri)
+        assertFalse(request.paused)
+    }
+
+    @Test
+    fun `a step after Soloist lost the list is held and goes as the list at the song chosen`() {
+        queue.setItems(list.take(10), 2, 0, null)
+        queue.setPlayWhenReady(true)
+        queue.onEvent(SoloistEvent.TrackChanged(entity(2)))
+        queue.setPlayWhenReady(false)
+        queue.onEvent(SoloistEvent.TrackChanged(null), positionMs = 40_000)
+
+        // Forward one, then two, then back one: never skip_next or skip_prev.
+        assertTrue(queue.seek(3, 0).isEmpty())
+        assertTrue(queue.seek(4, 0).isEmpty())
+        assertTrue(queue.seek(3, 0).isEmpty())
+        val request = queue.setPlayWhenReady(true).plays().single()
+        assertEquals(3, request.index)
+        assertEquals(0, request.positionMs)
+    }
+
+    @Test
+    fun `a step on a list sent but not started yet goes as the whole list, not skip_next`() {
+        queue.setItems(list.take(10), 2, 0, null)
+        queue.setPlayWhenReady(true)
+        // Soloist has not said what it plays yet.
+        val jump = queue.seek(3, 0)
+        assertTrue(jump.none { it == SoloistCommand.Socket(SoloistMessages.skipNext()) })
+        assertEquals(3, jump.plays().single().index)
+        assertFalse(jump.plays().single().paused)
+    }
+
+    @Test
+    fun `Soloist starting a song of its own after the loss wins over the held list`() {
+        queue.setItems(list.take(10), 2, 0, null)
+        queue.setPlayWhenReady(true)
+        queue.onEvent(SoloistEvent.TrackChanged(entity(2)))
+        queue.onEvent(idleWithNothing(), positionMs = 10_000)
+        queue.seek(5, 0)
+
+        // Another client starts song 7 on Soloist.
+        queue.onEvent(SoloistEvent.TrackChanged(entity(7)))
+        assertNull(queue.heldAfterLoss)
+        assertEquals(7, queue.shown().index)
+        assertEquals(listOf(SoloistCommand.Socket(SoloistMessages.play())), queue.setPlayWhenReady(true))
+    }
+
+    @Test
+    fun `a state while a song loads is not a loss, and a position past the end starts over`() {
+        queue.setItems(list.take(10), 2, 0, null)
+        queue.setPlayWhenReady(true)
+        queue.onEvent(SoloistEvent.PlaybackState("buffering", null, null, null, null, true, null), positionMs = 5_000)
+        assertNull(queue.heldAfterLoss)
+
+        val timed = SoloistEntity(track(2), "track", null, 60_000, null, emptyList(), null)
+        queue.onEvent(SoloistEvent.TrackChanged(timed))
+        queue.onEvent(SoloistEvent.TrackChanged(null), positionMs = 61_000)
+        assertEquals(0L, queue.heldAfterLoss)
+    }
+
+    // Review of the 14/12 fix (NEON.md): Soloist restarted while it played. The
+    // play asked for before the restart is not a play asked for now: a list set
+    // while paused afterwards waits for play like any other.
+    @Test
+    fun `a list set after Soloist lost the music while playing waits for play`() {
+        queue.setItems(list.take(10), 2, 0, null)
+        queue.setPlayWhenReady(true)
+        queue.onEvent(SoloistEvent.TrackChanged(entity(2)))
+        queue.onEvent(idleWithNothing(), positionMs = 30_000)
+
+        assertFalse(queue.requested)
+        assertTrue("nothing starts by itself", queue.setItems(list.take(5), 0, 0, null).isEmpty())
+        assertEquals(0, queue.setPlayWhenReady(true).plays().single().index)
+    }
+
+    // With Smart Shuffle the queue shown is Soloist's own: lost, it showed
+    // nothing at all (index -1) while play sent the app's list. The list that
+    // the next play sends is the one shown.
+    @Test
+    fun `with Smart Shuffle a list Soloist has lost is shown, and is what play sends`() {
+        queue.setItems(list.take(10), 2, 0, "spotify:playlist:p")
+        queue.setPlayWhenReady(true)
+        val smart = SoloistOptions(shuffle = true, repeat = "off", smartShuffle = true)
+        queue.onEvent(SoloistEvent.PlaybackState("playing", entity(2), null, null, null, true, smart))
+        queue.onEvent(SoloistEvent.QueueChanged(emptyList(), listOf(entry(50), entry(3))))
+        assertTrue(queue.smartShuffle)
+        assertNull("Soloist's own queue is shown", queue.shown().app)
+
+        // Soloist restarts; its first word may still carry the old options.
+        queue.onEvent(SoloistEvent.PlaybackState("idle", null, null, null, null, false, smart), positionMs = 20_000)
+
+        assertFalse(queue.smartShuffle)
+        assertEquals(list.take(10), queue.shown().app)
+        assertEquals(2, queue.shown().index)
+        val request = queue.setPlayWhenReady(true).plays().single()
+        assertEquals(2, request.index)
+        assertEquals(20_000, request.positionMs)
+    }
+
     @Test
     fun `songs added to an empty player are a new list that starts with play`() {
         assertTrue(queue.add(0, listOf(track(1), track(2))).isEmpty())
@@ -134,5 +257,36 @@ class SoloistQueueTest {
         val request = queue.setPlayWhenReady(true).plays().single()
         assertEquals(listOf(track(1), track(2)), request.uris)
         assertFalse(request.paused)
+    }
+
+    // Second review (NEON-2.md): Soloist says only that the song went, with no
+    // idle before it. What was asked and the last state went with the music:
+    // the button goes back to play, and a song Soloist plays afterwards shows
+    // playing again.
+    @Test
+    fun `a loss with no idle before it shows play`() {
+        queue.setItems(list.take(10), 2, 0, null)
+        queue.setPlayWhenReady(true)
+        queue.onEvent(SoloistEvent.PlaybackState("playing", entity(2), null, null, null, true, null))
+        assertTrue(queue.playWhenReady)
+
+        queue.onEvent(SoloistEvent.TrackChanged(null), positionMs = 30_000)
+        assertFalse("the button goes back to play", queue.playWhenReady)
+        assertEquals("idle", queue.status)
+
+        queue.onEvent(SoloistEvent.PlaybackState("playing", entity(4), null, null, null, true, null))
+        assertTrue(queue.playWhenReady)
+    }
+
+    // The same before Soloist has said a word on the play asked for.
+    @Test
+    fun `a loss right after a play forgets the play`() {
+        queue.setItems(list.take(10), 2, 0, null)
+        queue.onEvent(SoloistEvent.TrackChanged(entity(2)))
+        queue.setPlayWhenReady(true)
+        assertTrue(queue.playWhenReady)
+
+        queue.onEvent(SoloistEvent.TrackChanged(null), positionMs = 30_000)
+        assertFalse(queue.playWhenReady)
     }
 }

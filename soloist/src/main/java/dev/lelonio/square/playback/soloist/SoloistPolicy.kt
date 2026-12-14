@@ -20,6 +20,9 @@ enum class FallbackReason {
     NO_BINARY,
     NOT_SIGNED_IN,
     OTHER_ACCOUNT,
+
+    /** Connected by the PC, but Fluidify could not talk to Soloist in ten minutes: stopped until «Retry» (14/12). */
+    NO_CONTROL,
     GAVE_UP,
     EXPIRED,
     OFFLINE,
@@ -35,6 +38,8 @@ data class SoloistFacts(
     val hasKey: Boolean,
     val hasBinary: Boolean,
     val signedIn: Boolean,
+    /** Signed in, but not reached in its ten minutes (SoloistEngine.noControl): it waits for «Retry». */
+    val unreachable: Boolean = false,
     val account: AccountMatch = AccountMatch.UNKNOWN,
     val gaveUp: Boolean = false,
     val expired: Boolean = false,
@@ -67,6 +72,7 @@ object SoloistFallback {
             facts.expired -> FallbackReason.EXPIRED
             facts.gaveUp -> FallbackReason.GAVE_UP
             facts.account == AccountMatch.DIFFERENT -> FallbackReason.OTHER_ACCOUNT
+            facts.unreachable -> FallbackReason.NO_CONTROL
             !facts.signedIn -> FallbackReason.NOT_SIGNED_IN
             facts.account != AccountMatch.SAME -> FallbackReason.NOT_SIGNED_IN
             !facts.online || !facts.networkAllowed -> FallbackReason.OFFLINE
@@ -90,7 +96,7 @@ object SoloistFallback {
      */
     fun shouldRun(facts: SoloistFacts, pairing: Boolean): Boolean =
         facts.networkAllowed && facts.wanted && facts.supported && !facts.suspended && facts.hasKey && facts.hasBinary &&
-            !facts.expired && !facts.gaveUp && (facts.signedIn || pairing) &&
+            !facts.expired && !facts.gaveUp && !facts.unreachable && (facts.signedIn || pairing) &&
             // Signed in to someone else's account, it is that account's speaker:
             // its owner could play on this phone and turn it up from anywhere.
             facts.account != AccountMatch.DIFFERENT

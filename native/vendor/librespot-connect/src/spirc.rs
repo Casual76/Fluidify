@@ -1416,7 +1416,14 @@ impl SpircTask {
             let became_inactive = self.connect_state.is_active()
                 && cluster.active_device_id != self.session.device_id();
             if became_inactive {
-                info!("device became inactive");
+                // LOCAL PATCH: which device took the account's playback, at the
+                // level the app logs at, so a stop nobody here asked for can be
+                // traced afterwards. Only on this change, not on every update.
+                let active = cluster.active_device_id.as_str();
+                info!(
+                    "device became inactive: cluster update {reason:?} from {device_ids}, active device: {}",
+                    if active.is_empty() { "none" } else { active }
+                );
                 self.handle_disconnect().await?;
                 // LOCAL PATCH (Fluidify, from Square 498ad164): the account
                 // moving to the other player on this phone does not cut the

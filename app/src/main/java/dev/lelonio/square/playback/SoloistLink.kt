@@ -360,6 +360,7 @@ class SoloistLink(
                 override fun paused() = focus.onPlaybackPaused()
                 override fun release() = focus.release()
             },
+            musicElsewhere = RemoteConnect::anotherDeviceNow,
         )
         val output = AirPodsExoOutput()
         AirPodsExoOutputs.bind(player, output)

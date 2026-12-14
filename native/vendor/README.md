@@ -492,6 +492,16 @@ engine hands it a window around the current track that it moves as each track
 starts (`engine::slide_queue_window`), so the device never runs out of the
 listener's order and refills from the context's.
 
+### The patch: who took the device, said at Info
+
+`handle_cluster_update` logged the device the account made active only at
+debug level, and the app logs at Info, so a phone that went inactive while
+paused left no trace of who took it. The "device became inactive" line now
+carries the update's reason, the devices that changed and the active device
+("none" when the account has none). Only on that change: the debug line for
+every update is left as it was. What the engine does with the let-go is in
+`native/src/inactive_rules.rs`.
+
 
 ### Fluidify S2-R2 owned restore command correlation (2026-11-07)
 

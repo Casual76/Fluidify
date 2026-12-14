@@ -24,7 +24,15 @@ interface SoloistAnnouncer {
  * Announced, anyone on the same Wi-Fi sees the phone as a speaker and could
  * pick it: so only for the pairing, never at every start as in Square.
  */
-class NsdAnnouncer(context: Context) : SoloistAnnouncer {
+class NsdAnnouncer(
+    context: Context,
+    /**
+     * What Android answered (14/12, H4 of the report: «On other networks» on
+     * the PC): registered, under its own name or one Android changed, or
+     * failed with its code. Never the name itself, nor an address.
+     */
+    private val report: (SoloistDiagnostics.Event, String) -> Unit = { _, _ -> },
+) : SoloistAnnouncer {
     private val nsd = context.applicationContext.getSystemService(NsdManager::class.java)
     private var listener: NsdManager.RegistrationListener? = null
 
@@ -41,13 +49,19 @@ class NsdAnnouncer(context: Context) : SoloistAnnouncer {
             setAttribute("Stack", "SP")
         }
         val registration = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(info: NsdServiceInfo) = Unit
-            override fun onRegistrationFailed(info: NsdServiceInfo, code: Int) = Unit
+            override fun onServiceRegistered(registered: NsdServiceInfo) = report(
+                SoloistDiagnostics.Event.PAIR_REGISTERED,
+                NsdReport.registered(name, registered.serviceName, port),
+            )
+            override fun onRegistrationFailed(failed: NsdServiceInfo, code: Int) =
+                report(SoloistDiagnostics.Event.PAIR_REGISTRATION_FAILED, "code $code")
             override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
-            override fun onUnregistrationFailed(info: NsdServiceInfo, code: Int) = Unit
+            override fun onUnregistrationFailed(info: NsdServiceInfo, code: Int) =
+                report(SoloistDiagnostics.Event.PAIR_REGISTRATION_FAILED, "withdrawal, code $code")
         }
         runCatching { manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, registration) }
             .onSuccess { listener = registration }
+            .onFailure { report(SoloistDiagnostics.Event.PAIR_REGISTRATION_FAILED, it.javaClass.simpleName) }
     }
 
     @Synchronized
@@ -60,4 +74,10 @@ class NsdAnnouncer(context: Context) : SoloistAnnouncer {
     private companion object {
         const val TYPE = "_spotify-connect._tcp"
     }
+}
+
+/** The words of [NsdAnnouncer]'s report, without the name (it may be the one the listener gave the phone). */
+internal object NsdReport {
+    fun registered(asked: String, given: String?, port: Int): String =
+        if (given == null || given == asked) "port $port, name as asked" else "port $port, name changed by Android"
 }
