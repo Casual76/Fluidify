@@ -58,6 +58,7 @@
 #include <signal.h>
 #include <time.h>
 #include <unistd.h>
+#include "launch_crashpad.h"
 
 extern char **environ;
 
@@ -387,13 +388,12 @@ static int supervise_pairing(void) {
 }
 
 int main(int argc, char **argv) {
-    /* Fluidify (14/12): Soloist starts Crashpad's handler by running
-     * /proc/self/exe, which is this launcher, with --type=crashpad-handler.
-     * libsqguard blocks that spawn; should one get here anyway, it ends now,
-     * before reading anything: no crash report leaves for Spotify. */
-    if (argc > 1 && strncmp(argv[1], "--type=", 7) == 0) {
+    /* Fluidify (14/12): run as Crashpad's handler (launch_crashpad.h), it
+     * ends now, before reading anything: no crash report leaves for Spotify.
+     * A failure, not a success. */
+    if (launched_as_crashpad(argc, argv)) {
         fprintf(stderr, "SQLAUNCH crashpad handler not started\n");
-        return 0;
+        return 1;
     }
     if (argc < 3) {
         fprintf(stderr, "usage: %s <binary> <loader> [--library-path <dir>] @BIN [args...]\n", argv[0]);

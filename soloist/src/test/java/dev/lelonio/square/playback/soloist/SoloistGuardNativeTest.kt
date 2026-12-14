@@ -20,7 +20,8 @@ import org.junit.Test
  * S25 on 14/12: the connection waited, and epoll never woke.
  *
  * Linux only (Windows, the PC's build, skips it): what it checks is Linux's
- * epoll, Unix sockets and seccomp, the same on the VM as on the phone.
+ * epoll, Unix sockets and seccomp, the same on the VM as on the phone. A case
+ * that needs seccomp is skipped, and said skipped, where the kernel has none.
  */
 class SoloistGuardNativeTest {
 
@@ -91,12 +92,13 @@ class SoloistGuardNativeTest {
         assertTrue(out, "SQGUARD control bind matched family=ipv4 len=16 epoll=moved" in out)
         assertTrue(out, "SQGUARD control connection accepted" in out)
         // The TCP option a server sets on its connection is taken, not refused.
-        assertTrue(out, "SQGUARD control option level=6" in out)
+        assertTrue(out, "SQGUARD control option level=6 opt=1 taken as set" in out)
     }
 
     @Test
-    fun `the marker is recognised as IPv6 and with a sockaddr_storage length`() {
+    fun `the marker is recognised as IPv6 and with a sockaddr_storage length, and named back as it was bound`() {
         assertTrue(assertOk("v4storage").contains("family=ipv4 len=128 epoll=moved"))
+        // The harness checks getsockname, accept and getpeername say IPv6 (::1, ::ffff:127.0.0.1), not IPv4.
         assertTrue(assertOk("v6mapped").contains("family=ipv6 len=28 epoll=moved"))
         assertTrue(assertOk("v6loopback").contains("family=ipv6 len=28 epoll=moved"))
     }
@@ -108,25 +110,75 @@ class SoloistGuardNativeTest {
     }
 
     @Test
+    fun `a forked child closing its copies leaves the server in the parent's epoll set, and may not take the marker`() {
+        val out = assertOk("fork")
+        assertTrue(out, "SQGUARD bind matched in a child: refused" in out)
+    }
+
+    @Test
+    fun `errno stays as the call the guard stands for leaves it`() {
+        assertOk("errno")
+    }
+
+    @Test
+    fun `a datagram socket on the marker's address is bound for real, the WebSocket still served`() {
+        val out = assertOk("dgram")
+        assertTrue(out, "SQGUARD bind unmatched family=2 len=16 port=39716 where=loopback type=2" in out)
+    }
+
+    @Test
+    fun `an address shorter than its family's is read no further than its length`() {
+        val out = assertOk("short")
+        assertTrue(out, "SQGUARD bind unmatched family=2 len=4 port=39716 where=short" in out)
+        assertTrue(out, "SQGUARD bind unmatched family=10 len=4 port=39716 where=short" in out)
+    }
+
+    @Test
     fun `nothing else may listen, and the log says what was refused`() {
         val out = assertOk("unmatched")
-        if ("no seccomp here" !in out) {
-            assertTrue(out, "SQGUARD bind unmatched family=2 len=16 port=39716 where=loopback" in out)
-            assertTrue(out, "SQGUARD listen refused family=2 port=39716 where=loopback" in out)
+        assumeTrue("needs seccomp, which this kernel does not give", "no seccomp here" !in out)
+        assertTrue(out, "SQGUARD bind unmatched family=2 len=16 port=39716 where=loopback" in out)
+        assertTrue(out, "SQGUARD listen refused family=2 port=39716 where=loopback" in out)
+        // ::1 on another port is the loopback too.
+        if ("no IPv6 loopback here" !in out) {
+            assertTrue(out, Regex("""SQGUARD listen refused family=10 port=\d+ where=loopback""").containsMatchIn(out))
         }
     }
 
     @Test
-    fun `crashpad's handler is never spawned and children get no loader variables`() {
+    fun `the v4 case refuses any other listener where seccomp is there`() {
         val out = assertOk("v4")
-        assertTrue(out, "SQGUARD crashpad blocked" in out)
-        assertTrue(out, "SQGUARD self run blocked" in out)
+        assumeTrue("needs seccomp, which this kernel does not give", "NOTE seccomp unavailable" !in out)
+        assertTrue(out, Regex("""SQGUARD listen refused family=2 port=\d+ where=any type=1""").containsMatchIn(out))
+    }
+
+    @Test
+    fun `crashpad's handler is never started, by a spawn or by any exec, and says it was crashpad`() {
+        val out = assertOk("spawns")
+        // posix_spawn twice, posix_spawnp, the launcher's path, then execv, execve (the flag third),
+        // execvp, execvpe, execl, execlp, execle and fexecve in forked children.
+        assertEquals(out, 11, out.lines().count { it == "SQGUARD crashpad blocked" })
+        // /proc/self/exe and libsqlaunch.so with no flag, by a spawn, by the launcher's path and by execv.
+        assertEquals(out, 3, out.lines().count { it == "SQGUARD self run blocked" })
+    }
+
+    @Test
+    fun `children get no loader variables`() {
+        val out = assertOk("v4")
         assertFalse(out, "loader variables left" in out)
     }
 
     @Test
+    fun `the launcher ends as Crashpad's handler with the flag anywhere, and not on its own run`() {
+        assertOk("launcher")
+        val launch = (File("runtime/c/launch.c").takeIf { it.isFile } ?: File("soloist/runtime/c/launch.c")).readText()
+        // A failure, not a success: the rule's call ends with exit code 1.
+        assertTrue(Regex("""launched_as_crashpad\(argc, argv\)\) \{\s*fprintf\(stderr, "SQLAUNCH crashpad handler not started\\n"\);\s*return 1;""").containsMatchIn(launch))
+    }
+
+    @Test
     fun `the guard's lines carry no address but the loopback marker`() {
-        val out = assertOk("v4") + assertOk("unmatched")
+        val out = listOf("v4", "unmatched", "dgram", "short", "fork", "spawns").joinToString("") { assertOk(it) }
         val guardLines = out.lines().filter { it.startsWith("SQGUARD") }
         assertTrue(guardLines.isNotEmpty())
         val ip = Regex("""\b\d{1,3}(\.\d{1,3}){3}\b""")
