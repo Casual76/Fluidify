@@ -31,14 +31,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleAction
+import dev.antigravity.fluidengine.ui.fluid.FluidPressGrip
 import dev.antigravity.fluidengine.ui.fluid.FluidProgressBar
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidIconSize
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import dev.antigravity.fluidengine.ui.fluid.glassSurface
 import androidx.compose.runtime.State
@@ -326,40 +328,40 @@ fun FloatingMiniPlayer(
             // Skip first and play second, which is the order asked for: the
             // button that starts the music is the one nearest the thumb.
             if (!inline) {
-                IconButton(
-                    onClick = onNext,
-                    enabled = state.transportAvailable && state.hasNext,
-                    colors = IconButtonDefaults.iconButtonColors(contentColor = contentColor),
-                    modifier = Modifier.size(ControlSize),
-                ) {
-                    Icon(
-                        PhosphorIcons.Fill.SkipForward,
+                CompositionLocalProvider(LocalFluidIconSize provides 22.dp) {
+                    FluidCapsuleAction(
+                        icon = PhosphorIcons.Fill.SkipForward,
                         contentDescription = stringResource(R.string.next),
-                        modifier = Modifier.size(22.dp),
+                        onClick = onNext,
+                        enabled = state.transportAvailable && state.hasNext,
+                        tint = contentColor,
+                        size = ControlSize,
+                        // The pill is swiped sideways to change track, and the
+                        // swipe has to start here as well as on the words.
+                        grip = FluidPressGrip.YieldsToScroll,
                     )
                 }
             }
 
-            IconButton(
-                onClick = onTogglePlay,
-                enabled = state.transportAvailable,
-                modifier = Modifier.size(if (inline) 36.dp else ControlSize),
-            ) {
-                // The same ring the full player draws, for the same reason: a
-                // track being fetched can take long enough that a tap on play
-                // looks like nothing happened. Around the icon rather than in
-                // its place, so the button stays where it is and stays pressable.
-                Box(contentAlignment = Alignment.Center) {
-                    if (state.isBuffering) {
-                        FluidSpinner(size = if (inline) 30.dp else 34.dp, color = contentColor.copy(alpha = 0.5f))
-                    }
-                    Icon(
-                        if (state.wantsPlay) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play,
+            // The same ring the full player draws, for the same reason: a
+            // track being fetched can take long enough that a tap on play
+            // looks like nothing happened. Around the icon rather than in
+            // its place, so the button stays where it is and stays pressable.
+            Box(contentAlignment = Alignment.Center) {
+                if (state.isBuffering) {
+                    FluidSpinner(size = if (inline) 30.dp else 34.dp, color = contentColor.copy(alpha = 0.5f))
+                }
+                CompositionLocalProvider(LocalFluidIconSize provides if (inline) 20.dp else 24.dp) {
+                    FluidCapsuleAction(
+                        icon = if (state.wantsPlay) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play,
                         contentDescription = stringResource(
                             if (state.wantsPlay) R.string.pause else R.string.play,
                         ),
-                        tint = if (state.transportAvailable) contentColor else contentColor.copy(alpha = 0.38f),
-                        modifier = Modifier.size(if (inline) 20.dp else 24.dp),
+                        onClick = onTogglePlay,
+                        enabled = state.transportAvailable,
+                        tint = contentColor,
+                        size = if (inline) 36.dp else ControlSize,
+                        grip = FluidPressGrip.YieldsToScroll,
                     )
                 }
             }

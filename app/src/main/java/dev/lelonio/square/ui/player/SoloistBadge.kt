@@ -96,12 +96,14 @@ internal fun SoloistPlayerBadge() {
         Icon(PhosphorIcons.Fill.Waveform, contentDescription = null, tint = GlassInk, modifier = Modifier.size(13.dp))
         Text(shown, style = MaterialTheme.typography.labelMedium, color = GlassInk, modifier = Modifier.padding(start = 6.dp))
     }
-    if (explain) {
-        FluidAlert(
-            onDismissRequest = { explain = false },
-            title = stringResource(R.string.soloist_badge_title),
-            message = stringResource(R.string.soloist_effects_off),
-            actions = listOf(FluidAlertAction(stringResource(R.string.soloist_ok), onClick = { explain = false })),
-        )
-    }
+    val alertTitle = stringResource(R.string.soloist_badge_title)
+    val alertMessage = stringResource(R.string.soloist_effects_off)
+    val okLabel = stringResource(R.string.soloist_ok)
+    FluidAlert(
+        item = if (explain) Unit else null,
+        onDismissRequest = { explain = false },
+        title = { alertTitle },
+        message = { alertMessage },
+        actions = { listOf(FluidAlertAction(okLabel, onClick = { explain = false })) },
+    )
 }

@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidAlert
+import dev.antigravity.fluidengine.ui.fluid.FluidAlertAction
+import dev.antigravity.fluidengine.ui.fluid.FluidDisclosureGroup
+import dev.antigravity.fluidengine.ui.fluid.FluidRowValue
+import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionHeader
 import dev.antigravity.fluidengine.ui.fluid.FluidToggleRow
 import dev.antigravity.fluidengine.ui.fluid.FluidChoiceRow
@@ -62,6 +67,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
@@ -313,43 +319,28 @@ fun SettingsScreen(
 
         if (open == SettingsPage.Account) item("account") {
             Section(stringResource(R.string.account)) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Artwork(
-                        url = ready?.avatarUrl,
-                        title = ready?.displayName.orEmpty(),
-                        modifier = Modifier
-                            .size(54.dp)
-                            .softShadow(CircleShape, elevation = 10.dp),
-                        corner = 27.dp,
-                        decodeSize = 54.dp,
-                    )
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .padding(start = 14.dp),
-                    ) {
-                        Text(
-                            ready?.displayName ?: stringResource(R.string.not_connected),
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                FluidListRow(
+                    title = ready?.displayName ?: stringResource(R.string.not_connected),
+                    subtitle = if (ready != null) {
+                        pluralStringResource(R.plurals.playlist_count, ready.playlists.size, ready.playlists.size)
+                    } else {
+                        stringResource(R.string.log_in_to_resume)
+                    },
+                    titleMaxLines = 1,
+                    leading = {
+                        Artwork(
+                            url = ready?.avatarUrl,
+                            title = ready?.displayName.orEmpty(),
+                            modifier = Modifier
+                                .size(54.dp)
+                                .softShadow(CircleShape, elevation = 10.dp),
+                            corner = 27.dp,
+                            decodeSize = 54.dp,
                         )
-                        Text(
-                            if (ready != null) {
-                                pluralStringResource(R.plurals.playlist_count, ready.playlists.size, ready.playlists.size)
-                            } else {
-                                stringResource(R.string.log_in_to_resume)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkDim,
-                        )
-                    }
-                }
+                    },
+                    leadingTile = false,
+                    disclosure = false,
+                )
 
                 FluidListDivider()
                 InfoRow(stringResource(R.string.connect_device), deviceName)
@@ -361,7 +352,10 @@ fun SettingsScreen(
         }
 
         if (open == SettingsPage.Account) item("webapi") {
-            Section(stringResource(R.string.web_api)) {
+            Section(
+                title = stringResource(R.string.web_api),
+                footnote = if (webApi.connected && webApi.incomplete) stringResource(R.string.web_api_regrant_why) else null,
+            ) {
                 if (webApi.connected) {
                     InfoRow(stringResource(R.string.application), stringResource(R.string.connected))
                     FluidListDivider()
@@ -378,12 +372,6 @@ fun SettingsScreen(
                             stringResource(R.string.web_api_regrant),
                             destructive = false,
                             onClick = onConnectWebApi,
-                        )
-                        Text(
-                            stringResource(R.string.web_api_regrant_why),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkDim,
-                            modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 12.dp),
                         )
                     }
                     FluidListDivider()
@@ -421,12 +409,7 @@ fun SettingsScreen(
             CrossfadeSection()
             // With Soloist the effects are off and its transitions are Spotify's (S6, S7).
             if (soloistOn) {
-                Text(
-                    stringResource(R.string.soloist_crossfade_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InkDim,
-                    modifier = Modifier.padding(horizontal = 18.dp),
-                )
+                FluidSectionFootnote(stringResource(R.string.soloist_crossfade_note))
             }
         }
 
@@ -549,14 +532,10 @@ fun SettingsScreen(
 
         if (open == SettingsPage.App && android.os.Build.VERSION.SDK_INT >= 31) {
             item("links") {
-                Section(stringResource(R.string.spotify_links)) {
-                    Text(
-                        stringResource(R.string.spotify_links_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkDim,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                    )
-                    FluidListDivider()
+                Section(
+                    title = stringResource(R.string.spotify_links),
+                    footnote = stringResource(R.string.spotify_links_note),
+                ) {
                     ActionRow(
                         stringResource(R.string.open_by_default),
                         destructive = false,
@@ -609,9 +588,11 @@ fun SettingsScreen(
         if (open == SettingsPage.About) item("about") {
             Section(stringResource(R.string.about)) {
                 InfoRow(stringResource(R.string.version), BuildConfig.VERSION_NAME)
-                FluidListDivider()
-                Licences()
             }
+        }
+
+        if (open == SettingsPage.About) item("licences") {
+            Licences()
         }
 
         if (open == SettingsPage.About) item("soloist-licences") {
@@ -754,18 +735,14 @@ private fun CanvasSection() {
     }
     val enabled by store.canvasEnabled.collectAsStateWithLifecycle()
 
-    Section(stringResource(R.string.canvas)) {
+    Section(
+        title = stringResource(R.string.canvas),
+        footnote = stringResource(R.string.canvas_note),
+    ) {
         FluidToggleRow(
             title = stringResource(R.string.canvas_show),
             checked = enabled,
             onCheckedChange = store::setCanvasEnabled,
-        )
-        FluidListDivider()
-        Text(
-            stringResource(R.string.canvas_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = InkDim,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
         )
     }
 }
@@ -778,7 +755,10 @@ private fun EffectQualitySection() {
     }
     val chosen by store.quality.collectAsStateWithLifecycle()
 
-    Section(stringResource(R.string.effect_quality)) {
+    Section(
+        title = stringResource(R.string.effect_quality),
+        footnote = stringResource(chosen.note),
+    ) {
         EffectQuality.entries.forEachIndexed { index, quality ->
             if (index > 0) FluidListDivider()
             ChoiceRow(
@@ -786,13 +766,6 @@ private fun EffectQualitySection() {
                 selected = quality == chosen,
             ) { store.set(quality) }
         }
-        FluidListDivider()
-        Text(
-            stringResource(chosen.note),
-            style = MaterialTheme.typography.bodySmall,
-            color = InkDim,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-        )
     }
 }
 
@@ -860,7 +833,16 @@ private fun SleepTimerSection() {
         left = null
     }
 
-    Section(stringResource(R.string.sleep_timer)) {
+    val running = left
+    val sleepFootnote = when {
+        atTrackEnd -> stringResource(R.string.sleep_timer_track_end_active)
+        running != null -> stringResource(
+            R.string.sleep_timer_left,
+            dev.lelonio.square.ui.library.formatDuration(running),
+        )
+        else -> stringResource(R.string.sleep_timer_note)
+    }
+    Section(title = stringResource(R.string.sleep_timer), footnote = sleepFootnote) {
         ChoiceRow(
             label = stringResource(R.string.off),
             selected = endsAt == null && !atTrackEnd,
@@ -877,21 +859,6 @@ private fun SleepTimerSection() {
             label = stringResource(R.string.sleep_timer_track_end),
             selected = atTrackEnd,
         ) { dev.lelonio.square.playback.SleepTimer.atEndOfTrack() }
-        FluidListDivider()
-        val running = left
-        Text(
-            when {
-                atTrackEnd -> stringResource(R.string.sleep_timer_track_end_active)
-                running != null -> stringResource(
-                    R.string.sleep_timer_left,
-                    dev.lelonio.square.ui.library.formatDuration(running),
-                )
-                else -> stringResource(R.string.sleep_timer_note)
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = InkDim,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-        )
     }
 }
 
@@ -919,7 +886,10 @@ private fun WidgetSection() {
     }
     if (!supported) return
 
-    Section(stringResource(R.string.widget_label)) {
+    Section(
+        title = stringResource(R.string.widget_label),
+        footnote = stringResource(R.string.widget_add_note),
+    ) {
         ActionRow(stringResource(R.string.widget_add_row), destructive = false) {
             runCatching {
                 manager.requestPinAppWidget(
@@ -932,13 +902,6 @@ private fun WidgetSection() {
                 )
             }
         }
-        FluidListDivider()
-        Text(
-            stringResource(R.string.widget_add_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = InkDim,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-        )
     }
 }
 
@@ -950,7 +913,11 @@ private fun CrossfadeSection() {
     }
     val chosen by store.seconds.collectAsStateWithLifecycle()
 
-    Section(stringResource(R.string.crossfade)) {
+    Section(
+        title = stringResource(R.string.crossfade),
+        footnote = stringResource(R.string.crossfade_note) + " " +
+            stringResource(R.string.quality_restarts),
+    ) {
         CrossfadeSteps.forEachIndexed { index, seconds ->
             if (index > 0) FluidListDivider()
             ChoiceRow(
@@ -962,14 +929,6 @@ private fun CrossfadeSection() {
                 selected = seconds == chosen,
             ) { store.set(seconds) }
         }
-        FluidListDivider()
-        Text(
-            stringResource(R.string.crossfade_note) + " " +
-                stringResource(R.string.quality_restarts),
-            style = MaterialTheme.typography.bodySmall,
-            color = InkDim,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-        )
     }
 }
 
@@ -981,7 +940,11 @@ private fun QualitySection() {
     }
     val chosen by store.quality.collectAsStateWithLifecycle()
 
-    Section(stringResource(R.string.quality)) {
+    Section(
+        title = stringResource(R.string.quality),
+        footnote = stringResource(R.string.quality_auto_note) + " " +
+            stringResource(R.string.quality_restarts),
+    ) {
         Quality.entries.forEachIndexed { index, quality ->
             if (index > 0) FluidListDivider()
             ChoiceRow(
@@ -1003,14 +966,6 @@ private fun QualitySection() {
                 },
             )
         }
-        FluidListDivider()
-        Text(
-            stringResource(R.string.quality_auto_note) + " " +
-                stringResource(R.string.quality_restarts),
-            style = MaterialTheme.typography.bodySmall,
-            color = InkDim,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-        )
     }
 }
 
@@ -1084,10 +1039,8 @@ private fun DownloadsSection() {
                 selected = entry == quality,
             ) { settings.setQuality(entry) }
         }
-        Text(
-            stringResource(R.string.download_quality_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = InkDim,
+        FluidSectionFootnote(
+            text = stringResource(R.string.download_quality_note),
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
         )
 
@@ -1142,31 +1095,31 @@ private fun DownloadsSection() {
         }
     }
 
-    if (confirmingClear) {
-        dev.antigravity.fluidengine.ui.fluid.FluidAlert(
-            onDismissRequest = { confirmingClear = false },
-            title = stringResource(R.string.remove_all_downloads),
-            message = stringResource(R.string.remove_all_downloads_confirm),
-            actions = listOf(
-                dev.antigravity.fluidengine.ui.fluid.FluidAlertAction(
-                    stringResource(R.string.cancel),
-                    { confirmingClear = false },
-                ),
-                dev.antigravity.fluidengine.ui.fluid.FluidAlertAction(
-                    stringResource(R.string.remove_all_downloads),
+    val clearTitle = stringResource(R.string.remove_all_downloads)
+    val clearMessage = stringResource(R.string.remove_all_downloads_confirm)
+    val cancelLabel = stringResource(R.string.cancel)
+    FluidAlert(
+        item = if (confirmingClear) clearAccount else null,
+        onDismissRequest = { confirmingClear = false },
+        title = { clearTitle },
+        message = { clearMessage },
+        actions = { access ->
+            listOf(
+                FluidAlertAction(cancelLabel, { confirmingClear = false }),
+                FluidAlertAction(
+                    clearTitle,
                     {
                         confirmingClear = false
-                        val access = clearAccount
-                        if (access != null) scope.launch {
+                        scope.launch {
                             (context.applicationContext as dev.lelonio.square.SquareApplication).downloadQueue.stopAndJoin()
                             store.clearAll(access, dev.lelonio.square.nativecore.NativeBridge::removeDownload)
                         }
                     },
-                    dev.antigravity.fluidengine.ui.fluid.FluidAlertAction.Emphasis.Destructive,
+                    FluidAlertAction.Emphasis.Destructive,
                 ),
-            ),
-        )
-    }
+            )
+        },
+    )
 
 }
 
@@ -1181,47 +1134,34 @@ private fun DownloadsSection() {
  */
 @Composable
 private fun Licences() {
-    var open by remember { mutableStateOf(false) }
-
-    Column {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable { open = !open }
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.licences), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Icon(
-                if (open) PhosphorIcons.Regular.CaretUp else PhosphorIcons.Regular.CaretDown,
-                contentDescription = null,
-                tint = InkDim,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        if (open) {
-            LICENCES.forEach { (what, licence) ->
-                Text(
-                    "$what — $licence",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InkDim,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 3.dp),
-                )
-            }
-            Spacer(Modifier.height(12.dp))
+    FluidDisclosureGroup(
+        title = stringResource(R.string.licences),
+        summary = LICENCES.size.toString(),
+        backdrop = null,
+        labels = dev.lelonio.square.ui.components.appDisclosureLabels(),
+        modifier = Modifier.padding(vertical = 6.dp),
+    ) {
+        LICENCES.forEachIndexed { index, (what, licence) ->
+            if (index > 0) FluidListDivider()
+            InfoRow(what, licence)
         }
     }
 }
 
 /**
- * A titled group of rows: the engine's section header over the engine's group.
+ * A titled group of rows: the engine's section header over the engine's group, with an optional
+ * [FluidSectionFootnote] underneath.
  *
  * A plain panel rather than glass (`glass = true`): the groups were a soft grey film before the
  * engine, and on a light page glass reads fainter than that. The rows inside are the engine's
  * (`FluidToggleRow`, `FluidChoiceRow`, `FluidListRow`), so a switch can be slid by its thumb.
  */
 @Composable
-internal fun Section(title: String?, content: @Composable ColumnScope.() -> Unit) {
+internal fun Section(
+    title: String?,
+    footnote: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(Modifier.padding(vertical = 10.dp)) {
         if (title != null) {
             FluidSectionHeader(
@@ -1233,6 +1173,12 @@ internal fun Section(title: String?, content: @Composable ColumnScope.() -> Unit
             )
         }
         FluidListGroup(content = content)
+        if (!footnote.isNullOrBlank()) {
+            FluidSectionFootnote(
+                text = footnote,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
     }
 }
 
@@ -1243,65 +1189,50 @@ internal fun Section(title: String?, content: @Composable ColumnScope.() -> Unit
 @Composable
 private fun CreditRow(name: String, url: String, avatarUrl: String) {
     val uriHandler = LocalUriHandler.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { uriHandler.openUri(url) }
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // GitHub serves the account picture at `<user>.png`, so the avatar
-        // follows whatever it is set to rather than being a copy checked in
-        // here.
-        Artwork(
-            url = avatarUrl,
-            title = name,
-            modifier = Modifier
-                .size(54.dp)
-                .softShadow(CircleShape, elevation = 10.dp),
-            corner = 27.dp,
-            decodeSize = 54.dp,
-        )
-        Column(
-            Modifier
-                .weight(1f)
-                .padding(start = 14.dp),
-        ) {
-            Text(name, style = MaterialTheme.typography.titleMedium)
-            Text(
-                url.removePrefix("https://"),
-                style = MaterialTheme.typography.bodySmall,
-                color = InkDim,
+    FluidListRow(
+        title = name,
+        subtitle = url.removePrefix("https://"),
+        leading = {
+            // GitHub serves the account picture at `<user>.png`, so the avatar
+            // follows whatever it is set to rather than being a copy checked in
+            // here.
+            Artwork(
+                url = avatarUrl,
+                title = name,
+                modifier = Modifier
+                    .size(54.dp)
+                    .softShadow(CircleShape, elevation = 10.dp),
+                corner = 27.dp,
+                decodeSize = 54.dp,
             )
-        }
-        Icon(
-            PhosphorIcons.Regular.ArrowUpRight,
-            contentDescription = null,
-            tint = InkDim,
-            modifier = Modifier.size(18.dp),
-        )
-    }
+        },
+        leadingTile = false,
+        badge = {
+            Icon(
+                PhosphorIcons.Regular.ArrowUpRight,
+                contentDescription = null,
+                tint = InkDim,
+                modifier = Modifier.size(18.dp),
+            )
+        },
+        disclosure = false,
+        onClick = { uriHandler.openUri(url) },
+    )
 }
 
-/** A label and its value, side by side. The engine has no such row: it is the one the app keeps. */
+/**
+ * A label and its value on the engine's row. Short values stay in [FluidRowValue] on the trailing
+ * edge; long values or large font scales move into the subtitle so neither side clips or wraps badly.
+ */
 @Composable
 internal fun InfoRow(label: String, value: String) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = InkDim,
-            textAlign = androidx.compose.ui.text.style.TextAlign.End,
-            modifier = Modifier.weight(1f),
-        )
-    }
+    val stack = LocalDensity.current.fontScale >= 1.3f || value.length > 24
+    FluidListRow(
+        title = label,
+        subtitle = if (stack) value else "",
+        badge = if (stack) null else ({ FluidRowValue(value) }),
+        disclosure = false,
+    )
 }
 
 /** A row that does something. Destructive ones read in the error colour. */
@@ -1338,15 +1269,12 @@ private val SCOPES = listOf(
 
 @Composable
 internal fun SpotifyPermissionsSection() {
-    Section(stringResource(R.string.permissions_asked)) {
-        Text(
-            stringResource(R.string.permissions_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = InkDim,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-        )
-        SCOPES.forEach { (scope, why) ->
-            FluidListDivider()
+    Section(
+        title = stringResource(R.string.permissions_asked),
+        footnote = stringResource(R.string.permissions_note),
+    ) {
+        SCOPES.forEachIndexed { index, (scope, why) ->
+            if (index > 0) FluidListDivider()
             FluidListRow(
                 // Give the identifier the whole row and allow a break after each hyphen.
                 title = scope.replace("-", "-\u200B"),
@@ -1426,17 +1354,26 @@ private fun ListeningHistorySection(app: dev.lelonio.square.SquareApplication) {
             ActionRow(stringResource(R.string.history_delete), true) { confirming = access }
         }
     }
-    val deleting = confirming
-    if (deleting != null) dev.antigravity.fluidengine.ui.fluid.FluidAlert(
+    val deleteTitle = stringResource(R.string.history_delete)
+    val cancelLabel = stringResource(R.string.cancel)
+    val deleteItem = confirming?.let { it to stringResource(R.string.history_delete_confirm, it.account.id) }
+    FluidAlert(
+        item = deleteItem,
         onDismissRequest = { confirming = null },
-        title = stringResource(R.string.history_delete),
-        message = stringResource(R.string.history_delete_confirm, deleting.account.id),
-        actions = listOf(
-            dev.antigravity.fluidengine.ui.fluid.FluidAlertAction(stringResource(R.string.cancel), { confirming = null }),
-            dev.antigravity.fluidengine.ui.fluid.FluidAlertAction(stringResource(R.string.history_delete), {
-                confirming = null
-                scope.launch { runCatching { history.deleteAccount(deleting) } }
-            }, dev.antigravity.fluidengine.ui.fluid.FluidAlertAction.Emphasis.Destructive),
-        ),
+        title = { deleteTitle },
+        message = { (_, msg) -> msg },
+        actions = { (deleting, _) ->
+            listOf(
+                FluidAlertAction(cancelLabel, { confirming = null }),
+                FluidAlertAction(
+                    deleteTitle,
+                    {
+                        confirming = null
+                        scope.launch { runCatching { history.deleteAccount(deleting) } }
+                    },
+                    FluidAlertAction.Emphasis.Destructive,
+                ),
+            )
+        },
     )
 }

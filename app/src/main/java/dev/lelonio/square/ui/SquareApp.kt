@@ -1672,7 +1672,7 @@ fun SquareApp(
                             Routes.PLAYLIST,
                             arguments = PlaylistDestination.arguments,
                             transition = FluidPageTransition.Expand,
-                            // The rows take every sideways drag for the queue (SwipeToQueue), so the
+                            // The rows take every sideways drag for the queue (seeThroughSwipe), so the
                             // finger goes back from the edge: the engine's default since 3.0.3.
                         ) { entry ->
                             val entryState = remember(entry.id) {

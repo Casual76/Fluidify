@@ -23,12 +23,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -202,6 +199,9 @@ private fun InfoButton(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    // The app's own glass button, not the engine's, until FY-67: over the cover this one
+    // takes `controlTintOnPhoto()` (see `LocalOnPicture`), and `FluidGlassIconButton` has no
+    // way to be handed a tint, so it would stand on a sleeve with the page's almost-nothing film.
     GlassButton(
         onClick = onClick,
         modifier = Modifier.size(48.dp),
@@ -705,6 +705,9 @@ private val QueueHeldElevation = 10.dp
 
 @Composable
 internal fun EmptyPanel(message: String) {
+    // A quiet line in the middle of the glass, as it was. `FluidEmptyState` without an
+    // illustration sets a single line as a bold title flush left, over a cover (see the
+    // components report, «Ritocchi dopo la revisione»).
     Box(
         Modifier
             .fillMaxWidth()
@@ -715,6 +718,8 @@ internal fun EmptyPanel(message: String) {
             message,
             style = MaterialTheme.typography.bodyMedium,
             color = GlassInkDim,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 24.dp),
         )
     }
 }

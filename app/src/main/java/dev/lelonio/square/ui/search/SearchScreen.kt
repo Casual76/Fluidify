@@ -1,15 +1,28 @@
 package dev.lelonio.square.ui.search
 
-import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
-import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
+import dev.antigravity.fluidengine.ui.fluid.FluidButton
+import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
+import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleAction
+import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
+import dev.antigravity.fluidengine.ui.fluid.FluidSectionHeader
+import dev.antigravity.fluidengine.ui.fluid.FluidSwipeActionsContainer
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollContent
 import dev.antigravity.fluidengine.ui.fluid.fluidReadingWidth
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollEdge
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidEdgeOverscroll
+import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
+import dev.antigravity.fluidengine.ui.theme.FluidEmptyStateDefaults
+import dev.antigravity.fluidengine.ui.fluid.FluidIcon
+import dev.antigravity.fluidengine.ui.fluid.FluidPressGrip
+import com.adamglin.phosphoricons.regular.MagnifyingGlass
+import dev.antigravity.fluidengine.ui.theme.FluidListRow
+import dev.antigravity.fluidengine.ui.theme.FluidStatusBadge
+import dev.antigravity.fluidengine.ui.theme.FluidTone
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,7 +36,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,12 +45,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.lelonio.square.R
 import dev.lelonio.square.data.CatalogTrack
@@ -48,23 +59,19 @@ import dev.lelonio.square.data.SearchResultScope
 import dev.lelonio.square.data.countOf
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.Artwork
-import dev.lelonio.square.ui.components.SwipeToQueue
+import dev.lelonio.square.ui.components.seeThroughSwipe
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.testTag
 import dev.antigravity.fluidengine.ui.fluid.FluidSwipeAction
-import dev.antigravity.fluidengine.ui.fluid.fluidSwipeActions
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidSwipeState
 import com.adamglin.phosphoricons.regular.Queue
 import com.adamglin.phosphoricons.regular.Trash
-import dev.antigravity.fluidengine.ui.fluid.fluidPressable
-import dev.lelonio.square.ui.player.GlassFilm
 import dev.lelonio.square.ui.settings.WebApiSetup
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.InkDim
 import com.adamglin.PhosphorIcons
-import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.DotsThree
 
@@ -158,6 +165,7 @@ fun SearchScreen(
         if (nearEnd && paging && pagedKind != null && state.canLoadMore(pagedKind)) onLoadMore(pagedKind)
     }
 
+    FluidSwipeActionsContainer {
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -216,9 +224,16 @@ fun SearchScreen(
             }
 
             state.loading -> item(contentType = "status") {
-                StatusBox { FluidSpinner(size = 36.dp, color = Ink) }
+                FluidLoadingBlock(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp),
+                )
             }
 
+            // The server's sentence, often two lines long: a quiet centred line,
+            // as it was, and not a bold heading flush left (which is what
+            // `FluidEmptyState` makes of it without an illustration).
             state.error != null -> item(contentType = "status") {
                 StatusBox {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -229,8 +244,18 @@ fun SearchScreen(
                 }
             }
 
+            // The empty search page, which is the engine's empty state with its
+            // symbol: the symbol centres it, and the line under the title says
+            // what can be looked for rather than being left blank.
             state.query.isBlank() && history.isEmpty() && !hasPendingHistoryRemoval -> item(contentType = "status") {
-                StatusBox { Message(stringResource(R.string.search_prompt)) }
+                FluidEmptyState(
+                    title = stringResource(R.string.search_prompt),
+                    detail = stringResource(R.string.search_placeholder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 32.dp, vertical = 28.dp),
+                    illustration = { EmptySymbol() },
+                )
             }
 
             state.query.isBlank() -> {
@@ -279,7 +304,7 @@ fun SearchScreen(
                             explicit = track.explicit,
                             modifier = Modifier
                                 .testTag("search-history-row")
-                                .fluidSwipeActions(swipe, startAction = removeAction, endAction = queueAction),
+                                .seeThroughSwipe(swipe, startAction = removeAction, endAction = queueAction),
                         )
                     } else if (opened != null) {
                         // An artist, album or playlist opened from the results
@@ -295,19 +320,28 @@ fun SearchScreen(
                             onMenu = null,
                             modifier = Modifier
                                 .testTag("search-history-row")
-                                .fluidSwipeActions(swipe, startAction = removeAction),
+                                .seeThroughSwipe(swipe, startAction = removeAction),
                         )
                     }
                 }
                 item(contentType = "tail") { Box(Modifier.height(24.dp)) }
             }
 
+            // Nothing found online is a heading and a reason, with the symbol;
+            // nothing found among the downloads is already two sentences (what
+            // was searched, and where), so it stays the quiet centred line.
             state.results.isEmpty -> item(contentType = "status") {
-                StatusBox {
-                    Message(stringResource(
-                        if (localResults) R.string.search_downloads_empty else R.string.no_results_for,
-                        state.query,
-                    ))
+                if (localResults) {
+                    StatusBox { Message(stringResource(R.string.search_downloads_empty, state.query)) }
+                } else {
+                    FluidEmptyState(
+                        title = stringResource(R.string.no_results_for, state.query),
+                        detail = stringResource(R.string.wf_i14_no_results_detail),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 32.dp, vertical = 28.dp),
+                        illustration = { EmptySymbol() },
+                    )
                 }
             }
 
@@ -320,15 +354,18 @@ fun SearchScreen(
                     Kind.ALBUMS -> state.results.albums.isEmpty()
                     Kind.PLAYLISTS -> state.results.playlists.isEmpty()
                 }
+                // A sentence with a way out under it: the centred line and the
+                // plain button, as before the components pass.
                 if (categoryEmpty) item(contentType = "category-empty") {
                     StatusBox {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Message(stringResource(R.string.wf_i10_search_category_empty,
                                 stringResource(kind.label), state.query))
-                            dev.antigravity.fluidengine.ui.fluid.FluidButton(
+                            FluidButton(
                                 text = stringResource(R.string.wf_i10_show_all),
                                 onClick = { kind = Kind.ALL },
-                                style = dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle.Plain,
+                                style = FluidButtonStyle.Plain,
+                                grip = FluidPressGrip.YieldsToScroll,
                             )
                         }
                     }
@@ -344,24 +381,29 @@ fun SearchScreen(
                         contentType = { "track" },
                     ) { index ->
                         val track = tracks[index]
-                        SwipeToQueue(onQueue = { onEnqueue(track) }) {
-                            ResultRow(
-                                title = track.name,
-                                subtitle = track.artist,
-                                artworkUrl = track.artworkUrl,
-                                highlighted = track.uri == nowPlayingUri,
-                                round = false,
-                                onClick = { onPlayTrack(tracks, index) },
-                                // Only tracks have one: an artist row opens a
-                                // page, and there is nothing to queue, add or
-                                // share about it that the page does not do
-                                // better.
-                                onMenu = { onTrackMenu(track) },
-                                badge = stringResource(R.string.lyrics_match)
-                                    .takeIf { track.uri in state.results.lyricMatches },
-                                explicit = track.explicit,
-                            )
-                        }
+                        val swipe = rememberFluidSwipeState()
+                        val queueAction = FluidSwipeAction(
+                            label = queueLabel,
+                            icon = PhosphorIcons.Regular.Queue,
+                            color = MaterialTheme.colorScheme.primary,
+                        ) { onEnqueue(track) }
+                        ResultRow(
+                            title = track.name,
+                            subtitle = track.artist,
+                            artworkUrl = track.artworkUrl,
+                            highlighted = track.uri == nowPlayingUri,
+                            round = false,
+                            onClick = { onPlayTrack(tracks, index) },
+                            // Only tracks have one: an artist row opens a
+                            // page, and there is nothing to queue, add or
+                            // share about it that the page does not do
+                            // better.
+                            onMenu = { onTrackMenu(track) },
+                            badge = stringResource(R.string.lyrics_match)
+                                .takeIf { track.uri in state.results.lyricMatches },
+                            explicit = track.explicit,
+                            modifier = Modifier.seeThroughSwipe(swipe, endAction = queueAction),
+                        )
                     }
                 }
 
@@ -385,13 +427,15 @@ fun SearchScreen(
             }
         }
     }
+    }
 }
 
 @Composable
 private fun SearchRetry(onRetry: () -> Unit) {
-    dev.antigravity.fluidengine.ui.fluid.FluidButton(
+    FluidButton(
         text = stringResource(R.string.wf_i07_search_retry), onClick = onRetry,
-        style = dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle.Plain,
+        style = FluidButtonStyle.Plain,
+        grip = FluidPressGrip.YieldsToScroll,
     )
 }
 
@@ -449,34 +493,28 @@ private fun HistoryTitle(onClear: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 24.dp, end = 12.dp, top = 22.dp, bottom = 6.dp),
+            .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
+        FluidSectionHeader(
             // The reader's locale, not Locale.ROOT's: a Turkish "i" capitalises to "İ".
-            stringResource(R.string.search_history).uppercase(LocalConfiguration.current.locales[0]),
-            style = MaterialTheme.typography.labelLarge,
-            color = InkDim,
+            title = stringResource(R.string.search_history).uppercase(LocalConfiguration.current.locales[0]),
             modifier = Modifier.weight(1f),
         )
-        Text(
-            stringResource(R.string.clear),
-            style = MaterialTheme.typography.labelLarge,
-            color = InkDim,
-            modifier = Modifier
-                .fluidPressable(onClick = onClear, pressedScale = 0.96f)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+        FluidButton(
+            text = stringResource(R.string.clear),
+            onClick = onClear,
+            style = FluidButtonStyle.Plain,
+            size = FluidButtonSize.Small,
         )
     }
 }
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(
-        text.uppercase(LocalConfiguration.current.locales[0]),
-        style = MaterialTheme.typography.labelLarge,
-        color = InkDim,
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 6.dp),
+    FluidSectionHeader(
+        title = text.uppercase(LocalConfiguration.current.locales[0]),
+        modifier = Modifier.padding(start = 20.dp, end = 24.dp, top = 14.dp, bottom = 4.dp),
     )
 }
 
@@ -492,85 +530,68 @@ private fun ResultRow(
     /**
      * Why this row is here, when the title does not say it.
      *
-     * Shown before the artist rather than under it: a row is two lines tall
-     * everywhere in the app, and a third line for some rows and not others
-     * makes a list that was even into a list that jumps.
+     * Shown with the row labels rather than adding a tall card: a list stays compact and scannable.
      */
     badge: String? = null,
-    /** L7 (Square 8a2cb31b): the explicit rating, before the artist. */
+    /** L7 (Square 8a2cb31b): the explicit rating, beside the lyrics badge. */
     explicit: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .fluidPressable(onClick = onClick, pressedScale = 0.98f)
-            .padding(start = 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Artwork(
-            url = artworkUrl,
-            title = title,
-            // Artists read as circles everywhere; keeping that convention makes
-            // the row type obvious without a label.
-            modifier = Modifier.size(48.dp),
-            corner = if (round) 24.dp else 8.dp,
-            decodeSize = 48.dp,
-        )
-        Column(
-            Modifier
-                .padding(start = 14.dp)
-                .weight(1f),
-        ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                color = if (highlighted) MaterialTheme.colorScheme.primary else Ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+    val accent = MaterialTheme.colorScheme.primary
+    FluidListRow(
+        title = if (highlighted) AnnotatedString(title, SpanStyle(color = accent)) else AnnotatedString(title),
+        subtitle = subtitle,
+        titleMaxLines = 1,
+        subtitleMaxLines = 1,
+        leading = {
+            Artwork(
+                url = artworkUrl,
+                title = title,
+                // Artists read as circles everywhere; keeping that convention makes
+                // the row type obvious without a label.
+                modifier = Modifier.size(48.dp),
+                corner = if (round) 24.dp else 8.dp,
+                decodeSize = 48.dp,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (badge != null) {
-                    Text(
-                        badge,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Ink,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .padding(end = 8.dp)
-                            .clip(ContinuousCornerShape(6.dp))
-                            .background(BadgeFilm)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
+        },
+        leadingTile = false,
+        labels = if (badge != null || explicit) {
+            {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (badge != null) {
+                        FluidStatusBadge(label = badge, tone = FluidTone.Neutral)
+                    }
+                    if (explicit) {
+                        dev.lelonio.square.ui.components.ExplicitMark(color = InkDim)
+                    }
                 }
-                if (explicit) {
-                    dev.lelonio.square.ui.components.ExplicitMark(
-                        modifier = Modifier.padding(end = 6.dp),
-                        color = InkDim,
-                    )
-                }
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InkDim,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            }
+        } else {
+            null
+        },
+        badge = if (onMenu != null) {
+            {
+                FluidCapsuleAction(
+                    icon = PhosphorIcons.Regular.DotsThree,
+                    contentDescription = stringResource(R.string.more),
+                    onClick = onMenu,
+                    tint = InkDim,
+                    size = 48.dp,
+                    // One on every row, along the edge the thumb scrolls from:
+                    // it gives the finger back to the list and to the swipe.
+                    grip = FluidPressGrip.YieldsToScroll,
                 )
             }
-        }
-        if (onMenu != null) {
-            Icon(
-                PhosphorIcons.Regular.DotsThree,
-                contentDescription = stringResource(R.string.more),
-                tint = InkDim,
-                modifier = Modifier
-                    .clip(FluidCapsuleShape)
-                    .fluidPressable(onClick = onMenu, pressedScale = 0.88f)
-                    .padding(10.dp)
-                    .size(20.dp),
-            )
-        }
-    }
+        } else {
+            null
+        },
+        disclosure = false,
+        onClick = onClick,
+        modifier = modifier.padding(horizontal = 8.dp),
+    )
 }
 
 @Composable
@@ -583,26 +604,27 @@ private fun Message(text: String) {
     )
 }
 
+/** The room a status takes in the list, with what it says in the middle. */
 @Composable
 private fun StatusBox(content: @Composable () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(220.dp)
-            .padding(horizontal = 32.dp),
+            .heightIn(min = 220.dp)
+            .padding(horizontal = 32.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center,
     ) { content() }
 }
 
-/**
- * The pill behind "lyrics match": lighter than a lit chip.
- *
- * It labels a row rather than offering something to press, and at chip
- * strength a whole page of them reads as a page of buttons.
- */
-private val BadgeFilm: androidx.compose.ui.graphics.Color
-    @androidx.compose.runtime.Composable get() =
-        dev.lelonio.square.ui.theme.glassFilm(0.16f)
+/** The symbol over the search page's empty states, at the engine's size for one. */
+@Composable
+private fun EmptySymbol() {
+    FluidIcon(
+        imageVector = PhosphorIcons.Regular.MagnifyingGlass,
+        contentDescription = null,
+        size = FluidEmptyStateDefaults.IconSize,
+    )
+}
 
 /** What a recent artist, album or playlist is, from its address; null for a kind the app does not name. */
 @StringRes

@@ -6,18 +6,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import dev.antigravity.fluidengine.ui.fluid.FluidSlider
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -27,10 +23,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.unit.dp
 import com.adamglin.PhosphorIcons
-import com.adamglin.phosphoricons.regular.Watch
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.ArrowClockwise
 import com.adamglin.phosphoricons.regular.Desktop
@@ -39,7 +35,16 @@ import com.adamglin.phosphoricons.regular.SpeakerHifi
 import com.adamglin.phosphoricons.regular.SpeakerHigh
 import com.adamglin.phosphoricons.regular.SpeakerSimpleLow
 import com.adamglin.phosphoricons.regular.Television
-import dev.antigravity.fluidengine.ui.fluid.fluidRowPressable
+import com.adamglin.phosphoricons.regular.Watch
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassIconButton
+import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
+import dev.antigravity.fluidengine.ui.fluid.FluidSlider
+import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
+import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
+import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
+import dev.antigravity.fluidengine.ui.theme.FluidListRow
+import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.lelonio.square.R
 import dev.lelonio.square.ui.MainViewModel
 
@@ -82,11 +87,10 @@ fun DeviceList(
                 .padding(end = 14.dp, bottom = 4.dp),
             contentAlignment = Alignment.CenterEnd,
         ) {
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .fluidRowPressable(onClick = onRefresh),
-                contentAlignment = Alignment.Center,
+            FluidGlassIconButton(
+                onClick = onRefresh,
+                size = 44.dp,
+                backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
             ) {
                 Icon(
                     PhosphorIcons.Regular.ArrowClockwise,
@@ -99,31 +103,24 @@ fun DeviceList(
 
         // A failed fallback refresh must not hide an addressable cluster device.
         if (state.error != null && state.devices.isNotEmpty()) {
-            Text(
-                state.error,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+            FluidInlineMessage(
+                message = state.error,
+                tone = FluidTone.Danger,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
             )
         }
         when {
-            state.loading && state.devices.isEmpty() -> Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 26.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                FluidSpinner(size = 36.dp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            state.loading && state.devices.isEmpty() -> FluidLoadingBlock(minHeight = 96.dp)
 
-            state.error != null && state.devices.isEmpty() -> Text(
-                state.error,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+            state.error != null && state.devices.isEmpty() -> FluidInlineMessage(
+                message = state.error,
+                tone = FluidTone.Danger,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
             )
 
-            state.devices.isEmpty() -> Text(
+            // One quiet line in the list's place, as it was: a heading in bold
+            // would outweigh the sheet's own title for what is a non-event.
+            state.devices.isEmpty() -> androidx.compose.material3.Text(
                 stringResource(R.string.no_devices),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -168,29 +165,21 @@ fun DeviceList(
             }
         }
         if (onContinueOnWatch != null && state.devices.none { it.type.equals("smartwatch", ignoreCase = true) }) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .fluidRowPressable(onClick = onContinueOnWatch)
-                    .padding(horizontal = 22.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Icon(
-                    PhosphorIcons.Regular.Watch,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(22.dp),
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.continue_on_watch), style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        stringResource(R.string.continue_on_watch_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            FluidListRow(
+                title = stringResource(R.string.continue_on_watch),
+                subtitle = stringResource(R.string.continue_on_watch_note),
+                leading = {
+                    Icon(
+                        PhosphorIcons.Regular.Watch,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp),
                     )
-                }
-            }
+                },
+                leadingTile = false,
+                disclosure = false,
+                onClick = onContinueOnWatch,
+            )
         }
         // S7: the Jam, only while Soloist plays here or the account is in one (JamSection.kt).
         JamSection()
@@ -208,67 +197,52 @@ private fun DeviceRow(
     onSetVolume: (Int) -> Unit,
 ) {
     val accent = MaterialTheme.colorScheme.primary
-    val ink = MaterialTheme.colorScheme.onSurface
     val inkDim = MaterialTheme.colorScheme.onSurfaceVariant
+    val subtitleText = when {
+        switching -> stringResource(R.string.switching)
+        device.isActive && device.isThisPhone -> stringResource(R.string.playing_here)
+        device.isActive -> stringResource(R.string.now_playing)
+        // The one row whose subtitle is an offer rather than a
+        // description: the music is somewhere else, and this is
+        // the phone in your hand.
+        device.isThisPhone && playingAway -> stringResource(R.string.play_here)
+        device.isThisPhone -> stringResource(R.string.this_device)
+        else -> device.type
+    }
 
     Column {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .fluidRowPressable(
-                    enabled = !device.isActive && !switching,
-                    onClick = onClick,
+        FluidListRow(
+            title = if (device.isActive) {
+                AnnotatedString(device.name, SpanStyle(color = accent))
+            } else {
+                AnnotatedString(device.name)
+            },
+            subtitle = if (playingAway && device.isThisPhone) {
+                AnnotatedString(subtitleText, SpanStyle(color = accent))
+            } else {
+                AnnotatedString(subtitleText)
+            },
+            titleMaxLines = 1,
+            subtitleMaxLines = 1,
+            leading = {
+                Icon(
+                    iconFor(device.type),
+                    contentDescription = null,
+                    // The playing device is the accent's one job on this sheet:
+                    // every other row has to stay legible over whatever is behind
+                    // the glass.
+                    tint = if (device.isActive) accent else inkDim,
+                    modifier = Modifier.size(22.dp),
                 )
-                .padding(horizontal = 22.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                iconFor(device.type),
-                contentDescription = null,
-                // The playing device is the accent's one job on this sheet:
-                // every other row has to stay legible over whatever is behind
-                // the glass.
-                tint = if (device.isActive) accent else inkDim,
-                modifier = Modifier.size(22.dp),
-            )
-            Column(
-                Modifier
-                    .padding(start = 16.dp)
-                    .weight(1f),
-            ) {
-                Text(
-                    device.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (device.isActive) accent else ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    when {
-                        switching -> stringResource(R.string.switching)
-                        device.isActive && device.isThisPhone ->
-                            stringResource(R.string.playing_here)
-                        device.isActive -> stringResource(R.string.now_playing)
-                        // The one row whose subtitle is an offer rather than a
-                        // description: the music is somewhere else, and this is
-                        // the phone in your hand.
-                        device.isThisPhone && playingAway -> stringResource(R.string.play_here)
-                        device.isThisPhone -> stringResource(R.string.this_device)
-                        else -> device.type
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (playingAway && device.isThisPhone) accent else inkDim,
-                    maxLines = 1,
-                )
-            }
-
+            },
+            leadingTile = false,
+            disclosure = false,
             // The one piece of feedback a handover has. Moving playback takes a
             // moment, and without this the row simply sat there, so it was
             // pressed again and again.
-            if (switching) {
-                FluidSpinner(size = 18.dp, color = inkDim)
-            }
-        }
+            badge = if (switching) ({ FluidSpinner(size = 18.dp, color = inkDim) }) else null,
+            onClick = if (!device.isActive && !switching) onClick else null,
+        )
 
         // Volume, and only for the device that is playing.
         //

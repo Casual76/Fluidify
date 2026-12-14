@@ -190,7 +190,8 @@ private fun ColumnScope.MenuHeader(title: String, subtitle: String, artworkUrl: 
             )
         }
     }
-    // The engine's hairline, where a 1 dp box of the app's own film was (COMPONENTI.md, TrackSheet).
+    // The engine's hairline, where a 1 dp box of the app's own film was in the old track sheet
+    // (`components/TrackSheet.kt`, removed: the menus are this file's popovers now).
     FluidHairline(Modifier.padding(top = 16.dp, bottom = 6.dp).padding(horizontal = 22.dp))
 }
 
@@ -215,7 +216,7 @@ private fun MenuAction(label: String, icon: ImageVector, destructive: Boolean = 
 /**
  * The actions of a playlist, from a long press in the library or the page's own menu.
  *
- * Was `TrackSheet` with a hand-made header, a 1 dp box for a divider, hand-made rows and a copy of
+ * Was the old `TrackSheet` (removed) with a hand-made header, a 1 dp box for a divider, hand-made rows and a copy of
  * the playlist kept by hand for the exit (`lastPlaylistMenu`). The engine's portal keeps the item
  * itself while it leaves ([FluidGlassModalPortal] with `item`), and its rows are the engine's.
  */
