@@ -337,7 +337,7 @@ In `:app` la differenza è quella delle prove nuove: 6 classi con 19 prove (`Air
 ## Terzo giro
 
 - **Ricontrollo** `origin/t3/fluidify-4:docs/piano-4.0/revisioni/PRESTAZIONI/NEON-2.md` (Gemini 4 Neon): «non pronto», 1 grave (`closeThen`), 4 medi, 1 minore
-- **Ramo** `t3/fluidify-prestazioni-3`, partito da `bb3ae18f`; prima cosa, l'unione di `origin/t3/fluidify-4` (`eb6fcfd9`: correzione d'avvio, Soloist, il ricontrollo). Nessun file toccato da tutti e due i lati: unione senza conflitti. Engine R38 `2f13ea06`, non toccato
+- **Ramo** `t3/fluidify-prestazioni-3`, partito da `bb3ae18f`; prima cosa, l'unione di `origin/t3/fluidify-4` (`eb6fcfd9`: correzione d'avvio, Soloist, il ricontrollo), e alla fine di nuovo (`7245b64d`, ritocchi di Soloist). Nessun file toccato da tutti e due i lati: unioni senza conflitti. Engine R38 `2f13ea06`, non toccato
 - **Dove** VM Cloud Linux, Gradle da `gradle-slots`, niente dispositivi
 
 ### In parole semplici
@@ -380,6 +380,7 @@ Da `gradle-slots`, come nei giri prima: Java 21, `JAVA_TOOL_OPTIONS="-Duser.lang
 | `fy-prest3-con-soloist` | 3.414 prove, 6 rosse | 15 min 26 s | La corsa con Soloist (assemblaggio di `:app` e `:wear`, manifest, tutte le prove dei cinque moduli). Le 6 rosse sono tutte «User limit of inotify instances reached», in `SaltoLibrarySearchSortTest` (5) e `L10SearchPagingUiTest` (1), due delle classi già viste nei giri prima; niente di questo lavoro. D7 **PASS**, identico a `release-soloist.txt` (89 voci) |
 | `fy-prest3-con-soloist-rilancio` | **PASS**, 7 prove | 55 s | Le 2 classi da sole, con Soloist: tutte verdi |
 | `fy-prest3-senza-soloist` | **PASS** | 10 min 44 s | `:app` 365 / 2.780, `:wear` 40 / 203, nessuna rossa; D7 **PASS**, identico a `release.txt` (85 voci) |
+| `fy-prest3-dopo-unione-soloist` | **PASS**, 342 prove | 51 s | Durante le corse `t3/fluidify-4` è avanzato a `7245b64d` (ritocchi finali di Soloist, Integrazione 7: solo il modulo `soloist` e documenti, nessun file in comune con questo lavoro). Unito anche quello, poi con Soloist: `:soloist` 20 / 274 e in `:app` le prove di Soloist e dei menu, 16 / 68 |
 
 Corsa finale con Soloist, per modulo (le rosse inotify rilanciate qui sopra):
 
