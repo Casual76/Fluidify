@@ -143,6 +143,27 @@ class SoloistSaltoEsteticoTest {
         )
     }
 
+    @Test fun `the droplet seen at work stays for the tick, also when the guide opened while Soloist was starting`() {
+        assertTrue(soloistPairSawWorking(pairing = true, phase = SoloistPairPhase.WAITING_FOR_PC))
+        // Reopened after «Retry» (connected, Fluidify starting Soloist): no pairing, but at work all the same.
+        assertTrue(soloistPairSawWorking(pairing = false, phase = SoloistPairPhase.CONNECTED_NO_CHANNEL))
+        assertFalse(soloistPairSawWorking(pairing = false, phase = SoloistPairPhase.NOT_CONNECTED))
+        assertFalse(soloistPairSawWorking(pairing = false, phase = SoloistPairPhase.READY))
+    }
+
+    @Test fun `«Forget and connect again» is offered when connected and Soloist cannot be reached or does not start`() {
+        assertTrue(soloistPairOffersForget(done = false, SoloistGuideProblem.NO_CONTROL, SoloistPairPhase.CONNECTED_UNREACHABLE))
+        // The review of 14/12: connected, and Soloist does not start, had only «Retry».
+        assertTrue(soloistPairOffersForget(done = false, SoloistGuideProblem.NOT_STARTING, SoloistPairPhase.CONNECTED_NO_CHANNEL))
+        // Not connected: «Retry» pairs again, nothing to forget.
+        assertFalse(soloistPairOffersForget(done = false, SoloistGuideProblem.NOT_STARTING, SoloistPairPhase.NOT_CONNECTED))
+        assertFalse(soloistPairOffersForget(done = false, SoloistGuideProblem.NOT_STARTING, SoloistPairPhase.WAITING_FOR_PC))
+        assertFalse(soloistPairOffersForget(done = false, null, SoloistPairPhase.CONNECTED_NO_CHANNEL))
+        assertFalse(soloistPairOffersForget(done = true, SoloistGuideProblem.NO_CONTROL, SoloistPairPhase.READY))
+        // Another account has its own, filled button.
+        assertFalse(soloistPairOffersForget(done = false, SoloistGuideProblem.OTHER_ACCOUNT, SoloistPairPhase.NOT_CONNECTED))
+    }
+
     @Test fun `the pairing step says what is true, and never «connect» once connected`() {
         // The droplet's working words: the PC awaited, or (connected) Soloist starting.
         assertEquals(R.string.salto_soloist_waiting_pc, soloistPairPendingLabel(SoloistPairPhase.WAITING_FOR_PC))

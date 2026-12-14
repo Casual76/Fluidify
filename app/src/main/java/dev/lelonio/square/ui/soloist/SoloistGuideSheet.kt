@@ -437,6 +437,21 @@ internal fun soloistPairAction(
     else -> FluidActionState.Idle
 }
 
+/**
+ * Whether the droplet was seen at work, so that it stays to show the tick: a pairing under way,
+ * or (connected) Fluidify starting Soloist, as after the guide opened again (review of 14/12). Pure.
+ */
+internal fun soloistPairSawWorking(pairing: Boolean, phase: SoloistPairPhase): Boolean =
+    pairing || phase == SoloistPairPhase.CONNECTED_NO_CHANNEL
+
+/**
+ * Whether the step offers «Forget and connect again» under the droplet: connected but not reached,
+ * or connected and Soloist does not start (review of 14/12: there it had only «Retry»). Another
+ * account has its own, filled button. Pure.
+ */
+internal fun soloistPairOffersForget(done: Boolean, problem: SoloistGuideProblem?, phase: SoloistPairPhase): Boolean =
+    !done && (problem == SoloistGuideProblem.NO_CONTROL || problem == SoloistGuideProblem.NOT_STARTING && phase.connected)
+
 /** What the droplet says while it works: waiting for the PC, or (connected) starting Soloist. Pure. */
 @StringRes
 internal fun soloistPairPendingLabel(phase: SoloistPairPhase): Int =
@@ -458,8 +473,8 @@ private fun ColumnScope.PairStep(state: SoloistGuideState?, onClose: () -> Unit,
     val name = remember { Soloist.get(context).connectName() }
     // Seen at work while this step was on screen: the droplet then stays, to show the tick.
     var sawWorking by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(status.pairing) { if (status.pairing) sawWorking = true }
     val phase = state?.pairPhase ?: SoloistPairPhase.NOT_CONNECTED
+    LaunchedEffect(status.pairing, phase) { if (soloistPairSawWorking(status.pairing, phase)) sawWorking = true }
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!phase.connected) {
             // The name, exactly: the one to pick among the devices in the Spotify app (#261).
@@ -519,7 +534,7 @@ private fun ColumnScope.PairStep(state: SoloistGuideState?, onClose: () -> Unit,
                     fillWidth = true,
                 )
             }
-            if (noControl) ForgetAndPairButton(onActed, FluidButtonStyle.Plain)
+            if (soloistPairOffersForget(done, problem, phase)) ForgetAndPairButton(onActed, FluidButtonStyle.Plain)
             if (done && !showDroplet) StatusLine(stringResource(R.string.soloist_guide_paired))
         }
         if (!done) LaterButton(onClose)
@@ -535,8 +550,7 @@ private fun ForgetAndPairButton(onActed: () -> Unit, style: FluidButtonStyle) {
         modifier = Modifier.fluidSweepOrigin(key = SoloistReady.SWEEP_FORGET),
         onClick = {
             onActed()
-            SoloistSetup.forget(context)
-            SoloistSetup.pair(context)
+            SoloistSetup.forgetAndPair(context)
         },
         style = style,
         fillWidth = true,

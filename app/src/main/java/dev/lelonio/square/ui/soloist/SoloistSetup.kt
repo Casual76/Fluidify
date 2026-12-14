@@ -80,13 +80,17 @@ object SoloistSetup {
 
     private var watch: Job? = null
 
-    /** Follows the engine once: a pairing that ends with nobody signed in is said. */
+    /**
+     * Follows the engine once: a pairing that ends with nobody signed in is said. One the PC
+     * signed in is not «timed out», whatever ended it (the service gone, the ten minutes without
+     * Fluidify reaching Soloist, a «Retry» after): its session is kept (review of 14/12).
+     */
     private fun watch(soloist: Soloist) {
         if (watch != null) return
         watch = scope.launch {
             var wasPairing = soloist.engine.status.value.pairing
             soloist.engine.status.collect { status ->
-                if (wasPairing && !status.pairing && !status.loggedIn && !cancelled) {
+                if (wasPairing && !status.pairing && !status.loggedIn && !cancelled && !soloist.engine.pairingKept()) {
                     _progress.update { it.copy(pairingTimedOut = true) }
                 }
                 if (status.running || status.loggedIn) _progress.update { it.copy(notStarting = false) }
@@ -143,13 +147,25 @@ object SoloistSetup {
     }
 
     /** The guide's third step: Soloist announced on the Wi-Fi until the Spotify app picks it. */
-    fun pair(context: Context) {
+    fun pair(context: Context) = pair(context, forgetFirst = false)
+
+    /**
+     * «Forget and connect again»: the session forgotten, then a new pairing, one after the other
+     * on one coroutine. Two of them (forget, pair) could run the other way round, and the forgetting
+     * then took the new pairing away (review of 14/12).
+     */
+    fun forgetAndPair(context: Context) = pair(context, forgetFirst = true)
+
+    private fun pair(context: Context, forgetFirst: Boolean) {
         val soloist = Soloist.get(context)
         watch(soloist)
         cancelled = false
         val at = System.currentTimeMillis()
-        _progress.update { it.copy(pairingAskedAt = at, pairingTimedOut = false, notStarting = false) }
+        _progress.update {
+            (if (forgetFirst) Progress() else it).copy(pairingAskedAt = at, pairingTimedOut = false, notStarting = false)
+        }
         scope.launch {
+            if (forgetFirst) soloist.engine.forgetPairing()
             soloist.engine.retry()
             soloist.engine.startPairing()
             delay(SoloistGuide.START_GRACE_MS)
