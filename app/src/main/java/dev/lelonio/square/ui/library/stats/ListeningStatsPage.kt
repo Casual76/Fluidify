@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,6 +57,7 @@ import com.adamglin.phosphoricons.regular.Info
 import com.adamglin.phosphoricons.regular.MusicNotes
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
+import dev.antigravity.fluidengine.ui.fluid.FluidDisclosureGroup
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassButton
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassIconButton
 import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
@@ -71,10 +73,13 @@ import dev.antigravity.fluidengine.ui.fluid.GlassRole
 import dev.antigravity.fluidengine.ui.fluid.currentCanvasBackdrop
 import dev.antigravity.fluidengine.ui.fluid.glassSurface
 import dev.antigravity.fluidengine.ui.fluid.rememberEmptyGlassBackdrop
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidDisclosureState
 import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
+import dev.antigravity.fluidengine.ui.theme.FluidMetricTile
+import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.antigravity.fluidengine.ui.theme.FluidToneTile
 import dev.lelonio.square.R
 import dev.lelonio.square.ui.components.Artwork
@@ -328,46 +333,62 @@ fun ListeningStatsPage(
             }
         }
         item("calculation-toggle") {
-            DetailToggle(stringResource(R.string.listening_stats_calculation), calculationExpanded,
-                "listening-stats-calculation-toggle") { calculationExpanded = !calculationExpanded }
-        }
-        if (calculationExpanded) item("calculation") {
-            FluidListGroup(glass = true) {
-                FluidListRow(title = stringResource(R.string.listening_stats_minutes),
-                    subtitle = stringResource(R.string.listening_stats_minutes_detail), disclosure = false)
-                FluidListDivider()
-                FluidListRow(title = stringResource(R.string.listening_stats_artists),
-                    subtitle = stringResource(R.string.listening_stats_artist_note), disclosure = false)
-                FluidListDivider()
-                FluidListRow(title = stringResource(R.string.listening_stats_period),
-                    subtitle = stringResource(R.string.listening_stats_range, time(period.from), time(period.until), period.zone.id),
-                    meta = stats?.let { stringResource(R.string.listening_stats_loaded, time(it.loadedAt)) }, disclosure = false)
+            key(state.request.session.access, period) {
+                val disclosure = rememberFluidDisclosureState(initiallyExpanded = calculationExpanded)
+                FluidDisclosureGroup(
+                    title = stringResource(R.string.listening_stats_calculation),
+                    state = disclosure,
+                    backdrop = currentCanvasBackdrop(),
+                    onExpandedChange = { calculationExpanded = it },
+                    modifier = Modifier.testTag("listening-stats-calculation-toggle"),
+                ) {
+                    FluidListRow(title = stringResource(R.string.listening_stats_minutes),
+                        subtitle = stringResource(R.string.listening_stats_minutes_detail), disclosure = false)
+                    FluidListDivider()
+                    FluidListRow(title = stringResource(R.string.listening_stats_artists),
+                        subtitle = stringResource(R.string.listening_stats_artist_note), disclosure = false)
+                    FluidListDivider()
+                    FluidListRow(title = stringResource(R.string.listening_stats_period),
+                        subtitle = stringResource(R.string.listening_stats_range, time(period.from), time(period.until), period.zone.id),
+                        meta = stats?.let { stringResource(R.string.listening_stats_loaded, time(it.loadedAt)) }, disclosure = false)
+                }
             }
         }
         if (stats != null) {
             item("receipts-header") {
-                DetailToggle(stringResource(R.string.listening_stats_receipts), importsExpanded,
-                    "listening-stats-imports-toggle") { importsExpanded = !importsExpanded }
-            }
-            if (importsExpanded) item("receipts") {
-                FluidSectionFootnote(stringResource(R.string.listening_stats_receipts_detail))
-                FluidListGroup(Modifier.testTag("listening-stats-receipts-anchor"), glass = true) {
-                    if (stats.recentReceipts.isEmpty()) FluidListRow(
-                        title = stringResource(R.string.listening_stats_no_imports),
-                        subtitle = stringResource(R.string.listening_stats_no_imports_detail),
-                        disclosure = false,
-                    )
-                    stats.recentReceipts.forEachIndexed { index, receipt ->
-                        if (index > 0) FluidListDivider()
-                        val observed = if (receipt.observedFrom != null && receipt.observedUntil != null)
-                            stringResource(R.string.listening_stats_observed, time(receipt.observedFrom), time(receipt.observedUntil))
-                        else stringResource(R.string.listening_stats_observed_none)
-                        FluidListRow(
-                            title = stringResource(R.string.listening_stats_receipt_at, time(receipt.importedAt)),
-                            subtitle = observed,
-                            meta = stringResource(receiptStatus(receipt)),
-                            disclosure = false,
-                        )
+                key(state.request.session.access, period) {
+                    val disclosure = rememberFluidDisclosureState(initiallyExpanded = importsExpanded)
+                    FluidDisclosureGroup(
+                        title = stringResource(R.string.listening_stats_receipts),
+                        state = disclosure,
+                        backdrop = currentCanvasBackdrop(),
+                        onExpandedChange = { importsExpanded = it },
+                        modifier = Modifier.testTag("listening-stats-imports-toggle"),
+                    ) {
+                        Column(Modifier.testTag("listening-stats-receipts-anchor")) {
+                            FluidSectionFootnote(
+                                stringResource(R.string.listening_stats_receipts_detail),
+                                Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
+                            FluidListDivider()
+                            if (stats.recentReceipts.isEmpty()) FluidListRow(
+                                title = stringResource(R.string.listening_stats_no_imports),
+                                subtitle = stringResource(R.string.listening_stats_no_imports_detail),
+                                disclosure = false,
+                            )
+                            stats.recentReceipts.forEachIndexed { index, receipt ->
+                                if (index > 0) FluidListDivider()
+                                val observed = if (receipt.observedFrom != null && receipt.observedUntil != null)
+                                    stringResource(R.string.listening_stats_observed, time(receipt.observedFrom), time(receipt.observedUntil))
+                                else stringResource(R.string.listening_stats_observed_none)
+                                FluidListRow(
+                                    title = stringResource(R.string.listening_stats_receipt_at, time(receipt.importedAt)),
+                                    subtitle = observed,
+                                    meta = stringResource(receiptStatus(receipt)),
+                                    disclosure = false,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -411,6 +432,8 @@ private fun PartialNotice(backdrop: GlassBackdropState, demo: Boolean, modifier:
     val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = navigationBar + NoticeGap),
         contentAlignment = Alignment.Center) {
+        // Inert floating glass pane built on the engine's glassSurface (GlassRole.Floating):
+        // intentionally avoids FluidFloatingCapsule / Surface so touches pass through to rows behind it.
         Column(
             Modifier
                 .onSizeChanged { onHeight(with(density) { it.height.toDp() } + NoticeGap) }
@@ -533,45 +556,34 @@ private fun SongOfTheMonth(track: CatalogTrack, plays: String) {
 }
 
 @Composable
-private fun DetailToggle(title: String, expanded: Boolean, tag: String, onClick: () -> Unit) {
-    val detailState = stringResource(if (expanded) R.string.listening_stats_hide_details else R.string.listening_stats_show_details)
-    FluidListGroup(glass = true) {
-        FluidListRow(title = title, subtitle = "", disclosure = false,
-            modifier = Modifier.testTag(tag).semantics { stateDescription = detailState },
-            badge = { Icon(if (expanded) PhosphorIcons.Regular.CaretUp else PhosphorIcons.Regular.CaretDown, null) },
-            onClick = onClick)
-    }
-}
-
-@Composable
 private fun StatsTotals(plays: String, playsLabel: String, minutes: String, minutesLabel: String) {
     val scale = LocalDensity.current.fontScale
-    val playsColor = MaterialTheme.colorScheme.primary
-    val minutesColor = MaterialTheme.colorScheme.tertiary
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("listening-stats-totals")) {
         // The large text decides whether two metrics fit; narrow phones and large fonts stack.
         // Side by side the two panes share the taller one's height, whatever its label wraps to.
         if (maxWidth / scale >= 300.dp) Row(Modifier.height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric(plays, playsLabel, playsColor,
+            Metric(plays, playsLabel, FluidTone.Info,
                 Modifier.weight(1f).fillMaxHeight().testTag("listening-stats-plays"))
-            Metric(minutes, minutesLabel, minutesColor,
+            Metric(minutes, minutesLabel, FluidTone.Neutral,
                 Modifier.weight(1f).fillMaxHeight().testTag("listening-stats-minutes"))
         } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric(plays, playsLabel, playsColor, Modifier.testTag("listening-stats-plays"))
-            Metric(minutes, minutesLabel, minutesColor, Modifier.testTag("listening-stats-minutes"))
+            Metric(plays, playsLabel, FluidTone.Info, Modifier.testTag("listening-stats-plays"))
+            Metric(minutes, minutesLabel, FluidTone.Neutral, Modifier.testTag("listening-stats-minutes"))
         }
     }
 }
 
 @Composable
-private fun Metric(value: String, label: String, color: Color, modifier: Modifier = Modifier) {
-    FluidListGroup(modifier, glass = true) {
-        Column(Modifier.padding(PanePadding), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(value, style = FluidTextStyles.largeNumeric, color = color)
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+private fun Metric(value: String, label: String, tone: FluidTone, modifier: Modifier = Modifier) {
+    FluidMetricTile(
+        label = label,
+        value = value,
+        detail = "",
+        tone = tone,
+        glass = true,
+        modifier = modifier,
+    )
 }
 
 private fun Long.quantity(): Int = coerceAtMost(Int.MAX_VALUE.toLong()).toInt()

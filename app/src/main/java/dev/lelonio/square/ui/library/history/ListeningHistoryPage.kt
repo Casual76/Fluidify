@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +26,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSearchField
 import dev.antigravity.fluidengine.ui.fluid.FluidSearchLabels
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
+import dev.antigravity.fluidengine.ui.fluid.fluidGroupedItems
 import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
@@ -116,22 +116,22 @@ fun ListeningHistoryPage(
                             detail = stringResource(if (state.request.query.isBlank()) R.string.wf_i14_empty_detail else R.string.wf_i14_no_results_detail),
                         )
                     }
-                    // Engine 3.0.6 has no fluidGroupedItems. One keyed lazy item and opaque
-                    // Engine container per row avoids panel-position keys and giant glass layers.
-                    items(state.entries, key = { "wf_i14_event:${it.event.id}" }, contentType = { "wf_i14_event" }) { entry ->
+                    fluidGroupedItems(
+                        items = state.entries,
+                        key = { "wf_i14_event:${it.event.id}" },
+                        contentType = { "wf_i14_event" },
+                    ) { entry ->
                         val track = entry.event.track
                         val time = dates.format(Instant.ofEpochMilli(entry.playedAt))
                         val meta = if (entry.event.listenedMs == null)
                             stringResource(R.string.wf_i14_imported_time, time) else time
-                        FluidListGroup {
-                            FluidListRow(
-                                title = track.name, subtitle = track.artist, meta = meta,
-                                titleMaxLines = 2, subtitleMaxLines = 2,
-                                leading = { Artwork(track.artworkUrl, track.name, Modifier.size(48.dp), decodeSize = 48.dp) },
-                                leadingTile = false, disclosure = false,
-                                onClick = onPlay?.let { play -> { play(entry) } },
-                            )
-                        }
+                        FluidListRow(
+                            title = track.name, subtitle = track.artist, meta = meta,
+                            titleMaxLines = 2, subtitleMaxLines = 2,
+                            leading = { Artwork(track.artworkUrl, track.name, Modifier.size(48.dp), decodeSize = 48.dp) },
+                            leadingTile = false, disclosure = false,
+                            onClick = onPlay?.let { play -> { play(entry) } },
+                        )
                     }
                     state.next?.let { next ->
                         item("wf_i14_more") {
