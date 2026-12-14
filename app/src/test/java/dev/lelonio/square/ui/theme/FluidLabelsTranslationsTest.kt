@@ -10,16 +10,22 @@ import org.w3c.dom.Element
 
 class FluidLabelsTranslationsTest {
     @Test
-    fun `engine labels have complete translations with matching formats`() {
+    fun `engine labels have complete translations with matching formats`() = checkEngineFile("fluid_labels.xml")
+
+    /** Engine R38 (FY-62): the confirmation's whole-screen layer has a name TalkBack reads. */
+    @Test
+    fun `the confirmation's dismiss label has complete translations`() = checkEngineFile("fluid_confirmation.xml")
+
+    private fun checkEngineFile(name: String) {
         val workingDir = File(checkNotNull(System.getProperty("user.dir"))).absoluteFile
         val root = generateSequence(workingDir) { it.parentFile }
             .firstOrNull { it.resolve("settings.gradle.kts").isFile && it.resolve("app/build.gradle.kts").isFile }
             ?: error("Fluidify checkout not found from $workingDir")
-        val engineFile = root.resolve("engine/engine-ui/src/main/res/values/fluid_labels.xml")
+        val engineFile = root.resolve("engine/engine-ui/src/main/res/values/$name")
         val defaults = readResources(engineFile)
 
         for (locale in listOf("pt", "fr", "de", "es", "tr", "hi")) {
-            val translations = readResources(root.resolve("app/src/main/res/values-$locale/fluid_labels.xml"))
+            val translations = readResources(root.resolve("app/src/main/res/values-$locale/$name"))
             assertEquals("$locale missing keys", emptySet<String>(), defaults.keys - translations.keys)
             assertEquals("$locale extra keys", emptySet<String>(), translations.keys - defaults.keys)
 

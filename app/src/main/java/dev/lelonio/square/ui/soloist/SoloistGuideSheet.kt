@@ -47,6 +47,7 @@ import com.adamglin.phosphoricons.regular.WifiHigh
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidTextField
+import dev.antigravity.fluidengine.ui.fluid.FluidTextFieldErrorStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidWelcomeFeature
 import dev.antigravity.fluidengine.ui.fluid.FluidWelcomePage
 import dev.antigravity.fluidengine.ui.fluid.FluidWelcomeSheet
@@ -54,7 +55,6 @@ import dev.antigravity.fluidengine.ui.fluid.action.FluidActionState
 import dev.antigravity.fluidengine.ui.fluid.action.FluidDropletActionButton
 import dev.antigravity.fluidengine.ui.fluid.fluidSweepOrigin
 import dev.lelonio.square.R
-import dev.lelonio.square.ui.components.fieldErrorStyle
 import dev.lelonio.square.playback.soloist.Soloist
 import dev.lelonio.square.playback.soloist.SoloistGuide
 import dev.lelonio.square.playback.soloist.SoloistGuideProblem
@@ -287,8 +287,9 @@ private fun ColumnScope.DownloadStep(state: SoloistGuideState?, onClose: () -> U
 /**
  * The key's field: the engine's secret field (dots, an eye to check it, the password keyboard with
  * no suggestions and nothing learned, a password for TalkBack), with the exact reason the key was
- * not taken under it, there until the next key is saved. The reason goes in the engine's error
- * pill only if it is short enough for it ([fieldErrorStyle]); today none is, so it is the red line.
+ * not taken under it, there until the next key is saved, in the engine's error pill. Since engine
+ * R38 (FY-64) the pill wraps as far as the sentence needs, so the whole instruction is read even at
+ * 200% on a phone (`SaltoNarrowPhoneTest`).
  */
 @Composable
 internal fun SoloistKeyField(
@@ -305,9 +306,7 @@ internal fun SoloistKeyField(
         secret = true,
         isError = error != null,
         supportingText = error?.let { stringResource(it) },
-        // The three reasons are sentences with an instruction: none fits the pill's two lines at
-        // 200% on a phone, so they stay the red line, which wraps (fieldErrorStyle, SE-5).
-        errorStyle = fieldErrorStyle(error),
+        errorStyle = FluidTextFieldErrorStyle.Pill,
         modifier = modifier.fillMaxWidth().testTag(SOLOIST_KEY_FIELD_TAG),
     )
 }
@@ -326,14 +325,14 @@ internal fun SoloistDownloadAction(
     modifier: Modifier = Modifier,
 ) {
     FluidDropletActionButton(
-        // Short words (Salto Estetico review): the droplet's label is one line, and at 200% on a
-        // phone a longer one is cut. The step's title and text say the rest.
-        label = stringResource(R.string.salto_soloist_download),
+        // The guide's own words: since engine R38 (FY-61) the droplet's label wraps and the capsule
+        // grows, so at 200% on a phone nothing is cut (SaltoNarrowPhoneTest).
+        label = stringResource(R.string.soloist_guide_download_button),
         state = soloistDownloadAction(done, downloading, failed),
         onClick = onClick,
         pendingLabel = stringResource(R.string.salto_soloist_downloading),
         successLabel = stringResource(R.string.salto_soloist_downloaded),
-        errorLabel = stringResource(R.string.salto_soloist_retry),
+        errorLabel = stringResource(R.string.soloist_retry),
         icon = PhosphorIcons.Regular.DownloadSimple,
         modifier = modifier
             .fluidSweepOrigin(key = SoloistReady.SWEEP_DOWNLOAD)
@@ -355,12 +354,12 @@ internal fun SoloistPairAction(
     modifier: Modifier = Modifier,
 ) {
     FluidDropletActionButton(
-        label = stringResource(R.string.salto_soloist_connect),
+        label = stringResource(R.string.soloist_guide_pair_start),
         state = soloistPairAction(done, pairing, problem),
         onClick = onClick,
         pendingLabel = stringResource(R.string.salto_soloist_connecting),
         successLabel = stringResource(R.string.salto_soloist_connected),
-        errorLabel = stringResource(R.string.salto_soloist_retry),
+        errorLabel = stringResource(R.string.soloist_retry),
         icon = PhosphorIcons.Regular.Devices,
         modifier = modifier
             .fluidSweepOrigin(key = SoloistReady.SWEEP_PAIR)

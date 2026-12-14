@@ -411,4 +411,5 @@
     <string name="fluid_label_sidebar_expanded">Expandida</string>
     <string name="fluid_label_sidebar_collapsed">Contraída</string>
     <string name="fluid_label_close_sidebar">Cerrar barra lateral</string>
+    <string name="fluid_label_licenses_sources">Código fuente</string>
 </resources>

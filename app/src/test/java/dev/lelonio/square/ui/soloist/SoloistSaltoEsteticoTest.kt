@@ -46,12 +46,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.MutableState
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.unit.dp
 import dev.antigravity.fluidengine.ui.fluid.FluidSweepController
-import dev.antigravity.fluidengine.ui.fluid.FluidTextFieldErrorStyle
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidSweepController
-import dev.lelonio.square.ui.components.fieldErrorStyle
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNull
 
@@ -139,7 +136,7 @@ class SoloistSaltoEsteticoTest {
         fun node() = compose.onNodeWithTag(SOLOIST_DOWNLOAD_ACTION_TAG)
         fun said() = node().fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
 
-        assertEquals(string(R.string.salto_soloist_download), said())
+        assertEquals(string(R.string.soloist_guide_download_button), said())
         node().assertIsEnabled().assertHasClickAction().performClick()
         compose.runOnIdle { assertEquals(1, taps); downloading.value = true }
 
@@ -147,7 +144,7 @@ class SoloistSaltoEsteticoTest {
         node().assertIsNotEnabled()
 
         compose.runOnIdle { downloading.value = false; failed.value = true }
-        assertEquals(string(R.string.salto_soloist_retry), said())
+        assertEquals(string(R.string.soloist_retry), said())
         node().assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
         compose.runOnIdle { assertEquals(2, taps); failed.value = false; done.value = true }
 
@@ -168,14 +165,14 @@ class SoloistSaltoEsteticoTest {
         fun node() = compose.onNodeWithTag(SOLOIST_PAIR_ACTION_TAG)
         fun said() = node().fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
 
-        assertEquals(string(R.string.salto_soloist_connect), said())
+        assertEquals(string(R.string.soloist_guide_pair_start), said())
         node().performClick()
         compose.runOnIdle { assertEquals(1, taps); pairing.value = true }
         assertEquals(string(R.string.salto_soloist_connecting), said())
         node().assertIsNotEnabled()
 
         compose.runOnIdle { pairing.value = false; problem.value = SoloistGuideProblem.PAIRING_TIMED_OUT }
-        assertEquals(string(R.string.salto_soloist_retry), said())
+        assertEquals(string(R.string.soloist_retry), said())
         node().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(2, taps); problem.value = null; done.value = true }
         assertEquals(string(R.string.salto_soloist_connected), said())
@@ -184,13 +181,12 @@ class SoloistSaltoEsteticoTest {
 
     // ---- The key's error pill --------------------------------------------------------------------
 
-    @Test fun `the key's exact error is said whole under the field, as the red line`() {
-        // The three reasons are sentences with an instruction: too long for the pill's two lines at
-        // 200% on a phone, so the field keeps the red line, which wraps (Salto Estetico review).
-        for (reason in listOf(
-            R.string.soloist_guide_key_refused, R.string.soloist_guide_key_account_refused, R.string.soloist_guide_key_failed,
-        )) assertEquals(FluidTextFieldErrorStyle.Inline, fieldErrorStyle(reason))
+    /** The engine's error pill saying [text]: the one node that is both a polite live region and an error. */
+    private fun pill(text: String) =
+        SemanticsMatcher.expectValue(SemanticsProperties.Error, text) and
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)
 
+    @Test fun `the key's exact error is said whole under the field, in the pill`() {
         val error = mutableStateOf<Int?>(null)
         compose.setContent { Host { SoloistKeyField(value = "", onValueChange = {}, error = error.value) } }
         val refused = string(R.string.soloist_guide_key_refused)
@@ -198,8 +194,10 @@ class SoloistSaltoEsteticoTest {
 
         compose.runOnIdle { error.value = R.string.soloist_guide_key_refused }
         compose.waitForIdle()
-        // Whole at 200% on a phone, in eight languages: SaltoNarrowPhoneTest (real text measurement).
+        // The sentence is in the engine's pill, which since R38 (FY-64) wraps instead of cutting at
+        // two lines. Whole at 200% on a phone, in eight languages: SaltoNarrowPhoneTest.
         compose.onNodeWithText(refused, useUnmergedTree = true).assertExists()
+        compose.onNode(pill(refused), useUnmergedTree = true).assertExists()
 
         // Another reason replaces it; none takes it away.
         compose.runOnIdle { error.value = R.string.soloist_guide_key_account_refused }
@@ -309,9 +307,16 @@ class SoloistSaltoEsteticoTest {
         assertTrue(SoloistReady.visible.value)
         val done = compose.onNodeWithTag(FluidConfirmationTestTags.ActionButton, useUnmergedTree = true)
         done.assertExists()
-        // The whole-screen layer is no button for TalkBack: «Done» is the one way out it offers.
-        compose.onNodeWithTag(FluidConfirmationTestTags.Overlay)
-            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+        // Since engine R38 (FY-62) the whole-screen layer is no nameless button: it has the engine's
+        // «Close» as its name, its click label and a Dismiss action. «Done» stays the button TalkBack
+        // finds after the words.
+        val dismiss = string(dev.antigravity.fluidengine.ui.R.string.fluid_confirmation_dismiss)
+        val layer = compose.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(dismiss)) and
+                SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss),
+        )
+        layer.assertExists()
+        assertEquals(dismiss, layer.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
         compose.onNodeWithText(string(R.string.salto_soloist_ready_close), useUnmergedTree = true).assertExists()
         compose.onNodeWithText(string(R.string.salto_soloist_ready_close)).performClick()
         compose.mainClock.advanceTimeBy(1_000)

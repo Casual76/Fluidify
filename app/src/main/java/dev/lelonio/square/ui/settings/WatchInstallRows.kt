@@ -30,9 +30,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.antigravity.fluidengine.ui.fluid.FluidIndeterminateBar
 import dev.antigravity.fluidengine.ui.fluid.FluidProgressBar
 import dev.antigravity.fluidengine.ui.fluid.FluidTextField
+import dev.antigravity.fluidengine.ui.fluid.FluidTextFieldErrorStyle
 import dev.lelonio.square.R
 import dev.lelonio.square.SquareApplication
-import dev.lelonio.square.ui.components.fieldErrorStyle
 import dev.lelonio.square.wear.install.WatchInstaller
 
 /**
@@ -104,8 +104,8 @@ internal fun WatchInstallRows(app: SquareApplication) {
         )
         // The engine's field, which is the one the rest of the app's forms are made of: Material's
         // outlined box was the only one of its kind on these pages. Its label sits above the box; an
-        // error is the engine's pill of tinted glass under it (F8.142b) when the message is short
-        // enough for it, and the red line otherwise (see fieldErrorStyle).
+        // error is the engine's pill of tinted glass under it (F8.142b), whole however long it is
+        // (engine R38, FY-64).
         WatchInstallField(
             value = shownAddress,
             onValueChange = {
@@ -196,8 +196,8 @@ internal fun WatchInstallRows(app: SquareApplication) {
 
 /**
  * One of the three fields: the engine's field with its label above, and under it the error, or the
- * hint when there is none. The error takes the pill only when it is short enough for it
- * ([fieldErrorStyle]); a longer one is the red line, which wraps and is never cut.
+ * hint when there is none. The error is the engine's pill, which since R38 (FY-64) wraps as far as
+ * the sentence needs and never cuts it.
  */
 @Composable
 internal fun WatchInstallField(
@@ -215,7 +215,7 @@ internal fun WatchInstallField(
         label = stringResource(label),
         isError = error != null,
         supportingText = (error ?: hint)?.let { stringResource(it) },
-        errorStyle = fieldErrorStyle(error),
+        errorStyle = FluidTextFieldErrorStyle.Pill,
         singleLine = true,
         keyboardOptions = keyboardOptions,
         modifier = modifier,
@@ -239,8 +239,8 @@ internal data class WatchInstallFieldErrors(
  *   phone has to find it by itself). The others — the network, a timeout, a pairing that failed
  *   for an unknown reason, the download, the install — are about the whole attempt and stay in
  *   the line under the fields.
- * - The code's message is the short one (it fits the pill); the line under the fields keeps the
- *   longer sentence that says to check the code and try again.
+ * - The code's message is the short one; the line under the fields keeps the longer sentence that
+ *   says to check the code and try again, so the two do not repeat each other.
  */
 internal fun watchInstallFieldErrors(
     addressInvalid: Boolean,

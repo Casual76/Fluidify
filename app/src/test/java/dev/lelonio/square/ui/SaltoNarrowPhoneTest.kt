@@ -23,7 +23,9 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -40,7 +42,6 @@ import dev.antigravity.fluidengine.ui.fluid.LocalGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.lelonio.square.R
 import dev.lelonio.square.playback.soloist.SoloistGuideProblem
-import dev.lelonio.square.ui.components.PillSafeFieldErrors
 import dev.lelonio.square.ui.player.PlayerPanel
 import dev.lelonio.square.ui.player.PlayerPanelSection
 import dev.lelonio.square.ui.settings.WatchInstallField
@@ -63,9 +64,10 @@ import org.robolectric.annotation.GraphicsMode
  * the widths the screens really give:
  *
  * - the fields' errors (the watch's three fields, 284 dp: 360 − 2×20 of the settings page − 2×18 of
- *   the rows; the Soloist key, 328 dp: 360 − 2×16 of the guide's page) are whole, in the pill or in
- *   the red line;
- * - the droplets (download and pairing, every state) stay narrower than the guide's 328 dp;
+ *   the rows; the Soloist key, 328 dp: 360 − 2×16 of the guide's page) are whole, in the engine's
+ *   pill, which wraps since engine R38 (FY-64);
+ * - the droplets (download and pairing, every state) stay inside the guide's 328 dp with their words
+ *   whole, wrapping when they must since engine R38 (FY-61);
  * - the player's two tabs keep whole words.
  */
 @RunWith(AndroidJUnit4::class)
@@ -151,13 +153,11 @@ class SaltoNarrowPhoneTest {
             "rights=${(0 until layout.lineCount).map { layout.getLineRight(it) }} " +
             "ends=${(0 until layout.lineCount).map { layout.getLineEnd(it) }}/${layout.layoutInput.text.length}"
 
-    @Test fun `the fields' errors are whole, in the pill or in the red line`() {
+    @Test fun `the fields' errors are whole, in the pill`() {
         val watch = listOf(R.string.salto_watch_code_invalid, R.string.watch_install_not_found)
         val key = listOf(
             R.string.soloist_guide_key_refused, R.string.soloist_guide_key_account_refused, R.string.soloist_guide_key_failed,
         )
-        // Every message allowed in the pill is among those measured here.
-        assertTrue(watch.containsAll(PillSafeFieldErrors))
         compose.setContent {
             Host {
                 for (language in languages) InLanguage(language) {
@@ -173,7 +173,18 @@ class SaltoNarrowPhoneTest {
         compose.waitForIdle()
         for (language in languages) {
             val words = localized(language)
-            for (message in watch + key) assertWhole(words.getString(message), language)
+            for (message in watch + key) {
+                val text = words.getString(message)
+                assertWhole(text, language)
+                // Shown by the engine's pill (a polite live region carrying the error), not by a red line.
+                val pill = SemanticsMatcher.expectValue(SemanticsProperties.Error, text) and
+                    SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)
+                assertTrue(
+                    "$language: «$text» is not in the pill",
+                    compose.onAllNodes(hasText(text) and hasAnyAncestor(pill), useUnmergedTree = true)
+                        .fetchSemanticsNodes().isNotEmpty(),
+                )
+            }
         }
     }
 
@@ -210,11 +221,36 @@ class SaltoNarrowPhoneTest {
         compose.mainClock.advanceTimeBy(3_000)
         compose.waitForIdle()
         val limit = with(compose.density) { guideWidth.toPx() }
-        for (tag in tags) {
+        fun check(tag: String, label: String) {
             val width = compose.onNodeWithTag(tag).fetchSemanticsNode().size.width
-            // The engine caps the droplet at its parent's width and then cuts the label with «…»:
-            // a droplet narrower than the guide is one whose label is whole.
-            assertTrue("$tag is $width px, the guide $limit px", width < limit - 1f)
+            assertTrue("$tag is $width px, the guide $limit px", width <= limit + 1f)
+            // Since engine R38 (FY-61) a label too long for one line wraps and the capsule grows: the
+            // words the droplet shows are whole, never cut with «…».
+            val nodes = compose.onAllNodes(hasText(label) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
+                .fetchSemanticsNodes().filter { layouts(it).isNotEmpty() }
+            assertTrue("$tag: «$label» is not shown", nodes.isNotEmpty())
+            for (node in nodes) for (layout in layouts(node)) {
+                assertFalse("$tag: «$label» is cut: ${describe(layout)}", cut(layout))
+            }
+        }
+        for (language in languages) {
+            val words = localized(language)
+            downloads.forEachIndexed { i, (done, downloading, failed) ->
+                check("download-$language-$i", words.getString(when {
+                    done -> R.string.salto_soloist_downloaded
+                    downloading -> R.string.salto_soloist_downloading
+                    failed -> R.string.soloist_retry
+                    else -> R.string.soloist_guide_download_button
+                }))
+            }
+            pairings.forEachIndexed { i, (done, pairing, problem) ->
+                check("pair-$language-$i", words.getString(when {
+                    done -> R.string.salto_soloist_connected
+                    pairing -> R.string.salto_soloist_connecting
+                    problem != null -> R.string.soloist_retry
+                    else -> R.string.soloist_guide_pair_start
+                }))
+            }
         }
     }
 

@@ -42,7 +42,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
@@ -228,10 +227,6 @@ fun SettingsScreen(
     @Suppress("NAME_SHADOWING")
     val open = SettingsPage.entries.firstOrNull { it.name == key }
 
-    // The elastic edge every page in the family has; see the engine's
-    // FluidOverscroll. Two modifiers on purpose: only the content travels.
-    val overscroll = rememberFluidEdgeOverscroll()
-
     // The heading belongs to the page, not to the window.
     //
     // It used to be a row inside the list that simply scrolled away and left
@@ -240,6 +235,16 @@ fun SettingsScreen(
     // travelling from one home to the other, which is the engine's own handover
     // rather than an imitation of it.
     val listState = rememberLazyListState()
+
+    // The elastic edge every page in the family has; see the engine's
+    // FluidOverscroll. Two modifiers on purpose: only the content travels.
+    // The bottom edge gives only when the list can scroll, as in FluidScreen:
+    // on a page shorter than the window (the root list, App) a pull past the
+    // end carried the rows up under the title, which stays below the bar, and
+    // the first row ran over it (AC-V1 on the Tab S9). The top edge always gives.
+    val overscroll = rememberFluidEdgeOverscroll(
+        canScroll = { listState.canScrollForward || listState.canScrollBackward },
+    )
     val title = stringResource(open?.title ?: R.string.settings)
     val collapse = rememberFluidTitleCollapse(title, listState)
     // What this page's own body looks like, recorded on its own. Combined with
@@ -273,8 +278,12 @@ fun SettingsScreen(
         overscrollEffect = null,
     ) {
         item("top") {
-            // The title spans the page; the 20 dp on the list's sides are for the groups.
-            Box(Modifier.bleedHorizontal(20.dp)) { FluidCollapsingTitle(title, collapse) }
+            // Inside the list's 20 dp, like the groups: it is the margin the collapse computes the
+            // title's anchor from (rememberFluidTitleCollapse, FluidScreenDefaults.HorizontalPadding).
+            // The bar's copy, which is the one seen while the title morphs, already stood there; this
+            // copy is the one seen when it does not (text at 130% and more, Remove animations, a title
+            // on two lines), and stretched to the page's edges it lost its margin (AC-V2 on the Tab S9).
+            FluidCollapsingTitle(title, collapse)
         }
 
         if (open == null) item("pages") {
@@ -679,14 +688,6 @@ fun SettingsScreen(
     // The Soloist guide, over every page of the settings (S6).
     dev.lelonio.square.ui.soloist.SoloistGuideHost()
     }
-}
-
-/** Lets a child use [by] more on each side than its parent gives: the list pads its groups, not its title. */
-private fun Modifier.bleedHorizontal(by: androidx.compose.ui.unit.Dp): Modifier = layout { measurable, constraints ->
-    val extra = by.roundToPx()
-    val width = constraints.maxWidth + 2 * extra
-    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-    layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
 }
 
 /** The list of pages, under the pages themselves in the settings' own stack. */
