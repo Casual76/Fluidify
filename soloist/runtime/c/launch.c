@@ -4,7 +4,9 @@
  * 62633757 (1649147f, 8e847e28). Changed for Fluidify: a fixed-address
  * (ET_EXEC) image is placed with MAP_FIXED_NOREPLACE, not MAP_FIXED, and
  * refused if its address is taken. Soloist is a PIE, so the path it takes is
- * Square's. See LICENSES/Square-Soloist.md.
+ * Square's. The private control listener and the pairing supervisor (S8) and
+ * the refusal to run as Crashpad's handler (14/12) are Fluidify's too. See
+ * LICENSES/Square-Soloist.md.
  */
 /* Starts Soloist on Android for an app targeting API 29 and later.
  *
@@ -385,6 +387,14 @@ static int supervise_pairing(void) {
 }
 
 int main(int argc, char **argv) {
+    /* Fluidify (14/12): Soloist starts Crashpad's handler by running
+     * /proc/self/exe, which is this launcher, with --type=crashpad-handler.
+     * libsqguard blocks that spawn; should one get here anyway, it ends now,
+     * before reading anything: no crash report leaves for Spotify. */
+    if (argc > 1 && strncmp(argv[1], "--type=", 7) == 0) {
+        fprintf(stderr, "SQLAUNCH crashpad handler not started\n");
+        return 0;
+    }
     if (argc < 3) {
         fprintf(stderr, "usage: %s <binary> <loader> [--library-path <dir>] @BIN [args...]\n", argv[0]);
         return 2;
