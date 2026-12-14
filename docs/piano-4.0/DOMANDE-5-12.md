@@ -45,3 +45,7 @@ Raccolte di mattina mentre eri fuori. Te le faccio in chat con le domande a scel
 - **Link «Licenze di Square»** nell'app: su `master`.
 
 Le modifiche (indirizzo dei sorgenti, testo A in 8 lingue, link su `master`, rischio accettato nei documenti) le fa l'agente Sol del giro 2 delle correzioni di sicurezza, sullo stesso ramo.
+
+## 14/12 · Da confermare: le credenziali di Soloist dopo un collegamento a metà
+
+Quando il PC collega Soloist ma Fluidify poi non riesce a parlargli entro 10 minuti, oggi l'app cancella tutto e bisogna ricollegarsi da capo. Ho scelto di **tenerle**: Soloist si ferma e la pagina dice «Collegato, ma Fluidify non riesce a parlare con Soloist» con «Riprova». Si cancellano ancora se esci dall'account, se cambi account o con «Dimentica e ricollega». Se preferisci la regola di prima (cancellare sempre dopo 10 minuti), dimmelo e la rimetto.
