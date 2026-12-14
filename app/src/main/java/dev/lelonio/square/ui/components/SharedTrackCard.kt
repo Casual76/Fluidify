@@ -1,22 +1,14 @@
 package dev.lelonio.square.ui.components
 
-import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import dev.antigravity.fluidengine.ui.fluid.FluidButton
+import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,10 +20,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -45,7 +35,6 @@ import com.adamglin.phosphoricons.fill.Play
 import com.adamglin.phosphoricons.regular.Plus
 import dev.lelonio.square.R
 import dev.lelonio.square.data.CatalogTrack
-import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.lelonio.square.ui.theme.rememberArtworkPalette
 import dev.lelonio.square.ui.theme.softShadow
 import androidx.compose.ui.res.stringResource
@@ -201,32 +190,18 @@ private fun CardButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = FluidCapsuleShape
-    Row(
-        modifier
-            .clip(shape)
-            .background(
-                if (filled) dev.lelonio.square.ui.theme.Ink else dev.lelonio.square.ui.theme.glassFilm(0.12f),
-                shape,
+    FluidButton(
+        text = label,
+        onClick = onClick,
+        modifier = modifier,
+        style = if (filled) FluidButtonStyle.Filled else FluidButtonStyle.Tinted,
+        fillWidth = true,
+        leading = {
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
             )
-            .fluidPressable(onClick = onClick, pressedScale = 0.94f)
-            .padding(vertical = 14.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = if (filled) dev.lelonio.square.ui.theme.InkInverse else dev.lelonio.square.ui.theme.Ink,
-            modifier = Modifier.size(18.dp),
-        )
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = if (filled) dev.lelonio.square.ui.theme.InkInverse else dev.lelonio.square.ui.theme.Ink,
-            maxLines = 1,
-            modifier = Modifier.padding(start = 8.dp),
-        )
-    }
+        },
+    )
 }

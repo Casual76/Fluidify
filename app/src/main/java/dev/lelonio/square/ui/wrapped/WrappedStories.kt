@@ -268,6 +268,7 @@ fun WrappedStories(
     // A story as a picture (Alessio, 4/12): drawn off screen by the engine, then the engine's Share
     // sheet over the stories. Only on the listener's tap; one at a time. The story waits meanwhile.
     val renderer = rememberFluidShareImageRenderer()
+    val notifications = dev.antigravity.fluidengine.ui.fluid.LocalFluidNotificationHostState.current
     val shareFailed = stringResource(R.string.wrapped_share_failed)
     val shareTitle = stringResource(R.string.wrapped_share)
     val heading = stringResource(R.string.wrapped_title, year)
@@ -298,7 +299,16 @@ fun WrappedStories(
         } catch (failed: Exception) {
             if (stillViewing()) {
                 android.util.Log.w("FluidifyWrapped", "share: " + failed.javaClass.simpleName)
-                android.widget.Toast.makeText(context, shareFailed, android.widget.Toast.LENGTH_SHORT).show()
+                if (notifications != null) {
+                    notifications.show(
+                        dev.antigravity.fluidengine.ui.fluid.FluidNotification.result(
+                            success = false,
+                            title = shareFailed,
+                        ),
+                    )
+                } else {
+                    android.widget.Toast.makeText(context, shareFailed, android.widget.Toast.LENGTH_SHORT).show()
+                }
             }
             if (request === started) endShare()
         }

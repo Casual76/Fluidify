@@ -9,13 +9,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.antigravity.fluidengine.ui.fluid.FluidNotification
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidLabels
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidNotificationHostState
 import dev.antigravity.fluidengine.ui.fluid.share.FluidShareItem
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -28,16 +31,27 @@ import kotlinx.coroutines.withContext
 internal fun rememberWrappedFileSave(): (FluidShareItem) -> Boolean {
     val context = LocalContext.current
     val labels = LocalFluidLabels.current.viewer.share
+    val notifications = LocalFluidNotificationHostState.current
+    val scope = rememberCoroutineScope()
     val save: WrappedFileSave = viewModel()
     val contract = remember { ActivityResultContracts.CreateDocument(WrappedShare.MIME) }
     var pending by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val showNotice: (Boolean, String) -> Unit = { success, message ->
+        if (notifications != null) {
+            scope.launch {
+                notifications.show(FluidNotification.result(success = success, title = message))
+            }
+        } else {
+            Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
+        }
+    }
     val picker = rememberLauncherForActivityResult(contract) { destination ->
         val source = pending
         pending = null
         if (source != null && destination != null) {
             save.copy(context.contentResolver, source, destination) { copied ->
                 val message = if (copied) labels.saved else labels.saveFailed
-                Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
+                showNotice(copied, message)
             }
         }
     }
@@ -51,7 +65,7 @@ internal fun rememberWrappedFileSave(): (FluidShareItem) -> Boolean {
                 true
             } else {
                 pending = null
-                Toast.makeText(context, labels.saveFailed, Toast.LENGTH_SHORT).show()
+                showNotice(false, labels.saveFailed)
                 false
             }
         }

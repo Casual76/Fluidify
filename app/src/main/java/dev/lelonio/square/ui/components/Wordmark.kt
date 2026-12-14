@@ -162,12 +162,10 @@ fun AppPlate(
         if (dev.lelonio.square.ui.theme.onDarkPage) Color.White else Color.Black,
         0.55f,
     )
-    GlassButton(
-        onClick = {},
-        isInteractive = false,
+    InertGlassDisc(
+        size = size,
         flat = true,
         modifier = modifier
-            .size(size)
             // Brightest at the top left and gone by the bottom right, which is
             // the one thing an even ring cannot do: a flat rim reads as a
             // sticker, a graded one as an edge catching light.
@@ -180,10 +178,13 @@ fun AppPlate(
                 ),
                 androidx.compose.foundation.shape.CircleShape,
             ),
-        contentHeight = size,
-        contentPadding = 0.dp,
     ) {
-        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .size(size)
+                .clip(androidx.compose.foundation.shape.CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
             // Over the glass rather than under it.
             //
             // The material draws a film across whatever it is given, and a wash

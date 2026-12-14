@@ -4,7 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,7 +45,7 @@ fun ExplicitMark(
         modifier = modifier
             .clearAndSetSemantics { contentDescription = spoken }
             .sizeIn(minWidth = 15.dp, minHeight = 15.dp)
-            .background(color, RoundedCornerShape(3.dp))
+            .background(color, ContinuousCornerShape(3.dp))
             .padding(horizontal = 3.dp),
         contentAlignment = Alignment.Center,
     ) {

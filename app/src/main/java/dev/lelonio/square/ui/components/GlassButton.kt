@@ -2,12 +2,15 @@ package dev.lelonio.square.ui.components
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -217,6 +220,46 @@ internal fun paneTintOnPhoto(): GlassTint =
     }
 
 /**
+ * Inert decorative glass disc built directly on the engine's [Modifier.glassControlSurface]
+ * (`interactive = false`). Keeps the same lens, rim and full brightness as [FluidGlassIconButton]
+ * without press gestures or disabled alpha dimming — used for the morphing transport proxy in
+ * [RoundGlassButton] (`isInteractive = false`) and the home header logo plate ([AppPlate]).
+ */
+@Composable
+internal fun InertGlassDisc(
+    size: Dp,
+    modifier: Modifier = Modifier,
+    flat: Boolean = false,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val onPicture = dev.lelonio.square.ui.theme.LocalOnPicture.current
+    val optics = remember(flat, onPicture) {
+        val base = GlassDefaults.buttonOptics()
+        when {
+            flat -> base.copy(blurScale = 0f, backdropResolution = 0.4f)
+            onPicture -> base
+            else -> base.copy(backdropResolution = 0.4f)
+        }
+    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .glassControlSurface(
+                backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
+                shape = CircleShape,
+                tint = if (onPicture) controlTintOnPhoto() else GlassDefaults.controlTint(),
+                optics = optics,
+                interactive = false,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            content()
+        }
+    }
+}
+
+/**
  * The engine's round glass button, at whatever size the caller asks for.
  *
  * Lived in PlayerScreen while the player was the only screen with a transport,
@@ -249,15 +292,9 @@ internal fun RoundGlassButton(
     content: @Composable () -> Unit,
 ) {
     if (!isInteractive) {
-        // The picture: the same material, nothing to press. The engine's
-        // button has no inert form, and a disabled one would draw dimmed.
-        GlassButton(
-            onClick = {},
-            modifier = modifier.size(size),
-            isInteractive = false,
-            contentHeight = size,
-            contentPadding = 0.dp,
-        ) {
+        // Decorative glass disc built directly on Modifier.glassControlSurface(interactive = false),
+        // keeping full brightness and matching lens material without disabled dimming.
+        InertGlassDisc(size = size, modifier = modifier) {
             content()
         }
         return

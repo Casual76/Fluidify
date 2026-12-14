@@ -1,27 +1,30 @@
 package dev.lelonio.square.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.antigravity.fluidengine.ui.fluid.FluidNotification
+import dev.antigravity.fluidengine.ui.fluid.FluidNotificationAction
+import dev.antigravity.fluidengine.ui.fluid.FluidNotificationPlacement
+import dev.antigravity.fluidengine.ui.fluid.FluidNotificationResult
+import dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidNotificationHostState
+import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
+import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.lelonio.square.R
-import dev.antigravity.fluidengine.ui.fluid.fluidPressable
-import dev.lelonio.square.ui.player.GlassSurface
+
+private const val SESSION_EXPIRED_GROUP = "web-api-session-expired"
+private const val SESSION_EXPIRED_DURATION_MS = 24L * 60L * 60L * 1_000L
 
 /**
  * The one thing an expired Web API session should cost the listener: a tap.
@@ -40,51 +43,70 @@ fun SessionExpiredNotice(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = slideInVertically { -it } + fadeIn(),
-        exit = slideOutVertically { -it } + fadeOut(),
-        modifier = modifier,
-    ) {
-        GlassSurface(
-            shape = dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape(26.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        ) {
-            Column(
-                Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    stringResource(R.string.web_api_expired_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = dev.lelonio.square.ui.theme.Ink,
-                )
-                Text(
-                    stringResource(R.string.web_api_expired_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.75f),
-                )
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.web_api_expired_action),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = dev.lelonio.square.ui.theme.Ink,
-                        modifier = Modifier.fluidPressable(onClick = onReconnect),
-                    )
-                    Text(
-                        stringResource(R.string.later),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.6f),
-                        modifier = Modifier.fluidPressable(onClick = onDismiss),
-                    )
+    val notifications = LocalFluidNotificationHostState.current
+    val title = stringResource(R.string.web_api_expired_title)
+    val body = stringResource(R.string.web_api_expired_body)
+    val reconnectLabel = stringResource(R.string.web_api_expired_action)
+    val laterLabel = stringResource(R.string.later)
+    val currentVisible by rememberUpdatedState(visible)
+    val currentReconnect by rememberUpdatedState(onReconnect)
+    val currentDismiss by rememberUpdatedState(onDismiss)
+
+    if (notifications != null) {
+        var generation by remember { mutableIntStateOf(0) }
+        val activeNotice = remember { arrayOfNulls<FluidNotification>(1) }
+        LaunchedEffect(visible) {
+            if (!visible) {
+                activeNotice[0]?.let { current ->
+                    if (notifications.updateCurrent(current)) notifications.dismissCurrent()
                 }
+                activeNotice[0] = null
+                return@LaunchedEffect
+            }
+            generation++
+            val notice = FluidNotification(
+                id = "$SESSION_EXPIRED_GROUP-$generation",
+                title = title,
+                message = body,
+                tone = FluidNotificationTone.Warning,
+                durationMillis = SESSION_EXPIRED_DURATION_MS,
+                inlineActions = listOf(
+                    FluidNotificationAction(reconnectLabel) { currentReconnect() },
+                    FluidNotificationAction(laterLabel) { currentDismiss() },
+                ),
+                replaceGroup = SESSION_EXPIRED_GROUP,
+                placement = FluidNotificationPlacement.Top,
+            )
+            activeNotice[0] = notice
+            val result = notifications.showForResult(notice)
+            if (activeNotice[0] === notice) activeNotice[0] = null
+            if (result == FluidNotificationResult.Dismissed && currentVisible) {
+                currentDismiss()
             }
         }
+        DisposableEffect(notifications) {
+            onDispose {
+                activeNotice[0]?.let { current ->
+                    if (notifications.updateCurrent(current)) notifications.dismissCurrent()
+                }
+                activeNotice[0] = null
+            }
+        }
+        return
+    }
+
+    if (visible) {
+        FluidInlineMessage(
+            title = title,
+            message = body,
+            tone = FluidTone.Warning,
+            action = reconnectLabel,
+            onClick = onReconnect,
+            onDismiss = onDismiss,
+            glass = true,
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        )
     }
 }
