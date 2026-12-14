@@ -391,7 +391,7 @@ prova ad aprire in rete nel modo normale (ZeroConf), e il filtro li blocca: è v
 | `guard: bind unmatched family=… len=… port=39716 …` | Soloist chiede il WebSocket in un modo non previsto: i numeri dicono quale |
 | nessuna riga `guard: control bind …` nel modo normale | Soloist non passa dal `bind` della glibc: serve un'altra strada |
 | `control bind matched … epoll=none` o `epoll=failed`, poi solo «control connection failed: SocketTimeoutException …» | la registrazione epoll non è stata trovata: mandami `soloist.log` |
-| `guard: control option level=… name=… taken as set` | Soloist imposta opzioni TCP sulla connessione: sono accettate, va bene |
+| `guard: control option level=… opt=… taken as set` (prima della revisione: `name=…`) | Soloist imposta opzioni TCP sulla connessione: sono accettate, va bene |
 | dopo 10 minuti «connected, but Fluidify cannot reach Soloist: stopped, session kept» | il canale non va ancora. La guida dice «Collegato, ma Fluidify non riesce a parlare con Soloist» con «Riprova», e le credenziali restano |
 
 ### 4. Il log completo (solo `.e4`)
@@ -433,3 +433,160 @@ dire «Collegato, ma Fluidify non riesce a parlare con Soloist». `ls files/solo
 Una build `release` non deve mai avere `files/soloist/soloist.log`: `run-as` non funziona su una release, e la regola
 è provata in `SoloistScrubTest` e `SoloistEngineTest`. Sul S25 basta guardare che la pagina di Soloist mostri il
 registro con le parole ripulite.
+
+## Correzioni dopo la revisione
+
+La revisione indipendente (Gemini 4 Neon, `revisioni/SOLOIST-COLLEGAMENTO/NEON.md` su `t3/fluidify-4`) aveva detto
+**«non pronto»**: un punto grave, sette medi, cinque minori. Le correzioni sono sullo stesso ramo, sopra `824331ee`,
+fatte sulla VM Linux senza dispositivi. Il sottomodulo `engine` e le librerie glibc fissate non sono cambiati.
+
+### Punto per punto
+
+| # | Gravità | Punto della revisione | Esito | Come, e perché se diverso |
+|---|---|---|---|---|
+| 1 | **grave** | `SoloistScrub` lascia passare nomi, campi ZeroConf, valori con spazi, token senza cifre, query relative, IPv6 con porta | **fatto** | Prima i test, falliti sul codice di `824331ee` (sotto), poi la correzione in `SoloistLog.kt`. Valori tra virgolette fino alla chiusura, anche con `\"`; campi riconosciuti dal **nome**: ogni nome con dentro `user`, `name`, `account`, `login`, `mail`, `owner`, `token`, `password`, `secret`, `blob`, `credential`, `key`, `auth`, `cookie`, `alias`, `phone`, `ssid`… in qualunque forma (`activeUser`, `remoteName`, `deviceName`, `displayName`, `clientKey`, `publicKey`, `accessToken`, `refreshToken`, `apiKey`, `loginId`, `canonical_username`), in JSON, tra apici, in un corpo di form; query e frammenti tolti anche dai percorsi relativi (`/zc?…`); JWT (`eyJ…`) e Base64 con `=` anche senza cifre, e le sequenze di lettere che cambiano maiuscole come un testo casuale; IPv6 fino a 8 gruppi più la porta. Due scelte mie: dopo `=` un valore senza virgolette è **una parola** (altrimenti `token=abc from 192.168.1.44 …` nascondeva tutta la riga, e un test esistente lo verifica); prima di `:` una parola semplice è un campo solo se è proprio `user`, `name`, `token`… (altrimenti `login5: error 13` di Spotify diventava `login5: [hidden]`) |
+| 2 | medio | La finestra di 10 minuti riparte a ogni riavvio interno | **fatto** | `controlDeadline` in `SoloistEngine`: fissata al primo avvio del tentativo su `elapsedRealtime` (monotona), azzerata solo da `confirmAccount()`, `clearSession()` e `retry()`. Un riavvio (rete, uscita, qualità) guarda il tempo che resta; uno dopo la scadenza ferma subito. Resta in memoria: un'app riaperta ha di nuovo 10 minuti, come già scritto nel rapporto |
+| 3 | medio | `guard.c`: `fork()`, `close()` nel figlio, `watch_lock`, `errno`, `kind` fuori lock | **fatto** | `owner_pid` in `guard_start()`: in un figlio non si toccano né le note né l'epoll né il lucchetto, e il `bind` del segnaposto è rifiutato (`SQGUARD bind matched in a child: refused`). `kind` letto e scritto solo con accessi atomici. `errno` salvato e rimesso in `socket`, `epoll_ctl`, `bind`, `listen`, `close`, `getsockname`, `setsockopt`, `getsockopt`, `accept4` (e `is_control`, `type_of` e le righe lo lasciano com'era). In più: in `close()` il lucchetto ha un'attesa limitata, così un gestore di segnale che chiude un descrittore mentre il suo thread tiene il lucchetto non gira per sempre |
+| 4 | medio | Crashpad: niente `exec*`, ordine dei controlli, `launch.c` guarda solo `argv[1]` ed esce con 0 | **fatto** | La guardia intercetta anche `execve`, `execv`, `execvp`, `execvpe`, `fexecve`, `execl`, `execlp`, `execle`. `--type=crashpad-handler` si cerca **prima** e in tutto `argv`; l'avvio di sé vale per ogni `/proc/…/exe` e ogni percorso che finisce con `/libsqlaunch.so`. `launch.c` scorre tutto `argv` ed esce con **1**. La regola del lanciatore è in `runtime/c/launch_crashpad.h`, così la prova nativa la compila per la VM (`launch.c` ha assembly arm64) |
+| 5 | medio | Il socket fallito svuota il registro; niente backoff; `abandon()` mancante se interrotto | **fatto diversamente** in un punto | Backoff 0,5 → 1 → 2 → 4 → 8 → 16 → 30 s (massimo); nessun tentativo nuovo mentre `BoundedConnect` è occupato (`SoloistConnector.busy`), e quell'attesa non conta; `abandon()` e `InterruptedIOException` se il chiamante viene interrotto. **Diverso**: il backoff torna a 0,5 s al primo messaggio di Soloist sul canale, non a `onOpen`: un canale che si apre e cade subito avrebbe di nuovo il ritmo di mezzo secondo |
+| 6 | medio | La guida mostra insieme «Account collegato» e «Nessuno ha scelto il telefono» | **fatto** | `&& !facts.paired` in `SoloistGuide.state`, e `SoloistSetup` non alza `pairingTimedOut` quando il motore dice che la sessione del PC c'è (`SoloistEngine.pairingKept()`) |
+| 7 | medio | `retry()` legge e riscrive `engine.json` senza sincronizzazione | **fatto** | `@Synchronized`, come gli altri che scrivono `engine.json`, e scrive solo se lo stato è dell'account di adesso |
+| 8 | medio | «Dimentica e ricollega» su due coroutine | **fatto** | `SoloistSetup.forgetAndPair()`: una sola coroutine, `forgetPairing()`, poi `retry()` e `startPairing()`. Tengo il `forgetPairing()` esplicito anche se `startPairing()` lo rifà: se `startPairing()` esce prima (Soloist spento, offline), «Dimentica» deve aver dimenticato comunque |
+| 9 | minore | `soloist.log` torna dopo «Dimentica» o l'uscita (`.e4`) | **fatto diversamente** | Un'«epoca» in `SoloistFullLog`: «Dimentica» e l'uscita la fanno avanzare insieme alla cancellazione; ogni avvio scrive con la sua, presa sotto il lucchetto del motore, e controllo e scrittura sono un passo solo sotto il lucchetto del file. Con `isGeneration(launch)` si sarebbe perso anche «exit code» dopo un semplice arresto, che invece al log completo serve |
+| 10 | minore | `sockaddr` corto letto fuori limite; `::1` su altre porte classificato male | **fatto** | `port_of()` e `where_of()` ricevono la lunghezza (`where=short` se non basta); il loopback IPv6 è un controllo a sé, senza la porta |
+| 11 | minore | IPv6 legato ma nomi IPv4; `bind()` non verifica `SOCK_STREAM` | **fatto** | La forma del `bind` (`127.0.0.1`, `::1`, `::ffff:127.0.0.1`) è annotata per descrittore e torna da `getsockname`, `getpeername` e `accept4`, anche alle connessioni accettate; un `bind` del segnaposto che non è `SOCK_STREAM` è un `bind` vero con la riga `bind unmatched … type=2`. Corrette le asserzioni del banco di prova, che confermavano il difetto |
+| 12 | minore | Doppio crash dopo `paired = true` cancella tutto; «Dimentica e ricollega» manca in `NOT_STARTING`; la goccia sparisce | **fatto** | In `reevaluate()`, durante l'abbinamento, una sessione del PC non confermata va a `noControl()` (fermo, sessione tenuta, «Riprova») se Soloist è ancora voluto, permesso e non scaduto; spento dal Laboratorio, freno remoto e offline cancellano ancora tutto, come nella tabella delle credenziali. `sawWorking` anche in `CONNECTED_NO_CHANNEL`; «Dimentica e ricollega» anche con `NOT_STARTING` da collegati (funzioni pure `soloistPairSawWorking`, `soloistPairOffersForget`) |
+| 13 | minore | Due test che non provavano quello che dicevano | **fatto** | Il fallimento del canale ora ha un IP vero nel messaggio (e si verifica che diventi `[ip]`); le prove native che chiedono seccomp usano `assumeTrue` e risultano **saltate**, non passate in silenzio |
+
+Una modifica in più, conseguenza del punto 1: la riga della guardia sulle opzioni TCP diventa
+`SQGUARD control option level=6 opt=1 taken as set` (prima `name=1`): con il filtro nuovo un campo `name=` viene
+nascosto. La tabella «Come leggerlo se non va» sopra è aggiornata.
+
+### Le prove, e che cosa dicevano sul codice di prima
+
+Prima i test, poi le correzioni. Per vedere che i test nuovi provano davvero quello che dicono, li ho fatti girare
+anche sul codice di `824331ee`.
+
+**Il punto grave.** I casi della revisione, e quelli simili che ho trovato, sono in `SoloistScrubTest` (8 prove
+nuove). Sul `SoloistScrub` di `824331ee` falliscono **7 su 7** (l'ottava controlla che le righe utili restino
+leggibili, e passa sia prima sia dopo). Per esempio:
+
+| Caso | Sul codice di prima |
+|---|---|
+| virgolette con spazi | `"device_name": "[hidden] di Mario Rossi"` |
+| ZeroConf e camelCase | `"activeUser":"mario.rossi","remoteName":"Salotto di Mario","displayName":"Mario Rossi"` passano |
+| `canonical_username` | `canonical_username=mario.rossi` passa |
+| query relativa | `POST /zc?action=addUser&userName=[hidden]&blob=[hidden]&clientKey=XyZ` |
+| JWT senza cifre | `eyJhbGciOiJSUzIi.eyJzdWIiOiJtYXJpbyJ.SflKxw…` passa intero |
+| IPv6 a 8 gruppi con porta | `2001:db8:85a3:0:0:8a2e:370:7334:443` passa |
+| altri casi | `/v1/users/mario.rossi/playlists` passa |
+
+Gli altri casi che ho cercato e chiuso: apici singoli, `\"` dentro il valore, valore troncato prima della chiusura,
+«logged in as "Mario Rossi"», liste (`"aliases":[…]`) e oggetti annidati (`"user":{"name":…}`), corpo di un form,
+e-mail codificate (`%40`), percorsi `/users/<nome>`, nomi mDNS (`Marios-MacBook-Pro.local`), `Authorization: Basic`,
+`Cookie:`, numeri di telefono in un campo, `::ffff:192.168.x.x`. Restano leggibili, e lo prova un test: `"activeUser":""`
+vuoto (dice se l'abbinamento è avvenuto, H2), `action=addUser`, `status`, `spotifyError`, `deviceType`, `version`, le
+righe `SQGUARD`, «login5: error 13», `memcpy@GLIBC_2.14`, gli orari, il loopback.
+
+**Gli altri punti.** Una copia del codice di `824331ee` con le prove nuove che compilano con le API di allora (tutte
+tranne le 4 che usano `busy` ed `epoch()`, che prima non esistevano), corsa `:soloist:testDebugUnitTest` via
+`gradle-slots`:
+
+- `fy-soloist-rev-prima-824`: **235 test, 22 falliti**. I 7 della pulizia; 4 di `SoloistEngineTest` (finestra dei 10
+  minuti: «not stopped after 630 s and 12 starts»; rinuncia dopo il PC: sessione cancellata; `retry()` non aspetta il
+  lucchetto; `retry()` riscrive lo stato di un altro account); 10 di `SoloistGuardNativeTest`; quello della guida in
+  `SoloistScreensTest`.
+- Il test del log completo era passato anche lì: il lettore restava fermo su `PipedInputStream` e non arrivava mai alla
+  riga d'uscita. Corretto il test (chiude l'uscita di Soloist dopo «Dimentica»), `fy-soloist-rev-prima-824-b`:
+  `SoloistEngineTest` **45 test, 5 falliti**, compreso «the whole log came back after Forget».
+
+Il banco nativo, lanciato anche a mano contro la guardia di `824331ee`:
+
+| Caso | Guardia di prima | Guardia nuova |
+|---|---|---|
+| `v6mapped`, `v6loopback` | `FAIL getsockname not the marker as bound` (risponde IPv4) | OK |
+| `fork` | `FAIL the child took the marker`; con la sola `close()` nel figlio: `FAIL no epoll event for the waiting connection` | OK, `SQGUARD bind matched in a child: refused` |
+| `errno` | `FAIL setsockopt left errno (errno 95)` | OK |
+| `dgram` | `FAIL datagram socket replaced` | OK, `bind unmatched … type=2` |
+| `short` | **SIGSEGV** (uscita 139) leggendo oltre i 4 byte | OK, `where=short` |
+| `unmatched` | `::1` su un'altra porta detto `where=other` | `where=loopback` |
+| `spawns` | `/proc/self/exe --type=crashpad-handler` detto «self run»; `libsqlaunch.so` rilanciato; `exec*` non bloccati | 11 «crashpad blocked», 3 «self run blocked», `exec` ordinari permessi |
+
+Prove nuove, in tutto: `SoloistScrubTest` 9 → 19, `SoloistEngineTest` 40 → 47, `SoloistGuardNativeTest` 6 → 13,
+`SoloistScreensTest` 25 → 26 (`:soloist` +25), `SoloistSaltoEsteticoTest` 17 → 19 (`:app` +2). Nessuna prova tolta;
+cambiate solo le asserzioni sbagliate del banco nativo (IPv6), quella del messaggio senza IP e la riga `opt=`.
+
+### Corse sulla VM
+
+Tutte via `gradle-slots`, con le opzioni di prima: Java 21,
+`JAVA_TOOL_OPTIONS="-Duser.language=it -Duser.country=IT"`, `-Pkotlin.daemon.jvmargs=-Xmx4096m --max-workers=2
+--no-daemon --no-watch-fs --no-build-cache --continue`, `sh gradlew.lf`. Prima di ogni corsa finale ho tolto gli XML
+della precedente. Log e XML sono sulla VM in `build/collega-rev/`, cartella non tracciata.
+
+Le due corse finali, su `e2b0519a` (il codice di questa sezione):
+
+| Corsa | Esito | Durata | Attesa | Picco RAM | XML JUnit | Manifest release |
+|---|---|---:|---:|---:|---|---|
+| `fy-soloist-rev-con-soloist-2` (`-Pfluidify.soloist=true -Pfluidify.coreAbis=arm64-v8a,armeabi-v7a :app:assembleDebug :wear:assembleDebug :app:checkReleaseManifestComponents :wear-protocol:test :soloist:testDebugUnitTest :core:testDebugUnitTest :wear:testDebugUnitTest :app:testDebugUnitTest`) | **PASS** | 10 min 13 s | 0 s | 8.786 MB | **440 classi, 3.284 test**, 0 falliti, 0 saltati | **PASS**, 89 voci, uguali a `release-soloist.txt` |
+| `fy-soloist-rev-senza-soloist-3` (`:app:checkReleaseManifestComponents :app:testDebugUnitTest :wear:testDebugUnitTest`) | **PASS** | 10 min 50 s | 0 s | 6.826 MB | **390 classi, 2.886 test**, 0 falliti, 0 saltati | **PASS**, 85 voci, uguali a `release.txt` |
+
+| Modulo | Con Soloist, classi / test | Senza Soloist, classi / test | Prima della revisione (con / senza) |
+|---|---:|---:|---:|
+| `:app` | 350 / 2.683 | 350 / 2.683 | 350 / 2.681 |
+| `:core` | 16 / 62 | — | 16 / 62 |
+| `:soloist` | 19 / 239 | — | 19 / 214 |
+| `:wear` | 40 / 203 | 40 / 203 | 40 / 203 |
+| `:wear-protocol` | 15 / 97 | — | 15 / 97 |
+| **Totale** | **440 / 3.284** | **390 / 2.886** | 440 / 3.257 · 390 / 2.884 |
+
+La differenza è quella delle prove nuove: +25 in `:soloist`, +2 in `:app`. `SoloistGuardNativeTest` è girata davvero
+(0 saltati). In entrambi i log c'è la solita riga `Exception in thread "DefaultDispatcher-worker-3 …"` senza seguito,
+già annotata sopra; nessun XML ha errori.
+
+**Prima di queste, due corse finali sono fallite per la VM, non per il codice.** Le scrivo perché vanno sapute:
+
+- `fy-soloist-rev-con-soloist` (17 min 11 s): 3.284 test, **8 falliti in `:app`**. Sette sono
+  `java.io.IOException: User limit of inotify instances reached` dentro `ShadowFileObserver` di Robolectric
+  (`LocalSpotifyAuthority.watch`), l'ottavo (`PlaybackServiceReviewTest.timedOutCleanup…`) è una conseguenza nella
+  stessa classe. La VM ha `fs.inotify.max_user_instances = 128` per tutto l'utente, e in quei minuti giravano altre tre
+  corse di prova Fluidify. Tutto `:soloist`, `:core`, `:wear` e `:wear-protocol` era verde. Rilancio delle due classi da
+  sole, `fy-soloist-rev-rilancio-2classi`: **PASS**, 18 test su 18.
+- `fy-soloist-rev-senza-soloist`: interrotta da `No space left on device`, con il disco della VM al 100% (463 GB su
+  465). Non era questo lavoro: il mio scratchpad pesava 0,5 GB, e l'ho tolto. Lo spazio è poi tornato.
+- `fy-soloist-rev-senza-soloist-2`: **14 falliti in `:app`**, di nuovo 10 per il limite di inotify e 4 conseguenze nelle
+  stesse JVM (`PlaybackServiceReviewTest`, `I10DiscoveryAccessUiTest`, `AccountAccessTransitionsTest`).
+
+Le due corse finali sopra le ho ripetute per intero quando la VM era quasi vuota, e sono passate al primo colpo.
+**Da segnalare per la VM**: con più corse Robolectric in parallelo il limite di 128 istanze inotify si raggiunge.
+A riposo ne erano usate 14.
+
+Corse brevi durante il lavoro, tutte via `gradle-slots`:
+- `fy-soloist-rev-mirata-1`: `:soloist:testDebugUnitTest` più `SoloistSaltoEsteticoTest`, `SoloistReportSectionTest`
+  e `SaltoNarrowPhoneTest`, **PASS** al primo colpo (239 + 25 test);
+- `fy-soloist-rev-prima-824` e `fy-soloist-rev-prima-824-b`: le prove nuove sul codice di `824331ee`, **FAIL** come
+  dovevano (sopra).
+
+### Hash delle librerie native
+
+Le otto glibc coincidono con `soloist/runtime/glibc/SHA256SUMS` (non cambiate). Le quattro compilate dall'NDK r28c
+sulla VM (`:soloist:compileSoloistRuntime`) sono le stesse dentro l'APK debug della corsa con Soloist:
+
+| File | SHA-256 | Rispetto a `824331ee` |
+|---|---|---|
+| `libsqguard.so` | `57314a59879f84fb6bd3eabff74246009811a06b35eb702f4f54987f5656c866` | **cambia** (`guard.c`) |
+| `libsqlaunch.so` | `7ec55dbb35af7759d6b775881d26bc051990ab154c7c57b0d675ceb6c05fded0` | **cambia** (`launch.c`, `launch_crashpad.h`) |
+| `libsqaudit.so` | `2a813436f6a92d0dadf6dd34c0aec8f2d519c040d8d969a844f989a059c55da4` | uguale |
+| `libsqpulse.so` | `7992925b2409944d29099e1694513c255798d70f70a42de4c0e68a72acabcf15` | uguale |
+
+Come prima, una build sul PC Windows può dare hash diversi per le due librerie cambiate (solo `.comment`), e gli APK
+della VM non vanno installati.
+
+### Sul telefono, in più
+
+- Nella tabella «Come leggerlo se non va» la riga delle opzioni ora è `guard: control option level=… opt=…`.
+- `guard: bind matched in a child: refused` vorrebbe dire che un figlio di Soloist (fatto con `fork`) ha chiesto il
+  canale: non dovrebbe succedere; se compare, mandami `soloist.log`.
+- `guard: bind unmatched … where=short` o `… type=2`: Soloist ha passato un indirizzo corto o un socket non stream sul
+  segnaposto; i numeri dicono quale.
+- Se il canale cade e non torna, i tentativi ora si diradano fino a uno ogni 30 s: il registro non si svuota più in
+  pochi minuti e le righe d'avvio (`SQGUARD`, `SQLAUNCH`, ZeroConf, `pairing process ended`) restano da leggere.
