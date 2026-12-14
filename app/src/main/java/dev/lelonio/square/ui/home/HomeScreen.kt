@@ -1,8 +1,17 @@
 package dev.lelonio.square.ui.home
 
+import dev.antigravity.fluidengine.ui.fluid.FluidAvatarItem
+import dev.antigravity.fluidengine.ui.fluid.FluidAvatarStack
+import dev.antigravity.fluidengine.ui.fluid.FluidButton
+import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassButton
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassSize
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
+import dev.antigravity.fluidengine.ui.fluid.FluidSkeleton
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
+import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollContent
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollEdge
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidEdgeOverscroll
@@ -39,6 +48,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.zIndex
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
+import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.foundation.clickable
@@ -93,7 +103,6 @@ import dev.lelonio.square.ui.components.Artwork
 import dev.lelonio.square.ui.components.PlaylistCover
 import dev.lelonio.square.ui.components.FluidifyWordmark
 import androidx.compose.ui.layout.layout
-import dev.lelonio.square.ui.components.GlassButton
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.lelonio.square.ui.player.GlassFilm
 import dev.lelonio.square.ui.theme.Ink
@@ -203,12 +212,10 @@ fun HomeScreen(
         MainViewModel.UiState.LoggedOut -> Centered {
             AppIcon(84.dp)
             FluidifyWordmark(height = 28.dp)
-            Text(
-                stringResource(R.string.unofficial_client),
-                style = MaterialTheme.typography.bodyMedium,
-                color = InkDim,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 40.dp),
+            FluidEmptyState(
+                title = stringResource(R.string.unofficial_client),
+                detail = "",
+                modifier = Modifier.padding(horizontal = 24.dp),
             )
             GlassAction(stringResource(R.string.log_in_with_spotify), onLogIn)
             // A way out of this page that is not the one button on it.
@@ -217,14 +224,10 @@ fun HomeScreen(
             // who picked the wrong account, or skipped the guide, has exactly one door and it leads
             // to a service they may not want. Quieter than the button above it, because it is not
             // what most people came here to do.
-            Text(
-                stringResource(R.string.settings),
-                style = MaterialTheme.typography.labelLarge,
-                color = InkDim,
-                modifier = Modifier
-                    .clip(FluidCapsuleShape)
-                    .clickable(onClick = onOpenSettings)
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
+            FluidButton(
+                text = stringResource(R.string.settings),
+                onClick = onOpenSettings,
+                style = FluidButtonStyle.Plain,
             )
         }
 
@@ -239,12 +242,10 @@ fun HomeScreen(
         }
 
         is MainViewModel.UiState.Failed -> Centered {
-            Text(
-                state.message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = InkDim,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 40.dp),
+            FluidEmptyState(
+                title = state.message,
+                detail = "",
+                modifier = Modifier.padding(horizontal = 24.dp),
             )
             GlassAction(stringResource(R.string.retry), onRetry)
             GlassAction(stringResource(R.string.log_out), onLogOut)
@@ -1386,25 +1387,22 @@ private fun SkeletonSection(
     round: Boolean = false,
     card: Boolean = false,
 ) {
-    val fill = Ink.copy(alpha = 0.07f)
     Column(Modifier.padding(top = 22.dp)) {
         // Stands in for the heading.
-        Box(
-            Modifier
+        FluidSkeleton(
+            modifier = Modifier
                 .padding(start = 20.dp, end = 20.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current)
-                .width(140.dp)
-                .height(20.dp)
-                .clip(ContinuousCornerShape(6.dp))
-                .background(fill),
+                .width(140.dp),
+            height = 20.dp,
+            shape = ContinuousCornerShape(6.dp),
         )
         if (card) {
-            Box(
-                Modifier
+            FluidSkeleton(
+                modifier = Modifier
                     .padding(start = 20.dp, end = 20.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current, top = 14.dp, bottom = 14.dp)
-                    .fillMaxWidth()
-                    .height(tileHeight)
-                    .clip(ContinuousCornerShape(28.dp))
-                    .background(fill),
+                    .fillMaxWidth(),
+                height = tileHeight,
+                shape = ContinuousCornerShape(28.dp),
             )
         } else {
             Row(
@@ -1414,12 +1412,10 @@ private fun SkeletonSection(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 repeat(SKELETON_TILES) {
-                    Box(
-                        Modifier
-                            .width(tileWidth)
-                            .height(tileHeight)
-                            .clip(if (round) CircleShape else ContinuousCornerShape(18.dp))
-                            .background(fill),
+                    FluidSkeleton(
+                        modifier = Modifier.width(tileWidth),
+                        height = tileHeight,
+                        shape = if (round) CircleShape else ContinuousCornerShape(18.dp),
                     )
                 }
             }
@@ -1517,14 +1513,12 @@ private fun Heading(text: String) {
 /** A glass pill, for the handful of places that need a button at all. */
 @Composable
 private fun GlassAction(label: String, onClick: () -> Unit) {
-
-    GlassButton(
+    FluidGlassButton(
+        text = label,
         onClick = onClick,
-        contentHeight = 50.dp,
-        contentPadding = 26.dp,
-    ) {
-        Text(label, style = MaterialTheme.typography.titleMedium, color = Ink)
-    }
+        backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
+        size = FluidGlassSize.Large,
+    )
 }
 
 @Composable
@@ -1566,35 +1560,31 @@ private fun FriendFaces(
     friends: List<dev.lelonio.square.data.FriendListen>,
     onClick: () -> Unit,
 ) {
-    val shown = friends.take(3)
-    // Measured rather than laid out in a row: each face sits on the one before
-    // it, so the box is one face wide plus what the others peek out by.
-    val width = FACE + FACE_PEEK * (shown.size - 1)
-    Box(
-        Modifier
-            .padding(start = 8.dp)
-            .width(width)
-            .height(FACE)
-            .fluidPressable(onClick = onClick, pressedScale = 0.92f),
-    ) {
-        shown.forEachIndexed { index, friend ->
-            Artwork(
-                url = friend.avatarUrl,
-                title = friend.userName,
-                modifier = Modifier
-                    .offset(x = FACE_PEEK * index)
-                    .size(FACE)
-                    .clip(CircleShape)
-                    // The first face on top, so the stack leans the way a hand
-                    // of cards does rather than away from the reader.
-                    .zIndex((shown.size - index).toFloat()),
-                corner = FACE / 2,
-                decodeSize = FACE,
+    val items = remember(friends) {
+        friends.take(4).map { friend ->
+            FluidAvatarItem(
+                name = friend.userName,
+                key = friend.userUri,
+                image = {
+                    Artwork(
+                        url = friend.avatarUrl,
+                        title = friend.userName,
+                        modifier = Modifier.fillMaxSize(),
+                        corner = 0.dp,
+                        decodeSize = FACE,
+                    )
+                },
             )
         }
     }
+    FluidAvatarStack(
+        items = items,
+        size = 36.dp,
+        contentDescription = stringResource(R.string.friends_listening),
+        onClick = onClick,
+        modifier = Modifier.padding(start = 4.dp),
+    )
 }
 
-/** One face, and how much of the one behind it is left showing. */
-private val FACE = 30.dp
-private val FACE_PEEK = 20.dp
+/** One face decode size for the friend mosaic. */
+private val FACE = 36.dp

@@ -6,10 +6,8 @@
 // in Square; only in the builds that carry Soloist, see JamScanner).
 package dev.lelonio.square.ui.player
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,11 +39,13 @@ import com.adamglin.phosphoricons.regular.SignOut
 import com.adamglin.phosphoricons.regular.UsersThree
 import dev.antigravity.fluidengine.qr.FluidZxingQr
 import dev.antigravity.fluidengine.qr.ProvideFluidQr
+import dev.antigravity.fluidengine.ui.fluid.FluidSectionHeader
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
-import dev.antigravity.fluidengine.ui.fluid.fluidRowPressable
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidLabels
 import dev.antigravity.fluidengine.ui.fluid.share.FluidQrCode
 import dev.antigravity.fluidengine.ui.fluid.share.FluidShareItem
 import dev.antigravity.fluidengine.ui.fluid.share.FluidShareSheet
+import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.lelonio.square.R
 import dev.lelonio.square.data.SpotifyJam
 import dev.lelonio.square.playback.SoloistFront
@@ -92,11 +92,9 @@ internal fun JamSection() {
     var scanProblem by remember { mutableStateOf<JamScanProblem?>(null) }
 
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Text(
-            stringResource(R.string.jam_title),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+        FluidSectionHeader(
+            title = stringResource(R.string.jam_title),
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp),
         )
         when (stage) {
             JamStage.BUSY -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -189,25 +187,31 @@ internal fun JamSection() {
             )
         }
     }
-    // The engine's share sheet, with «Show as QR» (engine-qr).
+    // The engine's share sheet, with «Show as QR» (engine-qr) and localized labels across all app languages.
     ProvideFluidQr {
-        FluidShareSheet(item = share, onDismissRequest = { share = null })
+        FluidShareSheet(
+            item = share,
+            onDismissRequest = { share = null },
+            labels = LocalFluidLabels.current.viewer.share,
+        )
     }
 }
 
 @Composable
 private fun JamRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, note: String?, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().fluidRowPressable(onClick = onClick).padding(horizontal = 22.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (note != null) {
-                Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
+    FluidListRow(
+        title = title,
+        subtitle = note.orEmpty(),
+        leading = {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(22.dp),
+            )
+        },
+        leadingTile = false,
+        disclosure = false,
+        onClick = onClick,
+    )
 }

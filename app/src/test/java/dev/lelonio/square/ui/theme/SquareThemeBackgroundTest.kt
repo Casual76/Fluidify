@@ -16,8 +16,13 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.adamglin.PhosphorIcons
+import com.adamglin.phosphoricons.Regular
+import com.adamglin.phosphoricons.regular.Queue
+import dev.antigravity.fluidengine.ui.fluid.FluidSwipeAction
+import dev.antigravity.fluidengine.ui.fluid.fluidSwipeActions
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidSwipeState
 import dev.lelonio.square.captureForPixels
-import dev.lelonio.square.ui.components.SwipeToQueue
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -108,9 +113,21 @@ class SquareThemeBackgroundTest {
                         .testTag("stage")
                         .background(cover),
                 ) {
-                    SwipeToQueue(onQueue = {}, modifier = Modifier.fillMaxSize()) {
-                        Box(Modifier.fillMaxSize()) { Text("") }
-                    }
+                    val swipe = rememberFluidSwipeState()
+                    val queueAction = FluidSwipeAction(
+                        label = "Queue",
+                        icon = PhosphorIcons.Regular.Queue,
+                        color = MaterialTheme.colorScheme.primary,
+                    ) {}
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .fluidSwipeActions(
+                                state = swipe,
+                                endAction = queueAction,
+                                fill = Color.Transparent,
+                            ),
+                    ) { Text("") }
                 }
             }
         }
