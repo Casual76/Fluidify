@@ -115,6 +115,11 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
   - **Prova:** `InotifyInstancesTest` conta le istanze in `/proc/self/fd`; era rossa sul codice di prima (fino a 24 e 30 istanze).
   - **Corse:** verdi, con Soloist 3.439 e senza Soloist 3.005, picco inotify 14–22 su 128, anche con due corse in parallelo.
   - Spiegato anche il caso `PlaybackServiceReviewTest` con `SoloistPlayer`: `wearBridge.attach` cadeva a metà del passaggio a Soloist quando il limite era raggiunto.
+- **Alessio (15/12, 00:3x): GPT-6.3 Astra è di nuovo disponibile per i lavori lunghi e noiosi.** Partito sulla VM (codex `gpt-6.3-astra` xhigh, ramo `t3/fluidify-resti-piano`, rapporto `correzioni/RESTI-PIANO.md`) il pacchetto dei resti del piano che si fanno solo col codice:
+  - D2: velocità, tono, riverbero e crossfade spenti o nascosti mentre suona Soloist, con una spiegazione;
+  - una riga verso il lossless nella pagina Qualità;
+  - le parole di serie dei componenti dell'engine nelle 8 lingue dell'app (ripiego di FY-80: Condividi di Jam e Wrapped, stati e il resto).
+  Dopo serve una revisione (Opus o Neon).
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
