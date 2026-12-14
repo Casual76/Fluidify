@@ -56,6 +56,14 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
 - **Ricontrollo di prestazioni, pillola e vetro: «non pronto»** (Neon xhigh, `revisioni/PRESTAZIONI/NEON-2.md`). 8 dei 12 punti chiusi. Un grave nuovo: `closeThen` confronta per identità, quindi il menu di un brano riaperto sullo stesso brano non risponde più. Quattro medi: la migrazione del vetro può sovrascrivere una scelta fatta a mano e non chiudersi mai con uno Store rotto; la chiusura dell'avviso di sessione fa lampeggiare o crea una scheda fantasma; avvisi bloccati in schermo diviso senza fuoco; l'avviso di sessione copre la guida.
 - **Partiti alle 20:5x, in parallelo sulla VM (Opus 5.5 xhigh):** terzo giro sulle prestazioni (`t3/fluidify-prestazioni-3`, poi `t3/fluidify-prestazioni`) e ritocchi degli elementi vecchi (`t3/fluidify-componenti-2`, poi `t3/fluidify-componenti`). Tutti e due uniscono prima `origin/t3/fluidify-4`. All'unione finale vince la versione «prestazioni» di `SessionNotice.kt`. Nel frattempo continua l'agente di Soloist (`t3/fluidify-soloist-ritocchi`, corsa d'integrazione).
 - **Ultimi ritocchi di Soloist: UNITI alle 21:2x** (merge `b7ca1957` di `t3/fluidify-soloist-ritocchi` `4046dee8`, VM, Opus). I tre minori del controllo finale: nel registro il testo tra virgolette diventa `[hidden]` (restano chiavi JSON, valori sicuri, stati HTTP); numeri di telefono anche in due gruppi; `0x` fino a 8 cifre; numero lungo attaccato a una parola nota; scadenza dei dieci minuti controllata anche in `admit`. Prove scritte prima, rosse sul codice di prima. **Integrazione 7** (`INTEGRAZIONE-7.md`, su `8183d762` più i ritocchi): con Soloist 3.351 PASS, senza 2.917 PASS, manifest release uguali, `cargo test` 59/59, nessuna caduta inotify. I conflitti risolti a mano con la R38 sono verdi.
+- **Terzo giro di prestazioni, pillola e vetro consegnato alle 21:3x** (VM, Opus, `t3/fluidify-prestazioni` `83714111`, con dentro due unioni di `t3/fluidify-4` fino a `7245b64d`, senza conflitti).
+  - `closeThen` ora confronta per valore. La prova era rossa sul codice di prima: 5 rosse su 7.
+  - Vetro: una scelta fatta a mano non viene mai sovrascritta. Se lo Store risponde più tardi si migra subito. Con uno Store muto la sfocatura vecchia si scrive subito come valore di Fluidify, e diventa «Solo in quest'app» quando lo Store risponde.
+  - Avviso della sessione scaduta: niente più `show(card)` e niente scheda sopra la guida.
+  - Relè degli avvisi legato al fuoco della finestra. `sayOnReturn` per l'esito del salvataggio del Wrapped.
+  - Corse VM verdi: con Soloist 3.414 prove, 6 cadute inotify verdi al rilancio; senza Soloist verde.
+  - Inviata all'engine **FY-75** (`cancel(id)` sull'host degli avvisi, bassa).
+  - **Controllo finale** con Opus high dalle 21:3x.
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
@@ -321,6 +329,7 @@ secret` con decode che rifiuta un proprietario non valido; arresto sotto `lock` 
 | FY-72 | Vetro di un modale grande: una sola cattura congelata (o a risoluzione ridotta) per tutta la corsa | Alta, da valutare sulla R38 (riscaldamento e rampa potrebbero bastare). Inviata il 14/12 (menu delle cuffie, `PRESTAZIONI.md`) |
 | FY-73 | Marcatori di traccia sui modali (`fluid.modal.open/.firstFrame/.close`) e nomi dei composable in Perfetto nelle build di prova | Media. Inviata il 14/12 |
 | FY-74 | Profilo di avvio per `engine-ui` dentro la libreria | Bassa. Inviata il 14/12 |
+| FY-75 | `FluidNotificationHostState.cancel(id)`: togliere dalla coda una scheda non ancora a schermo | Bassa. Inviata il 14/12 (sessione scaduta, `correzioni/PRESTAZIONI.md` terzo giro) |
 
 Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`), adottati in A3.
 
