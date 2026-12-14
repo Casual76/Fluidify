@@ -18,8 +18,11 @@ import java.util.Locale
  * curl, of the C library's errors, of Java's and OkHttp's exceptions, of the
  * launcher and of the guard (SoloistScrubTest checks that every line of these
  * two stays whole), of the log's own fixed labels. No first names, no places,
- * no titles: what a listener names (a phone, a room, a song) is made of other
- * words, and is hidden.
+ * no titles on purpose; but a name may still be made only of these words
+ * («Living Room», «Shape of You», «Let It Be», «Max Walker's speaker»). What
+ * Soloist names, it puts in quotes, and [SoloistScrub] hides the text in
+ * quotes before this list is read (final touches of 14/12); a name without
+ * quotes made only of these words stays.
  *
  * A word missing here costs a «[hidden]» in a line, not a leak: add it when a
  * log shows it is needed.

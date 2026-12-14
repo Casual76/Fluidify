@@ -168,8 +168,9 @@ object SoloistLog {
  * user's path, a token (Bearer, Basic, a JWT), a field that names a person, a device or a secret
  * (in JSON, escaped or not, in a form body; camelCase, lower case or of two words; its value whole
  * to the closing quote, an object or a list under it whole), an mDNS host name, an IP address (but
- * the loopback, which says how the control socket goes) and a MAC, a long hex, base64 or Spotify
- * id, a long number, a phone number in groups.
+ * the loopback, which says how the control socket goes) and a MAC, the text in quotes but for a
+ * JSON key and a few safe values (a device's or a track's name, final touches of 14/12), a long
+ * hex, base64 or Spotify id, a long number, a phone number in groups.
  *
  * The second is the guarantee ([known]): twice a list of what to hide missed a case (the review
  * and the re-check of 14/12), so in the end only what a known, safe pattern says is kept, and all
@@ -208,8 +209,11 @@ object SoloistScrub {
     )
     private val loopbackWithPort = Regex("""::1?:\d{1,5}""")
     private val mappedLoopback = Regex("""(?i)^::ffff:127(?:\.\d{1,3}){3}(?::\d{1,5})?$""")
-    // Short groups that make a phone number together ("+39 333 123 4567"); a date stays.
-    private val phoneGroups = Regex("""(?<![\p{L}\p{N}_.:/-])\+?\d{1,4}(?:[ .-]\d{1,4}){2,5}(?![\p{L}\p{N}_]|[.:-]\d)""")
+    // Groups that make a phone number together: three or more short ones ("+39 333 123 4567"), or two
+    // with eight digits or more ("0571 123456", "3331-234567"; final touches of 14/12). A date stays, and
+    // so does a decimal ("1234.5678": two groups by «.» are not a number to call).
+    private val phoneGroups = Regex("""(?<![\p{L}\p{N}_.:/-])\+?\d{1,4}(?:[ .-]\d{1,8}){1,5}(?![\p{L}\p{N}_]|[.:-]\d)""")
+    private val twoGroups = Regex("""\+?\d+[ -]\d+""")
     private val date = Regex("""\d{4}-\d{2}-\d{2}""")
     private val hex = Regex("""(?i)\b[0-9a-f]{16,}\b""")
     private val dashedId = Regex("""(?i)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b""")
@@ -378,6 +382,87 @@ object SoloistScrub {
         return at to joined
     }
 
+    // ---- quoted text: what Soloist puts in quotes is a name (final touches of 14/12)
+
+    /** The quotes Soloist and its libraries write, each with the one that closes it. */
+    private val quotePairs = mapOf('"' to '"', '\'' to '\'', '«' to '»', '“' to '”', '‘' to '’')
+    /** An enumeration's value, as JSON says a state: OK, SMARTPHONE, AUTH_FAILED. */
+    private val enumValue = Regex("""[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*""")
+    /** An HTTP status with its reason: '404 Not Found'. */
+    private val httpStatus = Regex("""[1-5]\d{2}(?: [A-Z][A-Za-z-]*){0,3}""")
+
+    /**
+     * Soloist puts in quotes the names of devices and tracks ("Device 'Living Room' became unavailable"):
+     * made of the messages' words as they may be («Shape of You», «Let It Be»), [known] would let them
+     * through. So the text in quotes ('…', "…", «…», “…”, ‘…’, \"…\") is hidden, but for a JSON key
+     * (after «{» or «,», before «:»), nothing, a mark of the first pass, null, true, false, one
+     * token of a safe shape ([shapes]: a version, a library, a Spotify host, a number) or a path or
+     * URL in one piece (the first pass has cleaned it, and [known] reads its words), an
+     * enumeration's value made of known words, an HTTP status. An apostrophe is not a quote: a
+     * «'» glued to a letter before it does not open, one glued to a letter after it does not close.
+     */
+    private fun hideQuoted(text: String): String {
+        val out = StringBuilder(text.length)
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            val escaped = c == '\\' && i + 1 < text.length && text[i + 1] == '"'
+            val open = if (escaped) '"' else c
+            val close = quotePairs[open]
+            val apostrophe = open == '\'' || open == '‘'
+            if (close == null || (!escaped && i > 0 && text[i - 1] == '\\') ||
+                apostrophe && i > 0 && text[i - 1].isLetterOrDigit()
+            ) {
+                out.append(c)
+                i++
+                continue
+            }
+            val start = i + if (escaped) 2 else 1
+            val end = closingQuote(text, start, close, escaped, apostrophe)
+            if (end < 0) {
+                out.append(c)
+                i++
+                continue
+            }
+            val inner = text.substring(start, end)
+            val after = end + if (escaped) 2 else 1
+            out.append(text, i, start)
+            out.append(if (keepQuoted(text, i, after, inner, open)) inner else HIDDEN)
+            out.append(text, end, after)
+            i = after
+        }
+        return out.toString()
+    }
+
+    /** Where the quote opened before [start] closes on its line, or -1. */
+    private fun closingQuote(text: String, start: Int, close: Char, escaped: Boolean, apostrophe: Boolean): Int {
+        var j = start
+        while (j < text.length && text[j] != '\n') {
+            val ch = text[j]
+            if (escaped) {
+                if (ch == '\\' && j + 1 < text.length && text[j + 1] == '"') return j
+            } else if (ch == '\\' && close == '"') {
+                j++
+            } else if (ch == close && !(apostrophe && j + 1 < text.length && text[j + 1].isLetterOrDigit())) {
+                return j
+            }
+            j++
+        }
+        return -1
+    }
+
+    private fun keepQuoted(text: String, from: Int, after: Int, inner: String, open: Char): Boolean {
+        if (inner.isEmpty() || inner.lowercase() in kept || marker.matches(inner)) return true
+        if (open == '"' || open == '\'') {
+            val before = text.substring(0, from).trimEnd().lastOrNull()
+            val next = text.substring(after).trimStart().firstOrNull()
+            if ((before == '{' || before == ',') && next == ':') return true
+        }
+        if (inner.none(Char::isWhitespace) && ('/' in inner || shapes.any { it.matchEntire(inner) != null })) return true
+        if (enumValue.matches(inner) && inner.split('_').all(SoloistWords::knows)) return true
+        return httpStatus.matches(inner)
+    }
+
     /** A run of letters with no digits that switches case as random text does, not as words do. */
     private fun looksRandom(run: String): Boolean {
         val letters = run.count(Char::isLetter)
@@ -417,6 +502,7 @@ object SoloistScrub {
         out = basic.replace(out) { it.groupValues[1] + HIDDEN }
         out = jwt.replace(out, "[token]")
         out = hideFields(out)
+        out = hideQuoted(out)
         out = mdnsHost.replace(out, "[host].local")
         out = mac.replace(out, "[mac]")
         // IPv6 first: «::ffff:192.168.1.5» goes whole, and so does «64:ff9b::192.0.2.33».
@@ -438,7 +524,15 @@ object SoloistScrub {
             }
         }
         out = phoneGroups.replace(out) { m ->
-            if (date.matches(m.value) || m.value.count(Char::isDigit) < 7) m.value else "[n]"
+            val v = m.value
+            val digits = v.count(Char::isDigit)
+            val groups = v.count { it == ' ' || it == '.' || it == '-' } + 1
+            when {
+                date.matches(v) -> v
+                groups == 2 -> if (digits >= 8 && twoGroups.matches(v)) "[n]" else v
+                digits < 7 -> v
+                else -> "[n]"
+            }
         }
         out = spotifyId.replace(out) { it.groupValues[1] + "[id]" }
         out = dashedId.replace(out, "[id]")
@@ -471,7 +565,8 @@ object SoloistScrub {
         Regex("""\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,9})?)?Z?)?(?![\p{L}\p{N}_]|[.:-]\d)"""),
         Regex("""\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,9})?(?![\p{L}\p{N}_:]|[.,]\d)"""),
         Regex("""(?i)v?\d{1,4}(?:\.\d{1,4}){1,2}(?:-(?:alpha|beta|rc|dev|snapshot|release|debug)\d{0,3})?(?![\p{L}\p{N}_]|[.:-][\p{L}\p{N}])"""),
-        Regex("""(?i)0x[0-9a-f]{1,16}(?![\p{L}\p{N}_])"""),
+        // At most eight hex digits: a longer one may be an address or an id (final touches of 14/12).
+        Regex("""(?i)0x[0-9a-f]{1,8}(?![\p{L}\p{N}_])"""),
         Regex("""[A-Za-z_][A-Za-z0-9_]{0,63}@{1,2}GLIBC_\d+(?:\.\d+){0,2}(?![\p{L}\p{N}_.])"""),
         Regex("""(?i)(?:lib[a-z0-9_+-]{1,40}|ld-linux[a-z0-9_-]{0,20}|ld-android)\.so(?:\.\d{1,3}){0,3}(?![\p{L}\p{N}_.])"""),
         Regex("""[A-Z][A-Za-z0-9]{0,60}(?:Exception|Error|Throwable)(?![\p{L}\p{N}_])"""),
@@ -483,6 +578,7 @@ object SoloistScrub {
     private val wordAt = Regex("""[\p{L}\p{N}\p{M}]+""")
     // What is glued to a word that is not known goes with it: mario.rossi, Mario's, db8:85a3, Galaxy-S25.
     private val glued = Regex("""(?:[._:@%+'’\-][\p{L}\p{N}\p{M}]+)+""")
+    private val gluedNumber = Regex("""\d{4,}""")
     private val collapse = Regex("""\[hidden](?:[\s._:@%+'’\-]*\[hidden])+""")
 
     /**
@@ -501,6 +597,15 @@ object SoloistScrub {
                 out.append(c)
                 i++
                 continue
+            }
+            // A known word does not let a long number glued to it through: user_482913, user-482913.
+            if ((c == '_' || c == '-' || c == '.') && i > 0 && text[i - 1].isLetter()) {
+                val number = gluedNumber.matchAt(text, i + 1)
+                if (number != null) {
+                    out.append(c).append("[n]")
+                    i = number.range.last + 1
+                    continue
+                }
             }
             val shape = shapes.firstNotNullOfOrNull { it.matchAt(text, i) }
             if (shape != null) {
