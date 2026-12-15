@@ -105,6 +105,17 @@ android {
             signingConfig = signingConfigs.findByName("release")
                 ?: signingConfigs.getByName("debug")
         }
+        // The `.e4` watch build Pampa Store's test build installs (watch contract v1.1):
+        // shrunk like release to stay under the Store's 100 MiB, signed with the PC's
+        // debug key (the only test fingerprint the Store trusts), arm64-v8a and
+        // armeabi-v7a only. Built on the PC: `:wear:assembleStoreE4`.
+        create("storeE4") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".e4"
+            manifestPlaceholders["fluidifyAppLabel"] = "@string/app_name_engine_test"
+            matchingFallbacks += "release"
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
 
     packaging {
