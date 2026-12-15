@@ -116,15 +116,17 @@
     <string name="soloist_quality_high">Haute</string>
     <string name="soloist_quality_very_high">Très haute</string>
     <string name="soloist_quality_lossless">Sans perte</string>
+    <string name="soloist_lossless_hint">Disponible avec Soloist, une fonction expérimentale, si votre abonnement Spotify l’inclut.</string>
     <string name="soloist_quality_wifi_note">Ici, « Automatique » veut dire %1$s. Le sans perte marche aussi en Bluetooth, mais il s’entend avec un câble ou un DAC USB. Si le réseau ne suit pas, la qualité baisse toute seule.</string>
     <string name="soloist_quality_mobile_note">Ici, « Automatique » veut dire %1$s, ou Normale en itinérance ou avec l’économiseur de données. Le sans perte consomme environ 600 Mo par heure.</string>
     <string name="soloist_crossfade_note">Avec Soloist, ce fondu est désactivé : Soloist joue la musique telle quelle, avec les transitions de Spotify.</string>
 
     <string name="soloist_badge_soloist">Soloist</string>
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
+    <string name="soloist_controls_reconnecting">Reconnexion · commandes indisponibles</string>
     <string name="soloist_badge_spoken">Joue avec Soloist, %1$s</string>
     <string name="soloist_badge_title">Lecture avec Soloist</string>
-    <string name="soloist_effects_off">Soloist est le lecteur de Spotify et joue la musique telle quelle : le karaoké et le fondu de Fluidify sont désactivés pendant qu’il joue. Les réglages de Soloist sont dans Réglages, App.</string>
+    <string name="soloist_effects_off">Soloist garde la vitesse et la hauteur d’origine, sans réverbération, karaoké ni fondu de Fluidify. Vos réglages s’appliquent à nouveau quand le lecteur intégré prend le relais.</string>
     <string name="soloist_ok">OK</string>
 
     <string name="soloist_licences">Licences de Soloist</string>

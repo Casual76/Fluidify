@@ -186,9 +186,8 @@ internal fun JamSection() {
             )
         }
     }
-    // The engine's share sheet, with «Show as QR» (engine-qr). Its words are the engine's own: Italian on an
-    // Italian phone, English otherwise (ricontrollo dei componenti, minore: not the app's 8 languages, which
-    // would mean the 31 labels of `FluidShareLabels` in six more, for the Wrapped sheet as well).
+    // Like Wrapped, the sheet reads the app's fluid_label_viewer_share_* resources through
+    // LocalFluidLabels.current.viewer.share (F8.119), including the QR actions.
     ProvideFluidQr {
         FluidShareSheet(
             item = share,

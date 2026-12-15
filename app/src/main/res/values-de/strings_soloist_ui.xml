@@ -116,15 +116,17 @@
     <string name="soloist_quality_high">Hoch</string>
     <string name="soloist_quality_very_high">Sehr hoch</string>
     <string name="soloist_quality_lossless">Verlustfrei</string>
+    <string name="soloist_lossless_hint">Mit der experimentellen Funktion Soloist verfügbar, wenn dein Spotify-Abo diese Qualität bietet.</string>
     <string name="soloist_quality_wifi_note">Automatisch heißt hier %1$s. Verlustfrei geht auch mit Bluetooth, hören kannst du es aber mit Kabel oder USB-DAC. Hält das Netz nicht mit, sinkt die Qualität von selbst.</string>
     <string name="soloist_quality_mobile_note">Automatisch heißt hier %1$s, oder Normal beim Roaming und mit Datensparmodus. Verlustfrei braucht etwa 600 MB pro Stunde.</string>
     <string name="soloist_crossfade_note">Mit Soloist ist diese Überblendung aus: Soloist spielt unverändert, mit den Übergängen von Spotify.</string>
 
     <string name="soloist_badge_soloist">Soloist</string>
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
+    <string name="soloist_controls_reconnecting">Verbindung wird wiederhergestellt · Steuerung pausiert</string>
     <string name="soloist_badge_spoken">Spielt mit Soloist, %1$s</string>
     <string name="soloist_badge_title">Spielt mit Soloist</string>
-    <string name="soloist_effects_off">Soloist ist der Player von Spotify und spielt die Musik unverändert: Karaoke und die Überblendung von Fluidify sind aus, solange er spielt. Die Einstellungen von Soloist findest du unter Einstellungen, App.</string>
+    <string name="soloist_effects_off">Soloist spielt im Originaltempo und in der ursprünglichen Tonhöhe, ohne Hall, Karaoke oder die Überblendung von Fluidify. Sobald der integrierte Player übernimmt, gelten wieder deine Einstellungen.</string>
     <string name="soloist_ok">OK</string>
 
     <string name="soloist_licences">Lizenzen von Soloist</string>

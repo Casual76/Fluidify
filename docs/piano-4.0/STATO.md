@@ -125,6 +125,31 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
   - **Difetti:** D1, una pausa arrivata da un altro dispositivo Spotify rende inattiva la `.e4` e svuota la coda, e poi Play riparte dal brano 9 da 0:00; D2, Indietro in 3,85 s (ricostruisce la sessione dopo 2,5 s); D3, pillola in pausa col colore della copertina (da chiarire se è voluto); D4, legame del vetro con Pampa Store 1.9.1 assente; D5, il mini player cattura il trascinamento; D6, Karaoke senza stato acceso; D7, ridisegno continuo (circa 16.000 fotogrammi in 5 minuti).
   - **Difetti visivi:** 16 voci, fra cui l'id grezzo dell'account in Home, il contenuto sotto il titolo compresso, il vetro che lascia leggere le righe sotto, ruoli dei Crediti in inglese, un artista doppio nelle Statistiche, l'equalizzatore animato in pausa e lacune di accessibilità.
   - Interferenze esterne: un altro client Spotify dell'account ha mandato Pausa e Avanti.
+- **Partito alle 00:4x il pacchetto dei difetti del tablet** (VM, Astra xhigh, ramo `t3/fluidify-difetti-tab`, rapporto `correzioni/DIFETTI-TAB.md`). Per ogni voce decide se è dell'app, dell'engine (bozza FY) o se non è un difetto. Ordine: D1 (pausa da un altro dispositivo), D7 (ridisegno continuo), D2 (Indietro lento), id grezzo in Home, D4, D6/D5, D3, poi i difetti visivi e l'accessibilità. Gira in parallelo con `t3/fluidify-resti-piano`, anche lui Astra, avviato correttamente.
+- **Resti del piano consegnati alle 01:1x** (VM, Astra, `t3/fluidify-resti-piano` `fb775562`, rapporto `correzioni/RESTI-PIANO.md`).
+  - D2: effetti nascosti con Soloist, preferenze conservate (`0c1bf4a8`).
+  - Riga del lossless in Qualità, solo dove Soloist può girare (`8c4c1672`).
+  - 112 chiavi dei componenti nelle 8 lingue, con un controllo di completezza (`fb775562`).
+  - Corse VM verdi: con Soloist 3.446, senza Soloist 3.012, nessuna caduta inotify.
+  - **Revisione** con Neon xhigh dalle 01:1x.
+- **Resti del piano: UNITI alle 01:3x** (merge di `t3/fluidify-resti-piano` `311f37ba`). La revisione Neon (`revisioni/RESTI-PIANO-NEON.md`) dice «pronto con ritocchi»: D2 e la riga del lossless fatti bene, le traduzioni naturali. Un medio e tre minori, corretti a mano dall'orchestratore:
+  - errori del controllo e del download degli aggiornamenti nella lingua dell'app;
+  - plurale italiano «altre attività»;
+  - maiuscolo turco nel foglio del Laboratorio;
+  - la nota sugli effetti sotto l'intestazione «Dissolvenza».
+  Prova nuova `EngineWordsTest`. Corsa mirata sul PC: PASS, 14 prove. La corsa d'integrazione completa si farà con l'unione dei difetti del tablet.
+- **Difetti del tablet consegnati alle 01:4x** (VM, Astra, `t3/fluidify-difetti-tab` `2f66cd2b`, rapporto `correzioni/DIFETTI-TAB.md`).
+  - D1 in parte: corretto il bersaglio di Play e aggiunta diagnostica, ma il salto al brano 9 non è stato riprodotto: da riprovare sul dispositivo.
+  - D2 corretto nel Rust; D4 corretto (Store 1.9.1 senza provider, ora la pagina lo spiega); D6 corretto.
+  - D7: da 24 ricomposizioni a 0 su 24 fotogrammi in pausa; manca la misura GPU sul dispositivo.
+  - D3 e D5 giudicati non difetti.
+  - V1–V16 corretti o passati all'engine come **FY-81…FY-83** (inviate): titolo compresso di `FluidScreen`, testo leggibile sotto il vetro, posizione del foglio su tablet.
+  - Corse VM verdi: con Soloist 3.458, senza Soloist 3.024, `cargo test` 61.
+  - **Revisione** con Opus high dalle 01:5x.
+- **Revisione dei difetti del tablet: «pronto con ritocchi»** (Opus high, `revisioni/DIFETTI-TAB-OPUS.md`). D2 nel Rust è giusto, la correzione d'avvio è intatta, le animazioni ferme in pausa lo sono davvero; D3, D5 e D4 sono convincenti.
+  - **Due medi:** ogni copertina nuova fa passare per un attimo il tema dall'Iris (`ArtworkColor`); V14 spegne in pausa tutta la riga attuale della playlist, non solo l'icona.
+  - **Un conflitto sicuro** con `t3/fluidify-4` in `PlayerScreen.kt` (karaoke con `available(soloistFront)`).
+  - **Minori:** righe di due tipi in Cerca; pacchetto del controller nella diagnostica di D1; lampo del messaggio sullo Store; due ruoli uguali in hindi; limite noto «Tyler, The Creator»; prove del collegamento.
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
@@ -396,6 +421,9 @@ secret` con decode che rifiuta un proprietario non valido; arresto sotto `lock` 
 | FY-78 | `FluidSkeletonGroup` pubblico (respiro condiviso per i `FluidSkeleton` liberi) | Bassa. Inviata il 14/12 |
 | FY-79 | `FluidButton(loading)` letto da TalkBack come «in corso», non «disattivato» | Bassa. Inviata il 14/12 |
 | FY-80 | Parole dei componenti nelle lingue dell'app | Media. Inviata il 14/12 |
+| FY-81 | Proteggere il titolo compresso di `FluidScreen` (contenuto che passa sotto il titolo e l'orologio) | Media. Inviata il 15/12 (prova Tab S9, `correzioni/DIFETTI-TAB.md`) |
+| FY-82 | Testo che si legge attraverso pannelli, fogli e barra di vetro | Media. Inviata il 15/12 |
+| FY-83 | Posizione del foglio con detent su tablet (ancorato a sinistra) | Bassa, da riprodurre. Inviata il 15/12 |
 
 Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`), adottati in A3.
 

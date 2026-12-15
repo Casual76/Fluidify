@@ -131,7 +131,7 @@ fun PlayerPanelSection(
             .collectAsStateWithLifecycle()
         // With Soloist in front the karaoke does not apply, and is not marked (S6).
         val soloistFront by dev.lelonio.square.playback.SoloistFront.active.collectAsStateWithLifecycle()
-        val karaokeOn = karaoke > 0f && SoloistPlayerEffects.karaoke(soloistFront)
+        val karaokeOn = karaoke > 0f && SoloistPlayerEffects.available(soloistFront)
 
         val views = remember { listOf(PlayerPanel.NONE, PlayerPanel.LYRICS) }
         val coverLabel = stringResource(R.string.cover)

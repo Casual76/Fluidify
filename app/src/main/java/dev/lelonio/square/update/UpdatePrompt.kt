@@ -19,6 +19,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidUpdateUiState
 import dev.antigravity.fluidengine.ui.fluid.release
 import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.ui.theme.rememberFluidifyUpdateStrings
+import dev.lelonio.square.ui.theme.withAppWords
 
 /**
  * The one update controller of the app.
@@ -70,7 +71,7 @@ fun UpdatePrompt() {
     // Already offered and turned down: the version is remembered rather than a flag.
     val shown = update.state.takeIf { version != null && version != prefs.skippedUpdate() && version != later }
     FluidUpdatePromptSheet(
-        state = shown,
+        state = shown?.withAppWords(context.resources),
         onInstall = update::install,
         onLater = { later = version },
         onSkip = { version?.let(prefs::setSkippedUpdate) },

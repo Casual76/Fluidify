@@ -123,6 +123,7 @@
     <string name="soloist_quality_high">High</string>
     <string name="soloist_quality_very_high">Very high</string>
     <string name="soloist_quality_lossless">Lossless</string>
+    <string name="soloist_lossless_hint">Available with Soloist, an experimental feature, if your Spotify plan includes it.</string>
     <string name="soloist_quality_wifi_note">Automatic here means %1$s. Lossless works with Bluetooth too, but you hear it with a cable or a USB DAC. If the network does not keep up, the quality goes down by itself.</string>
     <string name="soloist_quality_mobile_note">Automatic here means %1$s, or Normal when roaming or with Data Saver on. Lossless uses about 600 MB an hour.</string>
     <string name="soloist_crossfade_note">With Soloist this crossfade is off: Soloist plays untouched, with Spotify’s own transitions.</string>
@@ -133,7 +134,7 @@
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
     <string name="soloist_badge_spoken">Plays with Soloist, %1$s</string>
     <string name="soloist_badge_title">Playing with Soloist</string>
-    <string name="soloist_effects_off">Soloist is Spotify’s player and plays the music untouched: karaoke and Fluidify’s crossfade are off while it plays. Soloist’s settings are in Settings, App.</string>
+    <string name="soloist_effects_off">Soloist plays music at its original speed and pitch, without reverb, karaoke or Fluidify’s crossfade. Your settings return when the built-in player takes over.</string>
     <string name="soloist_ok">OK</string>
 
     <!-- Licences -->

@@ -24,7 +24,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
 import dev.antigravity.fluidengine.ui.fluid.FluidPressGrip
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSearchField
-import dev.antigravity.fluidengine.ui.fluid.FluidSearchLabels
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidLabels
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
 import dev.antigravity.fluidengine.ui.fluid.fluidGroupedItems
 import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
@@ -67,7 +67,7 @@ fun ListeningHistoryPage(
     val dates = remember(locale, zone) {
         DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale).withZone(zone)
     }
-    val labels = FluidSearchLabels(
+    val labels = LocalFluidLabels.current.search.copy(
         search = stringResource(R.string.wf_i14_search),
         clear = stringResource(R.string.wf_i14_clear),
         close = stringResource(R.string.wf_i14_close_search),

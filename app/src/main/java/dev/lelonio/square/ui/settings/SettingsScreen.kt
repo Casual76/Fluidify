@@ -78,11 +78,13 @@ import dev.antigravity.fluidengine.ui.fluid.fluidAppearanceSection
 import dev.antigravity.fluidengine.ui.fluid.lab.fluidExperimentsSection
 import dev.antigravity.fluidengine.foundation.EngineSettings
 import dev.antigravity.fluidengine.foundation.ThemeMode
+import dev.antigravity.fluidengine.foundation.lab.FluidLab
 import dev.antigravity.fluidengine.ui.fluid.fluidUpdateSection
 import dev.antigravity.fluidengine.ui.fluid.release
 import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.update.LocalUpdateController
 import dev.lelonio.square.ui.theme.rememberFluidifyUpdateStrings
+import dev.lelonio.square.ui.theme.withAppWords
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -102,10 +104,16 @@ import dev.lelonio.square.R
 import dev.lelonio.square.data.AppThemeMode
 import dev.lelonio.square.data.AppLanguages
 import dev.lelonio.square.data.CrossfadeSteps
+import dev.lelonio.square.data.CrossfadeStore
+import dev.lelonio.square.data.EffectQualityStore
+import dev.lelonio.square.playback.SoloistFront
+import dev.lelonio.square.ui.player.SoloistPlayerEffects
 import dev.lelonio.square.data.EffectQuality
 import dev.lelonio.square.data.Quality
+import dev.lelonio.square.data.QualityStore
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.Artwork
+import dev.lelonio.square.ui.components.appAccountLabels
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.InkDim
 import dev.lelonio.square.ui.theme.softShadow
@@ -313,7 +321,7 @@ fun SettingsScreen(
 
         if (open == null) item("pampa-account") {
             Section(null) {
-                dev.antigravity.fluidengine.account.ui.PampaAccountRow()
+                dev.antigravity.fluidengine.account.ui.PampaAccountRow(labels = appAccountLabels())
             }
         }
 
@@ -401,18 +409,14 @@ fun SettingsScreen(
         }
 
         if (open == SettingsPage.Playback) item("quality") {
-            QualitySection()
+            QualitySection(app.quality, app.experimentLab)
 
             DownloadsSection()
         }
 
         // Also librespot's: the crossfade is mixed by the engine's own player.
         if (open == SettingsPage.Playback) item("crossfade") {
-            CrossfadeSection()
-            // With Soloist the effects are off and its transitions are Spotify's (S6, S7).
-            if (soloistOn) {
-                FluidSectionFootnote(stringResource(R.string.soloist_crossfade_note))
-            }
+            CrossfadeSection(app.crossfade, soloistOn)
         }
 
         // Under Playback and not in the player, which is where the app this fork
@@ -453,9 +457,8 @@ fun SettingsScreen(
             }
         }
 
-        // The effects run on our own output, so this one holds for both backends.
         if (open == SettingsPage.Playback) item("effect-quality") {
-            EffectQualitySection()
+            EffectQualitySection(app.effectQuality)
         }
 
         // First under App, and deliberately above the glass: this is the one
@@ -622,7 +625,7 @@ fun SettingsScreen(
         // channel to follow (the same setting as on the Watch page) and the way to install it.
         if (open == SettingsPage.About) {
             fluidUpdateSection(
-                state = update.state,
+                state = update.state.withAppWords(context.resources),
                 onCheck = update::check,
                 onInstall = update::install,
                 lastCheckedAtMillis = update.lastCheckedAtMillis,
@@ -753,11 +756,9 @@ private fun CanvasSection() {
 }
 
 @Composable
-private fun EffectQualitySection() {
-    val context = LocalContext.current
-    val store = remember(context) {
-        (context.applicationContext as dev.lelonio.square.SquareApplication).effectQuality
-    }
+internal fun EffectQualitySection(store: EffectQualityStore) {
+    val soloistFront by SoloistFront.active.collectAsStateWithLifecycle()
+    if (!SoloistPlayerEffects.available(soloistFront)) return
     val chosen by store.quality.collectAsStateWithLifecycle()
 
     Section(
@@ -904,10 +905,19 @@ private fun WidgetSection() {
 }
 
 @Composable
-private fun CrossfadeSection() {
-    val context = LocalContext.current
-    val store = remember(context) {
-        (context.applicationContext as dev.lelonio.square.SquareApplication).crossfade
+internal fun CrossfadeSection(store: CrossfadeStore, soloistOn: Boolean) {
+    val soloistFront by SoloistFront.active.collectAsStateWithLifecycle()
+    if (!SoloistPlayerEffects.available(soloistFront)) {
+        // In the crossfade's place and under its heading: bare, the note read as the caption
+        // of the Downloads section above it (review of 15/12).
+        Column(Modifier.padding(vertical = 10.dp)) {
+            FluidSectionHeader(
+                title = stringResource(R.string.crossfade).uppercase(LocalConfiguration.current.locales[0]),
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+            FluidSectionFootnote(stringResource(R.string.soloist_effects_off))
+        }
+        return
     }
     val chosen by store.seconds.collectAsStateWithLifecycle()
 
@@ -928,14 +938,11 @@ private fun CrossfadeSection() {
             ) { store.set(seconds) }
         }
     }
+    if (soloistOn) FluidSectionFootnote(stringResource(R.string.soloist_crossfade_note))
 }
 
 @Composable
-private fun QualitySection() {
-    val context = LocalContext.current
-    val store = remember(context) {
-        (context.applicationContext as dev.lelonio.square.SquareApplication).quality
-    }
+internal fun QualitySection(store: QualityStore, lab: FluidLab) {
     val chosen by store.quality.collectAsStateWithLifecycle()
 
     Section(
@@ -964,6 +971,7 @@ private fun QualitySection() {
                 },
             )
         }
+        SoloistLosslessRow(lab)
     }
 }
 

@@ -116,15 +116,17 @@
     <string name="soloist_quality_high">Yüksek</string>
     <string name="soloist_quality_very_high">Çok yüksek</string>
     <string name="soloist_quality_lossless">Kayıpsız</string>
+    <string name="soloist_lossless_hint">Spotify aboneliğin destekliyorsa deneysel Soloist özelliğiyle dinleyebilirsin.</string>
     <string name="soloist_quality_wifi_note">Burada «Otomatik» %1$s demek. Kayıpsız Bluetooth ile de çalışır ama farkı kabloyla ya da USB DAC ile duyarsın. Ağ yetişmezse kalite kendiliğinden düşer.</string>
     <string name="soloist_quality_mobile_note">Burada «Otomatik» %1$s demek; dolaşımda ya da Veri Tasarrufu açıkken Normal. Kayıpsız saatte yaklaşık 600 MB kullanır.</string>
     <string name="soloist_crossfade_note">Soloist ile bu geçiş kapalıdır: Soloist müziği olduğu gibi, Spotify’ın kendi geçişleriyle çalar.</string>
 
     <string name="soloist_badge_soloist">Soloist</string>
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
+    <string name="soloist_controls_reconnecting">Yeniden bağlanıyor · kontroller devre dışı</string>
     <string name="soloist_badge_spoken">Soloist ile çalıyor, %1$s</string>
     <string name="soloist_badge_title">Soloist ile çalıyor</string>
-    <string name="soloist_effects_off">Soloist, Spotify’ın oynatıcısıdır ve müziği olduğu gibi çalar: o çalarken karaoke ve Fluidify’ın geçişi kapalıdır. Soloist ayarları Ayarlar, Uygulama altındadır.</string>
+    <string name="soloist_effects_off">Soloist müziği orijinal hızında ve tonunda çalar. Yankı, karaoke ve Fluidify’ın geçişi kapalıdır. Yerleşik oynatıcı devreye girdiğinde ayarların yeniden geçerli olur.</string>
     <string name="soloist_ok">Tamam</string>
 
     <string name="soloist_licences">Soloist lisansları</string>

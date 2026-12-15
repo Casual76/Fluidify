@@ -15,6 +15,7 @@ import dev.antigravity.fluidengine.ui.fluid.activity.FluidActivity
 import dev.antigravity.fluidengine.ui.fluid.activity.FluidActivityHost
 import dev.antigravity.fluidengine.ui.fluid.activity.FluidActivityOutcome
 import dev.antigravity.fluidengine.ui.fluid.activity.LocalFluidActivityHostState
+import dev.antigravity.fluidengine.ui.fluid.activity.LocalFluidActivityLabels
 import dev.antigravity.fluidengine.ui.fluid.activity.rememberFluidActivityHostState
 import dev.lelonio.square.R
 import dev.lelonio.square.playback.soloist.Soloist
@@ -54,15 +55,16 @@ internal fun SoloistActivities() {
     val progress by SoloistSetup.progress.collectAsStateWithLifecycle()
     val status by soloist.engine.status.collectAsStateWithLifecycle()
 
+    val labels = LocalFluidActivityLabels.current
     val downloading = stringResource(R.string.soloist_activity_download)
     val downloaded = stringResource(R.string.soloist_activity_downloaded)
     val downloadFailed = stringResource(R.string.soloist_problem_download)
     // Only what was shown has an outcome: opening the settings says nothing about a download.
     val shown = remember { mutableSetOf<String>() }
-    LaunchedEffect(progress.downloading, progress.downloadFailed) {
+    LaunchedEffect(progress.downloading, progress.downloadFailed, labels) {
         when {
             progress.downloading -> {
-                host.publish(FluidActivity.sync(id = DOWNLOAD, title = downloading, onOpen = SoloistSetup::openGuide))
+                host.publish(FluidActivity.sync(id = DOWNLOAD, title = downloading, onOpen = SoloistSetup::openGuide, labels = labels))
                 shown += DOWNLOAD
             }
             DOWNLOAD !in shown -> Unit
@@ -75,12 +77,13 @@ internal fun SoloistActivities() {
     val pairing = stringResource(R.string.soloist_activity_pairing)
     val paired = stringResource(R.string.soloist_guide_paired)
     val name = remember { soloist.connectName() }
-    LaunchedEffect(status.pairing, status.loggedIn) {
+    LaunchedEffect(status.pairing, status.loggedIn, labels) {
         when {
             status.pairing -> {
                 host.publish(
                     FluidActivity.sync(
                         id = PAIRING,
+                        labels = labels,
                         title = pairing,
                         detail = name,
                         onCancel = { SoloistSetup.cancelPairing(context) },
