@@ -7,12 +7,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -1309,6 +1303,9 @@ fun SquareApp(
                     }
                 }
                 val chrome by chromeState
+                // A notification can request expansion on a route with no player
+                // (Settings, Statistics). Keep that route available to TalkBack.
+                val playerMounted = playback.hasItem && chrome > 0.01f
 
                 // Lists end above the bottom bar rather than scrolling behind
                 // it.
@@ -1361,6 +1358,7 @@ fun SquareApp(
                 Box(
                     Modifier
                         .fillMaxSize()
+                        .behindPlayer(playerMounted && pillHidden)
                         .glassBackdropSource(pageGlass),
                 ) {
                     FluidifyAmbientSource(
@@ -1750,6 +1748,7 @@ fun SquareApp(
                                     pageMemory = pageMemory,
                                     contentPadding = listPadding,
                                     nowPlayingUri = playback.mediaId,
+                                    playing = playback.isPlaying,
                                     onBack = { navController.popBackStack() },
                                     onAskLocalPermission = { askLocalPermission() },
                                     onPlay = playlistPlayback::select,
@@ -2157,6 +2156,7 @@ fun SquareApp(
                         // a moment ago, where the keyboard covering the bottom of
                         // the screen cost nothing.
                         .imePadding()
+                        .behindPlayer(playerMounted && pillHidden)
                         // Hidden as the player takes over, and out of the way
                         // before it covers it: a tab bar under a full-screen
                         // player still swallows the taps meant for the
@@ -2241,6 +2241,7 @@ fun SquareApp(
                                 modifier = accessoryModifier
                                     .fillMaxWidth(),
                                 glass = true,
+                                interactive = !pillHidden,
                                 reactiveVisible = !pillHidden,
                                 inline = tabBarScroll.isInline,
                                 onClick = {
@@ -2719,7 +2720,7 @@ fun SquareApp(
                     }
                 }
 
-                if (playback.hasItem && chrome > 0.01f) {
+                if (playerMounted) {
                     // Whether a modal is up is read in this gate and not in the app's body: it
                     // changes with every menu anywhere, and here it only decides whether the
                     // player is recorded for the modals over it (P1, P3).
@@ -3320,6 +3321,8 @@ private fun AppBackdrop(artworkUrl: String?, alive: Boolean) {
                 url = artworkUrl,
                 drift = drift,
                 onDecoded = { decoded = true },
+                // A failed decode must not leave the previous sleeve underneath forever.
+                onFailed = { settled = null },
                 alpha = { if (artworkUrl == settled) 1f else fade.value },
             )
         }
@@ -3402,6 +3405,7 @@ private fun BackdropCover(
     url: String,
     drift: BackdropDrift,
     onDecoded: () -> Unit = {},
+    onFailed: () -> Unit = {},
     alpha: () -> Float,
 ) {
     AsyncImage(
@@ -3418,6 +3422,7 @@ private fun BackdropCover(
             .crossfade(false)
             .build(),
         onSuccess = { onDecoded() },
+        onError = { onFailed() },
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = Modifier
@@ -3492,54 +3497,24 @@ private fun rememberBackdropDrift(alive: Boolean): BackdropDrift {
         // never a jump: the middle of every phase.
         return remember { BackdropDrift({ DRIFT_ZOOM }, { 0f }, { 0f }) }
     }
-    val clock = rememberInfiniteTransition(label = "backdrop")
-    val zoom by clock.animateFloat(
-        initialValue = DRIFT_ZOOM - DRIFT_ZOOM_SWING,
-        targetValue = DRIFT_ZOOM + DRIFT_ZOOM_SWING,
-        animationSpec = infiniteRepeatable(
-            tween(61_000, easing = LinearEasing),
-            RepeatMode.Reverse,
-        ),
-        label = "zoom",
-    )
-    val x by clock.animateFloat(
-        initialValue = -DRIFT_SHIFT,
-        targetValue = DRIFT_SHIFT,
-        animationSpec = infiniteRepeatable(
-            tween(37_000, easing = LinearEasing),
-            RepeatMode.Reverse,
-        ),
-        label = "x",
-    )
-    val y by clock.animateFloat(
-        initialValue = DRIFT_SHIFT,
-        targetValue = -DRIFT_SHIFT,
-        animationSpec = infiniteRepeatable(
-            tween(53_000, easing = LinearEasing),
-            RepeatMode.Reverse,
-        ),
-        label = "y",
-    )
-    // Read through a step, so the wash asks for a redraw a few times a second
-    // rather than sixty.
-    //
-    // The animation itself is untouched — same easings, same periods, same
-    // reduced-motion behaviour. What changes is how often the value a reader
-    // sees actually differs, and `derivedStateOf` only wakes its readers when
-    // it does. That matters here more than anywhere else in the app: this is
-    // the *backdrop*, so every glass surface over it — the bar, the tabs, every
-    // chip and button — re-captured and re-blurred the screen on every one of
-    // those sixty frames, for the whole time music was playing. Measured on the
-    // phone it was most of a render thread, on every screen, whatever was on it.
-    //
-    // The step is chosen to be smaller than a pixel. The wash drifts about
-    // 1.8% of the page over thirty-seven seconds, which is roughly one pixel a
-    // second; a quarter-pixel quantum is four steps a second and cannot be
-    // seen, least of all through the blur this is drawn under.
-    val zoomStep by remember { derivedStateOf { quantise(zoom) } }
-    val xStep by remember { derivedStateOf { quantise(x) } }
-    val yStep by remember { derivedStateOf { quantise(y) } }
-    return remember { BackdropDrift({ zoomStep }, { xStep }, { yStep }) }
+    // A sub-pixel drift needs a few samples per second. Quantising a 120 Hz
+    // InfiniteTransition still asked Compose for every one of those frames.
+    val elapsed = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        val start = androidx.compose.runtime.withFrameMillis { it }
+        while (true) {
+            kotlinx.coroutines.delay(125)
+            elapsed.longValue = androidx.compose.runtime.withFrameMillis { it } - start
+        }
+    }
+    fun phase(period: Long): Float {
+        val t = (elapsed.longValue % (2 * period)).toFloat() / period
+        return 1f - 2f * kotlin.math.abs(1f - t)
+    }
+    val zoom by remember { derivedStateOf { quantise(DRIFT_ZOOM + DRIFT_ZOOM_SWING * phase(61_000)) } }
+    val x by remember { derivedStateOf { quantise(DRIFT_SHIFT * phase(37_000)) } }
+    val y by remember { derivedStateOf { quantise(-DRIFT_SHIFT * phase(53_000)) } }
+    return remember { BackdropDrift({ zoom }, { x }, { y }) }
 }
 
 /** A quarter of a pixel on a 1080-wide screen, as a fraction of the page. */
@@ -3589,12 +3564,19 @@ private fun MainViewModel.PlaylistState.sourceLabel(): String {
  */
 private fun NavHostController.switchTab(route: String) = navigateToPeer(route)
 
+/** Keep the page mounted during the morph without publishing covered controls. */
+internal fun Modifier.behindPlayer(covered: Boolean): Modifier =
+    if (covered) clearAndSetSemantics { } else this
+
 private fun Player.togglePlay() {
     // playWhenReady, not isPlaying: a track that is still being fetched is not
     // playing, so asking isPlaying made every tap during a load another play —
     // the listener could tap five times and never stop it. This alternates from
     // the first tap, and the last one wins.
-    if (playWhenReady) pause() else play()
+    val pauseRequested = playWhenReady
+    android.util.Log.i("SquarePlayer",
+        "UI transport ${if (pauseRequested) "pause" else "play"} at $currentMediaItemIndex/$mediaItemCount, state=$playbackState")
+    if (pauseRequested) pause() else play()
 }
 
 /** off → all → one → off, the order every player uses. */

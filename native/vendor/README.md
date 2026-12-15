@@ -515,3 +515,11 @@ nonce to that command only; remote play/advance/seek paths use None. No URI, pos
 time window, next-request guess or mutable global pending tag is used. Native forwarding
 and Kotlin's account-fenced saved-restore ticket consume the explicit acknowledgement.
 Upstream license files and Spotify reporting/event observation remain unchanged.
+
+### Fluidify · Previous item (Tab S9)
+
+Local `SpircCommand::Prev` means the previous queue item. Media3 already chose
+the item and handles a restart of the first song as a seek. Applying the
+three-second restart rule a second time left the same URI playing and tripped
+`watch_skip`. Incoming Connect `SkipPrev` keeps the original three-second rule.
+See `librespot-connect/src/previous.rs` and its host tests.

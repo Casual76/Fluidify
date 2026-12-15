@@ -77,6 +77,8 @@ data class PlaybackState(
     val explicit: Boolean = false,
     val lyricsTrack: LyricsTrack? = null,
 ) {
+    // A prepared, paused queue can stay BUFFERING indefinitely without a play request.
+    val waitingForPlay: Boolean get() = wantsPlay && isBuffering
     val canGoPrevious: Boolean get() = hasPrevious || hasItem
 }
 

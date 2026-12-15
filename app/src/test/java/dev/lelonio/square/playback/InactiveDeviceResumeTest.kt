@@ -7,6 +7,8 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Looper
 import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.MediaSession
 import dev.lelonio.square.data.RemoteConnect
 import dev.lelonio.square.data.RemotePlayback
 import dev.lelonio.square.data.RemoteQueue
@@ -160,6 +162,93 @@ class InactiveDeviceResumeTest {
      * lowers SPIRC_KNOWS at the let-go, and then a skip is "offline").
      */
     private fun bothWays(test: (adopted: Boolean) -> Unit) = listOf(true, false).forEach(test)
+
+    // Tab S9, T1. The pause comes only from Connect, there was no player.pause()
+    // here. An inactive account with no new owner is not a handover to another device.
+    @Test fun connectPauseThenInactiveThenMiniPlayKeepsFirstOfFiftyAtSixteenSeconds() {
+        SpotifyNetworkPolicy.setManual(false); idle()
+        val r = Rig(50)
+        r.media3Play()
+        r.emit("playing", 0)
+        r.emit("position", 0, 15_800)
+        r.emit("paused", 0, 16_000)
+        r.finishFades()
+        r.loads.clear(); r.playCommands = 0
+        r.deviceWentInactive(0, adopted = false)
+        r.player.showRemote(null); idle()
+        assertFalse(r.player.playWhenReady)
+        assertEquals(50, r.player.mediaItemCount)
+        assertEquals(r.tracks[0].uri, r.player.currentMediaItem?.mediaId)
+        assertTrue(r.loads.isEmpty())
+
+        r.media3Play()
+
+        assertEquals(listOf(Load(0, true, 16_000)), r.loads)
+        assertEquals(0, r.playCommands)
+    }
+
+    @Test fun standbyAfterConnectPauseDoesNotReplaceTheLocalQueue() {
+        SpotifyNetworkPolicy.setManual(false); idle()
+        val r = Rig(50)
+        r.media3Play()
+        r.emit("playing", 0)
+        r.emit("paused", 0, 16_000)
+        r.finishFades()
+        r.loads.clear()
+        r.deviceWentInactive(0, adopted = false)
+        r.player.showRemote(null); idle()
+        r.player.showAccountLast(remote("", r.tracks[8].uri, playing = false)); idle()
+        assertEquals(r.tracks[8].uri, r.player.currentMediaItem?.mediaId)
+        assertFalse(r.player.playWhenReady)
+        assertEquals(0, r.queue.currentIndex)
+        assertTrue(r.loads.isEmpty())
+
+        r.player.showAccountLast(null); idle()
+        assertEquals(50, r.player.mediaItemCount)
+        assertEquals(r.tracks[0].uri, r.player.currentMediaItem?.mediaId)
+        r.media3Play()
+        assertEquals(listOf(Load(0, true, 16_000)), r.loads)
+    }
+
+    // Also cross the real controller/session boundary. If the session loses
+    // the timeline it can ask for a saved queue instead of resuming the live one.
+    @Test fun controllerPlayAfterConnectPauseNeverReplacesTheQueueFromDisk() {
+        SpotifyNetworkPolicy.setManual(false); idle()
+        val r = Rig(50)
+        val context = RuntimeEnvironment.getApplication()
+        var resumptions = 0
+        val session = MediaSession.Builder(context, r.player).setCallback(object : MediaSession.Callback {
+            override fun onPlaybackResumption(
+                mediaSession: MediaSession, controller: MediaSession.ControllerInfo, isForPlayback: Boolean,
+            ): com.google.common.util.concurrent.ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+                if (isForPlayback) resumptions++
+                return com.google.common.util.concurrent.Futures.immediateFuture(
+                    MediaSession.MediaItemsWithStartPosition(
+                        (0 until 50).map { r.player.getMediaItemAt(it) }, 8, 0L))
+            }
+        }).build()
+        val future = MediaController.Builder(context, session.token).buildAsync()
+        try {
+            idle()
+            val controller = future.get(3, java.util.concurrent.TimeUnit.SECONDS)
+            r.media3Play()
+            r.emit("playing", 0)
+            r.emit("paused", 0, 16_000)
+            r.finishFades()
+            r.loads.clear(); r.playCommands = 0
+            r.deviceWentInactive(0, adopted = false)
+            r.player.showRemote(null); idle()
+            assertEquals(50, controller.mediaItemCount)
+            assertFalse(controller.playWhenReady)
+            controller.play()
+            idle(); r.finishFades()
+            assertEquals(0, resumptions)
+            assertEquals(listOf(Load(0, true, 16_000)), r.loads)
+        } finally {
+            MediaController.releaseFuture(future)
+            session.release()
+        }
+    }
 
     @Test fun playAfterTheDeviceWentInactiveLoadsTheTrackOnScreenWhereItWasLeft() = bothWays { adopted ->
         val r = Rig(5)

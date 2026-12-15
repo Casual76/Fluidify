@@ -517,7 +517,10 @@ class MediaBrowseTree private constructor(
         controller: MediaSession.ControllerInfo,
         isForPlayback: Boolean,
     ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-        if (isForPlayback) return resumePlayback()
+        if (isForPlayback) {
+            android.util.Log.i("SquarePlayer", "session requested playback resumption")
+            return resumePlayback()
+        }
         return accountFuture {
             val saved = resumable() ?: throw UnsupportedOperationException("nothing to resume")
             val tracks = savedInPlayingOrder(saved)
@@ -791,6 +794,8 @@ class MediaBrowseTree private constructor(
         startIndex: Int,
         startPositionMs: Long,
     ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+        android.util.Log.i("SquarePlayer",
+            "session selection by ${controller.packageName}: ${mediaItems.size} items at $startIndex")
         val revision = ++playbackSelectionRevision
         val requested = mediaItems.toList()
         return accountFuture { access ->

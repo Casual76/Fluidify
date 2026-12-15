@@ -872,6 +872,18 @@ private fun HomeTopBar(
                     },
                 ),
         )
+        // A collapsed title needs a clear strip even on the most transparent
+        // glass setting. Keep the page colours and fade out below the title.
+        val floor = dev.lelonio.square.ui.theme.pageFloor
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val strength = ((collapse() - 0.45f) / 0.55f).coerceIn(0f, 1f)
+            if (strength > 0f) drawRect(
+                brush = Brush.verticalGradient(
+                    0f to floor, 0.76f to floor.copy(alpha = 0.94f), 1f to Color.Transparent,
+                ),
+                alpha = strength,
+            )
+        }
         // Measured so the docked pose can be centred on the page rather than on
         // a guess at how wide the mark is.
         var lockupWidthPx by remember { mutableFloatStateOf(0f) }
@@ -1083,9 +1095,6 @@ private fun Header(
                 )
             }
 
-            // Falls back to the generated cover keyed on the name, which is what
-            // every other missing image in the app gets rather than a grey
-            // circle.
             // The way into the settings. They have no tab of their own — see
             // SettingsScreen — and the account picture is where anyone looks for
             // them anyway.
@@ -1109,6 +1118,7 @@ private fun Header(
             Artwork(
                 url = avatarUrl,
                 title = name,
+                profile = true,
                 modifier = Modifier
                     .padding(start = 14.dp)
                     // Measured from the scroll rather than sized in

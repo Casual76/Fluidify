@@ -137,8 +137,13 @@ fun KaraokeDial(
             }
         }
     }
-    val toggleOpen: () -> Unit = {
-        val next = !open
+    // Tapping toggles the effect. Dragging still adjusts the amount from either
+    // state, and an external expand signal only opens the control.
+    var lastLevel by remember { mutableFloatStateOf(0.5f) }
+    LaunchedEffect(amount) { if (amount > 0f) lastLevel = amount }
+    val toggleKaraoke: () -> Unit = {
+        val next = latest.value <= 0f
+        change(if (next) lastLevel else 0f)
         open = next
         openNow.value = next
         lastTouch = System.currentTimeMillis()
@@ -153,7 +158,7 @@ fun KaraokeDial(
                 stateDescription = valueLabel
                 progressBarRangeInfo = ProgressBarRangeInfo(amount.coerceIn(0f, 1f), 0f..1f)
                 onClick {
-                    toggleOpen()
+                    toggleKaraoke()
                     true
                 }
                 setProgress { accessibleChange(it) }
@@ -175,7 +180,7 @@ fun KaraokeDial(
                     if (event.type == KeyEventType.KeyDown) accessibleChange(requested)
                     true
                 } else if (event.key == Key.Enter || event.key == Key.Spacebar || event.key == Key.NumPadEnter) {
-                    if (event.type == KeyEventType.KeyUp) toggleOpen()
+                    if (event.type == KeyEventType.KeyUp) toggleKaraoke()
                     true
                 } else false
             }
@@ -211,7 +216,7 @@ fun KaraokeDial(
                     }
                 },
                 onRelease = { wasTap ->
-                    if (wasTap) toggleOpen()
+                    if (wasTap) toggleKaraoke()
                 },
             ),
         contentAlignment = Alignment.BottomCenter,

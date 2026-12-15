@@ -79,6 +79,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.selected
 
 /** Which panel is open below the transport controls. */
 enum class PlayerPanel {
@@ -204,13 +205,13 @@ private fun InfoButton(
     // way to be handed a tint, so it would stand on a sleeve with the page's almost-nothing film.
     GlassButton(
         onClick = onClick,
-        modifier = Modifier.size(48.dp),
+        modifier = Modifier.size(48.dp).semantics { this.selected = selected },
         contentHeight = 48.dp,
         contentPadding = 0.dp,
     ) {
         Icon(
             if (selected) PhosphorIcons.Fill.Info else PhosphorIcons.Regular.Info,
-            contentDescription = stringResource(R.string.credits),
+            contentDescription = stringResource(R.string.info_panel),
             tint = if (selected) MaterialTheme.colorScheme.primary else GlassInk,
             modifier = Modifier.size(20.dp),
         )

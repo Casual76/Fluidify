@@ -20,6 +20,9 @@ mod local_player;
 mod manual_offline_tests;
 #[cfg(test)]
 mod let_go_tests;
+#[cfg(test)]
+#[path = "../vendor/librespot-connect/src/previous.rs"]
+mod previous;
 mod events;
 mod ffi;
 mod pathfinder;

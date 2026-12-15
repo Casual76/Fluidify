@@ -83,13 +83,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         data object Connecting : UiState
         data object Loading : UiState
         data class Ready(
-            /**
-             * The profile name where one is available, the account name
-             * otherwise. The access point only knows the latter — a login id
-             * like `31k4…` on many accounts — so the readable name has to come
-             * from the Web API, and does not exist until the user has connected
-             * their own application.
-             */
+            /** Empty until this account supplies a readable profile name. */
             val displayName: String,
             val playlists: List<CatalogPlaylist>,
             val avatarUrl: String? = null,
@@ -2101,6 +2095,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (dev.lelonio.square.playback.OfflineMode.active.value || !container.accountLocalData.isOnlineCurrent(access)) {
                 val offline = offlineLibrary(access)
                 currentCoroutineContext().ensureActive()
+                if (offline == null) {
+                    // A restored local account often precedes the new online
+                    // capability by one handshake. That capability supersedes
+                    // this job. A real failure must still expose Retry.
+                    waitForProfileConnection(
+                        signedIn = container.spotifySignedIn,
+                        manual = SpotifyNetworkPolicy.manual.value,
+                        offline = engineIsOffline(),
+                    ) { _state.value = UiState.Connecting }
+                }
+                currentCoroutineContext().ensureActive()
                 container.downloads.read(access) {
                     if (offline == null) _state.value = UiState.Failed(string(R.string.cannot_connect))
                     else playlistEdits.publishLibraryRead(offline, editVersion)
@@ -2111,7 +2116,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             recoverPlaylistIfAvailable()
             _state.value = UiState.Loading
             try {
-                val ready = UiState.Ready(access.account.id, playlists())
+                val ready = cachedProfile(access, playlists(), offline = false)
                 currentCoroutineContext().ensureActive()
                 container.accountLocalData.requireOnline(access)
                 container.downloads.read(access) {
@@ -2208,28 +2213,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (everything.isEmpty()) return@read null
 
         android.util.Log.i(TAG, "offline library: ${everything.size} downloaded")
-        // The account name is not worth a request that cannot be made — but it
-        // is worth remembering, so the header goes on saying who is signed in
-        // instead of going blank the moment a handshake is slow.
-        val profile = container.getSharedPreferences("account_profiles_v1", android.content.Context.MODE_PRIVATE)
-        // The unscoped legacy display profile is retained, but is not evidence of this account.
-        // And the phone's own files belong here as much as they do online.
-        UiState.Ready(
-            displayName = profile.getString("name:${access.namespace}", null) ?: access.account.id,
-            playlists = everything,
-            avatarUrl = profile.getString("avatar:${access.namespace}", null),
-            offline = true,
-        )
+        cachedProfile(access, everything, offline = true)
         }
     }
 
-    /**
-     * Fills in the profile name and picture.
-     *
-     * Separate from the library load and allowed to fail quietly: the page is
-     * already on screen with the account name by the time this runs, and an
-     * account with no Web API application connected simply keeps it.
-     */
+    private fun cachedProfile(
+        access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access,
+        playlists: List<CatalogPlaylist>,
+        offline: Boolean,
+    ): UiState.Ready {
+        val profile = container.getSharedPreferences("account_profiles_v1", android.content.Context.MODE_PRIVATE)
+        // The unscoped legacy display profile is retained, but is not evidence of this account.
+        return UiState.Ready(
+            displayName = profileName(profile.getString("name:${access.namespace}", null), access.account.id),
+            playlists = playlists,
+            avatarUrl = profile.getString("avatar:${access.namespace}", null),
+            offline = offline,
+        )
+    }
+
     /**
      * The account's library, as the active backend assembles it.
      *
@@ -2343,7 +2345,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // half as many pixels again as it has. Every other reader of
                 // this field in the app takes `first`.
                 val avatar = profile.images.firstOrNull()?.url
-                val name = profile.displayName?.takeIf(String::isNotBlank)
+                val name = profileName(profile.displayName, access.account.id).takeIf(String::isNotEmpty)
                 // Kept for the launches that come up without a session: the
                 // account is the same account, and blanking the header every
                 // time the handshake is slow is what made the name and the
@@ -2362,7 +2364,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // be called the same thing and only one of them owns it.
                 meId = profile.id
                 check(container.getSharedPreferences("account_profiles_v1", android.content.Context.MODE_PRIVATE).edit()
-                    .putString("name:${access.namespace}", name ?: access.account.id)
+                    .putString("name:${access.namespace}", name ?: ready.displayName)
                     .putString("avatar:${access.namespace}", avatar).commit())
                 }
             } }
@@ -4883,4 +4885,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val DISCOGRAPHY_MAX = 300
         const val DISCOGRAPHY_MS = 6_000L
     }
+}
+
+/** Old profile caches used the account ID itself as a missing name. */
+internal fun profileName(name: String?, accountId: String): String =
+    name.orEmpty().trim().takeUnless { it.equals(accountId, ignoreCase = true) }.orEmpty()
+
+internal suspend fun waitForProfileConnection(
+    signedIn: Boolean,
+    manual: Boolean,
+    offline: Boolean,
+    onConnecting: () -> Unit,
+) {
+    if (!signedIn || manual || offline) return
+    onConnecting()
+    delay(1_500)
 }

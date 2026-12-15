@@ -1,6 +1,7 @@
 package dev.lelonio.square.ui.search
 
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
+import androidx.compose.ui.draw.clipToBounds
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleAction
@@ -48,7 +49,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.VerbatimTtsAnnotation
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withAnnotation
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.lelonio.square.R
@@ -71,6 +78,7 @@ import com.adamglin.phosphoricons.regular.Trash
 import dev.lelonio.square.ui.settings.WebApiSetup
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.InkDim
+import dev.lelonio.square.ui.theme.inkOn
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.DotsThree
@@ -170,6 +178,10 @@ fun SearchScreen(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
+            // Keep results inside a real viewport. Lazy content padding alone
+            // scrolls away, exposing rows under the clock and between controls.
+            .padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding())
+            .clipToBounds()
             // The panel's room first, then the family's reading width — the same
             // pair, for the same reason, as the track list on a playlist page.
             // A result is a cover, two lines and nothing else, and a window a
@@ -178,16 +190,6 @@ fun SearchScreen(
             .fluidReadingWidth()
             .fluidOverscrollEdge(overscroll)
             .fluidOverscrollContent(overscroll),
-        // The panel's room is paid once, on the list above, and never here.
-        //
-        // The padding handed in already carries `end = panelWidth`, and every
-        // row in this page used to apply `LocalPageEndInset` for itself as well
-        // — so on a tablet the two were paid one after the other and the
-        // results stopped two panel-widths short of the edge.
-        contentPadding = PaddingValues(
-            top = contentPadding.calculateTopPadding(),
-            bottom = contentPadding.calculateBottomPadding(),
-        ),
         overscrollEffect = null,
     ) {
         // No field, and no title over it. Both are in the bottom bar now: the
@@ -518,6 +520,7 @@ private fun SectionTitle(text: String) {
     )
 }
 
+@OptIn(ExperimentalTextApi::class)
 @Composable
 private fun ResultRow(
     title: String,
@@ -533,64 +536,54 @@ private fun ResultRow(
      * Shown with the row labels rather than adding a tall card: a list stays compact and scannable.
      */
     badge: String? = null,
-    /** L7 (Square 8a2cb31b): the explicit rating, beside the lyrics badge. */
+    /** The explicit rating belongs to the artist line, as in a playlist. */
     explicit: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    val artwork: @Composable () -> Unit = {
+        Artwork(url = artworkUrl, title = title, modifier = Modifier.size(48.dp),
+            corner = if (round) 24.dp else 8.dp, decodeSize = 48.dp)
+    }
+    val menu: (@Composable () -> Unit)? = onMenu?.let { open ->
+        {
+            FluidCapsuleAction(
+                icon = PhosphorIcons.Regular.DotsThree,
+                contentDescription = stringResource(R.string.more),
+                onClick = open,
+                tint = InkDim,
+                size = 48.dp,
+                grip = FluidPressGrip.YieldsToScroll,
+            )
+        }
+    }
+    val row = modifier.padding(horizontal = 8.dp)
+    val heading = if (highlighted) AnnotatedString(title, SpanStyle(color = accent)) else AnnotatedString(title)
+    // R38 accepts styled subtitles. Keep the rating on the artist's line
+    // and reserve the row's label slot for lyric matches on every result.
+    val artist = if (explicit) {
+        val rating = stringResource(R.string.explicit_content)
+        val background = MaterialTheme.colorScheme.onSurfaceVariant
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = inkOn(background), background = background, fontWeight = FontWeight.Bold)) {
+                withAnnotation(VerbatimTtsAnnotation(rating)) { append("\u2009E\u2009") }
+            }
+            append("\u00a0")
+            append(subtitle)
+        }
+    } else AnnotatedString(subtitle)
     FluidListRow(
-        title = if (highlighted) AnnotatedString(title, SpanStyle(color = accent)) else AnnotatedString(title),
-        subtitle = subtitle,
+        title = heading,
+        subtitle = artist,
         titleMaxLines = 1,
         subtitleMaxLines = 1,
-        leading = {
-            Artwork(
-                url = artworkUrl,
-                title = title,
-                // Artists read as circles everywhere; keeping that convention makes
-                // the row type obvious without a label.
-                modifier = Modifier.size(48.dp),
-                corner = if (round) 24.dp else 8.dp,
-                decodeSize = 48.dp,
-            )
-        },
+        leading = artwork,
         leadingTile = false,
-        labels = if (badge != null || explicit) {
-            {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (badge != null) {
-                        FluidStatusBadge(label = badge, tone = FluidTone.Neutral)
-                    }
-                    if (explicit) {
-                        dev.lelonio.square.ui.components.ExplicitMark(color = InkDim)
-                    }
-                }
-            }
-        } else {
-            null
-        },
-        badge = if (onMenu != null) {
-            {
-                FluidCapsuleAction(
-                    icon = PhosphorIcons.Regular.DotsThree,
-                    contentDescription = stringResource(R.string.more),
-                    onClick = onMenu,
-                    tint = InkDim,
-                    size = 48.dp,
-                    // One on every row, along the edge the thumb scrolls from:
-                    // it gives the finger back to the list and to the swipe.
-                    grip = FluidPressGrip.YieldsToScroll,
-                )
-            }
-        } else {
-            null
-        },
+        labels = if (badge == null) null else ({ FluidStatusBadge(label = badge, tone = FluidTone.Neutral) }),
+        badge = menu,
         disclosure = false,
         onClick = onClick,
-        modifier = modifier.padding(horizontal = 8.dp),
+        modifier = row,
     )
 }
 

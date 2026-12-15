@@ -1,0 +1,16 @@
+<resources>
+    <string name="credit_main_artist">Ana sanatçı</string>
+    <string name="credit_featured_artist">Konuk sanatçı</string>
+    <string name="credit_producer">Yapımcı</string>
+    <string name="credit_writer">Şarkı yazarı</string>
+    <string name="credit_composer">Besteci</string>
+    <string name="credit_lyricist">Söz yazarı</string>
+    <string name="credit_vocals">Vokal</string>
+    <string name="credit_arranger">Aranjör</string>
+    <string name="credit_remixer">Remiks sanatçısı</string>
+    <string name="credit_mixing">Miks</string>
+    <string name="credit_mastering">Mastering</string>
+    <string name="credit_engineer">Ses mühendisi</string>
+    <string name="glass_store_update">Pampa Store’un bu sürümü cam ayarlarını paylaşmıyor. Ortak ayarları kullanmak için mağazayı güncelleyin.</string>
+    <string name="glass_store_unavailable">Pampa Store’un ortak cam ayarı kullanılamıyor. Değişiklikler yalnızca Fluidify için geçerli.</string>
+</resources>

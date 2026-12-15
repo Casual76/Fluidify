@@ -31,6 +31,18 @@ class ListeningRepositoryTest {
     private fun local(id: String = "local:one", from: Long = 1_000) = ListeningEvent(id, song, from, from + 60_000,
         60_000, true, intervals = listOf(MeasuredInterval(from, from + 60_000)))
 
+    @Test fun collaborationsInOlderHistoryCountWithTheArtistAndRespectStructuredNames() = runBlocking {
+        val a = access()
+        val group = "Earth, Wind & Fire"
+        history.importPage(a, listOf(
+            song.copy(artist = "Daft Punk") to 1000L,
+            song.copy(uri = "spotify:track:two", artist = "Daft Punk, Pharrell Williams, Nile Rodgers") to 2000L,
+            song.copy(uri = "spotify:track:three", artist = group, artists = listOf(CatalogArtist(group))) to 3000L,
+        ))
+        assertEquals(mapOf("Daft Punk" to 2L, "Pharrell Williams" to 1L, "Nile Rodgers" to 1L, group to 1L),
+            history.aggregate(a, 0, 10_000).artists.toMap())
+    }
+
     @Test fun importBeforeCheckpointReconcilesAndStaleCheckpointCannotRemoveMinutes() = runBlocking {
         val a = access()
         history.importPage(a, listOf(song to 2_000L))

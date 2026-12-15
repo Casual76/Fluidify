@@ -155,6 +155,8 @@ fun PlaylistScreen(
     state: MainViewModel.PlaylistState,
     contentPadding: PaddingValues,
     nowPlayingUri: String?,
+    /** The current track stays highlighted while paused or buffering. Only the meter follows playback. */
+    playing: Boolean = false,
     onBack: () -> Unit,
     /**
      * Plays the list. The flag says whether what is being played is the context
@@ -821,6 +823,7 @@ fun PlaylistScreen(
                         track = track,
                         position = index + 1,
                         isCurrent = track.uri == nowPlayingUri,
+                        playing = playing,
                         onClick = { onPlay(visible, index, asContext) },
                         contextActions = trackActionsAt?.invoke(track, visibleRows[index].index) ?: trackActions(track),
                         download = trackDownload(track),
@@ -948,6 +951,8 @@ fun PlaylistScreen(
                 .padding(
                     top = contentPadding.calculateTopPadding(),
                     bottom = contentPadding.calculateBottomPadding(),
+                    // The handle travels 12 dp outward with a built-in inset of 4 dp.
+                    end = 8.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
                 ),
         )
 
@@ -1921,6 +1926,7 @@ private fun TrackRow(
     track: CatalogTrack,
     position: Int,
     isCurrent: Boolean,
+    playing: Boolean,
     onClick: () -> Unit,
     contextActions: List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
     /** Nothing is drawn until a download for this track exists; see below. */
@@ -2018,7 +2024,7 @@ private fun TrackRow(
                 corner = 8.dp,
                 decodeSize = 46.dp,
             )
-            if (isCurrent) {
+            if (isCurrent && playing) {
                 Box(
                     Modifier
                         .size(46.dp)

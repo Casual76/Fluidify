@@ -866,6 +866,7 @@ class PhoneWearBridge(private val app: SquareApplication) {
                 app.accountLocalData.requireOnline(commandAccess)
                 if (tracks.isEmpty()) return AckErrors.EMPTY
                 val start = command.startTrackUri?.let { uri -> tracks.indexOfFirst { it.uri == uri } }?.takeIf { it >= 0 } ?: 0
+                android.util.Log.i("SquarePlayer", "Wear selection: ${tracks.size} items at $start")
                 player.setMediaItems(
                     tracks.map { it.toQueueItem(command.contextUri, asContext = true, contextLabel = command.label) },
                     start,

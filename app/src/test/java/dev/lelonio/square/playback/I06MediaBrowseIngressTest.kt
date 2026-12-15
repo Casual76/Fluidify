@@ -246,6 +246,9 @@ class I06MediaBrowseIngressTest {
             val request = h.set(listOf(item("spotify:track:a"), item("local:track:1", "first"),
                 item("spotify:track:a"), item("local:track:1", "second")), 3, 123)
             runCurrent(); val result = request.get()
+            assertTrue(org.robolectric.shadows.ShadowLog.getLogsForTag("SquarePlayer").any {
+                it.msg == "session selection by ${h.controller.packageName}: 4 items at 3"
+            })
             assertEquals(1, result.startIndex)
             assertEquals("second", result.mediaItems[result.startIndex].mediaMetadata.title.toString())
             assertEquals(listOf(false, true), result.mediaItems.map {

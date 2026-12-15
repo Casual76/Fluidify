@@ -1,0 +1,16 @@
+<resources>
+    <string name="credit_main_artist">मुख्य कलाकार</string>
+    <string name="credit_featured_artist">अतिथि कलाकार</string>
+    <string name="credit_producer">निर्माता</string>
+    <string name="credit_writer">गीत रचयिता</string>
+    <string name="credit_composer">संगीतकार</string>
+    <string name="credit_lyricist">गीतकार</string>
+    <string name="credit_vocals">गायन</string>
+    <string name="credit_arranger">संगीत संयोजक</string>
+    <string name="credit_remixer">रीमिक्स कलाकार</string>
+    <string name="credit_mixing">मिक्सिंग</string>
+    <string name="credit_mastering">मास्टरिंग</string>
+    <string name="credit_engineer">साउंड इंजीनियर</string>
+    <string name="glass_store_update">Pampa Store का यह वर्शन ग्लास की सेटिंग शेयर नहीं करता। इनका इस्तेमाल करने के लिए स्टोर अपडेट करें।</string>
+    <string name="glass_store_unavailable">Pampa Store की साझा ग्लास सेटिंग उपलब्ध नहीं है। यहाँ किए गए बदलाव सिर्फ़ Fluidify पर लागू होंगे।</string>
+</resources>

@@ -179,10 +179,19 @@ class ListeningRepository(context: Context, private val db: ListeningDatabase = 
         db.runInTransaction<HistoryAggregate> {
             val tracks = dao.counts(a.service, a.id, from, until)
             val artists = linkedMapOf<String, Long>()
-            tracks.forEach { t ->
-                val track = json.decodeFromString<CatalogTrack>(t.trackJson)
-                track.artists.map { it.name }.ifEmpty { listOf(track.artist) }.filter { it.isNotBlank() }.distinct()
-                    .forEach { artists[it] = (artists[it] ?: 0) + t.plays }
+            val credits = tracks.map { t -> json.decodeFromString<CatalogTrack>(t.trackJson) to t.plays }
+            // Old Media3 checkpoints kept just the joined display line. Only
+            // split it with evidence from another credit in this same summary.
+            val known = credits.flatMapTo(mutableSetOf()) { (track, _) ->
+                track.artists.map { it.name }.ifEmpty { listOf(track.artist) }
+            }
+            credits.forEach { (track, plays) ->
+                val names = track.artists.map { it.name }.ifEmpty {
+                    val parts = track.artist.split(", ")
+                    if (parts.size > 1 && parts.first() in known) parts else listOf(track.artist)
+                }
+                names.map(String::trim).filter(String::isNotEmpty).distinct()
+                    .forEach { artists[it] = (artists[it] ?: 0) + plays }
             }
             HistoryAggregate(a, from, until, tracks.sumOf { it.plays }, tracks.sumOf { it.localPlays },
                 tracks.sumOf { it.importedPlays }, dao.measured(a.service, a.id, from, until),

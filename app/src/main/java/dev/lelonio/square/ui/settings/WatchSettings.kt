@@ -126,7 +126,7 @@ internal fun WatchSection() {
             InfoRow(stringResource(R.string.watch_status), stringResource(R.string.watch_none))
             FluidSectionFootnote(
                 text = stringResource(R.string.watch_none_hint),
-                modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 12.dp),
+                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
             )
             ActionRow(stringResource(R.string.retry), destructive = false) { attempt++ }
         }
@@ -151,8 +151,8 @@ internal fun WatchSection() {
         WhatsNewRow(version, notes)
     }
 
-    Section(null) {
-        UpdateChannelRows(showLabel = true)
+    Section(stringResource(R.string.update_channel)) {
+        UpdateChannelRows()
 
         FluidListDivider()
         FluidToggleRow(
@@ -292,18 +292,11 @@ internal fun rememberChooseUpdateChannel(): (UpdateChannel) -> Unit {
 
 /** The Watch page's two choice rows for the channel (About has the engine's own). */
 @Composable
-internal fun UpdateChannelRows(showLabel: Boolean) {
+internal fun UpdateChannelRows() {
     val context = LocalContext.current
     val app = remember(context) { context.applicationContext as SquareApplication }
     val chosen by app.preferences.updateChannel.collectAsStateWithLifecycle()
     val choose = rememberChooseUpdateChannel()
-    if (showLabel) {
-        Text(
-            stringResource(R.string.update_channel),
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp),
-        )
-    }
     ChoiceRow(stringResource(R.string.update_channel_stable), selected = chosen == UpdateChannel.STABLE) {
         choose(UpdateChannel.STABLE)
     }
@@ -314,7 +307,7 @@ internal fun UpdateChannelRows(showLabel: Boolean) {
     FluidListDivider()
     FluidSectionFootnote(
         text = stringResource(R.string.update_channel_note),
-        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
     )
 }
 
@@ -446,7 +439,7 @@ private fun WaitingNote(count: Int) {
     if (count <= 0) return
     FluidSectionFootnote(
         text = pluralStringResource(R.plurals.watch_downloads_waiting, count, count),
-        modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
     )
 }
 

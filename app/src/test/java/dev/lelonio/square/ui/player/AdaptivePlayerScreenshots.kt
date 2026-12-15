@@ -161,10 +161,17 @@ class AdaptivePlayerScreenshots {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         compose.onNodeWithContentDescription(context.getString(R.string.lyrics)).assertIsSelected()
         captureFixture("1280x800-light-lyrics")
-        openPanel(R.string.credits)
-        compose.onNodeWithContentDescription(context.getString(R.string.credits)).assertIsSelected()
-        openPanel(R.string.credits)
-        compose.onNodeWithContentDescription(context.getString(R.string.credits)).assertIsNotSelected()
+        openPanel(R.string.info_panel)
+        val info = compose.onNodeWithContentDescription(context.getString(R.string.info_panel))
+        info.assertIsSelected()
+        // The rail opens Info. The tabs inside it choose Artist or Credits.
+        val credits = compose.onNodeWithText(context.getString(R.string.credits))
+        credits.assertIsNotSelected().performClick()
+        compose.mainClock.advanceTimeBy(1000)
+        credits.assertIsSelected()
+        compose.onNodeWithText(context.getString(R.string.credits_none)).assertIsDisplayed()
+        openPanel(R.string.info_panel)
+        info.assertIsNotSelected()
     }
 
     @Test fun tabletSecondaryActionsKeepCallbacks() {

@@ -81,6 +81,8 @@ fun CreditsView(
                             // track, when the credit says so.
                             person.subroles
                                 .takeIf { it.isNotEmpty() }
+                                ?.map { it.localised() }
+                                ?.distinct()
                                 ?.joinToString(", ")
                                 ?.let {
                                     Text(
@@ -113,15 +115,21 @@ fun CreditsView(
     }
 }
 
-/**
- * The three groups in the app's language.
- *
- * Spotify names them in English whatever the account's language is, and these
- * three cover every track that has credits at all; anything else it invents is
- * shown as it arrives rather than dropped.
- */
+/** Translate known Spotify groups and roles. Keep uncommon credits verbatim. */
 @Composable
-private fun String.localised(): String = when (lowercase()) {
+private fun String.localised(): String = when (trim().lowercase()) {
+    "main artist", "primary artist" -> stringResource(R.string.credit_main_artist)
+    "featured artist", "featuring" -> stringResource(R.string.credit_featured_artist)
+    "producer" -> stringResource(R.string.credit_producer)
+    "songwriter", "writer" -> stringResource(R.string.credit_writer)
+    "composer" -> stringResource(R.string.credit_composer)
+    "lyricist" -> stringResource(R.string.credit_lyricist)
+    "vocalist", "vocals", "singer" -> stringResource(R.string.credit_vocals)
+    "arranger" -> stringResource(R.string.credit_arranger)
+    "remixer" -> stringResource(R.string.credit_remixer)
+    "mixer", "mixing engineer", "mixing" -> stringResource(R.string.credit_mixing)
+    "mastering engineer", "mastering" -> stringResource(R.string.credit_mastering)
+    "engineer", "sound engineer", "audio engineer" -> stringResource(R.string.credit_engineer)
     "performers" -> stringResource(R.string.credits_performers)
     "writers" -> stringResource(R.string.credits_writers)
     "producers" -> stringResource(R.string.credits_producers)

@@ -28,11 +28,16 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.VerbatimTtsAnnotation
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -48,6 +53,7 @@ import dev.lelonio.square.R
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.SearchHistoryEntry
 import dev.lelonio.square.data.SearchItem
+import dev.lelonio.square.data.SearchResults
 import dev.lelonio.square.ui.BarSearchField
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.AddFriendField
@@ -87,6 +93,7 @@ class SearchHistoryUiTest {
         entriesState: androidx.compose.runtime.MutableState<List<SearchHistoryEntry>>? = null,
         onCommit: ((String) -> Job?)? = null,
         accountState: androidx.compose.runtime.MutableState<String?>? = null,
+        search: MainViewModel.SearchState = MainViewModel.SearchState(),
         bottomBar: @Composable BoxScope.() -> Unit = {
             FluidFloatingTabBar(
                 selectedTabKey = "search",
@@ -118,7 +125,7 @@ class SearchHistoryUiTest {
                 CompositionLocalProvider(LocalFluidNotificationHostState provides notices) {
                     Box(Modifier.fillMaxSize().testTag("window")) {
                         SearchScreen(
-                            state = MainViewModel.SearchState(query = ""), webApi = MainViewModel.WebApiState(),
+                            state = search, webApi = MainViewModel.WebApiState(),
                             contentPadding = PaddingValues(0.dp), nowPlayingUri = null,
                             onClientIdChange = {}, onConnectWebApi = {},
                             onPlayTrack = { list, index -> played = list to index },
@@ -157,6 +164,39 @@ class SearchHistoryUiTest {
             assertEquals(album, opened)
             assertNull(played)
         }
+    }
+
+    @OptIn(ExperimentalTextApi::class)
+    @Test fun theExplicitMarkIsBesideTheArtistInsteadOfTheMenu() {
+        show(listOf(SearchHistoryEntry.of(first.copy(explicit = true))))
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(first.artist, substring = true, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        val text = layout.layoutInput.text
+        val mark = text.text.indexOf('E')
+        val name = text.text.indexOf(first.artist)
+        assertTrue(mark in 0 until name)
+        assertEquals(0, layout.getLineForOffset(name))
+        assertTrue(layout.getBoundingBox(mark).right <= layout.getBoundingBox(name).left)
+        assertEquals(VerbatimTtsAnnotation(word(R.string.explicit_content)),
+            text.getTtsAnnotations(mark, mark + 1).single().item)
+        compose.onNodeWithText(first.name).performClick()
+        compose.runOnIdle { assertEquals(first.uri, played?.first?.first()?.uri) }
+    }
+
+    @Test fun lyricMatchesHaveTheSamePlaceWithAndWithoutARating() {
+        val tracks = listOf(first.copy(explicit = true), second.copy(name = first.name))
+        show(emptyList(), search = MainViewModel.SearchState(query = "words",
+            results = SearchResults(tracks = tracks, lyricMatches = setOf(first.uri, second.uri))))
+        fun bounds(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true)
+            .fetchSemanticsNodes().map { it.boundsInRoot }.sortedBy { it.top }
+        val titles = bounds(first.name)
+        val labels = bounds(word(R.string.lyrics_match))
+        assertEquals(2, titles.size)
+        assertEquals(2, labels.size)
+        assertEquals(labels[0].left, labels[1].left, 1f)
+        assertEquals(labels[0].top - titles[0].top, labels[1].top - titles[1].top, 1f)
     }
 
     @Test fun aRecentSongPlaysWithTheOtherSongsOnlyAsItsQueue() {

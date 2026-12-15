@@ -84,6 +84,9 @@ class ListeningStatsPageTest {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(stacked))
         compose.onNode(hasText(stacked) and hasText("25 listens")).assertExists()
         compose.onNodeWithTag("listening-stats-partial").assertIsDisplayed()
+        val footer = compose.onNodeWithTag("listening-stats-partial").fetchSemanticsNode().boundsInRoot
+        val list = compose.onNode(hasScrollAction()).fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue("list=$list footer=$footer", list.bottom <= footer.top)
     }
 
     @Test fun loadingErrorEmptyAndAbsentAccountHaveSeparateSemanticsAndNoOldSong() {
@@ -177,5 +180,8 @@ class ListeningStatsPageTest {
         compose.onNodeWithTag("listening-stats-details-toggle").performClick()
         compose.onNodeWithTag("listening-stats-coverage").assertDoesNotExist()
         compose.onNodeWithTag("listening-stats-partial").assertIsDisplayed()
+        val footer = compose.onNodeWithTag("listening-stats-partial").fetchSemanticsNode().boundsInRoot
+        val list = compose.onNode(hasScrollAction()).fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue("list=$list footer=$footer", list.bottom <= footer.top)
     }
 }

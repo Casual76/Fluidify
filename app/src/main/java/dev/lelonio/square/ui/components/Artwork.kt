@@ -4,8 +4,6 @@ import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -26,7 +24,8 @@ import com.adamglin.phosphoricons.regular.FolderSimple
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextAlign
+import com.adamglin.phosphoricons.regular.MusicNotes
+import com.adamglin.phosphoricons.regular.User
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
@@ -39,7 +38,6 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Scale
 import dev.lelonio.square.data.CatalogPlaylist
-import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
 
 /**
@@ -61,6 +59,7 @@ fun Artwork(
      * rows of it is what makes a list stutter.
      */
     decodeSize: Dp = 0.dp,
+    profile: Boolean = false,
 ) {
     val shape = remember(corner) { ContinuousCornerShape(corner) }
     val context = LocalContext.current
@@ -102,7 +101,7 @@ fun Artwork(
             // Keep a cover while loading and if the stored URL is unavailable (including
             // offline history). A failed image must not leave an empty square in the recap.
             var coverLoaded by remember(request) { mutableStateOf(false) }
-            if (!coverLoaded) GeneratedCover(title, corner)
+            if (!coverLoaded) GeneratedCover(title, profile)
             AsyncImage(
                 model = request,
                 contentDescription = null,
@@ -113,30 +112,18 @@ fun Artwork(
                 onError = { coverLoaded = false },
             )
         } else {
-            GeneratedCover(title, corner)
+            GeneratedCover(title, profile)
         }
     }
 }
 
-/**
- * The cover for something that has none.
- *
- * The previous version picked a saturated hue per title. It did make rows
- * distinguishable, but it put a random colour next to real album art in a
- * palette that is otherwise neutral, so the placeholders were the loudest thing
- * on a screen despite being the least important. This keeps the same idea —
- * stable and different per title — and spends it on tone and geometry instead:
- * a dark neutral gradient whose angle and lightness come from the title, one
- * soft off-centre highlight, and the initial set large and dimmed so it reads as
- * texture rather than as a label.
- */
 /**
  * A playlist's cover, computed when it has none of its own.
  *
  * The order of preference: the artwork the service gave it; a 2×2 mosaic of
  * its own tracks' covers, the way every shelf of playlists learns to be told
  * apart; a single track's cover full-bleed when there are fewer than four to
- * tile with; and the drawn letter only when there is nothing at all to build
+ * tile with; and the music symbol only when there is nothing at all to build
  * from. The tracks come from the same snapshot that fills the playlist page,
  * so a list that has been opened once has its mosaic for free.
  */
@@ -157,7 +144,7 @@ fun PlaylistCover(
     val cache = remember(context) {
         (context.applicationContext as dev.lelonio.square.SquareApplication).contextCache
     }
-    // Null while the snapshot is being read, so the letter never flashes up
+    // Null while the snapshot is being read, so the symbol never flashes up
     // for a playlist that is about to show its mosaic.
     val arts by produceState<List<String>?>(initialValue = null, playlist.uri) {
         value = cache.read(playlist.uri)?.tracks
@@ -175,7 +162,7 @@ fun PlaylistCover(
             list.size >= 4 -> Mosaic(list, decodeSize)
             list.isNotEmpty() ->
                 Artwork(list.first(), playlist.name, Modifier.fillMaxSize(), 0.dp, decodeSize)
-            else -> GeneratedCover(playlist.name, corner)
+            else -> GeneratedCover(playlist.name)
         }
     }
 }
@@ -278,12 +265,8 @@ private fun DownloadsCover() {
 }
 
 @Composable
-private fun GeneratedCover(title: String, corner: Dp) {
-    val seed = remember(title) { title.hashCode().absoluteValue }
-    val initial = remember(title) {
-        title.trim().firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "♪"
-    }
-
+private fun GeneratedCover(title: String, profile: Boolean = false) {
+    val seed = remember(title) { title.hashCode() and Int.MAX_VALUE }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             // Four fixed diagonals rather than a free angle: a gradient that can
@@ -326,23 +309,14 @@ private fun GeneratedCover(title: String, corner: Dp) {
             )
         }
 
-        Text(
-            text = initial,
-            style = MaterialTheme.typography.displayLarge,
-            // Sized to the tile: the same absolute type looks like a label on a
-            // large cover and fills a 46dp row edge to edge.
-            fontSize = with(LocalDensity.current) { (sizeHint(corner)).toSp() },
-            color = Color.White.copy(alpha = 0.20f),
-            textAlign = TextAlign.Center,
+        // A corner radius says nothing about the space available. An "I" on a
+        // large tile looked like a broken image, and a 23 dp radius generated
+        // a 60 dp letter inside the 46 dp account avatar.
+        Icon(
+            imageVector = if (profile) PhosphorIcons.Regular.User else PhosphorIcons.Regular.MusicNotes,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.78f),
+            modifier = Modifier.fillMaxSize(if (profile) 0.54f else 0.40f),
         )
     }
 }
-
-/**
- * Type size for the initial, inferred from the corner radius.
- *
- * A hack, and a deliberate one: the alternative is threading a size through
- * every call site, and corner radius already scales with the tile everywhere
- * this is used.
- */
-private fun sizeHint(corner: Dp): Dp = (corner * 2.6f).coerceIn(16.dp, 96.dp)
