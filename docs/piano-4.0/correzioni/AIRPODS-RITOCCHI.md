@@ -167,3 +167,88 @@ Nei percorsi Kotlin, `…` indica `java/dev/lelonio/square`. Per le risorse sono
 - `app/src/testDebug/…/ui/airpods` — `AirPodsGlassScreenshots.kt`.
 - `app/src/testDebug/…/ui/airpods/host` — `AirPodsC4HostCoordinationTest.kt`, `AirPodsScalarHostTest.kt`, `AirPodsScalarHostUiTest.kt`, `HostProtocolFixture.kt`, `S25DiscoveryTest.kt`.
 - `docs/piano-4.0/correzioni/AIRPODS-RITOCCHI.md` — questo rapporto.
+
+## Giro 2 dopo le revisioni
+
+Questo giro parte da `b547cec8` con Fluid Engine R38. Aggiorna il primo resoconto, in particolare su nome Bluetooth, selezione, legenda, fulmine e avvisi. I numeri nelle due colonne sono quelli delle revisioni Opus e Astra su `origin/t3/fluidify-4` (`d88abc92`). Le sigle A1–A7 e O1–O6 nel testo sono quelle del rapporto sul Galaxy S25.
+
+### Collegamento automatico e controlli
+
+| Opus | Astra | Riscontro sulla base, modifica e prova |
+|---|---|---|
+| 1 | 1 | La prova vecchia accettava il nome. Il percorso automatico ora ignora il nome anche se è «AirPods Pro». Richiede abbinamento, audio collegato e servizio AACP oppure una verifica precedente. Con Dual Audio ha la precedenza la coppia verificata, con due nuove coppie non si indovina. `AndroidBluetoothReadinessTest` usa il nome e gli UUID di dispositivi Android simulati. `AirPodsAutomaticReconnectTest` controlla anche che una prova fallita lasci scelta la coppia precedente. |
+| 1 | 1 | Prima della risposta la base scriveva scelta e abilitazione. Ora il tentativo tiene solo l'indirizzo in memoria. Sottoscrizione, modello riconosciuto e una lettura indipendente della stessa sessione permettono di salvare in una volta sola verifica, scelta e abilitazione. `S25DiscoveryTest` passa dal servizio, dalla decodifica e dalla memoria del dispositivo simulato. Controlla la pillola prima e dopo la lettura. |
+| — | 2 | Il codice all'avvio poteva sostituire la maschera 8 della pressione lunga con 0. Tolta la riscrittura al collegamento. Scrive solo la scelta esplicita. `S25DiscoveryTest` invia 8, aspetta anche il secondo gruppo di pacchetti di apertura e confronta tutte le scritture con i pacchetti ammessi. `I5LongPressRuntimeTest` controlla le modifiche richieste dall'utente. |
+| — | 3 | Lo storico mescolava l'arresto B1 e gli arresti successivi. Al primo consenso nell'app visibile si registrano le uscite già note, anche se non ci sono ancora cuffie collegate. La prova inietta due uscite `USER_REQUESTED`, una prima e una dopo. Solo la seconda blocca. Rimangono le prove di Stop, revoca e Dimentica, anche durante il tentativo iniziale. |
+| — | 4 | Il primo errore consumava il tentativo per tutta la connessione audio. `appOpened` può ora riprovare una volta per vera riapertura, con gli stessi controlli. La prova simula due riaperture, i duplicati nella stessa apertura e una nuova connessione fisica dopo l'errore. |
+| — | 5 | La chiusura del servizio faceva perdere l'evento del manifest. Ora resta in attesa. Quando la chiusura è confermata si ricontrollano coppia collegata, permesso, consenso e possibilità di avvio. Prove con il vecchio servizio distrutto in ritardo, senza Companion, anche revocando il permesso prima della distruzione. |
+| — | 6 | Il rifiuto di `startForeground()` salvava uno stop. Ora chiude solo il tentativo che ha ricevuto l'errore. Robolectric fa fallire la promozione del servizio e la riapertura riprova. Una prova distinta rifiuta già `startForegroundService()`. |
+| 2 | 14 | Il ricevitore A2DP era sempre acceso. Ora parte spento. Serve il consenso e almeno una verifica o un abbinato con UUID AACP. Si aggiorna anche al cambio di abbinamento e UUID. La prova legge il componente del manifest, aggiunge e toglie l'abbinato, verifica una coppia e poi dà Stop. |
+| 7, 8 | 12, 14 | La prova del riavvio chiamava direttamente la scoperta. Ora passa dai ricevitori di riavvio e connessione con un nuovo controller sulla stessa memoria. La vecchia prova relativa a Companion indica che riguarda il solo ricevitore dinamico. `S25AccessTest` monta `AirPodsAccess`, accetta o nega il permesso con il registro dei risultati di Android, ricrea la composizione e torna in primo piano. L'avviso su una sola app di controllo precede il primo tentativo anche col permesso già concesso. Si può annullare, senza scegliere una coppia. |
+| — | 7 | Allo scollegamento entrambi i lettori A2DP perdevano il riferimento al proxy. Ora lo chiudono prima di richiederne un altro. Verificati tre cicli lato interfaccia e il ritorno tardivo di una richiesta vecchia lato servizio. |
+
+### Interfaccia, account e testi
+
+| Opus | Astra | Riscontro sulla base, modifica e prova |
+|---|---|---|
+| 9 | 11 | La pagina manuale caricava solo all'ingresso e dichiarava subito vuoto l'elenco. Ora distingue il primo caricamento dall'elenco vuoto e rilegge gli abbinati a ogni ripresa. Prove Compose in `S25AirPodsTest` e `S25AccessTest`. |
+| 10 | 8 | Bastava un auricolare indossato per togliere due fulmini. Ora servono entrambi indossati e un dato delle orecchie successivo alla batteria di quel singolo auricolare. Una lettura più recente della batteria ha la precedenza. Invariati la custodia e i dati originali. Provati i due lati, entrambi, la custodia e l'ordine delle letture. |
+| 5 | — | La legenda a quattro righe si vedeva anche sul formato del Samsung. Ora le quattro scritte rimangono sotto le icone, su una o due righe. Si riduce solo il carattere della casella stretta. La parola composta tedesca va a capo fra i due nomi. Prova sulla misura italiana a 296 dp, sulle 24 prove di accessibilità del selettore e sulle 48 combinazioni di lingua, carattere, larghezza e superficie nelle catture. |
+| 3, 13 | 15 | A6 usava un testo FLAC finto e una barra isolata. La barra anima la dissolvenza e lo spazio occupato da FLAC e karaoke. La sorgente ha almeno 48 dp. `S25LayoutTest` monta il lettore completo con i badge di produzione a 320 e 1.000 dp, con e senza cuffie, sorgente normale, lunga e hindi. Confronta le posizioni di pillola, sorgente, badge e copertina e misura l'animazione. |
+| 4 | 15 | **O2 da verificare sul telefono.** La prima prova usava solo il titolo allungato. Ora prova anche «ऐप» nella barra rimpicciolita a 360 dp con un'attività di abbinamento pubblicata. La barra di Impostazioni non passa una dichiarazione `toolbar`, quindi in R38 il ramo che mette l'attività al posto del titolo non riceve una barra da modificare. Non attribuiamo i «•••» alla lingua o alla pillola senza poterli riprodurre. |
+| — | 9 | O4 confrontava il proprietario con `meId`, che restava in memoria dopo il logout. Eliminata la copia dell'identificativo. La riga in memoria e la risposta della rete usano l'account della richiesta corrente. La prova passa da A a B prima del nuovo profilo e copre anche il proprietario assente. |
+| — | 10 | O5 dava precedenza all'artista aggregato del brano precedente. Ora legge prima artista e crediti della voce di coda corrente. `S25PlayerTest` prova i crediti nuovi con l'artista vecchio ancora nei metadati e il primo Play con dati parziali. |
+| 11, 15 | — | Cambiava l'accento senza ricalcolare il testo sul colore pieno. Verificato il contrasto di almeno 4,5 a 1 sui 256 grigi. In `SoloistGuideSheet.kt` l'unico intervento è in `SoloistPairAction`, dove la goccia usa lo stesso accento e il suo colore di testo. È il punto da guardare all'unione con il lavoro su Soloist. |
+| 12 | 17 | O1 partiva da Store assente e poteva aprire il download anche con firma diversa. Finché lo stato è sconosciuto la riga non dà indicazioni né azioni. Se manca lo Store apre il download, se manca il provider apre lo Store installato per aggiornarlo, con firma incompatibile non parte nulla. Per un provider valido decide lo stato dell'account. `SharedGlassControlTest` confronta messaggi e azioni. |
+| 14 | 13, 16 | Ripristinati la frase sui download di tutti i preferiti tenuti aggiornati e il sottotitolo di Soloist. Non rimuovo `soloist_page_summary` perché la riga la usa di nuovo. Nessun file `strings_soloist*.xml` modificato. Verificata una risorsa per ciascuna delle otto lingue per i due avvisi e il sottotitolo. |
+
+### Prove sulla VM
+
+Prima delle modifiche ho controllato il codice di `b547cec8` con 29 verifiche sul sorgente, sui collegamenti fra componenti e sulla copertura delle prove. Tutte e 29 hanno mostrato la condizione da cambiare, compresi i test mancanti. Dopo le modifiche le 29 condizioni sono soddisfatte. Questo controllo è distinto dalle prove di comportamento con Gradle. Ho mantenuto una copia separata della base con i nuovi test compatibili per poter eseguire le due versioni sulla VM condivisa.
+
+**Opus 6.** Ho usato Java 21, lingua italiana, i parametri e i task richiesti tramite gradle-slots. La prima attesa della prova sulla base è scaduta prima della partenza. Ho rimesso in coda i due lotti in sessioni indipendenti. Nessun APK della VM installato.
+
+- Base `air2-rosso2`, 9 min 8 s. Su 44 prove mirate dell'app, 27 verdi e 17 rosse. Il nome da solo produceva un avvio invece di zero. Dopo B1 gli avvii erano zero invece di uno. La riapertura e il ricollegamento rapido lasciavano il conteggio a uno invece di due. La promozione rifiutata salvava lo stop. Il servizio scriveva `04 00 04 00 09 00 39 00 00 00 00` dopo avere ricevuto la maschera 8. Il proxy non era stato chiuso nemmeno una volta.
+- Sulla stessa base Compose trovava ancora la legenda italiana e il messaggio di elenco vuoto. Al ritorno contava un caricamento invece di due. Mancava l'avviso nel percorso normale. La batteria dava stato 2 invece di 1, il mini player restituiva «First artist» invece di «New artist, Guest». La prima prova del lettore si fermava perché Robolectric lasciava vuoto il percorso delle librerie native. Impostata una cartella temporanea nel test, `air2-rosso-layout` sulla base ha dato due prove verdi e una rossa in 2 min 13 s. La sorgente misurava **29 dp** invece di almeno 48. «ऐप» entrava già nella barra.
+- Su `b547cec8` le 54 prove di `SoloistEngineTest` sono passate. Non si sono ripetuti i due errori intermittenti delle righe 667 e 1348. Non ho modificato il modulo.
+- Prima corsa completa con Soloist, `air2-con2`, 29 min 29 s. Entrambi gli APK e manifest riusciti. 3.513 prove superate su 3.514. L'unico timeout era nella prova del permesso già concesso, che cambiava l'identificativo del processo simulato dopo aver dato il permesso. Ho spostato la concessione dopo il cambio e verificato lo stato prima di montare la pagina. Nel log anche una riga di eccezione senza dettagli da `DefaultDispatcher-worker-4`, senza un altro errore negli XML.
+
+- Prova mirata dopo la correzione, `air2-permesso`, 8 min 18 s. Verdi le 4 prove di `S25AccessTest` e le 4 di `S25LayoutTest`.
+- Prima corsa senza Soloist, `air2-senza1`, 23 min 58 s. Manifest riuscito, 3.079 prove superate su 3.080. Un errore in `I14RecentProjectionTest.kt`, metodo alla riga 67, asserzione alla 78. Al passaggio da B ad A si aspetta un istante con l'elenco dei recenti vuoto. La lettura dell'archivio di A può già essere arrivata. Il test non passa dal codice di proprietà delle playlist. Non ho cambiato né la prova né la cronologia.
+- Con Soloist, `air2-con3`, **verde** in 18 min 48 s dopo 32 min 32 s di coda, 473 classi e nessuna prova saltata. Il runner ha restituito 0. Su 539 task, 8 eseguiti e 531 già aggiornati. APK debug telefono e Wear e manifest release già aggiornati dalla prima corsa. Nel manifest debug il ricevitore parte con `enabled=false`. Anche qui una riga di eccezione senza dettagli da `DefaultDispatcher-worker-1`, come nel primo giro, senza errori negli XML.
+- Seconda corsa senza Soloist, `air2-senza2`, 17 min 51 s. 3.079 prove superate su 3.080. La prova dei recenti è passata. In `AirPodsHostSnapshotTest` il comando per mostrare un avviso è stato rifiutato come non più attuale alla riga 141. Nella prova ho aspettato che l'interfaccia riceva il primo stato con il permesso Bluetooth e disegni un fotogramma prima del tocco. Restano le due verifiche sul comando accettato e sull'avviso mostrato una sola volta. Nessuna modifica al codice dell'app dopo `64916cac`.
+
+#### Corse finali sul codice `a7567208`
+
+Ho verificato che le copie di `app/src` coincidessero e che `SOLOIST_RUNTIME` generato fosse vero nella prima variante e falso nella seconda. La copia temporanea usata per ripetere la corsa senza Soloist contiene tutti i sorgenti corretti. I totali vengono dagli XML e comprendono anche i moduli già aggiornati.
+
+| Modulo | Con Soloist | Senza Soloist |
+|---|---:|---:|
+| App | 2.876 / 2.876 | 2.876 / 2.876 |
+| Wear | 204 / 204 | 204 / 204 |
+| Protocollo Wear | 97 / 97 | — |
+| Core | 63 / 63 | — |
+| Soloist | 274 / 274 | — |
+| **Totale** | **3.514 / 3.514** | **3.080 / 3.080** |
+
+- Con Soloist, `air2-con4`, **verde** in 19 min 56 s dopo 10 min 45 s di coda. 473 classi, 539 task, di cui 8 eseguiti e 531 già aggiornati. APK debug telefono e Wear e manifest release aggiornati.
+- Senza Soloist, `air2-senza3`, **verde** in 21 min 53 s dopo 8 min 17 s di coda. 422 classi, 428 task, di cui 4 eseguiti e 424 già aggiornati. Manifest release aggiornato.
+- Entrambi i runner hanno restituito 0. Nessuna prova fallita o saltata, comprese le 20 prove S25, le due prove sugli avvisi e sul consenso in `AirPodsHostSnapshotTest` e le quattro della cronologia in `I14RecentProjectionTest`. Entrambi i log riportano ancora una riga «Exception in thread» di `DefaultDispatcher` senza messaggio o traccia, come nel primo giro. Gli XML non la collegano a una prova fallita e non ne ho identificato la causa.
+
+### FY per Fluid Engine sul titolo hindi, se si ripete sull'S25
+
+> Su Fluidify 4.0, R38, Galaxy S25, 420 dpi, tema scuro e carattere 1,0, impostare l'hindi. Aprire Impostazioni › App e scorrere fino a portare il titolo nella barra. Confrontare con la cattura b5-02-hindi-app-su.png del 15 dicembre. Il titolo originale «ऐप» deve restare leggibile anche dopo l'aggancio. Sul Samsung sono stati segnalati tre puntini al suo posto. Con FluidCollapsingTopBar senza toolbar e con un'attività di abbinamento pubblicata, su Robolectric a 360 dp il titolo entra. Chiediamo di ripetere sul dispositivo con «ऐप» e «ऐप की सेटिंग», prima senza attività e poi durante l'abbinamento. Se ricompare, verificare la misura del testo e la scelta tra titolo e attività durante lo scorrimento. Non abbiamo ancora una causa confermata.
+
+### File toccati
+
+- Manifest dell'app e collegamento in `AirPodsAndroidRuntime.kt`, `AirPodsBootReceiver.kt`, `AirPodsComponents.kt`, `AirPodsDiscovery.kt`, `AndroidPlatform.kt`, `AirPodsStartGate.kt` e `AirPodsRuntimeData.kt`.
+- Interfaccia in `AirPodsControls.kt`, `AirPodsNoiseControl.kt`, `AirPodsSetupPages.kt`, `AirPodsUiModel.kt`, `AirPodsHost.kt`, `AirPodsHostComposition.kt`, `MainViewModel.kt`, `PlayerScreen.kt`, `PlayerState.kt`, `GlassSettings.kt`, `SettingsScreen.kt` e `SoloistGuideSheet.kt`.
+- Risorse in `strings.xml` nelle otto lingue, `airpods_strings.xml` in inglese e italiano, `localization_lint_closure.xml` in tedesco, spagnolo e francese, `localization_completion_strings.xml` in hindi, portoghese brasiliano e turco.
+- Prove in `AirPodsAutomaticReconnectTest.kt`, `AndroidBluetoothReadinessTest.kt`, `HostBluetoothObservationTest.kt`, `AirPodsHostSnapshotTest.kt`, `S25AccessTest.kt`, `S25DiscoveryTest.kt`, `S25AirPodsTest.kt`, `AirPodsNoiseLabelTest.kt`, `AirPodsSelectorAccessibilityTest.kt`, `AirPodsGlassScreenshots.kt`, `S25LayoutTest.kt`, `S25PlayerTest.kt` e `SharedGlassControlTest.kt`. Nessun intervento su focus audio, modulo Soloist o sottomodulo engine.
+
+### Cosa guardare sul telefono
+
+1. Con la .e4 del PC ripetere B1 in un profilo di prova, con gli AirPods già connessi. Verificare l'avviso su LibrePods, il permesso chiesto una volta, la comparsa della pillola senza scelta manuale e la pressione lunga invariata. Ripetere negando, poi concedendo dalle Impostazioni.
+2. Provare una cassa chiamata «AirPods Pro», anche con Dual Audio. Senza coppie compatibili collegare l'auto a processo spento. Verificare che Fluidify resti chiusa. Con gli AirPods ripetere a processo ricreato, dopo riavvio e sblocco, con riconnessione rapida, dopo Stop, Dimentica e revoca. Verificare in background su Android 14–17, secondo i dispositivi disponibili.
+3. Abbinare una seconda coppia dalle impostazioni Android e tornare alla pagina manuale. Guardare l'auricolare in custodia mentre l'altro è indossato, poi entrambi indossati, anelli e nomi delle modalità. Ripetere la misura A7 dei fotogrammi lenti.
+4. Su Daily Mix 3 osservare sorgente, copertina e passaggio tra FLAC e karaoke. Controllare anche artista al primo Play, cambio account, menu di rimozione, Store 1.9.1, contrasto di «Inizia il collegamento» con copertina neutra e nota dei download. In hindi ripetere lo scorrimento in Impostazioni › App e confrontare con `b5-02-hindi-app-su.png`, annotando se Soloist è in abbinamento.
