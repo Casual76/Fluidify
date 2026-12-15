@@ -1,6 +1,7 @@
 package dev.pampa.fluidify.wear.link
 
 import android.util.Log
+import dev.pampa.fluidify.wear.BuildConfig
 import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
@@ -87,11 +88,11 @@ class WatchListenerService : WearableListenerService() {
 
     override fun onMessageReceived(event: MessageEvent) {
         when (event.path) {
-            WearPaths.UPDATE_OFFER -> WearCodec.decodeOrNull(UpdateOffer.serializer(), event.data)?.let { offer ->
+            WearPaths.UPDATE_OFFER -> if (BuildConfig.SELF_DELIVERY) WearCodec.decodeOrNull(UpdateOffer.serializer(), event.data)?.let { offer ->
                 Work.enqueue(BUDGET_MS) { app.updater.onOffer(event.sourceNodeId, offer) }
             }
             // The phone's answer to the "Check for updates" row; see WatchUpdater.requestCheck.
-            WearPaths.UPDATE_REQUEST -> WearCodec.decodeOrNull(UpdateCheckReply.serializer(), event.data)
+            WearPaths.UPDATE_REQUEST -> if (BuildConfig.SELF_DELIVERY) WearCodec.decodeOrNull(UpdateCheckReply.serializer(), event.data)
                 ?.let { app.updater.onCheckReply(it) }
             WearPaths.ACK -> WearCodec.decodeOrNull(CommandAck.serializer(), event.data)?.let { app.link.onAck(it) }
             WearPaths.RPC_REPLY -> WearCodec.decodeOrNull(RpcResponse.serializer(), event.data)?.let {
@@ -100,7 +101,7 @@ class WatchListenerService : WearableListenerService() {
             }
             WearPaths.HELLO -> WearCodec.decodeOrNull(Hello.serializer(), event.data)?.let {
                 app.link.onHello(it, event.sourceNodeId)
-                app.updater.onPhoneHello(event.sourceNodeId)
+                if (BuildConfig.SELF_DELIVERY) app.updater.onPhoneHello(event.sourceNodeId)
             }
             WearPaths.DOWNLOAD_PLAN -> WearCodec.decodeOrNull(dev.pampa.fluidify.wear.protocol.DownloadRequest.serializer(), event.data)?.let { request ->
                 val accepted = app.downloads.onRequest(request)
@@ -129,7 +130,7 @@ class WatchListenerService : WearableListenerService() {
 
     override fun onChannelOpened(channel: ChannelClient.Channel) {
         when {
-            channel.path == WearPaths.UPDATE_APK ->
+            channel.path == WearPaths.UPDATE_APK && BuildConfig.SELF_DELIVERY ->
                 Work.enqueue(BUDGET_MS) { app.updater.onChannelOpened(channel) }
             channel.path.startsWith(WearPaths.RPC_STREAM_PREFIX) ->
                 Work.enqueue(BUDGET_MS) { app.link.onRpcStream(channel) }
@@ -137,7 +138,7 @@ class WatchListenerService : WearableListenerService() {
     }
 
     override fun onInputClosed(channel: ChannelClient.Channel, closeReason: Int, appSpecificErrorCode: Int) {
-        if (channel.path != WearPaths.UPDATE_APK) return
+        if (channel.path != WearPaths.UPDATE_APK || !BuildConfig.SELF_DELIVERY) return
         Work.enqueue(INSTALL_BUDGET_MS) { app.updater.onInputClosed(channel, closeReason) }
     }
 

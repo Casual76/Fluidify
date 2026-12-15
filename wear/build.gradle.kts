@@ -53,6 +53,9 @@ android {
         targetSdk = 36
         versionCode = phoneVersionCode()
         versionName = phoneVersionName()
+        // The watch delivers and updates itself (WatchSelfUpdateWorker, the phone's
+        // channel). False only in storeE4, where Pampa Store does it (watch contract v1).
+        buildConfigField("boolean", "SELF_DELIVERY", "true")
 
         // The engine's native library for the watches people wear: 64-bit for the
         // Galaxy Watch 7 and newer, 32-bit for watches whose Wear OS still runs 32-bit
@@ -115,6 +118,9 @@ android {
             manifestPlaceholders["fluidifyAppLabel"] = "@string/app_name_engine_test"
             matchingFallbacks += "release"
             signingConfig = signingConfigs.getByName("debug")
+            // No delivery of its own: the Store installs and updates it. The manifest in
+            // src/storeE4 drops REQUEST_INSTALL_PACKAGES and the install components.
+            buildConfigField("boolean", "SELF_DELIVERY", "false")
         }
     }
 

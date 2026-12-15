@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         // open WorkManager's database. The periodic job survives reboots and
         // updates on its own, so the first launch is enough; KEEP makes the
         // later ones free.
-        dev.pampa.fluidify.wear.update.WatchSelfUpdateWorker.schedule(this)
+        if (BuildConfig.SELF_DELIVERY) dev.pampa.fluidify.wear.update.WatchSelfUpdateWorker.schedule(this)
         dev.pampa.fluidify.wear.downloads.NightlySyncWorker.schedule(this)
         askForNotificationsOnce()
         dev.pampa.fluidify.wear.ui.debug.FrameLog.attach(this)

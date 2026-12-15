@@ -293,7 +293,7 @@ fun WatchRoot(
                                                                 onOutput = { go(OUTPUT) },
                                                                 onVolume = { go(VOLUME) },
                                                                 onSleep = { go(SLEEP) },
-                                                                updater = app.updater,
+                                                                updater = if (dev.pampa.fluidify.wear.BuildConfig.SELF_DELIVERY) app.updater else null,
                                                                 phoneVersion = phoneVersion,
                                                                 surfaces = app.surfacePrefs,
                                                                 onSurfacesChanged = app.surfaces::onPrefsChanged,

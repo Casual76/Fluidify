@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  storeE4: the `.e4` watch build Pampa Store's test build installs (watch contract v1).
+  The Store delivers and updates it, so this build carries no delivery of its own:
+  no REQUEST_INSTALL_PACKAGES (it arrives from engine-update) and no install
+  components. The code paths are off through BuildConfig.SELF_DELIVERY.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+
+    <application>
+        <receiver android:name=".update.WatchInstallResultReceiver" tools:node="remove" />
+        <activity android:name=".update.WatchInstallConfirmationActivity" tools:node="remove" />
+    </application>
+</manifest>
