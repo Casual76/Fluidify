@@ -132,6 +132,12 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
   - 112 chiavi dei componenti nelle 8 lingue, con un controllo di completezza (`fb775562`).
   - Corse VM verdi: con Soloist 3.446, senza Soloist 3.012, nessuna caduta inotify.
   - **Revisione** con Neon xhigh dalle 01:1x.
+- **Resti del piano: UNITI alle 01:4x** (merge di `t3/fluidify-resti-piano` `311f37ba`). La revisione Neon (`revisioni/RESTI-PIANO-NEON.md`) dice «pronto con ritocchi»: D2 e la riga del lossless fatti bene, le traduzioni naturali. Un medio e tre minori, corretti a mano dall'orchestratore:
+  - errori del controllo e del download degli aggiornamenti nella lingua dell'app;
+  - plurale italiano «altre attività»;
+  - maiuscolo turco nel foglio del Laboratorio;
+  - la nota sugli effetti sotto l'intestazione «Dissolvenza».
+  Prova nuova `EngineWordsTest`. Corsa mirata sul PC: PASS, 14 prove. La corsa d'integrazione completa si farà con l'unione dei difetti del tablet.
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
