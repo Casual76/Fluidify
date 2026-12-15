@@ -608,6 +608,8 @@ class MainActivity : ComponentActivity() {
                 .i06ForRequest(access.requestSession)
         }, index)
         playbackApp.accountLocalData.use(currentPlaybackAccess(owner)) {
+            android.util.Log.i("SquarePlayer",
+                "UI selection at ${selection.index}/${selection.items.size}, position=${positionMs}ms")
             player.setMediaItems(selection.items, selection.index, positionMs)
             player.prepare()
             player.play()
