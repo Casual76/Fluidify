@@ -3,6 +3,7 @@ package dev.lelonio.square.ui.theme
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
+import android.os.Looper
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +24,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -31,6 +33,15 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], application = Application::class)
 class ArtworkColorTest {
     @get:Rule val compose = createComposeRule()
+
+    // Coil dispatches back from IO to Android's main looper. Advancing
+    // Compose's frame clock alone can leave those callbacks queued in Robolectric.
+    private fun awaitCover(condition: () -> Boolean) {
+        compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            condition()
+        }
+    }
 
     @Test fun uncachedTrackKeepsThePreviousSeedAndPaletteUntilItsCoverArrives() {
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -58,46 +69,38 @@ class ArtworkColorTest {
             val seeds = mutableListOf<Color?>()
             val palettes = mutableListOf<List<Color>>()
             compose.setContent {
-                val seed by rememberArtworkColor(url)
-                val palette by rememberArtworkPalette(url)
+                val seed = rememberArtworkColor(url).value
+                val palette = rememberArtworkPalette(url).value
                 // Record every committed input to the theme, including the first
                 // composition for a new URL, before LaunchedEffect can run.
-                val current = seed
-                val colors = palette
                 SideEffect {
-                    seeds += current
-                    palettes.add(colors)
+                    seeds += seed
+                    palettes.add(palette)
                 }
-                SquareTheme(seed = current, darkTheme = false, amoled = false, systemBars = false) {}
+                SquareTheme(seed = seed, darkTheme = false, amoled = false, systemBars = false) {}
             }
-            compose.waitForIdle()
-            compose.waitUntil(5_000) { seeds.lastOrNull() != null && !palettes.lastOrNull().isNullOrEmpty() }
+            awaitCover { seeds.lastOrNull() != null && !palettes.lastOrNull().isNullOrEmpty() }
             val first = seeds.last()
             val original = palettes.last()
             val start = seeds.size
             compose.runOnIdle { url = "cover:second" }
-            compose.waitForIdle()
-            compose.waitUntil(5_000) { reading.isCompleted }
+            awaitCover { reading.isCompleted }
             compose.mainClock.advanceTimeBy(160)
             compose.runOnIdle {
                 assertEquals(first, seeds.last())
                 assertEquals(original, palettes.last())
                 release.complete(Unit)
             }
-            compose.waitForIdle()
-            compose.waitUntil(5_000) { (seeds.last()?.green ?: 0f) > .8f && palettes.last() != original }
+            awaitCover { (seeds.last()?.green ?: 0f) > .8f && palettes.last() != original }
             assertTrue(seeds.size > start)
             assertFalse("a null seed restores the default brand: $seeds", seeds.drop(start).contains(null))
             assertTrue(palettes.drop(start).all { it.isNotEmpty() })
 
             compose.runOnIdle { url = "cover:missing" }
-            compose.waitForIdle()
-            compose.waitUntil(5_000) { seeds.last() == null && palettes.last().isEmpty() }
+            awaitCover { seeds.last() == null && palettes.last().isEmpty() }
             compose.runOnIdle { url = "cover:first" }
-            compose.waitForIdle()
-            compose.waitUntil(5_000) { seeds.last() == first && palettes.last() == original }
+            awaitCover { seeds.last() == first && palettes.last() == original }
             compose.runOnIdle { url = null }
-            compose.waitForIdle()
             compose.runOnIdle {
                 assertNull(seeds.last())
                 assertTrue(palettes.last().isEmpty())
