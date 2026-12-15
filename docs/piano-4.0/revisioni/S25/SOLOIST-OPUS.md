@@ -1,0 +1,19 @@
+# Revisione Opus 5.5 · `t3/fluidify-soloist-suono` `18e588e4` (15/12, 17:3x)
+
+Revisore indipendente in sola lettura, base `527957f0`. Testo riportato dall'orchestratore.
+
+**Verdetto: da unire dopo i ritocchi.** Il focus condiviso regge. Prima di unire va provata sul S25 la parte S2, e l'etichetta di contesto messa in `engine.rs` va ridotta a ciò che serve.
+
+| N. | Gravità | File:riga | Difetto | Scenario | Correzione proposta |
+|---|---|---|---|---|---|
+| 1 | media | `soloist/.../SoloistMessages.kt:189` | S2 non dimostrata: per una lista interna il play parte senza `uri` né `url`, e nessuna prova mostra che Soloist lo accetti. Il librespot incluso (`spirc.rs`, `load_context_from_tracks`) dice che senza uri/url il client ufficiale si blocca | Coda ripresa di 30 brani: se Soloist rifiuta resta il silenzio, perché il recupero di librespot dopo 2,5 s ora è revocato | Provarlo sul S25; se rifiuta, mandare come `uri`/`url` la traccia di partenza, come `publish_context` |
+| 2 | media | `native/src/engine.rs:2658` (`published_context`) | Ogni lista senza contesto (ricerca, liste dell'app) ora pubblica come contesto la traccia di partenza, anche dopo i salti; `add_autoplay_resolving_when_required` ora ha un URI risolvibile | Lista A, B, C, salto a C, poi dal PC si sceglie Soloist: lo stato dice `spotify:track:A`. Un solo brano con Autoplay: può proseguire con brani consigliati | Tenere librespot com'era se a S2 basta `connectPlay`; altrimenti etichettare con la traccia corrente e provare trasferimento e fine lista |
+| 3 | bassa | `SoloistMessages.kt:189` con `PlaybackService.kt:1121` | Il filtro scarta anche contesti veri: radio `spotify:station:…`, Brani che ti piacciono, podcast | Radio su librespot che passa a Soloist: a fine lista la radio non prosegue | Filtrare solo `spotify:internal:*`, `spotify:web-api`, vuoto |
+| 4 | bassa | `strings_soloist_ui.xml:8, 103, 129` | Avvisi persi accorciando: (a) non dice più che servono account Spotify e chiave da sviluppatore; (b) non dice più «Fluidify lo scarica da Spotify e non lo distribuisce mai»; (c) in de, es, fr, hi, pt, tr «Spotify non prevede quest'uso» è diventato «non è fatto per i telefoni»; (d) la nota sulla dissolvenza non dice più che è spenta con Soloist | Chi attiva Soloist non sa che servono account e chiave | Rimettere (a) e (b) brevi, riallineare (c); (b) la decide Alessio |
+| 5 | bassa | `SoloistScreens.kt:336` | «Copia il registro» in ora locale senza fuso, «Segnala un problema» resta in UTC | Due registri della stessa sessione differiscono di un'ora senza segno | Scarto (`+01:00`) nell'intestazione o in ogni riga |
+| 6 | bassa | `SoloistLog.kt:141` | `pipeWireProbe.matches` chiede che l'intero messaggio coincida | Con un altro tag prima del testo torna come «Ultimo errore» | `find`/`containsMatchIn` con tag facoltativi |
+| 7 | bassa | `correzioni/SOLOIST-SUONO.md` | Il rapporto non è sul ramo | Chi rilegge non trova le scelte | Aggiungerlo |
+
+**Focus condiviso senza difetti seri:** chiamata con pausa e una sola ripresa; perdita vera con abbandono e ricevitore cancellato; ducking anche per chi entra durante il ducking; «becoming noisy» durante una chiamata; rilascio in pausa per librespot, Soloist e file locali; passaggio librespot→Soloist con `takeBack=false` e ripresa a librespot finché la prova non riesce; dissolvenza dopo il cambio. Tutto sul thread principale, stato legato all'Application senza oggetti trattenuti dopo `release()`. Niente doppi player senza un contesto valido.
+
+**Prove:** `SharedAudioFocusTest` riproduce S1 e fallirebbe sul codice vecchio; `aCallResumesSoloistOnceUnlessTheListenerPausedIt` e il test Rust sull'intento sono buoni; i test S2 guardano solo la forma del JSON; il test sull'autofill non dimostra che Proton Pass smetta di proporre il salvataggio (da vedere sul telefono). Pagina «Collegato», un solo LAUNCHER e niente pagina di prova in release: a posto.
