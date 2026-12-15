@@ -443,6 +443,7 @@ secret` con decode che rifiuta un proprietario non valido; arresto sotto `lock` 
 | FY-81 | Proteggere il titolo compresso di `FluidScreen` (contenuto che passa sotto il titolo e l'orologio) | Media. Inviata il 15/12 (prova Tab S9, `correzioni/DIFETTI-TAB.md`) |
 | FY-82 | Testo che si legge attraverso pannelli, fogli e barra di vetro | Media. Inviata il 15/12 |
 | FY-83 | Posizione del foglio con detent su tablet (ancorato a sinistra) | Bassa, da riprodurre. Inviata il 15/12 |
+| FY-84 | Suffisso `.e4` riconosciuto come variante di prova da `AppPolicy.DEV_SUFFIXES` (Account) e `AiAssistPolicy.DEV_SUFFIXES` (Aria) | Accettata dall'engine il 15/12, nell'unione della R39. Ipotesi per «serve Pampa Store» sulla `.e4` (O1); l'altra causa possibile è lo Store 1.9.1 |
 
 Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`), adottati in A3.
 
