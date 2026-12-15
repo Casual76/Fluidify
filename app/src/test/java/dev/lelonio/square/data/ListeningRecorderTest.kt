@@ -35,7 +35,12 @@ class ListeningRecorderTest {
         var remote = false
         val listeners = mutableListOf<Player.Listener>()
         val item = MediaItem.Builder().setMediaId(uri)
-            .setMediaMetadata(MediaMetadata.Builder().setTitle("One").setArtist("Artist").build()).build()
+            .setMediaMetadata(MediaMetadata.Builder().setTitle("One").setArtist("One, Two").setExtras(
+                android.os.Bundle().apply {
+                    putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_NAMES, arrayListOf("One", "Two"))
+                    putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_URIS, arrayListOf("uri1", "uri2"))
+                }
+            ).build()).build()
         val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, args ->
             when (method.name) {
                 "getCurrentMediaItem" -> item
@@ -67,6 +72,7 @@ class ListeningRecorderTest {
             assertNotEquals(records[0].id, records[1].id)
             assertEquals(4_000L, history.aggregate(access, 0, 100_000).measuredLocalMs)
             assertEquals(2L, history.aggregate(access, 0, 100_000).localCountedPlays)
+            assertEquals(listOf("One" to 2L, "Two" to 2L), history.aggregate(access, 0, 100_000).artists)
         } finally { recorder.stop(); runCurrent(); recorder.awaitCheckpoints(); db.close() }
     }
 }

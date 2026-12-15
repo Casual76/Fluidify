@@ -122,6 +122,7 @@ class ListeningRecorder(
         val metadata = item?.mediaMetadata
         val track = if (allowed) CatalogTrack(item!!.mediaId, metadata?.title?.toString().orEmpty(),
             metadata?.artist?.toString().orEmpty(), album = metadata?.albumTitle?.toString().orEmpty(),
+            artists = creditedArtists(metadata?.extras),
             artworkUrl = metadata?.artworkUri?.toString(), durationMs = player.duration.coerceAtLeast(0)) else null
         val tick = tickNow()
         val event = sampler.sample(track, allowed && player.isPlaying && player.playbackState == Player.STATE_READY,
@@ -152,4 +153,14 @@ class ListeningRecorder(
         attached?.removeListener(listener); attached = null
         save(sampler.finish(wallNow(), tickNow()))
     }
+}
+
+/** The two parallel lists put back together; see EXTRA_ARTIST_NAMES. */
+internal fun creditedArtists(
+    extras: android.os.Bundle?,
+): List<dev.lelonio.square.data.CatalogArtist> {
+    val names = extras?.getStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_NAMES)
+    val uris = extras?.getStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_URIS)
+    if (names == null || uris == null) return emptyList()
+    return names.zip(uris) { name, uri -> dev.lelonio.square.data.CatalogArtist(name, uri) }
 }

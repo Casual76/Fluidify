@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -27,12 +29,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -45,7 +45,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
@@ -97,7 +96,7 @@ import java.time.format.FormatStyle
 // groundGlass), which is the same picture the page paper carries. That is what the Library's chips
 // already stand on, so the entry, the summary and the lists read as one sheet of the same app
 // instead of near-black cards beside glass buttons. Controls are the Engine's lenses, and the
-// persistent notice is a Floating pane over the page's own recording. No tint, blur or rim is
+// persistent notice is a Floating pane over the artwork canvas. No tint, blur or rim is
 // written here: where there is no canvas (a bare test host, API < 31) the Engine draws its
 // opaque surface and the layout is unchanged.
 
@@ -170,7 +169,6 @@ fun ListeningStatsPage(
     var detailsExpanded by rememberSaveable(state.request.session.access, period) { mutableStateOf(false) }
     var calculationExpanded by rememberSaveable(state.request.session.access, period) { mutableStateOf(false) }
     var importsExpanded by rememberSaveable(state.request.session.access, period) { mutableStateOf(false) }
-    var noticeHeight by remember { mutableStateOf(0.dp) }
     val locale = LocalConfiguration.current.locales[0]
     val numbers = NumberFormat.getIntegerInstance(locale)
     val date = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM).withLocale(locale).withZone(period.zone)
@@ -184,14 +182,12 @@ fun ListeningStatsPage(
         collapse = stringResource(R.string.listening_stats_hide_details),
     )
 
+    Column(Modifier.fillMaxSize()) {
     FluidScreen(
         title = stringResource(R.string.listening_stats_page_title),
         onBack = onBack,
-        modifier = Modifier.testTag("listening-stats-page"),
-        extraBottomPadding = noticeHeight,
-        overlay = { backdrop ->
-            PartialNotice(backdrop, demo, Modifier.align(Alignment.BottomCenter)) { noticeHeight = it }
-        },
+        modifier = Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)
+            .testTag("listening-stats-page"),
     ) {
         item("month") {
             Column {
@@ -424,27 +420,18 @@ fun ListeningStatsPage(
         }
         }
     }
+    PartialNotice(pageCanvas(), demo)
+    }
 }
 
-/**
- * The persistent "partial summary" notice, as a small pane floating over the list.
- *
- * Chrome, so it lives in the screen's overlay slot and refracts [backdrop], the canvas with this
- * page's body on top: rows show through it as they pass, the way they do through the top bar. It
- * is a label, not a control, and takes no pointer input. [onHeight] reports how much of the list's
- * end it covers, so the last row can always be scrolled clear of it.
- */
+/** A persistent footer outside the scroll viewport, including with larger text. */
 @Composable
-private fun PartialNotice(backdrop: GlassBackdropState, demo: Boolean, modifier: Modifier, onHeight: (Dp) -> Unit) {
-    val density = LocalDensity.current
+private fun PartialNotice(backdrop: GlassBackdropState, demo: Boolean) {
     val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    Box(modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = navigationBar + NoticeGap),
+    Box(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = NoticeGap, bottom = navigationBar + NoticeGap),
         contentAlignment = Alignment.Center) {
-        // Inert floating glass pane built on the engine's glassSurface (GlassRole.Floating):
-        // intentionally avoids FluidFloatingCapsule / Surface so touches pass through to rows behind it.
         Column(
             Modifier
-                .onSizeChanged { onHeight(with(density) { it.height.toDp() } + NoticeGap) }
                 .glassSurface(state = backdrop, tint = GlassDefaults.floatingTint(), shape = NoticeShape,
                     role = GlassRole.Floating)
                 .padding(horizontal = 16.dp, vertical = 9.dp),

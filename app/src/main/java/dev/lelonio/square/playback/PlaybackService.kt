@@ -2757,16 +2757,6 @@ class PlaybackService : MediaLibraryService() {
         artworkUri = track.artworkUrl?.let(android.net.Uri::parse),
     )
 
-    /** The two parallel lists put back together; see EXTRA_ARTIST_NAMES. */
-    private fun creditedArtists(
-        extras: android.os.Bundle?,
-    ): List<dev.lelonio.square.data.CatalogArtist> {
-        val names = extras?.getStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_NAMES)
-        val uris = extras?.getStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_URIS)
-        if (names == null || uris == null) return emptyList()
-        return names.zip(uris) { name, uri -> dev.lelonio.square.data.CatalogArtist(name, uri) }
-    }
-
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {
         if (retirement != null) return null
         return session.also { live ->
