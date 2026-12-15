@@ -126,6 +126,12 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
   - **Difetti visivi:** 16 voci, fra cui l'id grezzo dell'account in Home, il contenuto sotto il titolo compresso, il vetro che lascia leggere le righe sotto, ruoli dei Crediti in inglese, un artista doppio nelle Statistiche, l'equalizzatore animato in pausa e lacune di accessibilità.
   - Interferenze esterne: un altro client Spotify dell'account ha mandato Pausa e Avanti.
 - **Partito alle 00:4x il pacchetto dei difetti del tablet** (VM, Astra xhigh, ramo `t3/fluidify-difetti-tab`, rapporto `correzioni/DIFETTI-TAB.md`). Per ogni voce decide se è dell'app, dell'engine (bozza FY) o se non è un difetto. Ordine: D1 (pausa da un altro dispositivo), D7 (ridisegno continuo), D2 (Indietro lento), id grezzo in Home, D4, D6/D5, D3, poi i difetti visivi e l'accessibilità. Gira in parallelo con `t3/fluidify-resti-piano`, anche lui Astra, avviato correttamente.
+- **Resti del piano consegnati alle 01:1x** (VM, Astra, `t3/fluidify-resti-piano` `fb775562`, rapporto `correzioni/RESTI-PIANO.md`).
+  - D2: effetti nascosti con Soloist, preferenze conservate (`0c1bf4a8`).
+  - Riga del lossless in Qualità, solo dove Soloist può girare (`8c4c1672`).
+  - 112 chiavi dei componenti nelle 8 lingue, con un controllo di completezza (`fb775562`).
+  - Corse VM verdi: con Soloist 3.446, senza Soloist 3.012, nessuna caduta inotify.
+  - **Revisione** con Neon xhigh dalle 01:1x.
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
