@@ -220,6 +220,7 @@ class ReviewWrappedShareLifetimeTest {
         val png = AtomicReference<ByteArray>()
         FluidShareFiles.overrideUrisForTesting { file ->
             png.set(file.readBytes())
+            shadowOf(app.contentResolver).registerInputStreamSupplier(source) { png.get().inputStream() }
             source
         }
         try {

@@ -8,6 +8,7 @@ package dev.lelonio.square.playback.soloist
 
 import android.net.Uri
 import android.os.Looper
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -22,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
@@ -64,6 +66,8 @@ interface SoloistFocus {
 
     /** Paused or stopped: given back, unless the pause was the focus's own (it may resume). */
     fun paused()
+
+    val awaitingResume: Boolean get() = false
 
     fun release()
 
@@ -134,8 +138,15 @@ class SoloistPlayer(
     private var handoverOrder = false
     private var handoverWaitsForPlay = false
     private var handoverFocus: (() -> Boolean)? = null
-    private var awaitingFocusPause = false
-    private var resumeOnReconnect = false
+    private var awaitingPause = false
+    private data class Place(val uri: String, val at: Long)
+    private var blockedAt: Place? = null
+    private class Resume(val place: Place, val deadline: Long) {
+        var queuedOn: Long? = null
+    }
+    @Volatile private var resume: Resume? = null
+    val awaitingFocusResume: Boolean get() = focus?.awaitingResume == true
+    val resumePending: Boolean get() = resume?.let { SystemClock.elapsedRealtime() < it.deadline } == true
     private var lastTransport: Boolean? = null
     val playbackRequested: Boolean get() = lastTransport ?: queue.playWhenReady
 
@@ -152,7 +163,7 @@ class SoloistPlayer(
             engine.status.collect { status ->
                 if (reconnecting != status.reconnecting) {
                     reconnecting = status.reconnecting
-                    if (reconnecting && !handoverWaitsForPlay && !awaitingFocusPause) {
+                    if (reconnecting && !handoverWaitsForPlay && !awaitingPause && resume == null) {
                         // A Connect play may be audible before its first socket echo.
                         // Keep its grant until the new channel tells us what happened.
                         val started = playingShown && playbackRequested
@@ -162,7 +173,7 @@ class SoloistPlayer(
                     }
                     invalidateState()
                 }
-                if (!reconnecting && resumeOnReconnect && engine.accountConfirmed()) resumeAfterFocusLoss()
+                if (!reconnecting) tryResume()
             }
         }
         main.launch {
@@ -171,6 +182,7 @@ class SoloistPlayer(
                     followFocus()
                     invalidateState()
                 }
+                if (event is SoloistEvent.PlaybackState || event is SoloistEvent.DeviceChanged) tryResume()
             }
         }
         // What Soloist already said, for a player made while it plays.
@@ -186,6 +198,8 @@ class SoloistPlayer(
     private fun send(some: List<SoloistCommand>, ticket: Long? = engine.controlTicket()) {
         if (ticket == null) return
         some.forEach { command ->
+            // Cancel older pauses at intent time. The worker may run after a newer pause.
+            if (command is SoloistCommand.Play && !command.request.paused) engine.onPlaySent()
             commands.trySend { if (ticket == engine.controlTicket()) run(command, ticket) }
         }
     }
@@ -197,8 +211,6 @@ class SoloistPlayer(
             is SoloistCommand.Edit -> sender.edit(command.op, command.uid, command.before)
             is SoloistCommand.Play -> {
                 val request = command.request
-                // A new play: Soloist mixes it or not anew (Mix, S7).
-                engine.onPlaySent()
                 val sent = sender.play(request)
                 // The native send can outlive release. A cancelled worker must
                 // leave any subsequent socket commands and options alone.
@@ -232,12 +244,12 @@ class SoloistPlayer(
         val changed = queue.onEvent(event, preserveHandoverOrder = handoverOrder,
             positionMs = position?.let(::positionNow) ?: 0L)
         if (event is SoloistEvent.PlaybackState || event is SoloistEvent.PlaybackChanged) {
-            if (awaitingFocusPause && (queue.status == "playing" || queue.status == "buffering")) {
+            if (resume != null || awaitingPause && (queue.status == "playing" || queue.status == "buffering")) {
                 // A stale state from get_state cannot retake the focus after an unplug or loss.
                 queue.setPlayWhenReady(false)
             } else {
-                if (awaitingFocusPause) gate.paused()
-                awaitingFocusPause = false
+                if (awaitingPause) gate.paused()
+                awaitingPause = false
                 lastTransport = null
             }
         }
@@ -277,10 +289,20 @@ class SoloistPlayer(
         // Shown as not playing, so a song Soloist plays afterwards asks for it again
         // (followFocus); left "playing", Soloist played on with no focus at all.
         if (queue.losses != lossesBefore) {
-            resumeOnReconnect = false
-            awaitingFocusPause = false
+            resume = null
+            blockedAt = null
+            audio?.blockForFocusLoss()
+            awaitingPause = false
             focus?.abandon()
             playingShown = false
+        }
+        blockedAt?.let { place ->
+            if (queue.current != null && queue.current?.uri != place.uri) {
+                blockedAt = null
+                if (resume != null) abandonResume()
+            } else if (awaitingPause || resume != null || awaitingFocusResume) {
+                position = SoloistPosition(place.at, System.currentTimeMillis(), 0.0)
+            }
         }
         return changed || queue.current?.uri != before || event is SoloistEvent.PositionSync || event is SoloistEvent.OptionsChanged
     }
@@ -296,9 +318,12 @@ class SoloistPlayer(
         if (playing) {
             // An echo, as librespot's (LibrespotPlayer, takeBack = false): with the focus
             // suspended Soloist is paused again, and plays when the focus comes back.
-            if (handoverFocus?.invoke() ?: gate.echoPlays()) audio?.allowPlayback()
-            else pauseForFocusLoss()
+            if (handoverFocus?.invoke() ?: gate.echoPlays()) {
+                blockedAt = null
+                if (focus != null) audio?.allowPlayback()
+            } else pauseForFocusLoss()
         } else {
+            audio?.blockForFocusLoss()
             gate.paused()
         }
     }
@@ -321,7 +346,11 @@ class SoloistPlayer(
         val playlist = shown.app?.mapIndexed { i, item -> appItemData(i, item) }
             ?: shown.soloist.mapIndexed { i, entity -> itemData(i, entity) }
         val builder = State.Builder()
-            .setAvailableCommands(if (engine.status.value.reconnecting) READ_COMMANDS else COMMANDS)
+            .setAvailableCommands(when {
+                !engine.status.value.reconnecting -> COMMANDS
+                playbackRequested || awaitingFocusResume || resume != null -> PAUSE_COMMANDS
+                else -> READ_COMMANDS
+            })
             .setPlayWhenReady(queue.playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackState(
                 when {
@@ -398,27 +427,91 @@ class SoloistPlayer(
     suspend fun awaitCommandsStopped() = worker.join()
 
     /** A trial shares interruptions, but until it succeeds the session still belongs to librespot. */
-    val canResumeAfterFocusLoss: Boolean get() = handoverFocus == null && (playbackRequested || resumeOnReconnect)
+    val canResumeAfterFocusLoss: Boolean get() = handoverFocus == null && (playbackRequested || resumePending)
 
-    /** Media3 disables transport during reconnect. Neither safety action depends on it. */
-    fun pauseForFocusLoss() {
+    /** A manual pause and a focus loss both close PCM before returning to Android. */
+    private fun pauseLocally(manual: Boolean) {
+        val uri = queue.current?.uri ?: currentMediaItem?.mediaId
+        if (uri != null && blockedAt == null) {
+            blockedAt = Place(uri, position?.let(::positionNow) ?: 0L)
+        }
+        blockedAt?.let { position = SoloistPosition(it.at, System.currentTimeMillis(), 0.0) }
         audio?.blockForFocusLoss()
-        resumeOnReconnect = false
-        awaitingFocusPause = true
+        resume = null
         lastTransport = false
         playingShown = false
-        queue.setPlayWhenReady(false)
-        engine.requestFocusPause()
-        commands.trySend { engine.flushFocusPause() }
+        val pause = queue.setPlayWhenReady(false)
+        if (pause.isNotEmpty() && !awaitingPause) {
+            awaitingPause = true
+            engine.requestFocusPause()
+            commands.trySend { engine.flushFocusPause() }
+        }
+        if (manual) focus?.abandon()
+    }
+
+    fun pauseForFocusLoss() {
+        pauseLocally(manual = false)
         invalidateState()
     }
 
-    /** A short call can end before the new socket has authenticated. */
+    /** Keep the grant through the retry, but keep the bridge silent until Play is sent. */
     fun resumeAfterFocusLoss() {
-        resumeOnReconnect = engine.controlTicket() == null
-        if (!resumeOnReconnect) {
-            handleSetPlayWhenReady(true)
+        val place = blockedAt ?: run { focus?.abandon(); return }
+        val wanted = Resume(place, SystemClock.elapsedRealtime() + RESUME_MS)
+        resume = wanted
+        awaitingPause = false
+        engine.cancelPendingPause()
+        main.launch {
+            delay(RESUME_MS)
+            if (resume === wanted) {
+                pauseLocally(manual = true)
+                invalidateState()
+            }
+        }
+        tryResume()
+        invalidateState()
+    }
+
+    private fun abandonResume() {
+        resume = null
+        blockedAt = null
+        focus?.abandon()
+    }
+
+    private fun tryResume() {
+        val wanted = resume ?: return
+        val ticket = engine.controlTicket() ?: return
+        val state = engine.playbackOn(ticket) ?: return
+        if (!resumePending || engine.status.value.active != true || state.item?.uri != wanted.place.uri ||
+            state.status !in listOf("playing", "buffering", "paused") ||
+            runCatching { musicElsewhere() }.getOrDefault(true) || !gate.echoPlays()
+        ) {
+            abandonResume()
             invalidateState()
+            return
+        }
+        if (wanted.queuedOn == ticket) return
+        wanted.queuedOn = ticket
+        commands.trySend {
+            fun current() = resume === wanted && resumePending && engine.status.value.active == true &&
+                engine.playbackOn(ticket)?.item?.uri == wanted.place.uri &&
+                !runCatching { musicElsewhere() }.getOrDefault(true)
+            val sent = current() && engine.send(SoloistMessages.seek(wanted.place.at), ticket) &&
+                current() && engine.send(SoloistMessages.play(), ticket)
+            main.launch {
+                if (resume !== wanted) return@launch
+                if (sent) {
+                    resume = null
+                    blockedAt = null
+                    playingShown = true
+                    lastTransport = true
+                    queue.setPlayWhenReady(true)
+                    if (focus != null) audio?.allowPlayback()
+                } else if (ticket == engine.controlTicket()) {
+                    abandonResume()
+                }
+                invalidateState()
+            }
         }
     }
 
@@ -437,38 +530,42 @@ class SoloistPlayer(
         queue.current?.uri == uri && queue.status == "playing"
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
-        // Only a pause from the focus callback can keep the right to resume after a call.
-        resumeOnReconnect = false
-        if (!playWhenReady) focus?.abandon()
+        if (!playWhenReady) {
+            pauseLocally(manual = true)
+            return Futures.immediateVoidFuture()
+        }
         val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
         // A list Soloist has lost goes again with this play, as a Connect play: with another
         // device on the account it would take the music from it. That is the second and a
         // half before the service puts librespot back in front (PlaybackService,
         // SOLOIST_ELSEWHERE_MS), and a play from a headset, the car or the notification then
         // is not the listener choosing this phone. Nothing goes, and no focus is taken.
-        if (playWhenReady && queue.heldAfterLoss != null && runCatching { musicElsewhere() }.getOrDefault(false)) {
+        if (queue.heldAfterLoss != null && runCatching { musicElsewhere() }.getOrDefault(false)) {
             return Futures.immediateVoidFuture()
         }
         // Focus first: a call in progress keeps the music off. The listener's own play takes a
         // suspended focus back.
-        if (playWhenReady && !(handoverFocus?.invoke() ?: gate.listenerPlays())) {
+        if (!(handoverFocus?.invoke() ?: gate.listenerPlays())) {
             return Futures.immediateVoidFuture()
         }
-        val localPause = !playWhenReady && queue.hasPending
-        lastTransport = playWhenReady.takeIf { it || localPause }
-        if (playWhenReady) {
-            awaitingFocusPause = false
-            handoverWaitsForPlay = false
-            audio?.allowPlayback()
-        }
-        if (localPause) gate.paused()
-        if (playWhenReady || localPause) playingShown = playWhenReady
-        send(queue.setPlayWhenReady(playWhenReady, showRequest = playWhenReady || localPause), ticket)
+        resume = null
+        awaitingPause = false
+        engine.cancelPendingPause()
+        lastTransport = true
+        handoverWaitsForPlay = false
+        val seek = blockedAt?.takeIf { it.uri == queue.current?.uri && !queue.hasPending }
+        blockedAt = null
+        if (focus != null) audio?.allowPlayback()
+        playingShown = true
+        if (seek != null) send(listOf(SoloistCommand.Socket(SoloistMessages.seek(seek.at))), ticket)
+        send(queue.setPlayWhenReady(true), ticket)
         return Futures.immediateVoidFuture()
     }
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
+        if (resume != null) abandonResume()
+        blockedAt = null
         val here = queue.shown().index
         val target = if (mediaItemIndex == C.INDEX_UNSET) null else mediaItemIndex
         send(queue.seek(target, if (positionMs == C.TIME_UNSET) 0L else positionMs), ticket)
@@ -483,6 +580,8 @@ class SoloistPlayer(
 
     override fun handleSetMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
         val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
+        if (resume != null) abandonResume()
+        blockedAt = null
         handoverWaitsForPlay = false
         handoverOrder = false
         val index = if (startIndex == C.INDEX_UNSET) 0 else startIndex
@@ -523,7 +622,9 @@ class SoloistPlayer(
     override fun handlePrepare(): ListenableFuture<*> = Futures.immediateVoidFuture()
 
     override fun handleStop(): ListenableFuture<*> {
-        if (engine.controlTicket() == null) return Futures.immediateVoidFuture()
+        resume = null
+        blockedAt = null
+        audio?.blockForFocusLoss()
         queue.stop()
         lastTransport = false
         playingShown = false
@@ -603,6 +704,8 @@ class SoloistPlayer(
     }
 
     override fun handleRelease(): ListenableFuture<*> {
+        resume = null
+        audio?.blockForFocusLoss()
         main.cancel()
         commands.cancel()
         worker.cancel()
@@ -627,9 +730,16 @@ class SoloistPlayer(
         /** Soloist plays untouched: no speed, pitch, reverb, karaoke or crossfade of Fluidify's. */
         const val EFFECTS_OFF = true
 
+        private const val RESUME_MS = 60_000L
+
+        // SimpleBasePlayer ignores release() unless the command is advertised.
+        // Old players must stop collecting events even when the socket is down.
         private val READ_COMMANDS = Player.Commands.Builder()
+            .add(Player.COMMAND_RELEASE)
             .addAll(Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_TIMELINE, Player.COMMAND_GET_METADATA)
             .build()
+
+        private val PAUSE_COMMANDS = READ_COMMANDS.buildUpon().add(Player.COMMAND_PLAY_PAUSE).build()
 
         private val COMMANDS = READ_COMMANDS.buildUpon()
             .addAll(

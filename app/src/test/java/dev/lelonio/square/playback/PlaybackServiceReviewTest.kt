@@ -333,6 +333,75 @@ class PlaybackServiceReviewTest {
         assertNull(requests.poll())
     }
 
+    private val focusListener get() =
+        shadowOf(context.getSystemService(AudioManager::class.java)).lastAudioFocusRequest.listener
+
+    @Test fun pcTransferDuringACallCannotWritePcmBeforeThePlayerIsInstalled() {
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        val uri = local.currentMediaItem!!.mediaId
+        local.onEvent("playing", uri, 1_000L)
+        main.idle()
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        local.onEvent("paused", uri, 1_250L)
+        ready()
+        setSoloistActive()
+        assertSame(local, front)
+        val audio = link.soloist.audioBridge
+        SoloistTestFeed(audio).use { feed ->
+            val before = audio.audioWriteRevision
+            confirmTrack(uri)
+            feed.send(dev.lelonio.square.playback.soloist.PcmPacket.Resume)
+            feed.write()
+            assertEquals("no grant for this output", before, audio.audioWriteRevision)
+            assertFalse(feed.playing)
+            listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            main.idle()
+            assertTrue(front is SoloistPlayer)
+            confirmTrack(uri)
+            feed.write()
+            assertTrue(feed.playing && audio.audioWriteRevision > before)
+        }
+    }
+
+    @Test fun callAfterTrialPlayMustReclaimTheAccountOnGain() {
+        val request = startTrial()
+        setSoloistActive()
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        local.onEvent("paused", request.uris[request.index], 1_200L)
+        main.idleFor(Duration.ofMillis(SoloistLink.CLEANUP_MS + 100))
+        assertSame(local, front)
+        assertEquals(0, reclaims)
+        repeat(2) { listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN) }
+        main.idle()
+        assertEquals("play alone is ignored when Soloist owns Connect", 1, reclaims)
+        assertTrue(local.isLocalPlaybackRequested)
+        assertNull(requests.poll())
+    }
+
+    @Test fun unavailableSoloistReturnsTheResumeToLibrespotOnlyAfterGain() {
+        val request = startTrial()
+        val uri = request.uris[request.index]
+        confirmTrack(uri)
+        writeAudio()
+        assertTrue(front is SoloistPlayer)
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        ReflectionHelpers.getField<MutableStateFlow<Boolean>>(link, "_playsNow").value = false
+        main.idle()
+        assertFalse(local.isLocalPlaybackRequested)
+        repeat(2) { listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN) }
+        main.idle()
+        assertSame(handoverDiagnostics(), local, front)
+        assertTrue("resume the interrupted queue", local.isLocalPlaybackRequested)
+        assertEquals(uri, local.currentMediaItem?.mediaId)
+    }
+
     /** The rejection from the S25 log, plus the official client's requirement for a link. */
     private class FixtureSoloist {
         var error: String? = null

@@ -132,7 +132,9 @@ class SoloistAudio internal constructor(
 
     // Loss is synchronous on the main thread. The FIFO stays open and paced even
     // without a control socket. A later grant never revives a partially written packet.
-    @Volatile private var focusBlocked = false
+    // Account confirmation may precede the session player (a transfer from a PC).
+    // Only the owner of an actual Android grant opens this output.
+    @Volatile private var focusBlocked = true
     @Volatile private var focusGeneration = 0L
 
     internal fun blockForFocusLoss() {

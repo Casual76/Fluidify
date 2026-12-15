@@ -185,17 +185,20 @@ object SoloistMessages {
      * Fluidify (`feature_identifier`), as the plan chose: honest, not passed
      * off as Spotify's own apps.
      */
-    fun connectPlay(request: SoloistPlayRequest): String {
+    fun connectPlay(request: SoloistPlayRequest, linkInternalTrack: Boolean = true): String {
         val index = request.index.coerceIn(0, request.uris.lastIndex.coerceAtLeast(0))
         val track = request.uris.getOrNull(index)
         val context = SoloistContexts.spotifyContext(request.contextUri)
             ?: requireNotNull(track?.takeIf { it.isNotBlank() }) { "Missing Soloist play context and track" }
+                .takeIf { linkInternalTrack }
         return buildJsonObject {
             put("command", buildJsonObject {
                 put("endpoint", "play")
                 put("context", buildJsonObject {
-                    put("uri", context)
-                    put("url", "context://$context")
+                    if (context != null) {
+                        put("uri", context)
+                        put("url", "context://$context")
+                    }
                     put("metadata", buildJsonObject {})
                     put("pages", JsonArray(listOf(buildJsonObject {
                         put("tracks", JsonArray(request.uris.map { uri -> buildJsonObject { put("uri", uri) } }))

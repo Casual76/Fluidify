@@ -86,7 +86,7 @@ object SoloistLog {
     private val pcm = Regex("""^SQPCM (-?\d+) (\d+) (\d+)( unsupported)?""")
     private val level = Regex("""\s([EW])\s\[""")
     // The Linux player probes PipeWire before it opens our PulseAudio sink (SQPCM).
-    private val pipeWireProbe = Regex("""Pipewire\b.*\bfailed!!""", RegexOption.IGNORE_CASE)
+    private val pipeWireProbe = Regex("""\bPipewire\s+initialization\s+failed!!\s*$""", RegexOption.IGNORE_CASE)
     private val pairingNote = Regex("""(?i)addUser|zeroconf|--pair\b|credentials|getInfo""")
     // Not a «listening on» line: with a good port it is the WebSocket event, with a bad one nothing.
     private val controlNote = Regex("""(?i)^(?!.*websocket server listening)(?:.*websocket|ws:|api:)""")

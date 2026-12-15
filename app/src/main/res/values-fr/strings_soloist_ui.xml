@@ -60,6 +60,7 @@
     <string name="soloist_activity_pairing">En attente de Spotify</string>
 
     <string name="soloist_page_title">Soloist</string>
+    <string name="soloist_page_summary">Compte, build, sans perte et ce qui joue maintenant</string>
     <string name="soloist_section_now">Maintenant</string>
     <string name="soloist_plays_with">Joue avec</string>
     <string name="soloist_engine_soloist">Soloist</string>

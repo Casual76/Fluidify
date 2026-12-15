@@ -48,7 +48,7 @@ class SoloistReconnectPlayerTest {
     @get:Rule val folder = TemporaryFolder()
 
     @Test
-    fun pauseIsUnavailableUntilTheSocketReturnsAndOnlyAnEchoShowsThePause() {
+    fun pauseDuringReconnectTakesEffectLocallyBeforeItsEcho() {
         val scope = TestScope()
         val home = folder.newFolder()
         val build = File(home, "build").apply { writeText("test build") }
@@ -107,12 +107,12 @@ class SoloistReconnectPlayerTest {
 
             first.close(null)
             shadowOf(looper).idle()
-            assertFalse(actual.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))
+            assertTrue(actual.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))
             assertFalse(actual.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM))
             actual.pause()
             scope.runCurrent()
-            assertTrue(actual.playWhenReady)
-            assertTrue(actual.isPlaying)
+            assertFalse(actual.playWhenReady)
+            assertFalse(actual.isPlaying)
             assertTrue(sent.isEmpty())
 
             scope.advanceTimeBy(501)
@@ -124,11 +124,9 @@ class SoloistReconnectPlayerTest {
             shadowOf(looper).idle()
             assertTrue(actual.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))
             assertEquals(2, actual.mediaItemCount)
-            assertEquals(listOf(SoloistMessages.getState(), SoloistMessages.getQueue()), sent)
-            actual.pause()
-            scope.runCurrent()
-            assertEquals(SoloistMessages.pause(), sent.last())
-            assertTrue(actual.isPlaying)
+            assertEquals(listOf(SoloistMessages.pause(), SoloistMessages.getState(), SoloistMessages.getQueue()), sent)
+
+            assertFalse(actual.isPlaying)
             second.text("""{"type":"playback_changed","status":"paused"}""")
             shadowOf(looper).idle()
             assertFalse(actual.isPlaying)

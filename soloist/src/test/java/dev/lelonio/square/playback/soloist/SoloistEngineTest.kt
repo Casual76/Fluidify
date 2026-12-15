@@ -70,6 +70,7 @@ class SoloistEngineTest {
         /** From this many starts on, the processes stay up (a pairing that exits, then playback that runs). */
         val holdAfter: Int? = null,
     ) : SoloistLauncher {
+        val finished = java.util.concurrent.CountDownLatch(1)
         val specs = mutableListOf<SoloistLaunchSpec>()
         val processes = mutableListOf<SoloistProcess>()
         var onStart: (() -> Unit)? = null
@@ -89,7 +90,7 @@ class SoloistEngineTest {
 
     private class FakeSocket(val answers: (String) -> List<String>) : SoloistConnector {
         val sent = mutableListOf<String>()
-        var ports = mutableListOf<Int>()
+        val ports = mutableListOf<Int>()
         val callbacks = mutableListOf<Pair<(String) -> Unit, (Throwable?) -> Unit>>()
         override fun connect(port: Int, onText: (String) -> Unit, onClosed: (Throwable?) -> Unit): SoloistChannel {
             ports += port
@@ -120,7 +121,7 @@ class SoloistEngineTest {
     private inner class Host(override val home: File, var user: String? = "alice", override val fullLog: Boolean = false) : SoloistHost {
         override val nativeDir = File(home, "native")
         override val tmpDir = File(home, "tmp")
-        override val testBuild = false
+        override val testBuild = fullLog
         var audioOpened = 0
         var expired = 0
         var unusable = 0
@@ -196,7 +197,9 @@ class SoloistEngineTest {
             clock = { scope.testScheduler.currentTime },
             // The log is read on a thread of its own when Soloist stays up; all else inline.
             background = { name, work ->
-                if ((holding || holdAfter != null) && name == "soloist-log") kotlin.concurrent.thread(isDaemon = true) { work() } else work()
+                if ((holding || holdAfter != null) && name == "soloist-log") kotlin.concurrent.thread(isDaemon = true) {
+                    try { work() } finally { launcher.finished.countDown() }
+                } else work()
             },
         )
         return Setup(engine, launcher, socket, announcer, scope, store, host)
@@ -989,7 +992,8 @@ class SoloistEngineTest {
             s.scope.runCurrent()
             assertEquals(2, s.launcher.specs.size)
             assertFalse(s.launcher.specs.last().pairing)
-            waitFor("the control attempt") { s.socket.ports.isNotEmpty() }
+            s.engine.waitForLog("the control attempt") { s.socket.ports.isNotEmpty() }
+            assertTrue("attempt still in progress", s.socket.callbacks.isNotEmpty())
             assertFalse(s.engine.accountConfirmed())
 
             s.scope.advanceTimeBy(SoloistEngine.PAIRING_TIMEOUT_MS)
@@ -1013,7 +1017,7 @@ class SoloistEngineTest {
             s.engine.start()
             assertEquals(3, s.launcher.specs.size)
             assertFalse(s.launcher.specs.last().pairing)
-            waitFor("the second attempt") { s.socket.ports.size >= 2 }
+            s.engine.waitForLog("the second attempt") { s.socket.ports.size >= 2 }
             s.scope.advanceTimeBy(SoloistEngine.CONTROL_TIMEOUT_MS + 1)
             s.scope.runCurrent()
             assertFalse(s.launcher.processes.last().isAlive())
@@ -1152,6 +1156,39 @@ class SoloistEngineTest {
         }
     }
 
+    @Test fun playBeforeAuthenticationSupersedesAnUnsentPause() {
+        val s = setup(listOf(running to 0), holding = true, answers = { emptyList() })
+        try {
+            s.engine.start()
+            s.engine.waitForLog("socket") { s.socket.callbacks.isNotEmpty() }
+            s.engine.requestFocusPause()
+            s.engine.flushFocusPause()
+            s.engine.onPlaySent()
+            s.socket.callbacks.single().first("""{"type":"auth_state","logged_in":true,"is_active":true}""")
+            assertFalse(SoloistMessages.pause() in s.socket.sent)
+        } finally { s.engine.stop() }
+    }
+
+    @Test fun debugPlayAndReplyContainOnlyPlaybackData() {
+        val s = setup(listOf(running to 0), holding = true, fullLog = true)
+        try {
+            s.engine.start()
+            s.engine.waitForLog("socket") { s.socket.callbacks.isNotEmpty() }
+            val request = SoloistPlayRequest(listOf("spotify:track:abc", "spotify:track:def"), 1, 12345, false)
+            val body = s.engine.connectPlay(request, false)
+            assertFalse(body, "context://" in body)
+            val linked = s.engine.connectPlay(request, true)
+            assertEquals(SoloistMessages.connectPlay(request), linked)
+            s.engine.connectPlay(request.copy(contextUri = "spotify:user:alice:collection"), true)
+            s.socket.callbacks.single().first("""{"type":"queue_changed","upcoming":[{"item":{"uri":"spotify:track:next"}}]}""")
+            s.socket.callbacks.single().first("""{"type":"playback_state","status":"playing","item":{"uri":"spotify:track:def"},"username":"alice"}""")
+            s.socket.callbacks.single().first("""{"type":"error","message":"playback_error for alice"}""")
+            val log = File(s.home(), SoloistFullLog.NAME).readText()
+            assertTrue(log, body in log && linked in log && "spotify:track:next" in log && "playback_state" in log && "playback_error" in log)
+            assertFalse(log, "alice" in log || "0123456789abcdef" in log)
+        } finally { s.engine.stop() }
+    }
+
     @Test
     fun `a test build keeps Soloist's whole output in its private file, the key masked, and forgetting deletes it`() {
         val s = setup(listOf((running + "E [cli] bad option -k $key") to 0), fullLog = true)
@@ -1159,8 +1196,7 @@ class SoloistEngineTest {
         s.engine.start()
         val text = file.readText()
         assertTrue(text, "start playback" in text && "exit code 0" in text)
-        // Whole, unlike the page: the account's name is there, the key is not.
-        assertTrue(text, "logged in as alice" in text)
+        assertFalse(text, "alice" in text)
         assertFalse(text, key in text)
         s.engine.forgetPairing()
         assertFalse(file.exists())
@@ -1174,6 +1210,8 @@ class SoloistEngineTest {
         val s = setup(listOf(running to 0), home = home)
         s.engine.start()
         assertEquals(1, s.launcher.specs.size)
+        val play = SoloistPlayRequest(listOf("spotify:track:one"), 0, 0, false)
+        assertEquals(SoloistMessages.connectPlay(play), s.engine.connectPlay(play, false))
         assertFalse(File(home, SoloistFullLog.NAME).exists())
         assertFalse(File(home, "${SoloistFullLog.NAME}.1").exists())
     }
@@ -1397,7 +1435,7 @@ class SoloistEngineTest {
             s.engine.start()
             pipe.write("I [session] logged in as alice\n".toByteArray())
             pipe.flush()
-            waitFor("the whole log") { file.isFile && "logged in as alice" in file.readText() }
+            waitFor("the whole log") { file.isFile && "logged in as" in file.readText() }
             synchronized(s.engine) {
                 // A line read while «Forget» is under way: its event waits for the engine, then the run ends.
                 pipe.write("I [audio] codec: flac\n".toByteArray())
@@ -1407,11 +1445,8 @@ class SoloistEngineTest {
             }
             // Soloist's output ends: the reader stops, and the run writes its exit.
             pipe.close()
-            val until = System.currentTimeMillis() + 500
-            while (System.currentTimeMillis() < until) {
-                assertFalse("the whole log came back after Forget", file.exists())
-                Thread.sleep(10)
-            }
+            assertTrue("the log follower did not finish", s.launcher.finished.await(5, SECONDS))
+            assertFalse("the whole log came back after Forget", file.exists())
         } finally {
             s.engine.stop()
         }

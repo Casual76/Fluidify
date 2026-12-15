@@ -247,13 +247,15 @@ class LibrespotPlayer(
             setPlaybackIntent(false)
             engine("pause", pauseCommand)
             onPlaybackActive(false)
+            onFocusPause?.invoke()
         },
         onResume = {
             // The end of a call takes nothing back from another device: with
             // the engine empty, the resume would be a load that starts playing;
             // see musicElsewhere.
             if (!released && !isRemotePlayback &&
-                engineEmpty && !waitsForQueueLoad && !awaitingEngine && musicElsewhere()
+                (resumeElsewhere?.invoke() == true ||
+                    engineEmpty && !waitsForQueueLoad && !awaitingEngine && musicElsewhere())
             ) {
                 leaveTheMusicElsewhere()
             } else if (!released && !isRemotePlayback) {
@@ -390,6 +392,10 @@ class LibrespotPlayer(
 
     val canHandOverQueue: Boolean
         get() = !awaitingEngine && !queueLoadPending && playbackState == Player.STATE_READY
+    // Focus can change without any Media3 event, especially when Connect has
+    // already switched devices and ignores the outgoing player's Play.
+    var onFocusPause: (() -> Unit)? = null
+    var resumeElsewhere: (() -> Boolean)? = null
     val awaitingFocusResume: Boolean get() = focus.awaitingResume
     val canSharePlaybackFocus: Boolean get() = isLocalPlaybackRequested && !focus.isPlaybackSuppressed
 
@@ -397,7 +403,11 @@ class LibrespotPlayer(
     fun reclaimAfterSoloist() {
         if (!isLocalPlaybackRequested) return
         runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture().dispatch(takeOverCommand) }
-        if (!sounding) play()
+        // Activate is queued. A plain play can still see the previous device
+        // in the cluster and be ignored until Spirc processes that activation.
+        if (!sounding && !waitsForQueueLoad && !awaitingEngine) {
+            pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
+        }
     }
 
     /** Stop the local session without forwarding a pause to a device it was mirroring. */

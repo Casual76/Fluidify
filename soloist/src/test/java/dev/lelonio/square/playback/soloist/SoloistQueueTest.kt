@@ -30,6 +30,10 @@ class SoloistQueueTest {
             val page = command.getValue("context").jsonObject
             assertEquals(track(20), page["uri"]?.jsonPrimitive?.content)
             assertEquals("context://${track(20)}", page["url"]?.jsonPrimitive?.content)
+            val unlinked = Json.parseToJsonElement(SoloistMessages.connectPlay(request, false)).jsonObject
+                .getValue("command").jsonObject
+            assertEquals(command["options"], unlinked["options"])
+            assertEquals(page - "uri" - "url", unlinked.getValue("context").jsonObject)
             val sent = page.getValue("pages").jsonArray.single().jsonObject.getValue("tracks").jsonArray
             assertEquals(tracks, sent.map { it.jsonObject.getValue("uri").jsonPrimitive.content })
             val options = command.getValue("options").jsonObject
@@ -44,6 +48,7 @@ class SoloistQueueTest {
         for (uri in listOf("spotify:station:artist:x", "spotify:user:me:collection", "spotify:show:p", "spotify:episode:e")) {
             queue.stageHandover(list.take(2), 1, 0, uri, androidx.media3.common.Player.REPEAT_MODE_OFF)
             val play = queue.setPlayWhenReady(true).plays().single()
+            assertEquals(SoloistMessages.connectPlay(play), SoloistMessages.connectPlay(play, false))
             val context = Json.parseToJsonElement(SoloistMessages.connectPlay(play)).jsonObject
                 .getValue("command").jsonObject.getValue("context").jsonObject
             assertEquals(uri, context["uri"]?.jsonPrimitive?.content)

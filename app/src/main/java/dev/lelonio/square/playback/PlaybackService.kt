@@ -989,6 +989,8 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun observeSoloistReadiness() {
+        soloistLink.onFocusChanged = { soloistChanges.trySend(Unit) }
+        librespot?.let(::observeSourceFocus)
         scope.launch {
             combine(soloistLink.playsNow, RemoteConnect.projection, OfflineMode.active) { _, _, _ -> Unit }
                 .collect { soloistChanges.trySend(Unit) }
@@ -1016,6 +1018,26 @@ class PlaybackService : MediaLibraryService() {
                 if (pendingSoloistTransfer) soloistChanges.trySend(Unit)
             }
         }
+    }
+
+    private fun observeSourceFocus(source: LibrespotPlayer) {
+        source.onFocusPause = {
+            if (source.awaitingFocusResume) interruptSoloistTrial()
+            soloistChanges.trySend(Unit)
+        }
+        source.resumeElsewhere = {
+            soloistChanges.trySend(Unit)
+            pendingSoloistTransfer && RemoteConnect.soloistActive.value && soloistLink.playsNow.value
+        }
+    }
+
+    private fun interruptSoloistTrial() {
+        val trial = soloistTrial ?: return
+        // The Play can already have made Soloist the active Connect device.
+        // Re-evaluate the exact selection on GAIN, after cleanup has finished.
+        reclaimSoloistSelection = trial.selection
+        failedSoloistSelection = trial.selection
+        abortSoloistTrial()
     }
 
     private val soloistChanges = Channel<Unit>(Channel.CONFLATED)
@@ -1082,9 +1104,12 @@ class PlaybackService : MediaLibraryService() {
         // The source is paused by Android, not by the listener. Keep it in the
         // session until its resume, then the player event retries this selection.
         if (librespot?.awaitingFocusResume == true) {
-            abortSoloistTrial()
+            interruptSoloistTrial()
             return
         }
+        // Keep the grant with the interrupted output in both directions.
+        // The focus callback also wakes us when Soloist has no working socket.
+        if ((player as? SoloistPlayer)?.awaitingFocusResume == true) return
 
         val reclaim = reclaimSoloistSelection
         reclaimSoloistSelection = null
@@ -1097,8 +1122,11 @@ class PlaybackService : MediaLibraryService() {
             else swapPlayerOwned(PlayerKind.SOLOIST, restore = false)
             return
         }
-        if (reclaim != null && RemoteConnect.soloistActive.value && soloistSelection() == reclaim &&
-            reclaim.source.isLocalPlaybackRequested
+        if (reclaim != null && RemoteConnect.soloistActive.value && !RemoteConnect.anotherDeviceNow() &&
+            librespot === reclaim.source && commandRevision == reclaim.command &&
+            reclaim.source.queueRevision == reclaim.queueRevision &&
+            reclaim.source.currentMediaItemIndex == reclaim.index &&
+            reclaim.source.currentMediaItem?.mediaId == reclaim.uri && reclaim.source.isLocalPlaybackRequested
         ) {
             reclaim.source.reclaimAfterSoloist()
             return
@@ -1491,6 +1519,7 @@ class PlaybackService : MediaLibraryService() {
     private fun buildSpotifyPlayer(): androidx.media3.common.Player {
         val built = container.spotifyBackend.createPlayer(playbackHost) as LibrespotPlayer
         librespot = built
+        observeSourceFocus(built)
 
         // Another client pointing this device at a track of its own; see
         // LibrespotPlayer.onUnknownTrack.
@@ -1723,7 +1752,9 @@ class PlaybackService : MediaLibraryService() {
             // song, its position), not from the queue it had before Soloist, and keeps playing
             // if Soloist was. Read before Soloist's player is emptied.
             val fromSoloist = playerKind == PlayerKind.SOLOIST
-            val soloistPlaying = fromSoloist && (player as SoloistPlayer).playbackRequested
+            val soloistPlaying = fromSoloist && (player as SoloistPlayer).let {
+                it.playbackRequested || it.resumePending && !RemoteConnect.anotherDeviceNow()
+            }
             if (fromSoloist && restore) runCatching {
                 // With Smart Shuffle the player shows Soloist's own queue (ten songs or so, no
                 // context): librespot takes the app's list back instead (S7 review, point 5).

@@ -43,6 +43,7 @@ import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.lelonio.square.FluidifyExperiments
 import dev.lelonio.square.R
+import dev.lelonio.square.playback.SoloistQueueProbe
 import dev.lelonio.square.playback.soloist.BitPerfectBlock
 import dev.lelonio.square.playback.soloist.FallbackReason
 import dev.lelonio.square.playback.soloist.QualityChoice
@@ -171,6 +172,7 @@ internal fun SoloistPageContent() {
         }
     }
 
+    SoloistQueueProbe.Row()
     SoloistLogSection()
 
     Text(

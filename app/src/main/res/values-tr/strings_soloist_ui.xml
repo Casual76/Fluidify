@@ -3,7 +3,7 @@
 <resources>
     <string name="soloist_lab_title">Soloist</string>
     <string name="soloist_lab_summary">Spotify planın destekliyorsa kayıpsız ses. Ses efektleri kapalı.</string>
-    <string name="soloist_lab_warning">Spotify hesabı ve Spotify’ın sitesinde oluşturduğunuz kişisel bir anahtar gerekir. Spotify, Linux oynatıcısı Soloist’in telefonda kullanılmasını öngörmüyor. Bir güncelleme çalışmasını engelleyebilir. Daha fazla veri ve pil tüketir.</string>
+    <string name="soloist_lab_warning">Spotify hesabı ve Spotify’ın sitesinde oluşturduğun kişisel bir anahtar gerekir. Spotify, Linux oynatıcısı Soloist’in telefonda kullanılmasını öngörmüyor. Bir güncelleme çalışmasını engelleyebilir. Daha fazla veri ve pil tüketir.</string>
     <string name="soloist_lab_requirement_runtime">Fluidify’ın bu sürümünde yok</string>
 
     <string name="soloist_guide_key_title">Soloist anahtarın</string>
@@ -60,6 +60,7 @@
     <string name="soloist_activity_pairing">Spotify bekleniyor</string>
 
     <string name="soloist_page_title">Soloist</string>
+    <string name="soloist_page_summary">Hesap, build, kayıpsız ve şimdi ne çalıyor</string>
     <string name="soloist_section_now">Şimdi</string>
     <string name="soloist_plays_with">Çalan</string>
     <string name="soloist_engine_soloist">Soloist</string>

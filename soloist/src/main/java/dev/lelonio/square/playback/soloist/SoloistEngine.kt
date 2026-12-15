@@ -196,10 +196,16 @@ class SoloistEngine(
     private var socketPort = 0
     private var socketAuthenticated = false
 
-    // A focus pause belongs to this process, across socket generations. The
+    // A queued event from the previous socket must never authorize an automatic play.
+    @Volatile private var confirmedState: Pair<Long, SoloistEvent.PlaybackState>? = null
+
+    internal fun playbackOn(ticket: Long): SoloistEvent.PlaybackState? =
+        confirmedState?.takeIf { it.first == ticket && ticket == controlTicket() }?.second
+
+    // A manual or focus pause belongs to this process, across socket generations. The
     // main thread records it without waiting for the engine or a Connect send.
-    private class FocusPause(val launch: Long) { var sentOn: Long? = null }
-    private val focusPause = AtomicReference<FocusPause?>(null)
+    private class PendingPause(val launch: Long) { var sentOn: Long? = null }
+    private val focusPause = AtomicReference<PendingPause?>(null)
 
     private var zeroConf: SoloistLogEvent.ZeroConf? = null
     private var pairingJob: Job? = null
@@ -222,6 +228,15 @@ class SoloistEngine(
     /** Soloist's whole output, in debuggable test builds only. */
     private val fullLog: SoloistFullLog? = if (host.fullLog) SoloistFullLog(host.home) else null
     @Volatile private var fullLogChecked = false
+    @Volatile private var playbackLogEpoch: Long? = null
+
+    /** Connect accepts delivery. Soloist answers separately on its socket. */
+    fun connectPlay(request: SoloistPlayRequest, linkInternalTrack: Boolean): String {
+        val link = !host.testBuild || linkInternalTrack
+        val body = SoloistMessages.connectPlay(request, link)
+        playbackLogEpoch?.let { fullLog?.play(request, link, it) }
+        return body
+    }
     private var expiryJob: Job? = null
     private var restartJob: Job? = null
     private var portJob: Job? = null
@@ -735,7 +750,7 @@ class SoloistEngine(
             }
             // Taken under the lock that forgetting the session takes too: what this run writes
             // to the whole log after a «Forget» (or a sign-out) is dropped, not a new file.
-            fullLog?.epoch()
+            fullLog?.epoch().also { playbackLogEpoch = it.takeUnless { pairing } }
         }
         background("soloist-log") { follow(started, launch, secret, pairing, fullLogEpoch) }
     }
@@ -821,7 +836,7 @@ class SoloistEngine(
         thread(name = "soloist-log-reader", isDaemon = true) {
             try {
                 running.output.bufferedReader().forEachLine { line ->
-                    full?.line(SoloistKeys.redact(line, key), epoch)
+                    full?.line(scrub(line, key), epoch)
                     for (event in SoloistLog.read(line)) {
                         if (event is SoloistLogEvent.Expires && event.days <= 0) {
                             synchronized(lock) {
@@ -1185,7 +1200,7 @@ class SoloistEngine(
         socketAuthenticated = false
         val closing = channel
         channel = null
-        _status.update { it.copy(reconnecting = true) }
+        _status.update { it.copy(reconnecting = true, active = null) }
         closing?.close()
         val wait = socketRetryMs
         socketRetryMs = (wait * 2).coerceAtMost(SOCKET_RETRY_MAX_MS)
@@ -1193,8 +1208,11 @@ class SoloistEngine(
     }
 
     internal fun requestFocusPause() {
-        focusPause.set(FocusPause(generation.get()))
+        focusPause.set(PendingPause(generation.get()))
     }
+
+    /** A deliberate play supersedes even a pause that could not yet be sent. */
+    internal fun cancelPendingPause() = focusPause.set(null)
 
     /** Called in command order, and again at authentication if the socket was lost. */
     @Synchronized
@@ -1214,7 +1232,7 @@ class SoloistEngine(
     @Synchronized
     private fun finishFocusPause() {
         val pause = focusPause.get() ?: return
-        if (pause.sentOn != null) focusPause.compareAndSet(pause, null)
+        if (pause.sentOn == socketGeneration.get()) focusPause.compareAndSet(pause, null)
     }
 
     private fun refreshAfterReconnect() {
@@ -1241,6 +1259,7 @@ class SoloistEngine(
         if (!accountConfirmed()) return
         when (event) {
             is SoloistEvent.PlaybackState -> {
+                if (socketAuthenticated) confirmedState = socketGeneration.get() to event
                 _status.update { it.copy(active = event.active ?: it.active, volume = event.volume ?: it.volume) }
                 event.status?.let(::onPlayback)
             }
@@ -1250,6 +1269,7 @@ class SoloistEngine(
             is SoloistEvent.Error -> diagnostics.add(SoloistDiagnostics.Event.SOCKET_ERROR)
             else -> Unit
         }
+        playbackLogEpoch?.let { fullLog?.reply(event, it) }
         _events.tryEmit(event)
     }
 
@@ -1291,13 +1311,16 @@ class SoloistEngine(
      * anew by its log (Mix, S7; Square 705e9176 resets it with each play).
      */
     fun onPlaySent() {
-        finishFocusPause()
+        cancelPendingPause()
         _status.update { it.copy(automix = false) }
     }
 
     /** Sends [message] (from [SoloistMessages]); false while control is unavailable. */
     @Synchronized
-    fun send(message: String): Boolean = send(message, socketGeneration.get())
+    fun send(message: String): Boolean {
+        if (message == SoloistMessages.play()) cancelPendingPause()
+        return send(message, socketGeneration.get())
+    }
 
     internal fun controlTicket(): Long? = socketGeneration.get().takeUnless { _status.value.reconnecting }
 
@@ -1306,10 +1329,7 @@ class SoloistEngine(
         if (ticket != controlTicket() || !accountConfirmed()) return false
         val opened = channel ?: return false
         val launch = generation.get()
-        if (opened.send(message)) {
-            if (focusPause.get() != null && message == SoloistMessages.play()) finishFocusPause()
-            return true
-        }
+        if (opened.send(message)) return true
         socketLost(ticket, launch)
         return false
     }

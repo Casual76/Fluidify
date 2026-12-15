@@ -74,6 +74,7 @@ class SoloistLostListPlayerTest {
         val scope = TestScope()
         private val callbacks = mutableListOf<SocketCallbacks>()
         val sent = mutableListOf<String>()
+        var failNextPlay = false
         val plays = mutableListOf<SoloistPlayRequest>()
         private val logFinished = CountDownLatch(1)
         val audio = SoloistAudio(RuntimeEnvironment.getApplication())
@@ -93,7 +94,13 @@ class SoloistLostListPlayerTest {
                 connector = { _, onText, onClosed ->
                     callbacks += SocketCallbacks(onText, onClosed)
                     object : SoloistChannel {
-                        override fun send(text: String): Boolean = sent.add(text)
+                        override fun send(text: String): Boolean {
+                            if (failNextPlay && text == SoloistMessages.play()) {
+                                failNextPlay = false
+                                return false
+                            }
+                            return sent.add(text)
+                        }
                         override fun close() = Unit
                     }
                 },
@@ -137,6 +144,7 @@ class SoloistLostListPlayerTest {
                 focus = focus?.let { controller ->
                     object : SoloistFocus {
                         override fun request(takeBack: Boolean): Boolean = soloistFocusRequest(controller, takeBack)
+                        override val awaitingResume get() = controller.awaitingResume
                         override fun paused() = controller.onPlaybackPaused()
                         override fun release() = controller.release()
                     }
@@ -322,16 +330,130 @@ class SoloistLostListPlayerTest {
         }
     }
 
-    @Test fun aCallEndingBeforeReconnectStillSendsPauseThenOneResume() {
+    @Test fun releaseEvenDuringReconnectClosesPcmAndStopsWatchingTheProcess() {
+        for (disconnected in listOf(false, true)) Rig(withFocus = true).use { r ->
+            r.says(state("playing", track(1), 30_000, 1.0))
+            SoloistTestFeed(r.audio).use { feed ->
+                feed.write()
+                assertTrue(feed.playing && r.holdsFocus())
+                if (disconnected) r.disconnect()
+                r.player.release()
+                assertFalse(r.holdsFocus() || feed.playing)
+                if (disconnected) r.reconnect()
+                r.says(state("playing", track(2), 0, 1.0))
+                feed.write()
+                assertFalse(r.holdsFocus() || feed.playing)
+            }
+        }
+    }
+
+    @Test fun manualPauseWhileWaitingForFreshStateRevokesTheResume() {
+        Rig(withFocus = true).use { r ->
+            r.callWithNoSocket()
+            r.player.pause()
+            r.reconnect()
+            r.says(state("playing", track(1), 33_000, 1.0))
+            assertFalse(r.player.isPlaying || r.holdsFocus())
+            assertEquals(1, r.sent.count { it == SoloistMessages.pause() })
+            assertFalse(SoloistMessages.play() in r.sent)
+        }
+    }
+
+    @Test fun disconnectBeforeManualPauseIsSent() = manualPause(disconnectBeforeSend = true)
+    @Test fun disconnectBeforeManualPauseIsAcknowledged() = manualPause(disconnectBeforeSend = false)
+
+    private fun manualPause(disconnectBeforeSend: Boolean) {
         Rig(withFocus = true).use { r ->
             r.says(state("playing", track(1), 30_000, 1.0))
-            r.sent.clear()
-            r.disconnect()
-            r.focusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
-            r.focusChange(AudioManager.AUDIOFOCUS_GAIN)
+            SoloistTestFeed(r.audio).use { feed ->
+                feed.write()
+                assertTrue(feed.playing)
+                r.sent.clear()
+                r.player.pause()
+                val stoppedImmediately = !feed.playing
+                if (!disconnectBeforeSend) r.settle()
+                r.disconnect()
+                val first = if (disconnectBeforeSend) 0 else 1
+                assertEquals(first, r.sent.count { it == SoloistMessages.pause() })
+                r.reconnect()
+                r.says(state("playing", track(1), 34_000, 1.0))
+                assertEquals(first + 1, r.sent.count { it == SoloistMessages.pause() })
+                assertTrue("pause must stop PCM before returning", stoppedImmediately)
+                r.says("""{"type":"playback_changed","status":"paused"}""")
+                r.focusChange(AudioManager.AUDIOFOCUS_GAIN)
+                feed.write()
+                assertFalse(feed.playing || r.holdsFocus() || r.player.playWhenReady)
+                assertFalse(SoloistMessages.play() in r.sent)
+            }
+        }
+    }
+
+    private fun Rig.callWithNoSocket() {
+        says(state("playing", track(1), 30_000, 0.0))
+        sent.clear()
+        disconnect()
+        focusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        focusChange(AudioManager.AUDIOFOCUS_GAIN)
+    }
+
+    @Test fun aCallEndingBeforeReconnectWaitsForTheSongOnTheNewSocket() {
+        Rig(withFocus = true).use { r ->
+            r.callWithNoSocket()
             r.reconnect()
-            assertEquals(listOf(SoloistMessages.pause(), SoloistMessages.play()),
-                r.sent.filter { it == SoloistMessages.play() || it == SoloistMessages.pause() })
+            assertFalse("auth alone is not a playback state", SoloistMessages.play() in r.sent)
+            assertFalse("no obsolete pause", SoloistMessages.pause() in r.sent)
+            r.says(state("paused", track(1), 40_000, 0.0))
+            r.says(state("playing", track(1), 30_050, 1.0))
+            assertEquals(1, r.sent.count { it == SoloistMessages.play() })
+        }
+    }
+
+    @Test fun reconnectNeverResumesAnotherSongOrDevice() {
+        for (case in listOf("pc", "other track", "inactive")) {
+            var pc = false
+            Rig(withFocus = true, musicElsewhere = { pc }).use { r ->
+                r.callWithNoSocket()
+                pc = case == "pc"
+                r.reconnect()
+                val item = if (case == "other track") track(2) else track(1)
+                r.says(state("paused", item, 0, 0.0).dropLast(1) + ""","is_active":${case != "inactive"}}""")
+                assertFalse(case, SoloistMessages.play() in r.sent)
+                assertFalse(r.holdsFocus())
+            }
+        }
+    }
+
+    @Test fun aFailedPlayDoesNotConsumeTheResumeOnTheNextConnection() {
+        Rig(withFocus = true).use { r ->
+            r.callWithNoSocket()
+            r.failNextPlay = true
+            r.reconnect()
+            r.says(state("paused", track(1), 45_000, 0.0))
+            r.settle()
+            assertTrue(r.engine.status.value.reconnecting)
+            r.reconnect()
+            r.says(state("paused", track(1), 45_000, 0.0))
+            assertEquals(1, r.sent.count { it == SoloistMessages.play() })
+        }
+    }
+
+    @Test fun resumeSeeksToTheLastHeardPositionBeforePlaying() {
+        Rig(withFocus = true).use { r ->
+            r.callWithNoSocket()
+            r.reconnect()
+            r.says(state("paused", track(1), 40_000, 0.0))
+            assertEquals(listOf(SoloistMessages.seek(30_000), SoloistMessages.play()), r.sent.takeLast(2))
+        }
+    }
+
+    @Test fun aReconnectAfterOneMinuteCannotResume() {
+        Rig(withFocus = true).use { r ->
+            r.callWithNoSocket()
+            shadowOf(looper).idleFor(java.time.Duration.ofSeconds(61))
+            r.reconnect()
+            r.says(state("paused", track(1), 30_000, 0.0))
+            assertFalse(SoloistMessages.play() in r.sent)
+            assertFalse(r.holdsFocus())
         }
     }
 

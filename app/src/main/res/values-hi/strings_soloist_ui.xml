@@ -60,6 +60,7 @@
     <string name="soloist_activity_pairing">Spotify का इंतज़ार</string>
 
     <string name="soloist_page_title">Soloist</string>
+    <string name="soloist_page_summary">खाता, बिल्ड, लॉसलेस और अभी क्या चल रहा है</string>
     <string name="soloist_section_now">अभी</string>
     <string name="soloist_plays_with">किससे चल रहा है</string>
     <string name="soloist_engine_soloist">Soloist</string>

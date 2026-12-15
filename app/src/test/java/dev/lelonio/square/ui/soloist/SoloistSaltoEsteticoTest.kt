@@ -293,6 +293,7 @@ class SoloistSaltoEsteticoTest {
         for ((language, required) in words) {
             val resources = localized(language)
             val warning = resources.getString(R.string.soloist_lab_warning)
+            if (language == "tr") assertTrue(warning, "oluşturduğun kişisel" in warning)
             val download = resources.getString(R.string.soloist_guide_download_message)
             val crossfade = resources.getString(R.string.soloist_crossfade_note)
             assertTrue("$language $warning", required.take(3).all { it in warning })

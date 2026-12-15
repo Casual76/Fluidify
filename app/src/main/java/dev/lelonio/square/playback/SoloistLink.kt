@@ -82,6 +82,7 @@ class SoloistLink(
 
     /** Whether Soloist is the player now (chosen, ready, signed in, online): the service's question. */
     val playsNow: StateFlow<Boolean> = _playsNow.asStateFlow()
+    internal var onFocusChanged: () -> Unit = {}
 
     /**
      * What the player screen reads (S6): Soloist is the session's player, so
@@ -115,7 +116,7 @@ class SoloistLink(
      */
     val sender = object : SoloistQueueSender {
         override fun play(request: SoloistPlayRequest): Boolean =
-            command { device -> NativeBridge.remoteCommand(device, SoloistMessages.connectPlay(request)) }
+            command { device -> NativeBridge.remoteCommand(device, soloist.engine.connectPlay(request, SoloistQueueProbe.linkTrack)) }
 
         override fun edit(op: String, uid: String, before: String?): Boolean =
             command { device -> NativeBridge.remoteQueueEdit(device, op, uid, before.orEmpty()) }
@@ -343,8 +344,14 @@ class SoloistLink(
         lateinit var player: SoloistPlayer
         val focus = AudioFocusController(
             context,
-            onPause = { player.pauseForFocusLoss() },
-            onResume = { player.resumeAfterFocusLoss() },
+            onPause = {
+                player.pauseForFocusLoss()
+                onFocusChanged()
+            },
+            onResume = {
+                player.resumeAfterFocusLoss()
+                onFocusChanged()
+            },
             onDuck = { ducked -> soloist.audioBridge.duck(ducked) },
             isPlaybackIntended = { player.canResumeAfterFocusLoss },
         )
@@ -364,6 +371,7 @@ class SoloistLink(
                     output.focusBlocked = focus.foreignAttenuationActive || !allowed
                     return allowed
                 }
+                override val awaitingResume get() = focus.awaitingResume
                 override fun paused() = focus.onPlaybackPaused()
                 override fun release() = focus.release()
             },

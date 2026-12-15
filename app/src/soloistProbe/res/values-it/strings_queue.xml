@@ -1,0 +1,4 @@
+<resources>
+    <string name="soloist_probe_track_link">S2 · Collega il brano scelto</string>
+    <string name="soloist_probe_track_link_note">Vale dal prossimo Play di una lista interna. Se spento, omette context.uri e context.url.</string>
+</resources>
