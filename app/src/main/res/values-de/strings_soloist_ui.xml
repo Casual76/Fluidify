@@ -3,7 +3,7 @@
 <resources>
     <string name="soloist_lab_title">Soloist</string>
     <string name="soloist_lab_summary">Verlustfrei, wenn dein Spotify-Abo es enthält. Audioeffekte sind aus.</string>
-    <string name="soloist_lab_warning">Spotify sieht seinen Linux-Player nicht für Handys vor. Nach einem Update kann er ausfallen. Er braucht mehr Daten und Akku.</string>
+    <string name="soloist_lab_warning">Spotify hat Soloist, seinen Linux-Player, nicht für Handys entwickelt. Nach einem Update kann er ausfallen. Er braucht mehr Daten und Akku.</string>
     <string name="soloist_lab_requirement_runtime">In dieser Version von Fluidify nicht enthalten</string>
 
     <string name="soloist_guide_key_title">Dein Soloist-Schlüssel</string>

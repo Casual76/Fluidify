@@ -3,7 +3,7 @@
 <resources>
     <string name="soloist_lab_title">Soloist</string>
     <string name="soloist_lab_summary">Áudio sem perdas se o seu plano do Spotify incluir. Sem efeitos de áudio.</string>
-    <string name="soloist_lab_warning">O player do Spotify para Linux não foi feito para celulares. Uma atualização pode fazê-lo parar. Ele usa mais dados e bateria.</string>
+    <string name="soloist_lab_warning">O Soloist, player do Spotify para Linux, não foi feito para celulares. Uma atualização pode fazê-lo parar. Ele usa mais dados e bateria.</string>
     <string name="soloist_lab_requirement_runtime">Não incluído nesta versão do Fluidify</string>
 
     <string name="soloist_guide_key_title">Sua chave do Soloist</string>

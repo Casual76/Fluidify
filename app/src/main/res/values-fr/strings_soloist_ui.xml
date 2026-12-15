@@ -3,7 +3,7 @@
 <resources>
     <string name="soloist_lab_title">Soloist</string>
     <string name="soloist_lab_summary">Audio sans perte si votre abonnement Spotify le permet. Effets audio désactivés.</string>
-    <string name="soloist_lab_warning">Spotify n’a pas prévu son lecteur Linux pour les téléphones. Une mise à jour peut le bloquer. Il consomme plus de données et de batterie.</string>
+    <string name="soloist_lab_warning">Spotify n’a pas prévu Soloist, son lecteur Linux, pour les téléphones. Une mise à jour peut le bloquer. Il consomme plus de données et de batterie.</string>
     <string name="soloist_lab_requirement_runtime">Non inclus dans cette version de Fluidify</string>
 
     <string name="soloist_guide_key_title">Votre clé Soloist</string>

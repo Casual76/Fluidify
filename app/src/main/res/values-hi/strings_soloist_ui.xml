@@ -3,7 +3,7 @@
 <resources>
     <string name="soloist_lab_title">Soloist</string>
     <string name="soloist_lab_summary">अगर आपके Spotify प्लान में है तो लॉसलेस ऑडियो मिलेगा। ऑडियो इफ़ेक्ट बंद रहेंगे।</string>
-    <string name="soloist_lab_warning">Spotify का Linux प्लेयर फ़ोन के लिए नहीं बना है। अपडेट के बाद यह बंद हो सकता है। डेटा और बैटरी ज़्यादा लगते हैं।</string>
+    <string name="soloist_lab_warning">Spotify का Linux प्लेयर Soloist फ़ोन के लिए नहीं बना है। अपडेट के बाद यह बंद हो सकता है। डेटा और बैटरी ज़्यादा लगते हैं।</string>
     <string name="soloist_lab_requirement_runtime">Fluidify के इस संस्करण में शामिल नहीं</string>
 
     <string name="soloist_guide_key_title">आपकी Soloist कुंजी</string>

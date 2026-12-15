@@ -3,7 +3,7 @@
 <resources>
     <string name="soloist_lab_title">Soloist</string>
     <string name="soloist_lab_summary">Spotify planın destekliyorsa kayıpsız ses. Ses efektleri kapalı.</string>
-    <string name="soloist_lab_warning">Spotify, Linux oynatıcısını telefonlar için tasarlamadı. Bir güncellemeyle çalışmayı durdurabilir. Daha fazla veri ve pil tüketir.</string>
+    <string name="soloist_lab_warning">Spotify, Linux oynatıcısı Soloist’i telefonlar için tasarlamadı. Bir güncellemeyle çalışmayı durdurabilir. Daha fazla veri ve pil tüketir.</string>
     <string name="soloist_lab_requirement_runtime">Fluidify’ın bu sürümünde yok</string>
 
     <string name="soloist_guide_key_title">Soloist anahtarın</string>

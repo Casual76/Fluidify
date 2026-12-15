@@ -4,8 +4,8 @@
 <resources>
     <!-- The Lab's texts for the feature, ready for engine R26 (FY-05, F8.98): not used yet. -->
     <string name="soloist_lab_title">Soloist</string>
-    <string name="soloist_lab_summary">Lossless if your Spotify plan includes it. Audio effects are off.</string>
-    <string name="soloist_lab_warning">Spotify didn’t design its Linux player for phones. An update could break it. It uses more data and battery.</string>
+    <string name="soloist_lab_summary">Play lossless audio if your Spotify plan includes it. Audio effects are off.</string>
+    <string name="soloist_lab_warning">Spotify does not plan for Soloist, its Linux player, to run on phones. Updates may break it. It uses more data and battery.</string>
     <string name="soloist_lab_requirement_runtime">Not included in this version of Fluidify</string>
 
     <!-- The guide -->

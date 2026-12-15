@@ -8,6 +8,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import androidx.core.content.ContextCompat
+import java.lang.ref.WeakReference
 
 /**
  * One Android media focus request per process. Players can overlap briefly while a new
@@ -22,9 +23,8 @@ class AudioFocusController(
     /** Includes a requested play still loading, but excludes an already requested pause. */
     private val isPlaybackIntended: () -> Boolean = { true },
 ) {
-    private val appContext = context.applicationContext
-    private val audioManager = appContext.getSystemService(AudioManager::class.java)
-    private val request = MediaFocus.request
+    private val shared = MediaFocus.forApp(context.applicationContext)
+    private val request = shared.request
     private var holdsFocus = false
 
     var isPlaybackSuppressed: Boolean = false
@@ -45,26 +45,26 @@ class AudioFocusController(
      * An engine echo, even from a newly created player, must wait for the call to end.
      */
     fun requestFocus(takeBack: Boolean = true): Boolean {
-        val first = MediaFocus.players.isEmpty()
-        if (MediaFocus.interrupted && !takeBack) return false
-        if (first || MediaFocus.interrupted) {
-            if (audioManager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
+        val first = shared.players.isEmpty()
+        if (shared.interrupted && !takeBack) return false
+        if (first || shared.interrupted) {
+            if (shared.audioManager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
             if (first) {
                 ContextCompat.registerReceiver(
-                    appContext, MediaFocus.noisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                    shared.appContext, shared.noisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
                     ContextCompat.RECEIVER_NOT_EXPORTED,
                 )
             } else {
                 // A new play supersedes the one automatic resume, even if Android later sends GAIN.
-                MediaFocus.resume = null
-                MediaFocus.change(AudioManager.AUDIOFOCUS_GAIN)
+                shared.resume = null
+                shared.change(AudioManager.AUDIOFOCUS_GAIN)
             }
         }
         if (!holdsFocus) {
             holdsFocus = true
-            MediaFocus.players.add(this)
+            shared.players.add(this)
             isPlaybackSuppressed = false
-            if (MediaFocus.ducked) {
+            if (shared.ducked) {
                 onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
             } else if (foreignAttenuationActive) {
                 onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
@@ -75,21 +75,21 @@ class AudioFocusController(
 
     /** A player leaving the session cannot abandon the focus of a player still using it. */
     fun abandonFocus() {
-        if (MediaFocus.resume === this) MediaFocus.resume = null
+        if (shared.resume === this) shared.resume = null
         if (!holdsFocus) return
         holdsFocus = false
-        MediaFocus.players.remove(this)
-        if (MediaFocus.players.isEmpty()) {
-            MediaFocus.interrupted = false
-            MediaFocus.ducked = false
-            audioManager.abandonAudioFocusRequest(request)
-            runCatching { appContext.unregisterReceiver(MediaFocus.noisyReceiver) }
+        shared.players.remove(this)
+        if (shared.players.isEmpty()) {
+            shared.interrupted = false
+            shared.ducked = false
+            shared.audioManager.abandonAudioFocusRequest(request)
+            runCatching { shared.appContext.unregisterReceiver(shared.noisyReceiver) }
         }
     }
 
     /** Acknowledgement of our own transient pause keeps its permission to resume. */
     fun onPlaybackPaused() {
-        if (MediaFocus.resume !== this) abandonFocus()
+        if (shared.resume !== this) abandonFocus()
     }
 
     private fun onFocusChange(change: Int) {
@@ -111,7 +111,19 @@ class AudioFocusController(
 
     fun release() = abandonFocus()
 
-    private object MediaFocus {
+    private class MediaFocus(val appContext: Context) {
+        companion object {
+            // A grant belongs to the running Application and its AudioManager. Keep the
+            // shared owner alive only while a player or Android still has a reference.
+            private var current: WeakReference<MediaFocus>? = null
+
+            @Synchronized
+            fun forApp(app: Context): MediaFocus =
+                current?.get()?.takeIf { it.appContext === app }
+                    ?: MediaFocus(app).also { current = WeakReference(it) }
+        }
+
+        val audioManager = appContext.getSystemService(AudioManager::class.java)
         val players = linkedSetOf<AudioFocusController>()
         var interrupted = false
         var ducked = false

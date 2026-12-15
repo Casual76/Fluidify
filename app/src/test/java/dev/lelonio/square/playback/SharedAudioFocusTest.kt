@@ -2,6 +2,8 @@
 package dev.lelonio.square.playback
 
 import android.app.Application
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.media.AudioManager
 import android.os.Looper
@@ -53,6 +55,22 @@ class SharedAudioFocusTest {
         } finally { players.forEach { it.focus.release() } }
     }
 
+    @Test fun aNewApplicationDoesNotInheritAnOldFocusGrant() {
+        val old = Client()
+        val freshApp = object : ContextWrapper(app) {
+            override fun getApplicationContext(): Context = this
+        }
+        val fresh = AudioFocusController(freshApp, {}, {}, {})
+        try {
+            assertTrue(old.focus.requestFocus())
+            val before = audio.lastAudioFocusRequest
+            assertTrue(fresh.requestFocus())
+            assertNotSame(before, audio.lastAudioFocusRequest)
+            audio.lastAudioFocusRequest.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+            assertEquals(0, old.pauses)
+        } finally { old.focus.release(); fresh.release() }
+    }
+
     @Test fun secondOutputUsesTheExistingGrantAndHonoursDuckingAndTheCall() {
         val source = Client()
         val output = Client()
@@ -83,6 +101,7 @@ class SharedAudioFocusTest {
             assertTrue(incoming.focus.requestFocus(takeBack = false))
             val owner = audio.lastAudioFocusRequest.listener
             repeat(2) { owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) }
+            assertTrue(source.pauses > 0 && incoming.pauses > 0)
             source.focus.onPlaybackPaused()
             incoming.focus.onPlaybackPaused()
             repeat(2) { owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN) }

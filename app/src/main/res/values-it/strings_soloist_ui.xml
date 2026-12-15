@@ -3,8 +3,8 @@
 <!-- Soloist (sperimentale), S6: guida, pagina di Soloist, qualità, badge, licenze. -->
 <resources>
     <string name="soloist_lab_title">Soloist</string>
-    <string name="soloist_lab_summary">Lossless se il piano Spotify lo include. Effetti audio disattivati.</string>
-    <string name="soloist_lab_warning">Spotify non prevede l’uso del suo player Linux sul telefono. Un aggiornamento può bloccarlo. Consuma più dati e batteria.</string>
+    <string name="soloist_lab_summary">Audio lossless se incluso nel piano Spotify. Effetti disattivati.</string>
+    <string name="soloist_lab_warning">Spotify non prevede l’uso di Soloist per Linux sul telefono. Un aggiornamento può bloccarlo. Consuma più dati e batteria.</string>
     <string name="soloist_lab_requirement_runtime">Non incluso in questa versione di Fluidify</string>
 
     <string name="soloist_guide_key_title">La tua chiave Soloist</string>
