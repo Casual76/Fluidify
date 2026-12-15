@@ -928,7 +928,10 @@ impl SpircTask {
             // adoption activates by itself, like a load; a refresh is a state
             // update, which a device sends in every state.
             SpircCommand::Adopt(request) => {
-                self.handle_adopt(request)?;
+                let Some(result) = request.execute(|request| self.handle_adopt(request)) else {
+                    return Ok(());
+                };
+                result?;
             }
             SpircCommand::RefreshCluster => {
                 return self.handle_refresh_cluster().await;
@@ -1036,6 +1039,9 @@ impl SpircTask {
             }
         };
         self.connect_state.set_status(&self.play_status);
+        if request.shuffle { self.handle_shuffle(true)?; }
+        if request.repeat_track { self.handle_repeat_track(true); }
+        if request.repeat_context { self.handle_repeat_context(true)?; }
         Ok(())
     }
 

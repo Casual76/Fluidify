@@ -78,12 +78,46 @@ static PLAYBACK_ARMED: AtomicBool = AtomicBool::new(true);
 /// handover (see `History::observe`).
 static SOLOIST_OWNS: AtomicBool = AtomicBool::new(false);
 
+// An adoption crosses two threads. Serialize the transition with Spirc's synchronous
+// activation, and invalidate even commands that outlive a whole trip to Soloist and back.
+// Separate from TRANSPORT_INTENT: play() can already hold that lock when it adopts.
+static HANDOVER: Mutex<u64> = Mutex::new(0);
+static ADOPTION_PENDING: AtomicBool = AtomicBool::new(false);
+
+fn handover() -> std::sync::MutexGuard<'static, u64> {
+    HANDOVER.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn soloist_active() -> bool {
+    librespot_connect::KEEP_SOUNDING.load(Ordering::SeqCst) || SOLOIST_OWNS.load(Ordering::SeqCst)
+}
+
+fn change_owner(flag: &AtomicBool, on: bool) -> bool {
+    let _intent = on.then(|| TRANSPORT_INTENT.advance());
+    let mut generation = handover();
+    if on {
+        *generation = generation.wrapping_add(1);
+        // Enqueueing provisionally tells transport to use Spirc. A revoked
+        // adoption must leave the next connection free to try again.
+        if ADOPTION_PENDING.swap(false, Ordering::SeqCst) {
+            SPIRC_KNOWS.store(false, Ordering::SeqCst);
+        }
+    }
+    flag.swap(on, Ordering::SeqCst)
+}
+
+fn admit_adoption(expected: u64) -> Option<std::sync::MutexGuard<'static, u64>> {
+    let generation = handover();
+    if *generation != expected || soloist_active() { return None; }
+    ADOPTION_PENDING.store(false, Ordering::SeqCst);
+    Some(generation)
+}
+
 /// See `SOLOIST_OWNS`.
 pub fn set_soloist_owns(on: bool) {
     // A parked player must not wake up 2.5 s later and rebuild the Connect
     // session under Soloist. Serialize with the actual load/skip fallback.
-    let _intent = on.then(|| TRANSPORT_INTENT.advance());
-    SOLOIST_OWNS.store(on, Ordering::SeqCst);
+    change_owner(&SOLOIST_OWNS, on);
 }
 
 /// librespot goes on sounding while the account moves to Soloist; see
@@ -99,8 +133,7 @@ pub fn set_soloist_owns(on: bool) {
 pub fn set_keep_sounding(on: bool) {
     // The trial itself can last longer than LOAD_ACK. Only the audio already
     // playing should continue, never a delayed reload of the outgoing queue.
-    let _intent = on.then(|| TRANSPORT_INTENT.advance());
-    let was = librespot_connect::KEEP_SOUNDING.swap(on, Ordering::SeqCst);
+    let was = change_owner(&librespot_connect::KEEP_SOUNDING, on);
     if was && !on {
         let _ = with_engine(|e| {
             e.player.emit_session_client_changed_event(
@@ -1120,6 +1153,20 @@ pub(crate) mod host_device {
     pub(crate) fn replaced(connection_id: &str) -> EngineResult<()> {
         DEVICE_GENERATION.fetch_add(1, Ordering::SeqCst);
         told(connection_id)
+    }
+
+    /// The device accepted a load but never acknowledged it. Let only the
+    /// watcher see a live lease. The host and the player remain offline.
+    pub(crate) fn unacknowledged_load(uri: &str) -> tokio::task::JoinHandle<()> {
+        let sequence = LOAD_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+        *LOAD_EXPECT.lock().unwrap() = Some((sequence, uri.to_owned()));
+        let intent = *TRANSPORT_INTENT.advance();
+        let authority = NetworkAuthority::new(NetworkSnapshot { revision: 1, manual: false });
+        authority.set_dispatch_observer(Arc::new(|_| panic!("no dispatch in this test")));
+        engine_lock().as_mut().unwrap().online_lease = Some(authority.lease().unwrap());
+        let job = watch_load(sequence, intent, vec![uri.to_owned()], 0, true, 0, None);
+        engine_lock().as_mut().unwrap().online_lease = None;
+        job.unwrap()
     }
 
     pub(crate) fn adopt() -> EngineResult<()> {
@@ -2527,16 +2574,6 @@ pub fn current_context() -> String {
     CONTEXT_URI.lock().map(|c| c.clone()).unwrap_or_default()
 }
 
-/// Spirc needs a resolvable label even for an explicit list. Use the same
-/// track fallback as publish_context, without replacing the list, changing
-/// its order or storing a synthetic playlist in CONTEXT_URI.
-fn published_context(context: &str, track: &str) -> String {
-    match context {
-        "" | "spotify:web-api" | "spotify:internal:fluidify" => track.to_owned(),
-        uri => uri.to_owned(),
-    }
-}
-
 pub fn load_queue(
     uris: Vec<String>,
     index: u32,
@@ -2652,11 +2689,21 @@ pub fn load_queue_owned(
                 ..options
             },
         )
+    } else if !context.is_empty() {
+        // The tracks in the order on screen, published under the playlist they
+        // came from.
+        //
+        // Shuffling a playlist, or adding a track to it, makes a queue that is
+        // the playlist without being the playlist's order, and upstream has no
+        // shape for that: either the context, whose order is Spotify's, or a
+        // list of tracks, published as `spotify:web-api`. The second is what
+        // this app sent nearly always, and it is a context no other device can
+        // resolve: handing playback to one gave it a queue that would not play,
+        // and taking it back arrived with a track that could not be found. See
+        // native/vendor/README.md.
+        LoadRequest::from_tracks_in(context, uris.clone(), options)
     } else {
-        // With no playlist, avoid Spirc's spotify:web-api placeholder in
-        // the account state that Soloist reads when restoring a transfer.
-        let label = published_context(&context, uris.get(index as usize).unwrap_or(&uris[0]));
-        LoadRequest::from_tracks_in(label, uris.clone(), options)
+        LoadRequest::from_tracks(uris.clone(), options)
     };
 
     // Nothing but this track may be heard until it starts; see PLAYBACK_ARMED.
@@ -2691,7 +2738,7 @@ pub fn load_queue_owned(
     match sent {
         Ok(()) => {
             SPIRC_KNOWS.store(true, Ordering::SeqCst);
-            watch_load(sequence, intent, uris, index, start_playing, position_ms, restore_nonce);
+            let _ = watch_load(sequence, intent, uris, index, start_playing, position_ms, restore_nonce);
             Ok(())
         }
         Err(e) => {
@@ -2718,10 +2765,12 @@ pub fn load_queue_owned(
 /// things at a player that will not move. This waits [`LOAD_ACK`] for the
 /// player to say it is loading the track, and when it does not, gives the
 /// player the track itself and has the device rebuilt.
-fn watch_load(sequence: u64, intent: u64, uris: Vec<String>, index: u32, play: bool, position_ms: u32, restore_nonce: Option<String>) {
-    let Ok(handle) = runtime_handle() else { return };
-    let Ok(lease) = online_lease() else { return; };
-    handle.spawn(async move {
+fn watch_load(sequence: u64, intent: u64, uris: Vec<String>, index: u32, play: bool, position_ms: u32, restore_nonce: Option<String>)
+    -> EngineResult<tokio::task::JoinHandle<()>>
+{
+    let handle = runtime_handle()?;
+    let lease = online_lease()?;
+    Ok(handle.spawn(async move {
         tokio::select! { biased; _ = lease.revoked() => return, _ = tokio::time::sleep(LOAD_ACK) => () }
         if lease.check().is_err() { return; }
         let Some(intent_guard) = TRANSPORT_INTENT.admit(intent) else { return; };
@@ -2757,32 +2806,21 @@ fn watch_load(sequence: u64, intent: u64, uris: Vec<String>, index: u32, play: b
         }
         drop(intent_guard);
         let _ = reconnect(true);
-    });
+    }))
 }
 
-/// Tells the Connect device what the player is on.
-///
-/// The other half of [`local_load`]. A track loaded straight into the player
-/// is one the device knows nothing about: it will not advance at the end of
-/// it, will not preload what follows, and the account shows a device that is
-/// playing nothing. Loading the track again through the device would tell it,
-/// at the price of starting the song over. This describes it instead — the
-/// queue, the track, the position and the player's own id for the load — and
-/// the device carries on as if it had loaded the song itself; see the patch
-/// note in native/vendor/README.md.
-///
-/// Called when a device lands while something is playing, once a second from
-/// the forwarder until it succeeds, and before any transport command that
-/// needs the device to know the track. Fails harmlessly when there is nothing
-/// to describe, or nobody listening yet.
-fn adopt_now() -> EngineResult<()> {
+fn prepare_adoption() -> EngineResult<AdoptRequest> {
     // The account is moving to Soloist on this phone, and librespot sounds
     // only to bridge the move: activating its device would take the account
     // back from Soloist. Whoever asks (the forwarder's once a second, a
     // reconnection, a play) asks again once the move is over.
-    if librespot_connect::KEEP_SOUNDING.load(Ordering::SeqCst) || SOLOIST_OWNS.load(Ordering::SeqCst) {
-        return Err("Soloist is taking or has playback".into());
-    }
+    let generation = {
+        let current = handover();
+        if soloist_active() {
+            return Err("Soloist is taking or has playback".into());
+        }
+        *current
+    };
     let uri = current_uri();
     if uri.is_empty() {
         return Err("nothing to adopt".into());
@@ -2801,16 +2839,44 @@ fn adopt_now() -> EngineResult<()> {
         .position(|item| *item == uri)
         .ok_or_else(|| format!("the player is on {uri}, which the queue does not hold"))?;
     let context = current_context();
-    let request = AdoptRequest {
-        context_uri: Some(published_context(&context, &uri)),
+    Ok(AdoptRequest {
+        generation,
+        admit: admit_adoption,
+        shuffle: SHUFFLE.load(Ordering::SeqCst),
+        repeat_track: REPEAT_TRACK.load(Ordering::SeqCst),
+        repeat_context: REPEAT_CONTEXT.load(Ordering::SeqCst),
+        context_uri: (!context.is_empty()).then_some(context),
         tracks: uris,
         index,
         play_request_id: CURRENT_PLAY_REQUEST_ID.load(Ordering::SeqCst),
         position_ms: CURRENT_POSITION_MS.load(Ordering::SeqCst),
         duration_ms: CURRENT_DURATION_MS.load(Ordering::SeqCst),
         playing,
-    };
+    })
+}
 
+/// Tells the Connect device what the player is on.
+///
+/// The other half of [`local_load`]. A track loaded straight into the player
+/// is one the device knows nothing about: it will not advance at the end of
+/// it, will not preload what follows, and the account shows a device that is
+/// playing nothing. Loading the track again through the device would tell it,
+/// at the price of starting the song over. This describes it instead — the
+/// queue, the track, the position and the player's own id for the load — and
+/// the device carries on as if it had loaded the song itself; see the patch
+/// note in native/vendor/README.md.
+///
+/// Called when a device lands while something is playing, once a second from
+/// the forwarder until it succeeds, and before any transport command that
+/// needs the device to know the track. Fails harmlessly when there is nothing
+/// to describe, or nobody listening yet.
+fn adopt_now() -> EngineResult<()> {
+    let request = prepare_adoption()?;
+    // Keep the reservation and the send together. Spirc checks again on dequeue.
+    let ownership = handover();
+    if *ownership != request.generation || soloist_active() {
+        return Err("Soloist handover superseded adoption".into());
+    }
     let sent = with_engine(|e| {
         let spirc = e.spirc()?;
         if !spirc.is_established() {
@@ -2818,12 +2884,12 @@ fn adopt_now() -> EngineResult<()> {
                 "connect device not listening yet",
             ));
         }
-        spirc.adopt(request)?;
-        republish_options(spirc)
+        spirc.adopt(request)
     })?;
     sent.map_err(|e| format!("adopt failed: {e}"))?;
     SPIRC_KNOWS.store(true, Ordering::SeqCst);
-    log::debug!("the connect device adopted {uri}");
+    ADOPTION_PENDING.store(true, Ordering::SeqCst);
+    log::debug!("queued adoption of the current track");
     Ok(())
 }
 
@@ -3606,12 +3672,39 @@ mod tests {
     }
 
     #[test]
-    fn explicit_queues_publish_a_resolvable_label_even_without_a_playlist() {
-        let track = "spotify:track:now";
-        for context in ["", "spotify:internal:fluidify", "spotify:web-api"] {
-            assert_eq!(track, published_context(context, track));
-        }
-        assert_eq!("spotify:playlist:p", published_context("spotify:playlist:p", track));
+    fn adoption_waiting_in_spirc_cannot_reactivate_the_old_queue() {
+        let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        let queue = uris(3);
+        let old_track = std::mem::replace(&mut *CURRENT_URI.lock().unwrap(), queue[1].clone());
+        let old_queue = std::mem::replace(&mut *QUEUE.lock().unwrap(), queue.clone());
+        let old_context = std::mem::take(&mut *CONTEXT_URI.lock().unwrap());
+        let was_playing = LOCAL_PLAYING.swap(true, Ordering::SeqCst);
+
+        let queued = prepare_adoption().unwrap();
+        assert_eq!((None, 1, queue), (queued.context_uri.clone(), queued.index, queued.tracks.clone()));
+        ADOPTION_PENDING.store(true, Ordering::SeqCst);
+        SPIRC_KNOWS.store(true, Ordering::SeqCst);
+        set_keep_sounding(true);
+        let during_trial = queued.clone().execute(|_| "activated");
+        set_soloist_owns(true);
+        set_keep_sounding(false);
+        let after_ownership = queued.clone().execute(|_| "activated");
+        let blocked = prepare_adoption().is_err();
+        set_soloist_owns(false);
+        assert!(blocked);
+        assert_eq!((None, None), (during_trial, after_ownership));
+        assert!(!SPIRC_KNOWS.load(Ordering::SeqCst));
+        // Even after handback the old command stays revoked. A new one works.
+        assert_eq!(None, queued.execute(|_| "activated"));
+        *CONTEXT_URI.lock().unwrap() = "spotify:playlist:p".into();
+        let fresh = prepare_adoption().unwrap();
+        assert_eq!(Some("spotify:playlist:p"), fresh.context_uri.as_deref());
+        assert_eq!(Some("activated"), fresh.execute(|_| "activated"));
+
+        *CURRENT_URI.lock().unwrap() = old_track;
+        *QUEUE.lock().unwrap() = old_queue;
+        *CONTEXT_URI.lock().unwrap() = old_context;
+        LOCAL_PLAYING.store(was_playing, Ordering::SeqCst);
     }
 
     #[test]
