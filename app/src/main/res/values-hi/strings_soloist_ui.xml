@@ -116,15 +116,17 @@
     <string name="soloist_quality_high">ऊँची</string>
     <string name="soloist_quality_very_high">बहुत ऊँची</string>
     <string name="soloist_quality_lossless">लॉसलेस</string>
+    <string name="soloist_lossless_hint">अगर आपका Spotify प्लान इसे सपोर्ट करता है, तो आप प्रायोगिक सुविधा Soloist से सुन सकते हैं।</string>
     <string name="soloist_quality_wifi_note">यहाँ स्वचालित का मतलब %1$s है। लॉसलेस Bluetooth पर भी चलता है, पर फ़र्क़ केबल या USB DAC से सुनाई देता है। नेटवर्क साथ न दे तो क्वालिटी अपने आप घटती है।</string>
     <string name="soloist_quality_mobile_note">यहाँ स्वचालित का मतलब %1$s है, या रोमिंग में और डेटा सेवर चालू हो तो सामान्य। लॉसलेस लगभग 600 MB प्रति घंटा लेता है।</string>
     <string name="soloist_crossfade_note">Soloist के साथ यह क्रॉसफ़ेड बंद है: Soloist संगीत को जैसा है वैसा, Spotify के अपने ट्रांज़िशन के साथ चलाता है।</string>
 
     <string name="soloist_badge_soloist">Soloist</string>
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
+    <string name="soloist_controls_reconnecting">फिर से कनेक्ट हो रहा है · कंट्रोल उपलब्ध नहीं हैं</string>
     <string name="soloist_badge_spoken">Soloist से चल रहा है, %1$s</string>
     <string name="soloist_badge_title">Soloist से चल रहा है</string>
-    <string name="soloist_effects_off">Soloist, Spotify का प्लेयर है और संगीत को जैसा है वैसा चलाता है: इसके चलते समय कराओके और Fluidify का क्रॉसफ़ेड बंद रहते हैं। Soloist की सेटिंग सेटिंग, ऐप में हैं।</string>
+    <string name="soloist_effects_off">Soloist संगीत को मूल गति और सुर में चलाता है। गूँज, कराओके और Fluidify का क्रॉसफ़ेड बंद रहते हैं। बिल्ट-इन प्लेयर के चालू होते ही आपकी सेटिंग फिर से लागू हो जाती हैं।</string>
     <string name="soloist_ok">ठीक है</string>
 
     <string name="soloist_licences">Soloist के लाइसेंस</string>

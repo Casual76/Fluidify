@@ -129,7 +129,6 @@ import dev.lelonio.square.data.CanvasClip
 import dev.lelonio.square.data.Catalog
 import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.CatalogTrack
-import dev.lelonio.square.playback.AudioEffects
 import dev.lelonio.square.ui.home.HomeScreen
 import dev.lelonio.square.ui.library.LibraryScreen
 import dev.lelonio.square.ui.library.PlaylistScreen
@@ -485,7 +484,6 @@ fun SquareApp(
     val searchHistorySession = searchHistoryState.session
     val webApi by viewModel.webApi.collectAsStateWithLifecycle()
     val loginWaiting by viewModel.loginWaiting.collectAsStateWithLifecycle()
-    val reverb by AudioEffects.reverb.collectAsStateWithLifecycle()
     val feed by viewModel.feed.collectAsStateWithLifecycle()
     val playlistOrder by viewModel.playlistOrder.collectAsStateWithLifecycle()
     val pinnedPlaylists by viewModel.pinnedPlaylists.collectAsStateWithLifecycle()

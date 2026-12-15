@@ -7,7 +7,10 @@ package dev.lelonio.square.ui.settings
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,8 +18,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
@@ -24,10 +29,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.antigravity.fluidengine.foundation.lab.FluidExperimentStatus
+import dev.antigravity.fluidengine.foundation.lab.FluidLab
 import dev.antigravity.fluidengine.ui.fluid.FluidAlert
 import dev.antigravity.fluidengine.ui.fluid.FluidAlertAction
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassSheet
+import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
+import dev.antigravity.fluidengine.ui.fluid.FluidSectionHeader
+import dev.antigravity.fluidengine.ui.fluid.FluidSheetDetent
+import dev.antigravity.fluidengine.ui.fluid.lab.FluidExperimentsGroup
+import dev.antigravity.fluidengine.ui.fluid.lab.fluidLabLabels
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
+import dev.lelonio.square.FluidifyExperiments
 import dev.lelonio.square.R
 import dev.lelonio.square.playback.soloist.BitPerfectBlock
 import dev.lelonio.square.playback.soloist.FallbackReason
@@ -233,6 +247,48 @@ private fun blockText(block: BitPerfectBlock?): Int = when (block) {
     BitPerfectBlock.NOT_LOSSLESS -> R.string.soloist_block_not_lossless
     BitPerfectBlock.NORMALIZATION -> R.string.soloist_block_normalization
     BitPerfectBlock.MIXED_BY_ANDROID -> R.string.soloist_block_mixed
+}
+
+/**
+ * A way out of the built-in player's quality choices, never a fourth bitrate.
+ * The Lab owns both requirements (ARM64 and packaged runtime), the remote flags
+ * and the confirmation. Don't touch Soloist or its vault until it's enabled.
+ */
+@Composable
+internal fun SoloistLosslessRow(
+    lab: FluidLab,
+    guideComplete: @Composable () -> Boolean? = { rememberSoloistGuideState(active = true)?.complete },
+) {
+    val state by lab.state.collectAsStateWithLifecycle()
+    val key = FluidifyExperiments.SOLOIST_KEY
+    if (lab.experiment(key) == null || state.status(key) != FluidExperimentStatus.Available) return
+    val enabled = state.isActive(key)
+    // Don't flash an invitation while reading an already completed setup.
+    if (enabled && guideComplete() != false) return
+
+    var showLab by rememberSaveable(enabled) { mutableStateOf(false) }
+    FluidListDivider()
+    FluidListRow(
+        title = stringResource(R.string.soloist_quality_lossless),
+        subtitle = stringResource(R.string.soloist_lossless_hint),
+        onClick = { if (enabled) SoloistSetup.openGuide() else showLab = true },
+    )
+    if (!enabled) {
+        val words = fluidLabLabels(FluidifyExperiments.LabWords)
+        FluidGlassSheet(
+            visible = showLab,
+            onDismissRequest = { showLab = false },
+            paneTitle = words.sectionTitle,
+            detents = setOf(FluidSheetDetent.Medium, FluidSheetDetent.Large),
+        ) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
+                // The reader's locale, as Section() does: Locale.ROOT drops the Turkish dotted İ.
+                FluidSectionHeader(words.sectionTitle.uppercase(LocalConfiguration.current.locales[0]))
+                FluidExperimentsGroup(lab, modifier = Modifier.padding(vertical = 12.dp), labels = words)
+                FluidSectionFootnote(words.sectionFootnote)
+            }
+        }
+    }
 }
 
 /** The choices offered for each network, in Spotify's order (the words are Spotify's too). */

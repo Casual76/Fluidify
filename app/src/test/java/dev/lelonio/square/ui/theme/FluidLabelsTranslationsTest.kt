@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.lelonio.square.ui.theme
 
+import dev.lelonio.square.data.AppLanguages
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
@@ -16,30 +17,48 @@ class FluidLabelsTranslationsTest {
     @Test
     fun `the confirmation's dismiss label has complete translations`() = checkEngineFile("fluid_confirmation.xml")
 
-    private fun checkEngineFile(name: String) {
+    @Test
+    fun `component words and Soloist are present in every app language`() {
+        val locales = AppLanguages.map { it.first }.filterNot { it.isEmpty() || it == "en" }
+        for (file in listOf("strings_engine_components.xml", "strings_soloist_ui.xml")) {
+            val english = readResources(root.resolve("app/src/main/res/values/$file"))
+            if (file == "strings_soloist_ui.xml") {
+                assertTrue(english.keys.containsAll(listOf("soloist_lossless_hint", "soloist_effects_off")))
+            }
+            checkTranslations(file, english, locales)
+        }
+    }
+
+    private val root by lazy {
         val workingDir = File(checkNotNull(System.getProperty("user.dir"))).absoluteFile
-        val root = generateSequence(workingDir) { it.parentFile }
+        generateSequence(workingDir) { it.parentFile }
             .firstOrNull { it.resolve("settings.gradle.kts").isFile && it.resolve("app/build.gradle.kts").isFile }
             ?: error("Fluidify checkout not found from $workingDir")
-        val engineFile = root.resolve("engine/engine-ui/src/main/res/values/$name")
-        val defaults = readResources(engineFile)
+    }
 
-        for (locale in listOf("pt", "fr", "de", "es", "tr", "hi")) {
+    private fun checkEngineFile(name: String) {
+        val engineFile = root.resolve("engine/engine-ui/src/main/res/values/$name")
+        checkTranslations(name, readResources(engineFile), listOf("pt", "fr", "de", "es", "tr", "hi"))
+    }
+
+    private fun checkTranslations(name: String, defaults: Map<String, Element>, locales: List<String>) {
+        for (locale in locales) {
             val translations = readResources(root.resolve("app/src/main/res/values-$locale/$name"))
             assertEquals("$locale missing keys", emptySet<String>(), defaults.keys - translations.keys)
             assertEquals("$locale extra keys", emptySet<String>(), translations.keys - defaults.keys)
 
-            for ((name, default) in defaults) {
-                val context = "$locale/$name"
-                val translation = translations.getValue(name)
+            for ((key, default) in defaults) {
+                val context = "$locale/$key"
+                val translation = translations.getValue(key)
                 assertEquals("$context resource type", default.tagName, translation.tagName)
                 if (default.tagName == "string") {
+                    assertTrue("values/$key is blank", default.textContent.isNotBlank())
                     checkFormat(context, default.textContent, translation.textContent)
                 } else {
-                    val defaultForms = pluralForms(default, "engine/$name")
+                    val defaultForms = pluralForms(default, "values/$key")
                     val translatedForms = pluralForms(translation, context)
                     // The modern CLDR cardinal rules also select `many` for exact millions.
-                    val quantities = if (locale in setOf("pt", "fr", "es")) {
+                    val quantities = if (name != "strings_soloist_ui.xml" && locale in setOf("it", "pt", "fr", "es")) {
                         setOf("one", "many", "other")
                     } else {
                         setOf("one", "other")

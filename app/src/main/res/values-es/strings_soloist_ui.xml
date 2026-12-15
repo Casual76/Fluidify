@@ -116,15 +116,17 @@
     <string name="soloist_quality_high">Alta</string>
     <string name="soloist_quality_very_high">Muy alta</string>
     <string name="soloist_quality_lossless">Sin pérdida</string>
+    <string name="soloist_lossless_hint">Disponible con Soloist, una función experimental, si tu plan de Spotify lo incluye.</string>
     <string name="soloist_quality_wifi_note">Aquí «Automática» significa %1$s. Sin pérdida funciona también con Bluetooth, pero se nota con cable o un DAC USB. Si la red no aguanta, la calidad baja sola.</string>
     <string name="soloist_quality_mobile_note">Aquí «Automática» significa %1$s, o Normal en itinerancia o con el ahorro de datos. Sin pérdida gasta unos 600 MB por hora.</string>
     <string name="soloist_crossfade_note">Con Soloist este fundido está apagado: Soloist suena tal cual, con las transiciones de Spotify.</string>
 
     <string name="soloist_badge_soloist">Soloist</string>
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
+    <string name="soloist_controls_reconnecting">Reconectando · controles no disponibles</string>
     <string name="soloist_badge_spoken">Suena con Soloist, %1$s</string>
     <string name="soloist_badge_title">Suena con Soloist</string>
-    <string name="soloist_effects_off">Soloist es el reproductor de Spotify y suena la música tal cual: el karaoke y el fundido de Fluidify están apagados mientras suena. Los ajustes de Soloist están en Ajustes, App.</string>
+    <string name="soloist_effects_off">Soloist mantiene la velocidad y el tono originales, sin reverberación, karaoke ni fundido de Fluidify. Tus ajustes vuelven a aplicarse cuando suena el reproductor integrado.</string>
     <string name="soloist_ok">OK</string>
 
     <string name="soloist_licences">Licencias de Soloist</string>

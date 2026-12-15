@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Soloist -->
+    <string name="component_step">%2$d adımdan %1$d. adım</string>
+    <string name="component_step_required">Devam etmek için bu adımı tamamla.</string>
+    <string name="component_activity_open">Aç</string>
+    <string name="component_activity_more">Devam eden diğer işlemler</string>
+    <plurals name="component_activity_others">
+        <item quantity="one">ve %1$d işlem daha</item>
+        <item quantity="other">ve %1$d işlem daha</item>
+    </plurals>
+
+    <!-- Actions -->
+    <string name="component_copying">Kopyalanıyor…</string>
+    <string name="component_copy_failed">Kopyalanamadı</string>
+    <string name="component_copy_cancelled">Kopyalama iptal edildi</string>
+    <string name="component_send">Gönder</string>
+    <string name="component_sending">Gönderiliyor…</string>
+    <string name="component_sent">Gönderildi</string>
+    <string name="component_send_failed">Gönderilemedi</string>
+    <string name="component_send_cancelled">Gönderme iptal edildi</string>
+
+    <!-- Pampa -->
+    <string name="component_account">Pampa hesabı</string>
+    <string name="component_account_store">Pampa hesabını kullanmak için Pampa Store gerekiyor.</string>
+    <string name="component_account_update">Hesabını kullanmak için Pampa Store’u güncelle.</string>
+    <string name="component_account_sign_in">Pampa Store ile giriş yap</string>
+    <string name="component_account_recovery">Kurtarma koduyla giriş yapıldı</string>
+
+    <!-- Diagnostics -->
+    <string name="component_diag_title">Tanılama verileri</string>
+    <plurals name="component_diag_count">
+        <item quantity="one">Telefonda %1$d rapor</item>
+        <item quantity="other">Telefonda %1$d rapor</item>
+    </plurals>
+    <string name="component_diag_what">Fluidify’ın kaydettiği veriler</string>
+    <string name="component_diag_device">Bu telefonda</string>
+    <string name="component_diag_included">Raporlarda yer alanlar</string>
+    <string name="component_diag_crashes">Uygulamanın ne zaman ve kodun neresinde çöktüğü veya donduğu</string>
+    <string name="component_diag_slow">Hangi ekranlarda takılma olduğu</string>
+    <string name="component_diag_versions">Telefon modeli ile Android ve Fluidify sürümleri</string>
+    <string name="component_diag_excluded">Rapora hiç eklenmeyenler</string>
+    <string name="component_diag_private">Yazdıkların, fotoğrafların ve dosyaların, adın, hesabın, konumun ve ağ adresin</string>
+    <string name="component_diag_clear">Verileri sil</string>
+    <string name="component_diag_confirm">Bu telefondaki raporlar silinsin mi?</string>
+    <string name="component_diag_crash">Uygulama çöktü</string>
+    <string name="component_diag_anr">Uygulama yanıt vermedi</string>
+    <string name="component_diag_memory">Android bellekte yer açmak için uygulamayı kapattı</string>
+    <string name="component_diag_native">Uygulama yerel kodda çöktü</string>
+    <string name="component_diag_resources">Android çok fazla kaynak kullanan uygulamayı kapattı</string>
+    <string name="component_diag_start">Uygulama başlatılamadı</string>
+    <string name="component_diag_frozen">Android askıdaki uygulamayı kapattı</string>
+    <string name="component_diag_exit">Android uygulamayı kapattı</string>
+    <string name="component_diag_page">“%1$s” ekranındaki kareler</string>
+    <plurals name="component_diag_frames">
+        <item quantity="one">%1$d kare</item>
+        <item quantity="other">%1$d kare</item>
+    </plurals>
+    <plurals name="component_diag_slow_frames">
+        <item quantity="one">%1$d yavaş</item>
+        <item quantity="other">%1$d yavaş</item>
+    </plurals>
+    <plurals name="component_diag_hangs">
+        <item quantity="one">%1$d donma</item>
+        <item quantity="other">%1$d donma</item>
+    </plurals>
+
+    <!-- Updates -->
+    <string name="component_update_title">%1$s güncellemesi</string>
+    <string name="component_update_skip">Bu sürümü atla</string>
+    <string name="component_update_working">Güncelleniyor…</string>
+    <string name="component_update_permission">Android, Fluidify’ın güncellemeleri yükleyebilmesi için izin istiyor. Bir kez izin vermen yeterli.</string>
+    <string name="component_update_installed">Güncelleme yüklendi</string>
+    <string name="component_update_failed">Güncellenemedi</string>
+    <string name="component_update_verifying">Dosya doğrulanıyor…</string>
+    <string name="component_update_installing">Yükleniyor…</string>
+    <string name="component_update_progress">İndiriliyor · %%%1$d</string>
+    <string name="component_update_bytes">İndirilen %1$s / %2$s · %%%3$d</string>
+    <string name="component_update_current">Yüklü sürüm</string>
+    <string name="component_update_stable">Test edilmiş sürümler.</string>
+    <string name="component_update_beta">Yenilikleri daha erken dene. Daha fazla sorunla karşılaşabilirsin.</string>
+    <string name="component_update_latest">Bu kanaldaki en yeni sürümü kullanıyorsun.</string>
+    <string name="component_update_check_failed">Güncellemeler denetlenemedi</string>
+    <string name="component_update_check_detail">Sürüm listesi yüklenemedi.</string>
+    <string name="component_update_install_version">%1$s sürümünü yükle</string>
+    <string name="component_update_badge">Yeni</string>
+    <string name="component_update_never">Henüz denetlenmedi</string>
+    <string name="component_update_now">Az önce denetlendi</string>
+    <string name="component_update_minutes">%1$d dk. önce denetlendi</string>
+    <plurals name="component_update_hours">
+        <item quantity="one">%1$d saat önce denetlendi</item>
+        <item quantity="other">%1$d saat önce denetlendi</item>
+    </plurals>
+    <plurals name="component_update_days">
+        <item quantity="one">%1$d gün önce denetlendi</item>
+        <item quantity="other">%1$d gün önce denetlendi</item>
+    </plurals>
+    <string name="component_update_error">Bilinmeyen hata</string>
+    <string name="component_update_wait">%1$s. Wi-Fi bağlantısını bekleyebilir veya daha sonra tekrar deneyebilirsin.</string>
+    <string name="component_update_anyway">Yine de güncelle</string>
+
+    <!-- Conditions that can delay a download -->
+    <string name="component_roaming">Dolaşımdasın</string>
+    <string name="component_metered">Tarifeli bağlantı</string>
+    <string name="component_data_saver">Veri tasarrufu açık</string>
+    <string name="component_low_data">Düşük veri modu açık</string>
+    <string name="component_power_save">Pil tasarrufu açık</string>
+    <string name="component_hot">Telefonun ısındı</string>
+
+    <!-- Problem report, including the preview -->
+    <string name="component_report">Sorun raporu</string>
+    <string name="component_report_no_text">(Açıklama yok)</string>
+    <string name="component_report_preparing">Dosya hazırlanıyor…</string>
+    <string name="component_report_where">Uygulama ve cihaz</string>
+    <string name="component_report_features">Etkin deneysel özellikler</string>
+    <string name="component_report_crashes">Son çökmeler</string>
+    <string name="component_report_log">Son olaylar</string>
+    <plurals name="component_report_log_count">
+        <item quantity="one">Son %1$d olay</item>
+        <item quantity="other">Son %1$d olay</item>
+    </plurals>
+    <string name="component_report_image">Ekteki ekran görüntüsü (%1$s)</string>
+    <string name="component_report_by">%1$s tarafından %2$s üzerinden bildirildi</string>
+    <string name="component_report_from">%1$s üzerinden bildirildi</string>
+    <string name="component_report_credit">Bildiren kişi %1$s</string>
+    <string name="component_report_phone">Telefon</string>
+    <string name="component_report_screen">Ekran</string>
+    <string name="component_report_appearance">Görünüm</string>
+    <string name="component_report_light">Açık · metin %%%1$d</string>
+    <string name="component_report_dark">Koyu · metin %%%1$d</string>
+    <string name="component_report_pending">(Dosya hazırlanırken kişisel veriler hariç en fazla %1$d karakter alınır.)</string>
+    <string name="component_report_empty">(Uygulama metin sağlamadı.)</string>
+    <string name="component_report_timeout">(%1$d sn. içinde yanıt alınamadı.)</string>
+    <string name="component_report_error">(Metin alınamadı. Hata %1$s.)</string>
+    <string name="component_report_cut">… Baştan ve sondan %1$d karakterin %2$d kadarı alındı …</string>
+    <string name="component_report_end">(Önizlemeye yalnızca sonu sığıyor.)</string>
+    <string name="component_report_omitted">(Metin önizleme için çok uzun.)</string>
+    <string name="component_report_files">Bu dosyada</string>
+    <string name="component_report_json">- %1$s · aynı veriler JSON biçiminde</string>
+    <string name="component_report_screenshot">- %1$s · ekran görüntüsü</string>
+    <plurals name="component_report_events">
+        <item quantity="one">- %1$s · son %2$d olay</item>
+        <item quantity="other">- %1$s · son %2$d olay</item>
+    </plurals>
+    <string name="component_report_privacy">Rapor oluşturulmadan önce telefonda e-posta adresleri, telefon numaraları, anahtarlar ve kodlar gibi kişisel veriler filtrelendi.</string>
+
+    <!-- Messages supplied by the R38 installer to the update sheet -->
+    <string name="component_update_download_error">Güncelleme indirilemedi.</string>
+    <string name="component_update_invalid">Android indirilen dosyayı okuyamadı veya yükleyemedi.</string>
+    <string name="component_update_mismatch">İndirilen dosya beklenen güncellemeyle eşleşmiyor.</string>
+    <string name="component_update_aborted">Yükleme iptal edildi veya Play Protect tarafından engellendi.</string>
+    <string name="component_update_blocked">Android yüklemeyi engelledi.</string>
+    <string name="component_update_conflict">İmza veya sürüm yüklü uygulamayla çakışıyor.</string>
+    <string name="component_update_incompatible">Bu güncelleme cihazınla uyumlu değil.</string>
+    <string name="component_update_storage">Güncellemeyi yüklemek için yeterli alan yok.</string>
+    <string name="component_update_install_error">Güncelleme yüklenemedi.</string>
+</resources>
