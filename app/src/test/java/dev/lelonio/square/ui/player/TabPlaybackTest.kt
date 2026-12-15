@@ -9,7 +9,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -19,8 +22,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.antigravity.fluidengine.ui.fluid.*
 import dev.lelonio.square.R
 import dev.lelonio.square.backend.spotify.SpotifyCredits
+import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.LyricLine
 import dev.lelonio.square.data.Lyrics
+import dev.lelonio.square.playback.SoloistFront
+import dev.lelonio.square.ui.MainViewModel
+import dev.lelonio.square.ui.library.PlaylistScreen
 import dev.lelonio.square.ui.theme.SquareTheme
 import dev.lelonio.square.ui.behindPlayer
 import dev.lelonio.square.ui.profileName
@@ -76,9 +83,38 @@ class TabPlaybackTest {
     }
 
     @Test fun pausedTrackHasNoPlaybackBadge() {
-        val state = paused.copy(mediaId = "one")
-        assertNull(state.soundingUri)
-        assertEquals("one", state.copy(isPlaying = true).soundingUri)
+        val first = CatalogTrack("one", "First", "Band")
+        val second = CatalogTrack("two", "Second", "Band")
+        val page = MainViewModel.PlaylistState(uri = "playlist:A", name = "A", tracks = listOf(first, second),
+            artworkUrl = "android.resource://android/${android.R.drawable.ic_media_play}")
+        var playback by mutableStateOf(paused.copy(mediaId = first.uri, isPlaying = true))
+        show {
+            CompositionLocalProvider(LocalFluidGlassModalHostState provides rememberFluidGlassModalHostState()) {
+                PlaylistScreen(state = page, contentPadding = PaddingValues(0.dp),
+                    nowPlayingUri = playback.mediaId, playing = playback.isPlaying,
+                    onBack = {}, onPlay = { _, _, _ -> }, onEnqueue = {}, shuffleOn = false,
+                    onToggleShuffle = {}, onAddToPlaylist = {}, onTrackMenu = {})
+            }
+        }
+        fun weight(track: CatalogTrack): FontWeight? {
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(track.name, useUnmergedTree = true).performScrollTo()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            return layouts.single().layoutInput.style.fontWeight
+        }
+        val meter = control(R.string.now_playing)
+        meter.assertExists()
+        assertEquals(FontWeight.Bold, weight(first))
+        compose.runOnIdle { playback = paused.copy(mediaId = first.uri) }
+        meter.assertDoesNotExist()
+        assertEquals(FontWeight.Bold, weight(first))
+        compose.runOnIdle { playback = paused.copy(mediaId = second.uri, isBuffering = true, wantsPlay = true) }
+        meter.assertDoesNotExist()
+        assertEquals(FontWeight.SemiBold, weight(first))
+        assertEquals(FontWeight.Bold, weight(second))
+        compose.runOnIdle { playback = playback.copy(isBuffering = false, isPlaying = true) }
+        meter.assertExists()
+        assertEquals(FontWeight.Bold, weight(second))
     }
 
     @Test fun underlyingListLeavesTheTreeOnlyWhileCovered() {
@@ -183,6 +219,13 @@ class TabPlaybackTest {
         val dial = control(R.string.karaoke).assertHasClickAction().fetchSemanticsNode().boundsInRoot
         val translate = control(R.string.translation).assertHasClickAction().fetchSemanticsNode().boundsInRoot
         assertTrue("dial=$dial translation=$translate", !dial.overlaps(translate))
+        try {
+            compose.runOnIdle { SoloistFront.active.value = true }
+            control(R.string.karaoke).assertDoesNotExist()
+            control(R.string.translation).assertHasClickAction()
+        } finally {
+            compose.runOnIdle { SoloistFront.active.value = false }
+        }
     }
 
     @Test fun previousIsNamedAtTheStartAndRepeatReportsAllThreeStates() {
@@ -195,6 +238,14 @@ class TabPlaybackTest {
             assertEquals(context.getString(label),
                 control(R.string.repeat).assertHasClickAction().fetchSemanticsNode().config[SemanticsProperties.StateDescription])
         }
+    }
+
+    @Config(qualifiers = "hi-rIN-w400dp-h700dp-mdpi")
+    @Test fun hindiKeepsSongwriterAndLyricistAsSeparateCredits() {
+        val person = SpotifyCredits.Person("A", listOf("songwriter", "lyricist"), null)
+        show { CreditsView(SpotifyCredits.Credits("Song",
+            listOf(SpotifyCredits.Role("performers", listOf(person))), emptyList()), false) }
+        compose.onNodeWithText("गीत रचयिता, गीतकार").assertExists()
     }
 
     @Test fun creditsTranslateKnownRolesAndPreserveUnknownOnes() {

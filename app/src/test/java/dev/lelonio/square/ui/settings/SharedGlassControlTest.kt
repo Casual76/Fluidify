@@ -109,10 +109,14 @@ class SharedGlassControlTest {
             assertEquals(0.32f, writer.draft.value!!, 0.001f)
             available.value = GlassStoreAvailability.Installed
         }
-        compose.onNodeWithText(context.getString(R.string.glass_store_unavailable), substring = true, useUnmergedTree = true)
-            .assertExists()
+        val unavailable = compose.onNodeWithText(context.getString(R.string.glass_store_unavailable),
+            substring = true, useUnmergedTree = true)
+        unavailable.assertDoesNotExist()
+        compose.runOnIdle { origin.value = EngineAppearanceOrigin() }
+        unavailable.assertExists()
         val glass = setOf(EngineAppearanceItem.Glass)
         compose.runOnIdle { origin.value = EngineAppearanceOrigin(shared = glass) }
+        unavailable.assertDoesNotExist()
         compose.onNodeWithText(words.fromShared, substring = true, useUnmergedTree = true).assertExists()
         compose.runOnIdle { origin.value = EngineAppearanceOrigin(shared = glass, local = glass) }
         compose.onNodeWithText(words.localChoice, substring = true, useUnmergedTree = true).assertExists()

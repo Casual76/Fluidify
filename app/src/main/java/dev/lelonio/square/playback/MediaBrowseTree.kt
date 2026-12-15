@@ -794,6 +794,8 @@ class MediaBrowseTree private constructor(
         startIndex: Int,
         startPositionMs: Long,
     ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+        android.util.Log.i("SquarePlayer",
+            "session selection by ${controller.packageName}: ${mediaItems.size} items at $startIndex")
         val revision = ++playbackSelectionRevision
         val requested = mediaItems.toList()
         return accountFuture { access ->

@@ -4,10 +4,8 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.palette.graphics.Palette
@@ -27,13 +25,12 @@ import kotlinx.coroutines.withContext
 @Composable
 fun rememberArtworkColor(artworkUrl: String?): State<Color?> {
     val context = LocalContext.current
-    val state = remember(artworkUrl) { mutableStateOf(artworkUrl?.let(cached::get)) }
+    // Keep the last colour across URL changes. A missing URL clears it
+    // immediately. The effect cancels an older read when a new cover arrives.
+    val state = remember(artworkUrl == null) { mutableStateOf(artworkUrl?.let(cached::get)) }
 
     LaunchedEffect(artworkUrl) {
-        if (artworkUrl == null) {
-            state.value = null
-            return@LaunchedEffect
-        }
+        if (artworkUrl == null) return@LaunchedEffect
         cached[artworkUrl]?.let {
             state.value = it
             return@LaunchedEffect
@@ -53,18 +50,17 @@ private val cached = object : LinkedHashMap<String, Color>(16, 0.75f, true) {
  * [rememberArtworkColor] answers with one colour because a theme needs one.
  * An animation needs several or it has nothing to travel between, and they
  * have to come from the same picture or the movement stops being the cover's.
- * Empty until the cover has been read, and empty for good if it cannot be.
+ * Like the theme, keep the previous palette while reading its replacement.
  */
 @Composable
 fun rememberArtworkPalette(artworkUrl: String?): State<List<Color>> {
     val context = LocalContext.current
-    val state = remember(artworkUrl) { mutableStateOf(artworkUrl?.let(cachedPalettes::get).orEmpty()) }
+    val state = remember(artworkUrl == null) {
+        mutableStateOf(artworkUrl?.let(cachedPalettes::get).orEmpty())
+    }
 
     LaunchedEffect(artworkUrl) {
-        if (artworkUrl == null) {
-            state.value = emptyList()
-            return@LaunchedEffect
-        }
+        if (artworkUrl == null) return@LaunchedEffect
         cachedPalettes[artworkUrl]?.let {
             state.value = it
             return@LaunchedEffect

@@ -236,12 +236,14 @@ internal fun GlassPreferenceRow(
     val words = remember(context, LocalConfiguration.current) {
         FluidAppearanceStrings.fromResources(context.resources)
     }
-    val origin = control.origin?.takeIf { EngineAppearanceItem.Glass in it.shared }
+    val resolved = control.origin
+    val origin = resolved?.takeIf { EngineAppearanceItem.Glass in it.shared }
     val label = FluidAppearance.originLabel(EngineAppearanceItem.Glass, origin, words)
         ?: when (availability) {
             GlassStoreAvailability.Absent -> null
             GlassStoreAvailability.NoProvider -> stringResource(R.string.glass_store_update)
-            GlassStoreAvailability.Installed -> stringResource(R.string.glass_store_unavailable)
+            GlassStoreAvailability.Installed ->
+                if (resolved == null) null else stringResource(R.string.glass_store_unavailable)
         }
     Column(modifier) {
         FluidListGroup(glass = false) {

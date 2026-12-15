@@ -1,9 +1,7 @@
 package dev.lelonio.square.ui.search
 
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
-import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.text.style.TextOverflow
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleAction
@@ -51,7 +49,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.VerbatimTtsAnnotation
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withAnnotation
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.lelonio.square.R
@@ -74,6 +78,7 @@ import com.adamglin.phosphoricons.regular.Trash
 import dev.lelonio.square.ui.settings.WebApiSetup
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.InkDim
+import dev.lelonio.square.ui.theme.inkOn
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.DotsThree
@@ -515,6 +520,7 @@ private fun SectionTitle(text: String) {
     )
 }
 
+@OptIn(ExperimentalTextApi::class)
 @Composable
 private fun ResultRow(
     title: String,
@@ -553,38 +559,32 @@ private fun ResultRow(
     }
     val row = modifier.padding(horizontal = 8.dp)
     val heading = if (highlighted) AnnotatedString(title, SpanStyle(color = accent)) else AnnotatedString(title)
-    if (explicit) {
-        // FluidListRow's labels are trailing. Use the same Material row with a
-        // supporting slot for the spoken mark and artist, keeping the menu separate.
-        androidx.compose.material3.ListItem(
-            modifier = row.fluidPressable(onClick = onClick, grip = FluidPressGrip.YieldsToScroll),
-            leadingContent = artwork,
-            headlineContent = { Text(heading, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            supportingContent = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    dev.lelonio.square.ui.components.ExplicitMark(color = InkDim)
-                    Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (badge != null) FluidStatusBadge(label = badge, tone = FluidTone.Neutral)
-                }
-            },
-            trailingContent = menu,
-            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-        )
-    } else {
-        FluidListRow(
-            title = heading,
-            subtitle = subtitle,
-            titleMaxLines = 1,
-            subtitleMaxLines = 1,
-            leading = artwork,
-            leadingTile = false,
-            labels = if (badge == null) null else ({ FluidStatusBadge(label = badge, tone = FluidTone.Neutral) }),
-            badge = menu,
-            disclosure = false,
-            onClick = onClick,
-            modifier = row,
-        )
-    }
+    // R38 accepts styled subtitles. Keep the rating on the artist's line
+    // and reserve the row's label slot for lyric matches on every result.
+    val artist = if (explicit) {
+        val rating = stringResource(R.string.explicit_content)
+        val background = MaterialTheme.colorScheme.onSurfaceVariant
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = inkOn(background), background = background, fontWeight = FontWeight.Bold)) {
+                withAnnotation(VerbatimTtsAnnotation(rating)) { append("\u2009E\u2009") }
+            }
+            append("\u00a0")
+            append(subtitle)
+        }
+    } else AnnotatedString(subtitle)
+    FluidListRow(
+        title = heading,
+        subtitle = artist,
+        titleMaxLines = 1,
+        subtitleMaxLines = 1,
+        leading = artwork,
+        leadingTile = false,
+        labels = if (badge == null) null else ({ FluidStatusBadge(label = badge, tone = FluidTone.Neutral) }),
+        badge = menu,
+        disclosure = false,
+        onClick = onClick,
+        modifier = row,
+    )
 }
 
 @Composable

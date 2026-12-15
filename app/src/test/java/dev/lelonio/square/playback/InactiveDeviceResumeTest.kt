@@ -187,6 +187,29 @@ class InactiveDeviceResumeTest {
         assertEquals(0, r.playCommands)
     }
 
+    @Test fun standbyAfterConnectPauseDoesNotReplaceTheLocalQueue() {
+        SpotifyNetworkPolicy.setManual(false); idle()
+        val r = Rig(50)
+        r.media3Play()
+        r.emit("playing", 0)
+        r.emit("paused", 0, 16_000)
+        r.finishFades()
+        r.loads.clear()
+        r.deviceWentInactive(0, adopted = false)
+        r.player.showRemote(null); idle()
+        r.player.showAccountLast(remote("", r.tracks[8].uri, playing = false)); idle()
+        assertEquals(r.tracks[8].uri, r.player.currentMediaItem?.mediaId)
+        assertFalse(r.player.playWhenReady)
+        assertEquals(0, r.queue.currentIndex)
+        assertTrue(r.loads.isEmpty())
+
+        r.player.showAccountLast(null); idle()
+        assertEquals(50, r.player.mediaItemCount)
+        assertEquals(r.tracks[0].uri, r.player.currentMediaItem?.mediaId)
+        r.media3Play()
+        assertEquals(listOf(Load(0, true, 16_000)), r.loads)
+    }
+
     // Also cross the real controller/session boundary. If the session loses
     // the timeline it can ask for a saved queue instead of resuming the live one.
     @Test fun controllerPlayAfterConnectPauseNeverReplacesTheQueueFromDisk() {
