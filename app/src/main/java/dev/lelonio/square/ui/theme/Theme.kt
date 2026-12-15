@@ -22,6 +22,7 @@ import dev.antigravity.fluidengine.foundation.ThemeMode as EngineThemeMode
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidSurfaceSide
 import dev.antigravity.fluidengine.ui.theme.FluidTheme
 import dev.lelonio.square.SquareApplication
+import dev.lelonio.square.ui.components.AppComponentLabels
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.lelonio.square.data.AppThemeMode
 
@@ -191,7 +192,7 @@ fun SquareTheme(
                 // once.
                 LocalFluidSurfaceSide provides darkTheme,
             ) {
-                ArtworkAccentTheme(seed, content)
+                AppComponentLabels { ArtworkAccentTheme(seed, content) }
             }
         }
     }

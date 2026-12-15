@@ -123,6 +123,7 @@
 
     <string name="soloist_badge_soloist">Soloist</string>
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
+    <string name="soloist_controls_reconnecting">फिर से कनेक्ट हो रहा है · कंट्रोल उपलब्ध नहीं हैं</string>
     <string name="soloist_badge_spoken">Soloist से चल रहा है, %1$s</string>
     <string name="soloist_badge_title">Soloist से चल रहा है</string>
     <string name="soloist_effects_off">Soloist संगीत को मूल गति और सुर में चलाता है। गूँज, कराओके और Fluidify का क्रॉसफ़ेड बंद रहते हैं। बिल्ट-इन प्लेयर के चालू होते ही आपकी सेटिंग फिर से लागू हो जाती हैं।</string>

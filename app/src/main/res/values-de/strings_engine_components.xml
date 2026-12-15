@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Soloist -->
+    <string name="component_step">Schritt %1$d von %2$d</string>
+    <string name="component_step_required">Schließe diesen Schritt ab, um fortzufahren.</string>
+    <string name="component_activity_open">Öffnen</string>
+    <string name="component_activity_more">Auch in Arbeit</string>
+    <plurals name="component_activity_others">
+        <item quantity="one">und %1$d weitere Aktivität</item>
+        <item quantity="other">und %1$d weitere Aktivitäten</item>
+    </plurals>
+
+    <!-- Actions -->
+    <string name="component_copying">Wird kopiert…</string>
+    <string name="component_copy_failed">Kopieren fehlgeschlagen</string>
+    <string name="component_copy_cancelled">Kopieren abgebrochen</string>
+    <string name="component_send">Senden</string>
+    <string name="component_sending">Wird gesendet…</string>
+    <string name="component_sent">Gesendet</string>
+    <string name="component_send_failed">Senden fehlgeschlagen</string>
+    <string name="component_send_cancelled">Senden abgebrochen</string>
+
+    <!-- Pampa -->
+    <string name="component_account">Pampa-Konto</string>
+    <string name="component_account_store">Für dein Pampa-Konto brauchst du Pampa Store.</string>
+    <string name="component_account_update">Aktualisiere Pampa Store, um dein Konto zu nutzen.</string>
+    <string name="component_account_sign_in">Mit Pampa Store anmelden</string>
+    <string name="component_account_recovery">Mit Wiederherstellungscode angemeldet</string>
+
+    <!-- Diagnostics -->
+    <string name="component_diag_title">Diagnosedaten</string>
+    <plurals name="component_diag_count">
+        <item quantity="one">%1$d Bericht auf diesem Gerät</item>
+        <item quantity="other">%1$d Berichte auf diesem Gerät</item>
+    </plurals>
+    <string name="component_diag_what">Was Fluidify erfasst</string>
+    <string name="component_diag_device">Auf diesem Gerät</string>
+    <string name="component_diag_included">In den Berichten</string>
+    <string name="component_diag_crashes">Wann die App abstürzt oder hängen bleibt und an welcher Stelle im Code</string>
+    <string name="component_diag_slow">Welche Ansichten ruckeln</string>
+    <string name="component_diag_versions">Dein Gerätemodell und die Versionen von Android und Fluidify</string>
+    <string name="component_diag_excluded">Nie enthalten</string>
+    <string name="component_diag_private">Deine Eingaben, Fotos und Dateien, dein Name und Konto, Standort und Netzwerkadresse</string>
+    <string name="component_diag_clear">Daten löschen</string>
+    <string name="component_diag_confirm">Berichte auf diesem Gerät löschen?</string>
+    <string name="component_diag_crash">Die App ist abgestürzt</string>
+    <string name="component_diag_anr">Die App reagierte nicht mehr</string>
+    <string name="component_diag_memory">Android hat die App geschlossen, um Speicher freizugeben</string>
+    <string name="component_diag_native">Die App ist im nativen Code abgestürzt</string>
+    <string name="component_diag_resources">Android hat die App wegen zu hoher Auslastung geschlossen</string>
+    <string name="component_diag_start">Die App konnte nicht starten</string>
+    <string name="component_diag_frozen">Android hat die angehaltene App geschlossen</string>
+    <string name="component_diag_exit">Android hat die App geschlossen</string>
+    <string name="component_diag_page">Frames von „%1$s“</string>
+    <plurals name="component_diag_frames">
+        <item quantity="one">%1$d Frame</item>
+        <item quantity="other">%1$d Frames</item>
+    </plurals>
+    <plurals name="component_diag_slow_frames">
+        <item quantity="one">%1$d langsam</item>
+        <item quantity="other">%1$d langsam</item>
+    </plurals>
+    <plurals name="component_diag_hangs">
+        <item quantity="one">%1$d Hänger</item>
+        <item quantity="other">%1$d Hänger</item>
+    </plurals>
+
+    <!-- Updates -->
+    <string name="component_update_title">Update %1$s</string>
+    <string name="component_update_skip">Diese Version überspringen</string>
+    <string name="component_update_working">Wird aktualisiert…</string>
+    <string name="component_update_permission">Android braucht deine Erlaubnis, damit Fluidify Updates installieren kann. Das ist nur einmal nötig.</string>
+    <string name="component_update_installed">Update installiert</string>
+    <string name="component_update_failed">Update fehlgeschlagen</string>
+    <string name="component_update_verifying">Datei wird geprüft…</string>
+    <string name="component_update_installing">Wird installiert…</string>
+    <string name="component_update_progress">Download · %1$d %%</string>
+    <string name="component_update_bytes">%1$s von %2$s heruntergeladen · %3$d %%</string>
+    <string name="component_update_current">Installierte Version</string>
+    <string name="component_update_stable">Getestete Versionen.</string>
+    <string name="component_update_beta">Neue Funktionen kommen früher. Es können mehr Fehler auftreten.</string>
+    <string name="component_update_latest">Du hast die neueste Version für diesen Kanal.</string>
+    <string name="component_update_check_failed">Suche nach Updates fehlgeschlagen</string>
+    <string name="component_update_check_detail">Die Versionsliste konnte nicht geladen werden.</string>
+    <string name="component_update_install_version">%1$s installieren</string>
+    <string name="component_update_badge">Neu</string>
+    <string name="component_update_never">Noch nie geprüft</string>
+    <string name="component_update_now">Gerade geprüft</string>
+    <string name="component_update_minutes">Vor %1$d Min. geprüft</string>
+    <plurals name="component_update_hours">
+        <item quantity="one">Vor %1$d Stunde geprüft</item>
+        <item quantity="other">Vor %1$d Stunden geprüft</item>
+    </plurals>
+    <plurals name="component_update_days">
+        <item quantity="one">Vor %1$d Tag geprüft</item>
+        <item quantity="other">Vor %1$d Tagen geprüft</item>
+    </plurals>
+    <string name="component_update_error">Unbekannter Fehler</string>
+    <string name="component_update_wait">%1$s. Warte am besten auf WLAN oder versuche es später erneut.</string>
+    <string name="component_update_anyway">Trotzdem aktualisieren</string>
+
+    <!-- Conditions that can delay a download -->
+    <string name="component_roaming">Roaming ist aktiv</string>
+    <string name="component_metered">Getaktete Verbindung</string>
+    <string name="component_data_saver">Der Datensparmodus ist aktiv</string>
+    <string name="component_low_data">Der Modus für geringen Datenverbrauch ist aktiv</string>
+    <string name="component_power_save">Der Energiesparmodus ist aktiv</string>
+    <string name="component_hot">Dein Gerät ist heiß</string>
+
+    <!-- Problem report, including the preview -->
+    <string name="component_report">Problembericht</string>
+    <string name="component_report_no_text">(Keine Beschreibung)</string>
+    <string name="component_report_preparing">Datei wird vorbereitet…</string>
+    <string name="component_report_where">App und Gerät</string>
+    <string name="component_report_features">Aktive experimentelle Funktionen</string>
+    <string name="component_report_crashes">Letzte Abstürze</string>
+    <string name="component_report_log">Letzte Ereignisse</string>
+    <plurals name="component_report_log_count">
+        <item quantity="one">%1$d letztes Ereignis</item>
+        <item quantity="other">%1$d letzte Ereignisse</item>
+    </plurals>
+    <string name="component_report_image">Angehängter Screenshot (%1$s)</string>
+    <string name="component_report_by">Von %1$s über %2$s gemeldet</string>
+    <string name="component_report_from">Über %1$s gemeldet</string>
+    <string name="component_report_credit">Gemeldet von %1$s</string>
+    <string name="component_report_phone">Telefon</string>
+    <string name="component_report_screen">Bildschirm</string>
+    <string name="component_report_appearance">Darstellung</string>
+    <string name="component_report_light">Hell · Text %1$d %%</string>
+    <string name="component_report_dark">Dunkel · Text %1$d %%</string>
+    <string name="component_report_pending">(Wird beim Erstellen der Datei erfasst, bis zu %1$d Zeichen ohne persönliche Daten.)</string>
+    <string name="component_report_empty">(Die App hat keinen Text geliefert.)</string>
+    <string name="component_report_timeout">(Keine Antwort innerhalb von %1$d Sek.)</string>
+    <string name="component_report_error">(Text konnte nicht erfasst werden. Fehler %1$s.)</string>
+    <string name="component_report_cut">… %2$d von %1$d Zeichen vom Anfang und Ende übernommen …</string>
+    <string name="component_report_end">(Nur das Ende passt in die Vorschau.)</string>
+    <string name="component_report_omitted">(Der Text ist zu lang für die Vorschau.)</string>
+    <string name="component_report_files">In dieser Datei</string>
+    <string name="component_report_json">- %1$s · dieselben Daten im JSON-Format</string>
+    <string name="component_report_screenshot">- %1$s · Screenshot</string>
+    <plurals name="component_report_events">
+        <item quantity="one">- %1$s · %2$d letztes Ereignis</item>
+        <item quantity="other">- %1$s · %2$d letzte Ereignisse</item>
+    </plurals>
+    <string name="component_report_privacy">Das Gerät hat vor dem Erstellen des Berichts persönliche Daten wie E-Mail-Adressen, Telefonnummern, Schlüssel und Codes gefiltert.</string>
+
+    <!-- Messages supplied by the R38 installer to the update sheet -->
+    <string name="component_update_download_error">Das Update konnte nicht heruntergeladen werden.</string>
+    <string name="component_update_invalid">Android konnte die heruntergeladene Datei nicht lesen oder installieren.</string>
+    <string name="component_update_mismatch">Die heruntergeladene Datei entspricht nicht dem erwarteten Update.</string>
+    <string name="component_update_aborted">Die Installation wurde abgebrochen oder von Play Protect blockiert.</string>
+    <string name="component_update_blocked">Android hat die Installation blockiert.</string>
+    <string name="component_update_conflict">Die Signatur oder Version passt nicht zur installierten App.</string>
+    <string name="component_update_incompatible">Dieses Update ist mit deinem Gerät nicht kompatibel.</string>
+    <string name="component_update_storage">Für das Update ist nicht genug Speicherplatz frei.</string>
+    <string name="component_update_install_error">Das Update konnte nicht installiert werden.</string>
+</resources>

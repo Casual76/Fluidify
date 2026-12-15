@@ -84,6 +84,7 @@ import dev.antigravity.fluidengine.ui.fluid.release
 import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.update.LocalUpdateController
 import dev.lelonio.square.ui.theme.rememberFluidifyUpdateStrings
+import dev.lelonio.square.ui.theme.withAppWords
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -112,6 +113,7 @@ import dev.lelonio.square.data.Quality
 import dev.lelonio.square.data.QualityStore
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.Artwork
+import dev.lelonio.square.ui.components.appAccountLabels
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.InkDim
 import dev.lelonio.square.ui.theme.softShadow
@@ -319,7 +321,7 @@ fun SettingsScreen(
 
         if (open == null) item("pampa-account") {
             Section(null) {
-                dev.antigravity.fluidengine.account.ui.PampaAccountRow()
+                dev.antigravity.fluidengine.account.ui.PampaAccountRow(labels = appAccountLabels())
             }
         }
 
@@ -618,7 +620,7 @@ fun SettingsScreen(
         // channel to follow (the same setting as on the Watch page) and the way to install it.
         if (open == SettingsPage.About) {
             fluidUpdateSection(
-                state = update.state,
+                state = update.state.withAppWords(context.resources),
                 onCheck = update::check,
                 onInstall = update::install,
                 lastCheckedAtMillis = update.lastCheckedAtMillis,

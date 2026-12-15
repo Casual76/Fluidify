@@ -123,6 +123,7 @@
 
     <string name="soloist_badge_soloist">Soloist</string>
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
+    <string name="soloist_controls_reconnecting">Verbindung wird wiederhergestellt · Steuerung pausiert</string>
     <string name="soloist_badge_spoken">Spielt mit Soloist, %1$s</string>
     <string name="soloist_badge_title">Spielt mit Soloist</string>
     <string name="soloist_effects_off">Soloist spielt im Originaltempo und in der ursprünglichen Tonhöhe, ohne Hall, Karaoke oder die Überblendung von Fluidify. Sobald der integrierte Player übernimmt, gelten wieder deine Einstellungen.</string>

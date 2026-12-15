@@ -123,6 +123,7 @@
 
     <string name="soloist_badge_soloist">Soloist</string>
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
+    <string name="soloist_controls_reconnecting">Reconectando · controles indisponíveis</string>
     <string name="soloist_badge_spoken">Toca com o Soloist, %1$s</string>
     <string name="soloist_badge_title">Tocando com o Soloist</string>
     <string name="soloist_effects_off">O Soloist mantém a velocidade e o tom originais, sem reverberação, karaokê ou transição do Fluidify. Seus ajustes voltam a valer quando o player integrado assume a reprodução.</string>
