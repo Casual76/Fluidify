@@ -132,7 +132,7 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
   - 112 chiavi dei componenti nelle 8 lingue, con un controllo di completezza (`fb775562`).
   - Corse VM verdi: con Soloist 3.446, senza Soloist 3.012, nessuna caduta inotify.
   - **Revisione** con Neon xhigh dalle 01:1x.
-- **Resti del piano: UNITI alle 01:4x** (merge di `t3/fluidify-resti-piano` `311f37ba`). La revisione Neon (`revisioni/RESTI-PIANO-NEON.md`) dice «pronto con ritocchi»: D2 e la riga del lossless fatti bene, le traduzioni naturali. Un medio e tre minori, corretti a mano dall'orchestratore:
+- **Resti del piano: UNITI alle 01:3x** (merge di `t3/fluidify-resti-piano` `311f37ba`). La revisione Neon (`revisioni/RESTI-PIANO-NEON.md`) dice «pronto con ritocchi»: D2 e la riga del lossless fatti bene, le traduzioni naturali. Un medio e tre minori, corretti a mano dall'orchestratore:
   - errori del controllo e del download degli aggiornamenti nella lingua dell'app;
   - plurale italiano «altre attività»;
   - maiuscolo turco nel foglio del Laboratorio;
