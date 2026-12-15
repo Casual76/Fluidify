@@ -146,6 +146,10 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
   - V1–V16 corretti o passati all'engine come **FY-81…FY-83** (inviate): titolo compresso di `FluidScreen`, testo leggibile sotto il vetro, posizione del foglio su tablet.
   - Corse VM verdi: con Soloist 3.458, senza Soloist 3.024, `cargo test` 61.
   - **Revisione** con Opus high dalle 01:5x.
+- **Revisione dei difetti del tablet: «pronto con ritocchi»** (Opus high, `revisioni/DIFETTI-TAB-OPUS.md`). D2 nel Rust è giusto, la correzione d'avvio è intatta, le animazioni ferme in pausa lo sono davvero; D3, D5 e D4 sono convincenti.
+  - **Due medi:** ogni copertina nuova fa passare per un attimo il tema dall'Iris (`ArtworkColor`); V14 spegne in pausa tutta la riga attuale della playlist, non solo l'icona.
+  - **Un conflitto sicuro** con `t3/fluidify-4` in `PlayerScreen.kt` (karaoke con `available(soloistFront)`).
+  - **Minori:** righe di due tipi in Cerca; pacchetto del controller nella diagnostica di D1; lampo del messaggio sullo Store; due ruoli uguali in hindi; limite noto «Tyler, The Creator»; prove del collegamento.
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
