@@ -21,9 +21,9 @@ codice e dalle misure ancora da fare.
 |---|---|---|---|
 | D1 · Play dopo la pausa Connect | App, parziale | Bersaglio di Play e Avanti esteso a 52 dp nella fascia di 56 dp, Play a 48 dp nella barra compatta. Registro separato per trasporto, selezione e ripresa da disco. Nessun cambio alla precedenza delle code o al recupero d'avvio. | `InactiveDeviceResumeTest` con 50 brani e con la sessione Media3 reale, `TabPlaybackTest.miniPlayKeepsTheTapAboveTheNinthRow`. Dettagli sotto. |
 | D2 · Indietro in 3,85 s | App, Rust | Il comando locale sceglie sempre l'elemento precedente. La soglia dei 3 s vale ancora per il comando generico da Connect. | `previous::tests` a 0, 2.999, 3.000 e 26.000 ms. Tempo reale da rimisurare. |
-| D3 · Colore in pausa | Non difetto | La copertina ha priorità finché c'è un brano. Il caso «musica ferma» del calcolo è il lettore vuoto, oppure l'assenza del colore. Con copertina neutra si usa l'accento dell'app. | `SquareApp` passa `accent.takeIf { playback.hasItem }` al tema e alla barra. [PRESTAZIONI, M3](PRESTAZIONI.md), [R28, Copertina](../engine/R28.md), [prove A2 e A28](../PROVE-SESSIONE.md), `TabSelectionAccentTest`. L'attesa di T3 va aggiornata. |
+| D3 · Colore in pausa | Non difetto | La copertina ha priorità finché c'è un brano. Il caso «musica ferma» del calcolo è il lettore vuoto, oppure l'assenza del colore. Con copertina neutra si usa l'accento dell'app. | `SquareApp` passa `accent.takeIf { playback.hasItem }` al tema e alla barra. [PRESTAZIONI, M3](PRESTAZIONI.md), [R28, Copertina](../engine/R28.md), [prove A2 e A28](../PROVE-SESSIONE.md), `TabSelectionAccentTest`. Attesa corretta in T3. |
 | D4 · Store installato, nessuna indicazione | App | Quando manca il provider la riga spiega che serve aggiornare Pampa Store. Se il provider c'è ma il vetro condiviso manca, dice che le modifiche valgono solo qui. Il ritorno allo Store compare solo per un'eccezione a un valore condiviso. | `SharedGlassControlTest` con pacchetto assente, 1.9.1 senza provider, provider presente, valore condiviso ed eccezione. |
-| D5 · Trascinamento sul mini player | Non difetto | La fascia è il punto di partenza del gesto verticale di apertura. Avanti e Play cedono il trascinamento a quel gesto. La lista è sotto una superficie separata e non riceve quel contatto. | `SquareApp`, `draggable` sul contenitore, `FloatingMiniPlayer` con `YieldsToScroll`, `PlayerMorph`. T5 conferma che il trascinamento non avvia il comando. |
+| D5 · Trascinamento sul mini player | Non difetto | La fascia è il punto di partenza del gesto verticale di apertura. Avanti e Play cedono il trascinamento a quel gesto. La lista è sotto una superficie separata e non riceve quel contatto. | `SquareApp`, `draggable` sul contenitore, `FloatingMiniPlayer` con `YieldsToScroll`, `PlayerMorph`. T5 ora chiede di verificare anche l’apertura del lettore. |
 | D6 · Karaoke | App | Il tocco attiva la riduzione della voce al 50% la prima volta, poi riprende l'ultimo livello positivo del controllo. Un altro tocco spegne l'effetto. Il trascinamento lo regola. La chiusura a tempo riguarda la capsula. Traduzione sale insieme al cursore. | `TabPlaybackTest`, `I13PlayerAccessibilityTest`. Prima il valore restava a zero e i due bersagli si sovrapponevano. |
 | D7 · Disegno continuo | App | Fermati l'anello di attesa senza richiesta di Play e il ciclo dell'aura in pausa o coperta. Niente secondo vetro del mini player senza luce. Ridotti i risvegli durante l'ascolto e sospesa la lettura delle immagini video in pausa. | `TabPlaybackTest` con orologio controllato e osservatore delle modifiche Compose, `SkeletonBreathComposeTest`. Limiti sotto. |
 | V1 · Nome e avatar | App | Uso il nome del profilo verificato o la sua cache per account, anche online. Scarto il vecchio ripiego uguale all'ID. Senza nome resta solo Spotify. Senza foto mostro una sagoma proporzionata al cerchio. | `TabPlaybackTest.accountIdIsNeverAProfileName` e `missingArtworkNeverFillsTheTileWithAnOversizedInitial`. |
@@ -79,10 +79,12 @@ dimostra come sia stata selezionata la nona riga sul Tab. Scartare ogni selezion
 uno stop impedirebbe anche di scegliere un altro brano apposta.
 
 Alla prossima ripetizione, conservare le righe `SquarePlayer` tra pausa e primo carico.
-I nuovi messaggi `UI transport`, `UI selection` e `session requested playback resumption`
-separano le tre origini senza aggiungere nomi, URI o identificativi. Se compare solo
-`queue set` senza i marcatori dell'app, controllare anche la provenienza del comando
-Media3. Avanti e Indietro da un altro dispositivo non sono gesti locali.
+`UI transport`, `UI selection` e `session requested playback resumption` distinguono
+il comando di trasporto, la selezione nell'app e la ripresa da disco. Al passaggio per
+`onSetMediaItems` cercare `session selection by` seguito dal pacchetto del controller.
+Una scelta dall'orologio lascia anche `Wear selection` prima di impostare la coda.
+I due messaggi riportano dimensione e indice richiesti, senza titoli, URI o dati dell'account.
+L'indice del controller precede l'eventuale espansione di un singolo elemento di Auto.
 
 Per D2 l'app chiama `seekToPreviousMediaItem()` quando il precedente esiste. Sul primo brano
 senza precedente sceglie già `seekTo(0)`. Prima, trascorsi 3 s, Spirc tornava di nuovo all'inizio
@@ -214,3 +216,79 @@ o pubblicazione degli APK.
 |---|---|---|
 | app | arm64-v8a | `189c5c878a75191fbeba941f08cd4919c729f2992bf554e726143eb53f6fca4a` |
 | Wear | arm64-v8a, armeabi-v7a | `2b4306ef9e150cca6d05c2af84458aeaa4041077e2e9efdf7bd475775e21d7af` |
+
+## Ritocchi dopo la revisione e Integrazione 9
+
+Il 15 dicembre 2026 ho unito `origin/t3/fluidify-4` (`10dcd9b4`) a `2f66cd2b` nel commit
+`afac165b`. La [revisione Opus](../revisioni/DIFETTI-TAB-OPUS.md) aveva previsto l'unico
+conflitto, in `PlayerScreen.kt`. Ho conservato la `Column` che misura insieme Traduzione
+e Karaoke e ho applicato `SoloistPlayerEffects.available(soloistFront)` al solo quadrante.
+`PlayerPanel.kt`, il secondo controllo in `PlayerScreen.kt`, `SquareApp.kt` e
+`SettingsScreen.kt` si sono uniti automaticamente. Restano inclusi anche la riga del lossless
+e i testi dei componenti nelle otto lingue. Fluid Engine è rimasto a R38 (`2f13ea06`).
+
+| Punto | Intervento | Verifica |
+|---|---|---|
+| D2 del piano e D6 del Tab | Con Soloist in primo piano il quadrante scompare e Traduzione resta azionabile. | `SoloistEffectsUiTest` e `TabPlaybackTest.theExpandedDialLeavesTranslationReachable`. |
+| D3 e V7 | Il colore e la tavolozza precedenti restano fino alla nuova lettura. Si azzerano se manca l'URL o la lettura fallisce. | `ArtworkColorTest` blocca la seconda copertina fuori cache e registra ogni valore passato al tema. Verifica anche errore, ritorno alla prima copertina e URL nullo. |
+| V14 | `mediaId` determina la scheda evidenziata e il grassetto. `isPlaying` governa solo la forma d'onda. | `TabPlaybackTest.pausedTrackHasNoPlaybackBadge` legge peso del titolo e presenza dell'icona nella playlist durante ascolto, pausa, buffering del secondo brano e ripresa. |
+| V12 | Un solo `FluidListRow` per tutti i risultati. La «E» ha un'annotazione vocale nella lingua dell'app e precede l'artista. Il badge dei testi usa sempre `labels`. | `SearchHistoryUiTest` controlla la posizione della «E», l'annotazione, il tocco e le coordinate dei badge a parità di titolo. |
+| D1 | Aggiunti il pacchetto del controller Media3 e il marcatore di selezione da Wear. | `I06MediaBrowseIngressTest` legge il registro del controller. Verifica del punto di chiamata in `PhoneWearBridge`. `InactiveDeviceResumeTest` copre anche il nono brano mostrato in standby dopo il rilascio del dispositivo. |
+| D4 | Con provider presente si attende il primo valore di `appearanceOrigin` prima di segnalare l'assenza del vetro condiviso. | `SharedGlassControlTest` distingue attesa, origine risolta senza vetro, valore condiviso ed eccezione locale. |
+| V8 | In hindi «गीत रचयिता» indica l'autore, «गीतकार» il paroliere. | `TabPlaybackTest.hindiKeepsSongwriterAndLyricistAsSeparateCredits` verifica entrambi i ruoli sulla stessa persona dopo la deduplicazione. Negli XML ciascuna delle otto lingue ha dodici ruoli distinti. Resta la verifica linguistica con un madrelingua. |
+| V9 | Limite noto dei crediti vecchi, descritto sotto. | Lettura di `ListeningRepository.aggregate`. Nessun cambio al conteggio. |
+| V15 | Prova di apertura e chiusura sul vero `SquareApp`, con un brano salvato e il controller ancora assente. | `SquareAppPlayerTest` controlla nell'albero di accessibilità sia Home sia il pulsante Cerca della barra, prima, durante e dopo l'apertura. |
+| T3 e T5 | Aggiornati i [copioni](../PROVE-TAB-4-0.md). La pausa conserva il colore della copertina. Il trascinamento verso l'alto da Avanti o Play/Pausa sulla pillola apre il lettore. | Verifica delle attese rispetto al codice. Nessuna prova fisica. |
+
+**Limite noto di V9.** Se una vecchia riga senza crediti strutturati contiene «Tyler, The Creator»
+e nello stesso riepilogo compare anche un artista «Tyler», il nome può essere diviso in «Tyler»
+e «The Creator». Il riepilogo può così attribuire ascolti agli artisti sbagliati. I crediti
+strutturati conservano il nome intero.
+
+**D1 resta aperto sul Tab.** Una proiezione dell'ultimo brano dell'account può cambiare ciò che
+si vede mentre la coda locale resta ferma. La prova ritira la proiezione prima di premere Play.
+Non dimostra l'origine del `queue set` all'indice 8 osservato sul tablet. Restano da verificare
+anche il disegno a riposo con `gfxinfo` e la lettura di TalkBack su Android 17.
+
+### Corse di Integrazione 9
+
+VM Cloud Linux, nessun dispositivo. Per ogni corsa Gradle ho usato
+`gradle-slots`, Java 21.0.13.1, `JAVA_TOOL_OPTIONS="-Duser.language=it -Duser.country=IT"` e
+`bash gradlew.lf -Pkotlin.daemon.jvmargs=-Xmx4096m --max-workers=2 --no-daemon --no-watch-fs --no-build-cache --continue`.
+Le due configurazioni complete usano i [task indicati sopra](#task-delle-due-configurazioni),
+in sequenza. Ho archiviato log e XML locali in `build/integr9/`.
+
+| Prove mirate con Soloist | Esito | Riscontro |
+|---|---|---|
+| `fy-i9-ritocchi` | 92 su 94, 3 min 2 s | La prima prova di `SquareApp` richiedeva AndroidKeyStore, assente in Robolectric. Quella della copertina è scaduta in attesa dell'avvio della seconda lettura. |
+| `fy-i9-due-prove` | **PASS**, 2 su 2, 41 s | Ho usato due archivi di prova vuoti per gli account e sincronizzato la lettura dopo la ricomposizione. Le prove usano il vero `MainViewModel` e immagini sintetiche tramite Coil. |
+| `fy-i9-colore-prima` | **FAIL atteso**, 46 s | Dopo il timeout nella prima corsa completa ho fatto elaborare i richiami di Coil sul looper principale di Robolectric a ogni controllo, mantenendo il limite di 5 s. Con `ArtworkColor.kt` di `afac165b` la prova ha trovato `null` al posto del rosso precedente durante la seconda lettura. |
+| `fy-i9-colore-dieci` | **PASS**, 10 su 10, 42 s | Dieci ripetizioni locali con URL distinti e codice corretto. La suite definitiva conserva un solo caso di regressione. |
+
+La prima corsa completa `fy-integr9-con-soloist` su `86d0c7b2` ha assemblato entrambi
+gli APK e superato la verifica del manifest. È terminata in 16 min 2 s con 3.474 prove
+riuscite su 3.475. L'unico errore è stato il timeout di `ArtworkColorTest` già visto
+nella corsa mirata. Il rilancio su `5cc9022e` cambia solo la sincronizzazione del test.
+Ho spostato gli XML precedenti prima di ogni corsa completa per ottenere nuovi esiti
+anche per i moduli invariati.
+
+| Corsa finale su `5cc9022e` | Esito e durata | Prove | Manifest release |
+|---|---|---|---|
+| `fy-integr9-con-soloist-2` | **PASS**, 12 min 25 s | 3.475 in 468 classi. App 2.837, core 63, Soloist 274, Wear 204, wear-protocol 97. | 89 voci identiche a `release-soloist.txt`. |
+| `fy-integr9-senza-soloist` | **PASS**, 12 min 19 s | 3.041 in 417 classi. App 2.837 e Wear 204. | 85 voci identiche a `release.txt`. |
+| `cargo test --lib` in `native/` | **PASS**, 51 s con la compilazione | 61 prove, incluse le due per Indietro. Zero fallite o ignorate. | — |
+
+Tutte le corse Gradle hanno atteso 0 s in coda. Le due corse Gradle finali hanno
+rieseguito tutte le prove. Gli XML riportano zero fallimenti, errori o prove saltate.
+Ho confrontato anche i nomi delle prove di app e Wear fra le due configurazioni, che coincidono.
+In entrambi i log compare ancora `Exception in thread "DefaultDispatcher-worker-3 @coroutine#54965"`
+senza tipo né pila. I rapporti JUnit non permettono di attribuirla a una prova.
+
+La compilazione del core ha prodotto `libsquarecore.so` per `arm64-v8a` e `armeabi-v7a`.
+Ho controllato il contenuto degli APK debug locali generati nella prima corsa con Soloist.
+Nel rilancio Gradle ha riutilizzato gli stessi APK. Non sono stati installati o pubblicati.
+
+| APK | ABI di libsquarecore | SHA-256 |
+|---|---|---|
+| app | arm64-v8a | `d74e88725f6f4279cc51f7691286b0e76efc5908c79ed8bbad7fe13cc40427d5` |
+| Wear | arm64-v8a, armeabi-v7a | `7d17b985319eda99c48e5d6c182f6513b01f1577b50ede48a2d6610934490c99` |
