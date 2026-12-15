@@ -948,7 +948,7 @@ impl SpircTask {
             SpircCommand::Play => self.handle_play(),
             SpircCommand::PlayPause => self.handle_play_pause(),
             SpircCommand::Pause => self.handle_pause(),
-            SpircCommand::Prev => self.handle_prev()?,
+            SpircCommand::Prev => self.handle_prev(crate::previous::Previous::Item)?,
             SpircCommand::Next => {
                 // LOCAL PATCH: not if the queue has just moved on its own.
                 //
@@ -1584,7 +1584,7 @@ impl SpircTask {
                 }
             }
             SkipNext(skip_next) => self.handle_next(skip_next.track.map(|t| t.uri))?,
-            SkipPrev(_) => self.handle_prev()?,
+            SkipPrev(_) => self.handle_prev(crate::previous::Previous::Connect)?,
             Resume(_) if matches!(self.play_status, SpircPlayStatus::Stopped) => {
                 self.load_track(true, 0)?
             }
@@ -2224,11 +2224,8 @@ impl SpircTask {
         }
     }
 
-    fn handle_prev(&mut self) -> Result<(), Error> {
-        // Previous behaves differently based on the position
-        // Under 3s it goes to the previous song (starts playing)
-        // Over 3s it seeks to zero (retains previous play status)
-        if self.position() < 3000 {
+    fn handle_prev(&mut self, command: crate::previous::Previous) -> Result<(), Error> {
+        if command.changes_item(self.position()) {
             let repeat_context = self.connect_state.repeat_context();
             match self.connect_state.prev_track()? {
                 None if repeat_context => self.connect_state.reset_playback_to_position(None)?,
