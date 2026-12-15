@@ -31,3 +31,16 @@ consegna (`WatchInstaller`/`WatchAdb`, `WatchUpdateCoordinator`, `WearChannelIo`
 - Nel `manifest.json` la sezione `app.wear` la scrive il publisher leggendo l'APK firmato. `manifest-wear.json` non serve
   più. L'APK per orologio va come asset della stessa release GitHub del telefono.
 - Fino ad allora la nostra consegna resta com'è e non ci si fanno lavori nuovi.
+
+## Risposte dello Store (15/12)
+
+- **Store mancante:** si apre `https://github.com/Casual76/Pampa-store/releases/latest` con `ACTION_VIEW`, senza `setPackage`.
+- **Build di prova:** nel link va `BuildConfig.APPLICATION_ID`; il pacchetto dello Store è `com.pampa.store` in release e
+  `com.pampa.store.debug` in debug. Lo Store di prova riconduce `<pacchetto>.debug` a `<pacchetto>`. **Le nostre build di
+  prova finiscono in `.e4`, non in `.debug`:** chiesto allo Store se accetta anche `.e4` (15/12).
+- **`versionCode`:** lo stesso del telefono va bene. Lo Store confronta solo fra build per orologio; ogni nuova build per
+  orologio deve avere un numero più alto della precedente. Riconosce l'APK da `uses-feature` e `com.pampa.store.WEAR_APK`.
+- **Decisioni di Alessio sullo Store per l'orologio:** sul polso gestione e catalogo; senza telefono, dopo 7 giorni
+  l'orologio aggiorna da solo le app installate se l'opzione è attiva, è in carica e su un Wi-Fi senza costi; un invio
+  interrotto riparte da zero; le app già installate passano allo Store al primo aggiornamento, con una conferma sul polso
+  e i dati intatti. Il passaggio coordinato viene dopo la prova O1 dello Store sul Galaxy Watch 7.
