@@ -259,7 +259,6 @@
     <string name="quality_high">Haute</string>
     <string name="quality_medium">Moyenne</string>
     <string name="quality_low">Basse</string>
-    <string name="quality_auto_note">Automatique part de l\'estimation de la connexion puis suit la musique : un morceau qui se coupe ou qui tarde à démarrer la fait descendre d\'un cran, et plusieurs morceaux rapides la font remonter.</string>
     <string name="quality_restarts">La changer recharge le titre en cours.</string>
     <string name="premium_required">Fluidify demande Spotify Premium. Un compte gratuit peut se connecter, mais Spotify ne diffuse pas vers un client comme celui-ci.</string>
     <string name="playback_refused">Spotify n\'autorise pas la lecture de morceaux pour le moment. Réessayez dans quelques minutes. Si cela persiste, déconnectez-vous puis reconnectez-vous.</string>
@@ -284,10 +283,6 @@
     <string name="crossfade_note">Un morceau se fond dans le suivant. Seulement quand il se termine seul, pas quand vous passez au suivant.</string>
     <string name="page_playback">Lecture</string>
     <string name="page_app">Application</string>
-    <string name="page_account_summary">Votre compte, l’application Web API et la déconnexion</string>
-    <string name="page_playback_summary">D\'où vient la musique, qualité, téléchargements et fondu</string>
-    <string name="page_app_summary">Langue, verre et barre du bas</string>
-    <string name="page_about_summary">Version, autorisations, licences et développeur</string>
     <string name="playing_on">Lecture sur %1$s</string>
     <string name="switching">Transfert…</string>
     <string name="in_a_playlist">Déjà dans une playlist</string>
@@ -299,7 +294,6 @@
     <string name="liked_songs">Titres likés</string>
     <string name="local_files">Fichiers locaux</string>
     <string name="show_local_files">Afficher les fichiers locaux</string>
-    <string name="show_local_files_note">Ajoute en haut de votre bibliothèque une étagère avec la musique stockée sur ce téléphone.</string>
     <string name="local_files_needs_permission">Fluidify peut voir la musique de ce téléphone si vous l\'autorisez.</string>
     <string name="local_files_allow">Autoriser</string>
     <string name="pinned">Épinglée</string>
@@ -332,7 +326,6 @@
     <string name="glass_reset">Revenir au profil</string>
 
     <string name="bar_folds">La barre se replie</string>
-    <string name="bar_folds_note">La barre du bas se réduit en pastille quand vous faites défiler. C\'est l\'animation la plus coûteuse de l\'application : la désactiver est plus fluide sur les téléphones anciens.</string>
     <string name="delete_playlist_title">Supprimer cette playlist ?</string>
     <string name="delete_playlist_message">%1$s disparaîtra de tous les appareils de ce compte, sans retour possible.</string>
     <string name="glass_indicator">Onglet actif</string>
@@ -370,11 +363,9 @@
     <string name="download_waiting_network">En attente d\'une connexion</string>
     <string name="download_waiting_engine">En attente de Spotify</string>
     <string name="download_quality">Qualité des téléchargements</string>
-    <string name="download_quality_note">La qualité à laquelle un téléchargement est gardé. Pas d\'automatique ici : un téléchargement se fait une fois et reste, il ne devrait donc pas être la copie que la connexion permettait à cette minute.</string>
     <string name="download_wifi_only">Télécharger uniquement en Wi‑Fi</string>
     <string name="download_wifi_only_note">En données mobiles les téléchargements patientent, et repartent seuls dès que le Wi‑Fi revient.</string>
     <string name="download_liked_songs">Garder les Titres likés hors connexion</string>
-    <string name="download_liked_songs_note">Télécharge tout ce que vous avez liké, et suit chaque cœur ajouté ou retiré.</string>
     <string name="download_storage">Stockage</string>
     <string name="download_storage_used">%1$s occupés par les téléchargements</string>
     <string name="remove_all_downloads">Retirer tous les téléchargements</string>
@@ -392,7 +383,6 @@
     <string name="download_retry_failed">Réessayer</string>
     <string name="downloaded_tracks">Titres téléchargés</string>
     <string name="offline_mode">Mode hors connexion</string>
-    <string name="offline_mode_note">Ne lire que ce qui est téléchargé, sans rien demander à Spotify.</string>
     <string name="offline_banner_no_network">Hors connexion — aucune connexion</string>
     <string name="offline_banner_slow">Hors connexion — le réseau est moins bon que vos téléchargements</string>
     <string name="offline_banner_manual">Hors connexion — vous l\'avez activé</string>
@@ -411,7 +401,6 @@
     <string name="fluid_appearance_local_choice">Seulement dans cette app</string>
     <string name="fluid_appearance_follow_shared">Suivre à nouveau Pampa Store</string>
     <string name="fluid_appearance_follow_shared_detail">Les choix faits dans cette app redeviennent ceux de Pampa Store.</string>
-    <string name="theme_note">Le clair tire la pochette vers le papier, le sombre la tire vers le noir. C&#8217;est la même page, lue dans deux sens.</string>
     <string name="sleep_timer">Minuteur</string>
     <string name="sleep_timer_minutes">%1$d min</string>
     <string name="sleep_timer_track_end">Fin du morceau</string>
@@ -430,7 +419,6 @@
     <string name="widget_label_row">Lecture en cours</string>
     <string name="widget_description_row">La pochette, ce qui joue, et les trois boutons.</string>
     <string name="widget_add_row">Ajouter la ligne à l&#8217;écran d&#8217;accueil</string>
-    <string name="widget_add_note">La pochette derrière, ce qui joue, et les trois boutons. Il suit le thème de l&#8217;application.</string>
     <string name="widget_nothing_playing_hint">Ouvrez Fluidify et appuyez sur lecture</string>
     <string name="library_offline">Contenu téléchargé affiché.</string>
     <string name="library_offline_action">Réessayer</string>
@@ -439,7 +427,6 @@
 
     <!-- The watch companion. -->
     <string name="page_watch">Montre</string>
-    <string name="page_watch_summary">Fluidify sur Wear OS, mises à jour</string>
     <string name="watch_status">Montre</string>
     <string name="watch_none">Aucune montre avec Fluidify</string>
     <string name="watch_version">Version sur la montre</string>
@@ -524,7 +511,6 @@
         <item quantity="many">%1$d modifications attendent la montre et seront envoyées dès qu\'elle sera de nouveau à portée</item>
     </plurals>
     <string name="audio_light_title">Lumière réactive à la musique</string>
-    <string name="audio_light_note">La lumière du lecteur et du mini-lecteur suit la musique.</string>
     <string name="audio_light_section">Lumière du lecteur</string>
     <string name="unknown">Inconnu</string>
     <string name="kbps_value">%1$d kbps</string>

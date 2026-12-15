@@ -162,7 +162,7 @@ class AirPodsC3GesturePagesTest {
 
     @Test fun ordinaryHeadPageDoesNotMountGraphAndDiagnosticsDoes() {
         var diagnostics by mutableStateOf(false)
-        mount { Column { if (diagnostics) DiagnosticsPage(state(), {}) else HeadGesturesPage(state(), {}) } }
+        mount { Column { if (diagnostics) DiagnosticsPage(state(), {}, {}) else HeadGesturesPage(state(), {}) } }
         compose.onAllNodesWithTag("airpods-head-diagnostics").assertCountEquals(0)
         compose.onNodeWithTag("airpods-gesture-NOD").assertExists()
         compose.runOnIdle { diagnostics = true }

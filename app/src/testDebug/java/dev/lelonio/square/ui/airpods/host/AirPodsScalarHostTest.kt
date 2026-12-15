@@ -34,6 +34,7 @@ class AirPodsScalarHostTest {
     @Test fun allFamiliesKeepRxSeparateFromPendingAndDecodeDifferentAndMatchingValues() {
         HostProtocolFixture().use { f ->
             f.start()
+            f.enableAutomations()
             for (c in ScalarHostCases.all) {
                 f.receiveScalar(c.initial.hex, c.property, c.initial.number)
                 val previous = f.observed(c.property)
@@ -128,6 +129,7 @@ class AirPodsScalarHostTest {
     @Test fun recognizedModelWithoutCapabilitiesStillSendsGatedFamiliesLikeUpstream() {
         HostProtocolFixture().use { f ->
             f.start()
+            f.enableAutomations()
             f.receiveModel(ScalarHostCases.INFORMATION_A1523, "A1523")
             assertTrue(f.host.state.value.controlsReady)
             for (c in ScalarHostCases.all) {

@@ -275,7 +275,6 @@
     <string name="quality_high">High</string>
     <string name="quality_medium">Medium</string>
     <string name="quality_low">Low</string>
-    <string name="quality_auto_note">Automatic starts from the connection\'s own estimate and then follows the music: a track that stalls or is slow to start drops it a step, and several quick ones in a row raise it again.</string>
     <string name="quality_restarts">Changing this reloads what is playing.</string>
     <string name="premium_required">Fluidify needs Spotify Premium. A free account can sign in, but Spotify does not stream to a client like this one.</string>
     <string name="playback_refused">Spotify isn\'t letting songs play right now. Try again in a few minutes. If it keeps happening, sign out and sign in again.</string>
@@ -299,10 +298,6 @@
     <string name="crossfade_note">One track dissolves into the next. Only where a track ends on its own, not when you skip.</string>
     <string name="page_playback">Playback</string>
     <string name="page_app">App</string>
-    <string name="page_account_summary">Your account, the Web API application and signing out</string>
-    <string name="page_playback_summary">Where the music comes from, quality, downloads and crossfade</string>
-    <string name="page_app_summary">Language, glass and the bottom bar</string>
-    <string name="page_about_summary">Version, permissions, licences and the developer</string>
     <string name="playing_on">Playing on %1$s</string>
     <string name="switching">Switching…</string>
     <string name="in_a_playlist">Already in a playlist</string>
@@ -314,7 +309,6 @@
     <string name="liked_songs">Liked Songs</string>
     <string name="local_files">Local files</string>
     <string name="show_local_files">Show local files</string>
-    <string name="show_local_files_note">Adds a shelf at the top of your library for music stored on this phone.</string>
     <string name="local_files_needs_permission">Fluidify can see the music on this phone once you allow it.</string>
     <string name="local_files_allow">Allow</string>
     <string name="pinned">Pinned</string>
@@ -347,7 +341,6 @@
     <string name="glass_reset">Back to the profile</string>
 
     <string name="bar_folds">Bar folds away</string>
-    <string name="bar_folds_note">The bottom bar shrinks to a pill as you scroll. The app\'s most expensive animation: off is smoother on older phones.</string>
     <string name="delete_playlist_title">Delete this playlist?</string>
     <string name="delete_playlist_message">%1$s will be gone from every device on this account, and there is no way back.</string>
     <string name="glass_indicator">Active tab</string>
@@ -384,11 +377,9 @@
     <string name="download_waiting_network">Waiting for a connection</string>
     <string name="download_waiting_engine">Waiting for Spotify</string>
     <string name="download_quality">Download quality</string>
-    <string name="download_quality_note">What a download is kept at. There is no automatic setting here: a download happens once and stays, so it should not be the copy your connection happened to allow that minute.</string>
     <string name="download_wifi_only">Download over Wi‑Fi only</string>
     <string name="download_wifi_only_note">On mobile data downloads wait, and start again by themselves once you are on Wi‑Fi.</string>
     <string name="download_liked_songs">Keep Liked Songs offline</string>
-    <string name="download_liked_songs_note">Downloads everything you have liked, and follows every heart you add or remove.</string>
     <string name="download_storage">Storage</string>
     <string name="download_storage_used">%1$s used by downloads</string>
     <string name="remove_all_downloads">Remove all downloads</string>
@@ -404,7 +395,6 @@
     <string name="download_retry_failed">Try again</string>
     <string name="downloaded_tracks">Downloaded songs</string>
     <string name="offline_mode">Offline mode</string>
-    <string name="offline_mode_note">Play only what is downloaded, and ask Spotify for nothing.</string>
     <string name="offline_banner_no_network">Offline — no connection</string>
     <string name="offline_banner_slow">Offline — the connection is worse than your downloads</string>
     <string name="offline_banner_manual">Offline — you turned this on</string>
@@ -415,7 +405,6 @@
     <string name="fluid_appearance_theme_dark">Dark</string>
     <string name="fluid_appearance_pure_black">Pure black</string>
     <string name="fluid_appearance_pure_black_detail">Black backgrounds in the dark theme, for OLED screens.</string>
-    <string name="theme_note">Light takes the cover up towards paper, dark takes it down towards the floor. It is the same page, read in two directions.</string>
     <string name="sleep_timer">Sleep timer</string>
     <string name="sleep_timer_minutes">%1$d min</string>
     <string name="sleep_timer_track_end">End of track</string>
@@ -434,7 +423,6 @@
     <string name="widget_label_row">Now playing</string>
     <string name="widget_description_row">The cover, what is playing, and the three buttons.</string>
     <string name="widget_add_row">Add the row to the home screen</string>
-    <string name="widget_add_note">The cover behind, what is playing, and the three buttons. It follows the app&#8217;s theme.</string>
     <string name="widget_nothing_playing_hint">Open Fluidify and press play</string>
     <string name="library_offline">Showing downloaded content.</string>
     <string name="library_offline_action">Try again</string>
@@ -443,7 +431,6 @@
 
     <!-- The watch companion. -->
     <string name="page_watch">Watch</string>
-    <string name="page_watch_summary">Fluidify on Wear OS, updates</string>
     <string name="watch_status">Watch</string>
     <string name="watch_none">No watch with Fluidify yet</string>
     <string name="watch_version">Version on the watch</string>
@@ -526,7 +513,6 @@
         <item quantity="other">%1$d changes are waiting for the watch and go as soon as it is back in reach</item>
     </plurals>
     <string name="audio_light_title">Music-reactive light</string>
-    <string name="audio_light_note">Light in the player and mini player follows the music.</string>
     <string name="audio_light_section">Player light</string>
     <string name="unknown">Unknown</string>
     <string name="kbps_value">%1$d kbps</string>

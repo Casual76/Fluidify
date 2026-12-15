@@ -18,6 +18,7 @@ class AacpPlatformException(val reason: String, cause: Throwable? = null) : Ille
 
 /** No class initializer loads JNI. Called only by an explicitly enabled/diagnostic session. */
 object AirPodsSocket {
+    internal const val SERVICE_UUID = "74ec2172-0bad-4d01-8f77-997b2be0722a"
     private external fun enableExemptions(): Boolean
     @Synchronized private fun preparePlatform() {
         try {
@@ -34,7 +35,7 @@ object AirPodsSocket {
     fun create(adapter: BluetoothAdapter, device: BluetoothDevice): AacpTransport {
         require(device.bondState == BluetoothDevice.BOND_BONDED) { "Select a bonded device" }
         preparePlatform()
-        val uuid = ParcelUuid.fromString("74ec2172-0bad-4d01-8f77-997b2be0722a")
+        val uuid = ParcelUuid.fromString(SERVICE_UUID)
         // TYPE_L2CAP=3 is BR/EDR; the public LE channel APIs are intentionally not used.
         val specs = listOf(
             arrayOf(adapter, device, 3, true, true, 0x1001, uuid),

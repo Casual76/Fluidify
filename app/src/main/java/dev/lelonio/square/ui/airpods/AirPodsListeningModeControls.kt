@@ -76,7 +76,7 @@ internal fun AirPodsQuickContent(state: AirPodsUiState, dispatch: (AirPodsUiActi
             StatusLine(stringResource(state.connectionSummary()), state.connectionKind(),
                 style = MaterialTheme.typography.bodyMedium)
             // Where the capsule can be seen without a connection (the player), asking for one is here.
-            if (!state.profileConnected && state.allowed("setup.CONNECT")) FluidListGroup {
+            if (!state.profileConnected && state.allowed("setup.CONNECT")) FluidListGroup(glass = false) {
                 SetupButton(state, SetupAction.CONNECT, R.string.airpods_feature_connect, dispatch)
             }
         }
@@ -86,12 +86,9 @@ internal fun AirPodsQuickContent(state: AirPodsUiState, dispatch: (AirPodsUiActi
         }
         val conversation = AirPodsProperties.spec(CommandProperty.CONVERSATION)
         if (conversation != null && state.identity?.let(conversation::candidate) == true) {
-            FluidListGroup { MainSwitchRow(state, conversation, dispatch) }
+            FluidListGroup(glass = false) { MainSwitchRow(state, conversation, dispatch) }
             SettingsPageFailure(state, AirPodsSettingsPage.Main, property = conversation.property)
         }
-        if (!state.pair.host.automationsEnabled)
-            Text(stringResource(R.string.airpods_reason_automations_off), style = MaterialTheme.typography.bodySmall)
-
     }
 }
 

@@ -58,7 +58,8 @@ class AirPodsC4MainPageTest {
 
     @Test fun mainHasSimpleEffectiveSwitchesAndAnInlineAdaptiveSliderWithoutAConfirmation() {
         val actions = mutableListOf<AirPodsUiAction>()
-        val base = ready()
+        val base = ready().copy(pair = uiFixture().pair.copy(host =
+            uiFixture().pair.host.copy(automationsEnabled = true)))
         val state = base.copy(domain = base.domain.copy(desired = mapOf(CommandProperty.CONVERSATION to
             DesiredProperty(PropertyValue.Number(1), 1, base.domain.generation, DesiredStatus.WRITING, base.nowMs))))
         mount { AirPodsSettingsContent(state, actions::add) }
@@ -77,7 +78,7 @@ class AirPodsC4MainPageTest {
         compose.onNodeWithTag("airpods-main-failure").assertDoesNotExist()
         compose.onNodeWithTag("airpods-open-AdaptiveStrength").assertDoesNotExist()
         compose.onNodeWithTag("airpods-property-${CommandProperty.AUTO_ANC_STRENGTH}").assertExists()
-        for (page in listOf(AirPodsSettingsPage.Setup, AirPodsSettingsPage.Automations)) {
+        for (page in listOf(AirPodsSettingsPage.Diagnostics, AirPodsSettingsPage.Automations)) {
             compose.onNodeWithTag("airpods-open-$page").performScrollTo().assertHasClickAction()
         }
     }
@@ -100,7 +101,8 @@ class AirPodsC4MainPageTest {
     }
 
     @Test fun aModelWithoutAdaptiveAudioHasNoAdaptiveSlider() {
-        val base = ready()
+        val base = ready().copy(pair = uiFixture().pair.copy(host =
+            uiFixture().pair.host.copy(automationsEnabled = true)))
         val state = base.copy(domain = base.domain.copy(identityReceived =
             Received(AirPodsIdentity("A2084", "Apple Inc.", "fixture"), base.nowMs, base.domain.generation)))
         mount { AirPodsSettingsContent(state, {}) }
@@ -154,7 +156,8 @@ class AirPodsC4MainPageTest {
         mount { AirPodsQuickContent(state, {}) }
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         compose.onNodeWithText(context.getString(R.string.airpods_c4_save_failed)).assertExists()
-        compose.onNodeWithText(context.getString(R.string.airpods_reason_automations_off)).assertExists()
+        compose.onNodeWithTag("airpods-switch-CONVERSATION").assertIsNotEnabled()
+            .assert(hasContentDescription(context.getString(R.string.airpods_reason_automations_off), substring = true))
     }
 
 }

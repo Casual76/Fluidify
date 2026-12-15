@@ -43,6 +43,8 @@ interface BluetoothRuntimeFacts {
     fun bonded(address: PairAddress) = bond(address) == BondFact.BONDED
     fun connection(address: PairAddress): ProfileConnection
     fun connected(address: PairAddress) = connection(address) == ProfileConnection.CONNECTED
+    /** Null while A2DP is unavailable. Never enumerate unrelated bonds on the automatic path. */
+    fun connectedAudio(): List<ConnectedAudio>? = emptyList()
     fun prepare()
     /** null means request refused/failed; there is no automatic retry. */
     fun whenProfileReady(ready: () -> Unit): AutoCloseable?
@@ -104,6 +106,19 @@ class AndroidBluetoothFacts @JvmOverloads constructor(private val context: Conte
             else -> BondFact.UNKNOWN
         }
     }.getOrDefault(BondFact.UNKNOWN)
+    override fun connectedAudio(): List<ConnectedAudio>? {
+        if (!permitted()) return emptyList()
+        val proxy = a2dp ?: return null
+        return runCatching {
+            proxy.connectedDevices.mapNotNull { device ->
+                val pair = PairAddress(device.address)
+                if (!bonded(pair)) return@mapNotNull null
+                ConnectedAudio(pair, device.name, device.uuids.orEmpty().any {
+                    it.toString().equals(dev.lelonio.square.airpods.AirPodsSocket.SERVICE_UUID, ignoreCase = true)
+                })
+            }
+        }.getOrDefault(emptyList())
+    }
     override fun connection(address: PairAddress): ProfileConnection {
         if (!permitted()) return ProfileConnection.DISCONNECTED
         val proxy = a2dp ?: return ProfileConnection.UNRESOLVED

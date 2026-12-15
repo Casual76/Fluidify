@@ -23,6 +23,7 @@
 
     <!-- Pampa -->
     <string name="component_account">Cuenta de Pampa</string>
+    <string name="component_account_unavailable">La cuenta Pampa no está disponible con esta versión de la aplicación.</string>
     <string name="component_account_store">Necesitas Pampa Store para usar tu cuenta de Pampa.</string>
     <string name="component_account_update">Actualiza Pampa Store para usar tu cuenta.</string>
     <string name="component_account_sign_in">Inicia sesión con Pampa Store</string>

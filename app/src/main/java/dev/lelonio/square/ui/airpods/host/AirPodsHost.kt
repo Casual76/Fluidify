@@ -34,6 +34,7 @@ internal class HostBluetooth(
 ) {
     private val adapter get() = context.getSystemService(BluetoothManager::class.java)?.adapter
     private var profile: BluetoothProfile? = null
+    val ready = MutableStateFlow(false)
     private var requested = false
     private var closed = false
     fun granted() = Build.VERSION.SDK_INT < 31 || context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
@@ -42,10 +43,11 @@ internal class HostBluetooth(
         requested = true
         val accepted = runCatching { requestProfile(object: BluetoothProfile.ServiceListener {
             override fun onServiceConnected(p: Int, proxy: BluetoothProfile) {
-                if (closed || p != BluetoothProfile.A2DP) runCatching { releaseProfile(p, proxy) } else profile = proxy
+                if (closed || p != BluetoothProfile.A2DP) runCatching { releaseProfile(p, proxy) }
+                    else { profile = proxy; ready.value = true }
             }
             override fun onServiceDisconnected(p: Int) {
-                if (p == BluetoothProfile.A2DP) { profile = null; requested = false }
+                if (p == BluetoothProfile.A2DP) { profile = null; requested = false; ready.value = false }
             }
         }) }.getOrDefault(false)
         if (!accepted) requested = false
@@ -93,8 +95,10 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
     }
     private val ids = CandidateIds()
     private val bluetooth = HostBluetooth(context)
+    val profileReady = bluetooth.ready.asStateFlow()
     private val commands = Mutex()
     private var candidates = emptyList<PairAddress>()
+    private var candidateRows = emptyList<PairCandidate>()
     private var failure: String? = null
     private var mainToggleIssue: Pair<HostStamp, AirPodsMainToggleIssue>? = null
     @Volatile private var closed = false
@@ -102,15 +106,19 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
     fun close() { closed = true; published.value = published.value.copy(stamp = null); bluetooth.close() }
 
     suspend fun refreshCandidates() {
-        candidates = owner?.bondedPairs().orEmpty()
-        ids.retain(candidates.toSet())
-        candidates.forEach(ids::id)
+        val pairs = owner?.bondedPairs().orEmpty()
+        val labels = withContext(Dispatchers.IO) { pairs.map(bluetooth::label) }
+        candidates = pairs
+        ids.retain(pairs.toSet())
+        candidateRows = pairs.mapIndexed { index, address ->
+            PairCandidate(ids.id(address), labels[index] ?: context.getString(R.string.airpods_host_candidate, index + 1), "")
+        }
         refresh()
     }
     suspend fun permissionsChanged() {
         // Results refresh facts only: never grant consent, select, verify or enable here.
         owner?.permissionsChanged()
-        refreshCandidates()
+        refresh()
     }
     suspend fun refresh() {
         val o = owner
@@ -313,8 +321,7 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
         if (closed || !ingressCurrent() || o.store.revision != revision) return
         val next = base.copy(pendingCleanupCount = data.pendingCleanup.size,
             mainToggleIssue = mainToggleIssue?.takeIf { it.first.matches(data, domain.generation) }?.second,
-            candidates = candidates.mapIndexed { index, address -> PairCandidate(ids.id(address),
-            bluetooth.label(address) ?: context.getString(R.string.airpods_host_candidate, index + 1), "") },
+            candidates = if (base.bluetoothGranted) candidateRows else emptyList(),
             selectedCandidateId = data.selectedPair?.takeIf { it in candidates }?.let(ids::id), availability = availability,
             gestureAssignments = assignments, headSamples = (o as? AirPodsHeadSampleSource)?.headSamples,
             localVolumePercent = o.volume.value?.let { it.current * 100 / it.maximum },

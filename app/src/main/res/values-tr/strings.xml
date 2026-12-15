@@ -269,7 +269,6 @@
     <string name="quality_high">Yüksek</string>
     <string name="quality_medium">Orta</string>
     <string name="quality_low">Düşük</string>
-    <string name="quality_auto_note">Otomatik, bağlantının tahminiyle başlar ve sonra müziği izler: takılan ya da geç başlayan bir parça bir kademe düşürür, arka arkaya birkaç hızlı parça yeniden yükseltir.</string>
     <string name="quality_restarts">Bunu değiştirmek çalan parçayı yeniden yükler.</string>
     <string name="premium_required">Fluidify, Spotify Premium gerektirir. Ücretsiz hesap giriş yapabilir ama Spotify böyle bir istemciye yayın vermez.</string>
     <string name="playback_refused">Spotify şu anda şarkı çalmaya izin vermiyor. Birkaç dakika sonra tekrar dene. Devam ederse çıkış yapıp yeniden giriş yap.</string>
@@ -293,10 +292,6 @@
     <string name="crossfade_note">Bir parça diğerine karışarak geçer. Yalnızca parça kendiliğinden biterken, sen atladığında değil.</string>
     <string name="page_playback">Çalma</string>
     <string name="page_app">Uygulama</string>
-    <string name="page_account_summary">Hesabın, Web API uygulaması ve çıkış</string>
-    <string name="page_playback_summary">Müziğin nereden geldiği, kalite, indirmeler ve geçiş</string>
-    <string name="page_app_summary">Dil, cam ve alt çubuk</string>
-    <string name="page_about_summary">Sürüm, izinler, lisanslar ve geliştirici</string>
     <string name="playing_on">%1$s cihazında çalıyor</string>
     <string name="switching">Geçiliyor…</string>
     <string name="in_a_playlist">Zaten bir çalma listesinde</string>
@@ -308,7 +303,6 @@
     <string name="liked_songs">Beğenilen Şarkılar</string>
     <string name="local_files">Yerel dosyalar</string>
     <string name="show_local_files">Yerel dosyaları göster</string>
-    <string name="show_local_files_note">Kitaplığının üstüne bu telefondaki müzikler için bir raf ekler.</string>
     <string name="local_files_needs_permission">İzin verirsen Fluidify bu telefondaki müziği görebilir.</string>
     <string name="local_files_allow">İzin ver</string>
     <string name="pinned">Sabitlendi</string>
@@ -341,7 +335,6 @@
     <string name="glass_reset">Profile dön</string>
 
     <string name="bar_folds">Çubuk katlanır</string>
-    <string name="bar_folds_note">Alt çubuk kaydırdıkça bir hapa küçülür. Uygulamanın en pahalı animasyonu: kapalıyken eski telefonlarda daha akıcı.</string>
     <string name="delete_playlist_title">Bu çalma listesi silinsin mi?</string>
     <string name="delete_playlist_message">%1$s bu hesaptaki tüm cihazlardan kaybolacak ve geri dönüşü yok.</string>
     <string name="glass_indicator">Etkin sekme</string>
@@ -378,11 +371,9 @@
     <string name="download_waiting_network">Bağlantı bekleniyor</string>
     <string name="download_waiting_engine">Spotify bekleniyor</string>
     <string name="download_quality">İndirme kalitesi</string>
-    <string name="download_quality_note">Bir indirmenin hangi kalitede saklanacağı. Burada otomatik yok: indirme bir kez yapılır ve kalır, o yüzden bağlantının o dakika izin verdiği kopya olmamalı.</string>
     <string name="download_wifi_only">Yalnızca Wi‑Fi ile indir</string>
     <string name="download_wifi_only_note">Mobil veride indirmeler bekler ve Wi‑Fi geldiğinde kendiliğinden devam eder.</string>
     <string name="download_liked_songs">Beğenilen Şarkıları çevrimdışı tut</string>
-    <string name="download_liked_songs_note">Beğendiğin her şeyi indirir ve eklediğin ya da kaldırdığın her kalbi takip eder.</string>
     <string name="download_storage">Depolama</string>
     <string name="download_storage_used">İndirmeler %1$s kullanıyor</string>
     <string name="remove_all_downloads">Tüm indirmeleri kaldır</string>
@@ -398,7 +389,6 @@
     <string name="download_retry_failed">Yeniden dene</string>
     <string name="downloaded_tracks">İndirilen şarkılar</string>
     <string name="offline_mode">Çevrimdışı mod</string>
-    <string name="offline_mode_note">Yalnızca indirilenleri çal, Spotify\'dan hiçbir şey isteme.</string>
     <string name="offline_banner_no_network">Çevrimdışı — bağlantı yok</string>
     <string name="offline_banner_slow">Çevrimdışı — bağlantı indirmelerinden kötü</string>
     <string name="offline_banner_manual">Çevrimdışı — sen açtın</string>
@@ -417,7 +407,6 @@
     <string name="fluid_appearance_local_choice">Yalnızca bu uygulamada</string>
     <string name="fluid_appearance_follow_shared">Yeniden Pampa Store’u izle</string>
     <string name="fluid_appearance_follow_shared_detail">Bu uygulamada yapılan seçimler yeniden Pampa Store’dakiler olur.</string>
-    <string name="theme_note">Açık, kapağı kâğıda doğru çeker; koyu ise karanlığa. Aynı sayfa, iki yönde okunuyor.</string>
     <string name="sleep_timer">Uyku zamanlayıcısı</string>
     <string name="sleep_timer_minutes">%1$d dk</string>
     <string name="sleep_timer_track_end">Parçanın sonu</string>
@@ -436,7 +425,6 @@
     <string name="widget_label_row">Çalınıyor</string>
     <string name="widget_description_row">Kapak, çalan parça ve üç düğme.</string>
     <string name="widget_add_row">Satırı ana ekrana ekle</string>
-    <string name="widget_add_note">Arkada kapak, çalan parça ve üç düğme. Uygulamanın temasını izler.</string>
     <string name="widget_nothing_playing_hint">Fluidify&#8217;ı aç ve oynata bas</string>
     <string name="library_offline">İndirilen içerik gösteriliyor.</string>
     <string name="library_offline_action">Yeniden dene</string>
@@ -445,7 +433,6 @@
 
     <!-- The watch companion. -->
     <string name="page_watch">Saat</string>
-    <string name="page_watch_summary">Wear OS\'ta Fluidify, güncellemeler</string>
     <string name="watch_status">Saat</string>
     <string name="watch_none">Fluidify yüklü saat yok</string>
     <string name="watch_version">Saatteki sürüm</string>
@@ -528,7 +515,6 @@
         <item quantity="other">%1$d değişiklik saati bekliyor ve saat yeniden erişime girer girmez gönderilecek</item>
     </plurals>
     <string name="audio_light_title">Müziğe tepki veren ışık</string>
-    <string name="audio_light_note">Oynatıcı ve mini oynatıcıdaki ışık müziği takip eder.</string>
     <string name="audio_light_section">Oynatıcı ışığı</string>
     <string name="unknown">Bilinmiyor</string>
     <string name="kbps_value">%1$d kbps</string>

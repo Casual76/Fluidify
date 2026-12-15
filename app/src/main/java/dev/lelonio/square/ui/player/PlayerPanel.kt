@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import dev.lelonio.square.R
 import dev.lelonio.square.data.Lyrics
 import androidx.compose.foundation.layout.RowScope
-import dev.lelonio.square.ui.components.GlassButton
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.fillMaxSize
@@ -79,7 +78,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.selected
 
 /** Which panel is open below the transport controls. */
 enum class PlayerPanel {
@@ -118,42 +116,25 @@ fun PlayerPanelSection(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The same segmented control the tab bar uses, because this is the same
-        // kind of choice: three views of one screen, exactly one of them
-        // showing. Three separate toggles said "three independent switches",
-        // which is not what cover, lyrics and effects are.
-        //
-        // The queue is deliberately not in here — it has its own button beside
-        // the title — and neither is the information, which is one button off
-        // to the side: a segmented control says "these are the views of this
-        // screen", and after the effects went there are two of them.
         val karaoke by dev.lelonio.square.playback.AudioEffects.karaoke
             .collectAsStateWithLifecycle()
         // With Soloist in front the karaoke does not apply, and is not marked (S6).
         val soloistFront by dev.lelonio.square.playback.SoloistFront.active.collectAsStateWithLifecycle()
         val karaokeOn = karaoke > 0f && SoloistPlayerEffects.available(soloistFront)
 
-        val views = remember { listOf(PlayerPanel.NONE, PlayerPanel.LYRICS) }
+        val views = remember { listOf(PlayerPanel.NONE, PlayerPanel.LYRICS, PlayerPanel.INFO) }
         val coverLabel = stringResource(R.string.cover)
         val lyricsLabel = stringResource(R.string.lyrics)
 
-        // The engine's adaptive glass tabs (Salto Estetico, F8.135): the track hugs the two words
-        // instead of a fixed share of the row, and the pill travels between them as a lens that
-        // magnifies what it crosses. Same two views and the same rule as the segmented control
-        // it replaces: a tap on the view already shown does nothing, and INFO is not one of the
-        // two, so opening the credits leaves the tabs on the cover, which is behind the panel.
-        // The glyph stays beside the word, filled for the view being shown, and the karaoke's
-        // halo still says from outside the lyrics that they are doing something.
+        val infoLabel = stringResource(R.string.info_panel)
+        // The lens always selects a slot. Info is a view in its own right.
         dev.antigravity.fluidengine.ui.fluid.FluidGlassTabs(
             options = views,
-            selected = if (panel == PlayerPanel.LYRICS) PlayerPanel.LYRICS else PlayerPanel.NONE,
+            selected = panel.takeIf { it in views } ?: PlayerPanel.NONE,
             onSelect = onSelect,
             modifier = Modifier
                 .weight(1f, fill = false)
                 .testTag("player-panel-tabs"),
-            // Large (Salto review): a 48 dp track, so each tab is a full touch target and the track
-            // lines up with the round credits button beside it. The two words fit a phone at 100%;
-            // at 200% the tabs scroll sideways rather than cut a word.
             size = dev.antigravity.fluidengine.ui.fluid.FluidGlassTabsSize.Large,
             icon = { option, isSelected ->
                 if (option == PlayerPanel.LYRICS) {
@@ -165,6 +146,8 @@ fun PlayerPanelSection(
                         // the panel shut, so the halo says so from outside it.
                         marked = karaokeOn,
                     )
+                } else if (option == PlayerPanel.INFO) {
+                    PanelTab(PhosphorIcons.Regular.Info, PhosphorIcons.Fill.Info, isSelected)
                 } else {
                     PanelTab(
                         icon = PhosphorIcons.Regular.VinylRecord,
@@ -173,47 +156,11 @@ fun PlayerPanelSection(
                     )
                 }
             },
-            label = { if (it == PlayerPanel.LYRICS) lyricsLabel else coverLabel },
-        )
-
-        Spacer(Modifier.width(10.dp))
-
-        InfoButton(selected = panel == PlayerPanel.INFO) {
-            // A second press closes it. The button is lit while its page is
-            // showing, so pressing a lit button and having nothing happen is
-            // the one thing a lit button promises will not happen.
-            onSelect(if (panel == PlayerPanel.INFO) PlayerPanel.NONE else PlayerPanel.INFO)
-        }
-    }
-}
-
-/**
- * The way to what is behind the record: who made it, and who they are.
- *
- * A circle apart from the two-view switch beside it, on the model of the
- * search button next to the home page's tab capsule. Putting it inside the
- * switch would say it is a third way of looking at the same thing, and it is
- * not: the switch chooses between the cover and the words, this opens a page.
- */
-@Composable
-private fun InfoButton(
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    // The app's own glass button, not the engine's, until FY-67: over the cover this one
-    // takes `controlTintOnPhoto()` (see `LocalOnPicture`), and `FluidGlassIconButton` has no
-    // way to be handed a tint, so it would stand on a sleeve with the page's almost-nothing film.
-    GlassButton(
-        onClick = onClick,
-        modifier = Modifier.size(48.dp).semantics { this.selected = selected },
-        contentHeight = 48.dp,
-        contentPadding = 0.dp,
-    ) {
-        Icon(
-            if (selected) PhosphorIcons.Fill.Info else PhosphorIcons.Regular.Info,
-            contentDescription = stringResource(R.string.info_panel),
-            tint = if (selected) MaterialTheme.colorScheme.primary else GlassInk,
-            modifier = Modifier.size(20.dp),
+            label = { when (it) {
+                PlayerPanel.LYRICS -> lyricsLabel
+                PlayerPanel.INFO -> infoLabel
+                else -> coverLabel
+            } },
         )
     }
 }

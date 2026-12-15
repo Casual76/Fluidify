@@ -254,7 +254,15 @@ internal fun gestureOptions(side: GestureSide): List<GestureAction> = when (side
 
 internal fun AirPodsUiState.freshBattery(component: Int): BatteryValue? =
 
-    domain.liveBattery(component, nowMs).takeIf { homeVisible }
+    domain.liveBattery(component, nowMs)?.takeIf { homeVisible }?.let { value ->
+        // The last battery packet may still describe the case after insertion.
+        // The ear packet gives primary/secondary, not physical sides. With either
+        // bud worn, don't claim a particular earbud is charging. Leave case RX intact.
+        val ears = domain.ears?.takeIf { it.generation == domain.generation }?.value?.normalized
+        if (component != BatteryCase && (value.status == 1 || value.status == 5) &&
+            (ears == EarState.BOTH || ears == EarState.LEFT || ears == EarState.RIGHT))
+            value.copy(status = 2) else value
+    }
 
 /**
  * P5 (PRESTAZIONI.md): [next] draws exactly what this state draws.

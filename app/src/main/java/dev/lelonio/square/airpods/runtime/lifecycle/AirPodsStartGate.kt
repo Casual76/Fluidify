@@ -13,7 +13,7 @@ sealed class ExitHistory {
     data object QueryFailed : ExitHistory()
 }
 fun interface ExitHistoryProvider { fun query(): ExitHistory }
-enum class StartIngress { EXPLICIT_ENABLE, EXPLICIT_RESUME, APP_OPEN, APPLICATION, RECEIVER, COMPANION, RESTORE, TILE_LISTENING, NLS_CALLBACK, TILE_USER_ACTION }
+enum class StartIngress { SYSTEM_CONNECTION, DISCOVERY, EXPLICIT_ENABLE, EXPLICIT_RESUME, APP_OPEN, APPLICATION, RECEIVER, COMPANION, RESTORE, TILE_LISTENING, NLS_CALLBACK, TILE_USER_ACTION }
 enum class ConnectionPurpose { PRODUCT, VERIFICATION_ONLY, FUNCTIONAL_TEST, QUALIFICATION_TEST }
 
 enum class GateReason { DISABLED, SUPPRESSED, HISTORY_FAILED, PERSISTENCE_FAILED, SETUP_REQUIRED, PERMISSION_DENIED, NOT_BONDED, NOT_CONNECTED, FGS_DENIED, DUPLICATE_CONNECTION, ALREADY_ACTIVE, START_FAILED, STALE_GENERATION, CLEANUP_FAILED,
@@ -200,7 +200,8 @@ class AirPodsStartGate(
         } else if (admission.purpose == ConnectionPurpose.QUALIFICATION_TEST) {
             if (ingress !in setOf(StartIngress.EXPLICIT_ENABLE, StartIngress.EXPLICIT_RESUME, StartIngress.RECEIVER, StartIngress.COMPANION) ||
                 admission.productConformance || !qualificationEntitled(admission)) return denied(GateReason.SETUP_REQUIRED)
-        } else if (!admission.productConformance || pair?.verification == null) return denied(GateReason.SETUP_REQUIRED)
+        } else if (!admission.productConformance || pair == null ||
+            (pair.verification == null && ingress != StartIngress.DISCOVERY)) return denied(GateReason.SETUP_REQUIRED)
         // A verified pair whose conformanceBuild predates an OTA is admitted as a silent
         // re-verification session: the owner re-records verification with the current
         // build on SUBSCRIBED. LibrePods has no fingerprint gate at all; blocking every

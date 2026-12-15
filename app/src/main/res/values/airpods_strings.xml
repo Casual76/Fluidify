@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="airpods_feature_title">AirPods</string>
-    <string name="airpods_feature_quick_title">AirPods controls</string>
     <string name="airpods_feature_complete_settings">All AirPods settings</string>
     <string name="airpods_feature_enable">Enable AirPods controls</string>
     <string name="airpods_feature_enable_summary">Manage your paired AirPods from Fluidify.</string>
@@ -111,11 +110,8 @@
     <string name="airpods_desc_allow_off">Adds Off to the listening modes. Loud sounds are not reduced while Off is selected.</string>
     <string name="airpods_desc_ppe">Reduces loud sounds above 82 dBA.</string>
     <string name="airpods_desc_adaptive_strength">How much outside noise Adaptive mode lets through.</string>
-    <string name="airpods_desc_conversation">When you speak, Fluidify can pause playback, lower the volume, or do both.</string>
     <string name="airpods_reason_conversation_off">Turn on Conversation Awareness to use this option.</string>
     <string name="airpods_desc_ear_detection">Pauses audio when you take them off and resumes when you put them back.</string>
-    <string name="airpods_desc_auto_connection">Connects to this device automatically.</string>
-    <string name="airpods_desc_one_bud_anc">Allows noise cancellation with only one AirPod in your ear.</string>
     <string name="airpods_desc_sleep_detection">Pauses media when you fall asleep.</string>
     <string name="airpods_desc_dynamic_end_of_charge">Learns your routine to charge to an optimized limit and preserve battery life.</string>
     <string name="airpods_desc_personalized_volume">Adjusts the media volume to your surroundings.</string>

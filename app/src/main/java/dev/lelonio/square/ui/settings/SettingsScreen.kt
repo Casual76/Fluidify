@@ -211,7 +211,9 @@ fun SettingsScreen(
     val keepPlayerScreenOn by prefs.keepPlayerScreenOn.collectAsStateWithLifecycle()
     val themeMode by prefs.themeMode.collectAsStateWithLifecycle()
     val themeTitle = stringResource(R.string.theme)
-    val themeNote = stringResource(R.string.theme_note)
+    val themeWords = dev.antigravity.fluidengine.ui.fluid.FluidAppearanceStrings
+        .fromResources(androidx.compose.ui.platform.LocalResources.current)
+        .copy(themeSystemDetail = "", pureBlackDetail = "")
     // VETRO: the engine's glass slider shared by the Pampa apps, shown in Appearance. Collected only on
     // the App page, and read inside the list (SharedGlassControl), so moving it does not run this body.
     val sharedGlass = if (open == SettingsPage.App) rememberSharedGlass() else null
@@ -233,6 +235,9 @@ fun SettingsScreen(
     val onClosePage: () -> Unit = { open = null }
     // Soloist's long work (the download, the pairing) in the engine's activity pill (S6), on the
     // settings' bars; an activity host of the app's, if one comes, is used instead.
+    // FluidExperimentSettingsLink and the other actionable rows use primary.
+    // Avoid handing them a neutral cover's grey as the active colour.
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = dev.lelonio.square.ui.actionAccent())) {
     dev.lelonio.square.ui.soloist.SoloistActivityScope {
     dev.lelonio.square.ui.soloist.SoloistActivities()
     FluidifyPageHost(
@@ -306,13 +311,13 @@ fun SettingsScreen(
         if (open == null) item("pages") {
             Section(null) {
                 if (onOpenAirPods != null) {
-                    PageRow(stringResource(R.string.airpods_feature_title), stringResource(R.string.airpods_feature_quick_title), onOpenAirPods)
+                    PageRow(stringResource(R.string.airpods_feature_title), onOpenAirPods)
                     FluidListDivider()
                 }
                 // Soloist's page is listed only while Soloist is on (S6).
                 SettingsPage.entries.filter { it != SettingsPage.Soloist || soloistOn }.forEachIndexed { index, page ->
                     if (index > 0) FluidListDivider()
-                    PageRow(stringResource(page.title), stringResource(page.summary)) {
+                    PageRow(stringResource(page.title)) {
                         openPage(page)
                     }
                 }
@@ -321,7 +326,14 @@ fun SettingsScreen(
 
         if (open == null) item("pampa-account") {
             Section(null) {
-                dev.antigravity.fluidengine.account.ui.PampaAccountRow(labels = appAccountLabels())
+                val availability = rememberStoreAvailability()
+                val labels = appAccountLabels()
+                val noStore = when (availability) {
+                    GlassStoreAvailability.Absent -> labels.noStore
+                    GlassStoreAvailability.NoProvider -> labels.storeTooOld
+                    else -> stringResource(R.string.component_account_unavailable)
+                }
+                dev.antigravity.fluidengine.account.ui.PampaAccountRow(labels = labels.copy(noStore = noStore))
             }
         }
 
@@ -439,7 +451,6 @@ fun SettingsScreen(
             Section(title = null) {
                 FluidToggleRow(
                     title = stringResource(R.string.keep_playing_on_close),
-                    subtitle = stringResource(R.string.keep_playing_on_close_note),
                     checked = keepPlaying,
                     onCheckedChange = prefs::setKeepPlayingOnClose,
                 )
@@ -465,7 +476,7 @@ fun SettingsScreen(
         // choice that changes every screen at once, and the glass numbers below
         // it are read against whichever side it has chosen.
         if (open == SettingsPage.App && sharedGlass != null) {
-            themeSection(themeMode, prefs::setThemeMode, themeTitle, themeNote)
+            themeSection(themeMode, prefs::setThemeMode, themeTitle, themeWords)
             item("shared-glass") {
                 SharedGlassRow(sharedGlass, Modifier.padding(top = 16.dp))
             }
@@ -504,7 +515,7 @@ fun SettingsScreen(
             val prefs = (context.applicationContext as dev.lelonio.square.SquareApplication).audioLightPreferences
             val enabled by prefs.enabled.collectAsStateWithLifecycle()
             Section(stringResource(R.string.audio_light_section)) {
-                FluidToggleRow(title = stringResource(R.string.audio_light_title), subtitle = stringResource(R.string.audio_light_note),
+                FluidToggleRow(title = stringResource(R.string.audio_light_title),
                     checked = enabled, onCheckedChange = prefs::setEnabled)
             }
         }
@@ -519,7 +530,6 @@ fun SettingsScreen(
             Section(stringResource(R.string.local_files)) {
                 FluidToggleRow(
                     title = stringResource(R.string.show_local_files),
-                    subtitle = stringResource(R.string.show_local_files_note),
                     checked = showLocalFiles,
                     onCheckedChange = onShowLocalFiles,
                 )
@@ -680,6 +690,7 @@ fun SettingsScreen(
     // The Soloist guide, over every page of the settings (S6).
     dev.lelonio.square.ui.soloist.SoloistGuideHost()
     }
+    }
 }
 
 /** The list of pages, under the pages themselves in the settings' own stack. */
@@ -697,27 +708,24 @@ private const val RootPageKey = "root"
  */
 private enum class SettingsPage(
     @StringRes val title: Int,
-    /** One line under the name, so a page can be chosen without opening it. */
-    @StringRes val summary: Int,
 ) {
-    Account(R.string.account, R.string.page_account_summary),
-    Playback(R.string.page_playback, R.string.page_playback_summary),
-    App(R.string.page_app, R.string.page_app_summary),
-    Watch(R.string.page_watch, R.string.page_watch_summary),
-    About(R.string.about, R.string.page_about_summary),
+    Account(R.string.account),
+    Playback(R.string.page_playback),
+    App(R.string.page_app),
+    Watch(R.string.page_watch),
+    About(R.string.about),
 
     /** Soloist (S6): listed only while Soloist is on; also reached from the Lab's section. */
-    Soloist(R.string.soloist_page_title, R.string.soloist_page_summary),
+    Soloist(R.string.soloist_page_title),
 }
 
 /** A row that opens a page: the engine's own row, with its chevron. */
 @Composable
-private fun PageRow(title: String, summary: String, onClick: () -> Unit) {
+private fun PageRow(title: String, onClick: () -> Unit) {
     FluidListRow(
         title = title,
-        subtitle = summary,
+        subtitle = "",
         onClick = onClick,
-        subtitleMaxLines = 1,
     )
 }
 
@@ -779,7 +787,7 @@ private fun LazyListScope.themeSection(
     mode: AppThemeMode,
     setMode: (AppThemeMode) -> Unit,
     title: String,
-    footnote: String,
+    words: dev.antigravity.fluidengine.ui.fluid.FluidAppearanceStrings,
 ) = fluidAppearanceSection(
     settings = EngineSettings(
         themeMode = when (mode) {
@@ -800,7 +808,7 @@ private fun LazyListScope.themeSection(
         )
     },
     title = title,
-    footnote = footnote,
+    strings = words,
     pureBlack = mode == AppThemeMode.Dark || mode == AppThemeMode.Amoled,
     accent = false,
     haptics = false,
@@ -887,7 +895,6 @@ private fun WidgetSection() {
 
     Section(
         title = stringResource(R.string.widget_label),
-        footnote = stringResource(R.string.widget_add_note),
     ) {
         ActionRow(stringResource(R.string.widget_add_row), destructive = false) {
             runCatching {
@@ -947,8 +954,7 @@ internal fun QualitySection(store: QualityStore, lab: FluidLab) {
 
     Section(
         title = stringResource(R.string.quality),
-        footnote = stringResource(R.string.quality_auto_note) + " " +
-            stringResource(R.string.quality_restarts),
+        footnote = stringResource(R.string.quality_restarts),
     ) {
         Quality.entries.forEachIndexed { index, quality ->
             if (index > 0) FluidListDivider()
@@ -1045,10 +1051,6 @@ private fun DownloadsSection() {
                 selected = entry == quality,
             ) { settings.setQuality(entry) }
         }
-        FluidSectionFootnote(
-            text = stringResource(R.string.download_quality_note),
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-        )
 
         FluidListDivider()
         FluidToggleRow(
@@ -1061,7 +1063,6 @@ private fun DownloadsSection() {
         FluidListDivider()
         FluidToggleRow(
             title = stringResource(R.string.download_liked_songs),
-            subtitle = stringResource(R.string.download_liked_songs_note),
             checked = likedSongs,
             onCheckedChange = settings::setDownloadLikedSongs,
         )
@@ -1069,7 +1070,6 @@ private fun DownloadsSection() {
         FluidListDivider()
         FluidToggleRow(
             title = stringResource(R.string.offline_mode),
-            subtitle = stringResource(R.string.offline_mode_note),
             checked = offline,
             onCheckedChange = settings::setOfflineMode,
         )

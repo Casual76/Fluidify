@@ -39,6 +39,8 @@ import dev.lelonio.square.airpods.*
 import dev.lelonio.square.airpods.protocol.*
 
 @Composable internal fun ColumnScope.SetupPage(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit) {
+    StatusLine(stringResource(state.connectionSummary()), state.connectionKind(),
+        style = MaterialTheme.typography.bodyMedium)
     FluidSectionFootnote(stringResource(R.string.airpods_feature_exclusive_summary),
         modifier = Modifier.testTag("airpods-exclusive-notice"))
     Pane {
@@ -118,7 +120,8 @@ import dev.lelonio.square.airpods.protocol.*
     }
 }
 
-@Composable internal fun ColumnScope.DiagnosticsPage(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit) {
+@Composable internal fun ColumnScope.DiagnosticsPage(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit,
+    onOpen: (AirPodsSettingsPage) -> Unit) {
     Pane {
         if (state.diagnostics.isNotEmpty()) {
             PaneBlock(spacing = 2.dp) {
@@ -136,6 +139,7 @@ import dev.lelonio.square.airpods.protocol.*
             leadingDivider = false)
     }
     HeadTrackingDiagnostics(state, dispatch)
+    Pane { OpenRow(R.string.airpods_ui_connect_setup, AirPodsSettingsPage.Setup, onOpen) }
 }
 @Composable private fun SetupRows(s: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit,
     vararg rows: Pair<SetupAction, Int>, leadingDivider: Boolean = true) {
@@ -155,12 +159,9 @@ private val leavingActions = setOf(SetupAction.BLUETOOTH_PERMISSION, SetupAction
     val scheme = MaterialTheme.colorScheme
     // An available action is written in the accent, like every plain button of the app; a blocked
     // one steps back and leaves the row to its reason.
-    val ink = when {
-        !allowed -> scheme.onSurface.copy(alpha = 0.6f)
-        action in leavingActions -> scheme.onSurface
-        else -> scheme.primary
-    }
-    FluidListRow(AnnotatedString(stringResource(label), SpanStyle(color = ink)), if (allowed) ""
+    val ink = if (allowed) dev.lelonio.square.ui.actionAccent() else scheme.onSurface.copy(alpha = 0.38f)
+    FluidListRow(AnnotatedString(stringResource(label), SpanStyle(color = ink,
+        fontWeight = if (allowed) androidx.compose.ui.text.font.FontWeight.SemiBold else null)), if (allowed) ""
         else s.availability["setup.$action"]?.reason ?: stringResource(R.string.airpods_ui_unavailable),
         modifier = Modifier.testTag("airpods-setup-$action"),
         disclosure = action in leavingActions,

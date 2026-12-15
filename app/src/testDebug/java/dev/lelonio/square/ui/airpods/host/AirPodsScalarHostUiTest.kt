@@ -145,7 +145,9 @@ class AirPodsScalarHostUiTest {
     private fun fullPageCase(property: CommandProperty) {
         val c = ScalarHostCases.get(property)
         HostProtocolFixture().use { f ->
-            f.start(); f.receiveScalar(c.initial.hex, property, c.initial.number); mount(f)
+            f.start()
+            if (property == CommandProperty.CONVERSATION) f.enableAutomations()
+            f.receiveScalar(c.initial.hex, property, c.initial.number); mount(f)
             assertUi(c, c.initial)
             editAndSend(f, c)
             assertEquals(c.initial.number, f.observed(property))

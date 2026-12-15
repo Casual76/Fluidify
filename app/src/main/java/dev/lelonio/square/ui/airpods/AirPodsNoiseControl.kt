@@ -58,7 +58,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -117,10 +116,22 @@ internal fun AirPodsNoiseControl(
         val count = shown.size
         val slotWidth = maxWidth / count
         val slotWidthPx = with(density) { slotWidth.toPx() }
-        val legendTextWidthPx = with(density) { (maxWidth - 28.dp).toPx() }
         val measurer = rememberTextMeasurer()
         val labelStyle = MaterialTheme.typography.labelSmall
-        val narrow = density.fontScale >= 1.5f
+        val labels = shown.map { modeLabel(it.wire) }
+        val slotTextWidth = slotWidthPx - with(density) { 4.dp.toPx() }
+        // Measure once per width/language. Use the existing full-width legend
+        // when even one label would be truncated in the compact layout.
+        val lines = remember(labels, slotTextWidth, labelStyle, measurer) {
+            labels.map { label ->
+                noiseControlLabelLines(label, slotTextWidth) { measurer.measure(it, labelStyle).size.width.toFloat() }
+            }
+        }
+        val narrow = density.fontScale >= 1.5f || remember(lines, labelStyle, measurer, slotTextWidth) {
+            lines.any { label ->
+                label.count { it == '\n' } > 1 || measurer.measure(label, labelStyle).size.width > slotTextWidth
+            }
+        }
         val effectiveIndex = shown.indexOf(effective)
         val targetOffset = slotWidthPx * effectiveIndex.coerceAtLeast(0)
 
@@ -225,7 +236,7 @@ internal fun AirPodsNoiseControl(
                             verticalArrangement = Arrangement.Center,
                         ) {
                             Icon(
-                                painter = painterResource(modeIconRes(mode.wire)),
+                                painter = airPodsPainter(modeIconRes(mode.wire)),
                                 contentDescription = null,
                                 tint = ink,
                                 modifier = Modifier.size(40.dp),
@@ -247,34 +258,18 @@ internal fun AirPodsNoiseControl(
                             .padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(painterResource(modeIconRes(mode.wire)), null,
+                            Icon(airPodsPainter(modeIconRes(mode.wire)), null,
                                 modifier = Modifier.size(20.dp))
                             val label = modeLabel(mode.wire)
-                            val wordFits = label.split(' ').all {
-                                measurer.measure(it, labelStyle).size.width <= legendTextWidthPx
-                            }
-                            Text(label, style = labelStyle, modifier = Modifier.weight(1f),
-                                softWrap = wordFits,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                maxLines = if (wordFits) Int.MAX_VALUE else 1)
+                            Text(label, style = labelStyle, modifier = Modifier.weight(1f))
                         }
                     }
                 }
             } else {
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("$tagPrefix-labels").clearAndSetSemantics { }) {
-                    shown.forEach { mode ->
-                        val lines = noiseControlLabelLines(modeLabel(mode.wire),
-                            slotWidthPx - with(density) { 4.dp.toPx() }) { measurer.measure(it, labelStyle).size.width.toFloat() }
-                            .split('\n')
-                        Column(Modifier.weight(1f).padding(horizontal = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally) {
-                            lines.take(2).forEachIndexed { index, line ->
-                                Text(text = if (index == 1) lines.drop(1).joinToString(" ") else line,
-                                    style = labelStyle, softWrap = false, maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center)
-                            }
-                        }
+                    lines.forEach { label ->
+                        Text(label, style = labelStyle, textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f).padding(horizontal = 2.dp))
                     }
                 }
             }
@@ -283,7 +278,7 @@ internal fun AirPodsNoiseControl(
 }
 
 /** Explicit word boundaries prevent Compose from breaking long words inside narrow slots.
- * Each overlong line uses Text's ellipsis; the complete name remains on the radio slot. */
+ * An overlong line moves the labels to the full-width legend. */
 internal fun noiseControlLabelLines(label: String, width: Float, measure: (String) -> Float): String {
     val lines = mutableListOf<String>()
     for (word in label.split(' ').filter { it.isNotEmpty() }) {

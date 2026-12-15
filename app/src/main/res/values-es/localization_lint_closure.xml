@@ -80,7 +80,6 @@
 
     <!-- airpods_strings.xml -->
     <string name="airpods_feature_title">AirPods</string>
-    <string name="airpods_feature_quick_title">Controles de AirPods</string>
     <string name="airpods_feature_complete_settings">Todos los ajustes de AirPods</string>
     <string name="airpods_feature_enable">Activar los controles de AirPods</string>
     <string name="airpods_feature_enable_summary">Gestiona tus AirPods emparejados desde Fluidify.</string>

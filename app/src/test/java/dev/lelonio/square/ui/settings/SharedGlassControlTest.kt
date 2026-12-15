@@ -65,6 +65,7 @@ class SharedGlassControlTest {
     }
 
     @Test fun aPackageWithoutTheAccountProviderIsNotASharedGlassLayer() {
+        var signature = true
         var version: String? = null
         var meta: android.os.Bundle? = null
         val probe = object : StoreLocator.Probe {
@@ -72,7 +73,7 @@ class SharedGlassControlTest {
                 assertEquals("com.pampa.store.account", authority)
                 return meta
             }
-            override fun sameSignature(packageName: String) = true
+            override fun sameSignature(packageName: String) = signature
             override fun versionName(packageName: String) = version
         }
         val locator = StoreLocator(AccountClientConfig(), false, probe)
@@ -83,6 +84,9 @@ class SharedGlassControlTest {
         meta = android.os.Bundle().apply { putInt(AccountProtocol.META_HOST, 1) }
         assertEquals(GlassStoreAvailability.Installed, glassStoreAvailability(locator, probe))
         assertEquals("1.9.1", locator.locate()?.versionName)
+        signature = false
+        assertEquals(GlassStoreAvailability.DifferentSignature, glassStoreAvailability(locator, probe))
+        assertEquals(null, locator.locate())
     }
 
     @Test fun glassShowsTheRealOriginAndBothSettingsControlsAreActionable() {

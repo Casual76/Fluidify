@@ -475,6 +475,63 @@ class AirPodsAndroidController internal constructor(
         } }
     }
 
+    /**
+     * A2DP can be cold at boot, at the end of the permission dialog and even at the
+     * Bluetooth broadcast. Hold the receiver only for this bounded query. The intent's
+     * address, name and state have no authority over the choice or over verification.
+     */
+    internal suspend fun discover(fromSystem: Boolean = false) = withContext(Dispatchers.IO) {
+        if (disposed || testPermit != null || !productConformance() || !facts.permitted() || !migrate()) return@withContext
+        val before = store.snapshot().getOrNull() ?: return@withContext
+        if (ticket != null || (before.start.suppressUntilExplicitResume && !before.legacyMissingGrant())) return@withContext
+        val connected = facts.connectedAudio() ?: run {
+            val ready = CompletableDeferred<Unit>()
+            val registration = facts.whenProfileReady { ready.complete(Unit) } ?: return@withContext
+            try {
+                withTimeoutOrNull(5_000) { ready.await() } ?: return@withContext
+            } finally { registration.close() }
+            facts.connectedAudio() ?: return@withContext
+        }
+        val initial = if (before.legacyMissingGrant()) before.copy(start = before.start.copy(
+            suppressUntilExplicitResume = false, suppressReason = null)) else before
+        val pair = automaticPair(initial, connected) ?: return@withContext
+        synchronized(gate) {
+            if (disposed || ticket != null || gate.locallySuppressed || gate.cleanupUnconfirmed ||
+                (!fromSystem && !visibility.value) || !facts.permitted() || !facts.bonded(pair) ||
+                !facts.connected(pair) || !productConformance()) return@synchronized
+            val data = store.snapshot().getOrNull() ?: return@synchronized
+            if (data != before || pendingExplicitStart != null) return@synchronized
+            if (data.selectedPair != pair) {
+                if (data.selectedPair != null && facts.connection(data.selectedPair) != ProfileConnection.DISCONNECTED)
+                    return@synchronized
+                if (companion.stop() is CompanionResult.Denied) return@synchronized
+                observation = null
+                invalidatePresence()
+                cancelPlatform()
+                calls.reset()
+                // Initial grant enables only the controls. Automation and media consents
+                // remain off. Never acknowledge a stop, clear history or invent verification.
+                if (store.transaction { current ->
+                    check(current == data)
+                    current.copy(selectedPair = pair,
+                        pairs = current.pairs + (pair to (current.pairs[pair] ?: PairSettings())),
+                        start = initial.start.copy(enabled = true,
+                            consentGeneration = Math.addExact(current.start.consentGeneration, 1))) to Unit
+                }.isFailure) return@synchronized
+                mutableRuntime.value = AndroidRuntimeState(productConformance = true)
+            }
+            observeAudioProfile(pair)
+            val first = data.pairs[pair]?.verification == null
+            val ingress = when {
+                first -> StartIngress.DISCOVERY
+                fromSystem -> StartIngress.SYSTEM_CONNECTION
+                else -> StartIngress.RECEIVER
+            }
+            admit(ingress, ConnectionPurpose.PRODUCT, prepareProfile = false, systemEvent = fromSystem)
+        }
+        Unit
+    }
+
     suspend fun bondedPairs(): List<PairAddress> = withContext(Dispatchers.IO) {
         if (!facts.permitted()) return@withContext emptyList()
         try {
@@ -1014,7 +1071,8 @@ class AirPodsAndroidController internal constructor(
             })
     }
     private fun writable(): Boolean = sessionCurrent(ticket) && when (ticket?.purpose) {
-        ConnectionPurpose.PRODUCT -> true
+        ConnectionPurpose.PRODUCT -> runtime.value.setupVerified ||
+            ticket?.let { store.snapshot().getOrNull()?.pairs?.get(it.address)?.verification } != null
         ConnectionPurpose.FUNCTIONAL_TEST, ConnectionPurpose.QUALIFICATION_TEST -> runtime.value.setupVerified && testPermit?.allowed(visibility.value) == true
         else -> false
     }
@@ -1031,14 +1089,17 @@ class AirPodsAndroidController internal constructor(
                 ConnectionPurpose.PRODUCT -> productConformance()
             })
     }
-    private fun admit(ingress: StartIngress, purpose: ConnectionPurpose, prepareProfile: Boolean = true): GateResult { synchronized(gate) {
+    private fun admit(ingress: StartIngress, purpose: ConnectionPurpose, prepareProfile: Boolean = true,
+        systemEvent: Boolean = false): GateResult { synchronized(gate) {
         if (!migrationReady) return GateResult.Denied(GateReason.PERSISTENCE_FAILED)
         val data = store.snapshot().getOrElse { return GateResult.Denied(GateReason.PERSISTENCE_FAILED) }
         val address = data.selectedPair ?: return GateResult.Denied(GateReason.SETUP_REQUIRED)
         if (prepareProfile) facts.prepare()
         val connected = facts.connected(address)
         val id = lifetimes.observe(address, connected) ?: "disconnected"
-        val backgroundAllowed = backgroundStartAllowed(ingress, data, address)
+        // Only a live manifest event may use Android's temporary foreground-service
+        // allowance. The OS can still refuse; startOwner then releases the lease.
+        val backgroundAllowed = systemEvent || backgroundStartAllowed(ingress, data, address)
         val foregroundAtStart = (visibility as? AirPodsForegroundState)?.captureForeground()
         val result = gate.attempt(ingress, ConnectionAdmission(address, id, facts.bonded(address), facts.permitted(), connected,
             visibility.value || backgroundAllowed, buildFingerprint, data.start.consentGeneration, purpose,
@@ -1128,6 +1189,7 @@ class AirPodsAndroidController internal constructor(
         }
         if (!facts.permitted()) {
             observedSetupReceipt?.revoke(); audioReceipt?.revoke()
+            if (selected == null && ticket == null) return@synchronized // not yet requested
             // A revoked Bluetooth permission is a durable stop in this design: the
             // session cannot lawfully continue and re-enabling is explicit. This is
             // distinct from the instantaneous A2DP facts FIX-01 decoupled.
@@ -1244,12 +1306,8 @@ class AirPodsAndroidController internal constructor(
     }
     internal val serviceStopAction: String? get() = synchronized(lock) { transportLease?.let { "dev.lelonio.square.airpods.STOP.${it.generation}" } }
     internal fun hasAdmission(): Boolean = sessionCurrent(ticket)
-    /** Boot/app-replaced prod. With no explicitly enabled, unsuppressed pair this is a
-     * no-op; otherwise the ordinary receiver admission re-checks every gate fact. */
-    internal fun onSystemRestart() {
-        val data = store.snapshot().getOrNull() ?: return
-        if (!data.start.enabled || data.start.suppressUntilExplicitResume || data.selectedPair == null) return
-        processScope.launch { refresh(StartIngress.RECEIVER) }
+    internal fun onSystemRestart(finish: () -> Unit) {
+        processScope.launch { discover(fromSystem = true) }.invokeOnCompletion { finish() }
     }
     /** The production collector and host regression use the same bootstrap decisions.
      * A stage notification cannot acquire an owner or bypass the current admission. */
@@ -1267,6 +1325,8 @@ class AirPodsAndroidController internal constructor(
     internal fun attach(host: AirPodsControlService): Boolean {
         val a = ticket ?: return false
         if (!sessionCurrent(a)) return false
+        val discovering = a.purpose == ConnectionPurpose.PRODUCT &&
+            store.snapshot().getOrNull()?.pairs?.get(a.address)?.verification == null
         synchronized(lock) {
             if (service != null) return service === host
             val lease = transportLease ?: return false
@@ -1283,6 +1343,7 @@ class AirPodsAndroidController internal constructor(
                 var chargeDisconnectSent = false
                 var earEpoch = platformEpoch.get()
                 repository.events.collect { event ->
+                    if (discovering && !mutableRuntime.value.setupVerified) return@collect
                     if (event.value is AacpEvent.Head) {
                         if (a.purpose != ConnectionPurpose.VERIFICATION_ONLY) consumeHead(event)
                         return@collect
@@ -1357,7 +1418,10 @@ class AirPodsAndroidController internal constructor(
                     val basic = s.batteries.values.any { it.generation == s.generation } ||
                         s.properties.any { (property, value) -> property != CommandProperty.NAME && value.generation == s.generation }
                     if (s.stage == AacpStage.SUBSCRIBED && identity?.recognized == true && basic && transport?.connected == true) {
-                        val verified = verifiedSetup || if (testPermit != null) true else store.recordSetup(a.address, PairVerification(identity.modelNumber, buildFingerprint, System.currentTimeMillis())).isSuccess
+                        val verified = verifiedSetup || testPermit != null || synchronized(gate) {
+                            sessionCurrent(a) && store.recordSetup(a.address,
+                                PairVerification(identity.modelNumber, buildFingerprint, System.currentTimeMillis())).isSuccess
+                        }
                         if (testPermit != null && verified && !verifiedSetup) observedSetupAt = SystemClock.elapsedRealtime()
                         verifiedSetup = verified
                         synchronized(gate) {
@@ -1367,7 +1431,7 @@ class AirPodsAndroidController internal constructor(
                                 controlRecovery = if (verified) ControlChannelRecovery.NONE else mutableRuntime.value.controlRecovery,
                                 failure = if (verified && recovering) null else mutableRuntime.value.failure)
                         }
-                        if (!mediaStarted && a.purpose != ConnectionPurpose.VERIFICATION_ONLY) {
+                        if (verified && !mediaStarted && a.purpose != ConnectionPurpose.VERIFICATION_ONLY) {
                             mediaStarted = true
                             armTracking()
                             val p = store.snapshot().getOrThrow().pairs.getValue(a.address)
@@ -1391,6 +1455,10 @@ class AirPodsAndroidController internal constructor(
                         }
                     }
                 }
+            }
+            if (discovering) scope.launch {
+                delay(30_000)
+                if (sessionCurrent(a) && !mutableRuntime.value.setupVerified) controlChannelFailed(a)
             }
             if (a.purpose == ConnectionPurpose.VERIFICATION_ONLY) scope.launch {
                 delay(30_000)

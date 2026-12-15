@@ -79,7 +79,6 @@
 
     <!-- airpods_strings.xml -->
     <string name="airpods_feature_title">AirPods</string>
-    <string name="airpods_feature_quick_title">AirPods kontrolleri</string>
     <string name="airpods_feature_complete_settings">Tüm AirPods ayarları</string>
     <string name="airpods_feature_enable">AirPods kontrollerini etkinleştir</string>
     <string name="airpods_feature_enable_summary">Eşleştirilmiş AirPods\'unu Fluidify üzerinden yönet.</string>

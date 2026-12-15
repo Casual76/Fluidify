@@ -13,11 +13,8 @@
     <string name="airpods_desc_allow_off">सुनने के मोड में “बंद” विकल्प जोड़ता है। “बंद” चुना होने पर तेज़ आवाज़ें कम नहीं की जातीं।</string>
     <string name="airpods_desc_ppe">82 dBA से ऊपर की तेज़ आवाज़ें कम करता है।</string>
     <string name="airpods_desc_adaptive_strength">अनुकूलनीय मोड बाहर का कितना शोर अंदर आने देता है।</string>
-    <string name="airpods_desc_conversation">जब आप बोलते हैं, तो Fluidify प्लेबैक रोक सकता है, वॉल्यूम कम कर सकता है या दोनों कर सकता है।</string>
     <string name="airpods_reason_conversation_off">यह विकल्प इस्तेमाल करने के लिए बातचीत की पहचान चालू करें।</string>
     <string name="airpods_desc_ear_detection">इन्हें निकालने पर ऑडियो रोक देता है और वापस लगाने पर फिर चलाता है।</string>
-    <string name="airpods_desc_auto_connection">AirPods इस डिवाइस से अपने-आप कनेक्ट होते हैं।</string>
-    <string name="airpods_desc_one_bud_anc">कान में सिर्फ़ एक AirPod होने पर भी शोर कम करने देता है।</string>
     <string name="airpods_desc_sleep_detection">आपके सो जाने पर मीडिया रोक देता है।</string>
     <string name="airpods_desc_dynamic_end_of_charge">आपकी दिनचर्या सीखकर एक अनुकूलित सीमा तक चार्ज करता है, ताकि बैटरी लंबे समय तक चले।</string>
     <string name="airpods_desc_personalized_volume">आसपास के माहौल के हिसाब से मीडिया का वॉल्यूम बदलता है।</string>

@@ -79,7 +79,6 @@
 
     <!-- airpods_strings.xml -->
     <string name="airpods_feature_title">AirPods</string>
-    <string name="airpods_feature_quick_title">AirPods कंट्रोल</string>
     <string name="airpods_feature_complete_settings">AirPods की सभी सेटिंग</string>
     <string name="airpods_feature_enable">AirPods कंट्रोल चालू करें</string>
     <string name="airpods_feature_enable_summary">पेयर किए गए अपने AirPods को Fluidify से नियंत्रित करें।</string>

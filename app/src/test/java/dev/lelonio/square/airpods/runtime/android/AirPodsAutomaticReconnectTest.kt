@@ -51,6 +51,8 @@ class AirPodsAutomaticReconnectTest {
     }
     private class Facts : BluetoothRuntimeFacts {
         override val adapter: BluetoothAdapter? = null
+        var audio: List<ConnectedAudio>? = emptyList()
+        override fun connectedAudio() = audio
         var permission = true
         var bonded = true
         var profile = ProfileConnection.DISCONNECTED
@@ -247,5 +249,81 @@ class AirPodsAutomaticReconnectTest {
         assertFalse(f.gate.cleanupUnconfirmed)
         assertFalse(f.data().start.suppressUntilExplicitResume) // unexpected destruction is an ordinary disconnect, not a user stop
         assertNull(AirPodsServiceOwnerRegistry.resolve())
+    }
+
+    @Test fun firstSystemConnectionOnlyProbesTheBondedAirPodsAndNeverGrantsAutomation() = Fixture().use { f ->
+        f.controller.store.transaction { AirPodsRuntimeData(pocMigrationCompleted = true) to Unit }.getOrThrow()
+        f.associationPresent = false
+        f.facts.profile = ProfileConnection.CONNECTED
+        f.facts.audio = listOf(ConnectedAudio(PairAddress("AA:BB:CC:DD:EE:01"), "Living room", false),
+            ConnectedAudio(f.pair, "AirPods Pro di Alessio", false))
+        runBlocking { repeat(2) { f.controller.discover(fromSystem = true) } }
+        assertEquals(1, f.context.starts)
+        assertEquals(f.pair, f.data().selectedPair)
+        assertNull(f.data().pairs[f.pair]?.verification)
+        assertEquals(HostSettings(), f.data().pairs[f.pair]?.host)
+        assertFalse(f.controller.runtime.value.setupVerified)
+        runBlocking {
+            f.controller.stopControls()
+            f.controller.discover(fromSystem = true)
+        }
+        assertEquals(1, f.context.starts)
+        assertTrue(f.data().start.suppressUntilExplicitResume)
+    }
+
+    @Test fun bootWithVerifiedPairWorksWithoutCompanionOrMediaPermissions() = Fixture().use { f ->
+        f.associationPresent = false
+        f.controller.store.configure(f.pair) { it.copy(host = HostSettings()) }.getOrThrow()
+        f.facts.audio = listOf(ConnectedAudio(f.pair, "Renamed", false))
+        f.facts.profile = ProfileConnection.CONNECTED
+        runBlocking { f.controller.discover(fromSystem = true) }
+        assertEquals(1, f.context.starts)
+        assertEquals(7L, f.data().start.consentGeneration)
+    }
+
+    @Test fun freshInstallationCanWaitForAColdProfileButNotOverrideForgetOrRevocation() = Fixture().use { f ->
+        f.controller.store.transaction { AirPodsRuntimeData(pocMigrationCompleted = true) to Unit }.getOrThrow()
+        f.facts.audio = null
+        val renamed = ConnectedAudio(f.pair, "My earphones", true)
+        runBlocking {
+            val probe = launch { f.controller.discover(fromSystem = true) }
+            withTimeout(3_000) { while (f.facts.callbacks.isEmpty()) delay(10) }
+            f.facts.permission = false
+            f.facts.audio = listOf(renamed)
+            f.facts.ready()
+            probe.join()
+            assertNull(f.data().selectedPair)
+            f.facts.permission = true
+            f.controller.discover(fromSystem = true)
+            assertEquals(1, f.context.starts)
+            f.controller.forget()
+            f.controller.discover(fromSystem = true)
+            assertNull(f.data().selectedPair)
+            assertEquals(1, f.context.starts)
+        }
+    }
+
+    @Test fun upgradeRecoversOnlyTheOldPrePermissionStopWithNoPairOrHistory() = Fixture().use { f ->
+        val old = AirPodsRuntimeData(pocMigrationCompleted = true, start = StartState(
+            suppressUntilExplicitResume = true, suppressReason = SuppressReason.REVOKED, consentGeneration = 1))
+        f.controller.store.transaction { old to Unit }.getOrThrow()
+        f.facts.profile = ProfileConnection.CONNECTED
+        f.facts.audio = listOf(ConnectedAudio(f.pair, "AirPods", false))
+        runBlocking { f.controller.discover(fromSystem = true) }
+        assertEquals(1, f.context.starts)
+        assertFalse(f.data().start.suppressUntilExplicitResume)
+        assertFalse(old.copy(start = old.start.copy(suppressReason = SuppressReason.USER_STOP)).legacyMissingGrant())
+        assertFalse(old.copy(start = old.start.copy(enabled = true)).legacyMissingGrant())
+        assertFalse(old.copy(pairs = mapOf(f.pair to PairSettings())).legacyMissingGrant())
+    }
+
+    @Test fun neverGuessAmongSeveralPairsOrUseANonAirPodsBond() {
+        val first = PairAddress("AA:BB:CC:DD:EE:01")
+        val second = PairAddress("AA:BB:CC:DD:EE:02")
+        val data = AirPodsRuntimeData()
+        assertNull(automaticPair(data, listOf(ConnectedAudio(first, "Android Auto", false))))
+        assertNull(automaticPair(data, listOf(ConnectedAudio(first, "airpods", false),
+            ConnectedAudio(second, "My AirPods", true))))
+        assertEquals(first, automaticPair(data, listOf(ConnectedAudio(first, "My buds", true))))
     }
 }

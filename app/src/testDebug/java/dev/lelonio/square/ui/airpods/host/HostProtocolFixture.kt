@@ -268,6 +268,11 @@ internal class HostProtocolFixture : AutoCloseable {
         assertNull(owner.store.snapshot().getOrThrow().pairs.getValue(PAIR).verification)
     }
 
+    fun enableAutomations() {
+        runBlocking { owner.configure { it.copy(host = it.host.copy(automationsEnabled = true)) }.getOrThrow() }
+        refresh()
+    }
+
     fun refresh() = runBlocking { host.refresh() }
     fun write(property: CommandProperty, value: PropertyValue, stamp: HostStamp? = host.stamp,
         generation: Long = owner.state.value.generation) = runBlocking {

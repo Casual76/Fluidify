@@ -6,8 +6,8 @@ import dev.lelonio.square.airpods.runtime.android.AirPodsAndroidRuntime
 import kotlinx.coroutines.flow.StateFlow
 
 /** Installs the normal product host. Availability is separate from authorization:
- * only explicit consent, granted permissions, a verified pair and current device facts
- * can admit a session. Installing this host never starts media or controls by itself.
+ * automatic discovery requires a Bluetooth grant and live profile facts. Device
+ * controls still require verification. Installing this host starts no session.
  */
 internal object AirPodsApplicationStartup {
     fun install(
