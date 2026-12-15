@@ -1,0 +1,16 @@
+<resources>
+    <string name="credit_main_artist">Artista principal</string>
+    <string name="credit_featured_artist">Artista convidado</string>
+    <string name="credit_producer">Produtor</string>
+    <string name="credit_writer">Autor</string>
+    <string name="credit_composer">Compositor</string>
+    <string name="credit_lyricist">Letrista</string>
+    <string name="credit_vocals">Voz</string>
+    <string name="credit_arranger">Arranjador</string>
+    <string name="credit_remixer">Autor do remix</string>
+    <string name="credit_mixing">Mixagem</string>
+    <string name="credit_mastering">Masterização</string>
+    <string name="credit_engineer">Engenheiro de som</string>
+    <string name="glass_store_update">Esta versão da Pampa Store não compartilha as configurações de vidro. Atualize a loja para usá-las.</string>
+    <string name="glass_store_unavailable">A configuração de vidro compartilhada da Pampa Store não está disponível. As alterações só se aplicam ao Fluidify.</string>
+</resources>

@@ -220,6 +220,7 @@ fun LyricsView(
                     positionMs = position,
                     distance = if (activeLine < 0 || !following) 0 else abs(index - activeLine),
                     isActive = isActive,
+                    playing = isPlaying,
                     unsynced = !lyrics.synced,
                     manualReading = !following,
                     // Only the line being sung pays for this; the rest are drawn
@@ -300,6 +301,7 @@ private fun LyricRow(
     positionMs: State<Long>,
     distance: Int,
     isActive: Boolean,
+    playing: Boolean,
     unsynced: Boolean,
     manualReading: Boolean,
     onClick: () -> Unit,
@@ -390,7 +392,7 @@ private fun LyricRow(
                     // sung. What is not known is where inside the line the singing
                     // has reached, so the line is treated as the unit it is.
                     val lineBump by animateFloatAsState(
-                        targetValue = if (isActive) 1f else 0f,
+                        targetValue = if (isActive && playing) 1f else 0f,
                         animationSpec = FluidMotion.fluid(),
                         label = "lineBump",
                     )
@@ -463,11 +465,7 @@ private fun LyricRow(
                         val eased = lit * lit * (3f - 2f * lit)
                         // And a half turn of a sine across the word: strongest in
                         // the middle of it, gone by the time the next one starts.
-                        val bump = if (isActive && lit > 0f && lit < 1f) {
-                            kotlin.math.sin(lit * kotlin.math.PI.toFloat())
-                        } else {
-                            0f
-                        }
+                        val bump = sungWordLift(playing && isActive, lit)
 
                         Text(
                             text = piece,
@@ -546,3 +544,7 @@ private const val DIM_WORD_ALPHA = 0.42f
 
 /** How long the last line is assumed to last, having no next line to end it. */
 private const val TAIL_LINE_MS = 4_000L
+
+/** The highlight keeps its position on pause, the word returns to its baseline. */
+internal fun sungWordLift(singing: Boolean, fraction: Float): Float =
+    if (singing && fraction > 0f && fraction < 1f) kotlin.math.sin(fraction * kotlin.math.PI.toFloat()) else 0f

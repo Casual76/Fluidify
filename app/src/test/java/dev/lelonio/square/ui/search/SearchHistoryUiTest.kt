@@ -29,6 +29,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -157,6 +158,16 @@ class SearchHistoryUiTest {
             assertEquals(album, opened)
             assertNull(played)
         }
+    }
+
+    @Test fun theExplicitMarkIsBesideTheArtistInsteadOfTheMenu() {
+        show(listOf(SearchHistoryEntry.of(first.copy(explicit = true))))
+        val mark = compose.onNodeWithContentDescription(word(R.string.explicit_content), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val name = compose.onNodeWithText(first.artist, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("mark=$mark artist=$name", mark.right <= name.left && mark.center.y in name.top..name.bottom)
+        compose.onNodeWithText(first.name).performClick()
+        compose.runOnIdle { assertEquals(first.uri, played?.first?.first()?.uri) }
     }
 
     @Test fun aRecentSongPlaysWithTheOtherSongsOnlyAsItsQueue() {

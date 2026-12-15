@@ -6,7 +6,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import dev.antigravity.fluidengine.account.AccountClientConfig
+import dev.antigravity.fluidengine.account.AccountProtocol
+import dev.antigravity.fluidengine.account.StoreLocator
+import dev.antigravity.fluidengine.ui.fluid.FluidAppearanceStrings
+import dev.antigravity.fluidengine.ui.fluid.FluidToggleRow
+import dev.lelonio.square.R
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.antigravity.fluidengine.foundation.EngineAppearanceItem
 import dev.antigravity.fluidengine.foundation.EngineAppearanceOrigin
@@ -54,6 +62,66 @@ class SharedGlassControlTest {
         RecompositionMark("glass-row")
         val local = control.origin?.isLocal(EngineAppearanceItem.Glass) == true
         Text("glass ${control.value} ${if (local) "local" else "shared"}")
+    }
+
+    @Test fun aPackageWithoutTheAccountProviderIsNotASharedGlassLayer() {
+        var version: String? = null
+        var meta: android.os.Bundle? = null
+        val probe = object : StoreLocator.Probe {
+            override fun provider(packageName: String, authority: String): android.os.Bundle? {
+                assertEquals("com.pampa.store.account", authority)
+                return meta
+            }
+            override fun sameSignature(packageName: String) = true
+            override fun versionName(packageName: String) = version
+        }
+        val locator = StoreLocator(AccountClientConfig(), false, probe)
+        assertEquals(GlassStoreAvailability.Absent, glassStoreAvailability(locator, probe))
+        version = "1.9.1"
+        assertEquals(GlassStoreAvailability.NoProvider, glassStoreAvailability(locator, probe))
+        assertEquals(null, locator.locate())
+        meta = android.os.Bundle().apply { putInt(AccountProtocol.META_HOST, 1) }
+        assertEquals(GlassStoreAvailability.Installed, glassStoreAvailability(locator, probe))
+        assertEquals("1.9.1", locator.locate()?.versionName)
+    }
+
+    @Test fun glassShowsTheRealOriginAndBothSettingsControlsAreActionable() {
+        val writer = SharedGlassWriter(write = {}, follow = {}, shown = MutableStateFlow(null), scope = scope)
+        val control = SharedGlassControl(writer, stored, origin, draft)
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+        val words = FluidAppearanceStrings.fromResources(context.resources)
+        val available = mutableStateOf(GlassStoreAvailability.NoProvider)
+        val checked = mutableStateOf(false)
+        compose.setContent {
+            dev.lelonio.square.ui.theme.SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
+                androidx.compose.foundation.layout.Column {
+                    GlassPreferenceRow(control, available.value)
+                    FluidToggleRow("Canvas", checked.value, { checked.value = it })
+                }
+            }
+        }
+        compose.onNodeWithText(context.getString(R.string.glass_store_update), substring = true, useUnmergedTree = true)
+            .assertExists()
+        compose.onNodeWithText(words.followShared).assertDoesNotExist()
+        val slider = compose.onNodeWithContentDescription(words.glassPreference)
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0.32f)) }
+        compose.runOnIdle {
+            assertEquals(0.32f, writer.draft.value!!, 0.001f)
+            available.value = GlassStoreAvailability.Installed
+        }
+        compose.onNodeWithText(context.getString(R.string.glass_store_unavailable), substring = true, useUnmergedTree = true)
+            .assertExists()
+        val glass = setOf(EngineAppearanceItem.Glass)
+        compose.runOnIdle { origin.value = EngineAppearanceOrigin(shared = glass) }
+        compose.onNodeWithText(words.fromShared, substring = true, useUnmergedTree = true).assertExists()
+        compose.runOnIdle { origin.value = EngineAppearanceOrigin(shared = glass, local = glass) }
+        compose.onNodeWithText(words.localChoice, substring = true, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText(words.followShared).performClick()
+        compose.runOnIdle { assertEquals(null, writer.draft.value) }
+        val toggle = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role,
+            androidx.compose.ui.semantics.Role.Switch))
+        toggle.assertIsOff().performClick()
+        toggle.assertIsOn()
     }
 
     @Test fun movingTheSliderWakesTheRowNotTheScreen() {

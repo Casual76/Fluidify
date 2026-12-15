@@ -113,12 +113,13 @@ class SaltoPlayerControlsTest {
 
     @Test fun `the credits are not a tab - open, the tabs rest on the cover and the button closes them`() {
         val chosen = mountPanel(PlayerPanel.NONE)
-        val credits = compose.onNodeWithContentDescription(context.getString(R.string.credits))
-        credits.performClick()
+        val info = compose.onNodeWithContentDescription(context.getString(R.string.info_panel))
+        info.assertIsNotSelected().performClick()
         compose.runOnIdle { assertEquals(listOf(PlayerPanel.INFO), chosen) }
         tab(context.getString(R.string.cover)).assertIsSelected()
-        credits.performClick()
+        info.assertIsSelected().performClick()
         compose.runOnIdle { assertEquals(listOf(PlayerPanel.INFO, PlayerPanel.NONE), chosen) }
+        info.assertIsNotSelected()
     }
 
     @Test fun `the tabs keep their words at twice the text size`() {

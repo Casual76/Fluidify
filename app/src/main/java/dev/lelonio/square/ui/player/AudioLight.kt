@@ -105,7 +105,7 @@ internal fun rememberAudioLight(
                     else -> null
                 }
                 if (next !== frame.value) frame.value = next
-                if (mini) withFrameNanos { }
+                if (mini) delay(MINI_SAMPLE_MS)
             }
         } finally {
             AudioReactive.release(owner)
@@ -186,7 +186,7 @@ internal fun AudioLightHalo(
  * The display's clock, while there is light to draw, for whatever has to redraw with the halo.
  *
  * The painter eases between analysis frames by the time that has passed, so it needs a redraw per
- * display frame — but not more than sixty a second (thirty for the pill): on a 120 Hz panel every
+ * display frame — but not more than sixty a second (at most twenty-four for the pill): on a 120 Hz panel every
  * glass pane above the stage resamples on each redraw, and twice the frames buys no visible
  * smoothness here. The pill's glass reads the same clock, so it bends the halo as it is now and
  * not as it was at the last analysis frame.
@@ -195,7 +195,8 @@ internal fun AudioLightHalo(
 internal fun rememberAudioLightClock(frame: State<AudioLightFrame?>, mini: Boolean): State<Long> {
     val lit by remember(frame) { derivedStateOf { frame.value != null } }
     val tick = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(lit, mini) {
+    val ambient = if (mini && lit) dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassAmbient() else null
+    LaunchedEffect(lit, mini, ambient) {
         if (!lit) return@LaunchedEffect
         val interval = if (mini) MINI_REDRAW_NS else REDRAW_NS
         var last = 0L
@@ -203,9 +204,11 @@ internal fun rememberAudioLightClock(frame: State<AudioLightFrame?>, mini: Boole
             withFrameNanos { now ->
                 if (now - last >= interval) {
                     last = now
+                    ambient?.markFrame(now)
                     tick.longValue = now
                 }
             }
+            if (mini) delay(MINI_SAMPLE_MS)
         }
     }
     return tick
@@ -213,7 +216,9 @@ internal fun rememberAudioLightClock(frame: State<AudioLightFrame?>, mini: Boole
 
 /** Slightly under a 60 Hz frame, so a 60 Hz display never skips one. */
 private const val REDRAW_NS = 15_000_000L
-private const val MINI_REDRAW_NS = 31_000_000L
+// Do not wake the glass on every vsync for a 40 dp decoration.
+private const val MINI_SAMPLE_MS = 42L
+private const val MINI_REDRAW_NS = 40_000_000L
 
 /** The requested violet/fuchsia light over Canvas and music video, independent of artwork hues. */
 internal val CanvasAudioLightColor = Color(0xFFD36BE8)

@@ -76,9 +76,9 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Their numbers: a 40dp thumbnail, 40dp controls, 12 by 8 of padding. */
+/** Keep the 56 dp band. The tap target extends almost to its rim. */
 private val ArtSize = 40.dp
-private val ControlSize = 40.dp
+private val ControlSize = 52.dp
 
 /**
  * What is playing, as the bar's accessory.
@@ -156,15 +156,6 @@ fun FloatingMiniPlayer(
         animationSpec = FluidMotion.crossFade(LIGHT_TINT_MS),
         label = "lightTint",
     )
-    // The light under the pill, recorded so the pane over it can bend it, and
-    // combined with the page the pill floats over. The engine's glass since
-    // 3.0: it was the app's own renderer, sampling the app's own copy of the
-    // page beside the engine's.
-    val lightGlass = dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop()
-    val combinedLight = dev.antigravity.fluidengine.ui.fluid.rememberCombinedGlassBackdrop(
-        dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop(),
-        lightGlass,
-    )
     var dragStart by remember { mutableStateOf(0L) }
     var dragged by remember { mutableStateOf(0f) }
     val settle = remember { spring<Float>(stiffness = Spring.StiffnessMediumLow) }
@@ -219,7 +210,15 @@ fun FloatingMiniPlayer(
                 )
             },
     ) {
-        if (glass) {
+        // The engine draws the accessory pane. A second pane only has work
+        // while there is actually reactive light to refract underneath it.
+        val lit by remember(audioLight) { androidx.compose.runtime.derivedStateOf { audioLight.value != null } }
+        if (glass && lit) {
+            val lightGlass = dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop()
+            val combinedLight = dev.antigravity.fluidengine.ui.fluid.rememberCombinedGlassBackdrop(
+                dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop(),
+                lightGlass,
+            )
             val lightClock = rememberAudioLightClock(audioLight, mini = true)
             AudioLightHalo(
                 audioLight,
@@ -262,8 +261,10 @@ fun FloatingMiniPlayer(
                     ),
                 )
                 .padding(
-                    horizontal = if (inline) 10.dp else 12.dp,
-                    vertical = if (inline) 6.dp else 8.dp,
+                    start = if (inline) 10.dp else 12.dp,
+                    end = if (inline) 4.dp else 6.dp,
+                    top = if (inline) 0.dp else 2.dp,
+                    bottom = if (inline) 0.dp else 2.dp,
                 ),
         ) {
             Artwork(
@@ -348,7 +349,7 @@ fun FloatingMiniPlayer(
             // looks like nothing happened. Around the icon rather than in
             // its place, so the button stays where it is and stays pressable.
             Box(contentAlignment = Alignment.Center) {
-                if (state.isBuffering) {
+                if (state.waitingForPlay) {
                     FluidSpinner(size = if (inline) 30.dp else 34.dp, color = contentColor.copy(alpha = 0.5f))
                 }
                 CompositionLocalProvider(LocalFluidIconSize provides if (inline) 20.dp else 24.dp) {
@@ -360,7 +361,7 @@ fun FloatingMiniPlayer(
                         onClick = onTogglePlay,
                         enabled = state.transportAvailable,
                         tint = contentColor,
-                        size = if (inline) 36.dp else ControlSize,
+                        size = if (inline) 48.dp else ControlSize,
                         grip = FluidPressGrip.YieldsToScroll,
                     )
                 }
@@ -385,8 +386,7 @@ fun progressOf(positionMs: Long, durationMs: Long): Float =
     if (durationMs <= 0) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
 
 /**
- * What the pill actually lays out to: 40 dp of artwork with 8 dp above and
- * below it.
+ * What the pill actually lays out to: 52 dp controls with 2 dp above and below.
  *
  * It said 48 for a long time, and 52 in the comment above it, and neither was
  * ever the height of anything — the pill floated above the bar and simply took

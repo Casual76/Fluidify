@@ -1,23 +1,36 @@
 package dev.lelonio.square.ui.settings
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.antigravity.fluidengine.account.AccountClientConfig
+import dev.antigravity.fluidengine.account.AccountProtocol
+import dev.antigravity.fluidengine.account.StoreLocator
 import dev.antigravity.fluidengine.foundation.EngineAppearanceItem
 import dev.antigravity.fluidengine.foundation.EngineAppearanceOrigin
+import dev.antigravity.fluidengine.storage.EngineSettingsStore
+import dev.antigravity.fluidengine.ui.fluid.FluidAppearance
+import dev.antigravity.fluidengine.ui.fluid.FluidAppearanceStrings
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassPreference
+import dev.antigravity.fluidengine.ui.fluid.FluidSliderRow
 import dev.antigravity.fluidengine.ui.fluid.FluidToggleRow
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
+import dev.antigravity.fluidengine.ui.theme.FluidListGroup
+import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.lelonio.square.R
 import dev.lelonio.square.SquareApplication
-import dev.antigravity.fluidengine.storage.EngineSettingsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +38,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -64,7 +78,7 @@ fun GlassSection() {
 }
 
 /**
- * VETRO · The engine's shared glass slider, as the Appearance section ([fluidAppearanceSection]) wants it.
+ * VETRO · The engine's shared glass slider, shown just below the theme footnote.
  *
  * The value is what the theme paints with (the Store's, or this app's exception to it); a move of the
  * slider becomes this app's exception (`EngineSettingsStore.updateFromApp`), and «Follow Pampa Store
@@ -187,3 +201,64 @@ internal class SharedGlassWriter(
 private class GlassWrite(val value: Float?)
 
 private val GlassOnly = setOf(EngineAppearanceItem.Glass)
+
+/** Presence explains an absent layer. The engine alone decides whether to trust and use it. */
+internal enum class GlassStoreAvailability { Absent, NoProvider, Installed }
+
+internal fun glassStoreAvailability(locator: StoreLocator, probe: StoreLocator.Probe): GlassStoreAvailability {
+    var installed = false
+    for (pkg in locator.candidates()) {
+        val meta = probe.provider(pkg, pkg + AccountProtocol.AUTHORITY_SUFFIX)
+        if (meta?.getInt(AccountProtocol.META_HOST) == 1) return GlassStoreAvailability.Installed
+        if (probe.versionName(pkg) != null) installed = true
+    }
+    return if (installed) GlassStoreAvailability.NoProvider else GlassStoreAvailability.Absent
+}
+
+@Composable
+internal fun SharedGlassRow(control: SharedGlassControl, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val availability by produceState(GlassStoreAvailability.Absent, context) {
+        val probe = StoreLocator.systemProbe(context)
+        val locator = StoreLocator(AccountClientConfig(), StoreLocator.isDebuggable(context), probe)
+        value = withContext(Dispatchers.IO) { glassStoreAvailability(locator, probe) }
+    }
+    GlassPreferenceRow(control, availability, modifier)
+}
+
+@Composable
+internal fun GlassPreferenceRow(
+    control: SharedGlassControl,
+    availability: GlassStoreAvailability,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val words = remember(context, LocalConfiguration.current) {
+        FluidAppearanceStrings.fromResources(context.resources)
+    }
+    val origin = control.origin?.takeIf { EngineAppearanceItem.Glass in it.shared }
+    val label = FluidAppearance.originLabel(EngineAppearanceItem.Glass, origin, words)
+        ?: when (availability) {
+            GlassStoreAvailability.Absent -> null
+            GlassStoreAvailability.NoProvider -> stringResource(R.string.glass_store_update)
+            GlassStoreAvailability.Installed -> stringResource(R.string.glass_store_unavailable)
+        }
+    Column(modifier) {
+        FluidListGroup(glass = false) {
+            FluidSliderRow(
+                title = words.glassPreference,
+                subtitle = FluidAppearance.withOrigin(words.glassPreferenceDetail, label),
+                value = FluidGlassPreference.effective(control.value),
+                valueLabel = FluidAppearance.glassPreferenceLabel(control.value, words),
+                valueRange = FluidGlassPreference.Transparent..FluidGlassPreference.Default,
+                snapValues = listOf(FluidGlassPreference.Default),
+                onValueChange = control.onChange,
+            )
+            if (FluidAppearance.showsFollowShared(origin, hasCallback = true)) {
+                FluidListDivider()
+                FluidListRow(title = words.followShared, subtitle = words.followSharedDetail,
+                    onClick = control.onFollowShared, disclosure = false)
+            }
+        }
+    }
+}

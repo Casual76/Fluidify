@@ -948,6 +948,8 @@ fun PlaylistScreen(
                 .padding(
                     top = contentPadding.calculateTopPadding(),
                     bottom = contentPadding.calculateBottomPadding(),
+                    // The handle travels 12 dp outward with a built-in inset of 4 dp.
+                    end = 8.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
                 ),
         )
 

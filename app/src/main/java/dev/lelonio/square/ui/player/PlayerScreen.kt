@@ -66,7 +66,6 @@ import dev.antigravity.fluidengine.ui.fluid.LocalFluidIconSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.annotation.StringRes
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
@@ -1439,7 +1438,7 @@ private fun TabletPlayerControls(
                             TabletPlayerAction(PhosphorIcons.Regular.TextAlignLeft, stringResource(R.string.lyrics), panel == PlayerPanel.LYRICS) {
                                 onSelectPanel(if (panel == PlayerPanel.LYRICS) PlayerPanel.NONE else PlayerPanel.LYRICS)
                             }
-                            TabletPlayerAction(PhosphorIcons.Regular.Info, stringResource(R.string.credits), panel == PlayerPanel.INFO) {
+                            TabletPlayerAction(PhosphorIcons.Regular.Info, stringResource(R.string.info_panel), panel == PlayerPanel.INFO) {
                                 onSelectPanel(if (panel == PlayerPanel.INFO) PlayerPanel.NONE else PlayerPanel.INFO)
                             }
                             if (onRadio != null) {
@@ -1562,7 +1561,7 @@ private fun VideoStage(
             // every cut would strobe: this is meant to be light in the room, and
             // light in a room does not flicker.
             kotlinx.coroutines.delay(AMBIENT_INTERVAL_MS)
-            if (!texture.isAvailable) continue
+            if (!player.isPlaying || !texture.isAvailable) continue
             val frame = runCatching {
                 texture.getBitmap(AMBIENT_SAMPLE, AMBIENT_SAMPLE)
             }.getOrNull() ?: continue
@@ -1699,6 +1698,10 @@ private fun PanelAmbient(player: Player, onAmbient: (AmbientEdges) -> Unit) {
         var sheet: android.graphics.Bitmap? = null
         while (true) {
             if (!dev.lelonio.square.data.SpotifyNetworkPolicy.isCurrent(permit.revision)) return@LaunchedEffect
+            if (!player.isPlaying) {
+                kotlinx.coroutines.delay(AMBIENT_INTERVAL_MS)
+                continue
+            }
             val at = withContext(kotlinx.coroutines.Dispatchers.Main) { player.currentPosition }
             val panel = current.panelAt(at)
             if (panel == null) {
@@ -2204,7 +2207,7 @@ internal fun Controls(
             // A Box, because the button lays its content out in a row and the
             // ring belongs *around* the icon rather than beside it.
             Box(contentAlignment = Alignment.Center) {
-                if (state.isBuffering) {
+                if (state.waitingForPlay) {
                     FluidSpinner(modifier = Modifier.grow(BufferRingSmall, BufferRing, amount), size = BufferRing, color = LocalContentColor.current.copy(alpha = 0.5f))
                 }
                 Crossfade(
@@ -2521,8 +2524,8 @@ private fun ToggleIcon(
     }
 }
 
-/** The engine's lit disc behind a capsule action that is on (`FluidCapsuleAction(selected = true)`). */
-private const val ToggleDiscAlpha = 0.16f
+/** Stronger than the default disc to distinguish both repeat modes on a dark stage. */
+private const val ToggleDiscAlpha = 0.26f
 private val ToggleDiscInset = 3.dp
 private const val ToggleDisabledAlpha = 0.38f
 
@@ -2626,8 +2629,7 @@ internal fun LyricsStage(
                 controlsAbove = controlsAbove,
                 onSeek = onSeek,
                 // Keep words out of the translation/karaoke control column.
-                modifier = Modifier.fillMaxSize()
-                    .then(if (controlsAbove) Modifier.padding(end = 64.dp) else Modifier),
+                modifier = Modifier.fillMaxSize().padding(end = 64.dp),
             )
         }
 
@@ -2635,23 +2637,6 @@ internal fun LyricsStage(
         // the room the lyrics need, for a control touched once a song.
         val karaoke by dev.lelonio.square.playback.AudioEffects.karaoke
             .collectAsStateWithLifecycle()
-        // Offered on every song with words. Where the document carries no
-        // translation of its own the lines are put through a translator, so
-        // there is always something behind the switch.
-        if (lyrics != null) {
-            TranslationToggle(
-                on = translation.enabled,
-                busy = translation.busy,
-                onChange = { translator?.setEnabled(it) },
-                modifier = Modifier
-                    // Above the karaoke dial, in the same column: the two are
-                    // the panel's controls, and a second one loose on the other
-                    // side would read as belonging to something else.
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 4.dp, bottom = 54.dp),
-            )
-        }
-
         if (translation.failed || (translation.enabled && translation.unchanged)) {
             Column(
                 Modifier.align(Alignment.TopStart).padding(start = 12.dp, end = 64.dp, top = 6.dp),
@@ -2675,22 +2660,23 @@ internal fun LyricsStage(
 
         // Not with Soloist in front: its audio does not go through Fluidify's output (S6).
         val soloistFront by dev.lelonio.square.playback.SoloistFront.active.collectAsStateWithLifecycle()
-        if (SoloistPlayerEffects.karaoke(soloistFront)) KaraokeDial(
-            amount = karaoke,
-            onChange = dev.lelonio.square.playback.AudioEffects::setKaraoke,
-            expandSignal = expandSignal,
-            modifier = Modifier
-                // Low on the right, just above the transport — where Apple puts
-                // it, and out of the way of the line being sung, which sits in
-                // the middle of the panel.
-                //
-                // Six from the bottom, as before the dial had a 48 dp target: the
-                // lens sits on the bottom of that target, and it lines up with the
-                // translation lens above it, and with where it stood, only if the
-                // target starts 6 dp up.
-                .align(Alignment.BottomEnd)
-                .padding(end = 4.dp, bottom = 6.dp),
-        )
+        // Measure the two controls together. The dial expands upwards and takes
+        // Translation with it, including throughout the height animation.
+        Column(
+            Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (lyrics != null) TranslationToggle(
+                on = translation.enabled,
+                busy = translation.busy,
+                onChange = { translator?.setEnabled(it) },
+            )
+            if (SoloistPlayerEffects.karaoke(soloistFront)) KaraokeDial(
+                amount = karaoke,
+                onChange = dev.lelonio.square.playback.AudioEffects::setKaraoke,
+                expandSignal = expandSignal,
+            )
+        }
     }
 }
 
@@ -2729,15 +2715,15 @@ private fun InfoPanel(
                 .padding(top = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         ) {
-            InfoPage.entries.forEach { entry ->
-                // The engine's own glass action button, not a chip: a chip is a
-                // filter over a list, and these two are a place to go.
-                dev.antigravity.fluidengine.ui.fluid.FluidGlassButton(
-                    text = stringResource(entry.label),
-                    selected = entry == page,
-                    onClick = { page = entry },
-                )
-            }
+            val artistLabel = stringResource(R.string.artist)
+            val creditsLabel = stringResource(R.string.credits)
+            dev.antigravity.fluidengine.ui.fluid.FluidGlassTabs(
+                options = InfoPage.entries,
+                selected = page,
+                onSelect = { page = it },
+                size = dev.antigravity.fluidengine.ui.fluid.FluidGlassTabsSize.Large,
+                label = { if (it == InfoPage.ARTIST) artistLabel else creditsLabel },
+            )
         }
 
         // Where the panel ends, it ends by fading.
@@ -2866,7 +2852,4 @@ private const val CHROME_FADE_MS = 150
  */
 private const val IMMERSIVE_VEIL = 0.22f
 
-private enum class InfoPage(@StringRes val label: Int) {
-    ARTIST(R.string.artist),
-    CREDITS(R.string.credits),
-}
+private enum class InfoPage { ARTIST, CREDITS }

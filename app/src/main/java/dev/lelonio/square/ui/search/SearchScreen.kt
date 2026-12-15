@@ -1,6 +1,9 @@
 package dev.lelonio.square.ui.search
 
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
+import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.text.style.TextOverflow
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleAction
@@ -170,6 +173,10 @@ fun SearchScreen(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
+            // Keep results inside a real viewport. Lazy content padding alone
+            // scrolls away, exposing rows under the clock and between controls.
+            .padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding())
+            .clipToBounds()
             // The panel's room first, then the family's reading width — the same
             // pair, for the same reason, as the track list on a playlist page.
             // A result is a cover, two lines and nothing else, and a window a
@@ -178,16 +185,6 @@ fun SearchScreen(
             .fluidReadingWidth()
             .fluidOverscrollEdge(overscroll)
             .fluidOverscrollContent(overscroll),
-        // The panel's room is paid once, on the list above, and never here.
-        //
-        // The padding handed in already carries `end = panelWidth`, and every
-        // row in this page used to apply `LocalPageEndInset` for itself as well
-        // — so on a tablet the two were paid one after the other and the
-        // results stopped two panel-widths short of the edge.
-        contentPadding = PaddingValues(
-            top = contentPadding.calculateTopPadding(),
-            bottom = contentPadding.calculateBottomPadding(),
-        ),
         overscrollEffect = null,
     ) {
         // No field, and no title over it. Both are in the bottom bar now: the
@@ -533,65 +530,61 @@ private fun ResultRow(
      * Shown with the row labels rather than adding a tall card: a list stays compact and scannable.
      */
     badge: String? = null,
-    /** L7 (Square 8a2cb31b): the explicit rating, beside the lyrics badge. */
+    /** The explicit rating belongs to the artist line, as in a playlist. */
     explicit: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val accent = MaterialTheme.colorScheme.primary
-    FluidListRow(
-        title = if (highlighted) AnnotatedString(title, SpanStyle(color = accent)) else AnnotatedString(title),
-        subtitle = subtitle,
-        titleMaxLines = 1,
-        subtitleMaxLines = 1,
-        leading = {
-            Artwork(
-                url = artworkUrl,
-                title = title,
-                // Artists read as circles everywhere; keeping that convention makes
-                // the row type obvious without a label.
-                modifier = Modifier.size(48.dp),
-                corner = if (round) 24.dp else 8.dp,
-                decodeSize = 48.dp,
+    val artwork: @Composable () -> Unit = {
+        Artwork(url = artworkUrl, title = title, modifier = Modifier.size(48.dp),
+            corner = if (round) 24.dp else 8.dp, decodeSize = 48.dp)
+    }
+    val menu: (@Composable () -> Unit)? = onMenu?.let { open ->
+        {
+            FluidCapsuleAction(
+                icon = PhosphorIcons.Regular.DotsThree,
+                contentDescription = stringResource(R.string.more),
+                onClick = open,
+                tint = InkDim,
+                size = 48.dp,
+                grip = FluidPressGrip.YieldsToScroll,
             )
-        },
-        leadingTile = false,
-        labels = if (badge != null || explicit) {
-            {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (badge != null) {
-                        FluidStatusBadge(label = badge, tone = FluidTone.Neutral)
-                    }
-                    if (explicit) {
-                        dev.lelonio.square.ui.components.ExplicitMark(color = InkDim)
-                    }
+        }
+    }
+    val row = modifier.padding(horizontal = 8.dp)
+    val heading = if (highlighted) AnnotatedString(title, SpanStyle(color = accent)) else AnnotatedString(title)
+    if (explicit) {
+        // FluidListRow's labels are trailing. Use the same Material row with a
+        // supporting slot for the spoken mark and artist, keeping the menu separate.
+        androidx.compose.material3.ListItem(
+            modifier = row.fluidPressable(onClick = onClick, grip = FluidPressGrip.YieldsToScroll),
+            leadingContent = artwork,
+            headlineContent = { Text(heading, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    dev.lelonio.square.ui.components.ExplicitMark(color = InkDim)
+                    Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (badge != null) FluidStatusBadge(label = badge, tone = FluidTone.Neutral)
                 }
-            }
-        } else {
-            null
-        },
-        badge = if (onMenu != null) {
-            {
-                FluidCapsuleAction(
-                    icon = PhosphorIcons.Regular.DotsThree,
-                    contentDescription = stringResource(R.string.more),
-                    onClick = onMenu,
-                    tint = InkDim,
-                    size = 48.dp,
-                    // One on every row, along the edge the thumb scrolls from:
-                    // it gives the finger back to the list and to the swipe.
-                    grip = FluidPressGrip.YieldsToScroll,
-                )
-            }
-        } else {
-            null
-        },
-        disclosure = false,
-        onClick = onClick,
-        modifier = modifier.padding(horizontal = 8.dp),
-    )
+            },
+            trailingContent = menu,
+            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+        )
+    } else {
+        FluidListRow(
+            title = heading,
+            subtitle = subtitle,
+            titleMaxLines = 1,
+            subtitleMaxLines = 1,
+            leading = artwork,
+            leadingTile = false,
+            labels = if (badge == null) null else ({ FluidStatusBadge(label = badge, tone = FluidTone.Neutral) }),
+            badge = menu,
+            disclosure = false,
+            onClick = onClick,
+            modifier = row,
+        )
+    }
 }
 
 @Composable

@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun rememberArtworkColor(artworkUrl: String?): State<Color?> {
     val context = LocalContext.current
-    val state = remember { mutableStateOf<Color?>(null) }
+    val state = remember(artworkUrl) { mutableStateOf(artworkUrl?.let(cached::get)) }
 
     LaunchedEffect(artworkUrl) {
         if (artworkUrl == null) {
@@ -58,7 +58,7 @@ private val cached = object : LinkedHashMap<String, Color>(16, 0.75f, true) {
 @Composable
 fun rememberArtworkPalette(artworkUrl: String?): State<List<Color>> {
     val context = LocalContext.current
-    val state = remember { mutableStateOf<List<Color>>(emptyList()) }
+    val state = remember(artworkUrl) { mutableStateOf(artworkUrl?.let(cachedPalettes::get).orEmpty()) }
 
     LaunchedEffect(artworkUrl) {
         if (artworkUrl == null) {

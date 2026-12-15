@@ -3,12 +3,8 @@ package dev.lelonio.square.ui.player
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -81,13 +77,7 @@ private fun rememberSungLine(
     }
 }
 
-/**
- * One line, lifted away as the next arrives from below.
- *
- * Upwards, because that is the direction the song is going and the direction the
- * panel scrolls: a line dropping in from above would be the previous one coming
- * back.
- */
+/** Cross-fade in place so the old and new lines never slide through the capsule rim. */
 @Composable
 private fun SungLineText(
     line: String?,
@@ -110,8 +100,8 @@ private fun SungLineText(
     AnimatedContent(
         targetState = text ?: held[0],
         transitionSpec = {
-            (slideInVertically { it } + fadeIn(FluidMotion.fadeIn(LINE_IN_MS)))
-                .togetherWith(slideOutVertically { -it } + fadeOut(FluidMotion.fadeOut(LINE_OUT_MS)))
+            fadeIn(FluidMotion.fadeIn(LINE_IN_MS))
+                .togetherWith(fadeOut(FluidMotion.fadeOut(LINE_OUT_MS)))
                 // The height is part of the change, not something that happens
                 // to the layout around it.
                 //
@@ -122,7 +112,7 @@ private fun SungLineText(
                 // damped and on the family's own sheet spring, like every other
                 // surface in the app that changes size.
                 .using(
-                    SizeTransform(clip = true) { _, _ ->
+                    SizeTransform(clip = false) { _, _ ->
                         // The engine's own, typed: a generic spring over IntSize
                         // carries Float's visibility threshold and goes on
                         // ticking for fractions of a pixel after the movement is
@@ -185,15 +175,11 @@ internal fun SungLineCapsule(
 ) {
     val sung by rememberSungLine(lyrics, positionMs, isPlaying)
 
-    // Grown rather than dropped in. The words for a song arrive a moment after
-    // it starts, with the listener already looking at the screen, and a capsule
-    // that appears between two frames reads as a glitch where one that opens
-    // reads as an answer — the same reason the video button beneath it is
-    // written this way.
+    // Fade at the measured height. Expanding through a clip bisects glyphs.
     AnimatedVisibility(
         visible = wanted && sung != null,
-        enter = fadeIn(FluidMotion.fadeIn(LINE_ENTER_MS)) + expandVertically(FluidMotion.intSize()),
-        exit = fadeOut(FluidMotion.fadeOut(LINE_EXIT_MS)) + shrinkVertically(FluidMotion.intSize()),
+        enter = fadeIn(FluidMotion.fadeIn(LINE_ENTER_MS)),
+        exit = fadeOut(FluidMotion.fadeOut(LINE_EXIT_MS)),
         modifier = modifier,
     ) {
         PlayerPane(
@@ -243,8 +229,8 @@ internal fun SungLineLabel(
 
     AnimatedVisibility(
         visible = sung != null,
-        enter = fadeIn(FluidMotion.fadeIn(LINE_ENTER_MS)) + expandVertically(FluidMotion.intSize()),
-        exit = fadeOut(FluidMotion.fadeOut(LINE_EXIT_MS)) + shrinkVertically(FluidMotion.intSize()),
+        enter = fadeIn(FluidMotion.fadeIn(LINE_ENTER_MS)),
+        exit = fadeOut(FluidMotion.fadeOut(LINE_EXIT_MS)),
         modifier = modifier,
     ) {
         SungLineText(

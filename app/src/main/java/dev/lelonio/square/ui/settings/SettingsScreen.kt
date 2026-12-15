@@ -320,7 +320,8 @@ fun SettingsScreen(
         if (open == SettingsPage.Account) item("account") {
             Section(stringResource(R.string.account)) {
                 FluidListRow(
-                    title = ready?.displayName ?: stringResource(R.string.not_connected),
+                    title = ready?.displayName?.ifBlank { stringResource(R.string.backend_spotify) }
+                        ?: stringResource(R.string.not_connected),
                     subtitle = if (ready != null) {
                         pluralStringResource(R.plurals.playlist_count, ready.playlists.size, ready.playlists.size)
                     } else {
@@ -330,6 +331,7 @@ fun SettingsScreen(
                     leading = {
                         Artwork(
                             url = ready?.avatarUrl,
+                            profile = true,
                             title = ready?.displayName.orEmpty(),
                             modifier = Modifier
                                 .size(54.dp)
@@ -460,7 +462,10 @@ fun SettingsScreen(
         // choice that changes every screen at once, and the glass numbers below
         // it are read against whichever side it has chosen.
         if (open == SettingsPage.App && sharedGlass != null) {
-            themeSection(themeMode, prefs::setThemeMode, themeTitle, themeNote, sharedGlass)
+            themeSection(themeMode, prefs::setThemeMode, themeTitle, themeNote)
+            item("shared-glass") {
+                SharedGlassRow(sharedGlass, Modifier.padding(top = 16.dp))
+            }
         }
 
         // How the app looks and what that costs, so under the app rather than
@@ -774,7 +779,6 @@ private fun LazyListScope.themeSection(
     setMode: (AppThemeMode) -> Unit,
     title: String,
     footnote: String,
-    glass: SharedGlassControl,
 ) = fluidAppearanceSection(
     settings = EngineSettings(
         themeMode = when (mode) {
@@ -799,12 +803,6 @@ private fun LazyListScope.themeSection(
     pureBlack = mode == AppThemeMode.Dark || mode == AppThemeMode.Amoled,
     accent = false,
     haptics = false,
-    // VETRO: the glass slider every Pampa app shares through Pampa Store, with where its value
-    // comes from and the way back to the Store. It replaced the app's own frost and tab wash.
-    glassPreference = glass.value,
-    onGlassPreferenceChange = glass.onChange,
-    shared = glass.origin,
-    onFollowShared = glass.onFollowShared,
 )
 
 /**
