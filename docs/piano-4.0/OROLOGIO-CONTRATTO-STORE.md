@@ -48,3 +48,14 @@ consegna (`WatchInstaller`/`WatchAdb`, `WatchUpdateCoordinator`, `WearChannelIo`
   l'orologio aggiorna da solo le app installate se l'opzione è attiva, è in carica e su un Wi-Fi senza costi; un invio
   interrotto riparte da zero; le app già installate passano allo Store al primo aggiornamento, con una conferma sul polso
   e i dati intatti. Il passaggio coordinato viene dopo la prova O1 dello Store sul Galaxy Watch 7.
+
+## Contratto v1.1 (15/12, sera): controllo di Fluidify
+
+| Regola | Esito |
+|---|---|
+| L'APK del telefono non porta nessun segno dell'orologio (`uses-feature` watch, `com.pampa.store.WEAR_APK`, `wearable.standalone`) | **OK**: zero segni sia nella release `Fluidify-2.1.0-beta.7-R36.1` sia nella `.e4` `4a4003db`. Telefono e orologio sono già due APK distinti (moduli `app` e `wear`) |
+| APK per orologio da 1 byte a 100 MiB | **OK la release** (`wear-release.apk` 24,1 MB, minificata). **No la `.e4` di debug**: `wear-debug.apk` 143,7 MB, senza R8 e con `x86_64` per l'emulatore |
+| `abis`: almeno una a 64 bit | **OK**: `arm64-v8a` e `armeabi-v7a` (più `x86_64` solo in debug e `dev`) |
+| Repository `Casual76/Fluidify`, download solo HTTPS da GitHub, chiave release `825738…37e43` | Da controllare alla release di passaggio, quando il publisher scrive `app.wear` |
+
+**Da fare prima delle prove con lo Store di prova:** una variante `.e4` per l'orologio sotto i 100 MiB, firmata con la chiave di debug del PC (`d7a409a3…`, l'unica impronta di prova mandata allo Store): R8 e riduzione delle risorse come in release, senza `x86_64`. La variante `dev` non va bene, perché prende la chiave release, che lo Store di prova non accetta con il suffisso.
