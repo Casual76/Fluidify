@@ -461,6 +461,12 @@ the command. Activation and restoration of the options run under that same
 guard. A switch to Soloist revokes older requests even after switching back.
 The guard is released before the network update.
 
+The local Activate, Play, PlayPause, Next, Prev, Transfer and Load commands
+also carry the generation. The receiver checks each command separately.
+A local load checks again after resolving the URI, before starting the player.
+Incoming Connect commands keep their own path. The queue-tests feature lets
+the host test hold the real receiver while Soloist takes over.
+
 ### The patch: every state update is bounded, and its answer kept
 
 The loop's `notify` was bounded once, at one call site, and unbounded at the

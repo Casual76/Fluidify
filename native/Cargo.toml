@@ -55,6 +55,9 @@ librespot-playback = { path = "vendor/librespot-playback" }
 librespot-connect = { path = "vendor/librespot-connect" }
 librespot-audio = { path = "vendor/librespot-audio" }
 
+[dev-dependencies]
+librespot-connect = { version = "0.8", default-features = false, features = ["queue-tests"] }
+
 [profile.release]
 opt-level = 3
 lto = "thin"

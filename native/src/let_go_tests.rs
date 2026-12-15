@@ -348,3 +348,39 @@ fn the_real_load_watchdog_stays_silent_under_soloist_and_recovers_after_handback
     handle.block_on(host_device::unacknowledged_load(URI)).unwrap();
     r.next("the fallback starts the local track", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
 }
+
+#[test]
+fn local_play_and_load_waiting_in_spirc_cannot_restart_after_handover() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(60_000);
+    r.playing();
+    let rt = engine::runtime_handle().unwrap();
+    let mut commands = { let _enter = rt.enter(); host_device::held_queue(URI) };
+    engine::play().unwrap();
+    engine::load_queue(vec![URI.into()], 0, true, 250, String::new(), false).unwrap();
+    engine::set_keep_sounding(true);
+    engine::set_soloist_owns(true);
+    engine::set_keep_sounding(false);
+    let (queued, active, loaded) = rt.block_on(commands.drain());
+    assert_eq!(&queued[..5], ["Adopt", "Activate", "Play", "Activate", "Load"]);
+    assert_eq!((active, loaded), (false, false), "{queued:?}");
+    engine::set_soloist_owns(false);
+    engine::load_queue(vec![URI.into()], 0, true, 500, String::new(), false).unwrap();
+    let (_, active, loaded) = rt.block_on(commands.drain());
+    assert!(active && loaded);
+
+    // An already active receiver would accept Play and Load even if Activate
+    // alone was guarded. Drain only after a complete round trip to Soloist.
+    engine::pause().unwrap();
+    let (_, active, playing) = rt.block_on(commands.drain());
+    assert!(active && !playing);
+    engine::play().unwrap();
+    engine::load_queue(vec![URI.into()], 0, true, 750, String::new(), false).unwrap();
+    engine::set_soloist_owns(true);
+    engine::set_soloist_owns(false);
+    let (queued, active, playing) = rt.block_on(commands.drain());
+    assert_eq!(&queued[..4], ["Activate", "Play", "Activate", "Load"]);
+    assert!(active && !playing, "{queued:?}");
+    engine::play().unwrap();
+    assert!(rt.block_on(commands.drain()).2);
+}

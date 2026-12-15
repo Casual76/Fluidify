@@ -8,7 +8,7 @@
 use jni::objects::{GlobalRef, JObject, JValue};
 use jni::JavaVM;
 use librespot_connect::{
-    AdoptRequest, ConnectConfig, LoadRequest, LoadRequestOptions, PlayingTrack, Spirc,
+    AdoptRequest, ConnectConfig, LoadRequest, LoadRequestOptions, LocalPlayback, PlayingTrack, Spirc,
 };
 use librespot_core::{
     authentication::Credentials, cache::Cache, config::DeviceType, config::SessionConfig,
@@ -106,9 +106,21 @@ fn change_owner(flag: &AtomicBool, on: bool) -> bool {
     flag.swap(on, Ordering::SeqCst)
 }
 
-fn admit_adoption(expected: u64) -> Option<std::sync::MutexGuard<'static, u64>> {
+// Capture before borrowing the engine. All these callers hold TRANSPORT_INTENT,
+// so a handover cannot separate an activation from its corresponding command.
+fn local_playback() -> EngineResult<LocalPlayback> {
     let generation = handover();
-    if *generation != expected || soloist_active() { return None; }
+    if soloist_active() { return Err("Soloist is taking or has playback".into()); }
+    Ok(LocalPlayback { generation: *generation, admit: admit_playback })
+}
+
+fn admit_playback(expected: u64) -> Option<std::sync::MutexGuard<'static, u64>> {
+    let generation = handover();
+    (*generation == expected && !soloist_active()).then_some(generation)
+}
+
+fn admit_adoption(expected: u64) -> Option<std::sync::MutexGuard<'static, u64>> {
+    let generation = admit_playback(expected)?;
     ADOPTION_PENDING.store(false, Ordering::SeqCst);
     Some(generation)
 }
@@ -1153,6 +1165,22 @@ pub(crate) mod host_device {
     pub(crate) fn replaced(connection_id: &str) -> EngineResult<()> {
         DEVICE_GENERATION.fetch_add(1, Ordering::SeqCst);
         told(connection_id)
+    }
+
+    pub(crate) fn held_queue(uri: &str) -> librespot_connect::OfflineCommands {
+        let mut slot = engine_lock();
+        let engine = slot.as_mut().unwrap();
+        let (spirc, commands) = librespot_connect::OfflineCommands::new(
+            engine.session.clone(), engine.player.clone(),
+        );
+        let authority = NetworkAuthority::new(NetworkSnapshot { revision: 1, manual: false });
+        authority.set_dispatch_observer(Arc::new(|_| panic!("no dispatch in this test")));
+        engine.online_lease = Some(authority.lease().unwrap());
+        engine.spirc = Some(spirc);
+        CONNECTED.store(true, Ordering::SeqCst);
+        SPIRC_KNOWS.store(false, Ordering::SeqCst);
+        *QUEUE.lock().unwrap() = vec![uri.to_owned()];
+        commands
     }
 
     /// The device accepted a load but never acknowledged it. Let only the
@@ -2603,9 +2631,7 @@ pub fn load_queue_owned(
     // Lock order is transport intention -> engine, also used by delayed recovery.
     let intent_guard = TRANSPORT_INTENT.advance();
     let intent = *intent_guard;
-    if SOLOIST_OWNS.load(Ordering::SeqCst) {
-        return Err("Soloist has playback".into());
-    }
+    let local = local_playback()?;
 
     // Read before the request takes the list: what the load asks for is also
     // what the output waits for, and what the watchdog below looks for.
@@ -2721,8 +2747,8 @@ pub fn load_queue_owned(
         // ignored: playback belongs to whichever device the account has
         // active, and taking that over is an explicit step.
         let spirc = e.spirc()?;
-        spirc.activate()?;
-        spirc.load(request)?;
+        spirc.activate(local)?;
+        spirc.load(request, local)?;
         // And the account's options again, because the load has just wiped
         // them: `handle_load` opens with `reset_options`, which turns shuffle
         // and both kinds of repeat off before it reads a single track. Every
@@ -2910,7 +2936,7 @@ fn adopt_now() -> EngineResult<()> {
 /// finger is worth more than a tidy Connect state.
 fn transport(
     what: &str,
-    via_spirc: impl FnOnce(&Engine) -> Result<(), librespot_core::Error>,
+    via_spirc: impl FnOnce(&Engine, LocalPlayback) -> Result<(), librespot_core::Error>,
     via_player: impl FnOnce(&Engine),
 ) -> EngineResult<()> {
     // LOCAL PATCH: every command this side sends, so a skip nobody asked for
@@ -2949,6 +2975,7 @@ fn transport(
         });
     }
 
+    let local = local_playback()?;
     let refused = with_engine(|engine| match {
         // Taken over first, the same way a load does.
         //
@@ -2957,8 +2984,8 @@ fn transport(
         // "SpircCommand::Play will be ignored while Not Active". Nothing came
         // back as an error, so the app saw a pause that had been accepted and a
         // player that went on regardless.
-        let _ = engine.spirc().map(Spirc::activate);
-        via_spirc(engine)
+        let _ = engine.spirc().and_then(|spirc| spirc.activate(local));
+        via_spirc(engine, local)
     } {
         Ok(()) => false,
         Err(e) => {
@@ -3135,7 +3162,7 @@ pub fn play() -> EngineResult<()> {
     // arrives then is Android's, not the listener's: focus coming back, a
     // service waking. The listener's own play is sent to the device that is
     // actually playing, by the app, and never reaches this.
-    if SOLOIST_OWNS.load(Ordering::SeqCst) || elsewhere_active() {
+    if soloist_active() || elsewhere_active() {
         log::info!("play: another device has playback, ignoring");
         return Ok(());
     }
@@ -3148,7 +3175,7 @@ pub fn play() -> EngineResult<()> {
             log::info!("play: {e}; playing directly");
         }
     }
-    transport("play", |e| e.spirc()?.play(), |e| e.player.play())
+    transport("play", |e, local| e.spirc()?.play(local), |e| e.player.play())
 }
 
 pub fn pause() -> EngineResult<()> {
@@ -3169,7 +3196,7 @@ pub fn pause() -> EngineResult<()> {
     if SOLOIST_OWNS.load(Ordering::SeqCst) || librespot_connect::KEEP_SOUNDING.load(Ordering::SeqCst) {
         return Ok(());
     }
-    transport("pause", |e| e.spirc()?.pause(), |e| e.player.pause())
+    transport("pause", |e, _| e.spirc()?.pause(), |e| e.player.pause())
 }
 
 pub fn stop() -> EngineResult<()> {
@@ -3179,7 +3206,7 @@ pub fn stop() -> EngineResult<()> {
     // device list instead of lingering as a paused phantom. The fallback does
     // stop the player, because a stop that leaves audio running is not a stop.
     let _ = with_engine(|engine| engine.player.stop());
-    let result = transport("stop", |e| e.spirc()?.disconnect(true), |e| e.player.stop());
+    let result = transport("stop", |e, _| e.spirc()?.disconnect(true), |e| e.player.stop());
     // Whatever the device believed about the queue, it is not playing it now.
     SPIRC_KNOWS.store(false, Ordering::SeqCst);
     result
@@ -3208,7 +3235,7 @@ pub fn next() -> EngineResult<()> {
     let before = current_uri();
     leaving();
     let through_device = is_adopted() && !elsewhere_active();
-    transport("next", |e| e.spirc()?.next(), |e| e.player.stop())?;
+    transport("next", |e, local| e.spirc()?.next(local), |e| e.player.stop())?;
     if through_device {
         watch_skip(before, true, *intent_guard);
     }
@@ -3220,7 +3247,7 @@ pub fn previous() -> EngineResult<()> {
     let before = current_uri();
     leaving();
     let through_device = is_adopted() && !elsewhere_active();
-    transport("previous", |e| e.spirc()?.prev(), |e| e.player.stop())?;
+    transport("previous", |e, local| e.spirc()?.prev(local), |e| e.player.stop())?;
     if through_device {
         watch_skip(before, false, *intent_guard);
     }
@@ -3297,9 +3324,10 @@ pub fn publish_context(position_ms: u32) -> EngineResult<bool> {
         },
     );
 
+    let local = local_playback()?;
     with_engine(|e| {
-        e.spirc()?.activate()?;
-        e.spirc()?.load(request)
+        e.spirc()?.activate(local)?;
+        e.spirc()?.load(request, local)
     })?
     .map_err(|e| format!("could not republish the context: {e}"))?;
     SPIRC_KNOWS.store(true, Ordering::SeqCst);
@@ -3340,9 +3368,10 @@ pub fn resume_here(context_uri: &str, track_uri: &str, position_ms: u32) -> Engi
         },
     );
 
+    let local = local_playback()?;
     with_engine(|e| {
-        e.spirc()?.activate()?;
-        e.spirc()?.load(request)
+        e.spirc()?.activate(local)?;
+        e.spirc()?.load(request, local)
     })?
     .map_err(|e| format!("could not resume here: {e}"))?;
     SPIRC_KNOWS.store(true, Ordering::SeqCst);
@@ -3357,7 +3386,8 @@ pub fn resume_here(context_uri: &str, track_uri: &str, position_ms: u32) -> Engi
 /// comes back refused. Activating is the same thing done directly.
 pub fn take_over() -> EngineResult<()> {
     let _intent_guard = TRANSPORT_INTENT.advance();
-    with_engine(|e| e.spirc()?.activate())?.map_err(|e| format!("could not take over: {e}"))
+    let local = local_playback()?;
+    with_engine(|e| e.spirc()?.activate(local))?.map_err(|e| format!("could not take over: {e}"))
 }
 
 /// Brings the account's playback to this device: whatever is playing elsewhere, with its queue
@@ -3369,7 +3399,8 @@ pub fn take_over() -> EngineResult<()> {
 /// already the active one.
 pub fn pull_playback() -> EngineResult<()> {
     let _intent_guard = TRANSPORT_INTENT.advance();
-    with_engine(|e| e.spirc()?.transfer(None))?.map_err(|e| format!("could not pull playback: {e}"))
+    let local = local_playback()?;
+    with_engine(|e| e.spirc()?.transfer(None, local))?.map_err(|e| format!("could not pull playback: {e}"))
 }
 
 /// Hands the device a new running order without touching what is playing.
@@ -3674,11 +3705,40 @@ mod tests {
     #[test]
     fn adoption_waiting_in_spirc_cannot_reactivate_the_old_queue() {
         let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        struct Restore {
+            track: String,
+            queue: Vec<String>,
+            context: String,
+            playing: bool,
+            pending: bool,
+            knows: bool,
+            trial: bool,
+            owns: bool,
+        }
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                *CURRENT_URI.lock().unwrap() = std::mem::take(&mut self.track);
+                *QUEUE.lock().unwrap() = std::mem::take(&mut self.queue);
+                *CONTEXT_URI.lock().unwrap() = std::mem::take(&mut self.context);
+                LOCAL_PLAYING.store(self.playing, Ordering::SeqCst);
+                let _guard = handover();
+                ADOPTION_PENDING.store(self.pending, Ordering::SeqCst);
+                SPIRC_KNOWS.store(self.knows, Ordering::SeqCst);
+                librespot_connect::KEEP_SOUNDING.store(self.trial, Ordering::SeqCst);
+                SOLOIST_OWNS.store(self.owns, Ordering::SeqCst);
+            }
+        }
         let queue = uris(3);
-        let old_track = std::mem::replace(&mut *CURRENT_URI.lock().unwrap(), queue[1].clone());
-        let old_queue = std::mem::replace(&mut *QUEUE.lock().unwrap(), queue.clone());
-        let old_context = std::mem::take(&mut *CONTEXT_URI.lock().unwrap());
-        let was_playing = LOCAL_PLAYING.swap(true, Ordering::SeqCst);
+        let _restore = Restore {
+            track: std::mem::replace(&mut *CURRENT_URI.lock().unwrap(), queue[1].clone()),
+            queue: std::mem::replace(&mut *QUEUE.lock().unwrap(), queue.clone()),
+            context: std::mem::take(&mut *CONTEXT_URI.lock().unwrap()),
+            playing: LOCAL_PLAYING.swap(true, Ordering::SeqCst),
+            pending: ADOPTION_PENDING.load(Ordering::SeqCst),
+            knows: SPIRC_KNOWS.load(Ordering::SeqCst),
+            trial: librespot_connect::KEEP_SOUNDING.load(Ordering::SeqCst),
+            owns: SOLOIST_OWNS.load(Ordering::SeqCst),
+        };
 
         let queued = prepare_adoption().unwrap();
         assert_eq!((None, 1, queue), (queued.context_uri.clone(), queued.index, queued.tracks.clone()));
@@ -3700,11 +3760,6 @@ mod tests {
         let fresh = prepare_adoption().unwrap();
         assert_eq!(Some("spotify:playlist:p"), fresh.context_uri.as_deref());
         assert_eq!(Some("activated"), fresh.execute(|_| "activated"));
-
-        *CURRENT_URI.lock().unwrap() = old_track;
-        *QUEUE.lock().unwrap() = old_queue;
-        *CONTEXT_URI.lock().unwrap() = old_context;
-        LOCAL_PLAYING.store(was_playing, Ordering::SeqCst);
     }
 
     #[test]
