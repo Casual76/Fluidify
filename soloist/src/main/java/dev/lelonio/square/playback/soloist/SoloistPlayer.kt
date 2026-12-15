@@ -127,6 +127,7 @@ class SoloistPlayer(
      * [handleSetPlayWhenReady].
      */
     private val musicElsewhere: () -> Boolean = { false },
+    private val canResumeHere: () -> Boolean = { true },
 ) : SimpleBasePlayer(looper) {
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val queue = SoloistQueue<MediaItem> { it.mediaId }
@@ -146,7 +147,8 @@ class SoloistPlayer(
     }
     @Volatile private var resume: Resume? = null
     val awaitingFocusResume: Boolean get() = focus?.awaitingResume == true
-    val resumePending: Boolean get() = resume?.let { SystemClock.elapsedRealtime() < it.deadline } == true
+    private val resumePending: Boolean get() = resume?.let { SystemClock.elapsedRealtime() < it.deadline } == true
+    val resumeOnHandback: Boolean get() = resumePending && !runCatching { musicElsewhere() }.getOrDefault(true)
     private var lastTransport: Boolean? = null
     val playbackRequested: Boolean get() = lastTransport ?: queue.playWhenReady
 
@@ -480,6 +482,8 @@ class SoloistPlayer(
 
     private fun tryResume() {
         val wanted = resume ?: return
+        // The service consumes this same intention when it restores librespot.
+        if (!canResumeHere() || !engine.accountConfirmed()) return
         val ticket = engine.controlTicket() ?: return
         val state = engine.playbackOn(ticket) ?: return
         if (!resumePending || engine.status.value.active != true || state.item?.uri != wanted.place.uri ||
@@ -493,7 +497,7 @@ class SoloistPlayer(
         if (wanted.queuedOn == ticket) return
         wanted.queuedOn = ticket
         commands.trySend {
-            fun current() = resume === wanted && resumePending && engine.status.value.active == true &&
+            fun current() = resume === wanted && resumePending && canResumeHere() && engine.status.value.active == true &&
                 engine.playbackOn(ticket)?.item?.uri == wanted.place.uri &&
                 !runCatching { musicElsewhere() }.getOrDefault(true)
             val sent = current() && engine.send(SoloistMessages.seek(wanted.place.at), ticket) &&
@@ -507,7 +511,7 @@ class SoloistPlayer(
                     lastTransport = true
                     queue.setPlayWhenReady(true)
                     if (focus != null) audio?.allowPlayback()
-                } else if (ticket == engine.controlTicket()) {
+                } else if (ticket == engine.controlTicket() && canResumeHere() && engine.accountConfirmed()) {
                     abandonResume()
                 }
                 invalidateState()

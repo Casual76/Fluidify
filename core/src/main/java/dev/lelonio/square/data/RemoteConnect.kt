@@ -80,10 +80,10 @@ object RemoteConnect {
      * [soloistActive], which follow the cluster a moment late. False in manual
      * offline mode, which has no account to take anything from.
      */
-    fun anotherDeviceNow(): Boolean {
+    fun anotherDeviceNow(localSoloist: String? = soloistId): Boolean {
         val permit = runCatching { SpotifyNetworkPolicy.capture() }.getOrNull() ?: return false
         return runCatching {
-            permit.dispatch { isAnotherDevice(NativeBridge.playbackElsewhereDevice, soloistId) }
+            permit.dispatch { isAnotherDevice(NativeBridge.playbackElsewhereDevice, localSoloist) }
         }.getOrDefault(false)
     }
 

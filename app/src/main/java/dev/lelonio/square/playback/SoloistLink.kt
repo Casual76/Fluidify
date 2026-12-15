@@ -75,6 +75,7 @@ class SoloistLink(
     private val isDownloaded: (String) -> Boolean,
     private val offline: () -> Boolean,
     private val accountConfirmed: () -> Boolean = { Soloist.get(context).engine.accountConfirmed() },
+    private val anotherDevice: (String?) -> Boolean = RemoteConnect::anotherDeviceNow,
 ) {
     val soloist: Soloist by lazy { Soloist.get(context) }
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -341,6 +342,9 @@ class SoloistLink(
      * pauses it, navigation ducks it).
      */
     fun newPlayer(looper: Looper): SoloistPlayer {
+        // Readiness can go away during a call. The cluster may still name
+        // this player after refresh() removes it from the device picker.
+        val localDevice = RemoteConnect.soloistDevice ?: soloist.engine.status.value.deviceId
         lateinit var player: SoloistPlayer
         val focus = AudioFocusController(
             context,
@@ -375,7 +379,8 @@ class SoloistLink(
                 override fun paused() = focus.onPlaybackPaused()
                 override fun release() = focus.release()
             },
-            musicElsewhere = RemoteConnect::anotherDeviceNow,
+            musicElsewhere = { anotherDevice(RemoteConnect.soloistDevice ?: localDevice) },
+            canResumeHere = { playsNow.value },
         )
         AirPodsExoOutputs.bind(player, output)
         soloist.audioBridge.watchTrack(object : dev.lelonio.square.playback.soloist.SoloistOutput.TrackWatcher {

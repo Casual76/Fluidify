@@ -836,8 +836,17 @@ class SoloistEngine(
         thread(name = "soloist-log-reader", isDaemon = true) {
             try {
                 running.output.bufferedReader().forEachLine { line ->
-                    full?.line(scrub(line, key), epoch)
-                    for (event in SoloistLog.read(line)) {
+                    val events = SoloistLog.read(line)
+                    if (full != null) {
+                        // Three adjacent PCM fields look like a phone number to the
+                        // text filter. Only retain the parsed format, never the tail.
+                        val pcm = events.filterIsInstance<SoloistLogEvent.Pcm>().firstOrNull()
+                        val text = if (pcm == null) scrub(line, key) else {
+                            "SQPCM ${pcm.format} ${pcm.rate} ${pcm.channels}" + if (pcm.supported) "" else " unsupported"
+                        }
+                        full.line(text, epoch)
+                    }
+                    for (event in events) {
                         if (event is SoloistLogEvent.Expires && event.days <= 0) {
                             synchronized(lock) {
                                 if (generation.get() == launch && process === running && !expiredSaid) {

@@ -66,6 +66,7 @@ class PlaybackServiceReviewTest {
     private var loads = 0
     private var localPlays = 0
     private var soloistOwns = false
+    private var activeDevice: String? = null
     private val queue = PlayQueue()
     private val requests = LinkedBlockingQueue<SoloistPlayRequest>()
     private val switches = SoloistProcessFlags.switches
@@ -120,10 +121,17 @@ class PlaybackServiceReviewTest {
         val front = ReflectionHelpers.getField<androidx.media3.common.Player>(service, "player")
         if (front !== local) front.release()
         local.release()
-        SoloistProcessFlags.switches = switches
         RemoteConnect.clear()
         store.clear()
-        main.idle()
+        try {
+            // Cancellation resumes the trial cleanup on Main. Keep the fake
+            // installed through its finally block, including keepSounding(false).
+            main.idle()
+            val cleanup = ReflectionHelpers.getField<kotlinx.coroutines.Job?>(service, "soloistCleanup")
+            assertFalse("trial cleanup still pending", cleanup?.isCompleted == false)
+        } finally {
+            SoloistProcessFlags.switches = switches
+        }
     }
 
     private fun choose() {
@@ -200,7 +208,8 @@ class PlaybackServiceReviewTest {
 
     private fun observeSoloist(accountConfirmed: () -> Boolean = { true }) {
         context.applicationInfo.nativeLibraryDir = context.cacheDir.resolve("fixture-native").absolutePath
-        link = SoloistLink(context, isDownloaded = { false }, offline = { false }, accountConfirmed = accountConfirmed)
+        link = SoloistLink(context, isDownloaded = { false }, offline = { false }, accountConfirmed = accountConfirmed,
+            anotherDevice = { localDevice -> RemoteConnect.isAnotherDevice(activeDevice, localDevice) })
         ReflectionHelpers.setField(service, "soloistLink\$delegate", lazyOf(link))
         ReflectionHelpers.setField(link, "decision", EngineDecision(SoloistEngineChoice.SOLOIST))
         ReflectionHelpers.setField(link, "sender", object : SoloistQueueSender {
@@ -383,7 +392,11 @@ class PlaybackServiceReviewTest {
         assertNull(requests.poll())
     }
 
-    @Test fun unavailableSoloistReturnsTheResumeToLibrespotOnlyAfterGain() {
+    @Test fun unavailableSoloistReturnsTheResumeToLibrespotOnlyAfterGain() = handbackAfterCall("soloist")
+    @Test fun unavailableSoloistCannotTakeTheResumeFromAPc() = handbackAfterCall("pc")
+
+    private fun handbackAfterCall(device: String) {
+        RemoteConnect.setSoloistDevice("soloist")
         val request = startTrial()
         val uri = request.uris[request.index]
         confirmTrack(uri)
@@ -393,12 +406,15 @@ class PlaybackServiceReviewTest {
         listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
         main.idle()
         ReflectionHelpers.getField<MutableStateFlow<Boolean>>(link, "_playsNow").value = false
+        // The picker drops an unavailable device before the cluster catches up.
+        RemoteConnect.setSoloistDevice(null)
+        activeDevice = device
         main.idle()
         assertFalse(local.isLocalPlaybackRequested)
         repeat(2) { listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN) }
         main.idle()
         assertSame(handoverDiagnostics(), local, front)
-        assertTrue("resume the interrupted queue", local.isLocalPlaybackRequested)
+        assertEquals("resume only our interrupted queue", device == "soloist", local.isLocalPlaybackRequested)
         assertEquals(uri, local.currentMediaItem?.mediaId)
     }
 

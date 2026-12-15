@@ -1191,11 +1191,13 @@ class SoloistEngineTest {
 
     @Test
     fun `a test build keeps Soloist's whole output in its private file, the key masked, and forgetting deletes it`() {
-        val s = setup(listOf((running + "E [cli] bad option -k $key") to 0), fullLog = true)
+        val lines = running + listOf("E [cli] bad option -k $key", "SQPCM 1 48000 2 alice", "E [audio] Pipewire initialization failed!!")
+        val s = setup(listOf(lines to 0), fullLog = true)
         val file = File(s.home(), SoloistFullLog.NAME)
         s.engine.start()
         val text = file.readText()
         assertTrue(text, "start playback" in text && "exit code 0" in text)
+        assertTrue(text, "SQPCM 1 48000 2" in text && "Pipewire initialization failed!!" in text)
         assertFalse(text, "alice" in text)
         assertFalse(text, key in text)
         s.engine.forgetPairing()

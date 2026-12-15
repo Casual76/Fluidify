@@ -1753,7 +1753,7 @@ class PlaybackService : MediaLibraryService() {
             // if Soloist was. Read before Soloist's player is emptied.
             val fromSoloist = playerKind == PlayerKind.SOLOIST
             val soloistPlaying = fromSoloist && (player as SoloistPlayer).let {
-                it.playbackRequested || it.resumePending && !RemoteConnect.anotherDeviceNow()
+                it.playbackRequested || it.resumeOnHandback
             }
             if (fromSoloist && restore) runCatching {
                 // With Smart Shuffle the player shows Soloist's own queue (ten songs or so, no
