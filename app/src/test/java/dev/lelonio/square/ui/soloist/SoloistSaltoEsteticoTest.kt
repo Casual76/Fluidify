@@ -2,7 +2,11 @@
 package dev.lelonio.square.ui.soloist
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.view.View
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.descendants
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -177,7 +184,7 @@ class SoloistSaltoEsteticoTest {
         assertEquals(R.string.soloist_guide_pairing, soloistPairStatusText(SoloistPairPhase.WAITING_FOR_PC, null))
         assertEquals(R.string.soloist_guide_pair_channel, soloistPairStatusText(SoloistPairPhase.CONNECTED_NO_CHANNEL, null))
         assertNull(soloistPairStatusText(SoloistPairPhase.CONNECTED_UNREACHABLE, SoloistGuideProblem.NO_CONTROL))
-        assertNull(soloistPairStatusText(SoloistPairPhase.READY, null))
+        assertEquals(R.string.soloist_guide_paired, soloistPairStatusText(SoloistPairPhase.READY, null))
         assertNull(soloistPairStatusText(SoloistPairPhase.NOT_CONNECTED, null))
         // The words, in all eight languages: the three states, none of them asking to connect.
         for (language in listOf("en", "it", "de", "es", "fr", "hi", "pt", "tr")) {
@@ -275,6 +282,27 @@ class SoloistSaltoEsteticoTest {
     private fun pill(text: String) =
         SemanticsMatcher.expectValue(SemanticsProperties.Error, text) and
             SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)
+
+    @Test fun `the key has its own excluded view and still accepts paste`() {
+        val value = mutableStateOf("")
+        lateinit var root: ViewGroup
+        compose.setContent {
+            Host {
+                root = LocalView.current.rootView as ViewGroup
+                SoloistKeyEntry(value.value, { value.value = it }, null)
+            }
+        }
+        compose.runOnIdle {
+            assertTrue(root.descendants.filterIsInstance<AbstractComposeView>().any {
+                it.importantForAutofill == View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS && !it.isSaveEnabled
+            })
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", "fixture"))
+        }
+        val field = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.PasteText), useUnmergedTree = true)
+        field.performClick()
+        field.performSemanticsAction(SemanticsActions.PasteText)
+        compose.runOnIdle { assertEquals("fixture", value.value) }
+    }
 
     @Test fun `the key's exact error is said whole under the field, in the pill`() {
         val error = mutableStateOf<Int?>(null)

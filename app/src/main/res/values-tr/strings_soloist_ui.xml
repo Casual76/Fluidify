@@ -2,24 +2,24 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
     <string name="soloist_lab_title">Soloist</string>
-    <string name="soloist_lab_summary">Spotify’ı Spotify’ın kendi oynatıcısı Soloist ile, aboneliğin içeriyorsa kayıpsız çalar. Soloist çalamadığında Fluidify’ın oynatıcısı kendiliğinden devreye girer. Soloist ile ses efektleri kapalıdır.</string>
-    <string name="soloist_lab_warning">Soloist, Spotify’ın Linux oynatıcısıdır; Fluidify onu Spotify’ın öngörmediği bir şekilde çalıştırır. Her güncellemede çalışmayı bırakabilir, Spotify hesabın ve Spotify geliştirici sitesinde oluşturduğun bir anahtarla giriş yapar, daha fazla veri ve pil kullanır.</string>
+    <string name="soloist_lab_summary">Spotify planın destekliyorsa kayıpsız ses. Ses efektleri kapalı.</string>
+    <string name="soloist_lab_warning">Spotify, Linux oynatıcısını telefonlar için tasarlamadı. Bir güncellemeyle çalışmayı durdurabilir. Daha fazla veri ve pil tüketir.</string>
     <string name="soloist_lab_requirement_runtime">Fluidify’ın bu sürümünde yok</string>
 
     <string name="soloist_guide_key_title">Soloist anahtarın</string>
     <string name="soloist_guide_key_create">Spotify’ın sitesinde oluştur</string>
     <string name="soloist_guide_key_create_text">Premium hesabınla giriş yap, anahtarı oluştur ve kopyala.</string>
     <string name="soloist_guide_key_kept">Bu telefonda kalır</string>
-    <string name="soloist_guide_key_kept_text">Telefonun kasasında saklanır. Telefondan hiç çıkmaz ve hiçbir kayıtta görünmez.</string>
+    <string name="soloist_guide_key_kept_text">Fluidify anahtarı şifreler ve günlüklere yazmaz.</string>
     <string name="soloist_guide_key_open_site">Anahtarı Spotify’ın sitesinde oluştur</string>
     <string name="soloist_guide_key_field">Soloist anahtarı</string>
     <string name="soloist_guide_key_placeholder">Anahtarı buraya yapıştır</string>
     <string name="soloist_guide_key_save">Anahtarı kaydet</string>
-    <string name="soloist_guide_key_saved">Anahtar kaydedildi. Devam edebilirsin.</string>
-    <string name="soloist_guide_key_refused">Bu bir anahtar değil: boşluk içeremez ve tireyle başlayamaz.</string>
-    <string name="soloist_guide_key_blocked">Devam etmek için anahtarını yapıştır ve kaydet.</string>
+    <string name="soloist_guide_key_saved">Anahtar kaydedildi.</string>
+    <string name="soloist_guide_key_refused">Anahtar boşluk içeremez veya kısa çizgiyle başlayamaz.</string>
+    <string name="soloist_guide_key_blocked">Anahtarı yapıştır ve kaydet.</string>
     <string name="soloist_guide_download_title">Soloist’ı indir</string>
-    <string name="soloist_guide_download_message">Yaklaşık 13 MB, doğrudan Spotify’dan. Fluidify dosyayı kullanmadan önce kontrol eder ve 90 günde bir kendiliğinden yeniler.</string>
+    <string name="soloist_guide_download_message">Spotify’dan yaklaşık 13 MB. 90 günde bir otomatik doğrulama ve yenileme.</string>
     <string name="soloist_guide_download_button">İndir</string>
     <string name="soloist_guide_downloading">Soloist indiriliyor…</string>
     <string name="soloist_guide_downloaded">İndirildi ve kontrol edildi.</string>
@@ -31,14 +31,14 @@
     <string name="soloist_guide_pair_title">Hesabını bağla</string>
     <string name="soloist_guide_pair_title_connected">Hesap bağlandı</string>
     <string name="soloist_guide_pair_wifi">Aynı Wi-Fi</string>
-    <string name="soloist_guide_pair_wifi_text">Spotify’ı bu telefonla aynı Wi-Fi’daki bir bilgisayarda veya başka bir telefonda aç.</string>
+    <string name="soloist_guide_pair_wifi_text">Aynı ağdaki başka bir cihazda Spotify’ı aç.</string>
     <string name="soloist_guide_pair_choose">Bu telefonu seç</string>
-    <string name="soloist_guide_pair_choose_text">Cihazlar simgesine dokun ve aşağıdaki adı tam olarak seç.</string>
+    <string name="soloist_guide_pair_choose_text">Cihazlar menüsünde aşağıdaki adı seç.</string>
     <string name="soloist_guide_pair_account">Fluidify ile aynı hesap</string>
-    <string name="soloist_guide_pair_account_text">Burada giriş yaptığın Spotify hesabını kullan, yoksa Fluidify Soloist’ı yönetemez.</string>
+    <string name="soloist_guide_pair_account_text">Fluidify başka bir hesapla Soloist’i kontrol edemez.</string>
     <string name="soloist_guide_pair_name_label">Spotify’da seçilecek ad</string>
     <string name="soloist_guide_pair_start">Bağlanmayı başlat</string>
-    <string name="soloist_guide_pairing">PC bekleniyor: Spotify uygulamasında yukarıdaki adı taşıyan telefonu seç (en fazla 10 dakika)…</string>
+    <string name="soloist_guide_pairing">PC bekleniyor. 10 dakika içinde Spotify’da bu telefonu seç.</string>
     <string name="soloist_guide_pair_channel">Hesabına bağlandı. Fluidify, Soloist’i başlatıyor…</string>
     <string name="soloist_guide_pair_cancel">Beklemeyi bırak</string>
     <string name="soloist_guide_paired">Bağlandı. Soloist hazır.</string>
@@ -94,7 +94,7 @@
     <string name="soloist_log">Kayıt</string>
     <string name="soloist_log_copy">Kaydı kopyala</string>
     <string name="soloist_log_empty">Henüz bir şey yok.</string>
-    <string name="soloist_page_note">Soloist Spotify’ındır; Fluidify onu bu telefonda Spotify’dan indirir ve asla dağıtmaz. Kayıtta anahtar, hesap adı ya da tam build kodları yoktur.</string>
+    <string name="soloist_page_note">Günlükte anahtar, hesap adı ve tam derleme kodları yer almaz.</string>
     <string name="soloist_reason_not_wanted">Soloist kapalı</string>
     <string name="soloist_reason_unsupported">Bu telefonda kullanılamıyor</string>
     <string name="soloist_reason_suspended">Geliştirici şimdilik kapattı</string>
@@ -116,17 +116,17 @@
     <string name="soloist_quality_high">Yüksek</string>
     <string name="soloist_quality_very_high">Çok yüksek</string>
     <string name="soloist_quality_lossless">Kayıpsız</string>
-    <string name="soloist_lossless_hint">Spotify aboneliğin destekliyorsa deneysel Soloist özelliğiyle dinleyebilirsin.</string>
-    <string name="soloist_quality_wifi_note">Burada «Otomatik» %1$s demek. Kayıpsız Bluetooth ile de çalışır ama farkı kabloyla ya da USB DAC ile duyarsın. Ağ yetişmezse kalite kendiliğinden düşer.</string>
-    <string name="soloist_quality_mobile_note">Burada «Otomatik» %1$s demek; dolaşımda ya da Veri Tasarrufu açıkken Normal. Kayıpsız saatte yaklaşık 600 MB kullanır.</string>
-    <string name="soloist_crossfade_note">Soloist ile bu geçiş kapalıdır: Soloist müziği olduğu gibi, Spotify’ın kendi geçişleriyle çalar.</string>
+    <string name="soloist_lossless_hint">Soloist (deneysel) ve kayıpsız ses içeren bir Spotify planı gerekir.</string>
+    <string name="soloist_quality_wifi_note">Ağ uygunsa Otomatik mod %1$s kullanır. Kayıpsız ses için kablo veya USB DAC kullan.</string>
+    <string name="soloist_quality_mobile_note">Otomatik mod %1$s kullanır. Dolaşımda veya veri tasarrufunda Normal’e geçer. Kayıpsız ses saatte yaklaşık 600 MB kullanır.</string>
+    <string name="soloist_crossfade_note">Soloist, Spotify’ın geçişlerini kullanır.</string>
 
     <string name="soloist_badge_soloist">Soloist</string>
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
     <string name="soloist_controls_reconnecting">Yeniden bağlanıyor · kontroller devre dışı</string>
     <string name="soloist_badge_spoken">Soloist ile çalıyor, %1$s</string>
     <string name="soloist_badge_title">Soloist ile çalıyor</string>
-    <string name="soloist_effects_off">Soloist müziği orijinal hızında ve tonunda çalar. Yankı, karaoke ve Fluidify’ın geçişi kapalıdır. Yerleşik oynatıcı devreye girdiğinde ayarların yeniden geçerli olur.</string>
+    <string name="soloist_effects_off">Hız, perde, yankı, karaoke ve çapraz geçiş Fluidify oynatıcısında yeniden etkinleşir.</string>
     <string name="soloist_ok">Tamam</string>
 
     <string name="soloist_licences">Soloist lisansları</string>

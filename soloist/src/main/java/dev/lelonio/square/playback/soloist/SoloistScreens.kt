@@ -327,14 +327,15 @@ object SoloistShareableLog {
     /** Groups a long run of digits by threes from the right: 1234567 → 1_234_567. */
     fun group(run: String): String = run.reversed().chunked(3).joinToString("_").reversed()
 
-    /** The whole record, oldest first, times in UTC to the second. */
+    /** The whole record, oldest first, local time for the page and its copy, UTC for reports. */
     fun dump(
         entries: List<SoloistDiagnostics.Entry>,
         account: String?,
         limitChars: Int = 24_000,
         names: List<String> = emptyList(),
+        zone: TimeZone = TimeZone.getDefault(),
     ): String {
-        val format = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        val format = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).apply { timeZone = zone }
         val lines = entries.map { "${format.format(Date(it.at))} ${it.kind.name.lowercase()} ${line(it.message, account, names)}" }
         // The newest lines matter most: what is cut is the oldest.
         val kept = ArrayDeque<String>()
@@ -378,7 +379,7 @@ object SoloistShareableLog {
         val body = when {
             !made -> "Soloist has not run since Fluidify started: its log is kept only while the app runs."
             entries.isEmpty() -> "No events yet."
-            else -> dump(entries, account, REPORT_LIMIT, names)
+            else -> dump(entries, account, REPORT_LIMIT, names, TimeZone.getTimeZone("UTC"))
         }
         return "$header\n$body"
     }

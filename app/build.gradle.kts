@@ -220,7 +220,7 @@ android {
     // The Jam's code scanner (Google Play services, ML Kit) only in the builds that carry
     // Soloist; the others get a stub with no scanner at all (S7 review, point 1).
     sourceSets["main"].java.srcDir(if (soloistBuild) "src/soloistScanner/java" else "src/noSoloistScanner/java")
-    // Soloist's test page (a launcher entry of its own), in the test builds only.
+    // Soloist's test page (explicit component only), in the test builds only.
     for (testBuild in listOf("debug", "dev")) {
         sourceSets[testBuild].java.srcDir("src/soloistProbe/java")
         sourceSets[testBuild].res.srcDir("src/soloistProbe/res")

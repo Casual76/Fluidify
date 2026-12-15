@@ -2,24 +2,24 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
     <string name="soloist_lab_title">Soloist</string>
-    <string name="soloist_lab_summary">Spotify को Soloist से चलाता है, जो Spotify का अपना प्लेयर है, और आपके प्लान में हो तो लॉसलेस क्वालिटी में। जब Soloist नहीं चल पाता, Fluidify का प्लेयर अपने आप ले लेता है। Soloist के साथ ऑडियो इफ़ेक्ट बंद रहते हैं।</string>
-    <string name="soloist_lab_warning">Soloist, Linux के लिए Spotify का प्लेयर है; Fluidify इसे ऐसे तरीके से चलाता है जिसकी Spotify ने योजना नहीं बनाई। यह किसी भी अपडेट के साथ काम करना बंद कर सकता है, आपके Spotify खाते और Spotify की डेवलपर साइट पर बनाई कुंजी से साइन इन करता है, और ज़्यादा डेटा और बैटरी लेता है।</string>
+    <string name="soloist_lab_summary">अगर आपके Spotify प्लान में है तो लॉसलेस ऑडियो मिलेगा। ऑडियो इफ़ेक्ट बंद रहेंगे।</string>
+    <string name="soloist_lab_warning">Spotify का Linux प्लेयर फ़ोन के लिए नहीं बना है। अपडेट के बाद यह बंद हो सकता है। डेटा और बैटरी ज़्यादा लगते हैं।</string>
     <string name="soloist_lab_requirement_runtime">Fluidify के इस संस्करण में शामिल नहीं</string>
 
     <string name="soloist_guide_key_title">आपकी Soloist कुंजी</string>
     <string name="soloist_guide_key_create">Spotify की साइट पर बनाएँ</string>
     <string name="soloist_guide_key_create_text">अपने Premium खाते से साइन इन करें, कुंजी बनाएँ और कॉपी करें।</string>
     <string name="soloist_guide_key_kept">इसी फ़ोन पर रहती है</string>
-    <string name="soloist_guide_key_kept_text">फ़ोन की तिजोरी में बंद। यह कभी फ़ोन से बाहर नहीं जाती और किसी लॉग में नहीं दिखती।</string>
+    <string name="soloist_guide_key_kept_text">Fluidify कुंजी को एन्क्रिप्ट करता है और लॉग में नहीं लिखता।</string>
     <string name="soloist_guide_key_open_site">Spotify की साइट पर कुंजी बनाएँ</string>
     <string name="soloist_guide_key_field">Soloist कुंजी</string>
     <string name="soloist_guide_key_placeholder">कुंजी यहाँ चिपकाएँ</string>
     <string name="soloist_guide_key_save">कुंजी सहेजें</string>
-    <string name="soloist_guide_key_saved">कुंजी सहेजी गई। आगे बढ़ सकते हैं।</string>
-    <string name="soloist_guide_key_refused">यह कुंजी नहीं है: इसमें स्पेस नहीं हो सकते और यह डैश से शुरू नहीं हो सकती।</string>
-    <string name="soloist_guide_key_blocked">आगे बढ़ने के लिए कुंजी चिपकाएँ और सहेजें।</string>
+    <string name="soloist_guide_key_saved">कुंजी सेव हो गई।</string>
+    <string name="soloist_guide_key_refused">कुंजी में स्पेस नहीं हो सकता और शुरुआत डैश से नहीं हो सकती।</string>
+    <string name="soloist_guide_key_blocked">कुंजी पेस्ट करके सेव करें।</string>
     <string name="soloist_guide_download_title">Soloist डाउनलोड करें</string>
-    <string name="soloist_guide_download_message">लगभग 13 MB, सीधे Spotify से। Fluidify इस्तेमाल से पहले फ़ाइल जाँचता है और हर 90 दिन में अपने आप नवीनीकृत करता है।</string>
+    <string name="soloist_guide_download_message">Spotify से लगभग 13 MB। हर 90 दिन में अपने आप जाँच और नवीनीकरण होता है।</string>
     <string name="soloist_guide_download_button">डाउनलोड करें</string>
     <string name="soloist_guide_downloading">Soloist डाउनलोड हो रहा है…</string>
     <string name="soloist_guide_downloaded">डाउनलोड और जाँच हो गई।</string>
@@ -31,14 +31,14 @@
     <string name="soloist_guide_pair_title">अपना खाता जोड़ें</string>
     <string name="soloist_guide_pair_title_connected">खाता जुड़ गया</string>
     <string name="soloist_guide_pair_wifi">वही Wi-Fi</string>
-    <string name="soloist_guide_pair_wifi_text">इस फ़ोन वाले Wi-Fi पर किसी कंप्यूटर या दूसरे फ़ोन में Spotify खोलें।</string>
+    <string name="soloist_guide_pair_wifi_text">उसी नेटवर्क से जुड़े दूसरे डिवाइस पर Spotify खोलें।</string>
     <string name="soloist_guide_pair_choose">यह फ़ोन चुनें</string>
-    <string name="soloist_guide_pair_choose_text">डिवाइस आइकन पर टैप करें और ठीक नीचे वाला नाम चुनें।</string>
+    <string name="soloist_guide_pair_choose_text">डिवाइस मेन्यू में नीचे दिया नाम चुनें।</string>
     <string name="soloist_guide_pair_account">Fluidify वाला ही खाता</string>
-    <string name="soloist_guide_pair_account_text">वही Spotify खाता इस्तेमाल करें जिससे आप यहाँ साइन इन हैं, वरना Fluidify Soloist को नहीं चला पाएगा।</string>
+    <string name="soloist_guide_pair_account_text">दूसरे खाते से Fluidify, Soloist को नियंत्रित नहीं कर सकता।</string>
     <string name="soloist_guide_pair_name_label">Spotify में चुनने वाला नाम</string>
     <string name="soloist_guide_pair_start">जोड़ना शुरू करें</string>
-    <string name="soloist_guide_pairing">PC का इंतज़ार: Spotify ऐप में ऊपर दिए नाम वाला फ़ोन चुनें (10 मिनट तक)…</string>
+    <string name="soloist_guide_pairing">PC का इंतज़ार है। 10 मिनट में Spotify पर यह फ़ोन चुनें।</string>
     <string name="soloist_guide_pair_channel">आपके खाते से जुड़ गया। Fluidify, Soloist शुरू कर रहा है…</string>
     <string name="soloist_guide_pair_cancel">इंतज़ार बंद करें</string>
     <string name="soloist_guide_paired">जुड़ गया। Soloist तैयार है।</string>
@@ -94,7 +94,7 @@
     <string name="soloist_log">लॉग</string>
     <string name="soloist_log_copy">लॉग कॉपी करें</string>
     <string name="soloist_log_empty">अभी कुछ नहीं।</string>
-    <string name="soloist_page_note">Soloist, Spotify का है; Fluidify इसे इस फ़ोन पर Spotify से डाउनलोड करता है और कभी साथ नहीं बाँटता। लॉग में कुंजी, खाते का नाम या पूरे बिल्ड कोड नहीं होते।</string>
+    <string name="soloist_page_note">लॉग में कुंजी, खाते का नाम या पूरे बिल्ड कोड नहीं होते।</string>
     <string name="soloist_reason_not_wanted">Soloist बंद है</string>
     <string name="soloist_reason_unsupported">इस फ़ोन पर उपलब्ध नहीं</string>
     <string name="soloist_reason_suspended">डेवलपर ने अभी के लिए बंद किया है</string>
@@ -116,17 +116,17 @@
     <string name="soloist_quality_high">ऊँची</string>
     <string name="soloist_quality_very_high">बहुत ऊँची</string>
     <string name="soloist_quality_lossless">लॉसलेस</string>
-    <string name="soloist_lossless_hint">अगर आपका Spotify प्लान इसे सपोर्ट करता है, तो आप प्रायोगिक सुविधा Soloist से सुन सकते हैं।</string>
-    <string name="soloist_quality_wifi_note">यहाँ स्वचालित का मतलब %1$s है। लॉसलेस Bluetooth पर भी चलता है, पर फ़र्क़ केबल या USB DAC से सुनाई देता है। नेटवर्क साथ न दे तो क्वालिटी अपने आप घटती है।</string>
-    <string name="soloist_quality_mobile_note">यहाँ स्वचालित का मतलब %1$s है, या रोमिंग में और डेटा सेवर चालू हो तो सामान्य। लॉसलेस लगभग 600 MB प्रति घंटा लेता है।</string>
-    <string name="soloist_crossfade_note">Soloist के साथ यह क्रॉसफ़ेड बंद है: Soloist संगीत को जैसा है वैसा, Spotify के अपने ट्रांज़िशन के साथ चलाता है।</string>
+    <string name="soloist_lossless_hint">Soloist (प्रयोगात्मक) और लॉसलेस ऑडियो वाला Spotify प्लान चाहिए।</string>
+    <string name="soloist_quality_wifi_note">नेटवर्क अच्छा हो तो स्वचालित मोड में %1$s मिलता है। लॉसलेस के लिए केबल या USB DAC इस्तेमाल करें।</string>
+    <string name="soloist_quality_mobile_note">स्वचालित मोड में %1$s मिलता है। रोमिंग या डेटा सेवर के साथ सामान्य क्वालिटी रहती है। लॉसलेस में करीब 600 MB प्रति घंटा लगता है।</string>
+    <string name="soloist_crossfade_note">Soloist में Spotify के ट्रांज़िशन चलते हैं।</string>
 
     <string name="soloist_badge_soloist">Soloist</string>
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
     <string name="soloist_controls_reconnecting">फिर से कनेक्ट हो रहा है · कंट्रोल उपलब्ध नहीं हैं</string>
     <string name="soloist_badge_spoken">Soloist से चल रहा है, %1$s</string>
     <string name="soloist_badge_title">Soloist से चल रहा है</string>
-    <string name="soloist_effects_off">Soloist संगीत को मूल गति और सुर में चलाता है। गूँज, कराओके और Fluidify का क्रॉसफ़ेड बंद रहते हैं। बिल्ट-इन प्लेयर के चालू होते ही आपकी सेटिंग फिर से लागू हो जाती हैं।</string>
+    <string name="soloist_effects_off">Fluidify के प्लेयर पर लौटने पर स्पीड, पिच, रीवर्ब, कराओके और क्रॉसफ़ेड फिर चालू हो जाते हैं।</string>
     <string name="soloist_ok">ठीक है</string>
 
     <string name="soloist_licences">Soloist के लाइसेंस</string>

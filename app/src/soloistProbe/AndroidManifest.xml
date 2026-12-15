@@ -7,11 +7,6 @@
             android:name="dev.lelonio.square.soloistprobe.SoloistProbeActivity"
             android:exported="true"
             android:label="@string/soloist_probe_label"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
     </application>
 </manifest>

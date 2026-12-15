@@ -85,6 +85,8 @@ object SoloistLog {
     private val seccomp = Regex("""SQSECCOMP syscall=(\d+)""")
     private val pcm = Regex("""^SQPCM (-?\d+) (\d+) (\d+)( unsupported)?""")
     private val level = Regex("""\s([EW])\s\[""")
+    // The Linux player probes PipeWire before it opens our PulseAudio sink (SQPCM).
+    private val pipeWireProbe = Regex("""Pipewire\b.*\bfailed!!""", RegexOption.IGNORE_CASE)
     private val pairingNote = Regex("""(?i)addUser|zeroconf|--pair\b|credentials|getInfo""")
     // Not a «listening on» line: with a good port it is the WebSocket event, with a bad one nothing.
     private val controlNote = Regex("""(?i)^(?!.*websocket server listening)(?:.*websocket|ws:|api:)""")
@@ -134,7 +136,10 @@ object SoloistLog {
             line.startsWith("SQLAUNCH") -> events += SoloistLogEvent.LaunchError(line.removePrefix("SQLAUNCH").trim())
         }
         level.find(line)?.let { m ->
-            if (events.isEmpty()) events += SoloistLogEvent.Problem(m.groupValues[1] == "E", message(line))
+            if (events.isEmpty()) {
+                val text = message(line)
+                events += SoloistLogEvent.Problem(m.groupValues[1] == "E" && !pipeWireProbe.matches(text), text)
+            }
         }
         // A note only where nothing else says it: the lines above keep reading as one event each.
         if (events.isEmpty() || events.all { it is SoloistLogEvent.DeviceId }) {
