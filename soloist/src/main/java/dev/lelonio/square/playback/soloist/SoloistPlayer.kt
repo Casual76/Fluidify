@@ -134,6 +134,7 @@ class SoloistPlayer(
     private var handoverOrder = false
     private var handoverWaitsForPlay = false
     private var handoverFocus: (() -> Boolean)? = null
+    private var pausingForFocus = false
     private var lastTransport: Boolean? = null
     val playbackRequested: Boolean get() = lastTransport ?: queue.playWhenReady
 
@@ -381,9 +382,17 @@ class SoloistPlayer(
 
     suspend fun awaitCommandsStopped() = worker.join()
 
-    /** The renderer can warm up using the focus the outgoing player already holds. */
+    /** A trial shares interruptions, but until it succeeds the session still belongs to librespot. */
+    val canResumeAfterFocusLoss: Boolean get() = handoverFocus == null && playbackRequested
+
+    fun pauseForFocusLoss() {
+        pausingForFocus = true
+        try { pause() } finally { pausingForFocus = false }
+    }
+
+    /** Join the outgoing player's grant so a call or unplug also stops the warming renderer. */
     fun startHandover(hasSourceFocus: () -> Boolean) {
-        handoverFocus = hasSourceFocus
+        handoverFocus = { hasSourceFocus() && gate.echoPlays() }
         play()
     }
 
@@ -396,6 +405,8 @@ class SoloistPlayer(
         queue.current?.uri == uri && queue.status == "playing"
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        // Only a pause from the focus callback can keep the right to resume after a call.
+        if (!playWhenReady && !pausingForFocus) focus?.abandon()
         val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
         // A list Soloist has lost goes again with this play, as a Connect play: with another
         // device on the account it would take the music from it. That is the second and a
@@ -479,7 +490,7 @@ class SoloistPlayer(
         queue.stop()
         lastTransport = false
         playingShown = false
-        focus?.paused()
+        focus?.abandon()
         onStopped()
         return Futures.immediateVoidFuture()
     }

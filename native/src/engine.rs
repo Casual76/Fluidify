@@ -80,6 +80,9 @@ static SOLOIST_OWNS: AtomicBool = AtomicBool::new(false);
 
 /// See `SOLOIST_OWNS`.
 pub fn set_soloist_owns(on: bool) {
+    // A parked player must not wake up 2.5 s later and rebuild the Connect
+    // session under Soloist. Serialize with the actual load/skip fallback.
+    let _intent = on.then(|| TRANSPORT_INTENT.advance());
     SOLOIST_OWNS.store(on, Ordering::SeqCst);
 }
 
@@ -94,6 +97,9 @@ pub fn set_soloist_owns(on: bool) {
 /// read before that pause had come through, a player still "playing" would
 /// have been adopted, and the account taken back from Soloist.
 pub fn set_keep_sounding(on: bool) {
+    // The trial itself can last longer than LOAD_ACK. Only the audio already
+    // playing should continue, never a delayed reload of the outgoing queue.
+    let _intent = on.then(|| TRANSPORT_INTENT.advance());
     let was = librespot_connect::KEEP_SOUNDING.swap(on, Ordering::SeqCst);
     if was && !on {
         let _ = with_engine(|e| {
@@ -2521,6 +2527,16 @@ pub fn current_context() -> String {
     CONTEXT_URI.lock().map(|c| c.clone()).unwrap_or_default()
 }
 
+/// Spirc needs a resolvable label even for an explicit list. Use the same
+/// track fallback as publish_context, without replacing the list, changing
+/// its order or storing a synthetic playlist in CONTEXT_URI.
+fn published_context(context: &str, track: &str) -> String {
+    match context {
+        "" | "spotify:web-api" | "spotify:internal:fluidify" => track.to_owned(),
+        uri => uri.to_owned(),
+    }
+}
+
 pub fn load_queue(
     uris: Vec<String>,
     index: u32,
@@ -2550,6 +2566,9 @@ pub fn load_queue_owned(
     // Lock order is transport intention -> engine, also used by delayed recovery.
     let intent_guard = TRANSPORT_INTENT.advance();
     let intent = *intent_guard;
+    if SOLOIST_OWNS.load(Ordering::SeqCst) {
+        return Err("Soloist has playback".into());
+    }
 
     // Read before the request takes the list: what the load asks for is also
     // what the output waits for, and what the watchdog below looks for.
@@ -2633,21 +2652,11 @@ pub fn load_queue_owned(
                 ..options
             },
         )
-    } else if !context.is_empty() {
-        // The tracks in the order on screen, published under the playlist they
-        // came from.
-        //
-        // Shuffling a playlist, or adding a track to it, makes a queue that is
-        // the playlist without being the playlist's order, and upstream has no
-        // shape for that: either the context, whose order is Spotify's, or a
-        // list of tracks, published as `spotify:web-api`. The second is what
-        // this app sent nearly always, and it is a context no other device can
-        // resolve: handing playback to one gave it a queue that would not play,
-        // and taking it back arrived with a track that could not be found. See
-        // native/vendor/README.md.
-        LoadRequest::from_tracks_in(context, uris.clone(), options)
     } else {
-        LoadRequest::from_tracks(uris.clone(), options)
+        // With no playlist, avoid Spirc's spotify:web-api placeholder in
+        // the account state that Soloist reads when restoring a transfer.
+        let label = published_context(&context, uris.get(index as usize).unwrap_or(&uris[0]));
+        LoadRequest::from_tracks_in(label, uris.clone(), options)
     };
 
     // Nothing but this track may be heard until it starts; see PLAYBACK_ARMED.
@@ -2771,8 +2780,8 @@ fn adopt_now() -> EngineResult<()> {
     // only to bridge the move: activating its device would take the account
     // back from Soloist. Whoever asks (the forwarder's once a second, a
     // reconnection, a play) asks again once the move is over.
-    if librespot_connect::KEEP_SOUNDING.load(Ordering::SeqCst) {
-        return Err("the account is moving to Soloist".into());
+    if librespot_connect::KEEP_SOUNDING.load(Ordering::SeqCst) || SOLOIST_OWNS.load(Ordering::SeqCst) {
+        return Err("Soloist is taking or has playback".into());
     }
     let uri = current_uri();
     if uri.is_empty() {
@@ -2793,7 +2802,7 @@ fn adopt_now() -> EngineResult<()> {
         .ok_or_else(|| format!("the player is on {uri}, which the queue does not hold"))?;
     let context = current_context();
     let request = AdoptRequest {
-        context_uri: (!context.is_empty()).then_some(context),
+        context_uri: Some(published_context(&context, &uri)),
         tracks: uris,
         index,
         play_request_id: CURRENT_PLAY_REQUEST_ID.load(Ordering::SeqCst),
@@ -3060,7 +3069,7 @@ pub fn play() -> EngineResult<()> {
     // arrives then is Android's, not the listener's: focus coming back, a
     // service waking. The listener's own play is sent to the device that is
     // actually playing, by the app, and never reaches this.
-    if elsewhere_active() {
+    if SOLOIST_OWNS.load(Ordering::SeqCst) || elsewhere_active() {
         log::info!("play: another device has playback, ignoring");
         return Ok(());
     }
@@ -3089,6 +3098,11 @@ pub fn pause() -> EngineResult<()> {
     // because the music is on another device, costs nothing.
     let _ = with_engine(|engine| engine.player.pause());
 
+    // While fading out, LOCAL_PLAYING still says "here". Going through
+    // transport would activate Spirc and steal the song back from Soloist.
+    if SOLOIST_OWNS.load(Ordering::SeqCst) || librespot_connect::KEEP_SOUNDING.load(Ordering::SeqCst) {
+        return Ok(());
+    }
     transport("pause", |e| e.spirc()?.pause(), |e| e.player.pause())
 }
 
@@ -3589,6 +3603,33 @@ mod tests {
 
     fn uris(n: usize) -> Vec<String> {
         (0..n).map(|i| format!("spotify:track:{i}")).collect()
+    }
+
+    #[test]
+    fn explicit_queues_publish_a_resolvable_label_even_without_a_playlist() {
+        let track = "spotify:track:now";
+        for context in ["", "spotify:internal:fluidify", "spotify:web-api"] {
+            assert_eq!(track, published_context(context, track));
+        }
+        assert_eq!("spotify:playlist:p", published_context("spotify:playlist:p", track));
+    }
+
+    #[test]
+    fn soloist_handover_revokes_delayed_load_and_skip_recovery() {
+        let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        let load = *TRANSPORT_INTENT.advance();
+        set_keep_sounding(true);
+        set_keep_sounding(false);
+        let recovered_during_trial = TRANSPORT_INTENT.admit(load).is_some();
+
+        let skip = *TRANSPORT_INTENT.advance();
+        set_soloist_owns(true);
+        set_soloist_owns(false);
+        let recovered_after_parking = TRANSPORT_INTENT.admit(skip).is_some();
+
+        assert_eq!((false, false), (recovered_during_trial, recovered_after_parking));
+        let next = *TRANSPORT_INTENT.advance();
+        assert!(TRANSPORT_INTENT.admit(next).is_some());
     }
 
     #[test]

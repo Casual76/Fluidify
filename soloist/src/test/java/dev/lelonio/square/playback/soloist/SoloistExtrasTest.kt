@@ -41,7 +41,7 @@ class SoloistExtrasTest {
         assertEquals(true to false, SoloistContexts.cycle(shuffle = false, smart = false, offered = false))
         assertTrue(SoloistContexts.smartShuffleOffered("spotify:playlist:abc"))
         assertFalse(SoloistContexts.smartShuffleOffered("spotify:album:abc"))
-        assertFalse(SoloistContexts.smartShuffleOffered(SoloistMessages.OWN_CONTEXT))
+        assertFalse(SoloistContexts.smartShuffleOffered(null))
         assertFalse(SoloistContexts.smartShuffleOffered(SoloistContexts.DJ_URI))
     }
 
@@ -142,7 +142,7 @@ class SoloistExtrasTest {
     }
 
     @Test
-    fun `a list changed by hand goes back to the app's own context`() {
+    fun `a list changed by hand goes as tracks alone`() {
         for (change in listOf<(SoloistQueue<String>) -> Unit>(
             { it.add(1, listOf("spotify:track:x")) },
             { it.remove(1, 2) },
@@ -154,7 +154,11 @@ class SoloistExtrasTest {
             assertNull(queue.contextUri)
             val play = queue.setPlayWhenReady(true).filterIsInstance<SoloistCommand.Play>().single()
             assertNull(play.request.contextUri)
-            assertTrue(SoloistMessages.connectPlay(play.request).contains(SoloistMessages.OWN_CONTEXT))
+            val context = obj(SoloistMessages.connectPlay(play.request)).getValue("command").jsonObject
+                .getValue("context").jsonObject
+            assertNull(context["uri"])
+            assertNull(context["url"])
+            assertNotNull(context["pages"])
         }
     }
 

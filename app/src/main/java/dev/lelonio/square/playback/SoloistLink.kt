@@ -343,26 +343,32 @@ class SoloistLink(
         lateinit var player: SoloistPlayer
         val focus = AudioFocusController(
             context,
-            onPause = { player.pause() },
+            onPause = { player.pauseForFocusLoss() },
             onResume = { player.play() },
             onDuck = { ducked -> soloist.audioBridge.duck(ducked) },
-            isPlaybackIntended = { player.playWhenReady },
+            isPlaybackIntended = { player.canResumeAfterFocusLoss },
         )
+        val output = AirPodsExoOutput()
+        val observation = output.observeFocus(focus)
         player = SoloistPlayer(
             looper, soloist.engine, soloist.audioBridge, sender,
             onStopped = ::pauseIfStillActive,
             onReleased = {
+                observation.close()
                 soloist.audioBridge.watchTrack(null)
                 soloist.audioBridge.duck(false)
             },
             focus = object : SoloistFocus {
-                override fun request(takeBack: Boolean): Boolean = soloistFocusRequest(focus, takeBack)
+                override fun request(takeBack: Boolean): Boolean {
+                    val allowed = soloistFocusRequest(focus, takeBack)
+                    output.focusBlocked = focus.foreignAttenuationActive || !allowed
+                    return allowed
+                }
                 override fun paused() = focus.onPlaybackPaused()
                 override fun release() = focus.release()
             },
             musicElsewhere = RemoteConnect::anotherDeviceNow,
         )
-        val output = AirPodsExoOutput()
         AirPodsExoOutputs.bind(player, output)
         soloist.audioBridge.watchTrack(object : dev.lelonio.square.playback.soloist.SoloistOutput.TrackWatcher {
             override fun created(track: android.media.AudioTrack) = output.trackCreated(track)

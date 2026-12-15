@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package dev.lelonio.square.playback
+
+import android.app.Application
+import android.content.Intent
+import android.media.AudioManager
+import android.os.Looper
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, manifest = Config.NONE, sdk = [35])
+@LooperMode(LooperMode.Mode.PAUSED)
+class SharedAudioFocusTest {
+    private val app = RuntimeEnvironment.getApplication()
+    private val audio = shadowOf(app.getSystemService(AudioManager::class.java))
+
+    private class Client {
+        var pauses = 0
+        var resumes = 0
+        var ducked = false
+        val focus = AudioFocusController(RuntimeEnvironment.getApplication(),
+            onPause = { pauses++ }, onResume = { resumes++ }, onDuck = { ducked = it })
+    }
+
+    @Test fun threePlayersDoNotTakeFocusFromEachOther() {
+        val players = List(3) { Client() }
+        try {
+            // Robolectric records requests but does not displace the previous Android client.
+            // Reproduce the S25's LOSS whenever the listener changes.
+            var owner: AudioManager.OnAudioFocusChangeListener? = null
+            for (client in players) {
+                assertTrue(client.focus.requestFocus())
+                val next = audio.lastAudioFocusRequest.listener
+                if (owner !== next) owner?.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+                owner = next
+            }
+            assertEquals(listOf(0, 0, 0), players.map { it.pauses })
+            players.take(2).forEach { it.focus.release() }
+            assertNull(audio.lastAbandonedAudioFocusRequest)
+            owner!!.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            players.last().focus.onPlaybackPaused()
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            assertEquals(listOf(0, 0, 1), players.map { it.resumes })
+            players.last().focus.release()
+            assertSame(audio.lastAudioFocusRequest.audioFocusRequest, audio.lastAbandonedAudioFocusRequest)
+        } finally { players.forEach { it.focus.release() } }
+    }
+
+    @Test fun secondOutputUsesTheExistingGrantAndHonoursDuckingAndTheCall() {
+        val source = Client()
+        val output = Client()
+        try {
+            assertTrue(source.focus.requestFocus())
+            val owner = audio.lastAudioFocusRequest.listener
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+            audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+            assertTrue(output.focus.requestFocus())
+            assertTrue(source.ducked && output.ducked)
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            assertFalse(source.ducked || output.ducked)
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            assertFalse(soloistFocusRequest(output.focus, takeBack = false))
+            assertFalse(output.focus.requestFocus())
+            source.focus.abandonFocus()
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            assertEquals(0, source.resumes)
+            assertEquals(1, output.resumes)
+        } finally { source.focus.release(); output.focus.release() }
+    }
+
+    @Test fun onlyTheIncomingPlayerResumesIfACallInterruptsTheFade() {
+        val source = Client()
+        val incoming = Client()
+        try {
+            assertTrue(source.focus.requestFocus())
+            assertTrue(incoming.focus.requestFocus(takeBack = false))
+            val owner = audio.lastAudioFocusRequest.listener
+            repeat(2) { owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) }
+            source.focus.onPlaybackPaused()
+            incoming.focus.onPlaybackPaused()
+            repeat(2) { owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN) }
+            assertEquals(0, source.resumes)
+            assertEquals(1, incoming.resumes)
+        } finally { source.focus.release(); incoming.focus.release() }
+    }
+
+    @Test fun disconnectDuringACallCancelsResumeForAllOutputs() {
+        val players = List(2) { Client() }
+        try {
+            players.forEach { assertTrue(it.focus.requestFocus()) }
+            val owner = audio.lastAudioFocusRequest.listener
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            assertTrue(players.all { it.focus.isPlaybackSuppressed })
+            app.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+            shadowOf(Looper.getMainLooper()).idle()
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            assertTrue(players.all { it.pauses == 2 && it.resumes == 0 })
+        } finally { players.forEach { it.focus.release() } }
+    }
+}

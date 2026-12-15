@@ -8,6 +8,7 @@ import android.os.Looper
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import dev.lelonio.square.playback.soloist.MemorySoloistKeyStore
+import dev.lelonio.square.playback.soloist.SoloistMessages
 import dev.lelonio.square.playback.soloist.SoloistAnnouncer
 import dev.lelonio.square.playback.soloist.SoloistBuildStore
 import dev.lelonio.square.playback.soloist.SoloistChannel
@@ -119,10 +120,10 @@ class SoloistLostListPlayerTest {
             // As SoloistLink.newPlayer: a call pauses Soloist, its end plays it again.
             focus = if (withFocus) AudioFocusController(
                 RuntimeEnvironment.getApplication(),
-                onPause = { made.pause() },
+                onPause = { made.pauseForFocusLoss() },
                 onResume = { made.play() },
                 onDuck = {},
-                isPlaybackIntended = { made.playWhenReady },
+                isPlaybackIntended = { made.canResumeAfterFocusLoss },
             ) else null
             made = SoloistPlayer(
                 looper, engine, audio = null,
@@ -206,6 +207,49 @@ class SoloistLostListPlayerTest {
             assertEquals(95_000L, request.positionMs)
             assertEquals(3, request.uris.size)
         }
+    }
+
+    @Test
+    fun aCallResumesSoloistOnceUnlessTheListenerPausedIt() {
+        for (explicitPause in listOf(false, true)) Rig(withFocus = true).use { r ->
+            r.player.setMediaItem(MediaItem.Builder().setMediaId(track(1)).build())
+            r.player.prepare()
+            r.player.play()
+            r.settle()
+            r.says(state("playing", track(1), 30_000, 1.0))
+            r.sent.clear()
+            r.focusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            assertEquals(1, r.sent.count { it == SoloistMessages.pause() })
+            r.says("""{"type":"playback_changed","status":"paused"}""")
+            if (explicitPause) r.player.pause()
+            repeat(2) { r.focusChange(AudioManager.AUDIOFOCUS_GAIN) }
+            assertEquals(if (explicitPause) 0 else 1, r.sent.count { it == SoloistMessages.play() })
+        }
+    }
+
+    @Test
+    fun aTrialSharesTheInterruptionButLeavesTheResumeToTheSource() {
+        var resumes = 0
+        val source = AudioFocusController(RuntimeEnvironment.getApplication(), {}, { resumes++ }, {})
+        try {
+            assertTrue(source.requestFocus())
+            Rig(withFocus = true).use { r ->
+                val items = listOf(MediaItem.Builder().setMediaId(track(1)).build())
+                r.player.stageHandover(items, 0, 0, null, false, androidx.media3.common.Player.REPEAT_MODE_OFF)
+                r.player.startHandover { !source.isPlaybackSuppressed }
+                r.settle()
+                r.says(state("playing", track(1), 0, 1.0))
+                assertTrue(r.holdsFocus())
+                r.sent.clear()
+                r.focusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+                assertTrue(SoloistMessages.pause() in r.sent)
+                r.says("""{"type":"playback_changed","status":"paused"}""")
+                assertFalse(r.player.takeHandoverFocus())
+                r.focusChange(AudioManager.AUDIOFOCUS_GAIN)
+                assertEquals(1, resumes)
+                assertFalse(SoloistMessages.play() in r.sent)
+            }
+        } finally { source.release() }
     }
 
     @Test

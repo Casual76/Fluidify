@@ -10,13 +10,9 @@ import android.media.AudioManager
 import androidx.core.content.ContextCompat
 
 /**
- * Audio focus and the "becoming noisy" broadcast.
- *
- * ExoPlayer does this for you; [SimpleBasePlayer][androidx.media3.common.SimpleBasePlayer]
- * does not, so a custom engine has to handle it or it will talk over phone calls
- * and keep playing out loud after the headphones are unplugged.
- *
- * Everything here runs on the main thread, which is where the player lives.
+ * One Android media focus request per process. Players can overlap briefly while a new
+ * output warms up or the old one fades away. Each keeps its own pause and volume controls.
+ * All operations and Android callbacks run on the player's main thread.
  */
 class AudioFocusController(
     context: Context,
@@ -26,16 +22,16 @@ class AudioFocusController(
     /** Includes a requested play still loading, but excludes an already requested pause. */
     private val isPlaybackIntended: () -> Boolean = { true },
 ) {
-
     private val appContext = context.applicationContext
     private val audioManager = appContext.getSystemService(AudioManager::class.java)
-
-    /** True when we paused ourselves and should resume once focus returns. */
-    private var pausedByFocusLoss = false
+    private val request = MediaFocus.request
     private var holdsFocus = false
-    /** Separate from ducking and from permission to resume after the loss. */
+
     var isPlaybackSuppressed: Boolean = false
         private set
+    var foreignAttenuationActive: Boolean = false
+        private set
+
     private val airPodsObservers = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
     /** Observation only: includes loss/duck/noisy, even without a Player state change. */
     fun observeAirPodsFocus(changed: () -> Unit): java.io.Closeable {
@@ -44,87 +40,57 @@ class AudioFocusController(
     }
     private fun notifyAirPodsFocus() { airPodsObservers.forEach { runCatching { it() } } }
 
-    private var noisyReceiverRegistered = false
-
-    private val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-        .setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                .build(),
-        )
-        // Request callbacks instead of platform automatic ducking. CAN_DUCK is
-        // handled once by onDuck; this prevents an invisible second attenuation.
-        .setWillPauseWhenDucked(true)
-        .setOnAudioFocusChangeListener(::onFocusChange, android.os.Handler(android.os.Looper.getMainLooper()))
-        .build()
-
-    private val noisyReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action != AudioManager.ACTION_AUDIO_BECOMING_NOISY) return
-            notifyAirPodsFocus()
-            // A deliberate disconnect: do not resume when focus comes back.
-            pausedByFocusLoss = false
-            onPause()
-        }
-    }
-
     /**
-     * Ask for focus before starting playback.
-     *
-     * @return false when the system refuses, in which case playback must not
-     *   start — something else owns the output.
+     * Only the listener's play may ask Android to take focus back during an interruption.
+     * An engine echo, even from a newly created player, must wait for the call to end.
      */
-    fun requestFocus(
-        /**
-         * False for an engine's own word that it is playing (a late echo of an earlier play): it
-         * must not take the focus back from a call or another sound. A play asked for by the
-         * listener leaves it true.
-         */
-        takeBack: Boolean = true,
-    ): Boolean {
-        if (holdsFocus && (!isPlaybackSuppressed || !takeBack)) return true
-
-        // Held, but taken for a while (a call, a navigation prompt, the Wrapped stories' music):
-        // a play asked for now asks Android again instead of believing the focus is still ours.
-        // Believed, the play went through while playback stayed suppressed, and the engine was
-        // paused again at once: a play from the notification, a headset or the watch did nothing
-        // until the other sound gave the focus back. During a call Android says no, as before.
-        val granted = audioManager.requestAudioFocus(request) ==
-            AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        if (granted) {
-            holdsFocus = true
-            isPlaybackSuppressed = false
-            // This play takes the place of the resume the loss would have given: a pause made
-            // after it is the listener's own, and the focus coming back must not undo it.
-            pausedByFocusLoss = false
-            if (foreignAttenuationActive) onDuck(false)
-            foreignAttenuationActive = false
-            registerNoisyReceiver()
+    fun requestFocus(takeBack: Boolean = true): Boolean {
+        val first = MediaFocus.players.isEmpty()
+        if (MediaFocus.interrupted && !takeBack) return false
+        if (first || MediaFocus.interrupted) {
+            if (audioManager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
+            if (first) {
+                ContextCompat.registerReceiver(
+                    appContext, MediaFocus.noisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
+            } else {
+                // A new play supersedes the one automatic resume, even if Android later sends GAIN.
+                MediaFocus.resume = null
+                MediaFocus.change(AudioManager.AUDIOFOCUS_GAIN)
+            }
         }
-        return granted
+        if (!holdsFocus) {
+            holdsFocus = true
+            MediaFocus.players.add(this)
+            isPlaybackSuppressed = false
+            if (MediaFocus.ducked) {
+                onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+            } else if (foreignAttenuationActive) {
+                onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            }
+        }
+        return true
     }
 
-    /** Release focus when playback stops or the user pauses. */
+    /** A player leaving the session cannot abandon the focus of a player still using it. */
     fun abandonFocus() {
-        // Revoke first, even if focus was already released or a late callback
-        // arrives while abandonAudioFocusRequest is being processed.
-        pausedByFocusLoss = false
+        if (MediaFocus.resume === this) MediaFocus.resume = null
         if (!holdsFocus) return
         holdsFocus = false
-        audioManager.abandonAudioFocusRequest(request)
-        unregisterNoisyReceiver()
+        MediaFocus.players.remove(this)
+        if (MediaFocus.players.isEmpty()) {
+            MediaFocus.interrupted = false
+            MediaFocus.ducked = false
+            audioManager.abandonAudioFocusRequest(request)
+            runCatching { appContext.unregisterReceiver(MediaFocus.noisyReceiver) }
+        }
     }
 
-    /** Native pause acknowledgement, including pauses initiated by Connect. */
+    /** Acknowledgement of our own transient pause keeps its permission to resume. */
     fun onPlaybackPaused() {
-        // Our own transient pause acknowledges the interruption, not a new
-        // user decision. It must keep its one-shot permission to resume.
-        if (!pausedByFocusLoss) abandonFocus()
+        if (MediaFocus.resume !== this) abandonFocus()
     }
-
-    var foreignAttenuationActive: Boolean = false
-        private set
 
     private fun onFocusChange(change: Int) {
         foreignAttenuationActive = change != AudioManager.AUDIOFOCUS_GAIN
@@ -133,51 +99,76 @@ class AudioFocusController(
             AudioManager.AUDIOFOCUS_GAIN -> {
                 isPlaybackSuppressed = false
                 onDuck(false)
-                if (pausedByFocusLoss) {
-                    pausedByFocusLoss = false
-                    onResume()
-                }
             }
-
-            // Someone took the output for good — a different player started.
-            // Give up focus entirely rather than waiting for a return.
-            AudioManager.AUDIOFOCUS_LOSS -> {
+            AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                 isPlaybackSuppressed = true
-                pausedByFocusLoss = false
                 onPause()
-                abandonFocus()
+                if (change == AudioManager.AUDIOFOCUS_LOSS) abandonFocus()
             }
-
-            // A call, or another app that will hand focus back.
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                isPlaybackSuppressed = true
-                // A loss while already paused must never mint a resume. Keep
-                // an existing ticket across repeated transient-loss callbacks.
-                pausedByFocusLoss = pausedByFocusLoss || isPlaybackIntended()
-                onPause()
-            }
-
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> onDuck(true)
         }
     }
 
-    private fun registerNoisyReceiver() {
-        if (noisyReceiverRegistered) return
-        ContextCompat.registerReceiver(
-            appContext,
-            noisyReceiver,
-            IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
-        noisyReceiverRegistered = true
-    }
-
-    private fun unregisterNoisyReceiver() {
-        if (!noisyReceiverRegistered) return
-        runCatching { appContext.unregisterReceiver(noisyReceiver) }
-        noisyReceiverRegistered = false
-    }
-
-    /** Call from the service's onDestroy. */
     fun release() = abandonFocus()
+
+    private object MediaFocus {
+        val players = linkedSetOf<AudioFocusController>()
+        var interrupted = false
+        var ducked = false
+        var resume: AudioFocusController? = null
+
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build(),
+            )
+            // Duck each output once ourselves, without Android also lowering the volume.
+            .setWillPauseWhenDucked(true)
+            .setOnAudioFocusChangeListener(::change, android.os.Handler(android.os.Looper.getMainLooper()))
+            .build()
+
+        fun change(change: Int) {
+            if (players.isEmpty()) return
+            when (change) {
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                    // Pause both sides of a fade. Only the incoming player may restart.
+                    // A second loss after the pause acknowledgement preserves the same choice.
+                    if (!interrupted) resume = players.lastOrNull { it.isPlaybackIntended() }
+                    interrupted = true
+                }
+                AudioManager.AUDIOFOCUS_LOSS -> {
+                    resume = null
+                    interrupted = true
+                }
+                AudioManager.AUDIOFOCUS_GAIN -> {
+                    interrupted = false
+                    ducked = false
+                }
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> ducked = true
+            }
+            // Pause and observer callbacks may synchronously release a player.
+            players.toList().forEach { if (it.holdsFocus) it.onFocusChange(change) }
+            if (change == AudioManager.AUDIOFOCUS_GAIN) {
+                val player = resume
+                resume = null
+                player?.onResume?.invoke()
+            }
+        }
+
+        val noisyReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != AudioManager.ACTION_AUDIO_BECOMING_NOISY) return
+                resume = null
+                players.toList().forEach { player ->
+                    if (player.holdsFocus) {
+                        player.notifyAirPodsFocus()
+                        player.onPause()
+                        player.abandonFocus()
+                    }
+                }
+            }
+        }
+    }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.lelonio.square.playback.soloist
 
+import kotlinx.serialization.json.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -17,6 +18,26 @@ class SoloistQueueTest {
     private fun entry(n: Int) = SoloistQueueEntry(uid = "u$n", source = "context", item = entity(n))
 
     private fun Iterable<SoloistCommand>.plays() = filterIsInstance<SoloistCommand.Play>().map { it.request }
+
+    @Test
+    fun `restored queue sends all 30 tracks at 20 without a made up context`() {
+        val tracks = list.take(30)
+        for (context in listOf(null, "spotify:internal:fluidify", "spotify:web-api")) {
+            queue.stageHandover(tracks, 20, 12_345, context, androidx.media3.common.Player.REPEAT_MODE_ALL)
+            val request = queue.setPlayWhenReady(true).plays().single()
+            val command = Json.parseToJsonElement(SoloistMessages.connectPlay(request)).jsonObject
+                .getValue("command").jsonObject
+            val page = command.getValue("context").jsonObject
+            assertNull(page["uri"])
+            assertNull(page["url"])
+            val sent = page.getValue("pages").jsonArray.single().jsonObject.getValue("tracks").jsonArray
+            assertEquals(tracks, sent.map { it.jsonObject.getValue("uri").jsonPrimitive.content })
+            val options = command.getValue("options").jsonObject
+            assertEquals(20, options.getValue("skip_to").jsonObject.getValue("track_index").jsonPrimitive.int)
+            assertEquals(12_345, options.getValue("seek_to").jsonPrimitive.int)
+            assertFalse(options.getValue("initially_paused").jsonPrimitive.boolean)
+        }
+    }
 
     @Test
     fun `a new list waits for play and goes once, playing`() {
