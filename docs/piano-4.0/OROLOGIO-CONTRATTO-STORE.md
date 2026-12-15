@@ -1,0 +1,33 @@
+# Fluidify e il contratto orologio v1 di Pampa Store (15/12)
+
+Decisione di Alessio: l'app per l'orologio si installa e si aggiorna solo da Pampa Store, che parte dalla nostra
+consegna (`WatchInstaller`/`WatchAdb`, `WatchUpdateCoordinator`, `WearChannelIo`, `WatchFileServer`,
+`WatchApkValidation`, `wear/update/*`). Il contratto è arrivato dall'engine il 15/12. Il piano dello Store è sulla VM in
+`/home/builder/pampa-store-orologio/PIANO-OROLOGIO.md`.
+
+## Punto 2: com'è l'APK per orologio di Fluidify
+
+| Regola del contratto | Fluidify oggi | Quando |
+|---|---|---|
+| Stesso `applicationId` del telefono | Sì, `dev.pampa.fluidify` (`.e4` nelle build di prova) | Già |
+| Stessa chiave di firma del telefono | Sì, la stessa configurazione `release`; in debug la chiave di debug del PC | Già |
+| APK unico, senza split | Sì, nessuno split | Già |
+| Librerie native anche a 64 bit | Sì, `arm64-v8a` e `armeabi-v7a` (`x86_64` solo nelle build per l'emulatore) | Già |
+| Allineamento a 16 KB | Sì sull'ultimo APK provato (`zipalign -c -P 16`): da ricontrollare su una release nuova | Già, da riverificare |
+| `<uses-feature android.hardware.type.watch>` | Sì | Già |
+| `com.pampa.store.WEAR_APK` in `<application>` | **Aggiunto oggi**, accanto al nostro `dev.pampa.fluidify.WEAR_APK`, che la nostra consegna controlla ancora | 15/12 |
+| `targetSdk` ≥ 35, `minSdk` ≥ 33 | Sì, 36 e 36 | Già |
+| `versionCode` sempre crescente | Sì, è quello del telefono (letto da `app/build.gradle.kts`) | Già |
+| Niente consegna o aggiornamento da sé | **No**: `wear/update/*` aggiorna l'app da sola | Alla release di passaggio |
+| Niente `REQUEST_INSTALL_PACKAGES` | **No**: arriva da `engine-update` e serve all'aggiornamento da sé | Alla release di passaggio, con `tools:node="remove"` |
+| Non chiedere né rinunciare alla proprietà degli aggiornamenti | Da verificare in `wear/update/*` quando si toglie | Alla release di passaggio |
+
+## Alla release di passaggio (coordinata con lo Store, dopo la sua prova sul Galaxy Watch 7)
+
+- Sul telefono il tasto «Installa/Aggiorna sull'orologio» apre `pampastore://watch/dev.pampa.fluidify` con
+  `ACTION_VIEW` e `setPackage("com.pampa.store")` (`com.pampa.store.debug` per le prove). Se lo Store manca si apre la
+  pagina di download dello Store.
+- Sull'orologio si tolgono `wear/update/*` e `REQUEST_INSTALL_PACKAGES`.
+- Nel `manifest.json` la sezione `app.wear` la scrive il publisher leggendo l'APK firmato. `manifest-wear.json` non serve
+  più. L'APK per orologio va come asset della stessa release GitHub del telefono.
+- Fino ad allora la nostra consegna resta com'è e non ci si fanno lavori nuovi.

@@ -32,6 +32,8 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.FluidifyWear">
         <meta-data android:name="dev.pampa.fluidify.WEAR_APK" android:value="true" />
+        <!-- Pampa Store watch contract v1: marks this APK as the watch build the Store delivers. -->
+        <meta-data android:name="com.pampa.store.WEAR_APK" android:value="true" />
 
         <!--
           Not standalone: the remote is the point, and the phone app is what it
