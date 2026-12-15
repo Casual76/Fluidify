@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
@@ -281,7 +282,8 @@ internal fun SoloistLosslessRow(
             detents = setOf(FluidSheetDetent.Medium, FluidSheetDetent.Large),
         ) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
-                FluidSectionHeader(words.sectionTitle)
+                // The reader's locale, as Section() does: Locale.ROOT drops the Turkish dotted İ.
+                FluidSectionHeader(words.sectionTitle.uppercase(LocalConfiguration.current.locales[0]))
                 FluidExperimentsGroup(lab, modifier = Modifier.padding(vertical = 12.dp), labels = words)
                 FluidSectionFootnote(words.sectionFootnote)
             }

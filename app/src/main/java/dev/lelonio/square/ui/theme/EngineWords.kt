@@ -74,9 +74,16 @@ internal fun rememberFluidifyUpdateStrings(): FluidUpdateStrings {
  */
 internal fun FluidUpdateUiState.withAppWords(resources: Resources): FluidUpdateUiState = when (this) {
     is FluidUpdateUiState.Working -> copy(message = "")
+    // A failed check carries the exception's own words (EngineHttp's are Italian, the network's
+    // English): the reader gets the app's sentence instead. No message stays no message.
+    is FluidUpdateUiState.CheckFailed ->
+        if (message == null) this else copy(message = resources.getString(R.string.component_update_check_detail))
     is FluidUpdateUiState.Failed -> {
         val id = when (message) {
-            "Download aggiornamento non riuscito." -> R.string.component_update_download_error
+            "Download aggiornamento non riuscito.",
+            // EngineHttp's own failures while the APK downloads.
+            "Risposta troppo grande.",
+            "Impossibile finalizzare il file scaricato." -> R.string.component_update_download_error
             "Impossibile avviare la sessione di installazione.",
             "Installazione non riuscita." -> R.string.component_update_install_error
             "Android non riesce a leggere l'APK scaricato.",
@@ -88,7 +95,12 @@ internal fun FluidUpdateUiState.withAppWords(resources: Resources): FluidUpdateU
             "Conflitto di firma o versione con l'app installata." -> R.string.component_update_conflict
             "L'APK non è compatibile con questo dispositivo." -> R.string.component_update_incompatible
             "Spazio insufficiente per completare l'installazione." -> R.string.component_update_storage
-            else -> if (message.startsWith("Versione APK inattesa: ")) R.string.component_update_mismatch else null
+            else -> when {
+                message.startsWith("Versione APK inattesa: ") -> R.string.component_update_mismatch
+                message.startsWith("Richiesta non riuscita") || message.startsWith("File incompleto: ") ->
+                    R.string.component_update_download_error
+                else -> null
+            }
         }
         if (id == null) this else copy(message = resources.getString(id))
     }

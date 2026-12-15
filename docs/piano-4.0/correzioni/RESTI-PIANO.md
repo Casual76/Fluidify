@@ -84,3 +84,16 @@ riconnessione) e tre esempi di F8.119 (QR, salvataggio, nuovo tentativo).
 
 Nessun dispositivo usato. Le prove verificano la logica e l’interfaccia in Robolectric. Restano da provare
 su hardware il passaggio audio reale fra i player, il lossless sull’account e la lettura di TalkBack.
+
+## Ritocchi dopo la revisione (orchestratore, 15/12 notte)
+
+Revisione Neon xhigh: «pronto con ritocchi» (`docs/piano-4.0/revisioni/RESTI-PIANO-NEON.md` su `t3/fluidify-4`). Ritocchi fatti a mano dall'orchestratore:
+
+| Gravità | Punto | Correzione | Prova |
+|---|---|---|---|
+| medio | `withAppWords` lasciava in italiano il controllo fallito (`CheckFailed`) e gli errori di `EngineHttp` nel download | `CheckFailed` con un messaggio diventa `component_update_check_detail` (senza messaggio resta senza). «Richiesta non riuscita…», «Risposta troppo grande.», «File incompleto: …» e «Impossibile finalizzare il file scaricato.» diventano `component_update_download_error`. I dettagli di Android restano | `EngineWordsTest` (5 prove, in tedesco) |
+| minore | Italiano «e 2 altra attività» | `many` e `other` al plurale: «e %1$d altre attività» | `EngineWordsTest.italianSaysOtherActivitiesInThePlural` |
+| minore | Titolo del foglio del Laboratorio in maiuscolo con `Locale.ROOT` (turco senza İ) | `uppercase` con la lingua del lettore, come `Section()` | — |
+| minore | La nota sugli effetti spenti sembrava la didascalia di «Download» | Nota sotto la sua intestazione «Dissolvenza», al posto della sezione | — |
+
+Corsa mirata sul PC (`fy-resti2-mirati`): PASS, 14 prove in 5 classi (`EngineWordsTest` 5, `ComponentWordsUiTest` 2, `FluidLabelsTranslationsTest` 3, `SoloistEffectsUiTest` 1, `SoloistLosslessUiTest` 3).

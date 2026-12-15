@@ -910,7 +910,15 @@ private fun WidgetSection() {
 internal fun CrossfadeSection(store: CrossfadeStore, soloistOn: Boolean) {
     val soloistFront by SoloistFront.active.collectAsStateWithLifecycle()
     if (!SoloistPlayerEffects.available(soloistFront)) {
-        FluidSectionFootnote(stringResource(R.string.soloist_effects_off))
+        // In the crossfade's place and under its heading: bare, the note read as the caption
+        // of the Downloads section above it (review of 15/12).
+        Column(Modifier.padding(vertical = 10.dp)) {
+            FluidSectionHeader(
+                title = stringResource(R.string.crossfade).uppercase(LocalConfiguration.current.locales[0]),
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+            FluidSectionFootnote(stringResource(R.string.soloist_effects_off))
+        }
         return
     }
     val chosen by store.seconds.collectAsStateWithLifecycle()

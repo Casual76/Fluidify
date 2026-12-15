@@ -7,8 +7,8 @@
     <string name="component_activity_more">Anche in corso</string>
     <plurals name="component_activity_others">
         <item quantity="one">e %1$d altra attività</item>
-        <item quantity="many">e %1$d altra attività</item>
-        <item quantity="other">e %1$d altra attività</item>
+        <item quantity="many">e %1$d altre attività</item>
+        <item quantity="other">e %1$d altre attività</item>
     </plurals>
 
     <!-- Actions -->
