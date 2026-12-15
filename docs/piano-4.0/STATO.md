@@ -138,6 +138,14 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
   - maiuscolo turco nel foglio del Laboratorio;
   - la nota sugli effetti sotto l'intestazione «Dissolvenza».
   Prova nuova `EngineWordsTest`. Corsa mirata sul PC: PASS, 14 prove. La corsa d'integrazione completa si farà con l'unione dei difetti del tablet.
+- **Difetti del tablet consegnati alle 01:4x** (VM, Astra, `t3/fluidify-difetti-tab` `2f66cd2b`, rapporto `correzioni/DIFETTI-TAB.md`).
+  - D1 in parte: corretto il bersaglio di Play e aggiunta diagnostica, ma il salto al brano 9 non è stato riprodotto: da riprovare sul dispositivo.
+  - D2 corretto nel Rust; D4 corretto (Store 1.9.1 senza provider, ora la pagina lo spiega); D6 corretto.
+  - D7: da 24 ricomposizioni a 0 su 24 fotogrammi in pausa; manca la misura GPU sul dispositivo.
+  - D3 e D5 giudicati non difetti.
+  - V1–V16 corretti o passati all'engine come **FY-81…FY-83** (inviate): titolo compresso di `FluidScreen`, testo leggibile sotto il vetro, posizione del foglio su tablet.
+  - Corse VM verdi: con Soloist 3.458, senza Soloist 3.024, `cargo test` 61.
+  - **Revisione** con Opus high dalle 01:5x.
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
@@ -409,6 +417,9 @@ secret` con decode che rifiuta un proprietario non valido; arresto sotto `lock` 
 | FY-78 | `FluidSkeletonGroup` pubblico (respiro condiviso per i `FluidSkeleton` liberi) | Bassa. Inviata il 14/12 |
 | FY-79 | `FluidButton(loading)` letto da TalkBack come «in corso», non «disattivato» | Bassa. Inviata il 14/12 |
 | FY-80 | Parole dei componenti nelle lingue dell'app | Media. Inviata il 14/12 |
+| FY-81 | Proteggere il titolo compresso di `FluidScreen` (contenuto che passa sotto il titolo e l'orologio) | Media. Inviata il 15/12 (prova Tab S9, `correzioni/DIFETTI-TAB.md`) |
+| FY-82 | Testo che si legge attraverso pannelli, fogli e barra di vetro | Media. Inviata il 15/12 |
+| FY-83 | Posizione del foglio con detent su tablet (ancorato a sinistra) | Bassa, da riprodurre. Inviata il 15/12 |
 
 Report dei problemi: già nell'engine (`engine-feedback`, `engine-diagnostics`), adottati in A3.
 
