@@ -63,3 +63,11 @@ Due aggiunte della correzione, da confermare insieme: le credenziali restano anc
 - **Volti degli amici in Home:** «Tenerlo». Il tondo «+N» oltre i 4 volti resta.
 - **Tasto Ripeti:** «Va bene così». Il cerchio acceso resta fermo; nessuna richiesta all'engine.
 - **Prove:** dalle 14 circa, prima il tablet, poco dopo il telefono e gli AirPods.
+
+## Risposte di Alessio (15/12, durante la prova sull'S25)
+
+- **TalkBack:** «è accessibilità e ho deciso per la prima release di tenerla secondaria». Non si prova adesso.
+- **Troppo testo:** giro su tutta l'app. Via le frasi sotto i titoli che non aggiungono niente; restano solo gli avvisi che servono davvero.
+- **AirPods:** il collegamento deve essere automatico, anche in background; il tasto «Collega AirPods» non dovrebbe nemmeno vedersi.
+- **Copia `.e4`:** resta sul telefono.
+- **Correzioni:** subito sulla VM con GPT-6.3 Astra, in due gruppi paralleli, poi revisione Opus e Neon.
