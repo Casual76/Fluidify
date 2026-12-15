@@ -3,7 +3,7 @@
 <resources>
     <string name="soloist_lab_title">Soloist</string>
     <string name="soloist_lab_summary">Verlustfrei, wenn dein Spotify-Abo es enthält. Audioeffekte sind aus.</string>
-    <string name="soloist_lab_warning">Spotify hat Soloist, seinen Linux-Player, nicht für Handys entwickelt. Nach einem Update kann er ausfallen. Er braucht mehr Daten und Akku.</string>
+    <string name="soloist_lab_warning">Du brauchst ein Spotify-Konto und einen persönlichen Schlüssel von der Spotify-Website. Spotify sieht die Nutzung des Linux-Players Soloist auf dem Handy nicht vor. Updates können ihn lahmlegen. Er braucht mehr Daten und Akku.</string>
     <string name="soloist_lab_requirement_runtime">In dieser Version von Fluidify nicht enthalten</string>
 
     <string name="soloist_guide_key_title">Dein Soloist-Schlüssel</string>
@@ -19,7 +19,7 @@
     <string name="soloist_guide_key_refused">Der Schlüssel darf keine Leerzeichen enthalten oder mit einem Bindestrich beginnen.</string>
     <string name="soloist_guide_key_blocked">Füge den Schlüssel ein und speichere ihn.</string>
     <string name="soloist_guide_download_title">Soloist herunterladen</string>
-    <string name="soloist_guide_download_message">Etwa 13 MB von Spotify. Automatische Prüfung und Erneuerung alle 90 Tage.</string>
+    <string name="soloist_guide_download_message">Fluidify lädt Soloist von Spotify herunter und verteilt ihn nie selbst. Etwa 13 MB. Automatische Prüfung und Erneuerung alle 90 Tage.</string>
     <string name="soloist_guide_download_button">Herunterladen</string>
     <string name="soloist_guide_downloading">Soloist wird heruntergeladen…</string>
     <string name="soloist_guide_downloaded">Heruntergeladen und geprüft.</string>
@@ -60,7 +60,6 @@
     <string name="soloist_activity_pairing">Warte auf Spotify</string>
 
     <string name="soloist_page_title">Soloist</string>
-    <string name="soloist_page_summary">Konto, Build, verlustfrei und was gerade spielt</string>
     <string name="soloist_section_now">Jetzt</string>
     <string name="soloist_plays_with">Spielt mit</string>
     <string name="soloist_engine_soloist">Soloist</string>
@@ -119,7 +118,7 @@
     <string name="soloist_lossless_hint">Erfordert Soloist (experimentell) und ein Spotify-Abo mit verlustfreiem Audio.</string>
     <string name="soloist_quality_wifi_note">Automatisch nutzt %1$s, wenn das Netz reicht. Für verlustfreien Ton brauchst du ein Kabel oder einen USB-DAC.</string>
     <string name="soloist_quality_mobile_note">Automatisch nutzt %1$s, bei Roaming oder im Datensparmodus Normal. Verlustfrei verbraucht etwa 600 MB pro Stunde.</string>
-    <string name="soloist_crossfade_note">Soloist nutzt die Übergänge von Spotify.</string>
+    <string name="soloist_crossfade_note">Mit Soloist ist die Überblendung ausgeschaltet.</string>
 
     <string name="soloist_badge_soloist">Soloist</string>
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>

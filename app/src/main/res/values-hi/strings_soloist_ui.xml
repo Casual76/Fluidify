@@ -3,7 +3,7 @@
 <resources>
     <string name="soloist_lab_title">Soloist</string>
     <string name="soloist_lab_summary">अगर आपके Spotify प्लान में है तो लॉसलेस ऑडियो मिलेगा। ऑडियो इफ़ेक्ट बंद रहेंगे।</string>
-    <string name="soloist_lab_warning">Spotify का Linux प्लेयर Soloist फ़ोन के लिए नहीं बना है। अपडेट के बाद यह बंद हो सकता है। डेटा और बैटरी ज़्यादा लगते हैं।</string>
+    <string name="soloist_lab_warning">Spotify खाता और Spotify की वेबसाइट पर बनाई गई निजी कुंजी चाहिए। Spotify ने फ़ोन पर Linux के Soloist प्लेयर के इस इस्तेमाल की योजना नहीं बनाई है। अपडेट के बाद यह बंद हो सकता है। डेटा और बैटरी ज़्यादा लगते हैं।</string>
     <string name="soloist_lab_requirement_runtime">Fluidify के इस संस्करण में शामिल नहीं</string>
 
     <string name="soloist_guide_key_title">आपकी Soloist कुंजी</string>
@@ -19,7 +19,7 @@
     <string name="soloist_guide_key_refused">कुंजी में स्पेस नहीं हो सकता और शुरुआत डैश से नहीं हो सकती।</string>
     <string name="soloist_guide_key_blocked">कुंजी पेस्ट करके सेव करें।</string>
     <string name="soloist_guide_download_title">Soloist डाउनलोड करें</string>
-    <string name="soloist_guide_download_message">Spotify से लगभग 13 MB। हर 90 दिन में अपने आप जाँच और नवीनीकरण होता है।</string>
+    <string name="soloist_guide_download_message">Fluidify, Soloist को Spotify से डाउनलोड करता है और कभी वितरित नहीं करता। लगभग 13 MB। हर 90 दिन में अपने आप जाँच और नवीनीकरण होता है।</string>
     <string name="soloist_guide_download_button">डाउनलोड करें</string>
     <string name="soloist_guide_downloading">Soloist डाउनलोड हो रहा है…</string>
     <string name="soloist_guide_downloaded">डाउनलोड और जाँच हो गई।</string>
@@ -60,7 +60,6 @@
     <string name="soloist_activity_pairing">Spotify का इंतज़ार</string>
 
     <string name="soloist_page_title">Soloist</string>
-    <string name="soloist_page_summary">खाता, बिल्ड, लॉसलेस और अभी क्या चल रहा है</string>
     <string name="soloist_section_now">अभी</string>
     <string name="soloist_plays_with">किससे चल रहा है</string>
     <string name="soloist_engine_soloist">Soloist</string>
@@ -119,7 +118,7 @@
     <string name="soloist_lossless_hint">Soloist (प्रयोगात्मक) और लॉसलेस ऑडियो वाला Spotify प्लान चाहिए।</string>
     <string name="soloist_quality_wifi_note">नेटवर्क अच्छा हो तो स्वचालित मोड में %1$s मिलता है। लॉसलेस के लिए केबल या USB DAC इस्तेमाल करें।</string>
     <string name="soloist_quality_mobile_note">स्वचालित मोड में %1$s मिलता है। रोमिंग या डेटा सेवर के साथ सामान्य क्वालिटी रहती है। लॉसलेस में करीब 600 MB प्रति घंटा लगता है।</string>
-    <string name="soloist_crossfade_note">Soloist में Spotify के ट्रांज़िशन चलते हैं।</string>
+    <string name="soloist_crossfade_note">Soloist में क्रॉसफ़ेड बंद है।</string>
 
     <string name="soloist_badge_soloist">Soloist</string>
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>

@@ -5,7 +5,7 @@
     <!-- The Lab's texts for the feature, ready for engine R26 (FY-05, F8.98): not used yet. -->
     <string name="soloist_lab_title">Soloist</string>
     <string name="soloist_lab_summary">Play lossless audio if your Spotify plan includes it. Audio effects are off.</string>
-    <string name="soloist_lab_warning">Spotify does not plan for Soloist, its Linux player, to run on phones. Updates may break it. It uses more data and battery.</string>
+    <string name="soloist_lab_warning">You need a Spotify account and a personal key created on Spotify’s website. Spotify does not plan for Soloist, its Linux player, to run on phones. Updates may break it. It uses more data and battery.</string>
     <string name="soloist_lab_requirement_runtime">Not included in this version of Fluidify</string>
 
     <!-- The guide -->
@@ -22,7 +22,7 @@
     <string name="soloist_guide_key_refused">The key can’t contain spaces or start with a dash.</string>
     <string name="soloist_guide_key_blocked">Paste and save the key.</string>
     <string name="soloist_guide_download_title">Download Soloist</string>
-    <string name="soloist_guide_download_message">About 13 MB from Spotify. Fluidify checks and renews it automatically every 90 days.</string>
+    <string name="soloist_guide_download_message">Fluidify downloads Soloist from Spotify and never distributes it. About 13 MB, checked and renewed automatically every 90 days.</string>
     <string name="soloist_guide_download_button">Download</string>
     <string name="soloist_guide_downloading">Downloading Soloist…</string>
     <string name="soloist_guide_downloaded">Downloaded and checked.</string>
@@ -66,7 +66,6 @@
 
     <!-- The Soloist page -->
     <string name="soloist_page_title">Soloist</string>
-    <string name="soloist_page_summary">Account, build, lossless and what plays now</string>
     <string name="soloist_section_now">Now</string>
     <string name="soloist_plays_with">Plays with</string>
     <string name="soloist_engine_soloist">Soloist</string>
@@ -126,7 +125,7 @@
     <string name="soloist_lossless_hint">Requires Soloist, an experimental feature, and a Spotify plan with lossless audio.</string>
     <string name="soloist_quality_wifi_note">Automatic uses %1$s when the network allows. For lossless audio, use a cable or USB DAC.</string>
     <string name="soloist_quality_mobile_note">Automatic uses %1$s. It switches to Normal when roaming or saving data. Lossless uses about 600 MB per hour.</string>
-    <string name="soloist_crossfade_note">Soloist uses Spotify’s transitions.</string>
+    <string name="soloist_crossfade_note">Crossfade is off with Soloist.</string>
 
     <!-- The player -->
     <string name="soloist_badge_soloist">Soloist</string>

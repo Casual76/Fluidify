@@ -4,7 +4,7 @@
 <resources>
     <string name="soloist_lab_title">Soloist</string>
     <string name="soloist_lab_summary">Audio lossless se incluso nel piano Spotify. Effetti disattivati.</string>
-    <string name="soloist_lab_warning">Spotify non prevede l’uso di Soloist per Linux sul telefono. Un aggiornamento può bloccarlo. Consuma più dati e batteria.</string>
+    <string name="soloist_lab_warning">Servono un account Spotify e una chiave personale creata sul sito di Spotify. Spotify non prevede l’uso di Soloist per Linux sul telefono. Un aggiornamento può bloccarlo. Consuma più dati e batteria.</string>
     <string name="soloist_lab_requirement_runtime">Non incluso in questa versione di Fluidify</string>
 
     <string name="soloist_guide_key_title">La tua chiave Soloist</string>
@@ -20,7 +20,7 @@
     <string name="soloist_guide_key_refused">La chiave non può contenere spazi o iniziare con un trattino.</string>
     <string name="soloist_guide_key_blocked">Incolla e salva la chiave.</string>
     <string name="soloist_guide_download_title">Scarica Soloist</string>
-    <string name="soloist_guide_download_message">Circa 13 MB da Spotify. Verifica e rinnovo automatico ogni 90 giorni.</string>
+    <string name="soloist_guide_download_message">Fluidify scarica Soloist da Spotify e non lo distribuisce mai. Circa 13 MB, con verifica e rinnovo automatici ogni 90 giorni.</string>
     <string name="soloist_guide_download_button">Scarica</string>
     <string name="soloist_guide_downloading">Scarico Soloist…</string>
     <string name="soloist_guide_downloaded">Scaricato e controllato.</string>
@@ -61,7 +61,6 @@
     <string name="soloist_activity_pairing">In attesa di Spotify</string>
 
     <string name="soloist_page_title">Soloist</string>
-    <string name="soloist_page_summary">Account, build, lossless e chi suona adesso</string>
     <string name="soloist_section_now">Adesso</string>
     <string name="soloist_plays_with">Suona con</string>
     <string name="soloist_engine_soloist">Soloist</string>
@@ -120,7 +119,7 @@
     <string name="soloist_lossless_hint">Richiede Soloist (sperimentale) e un piano Spotify con lossless.</string>
     <string name="soloist_quality_wifi_note">Automatica usa %1$s se la rete lo permette. Per il lossless usa un cavo o un DAC USB.</string>
     <string name="soloist_quality_mobile_note">Automatica usa %1$s. Passa a Normale in roaming o con risparmio dati. Lossless consuma circa 600 MB l’ora.</string>
-    <string name="soloist_crossfade_note">Soloist usa le transizioni di Spotify.</string>
+    <string name="soloist_crossfade_note">Con Soloist la dissolvenza è spenta.</string>
 
     <string name="soloist_badge_soloist">Soloist</string>
     <string name="soloist_controls_reconnecting">Riconnessione · comandi sospesi</string>

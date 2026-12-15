@@ -48,6 +48,7 @@ class SoloistLogTest {
     fun `the PipeWire probe is a warning but actual audio failures stay errors`() {
         val probe = "Pipewire initialization failed!!"
         assertEquals(SoloistLogEvent.Problem(false, probe), one("12:00 E [audio] $probe"))
+        assertEquals(SoloistLogEvent.Problem(false, "[probe] [linux] $probe"), one("12:00 E [audio] [probe] [linux] $probe"))
         assertEquals(SoloistLogEvent.Problem(true, "PulseAudio failed!!"), one("12:00 E [audio] PulseAudio failed!!"))
         assertEquals(SoloistLogEvent.Problem(true, "PipeWire write failed"), one("12:00 E [audio] PipeWire write failed"))
     }

@@ -334,8 +334,10 @@ object SoloistShareableLog {
         limitChars: Int = 24_000,
         names: List<String> = emptyList(),
         zone: TimeZone = TimeZone.getDefault(),
+        showOffset: Boolean = true,
     ): String {
-        val format = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).apply { timeZone = zone }
+        val pattern = if (showOffset) "yyyy-MM-dd HH:mm:ss XXX" else "yyyy-MM-dd HH:mm:ss"
+        val format = SimpleDateFormat(pattern, Locale.ROOT).apply { timeZone = zone }
         val lines = entries.map { "${format.format(Date(it.at))} ${it.kind.name.lowercase()} ${line(it.message, account, names)}" }
         // The newest lines matter most: what is cut is the oldest.
         val kept = ArrayDeque<String>()
@@ -379,7 +381,7 @@ object SoloistShareableLog {
         val body = when {
             !made -> "Soloist has not run since Fluidify started: its log is kept only while the app runs."
             entries.isEmpty() -> "No events yet."
-            else -> dump(entries, account, REPORT_LIMIT, names, TimeZone.getTimeZone("UTC"))
+            else -> dump(entries, account, REPORT_LIMIT, names, TimeZone.getTimeZone("UTC"), showOffset = false)
         }
         return "$header\n$body"
     }

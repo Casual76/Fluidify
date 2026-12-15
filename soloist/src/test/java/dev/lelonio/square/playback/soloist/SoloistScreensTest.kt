@@ -213,8 +213,8 @@ class SoloistScreensTest {
                 SoloistDiagnostics.Entry(at, SoloistDiagnostics.Kind.ENGINE, "started")
             }
             val lines = SoloistShareableLog.dump(entries, account = null).lines()
-            assertTrue(lines[0].startsWith("2026-07-15 15:54:00"))
-            assertTrue(lines[1].startsWith("2026-12-15 14:54:00"))
+            assertTrue(lines[0].startsWith("2026-07-15 15:54:00 +02:00"))
+            assertTrue(lines[1].startsWith("2026-12-15 14:54:00 +01:00"))
         } finally { java.util.TimeZone.setDefault(previous) }
     }
 

@@ -138,7 +138,7 @@ object SoloistLog {
         level.find(line)?.let { m ->
             if (events.isEmpty()) {
                 val text = message(line)
-                events += SoloistLogEvent.Problem(m.groupValues[1] == "E" && !pipeWireProbe.matches(text), text)
+                events += SoloistLogEvent.Problem(m.groupValues[1] == "E" && !pipeWireProbe.containsMatchIn(text), text)
             }
         }
         // A note only where nothing else says it: the lines above keep reading as one event each.

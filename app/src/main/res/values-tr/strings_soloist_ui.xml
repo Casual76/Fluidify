@@ -3,7 +3,7 @@
 <resources>
     <string name="soloist_lab_title">Soloist</string>
     <string name="soloist_lab_summary">Spotify planın destekliyorsa kayıpsız ses. Ses efektleri kapalı.</string>
-    <string name="soloist_lab_warning">Spotify, Linux oynatıcısı Soloist’i telefonlar için tasarlamadı. Bir güncellemeyle çalışmayı durdurabilir. Daha fazla veri ve pil tüketir.</string>
+    <string name="soloist_lab_warning">Spotify hesabı ve Spotify’ın sitesinde oluşturduğunuz kişisel bir anahtar gerekir. Spotify, Linux oynatıcısı Soloist’in telefonda kullanılmasını öngörmüyor. Bir güncelleme çalışmasını engelleyebilir. Daha fazla veri ve pil tüketir.</string>
     <string name="soloist_lab_requirement_runtime">Fluidify’ın bu sürümünde yok</string>
 
     <string name="soloist_guide_key_title">Soloist anahtarın</string>
@@ -19,7 +19,7 @@
     <string name="soloist_guide_key_refused">Anahtar boşluk içeremez veya kısa çizgiyle başlayamaz.</string>
     <string name="soloist_guide_key_blocked">Anahtarı yapıştır ve kaydet.</string>
     <string name="soloist_guide_download_title">Soloist’ı indir</string>
-    <string name="soloist_guide_download_message">Spotify’dan yaklaşık 13 MB. 90 günde bir otomatik doğrulama ve yenileme.</string>
+    <string name="soloist_guide_download_message">Fluidify, Soloist’i Spotify’dan indirir ve asla dağıtmaz. Yaklaşık 13 MB. Her 90 günde bir otomatik doğrulama ve yenileme.</string>
     <string name="soloist_guide_download_button">İndir</string>
     <string name="soloist_guide_downloading">Soloist indiriliyor…</string>
     <string name="soloist_guide_downloaded">İndirildi ve kontrol edildi.</string>
@@ -60,7 +60,6 @@
     <string name="soloist_activity_pairing">Spotify bekleniyor</string>
 
     <string name="soloist_page_title">Soloist</string>
-    <string name="soloist_page_summary">Hesap, build, kayıpsız ve şimdi ne çalıyor</string>
     <string name="soloist_section_now">Şimdi</string>
     <string name="soloist_plays_with">Çalan</string>
     <string name="soloist_engine_soloist">Soloist</string>
@@ -119,7 +118,7 @@
     <string name="soloist_lossless_hint">Soloist (deneysel) ve kayıpsız ses içeren bir Spotify planı gerekir.</string>
     <string name="soloist_quality_wifi_note">Ağ uygunsa Otomatik mod %1$s kullanır. Kayıpsız ses için kablo veya USB DAC kullan.</string>
     <string name="soloist_quality_mobile_note">Otomatik mod %1$s kullanır. Dolaşımda veya veri tasarrufunda Normal’e geçer. Kayıpsız ses saatte yaklaşık 600 MB kullanır.</string>
-    <string name="soloist_crossfade_note">Soloist, Spotify’ın geçişlerini kullanır.</string>
+    <string name="soloist_crossfade_note">Soloist ile çapraz geçiş kapalıdır.</string>
 
     <string name="soloist_badge_soloist">Soloist</string>
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>

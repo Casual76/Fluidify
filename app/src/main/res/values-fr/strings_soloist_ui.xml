@@ -3,7 +3,7 @@
 <resources>
     <string name="soloist_lab_title">Soloist</string>
     <string name="soloist_lab_summary">Audio sans perte si votre abonnement Spotify le permet. Effets audio désactivés.</string>
-    <string name="soloist_lab_warning">Spotify n’a pas prévu Soloist, son lecteur Linux, pour les téléphones. Une mise à jour peut le bloquer. Il consomme plus de données et de batterie.</string>
+    <string name="soloist_lab_warning">Il vous faut un compte Spotify et une clé personnelle créée sur le site de Spotify. Spotify ne prévoit pas l’utilisation de Soloist pour Linux sur téléphone. Une mise à jour peut le bloquer. Il consomme plus de données et de batterie.</string>
     <string name="soloist_lab_requirement_runtime">Non inclus dans cette version de Fluidify</string>
 
     <string name="soloist_guide_key_title">Votre clé Soloist</string>
@@ -19,7 +19,7 @@
     <string name="soloist_guide_key_refused">La clé ne peut pas contenir d’espaces ni commencer par un tiret.</string>
     <string name="soloist_guide_key_blocked">Collez et enregistrez la clé.</string>
     <string name="soloist_guide_download_title">Télécharger Soloist</string>
-    <string name="soloist_guide_download_message">Environ 13 Mo depuis Spotify. Vérification et renouvellement automatiques tous les 90 jours.</string>
+    <string name="soloist_guide_download_message">Fluidify télécharge Soloist depuis Spotify et ne le distribue jamais. Environ 13 Mo. Vérification et renouvellement automatiques tous les 90 jours.</string>
     <string name="soloist_guide_download_button">Télécharger</string>
     <string name="soloist_guide_downloading">Téléchargement de Soloist…</string>
     <string name="soloist_guide_downloaded">Téléchargé et vérifié.</string>
@@ -60,7 +60,6 @@
     <string name="soloist_activity_pairing">En attente de Spotify</string>
 
     <string name="soloist_page_title">Soloist</string>
-    <string name="soloist_page_summary">Compte, build, sans perte et ce qui joue maintenant</string>
     <string name="soloist_section_now">Maintenant</string>
     <string name="soloist_plays_with">Joue avec</string>
     <string name="soloist_engine_soloist">Soloist</string>
@@ -119,7 +118,7 @@
     <string name="soloist_lossless_hint">Nécessite Soloist (expérimental) et un abonnement Spotify avec audio sans perte.</string>
     <string name="soloist_quality_wifi_note">Le mode automatique utilise %1$s si le réseau le permet. Pour le sans perte, utilisez un câble ou un DAC USB.</string>
     <string name="soloist_quality_mobile_note">Le mode automatique utilise %1$s et passe à Normale en itinérance ou en économie de données. Le sans perte utilise environ 600 Mo par heure.</string>
-    <string name="soloist_crossfade_note">Soloist utilise les transitions de Spotify.</string>
+    <string name="soloist_crossfade_note">Le fondu enchaîné est désactivé avec Soloist.</string>
 
     <string name="soloist_badge_soloist">Soloist</string>
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
