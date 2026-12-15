@@ -111,6 +111,25 @@ Java 21, `JAVA_TOOL_OPTIONS="-Duser.language=it -Duser.country=IT"`. Ogni build 
 - Prima corsa completa con Soloist, 23 min 55 s. Entrambi gli APK e manifest riusciti. Su 3.492 prove, 21 vecchie aspettative sulla legenda e una prova di Soloist rosse. `SoloistEngineTest` alla riga 667 si aspettava `OTHER_ACCOUNT` e riceveva `NOT_SIGNED_IN`. Il modulo Soloist è rimasto invariato. Le 12 prove S25, comprese la connessione con il servizio e la lettura dei pixel, sono passate.
 - Risorse, controllo indipendente su XML. Le stesse 19 chiavi rimosse e una nuova chiave per l'account in tutte le lingue, nessun richiamo XML residuo. Verificato anche il contenuto dei manifest generati, di entrambi gli APK e delle librerie native. Il telefono contiene le 12 librerie di Soloist arm64. Wear contiene il core arm64 e armeabi-v7a.
 
+### Esito finale della corsa con Soloist su `7c3a2be6`
+
+**KO nel solo modulo Soloist.** Il 15 dicembre `air15-con2` ha concluso 3.492 prove in 472 classi. Sono passate 3.491 prove, una è fallita e nessuna è stata saltata. Gradle ha impiegato 19 min 36 s dopo 1 h 7 min 55 s di coda. Il runner ha restituito codice 1. Dei 539 task, 9 sono stati eseguiti e 530 erano aggiornati.
+
+| Modulo | Classi | Superate | Totale |
+|---|---:|---:|---:|
+| App | 380 | 2.854 | 2.854 |
+| Wear | 41 | 204 | 204 |
+| Protocollo Wear | 15 | 97 | 97 |
+| Core | 16 | 63 | 63 |
+| Soloist | 20 | 273 | 274 |
+| **Totale** | **472** | **3.491** | **3.492** |
+
+Sono verdi le 12 prove S25, le 21 catture corrette e le 9 prove nelle due classi con «Translation» nel nome. Gli APK debug e il controllo del manifest release con Soloist risultano aggiornati dalla prima corsa. Il log riporta anche una riga di eccezione su `DefaultDispatcher-worker-1` senza dettaglio. Gli XML dell'app non riportano errori.
+
+La prova sull'altro account, rossa al primo giro, è passata. L'unico errore finale è in `SoloistEngineTest.kt`, riga 1348, prova `a control socket that keeps failing is tried again less and less often`. Si aspettava la sequenza di attese in millisecondi `[1000, 2000, 2200, 4000, 8000, 16000]` ed è arrivata `[2200, 1000, 2000, 4000, 8000, 16000]`. Non ho modificato il modulo.
+
+Su indicazione finale dell'orchestratore chiudo con questa corsa. La suite completa senza Soloist non è stata avviata. Le correzioni emerse dalle revisioni sono affidate al giro successivo.
+
 ## Come ripetere sul telefono
 
 1. Usare la .e4 del PC con il certificato abituale. Per l'avvio pulito usare un profilo di prova, senza cancellare i dati dell'installazione di Alessio. A cuffie già collegate finire l'introduzione. Dare il permesso una volta. Controllare che compaia la pillola senza aprire Impostazioni. Ripetere negando, riaprire, verificare che non insista e concederlo dalla pagina AirPods.
