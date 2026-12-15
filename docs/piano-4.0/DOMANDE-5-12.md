@@ -57,3 +57,9 @@ Due aggiunte della correzione, da confermare insieme: le credenziali restano anc
 - **Volti degli amici in Home.** Con più di 4 amici ora compare un tondo «+N» accanto ai volti. Prima il numero era tolto apposta. Lo vuoi o lo tolgo?
 - **Tasto Ripeti nel lettore.** Ora ha tre stati letti da TalkBack (spento, tutti i brani, questo brano). Quando lo premi, il cerchio acceso dietro resta fermo, mentre in Casuale si muove con l'icona. Per farlo muovere serve una piccola aggiunta all'engine. Ti dà fastidio?
 
+## Risposte di Alessio (15/12, 07:2x, domande a scelta)
+
+- **Credenziali di Soloist dopo un collegamento a metà:** «Tenerle». Resta tutto come scritto sopra, comprese le due aggiunte (credenziali tenute se chiudi l'app o smetti di aspettare dopo che il PC si è collegato; 10 minuti per ogni avvio non confermato).
+- **Volti degli amici in Home:** «Tenerlo». Il tondo «+N» oltre i 4 volti resta.
+- **Tasto Ripeti:** «Va bene così». Il cerchio acceso resta fermo; nessuna richiesta all'engine.
+- **Prove:** dalle 14 circa, prima il tablet, poco dopo il telefono e gli AirPods.
