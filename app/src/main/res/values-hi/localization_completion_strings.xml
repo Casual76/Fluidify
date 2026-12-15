@@ -124,7 +124,7 @@
     <string name="airpods_feature_permission_required">अनुमति ज़रूरी है</string>
     <string name="airpods_feature_companion_setup">बैकग्राउंड में दोबारा कनेक्ट करना</string>
     <string name="airpods_feature_companion_summary">इन AirPods को Android के ज़रिए Fluidify से जोड़ें, ताकि समर्थन मिलने पर बैकग्राउंड में दोबारा कनेक्ट हो सकें।</string>
-    <string name="airpods_feature_exclusive_summary">एक समय में सिर्फ़ एक AirPods कंट्रोल ऐप इस्तेमाल करें। Fluidify, LibrePods को न बंद करता है, न उसमें बदलाव करता है।</string>
+    <string name="airpods_feature_exclusive_summary">AirPods को कंट्रोल करने के लिए एक बार में सिर्फ़ एक ऐप इस्तेमाल करें, जैसे Fluidify या LibrePods।</string>
     <string name="airpods_feature_local_controls">ये कंट्रोल आपके इस डिवाइस से जुड़े AirPods पर असर डालते हैं।</string>
     <string name="airpods_feature_remote_audio">संगीत किसी दूसरे डिवाइस पर चल रहा है।</string>
     <string name="airpods_feature_tracking_alternate">सिर की गतिविधि की ट्रैकिंग के वैकल्पिक पैकेट</string>

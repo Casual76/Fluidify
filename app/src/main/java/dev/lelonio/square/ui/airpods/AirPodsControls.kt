@@ -31,6 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.antigravity.fluidengine.ui.fluid.*
 import dev.antigravity.fluidengine.ui.page.FluidPageChrome
 import dev.lelonio.square.R
@@ -84,7 +87,11 @@ internal fun AirPodsSettingsPages(
     }) }
     // Only this diagnostic fallback needs the names of all bonded devices.
     if (open == AirPodsSettingsPage.Setup && state.bluetoothGranted) {
-        LaunchedEffect(Unit) { loadManualCandidates() }
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        val load by rememberUpdatedState(loadManualCandidates)
+        LaunchedEffect(lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { load() }
+        }
     }
     fun up() {
         open = if (open == AirPodsSettingsPage.Setup) AirPodsSettingsPage.Diagnostics else null

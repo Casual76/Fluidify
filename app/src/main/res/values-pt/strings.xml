@@ -366,6 +366,7 @@
     <string name="download_wifi_only">Baixar somente no Wi‑Fi</string>
     <string name="download_wifi_only_note">Nos dados móveis os downloads esperam, e recomeçam sozinhos quando o Wi‑Fi volta.</string>
     <string name="download_liked_songs">Manter as Músicas Curtidas offline</string>
+    <string name="download_liked_songs_note">Baixa todas as músicas curtidas e mantém a lista atualizada.</string>
     <string name="download_storage">Armazenamento</string>
     <string name="download_storage_used">%1$s usados pelos downloads</string>
     <string name="remove_all_downloads">Remover todos os downloads</string>

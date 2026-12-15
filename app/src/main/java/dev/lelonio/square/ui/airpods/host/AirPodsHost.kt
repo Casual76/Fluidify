@@ -37,17 +37,33 @@ internal class HostBluetooth(
     val ready = MutableStateFlow(false)
     private var requested = false
     private var closed = false
+    private var requestId = 0L
     fun granted() = Build.VERSION.SDK_INT < 31 || context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-    fun prepare() {
+    @Synchronized fun prepare() {
         if (closed || requested || !granted()) return
         requested = true
+        val id = ++requestId
         val accepted = runCatching { requestProfile(object: BluetoothProfile.ServiceListener {
             override fun onServiceConnected(p: Int, proxy: BluetoothProfile) {
-                if (closed || p != BluetoothProfile.A2DP) runCatching { releaseProfile(p, proxy) }
-                    else { profile = proxy; ready.value = true }
+                synchronized(this@HostBluetooth) {
+                    if (closed || id != requestId || p != BluetoothProfile.A2DP) {
+                        runCatching { releaseProfile(p, proxy) }
+                        return
+                    }
+                    profile?.takeUnless { it === proxy }?.let { runCatching { releaseProfile(p, it) } }
+                    profile = proxy
+                    ready.value = true
+                }
             }
             override fun onServiceDisconnected(p: Int) {
-                if (p == BluetoothProfile.A2DP) { profile = null; requested = false; ready.value = false }
+                synchronized(this@HostBluetooth) {
+                    if (id != requestId || p != BluetoothProfile.A2DP) return
+                    requestId++
+                    profile?.let { runCatching { releaseProfile(p, it) } }
+                    profile = null
+                    requested = false
+                    ready.value = false
+                }
             }
         }) }.getOrDefault(false)
         if (!accepted) requested = false
@@ -57,7 +73,13 @@ internal class HostBluetooth(
         adapter?.isEnabled == true && profile?.connectedDevices?.any { it.address.equals(pair.value, true) } == true
     }.getOrDefault(false)
     fun label(pair: PairAddress): String? = if (!granted()) null else runCatching { adapter?.getRemoteDevice(pair.value)?.name }.getOrNull()
-    fun close() { closed = true; profile?.let { runCatching { releaseProfile(BluetoothProfile.A2DP, it) } }; profile = null }
+    @Synchronized fun close() {
+        closed = true
+        requestId++
+        profile?.let { runCatching { releaseProfile(BluetoothProfile.A2DP, it) } }
+        profile = null
+        ready.value = false
+    }
 }
 
 /**
@@ -98,7 +120,7 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
     val profileReady = bluetooth.ready.asStateFlow()
     private val commands = Mutex()
     private var candidates = emptyList<PairAddress>()
-    private var candidateRows = emptyList<PairCandidate>()
+    private var candidateRows: List<PairCandidate>? = null
     private var failure: String? = null
     private var mainToggleIssue: Pair<HostStamp, AirPodsMainToggleIssue>? = null
     @Volatile private var closed = false
@@ -321,7 +343,8 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
         if (closed || !ingressCurrent() || o.store.revision != revision) return
         val next = base.copy(pendingCleanupCount = data.pendingCleanup.size,
             mainToggleIssue = mainToggleIssue?.takeIf { it.first.matches(data, domain.generation) }?.second,
-            candidates = if (base.bluetoothGranted) candidateRows else emptyList(),
+            candidates = if (base.bluetoothGranted) candidateRows.orEmpty() else emptyList(),
+            candidatesLoaded = base.bluetoothGranted && candidateRows != null,
             selectedCandidateId = data.selectedPair?.takeIf { it in candidates }?.let(ids::id), availability = availability,
             gestureAssignments = assignments, headSamples = (o as? AirPodsHeadSampleSource)?.headSamples,
             localVolumePercent = o.volume.value?.let { it.current * 100 / it.maximum },

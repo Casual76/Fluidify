@@ -366,6 +366,7 @@
     <string name="download_wifi_only">Télécharger uniquement en Wi‑Fi</string>
     <string name="download_wifi_only_note">En données mobiles les téléchargements patientent, et repartent seuls dès que le Wi‑Fi revient.</string>
     <string name="download_liked_songs">Garder les Titres likés hors connexion</string>
+    <string name="download_liked_songs_note">Télécharge tous vos favoris et les garde à jour.</string>
     <string name="download_storage">Stockage</string>
     <string name="download_storage_used">%1$s occupés par les téléchargements</string>
     <string name="remove_all_downloads">Retirer tous les téléchargements</string>

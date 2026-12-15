@@ -367,6 +367,7 @@
     <string name="download_wifi_only">Scarica solo su Wi‑Fi</string>
     <string name="download_wifi_only_note">Con i dati mobili i download restano in attesa e ripartono da soli quando torni sul Wi‑Fi.</string>
     <string name="download_liked_songs">Tieni offline i Brani che ti piacciono</string>
+    <string name="download_liked_songs_note">Scarica tutti i preferiti e li tiene aggiornati.</string>
     <string name="download_storage">Spazio</string>
     <string name="download_storage_used">%1$s usati dai download</string>
     <string name="remove_all_downloads">Rimuovi tutti i download</string>

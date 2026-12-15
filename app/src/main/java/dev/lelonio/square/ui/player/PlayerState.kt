@@ -163,12 +163,16 @@ internal fun playbackArtist(
     fun names(metadata: androidx.media3.common.MediaMetadata?) =
         metadata?.extras?.getStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_NAMES)
             ?.filter { it.isNotBlank() }?.joinToString(", ")
-    return own?.artist?.toString()?.takeIf { it.isNotBlank() }
-        ?: merged.artist?.toString()?.takeIf { it.isNotBlank() }
+    val credit = own?.artist?.toString()?.takeIf { it.isNotBlank() }
         ?: names(own)?.takeIf { it.isNotBlank() }
+        ?: own?.albumArtist?.toString()?.takeIf { it.isNotBlank() }
+    if (credit != null) return credit
+    val changed = !previous.mediaId.isNullOrBlank() && item?.mediaId != previous.mediaId
+    val aggregate = merged.artist?.toString()?.takeIf { it.isNotBlank() }
         ?: names(merged)?.takeIf { it.isNotBlank() }
+    return aggregate?.takeUnless { changed && it == previous.artist }
         ?: previous.artist.takeIf { !item?.mediaId.isNullOrBlank() && item?.mediaId == previous.mediaId }
-        ?: own?.albumArtist?.toString().orEmpty()
+        ?: ""
 }
 
 /** How long an empty freshly connected player is given before it is believed. */

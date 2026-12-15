@@ -52,7 +52,7 @@ import dev.lelonio.square.airpods.protocol.*
             modifier = Modifier.padding(start = PaneInset, end = PaneInset, bottom = 8.dp)
                 .testTag("airpods-identity-note"))
         // Only with the permission is an empty list a fact about the phone.
-        if (state.candidates.isEmpty() && state.bluetoothGranted) Text(
+        if (state.candidatesLoaded && state.candidates.isEmpty() && state.bluetoothGranted) Text(
             stringResource(R.string.airpods_feature_no_candidates), style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(start = PaneInset, end = PaneInset, bottom = 12.dp))
         state.candidates.forEach { candidate ->

@@ -23,6 +23,17 @@ import org.robolectric.annotation.Config
 class S25PlayerTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun queueCreditsWinOverPreviousMergedArtist() {
+        val extras = android.os.Bundle().apply {
+            putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_NAMES, arrayListOf("New artist", "Guest"))
+        }
+        val item = MediaItem.Builder().setMediaId("two")
+            .setMediaMetadata(MediaMetadata.Builder().setExtras(extras).build()).build()
+        val stale = MediaMetadata.Builder().setArtist("First artist").build()
+        org.junit.Assert.assertEquals("New artist, Guest", playbackArtist(item, stale,
+            PlaybackState(mediaId = "one", artist = "First artist")))
+    }
+
     @Test fun firstPlayKeepsArtistFromQueueDuringPartialMetadataAndNeverBorrowsAnotherTracksArtist() {
         val player = compose.runOnIdle { ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build() }
         val partial = object : ForwardingPlayer(player) {

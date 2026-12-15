@@ -203,54 +203,53 @@ class AirPodsGlassScreenshots {
     fun italianLongPressBottomLarge() = stage("cr-longpress-bottom-it-360-font200", page = AirPodsSettingsPage.LongPressLeft,
         fontScale = 2f, scrollTo = R.string.airpods_feature_mode_anc)
 
-    // A5: the longest word must fit its slot. Below 150% this depends on the
-    // language and the actual available width of the page or sheet.
+    // A5: every font scale keeps the four labels under their respective icons.
     @Test @Config(qualifiers = "it-rIT-w360dp-h640dp-xhdpi")
     fun matrixpageit360font100() {
         stage("cr2-page-it-360-font100", view = "page", fontScale = 1.0f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "it-rIT-w360dp-h640dp-xhdpi")
     fun matrixquickit360font100() {
         stage("cr2-quick-it-360-font100", view = "quick", fontScale = 1.0f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "it-rIT-w360dp-h640dp-xhdpi")
     fun matrixpageit360font130() {
         stage("cr2-page-it-360-font130", view = "page", fontScale = 1.3f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "it-rIT-w360dp-h640dp-xhdpi")
     fun matrixquickit360font130() {
         stage("cr2-quick-it-360-font130", view = "quick", fontScale = 1.3f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "it-rIT-w360dp-h640dp-xhdpi")
     fun matrixpageit360font150() {
         stage("cr2-page-it-360-font150", view = "page", fontScale = 1.5f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "it-rIT-w360dp-h640dp-xhdpi")
     fun matrixquickit360font150() {
         stage("cr2-quick-it-360-font150", view = "quick", fontScale = 1.5f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "it-rIT-w360dp-h640dp-xhdpi")
     fun matrixpageit360font200() {
         stage("cr2-page-it-360-font200", view = "page", fontScale = 2.0f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "it-rIT-w360dp-h640dp-xhdpi")
     fun matrixquickit360font200() {
         stage("cr2-quick-it-360-font200", view = "quick", fontScale = 2.0f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "it-rIT-w412dp-h892dp-xhdpi")
@@ -262,187 +261,187 @@ class AirPodsGlassScreenshots {
     @Test @Config(qualifiers = "it-rIT-w412dp-h892dp-xhdpi")
     fun matrixquickit412font100() {
         stage("cr2-quick-it-412-font100", view = "quick", fontScale = 1.0f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "it-rIT-w412dp-h892dp-xhdpi")
     fun matrixpageit412font130() {
         stage("cr2-page-it-412-font130", view = "page", fontScale = 1.3f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "it-rIT-w412dp-h892dp-xhdpi")
     fun matrixquickit412font130() {
         stage("cr2-quick-it-412-font130", view = "quick", fontScale = 1.3f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "it-rIT-w412dp-h892dp-xhdpi")
     fun matrixpageit412font150() {
         stage("cr2-page-it-412-font150", view = "page", fontScale = 1.5f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "it-rIT-w412dp-h892dp-xhdpi")
     fun matrixquickit412font150() {
         stage("cr2-quick-it-412-font150", view = "quick", fontScale = 1.5f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "it-rIT-w412dp-h892dp-xhdpi")
     fun matrixpageit412font200() {
         stage("cr2-page-it-412-font200", view = "page", fontScale = 2.0f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "it-rIT-w412dp-h892dp-xhdpi")
     fun matrixquickit412font200() {
         stage("cr2-quick-it-412-font200", view = "quick", fontScale = 2.0f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "de-rDE-w360dp-h640dp-xhdpi")
     fun matrixpagede360font100() {
         stage("cr2-page-de-360-font100", view = "page", fontScale = 1.0f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "de-rDE-w360dp-h640dp-xhdpi")
     fun matrixquickde360font100() {
         stage("cr2-quick-de-360-font100", view = "quick", fontScale = 1.0f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "de-rDE-w360dp-h640dp-xhdpi")
     fun matrixpagede360font130() {
         stage("cr2-page-de-360-font130", view = "page", fontScale = 1.3f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "de-rDE-w360dp-h640dp-xhdpi")
     fun matrixquickde360font130() {
         stage("cr2-quick-de-360-font130", view = "quick", fontScale = 1.3f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "de-rDE-w360dp-h640dp-xhdpi")
     fun matrixpagede360font150() {
         stage("cr2-page-de-360-font150", view = "page", fontScale = 1.5f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "de-rDE-w360dp-h640dp-xhdpi")
     fun matrixquickde360font150() {
         stage("cr2-quick-de-360-font150", view = "quick", fontScale = 1.5f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "de-rDE-w360dp-h640dp-xhdpi")
     fun matrixpagede360font200() {
         stage("cr2-page-de-360-font200", view = "page", fontScale = 2.0f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "de-rDE-w360dp-h640dp-xhdpi")
     fun matrixquickde360font200() {
         stage("cr2-quick-de-360-font200", view = "quick", fontScale = 2.0f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "de-rDE-w412dp-h892dp-xhdpi")
     fun matrixpagede412font100() {
         stage("cr2-page-de-412-font100", view = "page", fontScale = 1.0f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "de-rDE-w412dp-h892dp-xhdpi")
     fun matrixquickde412font100() {
         stage("cr2-quick-de-412-font100", view = "quick", fontScale = 1.0f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "de-rDE-w412dp-h892dp-xhdpi")
     fun matrixpagede412font130() {
         stage("cr2-page-de-412-font130", view = "page", fontScale = 1.3f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "de-rDE-w412dp-h892dp-xhdpi")
     fun matrixquickde412font130() {
         stage("cr2-quick-de-412-font130", view = "quick", fontScale = 1.3f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "de-rDE-w412dp-h892dp-xhdpi")
     fun matrixpagede412font150() {
         stage("cr2-page-de-412-font150", view = "page", fontScale = 1.5f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "de-rDE-w412dp-h892dp-xhdpi")
     fun matrixquickde412font150() {
         stage("cr2-quick-de-412-font150", view = "quick", fontScale = 1.5f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "de-rDE-w412dp-h892dp-xhdpi")
     fun matrixpagede412font200() {
         stage("cr2-page-de-412-font200", view = "page", fontScale = 2.0f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "de-rDE-w412dp-h892dp-xhdpi")
     fun matrixquickde412font200() {
         stage("cr2-quick-de-412-font200", view = "quick", fontScale = 2.0f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "en-rUS-w360dp-h640dp-xhdpi")
     fun matrixpageen360font100() {
         stage("cr2-page-en-360-font100", view = "page", fontScale = 1.0f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "en-rUS-w360dp-h640dp-xhdpi")
     fun matrixquicken360font100() {
         stage("cr2-quick-en-360-font100", view = "quick", fontScale = 1.0f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "en-rUS-w360dp-h640dp-xhdpi")
     fun matrixpageen360font130() {
         stage("cr2-page-en-360-font130", view = "page", fontScale = 1.3f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "en-rUS-w360dp-h640dp-xhdpi")
     fun matrixquicken360font130() {
         stage("cr2-quick-en-360-font130", view = "quick", fontScale = 1.3f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "en-rUS-w360dp-h640dp-xhdpi")
     fun matrixpageen360font150() {
         stage("cr2-page-en-360-font150", view = "page", fontScale = 1.5f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "en-rUS-w360dp-h640dp-xhdpi")
     fun matrixquicken360font150() {
         stage("cr2-quick-en-360-font150", view = "quick", fontScale = 1.5f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "en-rUS-w360dp-h640dp-xhdpi")
     fun matrixpageen360font200() {
         stage("cr2-page-en-360-font200", view = "page", fontScale = 2.0f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "en-rUS-w360dp-h640dp-xhdpi")
     fun matrixquicken360font200() {
         stage("cr2-quick-en-360-font200", view = "quick", fontScale = 2.0f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "en-rUS-w412dp-h892dp-xhdpi")
@@ -460,37 +459,37 @@ class AirPodsGlassScreenshots {
     @Test @Config(qualifiers = "en-rUS-w412dp-h892dp-xhdpi")
     fun matrixpageen412font130() {
         stage("cr2-page-en-412-font130", view = "page", fontScale = 1.3f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "en-rUS-w412dp-h892dp-xhdpi")
     fun matrixquicken412font130() {
         stage("cr2-quick-en-412-font130", view = "quick", fontScale = 1.3f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "en-rUS-w412dp-h892dp-xhdpi")
     fun matrixpageen412font150() {
         stage("cr2-page-en-412-font150", view = "page", fontScale = 1.5f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "en-rUS-w412dp-h892dp-xhdpi")
     fun matrixquicken412font150() {
         stage("cr2-quick-en-412-font150", view = "quick", fontScale = 1.5f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "en-rUS-w412dp-h892dp-xhdpi")
     fun matrixpageen412font200() {
         stage("cr2-page-en-412-font200", view = "page", fontScale = 2.0f)
-        compose.onAllNodes(hasTestTag("airpods-mode-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-mode-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test @Config(qualifiers = "en-rUS-w412dp-h892dp-xhdpi")
     fun matrixquicken412font200() {
         stage("cr2-quick-en-412-font200", view = "quick", fontScale = 2.0f)
-        compose.onAllNodes(hasTestTag("airpods-quick-MODE-legend"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("airpods-quick-MODE-labels"), useUnmergedTree = true).assertCountEquals(1)
     }
 
 }

@@ -4,6 +4,8 @@ package dev.lelonio.square.airpods.runtime.android
 import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.content.Context
 import android.content.Intent
 
@@ -27,4 +29,15 @@ private fun BroadcastReceiver.restoreControls() {
     val runtime = AirPodsAndroidRuntime.get() ?: return
     val pending = goAsync()
     runtime.onSystemRestart { pending?.finish() }
+}
+
+internal fun setConnectionReceiverEnabled(context: Context, enabled: Boolean) {
+    val manager = context.packageManager
+    val component = ComponentName(context, AirPodsConnectionReceiver::class.java)
+    val state = if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        else PackageManager.COMPONENT_ENABLED_STATE_DEFAULT // disabled in the manifest
+    runCatching {
+        if (manager.getComponentEnabledSetting(component) != state)
+            manager.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
+    }
 }

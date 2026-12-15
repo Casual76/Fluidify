@@ -12,6 +12,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.antigravity.fluidengine.account.AccountClientConfig
 import dev.antigravity.fluidengine.account.AccountProtocol
 import dev.antigravity.fluidengine.account.StoreLocator
@@ -202,7 +205,7 @@ private class GlassWrite(val value: Float?)
 private val GlassOnly = setOf(EngineAppearanceItem.Glass)
 
 /** Presence explains an absent layer. The engine alone decides whether to trust and use it. */
-internal enum class GlassStoreAvailability { Absent, NoProvider, DifferentSignature, Installed }
+internal enum class GlassStoreAvailability { Unknown, Absent, NoProvider, DifferentSignature, Installed }
 
 internal fun glassStoreAvailability(locator: StoreLocator, probe: StoreLocator.Probe): GlassStoreAvailability {
     var installed = false
@@ -222,10 +225,13 @@ internal fun glassStoreAvailability(locator: StoreLocator, probe: StoreLocator.P
 @Composable
 internal fun rememberStoreAvailability(): GlassStoreAvailability {
     val context = LocalContext.current
-    val availability by produceState(GlassStoreAvailability.Absent, context) {
-        val probe = StoreLocator.systemProbe(context)
-        val locator = StoreLocator(AccountClientConfig(), StoreLocator.isDebuggable(context), probe)
-        value = withContext(Dispatchers.IO) { glassStoreAvailability(locator, probe) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val availability by produceState(GlassStoreAvailability.Unknown, context, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val probe = StoreLocator.systemProbe(context)
+            val locator = StoreLocator(AccountClientConfig(), StoreLocator.isDebuggable(context), probe)
+            value = withContext(Dispatchers.IO) { glassStoreAvailability(locator, probe) }
+        }
     }
     return availability
 }
@@ -249,7 +255,7 @@ internal fun GlassPreferenceRow(
     val origin = resolved?.takeIf { EngineAppearanceItem.Glass in it.shared }
     val label = FluidAppearance.originLabel(EngineAppearanceItem.Glass, origin, words)
         ?: when (availability) {
-            GlassStoreAvailability.Absent -> null
+            GlassStoreAvailability.Unknown, GlassStoreAvailability.Absent -> null
             GlassStoreAvailability.NoProvider -> stringResource(R.string.glass_store_update)
             GlassStoreAvailability.DifferentSignature -> stringResource(R.string.glass_store_unavailable)
             GlassStoreAvailability.Installed ->

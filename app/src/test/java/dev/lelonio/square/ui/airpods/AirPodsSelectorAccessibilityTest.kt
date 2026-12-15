@@ -64,7 +64,7 @@ class AirPodsSelectorAccessibilityTest(private val language:String, private val 
   assertEquals(3,writes.size)
   if(font>=1.5f) {
    writes.clear()
-   compose.onNodeWithTag("$prefix-legend-1").performTouchInput { click() }
+   compose.onNodeWithTag("$prefix-label-1", useUnmergedTree = true).performTouchInput { click() }
    assertEquals(1,writes.size)
    assertEquals(CommandProperty.MODE,(writes.single() as AirPodsUiAction.Write).property)
    compose.onNodeWithTag("$prefix-1").performTouchInput { click() }

@@ -97,6 +97,7 @@
              payload can select a device. Always read the current bonded A2DP profile. -->
         <receiver
             android:name=".airpods.runtime.android.AirPodsConnectionReceiver"
+            android:enabled="false"
             android:exported="true"
             android:permission="android.permission.BLUETOOTH_PRIVILEGED">
             <intent-filter>

@@ -380,6 +380,7 @@
     <string name="download_wifi_only">Download over Wi‑Fi only</string>
     <string name="download_wifi_only_note">On mobile data downloads wait, and start again by themselves once you are on Wi‑Fi.</string>
     <string name="download_liked_songs">Keep Liked Songs offline</string>
+    <string name="download_liked_songs_note">Downloads all your liked songs and keeps them up to date.</string>
     <string name="download_storage">Storage</string>
     <string name="download_storage_used">%1$s used by downloads</string>
     <string name="remove_all_downloads">Remove all downloads</string>

@@ -37,6 +37,7 @@ data class AirPodsUiState(
     val nowMs: Long = 0,
 
     val candidates: List<PairCandidate> = emptyList(),
+    val candidatesLoaded: Boolean = false,
 
     val selectedCandidateId: String? = null,
 
@@ -256,11 +257,12 @@ internal fun AirPodsUiState.freshBattery(component: Int): BatteryValue? =
 
     domain.liveBattery(component, nowMs)?.takeIf { homeVisible }?.let { value ->
         // The last battery packet may still describe the case after insertion.
-        // The ear packet gives primary/secondary, not physical sides. With either
-        // bud worn, don't claim a particular earbud is charging. Leave case RX intact.
-        val ears = domain.ears?.takeIf { it.generation == domain.generation }?.value?.normalized
+        // Ear packets identify primary/secondary, not physical sides. Only a
+        // newer BOTH reading rules out charging for either individual earbud.
+        val ears = domain.ears?.takeIf { it.generation == domain.generation }
+        val battery = domain.batteries[component]
         if (component != BatteryCase && (value.status == 1 || value.status == 5) &&
-            (ears == EarState.BOTH || ears == EarState.LEFT || ears == EarState.RIGHT))
+            ears?.value?.normalized == EarState.BOTH && battery != null && ears.atMs > battery.atMs)
             value.copy(status = 2) else value
     }
 

@@ -72,6 +72,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.fluidRowPressable
@@ -119,17 +120,22 @@ internal fun AirPodsNoiseControl(
         val measurer = rememberTextMeasurer()
         val labelStyle = MaterialTheme.typography.labelSmall
         val labels = shown.map { modeLabel(it.wire) }
-        val slotTextWidth = slotWidthPx - with(density) { 4.dp.toPx() }
-        // Measure once per width/language. Use the existing full-width legend
-        // when even one label would be truncated in the compact layout.
+        // A wide word only changes its own label. Measure using the actual
+        // density/font scale, reserving a pixel for weighted-row rounding.
+        val slotTextWidth = (slotWidthPx - with(density) { 4.dp.toPx() } - 1f).coerceAtLeast(1f)
         val lines = remember(labels, slotTextWidth, labelStyle, measurer) {
             labels.map { label ->
-                noiseControlLabelLines(label, slotTextWidth) { measurer.measure(it, labelStyle).size.width.toFloat() }
-            }
-        }
-        val narrow = density.fontScale >= 1.5f || remember(lines, labelStyle, measurer, slotTextWidth) {
-            lines.any { label ->
-                label.count { it == '\n' } > 1 || measurer.measure(label, labelStyle).size.width > slotTextWidth
+                val text = noiseControlLabelLines(label, slotTextWidth) {
+                    measurer.measure(it, labelStyle).size.width.toFloat()
+                }
+                var style = labelStyle
+                var width = measurer.measure(text, style).size.width
+                while (width > slotTextWidth && style.fontSize.value > 3f) {
+                    val scale = (slotTextWidth / width).coerceAtMost(0.97f)
+                    style = style.copy(fontSize = style.fontSize * scale, letterSpacing = 0.sp)
+                    width = measurer.measure(text, style).size.width
+                }
+                text to style
             }
         }
         val effectiveIndex = shown.indexOf(effective)
@@ -246,45 +252,26 @@ internal fun AirPodsNoiseControl(
                 }
             }
 
-            if (narrow) {
-                Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("$tagPrefix-legend")) {
-                    shown.forEach { mode ->
-                        val ask = onRequest(mode)
-                        Row(Modifier.fillMaxWidth().testTag("$tagPrefix-legend-${mode.wire}")
-                            // The track owns the accessible choices at every font scale.
-                            // Keep legend pointer input, but suppress its duplicate announcements.
-                            .clearAndSetSemantics { }
-                            .fluidRowPressable(onClick = ask, shape = FluidCapsuleShape)
-                            .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(airPodsPainter(modeIconRes(mode.wire)), null,
-                                modifier = Modifier.size(20.dp))
-                            val label = modeLabel(mode.wire)
-                            Text(label, style = labelStyle, modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-            } else {
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("$tagPrefix-labels").clearAndSetSemantics { }) {
-                    lines.forEach { label ->
-                        Text(label, style = labelStyle, textAlign = TextAlign.Center,
-                            modifier = Modifier.weight(1f).padding(horizontal = 2.dp))
-                    }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("$tagPrefix-labels").clearAndSetSemantics { }) {
+                lines.forEachIndexed { index, (text, style) ->
+                    val mode = shown[index]
+                    Text(text, style = style, textAlign = TextAlign.Center, maxLines = 2,
+                        modifier = Modifier.weight(1f).testTag("$tagPrefix-label-${mode.wire}")
+                            .fluidRowPressable(onClick = onRequest(mode), shape = FluidCapsuleShape)
+                            .padding(horizontal = 2.dp))
                 }
             }
         }
     }
 }
 
-/** Explicit word boundaries prevent Compose from breaking long words inside narrow slots.
- * An overlong line moves the labels to the full-width legend. */
+/** Find the two shortest balanced lines without breaking a word. The German compound
+ * has a natural boundary between its two nouns. */
 internal fun noiseControlLabelLines(label: String, width: Float, measure: (String) -> Float): String {
-    val lines = mutableListOf<String>()
-    for (word in label.split(' ').filter { it.isNotEmpty() }) {
-        if (lines.isNotEmpty() && measure(lines.last() + " " + word) <= width)
-            lines[lines.lastIndex] += " " + word
-        else lines += word
-    }
-    return lines.joinToString("\n")
+    if (measure(label) <= width) return label
+    if (label == "Geräuschunterdrückung") return "Geräusch-\nunterdrückung"
+    val split = label.indices.filter { label[it] == ' ' }.minByOrNull {
+        maxOf(measure(label.substring(0, it)), measure(label.substring(it + 1)))
+    } ?: return label
+    return label.replaceRange(split, split + 1, "\n")
 }

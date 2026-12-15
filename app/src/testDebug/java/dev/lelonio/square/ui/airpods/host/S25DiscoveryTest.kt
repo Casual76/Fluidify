@@ -27,13 +27,14 @@ import org.robolectric.util.ReflectionHelpers
 @Config(application = Application::class, sdk = [35],
     instrumentedPackages = ["dev.lelonio.square.airpods"], shadows = [HostProtocolSocketShadow::class])
 class S25DiscoveryTest {
-    @Test fun firstBackgroundConnectionVerifiesBeforeShowingControlsOnTheSameSocket() {
+    @Test fun firstAutomaticConnectionVerifiesOnTheSameSocketWithoutChangingTheHeadphones() {
         HostProtocolFixture().use { f ->
             val pair = HostProtocolFixture.PAIR
             val facts = object : BluetoothRuntimeFacts by f.facts {
-                override fun connectedAudio() = listOf(ConnectedAudio(pair, "AirPods Pro", false))
+                override fun connectedAudio() = listOf(ConnectedAudio(pair, true))
             }
-            val owner = AirPodsAndroidController(f.context, MutableStateFlow(false), { true }, null,
+            val visible = MutableStateFlow(true)
+            val owner = AirPodsAndroidController(f.context, visible, { true }, null,
                 factsOverride = facts, exitHistoryOverride = ExitHistoryProvider { ExitHistory.Available(emptyList()) },
                 persistenceOverride = object : RuntimePersistence {
                     var bytes: ByteArray? = null
@@ -44,7 +45,9 @@ class S25DiscoveryTest {
             val service = Robolectric.buildService(AirPodsControlService::class.java)
             try {
                 f.installHostBluetooth(host)
-                runBlocking { owner.discover(fromSystem = true) }
+                f.context.getSharedPreferences("airpods_access", 0).edit().putBoolean("noticeAccepted", true).commit()
+                runBlocking { owner.discover() }
+                visible.value = false
                 assertTrue(owner.hasAdmission())
                 assertTrue(HostProtocolSocketShadow.next.compareAndSet(null, f.transport))
                 service.create()
@@ -54,8 +57,9 @@ class S25DiscoveryTest {
                 f.await("identity") { owner.state.value.identityReceived != null }
                 runBlocking { host.refresh() }
                 assertFalse(host.state.value.playerVisible)
-                assertNull(owner.store.snapshot().getOrThrow().pairs.getValue(pair).verification)
-                f.transport.deliver(HostProtocolWire.MIC_AUTO)
+                assertNull(owner.store.snapshot().getOrThrow().pairs[pair]?.verification)
+                // A different controller set bit 3. No preference has been chosen here.
+                f.transport.deliver("04 00 04 00 09 00 39 08 00 00 00")
                 f.await("basic RX and durable verification") { owner.runtime.value.setupVerified }
                 runBlocking { host.refresh() }
                 assertTrue(host.state.value.playerVisible)
@@ -63,6 +67,17 @@ class S25DiscoveryTest {
                 val saved = owner.store.snapshot().getOrThrow().pairs.getValue(pair)
                 assertNotNull(saved.verification)
                 assertEquals(HostSettings(), saved.host)
+                assertEquals(pair, owner.store.snapshot().getOrThrow().selectedPair)
+                assertTrue(owner.store.snapshot().getOrThrow().start.enabled)
+                f.await("finished setup") { owner.runtime.value.failure == "MEDIA_ADAPTER_UNAVAILABLE" }
+                // Wait for the second bootstrap burst to pass through the same writer.
+                f.await("initialization refresh") { f.transport.count(HostProtocolWire.BOOTSTRAP_EXTENSION) == 1 }
+                assertEquals(emptyList<List<Byte>>(), f.transport.commandWrites)
+                val bootstrap = listOf(HostProtocolWire.HANDSHAKE, HostProtocolWire.SUBSCRIBE,
+                    HostProtocolWire.FEATURE_FLAGS, HostProtocolWire.BOOTSTRAP_EXTENSION)
+                    .map { HostProtocolWire.bytes(it).toList() }.toSet()
+                assertEquals(bootstrap, f.transport.writes.toSet())
+                assertTrue(owner.state.value.desired.isEmpty())
                 assertEquals(1, f.transport.connects.get())
             } finally {
                 runBlocking { owner.stopControls() }

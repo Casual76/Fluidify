@@ -124,7 +124,7 @@
     <string name="airpods_feature_permission_required">Permissão necessária</string>
     <string name="airpods_feature_companion_setup">Reconexão em segundo plano</string>
     <string name="airpods_feature_companion_summary">Associe estes AirPods ao Fluidify pelo Android para permitir a reconexão em segundo plano quando houver suporte.</string>
-    <string name="airpods_feature_exclusive_summary">Use apenas um app de controle dos AirPods por vez. O Fluidify não para nem altera o LibrePods.</string>
+    <string name="airpods_feature_exclusive_summary">Use só um app por vez para controlar os AirPods, como Fluidify ou LibrePods.</string>
     <string name="airpods_feature_local_controls">Estes controles afetam os AirPods conectados a este dispositivo.</string>
     <string name="airpods_feature_remote_audio">A música está tocando em outro dispositivo.</string>
     <string name="airpods_feature_tracking_alternate">Pacotes alternativos de rastreamento da cabeça</string>

@@ -374,6 +374,7 @@
     <string name="download_wifi_only">केवल Wi‑Fi पर डाउनलोड करें</string>
     <string name="download_wifi_only_note">मोबाइल डेटा पर डाउनलोड रुके रहते हैं और Wi‑Fi आते ही खुद शुरू हो जाते हैं।</string>
     <string name="download_liked_songs">पसंद किए गीत ऑफ़लाइन रखें</string>
+    <string name="download_liked_songs_note">सभी पसंदीदा गाने डाउनलोड करता है और उन्हें अपडेट रखता है।</string>
     <string name="download_storage">स्टोरेज</string>
     <string name="download_storage_used">डाउनलोड ने %1$s लिया</string>
     <string name="remove_all_downloads">सभी डाउनलोड हटाएँ</string>

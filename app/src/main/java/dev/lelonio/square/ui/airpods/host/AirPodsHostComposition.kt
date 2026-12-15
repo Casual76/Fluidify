@@ -25,6 +25,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
+import dev.antigravity.fluidengine.ui.fluid.FluidAlert
+import dev.antigravity.fluidengine.ui.fluid.FluidAlertAction
 import dev.lelonio.square.R
 import dev.lelonio.square.airpods.runtime.android.*
 import dev.lelonio.square.ui.airpods.*
@@ -282,26 +284,46 @@ internal fun AirPodsAccess(binding: AirPodsHostBinding) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) scope.launch {
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) owner.discover()
-            host.refresh()
-        }
+    val prefs = remember(context) { context.getSharedPreferences("airpods_access", android.content.Context.MODE_PRIVATE) }
+    var notice by remember(host) { mutableStateOf(false) }
+    fun granted() = Build.VERSION.SDK_INT < 31 ||
+        context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    suspend fun refreshGranted() {
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) owner.discover()
+        host.refresh()
+    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) scope.launch { refreshGranted() }
     }
     LaunchedEffect(host, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            val granted = Build.VERSION.SDK_INT < 31 ||
-                context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            if (granted) {
-                owner.discover()
-                host.refresh()
-            } else if (context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH)) {
-                val prefs = context.getSharedPreferences("airpods_access", android.content.Context.MODE_PRIVATE)
-                if (!prefs.getBoolean("asked", false)) {
-                    prefs.edit().putBoolean("asked", true).apply()
-                    launcher.launch(Manifest.permission.BLUETOOTH_CONNECT)
-                }
+            val asked = prefs.getBoolean("asked", false)
+            when {
+                prefs.getBoolean("noticeAccepted", false) && granted() -> refreshGranted()
+                !granted() && asked -> host.permissionsChanged()
+                !prefs.getBoolean("dismissed", false) &&
+                    context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH) -> notice = true
             }
         }
     }
+    fun dismiss() {
+        prefs.edit().putBoolean("dismissed", true).apply()
+        notice = false
+    }
+    val title = stringResource(R.string.airpods_feature_title)
+    val message = stringResource(R.string.airpods_feature_exclusive_summary)
+    val cancel = stringResource(R.string.cancel)
+    val proceed = stringResource(R.string.batch_continue)
+    FluidAlert(item = Unit.takeIf { notice }, onDismissRequest = ::dismiss, title = { title },
+        message = { message }, actions = {
+            listOf(FluidAlertAction(cancel, ::dismiss), FluidAlertAction(proceed, {
+                if (notice && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    notice = false
+                    val request = !granted() && !prefs.getBoolean("asked", false)
+                    prefs.edit().putBoolean("noticeAccepted", true).putBoolean("asked", true).apply()
+                    if (request) launcher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                    else if (granted()) scope.launch { refreshGranted() }
+                }
+            }, FluidAlertAction.Emphasis.Preferred))
+        })
 }

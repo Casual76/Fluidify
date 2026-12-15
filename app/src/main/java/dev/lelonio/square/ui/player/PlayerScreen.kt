@@ -1716,13 +1716,33 @@ fun VideoSurface(player: Player, attachKey: Any? = null, modifier: Modifier = Mo
 private fun PlayerBadges(onKaraoke: () -> Unit) {
     val karaokeAmount by dev.lelonio.square.playback.AudioEffects.karaoke.collectAsStateWithLifecycle()
     val soloistFront by dev.lelonio.square.playback.SoloistFront.active.collectAsStateWithLifecycle()
-    // Both badges used to occupy the same Box as the source and the cover.
-    // Give the active badge its own measured row, also while changing engines.
-    if (soloistFront) SoloistPlayerBadge()
-    else if (karaokeAmount > 0f && SoloistPlayerEffects.available(soloistFront)) {
-        KaraokeBadge(karaokeAmount, onKaraoke)
+    // Keep the outgoing value alive during the fade (including the last karaoke
+    // percentage) and animate the space above the cover along with the badge.
+    val badge = when {
+        soloistFront -> PlayerBadge.Soloist
+        karaokeAmount > 0f && SoloistPlayerEffects.available(soloistFront) -> PlayerBadge.Karaoke
+        else -> null
+    }
+    AnimatedContent(
+        targetState = badge to karaokeAmount,
+        contentKey = { it.first },
+        contentAlignment = Alignment.TopCenter,
+        transitionSpec = {
+            (fadeIn(FluidMotion.fadeIn(CHROME_IN_MS)) togetherWith fadeOut(FluidMotion.fadeOut(CHROME_FADE_MS)))
+                .using(SizeTransform { _, _ -> FluidMotion.intSize() })
+        },
+        label = "playerBadge",
+        modifier = Modifier.testTag("player-badge"),
+    ) { (kind, amount) ->
+        when (kind) {
+            PlayerBadge.Soloist -> SoloistPlayerBadge()
+            PlayerBadge.Karaoke -> KaraokeBadge(amount, onKaraoke)
+            null -> Spacer(Modifier.size(0.dp))
+        }
     }
 }
+
+private enum class PlayerBadge { Soloist, Karaoke }
 
 @Composable
 internal fun TopBar(
@@ -1780,17 +1800,12 @@ internal fun TopBar(
                 // being shown: the panel names above it are labels for what is on
                 // screen already.
                 val open = onOpenSource.takeIf { panel == PlayerPanel.NONE && source.isNotBlank() }
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (open != null) Modifier.plainClickable(open) else Modifier,
-                        ),
-                )
+                Box(Modifier.fillMaxWidth()
+                    .then(if (open != null) Modifier.plainClickable(open) else Modifier)
+                    .heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                    Text(title, style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             // Connect gets the permanent slot rather than hiding behind "more":
             // moving playback to another speaker is the thing you reach for while
@@ -1829,11 +1844,12 @@ internal fun TopBar(
 
         }
         if (showAirPods && source.isNotBlank()) {
-            Text(source, style = MaterialTheme.typography.labelMedium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-                    .then(if (onOpenSource != null) Modifier.plainClickable(onOpenSource) else Modifier)
-                    .padding(vertical = 6.dp))
+            Box(Modifier.fillMaxWidth()
+                .then(if (onOpenSource != null) Modifier.plainClickable(onOpenSource) else Modifier)
+                .heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                Text(source, style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            }
         }
         badge()
     }
@@ -1899,6 +1915,7 @@ private fun Cover(
         onPullDown = onLeaveImmersive,
         modifier = Modifier
             .size(side)
+            .testTag("player-cover")
             .onGloballyPositioned { onBounds(it.boundsInRoot()) }
             .graphicsLayer {
                 scaleX = playingScale

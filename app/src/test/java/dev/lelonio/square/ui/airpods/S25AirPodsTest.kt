@@ -68,12 +68,34 @@ class S25AirPodsTest {
 
     @Test fun italianLabelsFitEvenWhenTheFourSlotsAreNarrow() {
         mount { ModeControl(uiFixture(), {}, "quick") }
+        compose.onNodeWithTag("quick-legend").assertDoesNotExist()
+        compose.onNodeWithTag("quick-labels").assertIsDisplayed()
         val text = context.getString(R.string.airpods_feature_mode_anc)
         val layouts = mutableListOf<TextLayoutResult>()
-        compose.onNode(hasText(text) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+        compose.onNode(hasText("Cancellazione", substring = true) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
             useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertFalse(layouts.single().hasVisualOverflow)
+        val layout = layouts.single()
+        assertEquals(text, layout.layoutInput.text.text.replace('\n', ' '))
+        assertTrue(layout.lineCount <= 2)
+        assertFalse(layout.hasVisualOverflow)
+    }
+
+    @Test fun caseBudAndNewerBatteryKeepTheChargingBolt() {
+        val base = uiFixture()
+        for (sample in listOf(EarSample(0, 2), EarSample(2, 0), EarSample(0, 0))) {
+            val state = base.copy(domain = base.domain.copy(
+                ears = Received(sample, 1000, 7),
+                batteries = mapOf(4 to Received(BatteryValue(97, 1), 1001, 7),
+                    2 to Received(BatteryValue(95, 5), 999, 7))))
+            assertEquals(1, state.freshBattery(4)?.status)
+            assertEquals(if (sample.normalized == EarState.BOTH) 2 else 5, state.freshBattery(2)?.status)
+        }
+    }
+
+    @Test fun emptyMessageWaitsForManualLoad() {
+        mount { AirPodsSettingsContent(uiFixture().copy(candidates = emptyList()), {}, page = AirPodsSettingsPage.Setup) }
+        compose.onNodeWithText(context.getString(R.string.airpods_feature_no_candidates)).assertDoesNotExist()
     }
 
     @Test fun wornBudsOverrideAnOldChargingPacket() {

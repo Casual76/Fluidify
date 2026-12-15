@@ -359,6 +359,7 @@
     <string name="download_wifi_only">Nur über WLAN herunterladen</string>
     <string name="download_wifi_only_note">Über Mobilfunk warten Downloads und starten von selbst wieder, sobald WLAN da ist.</string>
     <string name="download_liked_songs">Lieblingssongs offline behalten</string>
+    <string name="download_liked_songs_note">Lädt alle Lieblingssongs herunter und hält sie aktuell.</string>
     <string name="download_storage">Speicher</string>
     <string name="download_storage_used">%1$s von Downloads belegt</string>
     <string name="remove_all_downloads">Alle Downloads entfernen</string>
