@@ -36,8 +36,12 @@ consegna (`WatchInstaller`/`WatchAdb`, `WatchUpdateCoordinator`, `WearChannelIo`
 
 - **Store mancante:** si apre `https://github.com/Casual76/Pampa-store/releases/latest` con `ACTION_VIEW`, senza `setPackage`.
 - **Build di prova:** nel link va `BuildConfig.APPLICATION_ID`; il pacchetto dello Store è `com.pampa.store` in release e
-  `com.pampa.store.debug` in debug. Lo Store di prova riconduce `<pacchetto>.debug` a `<pacchetto>`. **Le nostre build di
-  prova finiscono in `.e4`, non in `.debug`:** chiesto allo Store se accetta anche `.e4` (15/12).
+  `com.pampa.store.debug` in debug. Lo Store di prova riconduce `<pacchetto>.debug` a `<pacchetto>`. Lo Store di prova
+  riconosce i suffissi `.debug`, `.dev` ed **`.e4`**: il nostro link sarà `pampastore://watch/dev.pampa.fluidify.e4` con
+  `setPackage("com.pampa.store.debug")`. Lo Store release non accetta mai pacchetti con suffisso. Impronta del certificato
+  delle `.e4` firmate sul PC mandata allo Store: `d7a409a3686ee645449d08741e8015af3f2fef436058167b0b86b6003e12497e`.
+- **Account e Aria:** `AppPolicy.DEV_SUFFIXES` e `AiAssistPolicy.DEV_SUFFIXES` dell'engine non conoscevano `.e4`. Chiesto di
+  aggiungerlo nella R39: è una probabile causa di «serve Pampa Store» sulla `.e4` (O1 di `ESITI-15-12.md`).
 - **`versionCode`:** lo stesso del telefono va bene. Lo Store confronta solo fra build per orologio; ogni nuova build per
   orologio deve avere un numero più alto della precedente. Riconosce l'APK da `uses-feature` e `com.pampa.store.WEAR_APK`.
 - **Decisioni di Alessio sullo Store per l'orologio:** sul polso gestione e catalogo; senza telefono, dopo 7 giorni
