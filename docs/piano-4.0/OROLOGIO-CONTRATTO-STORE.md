@@ -59,3 +59,5 @@ consegna (`WatchInstaller`/`WatchAdb`, `WatchUpdateCoordinator`, `WearChannelIo`
 | Repository `Casual76/Fluidify`, download solo HTTPS da GitHub, chiave release `825738…37e43` | Da controllare alla release di passaggio, quando il publisher scrive `app.wear` |
 
 **Da fare prima delle prove con lo Store di prova:** una variante `.e4` per l'orologio sotto i 100 MiB, firmata con la chiave di debug del PC (`d7a409a3…`, l'unica impronta di prova mandata allo Store): R8 e riduzione delle risorse come in release, senza `x86_64`. La variante `dev` non va bene, perché prende la chiave release, che lo Store di prova non accetta con il suffisso.
+
+**Nota dell'engine (15/12, 22:1x):** il peso della `wear-debug` (143,7 MB) viene in buona parte da `material-icons-extended`, che `engine-wear` si porta dietro come `api` tramite `engine-ui`. La correzione nell'engine è CV-13 (R40). `storeE4` con R8 resta la soluzione giusta.
