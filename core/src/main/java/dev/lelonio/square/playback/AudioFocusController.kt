@@ -24,7 +24,7 @@ class AudioFocusController(
     private val isPlaybackIntended: () -> Boolean = { true },
 ) {
     private val shared = MediaFocus.forApp(context.applicationContext)
-    private val request = shared.request
+    private var request = shared.request
     private var holdsFocus = false
 
     var isPlaybackSuppressed: Boolean = false
@@ -47,6 +47,7 @@ class AudioFocusController(
     fun requestFocus(takeBack: Boolean = true): Boolean {
         val first = shared.players.isEmpty()
         if (shared.interrupted && !takeBack) return false
+        request = shared.request
         if (first || shared.interrupted) {
             if (shared.audioManager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
             if (first) {
@@ -82,10 +83,13 @@ class AudioFocusController(
         if (shared.players.isEmpty()) {
             shared.interrupted = false
             shared.ducked = false
-            shared.audioManager.abandonAudioFocusRequest(request)
+            shared.retireRequest()
             runCatching { shared.appContext.unregisterReceiver(shared.noisyReceiver) }
         }
     }
+
+    /** The service must keep this player in the session until Android gives it the resume. */
+    val awaitingResume: Boolean get() = shared.resume === this
 
     /** Acknowledgement of our own transient pause keeps its permission to resume. */
     fun onPlaybackPaused() {
@@ -129,17 +133,33 @@ class AudioFocusController(
         var ducked = false
         var resume: AudioFocusController? = null
 
-        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build(),
-            )
-            // Duck each output once ourselves, without Android also lowering the volume.
-            .setWillPauseWhenDucked(true)
-            .setOnAudioFocusChangeListener(::change, android.os.Handler(android.os.Looper.getMainLooper()))
-            .build()
+        private var grant = 0L
+        var request = makeRequest()
+            private set
+
+        private fun makeRequest(): AudioFocusRequest {
+            val current = grant
+            return AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build(),
+                )
+                // Duck each output once ourselves, without Android also lowering the volume.
+                .setWillPauseWhenDucked(true)
+                .setOnAudioFocusChangeListener({ event ->
+                    if (current == grant) change(event)
+                }, android.os.Handler(android.os.Looper.getMainLooper()))
+                .build()
+        }
+
+        fun retireRequest() {
+            val previous = request
+            grant++
+            request = makeRequest()
+            audioManager.abandonAudioFocusRequest(previous)
+        }
 
         fun change(change: Int) {
             if (players.isEmpty()) return

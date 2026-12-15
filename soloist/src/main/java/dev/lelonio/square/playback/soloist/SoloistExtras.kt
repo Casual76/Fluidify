@@ -32,14 +32,11 @@ object SoloistContexts {
     const val RECOMMENDED = "enhanced_recommendation"
 
     /**
-     * The app's list played as Spotify's own context when it is one (a
-     * playlist, an album, an artist): Soloist then mixes a playlist Spotify
-     * mixes (Mix, 705e9176), Smart Shuffle has a context to recommend from,
-     * and Spotify's history says where the songs came from. Anything else
-     * (liked songs, a search, the app's own lists) stays the app's context.
+     * Keep the original Spotify link, including stations, liked songs and shows.
+     * Only the app's placeholders lack a context the official player can resolve.
      */
-    fun spotifyContext(appContext: String?): String? = appContext?.takeIf { uri ->
-        uri.startsWith("spotify:playlist:") || uri.startsWith("spotify:album:") || uri.startsWith("spotify:artist:")
+    fun spotifyContext(appContext: String?): String? = appContext?.takeUnless { uri ->
+        uri.isBlank() || uri.startsWith("spotify:internal:") || uri == "spotify:web-api"
     }
 
     /** Smart Shuffle is Spotify's for playlists only (as in its app). */

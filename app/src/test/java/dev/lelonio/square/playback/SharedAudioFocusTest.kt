@@ -55,6 +55,25 @@ class SharedAudioFocusTest {
         } finally { players.forEach { it.focus.release() } }
     }
 
+    @Test fun aLateLossCannotPauseTheNextGrantEvenWithTheSameController() {
+        val player = Client()
+        val second = Client()
+        try {
+            assertTrue(player.focus.requestFocus())
+            val before = audio.lastAudioFocusRequest.listener
+            player.focus.release()
+            assertTrue(player.focus.requestFocus())
+            val after = audio.lastAudioFocusRequest.listener
+            assertTrue(second.focus.requestFocus())
+            assertSame(after, audio.lastAudioFocusRequest.listener)
+            before.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+            assertEquals(0, player.pauses + second.pauses)
+            assertNotSame(before, after)
+            after.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+            assertEquals(2, player.pauses + second.pauses)
+        } finally { player.focus.release(); second.focus.release() }
+    }
+
     @Test fun aNewApplicationDoesNotInheritAnOldFocusGrant() {
         val old = Client()
         val freshApp = object : ContextWrapper(app) {

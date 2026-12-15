@@ -137,12 +137,12 @@ class SoloistExtrasTest {
         assertNull(SoloistContexts.contextFor(listOf(p to true, "spotify:album:a" to true)))
         assertNull(SoloistContexts.contextFor(listOf(p to true, null to false)))
         assertNull(SoloistContexts.contextFor(emptyList()))
-        // Liked songs in order are still the app's list.
-        assertNull(SoloistContexts.contextFor(listOf("spotify:user:me:collection" to true)))
+        val liked = "spotify:user:me:collection"
+        assertEquals(liked, SoloistContexts.contextFor(listOf(liked to true)))
     }
 
     @Test
-    fun `a list changed by hand goes as tracks alone`() {
+    fun `a list changed by hand goes as tracks linked to the starting song`() {
         for (change in listOf<(SoloistQueue<String>) -> Unit>(
             { it.add(1, listOf("spotify:track:x")) },
             { it.remove(1, 2) },
@@ -156,8 +156,9 @@ class SoloistExtrasTest {
             assertNull(play.request.contextUri)
             val context = obj(SoloistMessages.connectPlay(play.request)).getValue("command").jsonObject
                 .getValue("context").jsonObject
-            assertNull(context["uri"])
-            assertNull(context["url"])
+            val song = play.request.uris[play.request.index]
+            assertEquals(song, context.getValue("uri").jsonPrimitive.content)
+            assertEquals("context://$song", context.getValue("url").jsonPrimitive.content)
             assertNotNull(context["pages"])
         }
     }
@@ -167,8 +168,9 @@ class SoloistExtrasTest {
         assertEquals("spotify:playlist:p", SoloistContexts.spotifyContext("spotify:playlist:p"))
         assertEquals("spotify:album:a", SoloistContexts.spotifyContext("spotify:album:a"))
         assertEquals("spotify:artist:x", SoloistContexts.spotifyContext("spotify:artist:x"))
-        assertNull(SoloistContexts.spotifyContext("spotify:user:me:collection"))
-        assertNull(SoloistContexts.spotifyContext("spotify:search:abc"))
+        for (uri in listOf("spotify:user:me:collection", "spotify:search:abc")) {
+            assertEquals(uri, SoloistContexts.spotifyContext(uri))
+        }
         assertNull(SoloistContexts.spotifyContext(null))
         val play = obj(SoloistMessages.connectPlay(SoloistPlayRequest(listOf("spotify:track:1"), 0, 0, false, "spotify:playlist:p")))
         assertEquals("spotify:playlist:p", play["command"]!!.jsonObject["context"]!!.jsonObject["uri"]!!.jsonPrimitive.content)

@@ -390,6 +390,7 @@ class LibrespotPlayer(
 
     val canHandOverQueue: Boolean
         get() = !awaitingEngine && !queueLoadPending && playbackState == Player.STATE_READY
+    val awaitingFocusResume: Boolean get() = focus.awaitingResume
     val canSharePlaybackFocus: Boolean get() = isLocalPlaybackRequested && !focus.isPlaybackSuppressed
 
     /** A silent Soloist trial may already have activated its Connect device. */

@@ -195,6 +195,12 @@ class SoloistEngine(
     private val socketGeneration = AtomicLong(0L)
     private var socketPort = 0
     private var socketAuthenticated = false
+
+    // A focus pause belongs to this process, across socket generations. The
+    // main thread records it without waiting for the engine or a Connect send.
+    private class FocusPause(val launch: Long) { var sentOn: Long? = null }
+    private val focusPause = AtomicReference<FocusPause?>(null)
+
     private var zeroConf: SoloistLogEvent.ZeroConf? = null
     private var pairingJob: Job? = null
     @Volatile private var pairingDeadline: Long? = null
@@ -1186,8 +1192,35 @@ class SoloistEngine(
         watchPortFile(launch, socketPort, first = wait)
     }
 
+    internal fun requestFocusPause() {
+        focusPause.set(FocusPause(generation.get()))
+    }
+
+    /** Called in command order, and again at authentication if the socket was lost. */
+    @Synchronized
+    internal fun flushFocusPause() {
+        val pause = focusPause.get() ?: return
+        val ticket = socketGeneration.get()
+        if (pause.launch != generation.get()) {
+            focusPause.compareAndSet(pause, null)
+            return
+        }
+        if (pause.sentOn == ticket || !socketAuthenticated || !accountConfirmed()) return
+        val opened = channel ?: return
+        pause.sentOn = ticket
+        if (!opened.send(SoloistMessages.pause())) socketLost(ticket, pause.launch)
+    }
+
+    @Synchronized
+    private fun finishFocusPause() {
+        val pause = focusPause.get() ?: return
+        if (pause.sentOn != null) focusPause.compareAndSet(pause, null)
+    }
+
     private fun refreshAfterReconnect() {
-        if (!_status.value.reconnecting || !socketAuthenticated || !accountConfirmed()) return
+        if (!socketAuthenticated || !accountConfirmed()) return
+        flushFocusPause()
+        if (!_status.value.reconnecting) return
         val opened = channel ?: return
         val launch = generation.get()
         val ticket = socketGeneration.get()
@@ -1221,6 +1254,7 @@ class SoloistEngine(
     }
 
     private fun onPlayback(playback: String) {
+        if (playback == "paused" || playback == "idle") finishFocusPause()
         val expected = generation.get()
         val was = _status.value.playback
         _status.update { it.copy(playback = playback) }
@@ -1257,6 +1291,7 @@ class SoloistEngine(
      * anew by its log (Mix, S7; Square 705e9176 resets it with each play).
      */
     fun onPlaySent() {
+        finishFocusPause()
         _status.update { it.copy(automix = false) }
     }
 
@@ -1271,7 +1306,10 @@ class SoloistEngine(
         if (ticket != controlTicket() || !accountConfirmed()) return false
         val opened = channel ?: return false
         val launch = generation.get()
-        if (opened.send(message)) return true
+        if (opened.send(message)) {
+            if (focusPause.get() != null && message == SoloistMessages.play()) finishFocusPause()
+            return true
+        }
         socketLost(ticket, launch)
         return false
     }

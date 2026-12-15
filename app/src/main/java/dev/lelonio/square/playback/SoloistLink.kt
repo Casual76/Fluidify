@@ -344,7 +344,7 @@ class SoloistLink(
         val focus = AudioFocusController(
             context,
             onPause = { player.pauseForFocusLoss() },
-            onResume = { player.play() },
+            onResume = { player.resumeAfterFocusLoss() },
             onDuck = { ducked -> soloist.audioBridge.duck(ducked) },
             isPlaybackIntended = { player.canResumeAfterFocusLoss },
         )

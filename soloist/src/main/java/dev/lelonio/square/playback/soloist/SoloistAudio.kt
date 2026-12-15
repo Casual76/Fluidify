@@ -130,6 +130,28 @@ class SoloistAudio internal constructor(
     /** Lowers (or restores) the music while another app speaks over it (audio focus). */
     fun duck(on: Boolean) = output.duck(on)
 
+    // Loss is synchronous on the main thread. The FIFO stays open and paced even
+    // without a control socket. A later grant never revives a partially written packet.
+    @Volatile private var focusBlocked = false
+    @Volatile private var focusGeneration = 0L
+
+    internal fun blockForFocusLoss() {
+        focusBlocked = true
+        focusGeneration++
+        synchronized(output) {
+            output.release() // pause and discard queued PCM, including on bit-perfect routes
+            clock.onFlush()
+            formatPending = true
+            _state.update { it.copy(playing = false) }
+        }
+    }
+
+    internal fun allowPlayback() {
+        if (!focusBlocked) return
+        focusBlocked = false
+        wakePacer()
+    }
+
     @Volatile private var feedGeneration = 0L
     @Volatile private var formatPending = true
     private var lastFormat: PcmPacket.Format? = null
@@ -240,7 +262,8 @@ class SoloistAudio internal constructor(
             formatPending = true
             pacer.remainderMs = 0.0
         }
-        if (!accountConfirmed()) {
+        val grant = focusGeneration
+        if (focusBlocked || !accountConfirmed()) {
             when (packet) {
                 is PcmPacket.Audio -> paceUnconfirmed(packet, feed, pacer)
                 PcmPacket.Flush -> pacer.remainderMs = 0.0
@@ -249,7 +272,11 @@ class SoloistAudio internal constructor(
             return
         }
         pacer.remainderMs = 0.0
-        if (formatPending) lastFormat?.let { configure(it) }
+        fun allowed() = !focusBlocked && focusGeneration == grant && feedGeneration == feed && accountConfirmed()
+        if (formatPending) synchronized(output) {
+            if (!allowed()) return
+            lastFormat?.let { configure(it) }
+        }
         when (packet) {
             is PcmPacket.Format -> Unit
             is PcmPacket.Audio -> {
@@ -264,25 +291,28 @@ class SoloistAudio internal constructor(
                 }
                 lattice.count(packet.data, packet.length, output.source)
                 val beforeWriteMs = output.playedMs()
-                val written = output.write(packet.data, packet.length) { feedGeneration == feed && accountConfirmed() }
+                val written = output.write(packet.data, packet.length, ::allowed)
+                if (!allowed()) return
                 val playedMs = output.playedMs()
                 if (written > 0 && playedMs > beforeWriteMs) renderedPackets.incrementAndGet()
                 clock.onPlayed(playedMs)
                 val t = now()
                 if (!_state.value.playing || t - toldAt >= 500) {
                     toldAt = t
-                    _state.update { it.copy(playing = true, lattice = lattice.verdict()) }
+                    _state.update { if (allowed()) it.copy(playing = true, lattice = lattice.verdict()) else it }
                 }
             }
             PcmPacket.Pause -> {
                 output.pause()
                 _state.update { it.copy(playing = false) }
             }
-            PcmPacket.Resume -> {
+            PcmPacket.Resume -> synchronized(output) {
+                if (!allowed()) return
                 output.play()
                 _state.update { it.copy(playing = true) }
             }
-            PcmPacket.Flush -> {
+            PcmPacket.Flush -> synchronized(output) {
+                if (!allowed()) return
                 output.flush()
                 clock.onFlush()
             }
@@ -322,7 +352,7 @@ class SoloistAudio internal constructor(
     }
 
     private fun shouldPaceUnconfirmed(feed: Long): Boolean =
-        open && feedGeneration == feed && !accountConfirmed()
+        open && feedGeneration == feed && (focusBlocked || !accountConfirmed())
 
     private fun unconfirmedFormat(): Triple<Int, Int, Int>? {
         val fmt = lastFormat
