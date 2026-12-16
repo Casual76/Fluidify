@@ -252,3 +252,103 @@ Ho verificato che le copie di `app/src` coincidessero e che `SOLOIST_RUNTIME` ge
 2. Provare una cassa chiamata «AirPods Pro», anche con Dual Audio. Senza coppie compatibili collegare l'auto a processo spento. Verificare che Fluidify resti chiusa. Con gli AirPods ripetere a processo ricreato, dopo riavvio e sblocco, con riconnessione rapida, dopo Stop, Dimentica e revoca. Verificare in background su Android 14–17, secondo i dispositivi disponibili.
 3. Abbinare una seconda coppia dalle impostazioni Android e tornare alla pagina manuale. Guardare l'auricolare in custodia mentre l'altro è indossato, poi entrambi indossati, anelli e nomi delle modalità. Ripetere la misura A7 dei fotogrammi lenti.
 4. Su Daily Mix 3 osservare sorgente, copertina e passaggio tra FLAC e karaoke. Controllare anche artista al primo Play, cambio account, menu di rimozione, Store 1.9.1, contrasto di «Inizia il collegamento» con copertina neutra e nota dei download. In hindi ripetere lo scorrimento in Impostazioni › App e confrontare con `b5-02-hindi-app-su.png`, annotando se Soloist è in abbinamento.
+
+## Giro 3
+
+Base `fe279b90`, Fluid Engine R38. Ho confrontato il codice con le due revisioni del giro 2 su `origin/t3/fluidify-4`, commit `e56995f0`. I numeri N sono di Opus, gli altri sono di Astra. La prova sul Galaxy S25 resta da fare.
+
+### Unione con Soloist · Opus N5
+
+Ho confrontato le chiavi dell'app fra `527957f0` e `fe279b90`, lingua per lingua. Mancano le stesse **18 chiavi** in `values`, `values-it`, `values-es`, `values-fr`, `values-de`, `values-pt`, `values-tr` e `values-hi`. Al primo giro erano 19. Il secondo ha rimesso `download_liked_songs_note`. Il terzo non toglie altre risorse.
+
+| File che le usava sotto app/src/main/java/dev/lelonio/square/ui | File XML di origine | Chiavi rimosse |
+|---|---|---|
+| `settings/SettingsScreen.kt`, enum `SettingsPage` | `strings.xml` | `page_account_summary`, `page_playback_summary`, `page_app_summary`, `page_watch_summary`, `page_about_summary` |
+| `settings/SettingsScreen.kt` | `strings.xml` | `quality_auto_note`, `show_local_files_note`, `download_quality_note`, `offline_mode_note`, `theme_note`, `widget_add_note`, `audio_light_note` |
+| `settings/SettingsScreen.kt` | `strings_riproduzione.xml` | `keep_playing_on_close_note` |
+| `settings/SettingsScreen.kt` | `airpods_strings.xml` per en e it, `localization_lint_closure.xml` per de, es e fr, `localization_completion_strings.xml` per hi, pt e tr | `airpods_feature_quick_title` |
+| `settings/GlassSettings.kt` | `strings.xml` | `bar_folds_note` |
+| `airpods/AirPodsUiStrings.kt` | `airpods_strings.xml` | `airpods_desc_auto_connection`, `airpods_desc_conversation`, `airpods_desc_one_bud_anc` |
+
+La risorsa `audio_light_note` di Wear usata da `MoreScreen.kt` è separata e resta. Rimane anche `airpods_feature_exclusive_summary`, con il testo aggiornato nel giro 2.
+
+In `origin/t3/fluidify-soloist-giro3` a `53505487`, `SettingsScreen.kt` legge `page.summary` alla riga 315 e cita ancora le cinque chiavi alle righe 703–707. Rimettendo quell'enum mancherebbero cinque riferimenti a `R.string`. All'unione mantenere l'enum di questo ramo con il solo titolo alla riga 756 e il controllo della riga 333 che dà il sottotitolo solo a `SettingsPage.Soloist`. Ho verificato la presenza di `soloist_page_summary` in tutte e otto le lingue su entrambi i rami. Controllare anche la goccia di `SoloistPairAction` in `SoloistGuideSheet.kt`. In questo giro entrambi i file sono invariati.
+
+### Collegamento automatico e servizio
+
+| Revisioni | Modifica e prova |
+|---|---|
+| Astra 1, 7 | Android può restituire sia `BOND_NONE` sia zero abbinati quando il servizio non risponde. Con Bluetooth spento, una risposta contraddittoria o un servizio assente lo stato è sconosciuto. Se la lista è vuota da Android 13 controllo anche che il servizio risponda alla richiesta del numero massimo di dispositivi audio. Sulle versioni precedenti aspetto il profilo. Conservo l'ultima abilitazione del ricevitore finché non ho una risposta attendibile. Una verifica vecchia da sola non basta. `AndroidBluetoothReadinessTest` e `AirPodsAutomaticReconnectTest` provano spegnimento, apertura, riaccensione, servizio assente a interruttore acceso e vero disabbinamento. |
+| Opus N1, Astra 5 | Annulla, Indietro e tocco fuori chiudono solo l'avviso corrente. Torna alla riapertura, oppure con Accesso Bluetooth dalla pagina AirPods. Continua fa partire la scoperta anche se Android aveva già dato il permesso. `S25AccessTest` monta l'avviso Compose, preme Annulla, usa il tasto Indietro del dialogo e riparte dalla pagina. |
+| Opus N2, Astra 8 | Riattiva AirPods può riprendere la scoperta senza scegliere una coppia o abilitare comandi. `AirPodsAutomaticReconnectTest` prova Stop durante la prima sonda, uscita registrata da Android e revoca prima della scelta. Prova anche Dimentica, rilettura della memoria e una seconda coppia con la vecchia ancora collegata. `S25DiscoveryTest` controlla la disponibilità del tasto. |
+| Astra 2 | Ricontrollo il permesso a fine attesa, anche su elenco vuoto, rifiuto della richiesta o scadenza. La prova della revoca ora restituisce zero dispositivi e presenta la coppia solo quando il permesso è tornato. |
+| Astra 3, 4 | Il ricevitore conserva un solo evento per il collegamento precedente fino a cinque secondi. Rileggo lo stato alla chiusura del servizio. Gestisco anche l'ordine opposto, quando il canale si chiude prima dell'evento e Android non mostra mai lo stato scollegato. Per una sonda già fallita distinguo il passaggio a connesso dalla ripetizione della stessa notifica. Prima di salvare B rifaccio la scelta. Se A verificata è tornata, chiudo B e riprendo A. `AirPodsAutomaticReconnectTest` e `S25DiscoveryTest` controllano i due ordini, la distruzione ritardata del servizio e Dual Audio. |
+| Astra 6, Opus N6 | La sonda tiene i valori in memoria solo per la sessione corrente. Li salva dopo la verifica e li scarta alla chiusura. Un'identità non riconosciuta chiude subito il tentativo. La memoria privata in versione 5 esclude dalla scoperta gli indirizzi dimenticati o non riconosciuti. Per riprovare con quello stesso indirizzo serve selezionarlo in Diagnostica. Una semplice riattivazione non lo sblocca. `S25DiscoveryTest` invia INFORMATION, simula fallimento, Dimentica e modello sconosciuto. `AirPodsCleanupPersistenceTest` rilegge anche le versioni da 1 a 4. |
+| Astra 9 | Alla prima sessione dopo l'aggiornamento di Android la vecchia verifica identifica la coppia. Per riabilitare i comandi servono sottoscrizione, modello noto e una lettura indipendente della nuova sessione. Aspetto fino a 30 secondi senza chiedere un tocco su Collega. `S25DiscoveryTest` controlla sia la conferma sulla nuova build sia la scadenza, ridotta a due secondi nella prova. |
+| Astra 10, Opus N8 | Il servizio tenta subito la promozione, anche se nel frattempo è sparita l'autorizzazione. La prima notifica non offre azioni senza una sessione valida. Se Android ricrea il servizio con intento nullo, rileggo il consenso, gli arresti, il permesso e il collegamento. `S25DiscoveryTest` arriva alla sottoscrizione senza un secondo avvio. `AirPodsAutomaticReconnectTest` e `AirPodsComponentsTest` provano i rifiuti. |
+| Opus N9, Astra 14 | Le letture e le scritture del componente avvengono in una sezione separata. Il test intercetta l'accesso a PackageManager e controlla che il thread non tenga il blocco del gate. `C9ExternalProfileObservationTest` conta il rilascio del terzo proxy audio allo scollegamento, a un ritorno tardivo e alla chiusura. |
+
+### Interfaccia e menu
+
+- **Opus N3, Astra 11.** Titolo e pillola si scambiano con una dissolvenza. La riga sorgente si apre e si chiude in altezza. FLAC e karaoke occupano un'unica posizione e il badge cambia a opacità zero. `S25LayoutTest` segue l'altezza della riga e la posizione della copertina, poi controlla ogni fotogramma dei due cambi diretti.
+- **Opus N4, Astra 15.** Il carattere delle quattro etichette scende al massimo all'80% di `labelSmall`. Se serve una terza riga, Android spezza il testo originale secondo la lingua. Tolto il caso speciale della parola tedesca. `S25AirPodsTest` legge le risorse tedesche e hindi a 296 dp, al 150% e al 200%, controllando dimensione, righe e testo completo.
+- **Astra 12.** Il mini player ricava nome, elenco e URI dalla stessa fonte. La voce in coda ha la precedenza. Se manca, tengo traccia dei vecchi crediti anche dopo il primo aggiornamento. `S25PlayerTest` prova due aggiornamenti vecchi, il nome nuovo coi link ancora vecchi e infine i crediti nuovi.
+- **Astra 13.** Per rimuovere un brano serve anche `CatalogPlaylist.editable == true`. I due menu non offrono la rimozione se il permesso specifico è falso o manca. Prima della scrittura controllo di nuovo la pagina e l'eventuale divieto in libreria. `S25LayoutTest` copre le due posizioni del comando e `PlaylistEditsTest` toglie il permesso dopo l'apertura del menu.
+
+### FY per Fluid Engine · titolo compatto in hindi
+
+> Fluidify 4.0, Fluid Engine R38, Galaxy S25 a 420 dpi, tema scuro, testo al 100%. Impostare la lingua hindi. Aprire Impostazioni › App e scorrere in entrambe le direzioni fino a far passare il titolo grande nella barra e poi a farlo tornare grande. Ripetere durante l'abbinamento di Soloist. Nella cattura del 15 dicembre `b5-02-hindi-app-su.png` sul PC dell'operatore sono stati segnalati tre puntini al posto del titolo. Ci aspettiamo di leggere il titolo anche dopo l'aggancio. Verificare sia «ऐप» sia «ऐप की सेटिंग». Con `FluidCollapsingTopBar` senza `toolbar`, larghezza di 360 dp e un'attività di abbinamento pubblicata, su Robolectric entrano entrambi. Se il difetto si ripete sul Samsung, controllare nell'engine la larghezza assegnata al testo e la scelta fra titolo e attività durante il passaggio. Registrare scala del carattere, densità, posizione di scorrimento e fotogramma in cui la scritta scompare. La causa sul telefono è ancora da confermare.
+
+### Prova sul Galaxy S25 del 16 dicembre alle 14
+
+Usare la .e4 del PC con il certificato abituale. Per l'avvio pulito usare un profilo di prova, senza cancellare i dati di Alessio.
+
+1. **Collegamento automatico.** A cuffie già collegate finire l'introduzione. Accettare l'avviso e il permesso. Attendere la pillola senza toccare «Collega». Riprovare a processo chiuso, dopo il riavvio e lo sblocco, a schermo spento e con una riconnessione rapida. Controllare che la pressione lunga delle cuffie resti invariata. In Dual Audio far tornare la coppia nota mentre si collega la seconda.
+2. **Avviso.** Provare Annulla, Indietro e un tocco fuori. Non deve partire una sonda. Riaprire l'app, poi riprovare dalla riga Accesso Bluetooth della pagina AirPods. Con permesso già concesso, «Continua» deve bastare. Dopo un rifiuto del permesso, verificare che la richiesta non torni da sola.
+3. **Riattiva.** Premere Stop dalla notifica durante il primo tentativo. Ripetere con una revoca, ridare il permesso e usare «Riattiva AirPods» anche senza scelta salvata. Dimenticare la prima coppia e collegarne un'altra. La vecchia deve restare esclusa anche se è ancora abbinata ad Android.
+4. **Bluetooth.** Spegnere Bluetooth, aprire l'app, riaccenderlo e verificare la stessa coppia e le sue preferenze. Ripetere a processo ricreato. Separatamente, disabbinare in Android e controllare che la scelta venga rimossa. Se disponibili, provare cuffie AACP di modello non riconosciuto e un telefono appena aggiornato.
+5. **Menu delle cuffie.** Controllare i due auricolari e la custodia, gli anelli, la carica e i fulmini con un auricolare indossato e con entrambi. Aprire e chiudere il menu, cambiare modalità, provare tedesco e hindi al 150% e al 200%. Ripetere la misura dei fotogrammi lenti.
+6. **Barra del lettore.** Su Daily Mix 3 osservare la copertina mentre entra ed esce la pillola. Toccare la sorgente. Passare da FLAC a karaoke e tornare indietro. Verificare l'artista al primo Play e dopo due cambi, compresi i collegamenti. Confrontare il menu su una playlist propria modificabile e una senza permesso di modifica.
+7. **Titolo hindi.** Scorrere Impostazioni › App con e senza abbinamento in corso. Confrontare il titolo compatto con la cattura indicata nella FY.
+
+### File toccati nel giro 3
+
+Nei percorsi dell’app, `…` indica `java/dev/lelonio/square`.
+
+- `app/src/main/…/airpods` — `AirPodsRepository.kt`.
+- `app/src/main/…/airpods/runtime/android` — `AirPodsAndroidRuntime.kt`, `AirPodsBootReceiver.kt`, `AirPodsComponents.kt`, `AirPodsDiscovery.kt`, `AndroidPlatform.kt`.
+- `app/src/main/…/airpods/runtime/android/platform` — `AndroidOrdinaryPorts.kt`.
+- `app/src/main/…/airpods/runtime/lifecycle` — `AirPodsStartGate.kt`.
+- `app/src/main/…/airpods/runtime/storage` — `AirPodsRuntimeCodec.kt`, `AirPodsRuntimeData.kt`, `AirPodsRuntimeStore.kt`.
+- `app/src/main/…/ui` — `MainViewModel.kt`, `SquareApp.kt`.
+- `app/src/main/…/ui/airpods` — `AirPodsMainPage.kt`, `AirPodsNoiseControl.kt`, `AirPodsUiModel.kt`.
+- `app/src/main/…/ui/airpods/host` — `AirPodsHost.kt`, `AirPodsHostComposition.kt`.
+- `app/src/main/…/ui/player` — `PlayerScreen.kt`, `PlayerState.kt`.
+- `app/src/main/…/ui/playlist` — `PlaylistEdits.kt`.
+- `app/src/test/…/airpods/runtime/android` — `AirPodsAutomaticReconnectTest.kt`, `AirPodsComponentsTest.kt`, `AirPodsForegroundRestoreTest.kt`, `AndroidBluetoothReadinessTest.kt`.
+- `app/src/test/…/airpods/runtime/media` — `C9ExternalProfileObservationTest.kt`, `C9ProfileRequestShadow.java`.
+- `app/src/test/…/airpods/runtime/storage` — `AirPodsCleanupPersistenceTest.kt`.
+- `app/src/test/…/ui/airpods` — `AirPodsNoiseLabelTest.kt`, `S25AirPodsTest.kt`.
+- `app/src/test/…/ui/airpods/host` — `S25AccessTest.kt`.
+- `app/src/test/…/ui/player` — `S25LayoutTest.kt`, `S25PlayerTest.kt`.
+- `app/src/test/…/ui/playlist` — `PlaylistEditUiTest.kt`, `PlaylistEditsTest.kt`.
+- `app/src/test/…/ui/wrapped` — `ReviewWrappedShareLifetimeTest.kt`.
+- `app/src/testDebug/…/ui/airpods/host` — `S25DiscoveryTest.kt`.
+- `docs/piano-4.0/correzioni/AIRPODS-RITOCCHI.md` — questo rapporto.
+
+### Da dove veniva l'eccezione · Opus N7
+
+Nel registro del giro 2 c'era solo l'inizio «Exception in thread DefaultDispatcher-worker». Ho trovato il resto nello `system-err` dell'XML di `ReviewWrappedShareLifetimeTest`. In `pressingBackWhileTheShareSheetIsOpenClosesOnlyTheSheet` l'URI del PNG era simulato senza registrarne i byte. Il decodificatore nativo di BitmapFactory, chiamato da `FluidImageSample.bounds` per la miniatura del foglio, leggeva `ShadowContentResolver.UnregisteredInputStream`. Robolectric sollevava `UnsupportedOperationException`.
+
+Ho riprodotto il messaggio in `air3-cambio2`, con il solo caso di Indietro per Wrapped e le due classi S25 del lettore e del servizio. Nell'XML di Wrapped c'erano 2.166 caratteri di traccia. Ora la prova fornisce un nuovo flusso sul PNG a ogni lettura e verifica che la miniatura lo apra davvero. Stesso gruppo in `air3-cambio3`, nessuna riga di eccezione e nessuno dei tre XML con errori sul canale standard. Non ho modificato il decodificatore dell'engine.
+
+A parte questo, `processScope` del controller AirPods ha un gestore degli errori. Registra il codice e il tipo di eccezione, senza messaggio, nome o indirizzo Bluetooth. `processWorkersHaveAnExceptionHandler` fa fallire un lavoro e verifica la diagnosi e la sopravvivenza degli altri lavori.
+
+### Corse sulla VM
+
+Java 21, `JAVA_TOOL_OPTIONS="-Duser.language=it -Duser.country=IT"`. Per ogni corsa ho usato gradle-slots e `bash gradlew.lf -Pkotlin.daemon.jvmargs=-Xmx4096m --max-workers=2 --no-daemon --no-watch-fs --no-build-cache --continue`. Dopo un esaurimento di memoria del compilatore condiviso ho separato le cartelle di lavoro dei processi Kotlin, mantenendo i 4 GB richiesti. Le due configurazioni finali hanno copie distinte degli stessi sorgenti per separare i prodotti di compilazione e i risultati. Nessun APK installato e nessuna pubblicazione.
+
+- Prima di cambiare l'app ho aggiunto i nuovi casi di prova e controllato i collegamenti nel codice. Su `fe279b90` mancavano 23 condizioni su 23, poi presenti sul ramo. Il controllo del sorgente è separato dalle prove di comportamento. Per ripetere queste ultime ho usato una copia della base con i nuovi test compatibili.
+- I primi due tentativi si sono fermati durante la compilazione di `engine-ui` per memoria esaurita. Le corse successive sono state interrotte dal riavvio della VM. Il registro della base conteneva già 17 errori nelle prove di collegamento, abbinamento e rilascio del proxy. Non ho contato queste corse come complete.
+- Sul ramo, `air3-mirati3` ha superato 203 prove su 205. Dopo una scelta manuale la prova chiedeva subito una scelta automatica. Ora avvia la verifica manuale e controlla la coppia ammessa. Per la barra leggevo i 48 dp interni anche quando la riga era parzialmente nascosta. Ora misuro lo spazio occupato dalla riga insieme alla posizione della copertina.
+- Una ricompilazione si è fermata sulla chiamata a `AnimatedVisibility` dentro un Box. Ho indicato la funzione di Compose senza il ricevitore della colonna. In `air3-cambio2`, 16 prove su 17, la seconda entrata cercava il vecchio nodo della pillola, già uscito. Ora il test legge l'albero corrente per otto fotogrammi in ciascuna direzione. In `air3-cambio3`, **17 su 17** in 1 min 22 s, compresa la miniatura di Wrapped.
