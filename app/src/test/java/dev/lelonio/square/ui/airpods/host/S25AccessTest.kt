@@ -127,7 +127,9 @@ class S25AccessTest {
                     }
                 }
             }
-            if (!onboarding && alreadyGranted) compose.waitUntil(5_000) { owner.accessNoticeHandled }
+            // The bond query returns from IO to the UI thread after composition.
+            fun awaitDecision() = compose.waitUntil(5_000) { compose.runOnIdle { owner.accessNoticeHandled } }
+            if (!onboarding) awaitDecision()
             if (!onboarding && (!alreadyGranted || compatibleBond != true)) {
                 if (!alreadyGranted) assertFalse(bondsRead.get())
                 compose.onNodeWithText(app.getString(R.string.airpods_feature_exclusive_summary)).assertDoesNotExist()
@@ -168,7 +170,7 @@ class S25AccessTest {
                         binding = AirPodsHostBinding(ui, host, false, null, {})
                         generation++
                     }
-                    compose.waitUntil(5_000) { owner.accessNoticeHandled }
+                    awaitDecision()
                     assertTrue(bondsRead.get())
                 } else {
                     compose.runOnIdle { page = true }
@@ -188,7 +190,9 @@ class S25AccessTest {
                 }
             }
             val shouldConnect = grant && compatibleBond == true
-            compose.waitUntil(5_000) { requests == expectedRequests && (!shouldConnect || owner.hasAdmission()) }
+            compose.waitUntil(5_000) {
+                compose.runOnIdle { requests == expectedRequests && (!shouldConnect || owner.hasAdmission()) }
+            }
             compose.runOnIdle { screen.lifecycle.currentState = Lifecycle.State.CREATED }
             compose.runOnIdle { generation++; screen.lifecycle.currentState = Lifecycle.State.RESUMED }
             compose.waitForIdle()
