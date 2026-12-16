@@ -12,7 +12,18 @@ SPIRC = (NATIVE / "vendor/librespot-connect/src/spirc.rs").read_text()
 class SoloistContracts(unittest.TestCase):
     def test_native_logging_is_opt_in_for_debug_only(self):
         init = (NATIVE / "src/lib.rs").read_text().split("fn JNI_OnLoad", 1)[1]
-        self.assertIn('cfg(all(target_os = "android", debug_assertions))', init.split("android_logger::init_once")[0])
+        self.assertIn('cfg(all(target_os = "android", feature = "device-log"))', init.split("android_logger::init_once")[0])
+        # Only this crate's lines: librespot's can hold the account and whole payloads.
+        self.assertIn(".filter_level(log::LevelFilter::Off)", init)
+        self.assertEqual(1, init.count(".filter_module("))
+        # A library of its own, which only the debug variant has among its sources.
+        gradle = (ROOT / "core/build.gradle.kts").read_text()
+        self.assertEqual(['    if (nativeLog) sourceSets["debug"].jniLibs.srcDir(nativeLogLibs)'],
+                         [line for line in gradle.splitlines() if "srcDir(nativeLogLibs)" in line])
+        self.assertIn('findProperty("fluidify.nativeLog") as String?) == "true"', gradle)
+        self.assertEqual(1, gradle.count('"device-log"'))
+        self.assertIn("cargoNdk(file(\"src/main/jniLibs\"), features = emptyList())", gradle)
+        self.assertNotIn("default = [", (NATIVE / "Cargo.toml").read_text())
         self.assertNotIn("Authenticated as '{username}'", (NATIVE / "vendor/librespot-core/src/session.rs").read_text())
         self.assertNotIn('streaming as {:?}", audio_item.name', (NATIVE / "vendor/librespot-playback/src/player.rs").read_text())
         self.assertNotIn('connect asked for {:?}", request.command', SPIRC)

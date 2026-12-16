@@ -73,4 +73,7 @@ strip = "symbols"
 panic = "unwind"
 
 [features]
+# The core's own log lines in logcat, for a test build only. Never in a
+# release: see -Pfluidify.nativeLog in core/build.gradle.kts.
+device-log = []
 offline-contract-tests = ["librespot-core/offline-contract-tests", "librespot-audio/offline-contract-tests", "librespot-connect/offline-contract-tests"]

@@ -31,6 +31,15 @@ val coreAbis: List<String> = (findProperty("fluidify.coreAbis") as String?)
     ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
     ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64")
 
+/**
+ * `-Pfluidify.nativeLog=true`: the debug build's core also writes its own log
+ * lines to logcat (tag `squarecore`). The core is always compiled in release,
+ * so `debug_assertions` never said whether the app was a test build. It is a
+ * second library, in a folder of its own, and every release keeps the silent one.
+ */
+val nativeLog = (findProperty("fluidify.nativeLog") as String?) == "true"
+val nativeLogLibs = layout.buildDirectory.dir("nativeLog/jniLibs").get().asFile
+
 /** NDK used for the Cargo cross-build; the same as the apps'. */
 val ndkVersionForCargo = "28.2.13676358"
 
@@ -71,6 +80,9 @@ android {
     }
 
     sourceSets["main"].jniLibs.srcDirs("src/main/jniLibs")
+    // Over the silent library, in the debug variant alone: no release variant
+    // has this folder among its sources, whatever else the same run builds.
+    if (nativeLog) sourceSets["debug"].jniLibs.srcDir(nativeLogLibs)
 }
 
 dependencies {
@@ -91,9 +103,8 @@ dependencies {
  * the crate is Cargo-driven, not CMake-driven. Install it once with
  * `cargo install cargo-ndk` and add the targets with `rustup target add`.
  */
-val cargoBuild by tasks.registering(Exec::class) {
+fun Exec.cargoNdk(output: File, features: List<String>) {
     group = "build"
-    description = "Cross-compiles the librespot core for all configured ABIs"
 
     val nativeDir = rootProject.file("native")
     workingDir = nativeDir
@@ -106,9 +117,8 @@ val cargoBuild by tasks.registering(Exec::class) {
     inputs.dir(nativeDir.resolve("vendor"))
     inputs.file(nativeDir.resolve("Cargo.toml"))
     inputs.file(nativeDir.resolve("Cargo.lock"))
-    outputs.dir(layout.projectDirectory.dir("src/main/jniLibs"))
+    outputs.dir(output)
 
-    val outputDir = layout.projectDirectory.dir("src/main/jniLibs").asFile.absolutePath
     val abiArgs = coreAbis.flatMap { listOf("-t", it) }
     // -P 26 must match minSdk: libaaudio.so only exists in the sysroot from API
     // 26 up, and cargo-ndk otherwise links against API 21 and fails with
@@ -123,7 +133,8 @@ val cargoBuild by tasks.registering(Exec::class) {
         .firstOrNull { it.canExecute() }?.absolutePath ?: "cargo"
     commandLine(
         listOf(cargo, "ndk") + abiArgs +
-            listOf("-P", "26", "-o", outputDir, "build", "--release"),
+            listOf("-P", "26", "-o", output.absolutePath, "build", "--release") +
+            features.flatMap { listOf("--features", it) },
     )
 
     // Everything is resolved here rather than in a doFirst block: a task action
@@ -173,5 +184,20 @@ val cargoBuild by tasks.registering(Exec::class) {
     }
 }
 
+val cargoBuild by tasks.registering(Exec::class) {
+    description = "Cross-compiles the librespot core for all configured ABIs"
+    cargoNdk(file("src/main/jniLibs"), features = emptyList())
+}
+
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }
     .configureEach { dependsOn(cargoBuild) }
+
+if (nativeLog) {
+    val cargoBuildWithLog by tasks.registering(Exec::class) {
+        description = "The same core with its log lines, for the debug variant"
+        // One target folder: each run copies its library out before the next.
+        mustRunAfter(cargoBuild)
+        cargoNdk(nativeLogLibs, features = listOf("device-log"))
+    }
+    tasks.matching { it.name == "mergeDebugJniLibFolders" }.configureEach { dependsOn(cargoBuildWithLog) }
+}

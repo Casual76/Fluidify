@@ -41,23 +41,18 @@ use std::ffi::c_void;
 #[no_mangle]
 pub extern "system" fn JNI_OnLoad(vm: JavaVM, _reserved: *mut c_void) -> jint {
     // The Android packages link the release core. Third-party log records
-    // can include account names and entire Connect payloads even on errors.
-    #[cfg(all(target_os = "android", debug_assertions))]
+    // can include account names and entire Connect payloads even on errors:
+    // only this crate's are kept, and only in a build that asks for them.
+    #[cfg(all(target_os = "android", feature = "device-log"))]
     {
         android_logger::init_once(
             android_logger::Config::default()
                 .with_max_level(log::LevelFilter::Info)
                 .with_tag("squarecore")
-                // Symphonia warns per frame while it resyncs, and a stream it
-                // cannot make sense of produced four thousand lines in a few
-                // seconds — enough logging to be felt as the app stalling. The
-                // errors still come through.
                 .with_filter(
                     android_logger::FilterBuilder::new()
-                        .filter_level(log::LevelFilter::Info)
-                        .filter_module("symphonia_bundle_mp3", log::LevelFilter::Error)
-                        .filter_module("symphonia_core", log::LevelFilter::Error)
-                        .filter_module("symphonia_format_ogg", log::LevelFilter::Error)
+                        .filter_level(log::LevelFilter::Off)
+                        .filter_module(env!("CARGO_CRATE_NAME"), log::LevelFilter::Info)
                         .build(),
                 ),
         );
