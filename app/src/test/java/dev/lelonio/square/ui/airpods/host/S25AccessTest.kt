@@ -51,7 +51,7 @@ class S25AccessTest {
     private enum class Dismiss { Cancel, Back, Page, ColdStart }
 
     private fun access(grant: Boolean, alreadyGranted: Boolean = false, dismiss: Dismiss? = null,
-        onboarding: Boolean = false, previousAcceptance: Boolean = false) {
+        onboarding: Boolean = false, previousAcceptance: Boolean = false, compatibleBond: Boolean? = true) {
         if (previousAcceptance) app.getSharedPreferences("airpods_access", 0).edit()
             .putBoolean("noticeAccepted", true).putBoolean("asked", true).commit()
         org.robolectric.shadows.ShadowProcess.setPid(41857)
@@ -80,6 +80,7 @@ class S25AccessTest {
         val facts = object : BluetoothRuntimeFacts {
             override val adapter: BluetoothAdapter? = null
             override fun permitted() = app.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+            override fun hasBondedAacp(excluded: Set<PairAddress>) = compatibleBond
             override fun bond(address: PairAddress) = BondFact.BONDED
             override fun connection(address: PairAddress) = ProfileConnection.CONNECTED
             override fun connectedAudio() = listOf(ConnectedAudio(pair, true))
@@ -122,7 +123,13 @@ class S25AccessTest {
                     }
                 }
             }
-            if (onboarding) {
+            if (!onboarding && (!alreadyGranted || compatibleBond != true)) {
+                compose.onNodeWithText(app.getString(R.string.airpods_feature_exclusive_summary)).assertDoesNotExist()
+                assertEquals(0, requests)
+                assertFalse(owner.hasAdmission())
+                compose.runOnIdle { page = true }
+            }
+            if (onboarding || page) {
                 compose.onNodeWithText(app.getString(R.string.airpods_feature_bluetooth_access))
                     .performScrollTo().performClick()
             }
@@ -187,6 +194,12 @@ class S25AccessTest {
     @Test fun accessAlreadyGrantedStillShowsTheWarningBeforeStarting() =
         access(grant = true, alreadyGranted = true)
 
+    @Test fun noCompatibleBondLeavesTheWarningToTheAccessRow() =
+        access(grant = true, alreadyGranted = true, compatibleBond = false)
+
+    @Test fun unreadableBondsLeaveTheWarningToTheAccessRow() =
+        access(grant = true, alreadyGranted = true, compatibleBond = null)
+
     @Test fun warningThenSinglePermissionRequestAndAutomaticProbe() = access(true)
     @Test fun denialSurvivesRecompositionAndResume() = access(false)
 
@@ -211,8 +224,8 @@ class S25AccessTest {
     @Test fun manualRequestWithoutGrantWarnsEvenAfterAnEarlierAcceptance() =
         access(true, onboarding = true, previousAcceptance = true)
 
-    @Test fun cancelEndsWithTheProcess() = access(true, dismiss = Dismiss.ColdStart)
-    @Test fun cancelSurvivesResumeAndRecompositionUntilManualRequest() = access(true, dismiss = Dismiss.Cancel)
+    @Test fun cancelEndsWithTheProcess() = access(true, alreadyGranted = true, dismiss = Dismiss.ColdStart)
+    @Test fun cancelSurvivesResumeAndRecompositionUntilManualRequest() = access(true, alreadyGranted = true, dismiss = Dismiss.Cancel)
     @Test fun backSurvivesResumeEvenWithGrantUntilManualRequest() = access(true, alreadyGranted = true, dismiss = Dismiss.Back)
     @Test fun pageCanReopenTheWarningWithoutANewOpening() = access(true, alreadyGranted = true, dismiss = Dismiss.Page)
 }

@@ -132,9 +132,10 @@ class AirPodsAutomaticReconnectTest {
             runBlocking { withTimeout(5_000) { workers.joinAll() } }
             workers.forEach { assertFalse("ingress worker failed or was cancelled", it.isCancelled) }
         }
-        fun broadcast(device: PairAddress? = null) = ingress {
+        fun broadcast(device: PairAddress? = null, previous: Int = -1) = ingress {
             val event = Intent(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
             if (device != null) {
+                event.putExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, previous)
                 event.putExtra(BluetoothProfile.EXTRA_STATE, BluetoothProfile.STATE_CONNECTED)
                 event.putExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothAdapter.getDefaultAdapter().getRemoteDevice(device.value))
             }
@@ -604,6 +605,56 @@ class AirPodsAutomaticReconnectTest {
             service.get().onStartCommand(Intent(), 0, 1)
             assertNotNull(shadowOf(service.get()).lastForegroundNotification)
         } finally { service.destroy() }
+    }
+
+    @Test fun bothReceiversDeliveringTheFirstConnectionCannotRetryTheProbe() = Fixture(seedVerified = false).use { f ->
+        f.facts.aacpBond = true
+        f.grant()
+        f.facts.profile = ProfileConnection.CONNECTED
+        f.facts.audio = listOf(ConnectedAudio(f.pair, true))
+        f.broadcast(f.pair, previous = BluetoothProfile.STATE_CONNECTING)
+        val probe = requireNotNull(f.controller.admittedTicket())
+        f.system(previous = BluetoothProfile.STATE_CONNECTING)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(30))
+        f.controller.controlChannelFailed(probe)
+        assertEquals(1, f.context.starts)
+        assertFalse(f.controller.hasAdmission())
+
+        f.facts.profile = ProfileConnection.DISCONNECTED
+        f.facts.audio = emptyList()
+        f.broadcast()
+        f.facts.profile = ProfileConnection.CONNECTED
+        f.facts.audio = listOf(ConnectedAudio(f.pair, true))
+        f.system(previous = BluetoothProfile.STATE_CONNECTING)
+        f.broadcast(f.pair, previous = BluetoothProfile.STATE_CONNECTING)
+        assertEquals(2, f.context.starts)
+        f.controller.controlChannelFailed(requireNotNull(f.controller.admittedTicket()))
+        assertFalse(f.controller.hasAdmission())
+    }
+
+    @Test fun manifestCopyAfterAFastFailureCannotRetryTheSameConnection() = Fixture(seedVerified = false).use { f ->
+        f.grant()
+        f.facts.profile = ProfileConnection.CONNECTED
+        f.facts.audio = listOf(ConnectedAudio(f.pair, true))
+        f.broadcast(f.pair, previous = BluetoothProfile.STATE_DISCONNECTED)
+        f.controller.controlChannelFailed(requireNotNull(f.controller.admittedTicket()))
+        f.system(previous = BluetoothProfile.STATE_DISCONNECTED)
+        assertEquals(1, f.context.starts)
+        assertFalse(f.controller.hasAdmission())
+    }
+
+    @Test fun notificationPermissionResultKeepsTheNewLinkUntilTheOldChannelCloses() = Fixture().use { f ->
+        f.facts.profile = ProfileConnection.CONNECTED
+        f.facts.audio = listOf(ConnectedAudio(f.pair, false))
+        f.system()
+        val old = requireNotNull(f.controller.admittedTicket())
+        f.system(previous = BluetoothProfile.STATE_CONNECTING)
+        runBlocking { f.controller.permissionsChanged() }
+        assertSame(old, f.controller.admittedTicket())
+        f.controller.controlChannelFailed(old)
+        assertEquals(2, f.context.starts)
+        f.controller.controlChannelFailed(requireNotNull(f.controller.admittedTicket()))
+        assertFalse(f.controller.hasAdmission())
     }
 
     @Test fun anEarlyReconnectSurvivesSlowEofAndIsConsumedOnlyOnce() = Fixture().use { f ->
