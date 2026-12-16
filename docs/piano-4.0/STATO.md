@@ -236,6 +236,14 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
   - **AirPods** `mcp:launch:90f2de59abe33a5527c8c9913394ad64be59a74d1a581654e8fd6efe23b08118`, ramo `t3/fluidify-airpods-giro4`: immagine tagliata, avviso prima della finestra di sistema e non a ogni rientro, revisioni Astra 8–12 e Opus N5–N7.
   
   Avviso a fine lavoro (`notifyOnCompletion`) più un controllo di riserva ogni 30 min. Allegare la cattura ai thread della VM non si può ancora (segnalato a T3).
+- **Giro 4 chiuso alle 15:0x**, con le corse verdi su ciascun ramo:
+  - Soloist `b916e482`: con Soloist 3.603/3.603, senza 3.160/3.160, Rust 69/69;
+  - AirPods `b6827bf3`: con Soloist 3.599/3.599, senza 3.158/3.158; `SquareApp.kt` invariato.
+  - **Merge di prova** `t3/fluidify-prova-giro4` = `5c8310ab`, su origin: unione automatica senza conflitti, l'unico file comune è `LibrespotPlayer.kt`.
+  - **15:3x:**
+    - revisioni Opus 5.5 e Astra xhigh partite sul PC, in sola lettura, sui due rami e sul merge;
+    - corse complete del merge partite sulla VM (thread `mcp:launch:0d472688fabbe93b4d9b6b2301f4cadf1539537c4a50e287ad2fb05086ec5de5`, Astra high, senza correzioni);
+    - chiesti all'engine il via per una `.e4` sul PC dal merge e una finestra S25 con Alessio stasera.
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
