@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
+import dev.antigravity.fluidengine.ui.fluid.currentFluidReduceTransparency
 import dev.lelonio.square.ui.Oklch
 import dev.lelonio.square.ui.veilStops
 
@@ -38,11 +39,11 @@ private const val SecondaryInkOnBusy = 0.85f
 /**
  * An engine group with no `glass` parameter yet (the Lab and the diagnostics, FY-85 and FY-86) among
  * glass ones: its solid fill becomes the content film, as `FluidGroupedMaterial.Tinted` paints it.
- * Without a canvas the solid fill stays, as everywhere else.
+ * Keep the solid fill without a canvas or when transparency is reduced.
  */
 @Composable
 internal fun TintedEngineGroup(content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    if (LocalFluidCanvasBackdrop.current == null) return content()
+    if (LocalFluidCanvasBackdrop.current == null || currentFluidReduceTransparency()) return content()
     MaterialTheme(colorScheme = colors.copy(surfaceContainerLow = GlassDefaults.contentTint().overlay), content = content)
 }
