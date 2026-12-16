@@ -25,7 +25,7 @@ Per `.e4` e `dev.pampa.fluidify`: versione, `firstInstallTime`, SHA-256 di `base
 | 2 · Contratto di `set_queue` | Cerca una lista corta di brani, tocca il primo, lascia suonare 30 s | `S2 set_queue` una volta sola, poi `queue confirmed`, `confirmed rewritten`, `rejected` o `ignored`; `received` non cresce |
 | 3 · Seconda scelta e Mix | Avanti, poi un altro brano della stessa lista, poi un Daily Mix e subito Avanti | Brano giusto, nessun residuo della ricerca |
 | 4 · Coda a mano | In una playlist lunga, «Aggiungi alla coda», poi Avanti | `S2 truncated` e ritorno a librespot: atteso dalla revisione Opus (problema 1) |
-| 5 · Vetro | Impostazioni con una copertina colorata, in chiaro e in scuro; pagina App; Account | A occhio: stacco dei gruppi in chiaro, colore di «Esci» e accento in scuro, interruttore spento, divisori, cursore |
+| 5 · Vetro | Impostazioni con una copertina colorata, in chiaro e in scuro; pagina App; Account | A occhio: stacco dei gruppi in chiaro, colore di «Esci» e accento in scuro, interruttore spento, divisori, cursore. In scuro, la parte alta della pagina: il velo che la scurisce toglie troppo colore? |
 | 6 · S2 spento, se resta tempo | Spegne «S2 · Collega il brano scelto», sceglie un brano di una ricerca, riaccende | Ritorno a librespot da 0:00, con suono |
 
 Il passo 2 è quello che decide il giro 7 di Soloist. Se manca tempo si saltano il 4 e il 6, già spiegati dalle revisioni.
