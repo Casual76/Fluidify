@@ -74,6 +74,8 @@ class AirPodsUiReuseTest {
         compose.waitForIdle()
     }
 
+    private fun AirPodsUiState.withAutomations() = copy(pair = pair.copy(host = pair.host.copy(automationsEnabled = true)))
+
     private fun received(vararg values: Pair<CommandProperty, Int>): AirPodsUiState {
         val base = uiFixture()
         return base.copy(domain = base.domain.copy(properties = base.domain.properties + values.associate { (p, v) ->
@@ -114,7 +116,7 @@ class AirPodsUiReuseTest {
     @Test fun everyRowOfTheMainPageOpensThePageItNames() {
         val opened = mutableListOf<AirPodsSettingsPage>()
         mount { AirPodsSettingsContent(uiFixture(), {}, onOpen = opened::add) }
-        val behindRows = AirPodsSettingsPage.entries - AirPodsSettingsPage.Main -
+        val behindRows = AirPodsSettingsPage.entries - AirPodsSettingsPage.Main - AirPodsSettingsPage.Setup -
             AirPodsSettingsPage.LongPressLeft - AirPodsSettingsPage.LongPressRight - AirPodsSettingsPage.AdaptiveStrength
         for (page in behindRows) compose.onNodeWithTag("airpods-open-$page").performScrollTo().performClick()
         compose.onNodeWithTag("airpods-gesture-LEFT").performScrollTo().performClick()
@@ -147,7 +149,7 @@ class AirPodsUiReuseTest {
 
     @Test fun silentConversationWriteRemainsReversibleUntilADeviceReportArrives() {
         val ca = CommandProperty.CONVERSATION
-        val initial = received(ca to 2)
+        val initial = received(ca to 2).withAutomations()
         val choice = DesiredProperty(PropertyValue.Number(1), 12, initial.domain.generation,
             DesiredStatus.NOT_CONFIRMED, 10, writeAfterRx = 4)
         var state by mutableStateOf(initial.copy(domain = initial.domain.copy(desired = mapOf(ca to choice)),
@@ -209,14 +211,13 @@ class AirPodsUiReuseTest {
         compose.onAllNodesWithText(label(R.string.airpods_feature_connected)).assertCountEquals(0)
         for (mode in 1..4) compose.onNodeWithTag("airpods-mode-$mode").assertDoesNotExist()
         compose.onAllNodes(isToggleable()).assertCountEquals(0)
-        // Initial connection stays reachable when the feature is not ready.
-        compose.onNodeWithTag("airpods-open-${AirPodsSettingsPage.Setup}").performScrollTo().assertHasClickAction()
+        compose.onNodeWithTag("airpods-open-${AirPodsSettingsPage.Diagnostics}").performScrollTo().assertHasClickAction()
         compose.onNodeWithText(label(R.string.airpods_feature_forget)).performScrollTo().assertExists()
     }
 
-    @Test fun readyDeviceShowsSetupAndDiagnosticsWithoutRepeatingTheirExplanations() {
+    @Test fun readyDeviceShowsDiagnosticsWithoutRepeatingSetup() {
         mount { AirPodsSettingsContent(uiFixture(), {}) }
-        compose.onNodeWithTag("airpods-open-${AirPodsSettingsPage.Setup}").performScrollTo().assertHasClickAction()
+        compose.onNodeWithTag("airpods-open-${AirPodsSettingsPage.Setup}").assertDoesNotExist()
         compose.onNodeWithTag("airpods-open-${AirPodsSettingsPage.Diagnostics}").performScrollTo().assertHasClickAction()
         compose.onNodeWithText(label(R.string.airpods_feature_forget)).performScrollTo().assertExists()
         compose.onAllNodesWithText(label(R.string.airpods_feature_forget_summary)).assertCountEquals(0)
@@ -410,7 +411,7 @@ class AirPodsUiReuseTest {
     @Test fun aSwitchIsTheReceivedValueAndATouchOnlyAsksForTheOther() {
         val actions = mutableListOf<AirPodsUiAction>()
         val title = label(featureTitles.getValue("aacp.conversation_detect_config"))
-        val state = received(CommandProperty.CONVERSATION to 1).copy(availability = mapOf(
+        val state = received(CommandProperty.CONVERSATION to 1).withAutomations().copy(availability = mapOf(
             "local.CA_DUCK.disable" to UiAvailability(true), "local.CA_PAUSE.disable" to UiAvailability(true)))
         mount { AirPodsQuickOverlay(state, true, {}, actions::add, {}) }
         val switch = compose.onNode(hasText(title) and isToggleable())
@@ -432,7 +433,7 @@ class AirPodsUiReuseTest {
 
     @Test fun aDefaultSwitchCanBeChangedWithoutFabricatingAnObservation() {
         val actions = mutableListOf<AirPodsUiAction>()
-        val state = uiFixture().copy(availability = mapOf(
+        val state = uiFixture().withAutomations().copy(availability = mapOf(
             "local.CA_DUCK.enable" to UiAvailability(true), "local.CA_PAUSE.enable" to UiAvailability(true),
             "local.AUTOMATIONS.enable" to UiAvailability(true)))
         mount { Column { MainSwitchRow(state, requireNotNull(AirPodsProperties.spec(CommandProperty.CONVERSATION)), actions::add) } }

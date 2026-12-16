@@ -210,3 +210,12 @@ internal data class Oklch(val l: Float, val c: Float, val h: Float) {
         }
     }
 }
+
+/** A monochrome cover can make active controls look disabled. Use the same
+ * neutral-colour fallback as the tab bar and leave coloured themes unchanged. */
+@Composable
+internal fun actionAccent(): Color {
+    val primary = androidx.compose.material3.MaterialTheme.colorScheme.primary
+    val dark = !LocalLightTheme.current
+    return remember(primary, dark) { TabSelectionAccent.of(null, primary, dark) ?: primary }
+}

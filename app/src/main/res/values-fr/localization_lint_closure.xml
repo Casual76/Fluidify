@@ -80,7 +80,6 @@
 
     <!-- airpods_strings.xml -->
     <string name="airpods_feature_title">AirPods</string>
-    <string name="airpods_feature_quick_title">Commandes AirPods</string>
     <string name="airpods_feature_complete_settings">Tous les réglages AirPods</string>
     <string name="airpods_feature_enable">Activer les commandes AirPods</string>
     <string name="airpods_feature_enable_summary">Gérez vos AirPods appairés depuis Fluidify.</string>
@@ -126,7 +125,7 @@
     <string name="airpods_feature_permission_required">Autorisation nécessaire</string>
     <string name="airpods_feature_companion_setup">Reconnexion en arrière-plan</string>
     <string name="airpods_feature_companion_summary">Associez ces AirPods à Fluidify via Android pour autoriser la reconnexion en arrière-plan lorsqu’elle est prise en charge.</string>
-    <string name="airpods_feature_exclusive_summary">Utilisez une seule application de contrôle des AirPods à la fois. Fluidify n’arrête ni ne modifie LibrePods.</string>
+    <string name="airpods_feature_exclusive_summary">Utilisez une seule appli à la fois pour contrôler vos AirPods, par exemple Fluidify ou LibrePods.</string>
     <string name="airpods_feature_local_controls">Ces commandes agissent sur vos AirPods locaux.</string>
     <string name="airpods_feature_remote_audio">La musique est lue sur un autre appareil.</string>
     <string name="airpods_feature_tracking_alternate">Paquets alternatifs de suivi de la tête</string>

@@ -59,4 +59,21 @@ class HostBluetoothObservationTest {
         assertFalse(host.connected(pair)); assertEquals(1, releases)
         host.prepare(); host.close(); assertEquals(1, releases)
     }
+
+    @Test fun disconnectClosesEachProxyBeforeRequestingAnother() {
+        val adapter = context.getSystemService(BluetoothManager::class.java).adapter
+        val listeners = mutableListOf<BluetoothProfile.ServiceListener>()
+        val released = mutableListOf<BluetoothProfile>()
+        val host = HostBluetooth(context, { listeners.add(it) }, { _, p -> released.add(p) })
+        repeat(3) { n ->
+            host.prepare()
+            val profile = proxy(adapter.getRemoteDevice(pair.value))
+            listeners[n].onServiceConnected(BluetoothProfile.A2DP, profile)
+            listeners[n].onServiceDisconnected(BluetoothProfile.A2DP)
+            assertEquals(n + 1, released.size)
+            assertSame(profile, released.last())
+        }
+        host.close()
+        assertEquals(3, released.size)
+    }
 }

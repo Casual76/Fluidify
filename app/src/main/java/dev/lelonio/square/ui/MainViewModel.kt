@@ -2321,9 +2321,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The account's own Spotify id, once the profile has been read. */
-    private var meId: String? = null
-
     private fun loadProfile(): Job? {
         val access = container.accountLocalData.captureOnline() ?: return null
         val proof = dev.lelonio.square.auth.I10WebReadProof.capture(container.accountLocalData, container.webApi.tokens) ?: return null
@@ -2359,10 +2356,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     displayName = name ?: ready.displayName,
                     avatarUrl = avatar,
                 )
-                // Kept for the one question the playlist menu asks: is this
-                // list mine. The id, not the display name — two accounts can
-                // be called the same thing and only one of them owns it.
-                meId = profile.id
                 check(container.getSharedPreferences("account_profiles_v1", android.content.Context.MODE_PRIVATE).edit()
                     .putString("name:${access.namespace}", name ?: ready.displayName)
                     .putString("avatar:${access.namespace}", avatar).commit())
@@ -2514,7 +2507,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * playlist endpoint returns both, so splitting them would double the
      * traffic for a page that is already waiting on its tracks.
      */
-    private suspend fun detailsOf(uri: String): Pair<String?, Boolean?>? {
+    private suspend fun detailsOf(uri: String, accountId: String): Pair<String?, Boolean?>? {
         if (!container.webApi.isReady || !uri.startsWith("spotify:playlist:")) return null
         val dto = runCatching { container.api.playlist(uri.substringAfterLast(':')) }
             .onFailure { android.util.Log.w(TAG, "no details for $uri: ${describe(it)}") }
@@ -2523,7 +2516,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Null rather than false when either side is missing: "not yours" hides
         // the actions, and hiding them because a request came back thin is
         // worse than the button that was there before.
-        val mine = if (owner == null || meId == null) null else owner == meId
+        val mine = playlistOwnedBy(owner, accountId)
         val text = dto.description
             ?.replace(Regex("<[^>]*>"), "")
             ?.replace("&amp;", "&")
@@ -2972,8 +2965,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ?: playlist.name,
             artworkUrl = playlist.artworkUrl,
             kind = kind,
-            mine = (_state.value as? UiState.Ready)?.playlists?.firstOrNull { it.uri == playlist.uri }
-                ?.owner?.let { it == access.account.id },
+            mine = playlistOwnedBy((_state.value as? UiState.Ready)?.playlists
+                ?.firstOrNull { it.uri == playlist.uri }?.owner, access.account.id),
         )
 
         val cacheKey = playlistContextCaches.memoryKey(playlist.uri, access)
@@ -3012,7 +3005,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Asked for beside the picture and written the same way, through
             // `base`, so a later publish cannot take it back off the screen.
             if (base.description.isEmpty() && kind == DetailKind.PLAYLIST) launch {
-                val details = detailsOf(playlist.uri) ?: return@launch
+                val details = detailsOf(playlist.uri, access.account.id) ?: return@launch
                 ensurePlaylistRequest(ticket)
                 val text = details.first
                 val mine = details.second
@@ -4901,3 +4894,7 @@ internal suspend fun waitForProfileConnection(
     onConnecting()
     delay(1_500)
 }
+
+/** Both the cached row and the network response belong to this playlist request's account. */
+internal fun playlistOwnedBy(owner: String?, accountId: String): Boolean? =
+    if (owner.isNullOrBlank() || accountId.isBlank()) null else owner == accountId

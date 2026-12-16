@@ -13,7 +13,7 @@ sealed class ExitHistory {
     data object QueryFailed : ExitHistory()
 }
 fun interface ExitHistoryProvider { fun query(): ExitHistory }
-enum class StartIngress { EXPLICIT_ENABLE, EXPLICIT_RESUME, APP_OPEN, APPLICATION, RECEIVER, COMPANION, RESTORE, TILE_LISTENING, NLS_CALLBACK, TILE_USER_ACTION }
+enum class StartIngress { SYSTEM_CONNECTION, DISCOVERY, EXPLICIT_ENABLE, EXPLICIT_RESUME, APP_OPEN, APPLICATION, RECEIVER, COMPANION, RESTORE, TILE_LISTENING, NLS_CALLBACK, TILE_USER_ACTION }
 enum class ConnectionPurpose { PRODUCT, VERIFICATION_ONLY, FUNCTIONAL_TEST, QUALIFICATION_TEST }
 
 enum class GateReason { DISABLED, SUPPRESSED, HISTORY_FAILED, PERSISTENCE_FAILED, SETUP_REQUIRED, PERMISSION_DENIED, NOT_BONDED, NOT_CONNECTED, FGS_DENIED, DUPLICATE_CONNECTION, ALREADY_ACTIVE, START_FAILED, STALE_GENERATION, CLEANUP_FAILED,
@@ -43,6 +43,9 @@ data class ConnectionAdmission(
     /** Monotonic identity from the process's ConnectionLifetimes. Allows bounded replay rejection
      * across arbitrarily many real reconnects. Legacy callers without it retain the bounded ledger. */
     val connectionOrdinal: Long? = null,
+    /** A probe has no durable selection until live identity and independent RX agree. */
+    val provisional: Boolean = false,
+    val previousSelection: PairAddress? = null,
 )
 /** Called under gate lock AFTER durable marker. Implementations must be short, nonblocking
  * scheduling facades, not synchronous Bluetooth I/O. No other entry may start FGS/socket.
@@ -127,6 +130,22 @@ class AirPodsStartGate(
         }
     }
 
+    /** The first visible grant establishes an exit-history baseline, without enabling
+     * controls or selecting any pair. No subsequent opening can acknowledge a Stop. */
+    @Synchronized internal fun firstDiscoveryConsent(expected: StartState): Boolean {
+        if (locallyStopped || active || cleanupPending) return false
+        val exits = query()
+        if (apiLevel >= 30 && exits !is ExitHistory.Available) return false
+        val records = ownRecords(exits).map { it.key }
+        return store.transaction { data ->
+            check(data.selectedPair == null && data.start == expected)
+            check(expected == StartState() || data.legacyMissingGrant())
+            val start = StartState(consentGeneration = Math.addExact(expected.consentGeneration, 1),
+                consumedExits = bounded(records), ledgerTruncated = records.size > AirPodsRuntimeData.EXIT_LEDGER_LIMIT)
+            data.copy(start = start) to Unit
+        }.isSuccess
+    }
+
     /** Pure app opening/listening/binding is never consent. Explicit UI enable/resume
      * is handled separately; every subsequent acquisition still calls attempt(). */
     @Synchronized fun explicitConsent(ingress: StartIngress): GateResult {
@@ -187,10 +206,13 @@ class AirPodsStartGate(
         val state = reconciled.start
         fun denied(reason: GateReason) = GateResult.Denied(reason)
         if (locallyStopped || state.suppressUntilExplicitResume) return denied(GateReason.SUPPRESSED)
-        if (!state.enabled) return denied(GateReason.DISABLED)
+        val probe = ingress == StartIngress.DISCOVERY && admission.purpose == ConnectionPurpose.PRODUCT &&
+            admission.provisional && admission.previousSelection == reconciled.selectedPair &&
+            state.consentGeneration > 0 && (state.enabled || reconciled.selectedPair == null)
+        if (!state.enabled && !probe) return denied(GateReason.DISABLED)
         if (admission.expectedConsentGeneration != state.consentGeneration) return denied(GateReason.STALE_GENERATION)
         val pair = reconciled.pairs[admission.address]
-        if (reconciled.selectedPair != admission.address || admission.conformanceBuild.isBlank()) return denied(GateReason.SETUP_REQUIRED)
+        if ((!probe && reconciled.selectedPair != admission.address) || admission.conformanceBuild.isBlank()) return denied(GateReason.SETUP_REQUIRED)
         if (admission.purpose == ConnectionPurpose.VERIFICATION_ONLY) {
             if (ingress != StartIngress.EXPLICIT_ENABLE && ingress != StartIngress.EXPLICIT_RESUME) return denied(GateReason.SETUP_REQUIRED)
             if (!admission.explicitSetupVisible) return denied(GateReason.SETUP_REQUIRED)
@@ -200,7 +222,8 @@ class AirPodsStartGate(
         } else if (admission.purpose == ConnectionPurpose.QUALIFICATION_TEST) {
             if (ingress !in setOf(StartIngress.EXPLICIT_ENABLE, StartIngress.EXPLICIT_RESUME, StartIngress.RECEIVER, StartIngress.COMPANION) ||
                 admission.productConformance || !qualificationEntitled(admission)) return denied(GateReason.SETUP_REQUIRED)
-        } else if (!admission.productConformance || pair?.verification == null) return denied(GateReason.SETUP_REQUIRED)
+        } else if (!admission.productConformance || (!probe && pair?.verification == null))
+            return denied(GateReason.SETUP_REQUIRED)
         // A verified pair whose conformanceBuild predates an OTA is admitted as a silent
         // re-verification session: the owner re-records verification with the current
         // build on SUBSCRIBED. LibrePods has no fingerprint gate at all; blocking every
@@ -216,7 +239,7 @@ class AirPodsStartGate(
         require(admission.connectionId.isNotBlank())
         val connection = admission.address to admission.connectionId
         val ordinal = admission.connectionOrdinal
-        val retryFailed = ingress == StartIngress.APP_OPEN && recoveryOpening != null &&
+        val retryFailed = (ingress == StartIngress.APP_OPEN || probe) && recoveryOpening != null &&
             recoveryOpening > lastRecoveryOpening && failedConnection?.let {
                 it.address == admission.address && it.connectionId == admission.connectionId &&
                     it.connectionOrdinal == ordinal && it.expectedConsentGeneration == state.consentGeneration
@@ -243,7 +266,7 @@ class AirPodsStartGate(
         }
         // The link is consumed only by a successful start (below): a scheduling/transport
         // failure must leave this same link retryable by any later real event.
-        if (ingress == StartIngress.APP_OPEN && recoveryOpening != null)
+        if ((ingress == StartIngress.APP_OPEN || probe) && recoveryOpening != null)
             lastRecoveryOpening = maxOf(lastRecoveryOpening, recoveryOpening)
         failedConnection = null
         active = true

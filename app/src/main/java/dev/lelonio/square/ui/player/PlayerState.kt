@@ -152,6 +152,29 @@ fun rememberRemotePositionMs(remote: dev.lelonio.square.data.RemotePlayback?): S
     return position
 }
 
+/** Merged metadata can be incomplete at first Play. Keep a previous credit only
+ * for the very same queue item. Never carry it to the next song. */
+internal fun playbackArtist(
+    item: androidx.media3.common.MediaItem?,
+    merged: androidx.media3.common.MediaMetadata,
+    previous: PlaybackState,
+): String {
+    val own = item?.mediaMetadata
+    fun names(metadata: androidx.media3.common.MediaMetadata?) =
+        metadata?.extras?.getStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_NAMES)
+            ?.filter { it.isNotBlank() }?.joinToString(", ")
+    val credit = own?.artist?.toString()?.takeIf { it.isNotBlank() }
+        ?: names(own)?.takeIf { it.isNotBlank() }
+        ?: own?.albumArtist?.toString()?.takeIf { it.isNotBlank() }
+    if (credit != null) return credit
+    val changed = !previous.mediaId.isNullOrBlank() && item?.mediaId != previous.mediaId
+    val aggregate = merged.artist?.toString()?.takeIf { it.isNotBlank() }
+        ?: names(merged)?.takeIf { it.isNotBlank() }
+    return aggregate?.takeUnless { changed && it == previous.artist }
+        ?: previous.artist.takeIf { !item?.mediaId.isNullOrBlank() && item?.mediaId == previous.mediaId }
+        ?: ""
+}
+
 /** How long an empty freshly connected player is given before it is believed. */
 private const val EMPTY_PLAYER_GRACE_MS = 4_000L
 
@@ -207,7 +230,7 @@ fun rememberPlaybackState(
                 hasItem = item != null,
                 mediaId = item?.mediaId,
                 title = metadata.title?.toString().orEmpty(),
-                artist = metadata.artist?.toString().orEmpty(),
+                artist = playbackArtist(item, metadata, state.value),
                 artworkUrl = metadata.artworkUri?.toString(),
                 isPlaying = player.isPlaying,
                 wantsPlay = player.playWhenReady,

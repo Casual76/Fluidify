@@ -31,6 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.antigravity.fluidengine.ui.fluid.*
 import dev.antigravity.fluidengine.ui.page.FluidPageChrome
 import dev.lelonio.square.R
@@ -76,16 +79,29 @@ internal fun AirPodsSettingsPages(
     onBack: () -> Unit,
     notice: String? = null,
     start: AirPodsSettingsPage = AirPodsSettingsPage.Main,
+    loadManualCandidates: suspend () -> Unit = {},
 ) {
     // Keep the legacy adaptive route as an alias for callers with saved navigation state.
     var open by rememberSaveable { mutableStateOf(start.takeIf {
         it != AirPodsSettingsPage.Main && it != AirPodsSettingsPage.AdaptiveStrength
     }) }
-    val stack = remember(open) { listOf(AirPodsSettingsPage.Main) +
+    // Only this diagnostic fallback needs the names of all bonded devices.
+    if (open == AirPodsSettingsPage.Setup && state.bluetoothGranted) {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        val load by rememberUpdatedState(loadManualCandidates)
+        LaunchedEffect(lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { load() }
+        }
+    }
+    fun up() {
+        open = if (open == AirPodsSettingsPage.Setup) AirPodsSettingsPage.Diagnostics else null
+    }
+    val stack = remember(open) { listOfNotNull(AirPodsSettingsPage.Main,
+        AirPodsSettingsPage.Diagnostics.takeIf { open == AirPodsSettingsPage.Setup }) +
         listOfNotNull(open.takeUnless { it == AirPodsSettingsPage.AdaptiveStrength }) }
-    FluidifyPageHost(stack = stack, onBack = { open = null }, modifier = Modifier.fillMaxSize()) { page ->
+    FluidifyPageHost(stack = stack, onBack = ::up, modifier = Modifier.fillMaxSize()) { page ->
         FluidPageChrome(pageTitle(page, state),
-            onBack = if (page == AirPodsSettingsPage.Main) onBack else ({ open = null }), backdrop = backdrop)
+            onBack = if (page == AirPodsSettingsPage.Main) onBack else ::up, backdrop = backdrop)
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             Column(Modifier.fillMaxSize().padding(padding).padding(top = 64.dp)) {
                 if (page == AirPodsSettingsPage.Main && notice != null) Text(notice, Modifier.padding(16.dp))
@@ -123,7 +139,7 @@ fun AirPodsSettingsContent(state: AirPodsUiState, dispatch: (AirPodsUiAction) ->
             AirPodsSettingsPage.HeadGestures -> HeadGesturesPage(state, dispatch)
             AirPodsSettingsPage.Automations -> AutomationsPage(state, dispatch)
             AirPodsSettingsPage.Setup -> SetupPage(state, dispatch)
-            AirPodsSettingsPage.Diagnostics -> DiagnosticsPage(state, dispatch)
+            AirPodsSettingsPage.Diagnostics -> DiagnosticsPage(state, dispatch, onOpen)
         }
     }
 }

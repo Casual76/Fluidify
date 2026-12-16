@@ -30,6 +30,7 @@ intent-filter receiver androidx.profileinstaller.ProfileInstallReceiver action=a
 intent-filter receiver androidx.profileinstaller.ProfileInstallReceiver action=androidx.profileinstaller.action.SKIP_FILE
 intent-filter receiver androidx.work.impl.diagnostics.DiagnosticsReceiver action=androidx.work.diagnostics.REQUEST_DIAGNOSTICS
 intent-filter receiver dev.antigravity.fluidengine.account.PampaAccountChangedReceiver action=dev.pampa.account.CHANGED
+intent-filter receiver dev.lelonio.square.airpods.runtime.android.AirPodsConnectionReceiver action=android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED
 intent-filter receiver dev.lelonio.square.playback.ColdMediaButtonReceiver action=android.intent.action.MEDIA_BUTTON
 intent-filter receiver dev.lelonio.square.widget.media.NowPlayingWidget action=android.appwidget.action.APPWIDGET_UPDATE
 intent-filter service dev.lelonio.square.airpods.runtime.android.AirPodsCompanionService action=android.companion.CompanionDeviceService
@@ -57,6 +58,7 @@ receiver com.google.android.datatransport.runtime.scheduling.jobscheduling.Alarm
 receiver dev.antigravity.fluidengine.account.PampaAccountChangedReceiver exported=true
 receiver dev.antigravity.fluidengine.update.AppUpdateInstallResultReceiver exported=false
 receiver dev.lelonio.square.airpods.runtime.android.AirPodsBootReceiver exported=false
+receiver dev.lelonio.square.airpods.runtime.android.AirPodsConnectionReceiver exported=true permission=android.permission.BLUETOOTH_PRIVILEGED
 receiver dev.lelonio.square.playback.ColdMediaButtonReceiver exported=true
 receiver dev.lelonio.square.playback.soloist.SoloistRenewalReceiver exported=false
 receiver dev.lelonio.square.wear.WatchUpdateRetryReceiver exported=false

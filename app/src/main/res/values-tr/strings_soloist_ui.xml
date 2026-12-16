@@ -137,4 +137,5 @@
     <string name="soloist_licences_sources_offer">Yazılı teklif: bu sürümü aldığından itibaren en az üç yıl boyunca, istediğinde ve yalnızca kopyalama ve gönderme maliyetini aşmayan bir bedelle, bu uygulamadaki glibc ve GCC kitaplıklarının kaynak kodunun tamamını, Fluidify’ın değişiklikleri ve bunları yeniden derleyip denetleme yöntemiyle birlikte sana vereceğiz. Buradan iste: %1$s</string>
     <string name="soloist_licences_spotify">Soloist Spotify’ındır ve Fluidify’ın içinde değildir: telefon onu Spotify’dan indirir ve senin anahtarınla kullanır.</string>
     <string name="soloist_show_account">Hesap adını göster</string>
+    <string name="soloist_page_summary">Hesap, build, kayıpsız ve şimdi ne çalıyor</string>
 </resources>

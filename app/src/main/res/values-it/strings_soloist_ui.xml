@@ -138,4 +138,5 @@
     <string name="soloist_licences_sources_offer">Offerta scritta: per almeno tre anni da quando ricevi questa versione, ti daremo, su richiesta e per un costo non superiore a quello di copiarlo e spedirlo, il codice sorgente completo delle librerie glibc e GCC di questa app, con le modifiche di Fluidify e come rifarle e controllarle. Chiedilo qui: %1$s</string>
     <string name="soloist_licences_spotify">Soloist è di Spotify e non è dentro Fluidify: il telefono lo scarica da Spotify e lo usa con la tua chiave.</string>
     <string name="soloist_show_account">Mostra il nome dell’account</string>
+    <string name="soloist_page_summary">Account, build, lossless e chi suona adesso</string>
 </resources>

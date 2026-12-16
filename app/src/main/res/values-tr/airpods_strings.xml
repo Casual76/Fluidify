@@ -13,11 +13,8 @@
     <string name="airpods_desc_allow_off">Dinleme modlarına “Kapalı” seçeneğini ekler. “Kapalı” seçiliyken yüksek sesler azaltılmaz.</string>
     <string name="airpods_desc_ppe">82 dBA üzerindeki yüksek sesleri azaltır.</string>
     <string name="airpods_desc_adaptive_strength">Uyarlanabilir modun dışarıdaki gürültünün ne kadarını geçirdiği.</string>
-    <string name="airpods_desc_conversation">Konuştuğunda Fluidify çalmayı duraklatabilir, sesi kısabilir ya da ikisini birden yapabilir.</string>
     <string name="airpods_reason_conversation_off">Bu seçeneği kullanmak için konuşma farkındalığını aç.</string>
     <string name="airpods_desc_ear_detection">Çıkardığında sesi duraklatır, tekrar taktığında devam ettirir.</string>
-    <string name="airpods_desc_auto_connection">AirPods bu cihaza otomatik olarak bağlanır.</string>
-    <string name="airpods_desc_one_bud_anc">Kulağında yalnızca bir AirPod varken gürültü engellemeye izin verir.</string>
     <string name="airpods_desc_sleep_detection">Uykuya daldığında medyayı duraklatır.</string>
     <string name="airpods_desc_dynamic_end_of_charge">Alışkanlıklarını öğrenerek iyileştirilmiş bir sınıra kadar şarj eder ve pil ömrünü korur.</string>
     <string name="airpods_desc_personalized_volume">Medya ses düzeyini bulunduğun ortama göre ayarlar.</string>

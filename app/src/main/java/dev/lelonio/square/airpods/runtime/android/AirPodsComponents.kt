@@ -33,7 +33,8 @@ class AirPodsControlService : Service() {
             if (owner != null) CoroutineScope(Dispatchers.IO).launch { owner.stopControls() }
             stopSelf(); return START_NOT_STICKY
         }
-        if (owner?.hasAdmission() != true) { stopSelf(); return START_NOT_STICKY }
+        val admission = owner?.admittedTicket()
+        if (owner == null || admission == null) { stopSelf(); return START_NOT_STICKY }
         attachedOwner = owner
         attachedStopAction = owner.serviceStopAction
         try {
@@ -46,9 +47,9 @@ class AirPodsControlService : Service() {
                 .addAction(Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.airpods_feature_stop), stop).build()).build()
             if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
             else startForeground(NOTIFICATION, notification)
-            CoroutineScope(Dispatchers.IO).launch { if (owner?.attach(this@AirPodsControlService) != true) finishFromOwner() }
+            CoroutineScope(Dispatchers.IO).launch { if (!owner.attach(this@AirPodsControlService)) finishFromOwner() }
         } catch (_: Exception) {
-            if (owner != null) CoroutineScope(Dispatchers.IO).launch { owner.stopControls(dev.lelonio.square.airpods.runtime.storage.SuppressReason.START_FAILED) }
+            owner.foregroundDenied(admission)
             finishFromOwner()
         }
         return START_STICKY

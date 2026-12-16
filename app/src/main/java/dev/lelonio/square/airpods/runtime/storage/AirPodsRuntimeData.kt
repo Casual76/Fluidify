@@ -116,3 +116,10 @@ data class PendingCompanionCleanup(
         require(!knownAbsent || (associationId == null && identity == null && !handleCaptured))
     }
 }
+
+/** Before automatic setup, the first app opening without permission wrote exactly
+ * this stop, even on a phone that had never selected or enabled anything. */
+internal fun AirPodsRuntimeData.legacyMissingGrant(): Boolean =
+    selectedPair == null && pairs.isEmpty() && pendingCleanup.isEmpty() && cancelledCleanup.isEmpty() &&
+        start == StartState(suppressUntilExplicitResume = true,
+            suppressReason = SuppressReason.REVOKED, consentGeneration = 1)

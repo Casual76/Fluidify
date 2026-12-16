@@ -43,6 +43,9 @@ interface BluetoothRuntimeFacts {
     fun bonded(address: PairAddress) = bond(address) == BondFact.BONDED
     fun connection(address: PairAddress): ProfileConnection
     fun connected(address: PairAddress) = connection(address) == ProfileConnection.CONNECTED
+    fun hasBondedAacp(): Boolean = false
+    /** Null while A2DP is unavailable. */
+    fun connectedAudio(): List<ConnectedAudio>? = emptyList()
     fun prepare()
     /** null means request refused/failed; there is no automatic retry. */
     fun whenProfileReady(ready: () -> Unit): AutoCloseable?
@@ -52,22 +55,32 @@ interface BluetoothRuntimeFacts {
 /** Profile state is queried from Android; broadcast payloads are never admission facts. */
 @Suppress("MissingPermission")
 class AndroidBluetoothFacts @JvmOverloads constructor(private val context: Context,
+    private val releaseProfile: (BluetoothProfile) -> Unit = { proxy ->
+        context.getSystemService(BluetoothManager::class.java)?.adapter?.closeProfileProxy(BluetoothProfile.A2DP, proxy)
+    },
     private val profileRequest: ((BluetoothProfile.ServiceListener) -> Boolean)? = null,
 ) : BluetoothRuntimeFacts {
     override val adapter: BluetoothAdapter? get() = context.getSystemService(BluetoothManager::class.java)?.adapter
     @Volatile private var a2dp: BluetoothProfile? = null
     private var requested = false
+    private var requestId = 0L
     private val waiting = mutableSetOf<() -> Unit>()
     @Synchronized override fun prepare() { requestProfile() }
     private fun requestProfile(): Boolean {
         if (a2dp != null || requested) return true
         if (!permitted()) return false
         requested = true
+        val id = ++requestId
         val accepted = runCatching {
             val listener = object : BluetoothProfile.ServiceListener {
                 override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
                     if (profile != BluetoothProfile.A2DP) return
                     val callbacks = synchronized(this@AndroidBluetoothFacts) {
+                        if (id != requestId) {
+                            runCatching { releaseProfile(proxy) }
+                            return
+                        }
+                        a2dp?.takeUnless { it === proxy }?.let { runCatching { releaseProfile(it) } }
                         a2dp = proxy; requested = false
                         waiting.toList().also { waiting.clear() }
                     }
@@ -76,6 +89,9 @@ class AndroidBluetoothFacts @JvmOverloads constructor(private val context: Conte
                 override fun onServiceDisconnected(profile: Int) {
                     if (profile != BluetoothProfile.A2DP) return
                     val callbacks = synchronized(this@AndroidBluetoothFacts) {
+                        if (id != requestId) return
+                        requestId++
+                        a2dp?.let { runCatching { releaseProfile(it) } }
                         a2dp = null; requested = false
                         waiting.toList().also { waiting.clear() }
                     }
@@ -104,6 +120,23 @@ class AndroidBluetoothFacts @JvmOverloads constructor(private val context: Conte
             else -> BondFact.UNKNOWN
         }
     }.getOrDefault(BondFact.UNKNOWN)
+    private fun BluetoothDevice.hasAacp() = uuids.orEmpty().any {
+        it.toString().equals(dev.lelonio.square.airpods.AirPodsSocket.SERVICE_UUID, ignoreCase = true)
+    }
+    override fun hasBondedAacp(): Boolean = permitted() && runCatching {
+        adapter?.bondedDevices.orEmpty().any { it.hasAacp() }
+    }.getOrDefault(false)
+    override fun connectedAudio(): List<ConnectedAudio>? {
+        if (!permitted()) return emptyList()
+        val proxy = a2dp ?: return null
+        return runCatching {
+            proxy.connectedDevices.mapNotNull { device ->
+                val pair = PairAddress(device.address)
+                if (!bonded(pair)) return@mapNotNull null
+                ConnectedAudio(pair, device.hasAacp())
+            }
+        }.getOrDefault(emptyList())
+    }
     override fun connection(address: PairAddress): ProfileConnection {
         if (!permitted()) return ProfileConnection.DISCONNECTED
         val proxy = a2dp ?: return ProfileConnection.UNRESOLVED

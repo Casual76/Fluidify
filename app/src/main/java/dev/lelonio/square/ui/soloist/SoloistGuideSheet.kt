@@ -415,6 +415,7 @@ internal fun SoloistPairAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val accent = dev.lelonio.square.ui.actionAccent()
     FluidDropletActionButton(
         // The guide's own words (R38, FY-61); «connect» only at rest, which is only
         // before any connection (14/12).
@@ -424,7 +425,10 @@ internal fun SoloistPairAction(
         pendingLabel = stringResource(soloistPairPendingLabel(phase)),
         successLabel = stringResource(R.string.salto_soloist_connected),
         errorLabel = stringResource(R.string.soloist_retry),
-        icon = PhosphorIcons.Regular.Devices,
+        // The droplet and the label share one click action. The arrow belongs
+        // to the main action and carries no separate device-picker affordance.
+        style = dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonStyle.Filled(
+            accent, dev.lelonio.square.ui.settings.settingsInk(accent)),
         modifier = modifier
             .fluidSweepOrigin(key = SoloistReady.SWEEP_PAIR)
             .testTag(SOLOIST_PAIR_ACTION_TAG),

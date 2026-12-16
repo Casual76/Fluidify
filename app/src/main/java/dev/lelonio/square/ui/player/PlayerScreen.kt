@@ -127,6 +127,7 @@ import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.fill.Heart
+import com.adamglin.phosphoricons.regular.Heart
 import com.adamglin.phosphoricons.fill.Pause
 import com.adamglin.phosphoricons.fill.MicrophoneStage
 import com.adamglin.phosphoricons.fill.Play
@@ -135,7 +136,6 @@ import com.adamglin.phosphoricons.fill.SkipForward
 import com.adamglin.phosphoricons.regular.CaretDown
 import com.adamglin.phosphoricons.regular.Devices
 import com.adamglin.phosphoricons.regular.Check
-import com.adamglin.phosphoricons.regular.Plus
 import com.adamglin.phosphoricons.regular.Queue
 import com.adamglin.phosphoricons.regular.Broadcast
 import com.adamglin.phosphoricons.regular.YoutubeLogo
@@ -813,30 +813,35 @@ fun PlayerScreen(
                             shrinkTowards = Alignment.Bottom,
                         ) + androidx.compose.animation.fadeOut(FluidMotion.fadeOut(CHROME_FADE_MS)),
                     ) {
-                    TopBar(
-                        airPods = airPods,
-                        panel = panel,
-                        source = state.source,
-                        onOpenSource = state.contextUri?.let { uri ->
-                            {
-                                onCollapse()
-                                onOpenUri(uri, state.source.substringAfterLast("· ").trim())
+                        TopBar(
+                            airPods = airPods,
+                            panel = panel,
+                            source = state.source,
+                            onOpenSource = state.contextUri?.let { uri ->
+                                {
+                                    onCollapse()
+                                    onOpenUri(uri, state.source.substringAfterLast("· ").trim())
+                                }
+                            },
+                            onCollapse = onCollapse,
+                            onOpenDevices = {
+                                panel = if (panel == PlayerPanel.DEVICES) {
+                                    PlayerPanel.NONE
+                                } else {
+                                    onOpenDevices()
+                                    PlayerPanel.DEVICES
+                                }
+                            },
+                            connectAvailable = connectAvailable,
+                            onAnotherDevice = onAnotherDevice,
+                            onWatchVideo = onWatchVideo,
+                            videoOn = videoOn,
+                        ) {
+                            PlayerBadges {
+                                panel = PlayerPanel.LYRICS
+                                karaokeExpand++
                             }
-                        },
-                        onCollapse = onCollapse,
-                        onOpenDevices = {
-                            panel = if (panel == PlayerPanel.DEVICES) {
-                                PlayerPanel.NONE
-                            } else {
-                                onOpenDevices()
-                                PlayerPanel.DEVICES
-                            }
-                        },
-                        connectAvailable = connectAvailable,
-                        onAnotherDevice = onAnotherDevice,
-                        onWatchVideo = onWatchVideo,
-                        videoOn = videoOn,
-                    )
+                        }
                     }
 
                         val coverShowing = panel == PlayerPanel.NONE &&
@@ -892,51 +897,6 @@ fun PlayerScreen(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             media = {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            // Says so in words, over whatever the slot is
-                            // showing.
-                            //
-                            // The lit microphone says it to whoever is looking
-                            // at the control; this says it to whoever comes
-                            // back to a song that sounds wrong and does not
-                            // remember why. It rides above the cover rather
-                            // than beside the title, where the transport
-                            // already has all the room it needs.
-                            val karaokeAmount by dev.lelonio.square.playback.AudioEffects.karaoke
-                                .collectAsStateWithLifecycle()
-                            // With Soloist in front no effect applies (S6): its badge takes the place.
-                            val soloistFront by dev.lelonio.square.playback.SoloistFront.active
-                                .collectAsStateWithLifecycle()
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = soloistFront,
-                                enter = fadeIn(FluidMotion.fadeIn(220)),
-                                exit = fadeOut(FluidMotion.fadeOut(180)),
-                                modifier = Modifier.align(Alignment.TopCenter),
-                            ) {
-                                SoloistPlayerBadge()
-                            }
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = karaokeAmount > 0f && SoloistPlayerEffects.available(soloistFront),
-                                enter = fadeIn(FluidMotion.fadeIn(220)),
-                                exit = fadeOut(FluidMotion.fadeOut(180)),
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .then(androidx.compose.ui.Modifier)
-
-                            ) {
-                                KaraokeBadge(karaokeAmount) {
-                                    panel = PlayerPanel.LYRICS
-                                    karaokeExpand++
-                                }
-                            }
-
-                            if (airPods?.state?.playerVisible == true && !immersive && state.source.isNotBlank()) {
-                                Text(state.source, style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.align(Alignment.TopCenter).zIndex(2f)
-                                        .heightIn(min = 48.dp).then(state.contextUri?.let { uri ->
-                                            Modifier.plainClickable { onCollapse(); onOpenUri(uri, state.source) }
-                                        } ?: Modifier))
-                            }
                             if (coverPresent) {
                                 Box(
                                     Modifier.fillMaxSize()
@@ -1449,7 +1409,7 @@ private fun TabletPlayerControls(
                                     when {
                                         inLikedSongs -> PhosphorIcons.Fill.Heart
                                         alreadySaved -> PhosphorIcons.Regular.Check
-                                        else -> PhosphorIcons.Regular.Plus
+                                        else -> PhosphorIcons.Regular.Heart
                                     },
                                     stringResource(when {
                                         inLikedSongs -> R.string.liked_songs
@@ -1495,7 +1455,7 @@ private fun TabletPlayerAction(
             .background(if (active == true) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, label, tint = if (active == true) MaterialTheme.colorScheme.onPrimaryContainer else GlassInk,
+        Icon(icon, label, tint = if (active == true) dev.lelonio.square.ui.actionAccent() else GlassInk,
             modifier = Modifier.size(22.dp))
     }
 }
@@ -1753,7 +1713,39 @@ fun VideoSurface(player: Player, attachKey: Any? = null, modifier: Modifier = Mo
 }
 
 @Composable
-private fun TopBar(
+private fun PlayerBadges(onKaraoke: () -> Unit) {
+    val karaokeAmount by dev.lelonio.square.playback.AudioEffects.karaoke.collectAsStateWithLifecycle()
+    val soloistFront by dev.lelonio.square.playback.SoloistFront.active.collectAsStateWithLifecycle()
+    // Keep the outgoing value alive during the fade (including the last karaoke
+    // percentage) and animate the space above the cover along with the badge.
+    val badge = when {
+        soloistFront -> PlayerBadge.Soloist
+        karaokeAmount > 0f && SoloistPlayerEffects.available(soloistFront) -> PlayerBadge.Karaoke
+        else -> null
+    }
+    AnimatedContent(
+        targetState = badge to karaokeAmount,
+        contentKey = { it.first },
+        contentAlignment = Alignment.TopCenter,
+        transitionSpec = {
+            (fadeIn(FluidMotion.fadeIn(CHROME_IN_MS)) togetherWith fadeOut(FluidMotion.fadeOut(CHROME_FADE_MS)))
+                .using(SizeTransform { _, _ -> FluidMotion.intSize() })
+        },
+        label = "playerBadge",
+        modifier = Modifier.testTag("player-badge"),
+    ) { (kind, amount) ->
+        when (kind) {
+            PlayerBadge.Soloist -> SoloistPlayerBadge()
+            PlayerBadge.Karaoke -> KaraokeBadge(amount, onKaraoke)
+            null -> Spacer(Modifier.size(0.dp))
+        }
+    }
+}
+
+private enum class PlayerBadge { Soloist, Karaoke }
+
+@Composable
+internal fun TopBar(
     panel: PlayerPanel,
     /** Where the queue came from: "Playlist · Estate 2025", "Ricerca". */
     source: String,
@@ -1767,90 +1759,99 @@ private fun TopBar(
     onWatchVideo: (() -> Unit)?,
     videoOn: Boolean,
     airPods: dev.lelonio.square.ui.airpods.AirPodsUiBinding? = null,
+    badge: @Composable () -> Unit,
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PlayerGlassButton(onClick = onCollapse) {
-            Icon(PhosphorIcons.Regular.CaretDown, contentDescription = stringResource(R.string.close))
-        }
-        // Names whatever the middle of the screen is currently showing, so the
-        // switch below has a label without carrying one.
-        if (airPods?.state?.playerVisible == true) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                dev.lelonio.square.ui.airpods.AirPodsCapsule(airPods, Modifier.widthIn(max = 160.dp))
+    val showAirPods = airPods?.state?.playerVisible == true
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PlayerGlassButton(onClick = onCollapse) {
+                Icon(PhosphorIcons.Regular.CaretDown, contentDescription = stringResource(R.string.close))
             }
-        } else Crossfade(
-            targetState = when (panel) {
-                PlayerPanel.LYRICS -> stringResource(R.string.lyrics)
-                PlayerPanel.INFO -> stringResource(R.string.info_panel)
-                PlayerPanel.QUEUE -> stringResource(R.string.queued)
-                PlayerPanel.DEVICES -> stringResource(R.string.play_on)
-                PlayerPanel.ADD_TO_PLAYLIST -> stringResource(R.string.add_to_playlist)
-                // The source in place of the words "in riproduzione", which
-                // said nothing the screen was not already saying. What is worth
-                // knowing here is where the track came from — the playlist you
-                // opened, the album, the search — and this is the one line of
-                // the player not already spoken for.
-                PlayerPanel.NONE -> source.ifBlank { stringResource(R.string.now_playing) }
-            },
-            animationSpec = FluidMotion.crossFade(220),
-            label = "topBarTitle",
-            modifier = Modifier.weight(1f),
-        ) { title ->
-            // Only the source line is a way back, and only while it is the one
-            // being shown: the panel names above it are labels for what is on
-            // screen already.
-            val open = onOpenSource.takeIf { panel == PlayerPanel.NONE && source.isNotBlank() }
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (open != null) Modifier.plainClickable(open) else Modifier,
-                    ),
-            )
-        }
-        // Connect gets the permanent slot rather than hiding behind "more":
-        // moving playback to another speaker is the thing you reach for while
-        // the player is open, and the queue already has its own tab below.
-        // Every YouTube Music track is a video underneath, and switching to it
-        // is the thing this app cannot do itself — so it hands the track over
-        // at the position it had reached rather than pretending otherwise.
-        if (onWatchVideo != null) {
-            PlayerGlassButton(onClick = onWatchVideo) {
-                Icon(
-                    PhosphorIcons.Regular.YoutubeLogo,
-                    contentDescription = stringResource(R.string.watch_video),
-                    // Lit while the video is on, like every other button here
-                    // that opens something: it is a switch, not a one-way trip.
-                    tint = panelTint(videoOn),
-                )
+            // Names whatever the middle of the screen is currently showing, so the
+            // switch below has a label without carrying one.
+            if (showAirPods && airPods != null) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    dev.lelonio.square.ui.airpods.AirPodsCapsule(airPods, Modifier.widthIn(max = 160.dp))
+                }
+            } else Crossfade(
+                targetState = when (panel) {
+                    PlayerPanel.LYRICS -> stringResource(R.string.lyrics)
+                    PlayerPanel.INFO -> stringResource(R.string.info_panel)
+                    PlayerPanel.QUEUE -> stringResource(R.string.queued)
+                    PlayerPanel.DEVICES -> stringResource(R.string.play_on)
+                    PlayerPanel.ADD_TO_PLAYLIST -> stringResource(R.string.add_to_playlist)
+                    // The source in place of the words "in riproduzione", which
+                    // said nothing the screen was not already saying. What is worth
+                    // knowing here is where the track came from — the playlist you
+                    // opened, the album, the search — and this is the one line of
+                    // the player not already spoken for.
+                    PlayerPanel.NONE -> source.ifBlank { stringResource(R.string.now_playing) }
+                },
+                animationSpec = FluidMotion.crossFade(220),
+                label = "topBarTitle",
+                modifier = Modifier.weight(1f),
+            ) { title ->
+                // Only the source line is a way back, and only while it is the one
+                // being shown: the panel names above it are labels for what is on
+                // screen already.
+                val open = onOpenSource.takeIf { panel == PlayerPanel.NONE && source.isNotBlank() }
+                Box(Modifier.fillMaxWidth()
+                    .then(if (open != null) Modifier.plainClickable(open) else Modifier)
+                    .heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                    Text(title, style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
-        }
-        if (connectAvailable) {
-            PlayerGlassButton(onClick = onOpenDevices) {
-                Icon(
-                    PhosphorIcons.Regular.Devices,
-                    contentDescription = stringResource(R.string.devices),
-                    // Lit for as long as the music is coming out of another
-                    // device, not only while its list is open: on this screen it
-                    // is the one thing that says the buttons are reaching
-                    // somewhere else, and it has to still say it once the panel
-                    // is closed.
-                    tint = when {
-                        onAnotherDevice -> panelTint(true)
-                        else -> panelTint(panel == PlayerPanel.DEVICES)
-                    },
-                )
+            // Connect gets the permanent slot rather than hiding behind "more":
+            // moving playback to another speaker is the thing you reach for while
+            // the player is open, and the queue already has its own tab below.
+            // Every YouTube Music track is a video underneath, and switching to it
+            // is the thing this app cannot do itself — so it hands the track over
+            // at the position it had reached rather than pretending otherwise.
+            if (onWatchVideo != null) {
+                PlayerGlassButton(onClick = onWatchVideo) {
+                    Icon(
+                        PhosphorIcons.Regular.YoutubeLogo,
+                        contentDescription = stringResource(R.string.watch_video),
+                        // Lit while the video is on, like every other button here
+                        // that opens something: it is a switch, not a one-way trip.
+                        tint = panelTint(videoOn),
+                    )
+                }
             }
-        }
+            if (connectAvailable) {
+                PlayerGlassButton(onClick = onOpenDevices) {
+                    Icon(
+                        PhosphorIcons.Regular.Devices,
+                        contentDescription = stringResource(R.string.devices),
+                        // Lit for as long as the music is coming out of another
+                        // device, not only while its list is open: on this screen it
+                        // is the one thing that says the buttons are reaching
+                        // somewhere else, and it has to still say it once the panel
+                        // is closed.
+                        tint = when {
+                            onAnotherDevice -> panelTint(true)
+                            else -> panelTint(panel == PlayerPanel.DEVICES)
+                        },
+                    )
+                }
+            }
 
+        }
+        if (showAirPods && source.isNotBlank()) {
+            Box(Modifier.fillMaxWidth()
+                .then(if (onOpenSource != null) Modifier.plainClickable(onOpenSource) else Modifier)
+                .heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                Text(source, style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            }
+        }
+        badge()
     }
 }
 
@@ -1914,6 +1915,7 @@ private fun Cover(
         onPullDown = onLeaveImmersive,
         modifier = Modifier
             .size(side)
+            .testTag("player-cover")
             .onGloballyPositioned { onBounds(it.boundsInRoot()) }
             .graphicsLayer {
                 scaleX = playingScale
@@ -2398,7 +2400,7 @@ private fun PlayerGlassButton(
 /** A control that opened the panel currently showing is coloured, not just lit. */
 @Composable
 private fun panelTint(active: Boolean) =
-    if (active) MaterialTheme.colorScheme.primary else GlassInk
+    if (active) dev.lelonio.square.ui.actionAccent() else GlassInk
 
 
 /**
@@ -2446,7 +2448,7 @@ internal fun TrackActionsGroup(
                 icon = when {
                     inLikedSongs -> PhosphorIcons.Fill.Heart
                     alreadySaved -> PhosphorIcons.Regular.Check
-                    else -> PhosphorIcons.Regular.Plus
+                    else -> PhosphorIcons.Regular.Heart
                 },
                 contentDescription = stringResource(
                     when {
@@ -2456,7 +2458,7 @@ internal fun TrackActionsGroup(
                     },
                 ),
                 onClick = onTogglePlaylist,
-                selected = playlistOpen,
+                selected = playlistOpen || inLikedSongs,
                 // Already somewhere: the accent says so even with the panel closed, as before.
                 tint = if (inLikedSongs || alreadySaved) panelTint(true) else Color.Unspecified,
             )
