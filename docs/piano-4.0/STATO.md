@@ -186,6 +186,14 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
   - **Telefono:** `Fluidify-prove\fluidify-e4-e9604857.apk`, 68.727.520 byte, SHA-256 `ca5e1d62…7a36f`, Soloist incluso, nessun segno dell'orologio.
   - **Orologio:** `Fluidify-prove\fluidify-wear-e4-store-e9604857.apk`, 25.592.928 byte, SHA-256 `86692a9f…3f99`, con `com.pampa.store.WEAR_APK`, senza `REQUEST_INSTALL_PACKAGES`, allineato a 16 KB.
   - Tutte e due firmate `d7a409a3…`.
+- **16/12 13:1x, la VM risponde di nuovo** (l'engine dice raggiungibile dalle 12:47). I due giri 3 sono ripartiti da soli e hanno fatto il push:
+  - Soloist `c9294a39`: interruttore S2 solo nella `.e4`, `soloist_page_summary` rimessa;
+  - AirPods `af669131`.
+
+  Le loro corse complete sono in coda sulla VM.
+  - **Merge di prova** `t3/fluidify-prova-16-12-g3` (`40d19a14`): due conflitti risolti col lato AirPods (`SettingsScreen.kt`, `ReviewWrappedShareLifetimeTest.kt`).
+  - **Revisioni partite** sul PC, in sola lettura: Opus 5.5 e Astra xhigh, sui due rami e sul merge.
+  - **Nuova regola dell'engine:** niente Gradle sul PC senza chiederglielo prima. Gli ho chiesto il via per compilare sul PC una `.e4` dal merge dei giri 3, che va firmata con la chiave del PC. Se dice no, la prova delle 14 usa `e9604857`.
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
