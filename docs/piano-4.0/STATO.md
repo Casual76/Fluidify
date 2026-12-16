@@ -194,6 +194,38 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
   - **Merge di prova** `t3/fluidify-prova-16-12-g3` (`40d19a14`): due conflitti risolti col lato AirPods (`SettingsScreen.kt`, `ReviewWrappedShareLifetimeTest.kt`).
   - **Revisioni partite** sul PC, in sola lettura: Opus 5.5 e Astra xhigh, sui due rami e sul merge.
   - **Nuova regola dell'engine:** niente Gradle sul PC senza chiederglielo prima. Gli ho chiesto il via per compilare sul PC una `.e4` dal merge dei giri 3, che va firmata con la chiave del PC. Se dice no, la prova delle 14 usa `e9604857`.
+- **`.e4` dei giri 3 compilata sul PC alle 13:1x** (eccezione una tantum dell'engine: la chiave di debug `d7a409a3…` sta solo sul PC). `Fluidify-prove\fluidify-e4-40d19a14.apk`, 73.553.806 byte, SHA-256 `7dd5120b0e4b595fd13e88494528028d0513935dc1a10ada3e83a59c1797c9db`, dal merge `40d19a14`. Controllo preliminare dell'engine PASS.
+- **Prova sull'S25 con Alessio e AirPods, 13:08–13:28 del 16/12** (`ESITI-16-12.md`). «S25 libero» mandato all'engine alle 13:28.
+  - **OK:**
+    - Soloist suona negli AirPods (S1 chiuso: una sola richiesta di focus);
+    - pausa e ripresa allo stesso punto;
+    - AirPods collegati da soli in ~4 s dopo il permesso, senza tasto Collega;
+    - anelli pieni, menu cuffie pulito;
+    - pillola, titolo e FLAC senza sovrapposizioni;
+    - Daily Mix senza «Rimuovi dalla playlist»;
+    - Impostazioni senza testo di troppo.
+  - **KO · S2 sulle liste interne:** ON suona il brano ma la coda diventa lo stesso brano ×3; OFF lascia Soloist fermo e il mini player vuoto. Con una playlist vera il Play con le pagine funziona.
+  - **Da sistemare:**
+    - dopo un riavvio dell'app Soloist si accende 17 s dopo il primo Play (intanto suona librespot, che resta `sounding=true` anche dopo il passaggio);
+    - la prima volta dopo l'aggiornamento quel Play è rimasto in pausa;
+    - l'avviso «una sola app di controllo» non compare;
+    - immagine degli auricolari tagliata in alto.
+  - **La `.e4` `40d19a14` resta sul telefono** (Alessio), con Soloist collegato. Volume musica a 9 invece di 12 con gli AirPods collegati: non toccato.
+- **Revisioni dei giri 3 arrivate alle 13:2x** (`revisioni/S25/GIRO3-OPUS.md`, `GIRO3-ASTRA.md`): tutti e due «da unire dopo i ritocchi» per Soloist, AirPods e merge.
+  - **In comune:** Avanti e Indietro rifiutati durante la prova di Soloist (`KEEP_SOUNDING` prima di `leaving()`). Load revocato che pubblica comunque un contesto.
+  - **Opus:** avviso AirPods che torna a ogni rientro dopo Annulla; `blockedAt` a 0.
+  - **Astra, punti alti:**
+    - pulsante che non ferma la musica dopo una riconnessione;
+    - ripresa decisa su uno stato vecchio;
+    - attivazione tardiva della prova presa per un trasferimento.
+  - **Astra, punti medi:**
+    - ripresa consumata prima della consegna;
+    - Play che riapre il PCM prima del seek;
+    - riconnessione dimenticata dopo 5 s;
+    - evento di un altro dispositivo;
+    - permesso durante l'introduzione;
+    - crediti dello stesso artista.
+  - Le corse finali dei giri 3 sono ancora in corso sulla VM. **Prossimo passo:** giro 4 sulla VM con Astra quando i giri 3 chiudono, poi unione in `t3/fluidify-4`.
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
