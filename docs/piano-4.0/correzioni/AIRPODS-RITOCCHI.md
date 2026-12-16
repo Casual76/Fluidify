@@ -532,3 +532,94 @@ Le due corse complete su `126afed7` hanno eseguito tutti i task di test richiest
 - **Con Soloist**, `air5-con-verifica`. Runner 0 in 18 min 39 s, coda 22 min 3 s. 539 task, 12 eseguiti. Gradle ha trovato aggiornati i due APK debug e il controllo del manifest release. Ho ricontrollato l’integrità degli APK e le librerie per le due architetture.
 - **Senza Soloist**, `air5-senza-verifica`. Runner 0 in 15 min 11 s, coda 35 min 52 s. 428 task, 5 eseguiti. Controllo del manifest release aggiornato.
 - Gli XML di entrambe le corse sono successivi all’avvio dei rispettivi lotti. Nessun fallimento, errore o caso saltato. Le prove App e Wear coincidono per classe e nome. In entrambe passano tutte le 51 prove S25, la scrittura fallita, il ritorno della coppia preferita in tutti e tre gli ordini e le prove precedentemente fallite del vetro e della ripresa locale.
+
+## Giro 6
+
+Base `ea864d48` sul ramo `t3/fluidify-airpods-giro6`, Fluid Engine R38. Rilievi di [Opus](https://github.com/Casual76/Fluidify/blob/6327f5f5/docs/piano-4.0/revisioni/S25/GIRO5-AIRPODS-OPUS.md) e [Astra](https://github.com/Casual76/Fluidify/blob/6327f5f5/docs/piano-4.0/revisioni/S25/GIRO5-AIRPODS-ASTRA.md).
+
+### Volontà dell’utente e lettura dei dati esistenti
+
+La chiave privata `airpods_runtime_v1/runtime_v1` resta la stessa. Il formato 6 di `AirPodsRuntimeCodec` salva separatamente `start.userStop` e `start.interruption`. Stop, Disabilita e Dimentica in Fluidify impostano il primo campo. Una revoca, un errore di chiusura o un’uscita di processo possono modificare soltanto il secondo. Possono coesistere. La pagina mostra «Arrestato» per la scelta dell’utente. Il servizio verifica entrambi i campi e la generazione del consenso. Al primo ingresso utile con permesso e consenso validi può ritirare l’interruzione. Deve comunque attendere il rilascio del trasporto, il termine delle operazioni multimediali e la distruzione del servizio precedente.
+
+I formati da 1 a 5 vengono interpretati alla lettura e riscritti nel formato 6 alla successiva modifica. `USER_STOP`, `DISABLED` e `UNPAIRED` restano volontari. Si conservano gli indirizzi esclusi dal Dimentica di Fluidify. `REVOKED`, `UNCLEAN_PROCESS`, `START_FAILED` e **`USER_REQUESTED_EXIT` sono recuperabili**. Quest’ultimo valore nei vecchi dati è ambiguo. Per la decisione di Alessio si recupera anche il raro Stop autentico che il giro 4 aveva già sovrascritto con quel codice. Non esiste un dato con cui riconoscerlo. Per le esclusioni già scritte come Dimentica manca anche l’origine della rimozione. Conservarle protegge le scelte già fatte in Fluidify.
+
+### Rilievi e prove
+
+Le prove usano Android simulato, il controller e il protocollo di produzione. Le nuove prove della base sono in `a4f92cd1`. I nomi senza classe appartengono ad `AirPodsAutomaticReconnectTest`.
+
+| Rilievo | Comportamento e prova |
+|---|---|
+| Opus 1, Astra 2 | Il ricevitore A2DP resta iscritto durante la revoca. Un aggiornamento può riparare l’iscrizione preesistente. Ogni consegna simulata consulta davvero lo stato del componente. `androidSettingsGrantWakesAColdReceiverWithNoAppOpening`, `liveReceiverRestoresPermissionBeforeAdmission`, `updateRepairsReceiverDisabledByEarlierRevocationWithoutReadingBluetooth`. |
+| Opus 2 | Solo la perdita confermata dell’abbinamento Android ritira la selezione. Conserviamo verifica e preferenze per riconoscere la coppia al ritorno, anche prima che Android aggiorni i servizi Bluetooth. Nessuna esclusione o richiesta di eliminare l’associazione. `androidRebondRestartsEvenWithoutCachedUuids`, `forgetThenResumeNeverChoosesTheForgottenAddress`. |
+| Opus 3, Astra 5 | Uscita e scadenza concludono la verifica. Il primo tentativo di controllo della stessa connessione resta disponibile. `leavingPairVerificationNeverStopsTheNextLink`, `S25DiscoveryTest.manualExpiryIsNotStop` e `manualVerificationPromotesTheSameAudioConnectionOnce`. |
+| Opus 4, Astra 1 | La scelta rimane leggibile anche dopo un errore. `stopSurvivesTechnicalFailureOnDisk`, `stopAndDisableSurviveRebondAndVerification` e `AirPodsCleanupPersistenceTest.oldStopsAndRecoverableInterruptionsAreIndependentAfterUpgrade`. |
+| Opus 5, Astra 8 | L’host serializza gli aggiornamenti e rilegge i dati cambiati durante le operazioni sospese. `AirPodsHostSnapshotTest.changingConsentDuringTheLastReadRetriesWithoutAnotherEvent` e `AirPodsHostProtocolTest.refreshSuspendedOnAssociationsCannotPublishAnExpiredValue`. |
+| Opus 6 | Cambiare opzioni conserva la riconnessione già osservata. `configurePreservesTheNewLinkAcrossEof`. |
+| Astra 3 | Il servizio registra la prenotazione prima di accodare il lavoro. Aggancio, Stop e distruzione riguardano quella prenotazione. La chiusura usa `stopSelfResult(startId)`. `serviceOwnsItsGenerationBeforeTheAttachWorkerRuns`, `receiptOfStopBeforeAttachFencesTheQueuedWorker` e `staleStopAndFinishCannotRetireTheNewStart`. |
+| Astra 4 | La richiesta resta in attesa anche oltre dieci secondi fino alla conferma effettiva di `onDestroy()`. `S25DiscoveryTest.delayedReaderDoesNotReplaceDestructionAfterTenSeconds`. |
+| Astra 6 | Ogni ingresso che avvia il controllo consuma la stessa connessione. `lateConnectingWorkerAlreadyConsumedTheManifestConnection` e `openingBeforeManifestConsumesTheSameLinkEvenAfterFastEof`. |
+| Astra 7 | Alla disconnessione della coppia selezionata il ricevitore rivaluta il profilo e passa all’unica altra coppia verificata, anche a schermo spento. `disconnectHandsOverToTheOnlyOtherVerifiedPairInBackground`. |
+| Astra 9 | L’host legge profilo e associazioni su IO dopo il consenso. Prima, la proposta automatica verifica solo la compatibilità degli abbinamenti leggibili. `AirPodsHostSnapshotTest.noProfileBeforeConsentAndProfileRequestedOutsideMain`. |
+| Astra 10 | I crediti condivisi mantengono i link validi di B e X. I dati identificati del brano completano una voce parziale. `S25PlayerTest.sharedGuestDoesNotEraseTheNewLeadOrTheGuest`, `currentIdentifiedMetadataCompletesANameOnlyQueueEntry` e `consecutiveTracksByTheSameArtistKeepTheLinkWhenTheNewCreditsArrive`, di nuovo anche senza identificativo. |
+| Opus, chiusura lenta | Una chiusura riuscita in oltre due secondi registra `CLEANUP_SLOW`. Un vero errore richiede di concludere la pulizia prima della ripresa, anche nello stesso processo. `S25DiscoveryTest.expiryWithSuccessfulSlowCloseNeverSavesAStop` e `confirmedCleanupRecoversStartFailureInTheSameProcess`. |
+| Opus, avviso | Con Bluetooth spento la decisione resta aperta fino a una lettura attendibile. `S25AccessTest.bluetoothOffLeavesTheDecisionOpenUntilTheNextResume`. |
+| Opus, diagnostica | Osservare un’uscita durante un controllo ordinario non la riconosce come autorizzata per la diagnostica. `AirPodsQualificationGateTest.platformCheckCannotConsumeExitBeforeDiagnosticAdmission`. |
+| Stop volontario a verifica in corso | Riattiva riapre la scoperta anche con selezione ancora priva di verifica. La verifica manuale da sola lascia intatto lo Stop. `explicitResumeRemainsAvailableAfterStoppingAnUnverifiedSelection`. |
+
+### Cause delle due prove intermittenti
+
+**Scadenza dopo aggiornamento, riga 138.** Ho confrontato le stesse condizioni alla scadenza con la classe `S25DiscoveryTest`. La prova originaria osservava la scomparsa dell’ammissione, che può precedere la fine della pulizia. Ora attende la decisione sotto lo stesso blocco del controller e controlla sia la scelta sia la causa tecnica. La prova della lettura trattiene la seconda lettura dopo `close()`. Quella della chiusura lenta fa avanzare di tre secondi l’orologio di Android durante la chiusura riuscita. Non occorre caricare la VM per riprodurre i due casi.
+
+| Caso | Prima di `0d972305`, codice `425734f4` | Giro 5, `ea864d48` | Giro 6 |
+|---|---|---|---|
+| `missingEvidenceAfterUpdateExpiresWithoutForgetting`, ordine libero | Passa | Passa | Passa |
+| `expiryWaitsForReaderWithoutBlockingConsent`, lettore trattenuto | `START_FAILED` | Passa | Passa |
+| `expiryWithSuccessfulSlowCloseNeverSavesAStop`, chiusura lenta | Non eseguita | `START_FAILED` | Passa |
+
+La gara chiusa in `0d972305` può quindi spiegare anche il fallimento alla riga 138 sui rami derivati dal giro 4. Il giro 5 aveva inoltre una seconda causa riproducibile, la soglia dei due secondi, rimossa qui. La sola asserzione storica non contiene né durata né ordine di uscita del lettore, quindi non consente di attribuire con certezza quel singolo episodio. Il caso dei dieci secondi è diverso ancora. Si perdeva una richiesta trattenuta se il lettore finiva dopo la scadenza e il servizio era ancora in attesa di distruzione. Ora la prova aspetta il rilascio effettivo della prenotazione prima di verificare che manchi ancora la conferma del servizio.
+
+**Scrittura fallita, correzione della spiegazione di `126afed7`.** Il repository pubblica insieme `SEND_FAILED` e `FAILED`. Il valore effettivo torna subito al 40 ricevuto. Aspettare `CLOSED` nascondeva un aggiornamento obsoleto della pagina. Con la lettura delle associazioni sospesa ho riprodotto il 37 sul vecchio host. Bloccando anche il rilascio dopo il fallimento della scrittura ho registrato le pubblicazioni **37, poi 40**. Il nuovo host pubblica solo 40 in quella fase. `AirPodsHostProtocolUiTest.realWriteFailureWithdrawsIntentAndClosesControlsWithoutEcho` controlla di nuovo il 40 durante `SUBSCRIBED`, prima di consentire la chiusura, poi controlla la fine della sessione, la scomparsa del cursore e l’assenza di altri invii.
+
+### Corse sulla VM
+
+Tutto tramite `gradle-slots`, Java 21, `JAVA_TOOL_OPTIONS="-Duser.language=it -Duser.country=IT"` e `bash gradlew.lf -Pkotlin.daemon.jvmargs=-Xmx4096m --max-workers=2 --no-daemon --no-watch-fs --no-build-cache --continue`. Le richieste iniziali `air6-base` e `air6-mirati` sono terminate con 143 in coda, prima di eseguire Gradle. Ho atteso la conclusione delle corse sostitutive.
+
+| Lotto | Codice e risultato |
+|---|---|
+| `air6-base2` | `a4f92cd1`, solo prove sulla base del giro 5. **112 su 142**, 30 fallimenti in nove classi eseguite. Si osservano due avvii per una sola connessione, zero ripartenze dopo il permesso esterno, `START_FAILED` al posto di `USER_STOP`, una promozione mancata e 37 invece di 40. |
+| `air6-mirati2` | `4cb2b3a3` con Soloist. **321 su 324** in 28 classi. Passano tutte le 30 regressioni. Tre casi di `AirPodsStopMainGateRegressionTest` si aspettavano ancora che il thread principale si fermasse nel controllo di tracking durante la lettura della pagina. |
+| `air6-earlier` | Codice di produzione `425734f4` con le barriere del giro 6. **1 su 3**. Passa la scadenza libera, falliscono la lettura trattenuta e l’osservazione delle pubblicazioni dopo scrittura fallita. |
+| `air6-mirati3` | `a0ac4585` con Soloist. **94 su 95**. Con `ce363a42` la pagina deve interrogare le associazioni fuori dal main. La prova crea in parallelo la contesa sul main tramite lo stesso controllo reale, conservando i controlli su proprietario del blocco, stallo e chiusura. Tutti e tre gli ordini passano. Fallisce la nuova prova di Riattiva dopo Stop a verifica in corso, corretta in `ac9b2323`. |
+
+### Corse complete sul commit finale del codice
+
+`ac9b2323` in entrambe le configurazioni. Il commit successivo aggiunge soltanto questa sezione. Prima delle corse ho confrontato il contenuto dei 10.096 file copiati per la seconda configurazione, inclusi R38 e il wrapper LF. Le due cartelle hanno risultati separati. Ho verificato anche i due valori di `SOLOIST_RUNTIME` nei rispettivi `BuildConfig`.
+
+| Modulo | Con Soloist | Senza Soloist |
+|---|---:|---:|
+| App | 3.012 / 3.012 | 3.012 / 3.012 |
+| Wear | 204 / 204 | 204 / 204 |
+| Protocollo Wear | 97 / 97 | — |
+| Core | 63 / 63 | — |
+| Soloist | 283 / 283 | — |
+| **Totale** | **3.659 / 3.659** | **3.216 / 3.216** |
+
+- **`air6-con`**, runner 0 in 25 min 16 s, coda 6 min 27 s. Con `-Pfluidify.soloist=true -Pfluidify.coreAbis=arm64-v8a,armeabi-v7a` sono riusciti `:app:assembleDebug`, `:wear:assembleDebug`, `:app:checkReleaseManifestComponents`, `:wear-protocol:test`, `:soloist:testDebugUnitTest`, `:core:testDebugUnitTest`, `:wear:testDebugUnitTest` e `:app:testDebugUnitTest`. 539 task, 234 eseguiti. Verificati integrità ZIP, presenza del manifest e librerie dei due APK. `libsquarecore.so` è presente per entrambe le architetture in Wear e per arm64 nel telefono.
+- **`air6-senza`**, runner 0 in 18 min 49 s, coda 13 min 11 s. Sono riusciti `:app:checkReleaseManifestComponents`, `:app:testDebugUnitTest` e `:wear:testDebugUnitTest`. 428 task, 125 eseguiti.
+- Ho contato i singoli casi negli XML prodotti dopo l’avvio di ciascun lotto. Le classi e i nomi delle prove App e Wear coincidono. In entrambe passano tutte le 59 prove S25, le 30 regressioni della base e tutti i casi falliti nelle corse intermedie. Nessun errore, fallimento o caso saltato.
+
+### Limiti e prossima prova sull’S25
+
+Tutti i rilievi richiesti hanno una correzione. Nessun cambiamento a `AndroidManifest.xml`, ai manifest di distribuzione, a `SquareApp.kt` o all’engine. Il componente esistente riceve già gli eventi necessari quando è abilitato. Il registro `AirPods` usa solo codici fissi. `bluetoothGrantAfterRevocationRestartsAndLogsOnlyReasons` confronta tutte le righe con l’elenco ammesso.
+
+Il recupero avviene al primo ingresso utile. Se Android non consegna eventi, tiene fermo il pacchetto dopo un arresto forzato o rifiuta l’avvio in background, il solo cambio di permesso non garantisce un risveglio immediato. Una lettura che non termina mai o una distruzione mai confermata trattiene la prenotazione per evitare due canali contemporanei. Senza identificativo del brano, nomi e link identici possono appartenere a metadati in ritardo. Si conservano i crediti coerenti della sorgente che fornisce solo le liste di nomi e link con il titolo corrente. Il solo cambio di titolo con un vecchio URI principale separato non basta a confermare il link di un omonimo.
+
+Nessuna installazione o pubblicazione dalla VM. Sul telefono, in ordine di utilità, restano da provare questi casi.
+
+1. Aggiornare sul posto a cuffie collegate conservando i dati. Prima di aprire Fluidify e senza toccare Riattiva, controllare il ritorno di rumore, batteria e pillola. Confrontare con il primo ingresso nell’app.
+2. Revocare e ridare Dispositivi nelle vicinanze dalle Impostazioni di Android ad app chiusa. Riaprire la custodia senza aprire l’app. Ripetere da Accesso Bluetooth → Continua → Consenti. Cercare `Control access restored reason=REVOKED` se la revoca era stata registrata, poi `Control started` e i dati effettivi delle cuffie.
+3. Premere Stop dalla notifica con la pagina aperta. Verificare che si aggiorni e che lo Stop resista a nuovo collegamento, aggiornamento, riavvio e cambio di permesso. Ripetere con Disabilita e Dimentica. Verificare Riattiva dopo uno Stop durante la prima verifica.
+4. Togliere l’abbinamento dalle impostazioni Bluetooth e rifarlo. La coppia deve ripartire da sola. Dopo Dimentica in Fluidify deve restare esclusa.
+5. Con schermo spento chiudere e riaprire rapidamente la custodia, passare al Mac e tornare. Cambiare un’opzione durante la riconnessione. Verificare una sola notifica e provare il suo Stop. Con due coppie verificate, lasciare collegata solo la seconda.
+6. Distinguere la morte del processo con audio attivo, l’arresto forzato seguito dall’apertura e il riavvio seguito dallo sblocco. Provare anche Bluetooth inizialmente spento e poi riacceso.
+7. In Diagnostica interrompere la verifica con Indietro e Home, poi ripeterla fino alla scadenza con e senza dati completi. Controllare che la verifica riuscita porti ai comandi e che l’interruzione non mostri uno Stop. Nel player controllare i link di due brani con un ospite in comune e di artisti omonimi.
