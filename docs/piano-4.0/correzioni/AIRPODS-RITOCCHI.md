@@ -311,6 +311,25 @@ Usare la .e4 del PC con il certificato abituale. Per l'avvio pulito usare un pro
 6. **Barra del lettore.** Su Daily Mix 3 osservare la copertina mentre entra ed esce la pillola. Toccare la sorgente. Passare da FLAC a karaoke e tornare indietro. Verificare l'artista al primo Play e dopo due cambi, compresi i collegamenti. Confrontare il menu su una playlist propria modificabile e una senza permesso di modifica.
 7. **Titolo hindi.** Scorrere Impostazioni › App con e senza abbinamento in corso. Confrontare il titolo compatto con la cattura indicata nella FY.
 
+### Cosa falliva sulla base
+
+Ho ripetuto i casi sulla base dopo il riavvio. In `air3-rosso3` sono passate 78 prove su 113, con **35 errori** in 7 min 22 s dopo 18 min 25 s di coda. Ho controllato i 1.385 file di produzione e di configurazione della copia contro Git. Le prove usano le firme disponibili in `fe279b90`.
+
+| Casi | Risposta prima della correzione |
+|---|---|
+| Astra 1, 7 | Sia a interruttore spento sia a servizio assente arrivava `NONE` invece di `UNKNOWN`. Il componente risultava abilitato anche senza l'abbinamento verificato. |
+| Opus N1, Astra 5 | Dopo Annulla e Indietro l'avviso non ricompariva. Con permesso già concesso la pagina non conteneva Accesso Bluetooth. |
+| Opus N2, Astra 2, 8 | Dopo Stop restava un avvio invece di due e mancava Riattiva. Il blocco restava anche dopo Dimentica, revoca o uscita prima della verifica. Revocando mentre Android restituiva l'elenco vuoto, invece, al ritorno del permesso partiva un avvio invece di zero. |
+| Astra 3, 4 | Un solo avvio invece di due per entrambi gli ordini e per la distruzione tardiva. Dopo l'arrivo della coppia preferita era stata salvata quella della sonda. |
+| Astra 6, Opus N6 | Dopo errore e Dimentica la memoria conteneva ancora letture di INFORMATION. Alla risposta di modello sconosciuto scadeva l'attesa della chiusura immediata. |
+| Astra 9, 10, Opus N8 | Dopo l'aggiornamento l'apertura dava zero avvii. Nel percorso dal servizio i comandi tornavano disponibili prima della nuova verifica. Il servizio ricreato restituiva `START_NOT_STICKY` e non registrava la revoca. Con autorizzazione scaduta mancava la promozione. |
+| Opus N7, N9, Astra 14 | Nessun gestore degli errori del processo. Accesso al gestore dei componenti con il blocco del gate ancora preso. Zero chiusure del proxy invece di una. |
+| Opus N3, Astra 11 | La prima prova della riga non trovava il punto di misura aggiunto nel giro 3. Ho ripetuto la prova sulla sola posizione della copertina. Il bordo passava da 141 a 117 px in un fotogramma, senza posizioni intermedie. Al passaggio diretto a FLAC apparivano entrambi i badge già al primo fotogramma. |
+| Opus N4, Astra 15 | La modalità tedesca di cancellazione scendeva a 6,07 sp al 150%. Quella adattiva hindi a 7,44 sp al 200%. Il minimo atteso era 8,8 sp. |
+| Astra 12, 13 | Al nuovo aggiornamento tornava «Old» al posto della riga vuota. Mancava il permesso della singola playlist nella pagina. Togliendo quel permesso dopo il tocco sul menu partiva ancora una richiesta di rimozione. |
+
+In `air3-rosso4` ho eseguito sulla base solo la prova del movimento della copertina e quella di Indietro su Wrapped. In 1 min 26 s la prima ha mostrato il salto, la seconda è passata riproducendo sia la riga del dispatcher sia la traccia del flusso non registrato. Questo distingue l'eccezione nel test dal gestore mancante nel controller.
+
 ### File toccati nel giro 3
 
 Nei percorsi dell’app, `…` indica `java/dev/lelonio/square`.
@@ -325,7 +344,7 @@ Nei percorsi dell’app, `…` indica `java/dev/lelonio/square`.
 - `app/src/main/…/ui/airpods/host` — `AirPodsHost.kt`, `AirPodsHostComposition.kt`.
 - `app/src/main/…/ui/player` — `PlayerScreen.kt`, `PlayerState.kt`.
 - `app/src/main/…/ui/playlist` — `PlaylistEdits.kt`.
-- `app/src/test/…/airpods/runtime/android` — `AirPodsAutomaticReconnectTest.kt`, `AirPodsComponentsTest.kt`, `AirPodsForegroundRestoreTest.kt`, `AndroidBluetoothReadinessTest.kt`.
+- `app/src/test/…/airpods/runtime/android` — `AirPodsAutomaticReconnectTest.kt`, `AirPodsComponentsTest.kt`, `AirPodsForegroundRestoreTest.kt`, `AirPodsOrdinaryWiringTest.kt`, `AndroidBluetoothReadinessTest.kt`.
 - `app/src/test/…/airpods/runtime/media` — `C9ExternalProfileObservationTest.kt`, `C9ProfileRequestShadow.java`.
 - `app/src/test/…/airpods/runtime/storage` — `AirPodsCleanupPersistenceTest.kt`.
 - `app/src/test/…/ui/airpods` — `AirPodsNoiseLabelTest.kt`, `S25AirPodsTest.kt`.
