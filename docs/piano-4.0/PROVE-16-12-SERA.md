@@ -15,7 +15,15 @@ APK: `C:\Users\casua\Documents\Fluidify-prove\fluidify-e4-5c8310ab.apk` (79.707.
 | Q4 · AirPods | Pagina AirPods: auricolari e custodia interi (cima e coperchio), anelli al loro posto. Riga «Accesso Bluetooth»: compare l'avviso «una sola app di controllo»; Continua avvia la scoperta. Annulla, uscire e rientrare nell'app: l'avviso **non** torna da solo. Se Alessio vuole, e solo col suo sì: revoca di `BLUETOOTH_CONNECT` della sola `.e4` per vedere l'ordine avviso → Continua → finestra di Android → Consenti → collegamento automatico |
 | QR | Ripristino: pausa, valori di Q0 verificati, `dev.pampa.fluidify` intatta, `.e4` tenuta o tolta come dice Alessio, registro fermato, `device_close(shutdown=false)`, «S25 libero» con l'ora all'engine |
 
-Le chiamate, il trasferimento al PC e la caduta del canale (punti 5 del rapporto Soloist) si fanno solo se resta tempo e se Alessio vuole.
+Le chiamate, il trasferimento al PC e la caduta del canale (punto 5 del rapporto Soloist) si fanno solo se resta tempo e se Alessio vuole.
+
+**Aggiunte dalla revisione Astra del giro 4** (`revisioni/S25/GIRO4-ASTRA.md`, §8), da fare se il tempo basta:
+- in Q2, lista di almeno 30 brani: partenza anche dal primo (29 aggiunte), e una lista con due copie consecutive dello stesso brano;
+- in Q2, Pausa **subito** dopo la scelta del brano, poi Play: la lista deve restare intera (problema 1);
+- in Q3, Avanti anche subito dopo la fine degli 8 s (problema 2);
+- in Q1, app aperta almeno 90 s senza Play.
+
+Aspettare sempre più di 8 s prima di giudicare una coda.
 
 ## Regole (engine, 16/12)
 
