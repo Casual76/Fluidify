@@ -436,3 +436,87 @@ Ho contato gli XML delle due configurazioni separatamente. In entrambe sono pass
 4. **R1, focus e passaggio.** Ricontrollare sul giro 5 i tempi di apertura, disponibilità e primo Play già misurati sul giro 4. Ripetere senza ascolto per almeno 90 s, poi con un download. Misurare dati e batteria. Provare Pausa e salti durante il passaggio e subito dopo gli 8 s, ripresa dopo una pausa lunga, chiamata, perdita del canale prima e dopo il primo PCM e trasferimento al PC. Verificare in cuffia l’assenza di eco o silenzio prolungato e nel registro la pausa locale di librespot.
 
 Nessun registro grezzo del telefono è necessario nel repository.
+
+## Giro 6
+
+Ramo `t3/fluidify-soloist-giro6` da `f4a4e791`. Ho letto le due revisioni S25 del giro 5 e gli esiti del Galaxy da `origin/t3/fluidify-4` a `da38103f`, oltre alla sezione precedente su questo ramo. I riscontri del telefono riguardano il giro 4. Le nuove prove sono state eseguite sulla VM con un processo simulato. Il contratto del Soloist reale è ancora da misurare.
+
+### Cinque regole e ciclo della selezione
+
+1. **Ogni Play ha una fine.** Occorrono il brano e una nuova scrittura audio. In mancanza di conferma rientrano in librespot lista, indice, intenzione e punto richiesto. Una pausa o un trasferimento effettivo fermano il recupero.
+2. **La coda manuale segue il brano corrente.** Le occorrenze aggiunte da telefono, orologio e PC precedono la continuazione della lista. Due aggiunte volontarie dello stesso URI restano due. Il consumo di una voce la toglie dalle aggiunte in attesa.
+3. **La continuazione automatica appartiene solo alla scelta che l’ha creata.** La nuova scelta la sostituisce o la pulisce. Finché manca la conferma, Avanti usa la destinazione assoluta della lista o passa a librespot.
+4. **I comandi di Soloist e del rientro restano sul telefono.** Il player ricorda il dispositivo verificato anche quando sparisce dal selettore. Il rientro ricontrolla il proprietario di Connect prima di attivare e prima di caricare. Un PC che ha preso la musica la mantiene.
+5. **Vince l’ultima intenzione.** Il cambio di brano o di selezione, Pausa, Stop e il rilascio revocano il tentativo precedente. Un’aggiunta o rimozione futura conserva la scadenza del brano. Le attivazioni di Play ritirati sono riconoscibili per dispositivo e URI per 30 secondi, entro la sessione dell’account.
+
+**Ciclo.** Media3 consegna la lista a `SoloistQueue`. In pausa resta preparata. Il Play o il salto assoluto crea in `SoloistPlayer` un tentativo con una generazione propria. Il worker seriale fa partire la scadenza all’invio. Prima della conferma gli stati vuoti non cancellano la scelta. Una playlist può passare a un altro brano disponibile della pagina. Il brano in riproduzione apre la verifica separata della coda. La prima scrittura PCM chiude il controllo dell’avvio. Una lista interna senza brano ha 8 s, una playlist o un brano dichiarato in riproduzione senza audio hanno 30 s. La prova in cui librespot sta ancora suonando conserva il suo limite di 8 s. Una ripresa manuale senza risposta ha 6 s. Quando c’è una pausa la selezione resta disponibile. Quando fallisce l’avvio, il servizio ricontrolla player, generazione, account e focus prima di consegnare a librespot la lista aggiornata. Una nuova scelta sostituisce l’intero tentativo.
+
+### Coda e limiti del protocollo
+
+- Il player prende una fotografia Connect anche prima del Play, perché il dispositivo può tenere o svuotare la coda manuale. Le righe manuali mantengono `EXTRA_PLAY_NEXT` nella timeline e gli indici nel salvataggio. Non entrano una seconda volta nella pagina del contesto.
+- La sostituzione usa una fotografia coerente di dispositivo, brano, cronologia, revisione e voci successive. Prima della scrittura il worker ricontrolla la fotografia. La finestra automatica arriva a 78 voci, meno le manuali e le altre righe da conservare. A 80 la lettura potrebbe essere troncata e una sostituzione distruttiva è vietata. Il riempimento avviene a metà finestra.
+- Un solo invio per modifica. Le letture successive cercano la sequenza degli URI inviata, nell’ordine, distinguendo il prefisso manuale. Per riconoscere gli UID riscritti anche dopo il riavvio restano nel privato di Soloist impronte SHA-256 di UID e URI, separate per account e dispositivo. Si cancella il registro delle occorrenze dimenticando l’abbinamento. Il registro di prova distingue `S2 set_queue`, `S2 queue confirmed`, `S2 queue confirmed rewritten`, `S2 set_queue rejected`, `S2 set_queue ignored`, `S2 truncated` e `S2 snapshot unavailable`.
+- Dopo un rifiuto o 5 s senza riscontro dell’invio, la lista passa a librespot. Una fotografia indisponibile per una lista interna ha un limite di 20 s. Anche una sostituzione non sicura porta al ripiego. Il processo che non riesce a gestire la coda non riceve altri Play di liste interne. Un nuovo processo può riprovare. Se manca Connect, il ripiego su un singolo URI via WebSocket perderebbe opzioni e lista. Si usa il rientro locale.
+- **Limite misurabile.** Senza verifica atomica della revisione da parte del ricevitore, nessun client può recuperare una riga che un PC inserisce e che il ricevitore sovrascrive fra due letture senza mai pubblicarla. La prova di concorrenza copre la riga osservata durante l’invio, sia con sia senza controllo della revisione. Analogamente non si può copiare in librespot un’eventuale coda oltre la parte visibile. Non si sovrascrive la fotografia piena. Le aggiunte senza marchio del giro 4 restano indistinguibili da quelle manuali, quindi vengono conservate. Un trasferimento volontario dello stesso URI sullo stesso dispositivo durante i 30 s di protezione può coincidere con l’eco di un comando ritirato.
+
+### Revisioni e controprove
+
+Le prove del player sono in `SoloistLostListPlayerTest`, quelle di servizio in `PlaybackServiceReviewTest`. Il simulatore produce `idle` senza brano, `track_changed`, `buffering`, poi `playing` oppure `paused`, con `is_active=false` come valore predefinito. Distingue cronologia, brano attuale, finestra WebSocket e lettura Connect limitata a 80. Riscrittura degli UID, conservazione della coda, gestione della revisione, ritardo ed esito del comando sono indipendenti.
+
+| Punto | Correzione | Prova |
+|---|---|---|
+| Opus 1, Astra 3 | L’idle iniziale del Mix conserva il tentativo. Avanti non usa la vecchia testa. Un residuo riconosciuto all’avanzamento fa recuperare l’indice corretto. | `idleAndImmediateNextCannotPlayTheOldSearchInTheMix`, `aPlaylistNeverAdoptsAResidualSearchTrackDuringCleanup` |
+| Opus 2, Astra 1 | La provenienza segue la singola occorrenza anche per album, nuova scelta, modifica prima dell’eco e rientro. | `manualRowsSurviveSearchAndMixAndAreConsumedExactlyOnce`, `aPhoneAdditionBeforeTheFirstEchoSurvivesAChangeOfList`, `aPhoneAdditionRemainsManualInTheFallbackAndOnDisk` |
+| Opus 3, Astra §3 | Riconoscimento della sequenza inviata e degli UID ricevuti. Nessun reinvio alla cieca. | `rewrittenOccurrencesAreLearnedEvenBeforeTheNextPlay`, `restartedAppRecognizesTheReturnedUidsAndPreservesTheManualCopy` |
+| Opus 4, Astra 2 | Manuali prima della lista, spazio riservato e nessuna sostituzione su una finestra piena. | `previousSecondSelectionAndPlaylistReplaceOnlyOurQueueRows`, `longTailLeavesRoomForThePcAndTheNextSelectionKeepsIt`, `noDestructiveReplacementOfAPossiblyTruncatedSnapshot` |
+| Opus 5 e 8, Astra 4 | Il tentativo sopravvive alle modifiche e richiede audio anche dopo un ascolto riuscito. | `aQueueEditKeepsTheOriginalPlayDeadline`, `everyPlaylistHasItsOwnDeadlineEvenAfterAudioAndAnEdit`, `anEmptyEchoAfterPlayingWithoutAudioDoesNotCancelRecovery` |
+| Opus 6, Astra 5 | Identità locale conservata dopo la morte del processo. Nella prova della chiamata entrambe le letture indicano lo stesso proprietario. | `deadSoloistIsStillThisPhoneWhileConnectCatchesUp`, `unavailableSoloistReturnsTheResumeToLibrespotOnlyAfterGain`, `unavailableSoloistCannotTakeTheResumeFromAPc` |
+| Astra 6 | Si ritira la proiezione parcheggiata e si imposta direttamente l’intenzione locale per Load. | `returningFromSoloistCannotResumeAParkedPcProjection`, `aDeadRendererProjectionCannotBecomeARemoteTargetAfterLocalLoad` |
+| Astra 7, ritocco Opus | Correlazione prima dell’adozione, anche per Play diretti e sullo stesso player. Scadenza degli elementi ritirati. | `directPlayAtNineSecondsCannotCancelPause`, `directPlayAtTwelveSecondsCannotUndoNext`, `directPlayAtTwentyFiveSecondsCannotUndoNext`, `lateDirectEchoCannotReplaceANewerConfirmedPlay`, `theSameSongCanBeTransferredWhenTheRetiredPlayHasExpired` |
+| Opus 7 | La pulizia non esclude l’intera playlist. Il rifiuto è legato alla selezione. | `skipDuringTrialDoesNotBlacklistTheFollowingTrack`, `skipDuringCleanupAfterTimeoutReleasesTheNativeGateSynchronously` |
+| Astra 8 | Spirc applica Ripeti tutto prima del riempimento all’indice già risolto. Su A-A-B, dalla seconda A segue B. | `repeat_all_load_of_second_a_continues_with_b` nel ricevitore Rust |
+| Astra 9 | Pausa di pulizia su IO con controllo di processo, player, dispositivo e proprietà sotto il monitor. | `test_cleanup_does_not_enter_the_engine_monitor_on_main`, controllo statico |
+| Astra 10 | Nessun logger Android nel core Rust compilato in release. Rimossi i dati segnalati dai messaggi Kotlin e nativi. Campioni R1 solo con DEBUG. | `test_native_logging_is_opt_in_for_debug_only`, `test_playback_logs_omit_ids_and_release_traffic`, `warmupLogIncludesElapsedTimeAndTrafficCounters` |
+| Opus 9 del giro precedente, Astra §5 | Rilascio del focus anche se la ripresa era ancora muta. | `aSilentResumeReleasesFocusOnDisconnect`, `playbackEchoWithoutPcmAfterResumeAlsoHasADeadline` |
+| Ritocco Opus, Astra §4 | Eliminato il secondo riempimento fallibile di Ripeti prima di notify. Il lock del cluster termina prima della serializzazione. | `test_load_cannot_exit_before_notify_for_a_repeat_refill`, `test_cluster_lock_is_dropped_before_formatting_queue_rows`, controlli statici |
+| Dubbi sul contratto | Rifiuto, mancata applicazione e aggiunta del PC durante una scrittura senza garanzia sulla revisione. | `anUnsupportedReplacementReturnsTheWholeListAndIsNotTriedAgain`, `anIgnoredCommandDoesNotDisableTheNextProcess`, `aPcAdditionObservedDuringAnUncheckedWriteCannotBeLost` |
+| Dubbi su ripresa, WebSocket e trasferimento | Conferma locale fresca anche con active falso. Conservazione di posizione e finestra ricevuta. Nessun Play WebSocket privo di opzioni al posto del Play Connect. | `anInactiveLocalRendererCanResumeAfterACall`, `reconnectNeverResumesAnotherSongOrDevice`, `aTransferredQueueRestartsAtItsPlaceWhenTheRendererIsEmpty`, `failedConnectCannotPlayABareUriWithInheritedOptions` |
+
+### Sequenze casuali riproducibili
+
+`seededSelectionsAndInterruptions` esegue 16 sequenze da `0x525600`, con un modello separato delle aggiunte manuali e del resto della selezione. Mescola liste e playlist, salti in entrambe le direzioni, pause, perdita e ritorno del focus, aggiunte da telefono e PC, rimozioni, consegne ritardate e finestre vecchie. Controlla ogni prefisso, incluse le scritture PCM, la destinazione delle sostituzioni, la coda del dispositivo, la selezione da riconsegnare e infine lo spegnimento del processo. Stampa seme e sequenza al primo errore. Due casi ridotti sono rimasti come prove fisse.
+
+- `5395968`, playlist, aggiunta, due avanzamenti e Indietro. Una voce già consumata tornava in coda. `previousAfterAManualTrackDoesNotEnqueueItAgain` controlla che resti la playlist.
+- `5395969`, lista interna, aggiunte da PC e telefono, Indietro. Sul dispositivo le due aggiunte erano al posto giusto, nella consegna locale erano dopo il vecchio brano. `previousCarriesBothPendingAdditionsInTheHandback` confronta entrambi gli ordini.
+
+### Prove sulla VM
+
+Il codice verificato è `ec25be38`. La parte Rust è in `bb1e62cb`, player, servizio e prove in `38f14148`, la distinzione fra perdita dopo PCM e falso avvio e gli ulteriori ritardi casuali in `ec25be38`.
+
+- Con le classi di `f4a4e791` e il simulatore aggiornato, la prima controprova JUnit ha dato **21 fallimenti su 121**. Aggiungendo regressioni e sequenze casuali ne ho riprodotti **36 su 134**. Nei confronti ho collegato la revisione del comando del giro 5. Nel giro 6 il player non la legge più. La prova passa anche attraverso il comando Media3 del servizio. Prima della modifica Rust la prova della seconda A riceveva ancora A. Dopo riceve B.
+- Le cinque verifiche statiche di `python tests/test_soloist_contracts.py` rilevavano prima quattro violazioni e il rilascio del mutex mancante. Ora passano tutte. Questi controlli sul sorgente non misurano il tempo di attesa del monitor né acquisiscono il logcat di una release.
+- Il primo ticket Gradle sulla base è scaduto in attesa. Ho quindi usato JUnit sulle classi già compilate del giro 5. Una corsa mirata sul nuovo codice si è fermata prima dell’esecuzione dei test perché il mio script temporaneo per leggere il classpath usava `Task.project` durante l’esecuzione. Rimosso lo script, `solo-g6-mirate` ha superato **159 prove su 159** in quattro classi, 137 dell’app e 22 del modulo Soloist. Anche JUnit diretto ha superato i due gruppi.
+- Gradle solo con il runner di `gradle-slots`, Java 21, `JAVA_TOOL_OPTIONS="-Duser.language=it -Duser.country=IT"` e `bash gradlew.lf -Pkotlin.daemon.jvmargs=-Xmx4096m --max-workers=2 --no-daemon --no-watch-fs --no-build-cache --continue`. Le due corse complete usano cartelle separate. Prima della partenza ho confrontato i 4.195 file tracciati del progetto con SHA-256, più il sottomodulo engine alla revisione della base. I risultati si contano dagli XML di ogni variante, separatamente.
+- Con Soloist ho richiesto `-Pfluidify.soloist=true -Pfluidify.coreAbis=arm64-v8a,armeabi-v7a :app:assembleDebug :wear:assembleDebug :app:checkReleaseManifestComponents :wear-protocol:test :soloist:testDebugUnitTest :core:testDebugUnitTest :wear:testDebugUnitTest :app:testDebugUnitTest`.
+- Senza Soloist ho richiesto `:app:checkReleaseManifestComponents :app:testDebugUnitTest :wear:testDebugUnitTest`.
+
+| Corsa su `ec25be38` | Superate | Classi | Durata | Attesa in coda |
+|---|---|---|---|---|
+| `solo-g6-con` | **3.694 su 3.694** | 475 | 28 min 37 s | 33 min 27 s |
+| `solo-g6-senza` | **3.251 su 3.251** | 424 | 19 min 34 s | 40 min 7 s |
+| `cargo test --lib` in `native/` | **72 su 72** | — | 15,75 s | — |
+
+Durate Gradle e attese dalle righe finali del runner. Per Rust è il tempo di esecuzione dei test. Zero errori, fallimenti o prove saltate nelle tre corse. In entrambe le configurazioni sono passate 3.047 prove dell’app e 204 di Wear. Con Soloist si aggiungono 97 di wear-protocol, 283 di soloist e 63 di core. I componenti del manifest release hanno superato il controllo in entrambe le varianti. Nessuna occorrenza di `Exception in thread` o `NoClassDefFoundError` nei due registri finali Gradle e negli XML dell’app.
+
+Entrambi gli APK debug sono stati assemblati. Ho verificato il runtime Soloist arm64 e il simbolo JNI `nativeQueueForEdit` nell’APK del telefono e `libsquarecore.so` arm64 e armv7 nell’APK Wear. Ho ricontrollato le impronte dei sorgenti alla fine delle due corse. Il commit successivo riguarda solo questo rapporto.
+
+### Verifiche sull’S25, in ordine di utilità
+
+1. **Tre brani, partenza dal primo, S2 ON.** Controllare prima dal PC che non ci siano vecchie voci del giro 4. Nel registro privato della debug cercare un solo `S2 set_queue` con due voci attese e il riscontro. `queue confirmed rewritten` segnala UID cambiati. Con `rejected` o `ignored` verificare il suono e l’intero ordine su librespot, quindi fare una seconda ricerca nello stesso processo. Non deve ripartire il tentativo sulle liste interne. Verificare anche la fine naturale.
+2. **Ricerca → Daily Mix.** Con Ripeti contesto inizialmente acceso, scegliere 5 di 8, Avanti, 2, Mix e subito Avanti. Ripetere dopo la riapertura. Controllare brano effettivo, PC, lista salvata e assenza di copie. Ripetere con una coda manuale e verificare la priorità.
+3. **Provenienza e finestra.** Da album e ricerca accodare da telefono, orologio e PC, anche due copie volontarie dello stesso URI. Indietro, nuova scelta, rimozione e Avanti. Ripetere oltre 80 brani e inserire una voce dal PC durante la sostituzione. Annotare se Connect la pubblica e se Soloist confronta la revisione. Tre brani senza modifica concorrente non dimostrano quest’ultima proprietà.
+4. **Suono e punto richiesto.** Dopo un primo ascolto provare S2 OFF, una playlist lenta e una rimozione durante il caricamento. Verificare la ripresa al punto richiesto, anche a zero. Provare A-A-B dalla seconda A con Ripeti tutto.
+5. **Proprietà e focus.** Durante ascolto e chiamata interrompere Soloist, provare la ripresa con active falso, poi ripetere lasciando la musica al PC. Provare anche un trasferimento dal PC al telefono, Pausa e Play. Controllare posizione, coda e assenza di comandi al PC. Provare Pausa e salti durante il passaggio, compreso il brano successivo naturale.
+6. **Registro e consumo.** Nella release controllare l’assenza di nomi, titoli, URI, identificativi e contatori R1. Nella debug ripetere la misura del preriscaldamento e del traffico. Nessun registro grezzo va nel repository.
+
+Invariati `SquareApp.kt`, AirPods, impostazioni, `PlayerState.kt`, engine, manifest di distribuzione, Pathfinder e icona. Non ho eseguito il binario Soloist sulla VM.
