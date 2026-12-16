@@ -61,7 +61,7 @@ data class PairSettings(
     val shakeAction: HeadAction = HeadAction.NONE,
 )
 data class AirPodsRuntimeData(
-    val schemaVersion: Int = 4,
+    val schemaVersion: Int = 5,
     val start: StartState = StartState(),
     val selectedPair: PairAddress? = null,
     val pairs: Map<PairAddress, PairSettings> = emptyMap(),
@@ -69,9 +69,12 @@ data class AirPodsRuntimeData(
     val pendingCleanup: List<PendingCompanionCleanup> = emptyList(),
     // Bounded audit of user-cancelled removal requests; never hardware-removal receipts.
     val cancelledCleanup: List<PendingCompanionCleanup> = emptyList(),
+    // Private Bluetooth identities skipped until the user explicitly selects that row again.
+    val excludedFromDiscovery: Set<PairAddress> = emptySet(),
 ) {
     fun validate() {
-        require(schemaVersion in 1..4 && pairs.size <= 64)
+        require(excludedFromDiscovery.size <= 1024)
+        require(schemaVersion in 1..5 && pairs.size <= 64)
         require(pendingCleanup.size <= 64 && pendingCleanup.map { it.key }.distinct().size == pendingCleanup.size)
         pendingCleanup.forEach { it.validate() }
         require(cancelledCleanup.size <= 64)
@@ -116,3 +119,10 @@ data class PendingCompanionCleanup(
         require(!knownAbsent || (associationId == null && identity == null && !handleCaptured))
     }
 }
+
+/** Before automatic setup, the first app opening without permission wrote exactly
+ * this stop, even on a phone that had never selected or enabled anything. */
+internal fun AirPodsRuntimeData.legacyMissingGrant(): Boolean =
+    selectedPair == null && pairs.isEmpty() && excludedFromDiscovery.isEmpty() && pendingCleanup.isEmpty() && cancelledCleanup.isEmpty() &&
+        start == StartState(suppressUntilExplicitResume = true,
+            suppressReason = SuppressReason.REVOKED, consentGeneration = 1)

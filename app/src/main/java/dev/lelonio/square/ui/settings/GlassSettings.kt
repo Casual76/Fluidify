@@ -12,6 +12,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.antigravity.fluidengine.account.AccountClientConfig
 import dev.antigravity.fluidengine.account.AccountProtocol
 import dev.antigravity.fluidengine.account.StoreLocator
@@ -70,7 +73,6 @@ fun GlassSection() {
         FluidListDivider()
         FluidToggleRow(
             title = stringResource(R.string.bar_folds),
-            subtitle = stringResource(R.string.bar_folds_note),
             checked = folds,
             onCheckedChange = store::setBarFolds,
         )
@@ -78,7 +80,7 @@ fun GlassSection() {
 }
 
 /**
- * VETRO · The engine's shared glass slider, shown just below the theme footnote.
+ * VETRO · The engine's shared glass slider, shown just below the theme.
  *
  * The value is what the theme paints with (the Store's, or this app's exception to it); a move of the
  * slider becomes this app's exception (`EngineSettingsStore.updateFromApp`), and «Follow Pampa Store
@@ -203,27 +205,40 @@ private class GlassWrite(val value: Float?)
 private val GlassOnly = setOf(EngineAppearanceItem.Glass)
 
 /** Presence explains an absent layer. The engine alone decides whether to trust and use it. */
-internal enum class GlassStoreAvailability { Absent, NoProvider, Installed }
+internal enum class GlassStoreAvailability { Unknown, Absent, NoProvider, DifferentSignature, Installed }
 
 internal fun glassStoreAvailability(locator: StoreLocator, probe: StoreLocator.Probe): GlassStoreAvailability {
     var installed = false
+    var incompatible = false
     for (pkg in locator.candidates()) {
         val meta = probe.provider(pkg, pkg + AccountProtocol.AUTHORITY_SUFFIX)
-        if (meta?.getInt(AccountProtocol.META_HOST) == 1) return GlassStoreAvailability.Installed
+        if (meta?.getInt(AccountProtocol.META_HOST) == 1) {
+            if (probe.sameSignature(pkg)) return GlassStoreAvailability.Installed
+            incompatible = true
+        }
         if (probe.versionName(pkg) != null) installed = true
     }
+    if (incompatible) return GlassStoreAvailability.DifferentSignature
     return if (installed) GlassStoreAvailability.NoProvider else GlassStoreAvailability.Absent
 }
 
 @Composable
-internal fun SharedGlassRow(control: SharedGlassControl, modifier: Modifier = Modifier) {
+internal fun rememberStoreAvailability(): GlassStoreAvailability {
     val context = LocalContext.current
-    val availability by produceState(GlassStoreAvailability.Absent, context) {
-        val probe = StoreLocator.systemProbe(context)
-        val locator = StoreLocator(AccountClientConfig(), StoreLocator.isDebuggable(context), probe)
-        value = withContext(Dispatchers.IO) { glassStoreAvailability(locator, probe) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val availability by produceState(GlassStoreAvailability.Unknown, context, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val probe = StoreLocator.systemProbe(context)
+            val locator = StoreLocator(AccountClientConfig(), StoreLocator.isDebuggable(context), probe)
+            value = withContext(Dispatchers.IO) { glassStoreAvailability(locator, probe) }
+        }
     }
-    GlassPreferenceRow(control, availability, modifier)
+    return availability
+}
+
+@Composable
+internal fun SharedGlassRow(control: SharedGlassControl, modifier: Modifier = Modifier) {
+    GlassPreferenceRow(control, rememberStoreAvailability(), modifier)
 }
 
 @Composable
@@ -240,8 +255,9 @@ internal fun GlassPreferenceRow(
     val origin = resolved?.takeIf { EngineAppearanceItem.Glass in it.shared }
     val label = FluidAppearance.originLabel(EngineAppearanceItem.Glass, origin, words)
         ?: when (availability) {
-            GlassStoreAvailability.Absent -> null
+            GlassStoreAvailability.Unknown, GlassStoreAvailability.Absent -> null
             GlassStoreAvailability.NoProvider -> stringResource(R.string.glass_store_update)
+            GlassStoreAvailability.DifferentSignature -> stringResource(R.string.glass_store_unavailable)
             GlassStoreAvailability.Installed ->
                 if (resolved == null) null else stringResource(R.string.glass_store_unavailable)
         }
@@ -249,7 +265,7 @@ internal fun GlassPreferenceRow(
         FluidListGroup(glass = false) {
             FluidSliderRow(
                 title = words.glassPreference,
-                subtitle = FluidAppearance.withOrigin(words.glassPreferenceDetail, label),
+                subtitle = label.orEmpty(),
                 value = FluidGlassPreference.effective(control.value),
                 valueLabel = FluidAppearance.glassPreferenceLabel(control.value, words),
                 valueRange = FluidGlassPreference.Transparent..FluidGlassPreference.Default,
@@ -258,7 +274,7 @@ internal fun GlassPreferenceRow(
             )
             if (FluidAppearance.showsFollowShared(origin, hasCallback = true)) {
                 FluidListDivider()
-                FluidListRow(title = words.followShared, subtitle = words.followSharedDetail,
+                FluidListRow(title = words.followShared, subtitle = "",
                     onClick = control.onFollowShared, disclosure = false)
             }
         }

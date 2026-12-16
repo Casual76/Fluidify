@@ -147,11 +147,11 @@ class AirPodsI03OutcomeUiTest {
         compose.onNodeWithTag("airpods-mode-3").performScrollTo().assertHasClickAction()
     }
 
-    @Test fun authorizedEverydayPageOpensSetupAndDiagnosticsDirectly() {
+    @Test fun everydayPageOpensDiagnosticsAndKeepsSetupOutOfTheWay() {
         val pages = mutableListOf<AirPodsSettingsPage>()
         mount { AirPodsSettingsContent(uiFixture(), {}, onOpen = pages::add) }
-        compose.onNodeWithTag("airpods-open-Setup").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("airpods-open-Setup").assertDoesNotExist()
         compose.onNodeWithTag("airpods-open-Diagnostics").performScrollTo().assertIsDisplayed().performClick()
-        compose.runOnIdle { assertEquals(listOf(AirPodsSettingsPage.Setup, AirPodsSettingsPage.Diagnostics), pages) }
+        compose.runOnIdle { assertEquals(listOf(AirPodsSettingsPage.Diagnostics), pages) }
     }
 }

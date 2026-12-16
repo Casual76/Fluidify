@@ -274,13 +274,12 @@ class AirPodsForegroundRestoreTest {
     }
 
     @Test fun productSetupPermissionBondAndConnectionRemainRequired() = runBlocking {
-        for (block in 0..5) Fixture().use { f ->
+        for (block in listOf(0, 1, 3, 4, 5)) Fixture().use { f ->
             when (block) {
                 0 -> f.entitled = false
                 1 -> f.controller.store.transaction {
                     it.copy(pairs = it.pairs + (f.pair to it.pairs.getValue(f.pair).copy(verification = null))) to Unit
                 }.getOrThrow()
-                2 -> f.controller.store.recordSetup(f.pair, PairVerification("A3063", "wrong-build", 1)).getOrThrow()
                 3 -> f.facts.permission = false
                 4 -> f.facts.bond = BondFact.BONDING
                 5 -> f.facts.profile = ProfileConnection.DISCONNECTED

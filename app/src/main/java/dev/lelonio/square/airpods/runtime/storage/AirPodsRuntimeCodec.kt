@@ -13,7 +13,7 @@ object AirPodsRuntimeCodec {
         data.validate()
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
-            out.writeInt(MAGIC); out.writeInt(4)
+            out.writeInt(MAGIC); out.writeInt(5)
             with(data.start) {
                 out.writeBoolean(enabled); out.writeBoolean(suppressUntilExplicitResume)
                 out.writeInt(suppressReason?.ordinal ?: -1); out.writeLong(consentGeneration)
@@ -41,6 +41,8 @@ object AirPodsRuntimeCodec {
             data.pendingCleanup.forEach { out.cleanup(it) }
             out.writeInt(data.cancelledCleanup.size)
             data.cancelledCleanup.forEach { out.cleanup(it) }
+            out.writeInt(data.excludedFromDiscovery.size)
+            data.excludedFromDiscovery.forEach { out.writeUTF(it.value) }
         }
         return bytes.toByteArray()
     }
@@ -48,7 +50,7 @@ object AirPodsRuntimeCodec {
         require(bytes.size <= 1_048_576)
         return DataInputStream(ByteArrayInputStream(bytes)).use { input ->
             require(input.readInt() == MAGIC)
-            val version = input.readInt(); require(version in 1..4) { "Unknown AirPods schema" }
+            val version = input.readInt(); require(version in 1..5) { "Unknown AirPods schema" }
             val enabled = input.readBoolean(); val suppress = input.readBoolean()
             val reason = input.readInt().let { if (it == -1) null else SuppressReason.entries[it] }
             val generation = input.readLong()
@@ -82,7 +84,11 @@ object AirPodsRuntimeCodec {
                 val size = input.readInt(); require(size in 0..64)
                 List(size) { input.cleanup() }
             }
-            AirPodsRuntimeData(start = StartState(enabled, suppress, reason, generation, marker, consumed, acknowledged, last, truncated), selectedPair = selected, pairs = pairs.toMap(), pocMigrationCompleted = migrated, pendingCleanup = cleanup, cancelledCleanup = cancelled).also {
+            val excluded = if (version < 5) emptySet() else {
+                val countExcluded = input.readInt(); require(countExcluded in 0..1024)
+                buildSet { repeat(countExcluded) { require(add(PairAddress(input.readUTF()))) } }
+            }
+            AirPodsRuntimeData(excludedFromDiscovery = excluded, start = StartState(enabled, suppress, reason, generation, marker, consumed, acknowledged, last, truncated), selectedPair = selected, pairs = pairs.toMap(), pocMigrationCompleted = migrated, pendingCleanup = cleanup, cancelledCleanup = cancelled).also {
                 require(input.available() == 0); it.validate()
             }
         }

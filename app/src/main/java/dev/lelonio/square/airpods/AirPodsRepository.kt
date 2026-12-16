@@ -155,6 +155,15 @@ class AirPodsRepository(
         val BOOTSTRAPPING = setOf(AacpStage.CONNECTED, AacpStage.HANDSHAKE_SENT)
     }
     private var currentPair: PairAddress? = null
+    private var provisional = false
+
+    /** Only the owner that verified this live generation may publish its observations. */
+    internal fun confirmPair(pair: PairAddress, generation: Long) = synchronized(lock) {
+        if (provisional && currentPair == pair && isCurrent(generation)) {
+            provisional = false
+            persistLocked(mutable.value)
+        }
+    }
     private val pairCache = mutableMapOf<PairAddress, AirPodsPairValues>()
     private val persistenceWriter = Mutex()
     private val pendingPersistence = mutableMapOf<PairAddress, AirPodsPairValues>()
@@ -174,6 +183,7 @@ class AirPodsRepository(
 
     /** IO-only snapshots, coalesced independently for every pair, including a retired pair. */
     private fun persistLocked(s: AirPodsState) {
+        if (provisional) return
         // A transport can close before the selected pair's cache has been loaded.
         val values = s.cachedValues
         if (values.observed.isEmpty() && values.choices.isEmpty() && values.casePercent == null) return
@@ -213,7 +223,9 @@ class AirPodsRepository(
     fun construct(factory: () -> AacpTransport) = construct(null, factory)
 
     /** Owner supplies its admitted pair, never an INFORMATION name/serial or inferred alias. */
-    fun construct(pair: PairAddress?, factory: () -> AacpTransport) {
+    fun construct(pair: PairAddress?, factory: () -> AacpTransport) = construct(pair, false, factory)
+
+    internal fun construct(pair: PairAddress?, provisional: Boolean, factory: () -> AacpTransport) {
         val generation: Long
         val job: Job
         val oldSocket: AacpTransport?; val oldJob: Job?
@@ -225,8 +237,9 @@ class AirPodsRepository(
             persistLocked(retired)
             // A legacy caller without an admitted pair cannot carry values across sessions:
             // two unknown sessions might belong to different physical pairs.
-            val retained = if (pair != null && pair == currentPair) retired.cachedValues else pair?.let(pairCache::get)
+            val retained = if (!this.provisional && pair != null && pair == currentPair) retired.cachedValues else pair?.let(pairCache::get)
             currentPair = pair
+            this.provisional = provisional
             generation = mutable.value.generation + 1
             job = SupervisorJob(scope.coroutineContext[Job])
             session = job
@@ -821,7 +834,11 @@ class AirPodsRepository(
             if (expectedStage != null && s.stage != expectedStage) return
             oldSocket = transport; transport = null; oldJob = session; session = null
             commandQueue.clear(); commandWorker = null; sentHistory.clear(); mutableHead.value = null
-            mutable.value = uncertain(s).copy(generation = s.generation + 1, stage = stage,
+            if (provisional) {
+                currentPair = null
+                provisional = false
+                mutable.value = AirPodsState(generation = s.generation + 1, stage = stage, diagnostic = reason)
+            } else mutable.value = uncertain(s).copy(generation = s.generation + 1, stage = stage,
                 activePacketFormat=null, head=null, pending = emptyMap(), diagnostic = reason)
             persistLocked(mutable.value)
         }

@@ -131,6 +131,10 @@ class AirPodsHostSnapshotTest {
 
     @Test(timeout = 20_000) fun aMessageOfTheEarbudsIsSaidOnce() {
         compose(notices = { rememberFluidNotificationHostState() })
+        // refresh() publishes on a worker. Wait for the binding to receive it and
+        // for the frame that commits the matching stamp before tapping the row.
+        compose.waitUntil(10_000) { binding.binding.state.bluetoothGranted }
+        compose.mainClock.advanceTimeByFrame()
         compose.runOnIdle { binding.binding.dispatch(AirPodsUiAction.Setup(SetupAction.TILE_INSTRUCTIONS)) }
         val tile = context.getString(R.string.airpods_host_tile)
         val stale = context.getString(R.string.airpods_host_stale)

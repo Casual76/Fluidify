@@ -37,6 +37,7 @@ data class AirPodsUiState(
     val nowMs: Long = 0,
 
     val candidates: List<PairCandidate> = emptyList(),
+    val candidatesLoaded: Boolean = false,
 
     val selectedCandidateId: String? = null,
 
@@ -71,8 +72,8 @@ data class AirPodsUiState(
 
 ) {
 
-    // A verification recorded on an older build still counts: the first session after
-    // an OTA re-records it with the current fingerprint (silent re-verification).
+    // A previous build still identifies this pair. The host withholds controls while
+    // the new session waits for fresh verification after an Android update.
     val verified get() = pair.verification != null
 
     val testAuthorized get() = functionalAuthority?.permits(domain.generation) == true
@@ -254,7 +255,16 @@ internal fun gestureOptions(side: GestureSide): List<GestureAction> = when (side
 
 internal fun AirPodsUiState.freshBattery(component: Int): BatteryValue? =
 
-    domain.liveBattery(component, nowMs).takeIf { homeVisible }
+    domain.liveBattery(component, nowMs)?.takeIf { homeVisible }?.let { value ->
+        // The last battery packet may still describe the case after insertion.
+        // Ear packets identify primary/secondary, not physical sides. Only a
+        // newer BOTH reading rules out charging for either individual earbud.
+        val ears = domain.ears?.takeIf { it.generation == domain.generation }
+        val battery = domain.batteries[component]
+        if (component != BatteryCase && (value.status == 1 || value.status == 5) &&
+            ears?.value?.normalized == EarState.BOTH && battery != null && ears.atMs > battery.atMs)
+            value.copy(status = 2) else value
+    }
 
 /**
  * P5 (PRESTAZIONI.md): [next] draws exactly what this state draws.

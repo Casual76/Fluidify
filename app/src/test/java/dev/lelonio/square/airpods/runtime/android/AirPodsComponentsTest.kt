@@ -15,17 +15,21 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, manifest = Config.NONE, sdk = [35],
     shadows = [AirPodsTileLifecycleShadow::class])
 class AirPodsComponentsTest {
-    @Test fun arbitraryStartWithoutGateReservationDoesNotBecomeForeground() {
+    @Test fun arbitraryStartPromotesThenStopsWithoutAcquiringAnyOwner() {
         val service = Robolectric.buildService(AirPodsControlService::class.java).create().get()
         val result = service.onStartCommand(Intent().putExtra("enabled",true).putExtra("setupVerified",true).putExtra("productConformance",true),0,1)
         assertEquals(Service.START_NOT_STICKY,result)
-        assertEquals(0,shadowOf(service).lastForegroundNotificationId)
+        assertNotNull(shadowOf(service).lastForegroundNotification)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(shadowOf(service).isStoppedBySelf)
         assertNull(AirPodsAndroidRuntime.get())
     }
     @Test fun nullIntentCannotRestoreStoppedService() {
         val service = Robolectric.buildService(AirPodsControlService::class.java).create().get()
         assertEquals(Service.START_NOT_STICKY,service.onStartCommand(null,0,1))
-        assertEquals(0,shadowOf(service).lastForegroundNotificationId)
+        assertNotNull(shadowOf(service).lastForegroundNotification)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(shadowOf(service).isStoppedBySelf)
     }
     @Test fun tileClickAndListeningCannotConstructProcessOwner() {
         val tile = Robolectric.buildService(AirPodsQuickSettingsTile::class.java).create().get()
