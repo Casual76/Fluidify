@@ -2966,6 +2966,9 @@ class LibrespotPlayer(
                                         putBoolean(dev.lelonio.square.ui.EXTRA_EXPLICIT, true)
                                     }
                                     val credited = track.artists.filter { it.uri != null }
+                                    if (track.artist.isNotBlank() || credited.isNotEmpty()) {
+                                        putString(dev.lelonio.square.ui.EXTRA_ARTIST_MEDIA_ID, track.uri)
+                                    }
                                     if (credited.isNotEmpty()) {
                                         putStringArrayList(
                                             dev.lelonio.square.ui.EXTRA_ARTIST_NAMES,

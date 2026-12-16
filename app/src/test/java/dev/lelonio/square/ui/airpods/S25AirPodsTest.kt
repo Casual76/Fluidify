@@ -5,6 +5,7 @@ import android.app.Application
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -79,6 +80,73 @@ class S25AirPodsTest {
         assertEquals(text, layout.layoutInput.text.text.replace('\n', ' '))
         assertTrue(layout.lineCount <= 2)
         assertFalse(layout.hasVisualOverflow)
+    }
+
+    @Test @Config(qualifiers = "de-w360dp-h800dp-mdpi")
+    fun aFourthLineIsSignalledWithoutShrinkingTheWholeSelector() {
+        mount {
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
+                androidx.compose.ui.unit.Density(1f, 2f)) {
+                Box(Modifier.width(180.dp)) { ModeControl(uiFixture(), {}, "quick") }
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithTag("quick-label-${ListeningMode.ANC.wire}", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        assertEquals(3, layout.lineCount)
+        assertTrue(layout.isLineEllipsized(2))
+        compose.onNodeWithTag("quick-${ListeningMode.ANC.wire}", useUnmergedTree = true)
+            .assert(hasText(context.getString(R.string.airpods_feature_mode_anc)))
+    }
+
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    @Test @Config(qualifiers = "it-w412dp-h892dp-420dpi")
+    fun wholePicturesFitBelowTheTitleAndAboveTheRingsOnS25() {
+        val density = 420f / 160
+        // At 420 dpi a 95 px status inset puts the Liquid bar's lower edge at y=385.
+        val status = 95f
+        val base = uiFixture()
+        val state = base.copy(domain = base.domain.copy(batteries = mapOf(
+            4 to Received(BatteryValue(97, 2), 1000, 7), 2 to Received(BatteryValue(98, 1), 1000, 7),
+            8 to Received(BatteryValue(99, 1), 1000, 7))))
+        compose.setContent {
+            SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
+                val backdrop = rememberGlassBackdrop()
+                CompositionLocalProvider(LocalGlassBackdrop provides backdrop,
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density, 1f)) {
+                    Box(Modifier.requiredSize((1080 / density).dp, (2340 / density).dp).testTag("s25")) {
+                        AirPodsSettingsPages(state, {}, PaddingValues(top = (status / density).dp), backdrop, {})
+                    }
+                }
+            }
+        }
+        val path = java.io.File("build/final-product-layout/s25-pictures.png")
+        path.parentFile?.mkdirs()
+        compose.onRoot().captureRoboImage(path.path,
+            roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record))
+        val screen = compose.onNodeWithTag("s25").fetchSemanticsNode()
+        assertEquals(1080, screen.size.width)
+        assertEquals(2340, screen.size.height)
+        val barBottom = screen.positionInRoot.y + status + density * (FluidScreenDefaults.ControlRowHeight +
+            FluidScrollEdgeDefaults.reach(FluidScrollEdgeSide.Top)).value
+        val header = compose.onNodeWithTag("airpods-summary").fetchSemanticsNode().boundsInRoot
+        val rings = compose.onAllNodesWithTag("airpods-ring", useUnmergedTree = true)
+            .assertCountEquals(3).fetchSemanticsNodes().map { it.boundsInRoot }
+        // Same coordinates as the unmodified three-reading layout.
+        rings.forEach { assertEquals(698f, it.top - screen.positionInRoot.y, 1f) }
+        val pictures = listOf("buds", "case").map {
+            compose.onNodeWithTag("airpods-picture-$it", useUnmergedTree = true).fetchSemanticsNode()
+        }
+        for (picture in pictures) {
+            val rect = androidx.compose.ui.geometry.Rect(picture.positionInRoot,
+                androidx.compose.ui.geometry.Size(picture.size.width.toFloat(), picture.size.height.toFloat()))
+            assertTrue("bar=$barBottom, header=$header, pictures=${pictures.map { it.positionInRoot to it.size }}, rings=$rings",
+                rect.top >= barBottom && rect.top >= header.top && rect.left >= header.left && rect.right <= header.right &&
+                    rect.bottom <= rings.minOf { it.top } - 12 * density)
+            assertEquals(rect, picture.boundsInRoot)
+            assertTrue(rect.height > 80 * density)
+        }
     }
 
     @Test fun caseBudAndNewerBatteryKeepTheChargingBolt() {

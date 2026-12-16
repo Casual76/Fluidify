@@ -72,6 +72,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -263,7 +264,7 @@ internal fun AirPodsNoiseControl(
             Row(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("$tagPrefix-labels").clearAndSetSemantics { }) {
                 lines.forEachIndexed { index, (text, style) ->
                     val mode = shown[index]
-                    Text(text, style = style, textAlign = TextAlign.Center, maxLines = 3,
+                    Text(text, style = style, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).testTag("$tagPrefix-label-${mode.wire}")
                             .fluidRowPressable(onClick = onRequest(mode), shape = FluidCapsuleShape)
                             .padding(horizontal = 2.dp))

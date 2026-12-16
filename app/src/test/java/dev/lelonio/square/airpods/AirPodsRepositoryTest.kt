@@ -3,6 +3,7 @@ package dev.lelonio.square.airpods
 
 import dev.lelonio.square.airpods.protocol.*
 import dev.lelonio.square.airpods.runtime.storage.*
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicInteger
@@ -58,7 +59,7 @@ class AirPodsRepositoryTest {
     }
     @Test fun unknownEarCodesRemainObservableWithoutInventingWornState() = runBlocking {
         val timers = TestScope()
-        val recorded = java.util.Collections.synchronizedList(mutableListOf<QualificationEvent>())
+        val recorded = CopyOnWriteArrayList<QualificationEvent>()
         val repository = AirPodsRepository(timers, AirPodsClock { 100L },
             observer = AirPodsQualificationObserver { recorded.add(it) })
         try {
@@ -77,7 +78,7 @@ class AirPodsRepositoryTest {
     }
     @Test fun retiredEarGenerationCannotAddEvidenceToTheNextOwner() = runBlocking {
         val timers = TestScope()
-        val recorded = java.util.Collections.synchronizedList(mutableListOf<QualificationEvent>())
+        val recorded = CopyOnWriteArrayList<QualificationEvent>()
         val repository = AirPodsRepository(timers, AirPodsClock { 100L },
             observer = AirPodsQualificationObserver { recorded.add(it) })
         try {
@@ -97,7 +98,7 @@ class AirPodsRepositoryTest {
     }
     @Test fun documentedInCaseCodesKeepRawEvidenceAndAreNotUnknown() = runBlocking<Unit> {
         val timers = TestScope()
-        val recorded = java.util.Collections.synchronizedList(mutableListOf<QualificationEvent>())
+        val recorded = CopyOnWriteArrayList<QualificationEvent>()
         val repository = AirPodsRepository(timers, AirPodsClock { 100L },
             observer = AirPodsQualificationObserver { recorded.add(it) })
         try {
@@ -1068,8 +1069,8 @@ class AirPodsRepositoryTest {
      * qualification rows, diagnostics or the capture ring, and nothing is transmitted. */
     @Test fun smartRoutingRxIsAFactWithoutPayloadAndWithoutAnyTx() = runBlocking {
         val scope = TestScope()
-        val rows = java.util.Collections.synchronizedList(mutableListOf<QualificationEvent>())
-        val frames = java.util.Collections.synchronizedList(mutableListOf<AacpRxFrame>())
+        val rows = CopyOnWriteArrayList<QualificationEvent>()
+        val frames = CopyOnWriteArrayList<AacpRxFrame>()
         val repository = AirPodsRepository(scope, AirPodsClock { 100 }, observer = AirPodsQualificationObserver { rows.add(it) },
             rxDiagnostics = AirPodsRxDiagnostics { _, frame -> frames.add(frame) })
         val socket = FakeTransport(); val capture = dev.lelonio.square.airpods.runtime.AirPodsRawRxBuffer({ 100 })

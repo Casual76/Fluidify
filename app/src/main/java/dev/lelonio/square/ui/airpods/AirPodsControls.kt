@@ -45,6 +45,9 @@ import dev.lelonio.square.ui.navigation.FluidifyPageHost
 // Settings: the pages
 // ---------------------------------------------------------------------------------------------
 
+internal val AirPodsPageBarPadding = 64.dp
+internal val AirPodsPageContentPadding = 16.dp
+
 @Composable
 private fun pageTitle(page: AirPodsSettingsPage, s: AirPodsUiState): String = when (page) {
     AirPodsSettingsPage.Main, AirPodsSettingsPage.AdaptiveStrength -> s.effectiveName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.airpods_host_title)
@@ -103,7 +106,7 @@ internal fun AirPodsSettingsPages(
         FluidPageChrome(pageTitle(page, state),
             onBack = if (page == AirPodsSettingsPage.Main) onBack else ::up, backdrop = backdrop)
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            Column(Modifier.fillMaxSize().padding(padding).padding(top = 64.dp)) {
+            Column(Modifier.fillMaxSize().padding(padding).padding(top = AirPodsPageBarPadding)) {
                 if (page == AirPodsSettingsPage.Main && notice != null) Text(notice, Modifier.padding(16.dp))
                 AirPodsSettingsContent(state, dispatch, Modifier.weight(1f), page = page,
                     onOpen = { open = it.takeUnless { target -> target == AirPodsSettingsPage.AdaptiveStrength } })
@@ -124,7 +127,7 @@ internal fun AirPodsSettingsPages(
 fun AirPodsSettingsContent(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit, modifier: Modifier = Modifier,
     page: AirPodsSettingsPage = AirPodsSettingsPage.Main, onOpen: (AirPodsSettingsPage) -> Unit = {}) {
     Column(
-        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).fluidReadingWidth().padding(16.dp)
+        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).fluidReadingWidth().padding(AirPodsPageContentPadding)
             .testTag("airpods-page-$page"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
