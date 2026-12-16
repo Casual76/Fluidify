@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.lelonio.square.ui.theme.artworkGroupColors
 import dev.lelonio.square.R
 import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.sortedByRecentlyOpened
@@ -1050,23 +1051,25 @@ private fun Notice(
     action: String?,
     onAction: () -> Unit,
 ) {
-    FluidInlineMessage(
-        glass = true,
-        message = text,
-        action = action,
-        onClick = if (action != null) onAction else null,
-        tone = FluidTone.Neutral,
-        leading = {
-            Icon(
-                icon,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 10.dp),
-    )
+    MaterialTheme(colorScheme = artworkGroupColors()) {
+        FluidInlineMessage(
+            glass = true,
+            message = text,
+            action = action,
+            onClick = if (action != null) onAction else null,
+            tone = FluidTone.Neutral,
+            leading = {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp),
+        )
+    }
 }
 
 /** A glass pill, for the handful of places that need a button at all. */

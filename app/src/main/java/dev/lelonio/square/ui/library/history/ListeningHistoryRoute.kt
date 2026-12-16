@@ -2,6 +2,7 @@
 package dev.lelonio.square.ui.library.history
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -9,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.lelonio.square.ui.theme.artworkGroupColors
 import dev.lelonio.square.data.ListeningRepository
 import dev.lelonio.square.data.CatalogTrack
 
@@ -32,9 +34,11 @@ fun ListeningHistoryRoute(
     val session by model.session.collectAsState()
     val changes by model.changes.collectAsState()
     val visible = remember(emitted, session, changes) { model.visibleState() }
-    ListeningHistoryPage(visible, model::search, model::loadMore, model::reload, onBack, contentPadding,
-        onPlay = onPlayTrack?.let { play -> { entry ->
-            model.trackForPlayback(visible.request, entry.event.id)?.let(play)
-        } },
-    )
+    MaterialTheme(colorScheme = artworkGroupColors()) {
+        ListeningHistoryPage(visible, model::search, model::loadMore, model::reload, onBack, contentPadding,
+            onPlay = onPlayTrack?.let { play -> { entry ->
+                model.trackForPlayback(visible.request, entry.event.id)?.let(play)
+            } },
+        )
+    }
 }
