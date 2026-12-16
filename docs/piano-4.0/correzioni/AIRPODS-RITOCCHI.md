@@ -274,6 +274,14 @@ La risorsa `audio_light_note` di Wear usata da `MoreScreen.kt` è separata e res
 
 In `origin/t3/fluidify-soloist-giro3` a `53505487`, `SettingsScreen.kt` legge `page.summary` alla riga 315 e cita ancora le cinque chiavi alle righe 703–707. Rimettendo quell'enum mancherebbero cinque riferimenti a `R.string`. All'unione mantenere l'enum di questo ramo con il solo titolo alla riga 756 e il controllo della riga 333 che dà il sottotitolo solo a `SettingsPage.Soloist`. Ho verificato la presenza di `soloist_page_summary` in tutte e otto le lingue su entrambi i rami. Controllare anche la goccia di `SoloistPairAction` in `SoloistGuideSheet.kt`. In questo giro entrambi i file sono invariati.
 
+Ho simulato il confronto a tre sui singoli file contro `c9294a39` del ramo Soloist, senza unire i rami. I file in comune sono tre.
+
+- In `SettingsScreen.kt` ci sono due conflitti. Per entrambi mantenere la parte AirPods, sia la chiamata a `PageRow` sia l'assenza del parametro `summary` nell'enum.
+- `SoloistGuideSheet.kt` si combina senza conflitti. Conservare le modifiche della guida del ramo Soloist e l'accento di `SoloistPairAction`.
+- In `app/src/test/java/dev/lelonio/square/ui/wrapped/ReviewWrappedShareLifetimeTest.kt` entrambi i rami registrano la sorgente della miniatura. Nel conflitto di `pressingBackWhileTheShareSheetIsOpenClosesOnlyTheSheet` tenere il blocco AirPods che imposta `thumbnailOpened`. L'attesa più sotto controlla quel valore. Basta un solo fornitore del PNG.
+
+La correzione di `I14RecentProjectionTest.kt` è già nel ramo Soloist a `53505487`. Mantenerla all'unione. Controlla lo svuotamento mentre il lettore dell'archivio non può ancora ripubblicare i brani.
+
 ### Collegamento automatico e servizio
 
 | Revisioni | Modifica e prova |
@@ -375,6 +383,6 @@ Java 21, `JAVA_TOOL_OPTIONS="-Duser.language=it -Duser.country=IT"`. Per ogni co
 
 #### Risultati sul codice `edde291e`
 
-Ho confrontato con Git i 1.792 file di sorgenti, prove e configurazione della copia con Soloist. Ho incluso la correzione di `AirPodsOrdinaryWiringTest` prima che Gradle compilasse le prove e verificato anche la chiamata a `setState` nella classe compilata. La corsa senza Soloist usa il worktree. Ho verificato il valore generato di `SOLOIST_RUNTIME` nelle due configurazioni.
+Ho confrontato con Git i 1.792 file di sorgenti, prove e configurazione della copia con Soloist. Ho incluso la correzione di `AirPodsOrdinaryWiringTest` prima che Gradle compilasse le prove e verificato anche la chiamata a `setState` nella classe compilata. Ho controllato gli stessi 1.792 file per la ripetizione senza Soloist. Ho verificato il valore generato di `SOLOIST_RUNTIME` nelle due configurazioni.
 
 - Con Soloist, `air3-con1`, **3.549 su 3.549** in 24 min 7 s, dopo 17 min 53 s di coda. 473 classi, nessuna prova saltata, 539 task eseguiti. Runner 0. Manifest release e APK debug telefono e Wear riusciti con `-Pfluidify.soloist=true -Pfluidify.coreAbis=arm64-v8a,armeabi-v7a`. Ho controllato l'integrità dei due archivi e la presenza dei manifest. Nessuna installazione.
