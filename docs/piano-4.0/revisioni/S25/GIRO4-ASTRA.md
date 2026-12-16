@@ -1,4 +1,4 @@
-# Revisione GPT-6.3 Astra (xhigh) · Soloist e AirPods giro 4 e merge di prova (16/12, 16:0x)
+# Revisione GPT-6.3 Astra (xhigh) · Soloist e AirPods giro 4 e merge di prova (16/12, 15:4x)
 
 Revisore indipendente in sola lettura, al posto di Neon. Commit: base `a4255852`, Soloist `b916e482`, AirPods `b6827bf3`, merge `t3/fluidify-prova-giro4` `5c8310ab`. Testo riportato dall'orchestratore; i percorsi sono relativi alla radice del repository e le righe si riferiscono al merge.
 
