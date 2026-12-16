@@ -23,7 +23,7 @@ use librespot_playback::{
 use crate::events::{self, EndReason, EventService, Listen};
 use crate::inactive_rules::{Heard, LetGo, Now};
 use once_cell::sync::OnceCell;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::runtime::Runtime;
@@ -1177,6 +1177,13 @@ pub(crate) mod host_device {
     }
 
     pub(crate) fn held_queue(uri: &str) -> librespot_connect::OfflineCommands {
+        let commands = held_device();
+        *QUEUE.lock().unwrap() = vec![uri.to_owned()];
+        commands
+    }
+
+    /// A new device, which has not been told about the queue the player is on.
+    pub(crate) fn held_device() -> librespot_connect::OfflineCommands {
         let mut slot = engine_lock();
         let engine = slot.as_mut().unwrap();
         let (spirc, commands) = librespot_connect::OfflineCommands::new(
@@ -1188,7 +1195,6 @@ pub(crate) mod host_device {
         engine.spirc = Some(spirc);
         CONNECTED.store(true, Ordering::SeqCst);
         SPIRC_KNOWS.store(false, Ordering::SeqCst);
-        *QUEUE.lock().unwrap() = vec![uri.to_owned()];
         commands
     }
 
@@ -1768,6 +1774,7 @@ fn spawn_event_forwarder(
             {
                 let uri = uri_string(track_id);
                 track_started(&uri);
+                follow_queue_row(&uri);
                 slide_queue_window(&uri);
                 // The Connect device answered the load it was handed.
                 if let Ok(mut expect) = LOAD_EXPECT.lock() {
@@ -2480,6 +2487,53 @@ static CONTEXT_URI: Mutex<String> = Mutex::new(String::new());
 /// [`preload_after`].
 static QUEUE: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
+/// Which row of [`QUEUE`] the player is on. A URI alone cannot say it: on
+/// A-A-B the second A is found at the first one, and what follows is A again.
+static QUEUE_AT: AtomicUsize = AtomicUsize::new(0);
+
+/// The row of `uri` in `queue`: the one the player is known to be on, or the
+/// first copy when nothing better is known.
+fn queue_row(queue: &[String], uri: &str) -> Option<usize> {
+    let at = QUEUE_AT.load(Ordering::SeqCst);
+    if queue.get(at).is_some_and(|row| row == uri) {
+        return Some(at);
+    }
+    queue.iter().position(|row| row == uri)
+}
+
+/// The row of `queue` the Connect device moved to, told by what it published
+/// around the track: of the copies of `uri`, the one followed by the longest
+/// run of the same songs, and the nearest to `at` between equals.
+fn published_row(queue: &[String], at: usize, uri: &str, coming: &[String]) -> Option<usize> {
+    (0..queue.len())
+        .filter(|row| queue[*row] == uri)
+        .max_by_key(|row| {
+            let same = queue.iter().cycle().skip(row + 1).zip(coming)
+                .take(queue.len())
+                .take_while(|(ours, theirs)| ours == theirs)
+                .count();
+            (same, std::cmp::Reverse(row.abs_diff(at)))
+        })
+}
+
+/// Follows the Connect device through [`QUEUE`]. It publishes the occurrence
+/// before the player says it is loading it. Without a device the row was set
+/// by the load itself, which is the only thing that moves it.
+fn follow_queue_row(uri: &str) {
+    if !is_adopted() {
+        return;
+    }
+    let Ok(Some(here)) = with_engine(|engine| engine.spirc.as_ref().map(Spirc::playing)) else { return };
+    if here.track_uri != uri {
+        return;
+    }
+    let coming = here.tracks.get(here.index + 1..).unwrap_or_default();
+    let Ok(queue) = QUEUE.lock() else { return };
+    if let Some(row) = published_row(&queue, QUEUE_AT.load(Ordering::SeqCst), uri, coming) {
+        QUEUE_AT.store(row, Ordering::SeqCst);
+    }
+}
+
 /// How much of the phone the cached audio may take: 512 MB.
 const AUDIO_CACHE_LIMIT: u64 = 512 * 1024 * 1024;
 
@@ -2548,6 +2602,7 @@ fn local_load_owned(uris: &[String], index: u32, play: bool, position_ms: u32,
         .ok_or_else(|| "nothing at that index".to_string())?;
     let parsed = SpotifyUri::from_uri(uri).map_err(|e| format!("bad uri {uri}: {e}"))?;
     log::debug!("direct: loading {uri} at {position_ms}ms, play={play}");
+    QUEUE_AT.store(index as usize, Ordering::SeqCst);
     SPIRC_KNOWS.store(false, Ordering::SeqCst);
     with_engine(|e| e.player.load_with_restore_nonce(parsed, play, position_ms, restore_nonce))
 }
@@ -2596,7 +2651,7 @@ fn preload_after(player: &Player, uri: &str) {
     }
     let next = {
         let Ok(queue) = QUEUE.lock() else { return };
-        let Some(position) = queue.iter().position(|item| item == uri) else {
+        let Some(position) = queue_row(&queue, uri) else {
             return;
         };
         queue.get(position + 1).cloned()
@@ -2652,6 +2707,7 @@ pub fn load_queue_owned(
     }
     if let Ok(mut stored) = QUEUE.lock() {
         *stored = uris.clone();
+        QUEUE_AT.store(index as usize, Ordering::SeqCst);
     }
     ORDER_PUSHED.store(false, Ordering::SeqCst);
 
@@ -2864,9 +2920,7 @@ fn prepare_adoption() -> EngineResult<AdoptRequest> {
     }
 
     let uris = QUEUE.lock().map(|queue| queue.clone()).unwrap_or_default();
-    let index = uris
-        .iter()
-        .position(|item| *item == uri)
+    let index = queue_row(&uris, &uri)
         .ok_or_else(|| format!("the player is on {uri}, which the queue does not hold"))?;
     let context = current_context();
     Ok(AdoptRequest {
@@ -3043,7 +3097,7 @@ fn watch_skip(before: String, forward: bool, intent: u64) {
         device_lost();
 
         let uris = QUEUE.lock().map(|queue| queue.clone()).unwrap_or_default();
-        let at = uris.iter().position(|uri| *uri == before);
+        let at = queue_row(&uris, &before);
         let wrap = REPEAT_CONTEXT.load(Ordering::SeqCst);
         let target = match (at, forward) {
             (Some(index), true) if index + 1 < uris.len() => Some(index + 1),
@@ -3434,6 +3488,7 @@ pub fn set_queue_order(uris: Vec<String>, index: u32) -> EngineResult<()> {
 
     if let Ok(mut stored) = QUEUE.lock() {
         *stored = uris;
+        QUEUE_AT.store(at, Ordering::SeqCst);
     }
     ORDER_PUSHED.store(true, Ordering::SeqCst);
 
@@ -3495,7 +3550,7 @@ fn slide_queue_window(uri: &str) {
         if queue.len() <= WINDOW_PREV + 1 + WINDOW_NEXT {
             return;
         }
-        let Some(at) = queue.iter().position(|item| item == uri) else {
+        let Some(at) = queue_row(&queue, uri) else {
             return;
         };
         queue_window(&queue, at)
@@ -3675,6 +3730,7 @@ fn forget_playback() {
     }
     if let Ok(mut queue) = QUEUE.lock() {
         queue.clear();
+        QUEUE_AT.store(0, Ordering::SeqCst);
     }
     if let Ok(mut context) = CONTEXT_URI.lock() {
         context.clear();
@@ -3769,6 +3825,20 @@ mod tests {
         assert_eq!((false, false), (recovered_during_trial, recovered_after_parking));
         let next = *TRANSPORT_INTENT.advance();
         assert!(TRANSPORT_INTENT.admit(next).is_some());
+    }
+
+    #[test]
+    fn published_row_tells_repeated_songs_apart() {
+        let of = |names: &str| names.chars().map(String::from).collect::<Vec<_>>();
+        let queue = of("AABAC");
+        assert_eq!(Some(0), published_row(&queue, 3, "A", &of("ABAC")));
+        assert_eq!(Some(1), published_row(&queue, 0, "A", &of("BAC")));
+        assert_eq!(Some(3), published_row(&queue, 0, "A", &of("C")));
+        // Repeat all: the list goes on from its start.
+        assert_eq!(Some(3), published_row(&queue, 0, "A", &of("CAABAC")));
+        // Nothing published to go by: the row it was on.
+        assert_eq!(Some(1), published_row(&queue, 1, "A", &[]));
+        assert_eq!(None, published_row(&queue, 0, "D", &of("A")));
     }
 
     #[test]

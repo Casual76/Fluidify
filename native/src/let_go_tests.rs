@@ -500,3 +500,54 @@ fn repeat_all_load_of_second_a_continues_with_b() {
     assert!(commands.playback_options().1);
     assert_eq!(commands.next_uri(), Some(b));
 }
+
+/// Astra 10: the second A again, this time with Repeat all turned on while it
+/// plays. The refill looked the song up by URI and went back to the first A.
+#[test]
+fn repeat_all_enabled_during_second_a_continues_with_b() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(60_000);
+    r.playing();
+    let rt = engine::runtime_handle().unwrap();
+    let mut commands = { let _enter = rt.enter(); host_device::held_queue(URI) };
+    let b = "spotify:track:0000000000000000000002";
+    engine::load_queue(vec![URI.into(), URI.into(), b.into()], 1, true, 0, String::new(), false).unwrap();
+    rt.block_on(commands.drain());
+    engine::set_repeat(true, false).unwrap();
+    rt.block_on(commands.drain());
+    engine::set_repeat(false, false).unwrap();
+    assert!(commands.playback_options().1);
+    assert_eq!(commands.next_uri(), Some(b));
+}
+
+/// Astra 10: the same queue taken up by a new device after a reconnection,
+/// whether the second A was asked for or reached by skipping.
+#[test]
+fn adoption_of_second_a_continues_with_b() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let b = "spotify:track:0000000000000000000002";
+    for (skipped, repeat) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut r = Rig::new(60_000);
+        r.playing();
+        let rt = engine::runtime_handle().unwrap();
+        let mut commands = { let _enter = rt.enter(); host_device::held_queue(URI) };
+        engine::set_repeat(repeat, false).unwrap();
+        let start = if skipped { 0 } else { 1 };
+        engine::load_queue(vec![URI.into(), URI.into(), b.into()], start, true, 0, String::new(), false).unwrap();
+        rt.block_on(commands.drain());
+        r.next("the load", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
+        if skipped {
+            engine::next().unwrap();
+            rt.block_on(commands.drain());
+            r.next("the second copy", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
+        }
+        r.settled();
+        assert_eq!(commands.next_uri(), Some(b), "before, skipped={skipped} repeat={repeat}");
+        // The device died, the music did not.
+        let mut commands = { let _enter = rt.enter(); host_device::held_device() };
+        host_device::adopt().unwrap();
+        rt.block_on(commands.drain());
+        engine::set_repeat(false, false).unwrap();
+        assert_eq!(commands.next_uri(), Some(b), "adopted, skipped={skipped} repeat={repeat}");
+    }
+}

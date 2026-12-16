@@ -1,6 +1,6 @@
 use crate::{
     core::{Error, dealer::protocol::SetQueueCommand},
-    state::{ConnectState, context::ContextType},
+    state::{ConnectState, context::ContextType, metadata::Metadata, provider::IsProvider},
 };
 
 // LOCAL PATCH: `handle_shuffle` is gone from here.
@@ -31,9 +31,23 @@ impl ConnectState {
             }
         }
 
-        let ctx = self.get_context(ContextType::Default)?;
-        let current_track =
-            ConnectState::find_index_in_context(ctx, |t| self.current_track(|t| &t.uri) == &t.uri)?;
+        let current_track = self.current_context_index()?;
         self.reset_playback_to_position(Some(current_track))
+    }
+
+    /// LOCAL PATCH: which occurrence in the context is playing. Looked up by
+    /// uri, the second A of A-A-B was the first one, and A followed it again.
+    fn current_context_index(&self) -> Result<usize, Error> {
+        let ctx = self.get_context(ContextType::Default)?;
+        let known = self.current_track(|current| {
+            let index = current.get_context_index()
+                .or_else(|| self.player().index.as_ref().map(|index| index.track as usize))?;
+            let row = ctx.tracks.get(index)?;
+            (!current.is_queue() && row.uri == current.uri).then_some(index)
+        });
+        match known {
+            Some(index) => Ok(index),
+            None => Ok(ConnectState::find_index_in_context(ctx, |t| self.current_track(|t| &t.uri) == &t.uri)?),
+        }
     }
 }

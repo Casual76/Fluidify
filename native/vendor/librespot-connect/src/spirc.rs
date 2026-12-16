@@ -1050,6 +1050,8 @@ impl SpircTask {
         self.connect_state.clear_next_tracks();
         self.connect_state.clear_restrictions();
         self.connect_state.set_current_track(request.index)?;
+        // Before the fill, as in a load: repeat is part of what comes next.
+        self.connect_state.set_repeat_context(request.repeat_context);
         self.connect_state
             .reset_playback_to_position(Some(request.index))?;
         self.add_autoplay_resolving_when_required();
@@ -1077,7 +1079,9 @@ impl SpircTask {
         self.connect_state.set_status(&self.play_status);
         if request.shuffle { self.handle_shuffle(true)?; }
         if request.repeat_track { self.handle_repeat_track(true); }
-        if request.repeat_context { self.handle_repeat_context(true)?; }
+        if request.repeat_context && !request.repeat_track {
+            self.player.emit_repeat_changed_event(true, false);
+        }
         Ok(())
     }
 
