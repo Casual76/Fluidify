@@ -38,8 +38,8 @@ internal object SoloistProcessFlags {
 
     fun reset() {
         SoloistFront.active.value = false
-        runCatching { switches.keepSounding(false) }
         runCatching { switches.soloistOwns(false) }
+        runCatching { switches.keepSounding(false) }
         runCatching { switches.connectHidden(false) }
     }
 }

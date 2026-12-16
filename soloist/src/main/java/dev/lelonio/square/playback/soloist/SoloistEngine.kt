@@ -244,8 +244,10 @@ class SoloistEngine(
     @Volatile private var playbackLogEpoch: Long? = null
 
     /** Connect accepts delivery. Soloist answers separately on its socket. */
-    fun connectPlay(request: SoloistPlayRequest, linkInternalTrack: Boolean): String {
-        val link = !host.testBuild || linkInternalTrack
+    fun linkInternalTrack(enabled: Boolean) = !host.testBuild || enabled
+
+    fun connectPlay(request: SoloistPlayRequest, linkInternalTrack: Boolean = request.linkInternalTrack): String {
+        val link = this.linkInternalTrack(linkInternalTrack)
         val body = SoloistMessages.connectPlay(request, link)
         playbackLogEpoch?.let { fullLog?.play(request, link, it) }
         return body

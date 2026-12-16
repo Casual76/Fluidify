@@ -98,6 +98,10 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     val playWhenReady: Boolean get() = wanted ?: (status == "playing" || status == "buffering")
 
     val hasPending: Boolean get() = pending != null
+    internal val waitingForPlay get() = pending != null && !resend
+    internal val appIndex get() = listIndex
+    internal val shownInApp get() = listShown() && !smartShuffle
+    internal fun remainingUris(limit: Int) = list.orEmpty().asSequence().drop(listIndex + 1).take(limit).map(uriOf).toList()
 
     /** What is shown: the app's items, or Soloist's own, and where the music is in them. */
     data class Shown<T>(val app: List<T>?, val soloist: List<SoloistEntity>, val index: Int) {
@@ -115,7 +119,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     fun shown(): Shown<T> {
         // A list held since Soloist lost it is what the next play sends, so it
         // is what is shown, Smart Shuffle or not (see lost).
-        if ((!smartShuffle || resend) && listShown()) return Shown(list, emptyList(), listIndex)
+        if ((!smartShuffle || hasPending) && listShown()) return Shown(list, emptyList(), listIndex)
         val window = previous + listOfNotNull(current) + upcoming.mapNotNull { it.item }
         return Shown(null, window, if (current == null) -1 else previous.size)
     }
@@ -149,6 +153,17 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
                 wanted = null
             }
             is SoloistEvent.QueueChanged -> {
+                // A-A-B: a repeated state/track message for A is ambiguous.
+                // Advance only when the previous A enters history and the
+                // next occurrence actually leaves the upcoming window.
+                val now = current?.uri
+                val first = upcoming.firstOrNull()
+                if (now != null && pending == null && list?.getOrNull(listIndex + 1)?.let(uriOf) == now &&
+                    first?.item?.uri == now && event.previous.firstOrNull()?.item?.uri == now &&
+                    first.uid != null && first.uid != event.upcoming.firstOrNull()?.uid &&
+                    event.upcoming.firstOrNull()?.uid == upcoming.getOrNull(1)?.uid &&
+                    (previous.size < event.previous.size || previous.lastOrNull()?.uri != now)
+                ) listIndex++
                 previous = event.previous.mapNotNull { it.item }.reversed()
                 upcoming = event.upcoming.filter { it.item != null }
                 upcoming.filter(SoloistContexts::recommended).forEach { entry -> entry.item?.uri?.let(recommended::add) }
@@ -245,6 +260,18 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         orderedRepeat = repeatMode
     }
 
+    /** Hold an interrupted Play until the next permitted play. */
+    fun restage(positionMs: Long, repeatMode: Int? = null): Boolean {
+        if (list.isNullOrEmpty()) return false
+        current = null
+        status = "paused"
+        smartShuffle = false
+        pending = positionMs.coerceAtLeast(0)
+        resend = false
+        orderedRepeat = repeatMode
+        return true
+    }
+
     fun updateStagedRepeat(repeatMode: Int): Boolean {
         if (orderedRepeat == null || pending == null) return false
         orderedRepeat = repeatMode
@@ -272,6 +299,9 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         // The last window belongs to the old selection. Never let it hide
         // the new timeline while the Play is in flight or rejected.
         current = null
+        status = null
+        previous = emptyList()
+        upcoming = emptyList()
         smartShuffle = false
         val repeat = orderedRepeat
         orderedRepeat = null
@@ -302,14 +332,24 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         }
         return when {
             target == here -> listOf(SoloistCommand.Socket(SoloistMessages.seek(at)))
-            target == here + 1 && at <= 0 -> listOf(SoloistCommand.Socket(SoloistMessages.skipNext()))
+            target == here + 1 && at <= 0 && (shown.app == null || SoloistContexts.spotifyContext(context) != null) ->
+                listOf(SoloistCommand.Socket(SoloistMessages.skipNext()))
             // The single-track Play has no history for the items before the selection.
             target == here - 1 && at <= 0 && (shown.app == null || SoloistContexts.spotifyContext(context) != null) ->
                 listOf(SoloistCommand.Socket(SoloistMessages.skipPrevious()))
             target in 0 until shown.size -> {
+                val paused = !playWhenReady
                 val uris = (0 until shown.size).mapNotNull { shown.uri(it, uriOf) }
-                if (shown.app != null) listIndex = target
-                listOf(SoloistCommand.Play(SoloistPlayRequest(uris, target, at, paused = !playWhenReady, contextUri = context.takeIf { shown.app != null })))
+                if (shown.app != null) {
+                    listIndex = target
+                    wanted = !paused
+                    current = null
+                    status = null
+                    previous = emptyList()
+                    upcoming = emptyList()
+                    smartShuffle = false
+                }
+                listOf(SoloistCommand.Play(SoloistPlayRequest(uris, target, at, paused = paused, contextUri = context.takeIf { shown.app != null })))
             }
             else -> emptyList()
         }

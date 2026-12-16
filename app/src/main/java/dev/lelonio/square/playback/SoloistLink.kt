@@ -43,7 +43,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 
 /**
@@ -85,6 +84,7 @@ class SoloistLink(
     val playsNow: StateFlow<Boolean> = _playsNow.asStateFlow()
     internal var onFocusChanged: () -> Unit = {}
     internal var onPlayFailed: (SoloistPlayer) -> Unit = {}
+    internal var commandRevision: () -> Long = { 0L }
     private val warmup = SoloistWarmup()
 
     /**
@@ -118,8 +118,18 @@ class SoloistLink(
      * allowed.
      */
     val sender = object : SoloistQueueSender {
+        override fun linkInternalTrack() = soloist.engine.linkInternalTrack(SoloistQueueProbe.linkTrack)
+
         override fun play(request: SoloistPlayRequest): Boolean =
-            command { device -> NativeBridge.remoteCommand(device, soloist.engine.connectPlay(request, SoloistQueueProbe.linkTrack)) }
+            command { device -> NativeBridge.remoteCommand(device, soloist.engine.connectPlay(request)) }
+
+        override fun queueForEdit() = NativeBridge.queueForEdit()
+
+        override fun replaceQueue(device: String, body: String): Boolean =
+            command { current ->
+                check(device == current)
+                NativeBridge.remoteCommand(device, body)
+            }
 
         override fun edit(op: String, uid: String, before: String?): Boolean =
             command { device -> NativeBridge.remoteQueueEdit(device, op, uid, before.orEmpty()) }
@@ -211,6 +221,7 @@ class SoloistLink(
     }
 
     fun release() {
+        warmup.sample("release")
         networkCallback?.let { callback ->
             runCatching { context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback) }
         }
@@ -245,8 +256,11 @@ class SoloistLink(
         }
     }
 
-    fun onPlaybackRequested() {
-        if (warmup.requestPlayback()) ensureRunning()
+    /** Re-evaluate on pause, track changes and loss of the local session too. */
+    fun playbackDemand(uri: String?) {
+        val wanted = uri != null && !offline() && !dev.lelonio.square.data.LocalLibrary.isLocal(uri) &&
+            !isDownloaded(uri)
+        if (warmup.requestPlayback(wanted) && wanted) ensureRunning()
     }
 
     /** Starts Soloist in the background when it should run and does not. Never on the main thread. */
@@ -266,9 +280,17 @@ class SoloistLink(
                 engine.start()
             }, stopIdle = {
                 val status = engine.status.value
-                if (!status.playing && !status.pairing && !RemoteConnect.soloistActive.value) {
-                    android.util.Log.i("PlaybackService", "R1 Soloist idle after warmup, stopping")
-                    engine.stop()
+                when {
+                    warmup.requested -> false
+                    !status.running -> true
+                    status.playing || status.pairing || RemoteConnect.soloistActive.value -> false
+                    else -> {
+                        android.util.Log.i("PlaybackService", "R1 Soloist idle after warmup, stopping")
+                        engine.stop()
+                        // Demand may have arrived while stop was blocking.
+                        if (warmup.requested) ensureRunning()
+                        true
+                    }
                 }
             })
         }
@@ -296,6 +318,7 @@ class SoloistLink(
         }
         if (plays != _playsNow.value) {
             android.util.Log.i("PlaybackService", "R1 Soloist ready=$plays, running=${status.running}")
+            if (plays) warmup.sample("ready")
         }
         _playsNow.value = plays
         // The phone shows once in the account's devices: as Soloist while Soloist really plays
@@ -405,6 +428,7 @@ class SoloistLink(
             musicElsewhere = { anotherDevice(RemoteConnect.soloistDevice ?: localDevice) },
             canResumeHere = { playsNow.value },
             onPlayFailed = { onPlayFailed(it) },
+            commandRevision = commandRevision,
         )
         AirPodsExoOutputs.bind(player, output)
         soloist.audioBridge.watchTrack(object : dev.lelonio.square.playback.soloist.SoloistOutput.TrackWatcher {
@@ -439,6 +463,7 @@ class SoloistLink(
         val generation = handoverGeneration
         val main = Handler(parked.applicationLooper)
         fun finish() {
+            warmup.sample("first PCM")
             handoverListener?.let { (player, listener) -> player.removeListener(listener) }
             handoverListener = null
             if (!parked.isLocalPlaybackRequested) {
@@ -472,21 +497,31 @@ class SoloistLink(
                 val keepSounding = parked.isLocalPlaybackRequested
                 SoloistProcessFlags.switches.keepSounding(keepSounding)
                 handover = io.launch(Dispatchers.Main.immediate) {
-                    val heard = withTimeoutOrNull(HANDOVER_MS) {
-                        while (current() && (front.playbackRequested || parked.isLocalPlaybackRequested)) {
-                            if (audioWriteRevision > before && soloist.audioBridge.state.value.playing) {
-                                return@withTimeoutOrNull true
-                            }
-                            delay(50)
+                    // A fresh Play can sit behind a Connect write, and a
+                    // playlist may buffer or skip its first item. The 8 s
+                    // limit belongs to the trial on an audible librespot.
+                    var revision = commandRevision()
+                    var waiting = 0L
+                    var heard = false
+                    while (current() && (front.playbackRequested || parked.isLocalPlaybackRequested)) {
+                        if (audioWriteRevision > before && soloist.audioBridge.state.value.playing) {
+                            heard = true
+                            break
                         }
-                        false
+                        if (revision != commandRevision() || front.awaitingInternalStart) {
+                            revision = commandRevision()
+                            waiting = 0L
+                        }
+                        if (waiting >= PCM_TIMEOUT_MS) break
+                        delay(50)
+                        waiting += 50
                     }
                     if (generation != handoverGeneration || !current()) return@launch
-                    if (heard == true) {
+                    if (heard) {
                         finish()
                     } else {
                         SoloistProcessFlags.switches.keepSounding(false)
-                        if (heard == null && (front.playbackRequested || parked.isLocalPlaybackRequested)) {
+                        if (revision == commandRevision() && front.playbackRequested && !front.awaitingFocusResume) {
                             onTimeout(front)
                         }
                     }
@@ -510,8 +545,10 @@ class SoloistLink(
     fun onSoloistLeft() {
         SoloistFront.active.value = false
         stopHandoverWatch()
-        SoloistProcessFlags.switches.keepSounding(false)
+        // Clearing KEEP_SOUNDING while Soloist owns the sink queues a local
+        // decoder pause. On return the decoder is about to resume.
         SoloistProcessFlags.switches.soloistOwns(false)
+        SoloistProcessFlags.switches.keepSounding(false)
         pauseIfStillActive()
     }
 
@@ -548,6 +585,7 @@ class SoloistLink(
 
         /** How long librespot goes on at most while Soloist starts. */
         const val HANDOVER_MS = 8_000L
+        private const val PCM_TIMEOUT_MS = 30_000L
         const val CLEANUP_MS = 2_500L
         const val FADE_MS = 400L
         const val LEAVE_PAUSE_MS = 3_000L
@@ -561,25 +599,52 @@ class SoloistLink(
 /** A single speculative launch per service. Expiry disables periodic relaunch
  * until playback is requested, even if the user keeps browsing. */
 internal class SoloistWarmup {
-    @Volatile private var requested = false
-    private var attempted = false
+    @Volatile var requested = false
+        private set
+    @Volatile private var demandRevision = 0L
+    @Volatile private var attempted = false
+    private var expiry: Job? = null
 
-    fun requestPlayback(): Boolean {
-        if (requested) return false
-        requested = true
+    // Called on Main. Never wait here for engine.start/stop on the IO thread.
+    fun requestPlayback(wanted: Boolean = true): Boolean {
+        if (requested == wanted) return false
+        requested = wanted
+        demandRevision++
+        sample(if (wanted) "play" else "idle")
         return true
     }
 
+    /** Cumulative app UID counters, including any concurrent traffic. Compare
+     * the two samples with the same idle session on the phone without warmup. */
+    fun sample(event: String) {
+        if (!attempted) return
+        val uid = android.os.Process.myUid()
+        android.util.Log.i("PlaybackService", "R1 Soloist $event elapsedMs=${android.os.SystemClock.elapsedRealtime()} " +
+            "uid=$uid rxBytes=${android.net.TrafficStats.getUidRxBytes(uid)} txBytes=${android.net.TrafficStats.getUidTxBytes(uid)}")
+    }
+
     @Synchronized
-    fun start(scope: CoroutineScope, eligible: () -> Boolean, start: (Boolean) -> Unit, stopIdle: () -> Unit) {
-        if (requested) {
-            start(false)
-        } else if (!attempted && eligible()) {
-            attempted = true
-            start(true)
-            scope.launch {
-                delay(60_000)
-                if (!requested) stopIdle()
+    fun start(scope: CoroutineScope, eligible: () -> Boolean, start: (Boolean) -> Unit, stopIdle: () -> Boolean) {
+        val speculative = !requested
+        if (speculative && (attempted || !eligible())) return
+        attempted = true
+        expiry?.cancel()
+        sample(if (speculative) "warmup" else "demand")
+        start(speculative)
+        expiry = scope.launch {
+            var idleMs = 0L
+            while (true) {
+                val before = demandRevision
+                val wasRequested = requested
+                delay(10_000)
+                idleMs = if (wasRequested || requested || before != demandRevision) 0L else idleMs + 10_000
+                if (idleMs < 60_000 || requested) continue
+                // Pairing or active Connect playback can outlive the deadline.
+                // Keep checking until we really stop or a new start replaces us.
+                if (stopIdle()) {
+                    sample("stopped")
+                    return@launch
+                }
             }
         }
     }

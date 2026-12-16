@@ -331,6 +331,9 @@ object NativeBridge {
      */
     fun remoteQueue(): String = runCatching { nativeRemoteQueue() }.getOrDefault("{}")
 
+    /** The Connect revision and original queue rows, only for a set_queue edit. */
+    fun queueForEdit(): String? = runCatching { nativeQueueForEdit() }.getOrNull()
+
     /** What a `session` event's number means. */
     const val SESSION_FAILED = 0L
     const val SESSION_CONNECTED = 1L
@@ -817,6 +820,7 @@ object NativeBridge {
     private external fun nativeIsAdopted(): Boolean
     private external fun nativeRefreshCluster()
     private external fun nativeRemoteQueue(): String
+    private external fun nativeQueueForEdit(): String
     private external fun nativePlaybackElsewhere(): Boolean
     private external fun nativePlaybackElsewhereDevice(): String
     private external fun nativePublishContext(positionMs: Int): Boolean

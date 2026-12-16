@@ -436,7 +436,7 @@ class PlaybackServiceReviewTest {
             var eligible = false
             val starts = mutableListOf<Boolean>()
             var stops = 0
-            fun checkReady() = warmup.start(clock, { eligible }, { starts += it }, { stops++ })
+            fun checkReady() = warmup.start(clock, { eligible }, { starts += it }, { stops++; true })
             checkReady()
             assertTrue(starts.isEmpty())
             eligible = true
@@ -483,6 +483,155 @@ class PlaybackServiceReviewTest {
         assertTrue(front is SoloistPlayer && front.isPlaying)
     }
 
+    @Test fun skipDuringCleanupAfterTimeoutReleasesTheNativeGateSynchronously() {
+        val unblock = CountDownLatch(1)
+        beforePlayReturns = { check(unblock.await(30, TimeUnit.SECONDS)) }
+        try {
+            startTrial()
+            main.idleFor(Duration.ofMillis(SoloistLink.HANDOVER_MS + 1))
+            assertNull(ReflectionHelpers.getField<Any?>(service, "soloistTrial"))
+            lastLoad = null
+            sessionPlayer.seekToNextMediaItem()
+            assertEquals(false, keepSounding.last())
+            main.idle()
+            assertEquals(2 to true, lastLoad)
+        } finally {
+            unblock.countDown()
+        }
+    }
+
+    @Test fun retiredTrialCannotOverrideManualPauseAfterCleanup() = lateActivation(false)
+    @Test fun retiredTrialCannotOverrideManualNextAfterCleanup() = lateActivation(true)
+
+    private fun lateActivation(next: Boolean) {
+        RemoteConnect.setSoloistDevice("soloist")
+        val unblock = CountDownLatch(1)
+        beforePlayReturns = { check(unblock.await(30, TimeUnit.SECONDS)) }
+        try {
+            val request = startTrial()
+            if (next) sessionPlayer.seekToNextMediaItem() else sessionPlayer.pause()
+            main.idleFor(Duration.ofMillis(SoloistLink.CLEANUP_MS + 100))
+            unblock.countDown()
+            confirmTrack(request.uris[request.index])
+            setSoloistActive()
+            main.idle()
+            assertSame(local, front)
+            assertEquals(if (next) 2 else 1, local.currentMediaItemIndex)
+            assertEquals(next, local.isLocalPlaybackRequested)
+        } finally {
+            unblock.countDown()
+        }
+    }
+
+    @Test fun lateTrialAfterGainDoesNotInstallTheRetiredPlayer() {
+        RemoteConnect.setSoloistDevice("soloist")
+        val request = startTrial()
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        local.onEvent("paused", request.uris[request.index], 1_200L)
+        main.idleFor(Duration.ofMillis(SoloistLink.CLEANUP_MS + 100))
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        main.idle()
+        confirmTrack(request.uris[request.index])
+        setSoloistActive()
+        assertSame(local, front)
+        assertEquals(1, reclaims)
+    }
+
+    @Test fun differentSongTransferredFromPcStillWinsAfterCancelledTrial() {
+        RemoteConnect.setSoloistDevice("soloist")
+        startTrial()
+        sessionPlayer.pause()
+        main.idleFor(Duration.ofMillis(SoloistLink.CLEANUP_MS + 100))
+        val incoming = dev.lelonio.square.data.RemoteQueueItem(
+            "spotify:track:frompc", "frompc", "New", "Artist", "", "",
+        )
+        val projections = ReflectionHelpers.getField<MutableStateFlow<RemoteConnect.Projection>>(
+            RemoteConnect, "_projection",
+        )
+        // Same cluster update, just like RemoteConnect: the flag comes first.
+        ReflectionHelpers.getField<MutableStateFlow<Boolean>>(RemoteConnect, "_soloistActive").value = true
+        projections.value = RemoteConnect.Projection(null, RemoteQueue(listOf(incoming)), null, activeDeviceId = "soloist")
+        main.idle()
+        assertTrue(front is SoloistPlayer)
+        assertEquals(0, reclaims)
+    }
+
+    @Test fun leavingSoloistRevokesOwnershipBeforeClearingKeepSounding() {
+        observeSoloist()
+        val calls = mutableListOf<String>()
+        SoloistProcessFlags.switches = object : SoloistProcessFlags.Switches {
+            override fun keepSounding(on: Boolean) { calls += "keep=$on" }
+            override fun soloistOwns(on: Boolean) { calls += "owns=$on" }
+            override fun connectHidden(on: Boolean) = Unit
+        }
+        link.onSoloistFront()
+        link.onSoloistLeft()
+        assertEquals(listOf("owns=true", "owns=false", "keep=false"), calls)
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun transientActivityAtTheIdleDeadlineDelaysShutdownOnlyWhileBusy() {
+        val clock = TestScope()
+        val warmup = SoloistWarmup()
+        var busy = true
+        var stops = 0
+        warmup.start(clock, { true }, {}, { if (!busy) stops++; !busy })
+        clock.advanceTimeBy(60_001)
+        assertEquals(0, stops)
+        busy = false
+        clock.advanceTimeBy(31_000)
+        assertEquals(1, stops)
+    }
+
+    private fun playbackDemand(): Boolean {
+        val warmup = ReflectionHelpers.getField<SoloistWarmup>(link, "warmup")
+        return warmup.requested
+    }
+
+    @Test fun aDownloadedTrackDoesNotRequestSoloist() {
+        observeSoloist()
+        ReflectionHelpers.setField(link, "isDownloaded", { _: String -> true })
+        choose()
+        local.play()
+        main.idle()
+        assertTrue(local.isLocalPlaybackRequested)
+        assertFalse(playbackDemand())
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun playFollowedByPauseStartsANewIdlePeriod() {
+        val clock = TestScope()
+        val warmup = SoloistWarmup()
+        var stops = 0
+        warmup.start(clock, { true }, {}, { stops++; true })
+        clock.advanceTimeBy(59_000)
+        warmup.requestPlayback()
+        warmup.requestPlayback(false)
+        clock.advanceTimeBy(60_000)
+        assertEquals(0, stops)
+        clock.advanceTimeBy(10_000)
+        assertEquals(1, stops)
+    }
+
+    @Test fun aPauseReleasesWarmupDemand() {
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        assertTrue(playbackDemand())
+        local.pause()
+        main.idle()
+        assertFalse(playbackDemand())
+    }
+
+    @Test fun warmupLogIncludesElapsedTimeAndTrafficCounters() {
+        val clock = TestScope()
+        SoloistWarmup().start(clock, { true }, {}, { true })
+        val lines = org.robolectric.shadows.ShadowLog.getLogsForTag("PlaybackService")
+        assertTrue(lines.any { "R1" in it.msg && "elapsedMs=" in it.msg && "rxBytes=" in it.msg && "txBytes=" in it.msg })
+    }
+
     @Test fun nextCancelsABlockedTrialBeforeDispatch() = skipDuringTrial(true)
     @Test fun previousCancelsABlockedTrialBeforeDispatch() = skipDuringTrial(false)
 
@@ -506,7 +655,11 @@ class PlaybackServiceReviewTest {
 
     @Test fun idleAfterRejectedInternalPlayKeepsTheItemAndReturnsItToLibrespot() {
         observeSoloist()
-        choose()
+        val cover = android.net.Uri.parse("https://example.test/cover.jpg")
+        local.setMediaItems(tracks.map { track ->
+            MediaItem.Builder().setMediaId(track.uri).setMediaMetadata(androidx.media3.common.MediaMetadata.Builder()
+                .setTitle(track.name).setArtworkUri(cover).build()).build()
+        }, 1, 1_000L)
         main.idle()
         local.onEvent("paused", tracks[1].uri, 1_000L)
         ready()
@@ -521,11 +674,31 @@ class PlaybackServiceReviewTest {
         events.tryEmit(reply)
         events.tryEmit(SoloistEvent.QueueChanged(emptyList(), emptyList()))
         main.idle()
-        assertEquals(tracks[1].uri, sessionPlayer.currentMediaItem?.mediaId)
+        fun assertSelection() {
+            assertEquals(tracks[1].uri, sessionPlayer.currentMediaItem?.mediaId)
+            assertEquals(tracks[1].name, sessionPlayer.currentMediaItem?.mediaMetadata?.title)
+            assertEquals(cover, sessionPlayer.currentMediaItem?.mediaMetadata?.artworkUri)
+        }
+        assertSelection()
         main.idleFor(Duration.ofSeconds(9))
         assertSame(local, front)
-        assertEquals(tracks[1].uri, sessionPlayer.currentMediaItem?.mediaId)
+        assertSelection()
         assertEquals(tracks.size, sessionPlayer.mediaItemCount)
+        assertTrue(local.isLocalPlaybackRequested)
+        assertNull(requests.poll())
+    }
+
+    @Test fun enablingRepeatAllDuringAnInternalListReturnsTheOrderAndModeToLibrespot() {
+        val request = startTrial()
+        confirmTrack(request.uris[request.index])
+        writeAudio()
+        assertTrue(front is SoloistPlayer)
+        sessionPlayer.repeatMode = Player.REPEAT_MODE_ALL
+        main.idle()
+        assertSame(local, front)
+        assertEquals(Player.REPEAT_MODE_ALL, sessionPlayer.repeatMode)
+        assertEquals(request.uris, (0 until sessionPlayer.mediaItemCount).map { sessionPlayer.getMediaItemAt(it).mediaId })
+        assertEquals(request.index, sessionPlayer.currentMediaItemIndex)
         assertTrue(local.isLocalPlaybackRequested)
         assertNull(requests.poll())
     }

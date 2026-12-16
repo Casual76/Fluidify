@@ -3,14 +3,36 @@ package dev.lelonio.square.playback
 
 import dev.lelonio.square.playback.soloist.SoloistEvent
 import dev.lelonio.square.playback.soloist.SoloistMessages
+import org.json.JSONArray
 import org.json.JSONObject
 
-/** S25, 16 December. This device only knows its Connect JSON and socket commands. */
-internal class FixtureSoloist {
+/** Device state is derived solely from wire messages. No access to the app timeline. */
+internal class FixtureSoloist(
+    private val keepUserQueue: Boolean = true,
+    private val contextCopies: Int = 3,
+    private val acceptUnlinked: Boolean = false,
+    var delayed: Boolean = false,
+    var rejections: Int = 0,
+) {
+    private data class Row(val uri: String, val uid: String, val source: String) {
+        fun wire() = JSONObject().put("source", source).put("uid", uid).put("item", JSONObject().put("uri", uri))
+        fun connect() = JSONObject().put("provider", source).put("uid", uid).put("uri", uri)
+    }
+
     var positionMs = 0L
-    var uri: String? = null
-    var queue = emptyList<String>()
-    private var index = 0
+    private var revision = 0
+    private var uid = 0
+    private val past = mutableListOf<Row>()
+    private var current: Row? = null
+    private val upcoming = mutableListOf<Row>()
+    private val pending = mutableListOf<() -> Unit>()
+    val uri get() = current?.uri
+    val queue get() = (past + listOfNotNull(current) + upcoming).map { it.uri }
+    val replies = mutableListOf<String>()
+    val replacements = mutableListOf<String>()
+    val device = "0123456789abcdef"
+    var visibleDevice = device
+    private fun row(uri: String, source: String) = Row(uri, "device-${++uid}", source)
 
     fun play(body: String): SoloistEvent {
         val command = JSONObject(body).getJSONObject("command")
@@ -19,20 +41,70 @@ internal class FixtureSoloist {
         val tracks = context.getJSONArray("pages").getJSONObject(0).getJSONArray("tracks")
         val options = command.getJSONObject("options")
         val page = List(tracks.length()) { tracks.getJSONObject(it).getString("uri") }
-        index = options.getJSONObject("skip_to").getInt("track_index")
-        queue = when {
-            link.isEmpty() -> emptyList()
+        var index = options.getJSONObject("skip_to").getInt("track_index")
+        val resolved = when {
+            link.isEmpty() -> if (acceptUnlinked) page else emptyList()
             context.optString("url") != "context://$link" -> return SoloistEvent.Error("playback_error")
             link.startsWith("spotify:playlist:") -> page
             link == page[index] -> {
                 index = 0
-                if (page.size > 1) List(3) { link } else listOf(link)
+                List(contextCopies) { link }
             }
             else -> return SoloistEvent.Error("playback_error")
-        }
-        uri = queue.getOrNull(index)
+        }.map { row(it, "context") }
+        past.clear()
+        past += resolved.take(index)
+        current = resolved.getOrNull(index)
+        upcoming.removeAll { !keepUserQueue || it.source != "queue" }
+        upcoming += resolved.drop(index + 1)
+        revision++
         positionMs = options.getLong("seek_to")
         return state()
+    }
+
+    fun cluster(): String = JSONObject().put("device", visibleDevice).put("current", current?.connect())
+        .put("queue_revision", revision.toString()).put("prev_tracks", JSONArray(past.map { it.connect() }))
+        .put("next_tracks", JSONArray(upcoming.map { it.connect() })).toString()
+
+    fun replace(target: String, body: String): Boolean {
+        require(target == device)
+        replacements += body
+        val command = JSONObject(body).getJSONObject("command")
+        require(command.getString("endpoint") == "set_queue")
+        val expected = command.getString("queue_revision")
+        if (rejections > 0) {
+            rejections--
+            return false
+        }
+        val next = command.getJSONArray("next_tracks")
+        val change = {
+            if (expected == revision.toString()) {
+                upcoming.clear()
+                repeat(next.length()) {
+                    val entry = next.getJSONObject(it)
+                    upcoming += Row(entry.getString("uri"), entry.getString("uid"), entry.getString("provider"))
+                }
+                revision++
+            }
+        }
+        if (delayed) pending += change else change()
+        return true
+    }
+
+    fun flush() {
+        pending.toList().forEach { it() }
+        pending.clear()
+    }
+
+    fun enqueue(uri: String) {
+        upcoming.add(upcoming.indexOfFirst { it.source != "queue" }.takeIf { it >= 0 } ?: upcoming.size, row(uri, "queue"))
+        revision++
+    }
+
+    fun window(limit: Int = 10): String {
+        fun entries(rows: List<Row>) = JSONArray(rows.take(if (limit == 0) rows.size else limit).map { it.wire() })
+        return JSONObject().put("type", "queue_changed").put("previous", entries(past.asReversed()))
+            .put("upcoming", entries(upcoming)).toString()
     }
 
     fun socket(body: String): String {
@@ -41,19 +113,23 @@ internal class FixtureSoloist {
             "add_to_queue" -> {
                 val track = message.getString("uri")
                 require(uri != null && track.startsWith("spotify:track:"))
-                queue = queue + track
+                if (rejections > 0) {
+                    rejections--
+                    return """{"type":"error","message":"rejected"}"""
+                }
+                if (delayed) pending += { enqueue(track) } else enqueue(track)
                 """{"type":"command_result","command":"add_to_queue"}"""
             }
-            "get_queue" -> {
-                val entries = queue.drop(index + 1).joinToString(",") { """{"source":"queue","item":{"uri":"$it"}}""" }
-                """{"type":"queue_changed","upcoming":[$entries]}"""
-            }
+            "get_queue" -> window(message.optInt("limit"))
+            "get_state" -> snapshot()
             else -> error("unexpected command")
         }
     }
 
     fun advance(): String {
-        uri = queue[++index]
+        current?.let { past += it }
+        current = upcoming.removeAt(0)
+        revision++
         positionMs = 0
         return snapshot()
     }

@@ -75,6 +75,9 @@ class SoloistFullLog(private val home: File, private val maxBytes: Long = MAX_BY
                     put("type", "queue_changed")
                     put("previous", tracks(event.previous))
                     put("upcoming", tracks(event.upcoming))
+                    put("sources", JsonArray(event.upcoming.map {
+                        JsonPrimitive(it.source?.takeIf { value -> value in listOf("context", "queue", "autoplay") } ?: "unknown")
+                    }))
                 }
                 is SoloistEvent.TrackChanged -> {
                     put("type", "track_changed")

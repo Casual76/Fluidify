@@ -182,12 +182,12 @@ object SoloistMessages {
      * one page, the song to start at, where, and whether paused. For an
      * internal queue use the selected track as the link for this command
      * only. A track link resolves to that track regardless of the page on
-     * Soloist. The player adds the remaining tracks over the local socket
-     * after the selected track is confirmed. Commands come from
+     * Soloist. The player replaces the managed tail via Connect after
+     * the selected track is confirmed. Commands come from
      * Fluidify (`feature_identifier`), as the plan chose: honest, not passed
      * off as Spotify's own apps.
      */
-    fun connectPlay(request: SoloistPlayRequest, linkInternalTrack: Boolean = true): String {
+    fun connectPlay(request: SoloistPlayRequest, linkInternalTrack: Boolean = request.linkInternalTrack): String {
         val selected = request.index.coerceIn(0, request.uris.lastIndex.coerceAtLeast(0))
         val track = request.uris.getOrNull(selected)
         val real = SoloistContexts.spotifyContext(request.contextUri)

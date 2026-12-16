@@ -25,7 +25,7 @@ class SoloistProcessFlagsTest {
         SoloistFront.active.value = true
         SoloistProcessFlags.reset()
         assertFalse(SoloistFront.active.value)
-        assertEquals(listOf("keep=false", "owns=false", "hidden=false"), calls)
+        assertEquals(listOf("owns=false", "keep=false", "hidden=false"), calls)
     }
 
     @Test fun oneSwitchFailingDoesNotKeepTheOthersSet() {

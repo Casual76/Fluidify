@@ -294,6 +294,30 @@ pub fn queue_json() -> String {
     format!("{{\"index\":{index},\"tracks\":[{}]}}", tracks.join(","))
 }
 
+/// One coherent read for a Soloist queue replacement. Keep every provider,
+/// delimiter, UID and metadata field that an ordinary queue edit preserves.
+/// This private payload is never logged.
+pub fn queue_for_edit() -> String {
+    let Ok(guard) = CLUSTER.lock() else { return "{}".into(); };
+    guard.as_ref().map(edit_snapshot).unwrap_or_else(|| "{}".into())
+}
+
+fn edit_snapshot(cluster: &Cluster) -> String {
+    let player: &PlayerState = &cluster.player_state;
+    let Some(current) = player.track.as_ref() else { return "{}".into(); };
+    format!(
+        concat!(
+            "{{\"device\":{},\"current\":{},\"queue_revision\":{},",
+            "\"prev_tracks\":[{}],\"next_tracks\":[{}]}}"
+        ),
+        json_string(&cluster.active_device_id),
+        provided_track_json(current),
+        json_string(&player.queue_revision),
+        player.prev_tracks.iter().map(provided_track_json).collect::<Vec<_>>().join(","),
+        player.next_tracks.iter().map(provided_track_json).collect::<Vec<_>>().join(","),
+    )
+}
+
 /// Rewrites the active device's queue, with one track taken out or moved.
 ///
 /// The only way the protocol offers. There is no "remove from the queue" and no
@@ -570,6 +594,35 @@ mod tests {
         let mut cluster = Cluster::new();
         cluster.active_device_id = id.into();
         cluster
+    }
+
+    #[test]
+    fn edit_snapshot_keeps_original_queue_occurrences_and_revision() {
+        use librespot_protocol::player::{PlayerState, ProvidedTrack};
+        let mut cluster = active("soloist");
+        let row = |uid: &str, provider: &str| ProvidedTrack {
+            uri: "spotify:track:same".into(), uid: uid.into(), provider: provider.into(),
+            metadata: [("title".to_owned(), "track".to_owned())].into(),
+            ..Default::default()
+        };
+        let empty: serde_json::Value = serde_json::from_str(&super::edit_snapshot(&cluster)).unwrap();
+        assert_eq!(empty, serde_json::json!({}));
+        cluster.player_state = protobuf::MessageField::some(PlayerState {
+            queue_revision: "revision".into(),
+            track: protobuf::MessageField::some(row("now", "context")),
+            prev_tracks: vec![row("history", "context")],
+            next_tracks: vec![row("fluidify-s2-one", "queue"), row("manual", "queue")],
+            ..Default::default()
+        });
+        let snapshot: serde_json::Value = serde_json::from_str(&super::edit_snapshot(&cluster)).unwrap();
+        assert_eq!(snapshot["device"], "soloist");
+        assert_eq!(snapshot["current"]["uid"], "now");
+        assert_eq!(snapshot["queue_revision"], "revision");
+        assert_eq!(snapshot["prev_tracks"][0]["uid"], "history");
+        assert_eq!(snapshot["next_tracks"][0]["uid"], "fluidify-s2-one");
+        assert_eq!(snapshot["next_tracks"][1]["uid"], "manual");
+        assert_eq!(snapshot["next_tracks"][1]["provider"], "queue");
+        assert_eq!(snapshot["next_tracks"][1]["metadata"]["title"], "track");
     }
 
     // Soloist on this phone is another device to librespot's session: it is
