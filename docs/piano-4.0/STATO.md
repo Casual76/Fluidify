@@ -244,6 +244,9 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
     - revisioni Opus 5.5 e Astra xhigh partite sul PC, in sola lettura, sui due rami e sul merge;
     - corse complete del merge partite sulla VM (thread `mcp:launch:0d472688fabbe93b4d9b6b2301f4cadf1539537c4a50e287ad2fb05086ec5de5`, Astra high, senza correzioni);
     - chiesti all'engine il via per una `.e4` sul PC dal merge e una finestra S25 con Alessio stasera.
+- **`.e4` del giro 4 pronta alle 15:41**, compilata sul PC col via dell'engine: build unica, `fy-prova-giro4-e4` PASS in 136 s.
+  - **File:** `Fluidify-prove\fluidify-e4-5c8310ab.apk`, 79.707.289 byte, SHA-256 `95b864fa5646efccb8ef22b896929ef0a01c16a96220c297441b1578db8986de`, firma `d7a409a3…`, dal merge `5c8310ab`. Mandata all'engine per il controllo preliminare.
+  - **Finestra S25:** l'orario lo decide Alessio, comunque fuori dalle 18:00–22:10, quando l'S25 è occupato dalle prove dell'orologio. Scaletta in `PROVE-16-12-SERA.md`.
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
