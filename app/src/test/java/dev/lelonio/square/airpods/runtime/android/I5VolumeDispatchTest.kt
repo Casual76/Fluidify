@@ -207,8 +207,7 @@ class I5VolumeDispatchTest {
                     0 -> f.controller.store.select(f.other).getOrThrow()
                     1 -> f.facts.permission = false
                     2 -> f.controller.store.transaction { it.copy(start = it.start.copy(consentGeneration = 8)) to Unit }.getOrThrow()
-                    3 -> f.controller.store.transaction { it.copy(start = it.start.copy(suppressUntilExplicitResume = true,
-                        suppressReason = SuppressReason.USER_STOP)) to Unit }.getOrThrow()
+                    3 -> f.controller.store.transaction { it.copy(start = it.start.copy(userStop = SuppressReason.USER_STOP)) to Unit }.getOrThrow()
                 }
             })
             assertTrue(f.port.sets.isEmpty()); assertEquals(0, f.port.guardedCalls)

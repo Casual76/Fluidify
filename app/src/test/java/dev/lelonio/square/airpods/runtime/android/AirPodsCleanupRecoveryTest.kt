@@ -231,7 +231,7 @@ class AirPodsCleanupRecoveryTest {
         runBlocking { f.controller.selectPair(f.other).getOrThrow() }
         f.controller.store.configure(f.other) { it.copy(headPacketAlternate = false) }.getOrThrow()
         f.controller.store.transaction { it.copy(start = it.start.copy(enabled = true,
-            suppressUntilExplicitResume = false, suppressReason = null, consentGeneration = 20)) to Unit }.getOrThrow()
+            userStop = null, interruption = null, consentGeneration = 20)) to Unit }.getOrThrow()
         f.controller.presence(f.other.value, 5)
         val before = f.data(); val observation = ReflectionHelpers.getField<Any?>(f.controller, "observation")
         val starts = f.context.starts

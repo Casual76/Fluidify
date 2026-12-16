@@ -33,8 +33,7 @@ class AirPodsRuntimeStore(private val persistence: RuntimePersistence,
             // Invalidate even on false/throw: platform memory may have changed without durability.
             try { check(persistence.commit(AirPodsRuntimeCodec.encode(after))) { "AirPods durable commit failed" } }
             finally { cached = null; cachedToken = null; cachedBytes = null; changes.incrementAndGet() }
-            if (after.start.suppressUntilExplicitResume && (!before.start.suppressUntilExplicitResume ||
-                    before.start.suppressReason != after.start.suppressReason)) {
+            if (before.start.suppressReason != after.start.suppressReason) {
                 after.start.suppressReason?.let { reason -> runCatching { onSuppressed(reason) } }
             }
         }
@@ -81,8 +80,7 @@ class AirPodsRuntimeStore(private val persistence: RuntimePersistence,
         data.copy(selectedPair = null, pairs = data.pairs - expected,
             pendingCleanup = data.pendingCleanup + cleanup,
             excludedFromDiscovery = data.excludedFromDiscovery + expected,
-            start = data.start.copy(enabled = false, suppressUntilExplicitResume = true,
-                suppressReason = SuppressReason.UNPAIRED,
+            start = data.start.copy(enabled = false, userStop = SuppressReason.UNPAIRED,
                 consentGeneration = Math.addExact(data.start.consentGeneration, 1))) to Unit
     }
 

@@ -528,8 +528,9 @@ class AirPodsStopMainGateRegressionTest {
             f.waitWithoutPumping("vecchio owner revocato e gate libero") { f.port.revokes.get() > 0 && f.gateFree() }
             f.assertRevokedWithoutMain("s6")
             val during = f.start()
-            assertTrue("CONSENSO PREMATURO (s6): concesso a cleanup non concluso", during.suppressUntilExplicitResume)
-            assertEquals(SuppressReason.USER_STOP, during.suppressReason)
+            assertTrue(f.cleanupPending())
+            assertFalse(during.marker!!.clean)
+            assertNull(during.suppressReason)
             assertEquals("SECONDO OWNER (s6) durante il cleanup", 1, f.context.starts)
             assertFalse("ESITO PREMATURO (s6)", resume.task.isDone)
             f.pumpUntil("ripresa conclusa") { resume.task.isDone }
@@ -620,7 +621,8 @@ class AirPodsStopMainGateRegressionTest {
                 "suppressed=${start.suppressUntilExplicitResume} suppressReason=${start.suppressReason} cleanupPending=${f.cleanupPending()}")
             assertEquals("RIPROVA AUTOMATICA (s9)", 2, f.port.stopAttempts.get())
             assertEquals(0, f.port.stops.get())
-            assertTrue(start.suppressUntilExplicitResume)
+            assertTrue(start.blocked)
+            assertNull(start.userStop)
             assertEquals(SuppressReason.START_FAILED, start.suppressReason)
             assertEquals("CLEANUP_FAILED", f.failure())
             assertTrue(f.cleanupPending())

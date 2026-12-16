@@ -63,7 +63,7 @@ enum class OwnerCleanup {
     COMPLETE,
     /** Authority is already revoked; only confirmations from another thread are missing. */
     OUTSTANDING,
-    /** A confirmation arrived as a failure. Retried only by an explicit stop or consent. */
+    /** A confirmation arrived as a failure. Recovery must first retry cleanup. */
     FAILED,
 }
 
@@ -83,7 +83,7 @@ class AirPodsStartGate(
     private var active = false
     private var activeConnection: ConnectionAdmission? = null
     @Volatile private var locallyStopped = false
-    private var stoppedForPermission = false
+    private var recoverableStop = false
     @Volatile private var cleanupPending = false
     /** A cleanup whose only missing part is a confirmation from another thread. [disconnect]: it
      * began as an ordinary disconnect, so a late failure escalates like a synchronous one.
@@ -102,13 +102,6 @@ class AirPodsStartGate(
     // foreground opening. Receiver/Companion duplicates still share the consumed link ID.
     private var failedConnection: ConnectionAdmission? = null
     private var lastRecoveryOpening = -1L
-    private var cleanupPendingSinceMs = 0L
-    private companion object {
-        /** Far beyond any thread handoff: a cleanup confirmation missing this long is a
-         * wedged owner, force-completed by settleCleanup instead of blocking forever. */
-        const val CLEANUP_TIMEOUT_MS = 10_000L
-    }
-
     init { require(processEpoch.isNotBlank() && ownPid > 0 && ownProcessName.isNotBlank()) }
 
     /** Additive C4 check for ordinary platform operations, including disconnected audio.
@@ -123,7 +116,7 @@ class AirPodsStartGate(
         }.getOrElse { return GateReason.PERSISTENCE_FAILED }
         return when {
             exits is ExitHistory.QueryFailed || (apiLevel >= 30 && exits is ExitHistory.Unavailable) -> GateReason.HISTORY_FAILED
-            locallyStopped || cleanupPending || data.start.suppressUntilExplicitResume -> GateReason.SUPPRESSED
+            locallyStopped || cleanupPending || data.start.blocked -> GateReason.SUPPRESSED
             !data.start.enabled -> GateReason.DISABLED
             data.start.consentGeneration != expectedConsent -> GateReason.STALE_GENERATION
             data.selectedPair != pair -> GateReason.SETUP_REQUIRED
@@ -160,7 +153,8 @@ class AirPodsStartGate(
             if (settled == GateResult.Denied(GateReason.CLEANUP_PENDING)) return settled
         }
         if (active || cleanupPending) {
-            val stopped = stop()
+            val stopped = activeConnection?.let { disconnected(it.connectionId, it.expectedConsentGeneration) }
+                ?: stop(store.snapshot().getOrNull()?.start?.suppressReason ?: SuppressReason.START_FAILED)
             if (stopped is GateResult.Denied) return stopped
         }
         val records = ownRecords(exits).map { it.key }
@@ -169,8 +163,8 @@ class AirPodsStartGate(
             val acknowledged = bounded(data.start.explicitlyAcknowledged + records)
             val consumed = bounded(data.start.consumedExits + records)
             // Resuming discovery alone must not enable an unverified pair.
-            data.copy(start = data.start.copy(enabled = data.selectedPair != null, suppressUntilExplicitResume = false,
-                suppressReason = null, consentGeneration = generation,
+            data.copy(start = data.start.copy(enabled = data.selectedPair != null, userStop = null,
+                interruption = null, consentGeneration = generation,
                 explicitlyAcknowledged = acknowledged, consumedExits = consumed,
                 lastExplicitlyAcknowledged = records.maxByOrNull { it.timestampMillis } ?: data.start.lastExplicitlyAcknowledged,
                 ledgerTruncated = data.start.ledgerTruncated || records.size > AirPodsRuntimeData.EXIT_LEDGER_LIMIT,
@@ -179,7 +173,7 @@ class AirPodsStartGate(
         }
         return result.fold({ generation ->
             locallyStopped = false
-            stoppedForPermission = false
+            recoverableStop = false
             attempts.clear() // manual consent permits a fresh attempt on the same connection
             highestConnectionOrdinal = 0L
             failedConnection = null
@@ -188,25 +182,26 @@ class AirPodsStartGate(
         }, { GateResult.Denied(GateReason.PERSISTENCE_FAILED) })
     }
 
-    /** Called with Bluetooth access, before product discovery. Keep the existing
-     * selection and consent, including the generation that fenced pre-revocation
-     * callbacks. A local Stop or a failed cleanup cannot be undone by this path. */
+    /** Only a fresh product ingress with permission may recover a technical interruption.
+     * A failed cleanup is retried once per ingress. An unconfirmed owner still fences admission. */
     @Synchronized internal fun restoreProductAccess(noticeAccepted: Boolean): SuppressReason? {
-        if (active || (locallyStopped && !stoppedForPermission) || (cleanupPending && outstanding == null)) return null
-        val reason = store.transaction { data ->
-            val start = data.start
-            if (!start.suppressUntilExplicitResume || start.consentGeneration == 0L ||
-                (!start.enabled && (data.selectedPair != null || !noticeAccepted || data.legacyMissingGrant())))
-                return@transaction data to null
-            when (start.suppressReason) {
-                SuppressReason.REVOKED, SuppressReason.USER_REQUESTED_EXIT,
-                SuppressReason.UNCLEAN_PROCESS, SuppressReason.START_FAILED ->
-                    data.copy(start = start.copy(suppressUntilExplicitResume = false, suppressReason = null)) to start.suppressReason
-                else -> data to null // Stop, Disable and Forget are deliberate.
-            }
-        }.getOrNull() ?: return null
+        if (active || (locallyStopped && !recoverableStop)) return null
+        val data = store.snapshot().getOrNull() ?: return null
+        val start = data.start
+        val reason = start.interruption ?: return null
+        if (start.userStop != null || start.consentGeneration == 0L ||
+            (!start.enabled && (data.selectedPair != null || data.legacyMissingGrant() ||
+                (!noticeAccepted && data.pairs.values.none { it.verification != null })))) return null
+        if (cleanupPending && outstanding == null) {
+            if (stop(reason) is GateResult.Denied && outstanding == null) return null
+        }
+        store.transaction { current ->
+            check(current.start.userStop == null && current.start.interruption == reason &&
+                current.start.consentGeneration == start.consentGeneration)
+            current.copy(start = current.start.copy(interruption = null)) to Unit
+        }.getOrElse { return null }
         locallyStopped = false
-        stoppedForPermission = false
+        recoverableStop = false
         return reason
     }
 
@@ -230,7 +225,7 @@ class AirPodsStartGate(
         if (exits is ExitHistory.QueryFailed || (apiLevel >= 30 && exits is ExitHistory.Unavailable)) return GateResult.Denied(GateReason.HISTORY_FAILED)
         val state = reconciled.start
         fun denied(reason: GateReason) = GateResult.Denied(reason)
-        if (locallyStopped || state.suppressUntilExplicitResume) return denied(GateReason.SUPPRESSED)
+        if (locallyStopped || state.blocked) return denied(GateReason.SUPPRESSED)
         val probe = ingress == StartIngress.DISCOVERY && admission.purpose == ConnectionPurpose.PRODUCT &&
             admission.provisional && admission.previousSelection == reconciled.selectedPair &&
             state.consentGeneration > 0 && (state.enabled || reconciled.selectedPair == null)
@@ -301,7 +296,11 @@ class AirPodsStartGate(
             connectionFailed(admission)
             return denied(GateReason.START_FAILED)
         }
-        if (ordinal != null) highestConnectionOrdinal = ordinal else attempts.add(connection)
+        // Manual verification is bounded by the visible explicit action. Reserve the
+        // single ordinary attempt for the product session after successful verification.
+        if (admission.purpose != ConnectionPurpose.VERIFICATION_ONLY) {
+            if (ordinal != null) highestConnectionOrdinal = ordinal else attempts.add(connection)
+        }
         return GateResult.Started(state.consentGeneration)
     }
 
@@ -310,28 +309,29 @@ class AirPodsStartGate(
     @Synchronized fun stop(reason: SuppressReason = SuppressReason.USER_STOP): GateResult {
         failedConnection = null
         locallyStopped = true
-        stoppedForPermission = false
+        recoverableStop = false
         val result = store.transaction { data ->
-            if (reason == SuppressReason.REVOKED && data.start.suppressUntilExplicitResume)
-                return@transaction data to data.start.consentGeneration
-            val changed = !data.start.suppressUntilExplicitResume || data.start.suppressReason != reason
+            val changed = if (reason.userInitiated) data.start.userStop != reason
+                else data.start.interruption != reason
             val generation = if (changed) Math.addExact(data.start.consentGeneration, 1) else data.start.consentGeneration
             val unpair = reason == SuppressReason.UNPAIRED
             val next = data.copy(start = data.start.copy(
                 enabled = if (reason == SuppressReason.DISABLED || unpair) false else data.start.enabled,
-                suppressUntilExplicitResume = true, suppressReason = reason, consentGeneration = generation),
+                userStop = if (reason.userInitiated) reason else data.start.userStop,
+                interruption = if (reason.userInitiated) data.start.interruption else reason,
+                consentGeneration = generation),
                 pairs = if (unpair) data.selectedPair?.let { data.pairs - it } ?: data.pairs else data.pairs,
                 selectedPair = if (unpair) null else data.selectedPair)
             next to generation
         }
         active = false
         activeConnection = null
-        cleanupPending = true; cleanupPendingSinceMs = clock.nowMillis()
+        cleanupPending = true
         outstanding = null
         settlement = null
         val cleanup = ownerCleanup()
         if (cleanup == OwnerCleanup.COMPLETE) cleanupPending = false
-        stoppedForPermission = reason == SuppressReason.REVOKED && result.isSuccess && cleanup != OwnerCleanup.FAILED
+        recoverableStop = !reason.userInitiated && result.isSuccess
         // The marker stays unconcluded and cleanupPending latched until settleCleanup().
         if (cleanup == OwnerCleanup.OUTSTANDING) outstanding = Outstanding(disconnect = false, persisted = result.isSuccess)
         if (cleanup == OwnerCleanup.FAILED && result.isSuccess) return GateResult.Denied(GateReason.CLEANUP_FAILED)
@@ -352,13 +352,14 @@ class AirPodsStartGate(
             { GateResult.Stopped(it.start.consentGeneration) }, { GateResult.Denied(GateReason.PERSISTENCE_FAILED) })
         val pending = outstanding ?: return GateResult.Denied(GateReason.CLEANUP_FAILED)
         val answer = runCatching { owner.cleanup() }.getOrDefault(OwnerCleanup.FAILED)
-        val effective = if (answer == OwnerCleanup.OUTSTANDING &&
-            clock.nowMillis() - cleanupPendingSinceMs >= CLEANUP_TIMEOUT_MS) OwnerCleanup.COMPLETE else answer
-        return when (effective) {
+        // Elapsed time is never evidence that a reader, media port or service is gone.
+        return when (answer) {
             OwnerCleanup.OUTSTANDING -> GateResult.Denied(GateReason.CLEANUP_PENDING)
             OwnerCleanup.FAILED -> {
                 outstanding = null
-                if (pending.disconnect) stop(SuppressReason.START_FAILED)
+                // A permission grant may have already cleared a recoverable
+                // interruption while the final confirmation was pending.
+                if (pending.disconnect || !locallyStopped) stop(SuppressReason.START_FAILED)
                 GateResult.Denied(GateReason.CLEANUP_FAILED)
             }
             OwnerCleanup.COMPLETE -> {
@@ -394,7 +395,7 @@ class AirPodsStartGate(
         if (connection.connectionId != connectionId || connection.expectedConsentGeneration != expectedConsentGeneration) return GateResult.Denied(GateReason.STALE_GENERATION)
         active = false
         activeConnection = null
-        cleanupPending = true; cleanupPendingSinceMs = clock.nowMillis()
+        cleanupPending = true
         outstanding = null
         settlement = null
         val cleanup = ownerCleanup()
@@ -429,11 +430,13 @@ class AirPodsStartGate(
         }
         // Android process exits do not express a choice about AirPods controls.
         // Only a diagnostic session needs renewed authorization after such an exit.
-        val reason = if (diagnostic && freshStops.isNotEmpty() && !state.suppressUntilExplicitResume)
-            SuppressReason.USER_REQUESTED_EXIT else null
+        // Observation by product/platform code is independent of diagnostic consent.
+        val diagnosticExit = diagnostic && records.any {
+            it.cause == ExitCause.USER_REQUESTED && it.key !in state.explicitlyAcknowledged
+        }
         val keys = state.consumedExits + freshStops.map { it.key }
-        return state.copy(suppressUntilExplicitResume = state.suppressUntilExplicitResume || reason != null,
-            suppressReason = reason ?: state.suppressReason, consumedExits = bounded(keys),
+        return state.copy(interruption = if (diagnosticExit && !state.blocked) SuppressReason.USER_REQUESTED_EXIT
+            else state.interruption, consumedExits = bounded(keys),
             ledgerTruncated = state.ledgerTruncated || keys.distinct().size > AirPodsRuntimeData.EXIT_LEDGER_LIMIT,
             marker = if (explained) oldMarker?.copy(clean = true) else state.marker)
     }

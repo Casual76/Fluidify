@@ -7,7 +7,7 @@ import dev.lelonio.square.airpods.runtime.storage.*
 class ConnectedAudio(val pair: PairAddress, val hasAacp: Boolean)
 
 internal fun automaticPair(data: AirPodsRuntimeData, connected: List<ConnectedAudio>): PairAddress? {
-    if (data.start.suppressUntilExplicitResume) return null
+    if (data.start.blocked) return null
     val selected = data.selectedPair
     if (selected != null && !data.start.enabled) return null // unfinished manual setup
     val available = connected.filter { audio ->

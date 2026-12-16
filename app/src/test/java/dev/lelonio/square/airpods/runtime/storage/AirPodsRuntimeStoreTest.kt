@@ -65,7 +65,7 @@ class AirPodsRuntimeStoreTest {
     }
     @Test fun configTransactionCannotOverwriteConcurrentStopState() {
         val store = AirPodsRuntimeStore(Disk()); store.select(a).getOrThrow()
-        store.transaction { it.copy(start = it.start.copy(suppressUntilExplicitResume = true, suppressReason = SuppressReason.USER_STOP, consentGeneration = 9)) to Unit }.getOrThrow()
+        store.transaction { it.copy(start = it.start.copy(userStop = SuppressReason.USER_STOP, consentGeneration = 9)) to Unit }.getOrThrow()
         store.configure(a) { it.copy(headPacketAlternate = false) }.getOrThrow()
         assertTrue(store.snapshot().getOrThrow().start.suppressUntilExplicitResume)
         assertEquals(9L, store.snapshot().getOrThrow().start.consentGeneration)
@@ -78,7 +78,7 @@ class AirPodsRuntimeStoreTest {
         val key = ExitKey(100, 7, "own", 10)
         val marker = ProcessMarker("epoch", 7, "own", 99)
         val host = HostSettings(true, true, true, true, true, true, true, false, 85, true, true)
-        val data = AirPodsRuntimeData(start = StartState(true, true, SuppressReason.USER_REQUESTED_EXIT, 3, marker, listOf(key), listOf(key), key, true), selectedPair = a,
+        val data = AirPodsRuntimeData(start = StartState(true, null, SuppressReason.USER_REQUESTED_EXIT, 3, marker, listOf(key), listOf(key), key, true), selectedPair = a,
             pairs = mapOf(a to PairSettings(PairVerification("A3063", "build", 50), QuickMode.OFF, false, host)), pocMigrationCompleted = true)
         assertEquals(data, AirPodsRuntimeCodec.decode(AirPodsRuntimeCodec.encode(data)))
     }

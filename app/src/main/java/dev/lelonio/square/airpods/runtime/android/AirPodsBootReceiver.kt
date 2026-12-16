@@ -32,6 +32,8 @@ class AirPodsConnectionReceiver : BroadcastReceiver() {
         when (intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)) {
             BluetoothProfile.STATE_CONNECTING, BluetoothProfile.STATE_DISCONNECTED -> {
                 AirPodsAndroidRuntime.get()?.onAudioLinkChanging(device)
+                if (intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) == BluetoothProfile.STATE_DISCONNECTED)
+                    restoreControls(device, disconnected = true)
                 return
             }
             BluetoothProfile.STATE_CONNECTED -> Unit
@@ -43,10 +45,10 @@ class AirPodsConnectionReceiver : BroadcastReceiver() {
     }
 }
 
-private fun BroadcastReceiver.restoreControls(device: PairAddress? = null, newLink: Boolean = false) {
+private fun BroadcastReceiver.restoreControls(device: PairAddress? = null, newLink: Boolean = false, disconnected: Boolean = false) {
     val runtime = AirPodsAndroidRuntime.get() ?: return
     val pending = goAsync()
-    runtime.onSystemRestart(device, newLink) { pending?.finish() }
+    runtime.onSystemRestart(device, newLink, disconnected) { pending?.finish() }
 }
 
 internal fun setConnectionReceiverEnabled(context: Context, enabled: Boolean) {

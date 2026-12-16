@@ -33,16 +33,40 @@ class AirPodsCleanupPersistenceTest {
         assertArrayEquals(before, disk.bytes); assertEquals(pair, store.snapshot().getOrThrow().selectedPair)
     }
     @Test fun legacyVersionsMigrateWithoutInventingCleanupIdentityOrConsent() {
-        // v3 cleanup, v4 cancellation and v5 exclusion counts are four bytes each.
-        for (version in listOf(1, 2, 3, 4)) {
-            val encoded = AirPodsRuntimeCodec.encode(AirPodsRuntimeData())
-            val old = encoded.copyOf(encoded.size - (5 - maxOf(version, 2)) * 4).also { it[7] = version.toByte() }
-            val data = AirPodsRuntimeCodec.decode(old)
-            assertEquals(5, data.schemaVersion); assertTrue(data.excludedFromDiscovery.isEmpty()); assertTrue(data.pendingCleanup.isEmpty())
+        for (version in 1..5) {
+            val data = AirPodsRuntimeCodec.decode(legacy(version))
+            assertEquals(6, data.schemaVersion); assertTrue(data.excludedFromDiscovery.isEmpty()); assertTrue(data.pendingCleanup.isEmpty())
             assertFalse(data.start.enabled); assertNull(data.selectedPair); assertTrue(data.pairs.isEmpty())
             assertEquals(data, AirPodsRuntimeCodec.decode(AirPodsRuntimeCodec.encode(data)))
         }
     }
+    private fun legacy(version: Int, reason: SuppressReason? = null): ByteArray {
+        val bytes = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(bytes).use { out ->
+            out.writeInt(0x41505231); out.writeInt(version)
+            out.writeBoolean(false); out.writeBoolean(reason != null)
+            out.writeInt(reason?.ordinal ?: -1); out.writeLong(if (reason == null) 0L else 7L)
+            out.writeBoolean(false); out.writeInt(0); out.writeInt(0); out.writeBoolean(false); out.writeBoolean(false)
+            out.writeBoolean(false); out.writeInt(0); out.writeBoolean(false)
+            if (version >= 3) out.writeInt(0)
+            if (version >= 4) out.writeInt(0)
+            if (version >= 5) out.writeInt(0)
+        }
+        return bytes.toByteArray()
+    }
+
+    @Test fun oldStopsAndRecoverableInterruptionsAreIndependentAfterUpgrade() {
+        for (version in 1..5) for (reason in SuppressReason.entries) {
+            val data = AirPodsRuntimeCodec.decode(legacy(version, reason))
+            val deliberate = reason in setOf(SuppressReason.USER_STOP, SuppressReason.UNPAIRED, SuppressReason.DISABLED)
+            assertEquals(deliberate, data.start.suppressUntilExplicitResume)
+            assertEquals(reason.takeIf { deliberate }, data.start.userStop)
+            assertEquals(reason.takeUnless { deliberate }, data.start.interruption)
+            val both = data.copy(start = data.start.copy(interruption = SuppressReason.REVOKED))
+            assertEquals(both, AirPodsRuntimeCodec.decode(AirPodsRuntimeCodec.encode(both)))
+        }
+    }
+
     @Test fun unresolvedAndKnownAbsentMarkersRemainDistinctAcrossCodec() {
         val unresolved = target().copy(associationId = null, identity = null, handleCaptured = false)
         for (marker in listOf(unresolved, unresolved.copy(knownAbsent = true))) {

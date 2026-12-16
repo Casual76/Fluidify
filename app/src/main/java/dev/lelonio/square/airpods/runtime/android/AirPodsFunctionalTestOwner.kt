@@ -59,8 +59,8 @@ internal object AirPodsServiceOwnerRegistry {
         return true
     }
     @Synchronized fun resolve(): AirPodsAndroidController? = owner?.takeIf { !ended && lease?.released == false }
-    @Synchronized fun serviceEnded(value: AirPodsAndroidController, action: String?) {
-        if (owner === value && action == lease?.let { "dev.lelonio.square.airpods.STOP.${it.generation}" } ) {
+    @Synchronized fun serviceEnded(value: AirPodsAndroidController, token: AirPodsTransportOwnership.Lease) {
+        if (owner === value && lease === token) {
             ended = true
             if (lease?.released == true) { owner = null; lease = null }
         }

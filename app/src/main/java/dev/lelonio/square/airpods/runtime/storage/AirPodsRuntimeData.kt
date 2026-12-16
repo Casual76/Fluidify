@@ -12,12 +12,17 @@ class PairAddress(value: String) {
 
 enum class QuickMode { OFF, TRANSPARENCY, ADAPTIVE }
 enum class SuppressReason { USER_STOP, DISABLED, REVOKED, UNPAIRED, USER_REQUESTED_EXIT, UNCLEAN_PROCESS, START_FAILED }
+internal val SuppressReason.userInitiated: Boolean get() = when (this) {
+    SuppressReason.USER_STOP, SuppressReason.DISABLED, SuppressReason.UNPAIRED -> true
+    else -> false
+}
 data class ExitKey(val timestampMillis: Long, val pid: Int, val processName: String, val reason: Int)
 data class ProcessMarker(val epoch: String, val pid: Int, val processName: String, val startedAtMillis: Long, val clean: Boolean = false)
 data class StartState(
     val enabled: Boolean = false,
-    val suppressUntilExplicitResume: Boolean = false,
-    val suppressReason: SuppressReason? = null,
+    // Only Stop, Disable and Forget in Fluidify write userStop. Android cannot clear it.
+    val userStop: SuppressReason? = null,
+    val interruption: SuppressReason? = null,
     val consentGeneration: Long = 0,
     val marker: ProcessMarker? = null,
     val consumedExits: List<ExitKey> = emptyList(),
@@ -26,7 +31,11 @@ data class StartState(
     // Events at/before this watermark which have fallen out of the bounded ledger are
     // ambiguous, never silently acknowledged. The gate conservatively asks for resume.
     val ledgerTruncated: Boolean = false,
-)
+) {
+    val suppressUntilExplicitResume get() = userStop != null
+    val suppressReason get() = userStop ?: interruption
+    val blocked get() = suppressReason != null
+}
 
 /** Local host intent only. These fields are never hardware RX and never replayed on connect. */
 data class HostSettings(
@@ -61,7 +70,7 @@ data class PairSettings(
     val shakeAction: HeadAction = HeadAction.NONE,
 )
 data class AirPodsRuntimeData(
-    val schemaVersion: Int = 5,
+    val schemaVersion: Int = 6,
     val start: StartState = StartState(),
     val selectedPair: PairAddress? = null,
     val pairs: Map<PairAddress, PairSettings> = emptyMap(),
@@ -74,7 +83,7 @@ data class AirPodsRuntimeData(
 ) {
     fun validate() {
         require(excludedFromDiscovery.size <= 1024)
-        require(schemaVersion in 1..5 && pairs.size <= 64)
+        require(schemaVersion in 1..6 && pairs.size <= 64)
         require(pendingCleanup.size <= 64 && pendingCleanup.map { it.key }.distinct().size == pendingCleanup.size)
         pendingCleanup.forEach { it.validate() }
         require(cancelledCleanup.size <= 64)
@@ -86,7 +95,8 @@ data class AirPodsRuntimeData(
             require(it.timestampMillis >= 0 && it.pid > 0 && it.processName.isNotBlank() && it.reason >= 0)
         }
         start.marker?.let { require(it.epoch.isNotBlank() && it.pid > 0 && it.processName.isNotBlank() && it.startedAtMillis >= 0) }
-        require(!start.suppressUntilExplicitResume || start.suppressReason != null)
+        require(start.userStop?.userInitiated != false)
+        require(start.interruption?.userInitiated != true)
         pairs.values.forEach { pair ->
             pair.host.validate()
             pair.verification?.let { require(it.modelNumber.isNotBlank() && it.conformanceBuild.isNotBlank() && it.verifiedAtMillis >= 0) }
@@ -124,5 +134,4 @@ data class PendingCompanionCleanup(
  * this stop, even on a phone that had never selected or enabled anything. */
 internal fun AirPodsRuntimeData.legacyMissingGrant(): Boolean =
     selectedPair == null && pairs.isEmpty() && excludedFromDiscovery.isEmpty() && pendingCleanup.isEmpty() && cancelledCleanup.isEmpty() &&
-        start == StartState(suppressUntilExplicitResume = true,
-            suppressReason = SuppressReason.REVOKED, consentGeneration = 1)
+        start == StartState(interruption = SuppressReason.REVOKED, consentGeneration = 1)

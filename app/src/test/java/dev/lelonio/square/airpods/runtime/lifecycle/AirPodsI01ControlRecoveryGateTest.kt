@@ -51,7 +51,7 @@ class AirPodsI01ControlRecoveryGateTest {
     @Test fun channelFailureRetainsConsentAndDeduplicatesCallbacksUntilARealReconnect() {
         val f = Fixture(); f.prepare(); val a = f.start(); val consent = f.state()
         assertTrue(f.gate.connectionFailed(a) is GateResult.Stopped)
-        assertTrue(f.state().enabled); assertFalse(f.state().suppressUntilExplicitResume)
+        assertTrue(f.state().enabled); assertFalse(f.state().blocked)
         assertNull(f.state().suppressReason); assertTrue(f.state().marker!!.clean)
         assertEquals(consent.consentGeneration, f.state().consentGeneration)
         assertEquals(consent.explicitlyAcknowledged, f.state().explicitlyAcknowledged)
@@ -75,7 +75,7 @@ class AirPodsI01ControlRecoveryGateTest {
         assertEquals(GateResult.Denied(GateReason.DUPLICATE_CONNECTION), f.open())
         assertEquals(2, f.starts)
         assertTrue(f.open(epoch = 2) is GateResult.Started)
-        assertEquals(3, f.starts); assertFalse(f.state().suppressUntilExplicitResume)
+        assertEquals(3, f.starts); assertFalse(f.state().blocked)
     }
 
     @Test fun receiversCannotClaimAnOpeningAndOrdinaryDisconnectIsNotAChannelFailure() {
@@ -119,7 +119,7 @@ class AirPodsI01ControlRecoveryGateTest {
             f.cleanup = if (deferred) OwnerCleanup.OUTSTANDING else OwnerCleanup.FAILED
             f.gate.connectionFailed(a)
             if (deferred) { f.cleanup = OwnerCleanup.FAILED; f.gate.settleCleanup() }
-            assertTrue(f.state().suppressUntilExplicitResume)
+            assertTrue(f.state().blocked)
             assertEquals(SuppressReason.START_FAILED, f.state().suppressReason)
             assertEquals(GateResult.Denied(GateReason.SUPPRESSED), f.open(epoch = 20))
             assertEquals(1, f.starts)
@@ -129,7 +129,7 @@ class AirPodsI01ControlRecoveryGateTest {
     @Test fun schedulingFailureDoesNotConsumeTheLinkSoTheSameLinkIsRetryable() {
         val f = Fixture(); f.prepare(); f.schedule = false
         assertEquals(GateResult.Denied(GateReason.START_FAILED), f.open(epoch = 3))
-        assertFalse(f.state().suppressUntilExplicitResume); assertTrue(f.state().marker!!.clean)
+        assertFalse(f.state().blocked); assertTrue(f.state().marker!!.clean)
         // The link ordinal is consumed only by a successful start: the same link reaches the owner again.
         assertEquals(GateResult.Denied(GateReason.START_FAILED), f.open(epoch = 3))
         assertEquals(2, f.starts)
@@ -158,7 +158,7 @@ class AirPodsI01ControlRecoveryGateTest {
         val first = Fixture(); first.prepare(); first.gate.connectionFailed(first.start())
         val next = Fixture(first.disk, "i01-second")
         next.start(); assertEquals(1, next.starts)
-        assertFalse(next.state().suppressUntilExplicitResume)
+        assertFalse(next.state().blocked)
         assertEquals(first.state().consentGeneration, next.state().consentGeneration)
     }
 
@@ -171,6 +171,6 @@ class AirPodsI01ControlRecoveryGateTest {
         // ...but an unexplained unclean marker is not a user stop: a new process starts again.
         val next = Fixture(first.disk, "i01-second")
         assertTrue(next.open() is GateResult.Started)
-        assertNull(next.state().suppressReason); assertFalse(next.state().suppressUntilExplicitResume)
+        assertNull(next.state().suppressReason); assertFalse(next.state().blocked)
     }
 }

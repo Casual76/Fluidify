@@ -63,7 +63,7 @@ class AirPodsQualificationGateTest {
             assertEquals(if (mayStart) 1 else 0, replacement.starts)
             if (!mayStart) {
                 repeat(3) { recreated.attempt(StartIngress.RECEIVER, admission(consent)) }
-                assertTrue(store.snapshot().getOrThrow().start.suppressUntilExplicitResume)
+                assertTrue(store.snapshot().getOrThrow().start.blocked)
                 assertEquals(0, replacement.starts)
             }
         }

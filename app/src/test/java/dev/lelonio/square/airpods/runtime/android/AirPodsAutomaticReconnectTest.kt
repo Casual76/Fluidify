@@ -203,6 +203,40 @@ class AirPodsAutomaticReconnectTest {
         }
     }
 
+    @Test fun updateRepairsReceiverDisabledByEarlierRevocationWithoutReadingBluetooth() = Fixture().use { f ->
+        f.audioOn()
+        f.system()
+        f.facts.permission = false
+        runBlocking { f.controller.permissionsChanged() }
+        setConnectionReceiverEnabled(f.context, false)
+        f.system(update = true)
+        assertTrue(f.subscribed())
+        assertFalse(f.controller.hasAdmission())
+        f.facts.permission = true
+        f.system()
+        assertTrue(f.controller.hasAdmission())
+    }
+
+    @Test fun stopAndDisableSurviveRebondAndVerification() {
+        for (reason in listOf(SuppressReason.USER_STOP, SuppressReason.DISABLED)) Fixture().use { f ->
+            f.audioOn()
+            f.system()
+            runBlocking { f.controller.stopControls(reason) }
+            f.visible.value = true
+            f.controller.setSetupVisible(true)
+            assertEquals(GateResult.Denied(GateReason.SUPPRESSED), runBlocking { f.controller.beginVerification() })
+            f.facts.bonded = false
+            f.broadcast()
+            assertNull(f.data().selectedPair)
+            f.facts.bonded = true
+            f.system(update = true)
+            f.broadcast()
+            assertEquals(reason, f.data().start.userStop)
+            assertFalse(f.subscribed())
+            assertFalse(f.controller.hasAdmission())
+        }
+    }
+
     @Test fun liveReceiverRestoresPermissionBeforeAdmission() = Fixture().use { f ->
         f.audioOn()
         f.system()
@@ -238,6 +272,7 @@ class AirPodsAutomaticReconnectTest {
         f.gate.stop(SuppressReason.START_FAILED)
         val saved = AirPodsRuntimeStore(f.disk).snapshot().getOrThrow().start
         assertEquals(SuppressReason.USER_STOP, saved.suppressReason)
+        assertEquals(SuppressReason.START_FAILED, saved.interruption)
         assertTrue(saved.suppressUntilExplicitResume)
         f.audioOn()
         f.system(update = true)
@@ -261,9 +296,9 @@ class AirPodsAutomaticReconnectTest {
         assertTrue(runBlocking { f.controller.beginVerification() } is GateResult.Started)
         f.controller.setSetupVisible(false)
         runBlocking { withTimeout(4_000) {
-            while (ReflectionHelpers.getField<ConnectionAdmission?>(f.controller, "ticket") != null) delay(5)
+            while (f.controller.admittedTicket()?.purpose != ConnectionPurpose.PRODUCT) delay(5)
         } }
-        assertFalse(f.data().start.suppressUntilExplicitResume)
+        assertFalse(f.data().start.blocked)
         f.facts.profile = ProfileConnection.DISCONNECTED
         f.broadcast()
         f.audioOn()
@@ -322,15 +357,46 @@ class AirPodsAutomaticReconnectTest {
         assertEquals(2, f.context.starts)
     }
 
-    @Test fun serviceOwnsItsGenerationBeforeTheAttachWorkerRuns() = Fixture().use { f ->
-        f.audioOn()
-        f.system()
-        val service = Robolectric.buildService(AirPodsControlService::class.java).create()
+    private fun pauseAttachment(service: AirPodsControlService): java.util.Queue<Runnable> {
         val queued = java.util.concurrent.ConcurrentLinkedQueue<Runnable>()
         val paused = object : CoroutineDispatcher() {
             override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { queued.add(block) }
         }
-        ReflectionHelpers.setField(service.get(), "workers", CoroutineScope(SupervisorJob() + paused))
+        ReflectionHelpers.setField(service, "workers", CoroutineScope(SupervisorJob() + paused))
+        return queued
+    }
+
+    @Test fun staleStopAndFinishCannotRetireTheNewStart() = Fixture().use { f ->
+        f.audioOn()
+        f.system()
+        val oldAction = f.controller.serviceStopAction
+        f.facts.profile = ProfileConnection.DISCONNECTED
+        f.broadcast()
+        val service = Robolectric.buildService(AirPodsControlService::class.java).create()
+        pauseAttachment(service.get())
+        try {
+            // Queue a finish before a subsequent startId is delivered to the same instance.
+            service.get().onStartCommand(Intent(), 0, 40)
+            f.audioOn()
+            f.system()
+            service.get().onStartCommand(Intent(), 0, 41)
+            val action = f.controller.serviceStopAction
+            assertNotEquals(oldAction, action)
+            service.get().onStartCommand(Intent(oldAction), 0, 42)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(shadowOf(service.get()).isStoppedBySelf)
+            val stop = shadowOf(service.get()).lastForegroundNotification.actions.single().actionIntent
+            assertEquals(action, shadowOf(stop).savedIntent.action)
+            assertFalse(f.data().start.blocked)
+            assertEquals(2, f.context.starts)
+        } finally { service.destroy() }
+    }
+
+    @Test fun serviceOwnsItsGenerationBeforeTheAttachWorkerRuns() = Fixture().use { f ->
+        f.audioOn()
+        f.system()
+        val service = Robolectric.buildService(AirPodsControlService::class.java).create()
+        val queued = pauseAttachment(service.get())
         val action = f.controller.serviceStopAction
         try {
             service.get().onStartCommand(Intent(), 0, 41)
@@ -341,7 +407,7 @@ class AirPodsAutomaticReconnectTest {
             f.system()
             assertTrue(f.gate.cleanupUnconfirmed)
             assertEquals(1, f.context.starts)
-            queued.poll().run()
+            requireNotNull(queued.poll()).run()
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(41, shadowOf(service.get()).stopSelfResultId)
         } finally { service.destroy() }
@@ -354,11 +420,7 @@ class AirPodsAutomaticReconnectTest {
         f.audioOn()
         f.system()
         val service = Robolectric.buildService(AirPodsControlService::class.java).create()
-        val queued = java.util.concurrent.ConcurrentLinkedQueue<Runnable>()
-        val paused = object : CoroutineDispatcher() {
-            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { queued.add(block) }
-        }
-        ReflectionHelpers.setField(service.get(), "workers", CoroutineScope(SupervisorJob() + paused))
+        pauseAttachment(service.get())
         try {
             service.get().onStartCommand(Intent(), 0, 41)
             service.get().onStartCommand(Intent(f.controller.serviceStopAction), 0, 42)
@@ -380,7 +442,7 @@ class AirPodsAutomaticReconnectTest {
         assertEquals(1, f.context.starts)
         assertTrue(f.controller.hasAdmission())
         assertEquals(7L, f.data().start.consentGeneration)
-        assertFalse(f.data().start.suppressUntilExplicitResume)
+        assertFalse(f.data().start.blocked)
     }
 
     @Test fun coldReceiverRestoresAnExistingOptedInAssociation() = Fixture().use { f ->
@@ -424,7 +486,7 @@ class AirPodsAutomaticReconnectTest {
         assertNotSame(firstLease, f.lease())
         assertTrue(ReflectionHelpers.getField<ConnectionAdmission>(f.controller, "ticket").connectionOrdinal!! > firstAdmission.connectionOrdinal!!)
         assertEquals(7L, f.data().start.consentGeneration)
-        assertFalse(f.data().start.suppressUntilExplicitResume)
+        assertFalse(f.data().start.blocked)
     }
 
     @Test fun dynamicReceiverWithoutManifestEventNeedsCompanionInBackground() {
@@ -464,9 +526,7 @@ class AirPodsAutomaticReconnectTest {
         assertTrue("admit before synthesizing service attachment", f.controller.hasAdmission())
         val oldService = Robolectric.buildService(AirPodsControlService::class.java).create()
         // Only service attachment is synthetic: a real attach would construct Bluetooth transport.
-        ReflectionHelpers.setField(f.controller, "service", oldService.get())
-        ReflectionHelpers.setField(oldService.get(), "attachedOwner", f.controller)
-        ReflectionHelpers.setField(oldService.get(), "attachedStopAction", f.controller.serviceStopAction)
+        assertNotNull(oldService.get().bind(f.controller))
         f.facts.profile = ProfileConnection.DISCONNECTED; f.broadcast()
         assertTrue(f.gate.cleanupUnconfirmed)
         f.facts.profile = ProfileConnection.CONNECTED; f.broadcast()
@@ -477,20 +537,18 @@ class AirPodsAutomaticReconnectTest {
         assertFalse(f.gate.cleanupUnconfirmed)
         assertEquals(2, f.context.starts)
         assertTrue(f.controller.hasAdmission())
-        assertFalse(f.data().start.suppressUntilExplicitResume) // unexpected destruction is an ordinary disconnect, not a user stop
+        assertFalse(f.data().start.blocked) // unexpected destruction is an ordinary disconnect, not a user stop
     }
 
     @Test fun unexpectedServiceDestructionDoesNotWaitForASecondDestruction() = Fixture().use { f ->
         f.facts.profile = ProfileConnection.CONNECTED; f.broadcast()
         assertTrue("admit before synthesizing service attachment", f.controller.hasAdmission())
         val service = Robolectric.buildService(AirPodsControlService::class.java).create()
-        ReflectionHelpers.setField(f.controller, "service", service.get())
-        ReflectionHelpers.setField(service.get(), "attachedOwner", f.controller)
-        ReflectionHelpers.setField(service.get(), "attachedStopAction", f.controller.serviceStopAction)
+        assertNotNull(service.get().bind(f.controller))
         service.destroy()
         assertFalse(f.controller.hasAdmission())
         assertFalse(f.gate.cleanupUnconfirmed)
-        assertFalse(f.data().start.suppressUntilExplicitResume) // unexpected destruction is an ordinary disconnect, not a user stop
+        assertFalse(f.data().start.blocked) // unexpected destruction is an ordinary disconnect, not a user stop
         assertNull(AirPodsServiceOwnerRegistry.resolve())
     }
 
@@ -565,7 +623,7 @@ class AirPodsAutomaticReconnectTest {
         f.facts.profile = ProfileConnection.CONNECTED
         f.grant()
         assertEquals(1, f.context.starts)
-        assertFalse(f.data().start.suppressUntilExplicitResume)
+        assertFalse(f.data().start.blocked)
         f.controller.controlChannelFailed(ReflectionHelpers.getField(f.controller, "ticket"))
         f.history = ExitHistory.Available(listOf(exit, exit.copy(key = exit.key.copy(timestampMillis = 200))))
         f.visible.value = false
@@ -624,7 +682,7 @@ class AirPodsAutomaticReconnectTest {
             f.system(boot = true)
             assertEquals(1, f.context.starts)
             assertFalse(f.controller.hasAdmission())
-            assertFalse(f.data().start.suppressUntilExplicitResume)
+            assertFalse(f.data().start.blocked)
             f.context.refuse = false
             f.system()
             assertTrue(f.controller.hasAdmission())
@@ -652,7 +710,7 @@ class AirPodsAutomaticReconnectTest {
             shadowOf(service.get()).setThrowInStartForeground(IllegalStateException("temporary denial"))
             service.get().onStartCommand(Intent(f.context, AirPodsControlService::class.java), 0, 1)
             runBlocking { withTimeout(5_000) { while (f.controller.hasAdmission()) delay(5) } }
-            assertFalse(f.data().start.suppressUntilExplicitResume)
+            assertFalse(f.data().start.blocked)
         } finally { service.destroy() }
         f.visible.value = true
         runBlocking { f.controller.appOpened() }
@@ -670,9 +728,7 @@ class AirPodsAutomaticReconnectTest {
         f.system()
         assertTrue(f.controller.hasAdmission())
         val old = Robolectric.buildService(AirPodsControlService::class.java).create()
-        ReflectionHelpers.setField(f.controller, "service", old.get())
-        ReflectionHelpers.setField(old.get(), "attachedOwner", f.controller)
-        ReflectionHelpers.setField(old.get(), "attachedStopAction", f.controller.serviceStopAction)
+        assertNotNull(old.get().bind(f.controller))
         f.facts.profile = ProfileConnection.DISCONNECTED
         f.broadcast()
         assertTrue(f.gate.cleanupUnconfirmed)
@@ -730,14 +786,14 @@ class AirPodsAutomaticReconnectTest {
 
     @Test fun upgradeRecoversOnlyTheOldPrePermissionStopWithNoPairOrHistory() = Fixture().use { f ->
         val old = AirPodsRuntimeData(pocMigrationCompleted = true, start = StartState(
-            suppressUntilExplicitResume = true, suppressReason = SuppressReason.REVOKED, consentGeneration = 1))
+            interruption = SuppressReason.REVOKED, consentGeneration = 1))
         f.controller.store.transaction { old to Unit }.getOrThrow()
         f.facts.profile = ProfileConnection.CONNECTED
         f.facts.audio = listOf(ConnectedAudio(f.pair, true))
         f.grant()
         assertEquals(1, f.context.starts)
-        assertFalse(f.data().start.suppressUntilExplicitResume)
-        assertFalse(old.copy(start = old.start.copy(suppressReason = SuppressReason.USER_STOP)).legacyMissingGrant())
+        assertFalse(f.data().start.blocked)
+        assertFalse(old.copy(start = old.start.copy(userStop = SuppressReason.USER_STOP)).legacyMissingGrant())
         assertFalse(old.copy(start = old.start.copy(enabled = true)).legacyMissingGrant())
         assertFalse(old.copy(pairs = mapOf(f.pair to PairSettings())).legacyMissingGrant())
     }
@@ -762,7 +818,7 @@ class AirPodsAutomaticReconnectTest {
         assertNull(f.data().selectedPair)
         runBlocking { f.controller.enableOrResume() }
         assertEquals(2, f.context.starts)
-        assertFalse(f.data().start.suppressUntilExplicitResume)
+        assertFalse(f.data().start.blocked)
         assertFalse(f.data().start.enabled)
         assertNull(f.data().selectedPair)
     }
@@ -772,7 +828,7 @@ class AirPodsAutomaticReconnectTest {
         f.facts.audio = listOf(ConnectedAudio(f.pair, true))
         f.grant()
         runBlocking { f.controller.forget(); f.controller.enableOrResume() }
-        assertFalse(f.data().start.suppressUntilExplicitResume)
+        assertFalse(f.data().start.blocked)
         assertFalse(f.controller.hasAdmission())
         assertNull(automaticPair(AirPodsRuntimeStore(f.disk).snapshot().getOrThrow(), f.facts.audio!!))
         val next = PairAddress("AA:BB:CC:DD:EE:50")
@@ -1003,10 +1059,10 @@ class AirPodsAutomaticReconnectTest {
     @Test fun packageReplacementRestoresPreviouslyEnabledPairDespiteAnEarlierForceStop() = Fixture().use { f ->
         f.connectedAfterProcessDeath()
         f.controller.store.transaction { it.copy(start = it.start.copy(
-            suppressUntilExplicitResume = true, suppressReason = SuppressReason.USER_REQUESTED_EXIT)) to Unit }.getOrThrow()
+            interruption = SuppressReason.USER_REQUESTED_EXIT)) to Unit }.getOrThrow()
         f.system(update = true)
         assertEquals(f.pair, f.controller.admittedTicket()?.address)
-        assertFalse(f.data().start.suppressUntilExplicitResume)
+        assertFalse(f.data().start.blocked)
         assertEquals(7L, f.data().start.consentGeneration)
         f.system()
         assertEquals(1, f.context.starts)
@@ -1019,7 +1075,7 @@ class AirPodsAutomaticReconnectTest {
         assertEquals(1, f.context.starts)
         assertEquals(f.pair, f.controller.admittedTicket()?.address)
         assertEquals(7L, f.data().start.consentGeneration)
-        assertFalse(f.data().start.suppressUntilExplicitResume)
+        assertFalse(f.data().start.blocked)
     }
 
     @Test fun bluetoothGrantAfterRevocationRestartsAndLogsOnlyReasons() = Fixture().use { f ->
@@ -1033,13 +1089,16 @@ class AirPodsAutomaticReconnectTest {
         f.grant()
         assertEquals(2, f.context.starts)
         assertTrue(f.controller.hasAdmission())
-        assertFalse(f.data().start.suppressUntilExplicitResume)
+        assertFalse(f.data().start.blocked)
         runBlocking { f.controller.stopControls() }
         val logs = org.robolectric.shadows.ShadowLog.getLogsForTag("AirPods").map { it.msg }
         assertTrue(logs.contains("Control stopped reason=REVOKED"))
         assertTrue(logs.contains("Control stopped reason=USER_STOP"))
         assertTrue(logs.any { it.startsWith("Control started reason=") })
-        assertTrue(logs.none { it.contains(f.pair.value) })
+        val allowed = StartIngress.entries.map { "Control started reason=$it" } +
+            SuppressReason.entries.flatMap { listOf("Control stopped reason=$it", "Control access restored reason=$it") } +
+            listOf("CLEANUP_SLOW", "PROCESS_WORKER_FAILED")
+        assertTrue(logs.all { it in allowed })
     }
 
     @Test fun explicitStopSurvivesProcessExitPackageReplacementAndBluetoothGrant() = Fixture().use { f ->
@@ -1164,9 +1223,7 @@ class AirPodsAutomaticReconnectTest {
         f.facts.profile = ProfileConnection.CONNECTED
         f.system()
         val old = Robolectric.buildService(AirPodsControlService::class.java).create()
-        ReflectionHelpers.setField(f.controller, "service", old.get())
-        ReflectionHelpers.setField(old.get(), "attachedOwner", f.controller)
-        ReflectionHelpers.setField(old.get(), "attachedStopAction", f.controller.serviceStopAction)
+        assertNotNull(old.get().bind(f.controller))
         f.system(state = BluetoothProfile.STATE_CONNECTING)
         f.system(previous = BluetoothProfile.STATE_CONNECTING)
         f.facts.profile = ProfileConnection.DISCONNECTED

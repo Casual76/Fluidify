@@ -12,13 +12,27 @@ import androidx.annotation.RequiresApi
 import dev.lelonio.square.R
 import dev.lelonio.square.airpods.*
 import dev.lelonio.square.airpods.protocol.PropertyValue
+import dev.lelonio.square.airpods.runtime.lifecycle.ConnectionAdmission
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
+/** A delayed worker, notification or onDestroy belongs to exactly one reservation. */
+internal class ControlServiceBinding(
+    val owner: AirPodsAndroidController,
+    val ticket: ConnectionAdmission,
+    val lease: AirPodsTransportOwnership.Lease,
+) {
+    // A generation alone could be reused by the next process.
+    private val id = java.util.UUID.randomUUID().toString()
+    val startAction = "dev.lelonio.square.airpods.START.$id"
+    val stopAction = "dev.lelonio.square.airpods.STOP.$id"
+}
+
 /** Not exported. No intent extra grants acquisition; only the process gate reservation does. */
 class AirPodsControlService : Service() {
-    private var attachedStopAction: String? = null
-    private var attachedOwner: AirPodsAndroidController? = null
+    @Volatile private var binding: ControlServiceBinding? = null
+    @Volatile private var latestStart = 0
+    private var destroyed = false
     override fun onBind(intent: Intent?) = null
     private val workers = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -29,7 +43,7 @@ class AirPodsControlService : Service() {
             .setSmallIcon(R.drawable.ic_airpods_service).setContentTitle(getString(R.string.airpods_feature_title))
             .setContentText(getString(if (owner?.isFunctionalTest == true) R.string.airpods_functional_test_notification else R.string.airpods_feature_stop))
             .setOngoing(true)
-        attachedStopAction?.let { action ->
+        binding?.stopAction?.let { action ->
             val stop = PendingIntent.getService(this, 0, Intent(this, AirPodsControlService::class.java).setAction(action),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             notification.addAction(Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,
@@ -39,64 +53,69 @@ class AirPodsControlService : Service() {
         else startForeground(NOTIFICATION, notification.build())
     }
 
+    @Synchronized internal fun bind(owner: AirPodsAndroidController, action: String? = null): ControlServiceBinding? {
+        if (destroyed) return null
+        return owner.bindService(this, action)?.also { binding = it }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val reserved = attachedOwner ?: AirPodsServiceOwnerRegistry.resolve()
-        val restore = intent == null && reserved == null
+        latestStart = startId
+        val reserved = AirPodsServiceOwnerRegistry.resolve()
+        val restore = intent == null && reserved == null && binding == null
         val owner = reserved ?: if (restore) AirPodsAndroidRuntime.get() else null
-        if (reserved != null && attachedOwner == null) {
-            attachedOwner = reserved
-            attachedStopAction = reserved.serviceStopAction
-        }
-        // Even a revoked reservation must promptly fulfil startForegroundService's contract.
-        // The temporary notification carries no command until a lease has been obtained.
+        // Publish the service under the controller lock BEFORE posting any IO. No
+        // store, profile or Bluetooth calls on main. A stale Intent grants nothing.
+        val command = intent?.action
+        val bound = reserved?.let { bind(it, command) }
+        val stop = command?.startsWith(ACTION_STOP) == true
+        if (stop && bound != null) bound.owner.stopFromNotification(bound)
         try { promote(owner) } catch (_: Exception) {
-            if (owner != null) owner.admittedTicket()?.let(owner::foregroundDenied)
-            finishFromOwner()
+            if (!stop && bound != null) bound.owner.foregroundDenied(bound.ticket)
+            finishFromOwner(startId)
             return START_NOT_STICKY
         }
-        if (intent?.action?.startsWith(ACTION_STOP) == true) {
-            if (owner == null || intent.action != owner.serviceStopAction) {
-                if (reserved == null) finishFromOwner()
-                return START_NOT_STICKY
-            }
-            CoroutineScope(Dispatchers.IO).launch { owner.stopControls() }
-            finishFromOwner()
-            return START_NOT_STICKY
-        }
-        if (owner == null || (!restore && owner.admittedTicket() == null)) {
-            finishFromOwner()
+        if (stop && bound != null) return START_NOT_STICKY
+        if (owner == null || (!restore && bound == null)) {
+            // A stale notification must not stop an already running replacement.
+            if (binding != null && reserved?.ownsService(this, binding) == true) return START_STICKY
+            finishFromOwner(startId)
             return START_NOT_STICKY
         }
         workers.launch {
+            var current = bound
             try {
                 if (restore) {
-                    // A process death lost the entire reservation. Repeat discovery using
-                    // durable consent and current Android facts, with no second service start.
-                    owner.discover(fromSystem = true, sticky = true)
-                    if (AirPodsServiceOwnerRegistry.resolve() !== owner || owner.admittedTicket() == null) {
-                        finishFromOwner()
-                        return@launch
-                    }
-                    attachedOwner = owner
-                    attachedStopAction = owner.serviceStopAction
-                    promote(owner)
+                    owner.discover(fromSystem = true, sticky = this@AirPodsControlService)
+                    current = binding
+                    if (current != null) promote(owner)
                 }
-                if (!owner.attach(this@AirPodsControlService)) finishFromOwner()
+                val session = current
+                if (session == null || !owner.attach(this@AirPodsControlService, session)) {
+                    session?.let { owner.foregroundDenied(it.ticket) }
+                    finishFromOwner(startId)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                owner.admittedTicket()?.let(owner::foregroundDenied)
-                finishFromOwner()
+                current?.let { owner.foregroundDenied(it.ticket) }
+                finishFromOwner(startId)
             }
         }
         return START_STICKY
     }
-    internal fun finishFromOwner() { Handler(Looper.getMainLooper()).post { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() } }
+
+    internal fun finishFromOwner(startId: Int = latestStart) {
+        Handler(Looper.getMainLooper()).post {
+            if (startId == latestStart && stopSelfResult(startId)) stopForeground(STOP_FOREGROUND_REMOVE)
+        }
+    }
+
     override fun onDestroy() {
+        val ended = synchronized(this) { destroyed = true; binding.also { binding = null } }
         workers.cancel()
-        // Notify only the owner whose lease was attached to this service.
-        attachedOwner?.let { owner ->
-            AirPodsServiceOwnerRegistry.serviceEnded(owner, attachedStopAction); owner.serviceDestroyed(this)
+        ended?.let {
+            AirPodsServiceOwnerRegistry.serviceEnded(it.owner, it.lease)
+            it.owner.serviceDestroyed(this, it)
         }
         super.onDestroy()
     }

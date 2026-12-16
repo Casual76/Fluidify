@@ -160,7 +160,7 @@ class S25DiscoveryTest {
                     }
                     f.await("verification finished", timeoutMs = 35_000) { !owner.hasAdmission() }
                     destroyService()
-                    synchronized(gate) { assertFalse(owner.store.snapshot().getOrThrow().start.suppressUntilExplicitResume) }
+                    synchronized(gate) { assertFalse(owner.store.snapshot().getOrThrow().start.blocked) }
                     if (scenario == Scenario.Manual) {
                         f.await("one product admission") { owner.admittedTicket()?.purpose == ConnectionPurpose.PRODUCT }
                         val product = requireNotNull(owner.admittedTicket())
@@ -190,12 +190,12 @@ class S25DiscoveryTest {
                         val old = synchronized(gate) { owner.store.snapshot().getOrThrow() }
                         assertEquals(pair, old.selectedPair)
                         assertEquals("older", old.pairs[pair]?.verification?.conformanceBuild)
-                        assertFalse("Unexpected stop: ${old.start.suppressReason}", old.start.suppressUntilExplicitResume)
+                        assertFalse("Unexpected stop: ${old.start.suppressReason}", old.start.blocked)
                         if (holdLastRead) {
                             assertTrue(gate.cleanupUnconfirmed)
                             lateRead.release.countDown()
                             f.await("reader released") { !gate.cleanupUnconfirmed }
-                            assertFalse(owner.store.snapshot().getOrThrow().start.suppressUntilExplicitResume)
+                            assertFalse(owner.store.snapshot().getOrThrow().start.blocked)
                         }
                         return
                     }
@@ -244,7 +244,7 @@ class S25DiscoveryTest {
                         // Observe the completed disconnect decision, not just ticket = null.
                         synchronized(gate) {
                             val start = owner.store.snapshot().getOrThrow().start
-                            assertFalse("Unexpected stop: ${start.suppressReason}", start.suppressUntilExplicitResume)
+                            assertFalse("Unexpected stop: ${start.suppressReason}", start.blocked)
                             assertTrue(gate.cleanupUnconfirmed)
                             assertFalse(owner.hasAdmission())
                         }
