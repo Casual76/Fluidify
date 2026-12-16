@@ -393,14 +393,48 @@ class PlaybackServiceReviewTest {
     @Test fun callAfterTrialPlayMustReclaimTheAccountOnGain() = interruptedTrial(false)
     @Test fun ownActivationAfterInterruptionIsNotATransferFromAPc() = interruptedTrial(true)
 
+    /** The worker that sends the Play lives in real time: the call can end while the cleanup still waits for it. */
+    @Test fun aGainDuringTheCleanupStillReclaimsTheAccount() {
+        RemoteConnect.setSoloistDevice("soloist")
+        val unblock = CountDownLatch(1)
+        beforePlayReturns = { check(unblock.await(30, TimeUnit.SECONDS)) }
+        val request = startTrial()
+        val worker = trialWorker()
+        setSoloistActive()
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        local.onEvent("paused", request.uris[request.index], 1_200L)
+        main.idleFor(Duration.ofMillis(SoloistLink.CLEANUP_MS - 100))
+        val posted = CountDownLatch(1)
+        worker.invokeOnCompletion { posted.countDown() }
+        unblock.countDown()
+        assertTrue("worker did not stop", posted.await(5, TimeUnit.SECONDS))
+        repeat(2) { listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN) }
+        main.idle()
+        assertEquals(1, reclaims)
+        assertTrue(local.isLocalPlaybackRequested)
+        assertNull(requests.poll())
+    }
+
+    private fun trialWorker(): kotlinx.coroutines.Job {
+        val trial = ReflectionHelpers.getField<Any>(service, "soloistTrial")
+        return ReflectionHelpers.getField(ReflectionHelpers.getField<SoloistPlayer>(trial, "candidate"), "worker")
+    }
+
     private fun interruptedTrial(late: Boolean) {
         RemoteConnect.setSoloistDevice("soloist")
         val request = startTrial()
+        val worker = trialWorker()
         if (!late) setSoloistActive()
         val listener = focusListener
         listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
         local.onEvent("paused", request.uris[request.index], 1_200L)
         if (late) setSoloistActive()
+        // Behind the cleanup's join: its continuation is on Main when this opens.
+        main.idle()
+        val posted = CountDownLatch(1)
+        worker.invokeOnCompletion { posted.countDown() }
+        assertTrue("worker did not stop", posted.await(5, TimeUnit.SECONDS))
         main.idleFor(Duration.ofMillis(SoloistLink.CLEANUP_MS + 100))
         assertSame(local, front)
         assertEquals(0, reclaims)
@@ -1060,6 +1094,8 @@ class PlaybackServiceReviewTest {
             link.soloist.engine, "_status")
         status.value = status.value.copy(deviceId = "soloist")
         ReflectionHelpers.setField(link, "active", true)
+        // Being active, it would go and look for a real Soloist in the background.
+        ReflectionHelpers.getField<CoroutineScope>(link, "io").cancel()
         ReflectionHelpers.getField<MutableStateFlow<Boolean>>(link, "_playsNow").value = true
         val items = tracks.map { dev.lelonio.square.data.RemoteQueueItem(it.uri, "", it.name, it.artist, "", "") }
         ReflectionHelpers.getField<MutableStateFlow<RemoteConnect.Projection>>(RemoteConnect, "_projection").value =
