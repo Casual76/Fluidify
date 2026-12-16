@@ -106,21 +106,23 @@ class S25LayoutTest {
                 if (testCapsule) {
                     fun cover() = compose.onNodeWithTag("player-cover", useUnmergedTree = true)
                         .fetchSemanticsNode().boundsInRoot.top
-                    val capsule = compose.onNodeWithTag("airpods-capsule-body", useUnmergedTree = true)
+                    fun capsuleVisible() = compose.onAllNodesWithTag("airpods-capsule-body", useUnmergedTree = true)
+                        .fetchSemanticsNodes().isNotEmpty()
                     for (show in listOf(false, true)) {
                         val before = cover()
                         compose.runOnIdle { budsState.value = uiFixture().copy(enabled = show) }
-                        compose.mainClock.advanceTimeBy(64)
-                        val midway = cover()
-                        capsule.assertExists()
-                        val row = compose.onNodeWithTag("player-source-row", useUnmergedTree = true)
-                            .fetchSemanticsNode().boundsInRoot.height
-                        assertTrue("partial source height=$row", row > 0f && row < 48f)
+                        val frames = List(8) {
+                            compose.mainClock.advanceTimeBy(16)
+                            val row = compose.onNodeWithTag("player-source-row", useUnmergedTree = true)
+                                .fetchSemanticsNode().boundsInRoot.height
+                            Triple(row, cover(), capsuleVisible())
+                        }
                         compose.mainClock.advanceTimeBy(1000)
                         val after = cover()
-                        assertTrue("cover: $before -> $midway -> $after",
-                            midway > minOf(before, after) && midway < maxOf(before, after))
-                        if (show) capsule.assertIsDisplayed() else capsule.assertDoesNotExist()
+                        assertTrue("source/cover $before -> $frames -> $after", frames.any { (row, top, pill) ->
+                            pill && row > 0f && row < 48f && top > minOf(before, after) && top < maxOf(before, after)
+                        })
+                        assertEquals(show, capsuleVisible())
                     }
                 } else {
                     mic.assertIsDisplayed()

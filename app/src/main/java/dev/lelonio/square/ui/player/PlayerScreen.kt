@@ -1860,18 +1860,20 @@ internal fun TopBar(
             }
 
         }
-        AnimatedVisibility(
-            visible = showAirPods && source.isNotBlank(),
-            enter = if (reduced) androidx.compose.animation.EnterTransition.None else
-                expandVertically(FluidMotion.intSize(), expandFrom = Alignment.Top) + fadeIn(FluidMotion.fadeIn(220)),
-            exit = if (reduced) androidx.compose.animation.ExitTransition.None else
-                shrinkVertically(FluidMotion.intSize(), shrinkTowards = Alignment.Top) + fadeOut(FluidMotion.fadeOut(150)),
-        ) {
-            Box(Modifier.fillMaxWidth().testTag("player-source-row")
-                .then(if (showAirPods && onOpenSource != null) Modifier.plainClickable(onOpenSource) else Modifier)
-                .heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                Text(source, style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Box(Modifier.testTag("player-source-row")) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showAirPods && source.isNotBlank(),
+                enter = if (reduced) androidx.compose.animation.EnterTransition.None else
+                    expandVertically(FluidMotion.intSize(), expandFrom = Alignment.Top) + fadeIn(FluidMotion.fadeIn(220)),
+                exit = if (reduced) androidx.compose.animation.ExitTransition.None else
+                    shrinkVertically(FluidMotion.intSize(), shrinkTowards = Alignment.Top) + fadeOut(FluidMotion.fadeOut(150)),
+            ) {
+                Box(Modifier.fillMaxWidth()
+                    .then(if (showAirPods && onOpenSource != null) Modifier.plainClickable(onOpenSource) else Modifier)
+                    .heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                    Text(source, style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                }
             }
         }
         badge()

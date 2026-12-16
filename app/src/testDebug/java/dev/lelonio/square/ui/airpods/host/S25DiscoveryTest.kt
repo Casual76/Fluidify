@@ -112,8 +112,14 @@ class S25DiscoveryTest {
                     assertNull(automaticPair(owner.store.snapshot().getOrThrow(), facts.connectedAudio()))
                     runBlocking { owner.discover(fromSystem = true) }
                     assertFalse(owner.hasAdmission())
-                    runBlocking { owner.selectPair(pair).getOrThrow() }
-                    assertEquals(pair, automaticPair(owner.store.snapshot().getOrThrow(), facts.connectedAudio()))
+                    visible.value = true
+                    owner.setSetupVisible(true)
+                    runBlocking {
+                        owner.selectPair(pair).getOrThrow()
+                        assertFalse(pair in owner.store.snapshot().getOrThrow().excludedFromDiscovery)
+                        owner.beginVerification()
+                    }
+                    assertEquals(pair, owner.admittedTicket()?.address)
                     return
                 }
                 f.transport.deliver(HostProtocolWire.INFORMATION)
