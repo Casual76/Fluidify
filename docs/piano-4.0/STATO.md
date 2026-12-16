@@ -4,6 +4,8 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## 14 dicembre 2026: ricontrollo del piano
 
+**Account Claude (Alessio, 16/12, via l'engine, registrato alle 17:16): TERZIARIO.** Il primario ha finito il limite settimanale e torna il **21/12 alle 11:00**. Tutti i subagenti Claude (revisioni, operatori sui dispositivi) vanno su `claudeAgent_claude_tertiary` sul PC e `claude-3` sulla VM, niente primario. Astra non cambia: i due agenti del giro 5 continuano.
+
 **Modelli (Alessio, in chat, 14/12 ~15:2x).** La quota di GPT-6.3 Astra è finita fino al 19/12 alle 05:01: i tre controlli lanciati su Astra si sono fermati subito. Alessio: «usa modelli Anthropic o Gemini ora», Claude sull'**account primario** (`claudeAgent`), Sonnet o Haiku bastano per la sola lettura; per Gemini **solo Neon**. Questa regola supera la direttiva Astra dell'11/12 finché Astra non torna.
 
 **Richiesta di Alessio (14/12 15:1x):** ricontrollare se il piano originale è stato fatto tutto. Ricorda il **lossless** (pensa che manchi), le **prestazioni** di alcuni menu (per esempio le cuffie nel lettore) e gli **elementi vecchi** fatti a mano invece di quelli dell'engine. Tre controlli in sola lettura, rapporti in `ricontrollo-14-12/`: piano contro codice (Sonnet 5.5 high), componenti contro engine (Gemini 4 Neon high), prestazioni dei menu (Sonnet 5.5 xhigh). Prima lettura dell'orchestratore: il lossless **c'è nel codice ma solo dentro Soloist** (`SoloistQuality.LOSSLESS`, sezione qualità visibile solo con Soloist acceso), che è sperimentale (Laboratorio), richiede la chiave Soloist e **non è mai stato provato su un telefono** (B33–B37 ancora da fare). Con librespot il lossless non esiste (Ogg Vorbis).
