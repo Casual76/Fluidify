@@ -182,7 +182,10 @@ class LibrespotPlayer(
                     )
                 }
                     .onFailure {
-                        android.util.Log.e("SquarePlayer", "load failed: ${it.javaClass.simpleName}")
+                        // The engine's own words ("another device has playback") in a test
+                        // build only, and never a song.
+                        val reason = if (debuggable) it.message.orEmpty().replace(Regex("spotify:\\S+"), "[song]") else ""
+                        android.util.Log.e("SquarePlayer", "load failed: ${it.javaClass.simpleName} $reason".trim())
                         // C26: a load the engine refused is a queue it has never
                         // seen, and the next play has to hand it over again. Left
                         // unmarked, that play went to the engine as a bare play,
@@ -210,7 +213,16 @@ class LibrespotPlayer(
     // Scoped to this account's player. Even after the return completes a
     // stale cluster may briefly project the dead renderer as a remote.
     private var returnedSoloistDevice: String? = null
-    val returnedFromSoloist get() = returnedSoloistDevice != null
+
+    /**
+     * The songs queued by hand outlive a new selection and a restart, as on
+     * Soloist: once its queue has come back here, and for as long as the saved
+     * one carries their mark. Never so for who does not use Soloist.
+     */
+    var keepsManualQueue = false
+        private set
+    private val debuggable =
+        context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
     private var ignoreRetiredProjectionUntil = 0L
 
     /**
@@ -448,6 +460,7 @@ class LibrespotPlayer(
     fun handOverFromSoloist(device: String?, resume: Boolean) {
         if (!awaitingEngine) return
         returnedSoloistDevice = device
+        if (device != null) keepsManualQueue = true
         val active = connectOwner()
         if (active != null && active != device) {
             awaitingEngine = false
@@ -2005,9 +2018,12 @@ class LibrespotPlayer(
             "SquarePlayer",
             "queue set: ${mediaItems.size} items at $startIndex",
         )
-        val pendingUsers = if (returnedFromSoloist && !isMirroring)
+        val pendingUsers = if (keepsManualQueue && !isMirroring)
             queue.items.drop(queue.currentIndex + 1).filter { it.queued } else emptyList()
+        val fresh = queue.items.isEmpty()
         queue.replaceFromMediaItems(mediaItems, startIndex)
+        // The saved queue, resumed by Media3 before the app put it back.
+        if (fresh && queue.items.any { it.queued }) keepsManualQueue = true
         // A new queue: whatever the engine was playing is no longer at any
         // index of this one.
         engineIndex = -1
@@ -2212,6 +2228,7 @@ class LibrespotPlayer(
         cycleAnchorIndex: Int = 0,
     ) {
         if (tracks.isEmpty()) return
+        if (tracks.any { it.queued }) keepsManualQueue = true
         cancelQueueLoad()
         focus.abandonFocus()
 

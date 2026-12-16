@@ -947,20 +947,33 @@ class PlaybackService : MediaLibraryService() {
         valid: () -> Boolean,
     ): Boolean {
         val queue = RemoteConnect.projection.value.queue.takeIf { it.current?.uri == remote.uri }
-        val sent = withContext(Dispatchers.IO) {
-            if (!valid() || soloistLink.handbackDevice(remote.uri) != soloistId) return@withContext false
-            dev.lelonio.square.data.RemoteConnect.transferTo(soloistId) ||
-                valid() && soloistLink.handbackDevice(remote.uri) == soloistId && soloistLink.sender.play(
-                    dev.lelonio.square.playback.soloist.SoloistPlayRequest(
-                        uris = queue?.items?.map { it.uri } ?: listOf(remote.uri),
-                        index = queue?.index ?: 0,
-                        positionMs = remote.positionMs.coerceAtLeast(0),
-                        paused = false,
-                        contextUri = remote.realContext,
-                    ),
-                )
+        fun wanted() = valid() && soloistLink.handbackDevice(remote.uri) == soloistId
+        val permit = try { SpotifyNetworkPolicy.capture() } catch (_: SpotifyNetworkPolicy.Offline) { return false }
+        val moved = withContext(Dispatchers.IO) {
+            // Asked again before each attempt: the pause between two of them
+            // is time enough for another command.
+            wanted() && RemoteConnect.transferTo(soloistId, dev.lelonio.square.data.ConnectCommandLease(
+                permit, ::wanted, { it() }, requireNativeScope = false))
         }
-        if (!sent || !valid()) return false
+        if (!valid()) return false
+        if (!moved) {
+            // Nothing to transfer. The song starts here as any other selection:
+            // SoloistPlayer queues what follows it, waits for the sound and gives it
+            // back if there is none.
+            accountLifecycle.exclusive {
+                if (!wanted()) return@exclusive
+                if (playerKind != PlayerKind.SOLOIST) swapPlayerOwned(PlayerKind.SOLOIST, restore = false)
+                val items = queue?.items ?: listOf(dev.lelonio.square.data.RemoteQueueItem(
+                    remote.uri, "", remote.title, remote.artist, remote.album, remote.coverUri))
+                player.setMediaItems(items.map { item ->
+                    CatalogTrack(item.uri, item.title, item.artist, artworkUrl = item.coverUrl.ifEmpty { null })
+                        .toQueueItem(contextUri = remote.realContext)
+                }, queue?.index ?: 0, remote.positionMs.coerceAtLeast(0))
+                player.prepare()
+                player.play()
+            }
+            if (!valid()) return false
+        }
         val taken = kotlinx.coroutines.withTimeoutOrNull(PHONE_ACQUISITION_MS) {
             dev.lelonio.square.data.RemoteConnect.soloistActive.first { it }
         } != null
@@ -998,7 +1011,7 @@ class PlaybackService : MediaLibraryService() {
 
     private fun observeSoloistReadiness() {
         soloistLink.onFocusChanged = { soloistChanges.trySend(Unit) }
-        soloistLink.onPlayFailed = ::returnFromFailedPlay
+        soloistLink.onPlayFailed = { returnFromFailedPlay(it) }
         librespot?.let(::observeSourceFocus)
         scope.launch {
             combine(soloistLink.playsNow, RemoteConnect.projection, OfflineMode.active) { _, _, _ -> Unit }
@@ -1031,7 +1044,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** The PCM and queue deadlines can expire together. Only the current
      * session may hand back, and it must not immediately retry the same Play. */
-    private fun returnFromFailedPlay(expected: SoloistPlayer) {
+    private fun returnFromFailedPlay(expected: SoloistPlayer, reason: String? = null) {
         val ticket = accountLifecycle.generation
         val generation = expected.playGeneration
         scope.launch {
@@ -1044,6 +1057,7 @@ class PlaybackService : MediaLibraryService() {
                 }
                 if (player !== expected) return@runCurrent
                 val elsewhere = RemoteConnect.anotherDeviceNow(expected.localDevice)
+                reason?.let(::noteReturn)
                 android.util.Log.w(TAG, "S2 return selection to librespot, elsewhere=$elsewhere")
                 pendingSoloistTransfer = false
                 swapPlayerOwned(PlayerKind.SPOTIFY, restore = !elsewhere)
@@ -1053,6 +1067,10 @@ class PlaybackService : MediaLibraryService() {
             }
         }
     }
+
+    /** The returns this service decides; SoloistPlayer writes its own. One line each. */
+    private fun noteReturn(reason: String) =
+        soloistLink.soloist.engine.queueNote("leaving Soloist reason=\"$reason\" to=librespot")
 
     private fun observeSourceFocus(source: LibrespotPlayer) {
         source.onFocusPause = {
@@ -1205,7 +1223,10 @@ class PlaybackService : MediaLibraryService() {
             return
         }
         if (playerKind == PlayerKind.SOLOIST) {
-            if (!soloistLink.playsNow.value) swapPlayerOwned(PlayerKind.SPOTIFY, restore = true)
+            if (!soloistLink.playsNow.value) {
+                noteReturn("Soloist cannot play now")
+                swapPlayerOwned(PlayerKind.SPOTIFY, restore = true)
+            }
             return
         }
         val selection = soloistSelection()
@@ -1262,7 +1283,7 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             val audible = withTimeoutOrNull(SoloistLink.HANDOVER_MS) {
                 while (soloistTrial === trial) {
-                    if (soloistLink.audioWriteRevision > beforeWrite && candidate.reportsPlaying(selection.uri)) {
+                    if (candidate.audibleSince(beforeWrite) && candidate.reportsPlaying(selection.uri)) {
                         return@withTimeoutOrNull true
                     }
                     delay(50)
@@ -1278,6 +1299,7 @@ class PlaybackService : MediaLibraryService() {
                     swapPlayerOwned(PlayerKind.SOLOIST, restore = false, preparedSoloist = candidate)
                 } else {
                     if (current) {
+                        noteReturn(if (audible) "audio focus refused" else "trial without sound")
                         failedSoloistSelection = selection
                         reclaimSoloistSelection = selection
                     }
@@ -1804,7 +1826,7 @@ class PlaybackService : MediaLibraryService() {
                     audible = preparedSoloist != null && preparedSoloist.playWhenReady,
                     current = { playerKind == PlayerKind.SOLOIST && parkedSpotify === parked },
                     fadeOutParked = { action -> audioOutput.fadeOutThen(SoloistLink.FADE_MS, action) },
-                    onTimeout = { expected -> returnFromFailedPlay(expected) },
+                    onTimeout = { expected -> returnFromFailedPlay(expected, "no sound after taking over") },
                     front = player as SoloistPlayer,
                 )
             }
@@ -2672,7 +2694,7 @@ class PlaybackService : MediaLibraryService() {
         playbackStore.save(
             SavedPlayback(
                 tracks = queue.originalTracks.map(::toCatalogTrack),
-                manualIndices = if (librespot?.returnedFromSoloist == true)
+                manualIndices = if (librespot?.keepsManualQueue == true)
                     queue.originalTracks.indices.filter { queue.originalTracks[it].queued }.toSet() else emptySet(),
                 shuffleOrder = queue.shuffleOrder,
                 index = queue.currentIndex,

@@ -498,10 +498,8 @@ class MediaBrowseTree private constructor(
                 return@accountFuture resolvePlayback(access, recent.map { queueItem(access, it, ID_RECENT) },
                     0, 0L, revision)
             }
-            val tracks = savedInPlayingOrder(saved)
-            resolvePlayback(access, tracks.mapIndexed { index, track ->
-                savedItem(track, saved, index == saved.cycleAnchorIndex)
-            }, saved.index, saved.positionMs, revision, markCycleAnchor = false)
+            resolvePlayback(access, savedItems(saved), saved.index, saved.positionMs, revision,
+                markCycleAnchor = false)
         }
     }
 
@@ -523,12 +521,8 @@ class MediaBrowseTree private constructor(
         }
         return accountFuture {
             val saved = resumable() ?: throw UnsupportedOperationException("nothing to resume")
-            val tracks = savedInPlayingOrder(saved)
-            MediaSession.MediaItemsWithStartPosition(
-                tracks.mapIndexed { index, track -> savedItem(track, saved, index == saved.cycleAnchorIndex) },
-                saved.index.coerceIn(0, tracks.lastIndex),
-                saved.positionMs,
-            )
+            val items = savedItems(saved)
+            MediaSession.MediaItemsWithStartPosition(items, saved.index.coerceIn(0, items.lastIndex), saved.positionMs)
         }
     }
 
@@ -536,16 +530,21 @@ class MediaBrowseTree private constructor(
     private fun resumable(): dev.lelonio.square.data.SavedPlayback? =
         runCatching { playbackStore.load() }.getOrNull()?.takeIf { it.tracks.isNotEmpty() }
 
-    /** The saved tracks in the order they were playing, shuffle applied. */
-    private fun savedInPlayingOrder(saved: dev.lelonio.square.data.SavedPlayback): List<CatalogTrack> {
-        val order = saved.shuffleOrder
-            ?.takeIf { it.size == saved.tracks.size && it.toSet() == saved.tracks.indices.toSet() }
-        return order?.map(saved.tracks::get) ?: saved.tracks
+    /** The rows of the saved queue in the order they were playing, shuffle applied. */
+    private fun savedOrder(saved: dev.lelonio.square.data.SavedPlayback): List<Int> = saved.shuffleOrder
+        ?.takeIf { it.size == saved.tracks.size && it.toSet() == saved.tracks.indices.toSet() }
+        ?: saved.tracks.indices.toList()
+
+    private fun savedInPlayingOrder(saved: dev.lelonio.square.data.SavedPlayback) =
+        savedOrder(saved).map(saved.tracks::get)
+
+    private fun savedItems(saved: dev.lelonio.square.data.SavedPlayback) = savedOrder(saved).mapIndexed { index, row ->
+        savedItem(saved.tracks[row], saved, index == saved.cycleAnchorIndex, row in saved.manualIndices)
     }
 
     /** A saved track as a queue item, carrying the context it was saved with. */
     private fun savedItem(track: CatalogTrack, saved: dev.lelonio.square.data.SavedPlayback,
-        cycleAnchor: Boolean): MediaItem =
+        cycleAnchor: Boolean, manual: Boolean): MediaItem =
         MediaItem.Builder()
             .setMediaId(track.uri)
             .setUri(track.uri)
@@ -554,6 +553,7 @@ class MediaBrowseTree private constructor(
                     .setExtras(
                         Bundle().apply {
                             putBoolean(dev.lelonio.square.ui.EXTRA_QUEUE_CYCLE_ANCHOR, cycleAnchor)
+                            if (manual) putBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT, true)
                             saved.contextUri?.let { putString(EXTRA_CONTEXT_URI, it) }
                             putBoolean(EXTRA_CONTEXT_ORDERED, saved.contextOrdered)
                             putString(EXTRA_CONTEXT_LABEL, saved.contextLabel)

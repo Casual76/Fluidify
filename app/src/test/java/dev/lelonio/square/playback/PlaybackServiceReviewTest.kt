@@ -28,6 +28,7 @@ import dev.lelonio.square.playback.soloist.SoloistPlayRequest
 import dev.lelonio.square.playback.soloist.SoloistQueueSender
 import dev.lelonio.square.playback.soloist.SoloistPlayer
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import dev.lelonio.square.ui.togglePlay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -998,6 +999,113 @@ class PlaybackServiceReviewTest {
         assertEquals(2, store.load()?.tracks?.indexOfFirst { it.uri == "spotify:track:manual" })
         local.setMediaItems(tracks.take(2).map { MediaItem.Builder().setMediaId(it.uri).build() })
         assertEquals(listOf("first", "manual", "second").map { "spotify:track:$it" }, queue.items.map { it.uri })
+    }
+
+    /** A new process: another queue and player, over the same file. */
+    private fun restartWithoutSoloist(): Pair<PlayQueue, LibrespotPlayer> {
+        val queue = PlayQueue()
+        val player = LibrespotPlayer(context, Looper.getMainLooper(), queue,
+            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
+            onPlaybackActive = {}, onDuckReverb = {},
+            loadQueueCommand = { _, _, _, _, _, _, _ -> }, playCommand = {}, pauseCommand = {},
+            refreshRemoteState = {}, queueIsAdopted = { true }, nativeQueueSnapshot = { "{}" },
+            elsewhereCommand = { false }, elsewhereDevice = { null }, takeOverCommand = {},
+        ).also { it.shutdownEngineOnRelease = false }
+        ReflectionHelpers.setField(app.spotifyBackend, "queue", queue)
+        ReflectionHelpers.setField(service, "player", player)
+        ReflectionHelpers.setField(service, "librespot", player)
+        return queue to player
+    }
+
+    @Test fun theManualMarkSurvivesEveryRestartAndASelectionMadeMeanwhile() {
+        val manual = CatalogTrack("spotify:track:manual", "manual", "Artist")
+        store.save(SavedPlayback(listOf(tracks[0], manual, tracks[1]), index = 0, positionMs = 0,
+            manualIndices = setOf(1)))
+        try {
+            repeat(3) {
+                val (queue, player) = restartWithoutSoloist()
+                try {
+                    ReflectionHelpers.callInstanceMethod<Unit>(service, "restoreQueue",
+                        ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+                        ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false))
+                    ReflectionHelpers.callInstanceMethod<Unit>(service, "savePlayback")
+                    assertEquals("restart $it", setOf(1), store.load()?.manualIndices)
+                    if (it == 2) {
+                        player.setMediaItems(tracks.map { track -> MediaItem.Builder().setMediaId(track.uri).build() }, 0, 0)
+                        assertEquals(listOf("first", "manual", "second", "third").map { id -> "spotify:track:$id" },
+                            queue.items.map { item -> item.uri })
+                    }
+                } finally { player.release() }
+            }
+        } finally {
+            ReflectionHelpers.setField(app.spotifyBackend, "queue", queue)
+            ReflectionHelpers.setField(service, "player", local)
+            ReflectionHelpers.setField(service, "librespot", local)
+        }
+    }
+
+    @Test fun aQueueWithoutSoloistIsSavedAsBefore() {
+        choose()
+        local.addMediaItem(tracks[0].toQueueItem(playNext = true))
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "savePlayback")
+        assertEquals(emptySet<Int>(), store.load()?.manualIndices)
+    }
+
+    /** «Su questo telefono», with Soloist as this phone's player. The native transfer is missing
+     * in the test, so it fails as one refused by Spotify does. */
+    private fun acquire(valid: () -> Boolean): kotlinx.coroutines.Deferred<Any?> {
+        RemoteConnect.setSoloistDevice("soloist")
+        observeSoloist()
+        val status = ReflectionHelpers.getField<MutableStateFlow<dev.lelonio.square.playback.soloist.SoloistStatus>>(
+            link.soloist.engine, "_status")
+        status.value = status.value.copy(deviceId = "soloist")
+        ReflectionHelpers.setField(link, "active", true)
+        ReflectionHelpers.getField<MutableStateFlow<Boolean>>(link, "_playsNow").value = true
+        val items = tracks.map { dev.lelonio.square.data.RemoteQueueItem(it.uri, "", it.name, it.artist, "", "") }
+        ReflectionHelpers.getField<MutableStateFlow<RemoteConnect.Projection>>(RemoteConnect, "_projection").value =
+            RemoteConnect.Projection(projection("pc"), RemoteQueue(items, 0), null, elsewhere = true, activeDeviceId = "pc")
+        activeDevice = "pc"
+        val method = PlaybackService::class.java.declaredMethods.single { it.name == "acquireOnSoloist" }
+        method.isAccessible = true
+        val scope = ReflectionHelpers.getField<CoroutineScope>(service, "scope")
+        return scope.async<Any?> {
+            kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Any?> { next ->
+                method.invoke(service, "soloist", projection("pc"), valid, next)
+            }
+        }
+    }
+
+    private fun pumpUntil(done: () -> Boolean) {
+        val limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (!done()) {
+            check(System.nanoTime() < limit) { handoverDiagnostics() }
+            main.idle()
+            Thread.sleep(10)
+        }
+    }
+
+    @Test fun aNewCommandStopsTheTransferBetweenItsAttempts() {
+        // The second attempt waits 1.5 s. The listener does something else
+        // meanwhile, counted from when the transfer first asks.
+        val asked = java.util.concurrent.atomic.AtomicLong()
+        val result = acquire {
+            asked.compareAndSet(0, System.nanoTime())
+            System.nanoTime() - asked.get() < TimeUnit.SECONDS.toNanos(1)
+        }
+        pumpUntil { result.isCompleted }
+        val refusals = org.robolectric.shadows.ShadowLog.getLogsForTag("RemoteConnect").map { it.msg }
+        assertEquals(listOf("transfer refused: CancellationException"), refusals.filter { "transfer refused" in it })
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test fun theReplacementPlayOfATransferIsAnOrdinarySelection() {
+        val result = acquire { true }
+        pumpUntil { requests.isNotEmpty() }
+        val request = requests.poll()!!
+        assertEquals(tracks[0].uri, request.uris[request.index])
+        assertTrue(handoverDiagnostics(), front is SoloistPlayer)
+        assertEquals(tracks.map { it.uri }, (0 until front.mediaItemCount).map { front.getMediaItemAt(it).mediaId })
+        result.cancel()
     }
 
     private fun setSoloistActive() {
