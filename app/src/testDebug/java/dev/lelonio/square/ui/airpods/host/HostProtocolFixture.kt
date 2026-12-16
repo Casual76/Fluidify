@@ -101,6 +101,7 @@ internal class HostProtocolTransport : AacpTransport {
     /** Control/EQ/name writes. Bootstrap and tracking packets have separate assertions. */
     val commandWrites get() = writes.filter { (it.getOrNull(4)?.toInt()?.and(255)) in setOf(9, 0x63, 0x1a) }
     @Volatile var onClose: (() -> Unit)? = null
+    @Volatile var beforeWriteFailure: (() -> Unit)? = null
     @Volatile var failWriteHex: String? = null
     val failedWriteAttempts = AtomicInteger()
     val connects = AtomicInteger()
@@ -127,6 +128,7 @@ internal class HostProtocolTransport : AacpTransport {
     override fun write(packet: ByteArray) {
         check(!closed)
         failWriteHex?.takeIf { packet.contentEquals(HostProtocolWire.bytes(it)) }?.let {
+            beforeWriteFailure?.invoke()
             failedWriteAttempts.incrementAndGet()
             throw java.io.IOException("Synthetic raw transport write failure")
         }

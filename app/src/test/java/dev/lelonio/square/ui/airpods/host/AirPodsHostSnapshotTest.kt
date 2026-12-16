@@ -80,7 +80,7 @@ class AirPodsHostSnapshotTest {
             threads.add(Thread.currentThread())
             false
         }))
-        runBlocking { host.refresh() }
+        runBlocking { host.refresh(); host.refreshCandidates() }
         assertTrue(threads.isEmpty())
         context.getSharedPreferences("airpods_access", 0).edit().putBoolean("noticeAccepted", true).commit()
         owner.store.transaction { it.copy(start = it.start.copy(consentGeneration = 1)) to Unit }.getOrThrow()

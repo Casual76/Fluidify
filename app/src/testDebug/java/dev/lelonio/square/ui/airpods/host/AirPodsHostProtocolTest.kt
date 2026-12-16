@@ -7,6 +7,9 @@ import dev.lelonio.square.airpods.*
 import dev.lelonio.square.airpods.protocol.*
 import dev.lelonio.square.airpods.runtime.storage.SuppressReason
 import dev.lelonio.square.ui.airpods.*
+import dev.lelonio.square.airpods.runtime.lifecycle.CompanionRegistryFacade
+import dev.lelonio.square.airpods.runtime.lifecycle.OwnedAssociation
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -27,8 +30,8 @@ class AirPodsHostProtocolTest {
             val property = CommandProperty.CHIME_VOLUME
             f.receive(HostProtocolWire.CHIME_40, property, PropertyValue.Number(40))
             val block = HostProtocolTransport.Barrier(HostProtocolWire.CHIME_37)
-            val registry = object : dev.lelonio.square.airpods.runtime.lifecycle.CompanionRegistryFacade by f.owner.companionRegistry {
-                override fun ownAssociations(): List<dev.lelonio.square.airpods.runtime.lifecycle.OwnedAssociation> {
+            val registry = object : CompanionRegistryFacade by f.owner.companionRegistry {
+                override fun ownAssociations(): List<OwnedAssociation> {
                     block.entered.countDown()
                     check(block.release.await(4, TimeUnit.SECONDS))
                     return emptyList()
@@ -36,19 +39,42 @@ class AirPodsHostProtocolTest {
             }
             val host = AirPodsHost(f.context, f.owner, associationRegistry = registry)
             f.installHostBluetooth(host)
+            val writer = HostProtocolTransport.Barrier(HostProtocolWire.CHIME_37)
+            val failure = HostProtocolTransport.Barrier(HostProtocolWire.CHIME_37)
+            f.transport.failWriteHex = writer.hex
+            f.transport.beforeWriteFailure = {
+                writer.entered.countDown()
+                check(writer.release.await(4, TimeUnit.SECONDS))
+            }
+            f.onOwnerFailure = {
+                failure.entered.countDown()
+                check(failure.release.await(4, TimeUnit.SECONDS))
+            }
             try {
                 f.write(property, PropertyValue.Number(37))
-                f.sent(property)
+                assertTrue(writer.entered.await(4, TimeUnit.SECONDS))
+                assertEquals(PropertyValue.Number(37), f.owner.state.value.propertyEffective(property)?.value)
+                val shown = java.util.concurrent.CopyOnWriteArrayList<PropertyValue>()
                 runBlocking {
-                    val old = launch(Dispatchers.IO) { host.refresh() }
+                    val watch = launch(Dispatchers.Unconfined) {
+                        host.state.drop(1).collect { it.domain.propertyEffective(property)?.value?.let(shown::add) }
+                    }
                     try {
+                        val old = launch(Dispatchers.IO) { host.refresh() }
                         assertTrue(block.entered.await(4, TimeUnit.SECONDS))
-                        f.receive(HostProtocolWire.CHIME_40, property, PropertyValue.Number(40))
-                    } finally { block.release.countDown() }
-                    old.join()
+                        writer.release.countDown()
+                        assertTrue(failure.entered.await(4, TimeUnit.SECONDS))
+                        assertEquals(CommandOutcome.SEND_FAILED, f.owner.state.value.outcomes[property])
+                        val fresh = launch(start = CoroutineStart.UNDISPATCHED) { host.refresh() }
+                        block.release.countDown()
+                        joinAll(old, fresh)
+                    } finally { watch.cancel() }
                 }
-                assertEquals(PropertyValue.Number(40), host.state.value.domain.propertyEffective(property)?.value)
+                assertEquals(listOf(PropertyValue.Number(40)), shown.distinct())
             } finally {
+                writer.release.countDown()
+                failure.release.countDown()
+                block.release.countDown()
                 f.detachHostBluetooth(host)
                 host.close()
             }

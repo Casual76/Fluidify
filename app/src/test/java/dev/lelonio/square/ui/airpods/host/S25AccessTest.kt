@@ -101,8 +101,7 @@ class S25AccessTest {
             owner.store.select(pair).getOrThrow()
             owner.store.recordSetup(pair, PairVerification("A3063", android.os.Build.FINGERPRINT, 1)).getOrThrow()
             owner.store.transaction { it.copy(pocMigrationCompleted = true, start = StartState(
-                enabled = true, consentGeneration = 8, suppressUntilExplicitResume = true,
-                suppressReason = SuppressReason.REVOKED)) to Unit }.getOrThrow()
+                enabled = true, consentGeneration = 8, interruption = SuppressReason.REVOKED)) to Unit }.getOrThrow()
         }
         var host = AirPodsHost(app, owner)
         fun dispose() {

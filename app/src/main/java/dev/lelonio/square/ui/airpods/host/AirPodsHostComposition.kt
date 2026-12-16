@@ -308,11 +308,14 @@ internal fun AirPodsAccess(binding: AirPodsHostBinding, automatic: Boolean = tru
             when {
                 !prefs.getBoolean("noticeAccepted", false) -> {
                     if (!owner.accessNoticeHandled) {
-                        val compatible = granted() && owner.hasCompatibleBond()
-                        // The page can open its own dialog while the bond query is in flight.
-                        if (compatible && !owner.accessNoticeHandled && granted() &&
-                            !prefs.getBoolean("noticeAccepted", false)) notice = true
-                        owner.accessNoticeHandled = true
+                        // Unknown (Bluetooth off, permission missing or query failed)
+                        // leaves the decision open for the next resume.
+                        val compatible = if (granted()) owner.hasCompatibleBond() else null
+                        if (compatible != null && !owner.accessNoticeHandled && granted() &&
+                            !prefs.getBoolean("noticeAccepted", false)) {
+                            owner.accessNoticeHandled = true
+                            notice = compatible
+                        }
                     }
                 }
                 granted() -> refreshGranted()
