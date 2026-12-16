@@ -21,6 +21,14 @@ internal data class HostStamp(val pair: PairAddress?, val consent: Long, val rep
     }
 }
 
+/** The three choices that keep the headphones stopped. Nothing else does. */
+internal val SetupAction.userStop: SuppressReason? get() = when (this) {
+    SetupAction.STOP -> SuppressReason.USER_STOP
+    SetupAction.DISABLE -> SuppressReason.DISABLED
+    SetupAction.FORGET -> SuppressReason.UNPAIRED
+    else -> null
+}
+
 internal fun headAction(action: GestureAction): HeadAction? = when(action) {
     GestureAction.NONE -> HeadAction.NONE
     GestureAction.PLAY_PAUSE -> HeadAction.TOGGLE_PLAYBACK

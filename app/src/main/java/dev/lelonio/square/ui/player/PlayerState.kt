@@ -212,7 +212,11 @@ internal class PlaybackCredits(seed: PlaybackState) {
             // this source has no track ID. Never graft stale extras onto a new name.
             val coherent = named.isNotEmpty() && (candidate.name == named.joinToString(", ") { it.name } ||
                 candidate.name == named.first().name)
-            val validList = coherent && (named.any { !reused(it.uri) } || (newTitle && primary == null))
+            // «A, X» then «X»: nothing here is new but the credit itself, which did change with
+            // the title. The same name again could still be a homonym under old links.
+            val changed = newTitle && primary == named.firstOrNull()?.uri &&
+                prior.none { it.name == candidate.name || it.artists == named }
+            val validList = coherent && (named.any { !reused(it.uri) } || (newTitle && primary == null) || changed)
             val artists = if (!validList) emptyList() else named.filter { artist ->
                 !reused(artist.uri) || (newTitle && prior.any { artist in it.artists })
             }
@@ -227,7 +231,10 @@ internal class PlaybackCredits(seed: PlaybackState) {
             own != null -> {
                 // A name-only queue entry need not discard confirmed links on a
                 // later partial update. The queue retains precedence on conflict.
-                val supplement = fresh?.takeIf { creditId != null && creditId == nextId }
+                // Without a track ID, the title and the name must both be this entry's.
+                val supplement = fresh?.takeIf { if (creditId != null) creditId == nextId
+                    else title.isNotBlank() && title == metadata.title?.toString() &&
+                        it.name == own.name && (it.uri != null || it.artists.isNotEmpty()) }
                     ?: current.takeIf { it.name == own.name }
                 if (supplement == null || (supplement.name != own.name && supplement.artists.firstOrNull()?.name != own.name))
                     own

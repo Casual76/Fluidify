@@ -187,6 +187,7 @@ internal fun rememberAirPodsHostBinding(
     val currentPlatform = rememberUpdatedState<(SetupAction, dev.lelonio.square.airpods.runtime.storage.PairAddress?) -> Unit>(::platform)
     val currentNotify = rememberUpdatedState<(String) -> Unit>(::notify)
     val currentFailure = rememberUpdatedState(failureText)
+    LaunchedEffect(host) { host.notices.collect { currentNotify.value(it) } }
     LaunchedEffect(host, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             launch { host.profileReady.collect { host.refresh() } }

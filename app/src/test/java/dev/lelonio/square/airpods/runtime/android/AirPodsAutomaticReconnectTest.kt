@@ -72,6 +72,7 @@ class AirPodsAutomaticReconnectTest {
         var profileRequests = 0
         val callbacks = mutableListOf<() -> Unit>()
         var unbonded: PairAddress? = null
+        var unresolved: PairAddress? = null
         val mainReads = java.util.concurrent.atomic.AtomicInteger()
         private fun read() { if (Looper.myLooper() == Looper.getMainLooper()) mainReads.incrementAndGet() }
         override fun permitted(): Boolean { read(); return permission }
@@ -79,7 +80,11 @@ class AirPodsAutomaticReconnectTest {
             read()
             return if (aacpBond == null) BondFact.UNKNOWN else if (bonded && address != unbonded) BondFact.BONDED else BondFact.NONE
         }
-        override fun connection(address: PairAddress) = if (address == offline) ProfileConnection.DISCONNECTED else profile
+        override fun connection(address: PairAddress) = when (address) {
+            offline -> ProfileConnection.DISCONNECTED
+            unresolved -> ProfileConnection.UNRESOLVED
+            else -> profile
+        }
         override fun prepare() = Unit
         override fun whenProfileReady(ready: () -> Unit): AutoCloseable {
             profileRequests++; callbacks.add(ready)

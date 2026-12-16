@@ -68,13 +68,14 @@ class AirPodsControlService : Service() {
         val command = intent?.action
         val bound = reserved?.let { bind(it, command) }
         val stop = command?.startsWith(ACTION_STOP) == true
-        if (stop && bound != null) bound.owner.stopFromNotification(bound)
+        // The session may be closing, or already gone with its service. The tap still counts.
+        val stopped = stop && (binding?.owner ?: reserved ?: AirPodsAndroidRuntime.get())?.stopFromNotification(command) == true
         try { promote(owner) } catch (_: Exception) {
             if (!stop && bound != null) bound.owner.foregroundDenied(bound.ticket)
             finishFromOwner(startId)
             return START_NOT_STICKY
         }
-        if (stop && bound != null) return START_NOT_STICKY
+        if (stopped && bound != null) return START_NOT_STICKY // retiring its owner finishes it
         if (owner == null || (!restore && bound == null)) {
             // A stale notification must not stop an already running replacement.
             if (binding != null && reserved?.ownsService(this, binding) == true) return START_STICKY
@@ -167,6 +168,7 @@ class AirPodsQuickSettingsTile : TileService() {
             tile != null
         },
         presentationIdentity = { AirPodsIngressResolver.selection.value?.takeIf { it.current() } },
+        reads = Dispatchers.IO,
     )
     override fun onStartListening() { availability.start() }
     override fun onStopListening() {
@@ -179,7 +181,6 @@ class AirPodsQuickSettingsTile : TileService() {
     }
     override fun onClick() {
         val owner = AirPodsIngressResolver.resolve() ?: return
-        owner.cycleTile()
-        availability.refresh()
+        owner.cycleTileFromMain(availability::refresh)
     }
 }

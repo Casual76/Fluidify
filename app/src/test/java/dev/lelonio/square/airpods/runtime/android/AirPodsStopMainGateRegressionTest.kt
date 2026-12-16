@@ -114,16 +114,13 @@ class AirPodsStopMainGateRegressionTest {
         override fun whenProfileReady(ready: () -> Unit): AutoCloseable? = null
     }
 
-    /** [nextCommit] models the latency of one durable commit; the gate makes it while owning its monitor. */
+    /** Records which thread made the last durable commit. */
     private class Disk : RuntimePersistence {
         private var bytes: ByteArray? = null
         @Volatile var lastCommitThread: Thread? = null
-        @Volatile var nextCommit: (() -> Unit)? = null
         override fun read() = bytes
         override fun commit(bytes: ByteArray): Boolean {
             lastCommitThread = Thread.currentThread()
-            val hold = nextCommit
-            if (hold != null) { nextCommit = null; hold() }
             this.bytes = bytes
             return true
         }
@@ -146,7 +143,12 @@ class AirPodsStopMainGateRegressionTest {
         override fun onEvent(event: Received<AacpEvent>) = Unit
         override fun setUserVolume(value: Int): Boolean = false
         override fun gesture(action: AirPodsMediaGesture, expectedTarget: Any): Boolean = false
-        override fun revoke() { if (revokes.getAndIncrement() == 0) revokeThread = Thread.currentThread() }
+        /** Runs once while the stop owns the gate and is retiring this port. */
+        @Volatile var nextRevoke: (() -> Unit)? = null
+        override fun revoke() {
+            if (revokes.getAndIncrement() == 0) revokeThread = Thread.currentThread()
+            nextRevoke?.let { hold -> nextRevoke = null; hold() }
+        }
         override fun stop() {
             stopAttempts.incrementAndGet()
             stopThread = Thread.currentThread()
@@ -441,15 +443,19 @@ class AirPodsStopMainGateRegressionTest {
         }
     }
 
-    /** r2: a main-thread selector reaches the gate during the durable commit, alongside refresh. */
-    @Test fun s2_userStop_refreshBlockedAtGateDuringDurableCommit() = userStopUnderContention("s2", functional = false)
+    /** r2: a main-thread selector reaches the gate while the stop retires the port, alongside refresh.
+     * The user's choice is already durable by then: it is saved before the stop takes the gate. */
+    @Test fun s2_userStop_refreshBlockedAtGateDuringRetirement() = userStopUnderContention("s2", functional = false)
 
     /** r3: same on the session type that can own a media port in the frozen candidate. */
     @Test fun s3_debugFunctionalSession_sameContention() = userStopUnderContention("s3", functional = true)
 
     private fun userStopUnderContention(id: String, functional: Boolean) {
         Fixture(functional).use { f ->
-            val c = f.contendAtGate("stopgate-stop-caller", { hold -> f.disk.nextCommit = hold }) { f.controller.stopControls() }
+            val c = f.contendAtGate("stopgate-stop-caller", { hold -> f.port.nextRevoke = {
+                assertEquals("($id) Stop non ancora salvato", SuppressReason.USER_STOP, f.start().suppressReason)
+                hold()
+            } }) { f.controller.stopControls() }
             report(id, "contention=${c.blockedAtGate ?: "NOT OBSERVED"}")
             val contention = c.blockedAtGate
                 ?: throw AssertionError("RIG ($id): il main non e' mai stato visto bloccato sul gate")

@@ -67,7 +67,9 @@ class AirPodsRuntimeStore(private val persistence: RuntimePersistence,
         // Selection is explicit new setup intent, including reconfiguration of the same pair.
         // Cancel older removal authority atomically with selection, even if later unselected.
         val cancelled = data.pendingCleanup.filter { it.address == address }
-        data.copy(selectedPair = address, excludedFromDiscovery = data.excludedFromDiscovery - address,
+        // Choosing one's own verified pair never leaves it off. A Stop or Disable still holds.
+        val enable = data.start.userStop == null && data.start.consentGeneration > 0 && data.pairs[address]?.verification != null
+        data.copy(selectedPair = address, start = data.start.copy(enabled = data.start.enabled || enable), excludedFromDiscovery = data.excludedFromDiscovery - address,
             pairs = data.pairs + (address to (data.pairs[address] ?: PairSettings())),
             pendingCleanup = data.pendingCleanup - cancelled.toSet(),
             cancelledCleanup = (data.cancelledCleanup + cancelled).takeLast(64)) to Unit
@@ -76,7 +78,8 @@ class AirPodsRuntimeStore(private val persistence: RuntimePersistence,
     /** One durable transition: retain cleanup destination BEFORE erasing operational intent.
      * Failure leaves selection and its evidence available; caller must stop locally. */
     fun forgetWithCleanup(expected: PairAddress, cleanup: PendingCompanionCleanup): Result<Unit> = transaction { data ->
-        require(data.selectedPair == expected && cleanup.address == expected)
+        // Android may have dropped the bond, and with it the selection, just before the tap.
+        require((data.selectedPair == expected || (data.selectedPair == null && expected in data.pairs)) && cleanup.address == expected)
         data.copy(selectedPair = null, pairs = data.pairs - expected,
             pendingCleanup = data.pendingCleanup + cleanup,
             excludedFromDiscovery = data.excludedFromDiscovery + expected,

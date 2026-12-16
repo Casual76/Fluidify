@@ -106,9 +106,10 @@ class AirPodsCleanupRecoveryTest {
     private class Disk : RuntimePersistence {
         var bytes: ByteArray? = null
         var failNext = false
+        var passFirst = false
         override fun read() = bytes
         override fun commit(bytes: ByteArray): Boolean {
-            if (failNext) { failNext = false; return false }
+            if (failNext) { if (passFirst) passFirst = false else { failNext = false; return false } }
             this.bytes = bytes.clone(); return true
         }
     }
@@ -213,7 +214,9 @@ class AirPodsCleanupRecoveryTest {
     }
     @Test fun captureCommitFailureRetainsSelectionAndVerificationAndNeverDisassociates() = Fixture().use { f ->
         f.disk.failNext = true
+        f.disk.passFirst = true // the user's choice, saved on its own before the capture
         assertEquals(GateResult.Denied(GateReason.PERSISTENCE_FAILED), forget(f))
+        assertNotNull("nothing restarts after a Forget the disk refused", f.data().start.userStop)
         assertEquals(f.pair, f.data().selectedPair); assertNotNull(f.data().pairs[f.pair]?.verification)
         assertTrue(f.data().pendingCleanup.isEmpty()); assertTrue(f.registry.removed.isEmpty())
         assertQuiet(f)

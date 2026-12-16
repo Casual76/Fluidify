@@ -9,12 +9,13 @@ class ConnectedAudio(val pair: PairAddress, val hasAacp: Boolean)
 internal fun automaticPair(data: AirPodsRuntimeData, connected: List<ConnectedAudio>): PairAddress? {
     if (data.start.blocked) return null
     val selected = data.selectedPair
-    if (selected != null && !data.start.enabled) return null // unfinished manual setup
     val available = connected.filter { audio ->
         audio.pair !in data.excludedFromDiscovery && data.pendingCleanup.none { it.address == audio.pair }
     }
     val verified = available.filter { data.pairs[it.pair]?.verification != null }
     if (verified.isNotEmpty())
         return verified.firstOrNull { it.pair == selected }?.pair ?: verified.singleOrNull()?.pair
-    return available.singleOrNull { it.hasAacp }?.pair
+    val compatible = available.filter { it.hasAacp }
+    // Never guess among several, but the row the user chose is not a guess.
+    return compatible.firstOrNull { it.pair == selected }?.pair ?: compatible.singleOrNull()?.pair
 }
