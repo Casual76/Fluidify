@@ -950,17 +950,21 @@ class AirPodsAndroidController internal constructor(
         explicitProfileAdmission(StartIngress.EXPLICIT_ENABLE, ConnectionPurpose.VERIFICATION_ONLY)
             .also { updateConnectionReceiver() }
     }
+    internal fun mayResumeDiscovery(data: AirPodsRuntimeData): Boolean =
+        data.start.userStop != null && (data.pairs.values.any { it.verification != null } ||
+            context.getSharedPreferences("airpods_access", Context.MODE_PRIVATE).getBoolean("noticeAccepted", false))
+
     suspend fun enableOrResume(): GateResult = withContext(Dispatchers.IO) {
         if (!migrate()) return@withContext GateResult.Denied(GateReason.PERSISTENCE_FAILED)
         if (!visibility.value || !productConformance()) return@withContext GateResult.Denied(GateReason.SETUP_REQUIRED)
         val before = store.snapshot().getOrNull() ?: return@withContext GateResult.Denied(GateReason.PERSISTENCE_FAILED)
-        if (before.selectedPair == null) {
+        // Stop can arrive during the first manual check, before there is evidence.
+        // Resume discovery without treating that selection as verified.
+        if (before.pairs[before.selectedPair]?.verification == null && mayResumeDiscovery(before)) {
             if (!facts.permitted()) return@withContext GateResult.Denied(GateReason.PERMISSION_DENIED)
-            if (testPermit != null || !before.start.blocked ||
-                !context.getSharedPreferences("airpods_access", Context.MODE_PRIVATE).getBoolean("noticeAccepted", false))
-                return@withContext GateResult.Denied(GateReason.SETUP_REQUIRED)
             val resumed = synchronized(gate) {
-                if (!visibility.value || store.snapshot().getOrNull()?.start != before.start)
+                val current = store.snapshot().getOrNull()
+                if (!visibility.value || current == null || current.start != before.start || current.selectedPair != before.selectedPair)
                     return@withContext GateResult.Denied(GateReason.STALE_GENERATION)
                 invalidatePresence()
                 gate.explicitConsent(StartIngress.EXPLICIT_RESUME)
@@ -968,6 +972,7 @@ class AirPodsAndroidController internal constructor(
             if (resumed is GateResult.Resumed) discover()
             return@withContext resumed
         }
+        if (before.selectedPair == null) return@withContext GateResult.Denied(GateReason.SETUP_REQUIRED)
         explicitProfileAdmission(StartIngress.EXPLICIT_RESUME, ConnectionPurpose.PRODUCT).also { updateConnectionReceiver() }
     }
     /** One explicit action may await the Android profile once. Its callback grants nothing:

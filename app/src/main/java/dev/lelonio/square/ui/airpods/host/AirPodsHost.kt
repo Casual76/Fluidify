@@ -201,6 +201,7 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
         val notifications = Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         val selected = data.selectedPair != null
         val alreadyAssociated = associations?.any { it.address == data.selectedPair && it.packageName == context.packageName } == true
+        val verificationStopped = data.start.userStop in setOf(SuppressReason.USER_STOP, SuppressReason.DISABLED)
         val ready = base.controlsReady && runtime.active
         val configured = base.surfaceAuthorized && base.bluetoothGranted && bluetoothOn && selected
         val commonReason = when {
@@ -245,6 +246,7 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
                 "setup.VERIFY_SELECTED" -> when {
                     !selected -> R.string.airpods_reason_selection
                     !base.bluetoothGranted -> R.string.airpods_reason_bluetooth_permission
+                    verificationStopped -> R.string.airpods_reason_resume
                     !base.profileConnected -> R.string.airpods_reason_connection
                     !notifications -> R.string.airpods_reason_notifications
                     runtime.verifying -> R.string.airpods_reason_verifying
@@ -294,11 +296,11 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
                     SetupAction.CALL_PERMISSION -> !callAccess.granted
                     SetupAction.MEDIA_ACCESS -> !nls
                     SetupAction.COMPANION_ASSOCIATION -> selected && base.bluetoothGranted && companionFeature && associations != null && !alreadyAssociated
-                    SetupAction.VERIFY_SELECTED -> !o.isFunctionalTest && selected && base.bluetoothGranted && base.profileConnected && !runtime.verifying
+                    SetupAction.VERIFY_SELECTED -> !o.isFunctionalTest && selected && !verificationStopped &&
+                        base.bluetoothGranted && base.profileConnected && !runtime.verifying
                     SetupAction.ENABLE -> !o.isFunctionalTest && configured && base.profileConnected
-                    SetupAction.RESUME -> !o.isFunctionalTest && if (selected) configured && base.profileConnected
-                        else base.suppressed && base.productGatePassed && base.bluetoothGranted &&
-                            context.getSharedPreferences("airpods_access", Context.MODE_PRIVATE).getBoolean("noticeAccepted", false)
+                    SetupAction.RESUME -> !o.isFunctionalTest && if (base.verified) configured && base.profileConnected
+                        else base.productGatePassed && base.bluetoothGranted && o.mayResumeDiscovery(data)
                     SetupAction.CONNECT -> configured && !base.suppressed && data.start.enabled && !base.profileConnected
                     SetupAction.DISCONNECT -> configured && !base.suppressed && data.start.enabled && base.profileConnected
                     SetupAction.DISABLE, SetupAction.STOP -> selected
