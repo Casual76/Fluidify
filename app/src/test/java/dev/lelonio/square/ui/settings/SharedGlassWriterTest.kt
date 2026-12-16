@@ -9,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -38,7 +39,11 @@ class SharedGlassWriterTest {
     /** What happened, in order: «chosen» is the old glass's move ended by hand (`GlassStore.choseByHand`). */
     private val order = Collections.synchronizedList(mutableListOf<String>())
 
-    private fun writer(fail: Boolean = false, answer: CompletableDeferred<Unit>? = null) = SharedGlassWriter(
+    private fun writer(
+        fail: Boolean = false,
+        answer: CompletableDeferred<Unit>? = null,
+        writerScope: CoroutineScope = scope,
+    ) = SharedGlassWriter(
         write = { value ->
             order += "write"
             answer?.await()
@@ -49,7 +54,7 @@ class SharedGlassWriterTest {
         },
         follow = { order += "follow"; followed += Unit; shown.value = null },
         shown = shown,
-        scope = scope,
+        scope = writerScope,
         choseByHand = { order += "chosen" },
     )
 
@@ -57,8 +62,10 @@ class SharedGlassWriterTest {
      * A move of the slider, or «Follow Pampa Store again», is a choice made by hand (ricontrollo, medio): the old
      * glass's move is ended before the write is even queued, so it can never be written over it.
      */
-    @Test fun aChoiceByHandEndsTheOldGlassMoveBeforeItsWrite() = runBlocking {
-        val writer = writer()
+    @Test fun aChoiceByHandEndsTheOldGlassMoveBeforeItsWrite() = runTest {
+        // Inspect the synchronous tap before yielding to the writer. On Dispatchers.Default
+        // the write can legitimately start between set() returning and the first assertion.
+        val writer = writer(writerScope = backgroundScope)
         writer.set(0.35f)
         assertEquals("ended at the tap, before the write", listOf("chosen"), order.toList())
         withTimeout(5_000) { writer.draft.first { it == null } }

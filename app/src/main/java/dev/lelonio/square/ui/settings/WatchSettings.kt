@@ -20,7 +20,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.unit.dp
 import dev.antigravity.fluidengine.foundation.UpdateChannel
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
-import dev.lelonio.square.ui.theme.InkDim
 import dev.lelonio.square.wear.WatchUpdateCoordinator
 import dev.lelonio.square.wear.watchUpdateFailureRes
 import dev.pampa.fluidify.wear.protocol.DownloadRequest
@@ -245,14 +244,13 @@ private fun WhatsNewRow(version: String, notes: String) {
         FluidDisclosureGroup(
             title = stringResource(R.string.watch_whats_new, version),
             state = state,
-            backdrop = null,
             labels = dev.lelonio.square.ui.components.appDisclosureLabels(),
             modifier = Modifier.padding(vertical = 6.dp),
         ) {
             Text(
                 notes,
                 style = MaterialTheme.typography.bodySmall,
-                color = InkDim,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
             )
         }
@@ -324,9 +322,9 @@ private fun withProgress(text: String, progress: Float?): String =
 @Composable
 private fun ProgressRow(label: String) {
     FluidListRow(
-        title = AnnotatedString(label, SpanStyle(color = InkDim)),
+        title = AnnotatedString(label, SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)),
         subtitle = "",
-        leading = { FluidSpinner(size = 18.dp, color = InkDim) },
+        leading = { FluidSpinner(size = 18.dp, color = MaterialTheme.colorScheme.onSurfaceVariant) },
         leadingTile = false,
         disclosure = false,
     )

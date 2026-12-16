@@ -3378,7 +3378,7 @@ private val VeilLight = arrayOf(
     1f to Color.White.copy(alpha = 0.84f),
 )
 
-private fun veilStops(light: Boolean, amoled: Boolean) = when {
+internal fun veilStops(light: Boolean, amoled: Boolean): Array<out Pair<Float, Color>> = when {
     light -> VeilLight
     amoled -> VeilAmoled
     else -> VeilDark

@@ -1,6 +1,7 @@
 package dev.lelonio.square.ui.settings
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -8,6 +9,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -31,6 +34,10 @@ import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.lelonio.square.R
 import dev.lelonio.square.SquareApplication
+import dev.lelonio.square.ui.Oklch
+import dev.lelonio.square.ui.actionAccent
+import dev.lelonio.square.ui.theme.artworkGroupColors
+import dev.lelonio.square.ui.theme.artworkGroupReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +50,36 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+
+/** Keep the artwork hue on actions and switches, including the brand fallback on a grey cover. */
+@Composable
+internal fun settingsColors(): ColorScheme {
+    val panel = artworkGroupReference()
+    val colors = artworkGroupColors(panel)
+    val accent = actionAccent()
+    return remember(colors, accent, panel) {
+        val ink = colors.onSurface
+        // Both the accent and the destructive colour are also used for small text.
+        fun readable(color: Color): Color {
+            if (Oklch.contrast(color, panel) >= 4.5f) return color
+            var low = 0f
+            var high = 1f
+            repeat(8) {
+                val mid = (low + high) / 2f
+                if (Oklch.contrast(lerp(color, ink, mid), panel) >= 4.5f) high = mid else low = mid
+            }
+            return lerp(color, ink, high)
+        }
+        val primary = readable(accent)
+        val error = readable(colors.error)
+        colors.copy(
+            primary = primary,
+            onPrimary = settingsInk(primary),
+            error = error,
+            onError = if (error == colors.error) colors.onError else settingsInk(error),
+        )
+    }
+}
 
 /**
  * The glass, as far as it is still this app's to set.
@@ -262,7 +299,7 @@ internal fun GlassPreferenceRow(
                 if (resolved == null) null else stringResource(R.string.glass_store_unavailable)
         }
     Column(modifier) {
-        FluidListGroup(glass = false) {
+        FluidListGroup(glass = true) {
             FluidSliderRow(
                 title = words.glassPreference,
                 subtitle = label.orEmpty(),

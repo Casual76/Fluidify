@@ -126,7 +126,6 @@ import dev.antigravity.fluidengine.account.ui.PampaAccountRow
 import dev.antigravity.fluidengine.account.ui.openPampaAccountAction
 import dev.lelonio.square.ui.components.appAccountLabels
 import dev.lelonio.square.ui.theme.Ink
-import dev.lelonio.square.ui.theme.InkDim
 import dev.lelonio.square.ui.theme.softShadow
 import dev.lelonio.square.ui.navigation.FluidifyPageHost
 
@@ -246,10 +245,7 @@ fun SettingsScreen(
     val onClosePage: () -> Unit = { open = null }
     // Soloist's long work (the download, the pairing) in the engine's activity pill (S6), on the
     // settings' bars; an activity host of the app's, if one comes, is used instead.
-    // FluidExperimentSettingsLink and the other actionable rows use primary.
-    // Avoid handing them a neutral cover's grey as the active colour.
-    val accent = dev.lelonio.square.ui.actionAccent()
-    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent, onPrimary = settingsInk(accent))) {
+    MaterialTheme(colorScheme = settingsColors()) {
     dev.lelonio.square.ui.soloist.SoloistActivityScope {
     dev.lelonio.square.ui.soloist.SoloistActivities()
     FluidifyPageHost(
@@ -656,6 +652,7 @@ fun SettingsScreen(
         // channel to follow (the same setting as on the Watch page) and the way to install it.
         if (open == SettingsPage.About) {
             fluidUpdateSection(
+                glass = true,
                 state = update.state.withAppWords(context.resources),
                 onCheck = update::check,
                 onInstall = update::install,
@@ -672,6 +669,7 @@ fun SettingsScreen(
         // glass has to travel with the APK, not sit in a Markdown in the repo.
         if (open == SettingsPage.About) {
             fluidLicensesSection(
+                glass = true,
                 title = engineLicencesTitle,
                 footnote = engineLicencesFootnote,
                 licences = dev.antigravity.fluidengine.ui.fluid.FluidEngineLicenses +
@@ -836,6 +834,7 @@ private fun LazyListScope.themeSection(
     title: String,
     words: dev.antigravity.fluidengine.ui.fluid.FluidAppearanceStrings,
 ) = fluidAppearanceSection(
+    glass = true,
     settings = EngineSettings(
         themeMode = when (mode) {
             AppThemeMode.System -> ThemeMode.SYSTEM
@@ -1089,7 +1088,7 @@ private fun DownloadsSection() {
         Text(
             stringResource(R.string.download_quality),
             style = MaterialTheme.typography.labelLarge,
-            color = InkDim,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp),
         )
         dev.lelonio.square.data.DownloadQuality.entries.forEach { entry ->
@@ -1191,7 +1190,6 @@ private fun Licences() {
     FluidDisclosureGroup(
         title = stringResource(R.string.licences),
         summary = LICENCES.size.toString(),
-        backdrop = null,
         labels = dev.lelonio.square.ui.components.appDisclosureLabels(),
         modifier = Modifier.padding(vertical = 6.dp),
     ) {
@@ -1206,9 +1204,8 @@ private fun Licences() {
  * A titled group of rows: the engine's section header over the engine's group, with an optional
  * [FluidSectionFootnote] underneath.
  *
- * A plain panel rather than glass (`glass = true`): the groups were a soft grey film before the
- * engine, and on a light page glass reads fainter than that. The rows inside are the engine's
- * (`FluidToggleRow`, `FluidChoiceRow`, `FluidListRow`), so a switch can be slid by its thumb.
+ * One content pane per group over the artwork wash, as on the AirPods and listening stats pages.
+ * Headers and notes stay on the page. Without a canvas the engine keeps its solid group fill.
  */
 @Composable
 internal fun Section(
@@ -1226,7 +1223,7 @@ internal fun Section(
                 modifier = Modifier.padding(bottom = 6.dp),
             )
         }
-        FluidListGroup(content = content)
+        FluidListGroup(glass = true, content = content)
         if (!footnote.isNullOrBlank()) {
             FluidSectionFootnote(
                 text = footnote,
@@ -1265,7 +1262,7 @@ private fun CreditRow(name: String, url: String, avatarUrl: String) {
             Icon(
                 PhosphorIcons.Regular.ArrowUpRight,
                 contentDescription = null,
-                tint = InkDim,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
         },
