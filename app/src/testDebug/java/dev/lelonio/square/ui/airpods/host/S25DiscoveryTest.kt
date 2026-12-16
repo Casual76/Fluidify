@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Looper
 import dev.lelonio.square.airpods.AacpStage
 import dev.lelonio.square.airpods.runtime.android.*
+import dev.lelonio.square.airpods.runtime.lifecycle.AirPodsStartGate
 import dev.lelonio.square.airpods.runtime.lifecycle.ExitHistory
 import dev.lelonio.square.airpods.runtime.lifecycle.ExitHistoryProvider
 import dev.lelonio.square.airpods.runtime.storage.*
@@ -20,6 +21,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Production admission with a simulated A2DP profile and the pinned AACP packets. */
 @RunWith(RobolectricTestRunner::class)
@@ -33,21 +36,28 @@ class S25DiscoveryTest {
     @Test fun forgetDropsUnverifiedInformation() = probe(Scenario.Forget)
     @Test fun unknownModelClosesWithoutWaitingAndIsNotAutomaticallyProbedAgain() = probe(Scenario.Unknown)
     @Test fun verifiedPairReturningDuringProbeRetainsPriority() = probe(Scenario.Preferred)
+    @Test fun preferredPairWaitsForTheLastReadToReturnAfterServiceDestruction() =
+        probe(Scenario.Preferred, holdLastRead = true)
     @Test fun stickyRestartRebuildsAdmissionFromPersistedConsent() = probe(Scenario.Sticky)
     @Test fun resumeOfferedAfterStopDuringProbe() = probe(Scenario.Stop)
 
     @Test fun updateRequiresCurrentIdentityAndIndependentData() = probe(Scenario.Update)
     @Test fun missingEvidenceAfterUpdateExpiresWithoutForgetting() = probe(Scenario.Expiry)
 
-    private fun probe(scenario: Scenario) {
+    private fun probe(scenario: Scenario, holdLastRead: Boolean = false) {
         HostProtocolFixture().use { f ->
             val pair = HostProtocolFixture.PAIR
             val preferred = PairAddress("02:00:00:00:00:52")
             val returned = java.util.concurrent.atomic.AtomicBoolean()
+            val readerReady = CountDownLatch(1)
+            val lateRead = HostProtocolTransport.Barrier(HostProtocolWire.CHIME_37)
             val facts = object : BluetoothRuntimeFacts by f.facts {
                 override fun connectedAudio() = buildList {
                     add(ConnectedAudio(pair, true))
-                    if (returned.get()) add(ConnectedAudio(preferred, false))
+                    if (returned.get()) {
+                        if (f.transport.lateReadBarrier != null) check(readerReady.await(4, TimeUnit.SECONDS))
+                        add(ConnectedAudio(preferred, false))
+                    }
                 }
                 override fun connection(address: PairAddress) =
                     if (address == preferred && !returned.get()) ProfileConnection.DISCONNECTED else ProfileConnection.CONNECTED
@@ -160,14 +170,36 @@ class S25DiscoveryTest {
                     }
                     return
                 }
+                if (holdLastRead) {
+                    f.transport.lateOnClose = lateRead.hex
+                    f.transport.lateReadBarrier = lateRead
+                }
                 if (scenario == Scenario.Preferred) returned.set(true)
                 // A different controller set bit 3. No preference has been chosen here.
                 f.transport.deliver("04 00 04 00 09 00 39 08 00 00 00")
                 if (scenario == Scenario.Preferred) {
+                    if (holdLastRead) {
+                        // INFORMATION and the control packet have returned. Hold the next
+                        // read inside the raw socket even after close() has returned.
+                        f.await("third read entered") { f.transport.readsStarted.get() >= 3 }
+                        readerReady.countDown()
+                        f.await("read inside close") { lateRead.entered.count == 0L }
+                    }
                     f.await("replacement retired") { !owner.hasAdmission() || owner.runtime.value.setupVerified }
                     assertEquals(preferred, owner.store.snapshot().getOrThrow().selectedPair)
                     assertFalse(owner.hasAdmission())
                     destroyService()
+                    if (holdLastRead) {
+                        // Observe the completed disconnect decision, not just ticket = null.
+                        val gate = ReflectionHelpers.getField<AirPodsStartGate>(owner, "gate")
+                        synchronized(gate) {
+                            val start = owner.store.snapshot().getOrThrow().start
+                            assertFalse("Unexpected stop: ${start.suppressReason}", start.suppressUntilExplicitResume)
+                            assertTrue(gate.cleanupUnconfirmed)
+                            assertFalse(owner.hasAdmission())
+                        }
+                        lateRead.release.countDown()
+                    }
                     f.await("preferred pair readmitted") { owner.admittedTicket()?.address == preferred }
                     return
                 }
@@ -192,6 +224,8 @@ class S25DiscoveryTest {
                 assertTrue(owner.state.value.desired.isEmpty())
                 assertEquals(1, f.transport.connects.get())
             } finally {
+                readerReady.countDown()
+                lateRead.release.countDown()
                 if (scenario == Scenario.Sticky) ReflectionHelpers.setStaticField(AirPodsAndroidRuntime::class.java, "installed", null)
                 HostProtocolSocketShadow.next.getAndSet(null)?.close()
                 destroyService()
