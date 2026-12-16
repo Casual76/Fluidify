@@ -51,7 +51,9 @@ class SoloistFullLog(private val home: File, private val maxBytes: Long = MAX_BY
             uris = request.uris.map(::publicUri),
             contextUri = SoloistContexts.spotifyContext(request.contextUri)?.let(::publicUri),
         )
-        mark("S2 Play " + SoloistMessages.connectPlay(safe, link), since)
+        val variant = if (SoloistContexts.spotifyContext(request.contextUri) != null) "context" else if (link) "ON" else "OFF"
+        mark("S2 Play $variant index=${request.index} size=${request.uris.size} " +
+            SoloistMessages.connectPlay(safe, link), since)
     }
 
     internal fun reply(event: SoloistEvent, since: Long) {
@@ -88,7 +90,7 @@ class SoloistFullLog(private val home: File, private val maxBytes: Long = MAX_BY
                         .firstOrNull { it in event.message }?.let { put("reason", it) }
                 }
                 is SoloistEvent.CommandResult -> {
-                    if (event.command !in listOf("play", "get_state", "get_queue", "seek", "pause")) return
+                    if (event.command !in listOf("play", "get_state", "get_queue", "seek", "pause", "add_to_queue")) return
                     put("type", "command_result")
                     put("command", event.command)
                 }

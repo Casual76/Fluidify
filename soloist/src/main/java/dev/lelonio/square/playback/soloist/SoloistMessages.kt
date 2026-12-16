@@ -85,14 +85,14 @@ object SoloistMessages {
             "auth_state" -> SoloistEvent.AuthState(root.bool("logged_in") ?: false, root.bool("is_active"), root.str("device_name"))
             "playback_state" -> SoloistEvent.PlaybackState(
                 status = root.str("status"),
-                item = root.obj("item")?.let(::entity),
+                item = root.obj("item")?.let(::entity)?.takeIf { it.uri.isNotBlank() },
                 context = root.obj("context")?.let(::entity),
                 position = root.obj("position")?.let(::position),
                 volume = root.num("volume")?.toInt()?.coerceIn(0, 100),
                 active = root.bool("is_active"),
                 options = root.obj("options")?.let(::options),
             )
-            "track_changed" -> SoloistEvent.TrackChanged(root.obj("item")?.let(::entity))
+            "track_changed" -> SoloistEvent.TrackChanged(root.obj("item")?.let(::entity)?.takeIf { it.uri.isNotBlank() })
             "playback_changed" -> SoloistEvent.PlaybackChanged(root.str("status") ?: "idle")
             "volume_changed" -> root.num("volume")?.let { SoloistEvent.VolumeChanged(it.toInt().coerceIn(0, 100)) }
                 ?: SoloistEvent.Other(type)
@@ -181,16 +181,22 @@ object SoloistMessages {
      * (Square's SoloistEngine.playBody, fa0666d7): the list as the context's
      * one page, the song to start at, where, and whether paused. For an
      * internal queue use the selected track as the link for this command
-     * only (as in publish_context). Keep the entire page. Commands come from
+     * only. A track link resolves to that track regardless of the page on
+     * Soloist. The player adds the remaining tracks over the local socket
+     * after the selected track is confirmed. Commands come from
      * Fluidify (`feature_identifier`), as the plan chose: honest, not passed
      * off as Spotify's own apps.
      */
     fun connectPlay(request: SoloistPlayRequest, linkInternalTrack: Boolean = true): String {
-        val index = request.index.coerceIn(0, request.uris.lastIndex.coerceAtLeast(0))
-        val track = request.uris.getOrNull(index)
-        val context = SoloistContexts.spotifyContext(request.contextUri)
-            ?: requireNotNull(track?.takeIf { it.isNotBlank() }) { "Missing Soloist play context and track" }
-                .takeIf { linkInternalTrack }
+        val selected = request.index.coerceIn(0, request.uris.lastIndex.coerceAtLeast(0))
+        val track = request.uris.getOrNull(selected)
+        val real = SoloistContexts.spotifyContext(request.contextUri)
+        val single = real == null && linkInternalTrack
+        val context = real ?: requireNotNull(track?.takeIf { it.isNotBlank() }) {
+            "Missing Soloist play context and track"
+        }.takeIf { single }
+        val tracks = if (single) listOfNotNull(track) else request.uris
+        val index = if (single) 0 else selected
         return buildJsonObject {
             put("command", buildJsonObject {
                 put("endpoint", "play")
@@ -201,7 +207,7 @@ object SoloistMessages {
                     }
                     put("metadata", buildJsonObject {})
                     put("pages", JsonArray(listOf(buildJsonObject {
-                        put("tracks", JsonArray(request.uris.map { uri -> buildJsonObject { put("uri", uri) } }))
+                        put("tracks", JsonArray(tracks.map { uri -> buildJsonObject { put("uri", uri) } }))
                     })))
                 })
                 put("play_origin", buildJsonObject {
@@ -212,7 +218,7 @@ object SoloistMessages {
                     put("skip_to", buildJsonObject {
                         put("track_index", index)
                         // Connect prefers a URI, which would pick the first copy after an edit.
-                        if (track != null && request.uris.indexOf(track) == request.uris.lastIndexOf(track)) {
+                        if (track != null && tracks.indexOf(track) == tracks.lastIndexOf(track)) {
                             put("track_uri", track)
                         }
                     })

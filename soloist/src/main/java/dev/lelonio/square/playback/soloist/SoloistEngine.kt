@@ -196,11 +196,24 @@ class SoloistEngine(
     private var socketPort = 0
     private var socketAuthenticated = false
 
-    // A queued event from the previous socket must never authorize an automatic play.
-    @Volatile private var confirmedState: Pair<Long, SoloistEvent.PlaybackState>? = null
+    // A queued event or the last full state before a track_changed cannot
+    // authorize a resume. Capture the receive counter under the socket lock.
+    internal data class Snapshot(val ticket: Long, val revision: Long, val state: SoloistEvent.PlaybackState)
+    @Volatile private var confirmedState: Snapshot? = null
+    private var stateRevision = 0L
 
-    internal fun playbackOn(ticket: Long): SoloistEvent.PlaybackState? =
-        confirmedState?.takeIf { it.first == ticket && ticket == controlTicket() }?.second
+    internal fun playbackOn(ticket: Long): Snapshot? =
+        confirmedState?.takeIf { it.ticket == ticket && ticket == controlTicket() }
+
+    @Synchronized
+    internal fun requestState(ticket: Long): Long? {
+        val before = stateRevision
+        return before.takeIf { send(SoloistMessages.getState(), ticket) }
+    }
+
+    internal fun queueResult(result: String, expected: Int, received: Int) {
+        playbackLogEpoch?.let { fullLog?.mark("S2 $result expected=$expected received=$received", it) }
+    }
 
     // A manual or focus pause belongs to this process, across socket generations. The
     // main thread records it without waiting for the engine or a Connect send.
@@ -364,6 +377,11 @@ class SoloistEngine(
         }
         runCatching { store.flushPendingClockFloor() }
     }
+
+    /** Cold start only. A real request still follows the chosen quality
+     * on every network and the regular admission checks in launch(). */
+    fun canWarmUp(): Boolean = host.quality() == SoloistQuality.LOSSLESS &&
+        host.online() && SoloistFallback.shouldRun(facts(), pairing = false)
 
     /** Starts Soloist if it should run and is not running. */
     @Synchronized
@@ -1268,10 +1286,11 @@ class SoloistEngine(
         if (!accountConfirmed()) return
         when (event) {
             is SoloistEvent.PlaybackState -> {
-                if (socketAuthenticated) confirmedState = socketGeneration.get() to event
+                if (socketAuthenticated) confirmedState = Snapshot(socketGeneration.get(), ++stateRevision, event)
                 _status.update { it.copy(active = event.active ?: it.active, volume = event.volume ?: it.volume) }
                 event.status?.let(::onPlayback)
             }
+            is SoloistEvent.TrackChanged -> confirmedState = null
             is SoloistEvent.PlaybackChanged -> onPlayback(event.status)
             is SoloistEvent.DeviceChanged -> _status.update { it.copy(active = event.active ?: it.active) }
             is SoloistEvent.VolumeChanged -> _status.update { it.copy(volume = event.volume) }

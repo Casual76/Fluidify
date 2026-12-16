@@ -178,6 +178,12 @@ class PlaybackService : MediaLibraryService() {
         commandRevision++
         playbackRevision++
         SpotifyVideoMode.invalidateRequests()
+        if (soloistTrial != null) {
+            // The new command runs synchronously after this callback. Do not
+            // leave it behind the network cleanup of the cancelled trial.
+            SoloistProcessFlags.switches.keepSounding(false)
+            soloistTrial?.selection?.source?.cancelSoloistHandover()
+        }
         abortSoloistTrial()
         soloistChanges.trySend(Unit)
     }
@@ -990,6 +996,7 @@ class PlaybackService : MediaLibraryService() {
 
     private fun observeSoloistReadiness() {
         soloistLink.onFocusChanged = { soloistChanges.trySend(Unit) }
+        soloistLink.onPlayFailed = ::returnFromFailedPlay
         librespot?.let(::observeSourceFocus)
         scope.launch {
             combine(soloistLink.playsNow, RemoteConnect.projection, OfflineMode.active) { _, _, _ -> Unit }
@@ -1014,8 +1021,25 @@ class PlaybackService : MediaLibraryService() {
         // Leave the event pending while an abandoned trial's commands drain.
         scope.launch {
             RemoteConnect.soloistActive.collect { onSoloist ->
-                pendingSoloistTransfer = onSoloist && soloistTrial == null
+                pendingSoloistTransfer = onSoloist && soloistTrial == null && !interruptedTrialEcho()
                 if (pendingSoloistTransfer) soloistChanges.trySend(Unit)
+            }
+        }
+    }
+
+    /** The PCM and queue deadlines can expire together. Only the current
+     * session may hand back, and it must not immediately retry the same Play. */
+    private fun returnFromFailedPlay(expected: SoloistPlayer) {
+        val ticket = accountLifecycle.generation
+        val command = commandRevision
+        scope.launch {
+            accountLifecycle.runCurrent(ticket) {
+                if (player !== expected || command != commandRevision || expected.awaitingFocusResume) return@runCurrent
+                val elsewhere = RemoteConnect.elsewhereActive.value || RemoteConnect.anotherDeviceNow()
+                android.util.Log.w(TAG, "S2 Soloist did not confirm audio or queue, return to librespot, elsewhere=$elsewhere")
+                rejectedSoloistCommand = command
+                pendingSoloistTransfer = false
+                swapPlayerOwned(PlayerKind.SPOTIFY, restore = !elsewhere)
             }
         }
     }
@@ -1035,6 +1059,8 @@ class PlaybackService : MediaLibraryService() {
         val trial = soloistTrial ?: return
         // The Play can already have made Soloist the active Connect device.
         // Re-evaluate the exact selection on GAIN, after cleanup has finished.
+        interruptedTrial = trial
+        pendingSoloistTransfer = false
         reclaimSoloistSelection = trial.selection
         failedSoloistSelection = trial.selection
         abortSoloistTrial()
@@ -1050,7 +1076,19 @@ class PlaybackService : MediaLibraryService() {
         val queueRevision: Long,
         val command: Long,
     )
-    private data class SoloistTrial(val selection: SoloistSelection, val candidate: SoloistPlayer)
+    private data class SoloistTrial(val selection: SoloistSelection, val candidate: SoloistPlayer, val device: String?)
+    private var interruptedTrial: SoloistTrial? = null
+    private var rejectedSoloistCommand: Long? = null
+
+    private fun interruptedTrialEcho(): Boolean {
+        val trial = interruptedTrial ?: return false
+        // The active flag is published before the projection. Its own
+        // device ID is authoritative even while the old projection is visible.
+        val active = RemoteConnect.soloistDevice ?: RemoteConnect.projection.value.activeDeviceId
+        return reclaimSoloistSelection === trial.selection && trial.selection.source === librespot &&
+            trial.selection.command == commandRevision && (active == null || active == trial.device)
+    }
+
     private var soloistTrial: SoloistTrial? = null
     private var soloistCleanup: Job? = null
     private var pendingSoloistTransfer = false
@@ -1101,6 +1139,12 @@ class PlaybackService : MediaLibraryService() {
     private suspend fun updateSoloistOwned(ticket: Long) {
         if (session == null || idleStopRequested || outputSelections > 0 || soloistCleanup?.isActive == true) return
 
+        // Observe the accepted intent after the session command returns.
+        // Browsing, queue edits and pauses do not turn warmup into demand.
+        if (librespot?.isLocalPlaybackRequested == true || (player as? SoloistPlayer)?.playbackRequested == true) {
+            soloistLink.onPlaybackRequested()
+        }
+
         // The source is paused by Android, not by the listener. Keep it in the
         // session until its resume, then the player event retries this selection.
         if (librespot?.awaitingFocusResume == true) {
@@ -1112,6 +1156,8 @@ class PlaybackService : MediaLibraryService() {
         if ((player as? SoloistPlayer)?.awaitingFocusResume == true) return
 
         val reclaim = reclaimSoloistSelection
+        if (interruptedTrialEcho()) pendingSoloistTransfer = false
+        interruptedTrial = null
         reclaimSoloistSelection = null
         if (pendingSoloistTransfer && soloistTrial == null &&
             RemoteConnect.soloistActive.value && soloistLink.playsNow.value
@@ -1145,7 +1191,7 @@ class PlaybackService : MediaLibraryService() {
         if (failed != null && (librespot !== failed.source || failed.source.queueRevision != failed.queueRevision ||
                 commandRevision != failed.command)
         ) failedSoloistSelection = null
-        if (selection == null || selection == failedSoloistSelection) return
+        if (selection == null || selection == failedSoloistSelection || rejectedSoloistCommand == commandRevision) return
 
         val source = selection.source
         // Librespot's timeline is already in playback order, including shuffle.
@@ -1168,7 +1214,8 @@ class PlaybackService : MediaLibraryService() {
 
         // Keep librespot in the session while Soloist warms up. A pause, a new track,
         // or a device choice can still act on the same player the listener sees.
-        val trial = SoloistTrial(selection, candidate)
+        val trial = SoloistTrial(selection, candidate,
+            RemoteConnect.soloistDevice ?: soloistLink.soloist.engine.status.value.deviceId)
         soloistTrial = trial
         // Only this instance of Soloist can be an echo of our own trial.
         // A projection from any other Connect device still takes priority.
@@ -1219,7 +1266,9 @@ class PlaybackService : MediaLibraryService() {
                     true
                 } == true
                 // Give a new transfer priority over the abandoned trial's pause and reclaim.
-                if (!soloistWasActive && RemoteConnect.soloistActive.value) pendingSoloistTransfer = true
+                if (!soloistWasActive && RemoteConnect.soloistActive.value && !interruptedTrialEcho()) {
+                    pendingSoloistTransfer = true
+                }
                 if (stopped && !pendingSoloistTransfer) soloistLink.pauseAbandonedTrial()
             } finally {
                 trial.selection.source.ignoreRemoteProjection = null
@@ -1712,14 +1761,7 @@ class PlaybackService : MediaLibraryService() {
                     audible = preparedSoloist != null && preparedSoloist.playWhenReady,
                     current = { playerKind == PlayerKind.SOLOIST && parkedSpotify === parked },
                     fadeOutParked = { action -> audioOutput.fadeOutThen(SoloistLink.FADE_MS, action) },
-                    onTimeout = { expected ->
-                        val ticket = accountLifecycle.generation
-                        accountLifecycle.runCurrent(ticket) {
-                            if (player === expected && parkedSpotify === parked && playerKind == PlayerKind.SOLOIST) {
-                                swapPlayerOwned(PlayerKind.SPOTIFY, restore = !RemoteConnect.elsewhereActive.value)
-                            }
-                        }
-                    },
+                    onTimeout = { expected -> returnFromFailedPlay(expected) },
                     front = player as SoloistPlayer,
                 )
             }

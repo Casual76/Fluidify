@@ -151,7 +151,8 @@ class SoloistEngineTest {
             File(home, "data").mkdirs()
         }
         override fun writeResolver() = Unit
-        override fun quality() = SoloistQuality.LOSSLESS
+        var selectedQuality = SoloistQuality.LOSSLESS
+        override fun quality() = selectedQuality
         override fun normalize() = false
         override fun freeBytes() = 20_000L * 1024 * 1024
         override fun policy() = remotePolicy
@@ -1167,6 +1168,19 @@ class SoloistEngineTest {
             s.socket.callbacks.single().first("""{"type":"auth_state","logged_in":true,"is_active":true}""")
             assertFalse(SoloistMessages.pause() in s.socket.sent)
         } finally { s.engine.stop() }
+    }
+
+    @Test fun warmupRequiresLosslessAndAnAdmittedPairing() {
+        val s = setup(emptyList())
+        val host = s.host as Host
+        assertTrue(s.engine.canWarmUp())
+        host.selectedQuality = SoloistQuality.VERY_HIGH
+        assertFalse(s.engine.canWarmUp())
+        host.selectedQuality = SoloistQuality.LOSSLESS
+        host.networkAllowed = false
+        assertFalse(s.engine.canWarmUp())
+        assertFalse(setup(emptyList(), paired = false).engine.canWarmUp())
+        assertFalse(setup(emptyList(), user = null).engine.canWarmUp())
     }
 
     @Test fun debugPlayAndReplyContainOnlyPlaybackData() {

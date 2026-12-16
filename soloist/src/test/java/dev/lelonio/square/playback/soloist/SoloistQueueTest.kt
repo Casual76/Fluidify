@@ -20,7 +20,7 @@ class SoloistQueueTest {
     private fun Iterable<SoloistCommand>.plays() = filterIsInstance<SoloistCommand.Play>().map { it.request }
 
     @Test
-    fun `restored queue sends all 30 tracks at 20 without a made up context`() {
+    fun `internal queue starts only the selected track and keeps the full comparison page`() {
         val tracks = list.take(30)
         for (context in listOf(null, "", "  ", "spotify:internal:fluidify", "spotify:internal:other", "spotify:web-api")) {
             queue.stageHandover(tracks, 20, 12_345, context, androidx.media3.common.Player.REPEAT_MODE_ALL)
@@ -32,12 +32,14 @@ class SoloistQueueTest {
             assertEquals("context://${track(20)}", page["url"]?.jsonPrimitive?.content)
             val unlinked = Json.parseToJsonElement(SoloistMessages.connectPlay(request, false)).jsonObject
                 .getValue("command").jsonObject
-            assertEquals(command["options"], unlinked["options"])
-            assertEquals(page - "uri" - "url", unlinked.getValue("context").jsonObject)
-            val sent = page.getValue("pages").jsonArray.single().jsonObject.getValue("tracks").jsonArray
-            assertEquals(tracks, sent.map { it.jsonObject.getValue("uri").jsonPrimitive.content })
+            fun tracksIn(context: JsonObject) = context.getValue("pages").jsonArray.single().jsonObject
+                .getValue("tracks").jsonArray.map { it.jsonObject.getValue("uri").jsonPrimitive.content }
+            assertEquals(tracks, tracksIn(unlinked.getValue("context").jsonObject))
+            assertEquals(20, unlinked.getValue("options").jsonObject.getValue("skip_to").jsonObject
+                .getValue("track_index").jsonPrimitive.int)
+            assertEquals(listOf(track(20)), tracksIn(page))
             val options = command.getValue("options").jsonObject
-            assertEquals(20, options.getValue("skip_to").jsonObject.getValue("track_index").jsonPrimitive.int)
+            assertEquals(0, options.getValue("skip_to").jsonObject.getValue("track_index").jsonPrimitive.int)
             assertEquals(12_345, options.getValue("seek_to").jsonPrimitive.int)
             assertFalse(options.getValue("initially_paused").jsonPrimitive.boolean)
         }
@@ -57,7 +59,7 @@ class SoloistQueueTest {
     }
 
     @Test
-    fun `a repeated song is addressed by index alone even after a manual edit`() {
+    fun `a repeated song retains its local index when starting a single track after an edit`() {
         queue.setItems(list.take(3), 0, 0, "spotify:playlist:p")
         queue.add(2, listOf(track(0)))
         queue.seek(2, 1_234)
@@ -67,8 +69,8 @@ class SoloistQueueTest {
         for (request in listOf(edited, edited.copy(index = 0), edited.copy(index = 3))) {
             val skip = Json.parseToJsonElement(SoloistMessages.connectPlay(request)).jsonObject
                 .getValue("command").jsonObject.getValue("options").jsonObject.getValue("skip_to").jsonObject
-            assertEquals(request.index, skip.getValue("track_index").jsonPrimitive.int)
-            assertEquals(if (request.index == 3) track(2) else null, skip["track_uri"]?.jsonPrimitive?.content)
+            assertEquals(0, skip.getValue("track_index").jsonPrimitive.int)
+            assertEquals(request.uris[request.index], skip["track_uri"]?.jsonPrimitive?.content)
         }
     }
 
@@ -170,8 +172,16 @@ class SoloistQueueTest {
     }
 
     @Test
-    fun `skips and seeks in the shown list go as the quick commands`() {
+    fun `internal list before the selected track is not in the remote history`() {
         queue.setItems(list.take(10), 2, 0, null)
+        queue.setPlayWhenReady(true)
+        queue.onEvent(SoloistEvent.TrackChanged(entity(2)))
+        assertEquals(1, queue.seek(1, 0).plays().single().index)
+    }
+
+    @Test
+    fun `skips and seeks in a Spotify playlist go as the quick commands`() {
+        queue.setItems(list.take(10), 2, 0, "spotify:playlist:p")
         queue.setPlayWhenReady(true)
         queue.onEvent(SoloistEvent.TrackChanged(entity(2)))
         assertEquals(listOf(SoloistCommand.Socket(SoloistMessages.seek(30_000))), queue.seek(2, 30_000))

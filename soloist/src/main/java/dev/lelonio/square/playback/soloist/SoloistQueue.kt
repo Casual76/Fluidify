@@ -209,6 +209,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         val items = list ?: return
         if (pending != null) return
         val at = when {
+            items.getOrNull(listIndex)?.let(uriOf) == item.uri -> listIndex
             items.getOrNull(listIndex + 1)?.let(uriOf) == item.uri -> listIndex + 1
             else -> (listIndex until items.size).firstOrNull { uriOf(items[it]) == item.uri }
                 ?: items.indexOfFirst { uriOf(it) == item.uri }.takeIf { it >= 0 }
@@ -257,11 +258,6 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         return listOf(SoloistCommand.Socket(if (play) SoloistMessages.play() else SoloistMessages.pause()))
     }
 
-    fun clearTransportPreview() {
-        wanted = null
-        requested = playWhenReady
-    }
-
     /** Stopped: nothing more is asked of Soloist here (whoever let it go decides, see SoloistLink). */
     fun stop() {
         requested = false
@@ -273,6 +269,10 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         pending = null
         resend = false
         val items = list ?: return emptyList()
+        // The last window belongs to the old selection. Never let it hide
+        // the new timeline while the Play is in flight or rejected.
+        current = null
+        smartShuffle = false
         val repeat = orderedRepeat
         orderedRepeat = null
         return listOf(SoloistCommand.Play(SoloistPlayRequest(
@@ -303,7 +303,9 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         return when {
             target == here -> listOf(SoloistCommand.Socket(SoloistMessages.seek(at)))
             target == here + 1 && at <= 0 -> listOf(SoloistCommand.Socket(SoloistMessages.skipNext()))
-            target == here - 1 && at <= 0 -> listOf(SoloistCommand.Socket(SoloistMessages.skipPrevious()))
+            // The single-track Play has no history for the items before the selection.
+            target == here - 1 && at <= 0 && (shown.app == null || SoloistContexts.spotifyContext(context) != null) ->
+                listOf(SoloistCommand.Socket(SoloistMessages.skipPrevious()))
             target in 0 until shown.size -> {
                 val uris = (0 until shown.size).mapNotNull { shown.uri(it, uriOf) }
                 if (shown.app != null) listIndex = target
@@ -405,7 +407,9 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     fun handover(positionMs: Long): Handover<T>? {
         val items = list?.takeIf { it.isNotEmpty() } ?: return null
         val now = current?.uri
-        val at = now?.let { uri -> items.indices.firstOrNull { uriOf(items[it]) == uri } }
+        val at = now?.let { uri ->
+            listIndex.takeIf { uriOf(items[it]) == uri } ?: items.indices.firstOrNull { uriOf(items[it]) == uri }
+        }
         // A list held since Soloist lost it starts where it was left; see lost.
         val from = if (at != null) positionMs.coerceAtLeast(0) else heldAfterLoss ?: 0L
         return Handover(items, at ?: listIndex.coerceIn(0, items.lastIndex), from, context)

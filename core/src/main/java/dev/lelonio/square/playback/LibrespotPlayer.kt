@@ -391,7 +391,17 @@ class LibrespotPlayer(
     val isLocalPlaybackRequested: Boolean get() = !isMirroring && wantPlay
 
     val canHandOverQueue: Boolean
-        get() = !awaitingEngine && !queueLoadPending && playbackState == Player.STATE_READY
+        // An adopted, paused track is READY too. Do not revoke its queued
+        // Activate/Play until the engine confirms the first local Play.
+        get() = !awaitingEngine && !queueLoadPending && playbackState == Player.STATE_READY &&
+            (!wantPlay || playWhenReady)
+
+    /** The old Spirc queue may already have been retired by the trial.
+     * A skip must load the selected item even if Connect still says adopted. */
+    fun cancelSoloistHandover() {
+        engineQueueStale = true
+    }
+
     // Focus can change without any Media3 event, especially when Connect has
     // already switched devices and ignores the outgoing player's Play.
     var onFocusPause: (() -> Unit)? = null
@@ -405,7 +415,7 @@ class LibrespotPlayer(
         runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture().dispatch(takeOverCommand) }
         // Activate is queued. A plain play can still see the previous device
         // in the cluster and be ignored until Spirc processes that activation.
-        if (!sounding && !waitsForQueueLoad && !awaitingEngine) {
+        if (!playWhenReady && !waitsForQueueLoad && !awaitingEngine) {
             pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
         }
     }

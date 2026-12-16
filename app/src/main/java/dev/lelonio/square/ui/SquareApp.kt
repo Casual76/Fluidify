@@ -3566,7 +3566,7 @@ private fun NavHostController.switchTab(route: String) = navigateToPeer(route)
 internal fun Modifier.behindPlayer(covered: Boolean): Modifier =
     if (covered) clearAndSetSemantics { } else this
 
-private fun Player.togglePlay() {
+internal fun Player.togglePlay() {
     // playWhenReady, not isPlaying: a track that is still being fetched is not
     // playing, so asking isPlaying made every tap during a load another play —
     // the listener could tap five times and never stop it. This alternates from

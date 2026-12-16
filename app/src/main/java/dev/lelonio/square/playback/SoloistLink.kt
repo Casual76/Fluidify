@@ -84,6 +84,8 @@ class SoloistLink(
     /** Whether Soloist is the player now (chosen, ready, signed in, online): the service's question. */
     val playsNow: StateFlow<Boolean> = _playsNow.asStateFlow()
     internal var onFocusChanged: () -> Unit = {}
+    internal var onPlayFailed: (SoloistPlayer) -> Unit = {}
+    private val warmup = SoloistWarmup()
 
     /**
      * What the player screen reads (S6): Soloist is the session's player, so
@@ -178,6 +180,9 @@ class SoloistLink(
                 if (status.loggedIn && status.accountMatch == dev.lelonio.square.playback.soloist.AccountMatch.UNKNOWN) sight()
             }
         }
+        // The account observer may have fired before vault reconciliation.
+        // Start on completion instead of waiting for the next 30-second tick.
+        jobs += io.launch { Soloist.accountReady.collect { if (it) ensureRunningNow() } }
         jobs += io.launch { RemoteConnect.devices.collect { sight() } }
         jobs += io.launch { SpotifyNetworkPolicy.manual.collect { ensureRunningNow() } }
         jobs += io.launch { accounts.access.collect {
@@ -236,8 +241,12 @@ class SoloistLink(
         if (!active) return
         io.launch {
             soloist.engine.checkQuality()
-            refresh()
+            ensureRunningNow()
         }
+    }
+
+    fun onPlaybackRequested() {
+        if (warmup.requestPlayback()) ensureRunning()
     }
 
     /** Starts Soloist in the background when it should run and does not. Never on the main thread. */
@@ -249,8 +258,19 @@ class SoloistLink(
     private suspend fun ensureRunningNow() {
         val engine = soloist.engine
         engine.reevaluate()
-        if (!engine.status.value.running) {
-            engine.start()
+        if (!engine.status.value.running && Soloist.accountReady.value &&
+            SoloistGate.activates(SoloistSwitch.current, SoloistRuntime.packaged)
+        ) {
+            warmup.start(io, engine::canWarmUp, start = {
+                android.util.Log.i("PlaybackService", "R1 Soloist start, warmup=$it")
+                engine.start()
+            }, stopIdle = {
+                val status = engine.status.value
+                if (!status.playing && !status.pairing && !RemoteConnect.soloistActive.value) {
+                    android.util.Log.i("PlaybackService", "R1 Soloist idle after warmup, stopping")
+                    engine.stop()
+                }
+            })
         }
         refresh()
     }
@@ -273,6 +293,9 @@ class SoloistLink(
         if (plays && !ready) io.launch {
             delay(SoloistPlaysGrace.GRACE_MS + 200)
             refresh()
+        }
+        if (plays != _playsNow.value) {
+            android.util.Log.i("PlaybackService", "R1 Soloist ready=$plays, running=${status.running}")
         }
         _playsNow.value = plays
         // The phone shows once in the account's devices: as Soloist while Soloist really plays
@@ -381,6 +404,7 @@ class SoloistLink(
             },
             musicElsewhere = { anotherDevice(RemoteConnect.soloistDevice ?: localDevice) },
             canResumeHere = { playsNow.value },
+            onPlayFailed = { onPlayFailed(it) },
         )
         AirPodsExoOutputs.bind(player, output)
         soloist.audioBridge.watchTrack(object : dev.lelonio.square.playback.soloist.SoloistOutput.TrackWatcher {
@@ -426,6 +450,7 @@ class SoloistLink(
                     if (generation == handoverGeneration && current()) {
                         if (!parked.isMirroring) parked.pause()
                         SoloistProcessFlags.switches.keepSounding(false)
+                        android.util.Log.i("PlaybackService", "R1 Soloist fade complete, librespot PCM muted")
                     }
                 }
             }
@@ -530,5 +555,32 @@ class SoloistLink(
 
         /** Work that outlives a service: stopping Soloist when the service ends. */
         private val PROCESS = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
+}
+
+/** A single speculative launch per service. Expiry disables periodic relaunch
+ * until playback is requested, even if the user keeps browsing. */
+internal class SoloistWarmup {
+    @Volatile private var requested = false
+    private var attempted = false
+
+    fun requestPlayback(): Boolean {
+        if (requested) return false
+        requested = true
+        return true
+    }
+
+    @Synchronized
+    fun start(scope: CoroutineScope, eligible: () -> Boolean, start: (Boolean) -> Unit, stopIdle: () -> Unit) {
+        if (requested) {
+            start(false)
+        } else if (!attempted && eligible()) {
+            attempted = true
+            start(true)
+            scope.launch {
+                delay(60_000)
+                if (!requested) stopIdle()
+            }
+        }
     }
 }

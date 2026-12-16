@@ -140,7 +140,7 @@ class SoloistLogTest {
         assertTrue(""""endpoint":"play"""" in command)
         assertFalse("spotify:internal:" in command)
         assertTrue(""""feature_identifier":"fluidify"""" in command)
-        assertTrue(""""track_index":1""" in command && """"track_uri":"spotify:track:b"""" in command)
+        assertTrue(""""track_index":0""" in command && """"track_uri":"spotify:track:b"""" in command)
         assertTrue(""""seek_to":1500""" in command && """"initially_paused":true""" in command)
         assertTrue(""""uri":"spotify:playlist:x"""" in SoloistMessages.connectPlay(SoloistPlayRequest(listOf("spotify:track:a"), 0, 0, false, "spotify:playlist:x")))
     }

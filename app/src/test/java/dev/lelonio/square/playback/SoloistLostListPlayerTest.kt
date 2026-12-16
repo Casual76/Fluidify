@@ -2,6 +2,7 @@
 package dev.lelonio.square.playback
 
 import android.app.Application
+import dev.lelonio.square.ui.togglePlay
 import android.content.Intent
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -248,6 +249,8 @@ class SoloistLostListPlayerTest {
             r.says("""{"type":"playback_changed","status":"paused"}""")
             if (explicitPause) r.player.pause()
             repeat(2) { r.focusChange(AudioManager.AUDIOFOCUS_GAIN) }
+            assertFalse(SoloistMessages.play() in r.sent)
+            r.says(state("paused", track(1), 30_000, 0.0))
             assertEquals(if (explicitPause) 0 else 1, r.sent.count { it == SoloistMessages.play() })
         }
     }
@@ -285,6 +288,7 @@ class SoloistLostListPlayerTest {
                 r.says("""{"type":"playback_changed","status":"paused"}""")
                 repeat(2) { r.focusChange(AudioManager.AUDIOFOCUS_GAIN) }
                 val resume = loss == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+                r.says(state("paused", track(1), 30_000, 0.0))
                 assertEquals(if (resume) 1 else 0, r.sent.count { it == SoloistMessages.play() })
                 if (!resume) {
                     feed.write()
@@ -292,6 +296,8 @@ class SoloistLostListPlayerTest {
                     r.player.play()
                     r.settle()
                 }
+                r.says(state("paused", track(1), 30_000, 0.0))
+                r.says(state("playing", track(1), 30_000, 1.0))
                 feed.send(PcmPacket.Resume)
                 feed.write()
                 assertTrue(feed.playing && r.audio.audioWriteRevision > writes)
@@ -310,6 +316,148 @@ class SoloistLostListPlayerTest {
             r.focusChange(AudioManager.AUDIOFOCUS_LOSS)
             r.reconnect()
             assertEquals(1, r.sent.count { it == SoloistMessages.pause() })
+        }
+    }
+
+    @Test fun internalListQueuesOnlyTheFollowingSongsAndAdvancesOnTheDevice() {
+        for (index in listOf(0, 20)) Rig(withFocus = true).use { r ->
+            val songs = List(30) { if (it == 20) track(2) else track(it) }
+            val items = songs.map { MediaItem.Builder().setMediaId(it).build() }
+            r.player.setMediaItems(items, index, 12_345)
+            r.player.play()
+            r.settle()
+            val request = r.plays.single()
+            // Replay both old wire formats. The old linked page loses the
+            // other songs even though Connect accepted the Play.
+            val old = org.json.JSONObject(SoloistMessages.connectPlay(request, false))
+            val context = old.getJSONObject("command").getJSONObject("context")
+            context.put("uri", songs[index]).put("url", "context://${songs[index]}")
+            val device = FixtureSoloist()
+            device.play(old.toString())
+            assertEquals(List(3) { songs[index] }, device.queue)
+            device.play(SoloistMessages.connectPlay(request, false))
+            assertTrue(device.queue.isEmpty() && device.uri == null)
+            device.play(SoloistMessages.connectPlay(request))
+            assertEquals(songs[index], device.uri)
+            assertEquals(12_345L, device.positionMs)
+            r.sent.clear()
+            r.says("""{"type":"playback_state","status":"idle"}""")
+            assertEquals(songs[index], r.player.currentMediaItem?.mediaId)
+            assertTrue(r.sent.isEmpty())
+            r.says(device.snapshot())
+            r.says(device.snapshot())
+            assertEquals(songs.drop(index + 1).map(SoloistMessages::addToQueue) + SoloistMessages.getQueue(), r.sent)
+            r.sent.toList().forEach { r.says(device.socket(it)) }
+            assertEquals(songs.drop(index), device.queue)
+            assertEquals(index, r.player.handover()?.index)
+            assertEquals(30, r.player.mediaItemCount)
+            for (next in index + 1 until songs.size) {
+                r.says(device.advance())
+                assertEquals(next, r.player.currentMediaItemIndex)
+                assertEquals(songs[next], r.player.currentMediaItem?.mediaId)
+            }
+        }
+    }
+
+    @Test fun actualToggleStopsAnAudiblePlayBeforeFirstEchoDuringReconnect() {
+        Rig(withFocus = true).use { r ->
+            r.player.setMediaItem(MediaItem.Builder().setMediaId(track(1)).build())
+            r.player.togglePlay()
+            r.settle()
+            SoloistTestFeed(r.audio).use { feed ->
+                feed.write()
+                r.disconnect()
+                assertTrue(feed.playing && r.player.playWhenReady)
+                r.player.togglePlay()
+                assertFalse(feed.playing || r.player.playWhenReady || r.holdsFocus())
+                r.reconnect()
+                assertEquals(1, r.sent.count { it == SoloistMessages.pause() })
+            }
+        }
+    }
+
+    @Test fun gainQueriesStateAfterGranularTrackChangeEvenOnTheSameSocket() {
+        Rig(withFocus = true).use { r ->
+            r.says(state("playing", track(1), 30_000, 0.0))
+            r.says("""{"type":"track_changed","item":{"uri":"${track(2)}"}}""")
+            r.focusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            r.sent.clear()
+            r.focusChange(AudioManager.AUDIOFOCUS_GAIN)
+            assertEquals(listOf(SoloistMessages.getState()), r.sent)
+            r.says(state("paused", track(2), 8_000, 0.0))
+            assertEquals(1, r.sent.count { it == SoloistMessages.play() })
+            assertFalse(SoloistMessages.seek(0) in r.sent)
+        }
+    }
+
+    @Test fun manualPlayDoesNotSeekToAnUnknownOrRemotelyChangedPosition() {
+        for (unknown in listOf(true, false)) Rig(withFocus = true).use { r ->
+            r.says(if (unknown) """{"type":"playback_state","status":"playing","item":{"uri":"${track(1)}"}}"""
+                else state("playing", track(1), 30_000, 0.0))
+            r.player.pause()
+            r.says("""{"type":"playback_changed","status":"paused"}""")
+            if (!unknown) r.says(state("paused", track(1), 77_000, 0.0))
+            r.sent.clear()
+            r.player.play()
+            r.settle()
+            assertEquals(listOf(SoloistMessages.play()), r.sent)
+        }
+    }
+
+    @Test fun manualPlayDoesNotExposeOldPcmDuringSeekOrBeforeConfirmation() {
+        Rig(withFocus = true).use { r ->
+            r.says(state("playing", track(1), 30_000, 0.0))
+            SoloistTestFeed(r.audio).use { feed ->
+                feed.write()
+                r.player.pause()
+                r.says("""{"type":"playback_changed","status":"paused"}""")
+                val writes = r.audio.audioWriteRevision
+                r.player.play()
+                feed.write()
+                r.settle()
+                r.says(state("paused", track(1), 44_000, 0.0))
+                assertTrue(SoloistMessages.seek(30_000) in r.sent)
+                r.says("""{"type":"command_result","command":"play"}""")
+                r.says(state("playing", track(1), 44_000, 1.0))
+                feed.write()
+                assertEquals(writes, r.audio.audioWriteRevision)
+                r.says(state("playing", track(1), 30_010, 1.0))
+                feed.write()
+                assertTrue(feed.playing && r.audio.audioWriteRevision > writes)
+            }
+        }
+    }
+
+    @Test fun newSocketConfirmsDeliveredPlayWithoutAnotherSeek() {
+        Rig(withFocus = true).use { r ->
+            r.callWithNoSocket()
+            r.reconnect()
+            r.says(state("paused", track(1), 33_000, 0.0))
+            r.disconnect()
+            r.reconnect()
+            r.says(state("playing", track(1), 30_200, 1.0))
+            assertTrue(r.player.isPlaying)
+            assertEquals(1, r.sent.count { it == SoloistMessages.play() })
+            assertEquals(1, r.sent.count { it == SoloistMessages.seek(30_000) })
+        }
+    }
+
+    @Test fun socketAcceptsPlayThenDropsBeforeDeliveryAndWeRetryOnce() {
+        Rig(withFocus = true).use { r ->
+            r.callWithNoSocket()
+            r.reconnect()
+            r.says(state("paused", track(1), 33_000, 0.0))
+            assertEquals(1, r.sent.count { it == SoloistMessages.play() })
+            r.disconnect()
+            r.reconnect()
+            assertFalse(r.player.isPlaying)
+            r.says(state("paused", track(1), 33_000, 0.0))
+            r.says(state("playing", track(1), 30_010, 1.0))
+            assertTrue(r.player.isPlaying)
+            r.disconnect()
+            r.reconnect()
+            r.says(state("playing", track(1), 30_200, 1.0))
+            assertEquals(2, r.sent.count { it == SoloistMessages.play() })
         }
     }
 
@@ -442,7 +590,7 @@ class SoloistLostListPlayerTest {
             r.callWithNoSocket()
             r.reconnect()
             r.says(state("paused", track(1), 40_000, 0.0))
-            assertEquals(listOf(SoloistMessages.seek(30_000), SoloistMessages.play()), r.sent.takeLast(2))
+            assertEquals(listOf(SoloistMessages.seek(30_000), SoloistMessages.play(), SoloistMessages.getState()), r.sent.takeLast(3))
         }
     }
 
