@@ -5,6 +5,7 @@ import android.Manifest
 import android.app.Application
 import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.content.*
 import android.content.pm.PackageManager
 import android.os.Build
@@ -141,11 +142,15 @@ class AirPodsAutomaticReconnectTest {
             visible.value = true
             runBlocking { controller.discover() }
         }
-        fun system(boot: Boolean = false, previous: Int = -1) = ingress {
+        fun system(boot: Boolean = false, previous: Int = -1, device: PairAddress? = pair) = ingress {
             ReflectionHelpers.setStaticField(AirPodsAndroidRuntime::class.java, "installed", controller)
             try {
                 if (boot) AirPodsBootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
                 else AirPodsConnectionReceiver().onReceive(context, Intent(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+                    .apply {
+                        if (device != null) putExtra(BluetoothDevice.EXTRA_DEVICE,
+                            BluetoothAdapter.getDefaultAdapter().getRemoteDevice(device.value))
+                    }
                     .putExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, previous)
                     .putExtra(BluetoothProfile.EXTRA_STATE, BluetoothProfile.STATE_CONNECTED))
             } finally {
@@ -314,10 +319,10 @@ class AirPodsAutomaticReconnectTest {
         f.facts.profile = ProfileConnection.CONNECTED
         f.facts.offline = f.pair
         f.facts.audio = listOf(copy)
-        f.system()
+        f.system(device = other)
         assertEquals(0, f.context.starts)
         f.facts.audio = listOf(ConnectedAudio(other, true))
-        f.system()
+        f.system(device = other)
         assertTrue(f.controller.hasAdmission())
         assertEquals(f.pair, f.data().selectedPair)
         f.controller.controlChannelFailed(ReflectionHelpers.getField(f.controller, "ticket"))
@@ -559,7 +564,7 @@ class AirPodsAutomaticReconnectTest {
         assertNull(automaticPair(AirPodsRuntimeStore(f.disk).snapshot().getOrThrow(), f.facts.audio!!))
         val next = PairAddress("AA:BB:CC:DD:EE:50")
         f.facts.audio = f.facts.audio!! + ConnectedAudio(next, true)
-        f.system()
+        f.system(device = next)
         assertEquals(next, f.controller.admittedTicket()?.address)
     }
 
@@ -595,6 +600,48 @@ class AirPodsAutomaticReconnectTest {
             service.get().onStartCommand(Intent(), 0, 1)
             assertNotNull(shadowOf(service.get()).lastForegroundNotification)
         } finally { service.destroy() }
+    }
+
+    @Test fun anEarlyReconnectSurvivesSlowEofAndIsConsumedOnlyOnce() = Fixture().use { f ->
+        f.facts.profile = ProfileConnection.CONNECTED
+        f.facts.audio = listOf(ConnectedAudio(f.pair, false))
+        f.system()
+        val old = requireNotNull(f.controller.admittedTicket())
+        f.system(previous = BluetoothProfile.STATE_CONNECTING)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(6))
+        f.controller.controlChannelFailed(old)
+        assertEquals(2, f.context.starts)
+        f.controller.controlChannelFailed(requireNotNull(f.controller.admittedTicket()))
+        assertFalse(f.controller.hasAdmission())
+        assertEquals(2, f.context.starts)
+    }
+
+    @Test fun delayedEofRechecksTheProfileAndCannotStartAfterDisconnection() = Fixture().use { f ->
+        f.facts.profile = ProfileConnection.CONNECTED
+        f.facts.audio = listOf(ConnectedAudio(f.pair, false))
+        f.system()
+        val old = requireNotNull(f.controller.admittedTicket())
+        f.system(previous = BluetoothProfile.STATE_CONNECTING)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(6))
+        f.facts.audio = emptyList()
+        f.controller.controlChannelFailed(old)
+        assertFalse(f.controller.hasAdmission())
+        assertEquals(1, f.context.starts)
+    }
+
+    @Test fun anotherSpeakersConnectionCannotRetryAnUnverifiedPair() = Fixture(seedVerified = false).use { f ->
+        val speaker = PairAddress("AA:BB:CC:DD:EE:17")
+        f.facts.profile = ProfileConnection.CONNECTED
+        f.facts.audio = listOf(ConnectedAudio(f.pair, true))
+        f.grant()
+        f.controller.controlChannelFailed(requireNotNull(f.controller.admittedTicket()))
+        f.facts.audio = f.facts.audio!! + ConnectedAudio(speaker, false)
+        f.system(previous = BluetoothProfile.STATE_CONNECTING, device = speaker)
+        f.system(previous = BluetoothProfile.STATE_CONNECTING, device = null)
+        assertEquals(1, f.context.starts)
+        assertFalse(f.controller.hasAdmission())
+        f.system(previous = BluetoothProfile.STATE_CONNECTING)
+        assertEquals(2, f.context.starts)
     }
 
     @Test fun connectedBeforeOldTicketRetiresIsReplayedOnceAfterEof() = Fixture().use { f ->
@@ -747,6 +794,7 @@ class AirPodsAutomaticReconnectTest {
         f.grant()
         val old = requireNotNull(f.controller.admittedTicket())
         f.system(previous = BluetoothProfile.STATE_CONNECTING)
+        f.system() // A duplicate without a transition must not erase the new link.
         f.controller.controlChannelFailed(old)
         assertEquals(2, f.context.starts)
         assertTrue(f.controller.hasAdmission())

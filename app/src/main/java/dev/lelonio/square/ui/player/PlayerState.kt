@@ -12,6 +12,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import dev.lelonio.square.data.CatalogArtist
 import dev.lelonio.square.playback.creditedArtists
+import dev.lelonio.square.ui.EXTRA_ARTIST_MEDIA_ID
 import dev.lelonio.square.ui.EXTRA_ARTIST_NAMES
 import dev.lelonio.square.ui.EXTRA_ARTIST_URI
 import dev.lelonio.square.ui.EXTRA_CONTEXT_LABEL
@@ -177,6 +178,8 @@ private fun MediaMetadata.credit(): PlaybackCredit? {
  * across several callbacks, including callbacks that only change playback controls. */
 internal class PlaybackCredits(seed: PlaybackState) {
     private var id = seed.mediaId
+    private var title = seed.title
+    private var previousTitle = ""
     private var current = PlaybackCredit(seed.artist, seed.artistUri, seed.artists)
     private var lastMerged: PlaybackCredit? = null
     private var prior = emptyList<PlaybackCredit>()
@@ -187,18 +190,28 @@ internal class PlaybackCredits(seed: PlaybackState) {
         if (nextId != id) {
             if (!id.isNullOrBlank()) {
                 prior = listOfNotNull(current, lastMerged)
+                previousTitle = title
             }
             id = nextId
             current = PlaybackCredit()
         }
+        title = item?.mediaMetadata?.title?.toString().orEmpty()
         val own = item?.mediaMetadata?.credit()
-        val fresh = merged?.takeUnless { candidate -> prior.any { it.name == candidate.name } }?.let { candidate ->
-            // The display artist can change before the extras. Do not send a tap
-            // on the new name to a link that still belongs to the old credits.
-            if (prior.any { (candidate.uri != null && candidate.uri == it.uri) ||
-                    (candidate.artists.isNotEmpty() && candidate.artists == it.artists) })
-                PlaybackCredit(candidate.name)
-            else candidate
+        val creditId = metadata.extras?.getString(EXTRA_ARTIST_MEDIA_ID)
+        val fresh = merged?.let { candidate ->
+            // Credits can be identical across tracks. For untagged sources, only
+            // a distinct title matching the queue confirms the change of track.
+            val sameName = prior.any { it.name == candidate.name }
+            val oldLinks = prior.any { (candidate.uri != null && candidate.uri == it.uri) ||
+                (candidate.artists.isNotEmpty() && candidate.artists == it.artists) }
+            when {
+                creditId != null -> candidate.takeIf { creditId == nextId }
+                sameName -> candidate.takeIf { title.isNotBlank() && title != previousTitle &&
+                    title == metadata.title?.toString() }
+                // A new display name can arrive before the previous links change.
+                oldLinks -> PlaybackCredit(candidate.name)
+                else -> candidate
+            }
         }
         current = when {
             item == null -> PlaybackCredit()

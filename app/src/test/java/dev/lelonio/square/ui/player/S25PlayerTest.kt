@@ -10,6 +10,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import dev.lelonio.square.data.CatalogArtist
+import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.playback.toQueueItem
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -52,6 +55,38 @@ class S25PlayerTest {
         } finally {
             compose.runOnIdle { player.release() }
         }
+    }
+
+    @Test fun identicalTitlesAndArtistsUseTheCreditsMediaIdEvenWithAnEmptyQueueEntry() {
+        val track = CatalogTrack("spotify:track:one", "Same title", "Artist", "artist:one",
+            listOf(CatalogArtist("Artist", "artist:one")))
+        val one = track.toQueueItem()
+        val two = track.copy(uri = "spotify:track:two").toQueueItem()
+        val empty = two.buildUpon().setMediaMetadata(MediaMetadata.EMPTY).build()
+        val credits = PlaybackCredits(PlaybackState())
+        val expected = credits.read(one, one.mediaMetadata)
+        assertEquals(PlaybackCredit(), credits.read(empty, one.mediaMetadata))
+        assertEquals(expected, credits.read(empty, two.mediaMetadata))
+        val late = one.mediaMetadata.buildUpon().setArtist("Unrelated").build()
+        assertEquals(expected, credits.read(empty, late))
+    }
+
+    @Test fun consecutiveTracksByTheSameArtistKeepTheLinkWhenTheNewCreditsArrive() {
+        val credits = PlaybackCredits(PlaybackState())
+        val first = MediaMetadata.Builder().setTitle("First").setArtist("Same artist")
+            .setExtras(android.os.Bundle().apply {
+                putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_NAMES, arrayListOf("Same artist"))
+                putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_URIS, arrayListOf("artist:shared"))
+            }).build()
+        val one = MediaItem.Builder().setMediaId("one").setMediaMetadata(first).build()
+        val two = MediaItem.Builder().setMediaId("two")
+            .setMediaMetadata(MediaMetadata.Builder().setTitle("Second").build()).build()
+        val expected = credits.read(one, first)
+        assertEquals("artist:shared", expected.uri)
+        repeat(2) { assertEquals(PlaybackCredit(), credits.read(two, first)) }
+        val second = first.buildUpon().setTitle("Second").build()
+        assertEquals(expected, credits.read(two, second))
+        assertEquals(expected, credits.read(two, first))
     }
 
     @Test fun twoStaleUpdatesDoNotRestoreOldCreditsOrLinks() {

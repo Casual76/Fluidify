@@ -2,7 +2,9 @@
 package dev.lelonio.square.airpods.runtime.android
 
 import android.app.Application
+import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothProfile
 import android.content.*
 import android.os.*
 import android.media.AudioManager
@@ -68,6 +70,8 @@ class AirPodsAndroidController internal constructor(
 ) : AirPodsHeadSampleSource {
     private fun productConformance(): Boolean = testPermit == null && conformance()
     internal val isFunctionalTest get() = testPermit != null
+    // Main-thread UI state. The installed controller outlives activities, never the process.
+    internal var accessNoticeDismissed = false
     private val processScope = CoroutineScope(SupervisorJob() + runtimeDispatcher + CoroutineExceptionHandler { _, error ->
         // Never log a framework message, address, packet or device name.
         android.util.Log.e("AirPods", "PROCESS_WORKER_FAILED (${error.javaClass.simpleName})")
@@ -125,7 +129,7 @@ class AirPodsAndroidController internal constructor(
     private var pendingDiscovery: PendingDiscovery? = null
     // A connected broadcast can overtake EOF on the previous socket. Retain at most one
     // event for that owner, never an unlimited retry permission for a later failure.
-    private data class Reconnect(val owner: ConnectionAdmission, val request: PendingDiscovery, val atMs: Long)
+    private data class Reconnect(val owner: ConnectionAdmission, val request: PendingDiscovery)
     private var reconnect: Reconnect? = null
     private var failedAudio: PairAddress? = null
     private var startingSticky = false
@@ -482,12 +486,18 @@ class AirPodsAndroidController internal constructor(
                 if (i?.action == android.telephony.TelephonyManager.ACTION_PHONE_STATE_CHANGED) {
                     calls.observe(); resetHeadInput(); armTracking()
                 } else {
-                    refresh(StartIngress.RECEIVER)
+                    val connected = i?.action == BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED &&
+                        i.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) == BluetoothProfile.STATE_CONNECTED
+                    refresh(StartIngress.RECEIVER, allowAcquisition = !connected || testPermit != null)
                     if (testPermit == null && i?.action in setOf(BluetoothDevice.ACTION_BOND_STATE_CHANGED,
                             BluetoothDevice.ACTION_UUID, android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED,
                             android.bluetooth.BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)) {
                         updateConnectionReceiver()
-                        if (visibility.value && ticket == null) discover()
+                        if (visibility.value && ticket == null) {
+                            // Only the privileged manifest receiver can signal a new link.
+                            if (connected) i?.connectedAudioDevice()?.let { discover(eventDevice = it) }
+                            else discover()
+                        }
                     }
                 }
             } }
@@ -510,7 +520,7 @@ class AirPodsAndroidController internal constructor(
      * address, name and state have no authority over the choice or over verification.
      */
     internal suspend fun discover(fromSystem: Boolean = false, opening: Long? = null,
-        connectionEvent: Boolean = false, newLink: Boolean = false, sticky: Boolean = false) = withContext(Dispatchers.IO) {
+        eventDevice: PairAddress? = null, newLink: Boolean = false, sticky: Boolean = false) = withContext(Dispatchers.IO) {
         if (disposed || testPermit != null || !productConformance() || !migrate()) return@withContext
         if (!facts.permitted()) {
             refresh(StartIngress.RESTORE, allowAcquisition = false)
@@ -526,6 +536,7 @@ class AirPodsAndroidController internal constructor(
             before = store.snapshot().getOrNull() ?: return@withContext
         }
         updateConnectionReceiver()
+        val connectionEvent = fromSystem && eventDevice != null
         if (before.start.suppressUntilExplicitResume || before.start.consentGeneration == 0L ||
             (ticket != null && !connectionEvent)) return@withContext
         val connected = facts.connectedAudio() ?: run {
@@ -544,6 +555,8 @@ class AirPodsAndroidController internal constructor(
             return@withContext
         }
         val pair = automaticPair(before, connected ?: return@withContext) ?: return@withContext
+        // The broadcast can veto a mismatch, never select one of several devices.
+        if (eventDevice != null && eventDevice != pair) return@withContext
         val request = PendingDiscovery(pair, before.selectedPair, before.start.consentGeneration, fromSystem,
             opening, connectionEvent, newLink, sticky)
         synchronized(gate) { tryDiscovery(request) }
@@ -572,7 +585,9 @@ class AirPodsAndroidController internal constructor(
         }
         ticket?.let { active ->
             if (request.connectionEvent && active.purpose == ConnectionPurpose.PRODUCT) {
-                reconnect = Reconnect(active, request, SystemClock.elapsedRealtime())
+                // A duplicate without a transition must not erase a real new link.
+                if (request.newLink || reconnect?.request?.pair != pair || reconnect?.request?.newLink != true)
+                    reconnect = Reconnect(active, request)
             }
             return
         }
@@ -1503,9 +1518,9 @@ class AirPodsAndroidController internal constructor(
     internal fun foregroundDenied(admission: ConnectionAdmission) {
         processScope.launch { controlChannelFailed(admission, "FGS_START_DENIED") }
     }
-    internal fun onSystemRestart(connectionEvent: Boolean = false, newLink: Boolean = false, finish: () -> Unit) {
+    internal fun onSystemRestart(device: PairAddress?, newLink: Boolean, finish: () -> Unit) {
         processScope.launch {
-            discover(fromSystem = true, connectionEvent = connectionEvent, newLink = newLink)
+            discover(fromSystem = true, eventDevice = device, newLink = newLink)
         }.invokeOnCompletion { finish() }
     }
     /** The production collector and host regression use the same bootstrap decisions.
@@ -1877,9 +1892,9 @@ class AirPodsAndroidController internal constructor(
         return if (stillExplicit()) gate.explicitConsent(ingress) else GateResult.Denied(GateReason.SETUP_REQUIRED)
     }
 
-    private fun reconnectFor(a: ConnectionAdmission) = reconnect?.takeIf {
-        it.owner === a && SystemClock.elapsedRealtime() - it.atMs in 0..5_000
-    }?.request
+    // Slow EOF does not invalidate a real reconnect. stopOwner clears this one
+    // request and tryDiscovery checks the current profile, permission and consent again.
+    private fun reconnectFor(a: ConnectionAdmission) = reconnect?.takeIf { it.owner === a }?.request
 
     /** Called by the real repository error collector/worker handler, also the regression seam.
      * Under the same gate as Stop: a late fault cannot replace the user's newer intention. */

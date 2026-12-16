@@ -175,7 +175,11 @@ internal fun deviceTitle(s: AirPodsUiState): String =
 @Composable internal fun DeviceHeader(s: AirPodsUiState) {
     Column(Modifier.fillMaxWidth().testTag("airpods-summary"), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AirPodsBatteryView(s)
+        // The page bar samples the background, so the entire top veil obscures
+        // artwork behind it. The system inset is already applied to both layers.
+        val veil = FluidScreenDefaults.ControlRowHeight + FluidScrollEdgeDefaults.reach(FluidScrollEdgeSide.Top)
+        val covered = (veil - AirPodsPageBarPadding - AirPodsPageContentPadding).coerceAtLeast(0.dp)
+        AirPodsBatteryView(s, pictureInset = covered)
         if (s.testAuthorized) FluidStatusBadge("TEST / NV", tone = FluidTone.Warning)
         if (!s.controlsReady) StatusLine(stringResource(s.connectionSummary()), s.connectionKind(),
             Modifier.testTag("airpods-summary-state"), style = MaterialTheme.typography.bodyMedium)

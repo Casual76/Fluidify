@@ -33,6 +33,7 @@ import dev.lelonio.square.ui.airpods.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 
 /**
  * The earbuds' host as the app holds it: one object per host, made once.
@@ -129,13 +130,7 @@ internal fun rememberAirPodsHostBinding(
     val quick = remember(host) { mutableStateOf(false) }
     val origin = remember(host) { mutableStateOf<Rect?>(null) }
     fun result() { scope.launch { host.permissionsChanged() } }
-    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        scope.launch {
-            host.permissionsChanged()
-            if (grants[Manifest.permission.BLUETOOTH_CONNECT] == true &&
-                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) host.owner?.discover()
-        }
-    }
+    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result() }
     val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result() }
     val association = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result() }
     val failureText = stringResource(R.string.airpods_host_platform_failure)
@@ -153,11 +148,6 @@ internal fun rememberAirPodsHostBinding(
     fun platform(action: SetupAction, pair: dev.lelonio.square.airpods.runtime.storage.PairAddress?) {
         runCatching {
             when(action) {
-                SetupAction.BLUETOOTH_PERMISSION -> if (Build.VERSION.SDK_INT >= 31) {
-                    context.getSharedPreferences("airpods_access", android.content.Context.MODE_PRIVATE)
-                        .edit().putBoolean("asked", true).apply()
-                    permissions.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT))
-                }
                 SetupAction.NOTIFICATION_PERMISSION -> if(Build.VERSION.SDK_INT >= 33) permissions.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
                 SetupAction.CALL_PERMISSION -> permissions.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS))
                 SetupAction.MEDIA_ACCESS -> settings.launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -254,8 +244,9 @@ fun AirPodsHostPage(host: AirPodsHostBinding, padding: PaddingValues, backdrop: 
     val page = if (requestNotice == null) state else state.copy(
         availability = state.availability + ("setup.BLUETOOTH_PERMISSION" to UiAvailability(true)))
     AirPodsSettingsPages(page, { action ->
-        if (requestNotice != null && action == AirPodsUiAction.Setup(SetupAction.BLUETOOTH_PERMISSION))
-            requestNotice()
+        // The main and diagnostic rows share the same warning, including after a denial.
+        if (action == AirPodsUiAction.Setup(SetupAction.BLUETOOTH_PERMISSION))
+            requestNotice?.invoke()
         else host.binding.dispatch(action)
     }, padding, backdrop, onBack,
         loadManualCandidates = host.host::refreshCandidates,
@@ -294,7 +285,7 @@ fun AirPodsHostQuick(host: AirPodsHostBinding, openSettings: () -> Unit) {
 internal fun AirPodsAccess(binding: AirPodsHostBinding, automatic: Boolean = true): (() -> Unit)? {
     val host = binding.host
     val owner = host.owner ?: return null
-    if (owner.isFunctionalTest) return null
+    if (automatic && owner.isFunctionalTest) return null
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
@@ -311,7 +302,11 @@ internal fun AirPodsAccess(binding: AirPodsHostBinding, automatic: Boolean = tru
     fun granted() = Build.VERSION.SDK_INT < 31 ||
         context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED
     suspend fun refreshGranted() {
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) owner.discover()
+        // Results can arrive at STARTED. Onboarding has no automatic effect to
+        // recover a missed grant. Wait in this host's scope and recheck access.
+        lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+        if (!granted() || owner.isFunctionalTest) return host.permissionsChanged()
+        owner.discover()
         host.refresh()
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -320,15 +315,20 @@ internal fun AirPodsAccess(binding: AirPodsHostBinding, automatic: Boolean = tru
     if (automatic) LaunchedEffect(host, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             when {
-                !prefs.getBoolean("noticeAccepted", false) &&
-                    context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH) -> notice = true
+                !prefs.getBoolean("noticeAccepted", false) -> {
+                    if (!owner.accessNoticeDismissed &&
+                        context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH))
+                        notice = true
+                }
                 granted() -> refreshGranted()
                 prefs.getBoolean("asked", false) -> host.permissionsChanged()
             }
         }
     }
-    // Cancel, Back and outside taps dismiss only the current presentation.
-    fun dismiss() { notice = false }
+    fun dismiss() {
+        owner.accessNoticeDismissed = true
+        notice = false
+    }
     val title = stringResource(R.string.airpods_feature_title)
     val message = stringResource(R.string.airpods_feature_exclusive_summary)
     val cancel = stringResource(R.string.cancel)
@@ -338,13 +338,14 @@ internal fun AirPodsAccess(binding: AirPodsHostBinding, automatic: Boolean = tru
             listOf(FluidAlertAction(cancel, ::dismiss), FluidAlertAction(proceed, {
                 if (notice && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                     notice = false
-                    val request = !granted()
-                    accepted = true
-                    prefs.edit().remove("dismissed").putBoolean("noticeAccepted", true).putBoolean("asked", true).apply()
-                    if (request) launcher.launch(Manifest.permission.BLUETOOTH_CONNECT)
-                    else if (granted()) scope.launch { refreshGranted() }
+                    if (!owner.isFunctionalTest) {
+                        accepted = true
+                        prefs.edit().remove("dismissed").putBoolean("noticeAccepted", true).putBoolean("asked", true).apply()
+                    }
+                    if (!granted()) launcher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                    else scope.launch { refreshGranted() }
                 }
             }, FluidAlertAction.Emphasis.Preferred))
         })
-    return if (automatic || accepted) null else ({ notice = true })
+    return if (automatic || ((accepted || owner.isFunctionalTest) && granted())) null else ({ notice = true })
 }

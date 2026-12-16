@@ -24,6 +24,7 @@ import dev.lelonio.square.airpods.runtime.android.*
 import dev.lelonio.square.airpods.runtime.lifecycle.ExitHistory
 import dev.lelonio.square.airpods.runtime.lifecycle.ExitHistoryProvider
 import dev.lelonio.square.airpods.runtime.storage.PairAddress
+import dev.lelonio.square.ui.AirPodsOnboardingAccess
 import dev.lelonio.square.ui.airpods.*
 import dev.lelonio.square.ui.theme.SquareTheme
 import kotlinx.coroutines.*
@@ -47,9 +48,12 @@ class S25AccessTest {
         override val lifecycle = LifecycleRegistry(this)
     }
 
-    private enum class Dismiss { Cancel, Back, Page }
+    private enum class Dismiss { Cancel, Back, Page, ColdStart }
 
-    private fun access(grant: Boolean, alreadyGranted: Boolean = false, dismiss: Dismiss? = null) {
+    private fun access(grant: Boolean, alreadyGranted: Boolean = false, dismiss: Dismiss? = null,
+        onboarding: Boolean = false, previousAcceptance: Boolean = false) {
+        if (previousAcceptance) app.getSharedPreferences("airpods_access", 0).edit()
+            .putBoolean("noticeAccepted", true).putBoolean("asked", true).commit()
         org.robolectric.shadows.ShadowProcess.setPid(41857)
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_BLUETOOTH, true)
         // Robolectric assigns the grant to the simulated process. Set its PID first.
@@ -65,6 +69,7 @@ class S25AccessTest {
                 input: I, options: ActivityOptionsCompat?) {
                 assertEquals(Manifest.permission.BLUETOOTH_CONNECT, input)
                 requests++
+                if (onboarding) screen.lifecycle.currentState = Lifecycle.State.STARTED
                 if (grant) shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT)
                 dispatchResult(requestCode, grant)
             }
@@ -82,10 +87,19 @@ class S25AccessTest {
             override fun whenProfileReady(ready: () -> Unit): AutoCloseable? = null
             override fun audioSettingsIntent() = Intent()
         }
-        val owner = AirPodsAndroidController(app, MutableStateFlow(true), { true }, null,
+        fun controller() = AirPodsAndroidController(app, MutableStateFlow(true), { true }, null,
             factsOverride = facts, exitHistoryOverride = ExitHistoryProvider { ExitHistory.Available(emptyList()) })
-        val host = AirPodsHost(app, owner)
-        val binding = AirPodsHostBinding(AirPodsUiBinding(uiFixture(), {}, {}), host, false, null, {})
+        var owner = controller()
+        var host = AirPodsHost(app, owner)
+        fun dispose() {
+            host.close()
+            app.unregisterReceiver(ReflectionHelpers.getField<BroadcastReceiver>(owner, "receiver"))
+            ReflectionHelpers.getField<CoroutineScope>(owner, "processScope").cancel()
+        }
+        val state = uiFixture().copy(bluetoothGranted = alreadyGranted,
+            availability = mapOf("setup.BLUETOOTH_PERMISSION" to UiAvailability(!alreadyGranted)))
+        val ui = AirPodsUiBinding(state, { fail("Unexpected dispatch: $it") }, {})
+        var binding by mutableStateOf(AirPodsHostBinding(ui, host, false, null, {}))
         var generation by mutableIntStateOf(0)
         var page by mutableStateOf(false)
         try {
@@ -95,11 +109,22 @@ class S25AccessTest {
                     CompositionLocalProvider(LocalLifecycleOwner provides screen, LocalActivityResultRegistryOwner provides results) {
                         val ground = rememberGlassBackdrop()
                         CompositionLocalProvider(LocalGlassBackdrop provides ground) {
-                            key(generation) { AirPodsAccess(binding) }
-                            if (page) AirPodsHostPage(binding, PaddingValues(), ground, true, {})
+                            if (onboarding) {
+                                val live = rememberAirPodsHostBinding(host, notices = null)
+                                AirPodsOnboardingAccess(settings = { close ->
+                                    AirPodsHostPage(live, PaddingValues(), ground, true, close)
+                                }) { open -> LaunchedEffect(Unit) { open() } }
+                            } else {
+                                key(generation) { AirPodsAccess(binding) }
+                                if (page) AirPodsHostPage(binding, PaddingValues(), ground, true, {})
+                            }
                         }
                     }
                 }
+            }
+            if (onboarding) {
+                compose.onNodeWithText(app.getString(R.string.airpods_feature_bluetooth_access))
+                    .performScrollTo().performClick()
             }
             compose.onNodeWithText(app.getString(R.string.airpods_feature_exclusive_summary)).assertIsDisplayed()
             assertEquals(0, requests)
@@ -113,17 +138,39 @@ class S25AccessTest {
                 warning.assertDoesNotExist()
                 assertFalse(owner.hasAdmission())
                 assertEquals(0, requests)
-                if (dismiss == Dismiss.Page) {
+                if (dismiss != Dismiss.Page) repeat(2) {
+                    compose.runOnIdle { screen.lifecycle.currentState = Lifecycle.State.CREATED }
+                    compose.runOnIdle { generation++; screen.lifecycle.currentState = Lifecycle.State.RESUMED }
+                    warning.assertDoesNotExist()
+                    assertFalse(owner.hasAdmission())
+                    assertEquals(0, requests)
+                }
+                if (dismiss == Dismiss.ColdStart) {
+                    // New process controller, same application preferences.
+                    compose.runOnIdle {
+                        dispose()
+                        owner = controller()
+                        host = AirPodsHost(app, owner)
+                        binding = AirPodsHostBinding(ui, host, false, null, {})
+                        generation++
+                    }
+                } else {
                     compose.runOnIdle { page = true }
                     compose.onNodeWithText(app.getString(R.string.airpods_feature_bluetooth_access))
                         .performScrollTo().performClick()
-                } else {
-                    compose.runOnIdle { screen.lifecycle.currentState = Lifecycle.State.CREATED }
-                    compose.runOnIdle { generation++; screen.lifecycle.currentState = Lifecycle.State.RESUMED }
                 }
                 warning.assertIsDisplayed()
+                assertEquals(0, requests)
             }
             compose.onNodeWithText(app.getString(R.string.batch_continue)).performClick()
+            if (onboarding) {
+                compose.runOnIdle {
+                    assertEquals(1, requests)
+                    assertEquals(Lifecycle.State.STARTED, screen.lifecycle.currentState)
+                    assertFalse(owner.hasAdmission())
+                    screen.lifecycle.currentState = Lifecycle.State.RESUMED
+                }
+            }
             compose.waitUntil(5_000) { requests == expectedRequests && (!grant || owner.hasAdmission()) }
             compose.runOnIdle { screen.lifecycle.currentState = Lifecycle.State.CREATED }
             compose.runOnIdle { generation++; screen.lifecycle.currentState = Lifecycle.State.RESUMED }
@@ -133,9 +180,7 @@ class S25AccessTest {
             compose.onNodeWithText(app.getString(R.string.airpods_feature_exclusive_summary)).assertDoesNotExist()
         } finally {
             runBlocking { owner.stopControls() }
-            host.close()
-            app.unregisterReceiver(ReflectionHelpers.getField<BroadcastReceiver>(owner, "receiver"))
-            ReflectionHelpers.getField<CoroutineScope>(owner, "processScope").cancel()
+            dispose()
         }
     }
 
@@ -162,7 +207,12 @@ class S25AccessTest {
         compose.runOnIdle { assertEquals(2, loads) }
     }
 
-    @Test fun cancelIsLimitedToThisOpening() = access(true, dismiss = Dismiss.Cancel)
-    @Test fun backIsLimitedToThisOpening() = access(true, alreadyGranted = true, dismiss = Dismiss.Back)
+    @Test fun onboardingWarnsBeforeAndroidAndRecoversGrantOnResume() = access(true, onboarding = true)
+    @Test fun manualRequestWithoutGrantWarnsEvenAfterAnEarlierAcceptance() =
+        access(true, onboarding = true, previousAcceptance = true)
+
+    @Test fun cancelEndsWithTheProcess() = access(true, dismiss = Dismiss.ColdStart)
+    @Test fun cancelSurvivesResumeAndRecompositionUntilManualRequest() = access(true, dismiss = Dismiss.Cancel)
+    @Test fun backSurvivesResumeEvenWithGrantUntilManualRequest() = access(true, alreadyGranted = true, dismiss = Dismiss.Back)
     @Test fun pageCanReopenTheWarningWithoutANewOpening() = access(true, alreadyGranted = true, dismiss = Dismiss.Page)
 }

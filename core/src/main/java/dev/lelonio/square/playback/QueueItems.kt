@@ -3,6 +3,7 @@ package dev.lelonio.square.playback
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.ui.EXTRA_ARTIST_MEDIA_ID
 import dev.lelonio.square.ui.EXTRA_ARTIST_NAMES
 import dev.lelonio.square.ui.EXTRA_ARTIST_URI
 import dev.lelonio.square.ui.EXTRA_ARTIST_URIS
@@ -75,6 +76,9 @@ fun CatalogTrack.toQueueItem(
                         // And each credited artist separately, so a track
                         // by two people opens the one that was pressed.
                         val credited = this@toQueueItem.artists.filter { it.uri != null }
+                        if (this@toQueueItem.artist.isNotBlank() || credited.isNotEmpty()) {
+                            putString(EXTRA_ARTIST_MEDIA_ID, this@toQueueItem.uri)
+                        }
                         if (credited.isNotEmpty()) {
                             putStringArrayList(
                                 EXTRA_ARTIST_NAMES,
