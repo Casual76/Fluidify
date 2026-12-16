@@ -263,6 +263,7 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
   - **AirPods** `mcp:launch:4a1977ab386c461bd21dd52070850e78b230aad9c2f360e62ab320a09c8276bc`, ramo `t3/fluidify-airpods-giro5`: Astra 11–13. **Decisione dell'orchestratore su Opus 10:** l'avviso «una sola app di controllo» si propone da solo solo se è abbinato un dispositivo audio Apple; la riga «Accesso Bluetooth» lo apre sempre.
   
   Controllo di riserva ogni 30 min, anche sulle corse del merge.
+- **Corse complete del merge `5c8310ab` (16:2x, VM): verdi.** Senza Soloist 3.171/3.171; con Soloist 3.613/3.614; Rust 69/69. L'unica caduta è `S25DiscoveryTest.verifiedPairReturningDuringProbeRetainsPriority` (timeout, `stage=CLOSED`), che ripetuta da sola passa: è intermittente e l'ho passata al giro 5 AirPods. Engine avvisato.
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
