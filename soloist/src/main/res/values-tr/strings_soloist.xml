@@ -5,7 +5,7 @@
     <string name="soloist_renewal_title">Soloist güncellenmeli</string>
     <string name="soloist_renewal_update">Güncelle</string>
     <plurals name="soloist_renewal_text">
-        <item quantity="one">Fluidify’daki Soloist %d gün içinde çalışmayı bırakacak. Şimdi güncelle, yoksa Fluidify 2 gün önce kendisi yapar. Soloist sayfasını açmak için dokun.</item>
-        <item quantity="other">Fluidify’daki Soloist %d gün içinde çalışmayı bırakacak. Şimdi güncelle, yoksa Fluidify 2 gün önce kendisi yapar. Soloist sayfasını açmak için dokun.</item>
+        <item quantity="one">Süre %d gün sonra dolacak. Fluidify 2 gün önce otomatik olarak günceller.</item>
+        <item quantity="other">Süre %d gün sonra dolacak. Fluidify 2 gün önce otomatik olarak günceller.</item>
     </plurals>
 </resources>

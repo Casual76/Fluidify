@@ -133,13 +133,28 @@ struct SpircTask {
 
 static SPIRC_COUNTER: AtomicUsize = AtomicUsize::new(0);
 
+/// LOCAL PATCH: authority for a local command which can take or restart playback.
+#[derive(Debug, Clone, Copy)]
+pub struct LocalPlayback {
+    /// Captured by the sender before queueing.
+    pub generation: u64,
+    /// Serialize synchronous playback effects with revocation. Never held over an await.
+    pub admit: fn(u64) -> Option<std::sync::MutexGuard<'static, u64>>,
+}
+
+impl LocalPlayback {
+    fn enter(self) -> Option<std::sync::MutexGuard<'static, u64>> {
+        (self.admit)(self.generation)
+    }
+}
+
 #[derive(Debug)]
 enum SpircCommand {
-    Play,
-    PlayPause,
+    Play(LocalPlayback),
+    PlayPause(LocalPlayback),
     Pause,
-    Prev,
-    Next,
+    Prev(LocalPlayback),
+    Next(LocalPlayback),
     VolumeUp,
     VolumeDown,
     Shutdown,
@@ -154,9 +169,9 @@ enum SpircCommand {
         next: Vec<String>,
     },
     SetVolume(u16),
-    Activate,
-    Transfer(Option<TransferRequest>),
-    Load(LoadRequest),
+    Activate(LocalPlayback),
+    Transfer(Option<TransferRequest>, LocalPlayback),
+    Load(LoadRequest, LocalPlayback),
     /// LOCAL PATCH: take what the player is already playing as this device's own.
     Adopt(AdoptRequest),
     /// LOCAL PATCH: ask the account what every device is doing, now.
@@ -469,15 +484,15 @@ impl Spirc {
     /// Resumes the playback
     ///
     /// Does nothing if we are not the active device, or it isn't paused.
-    pub fn play(&self) -> Result<(), Error> {
-        Ok(self.commands.send(SpircCommand::Play)?)
+    pub fn play(&self, local: LocalPlayback) -> Result<(), Error> {
+        Ok(self.commands.send(SpircCommand::Play(local))?)
     }
 
     /// Resumes or pauses the playback
     ///
     /// Does nothing if we are not the active device.
-    pub fn play_pause(&self) -> Result<(), Error> {
-        Ok(self.commands.send(SpircCommand::PlayPause)?)
+    pub fn play_pause(&self, local: LocalPlayback) -> Result<(), Error> {
+        Ok(self.commands.send(SpircCommand::PlayPause(local))?)
     }
 
     /// Pauses the playback
@@ -493,15 +508,15 @@ impl Spirc {
     /// is greater than 3 seconds.
     ///
     /// Does nothing if we are not the active device.
-    pub fn prev(&self) -> Result<(), Error> {
-        Ok(self.commands.send(SpircCommand::Prev)?)
+    pub fn prev(&self, local: LocalPlayback) -> Result<(), Error> {
+        Ok(self.commands.send(SpircCommand::Prev(local))?)
     }
 
     /// Skips to the next track.
     ///
     /// Does nothing if we are not the active device.
-    pub fn next(&self) -> Result<(), Error> {
-        Ok(self.commands.send(SpircCommand::Next)?)
+    pub fn next(&self, local: LocalPlayback) -> Result<(), Error> {
+        Ok(self.commands.send(SpircCommand::Next(local))?)
     }
 
     /// Increases the volume by configured steps of [ConnectConfig].
@@ -582,8 +597,8 @@ impl Spirc {
     /// Does nothing if we are not the active device.
     ///
     /// Does not overwrite the queue.
-    pub fn load(&self, command: LoadRequest) -> Result<(), Error> {
-        Ok(self.commands.send(SpircCommand::Load(command))?)
+    pub fn load(&self, command: LoadRequest, local: LocalPlayback) -> Result<(), Error> {
+        Ok(self.commands.send(SpircCommand::Load(command, local))?)
     }
 
     /// Disconnects the current device and pauses the playback according the value.
@@ -596,17 +611,17 @@ impl Spirc {
     /// Acquires the control as active connect device.
     ///
     /// Does not [Spirc::transfer] the playback. Does nothing if we are not the active device.
-    pub fn activate(&self) -> Result<(), Error> {
-        Ok(self.commands.send(SpircCommand::Activate)?)
+    pub fn activate(&self, local: LocalPlayback) -> Result<(), Error> {
+        Ok(self.commands.send(SpircCommand::Activate(local))?)
     }
 
     /// Acquires the control as active connect device over the transfer flow.
     ///
     /// Does nothing if we are not the active device.
-    pub fn transfer(&self, transfer_request: Option<TransferRequest>) -> Result<(), Error> {
+    pub fn transfer(&self, transfer_request: Option<TransferRequest>, local: LocalPlayback) -> Result<(), Error> {
         Ok(self
             .commands
-            .send(SpircCommand::Transfer(transfer_request))?)
+            .send(SpircCommand::Transfer(transfer_request, local))?)
     }
 }
 
@@ -911,7 +926,8 @@ impl SpircTask {
                     rx.close()
                 }
             }
-            SpircCommand::Transfer(request) if !self.connect_state.is_active() => {
+            SpircCommand::Transfer(request, local) if !self.connect_state.is_active() => {
+                if local.enter().is_none() { return Ok(()); }
                 let device_id = self.session.device_id();
                 self.session
                     .spclient()
@@ -919,21 +935,26 @@ impl SpircTask {
                     .await?;
                 return Ok(());
             }
-            SpircCommand::Activate if !self.connect_state.is_active() => {
-                trace!("Received SpircCommand::{cmd:?}");
-                self.handle_activate();
+            SpircCommand::Activate(local) if !self.connect_state.is_active() => {
+                {
+                    let Some(_grant) = local.enter() else { return Ok(()); };
+                    self.handle_activate();
+                }
                 return self.notify().await;
             }
             // LOCAL PATCH: both work whether or not the device is active. An
             // adoption activates by itself, like a load; a refresh is a state
             // update, which a device sends in every state.
             SpircCommand::Adopt(request) => {
-                self.handle_adopt(request)?;
+                let Some(result) = request.execute(|request| self.handle_adopt(request)) else {
+                    return Ok(());
+                };
+                result?;
             }
             SpircCommand::RefreshCluster => {
                 return self.handle_refresh_cluster().await;
             }
-            SpircCommand::Transfer(..) | SpircCommand::Activate => {
+            SpircCommand::Transfer(..) | SpircCommand::Activate(..) => {
                 warn!("SpircCommand::{cmd:?} will be ignored while already active")
             }
             _ if !self.connect_state.is_active() => {
@@ -945,11 +966,21 @@ impl SpircTask {
                 }
                 return self.handle_disconnect().await;
             }
-            SpircCommand::Play => self.handle_play(),
-            SpircCommand::PlayPause => self.handle_play_pause(),
+            SpircCommand::Play(local) => {
+                let Some(_grant) = local.enter() else { return Ok(()); };
+                self.handle_play();
+            }
+            SpircCommand::PlayPause(local) => {
+                let Some(_grant) = local.enter() else { return Ok(()); };
+                self.handle_play_pause();
+            }
             SpircCommand::Pause => self.handle_pause(),
-            SpircCommand::Prev => self.handle_prev(crate::previous::Previous::Item)?,
-            SpircCommand::Next => {
+            SpircCommand::Prev(local) => {
+                let Some(_grant) = local.enter() else { return Ok(()); };
+                self.handle_prev(crate::previous::Previous::Item)?;
+            }
+            SpircCommand::Next(local) => {
+                let Some(_grant) = local.enter() else { return Ok(()); };
                 // LOCAL PATCH: not if the queue has just moved on its own.
                 //
                 // With a crossfade, the end of a song is announced seconds
@@ -973,7 +1004,10 @@ impl SpircTask {
             SpircCommand::SetPosition(position) => self.handle_seek(position),
             SpircCommand::SetQueueTracks { prev, next } => self.handle_set_queue_tracks(prev, next),
             SpircCommand::SetVolume(volume) => self.set_volume(volume),
-            SpircCommand::Load(command) => self.handle_load(command, None, None).await?,
+            SpircCommand::Load(command, local) => {
+                if local.enter().is_none() { return Ok(()); }
+                self.handle_load(command, None, None, Some(local)).await?;
+            }
         };
 
         self.notify().await
@@ -1036,6 +1070,9 @@ impl SpircTask {
             }
         };
         self.connect_state.set_status(&self.play_status);
+        if request.shuffle { self.handle_shuffle(true)?; }
+        if request.repeat_track { self.handle_repeat_track(true); }
+        if request.repeat_context { self.handle_repeat_context(true)?; }
         Ok(())
     }
 
@@ -1551,6 +1588,7 @@ impl SpircTask {
                     },
                     play.context.pages.pop(),
                     fallback_index,
+                    None,
                 )
                 .await?;
 
@@ -1811,6 +1849,7 @@ impl SpircTask {
         cmd: LoadRequest,
         page: Option<ContextPage>,
         fallback_index: Option<usize>,
+        local: Option<LocalPlayback>,
     ) -> Result<(), Error> {
         self.connect_state
             .reset_context(if let PlayContext::Uri(ref uri) = cmd.context {
@@ -1834,6 +1873,15 @@ impl SpircTask {
             } => self.load_context_from_tracks(tracks, Some(context_uri))?,
         }
 
+        // A URI resolution can outlive a whole visit to Soloist. Recheck at
+        // the player boundary, including the stop on an empty context.
+        let _grant = match local {
+            Some(local) => {
+                let Some(grant) = local.enter() else { return Ok(()); };
+                Some(grant)
+            }
+            None => None, // incoming Connect play
+        };
         let cmd_options = cmd.options;
 
         self.connect_state.set_active_context(ContextType::Default);
@@ -2458,14 +2506,21 @@ impl Drop for SpircTask {
 #[cfg(feature = "offline-contract-tests")]
 #[doc(hidden)]
 pub async fn manual_offline_connected_task(session: Session, player: Arc<Player>, ready: tokio::sync::oneshot::Sender<()>) {
+    let (_handle, task) = offline_spirc(session, player, true);
+    ready.send(()).ok().unwrap();
+    task.run_connected().await;
+}
+
+#[cfg(any(feature = "offline-contract-tests", feature = "queue-tests"))]
+fn offline_spirc(session: Session, player: Arc<Player>, active: bool) -> (Spirc, SpircTask) {
     use crate::playback::mixer::{softmixer::SoftMixer, MixerConfig};
     use std::sync::{Mutex, atomic::AtomicBool};
     let (commands,rx)=mpsc::unbounded_channel();
     let mut connect_state=ConnectState::new(ConnectConfig::default(),&session);
-    connect_state.set_active(true); // Wrong teardown would stop the already-playing local track.
+    connect_state.set_active(active);
     let task=SpircTask {
         player:player.clone(),mixer:Arc::new(SoftMixer::open(MixerConfig::default()).unwrap()),connect_state,
-        active:Arc::new(AtomicBool::new(true)),playing:Arc::new(Mutex::new(PlayingHere::default())),
+        active:Arc::new(AtomicBool::new(active)),playing:Arc::new(Mutex::new(PlayingHere::default())),
         established:Arc::new(AtomicBool::new(true)),connect_established:true,
         play_request_id:None,play_status:SpircPlayStatus::Stopped,last_advance:None,
         cluster_listener:Arc::new(Mutex::new(None)),state_timeouts:0,state_retry_after:None,
@@ -2482,8 +2537,37 @@ pub async fn manual_offline_connected_task(session: Session, player: Arc<Player>
         context_resolver:ContextResolver::new(session.clone()),shutdown:false,session,
         transfer_state:None,update_volume:false,update_state:false,spirc_id:SPIRC_COUNTER.fetch_add(1,Ordering::AcqRel),
     };
-    // Keep the command sender alive for the real select loop.
-    let _commands=commands;
-    ready.send(()).ok().unwrap();
-    task.run_connected().await;
+    let handle = Spirc {
+        commands,
+        active: task.active.clone(),
+        playing: task.playing.clone(),
+        cluster_listener: task.cluster_listener.clone(),
+        established: task.established.clone(),
+    };
+    (handle, task)
+}
+
+/// Host test: hold the production receiver until the handover, then dispatch in order.
+#[cfg(feature = "queue-tests")]
+#[doc(hidden)]
+pub struct OfflineCommands(SpircTask);
+
+#[cfg(feature = "queue-tests")]
+impl OfflineCommands {
+    #[doc(hidden)]
+    pub fn new(session: Session, player: Arc<Player>) -> (Spirc, Self) {
+        let (handle, task) = offline_spirc(session, player, false);
+        (handle, Self(task))
+    }
+
+    #[doc(hidden)]
+    pub async fn drain(&mut self) -> (Vec<String>, bool, bool) {
+        let mut queued = Vec::new();
+        while let Ok(command) = self.0.commands.as_mut().unwrap().try_recv() {
+            queued.push(format!("{command:?}").split('(').next().unwrap().to_string());
+            // notify() has no network here. Inspect actual activation and load instead.
+            let _ = self.0.handle_command(command).await;
+        }
+        (queued, self.0.connect_state.is_active(), matches!(self.0.play_status, SpircPlayStatus::LoadingPlay { .. }))
+    }
 }

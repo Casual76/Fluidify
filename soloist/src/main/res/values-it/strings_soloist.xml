@@ -5,7 +5,7 @@
     <string name="soloist_renewal_title">Soloist va aggiornato</string>
     <string name="soloist_renewal_update">Aggiorna</string>
     <plurals name="soloist_renewal_text">
-        <item quantity="one">Soloist in Fluidify smette di funzionare fra %d giorno. Aggiornalo ora, o Fluidify lo farà da solo 2 giorni prima. Tocca per aprire la pagina di Soloist.</item>
-        <item quantity="other">Soloist in Fluidify smette di funzionare fra %d giorni. Aggiornalo ora, o Fluidify lo farà da solo 2 giorni prima. Tocca per aprire la pagina di Soloist.</item>
+        <item quantity="one">Scade fra %d giorno. Fluidify lo aggiorna automaticamente 2 giorni prima della scadenza.</item>
+        <item quantity="other">Scade fra %d giorni. Fluidify lo aggiorna automaticamente 2 giorni prima della scadenza.</item>
     </plurals>
 </resources>

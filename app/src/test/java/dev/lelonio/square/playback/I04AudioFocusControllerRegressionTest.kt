@@ -79,9 +79,13 @@ class I04AudioFocusControllerRegressionTest {
     @Test fun explicitPauseDuringInterruptionRevokesResumeEvenWithoutHeldFocus() {
         val r = Rig(true)
         try {
-            // Also exercises late callbacks after focus has already been released.
+            assertTrue(r.controller.requestFocus())
             r.change(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
             r.controller.abandonFocus()
+            val pauses = r.pauses
+            // A stale event belongs to no player once the last one has left.
+            r.change(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            assertEquals(pauses, r.pauses)
             r.change(AudioManager.AUDIOFOCUS_GAIN)
             assertEquals(0, r.resumes)
             assertFalse(r.intended)

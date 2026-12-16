@@ -168,6 +168,7 @@ class SoloistAudioTest {
                 if (sleeps.size == 2) confirmed = true
             },
         )
+        audio.allowPlayback()
         audio.accountConfirmed = { confirmed }
         val feed = audio.openForTest()
 
@@ -222,6 +223,7 @@ class SoloistAudioTest {
         // Real Condition wait woken immediately by close() and by wakePacer() on confirmation.
         val realAudio = SoloistAudio(fifo = tempFifo(), output = FakeAudioSink(), now = System::currentTimeMillis)
         var confirmed = false
+        realAudio.allowPlayback()
         realAudio.accountConfirmed = { confirmed }
         val realFeed = realAudio.openForTest()
         realAudio.handle(PcmPacket.Format(rate = 44_100, channels = 2, encoding = 2), realFeed)

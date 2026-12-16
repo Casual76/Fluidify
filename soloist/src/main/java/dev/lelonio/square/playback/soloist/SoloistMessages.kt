@@ -179,20 +179,26 @@ object SoloistMessages {
     /**
      * Spotify Connect's `play` for Soloist's device, sent through librespot
      * (Square's SoloistEngine.playBody, fa0666d7): the list as the context's
-     * one page, the song to start at, where, and whether paused. A list of the
-     * app's own is the context [OWN_CONTEXT]. Commands say they come from
+     * one page, the song to start at, where, and whether paused. For an
+     * internal queue use the selected track as the link for this command
+     * only (as in publish_context). Keep the entire page. Commands come from
      * Fluidify (`feature_identifier`), as the plan chose: honest, not passed
      * off as Spotify's own apps.
      */
-    fun connectPlay(request: SoloistPlayRequest): String {
-        val context = request.contextUri ?: OWN_CONTEXT
-        val index = request.index.coerceIn(0, (request.uris.size - 1).coerceAtLeast(0))
+    fun connectPlay(request: SoloistPlayRequest, linkInternalTrack: Boolean = true): String {
+        val index = request.index.coerceIn(0, request.uris.lastIndex.coerceAtLeast(0))
+        val track = request.uris.getOrNull(index)
+        val context = SoloistContexts.spotifyContext(request.contextUri)
+            ?: requireNotNull(track?.takeIf { it.isNotBlank() }) { "Missing Soloist play context and track" }
+                .takeIf { linkInternalTrack }
         return buildJsonObject {
             put("command", buildJsonObject {
                 put("endpoint", "play")
                 put("context", buildJsonObject {
-                    put("uri", context)
-                    put("url", "context://$context")
+                    if (context != null) {
+                        put("uri", context)
+                        put("url", "context://$context")
+                    }
                     put("metadata", buildJsonObject {})
                     put("pages", JsonArray(listOf(buildJsonObject {
                         put("tracks", JsonArray(request.uris.map { uri -> buildJsonObject { put("uri", uri) } }))
@@ -205,12 +211,9 @@ object SoloistMessages {
                 put("options", buildJsonObject {
                     put("skip_to", buildJsonObject {
                         put("track_index", index)
-                        request.uris.getOrNull(index)?.let { uri ->
-                            // Connect prefers the URI over the index when both are given.
-                            // Use the index alone for a repeated occurrence in a handover.
-                            if (request.orderedRepeat == null || request.uris.count { it == uri } == 1) {
-                                put("track_uri", uri)
-                            }
+                        // Connect prefers a URI, which would pick the first copy after an edit.
+                        if (track != null && request.uris.indexOf(track) == request.uris.lastIndexOf(track)) {
+                            put("track_uri", track)
                         }
                     })
                     put("seek_to", request.positionMs.coerceAtLeast(0))
@@ -226,9 +229,6 @@ object SoloistMessages {
             })
         }.toString()
     }
-
-    /** The context of a list the app made itself (Square's was `spotify:internal:square`). */
-    const val OWN_CONTEXT = "spotify:internal:fluidify"
 
     fun addToQueue(uri: String) = command("add_to_queue") { field("uri", JsonPrimitive(uri)) }
     fun activate() = command("activate")

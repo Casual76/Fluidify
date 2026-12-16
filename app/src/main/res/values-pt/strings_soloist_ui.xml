@@ -2,24 +2,24 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
     <string name="soloist_lab_title">Soloist</string>
-    <string name="soloist_lab_summary">Toca o Spotify com o Soloist, o player do próprio Spotify, sem perdas se o seu plano incluir. Quando o Soloist não pode tocar, o player do Fluidify volta sozinho. Com o Soloist os efeitos de áudio ficam desligados.</string>
-    <string name="soloist_lab_warning">O Soloist é o player do Spotify para Linux; o Fluidify o executa de um jeito que o Spotify não prevê. Pode parar de funcionar a cada atualização, entra com a sua conta do Spotify e uma chave criada no site de desenvolvedores do Spotify, e gasta mais dados e bateria.</string>
+    <string name="soloist_lab_summary">Áudio sem perdas se o seu plano do Spotify incluir. Sem efeitos de áudio.</string>
+    <string name="soloist_lab_warning">Você precisa de uma conta do Spotify e de uma chave pessoal criada no site do Spotify. O Spotify não prevê o uso do Soloist para Linux no celular. Uma atualização pode fazê-lo parar. Ele usa mais dados e bateria.</string>
     <string name="soloist_lab_requirement_runtime">Não incluído nesta versão do Fluidify</string>
 
     <string name="soloist_guide_key_title">Sua chave do Soloist</string>
     <string name="soloist_guide_key_create">Crie no site do Spotify</string>
     <string name="soloist_guide_key_create_text">Entre com a sua conta Premium, crie a chave e copie.</string>
     <string name="soloist_guide_key_kept">Fica neste telefone</string>
-    <string name="soloist_guide_key_kept_text">Guardada no cofre do telefone. Nunca sai do telefone e nunca aparece em um registro.</string>
+    <string name="soloist_guide_key_kept_text">O Fluidify criptografa a chave e a exclui dos registros.</string>
     <string name="soloist_guide_key_open_site">Criar a chave no site do Spotify</string>
     <string name="soloist_guide_key_field">Chave do Soloist</string>
     <string name="soloist_guide_key_placeholder">Cole a chave aqui</string>
     <string name="soloist_guide_key_save">Salvar a chave</string>
-    <string name="soloist_guide_key_saved">Chave salva. Pode continuar.</string>
-    <string name="soloist_guide_key_refused">Isso não é uma chave: não pode ter espaços nem começar com um traço.</string>
-    <string name="soloist_guide_key_blocked">Cole a sua chave e salve para continuar.</string>
+    <string name="soloist_guide_key_saved">Chave salva.</string>
+    <string name="soloist_guide_key_refused">A chave não pode conter espaços nem começar com hífen.</string>
+    <string name="soloist_guide_key_blocked">Cole e salve a chave.</string>
     <string name="soloist_guide_download_title">Baixar o Soloist</string>
-    <string name="soloist_guide_download_message">Cerca de 13 MB, direto do Spotify. O Fluidify verifica o arquivo antes de usar e o renova sozinho a cada 90 dias.</string>
+    <string name="soloist_guide_download_message">O Fluidify baixa o Soloist do Spotify e nunca o distribui. Cerca de 13 MB. Verificação e renovação automáticas a cada 90 dias.</string>
     <string name="soloist_guide_download_button">Baixar</string>
     <string name="soloist_guide_downloading">Baixando o Soloist…</string>
     <string name="soloist_guide_downloaded">Baixado e verificado.</string>
@@ -31,14 +31,14 @@
     <string name="soloist_guide_pair_title">Conecte a sua conta</string>
     <string name="soloist_guide_pair_title_connected">Conta conectada</string>
     <string name="soloist_guide_pair_wifi">Mesmo Wi-Fi</string>
-    <string name="soloist_guide_pair_wifi_text">Abra o Spotify em um computador ou outro telefone, no mesmo Wi-Fi deste telefone.</string>
+    <string name="soloist_guide_pair_wifi_text">Abra o Spotify em outro dispositivo na mesma rede.</string>
     <string name="soloist_guide_pair_choose">Escolha este telefone</string>
-    <string name="soloist_guide_pair_choose_text">Toque no ícone de dispositivos e escolha exatamente o nome abaixo.</string>
+    <string name="soloist_guide_pair_choose_text">Em Dispositivos, escolha o nome abaixo.</string>
     <string name="soloist_guide_pair_account">A mesma conta do Fluidify</string>
-    <string name="soloist_guide_pair_account_text">Use a conta do Spotify com que você entrou aqui, senão o Fluidify não consegue controlar o Soloist.</string>
+    <string name="soloist_guide_pair_account_text">Com outra conta, o Fluidify não controla o Soloist.</string>
     <string name="soloist_guide_pair_name_label">O nome a escolher no Spotify</string>
     <string name="soloist_guide_pair_start">Começar a conectar</string>
-    <string name="soloist_guide_pairing">Aguardando o PC: no app do Spotify, escolha o telefone com o nome acima (até 10 minutos)…</string>
+    <string name="soloist_guide_pairing">Aguardando o PC. Escolha este celular no Spotify em até 10 minutos.</string>
     <string name="soloist_guide_pair_channel">Conectado à sua conta. O Fluidify está iniciando o Soloist…</string>
     <string name="soloist_guide_pair_cancel">Parar de aguardar</string>
     <string name="soloist_guide_paired">Conectado. O Soloist está pronto.</string>
@@ -94,7 +94,7 @@
     <string name="soloist_log">Registro</string>
     <string name="soloist_log_copy">Copiar o registro</string>
     <string name="soloist_log_empty">Nada ainda.</string>
-    <string name="soloist_page_note">O Soloist é do Spotify; o Fluidify o baixa do Spotify neste telefone e nunca o distribui. O registro não tem a chave, o nome da conta nem os códigos completos das builds.</string>
+    <string name="soloist_page_note">O registro omite a chave, o nome da conta e os códigos completos das versões.</string>
     <string name="soloist_reason_not_wanted">O Soloist está desligado</string>
     <string name="soloist_reason_unsupported">Indisponível neste telefone</string>
     <string name="soloist_reason_suspended">Desligado por enquanto pelo desenvolvedor</string>
@@ -116,17 +116,17 @@
     <string name="soloist_quality_high">Alta</string>
     <string name="soloist_quality_very_high">Muito alta</string>
     <string name="soloist_quality_lossless">Sem perdas</string>
-    <string name="soloist_lossless_hint">Disponível com o Soloist, um recurso experimental, se o seu plano do Spotify incluir essa qualidade.</string>
-    <string name="soloist_quality_wifi_note">Aqui, «Automática» quer dizer %1$s. Sem perdas funciona também com Bluetooth, mas se ouve com cabo ou DAC USB. Se a rede não aguentar, a qualidade baixa sozinha.</string>
-    <string name="soloist_quality_mobile_note">Aqui, «Automática» quer dizer %1$s, ou Normal em roaming ou com a economia de dados. Sem perdas gasta cerca de 600 MB por hora.</string>
-    <string name="soloist_crossfade_note">Com o Soloist esta transição fica desligada: o Soloist toca a música como ela é, com as transições do Spotify.</string>
+    <string name="soloist_lossless_hint">Requer Soloist (experimental) e um plano do Spotify com áudio sem perdas.</string>
+    <string name="soloist_quality_wifi_note">O modo automático usa %1$s se a rede permitir. Para áudio sem perdas, use um cabo ou DAC USB.</string>
+    <string name="soloist_quality_mobile_note">O modo automático usa %1$s e muda para Normal em roaming ou com economia de dados. Sem perdas usa cerca de 600 MB por hora.</string>
+    <string name="soloist_crossfade_note">Com o Soloist, a transição gradual fica desativada.</string>
 
     <string name="soloist_badge_soloist">Soloist</string>
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
     <string name="soloist_controls_reconnecting">Reconectando · controles indisponíveis</string>
     <string name="soloist_badge_spoken">Toca com o Soloist, %1$s</string>
     <string name="soloist_badge_title">Tocando com o Soloist</string>
-    <string name="soloist_effects_off">O Soloist mantém a velocidade e o tom originais, sem reverberação, karaokê ou transição do Fluidify. Seus ajustes voltam a valer quando o player integrado assume a reprodução.</string>
+    <string name="soloist_effects_off">Velocidade, tom, reverberação, karaokê e transição voltam com o player do Fluidify.</string>
     <string name="soloist_ok">OK</string>
 
     <string name="soloist_licences">Licenças do Soloist</string>

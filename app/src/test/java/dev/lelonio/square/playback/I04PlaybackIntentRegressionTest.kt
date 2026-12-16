@@ -264,6 +264,36 @@ class I04PlaybackIntentRegressionTest {
         assertEquals(1, r.loads.single().index)
     }
 
+    @Test fun librespotKeepsFocusWhenTheAirPodsExoOutputJoinsAndLeaves() {
+        val rig = Rig()
+        rig.start()
+        val host = object : dev.lelonio.square.backend.PlaybackHost {
+            override val context: android.content.Context = RuntimeEnvironment.getApplication()
+            override val looper = Looper.getMainLooper()
+        }
+        val audio = shadowOf(host.context.getSystemService(AudioManager::class.java))
+        val grant = audio.lastAudioFocusRequest
+        val exo = LocalPlayerFactory.create(host)
+        try {
+            val output = requireNotNull(AirPodsExoOutputs.get(exo))
+            exo.play()
+            assertSame(grant, audio.lastAudioFocusRequest)
+            assertTrue(rig.nativePlaying)
+            rig.focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+            assertTrue(output.focusBlocked)
+            assertEquals(0.2f, exo.volume, 0.001f)
+            rig.focus(AudioManager.AUDIOFOCUS_GAIN)
+            assertFalse(output.focusBlocked)
+            assertEquals(1f, exo.volume, 0.001f)
+        } finally { exo.release() }
+        assertNull(audio.lastAbandonedAudioFocusRequest)
+        rig.focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertFalse(rig.nativePlaying)
+        rig.emit("paused")
+        rig.focus(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue(rig.nativePlaying)
+    }
+
     @Test fun transientFocusLossDuringFadeKeepsTheIncomingTrackPausedThenResumesOnce() {
         val r = Rig(count = 2)
         r.start(); r.select(1)

@@ -58,6 +58,11 @@ internal class AirPodsExoOutput {
     @Volatile var focusMultiplier = 1f
     private val commandObservers = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
     private val routeObservers = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+    fun observeFocus(focus: AudioFocusController) = focus.observeAirPodsFocus {
+        focusBlocked = focus.foreignAttenuationActive
+        foreignFocus()
+        command()
+    }
     fun foreignFocus() { routeObservers.forEach { runCatching { it() } } }
     fun command() { if (!controlledCommand) { revoke(); commandObservers.forEach { it() } } }
     fun observeCommand(callback: () -> Unit): java.io.Closeable {
@@ -139,11 +144,7 @@ internal class AirPodsFocusedExoPlayer(
                 duckBaseline?.let { delegate.volume = it }; duckBaseline = null
             }
         }, isPlaybackIntended = { delegate.playWhenReady })
-    private val focusObservation = focus.observeAirPodsFocus {
-        output.focusBlocked = focus.foreignAttenuationActive
-        output.foreignFocus()
-        output.command()
-    }
+    private val focusObservation = output.observeFocus(focus)
     private fun focusAllowed(): Boolean {
         val allowed = focus.requestFocus()
         output.focusBlocked = focus.foreignAttenuationActive || !allowed

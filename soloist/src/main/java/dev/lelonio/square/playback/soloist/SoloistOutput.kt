@@ -136,8 +136,8 @@ class SoloistOutput(context: Context) : SoloistAudioSink {
 
     /** A track for the format already set, after the last one died (an audio server restart, a route lost). */
     @Synchronized
-    private fun remake(): AudioTrack? {
-        if (rate <= 0) return null
+    private fun remake(allowed: () -> Boolean): AudioTrack? {
+        if (!allowed() || rate <= 0) return null
         val (r, c, e) = Triple(rate, channels, source)
         runCatching { track?.release() }
         track = null
@@ -174,7 +174,7 @@ class SoloistOutput(context: Context) : SoloistAudioSink {
         var written = 0
         for (attempt in 0..1) {
             if (!allowed()) break
-            val out = synchronized(this) { track } ?: (if (attempt == 1) remake() else null) ?: continue
+            val out = synchronized(this) { track } ?: (if (attempt == 1) remake(allowed) else null) ?: continue
             // A ByteBuffer: the byte[] write refuses float tracks. Native order, as the FIFO's.
             val buffer = java.nio.ByteBuffer.wrap(bytes, written, count - written).order(java.nio.ByteOrder.nativeOrder())
             while (buffer.hasRemaining() && allowed()) {
@@ -182,7 +182,7 @@ class SoloistOutput(context: Context) : SoloistAudioSink {
             }
             written = buffer.position()
             if (written >= count) break
-            if (attempt == 0 && allowed()) remake()
+            if (attempt == 0 && allowed()) remake(allowed)
         }
         val playedFrames = (written / outFrameBytes.coerceAtLeast(1)).toLong()
         val missing = frames - playedFrames

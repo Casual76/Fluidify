@@ -4,9 +4,9 @@
 <resources>
     <string name="jam_title">Jam</string>
     <string name="jam_start">Iniciar uma Jam</string>
-    <string name="jam_start_note">Amigos entram pelo Spotify e adicionam músicas; este telefone toca.</string>
+    <string name="jam_start_note">Seus amigos adicionam músicas no Spotify. Elas tocam neste celular.</string>
     <string name="jam_join">Entrar em uma Jam</string>
-    <string name="jam_join_note">Escaneie o código QR da Jam com o leitor do Google.</string>
+    <string name="jam_join_note">Leia o código QR com o leitor do Google.</string>
     <string name="jam_qr">Código QR para entrar na Jam</string>
     <string name="jam_share">Compartilhar o link da Jam</string>
     <string name="jam_guest_of">Na Jam de %1$s</string>
@@ -16,7 +16,7 @@
     <string name="jam_failed">A Jam não respondeu. Tente de novo.</string>
     <string name="jam_scan_not_jam">Esse código não é uma Jam.</string>
     <string name="soloist_dj_title">DJ</string>
-    <string name="soloist_dj_note">O DJ do Spotify escolhe a música e fala entre as faixas. Só com o Soloist.</string>
+    <string name="soloist_dj_note">O DJ do Spotify escolhe e apresenta as músicas.</string>
     <string name="soloist_badge_mix">Mix</string>
     <string name="soloist_smart_shuffle">Smart Shuffle</string>
     <string name="soloist_recommended">Recomendada pelo Smart Shuffle</string>
@@ -24,10 +24,10 @@
         <item quantity="one">%1$d pessoa: %2$s</item>
         <item quantity="other">%1$d pessoas: %2$s</item>
     </plurals>
-    <string name="soloist_guide_key_failed">O cofre do telefone não conseguiu guardar a chave. Tente de novo.</string>
+    <string name="soloist_guide_key_failed">Não foi possível salvar a chave. Tente de novo.</string>
     <string name="soloist_dj_failed">O DJ não começou. Tente de novo.</string>
-    <string name="jam_no_soloist">O Soloist não toca mais neste telefone, então esta Jam não pode continuar aqui.</string>
+    <string name="jam_no_soloist">Esta Jam precisa do Soloist ativo neste celular.</string>
     <string name="jam_scan_failed">O leitor de códigos do Google não abriu.</string>
     <string name="jam_scan_installing">O Google Play está preparando o leitor de códigos: tente de novo daqui a pouco.</string>
-    <string name="soloist_guide_key_account_refused">A chave não foi salva porque a sua conta do Spotify não está mais verificada. Entre na conta e tente novamente.</string>
+    <string name="soloist_guide_key_account_refused">Chave não salva. Entre novamente no Spotify e tente de novo.</string>
 </resources>
