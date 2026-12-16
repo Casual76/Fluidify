@@ -185,8 +185,12 @@ internal class PlaylistEdits(
             valid = uri.startsWith("spotify:playlist:"),
             prepare = {
                 if (access == null || !accounts.isOnlineCurrent(access)) throw CancellationException("Replaced account")
-                if (generation != detailGeneration || detail.value.uri != uri ||
-                    detail.value.tracks !== page.tracks || page.loading || page.loadingMore ||
+                val current = detail.value
+                val row = (library.value as? MainViewModel.UiState.Ready)?.playlists?.firstOrNull { it.uri == uri }
+                if (generation != detailGeneration || current.uri != uri ||
+                    page.editable != true || current.editable != true || row?.editable == false ||
+                    page.mine != true || current.mine != true ||
+                    current.tracks !== page.tracks || current.loading || current.loadingMore || page.loading || page.loadingMore ||
                     at < 0 || page.tracks.getOrNull(at)?.uri != track.uri) throw SelectionChanged()
                 // No pre-write reader may put its old rows back after the receipt.
                 stopDetailRead(uri)

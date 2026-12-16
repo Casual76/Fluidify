@@ -152,6 +152,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
          * meant offering a button that could only fail. Renaming is the same.
          */
         val mine: Boolean? = null,
+        /** Spotify can deny item edits even to the owner. Never infer this flag from ownership. */
+        val editable: Boolean? = null,
         /** Populated for artists only. */
         val albums: List<SearchItem> = emptyList(),
         /** Their singles and EPs, kept apart from the albums above. */
@@ -2959,14 +2961,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Reassigned when the picture arrives late; every state published below
         // is built from this, so filling it in one place is what stops a later
         // write from taking the picture back off the screen.
+        val libraryRow = (_state.value as? UiState.Ready)?.playlists?.firstOrNull { it.uri == playlist.uri }
         var base = PlaylistState(
             uri = playlist.uri,
-            name = (_state.value as? UiState.Ready)?.playlists?.firstOrNull { it.uri == playlist.uri }?.name
-                ?: playlist.name,
+            name = libraryRow?.name ?: playlist.name,
             artworkUrl = playlist.artworkUrl,
             kind = kind,
-            mine = playlistOwnedBy((_state.value as? UiState.Ready)?.playlists
-                ?.firstOrNull { it.uri == playlist.uri }?.owner, access.account.id),
+            mine = playlistOwnedBy(libraryRow?.owner, access.account.id),
+            editable = libraryRow?.editable ?: playlist.editable,
         )
 
         val cacheKey = playlistContextCaches.memoryKey(playlist.uri, access)

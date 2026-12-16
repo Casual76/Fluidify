@@ -4,7 +4,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
@@ -1723,21 +1723,34 @@ private fun PlayerBadges(onKaraoke: () -> Unit) {
         karaokeAmount > 0f && SoloistPlayerEffects.available(soloistFront) -> PlayerBadge.Karaoke
         else -> null
     }
-    AnimatedContent(
-        targetState = badge to karaokeAmount,
-        contentKey = { it.first },
-        contentAlignment = Alignment.TopCenter,
-        transitionSpec = {
-            (fadeIn(FluidMotion.fadeIn(CHROME_IN_MS)) togetherWith fadeOut(FluidMotion.fadeOut(CHROME_FADE_MS)))
-                .using(SizeTransform { _, _ -> FluidMotion.intSize() })
-        },
-        label = "playerBadge",
-        modifier = Modifier.testTag("player-badge"),
-    ) { (kind, amount) ->
-        when (kind) {
-            PlayerBadge.Soloist -> SoloistPlayerBadge()
-            PlayerBadge.Karaoke -> KaraokeBadge(amount, onKaraoke)
-            null -> Spacer(Modifier.size(0.dp))
+    val reduced = dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy.current.reducedMotion
+    Box(Modifier.testTag("player-badge"), contentAlignment = Alignment.TopCenter) {
+        AnimatedVisibility(
+            visible = badge != null,
+            enter = if (reduced) androidx.compose.animation.EnterTransition.None else
+                expandVertically(FluidMotion.intSize()) + fadeIn(FluidMotion.fadeIn(CHROME_IN_MS)),
+            exit = if (reduced) androidx.compose.animation.ExitTransition.None else
+                shrinkVertically(FluidMotion.intSize()) + fadeOut(FluidMotion.fadeOut(CHROME_FADE_MS)),
+        ) {
+            var shown by remember { mutableStateOf(badge) }
+            var lastAmount by remember { mutableFloatStateOf(karaokeAmount) }
+            val opacity = remember { Animatable(1f) }
+            LaunchedEffect(badge, reduced) {
+                if (!reduced && shown != null && badge != null && shown != badge) {
+                    // Keep the row at full height, but never compose two competing badges.
+                    opacity.animateTo(0f, FluidMotion.fadeOut(CHROME_FADE_MS))
+                }
+                if (badge != null) shown = badge
+                if (reduced) opacity.snapTo(1f) else opacity.animateTo(1f, FluidMotion.fadeIn(CHROME_IN_MS))
+            }
+            if (karaokeAmount > 0f) androidx.compose.runtime.SideEffect { lastAmount = karaokeAmount }
+            Box(Modifier.graphicsLayer { alpha = opacity.value }) {
+                when (if (reduced) badge else shown ?: badge) {
+                    PlayerBadge.Soloist -> SoloistPlayerBadge()
+                    PlayerBadge.Karaoke -> KaraokeBadge(lastAmount, onKaraoke)
+                    null -> Unit
+                }
+            }
         }
     }
 }
@@ -1762,6 +1775,7 @@ internal fun TopBar(
     badge: @Composable () -> Unit,
 ) {
     val showAirPods = airPods?.state?.playerVisible == true
+    val reduced = dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy.current.reducedMotion
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
             Modifier
@@ -1774,37 +1788,40 @@ internal fun TopBar(
             }
             // Names whatever the middle of the screen is currently showing, so the
             // switch below has a label without carrying one.
-            if (showAirPods && airPods != null) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    dev.lelonio.square.ui.airpods.AirPodsCapsule(airPods, Modifier.widthIn(max = 160.dp))
-                }
-            } else Crossfade(
-                targetState = when (panel) {
-                    PlayerPanel.LYRICS -> stringResource(R.string.lyrics)
-                    PlayerPanel.INFO -> stringResource(R.string.info_panel)
-                    PlayerPanel.QUEUE -> stringResource(R.string.queued)
-                    PlayerPanel.DEVICES -> stringResource(R.string.play_on)
-                    PlayerPanel.ADD_TO_PLAYLIST -> stringResource(R.string.add_to_playlist)
-                    // The source in place of the words "in riproduzione", which
-                    // said nothing the screen was not already saying. What is worth
-                    // knowing here is where the track came from — the playlist you
-                    // opened, the album, the search — and this is the one line of
-                    // the player not already spoken for.
-                    PlayerPanel.NONE -> source.ifBlank { stringResource(R.string.now_playing) }
-                },
-                animationSpec = FluidMotion.crossFade(220),
+            val title = when (panel) {
+                PlayerPanel.LYRICS -> stringResource(R.string.lyrics)
+                PlayerPanel.INFO -> stringResource(R.string.info_panel)
+                PlayerPanel.QUEUE -> stringResource(R.string.queued)
+                PlayerPanel.DEVICES -> stringResource(R.string.play_on)
+                PlayerPanel.ADD_TO_PLAYLIST -> stringResource(R.string.add_to_playlist)
+                // The source in place of the words "in riproduzione", which
+                // said nothing the screen was not already saying. What is worth
+                // knowing here is where the track came from — the playlist you
+                // opened, the album, the search — and this is the one line of
+                // the player not already spoken for.
+                PlayerPanel.NONE -> source.ifBlank { stringResource(R.string.now_playing) }
+            }
+            Crossfade(
+                targetState = airPods.takeIf { showAirPods } to title.takeUnless { showAirPods },
+                animationSpec = if (reduced) androidx.compose.animation.core.snap() else FluidMotion.crossFade(220),
                 label = "topBarTitle",
-                modifier = Modifier.weight(1f),
-            ) { title ->
-                // Only the source line is a way back, and only while it is the one
-                // being shown: the panel names above it are labels for what is on
-                // screen already.
-                val open = onOpenSource.takeIf { panel == PlayerPanel.NONE && source.isNotBlank() }
-                Box(Modifier.fillMaxWidth()
-                    .then(if (open != null) Modifier.plainClickable(open) else Modifier)
-                    .heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                    Text(title, style = MaterialTheme.typography.titleMedium,
-                        textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+            ) { (binding, caption) ->
+                if (binding != null) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                        dev.lelonio.square.ui.airpods.AirPodsCapsule(binding, Modifier.widthIn(max = 160.dp))
+                    }
+                } else if (caption != null) {
+                    // Only the source line is a way back, and only while it is the one
+                    // being shown: the panel names above it are labels for what is on
+                    // screen already.
+                    val open = onOpenSource.takeIf { !showAirPods && panel == PlayerPanel.NONE && source.isNotBlank() }
+                    Box(Modifier.fillMaxWidth()
+                        .then(if (open != null) Modifier.plainClickable(open) else Modifier)
+                        .heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                        Text(caption, style = MaterialTheme.typography.titleMedium,
+                            textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
             // Connect gets the permanent slot rather than hiding behind "more":
@@ -1843,9 +1860,15 @@ internal fun TopBar(
             }
 
         }
-        if (showAirPods && source.isNotBlank()) {
-            Box(Modifier.fillMaxWidth()
-                .then(if (onOpenSource != null) Modifier.plainClickable(onOpenSource) else Modifier)
+        AnimatedVisibility(
+            visible = showAirPods && source.isNotBlank(),
+            enter = if (reduced) androidx.compose.animation.EnterTransition.None else
+                expandVertically(FluidMotion.intSize(), expandFrom = Alignment.Top) + fadeIn(FluidMotion.fadeIn(220)),
+            exit = if (reduced) androidx.compose.animation.ExitTransition.None else
+                shrinkVertically(FluidMotion.intSize(), shrinkTowards = Alignment.Top) + fadeOut(FluidMotion.fadeOut(150)),
+        ) {
+            Box(Modifier.fillMaxWidth().testTag("player-source-row")
+                .then(if (showAirPods && onOpenSource != null) Modifier.plainClickable(onOpenSource) else Modifier)
                 .heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
                 Text(source, style = MaterialTheme.typography.labelMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)

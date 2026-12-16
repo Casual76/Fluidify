@@ -3755,7 +3755,7 @@ private fun MainViewModel.PlaylistState.isEditablePlaylist(backendAllowsEdits: B
 internal fun MainViewModel.PlaylistState.canRemovePlaylistTrack(
     backendAllowsEdits: Boolean, trackUri: String, sourceIndex: Int,
 ): Boolean {
-    if (!isEditablePlaylist(backendAllowsEdits) || loading || loadingMore || trackUri.isBlank()) return false
+    if (editable != true || !isEditablePlaylist(backendAllowsEdits) || loading || loadingMore || trackUri.isBlank()) return false
     // Same occurrence rule as PlaylistEdits.remove. A menu without an index
     // cannot distinguish two copies of a song.
     return if (sourceIndex >= 0) tracks.getOrNull(sourceIndex)?.uri == trackUri

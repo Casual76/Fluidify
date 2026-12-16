@@ -48,7 +48,7 @@ class PlaylistEditsTest {
     private inner class Harness(val account: AccountLocalDataFixture, scope: CoroutineScope) {
         val library = MutableStateFlow<MainViewModel.UiState>(MainViewModel.UiState.Ready("Account", listOf(a, b)))
         val detail = MutableStateFlow(MainViewModel.PlaylistState(
-            uri = a.uri, name = a.name, tracks = listOf(first, second), saved = true, mine = true,
+            uri = a.uri, name = a.name, tracks = listOf(first, second), saved = true, mine = true, editable = true,
         ))
         val service = Service()
         val invalidated = mutableListOf<String>()
@@ -406,5 +406,17 @@ class PlaylistEditsTest {
         assertEquals(false, h.edits.mergeDetailRead(oldDetail, version).saved)
         assertEquals(listOf(b), h.rows())
         assertEquals(1, h.service.calls.size)
+    }
+
+    @Test fun changingItemEditPermissionAfterOpeningTheMenuBlocksTheWrite() = runTest {
+        val h = harness()
+        val remove = h.edits.removalAction(h.detail.value, second, 1)
+        h.library.value = MainViewModel.UiState.Ready("Account", listOf(a.copy(editable = false)))
+        val request = remove()
+        runCurrent()
+        h.service.calls.forEach { it.success() }
+        request.join()
+        assertTrue("can_edit_items=false must block removal", h.service.calls.isEmpty())
+        assertEquals(listOf(first, second), h.detail.value.tracks)
     }
 }

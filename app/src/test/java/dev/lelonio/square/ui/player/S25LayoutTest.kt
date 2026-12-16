@@ -44,11 +44,16 @@ import org.robolectric.annotation.GraphicsMode
 class S25LayoutTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun fullPlayerSeparatesSourceAirPodsAndBothRealBadges() {
+    @Test fun fullPlayerSeparatesSourceAirPodsAndBothRealBadges() = player()
+    @Test fun coverMovesSmoothlyInBothDirectionsWithPlayerVisible() = player(testCapsule = true)
+    @Test fun badgesNeverOverlapInEitherDirection() = player(testSwap = true)
+
+    private fun player(testCapsule: Boolean = false, testSwap: Boolean = false) {
         val width = mutableStateOf(320)
         val headphones = mutableStateOf(true)
         val name = mutableStateOf("Playlist · Daily Mix 3")
-        val binding = AirPodsUiBinding(uiFixture(), {}, {})
+        val budsState = mutableStateOf(uiFixture())
+        val binding = AirPodsUiBinding(budsState, {}, {})
         val context = RuntimeEnvironment.getApplication()
         // Robolectric leaves this Android path unset. No native process is started.
         context.applicationInfo.nativeLibraryDir = context.cacheDir.absolutePath
@@ -90,6 +95,49 @@ class S25LayoutTest {
             }
             val flac = compose.onNodeWithText("FLAC", useUnmergedTree = true)
             val mic = compose.onNodeWithText(context.getString(R.string.karaoke_on, 50), useUnmergedTree = true)
+            if (testCapsule || testSwap) {
+                compose.runOnIdle {
+                    motion.value = 1f
+                    SoloistFront.active.value = false
+                    AudioEffects.setKaraoke(if (testSwap) 0.5f else 0f)
+                }
+                compose.waitForIdle()
+                compose.mainClock.autoAdvance = false
+                if (testCapsule) {
+                    fun cover() = compose.onNodeWithTag("player-cover", useUnmergedTree = true)
+                        .fetchSemanticsNode().boundsInRoot.top
+                    val capsule = compose.onNodeWithTag("airpods-capsule-body", useUnmergedTree = true)
+                    for (show in listOf(false, true)) {
+                        val before = cover()
+                        compose.runOnIdle { budsState.value = uiFixture().copy(enabled = show) }
+                        compose.mainClock.advanceTimeBy(64)
+                        val midway = cover()
+                        capsule.assertExists()
+                        val row = compose.onNodeWithTag("player-source-row", useUnmergedTree = true)
+                            .fetchSemanticsNode().boundsInRoot.height
+                        assertTrue("partial source height=$row", row > 0f && row < 48f)
+                        compose.mainClock.advanceTimeBy(1000)
+                        val after = cover()
+                        assertTrue("cover: $before -> $midway -> $after",
+                            midway > minOf(before, after) && midway < maxOf(before, after))
+                        if (show) capsule.assertIsDisplayed() else capsule.assertDoesNotExist()
+                    }
+                } else {
+                    mic.assertIsDisplayed()
+                    for (toFlac in listOf(true, false)) {
+                        compose.runOnIdle { SoloistFront.active.value = toFlac }
+                        repeat(32) { frame ->
+                            compose.mainClock.advanceTimeByFrame()
+                            fun shown(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true)
+                                .fetchSemanticsNodes().isNotEmpty()
+                            assertFalse("two badges at frame $frame, toFlac=$toFlac",
+                                shown("FLAC") && shown(context.getString(R.string.karaoke_on, 50)))
+                        }
+                        (if (toFlac) flac else mic).assertIsDisplayed()
+                    }
+                }
+                return
+            }
             for (dp in listOf(320, 1000)) for (buds in listOf(true, false)) for (mode in 0..2)
                 for (source in listOf("Playlist · Daily Mix 3", "ऐप", "Album · " + "Long name ".repeat(20))) {
                     compose.runOnIdle {
@@ -194,7 +242,7 @@ class S25LayoutTest {
         val mix = MainViewModel.PlaylistState(uri = "spotify:playlist:mix", tracks = listOf(song), mine = false)
         assertFalse(mix.canRemovePlaylistTrack(true, song.uri, 0))
         assertFalse(mix.copy(mine = null).canRemovePlaylistTrack(true, song.uri, 0))
-        val mine = mix.copy(mine = true)
+        val mine = mix.copy(mine = true, editable = true)
         assertTrue(mine.canRemovePlaylistTrack(true, song.uri, 0))
         assertTrue(mine.canRemovePlaylistTrack(true, song.uri, -1))
         assertFalse(mine.copy(loadingMore = true).canRemovePlaylistTrack(true, song.uri, 0))
@@ -203,5 +251,15 @@ class S25LayoutTest {
         assertFalse(mine.canRemovePlaylistTrack(false, song.uri, 0))
         assertFalse(mine.copy(kind = MainViewModel.DetailKind.ALBUM).canRemovePlaylistTrack(true, song.uri, 0))
         assertFalse(mine.copy(uri = "spotify:user:me:collection").canRemovePlaylistTrack(true, song.uri, 0))
+    }
+
+    @Test fun ownerNeedsExplicitItemEditPermissionEvenWithAnIndex() {
+        val song = dev.lelonio.square.data.CatalogTrack(uri = "spotify:track:one", name = "song", artist = "artist")
+        val page = MainViewModel.PlaylistState(uri = "spotify:playlist:private", tracks = listOf(song), mine = true)
+        for (index in listOf(-1, 0)) {
+            assertFalse(page.canRemovePlaylistTrack(true, song.uri, index))
+            assertFalse(page.copy(editable = false).canRemovePlaylistTrack(true, song.uri, index))
+            assertTrue(page.copy(editable = true).canRemovePlaylistTrack(true, song.uri, index))
+        }
     }
 }
