@@ -1,7 +1,9 @@
 package dev.lelonio.square.ui.settings
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.antigravity.fluidengine.diagnostics.FluidDiagnostics
 import dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsDataPage
@@ -18,6 +20,8 @@ import dev.antigravity.fluidengine.ui.fluid.LocalFluidLabels
 import dev.lelonio.square.R
 import dev.lelonio.square.ui.components.rememberAppWords
 import dev.lelonio.square.ui.theme.TintedEngineGroup
+import dev.lelonio.square.ui.theme.artworkGroupColors
+import dev.lelonio.square.ui.theme.artworkPageReference
 
 @Composable
 internal fun FluidifyProblemReportHost(lab: FluidLab? = null, content: @Composable () -> Unit) {
@@ -109,8 +113,13 @@ internal fun SettingsDiagnosticsGroup(diagnostics: FluidDiagnostics, onOpenData:
 
 @Composable
 internal fun SettingsDiagnosticsPage(diagnostics: FluidDiagnostics, onBack: () -> Unit) {
-    TintedEngineGroup {
-        FluidDiagnosticsDataPage(diagnostics, onBack, labels = localDiagnosticsLabels())
+    // This route is a sibling of SettingsScreen, so its headings need the same page protection.
+    MaterialTheme(colorScheme = artworkGroupColors(page = artworkPageReference())) {
+        TintedEngineGroup {
+            FluidDiagnosticsDataPage(
+                diagnostics, onBack, modifier = Modifier.settingsPageWash(), labels = localDiagnosticsLabels(),
+            )
+        }
     }
 }
 

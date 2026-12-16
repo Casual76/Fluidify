@@ -291,6 +291,7 @@ fun SettingsScreen(
     Box(
         Modifier
             .fillMaxSize()
+            .settingsPageWash()
             .fluidTitleCollapseOrigin(collapse),
     ) {
     LazyColumn(

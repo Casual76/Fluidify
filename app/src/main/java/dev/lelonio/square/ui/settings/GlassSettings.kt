@@ -1,7 +1,9 @@
 package dev.lelonio.square.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -9,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
@@ -29,6 +32,8 @@ import dev.antigravity.fluidengine.ui.fluid.FluidAppearanceStrings
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassPreference
 import dev.antigravity.fluidengine.ui.fluid.FluidSliderRow
 import dev.antigravity.fluidengine.ui.fluid.FluidToggleRow
+import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
@@ -38,6 +43,7 @@ import dev.lelonio.square.ui.Oklch
 import dev.lelonio.square.ui.actionAccent
 import dev.lelonio.square.ui.theme.artworkGroupColors
 import dev.lelonio.square.ui.theme.artworkGroupReference
+import dev.lelonio.square.ui.theme.artworkPageReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,11 +57,27 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+/**
+ * At the top of a dark page even white text can fall below 4.5:1 on a white sleeve. Fade the
+ * engine's photo scrim down the page only in this case. Glass keeps sampling the original ground.
+ */
+@Composable
+internal fun Modifier.settingsPageWash(): Modifier {
+    if (LocalFluidCanvasBackdrop.current == null) return this
+    val page = artworkPageReference()
+    if (Oklch.contrast(MaterialTheme.colorScheme.onSurface, page) >= 4.5f) return this
+    val scrim = GlassDefaults.barTintOnPhoto().overlay
+    return background(remember(scrim) { Brush.verticalGradient(listOf(scrim, Color.Transparent)) })
+}
+
 /** Keep the artwork hue on actions and switches, including the brand fallback on a grey cover. */
 @Composable
 internal fun settingsColors(): ColorScheme {
-    val panel = artworkGroupReference()
-    val colors = artworkGroupColors(panel)
+    // Engine sections share one secondary ink for their page captions and their group rows.
+    // A denser glass film at high system contrast only helps the rows.
+    val page = artworkPageReference()
+    val panel = artworkGroupReference(page)
+    val colors = artworkGroupColors(panel, page)
     val accent = actionAccent()
     return remember(colors, accent, panel) {
         val ink = colors.onSurface
