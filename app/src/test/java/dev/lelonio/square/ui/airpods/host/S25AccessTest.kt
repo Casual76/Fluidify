@@ -47,7 +47,9 @@ class S25AccessTest {
         override val lifecycle = LifecycleRegistry(this)
     }
 
-    private fun access(grant: Boolean, alreadyGranted: Boolean = false) {
+    private enum class Dismiss { Cancel, Back, Page }
+
+    private fun access(grant: Boolean, alreadyGranted: Boolean = false, dismiss: Dismiss? = null) {
         org.robolectric.shadows.ShadowProcess.setPid(41857)
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_BLUETOOTH, true)
         // Robolectric assigns the grant to the simulated process. Set its PID first.
@@ -85,18 +87,42 @@ class S25AccessTest {
         val host = AirPodsHost(app, owner)
         val binding = AirPodsHostBinding(AirPodsUiBinding(uiFixture(), {}, {}), host, false, null, {})
         var generation by mutableIntStateOf(0)
+        var page by mutableStateOf(false)
         try {
             compose.runOnIdle { screen.lifecycle.currentState = Lifecycle.State.RESUMED }
             compose.setContent {
                 SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
                     CompositionLocalProvider(LocalLifecycleOwner provides screen, LocalActivityResultRegistryOwner provides results) {
-                        key(generation) { AirPodsAccess(binding) }
+                        val ground = rememberGlassBackdrop()
+                        CompositionLocalProvider(LocalGlassBackdrop provides ground) {
+                            key(generation) { AirPodsAccess(binding) }
+                            if (page) AirPodsHostPage(binding, PaddingValues(), ground, true, {})
+                        }
                     }
                 }
             }
             compose.onNodeWithText(app.getString(R.string.airpods_feature_exclusive_summary)).assertIsDisplayed()
             assertEquals(0, requests)
             assertFalse(owner.hasAdmission())
+            if (dismiss != null) {
+                if (dismiss == Dismiss.Back) compose.runOnIdle {
+                    val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog
+                    dialog.onBackPressedDispatcher.onBackPressed()
+                } else compose.onNodeWithText(app.getString(R.string.cancel)).performClick()
+                val warning = compose.onNodeWithText(app.getString(R.string.airpods_feature_exclusive_summary))
+                warning.assertDoesNotExist()
+                assertFalse(owner.hasAdmission())
+                assertEquals(0, requests)
+                if (dismiss == Dismiss.Page) {
+                    compose.runOnIdle { page = true }
+                    compose.onNodeWithText(app.getString(R.string.airpods_feature_bluetooth_access))
+                        .performScrollTo().performClick()
+                } else {
+                    compose.runOnIdle { screen.lifecycle.currentState = Lifecycle.State.CREATED }
+                    compose.runOnIdle { generation++; screen.lifecycle.currentState = Lifecycle.State.RESUMED }
+                }
+                warning.assertIsDisplayed()
+            }
             compose.onNodeWithText(app.getString(R.string.batch_continue)).performClick()
             compose.waitUntil(5_000) { requests == expectedRequests && (!grant || owner.hasAdmission()) }
             compose.runOnIdle { screen.lifecycle.currentState = Lifecycle.State.CREATED }
@@ -135,4 +161,8 @@ class S25AccessTest {
         compose.runOnIdle { screen.lifecycle.currentState = Lifecycle.State.RESUMED }
         compose.runOnIdle { assertEquals(2, loads) }
     }
+
+    @Test fun cancelIsLimitedToThisOpening() = access(true, dismiss = Dismiss.Cancel)
+    @Test fun backIsLimitedToThisOpening() = access(true, alreadyGranted = true, dismiss = Dismiss.Back)
+    @Test fun pageCanReopenTheWarningWithoutANewOpening() = access(true, alreadyGranted = true, dismiss = Dismiss.Page)
 }

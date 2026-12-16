@@ -48,6 +48,7 @@ class AirPodsRuntimeStore(private val persistence: RuntimePersistence) {
         // A decoded map is mutable internally. Shared cache snapshots must not allow a caller
         // to bypass transaction/validation by casting a read-only collection to MutableMap.
         val snapshot = data.copy(
+            excludedFromDiscovery = java.util.Collections.unmodifiableSet(LinkedHashSet(data.excludedFromDiscovery)),
             pairs = java.util.Collections.unmodifiableMap(LinkedHashMap(data.pairs)),
             start = data.start.copy(
                 consumedExits = java.util.Collections.unmodifiableList(ArrayList(data.start.consumedExits)),
@@ -62,7 +63,8 @@ class AirPodsRuntimeStore(private val persistence: RuntimePersistence) {
         // Selection is explicit new setup intent, including reconfiguration of the same pair.
         // Cancel older removal authority atomically with selection, even if later unselected.
         val cancelled = data.pendingCleanup.filter { it.address == address }
-        data.copy(selectedPair = address, pairs = data.pairs + (address to (data.pairs[address] ?: PairSettings())),
+        data.copy(selectedPair = address, excludedFromDiscovery = data.excludedFromDiscovery - address,
+            pairs = data.pairs + (address to (data.pairs[address] ?: PairSettings())),
             pendingCleanup = data.pendingCleanup - cancelled.toSet(),
             cancelledCleanup = (data.cancelledCleanup + cancelled).takeLast(64)) to Unit
     }
@@ -73,6 +75,7 @@ class AirPodsRuntimeStore(private val persistence: RuntimePersistence) {
         require(data.selectedPair == expected && cleanup.address == expected)
         data.copy(selectedPair = null, pairs = data.pairs - expected,
             pendingCleanup = data.pendingCleanup + cleanup,
+            excludedFromDiscovery = data.excludedFromDiscovery + expected,
             start = data.start.copy(enabled = false, suppressUntilExplicitResume = true,
                 suppressReason = SuppressReason.UNPAIRED,
                 consentGeneration = Math.addExact(data.start.consentGeneration, 1))) to Unit

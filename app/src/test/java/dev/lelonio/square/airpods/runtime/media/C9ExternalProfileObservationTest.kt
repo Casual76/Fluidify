@@ -4,6 +4,8 @@ package dev.lelonio.square.airpods.runtime.media
 import android.Manifest
 import android.app.Application
 import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import dev.lelonio.square.airpods.runtime.android.platform.AndroidOrdinaryAudioProfile
 import dev.lelonio.square.airpods.runtime.automation.AutomationSession
 import dev.lelonio.square.airpods.runtime.storage.HostSettings
 import dev.lelonio.square.airpods.runtime.storage.PairAddress
@@ -81,5 +83,32 @@ class C9ExternalProfileObservationTest {
             port.updateSettings(settings)
             assertEquals(1, shadow.requests)
         } finally { port.stop() }
+    }
+
+    @Test fun ordinaryAudioClosesDisconnectedAndLateProxiesExactlyOnce() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT)
+        val adapter = app.getSystemService(BluetoothManager::class.java).adapter
+        val shadow = Shadow.extract<C9ProfileRequestShadow>(adapter)
+        fun proxy() = java.lang.reflect.Proxy.newProxyInstance(BluetoothProfile::class.java.classLoader,
+            arrayOf(BluetoothProfile::class.java)) { _, _, _ -> null } as BluetoothProfile
+        val port = AndroidOrdinaryAudioProfile(app)
+        val first = proxy()
+        val second = proxy()
+        val late = proxy()
+        check(port.prepare {})
+        val old = shadow.lastListener
+        old.onServiceConnected(BluetoothProfile.A2DP, first)
+        old.onServiceDisconnected(BluetoothProfile.A2DP)
+        assertEquals(1, shadow.released.size)
+        check(port.prepare {})
+        shadow.lastListener.onServiceConnected(BluetoothProfile.A2DP, second)
+        old.onServiceConnected(BluetoothProfile.A2DP, late)
+        port.close()
+        port.close()
+        assertEquals(3, shadow.released.size)
+        listOf(first, second, late).forEach { expected ->
+            assertEquals(1, shadow.released.count { it === expected })
+        }
     }
 }

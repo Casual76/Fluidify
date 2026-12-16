@@ -21,14 +21,16 @@ class AirPodsConnectionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED &&
             intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) == BluetoothProfile.STATE_CONNECTED)
-            restoreControls()
+            restoreControls(connectionEvent = true,
+                newLink = intent.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1) in
+                    setOf(BluetoothProfile.STATE_CONNECTING, BluetoothProfile.STATE_DISCONNECTED))
     }
 }
 
-private fun BroadcastReceiver.restoreControls() {
+private fun BroadcastReceiver.restoreControls(connectionEvent: Boolean = false, newLink: Boolean = false) {
     val runtime = AirPodsAndroidRuntime.get() ?: return
     val pending = goAsync()
-    runtime.onSystemRestart { pending?.finish() }
+    runtime.onSystemRestart(connectionEvent, newLink) { pending?.finish() }
 }
 
 internal fun setConnectionReceiverEnabled(context: Context, enabled: Boolean) {

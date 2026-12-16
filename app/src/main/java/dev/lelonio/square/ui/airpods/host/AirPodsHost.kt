@@ -271,11 +271,14 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
                     SetupAction.MEDIA_ACCESS -> !nls
                     SetupAction.COMPANION_ASSOCIATION -> selected && base.bluetoothGranted && companionFeature && associations != null && !alreadyAssociated
                     SetupAction.VERIFY_SELECTED -> !o.isFunctionalTest && selected && base.bluetoothGranted && base.profileConnected && !runtime.verifying
-                    SetupAction.ENABLE, SetupAction.RESUME -> !o.isFunctionalTest && configured && base.profileConnected
+                    SetupAction.ENABLE -> !o.isFunctionalTest && configured && base.profileConnected
+                    SetupAction.RESUME -> !o.isFunctionalTest && if (selected) configured && base.profileConnected
+                        else base.suppressed && base.productGatePassed && base.bluetoothGranted &&
+                            context.getSharedPreferences("airpods_access", Context.MODE_PRIVATE).getBoolean("noticeAccepted", false)
                     SetupAction.CONNECT -> configured && !base.suppressed && data.start.enabled && !base.profileConnected
                     SetupAction.DISCONNECT -> configured && !base.suppressed && data.start.enabled && base.profileConnected
                     SetupAction.DISABLE, SetupAction.STOP -> selected
-                    SetupAction.FORGET -> selected
+                    SetupAction.FORGET -> selected || (!o.isFunctionalTest && runtime.active && runtime.verifying)
                     SetupAction.RETRY_CLEANUP -> data.pendingCleanup.isNotEmpty()
                     SetupAction.BLUETOOTH_SETTINGS, SetupAction.TILE_INSTRUCTIONS -> true
                     SetupAction.INFORMATION -> base.controlsReady

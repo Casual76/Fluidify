@@ -72,8 +72,8 @@ data class AirPodsUiState(
 
 ) {
 
-    // A verification recorded on an older build still counts: the first session after
-    // an OTA re-records it with the current fingerprint (silent re-verification).
+    // A previous build still identifies this pair. The host withholds controls while
+    // the new session waits for fresh verification after an Android update.
     val verified get() = pair.verification != null
 
     val testAuthorized get() = functionalAuthority?.permits(domain.generation) == true

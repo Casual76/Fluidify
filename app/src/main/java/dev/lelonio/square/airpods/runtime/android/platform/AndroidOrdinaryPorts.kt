@@ -26,6 +26,7 @@ class AndroidOrdinaryAudioProfile(context: Context) : AudioProfilePort {
     private val adapter: BluetoothAdapter? get() = context.getSystemService(BluetoothManager::class.java)?.adapter
     private var proxy: BluetoothProfile? = null
     private var preparing = false
+    private var requestId = 0L
     private var closed = false
     private var onReady: (() -> Unit)? = null
 
@@ -39,7 +40,8 @@ class AndroidOrdinaryAudioProfile(context: Context) : AudioProfilePort {
     @Synchronized override fun ready() = !closed && proxy != null
 
     @Synchronized override fun prepare(onReady: () -> Unit): Boolean {
-        if (closed || preparing || !permitted() || Build.VERSION.SDK_INT !in 26..37) return false
+        if (closed || preparing || proxy != null || !permitted() || Build.VERSION.SDK_INT !in 26..37) return false
+        val id = ++requestId
         preparing = true
         this.onReady = onReady
         val accepted = try {
@@ -47,9 +49,12 @@ class AndroidOrdinaryAudioProfile(context: Context) : AudioProfilePort {
                 override fun onServiceConnected(profile: Int, arrived: BluetoothProfile) {
                     val continuation: (() -> Unit)?
                     synchronized(this@AndroidOrdinaryAudioProfile) {
-                        if (closed || profile != BluetoothProfile.A2DP) {
-                            adapter?.closeProfileProxy(profile, arrived)
+                        if (closed || id != requestId || profile != BluetoothProfile.A2DP) {
+                            runCatching { adapter?.closeProfileProxy(profile, arrived) }
                             return
+                        }
+                        proxy?.takeUnless { it === arrived }?.let { old ->
+                            runCatching { adapter?.closeProfileProxy(profile, old) }
                         }
                         proxy = arrived; preparing = false
                         continuation = this@AndroidOrdinaryAudioProfile.onReady
@@ -58,13 +63,18 @@ class AndroidOrdinaryAudioProfile(context: Context) : AudioProfilePort {
                     continuation?.invoke()
                 }
                 override fun onServiceDisconnected(profile: Int) {
-                    synchronized(this@AndroidOrdinaryAudioProfile) {
-                        proxy = null; preparing = false
+                    val old = synchronized(this@AndroidOrdinaryAudioProfile) {
+                        if (id != requestId || profile != BluetoothProfile.A2DP) return
+                        requestId++
+                        preparing = false
+                        this@AndroidOrdinaryAudioProfile.onReady = null
+                        proxy.also { proxy = null }
                     }
+                    if (old != null) runCatching { adapter?.closeProfileProxy(profile, old) }
                 }
             }, BluetoothProfile.A2DP) == true
         } catch (_: RuntimeException) { false }
-        if (!accepted) { preparing = false; this.onReady = null }
+        if (!accepted) { requestId++; preparing = false; this.onReady = null }
         return accepted
     }
 

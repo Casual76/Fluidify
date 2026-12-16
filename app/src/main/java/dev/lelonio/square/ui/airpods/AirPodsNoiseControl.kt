@@ -69,7 +69,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -123,19 +126,24 @@ internal fun AirPodsNoiseControl(
         // A wide word only changes its own label. Measure using the actual
         // density/font scale, reserving a pixel for weighted-row rounding.
         val slotTextWidth = (slotWidthPx - with(density) { 4.dp.toPx() } - 1f).coerceAtLeast(1f)
-        val lines = remember(labels, slotTextWidth, labelStyle, measurer) {
+        val lines = remember(labels, slotTextWidth, labelStyle, measurer, density) {
+            val bounds = Constraints(maxWidth = slotTextWidth.toInt().coerceAtLeast(1))
             labels.map { label ->
-                val text = noiseControlLabelLines(label, slotTextWidth) {
+                val balanced = noiseControlLabelLines(label, slotTextWidth) {
                     measurer.measure(it, labelStyle).size.width.toFloat()
                 }
-                var style = labelStyle
-                var width = measurer.measure(text, style).size.width
-                while (width > slotTextWidth && style.fontSize.value > 3f) {
-                    val scale = (slotTextWidth / width).coerceAtMost(0.97f)
-                    style = style.copy(fontSize = style.fontSize * scale, letterSpacing = 0.sp)
-                    width = measurer.measure(text, style).size.width
+                // Prefer whole words. If two lines no longer fit at the minimum size,
+                // let Android break the original label using the active locale.
+                val width = measurer.measure(balanced, labelStyle).size.width
+                val scale = (slotTextWidth / width.coerceAtLeast(1)).coerceIn(0.8f, 1f)
+                val style = if (scale == 1f) labelStyle else labelStyle.copy(
+                    fontSize = labelStyle.fontSize * scale, letterSpacing = 0.sp)
+                if (measurer.measure(balanced, style).size.width <= slotTextWidth) balanced to style
+                else {
+                    val localized = style.copy(lineBreak = LineBreak.Paragraph, hyphens = Hyphens.Auto)
+                    val wrapped = measurer.measure(label, localized, constraints = bounds)
+                    label to if (wrapped.lineCount <= 3) localized else style
                 }
-                text to style
             }
         }
         val effectiveIndex = shown.indexOf(effective)
@@ -255,7 +263,7 @@ internal fun AirPodsNoiseControl(
             Row(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("$tagPrefix-labels").clearAndSetSemantics { }) {
                 lines.forEachIndexed { index, (text, style) ->
                     val mode = shown[index]
-                    Text(text, style = style, textAlign = TextAlign.Center, maxLines = 2,
+                    Text(text, style = style, textAlign = TextAlign.Center, maxLines = 3,
                         modifier = Modifier.weight(1f).testTag("$tagPrefix-label-${mode.wire}")
                             .fluidRowPressable(onClick = onRequest(mode), shape = FluidCapsuleShape)
                             .padding(horizontal = 2.dp))
@@ -265,11 +273,9 @@ internal fun AirPodsNoiseControl(
     }
 }
 
-/** Find the two shortest balanced lines without breaking a word. The German compound
- * has a natural boundary between its two nouns. */
+/** Balance two lines at word boundaries before trying the platform's line breaker. */
 internal fun noiseControlLabelLines(label: String, width: Float, measure: (String) -> Float): String {
     if (measure(label) <= width) return label
-    if (label == "Geräuschunterdrückung") return "Geräusch-\nunterdrückung"
     val split = label.indices.filter { label[it] == ' ' }.minByOrNull {
         maxOf(measure(label.substring(0, it)), measure(label.substring(it + 1)))
     } ?: return label

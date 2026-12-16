@@ -167,7 +167,8 @@ class AirPodsStartGate(
             val generation = Math.addExact(data.start.consentGeneration, 1)
             val acknowledged = bounded(data.start.explicitlyAcknowledged + records)
             val consumed = bounded(data.start.consumedExits + records)
-            data.copy(start = data.start.copy(enabled = true, suppressUntilExplicitResume = false,
+            // Resuming discovery alone must not enable an unverified pair.
+            data.copy(start = data.start.copy(enabled = data.selectedPair != null, suppressUntilExplicitResume = false,
                 suppressReason = null, consentGeneration = generation,
                 explicitlyAcknowledged = acknowledged, consumedExits = consumed,
                 lastExplicitlyAcknowledged = records.maxByOrNull { it.timestampMillis } ?: data.start.lastExplicitlyAcknowledged,
@@ -224,10 +225,8 @@ class AirPodsStartGate(
                 admission.productConformance || !qualificationEntitled(admission)) return denied(GateReason.SETUP_REQUIRED)
         } else if (!admission.productConformance || (!probe && pair?.verification == null))
             return denied(GateReason.SETUP_REQUIRED)
-        // A verified pair whose conformanceBuild predates an OTA is admitted as a silent
-        // re-verification session: the owner re-records verification with the current
-        // build on SUBSCRIBED. LibrePods has no fingerprint gate at all; blocking every
-        // control after each system update until a manual Setup is the reported bug.
+        // An older fingerprint admits a bounded probe. Controls wait for a current
+        // subscription, recognized identity and an independent observation.
         if (!admission.bluetoothPermission) return denied(GateReason.PERMISSION_DENIED)
         if (!admission.bonded) return denied(GateReason.NOT_BONDED)
         if (!admission.actuallyConnected) return denied(GateReason.NOT_CONNECTED)

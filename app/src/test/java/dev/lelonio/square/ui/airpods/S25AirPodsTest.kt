@@ -162,4 +162,39 @@ class S25AirPodsTest {
             host.close()
         }
     }
+
+    @Test @Config(qualifiers = "de-w360dp-h800dp-mdpi")
+    fun germanNoiseLabelsRespectLargeText() = largeLabels("Geräuschunterdrückung")
+
+    @Test @Config(qualifiers = "hi-w360dp-h800dp-mdpi")
+    fun hindiNoiseLabelsRespectLargeText() = largeLabels("शोर कम करना")
+
+    private fun largeLabels(anc: String) {
+        assertEquals(anc, context.getString(R.string.airpods_feature_mode_anc))
+        var scale by mutableFloatStateOf(1.5f)
+        var minimum = 0f
+        mount {
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
+                androidx.compose.ui.unit.Density(1f, scale)) {
+                minimum = androidx.compose.material3.MaterialTheme.typography.labelSmall.fontSize.value * 0.8f
+                ModeControl(uiFixture(), {}, "quick")
+            }
+        }
+        for (size in listOf(1.5f, 2f)) {
+            compose.runOnIdle { scale = size }
+            for (mode in ListeningMode.entries) {
+                val layouts = mutableListOf<TextLayoutResult>()
+                compose.onNodeWithTag("quick-label-${mode.wire}", useUnmergedTree = true)
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                val layout = layouts.single()
+                val font = layout.layoutInput.style.fontSize.value
+                val text = layout.layoutInput.text.text
+                assertTrue("$text at $size: $font < $minimum", font >= minimum)
+                assertFalse("$text at $size: ${layout.lineCount} lines", layout.hasVisualOverflow)
+                assertTrue(layout.lineCount <= 3)
+                if (mode == ListeningMode.ANC)
+                    assertEquals(anc.replace(" ", ""), text.filter { it.isLetter() || it.category.name.endsWith("MARK") })
+            }
+        }
+    }
 }

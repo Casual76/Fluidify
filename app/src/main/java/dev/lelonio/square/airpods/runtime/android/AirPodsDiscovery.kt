@@ -10,7 +10,9 @@ internal fun automaticPair(data: AirPodsRuntimeData, connected: List<ConnectedAu
     if (data.start.suppressUntilExplicitResume) return null
     val selected = data.selectedPair
     if (selected != null && !data.start.enabled) return null // unfinished manual setup
-    val available = connected.filter { audio -> data.pendingCleanup.none { it.address == audio.pair } }
+    val available = connected.filter { audio ->
+        audio.pair !in data.excludedFromDiscovery && data.pendingCleanup.none { it.address == audio.pair }
+    }
     val verified = available.filter { data.pairs[it.pair]?.verification != null }
     if (verified.isNotEmpty())
         return verified.firstOrNull { it.pair == selected }?.pair ?: verified.singleOrNull()?.pair

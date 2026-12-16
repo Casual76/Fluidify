@@ -22,6 +22,7 @@ class AirPodsCleanupPersistenceTest {
         assertNull(data.selectedPair); assertTrue(data.pairs.isEmpty()); assertFalse(data.start.enabled)
         assertTrue(data.start.suppressUntilExplicitResume); assertEquals(listOf(target()), data.pendingCleanup)
         assertFalse(data.toString().contains(pair.value))
+        assertTrue(pair in data.excludedFromDiscovery)
         recreated.completeCleanup(target()).getOrThrow()
         assertTrue(AirPodsRuntimeStore(disk).snapshot().getOrThrow().pendingCleanup.isEmpty())
     }
@@ -32,12 +33,12 @@ class AirPodsCleanupPersistenceTest {
         assertArrayEquals(before, disk.bytes); assertEquals(pair, store.snapshot().getOrThrow().selectedPair)
     }
     @Test fun legacyVersionsMigrateWithoutInventingCleanupIdentityOrConsent() {
-        // Empty v4 cleanup and cancellation trailers total eight bytes; preceding bytes retain the v1/v2 format.
-        for (version in listOf(1, 2)) {
+        // v3 cleanup, v4 cancellation and v5 exclusion counts are four bytes each.
+        for (version in listOf(1, 2, 3, 4)) {
             val encoded = AirPodsRuntimeCodec.encode(AirPodsRuntimeData())
-            val old = encoded.copyOf(encoded.size - 8).also { it[7] = version.toByte() }
+            val old = encoded.copyOf(encoded.size - (5 - maxOf(version, 2)) * 4).also { it[7] = version.toByte() }
             val data = AirPodsRuntimeCodec.decode(old)
-            assertEquals(4, data.schemaVersion); assertTrue(data.pendingCleanup.isEmpty())
+            assertEquals(5, data.schemaVersion); assertTrue(data.excludedFromDiscovery.isEmpty()); assertTrue(data.pendingCleanup.isEmpty())
             assertFalse(data.start.enabled); assertNull(data.selectedPair); assertTrue(data.pairs.isEmpty())
             assertEquals(data, AirPodsRuntimeCodec.decode(AirPodsRuntimeCodec.encode(data)))
         }
@@ -64,6 +65,7 @@ class AirPodsCleanupPersistenceTest {
         store.select(PairAddress("AA:BB:CC:DD:EE:02")).getOrThrow()
         val restored = AirPodsRuntimeStore(disk).snapshot().getOrThrow()
         assertTrue(restored.pendingCleanup.isEmpty())
+        assertFalse(pair in restored.excludedFromDiscovery)
         assertEquals(listOf(target()), restored.cancelledCleanup)
     }
     @Test fun failedNewSetupCommitRetainsRemovalAndDoesNotRecordCancellation() {

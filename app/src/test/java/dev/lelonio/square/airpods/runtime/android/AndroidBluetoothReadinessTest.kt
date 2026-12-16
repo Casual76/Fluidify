@@ -2,6 +2,7 @@
 package dev.lelonio.square.airpods.runtime.android
 
 import android.app.Application
+import dev.lelonio.square.airpods.runtime.media.C9ProfileRequestShadow
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothDevice
 import android.os.ParcelUuid
@@ -39,13 +40,14 @@ class AndroidBluetoothReadinessTest {
         lateinit var listener: BluetoothProfile.ServiceListener
         val facts = AndroidBluetoothFacts(context, releaseProfile = {}) { listener = it; true }
         val adapter = requireNotNull(facts.adapter)
+        shadowOf(adapter).setState(android.bluetooth.BluetoothAdapter.STATE_ON)
         val copy = adapter.getRemoteDevice("AA:BB:CC:DD:EE:01")
         val buds = adapter.getRemoteDevice("AA:BB:CC:DD:EE:02")
         shadowOf(copy).setName("AirPods Pro")
         shadowOf(copy).setBondState(BluetoothDevice.BOND_BONDED)
         shadowOf(copy).setUuids(emptyArray())
         shadowOf(adapter).setBondedDevices(setOf(copy))
-        assertFalse(facts.hasBondedAacp())
+        assertEquals(false, facts.hasBondedAacp())
         facts.prepare()
         listener.onServiceConnected(BluetoothProfile.A2DP, profile(listOf(copy)))
         assertNull(automaticPair(AirPodsRuntimeData(), facts.connectedAudio()!!))
@@ -53,7 +55,8 @@ class AndroidBluetoothReadinessTest {
         shadowOf(buds).setBondState(BluetoothDevice.BOND_BONDED)
         shadowOf(buds).setUuids(arrayOf(ParcelUuid.fromString(AirPodsSocket.SERVICE_UUID)))
         shadowOf(adapter).setBondedDevices(setOf(copy, buds))
-        assertTrue(facts.hasBondedAacp())
+        assertEquals(true, facts.hasBondedAacp())
+        assertEquals(false, facts.hasBondedAacp(setOf(PairAddress(buds.address))))
         listener.onServiceConnected(BluetoothProfile.A2DP, profile(listOf(copy, buds)))
         assertEquals(PairAddress(buds.address), automaticPair(AirPodsRuntimeData(), facts.connectedAudio()!!))
     }
@@ -114,5 +117,48 @@ class AndroidBluetoothReadinessTest {
         facts.bond(pair); facts.bonded(pair)
         assertEquals(0, requests)
         assertEquals(ProfileConnection.UNRESOLVED, facts.connection(pair))
+    }
+
+    @Test @Config(shadows = [C9ProfileRequestShadow::class])
+    fun bluetoothOffIsNotAnUnpairAndAnUnavailableProfileIsNotEmpty() {
+        lateinit var listener: BluetoothProfile.ServiceListener
+        val facts = AndroidBluetoothFacts(context, releaseProfile = {}) { listener = it; true }
+        val adapter = requireNotNull(facts.adapter)
+        val pair = PairAddress("AA:BB:CC:DD:EE:01")
+        val device = adapter.getRemoteDevice(pair.value)
+        shadowOf(adapter).setState(android.bluetooth.BluetoothAdapter.STATE_ON)
+        shadowOf(device).setBondState(BluetoothDevice.BOND_BONDED)
+        shadowOf(adapter).setBondedDevices(setOf(device))
+        facts.prepare()
+        listener.onServiceConnected(BluetoothProfile.A2DP, profile())
+        assertEquals(BondFact.BONDED, facts.bond(pair))
+        assertTrue(facts.connectedAudio()!!.isEmpty())
+        shadowOf(adapter).setState(android.bluetooth.BluetoothAdapter.STATE_OFF)
+        shadowOf(device).setBondState(BluetoothDevice.BOND_NONE)
+        assertEquals(BondFact.UNKNOWN, facts.bond(pair))
+        assertNull(facts.connectedAudio())
+        assertNull(facts.hasBondedAacp())
+        assertEquals(BondFact.UNKNOWN, AndroidBluetoothFacts(context).bond(pair))
+        shadowOf(adapter).setState(android.bluetooth.BluetoothAdapter.STATE_ON)
+        shadowOf(device).setBondState(BluetoothDevice.BOND_BONDED)
+        assertEquals(BondFact.BONDED, facts.bond(pair))
+        shadowOf(adapter).setBondedDevices(emptySet())
+        shadowOf(device).setBondState(BluetoothDevice.BOND_NONE)
+        assertEquals(BondFact.NONE, facts.bond(pair))
+    }
+
+    @Test @Config(shadows = [C9ProfileRequestShadow::class])
+    fun serviceLossWithAdapterStillOnCannotConfirmUnpairing() {
+        val facts = AndroidBluetoothFacts(context)
+        val adapter = requireNotNull(facts.adapter)
+        val shadow = org.robolectric.shadow.api.Shadow.extract<C9ProfileRequestShadow>(adapter)
+        shadow.setState(android.bluetooth.BluetoothAdapter.STATE_ON)
+        shadow.setBondedDevices(emptySet())
+        val address = PairAddress("AA:BB:CC:DD:EE:01")
+        shadowOf(adapter.getRemoteDevice(address.value)).setBondState(BluetoothDevice.BOND_NONE)
+        shadow.capacity = -1
+        assertEquals(BondFact.UNKNOWN, facts.bond(address))
+        shadow.capacity = 1
+        assertEquals(BondFact.NONE, facts.bond(address))
     }
 }

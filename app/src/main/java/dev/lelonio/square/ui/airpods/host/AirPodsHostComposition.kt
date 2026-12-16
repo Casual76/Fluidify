@@ -129,7 +129,13 @@ internal fun rememberAirPodsHostBinding(
     val quick = remember(host) { mutableStateOf(false) }
     val origin = remember(host) { mutableStateOf<Rect?>(null) }
     fun result() { scope.launch { host.permissionsChanged() } }
-    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result() }
+    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        scope.launch {
+            host.permissionsChanged()
+            if (grants[Manifest.permission.BLUETOOTH_CONNECT] == true &&
+                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) host.owner?.discover()
+        }
+    }
     val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result() }
     val association = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result() }
     val failureText = stringResource(R.string.airpods_host_platform_failure)
@@ -243,7 +249,15 @@ fun AirPodsHostPage(host: AirPodsHostBinding, padding: PaddingValues, backdrop: 
         onDispose { host.host.owner?.setSetupVisible(false) }
     }
     // The main page and the page behind one of its rows; the back closes the inner one first.
-    AirPodsSettingsPages(host.binding.state, host.binding.dispatch, padding, backdrop, onBack,
+    val requestNotice = AirPodsAccess(host, automatic = false)
+    val state = host.binding.state
+    val page = if (requestNotice == null) state else state.copy(
+        availability = state.availability + ("setup.BLUETOOTH_PERMISSION" to UiAvailability(true)))
+    AirPodsSettingsPages(page, { action ->
+        if (requestNotice != null && action == AirPodsUiAction.Setup(SetupAction.BLUETOOTH_PERMISSION))
+            requestNotice()
+        else host.binding.dispatch(action)
+    }, padding, backdrop, onBack,
         loadManualCandidates = host.host::refreshCandidates,
         notice = if(host.host.owner == null) stringResource(R.string.airpods_host_absent) else null)
 }
@@ -277,15 +291,23 @@ fun AirPodsHostQuick(host: AirPodsHostBinding, openSettings: () -> Unit) {
  * Ask once in the resumed music UI, never while signing in or from a receiver.
  * A denial can be revisited deliberately from the AirPods page. */
 @Composable
-internal fun AirPodsAccess(binding: AirPodsHostBinding) {
+internal fun AirPodsAccess(binding: AirPodsHostBinding, automatic: Boolean = true): (() -> Unit)? {
     val host = binding.host
-    val owner = host.owner ?: return
-    if (owner.isFunctionalTest) return
+    val owner = host.owner ?: return null
+    if (owner.isFunctionalTest) return null
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     val prefs = remember(context) { context.getSharedPreferences("airpods_access", android.content.Context.MODE_PRIVATE) }
     var notice by remember(host) { mutableStateOf(false) }
+    var accepted by remember(prefs) { mutableStateOf(prefs.getBoolean("noticeAccepted", false)) }
+    DisposableEffect(prefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "noticeAccepted") accepted = prefs.getBoolean(key, false)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     fun granted() = Build.VERSION.SDK_INT < 31 ||
         context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED
     suspend fun refreshGranted() {
@@ -295,21 +317,18 @@ internal fun AirPodsAccess(binding: AirPodsHostBinding) {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if (allowed) scope.launch { refreshGranted() }
     }
-    LaunchedEffect(host, lifecycle) {
+    if (automatic) LaunchedEffect(host, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            val asked = prefs.getBoolean("asked", false)
             when {
-                prefs.getBoolean("noticeAccepted", false) && granted() -> refreshGranted()
-                !granted() && asked -> host.permissionsChanged()
-                !prefs.getBoolean("dismissed", false) &&
+                !prefs.getBoolean("noticeAccepted", false) &&
                     context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH) -> notice = true
+                granted() -> refreshGranted()
+                prefs.getBoolean("asked", false) -> host.permissionsChanged()
             }
         }
     }
-    fun dismiss() {
-        prefs.edit().putBoolean("dismissed", true).apply()
-        notice = false
-    }
+    // Cancel, Back and outside taps dismiss only the current presentation.
+    fun dismiss() { notice = false }
     val title = stringResource(R.string.airpods_feature_title)
     val message = stringResource(R.string.airpods_feature_exclusive_summary)
     val cancel = stringResource(R.string.cancel)
@@ -319,11 +338,13 @@ internal fun AirPodsAccess(binding: AirPodsHostBinding) {
             listOf(FluidAlertAction(cancel, ::dismiss), FluidAlertAction(proceed, {
                 if (notice && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                     notice = false
-                    val request = !granted() && !prefs.getBoolean("asked", false)
-                    prefs.edit().putBoolean("noticeAccepted", true).putBoolean("asked", true).apply()
+                    val request = !granted()
+                    accepted = true
+                    prefs.edit().remove("dismissed").putBoolean("noticeAccepted", true).putBoolean("asked", true).apply()
                     if (request) launcher.launch(Manifest.permission.BLUETOOTH_CONNECT)
                     else if (granted()) scope.launch { refreshGranted() }
                 }
             }, FluidAlertAction.Emphasis.Preferred))
         })
+    return if (automatic || accepted) null else ({ notice = true })
 }

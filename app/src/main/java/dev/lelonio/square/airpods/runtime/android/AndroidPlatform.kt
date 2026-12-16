@@ -43,7 +43,8 @@ interface BluetoothRuntimeFacts {
     fun bonded(address: PairAddress) = bond(address) == BondFact.BONDED
     fun connection(address: PairAddress): ProfileConnection
     fun connected(address: PairAddress) = connection(address) == ProfileConnection.CONNECTED
-    fun hasBondedAacp(): Boolean = false
+    /** Null means that Android cannot currently report bonds. Keep the last subscription. */
+    fun hasBondedAacp(excluded: Set<PairAddress> = emptySet()): Boolean? = false
     /** Null while A2DP is unavailable. */
     fun connectedAudio(): List<ConnectedAudio>? = emptyList()
     fun prepare()
@@ -111,11 +112,33 @@ class AndroidBluetoothFacts @JvmOverloads constructor(private val context: Conte
     }
     override fun permitted() = Build.VERSION.SDK_INT < 31 || context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
     override fun device(address: PairAddress): BluetoothDevice? = if (permitted()) adapter?.getRemoteDevice(address.value) else null
+    /** The manager can still report STATE_ON while the Bluetooth service is gone.
+     * Both bond queries then return empty defaults. From API 33 the audio capacity
+     * query distinguishes a missing service (-1) from a working adapter. On older
+     * releases require a live profile before trusting an empty bond table. */
+    private fun BluetoothAdapter.confirmedBonds(): Set<BluetoothDevice>? {
+        if (!isEnabled) return null
+        val bonds = bondedDevices ?: return null
+        if (bonds.isEmpty()) {
+            if (Build.VERSION.SDK_INT >= 33) {
+                if (maxConnectedAudioDevices < 1) return null
+            } else if (a2dp == null) return null
+        }
+        return bonds.takeIf { isEnabled && permitted() }
+    }
+
     override fun bond(address: PairAddress): BondFact = runCatching {
-        if (!permitted()) return BondFact.UNKNOWN
-        when (device(address)?.bondState) {
+        val bt = adapter ?: return BondFact.UNKNOWN
+        if (!permitted() || !bt.isEnabled) return BondFact.UNKNOWN
+        val remote = bt.getRemoteDevice(address.value)
+        when (remote.bondState) {
             BluetoothDevice.BOND_BONDED -> BondFact.BONDED
-            BluetoothDevice.BOND_NONE -> BondFact.NONE
+            // getBondState also returns NONE when the Bluetooth service is down.
+            // Require a second, successful adapter query before erasing user settings.
+            BluetoothDevice.BOND_NONE -> {
+                val bonds = bt.confirmedBonds() ?: return BondFact.UNKNOWN
+                if (remote !in bonds) BondFact.NONE else BondFact.UNKNOWN
+            }
             BluetoothDevice.BOND_BONDING -> BondFact.BONDING
             else -> BondFact.UNKNOWN
         }
@@ -123,25 +146,33 @@ class AndroidBluetoothFacts @JvmOverloads constructor(private val context: Conte
     private fun BluetoothDevice.hasAacp() = uuids.orEmpty().any {
         it.toString().equals(dev.lelonio.square.airpods.AirPodsSocket.SERVICE_UUID, ignoreCase = true)
     }
-    override fun hasBondedAacp(): Boolean = permitted() && runCatching {
-        adapter?.bondedDevices.orEmpty().any { it.hasAacp() }
-    }.getOrDefault(false)
+    override fun hasBondedAacp(excluded: Set<PairAddress>): Boolean? = runCatching {
+        val bt = adapter ?: return null
+        if (!permitted() || !bt.isEnabled) return null
+        val bonds = bt.confirmedBonds() ?: return null
+        val found = bonds.any { PairAddress(it.address) !in excluded && it.hasAacp() }
+        found.takeIf { permitted() && bt.isEnabled }
+    }.getOrNull()
     override fun connectedAudio(): List<ConnectedAudio>? {
         if (!permitted()) return emptyList()
         val proxy = a2dp ?: return null
         return runCatching {
+            if (adapter?.isEnabled != true) return null
             proxy.connectedDevices.mapNotNull { device ->
                 val pair = PairAddress(device.address)
                 if (!bonded(pair)) return@mapNotNull null
                 ConnectedAudio(pair, device.hasAacp())
             }
-        }.getOrDefault(emptyList())
+        }.getOrNull()
     }
     override fun connection(address: PairAddress): ProfileConnection {
         if (!permitted()) return ProfileConnection.DISCONNECTED
         val proxy = a2dp ?: return ProfileConnection.UNRESOLVED
-        return if (runCatching { adapter?.isEnabled == true && proxy.connectedDevices.any { it.address.equals(address.value, true) } }.getOrDefault(false))
-            ProfileConnection.CONNECTED else ProfileConnection.DISCONNECTED
+        return runCatching {
+            if (adapter?.isEnabled != true) ProfileConnection.UNRESOLVED
+            else if (proxy.connectedDevices.any { it.address.equals(address.value, true) }) ProfileConnection.CONNECTED
+            else ProfileConnection.DISCONNECTED
+        }.getOrDefault(ProfileConnection.UNRESOLVED)
     }
     /** Public A2DP API has no ordinary connect/disconnect method. Explicit Settings fallback. */
     override fun audioSettingsIntent() = Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)

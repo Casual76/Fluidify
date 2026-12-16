@@ -9,8 +9,7 @@ import dev.lelonio.square.airpods.AacpStage
 import dev.lelonio.square.airpods.runtime.android.*
 import dev.lelonio.square.airpods.runtime.lifecycle.ExitHistory
 import dev.lelonio.square.airpods.runtime.lifecycle.ExitHistoryProvider
-import dev.lelonio.square.airpods.runtime.storage.HostSettings
-import dev.lelonio.square.airpods.runtime.storage.RuntimePersistence
+import dev.lelonio.square.airpods.runtime.storage.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.*
@@ -27,15 +26,38 @@ import org.robolectric.util.ReflectionHelpers
 @Config(application = Application::class, sdk = [35],
     instrumentedPackages = ["dev.lelonio.square.airpods"], shadows = [HostProtocolSocketShadow::class])
 class S25DiscoveryTest {
-    @Test fun firstAutomaticConnectionVerifiesOnTheSameSocketWithoutChangingTheHeadphones() {
+    private enum class Scenario { First, Fail, Forget, Unknown, Preferred, Sticky, Stop, Update, Expiry }
+
+    @Test fun firstAutomaticConnectionVerifiesOnTheSameSocketWithoutChangingTheHeadphones() = probe(Scenario.First)
+    @Test fun failureDropsUnverifiedInformation() = probe(Scenario.Fail)
+    @Test fun forgetDropsUnverifiedInformation() = probe(Scenario.Forget)
+    @Test fun unknownModelClosesWithoutWaitingAndIsNotAutomaticallyProbedAgain() = probe(Scenario.Unknown)
+    @Test fun verifiedPairReturningDuringProbeRetainsPriority() = probe(Scenario.Preferred)
+    @Test fun stickyRestartRebuildsAdmissionFromPersistedConsent() = probe(Scenario.Sticky)
+    @Test fun resumeOfferedAfterStopDuringProbe() = probe(Scenario.Stop)
+
+    @Test fun updateRequiresCurrentIdentityAndIndependentData() = probe(Scenario.Update)
+    @Test fun missingEvidenceAfterUpdateExpiresWithoutForgetting() = probe(Scenario.Expiry)
+
+    private fun probe(scenario: Scenario) {
         HostProtocolFixture().use { f ->
             val pair = HostProtocolFixture.PAIR
+            val preferred = PairAddress("02:00:00:00:00:52")
+            val returned = java.util.concurrent.atomic.AtomicBoolean()
             val facts = object : BluetoothRuntimeFacts by f.facts {
-                override fun connectedAudio() = listOf(ConnectedAudio(pair, true))
+                override fun connectedAudio() = buildList {
+                    add(ConnectedAudio(pair, true))
+                    if (returned.get()) add(ConnectedAudio(preferred, false))
+                }
+                override fun connection(address: PairAddress) =
+                    if (address == preferred && !returned.get()) ProfileConnection.DISCONNECTED else ProfileConnection.CONNECTED
+                override fun connected(address: PairAddress) = connection(address) == ProfileConnection.CONNECTED
             }
             val visible = MutableStateFlow(true)
+            val update = scenario == Scenario.Update || scenario == Scenario.Expiry
             val owner = AirPodsAndroidController(f.context, visible, { true }, null,
                 factsOverride = facts, exitHistoryOverride = ExitHistoryProvider { ExitHistory.Available(emptyList()) },
+                verificationWindowMs = if (scenario == Scenario.Expiry) 2_000 else 30_000,
                 persistenceOverride = object : RuntimePersistence {
                     var bytes: ByteArray? = null
                     override fun read() = bytes?.clone()
@@ -43,29 +65,113 @@ class S25DiscoveryTest {
                 })
             val host = AirPodsHost(f.context, owner)
             val service = Robolectric.buildService(AirPodsControlService::class.java)
+            var destroyed = false
+            fun destroyService() {
+                if (!destroyed) {
+                    destroyed = true
+                    service.destroy()
+                }
+            }
             try {
                 f.installHostBluetooth(host)
                 f.context.getSharedPreferences("airpods_access", 0).edit().putBoolean("noticeAccepted", true).commit()
-                runBlocking { owner.discover() }
-                visible.value = false
-                assertTrue(owner.hasAdmission())
+                if (scenario == Scenario.Preferred || scenario == Scenario.Sticky || update) {
+                    val previous = if (scenario == Scenario.Preferred) preferred else pair
+                    owner.store.select(previous).getOrThrow()
+                    owner.store.recordSetup(previous, PairVerification("A3063", if (update) "older" else android.os.Build.FINGERPRINT, 1)).getOrThrow()
+                    owner.store.transaction { it.copy(pocMigrationCompleted = true,
+                        start = StartState(enabled = true, consentGeneration = 3)) to Unit }.getOrThrow()
+                }
+                if (scenario == Scenario.Preferred) {
+                    // A previously admitted socket consumed a real connection ordinal.
+                    returned.set(true)
+                    runBlocking { owner.discover() }
+                    val prior = requireNotNull(owner.admittedTicket())
+                    assertEquals(preferred, prior.address)
+                    owner.controlChannelFailed(prior)
+                    returned.set(false)
+                }
+                val sticky = scenario == Scenario.Sticky
+                if (!sticky) {
+                    runBlocking { owner.discover() }
+                    assertTrue(owner.hasAdmission())
+                }
+                visible.value = scenario == Scenario.Preferred
                 assertTrue(HostProtocolSocketShadow.next.compareAndSet(null, f.transport))
                 service.create()
-                service.get().onStartCommand(Intent(f.context, AirPodsControlService::class.java), 0, 1)
+                if (sticky) ReflectionHelpers.setStaticField(AirPodsAndroidRuntime::class.java, "installed", owner)
+                val result = service.get().onStartCommand(if (sticky) null else Intent(f.context, AirPodsControlService::class.java), 0, 1)
+                assertEquals(android.app.Service.START_STICKY, result)
                 f.await("subscription") { owner.state.value.stage == AacpStage.SUBSCRIBED }
+                if (sticky) return
+                if (scenario == Scenario.Unknown) {
+                    f.transport.deliver(HostProtocolWire.INFORMATION.replace("41 33 30 36 33", "41 39 39 39 39"))
+                    f.await("unknown identity retired") { !owner.hasAdmission() }
+                    destroyService()
+                    f.await("released") { f.transport.closed }
+                    assertNull(automaticPair(owner.store.snapshot().getOrThrow(), facts.connectedAudio()))
+                    runBlocking { owner.discover(fromSystem = true) }
+                    assertFalse(owner.hasAdmission())
+                    runBlocking { owner.selectPair(pair).getOrThrow() }
+                    assertEquals(pair, automaticPair(owner.store.snapshot().getOrThrow(), facts.connectedAudio()))
+                    return
+                }
                 f.transport.deliver(HostProtocolWire.INFORMATION)
                 f.await("identity") { owner.state.value.identityReceived != null }
                 runBlocking { host.refresh() }
                 assertFalse(host.state.value.playerVisible)
-                assertNull(owner.store.snapshot().getOrThrow().pairs[pair]?.verification)
+                if (update) {
+                    assertEquals("older", owner.store.snapshot().getOrThrow().pairs[pair]?.verification?.conformanceBuild)
+                    assertTrue(owner.runtime.value.verifying)
+                    assertFalse(owner.requestInformation())
+                    if (scenario == Scenario.Expiry) {
+                        f.await("verification window closed", timeoutMs = 6_000) { !owner.hasAdmission() }
+                        val old = owner.store.snapshot().getOrThrow()
+                        assertEquals(pair, old.selectedPair)
+                        assertEquals("older", old.pairs[pair]?.verification?.conformanceBuild)
+                        assertFalse(old.start.suppressUntilExplicitResume)
+                        return
+                    }
+                } else assertNull(owner.store.snapshot().getOrThrow().pairs[pair]?.verification)
+                if (scenario in listOf(Scenario.Fail, Scenario.Forget, Scenario.Stop)) {
+                    runBlocking {
+                        when (scenario) {
+                            Scenario.Fail -> owner.controlChannelFailed(requireNotNull(owner.admittedTicket()))
+                            Scenario.Forget -> owner.forget()
+                            else -> owner.stopControls()
+                        }
+                        host.refresh()
+                        if (scenario == Scenario.Stop) {
+                            assertTrue(host.state.value.suppressed)
+                            assertTrue(host.state.value.allowed("setup.RESUME"))
+                        }
+                        assertTrue(owner.cachedPairValues(pair)!!.observed.isEmpty())
+                        assertTrue(owner.state.value.cachedValues.observed.isEmpty())
+                        if (scenario == Scenario.Forget) {
+                            assertNull(automaticPair(owner.store.snapshot().getOrThrow().copy(
+                                start = StartState(consentGeneration = 5)), facts.connectedAudio()))
+                        }
+                    }
+                    return
+                }
+                if (scenario == Scenario.Preferred) returned.set(true)
                 // A different controller set bit 3. No preference has been chosen here.
                 f.transport.deliver("04 00 04 00 09 00 39 08 00 00 00")
+                if (scenario == Scenario.Preferred) {
+                    f.await("replacement retired") { !owner.hasAdmission() || owner.runtime.value.setupVerified }
+                    assertEquals(preferred, owner.store.snapshot().getOrThrow().selectedPair)
+                    assertFalse(owner.hasAdmission())
+                    destroyService()
+                    f.await("preferred pair readmitted") { owner.admittedTicket()?.address == preferred }
+                    return
+                }
                 f.await("basic RX and durable verification") { owner.runtime.value.setupVerified }
                 runBlocking { host.refresh() }
                 assertTrue(host.state.value.playerVisible)
                 assertTrue(host.state.value.controlsReady)
                 val saved = owner.store.snapshot().getOrThrow().pairs.getValue(pair)
-                assertNotNull(saved.verification)
+                assertEquals(android.os.Build.FINGERPRINT, saved.verification?.conformanceBuild)
+                assertFalse(runBlocking { owner.cachedPairValues(pair)!!.observed.isEmpty() })
                 assertEquals(HostSettings(), saved.host)
                 assertEquals(pair, owner.store.snapshot().getOrThrow().selectedPair)
                 assertTrue(owner.store.snapshot().getOrThrow().start.enabled)
@@ -80,8 +186,10 @@ class S25DiscoveryTest {
                 assertTrue(owner.state.value.desired.isEmpty())
                 assertEquals(1, f.transport.connects.get())
             } finally {
+                if (scenario == Scenario.Sticky) ReflectionHelpers.setStaticField(AirPodsAndroidRuntime::class.java, "installed", null)
+                HostProtocolSocketShadow.next.getAndSet(null)?.close()
+                destroyService()
                 runBlocking { owner.stopControls() }
-                service.destroy()
                 shadowOf(Looper.getMainLooper()).idle()
                 f.detachHostBluetooth(host)
                 host.close()

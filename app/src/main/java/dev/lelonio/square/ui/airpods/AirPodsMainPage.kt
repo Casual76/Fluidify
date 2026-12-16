@@ -59,7 +59,7 @@ internal fun ColumnScope.MainPage(state: AirPodsUiState, dispatch: (AirPodsUiAct
     val device = identity?.takeIf { state.controlsReady }
 
     DeviceHeader(state)
-    if (!state.bluetoothGranted && state.allowed("setup.BLUETOOTH_PERMISSION")) {
+    if (state.allowed("setup.BLUETOOTH_PERMISSION")) {
         Pane { SetupButton(state, SetupAction.BLUETOOTH_PERMISSION, R.string.airpods_feature_bluetooth_access, dispatch) }
     }
     if (state.suppressed && state.allowed("setup.RESUME")) {
