@@ -455,6 +455,12 @@ device now expects, so the end of the track, the preload of the next one and
 every command arrive as if the device had loaded the song itself. Activates
 the device, like a load does.
 
+Each queued adoption carries the handover generation recorded before taking
+the snapshot. Spirc checks the generation and ownership again when consuming
+the command. Activation and restoration of the options run under that same
+guard. A switch to Soloist revokes older requests even after switching back.
+The guard is released before the network update.
+
 ### The patch: every state update is bounded, and its answer kept
 
 The loop's `notify` was bounded once, at one call site, and unbounded at the

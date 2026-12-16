@@ -422,11 +422,11 @@ class SoloistEngineTest {
             s.engine.startPairing(timeoutMs = Long.MAX_VALUE)
             assertEquals(100L + SoloistEngine.PAIRING_TIMEOUT_MS, s.launcher.specs.single().pairingDeadline)
             fun retries() = s.engine.diagnostics.entries().count { it.message == SoloistDiagnostics.Event.NETWORK_RETRY.label }
-            waitFor("first retry") { retries() == 1 }
+            s.engine.waitForLog("first retry") { retries() == 1 }
             s.engine.stopPairing()
             assertFalse(s.launcher.processes.single().isAlive())
             s.engine.startPairing()
-            waitFor("second retry") { retries() == 2 }
+            s.engine.waitForLog("second retry") { retries() == 2 }
         } finally {
             s.engine.stopPairing()
         }
@@ -631,10 +631,17 @@ class SoloistEngineTest {
         assertFalse(s.engine.send(SoloistMessages.pause()))
     }
 
+    // A held process feeds the log on another thread. Read between complete
+    // onLogEvent callbacks: the first observation of a mismatch precedes stop(),
+    // and recording a connect attempt precedes scheduling its retry.
+    private fun SoloistEngine.waitForLog(what: String, condition: () -> Boolean) {
+        waitFor(what) { synchronized(this) { condition() } }
+    }
+
     private fun waitFor(what: String, condition: () -> Boolean) {
-        val until = System.currentTimeMillis() + 5_000
+        val until = System.nanoTime() + SECONDS.toNanos(5)
         while (!condition()) {
-            check(System.currentTimeMillis() < until) { "timed out waiting for $what" }
+            check(System.nanoTime() < until) { "timed out waiting for $what" }
             Thread.sleep(10)
         }
     }
@@ -660,7 +667,7 @@ class SoloistEngineTest {
     fun `Soloist found signed in to another account is stopped`() {
         val s = setup(listOf(running.map { it.replace("as alice", "as bob") } to 0), holding = true)
         s.engine.start()
-        waitFor("the account") { s.engine.status.value.otherAccount }
+        s.engine.waitForLog("the account") { s.engine.status.value.otherAccount }
         s.scope.runCurrent()
         assertFalse(s.launcher.processes.single().isAlive())
         assertFalse(s.engine.status.value.running)
@@ -1184,7 +1191,7 @@ class SoloistEngineTest {
         fun retries() = s.engine.diagnostics.entries().count { it.message == SoloistDiagnostics.Event.NETWORK_RETRY.label }
         try {
             s.engine.start()
-            waitFor("the first retry") { retries() == 1 }
+            s.engine.waitForLog("the first retry") { retries() == 1 }
             var waited = 0L
             while (!s.engine.facts().unreachable) {
                 check(waited <= SoloistEngine.CONTROL_TIMEOUT_MS) {
@@ -1193,7 +1200,7 @@ class SoloistEngineTest {
                 s.scope.advanceTimeBy(30_000)
                 s.scope.runCurrent()
                 waited += 30_000
-                if (!s.engine.facts().unreachable) waitFor("the restart's retry") { retries() == s.launcher.specs.size }
+                if (!s.engine.facts().unreachable) s.engine.waitForLog("the restart's retry") { retries() == s.launcher.specs.size }
             }
             // Started again several times within the ten minutes, and stopped when they ended.
             assertTrue("${s.launcher.specs.size} starts", s.launcher.specs.size >= 5)
@@ -1336,7 +1343,7 @@ class SoloistEngineTest {
         val (scope, socket) = rest
         try {
             engine.start()
-            waitFor("the first attempt") { socket.attempts.isNotEmpty() }
+            engine.waitForLog("the first attempt") { socket.attempts.isNotEmpty() }
             repeat(600) {
                 scope.advanceTimeBy(100)
                 scope.runCurrent()
@@ -1345,7 +1352,7 @@ class SoloistEngineTest {
             // Now 0.5, 1, 2, 4, 8, 16, 30 s apart: seven in the first minute.
             assertTrue("${socket.attempts.size} attempts in a minute", socket.attempts.size in 6..8)
             val gaps = socket.attempts.zipWithNext { a, b -> b - a }
-            assertEquals(gaps.sorted(), gaps)
+            assertEquals(listOf(500L, 1_000L, 2_000L, 4_000L, 8_000L, 16_000L), gaps)
             val failures = engine.diagnostics.entries().count { it.message.startsWith(SoloistDiagnostics.Event.SOCKET_FAILED.label) }
             assertTrue("$failures failures", failures <= 8)
         } finally {
@@ -1359,7 +1366,7 @@ class SoloistEngineTest {
         val (scope, socket) = rest
         try {
             engine.start()
-            waitFor("the first attempt") { socket.attempts.isNotEmpty() }
+            engine.waitForLog("the first attempt") { socket.attempts.isNotEmpty() }
             // An abandoned connect still waits in the connector: nothing new for as long as it does.
             socket.waiting = true
             repeat(120) {
@@ -1528,7 +1535,7 @@ class SoloistEngineTest {
         )
         try {
             engine.start()
-            waitFor("the first attempt") { socket.attempts.isNotEmpty() }
+            engine.waitForLog("the first attempt") { socket.attempts.isNotEmpty() }
             repeat(300) {
                 base.scope.advanceTimeBy(100)
                 base.scope.runCurrent()
@@ -1536,8 +1543,7 @@ class SoloistEngineTest {
             val gaps = socket.attempts.zipWithNext { a, b -> b - a }
             assertTrue("$gaps", gaps.size >= 6)
             // 0.5, 1, 2, 4 s: longer each time, until the fifth try, on which Soloist spoke...
-            assertEquals(gaps.take(4), gaps.take(4).sorted())
-            assertTrue("$gaps", gaps[3] >= 4_000)
+            assertEquals(listOf(500L, 1_000L, 2_000L, 4_000L), gaps.take(4))
             // ...then the first wait again, and longer from there.
             assertEquals("$gaps", SoloistEngine.SOCKET_RETRY_FIRST_MS, gaps[4])
             assertTrue("$gaps", gaps[5] > gaps[4])

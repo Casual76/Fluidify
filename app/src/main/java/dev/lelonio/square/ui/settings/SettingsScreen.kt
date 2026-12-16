@@ -312,7 +312,7 @@ fun SettingsScreen(
                 // Soloist's page is listed only while Soloist is on (S6).
                 SettingsPage.entries.filter { it != SettingsPage.Soloist || soloistOn }.forEachIndexed { index, page ->
                     if (index > 0) FluidListDivider()
-                    PageRow(stringResource(page.title), stringResource(page.summary)) {
+                    PageRow(stringResource(page.title), page.summary?.let { stringResource(it) }.orEmpty()) {
                         openPage(page)
                     }
                 }
@@ -698,7 +698,7 @@ private const val RootPageKey = "root"
 private enum class SettingsPage(
     @StringRes val title: Int,
     /** One line under the name, so a page can be chosen without opening it. */
-    @StringRes val summary: Int,
+    @StringRes val summary: Int? = null,
 ) {
     Account(R.string.account, R.string.page_account_summary),
     Playback(R.string.page_playback, R.string.page_playback_summary),
@@ -707,7 +707,7 @@ private enum class SettingsPage(
     About(R.string.about, R.string.page_about_summary),
 
     /** Soloist (S6): listed only while Soloist is on; also reached from the Lab's section. */
-    Soloist(R.string.soloist_page_title, R.string.soloist_page_summary),
+    Soloist(R.string.soloist_page_title),
 }
 
 /** A row that opens a page: the engine's own row, with its chevron. */

@@ -5,6 +5,7 @@ package dev.lelonio.square.playback
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Looper
 import android.view.KeyEvent
 import androidx.media3.common.MediaItem
@@ -22,6 +23,7 @@ import dev.lelonio.square.playback.soloist.EngineDecision
 import dev.lelonio.square.playback.soloist.SoloistEngineChoice
 import dev.lelonio.square.playback.soloist.SoloistEntity
 import dev.lelonio.square.playback.soloist.SoloistEvent
+import dev.lelonio.square.playback.soloist.SoloistMessages
 import dev.lelonio.square.playback.soloist.SoloistPlayRequest
 import dev.lelonio.square.playback.soloist.SoloistQueueSender
 import dev.lelonio.square.playback.soloist.SoloistPlayer
@@ -62,6 +64,8 @@ class PlaybackServiceReviewTest {
     private var pauses = 0
     private var reclaims = 0
     private var loads = 0
+    private var localPlays = 0
+    private var soloistOwns = false
     private val queue = PlayQueue()
     private val requests = LinkedBlockingQueue<SoloistPlayRequest>()
     private val switches = SoloistProcessFlags.switches
@@ -86,7 +90,7 @@ class PlaybackServiceReviewTest {
             onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
             onPlaybackActive = {}, onDuckReverb = {},
             loadQueueCommand = { _, _, _, _, _, _, _ -> loads++ },
-            playCommand = {}, pauseCommand = { pauses++ }, refreshRemoteState = {},
+            playCommand = { localPlays++ }, pauseCommand = { pauses++ }, refreshRemoteState = {},
             queueIsAdopted = { true }, nativeQueueSnapshot = { "{}" }, elsewhereCommand = { false },
             takeOverCommand = { reclaims++ },
         ).also { it.shutdownEngineOnRelease = false }
@@ -97,6 +101,7 @@ class PlaybackServiceReviewTest {
         SoloistProcessFlags.switches = object : SoloistProcessFlags.Switches {
             override fun keepSounding(on: Boolean) { keepSounding += on }
             override fun soloistOwns(on: Boolean) {
+                soloistOwns = on
                 check(!on || !failAfterSwap) { "failure after installing Soloist" }
             }
             override fun connectHidden(on: Boolean) = Unit
@@ -295,6 +300,114 @@ class PlaybackServiceReviewTest {
         writeAudio()
         assertTrue(front is SoloistPlayer)
         assertEquals(1, pauses)
+    }
+
+    @Test fun readinessDuringACallLeavesTheResumeWithTheSessionPlayer() {
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        val uri = local.currentMediaItem!!.mediaId
+        local.onEvent("playing", uri, 1_000L)
+        main.idle()
+        val focus = shadowOf(context.getSystemService(AudioManager::class.java)).lastAudioFocusRequest.listener
+        focus.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        local.onEvent("paused", uri, 1_250L)
+        main.idle()
+        ready()
+        assertSame("the interrupted session must keep its resume", local, front)
+        assertFalse(soloistOwns)
+        assertNull(requests.poll())
+        val playsBeforeGain = localPlays
+        repeat(2) { focus.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN) }
+        assertEquals(playsBeforeGain + 1, localPlays)
+        assertTrue(local.isLocalPlaybackRequested)
+        local.onEvent("playing", uri, 1_250L)
+        main.idle()
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS), ::handoverDiagnostics)
+        assertEquals(uri, request.uris[request.index])
+        confirmTrack(uri)
+        writeAudio()
+        assertTrue(front is SoloistPlayer && front.isPlaying && soloistOwns)
+        assertFalse(local.isLocalPlaybackRequested)
+        assertNull(requests.poll())
+    }
+
+    /** The rejection from the S25 log, plus the official client's requirement for a link. */
+    private class FixtureSoloist {
+        var error: String? = null
+        var positionMs = 0L
+        var uri: String? = null
+        var queue = emptyList<String>()
+        fun play(body: String): SoloistEvent {
+            val command = org.json.JSONObject(body).getJSONObject("command")
+            val context = command.getJSONObject("context")
+            val link = context.optString("uri")
+            val tracks = context.getJSONArray("pages").getJSONObject(0).getJSONArray("tracks")
+            val options = command.getJSONObject("options")
+            val index = options.getJSONObject("skip_to").getInt("track_index")
+            queue = List(tracks.length()) { tracks.getJSONObject(it).getString("uri") }
+            if (link == "spotify:internal:fluidify" || link != queue[index] || context.optString("url") != "context://$link") {
+                error = "PlaylistPlayClientImpl: rejecting play request, failed to parse playlist link uri='$link'"
+                return SoloistEvent.Error("Command yielded context player error: playback_error")
+            }
+            uri = queue[index]
+            positionMs = options.getLong("seek_to")
+            return state()
+        }
+
+        fun state(): SoloistEvent = requireNotNull(SoloistMessages.parse(
+            """{"type":"playback_state","status":"playing","item":{"uri":"$uri"},"position":{"position_ms":$positionMs,"speed":1.0,"timestamp_ms":${System.currentTimeMillis()}}}""",
+        ))
+    }
+
+    @Test fun restoredQueueReachesSoloistAndOnlyItPlaysPastTheNativeDeadline() {
+        val songs = List(30) { CatalogTrack("spotify:track:song$it", "Song $it", "Artist") }
+        store.save(SavedPlayback(songs, index = 20, positionMs = 12_345, contextUri = "spotify:internal:fluidify"))
+        observeSoloist()
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "restoreQueue",
+            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, true),
+            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, false))
+        main.idle()
+        ready()
+        assertTrue(handoverDiagnostics(), front is SoloistPlayer && soloistOwns)
+        assertFalse(local.isLocalPlaybackRequested)
+        val before = loads to localPlays
+        sessionPlayer.play()
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS), ::handoverDiagnostics)
+        val body = SoloistMessages.connectPlay(request)
+        val old = org.json.JSONObject(body)
+        old.getJSONObject("command").getJSONObject("context").put("uri", "spotify:internal:fluidify")
+        val refusal = FixtureSoloist().play(old.toString()) as SoloistEvent.Error
+        assertTrue(refusal.message.contains("playback_error"))
+
+        val device = FixtureSoloist()
+        val events = ReflectionHelpers.getField<MutableSharedFlow<SoloistEvent>>(link.soloist.engine, "_events")
+        events.tryEmit(device.play(body))
+        main.idle()
+        assertNull(device.error)
+        assertEquals(songs.map { it.uri }, device.queue)
+        assertEquals(songs[20].uri, device.uri)
+        assertEquals(12_345L, device.positionMs)
+        val audio = link.soloist.audioBridge
+        SoloistTestFeed(audio).use { feed ->
+            repeat(9) {
+                val writes = audio.audioWriteRevision
+                repeat(100) { feed.write() }
+                assertTrue(feed.playing && audio.audioWriteRevision > writes)
+                main.idleFor(Duration.ofSeconds(1))
+                device.positionMs += 1_000
+                events.tryEmit(device.state())
+                main.idle()
+                assertTrue(front is SoloistPlayer && front.isPlaying && soloistOwns)
+                assertFalse(local.isPlaying || local.isLocalPlaybackRequested)
+                assertEquals(before, loads to localPlays)
+                assertEquals(0, reclaims)
+                assertEquals(20, front.currentMediaItemIndex)
+            }
+            assertTrue(front.currentPosition >= 21_345)
+        }
+        assertNull(requests.poll())
     }
 
     @Test fun aSilentTrialLeavesTheOriginalQueuePlaying() {

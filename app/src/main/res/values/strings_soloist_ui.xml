@@ -4,8 +4,8 @@
 <resources>
     <!-- The Lab's texts for the feature, ready for engine R26 (FY-05, F8.98): not used yet. -->
     <string name="soloist_lab_title">Soloist</string>
-    <string name="soloist_lab_summary">Plays Spotify with Soloist, Spotify’s own player, in lossless quality when your plan has it. When Soloist cannot play, Fluidify’s built-in player takes over by itself. Audio effects are off while Soloist plays.</string>
-    <string name="soloist_lab_warning">Soloist is Spotify’s player for Linux; Fluidify runs it in a way Spotify does not plan for. It may stop working with any update, it signs in with your Spotify account and a key you create on Spotify’s developer site, and it uses more data and battery.</string>
+    <string name="soloist_lab_summary">Play lossless audio if your Spotify plan includes it. Audio effects are off.</string>
+    <string name="soloist_lab_warning">You need a Spotify account and a personal key created on Spotify’s website. Spotify does not plan for Soloist, its Linux player, to run on phones. Updates may break it. It uses more data and battery.</string>
     <string name="soloist_lab_requirement_runtime">Not included in this version of Fluidify</string>
 
     <!-- The guide -->
@@ -13,16 +13,16 @@
     <string name="soloist_guide_key_create">Create it on Spotify’s site</string>
     <string name="soloist_guide_key_create_text">Sign in with your Premium account, create the key and copy it.</string>
     <string name="soloist_guide_key_kept">Kept on this phone</string>
-    <string name="soloist_guide_key_kept_text">Sealed in the phone’s vault. It never leaves the phone and never shows in a log.</string>
+    <string name="soloist_guide_key_kept_text">Fluidify encrypts the key and keeps it out of logs.</string>
     <string name="soloist_guide_key_open_site">Create the key on Spotify’s site</string>
     <string name="soloist_guide_key_field">Soloist key</string>
     <string name="soloist_guide_key_placeholder">Paste the key here</string>
     <string name="soloist_guide_key_save">Save the key</string>
-    <string name="soloist_guide_key_saved">Key saved. You can go on.</string>
-    <string name="soloist_guide_key_refused">That is not a key: it cannot have spaces or start with a dash.</string>
-    <string name="soloist_guide_key_blocked">Paste your key and save it to go on.</string>
+    <string name="soloist_guide_key_saved">Key saved.</string>
+    <string name="soloist_guide_key_refused">The key can’t contain spaces or start with a dash.</string>
+    <string name="soloist_guide_key_blocked">Paste and save the key.</string>
     <string name="soloist_guide_download_title">Download Soloist</string>
-    <string name="soloist_guide_download_message">About 13 MB, straight from Spotify. Fluidify checks the file before using it and renews it by itself every 90 days.</string>
+    <string name="soloist_guide_download_message">Fluidify downloads Soloist from Spotify and never distributes it. About 13 MB, checked and renewed automatically every 90 days.</string>
     <string name="soloist_guide_download_button">Download</string>
     <string name="soloist_guide_downloading">Downloading Soloist…</string>
     <string name="soloist_guide_downloaded">Downloaded and checked.</string>
@@ -34,14 +34,14 @@
     <string name="soloist_guide_pair_title">Connect your account</string>
     <string name="soloist_guide_pair_title_connected">Account connected</string>
     <string name="soloist_guide_pair_wifi">Same Wi-Fi</string>
-    <string name="soloist_guide_pair_wifi_text">Open Spotify on a computer or another phone, on the same Wi-Fi as this phone.</string>
+    <string name="soloist_guide_pair_wifi_text">Open Spotify on another device on the same network.</string>
     <string name="soloist_guide_pair_choose">Choose this phone</string>
-    <string name="soloist_guide_pair_choose_text">Tap the devices icon and pick exactly the name below.</string>
+    <string name="soloist_guide_pair_choose_text">In Devices, select the name below.</string>
     <string name="soloist_guide_pair_account">Same account as Fluidify</string>
-    <string name="soloist_guide_pair_account_text">Use the Spotify account you are signed in with here, or Fluidify cannot control Soloist.</string>
+    <string name="soloist_guide_pair_account_text">Fluidify can’t control Soloist with another account.</string>
     <string name="soloist_guide_pair_name_label">The name to choose in Spotify</string>
     <string name="soloist_guide_pair_start">Start connecting</string>
-    <string name="soloist_guide_pairing">Waiting for the PC: in the Spotify app, choose the phone with the name above (up to 10 minutes)…</string>
+    <string name="soloist_guide_pairing">Waiting for the PC. Select this phone in Spotify within 10 minutes.</string>
     <string name="soloist_guide_pair_channel">Connected to your account. Fluidify is starting Soloist…</string>
     <string name="soloist_guide_pair_cancel">Stop waiting</string>
     <string name="soloist_guide_paired">Connected. Soloist is ready.</string>
@@ -66,7 +66,6 @@
 
     <!-- The Soloist page -->
     <string name="soloist_page_title">Soloist</string>
-    <string name="soloist_page_summary">Account, build, lossless and what plays now</string>
     <string name="soloist_section_now">Now</string>
     <string name="soloist_plays_with">Plays with</string>
     <string name="soloist_engine_soloist">Soloist</string>
@@ -100,7 +99,7 @@
     <string name="soloist_log">Log</string>
     <string name="soloist_log_copy">Copy the log</string>
     <string name="soloist_log_empty">Nothing yet.</string>
-    <string name="soloist_page_note">Soloist is Spotify’s; Fluidify downloads it from Spotify on this phone and never ships it. The log has no key, no account name and no full build codes.</string>
+    <string name="soloist_page_note">The log omits the key, account name and full build IDs.</string>
     <string name="soloist_reason_not_wanted">Soloist is off</string>
     <string name="soloist_reason_unsupported">Not available on this phone</string>
     <string name="soloist_reason_suspended">Switched off for now by the developer</string>
@@ -123,10 +122,10 @@
     <string name="soloist_quality_high">High</string>
     <string name="soloist_quality_very_high">Very high</string>
     <string name="soloist_quality_lossless">Lossless</string>
-    <string name="soloist_lossless_hint">Available with Soloist, an experimental feature, if your Spotify plan includes it.</string>
-    <string name="soloist_quality_wifi_note">Automatic here means %1$s. Lossless works with Bluetooth too, but you hear it with a cable or a USB DAC. If the network does not keep up, the quality goes down by itself.</string>
-    <string name="soloist_quality_mobile_note">Automatic here means %1$s, or Normal when roaming or with Data Saver on. Lossless uses about 600 MB an hour.</string>
-    <string name="soloist_crossfade_note">With Soloist this crossfade is off: Soloist plays untouched, with Spotify’s own transitions.</string>
+    <string name="soloist_lossless_hint">Requires Soloist, an experimental feature, and a Spotify plan with lossless audio.</string>
+    <string name="soloist_quality_wifi_note">Automatic uses %1$s when the network allows. For lossless audio, use a cable or USB DAC.</string>
+    <string name="soloist_quality_mobile_note">Automatic uses %1$s. It switches to Normal when roaming or saving data. Lossless uses about 600 MB per hour.</string>
+    <string name="soloist_crossfade_note">Crossfade is off with Soloist.</string>
 
     <!-- The player -->
     <string name="soloist_badge_soloist">Soloist</string>
@@ -134,7 +133,7 @@
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
     <string name="soloist_badge_spoken">Plays with Soloist, %1$s</string>
     <string name="soloist_badge_title">Playing with Soloist</string>
-    <string name="soloist_effects_off">Soloist plays music at its original speed and pitch, without reverb, karaoke or Fluidify’s crossfade. Your settings return when the built-in player takes over.</string>
+    <string name="soloist_effects_off">Speed, pitch, reverb, karaoke and crossfade return with Fluidify’s player.</string>
     <string name="soloist_ok">OK</string>
 
     <!-- Licences -->

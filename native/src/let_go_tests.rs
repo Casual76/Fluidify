@@ -167,6 +167,7 @@ impl Drop for Rig {
     fn drop(&mut self) {
         self.output.release();
         engine::set_keep_sounding(false);
+        engine::set_soloist_owns(false);
         engine::shutdown();
     }
 }
@@ -325,3 +326,25 @@ fn the_end_of_one_move_read_during_the_next_settles_nothing() {
     assert!(!host_device::knows(), "the end of the second move settles it");
 }
 
+
+#[test]
+fn the_real_load_watchdog_stays_silent_under_soloist_and_recovers_after_handback() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(1_200);
+    let handle = engine::runtime_handle().unwrap();
+    let pending = host_device::unacknowledged_load(URI);
+    engine::set_keep_sounding(true);
+    engine::set_soloist_owns(true);
+    engine::set_keep_sounding(false);
+    // Wait for the actual 2.5 s task, without guessing how fast the host runs.
+    handle.block_on(pending).unwrap();
+    r.settled();
+    while let Ok(event) = r.heard.try_recv() {
+        assert!(!matches!(event, PlayerEvent::PlayRequestIdChanged { .. } |
+            PlayerEvent::Loading { .. } | PlayerEvent::Playing { .. }), "second player: {event:?}");
+    }
+    engine::set_soloist_owns(false);
+    // Positive control: same lease, same missing acknowledgement, real local player.
+    handle.block_on(host_device::unacknowledged_load(URI)).unwrap();
+    r.next("the fallback starts the local track", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
+}

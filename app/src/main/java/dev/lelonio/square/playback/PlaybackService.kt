@@ -1079,6 +1079,13 @@ class PlaybackService : MediaLibraryService() {
     private suspend fun updateSoloistOwned(ticket: Long) {
         if (session == null || idleStopRequested || outputSelections > 0 || soloistCleanup?.isActive == true) return
 
+        // The source is paused by Android, not by the listener. Keep it in the
+        // session until its resume, then the player event retries this selection.
+        if (librespot?.awaitingFocusResume == true) {
+            abortSoloistTrial()
+            return
+        }
+
         val reclaim = reclaimSoloistSelection
         reclaimSoloistSelection = null
         if (pendingSoloistTransfer && soloistTrial == null &&

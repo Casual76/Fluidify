@@ -85,19 +85,20 @@ class AirPodsFocusAndPinnedSinkTest {
         val request = AudioFocusController::class.java.getDeclaredField("request").apply { isAccessible = true }
             .get(focus) as AudioFocusRequest
         assertTrue(request.willPauseWhenDucked()) // platform sends CAN_DUCK instead of automatic duck
-        val change = AudioFocusController::class.java.getDeclaredMethod("onFocusChange", Int::class.javaPrimitiveType)
-            .apply { isAccessible = true }
+        fun change(event: Int) = org.robolectric.Shadows.shadowOf(context.getSystemService(AudioManager::class.java))
+            .lastAudioFocusRequest.listener.onAudioFocusChange(event)
         try {
             focus.requestFocus(); val before = signals
             focus.abandonFocus(); assertEquals(before, signals)
-            change.invoke(focus, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+            assertTrue(focus.requestFocus())
+            change(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
             assertTrue(focus.foreignAttenuationActive); assertEquals(listOf(true), ducks)
             assertEquals(0, pauses)
-            change.invoke(focus, AudioManager.AUDIOFOCUS_GAIN)
+            change(AudioManager.AUDIOFOCUS_GAIN)
             assertFalse(focus.foreignAttenuationActive); assertEquals(listOf(true, false), ducks)
-            change.invoke(focus, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            change(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
             assertEquals(1, pauses)
-            change.invoke(focus, AudioManager.AUDIOFOCUS_GAIN)
+            change(AudioManager.AUDIOFOCUS_GAIN)
             assertEquals(1, resumes)
         } finally { observation.close(); focus.release() }
     }
