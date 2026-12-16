@@ -1588,6 +1588,7 @@ impl SpircTask {
                             seek_to: play.options.seek_to.unwrap_or_default(),
                             playing_track: play.options.skip_to.and_then(|s| s.try_into().ok()),
                             context_options,
+                            local_options: None,
                             restore_nonce: None,
                         },
                     },
@@ -1995,6 +1996,20 @@ impl SpircTask {
             self.handle_stop()
         }
 
+        // The load reset the account flags. Restore only enabled flags under
+        // the same grant, before the one notification for this load. Calling
+        // repeat(false) here would refill the queue in context order.
+        if let Some(options) = cmd_options.local_options {
+            if options.shuffle {
+                self.handle_shuffle(true)?;
+            }
+            if options.repeat_track {
+                self.handle_repeat_track(true);
+            }
+            if options.repeat {
+                self.handle_repeat_context(true)?;
+            }
+        }
         Ok(true)
     }
 
@@ -2549,6 +2564,20 @@ impl OfflineCommands {
     }
 
     #[doc(hidden)]
+    pub async fn activate_only(&mut self) {
+        let command = self.0.commands.as_mut().unwrap().try_recv().unwrap();
+        assert!(matches!(command, SpircCommand::Activate(_)));
+        let _ = self.0.handle_command(command).await;
+        assert!(self.0.connect_state.is_active());
+    }
+
+    #[doc(hidden)]
+    pub fn playback_options(&self) -> (bool, bool, bool) {
+        let state = &self.0.connect_state;
+        (state.shuffling_context(), state.repeat_context(), state.repeat_track())
+    }
+
+    #[doc(hidden)]
     pub async fn check_revoked_load(&mut self) {
         use std::sync::Mutex;
         // Enter once at dequeue, then refuse the grant on return from the
@@ -2571,12 +2600,16 @@ impl OfflineCommands {
         state.set_now(42);
         let _ = self.0.handle_command(SpircCommand::Load(LoadRequest {
             context: PlayContext::Uri("spotify:playlist:replacement".to_owned()),
-            options: LoadRequestOptions::default(),
+            options: LoadRequestOptions {
+                local_options: Some(crate::Options { repeat_track: true, ..Default::default() }),
+                ..Default::default()
+            },
         }, local)).await;
         assert_eq!(*CHECKS.lock().unwrap(), 2);
         let state = &self.0.connect_state;
         assert_eq!(state.context_uri(), "spotify:playlist:original");
         assert!(state.shuffling_context() && state.repeat_context());
+        assert!(!state.repeat_track());
         assert_eq!(state.notification_time(), 42);
     }
 

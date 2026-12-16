@@ -2700,6 +2700,11 @@ pub fn load_queue_owned(
     let options = LoadRequestOptions {
         start_playing,
         restore_nonce: restore_nonce.clone(),
+        local_options: Some(librespot_connect::Options {
+            shuffle: SHUFFLE.load(Ordering::SeqCst),
+            repeat_track: REPEAT_TRACK.load(Ordering::SeqCst),
+            repeat: REPEAT_CONTEXT.load(Ordering::SeqCst),
+        }),
         seek_to: position_ms,
         playing_track: Some(PlayingTrack::Index(index)),
         ..LoadRequestOptions::default()
@@ -2757,17 +2762,7 @@ pub fn load_queue_owned(
         // active, and taking that over is an explicit step.
         let spirc = e.spirc()?;
         spirc.activate(local)?;
-        spirc.load(request, local)?;
-        // And the account's options again, because the load has just wiped
-        // them: `handle_load` opens with `reset_options`, which turns shuffle
-        // and both kinds of repeat off before it reads a single track. Every
-        // tap on a song therefore ended repeat, and there was no way to tell
-        // that from the app deciding to end it.
-        //
-        // Sent after the load rather than before it for the same reason: the
-        // commands are one queue read one at a time, so anything said first is
-        // said to a device that is about to forget it.
-        republish_options(spirc)
+        spirc.load(request, local)
     })?;
 
     match sent {
@@ -3517,30 +3512,11 @@ fn slide_queue_window(uri: &str) {
 ///
 /// These belong to the listener, not to any one device: Spotify keeps them in
 /// the Connect state and every client shows the same three buttons. The engine
-/// has to keep a copy because loading a queue resets them — see the note beside
-/// [`republish_options`] — and because a rebuilt session starts from nothing.
+/// has to keep a copy because a load resets them and a rebuilt session
+/// starts from nothing. The snapshot travels inside the local Load.
 static SHUFFLE: AtomicBool = AtomicBool::new(false);
 static REPEAT_CONTEXT: AtomicBool = AtomicBool::new(false);
 static REPEAT_TRACK: AtomicBool = AtomicBool::new(false);
-
-/// Says the options again, for a device that has just been made to forget them.
-///
-/// Only what is on. Everything is off after a load anyway, so saying so a second
-/// time is a command the Connect task has to answer for no change at all — and
-/// `repeat(false)` is not free: it refills the coming tracks from the context,
-/// in the context's order, which is not the order the app is showing.
-fn republish_options(spirc: &Spirc) -> Result<(), librespot_core::Error> {
-    if SHUFFLE.load(Ordering::SeqCst) {
-        spirc.shuffle(true)?;
-    }
-    if REPEAT_TRACK.load(Ordering::SeqCst) {
-        spirc.repeat_track(true)?;
-    }
-    if REPEAT_CONTEXT.load(Ordering::SeqCst) {
-        spirc.repeat(true)?;
-    }
-    Ok(())
-}
 
 /// Publishes shuffle to the account, without letting the device reorder for it.
 ///

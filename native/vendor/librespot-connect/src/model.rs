@@ -94,6 +94,9 @@ pub(super) enum PlayContext {
 pub struct LoadRequestOptions {
     /// LOCAL PATCH (Fluidify): never populated by remote/untagged commands.
     pub restore_nonce: Option<String>,
+    /// Account flags to restore after a local load, under its playback grant.
+    /// The caller already supplied the order, unlike a remote shuffle request.
+    pub local_options: Option<Options>,
     /// Whether the given tracks should immediately start playing, or just be initially loaded.
     pub start_playing: bool,
     /// Start the playback at a specific point of the track.

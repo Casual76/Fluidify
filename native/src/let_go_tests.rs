@@ -429,6 +429,33 @@ fn load_revoked_during_resolution_preserves_context_options_and_last_notificatio
 }
 
 #[test]
+fn revoked_load_cannot_publish_its_options_on_the_previous_queue() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(60_000);
+    r.playing();
+    let rt = engine::runtime_handle().unwrap();
+    let mut commands = { let _enter = rt.enter(); host_device::held_queue(URI) };
+    // These are stored on the account before the receiver knows a queue.
+    engine::set_shuffle(true).unwrap();
+    engine::set_repeat(true, true).unwrap();
+    let load = || engine::load_queue(vec![URI.into()], 0, true, 250, String::new(), false).unwrap();
+    load();
+    // Admit Activate alone. Revoke before the rest of the real batch runs.
+    rt.block_on(commands.activate_only());
+    engine::set_keep_sounding(true);
+    let queued = rt.block_on(commands.drain()).0;
+    let revoked = commands.playback_options();
+    engine::set_keep_sounding(false);
+    load();
+    rt.block_on(commands.drain());
+    let accepted = commands.playback_options();
+    engine::set_repeat(false, false).unwrap();
+    engine::set_shuffle(false).unwrap();
+    assert_eq!(revoked, (false, false, false), "{queued:?}");
+    assert_eq!(accepted, (true, true, true));
+}
+
+#[test]
 fn first_play_on_a_paused_adoption_needs_the_source_until_playing() {
     let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
     let mut r = Rig::new(60_000);
