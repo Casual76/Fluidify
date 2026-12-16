@@ -226,6 +226,16 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
     - permesso durante l'introduzione;
     - crediti dello stesso artista.
   - Le corse finali dei giri 3 sono ancora in corso sulla VM. **Prossimo passo:** giro 4 sulla VM con Astra quando i giri 3 chiudono, poi unione in `t3/fluidify-4`.
+- **Giri 3 chiusi alle 13:4x–13:5x:**
+  - Soloist `a21e61d7`: con Soloist 3.514/3.514, senza 3.073/3.073, Rust 65/65;
+  - AirPods `b3c50b7f`: con Soloist 3.549/3.549, senza 3.115/3.115.
+  
+  **Base del giro 4** `t3/fluidify-base-giro4` (`a4255852`, su origin) = `40d19a14` + `t3/fluidify-4` + i due giri 3 finali, senza conflitti.
+- **Giro 4 partito alle 14:0x** sulla VM, con due thread Astra xhigh dalla base del giro 4:
+  - **Soloist** `mcp:launch:cbceed110a52be97d5d96051308967aed0cb262943a344b39afb64b93a29a6e8`, ramo `t3/fluidify-soloist-giro4`: S2 sulle liste interne con un finto Soloist fedele, R1 (Soloist pronto prima, librespot fermo al passaggio), revisioni Opus N1/N3/N4 e Astra 1–7.
+  - **AirPods** `mcp:launch:90f2de59abe33a5527c8c9913394ad64be59a74d1a581654e8fd6efe23b08118`, ramo `t3/fluidify-airpods-giro4`: immagine tagliata, avviso prima della finestra di sistema e non a ogni rientro, revisioni Astra 8–12 e Opus N5–N7.
+  
+  Avviso a fine lavoro (`notifyOnCompletion`) più un controllo di riserva ogni 30 min. Allegare la cattura ai thread della VM non si può ancora (segnalato a T3).
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
