@@ -202,23 +202,37 @@ internal class PlaybackCredits(seed: PlaybackState) {
         val creditId = metadata.extras?.getString(EXTRA_ARTIST_MEDIA_ID)
         val fresh = merged?.let { candidate ->
             if (creditId != null) return@let candidate.takeIf { creditId == nextId }
-            // Media3 can merge the next title before replacing either artist URI.
-            // A distinct queue title confirms the display name only.
-            val sameName = prior.any { it.name == candidate.name }
+            // Media3 may switch titles before replacing the previous scalar URI.
             val newTitle = title.isNotBlank() && title != previousTitle && title == metadata.title?.toString()
-            if (sameName && !newTitle) return@let null
-            val oldLinks = prior.any { old ->
-                old.containsLink(candidate.uri) || candidate.artists.any { old.containsLink(it.uri) }
+            if (!newTitle && prior.any { it.name == candidate.name }) return@let null
+            fun reused(uri: String?) = prior.any { it.containsLink(uri) }
+            val primary = metadata.extras?.getString(EXTRA_ARTIST_URI)
+            val named = candidate.artists
+            // A complete, title-matched list can carry a shared artist even when
+            // this source has no track ID. Never graft stale extras onto a new name.
+            val coherent = named.isNotEmpty() && (candidate.name == named.joinToString(", ") { it.name } ||
+                candidate.name == named.first().name)
+            val validList = coherent && (named.any { !reused(it.uri) } || (newTitle && primary == null))
+            val artists = if (!validList) emptyList() else named.filter { artist ->
+                !reused(artist.uri) || (newTitle && prior.any { artist in it.artists })
             }
-            when {
-                !oldLinks -> candidate
-                current.name == candidate.name -> current
-                else -> PlaybackCredit(candidate.name)
+            val uri = candidate.uri?.takeIf { link ->
+                !reused(link) || artists.firstOrNull()?.let { it == named.first() && it.uri == link } == true
             }
+            if (uri == null && artists.isEmpty() && current.name == candidate.name) current
+            else PlaybackCredit(candidate.name, uri, artists)
         }
         current = when {
             item == null -> PlaybackCredit()
-            own != null -> own
+            own != null -> {
+                // A name-only queue entry need not discard confirmed links on a
+                // later partial update. The queue retains precedence on conflict.
+                val supplement = fresh?.takeIf { creditId != null && creditId == nextId }
+                    ?: current.takeIf { it.name == own.name }
+                if (supplement == null || (supplement.name != own.name && supplement.artists.firstOrNull()?.name != own.name))
+                    own
+                else own.copy(uri = own.uri ?: supplement.uri, artists = own.artists.ifEmpty { supplement.artists })
+            }
             fresh != null -> fresh
             !nextId.isNullOrBlank() -> current
             else -> PlaybackCredit()
