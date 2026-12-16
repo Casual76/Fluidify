@@ -206,6 +206,7 @@ class LibrespotPlayer(
      * the queue chosen on this phone never reached the engine.
      */
     private var takeOverUntil = 0L
+    private var returningFromSoloist: String? = null
     private var ignoreRetiredProjectionUntil = 0L
 
     /**
@@ -217,9 +218,23 @@ class LibrespotPlayer(
      */
     private fun afterTakeOver(generation: Long, load: () -> Unit) {
         if (released || generation != queueLoadGeneration) return
-        val waiting = takeOverUntil > android.os.SystemClock.uptimeMillis() &&
-            runCatching { elsewhereCommand() }.getOrDefault(false)
+        val returning = returningFromSoloist
+        val checkAgain = takeOverUntil > android.os.SystemClock.uptimeMillis()
+        val waiting = if (returning != null) {
+            val owner = connectOwner()
+            // Never activate over a PC which intervened during the wait. If
+            // the old renderer still owns Connect at the deadline, only a
+            // requested playing Load can activate (Rust rejects a paused one).
+            if (owner != null && (owner != returning || !checkAgain && (!wantPlay || focus.isPlaybackSuppressed))) {
+                cancelQueueLoad()
+                engineQueueStale = true
+                leaveTheMusicElsewhere()
+                return
+            }
+            checkAgain && owner != null
+        } else checkAgain && runCatching { elsewhereCommand() }.getOrDefault(false)
         if (!waiting) {
+            returningFromSoloist = null
             takeOverUntil = 0L
             load()
             return
@@ -230,6 +245,7 @@ class LibrespotPlayer(
     private fun cancelQueueLoad() {
         queueLoadGeneration++
         queueLoadPending = false
+        returningFromSoloist = null
         takeOverUntil = 0L
         ignoreRetiredProjectionUntil = 0L
         ownQueuePending = false
@@ -408,6 +424,41 @@ class LibrespotPlayer(
     var resumeElsewhere: (() -> Boolean)? = null
     val awaitingFocusResume: Boolean get() = focus.awaitingResume
     val canSharePlaybackFocus: Boolean get() = isLocalPlaybackRequested && !focus.isPlaybackSuppressed
+
+    private fun requestTakeOver(permit: dev.lelonio.square.data.SpotifyNetworkPolicy.Permit) {
+        runCatching { permit.dispatch(takeOverCommand) }
+            .onSuccess {
+                takeOverUntil = android.os.SystemClock.uptimeMillis() + LibrespotConnect.TAKE_OVER_WAIT_MS
+                ignoreRetiredProjectionUntil = takeOverUntil
+            }
+            .onFailure { android.util.Log.w("SquarePlayer", "could not take over", it) }
+    }
+
+    private fun connectOwner(): String? = runCatching {
+        dev.lelonio.square.data.SpotifyNetworkPolicy.capture().dispatch { elsewhereDevice() }
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+
+    /** The service staged the restored timeline without loading it. Activate
+     * only over this phone's Soloist, then let the first Load carry the live
+     * play/pause intention and the requested position in one operation. */
+    fun handOverFromSoloist(device: String?, resume: Boolean) {
+        if (!awaitingEngine) return
+        val active = connectOwner()
+        if (active != null && active != device) {
+            awaitingEngine = false
+            engineQueueStale = true
+            leaveTheMusicElsewhere()
+            return
+        }
+        // Keep checking until Load even if Soloist has already left the
+        // cluster. No non-empty device id matches an unknown renderer.
+        returningFromSoloist = device.orEmpty()
+        if (active != null) {
+            runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture() }.getOrNull()?.let(::requestTakeOver)
+        }
+        if (resume) play()
+        handOverToEngine()
+    }
 
     /** A silent Soloist trial may already have activated its Connect device. */
     fun reclaimAfterSoloist() {
@@ -1935,13 +1986,7 @@ class LibrespotPlayer(
         val takeover = runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture() }.getOrNull()
         if (takeover != null && runCatching { takeover.dispatch { elsewhereCommand() } }.getOrDefault(false)) {
             android.util.Log.i("SquarePlayer", "taking playback back for this device")
-            runCatching { takeover.dispatch { takeOverCommand() } }
-                // The load below waits for the activation to land (C26).
-                .onSuccess {
-                    takeOverUntil = android.os.SystemClock.uptimeMillis() + LibrespotConnect.TAKE_OVER_WAIT_MS
-                    ignoreRetiredProjectionUntil = takeOverUntil
-                }
-                .onFailure { android.util.Log.w("SquarePlayer", "could not take over", it) }
+            requestTakeOver(takeover)
         }
 
         android.util.Log.i(
@@ -2179,7 +2224,7 @@ class LibrespotPlayer(
         this.repeatMode = repeatMode
         // Told to the engine as well, so what came back from disk is what the
         // account holds. The engine keeps these and puts them back after every
-        // load, since a load resets them; see engine::republish_options. Left
+        // load, since a load resets them; see LoadRequestOptions.local_options. Left
         // unsaid, a restored session shuffled on screen and published a device
         // that did not, until the listener happened to touch the button.
         engine("shuffle") { NativeBridge.setShuffle(shuffleEnabled) }

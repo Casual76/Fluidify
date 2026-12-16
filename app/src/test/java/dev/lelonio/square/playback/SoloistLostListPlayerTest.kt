@@ -673,7 +673,7 @@ class SoloistLostListPlayerTest {
 
     @Test fun delayedAndRejectedEditsUseTheSameOccurrencesDespiteOutOfOrderReplies() {
         Rig(withFocus = true).use { r ->
-            val device = FixtureSoloist(delayed = true, rejections = 1)
+            val device = FixtureSoloist(contextCopies = 3, delayed = true, rejections = 1)
             r.device = device
             val songs = (0 until 50).map(::track)
             r.player.setMediaItems(songs.map { MediaItem.Builder().setMediaId(it).build() })
@@ -703,7 +703,7 @@ class SoloistLostListPlayerTest {
     }
 
     @Test fun simulatedSocketAcceptsLateAddsAndCanRefuseAnAdd() {
-        val device = FixtureSoloist(delayed = true, rejections = 1)
+        val device = FixtureSoloist(contextCopies = 3, delayed = true, rejections = 1)
         device.play(SoloistMessages.connectPlay(SoloistPlayRequest(listOf(track(0)), 0, 0, false)))
         assertTrue(device.socket(SoloistMessages.addToQueue(track(1))).contains("error"))
         device.socket(SoloistMessages.addToQueue(track(2)))
@@ -762,6 +762,87 @@ class SoloistLostListPlayerTest {
         }
     }
 
+    @Test fun s25InheritedRepeatAndPersistentQueueReproduceTheTwoPlaysAndDirtyMix() {
+        val songs = (1..8).map(::track)
+        val device = FixtureSoloist(repeatContext = true, shuffle = true)
+        fun play(index: Int, context: String? = null) {
+            val body = org.json.JSONObject(SoloistMessages.connectPlay(
+                SoloistPlayRequest(songs, index, 0, false, context),
+            ))
+            body.getJSONObject("command").getJSONObject("options").remove("player_options_override")
+            device.play(body.toString())
+        }
+        fun window(limit: Int = 10, fill: Boolean = true) =
+            (SoloistMessages.parse(device.window(limit, fill)) as dev.lelonio.square.playback.soloist.SoloistEvent.QueueChanged)
+                .upcoming.map { it.item?.uri }
+        play(4)
+        assertEquals(List(3) { track(5) }, window())
+        songs.drop(5).forEach { device.socket(SoloistMessages.addToQueue(it)) }
+        assertEquals(songs.drop(5), window(fill = false))
+        assertEquals(songs.drop(5) + List(7) { track(5) }, window())
+        play(1)
+        assertEquals(songs.drop(5), window(fill = false))
+        songs.drop(2).forEach { device.socket(SoloistMessages.addToQueue(it)) }
+        assertEquals(songs.drop(5) + songs.drop(2) + track(2), window())
+        assertEquals(80, window(0).size)
+        play(0, "spotify:playlist:mix")
+        device.advance()
+        assertEquals(track(6), device.uri)
+    }
+
+    @Test fun s25TwoSearchPlaysThenMixHaveNoResidualRowsEvenWithoutAnInterveningAck() {
+        Rig(withFocus = true).use { r ->
+            val songs = items(1, 2, 3, 4, 5, 6, 7, 8)
+            val device = FixtureSoloist(repeatContext = true, shuffle = true)
+            r.device = device
+            fun dispatch() {
+                r.settle()
+                device.play(SoloistMessages.connectPlay(r.plays.last()))
+                r.says("""{"type":"track_changed","item":{"uri":"${device.uri}"}}""")
+                r.says(device.window())
+                r.says(device.snapshot())
+            }
+            r.player.setMediaItems(songs, 4, 0)
+            r.player.play()
+            dispatch()
+            assertEquals((5..8).map(::track), device.queue)
+            r.says(device.advance())
+            assertEquals(track(6), device.uri)
+            r.player.setMediaItems(songs, 1, 0)
+            dispatch()
+            assertEquals((2..8).map(::track), device.queue)
+            val mix = List(50) { MediaItem.Builder().setMediaId(track(100 + it)).build() }
+            r.player.stageHandover(mix, 0, 0, "spotify:playlist:mix", false, 0)
+            r.player.play()
+            dispatch()
+            assertEquals(mix.map { it.mediaId }, device.queue)
+            r.says(device.advance())
+            r.waitMs(9_000)
+            assertEquals(track(101), device.uri)
+            assertEquals(1, r.player.currentMediaItemIndex)
+            assertEquals(0, r.failures)
+        }
+    }
+
+    @Test fun s25NewInternalPlayExplicitlyDisablesInheritedRepeatAndShuffle() {
+        Rig(withFocus = false).use { r ->
+            val songs = (1..8).map(::track)
+            val device = FixtureSoloist(repeatContext = true, repeatTrack = true, shuffle = true)
+            r.device = device
+            r.player.setMediaItems(items(1, 2, 3, 4, 5, 6, 7, 8), 4, 0)
+            r.player.play()
+            r.settle()
+            device.play(SoloistMessages.connectPlay(r.plays.single()))
+            assertFalse(device.repeatContext || device.repeatTrack || device.shuffle)
+            r.says(device.snapshot())
+            assertEquals(songs.drop(4), device.queue)
+            repeat(3) { r.says(device.advance()) }
+            assertEquals(track(8), device.uri)
+            device.advance()
+            assertEquals(null, device.uri)
+        }
+    }
+
     @Test fun previousSecondSelectionAndPlaylistReplaceOnlyOurQueueRows() {
         for (keep in listOf(true, false)) for (copies in listOf(1, 3)) {
             Rig(withFocus = false).use { r ->
@@ -806,7 +887,7 @@ class SoloistLostListPlayerTest {
             val old = org.json.JSONObject(SoloistMessages.connectPlay(request, false))
             val context = old.getJSONObject("command").getJSONObject("context")
             context.put("uri", songs[index]).put("url", "context://${songs[index]}")
-            val device = FixtureSoloist()
+            val device = FixtureSoloist(contextCopies = 3)
             r.device = device
             device.play(old.toString())
             assertEquals(List(3) { songs[index] }, device.queue)

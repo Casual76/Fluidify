@@ -67,6 +67,8 @@ class PlaybackServiceReviewTest {
     private lateinit var link: SoloistLink
     private var pauses = 0
     private var reclaims = 0
+    private var connectOwner: String? = null
+    private val handback = mutableListOf<String>()
     private var loads = 0
     private var lastLoad: Pair<Int, Boolean>? = null
     private var localPlays = 0
@@ -95,10 +97,16 @@ class PlaybackServiceReviewTest {
         local = LibrespotPlayer(context, Looper.getMainLooper(), queue,
             onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
             onPlaybackActive = {}, onDuckReverb = {},
-            loadQueueCommand = { _, index, play, _, _, _, _ -> loads++; lastLoad = index to play },
+            loadQueueCommand = { _, index, play, at, _, _, _ ->
+                handback += "load $index $play $at"
+                check(play || connectOwner == null) { "another device has playback" }
+                loads++
+                lastLoad = index to play
+            },
             playCommand = { localPlays++ }, pauseCommand = { pauses++ }, refreshRemoteState = {},
-            queueIsAdopted = { true }, nativeQueueSnapshot = { "{}" }, elsewhereCommand = { false },
-            takeOverCommand = { reclaims++ },
+            queueIsAdopted = { true }, nativeQueueSnapshot = { "{}" },
+            elsewhereCommand = { connectOwner != null }, elsewhereDevice = { connectOwner },
+            takeOverCommand = { reclaims++; handback += "takeOver" },
         ).also { it.shutdownEngineOnRelease = false }
         ReflectionHelpers.setField(service, "container", app)
         ReflectionHelpers.setField(service, "playbackStore", store)
@@ -651,6 +659,73 @@ class PlaybackServiceReviewTest {
         } finally {
             unblock.countDown()
         }
+    }
+
+    @Test fun s25IdleRestoresTheRequestedStartAndReclaimsSoloistBeforeLoading() = s25Handback(false)
+    @Test fun aPcTakingOverDuringTheReclaimKeepsTheMusic() = s25Handback(true)
+
+    private fun s25Handback(pc: Boolean) {
+        RemoteConnect.setSoloistDevice("soloist")
+        observeSoloist()
+        choose()
+        local.onEvent("paused", tracks[1].uri, 0L)
+        main.idle()
+        ready()
+        sessionPlayer.seekTo(0L)
+        sessionPlayer.play()
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS))
+        assertEquals(0L, request.positionMs)
+        connectOwner = "soloist"
+        setSoloistActive()
+        handback.clear()
+        val device = FixtureSoloist().apply { positionMs = 144_652 }
+        val events = ReflectionHelpers.getField<MutableSharedFlow<SoloistEvent>>(link.soloist.engine, "_events")
+        events.tryEmit(device.play(SoloistMessages.connectPlay(request, false)))
+        assertEquals(144_652L, device.positionMs)
+        main.idleFor(Duration.ofMillis(8_100))
+        assertSame(local, front)
+        assertEquals(listOf("takeOver"), handback)
+        connectOwner = if (pc) "pc" else null
+        main.idleFor(Duration.ofMillis(1_600))
+        assertEquals(if (pc) listOf("takeOver") else listOf("takeOver", "load 1 true 0"), handback)
+        assertEquals(!pc, local.isLocalPlaybackRequested)
+        assertEquals(0L, local.currentPosition)
+        assertNull(requests.poll())
+    }
+
+    @Test fun s25OldPositionDuringAnUnconfirmedPlayCannotContaminateTheHandback() {
+        observeSoloist()
+        choose()
+        local.onEvent("paused", tracks[1].uri, 1_000L)
+        main.idle()
+        ready()
+        sessionPlayer.play()
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS))
+        val events = ReflectionHelpers.getField<MutableSharedFlow<SoloistEvent>>(link.soloist.engine, "_events")
+        val item = SoloistEntity(tracks[1].uri, "track", "Song", 200_000, null, emptyList(), null)
+        events.tryEmit(SoloistEvent.PlaybackState("buffering", item, null,
+            dev.lelonio.square.playback.soloist.SoloistPosition(144_652, 0, 0.0), null, true, null))
+        val device = FixtureSoloist().apply { positionMs = 144_652 }
+        events.tryEmit(device.play(SoloistMessages.connectPlay(request, false)))
+        main.idleFor(Duration.ofSeconds(9))
+        assertSame(local, front)
+        assertEquals(request.positionMs, store.load()?.positionMs)
+    }
+
+    @Test fun s25PersistedListNeverImportsTheForeignWindowOf101Entries() {
+        val request = startTrial()
+        confirmTrack(request.uris[request.index])
+        writeAudio()
+        val events = ReflectionHelpers.getField<MutableSharedFlow<SoloistEvent>>(link.soloist.engine, "_events")
+        val stale = SoloistEntity("spotify:track:stale", "track", "Old", 60_000, null, emptyList(), null)
+        val row = dev.lelonio.square.playback.soloist.SoloistQueueEntry("old", "context", stale)
+        events.tryEmit(SoloistEvent.TrackChanged(stale))
+        events.tryEmit(SoloistEvent.QueueChanged(List(20) { row }, List(80) { row }))
+        main.idle()
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "savePlayback")
+        val saved = checkNotNull(store.load())
+        assertEquals(request.uris, saved.tracks.map { it.uri })
+        assertEquals(request.index, saved.index)
     }
 
     @Test fun idleAfterRejectedInternalPlayKeepsTheItemAndReturnsItToLibrespot() {

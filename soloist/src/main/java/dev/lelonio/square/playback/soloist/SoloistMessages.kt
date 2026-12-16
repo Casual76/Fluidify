@@ -224,13 +224,14 @@ object SoloistMessages {
                     })
                     put("seek_to", request.positionMs.coerceAtLeast(0))
                     put("initially_paused", request.paused)
-                    request.orderedRepeat?.let { repeat ->
-                        put("player_options_override", buildJsonObject {
-                            put("shuffling_context", false)
-                            put("repeating_context", repeat == androidx.media3.common.Player.REPEAT_MODE_ALL)
-                            put("repeating_track", repeat == androidx.media3.common.Player.REPEAT_MODE_ONE)
-                        })
-                    }
+                    // A missing flag retains the previous device setting. In
+                    // particular, context repeat loops a one-track page forever.
+                    val repeat = request.orderedRepeat ?: request.repeatMode
+                    put("player_options_override", buildJsonObject {
+                        put("shuffling_context", real != null && request.orderedRepeat == null && request.shuffleContext)
+                        put("repeating_context", !single && repeat == androidx.media3.common.Player.REPEAT_MODE_ALL)
+                        put("repeating_track", repeat == androidx.media3.common.Player.REPEAT_MODE_ONE)
+                    })
                 })
             })
         }.toString()

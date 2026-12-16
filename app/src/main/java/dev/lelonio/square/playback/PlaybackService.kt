@@ -1838,13 +1838,10 @@ class PlaybackService : MediaLibraryService() {
             val soloistPlaying = fromSoloist && (player as SoloistPlayer).let {
                 it.playbackRequested || it.resumeOnHandback
             }
-            if (fromSoloist && restore) runCatching {
-                // With Smart Shuffle the player shows Soloist's own queue (ten songs or so, no
-                // context): librespot takes the app's list back instead (S7 review, point 5).
-                val handover = (player as? dev.lelonio.square.playback.soloist.SoloistPlayer)
-                    ?.takeIf { it.showsSoloistQueue }?.handover()
-                if (handover != null) saveHandover(handover) else saveTimeline()
-            }
+            val soloistDevice = if (fromSoloist) {
+                RemoteConnect.soloistDevice ?: soloistLink.soloist.engine.status.value.deviceId
+            } else null
+            if (fromSoloist && restore) runCatching { saveTimeline() }
             runCatching {
                 player.stop()
                 player.clearMediaItems()
@@ -1856,8 +1853,10 @@ class PlaybackService : MediaLibraryService() {
             player = parked
             session?.player = attachAirPodsPlayer()
             container.wearBridge.attach(session?.player ?: player)
-            if (restore) restoreQueue(replace = fromSoloist)
-            if (fromSoloist && restore && soloistPlaying) runCatching { player.play() }
+            if (restore) {
+                restoreQueue(handOverNow = !fromSoloist, replace = fromSoloist)
+                if (fromSoloist) parked.handOverFromSoloist(soloistDevice, soloistPlaying)
+            }
             observeForSaving()
             return
         }
@@ -2727,6 +2726,18 @@ class PlaybackService : MediaLibraryService() {
      * this is a read of what is loaded rather than a second bookkeeping of it.
      */
     private fun saveTimeline() {
+        // A window can contain 20 previous and 80 upcoming rows, including
+        // repeated context tracks and old user entries. It is not the local
+        // timeline. Use the same rule for periodic saves and for handback.
+        val remote = (player as? SoloistPlayer)?.takeIf { it.showsSoloistQueue }
+        if (remote != null) {
+            val selection = remote.handover() ?: remote.currentMediaItem?.let {
+                dev.lelonio.square.playback.soloist.SoloistQueue.Handover(
+                    listOf(it), 0, remote.currentPosition.coerceAtLeast(0), null,
+                )
+            } ?: return
+            return saveHandover(selection)
+        }
         val count = player.mediaItemCount
         if (count == 0) {
             playbackStore.clear()

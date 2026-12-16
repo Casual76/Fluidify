@@ -98,6 +98,9 @@ data class SoloistPlayRequest(
     /** Set for a handover whose app-provided list is already in playback order. */
     val orderedRepeat: Int? = null,
     val linkInternalTrack: Boolean = true,
+    /** Explicit intent, independent of the options left on the previous context. */
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    val shuffleContext: Boolean = false,
 ) {
     val internalList get() = SoloistContexts.spotifyContext(contextUri) == null
     val singleTrack get() = internalList && linkInternalTrack
@@ -188,6 +191,8 @@ class SoloistPlayer(
     /** Smart Shuffle (S7), as Soloist says it is; [SoloistShuffle] for the screens. */
     private var smart = false
     private var repeat = "off"
+    private var requestedRepeat = Player.REPEAT_MODE_OFF
+    private var requestedShuffle = false
 
     init {
         main.launch {
@@ -247,13 +252,17 @@ class SoloistPlayer(
                 commands.trySend { if (ticket == engine.controlTicket()) run(command, ticket) }
                 return@forEach
             }
-            val request = command.request.copy(linkInternalTrack = sender.linkInternalTrack())
+            val request = command.request.copy(
+                linkInternalTrack = sender.linkInternalTrack(),
+                repeatMode = requestedRepeat,
+                shuffleContext = requestedShuffle,
+            )
             val start = Start(request, commandRevision())
             if (start.uri == null) return@forEach
             starting = start
             plan = null
             managed = request.singleTrack
-            if (request.singleTrack && (request.orderedRepeat == Player.REPEAT_MODE_ALL || repeat == "context")) {
+            if (request.singleTrack && (request.orderedRepeat ?: request.repeatMode) == Player.REPEAT_MODE_ALL) {
                 // A track context cannot implement repeat-all of the local list.
                 returnInternalList(start)
                 return@forEach
@@ -282,6 +291,14 @@ class SoloistPlayer(
         if (start.revision == commandRevision() && handoverFocus == null &&
             !runCatching { musicElsewhere() }.getOrDefault(true)
         ) {
+            // An active, idle Soloist can report the *previous* track's
+            // position, including in an intermediate buffering state. Freeze
+            // the requested place through the asynchronous session swap.
+            val request = start.request
+            queue.restage(request.positionMs, request.orderedRepeat)
+            lastTransport = !request.paused
+            position = SoloistPosition(request.positionMs, System.currentTimeMillis(), 0.0)
+            invalidateState()
             onPlayFailed(this)
         }
     }
@@ -612,6 +629,8 @@ class SoloistPlayer(
         handoverOrder = true
         lastTransport = false
         shuffle = shuffled
+        requestedShuffle = false // the handover already supplied playback order
+        requestedRepeat = repeatMode
         smart = false
         repeat = repeatName(repeatMode)
         position = SoloistPosition(positionMs, System.currentTimeMillis(), 0.0)
@@ -1005,6 +1024,7 @@ class SoloistPlayer(
     private fun applyShuffle(nextShuffle: Boolean, nextSmart: Boolean) {
         val ticket = engine.controlTicket() ?: return
         val wasSmart = smart
+        requestedShuffle = nextShuffle
         handoverOrder = false
         shuffle = nextShuffle
         smart = nextSmart
@@ -1035,6 +1055,7 @@ class SoloistPlayer(
 
     override fun handleSetRepeatMode(repeatMode: Int): ListenableFuture<*> {
         val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
+        requestedRepeat = repeatMode
         repeat = repeatName(repeatMode)
         if (managed && repeatMode == Player.REPEAT_MODE_ALL && queue.shownInApp) {
             clearSelection()
