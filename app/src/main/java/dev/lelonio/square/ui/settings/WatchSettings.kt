@@ -245,7 +245,6 @@ private fun WhatsNewRow(version: String, notes: String) {
         FluidDisclosureGroup(
             title = stringResource(R.string.watch_whats_new, version),
             state = state,
-            backdrop = null,
             labels = dev.lelonio.square.ui.components.appDisclosureLabels(),
             modifier = Modifier.padding(vertical = 6.dp),
         ) {

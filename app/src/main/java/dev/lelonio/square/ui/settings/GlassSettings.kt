@@ -262,7 +262,7 @@ internal fun GlassPreferenceRow(
                 if (resolved == null) null else stringResource(R.string.glass_store_unavailable)
         }
     Column(modifier) {
-        FluidListGroup(glass = false) {
+        FluidListGroup(glass = true) {
             FluidSliderRow(
                 title = words.glassPreference,
                 subtitle = label.orEmpty(),
