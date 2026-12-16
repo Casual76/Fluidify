@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
 import dev.lelonio.square.ui.Oklch
 import dev.lelonio.square.ui.veilStops
 
@@ -20,13 +21,28 @@ internal fun artworkGroupReference(): Color {
     return GlassDefaults.contentTint().overlay.compositeOver(page)
 }
 
-/** The usual secondary ink fades too far into a bright cover in dark mode. */
+/** The usual secondary ink fades too far into a bright cover in dark mode. The replacement keeps a step
+ * below the title: full ink at 85%, the engine's own rule for secondary text over a busy ground. */
 @Composable
 internal fun artworkGroupColors(panel: Color = artworkGroupReference()): ColorScheme {
     val colors = MaterialTheme.colorScheme
     return remember(colors, panel) {
         val subtitle = colors.onSurfaceVariant.compositeOver(panel)
         if (Oklch.contrast(subtitle, panel) >= 4.5f) colors
-        else colors.copy(onSurfaceVariant = colors.onSurface)
+        else colors.copy(onSurfaceVariant = colors.onSurface.copy(alpha = SecondaryInkOnBusy))
     }
+}
+
+private const val SecondaryInkOnBusy = 0.85f
+
+/**
+ * An engine group with no `glass` parameter yet (the Lab and the diagnostics, FY-85 and FY-86) among
+ * glass ones: its solid fill becomes the content film, as `FluidGroupedMaterial.Tinted` paints it.
+ * Without a canvas the solid fill stays, as everywhere else.
+ */
+@Composable
+internal fun TintedEngineGroup(content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    if (LocalFluidCanvasBackdrop.current == null) return content()
+    MaterialTheme(colorScheme = colors.copy(surfaceContainerLow = GlassDefaults.contentTint().overlay), content = content)
 }

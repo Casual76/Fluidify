@@ -1658,11 +1658,13 @@ fun SquareApp(
                         }
 
                         fluidifyComposable(Routes.DIAGNOSTICS) {
-                            dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsDataPage(
-                                diagnostics = (context.applicationContext as dev.lelonio.square.SquareApplication).diagnostics,
-                                onBack = { navController.popBackStack() },
-                                labels = dev.lelonio.square.ui.settings.localDiagnosticsLabels(),
-                            )
+                            dev.lelonio.square.ui.theme.TintedEngineGroup {
+                                dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsDataPage(
+                                    diagnostics = (context.applicationContext as dev.lelonio.square.SquareApplication).diagnostics,
+                                    onBack = { navController.popBackStack() },
+                                    labels = dev.lelonio.square.ui.settings.localDiagnosticsLabels(),
+                                )
+                            }
                         }
 
                         fluidifyComposable(

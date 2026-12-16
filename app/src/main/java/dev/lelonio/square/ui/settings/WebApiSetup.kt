@@ -12,6 +12,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidGlass
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidTextField
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasIsGlass
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.fluidNotificationFocusedField
@@ -62,10 +63,11 @@ internal fun WebApiSetup(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
-            // The account group and the setup sheet already provide the glass.
-            CompositionLocalProvider(
-                LocalFluidGlassButtonStyle provides FluidGlassButtonStyle.Glass(FluidGlass.Identity),
-            ) {
+            // The account group and the setup sheet already provide the glass. In Search these rows
+            // stand on the page itself, so the button keeps its own.
+            val buttonStyle = if (LocalFluidCanvasIsGlass.current) FluidGlassButtonStyle.Glass(FluidGlass.Identity)
+                else LocalFluidGlassButtonStyle.current
+            CompositionLocalProvider(LocalFluidGlassButtonStyle provides buttonStyle) {
                 FluidCopyButton(
                     text = { state.redirectUri },
                     label = stringResource(R.string.copy),
