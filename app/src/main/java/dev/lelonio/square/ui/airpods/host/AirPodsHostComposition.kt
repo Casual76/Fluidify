@@ -214,7 +214,8 @@ internal fun rememberAirPodsHostBinding(
     return remember(host) {
         val binding = AirPodsUiBinding(
             derivedStateOf { view.value.state },
-            dispatch = { action -> scope.launch {
+            // Undispatched: a Stop reaches the controller within the tap, even if the page is leaving.
+            dispatch = { action -> scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 try { host.dispatch(rendered[0], action) { a, p -> currentPlatform.value(a, p) } }
                 catch(e: CancellationException) { throw e }
                 catch(_: Exception) { currentNotify.value(currentFailure.value); host.refresh() }

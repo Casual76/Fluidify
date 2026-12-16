@@ -419,7 +419,8 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
         platform: (SetupAction, PairAddress?) -> Unit): String? = commands.withLock {
         suspend fun refused(reason: String): String { failure = reason; refresh(); return reason }
         if (closed || !ingressCurrent()) return@withLock null
-        val data = withContext(Dispatchers.IO) { o.store.snapshot().getOrNull() } ?: return@withLock null
+        val data = withContext(Dispatchers.IO) { o.store.snapshot().getOrNull() }
+            ?: return@withLock refused(text(R.string.airpods_host_platform_failure))
         if(captured == null || !captured.matches(data, o.state.value.generation)) return@withLock refused(text(R.string.airpods_host_stale))
         refresh() // Recheck platform, persisted gates and pending before execution.
         val latest = withContext(Dispatchers.IO) { o.store.snapshot().getOrNull() }
