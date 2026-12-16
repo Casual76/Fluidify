@@ -157,14 +157,16 @@ class AirPodsStopMainGateRegressionTest {
         }
     }
 
-    /** The host's own registry: parks ONE association query, i.e. the second IO hop of AirPodsHost.refresh. */
+    /** Park one association query inside the host IO worker. */
     private class ParkingRegistry(private val delegate: CompanionRegistryFacade) : CompanionRegistryFacade by delegate {
         val parked = CountDownLatch(1)
         val release = CountDownLatch(1)
         @Volatile var parkNext = false
+        @Volatile var reader: Thread? = null
         override fun ownAssociations(): List<OwnedAssociation> {
             if (parkNext) {
                 parkNext = false
+                reader = Thread.currentThread()
                 parked.countDown()
                 release.await(20, TimeUnit.SECONDS)
             }
@@ -323,7 +325,12 @@ class AirPodsStopMainGateRegressionTest {
             }
             val worker = background(name, work)
             if (!holding.await(10, TimeUnit.SECONDS)) throw AssertionError("RIG: l'operazione non ha raggiunto il punto di attesa sotto gate")
+            assertNotNull(hostRegistry.reader)
+            assertNotSame("La pagina deve interrogare le associazioni fuori dal main", main, hostRegistry.reader)
             hostRegistry.release.countDown()
+            // Refresh now runs entirely on IO. Independently contend on main at the
+            // same real selector as before, preserving the lock inversion regression.
+            android.os.Handler(Looper.getMainLooper()).post { controller.trackingUnavailableReason(true) }
             val watch = witness { owner.get() }
             val stall = pumpUntil("refresh UI e operazione conclusi") { refresh.isCompleted && worker.task.isDone }
             return Contention(worker.result(), blocked.get(), watch.finish(), stall)
@@ -434,7 +441,7 @@ class AirPodsStopMainGateRegressionTest {
         }
     }
 
-    /** r2: the refresh reaches the gate while the stop is in its durable commit. */
+    /** r2: a main-thread selector reaches the gate during the durable commit, alongside refresh. */
     @Test fun s2_userStop_refreshBlockedAtGateDuringDurableCommit() = userStopUnderContention("s2", functional = false)
 
     /** r3: same on the session type that can own a media port in the frozen candidate. */
