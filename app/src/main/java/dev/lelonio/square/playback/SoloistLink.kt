@@ -139,15 +139,24 @@ class SoloistLink(
         override fun command(body: String): Boolean =
             command { device -> NativeBridge.remoteCommand(device, body) }
 
+        @Volatile private var refusal: String? = null
+        override fun refusal() = refusal
+
         private fun command(block: (String) -> Any?): Boolean {
+            refusal = "offline"
             val access = accounts.captureOnline() ?: return false
             val engine = soloist.engine
+            refusal = "no device"
             val device = engine.status.value.deviceId ?: return false
+            refusal = null
             return runCatching {
                 SpotifyNetworkPolicy.capture().dispatchWithAdmission({ admit -> accounts.use(access) {
                     check(engine.accountConfirmed() && engine.status.value.deviceId == device)
                     admit()
                 } }, requireNativeScope = true) { block(device) }
+            }.onFailure { failure ->
+                // The status Connect answered with, or the kind of error: its text can hold identifiers.
+                refusal = Regex("\\b[45]\\d\\d\\b").find(failure.message.orEmpty())?.value ?: failure.javaClass.simpleName
             }.isSuccess
         }
     }
@@ -507,7 +516,7 @@ class SoloistLink(
                     var waiting = 0L
                     var heard = false
                     while (current() && (front.playbackRequested || parked.isLocalPlaybackRequested)) {
-                        if (audioWriteRevision > before && soloist.audioBridge.state.value.playing) {
+                        if (front.audibleSince(before) && soloist.audioBridge.state.value.playing) {
                             heard = true
                             break
                         }

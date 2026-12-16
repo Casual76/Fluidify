@@ -30,6 +30,9 @@ internal class FixtureSoloist(
 
     var positionMs = 0L
     private var repeated: String? = null
+    /** The songs of the playlist or album in front, to continue past the window. */
+    private var page = emptyList<String>()
+    private val cycles get() = repeatContext && page.isNotEmpty()
     private var revision = 0
     private var uid = 0
     private val past = mutableListOf<Row>()
@@ -72,6 +75,7 @@ internal class FixtureSoloist(
             }
             else -> return SoloistEvent.Error("playback_error")
         }.map { row(it, "context") }
+        this.page = if (link.startsWith("spotify:playlist:") || link.startsWith("spotify:album:")) page else emptyList()
         past.clear()
         past += resolved.take(index)
         current = resolved.getOrNull(index)
@@ -85,6 +89,13 @@ internal class FixtureSoloist(
     // A broadcast can show the new additions alone, then a later window
     // fills up with the repeating track. The full answer reaches 80 rows.
     private fun upcomingRows(limit: Int, fill: Boolean): List<Row> {
+        if (cycles) {
+            val size = if (limit == 0) 80 else limit
+            val from = afterLastContextRow()
+            return upcoming + List((size - upcoming.size).coerceAtLeast(0)) {
+                Row(page[(from + it) % page.size], "repeat-${from + it}", "context")
+            }
+        }
         val link = repeated ?: return upcoming
         val size = when {
             limit == 0 -> 80
@@ -93,6 +104,19 @@ internal class FixtureSoloist(
         }
         val copies = if (fill) (size - upcoming.size).coerceAtLeast(0) else 0
         return upcoming + List(copies) { Row(link, "repeat-$it", "context") }
+    }
+
+    private fun afterLastContextRow() = (past + listOfNotNull(current) + upcoming)
+        .lastOrNull { it.source == "context" }?.let { page.indexOf(it.uri) + 1 } ?: 0
+
+    /** One row taken out or moved, as RemoteConnect's edit does on the published queue. */
+    fun edit(op: String, uid: String, before: String?): Boolean {
+        val row = upcoming.firstOrNull { it.uid == uid } ?: return false
+        upcoming.remove(row)
+        if (op == "move") upcoming.add(
+            upcoming.indexOfFirst { it.uid == before }.takeIf { it >= 0 } ?: upcoming.size, row)
+        revision++
+        return true
     }
 
     fun cluster(): String = JSONObject().put("device", visibleDevice).put("current", current?.connect())
@@ -127,6 +151,10 @@ internal class FixtureSoloist(
                 past += rows("prev_tracks")
                 upcoming.clear()
                 upcoming += rows("next_tracks")
+                // Connect carries a window. The context goes on after its last row.
+                if (!cycles && upcoming.lastOrNull()?.source == "context" && page.isNotEmpty()) {
+                    page.drop(afterLastContextRow()).forEach { upcoming += row(it, "context") }
+                }
                 revision++
             }
         }
@@ -178,7 +206,8 @@ internal class FixtureSoloist(
 
     fun advance(): String {
         current?.let { past += it }
-        current = if (upcoming.isNotEmpty()) upcoming.removeAt(0) else repeated?.let { row(it, "context") }
+        val next = if (cycles) page[afterLastContextRow() % page.size] else repeated
+        current = if (upcoming.isNotEmpty()) upcoming.removeAt(0) else next?.let { row(it, "context") }
         revision++
         positionMs = 0
         return snapshot()

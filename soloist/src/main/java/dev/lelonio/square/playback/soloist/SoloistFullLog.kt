@@ -24,8 +24,9 @@ import java.util.TimeZone
  * from any other build, and a release build never has the file (the engine
  * deletes one it finds). Forgetting the pairing,
  * signing out or changing account deletes it too. The Connect trace only
- * includes playback fields and public track or episode URIs. Past one
- * megabyte the file becomes `soloist.log.1` and a new one starts.
+ * includes playback fields; a song is `#1`, `#2`… in the order the log met it,
+ * never a title or an identifier. Past one megabyte the file becomes
+ * `soloist.log.1` and a new one starts.
  */
 class SoloistFullLog(private val home: File, private val maxBytes: Long = MAX_BYTES) {
     private var out: FileOutputStream? = null
@@ -44,7 +45,10 @@ class SoloistFullLog(private val home: File, private val maxBytes: Long = MAX_BY
     // Build the trace from typed playback fields. Never copy a raw socket
     // response, a personal collection URI, user-supplied names or error text.
     private val media = Regex("spotify:(track|episode):[a-zA-Z0-9]+")
-    private fun publicUri(uri: String) = if (media.matches(uri)) uri else "[hidden]"
+    private val names = HashMap<String, String>()
+    @Synchronized
+    private fun publicUri(uri: String) =
+        if (media.matches(uri)) names.getOrPut(uri) { "#${names.size + 1}" } else "[hidden]"
 
     internal fun play(request: SoloistPlayRequest, link: Boolean, since: Long) {
         val safe = request.copy(
@@ -128,6 +132,7 @@ class SoloistFullLog(private val home: File, private val maxBytes: Long = MAX_BY
     @Synchronized
     fun delete() {
         epoch++
+        names.clear()
         close()
         deleteIn(home)
     }

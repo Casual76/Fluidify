@@ -181,9 +181,14 @@ class SoloistEngine(
     val processGeneration get() = generation.get()
     @Volatile private var unsupportedGeneration: Long? = null
     val supportsInternalLists get() = unsupportedGeneration != generation.get()
+    @Volatile private var provenGeneration: Long? = null
+
+    /** This Soloist refused or ignored `set_queue`. One lost write says
+     * nothing against a process that has applied others. */
     internal fun rejectQueue(launch: Long) {
-        if (generation.get() == launch) unsupportedGeneration = launch
+        if (generation.get() == launch && provenGeneration != launch) unsupportedGeneration = launch
     }
+    internal fun proveQueue(launch: Long) { provenGeneration = launch }
 
     private var queueBook: Pair<String, SoloistQueueBook>? = null
     internal fun queueBook(device: String): SoloistQueueBook {
@@ -227,9 +232,15 @@ class SoloistEngine(
         return before.takeIf { send(SoloistMessages.getState(), ticket) }
     }
 
-    internal fun queueResult(result: String, expected: Int, received: Int) {
-        playbackLogEpoch?.let { fullLog?.mark("S2 $result expected=$expected received=$received", it) }
+    /** One line in the private log of a test build: counts, states and times, never a song. */
+    fun queueNote(text: String) {
+        playbackLogEpoch?.let { fullLog?.mark("S2 $text", it) }
     }
+    internal val tracing get() = fullLog != null && playbackLogEpoch != null
+
+    /** How many songs the last window from the WebSocket held, to set beside Connect's. */
+    @Volatile internal var socketWindow = -1
+        private set
 
     // A manual or focus pause belongs to this process, across socket generations. The
     // main thread records it without waiting for the engine or a Connect send.
@@ -1309,6 +1320,7 @@ class SoloistEngine(
                 _status.update { it.copy(active = event.active ?: it.active, volume = event.volume ?: it.volume) }
                 event.status?.let(::onPlayback)
             }
+            is SoloistEvent.QueueChanged -> socketWindow = event.upcoming.size
             is SoloistEvent.TrackChanged -> confirmedState = null
             is SoloistEvent.PlaybackChanged -> onPlayback(event.status)
             is SoloistEvent.DeviceChanged -> _status.update { it.copy(active = event.active ?: it.active) }

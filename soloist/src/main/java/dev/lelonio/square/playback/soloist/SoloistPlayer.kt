@@ -20,6 +20,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -50,6 +51,9 @@ fun interface SoloistQueueSender {
      * queue Soloist published to the account. Blocking; false when not sent.
      */
     fun edit(op: String, uid: String, before: String?): Boolean = false
+
+    /** Why the last command was not taken (an HTTP status, an exception's name), for the private log. */
+    fun refusal(): String? = null
 
     /** Any other Connect command for Soloist's device ([SoloistConnectCommands]); false if not sent. */
     fun command(body: String): Boolean = false
@@ -189,9 +193,19 @@ class SoloistPlayer(
         inheritedUsers = (source.currentMediaItemIndex + 1 until source.mediaItemCount)
             .map(source::getMediaItemAt).filter(::isManual)
     }
-    private class Start(val request: SoloistPlayRequest, val generation: Long) {
+    private class Start(
+        val request: SoloistPlayRequest,
+        val generation: Long,
+        /** The chosen occurrence, whatever Soloist says meanwhile. */
+        val item: MediaItem?,
+        /** The song in front before this Play: its late echoes are not the new one's. */
+        val replaced: String?,
+    ) {
         val uri = request.uris.getOrNull(request.index)
+        @Volatile var watched = false
+        /** The Play is on its way. Until then whatever Soloist says is about something else. */
         @Volatile var issued = false
+        @Volatile var writes: Long? = null
         @Volatile var confirmed = false
     }
     @Volatile private var selection: Start? = null
@@ -199,10 +213,19 @@ class SoloistPlayer(
     val awaitingPlayback get() = selection != null || resume != null
     @Volatile private var plan: SoloistQueuePlan? = null
     private var managed = false
+    /** The device's queue may differ from the list on screen: an internal list
+     * before its replacement is confirmed, songs of a former search still to be
+     * taken out, an edit under way. It ends with a confirmation or on librespot. */
+    private var unsettled = false
     private var refillAt: Int? = null
     private var position: SoloistPosition? = null
     private var playingShown = false
+    /** The audio written before the song now expected was confirmed. Anything
+     * up to here may be the last samples of the previous one. */
     private var writesBeforePlay: Long? = null
+    private var audioWatch: Job? = null
+    /** The last song Soloist had in front, whichever list it came from. */
+    private var lastUri: String? = null
     private var awaitingAudibleEcho = false
     private var shuffle = false
     private var handoverOrder = false
@@ -242,7 +265,7 @@ class SoloistPlayer(
             engine.status.collect { status ->
                 if (status.deviceId != null && engine.accountConfirmed()) this@SoloistPlayer.localDevice = status.deviceId
                 if (running && !status.running && playbackRequested && !awaitingFocusResume && queue.shownInApp) {
-                    handBack()
+                    handBack("Soloist stopped")
                 }
                 running = status.running
                 if (reconnecting != status.reconnecting) {
@@ -302,6 +325,7 @@ class SoloistPlayer(
                 }
                 return@forEach
             }
+            val replaced = lastUri
             val request = command.request.copy(
                 linkInternalTrack = sender.linkInternalTrack(),
                 repeatMode = requestedRepeat,
@@ -309,13 +333,14 @@ class SoloistPlayer(
             )
             if (request.index !in request.uris.indices) return@forEach
             clearSelection()
-            val start = Start(request, playGeneration)
+            val start = Start(request, playGeneration, queue.appItem, replaced)
             selection = start
             managed = request.singleTrack
-            if (request.internalList && (!engine.supportsInternalLists ||
-                    request.singleTrack && (request.orderedRepeat ?: request.repeatMode) == Player.REPEAT_MODE_ALL)
-            ) {
-                handBack(start)
+            // A single song with nothing to follow it asks nothing of Connect.
+            unsettled = managed && (request.index < request.uris.lastIndex || queue.userRows().isNotEmpty())
+            val repeatsList = request.singleTrack && (request.orderedRepeat ?: request.repeatMode) == Player.REPEAT_MODE_ALL
+            if (request.internalList && (repeatsList || !engine.supportsInternalLists)) {
+                handBack(if (repeatsList) "repeat all on an internal list" else "set_queue unsupported by this process", start)
                 return@forEach
             }
             if (!request.paused) {
@@ -331,57 +356,67 @@ class SoloistPlayer(
     private fun dispatchStart(start: Start, ticket: Long) {
         commands.trySend {
             if (ticket != engine.controlTicket() || starting !== start || start.issued) return@trySend
-            start.issued = true
             val request = start.request
-            val beforeWrite = audio?.audioWriteRevision
-            if (!request.paused) main.launch { watchStart(start, beforeWrite) }
+            if (!request.paused && !start.watched) {
+                start.watched = true
+                main.launch { watchStart(start) }
+            }
             // Read before Play too. A renderer may clear the user queue on Play,
             // or rewrite the UIDs and publish the result between two taps.
             val before = readQueue()
-            if (before != null) {
-                val book = engine.queueBook(before.device)
-                val settled = book.observe(before)
-                if (settled) {
-                    val manual = before.manual(book).toMutableList()
-                    if (request.consumeManual) manual.remove(start.uri)
-                    main.launch {
-                        if (starting === start) mergeManual(manual)
-                    }
-                }
-                if (!settled || before.truncated && before.next.any(book::owns)) {
-                    main.launch { handBack(start) }
+            val book = (before?.device ?: engine.status.value.deviceId)?.let(engine::queueBook)
+            if (before != null && book != null) {
+                if (!book.observe(before)) {
+                    main.launch { handBack("a set_queue still unanswered", start) }
                     return@trySend
                 }
+                val manual = before.manual(book).toMutableList()
+                if (request.consumeManual) manual.remove(start.uri)
+                main.launch {
+                    if (starting === start) mergeManual(manual)
+                }
+            }
+            // Known before anything can advance, and with no picture at all
+            // from Connect: what we sent earlier and never saw leave.
+            if (book != null && (before?.next?.any(book::owns) ?: book.mayHold())) {
+                main.launch { if (starting === start) unsettled = true }
             }
             if (ticket != engine.controlTicket() || starting !== start) return@trySend
+            start.writes = audio?.audioWriteRevision
+            start.issued = true
             val sent = runCatching { sender.play(request) }.getOrDefault(false)
             currentCoroutineContext().ensureActive()
             if (playGeneration != start.generation || ticket != engine.controlTicket()) return@trySend
             if (!sent) {
                 // A bare socket play(uri) drops the context, position and options.
-                main.launch { handBack(start) }
+                main.launch { handBack("Play refused, ${sender.refusal() ?: "unknown"}", start) }
             } else if (request.orderedRepeat == null && SoloistShuffle.wanted &&
                 SoloistContexts.smartShuffleOffered(request.contextUri)
             ) sender.command(SoloistConnectCommands.setShuffleMode(shuffle = true, smart = true))
         }
     }
 
-    private fun handBack(start: Start? = null, requestedAt: Long? = null) {
+    private fun handBack(reason: String, start: Start? = null, requestedAt: Long? = null, play: Boolean? = null,
+                         item: MediaItem? = null) {
         if (failed || start != null && playGeneration != start.generation) return
-        if (runCatching { musicElsewhere() }.getOrDefault(true)) {
+        val elsewhere = runCatching { musicElsewhere() }.getOrDefault(true)
+        engine.queueNote("leaving Soloist reason=\"$reason\" to=${if (elsewhere) "nobody, another device has the music" else "librespot"}")
+        if (elsewhere) {
             pauseLocally(manual = true)
             invalidateState()
             return
         }
-        val request = (start ?: selection?.takeIf { writesBeforePlay == audio?.audioWriteRevision })?.request
+        val unheard = start ?: selection?.takeIf { !it.confirmed || writesBeforePlay == audio?.audioWriteRevision }
+        val request = unheard?.request
         val at = requestedAt ?: request?.positionMs ?: position?.let(::positionNow) ?: 0L
-        val play = request?.let { !it.paused } ?: playbackRequested
+        val wanted = play ?: request?.let { !it.paused } ?: playbackRequested
         clearSelection()
         failed = true
         // Freeze both the requested place and the edited timeline until the
-        // service takes ownership. An idle response can carry an old position.
-        queue.restage(at, request?.orderedRepeat)
-        lastTransport = play
+        // service takes ownership. An idle response can carry an old position,
+        // and an echo another song of the list.
+        queue.restage(at, request?.orderedRepeat, item ?: unheard?.item)
+        lastTransport = wanted
         position = SoloistPosition(at, System.currentTimeMillis(), 0.0)
         audio?.blockForFocusLoss()
         invalidateState()
@@ -390,24 +425,62 @@ class SoloistPlayer(
 
     /** The selection owns this deadline, independently of queue edits and
      * option commands. A playing echo alone cannot prove that audio started. */
-    private suspend fun watchStart(start: Start, writes: Long?) {
-        repeat(30) { second ->
+    private suspend fun watchStart(start: Start) {
+        val sound = Sound()
+        var second = 0
+        // A song confirmed at the very end still gets the time to be heard.
+        while (++second <= AUDIO_WAIT_S || sound.growing) {
             delay(1_000)
-            if (playGeneration != start.generation) return
-            if (start.confirmed && (writes == null || audio?.audioWriteRevision != writes)) {
-                if (selection === start) selection = null
+            if (selection !== start) return
+            if (start.confirmed && sound.heard()) {
+                selection = null
                 return
             }
-            if (second == 7 && starting === start && start.request.internalList) {
-                engine.queueResult("no start", start.request.uris.size, 0)
-                handBack(start)
+            if (second == 8 && starting === start && start.request.internalList) {
+                handBack("no start in 8 s", start)
                 return
             }
             commands.trySend { if (starting === start) engine.send(SoloistMessages.getState()) }
         }
-        engine.queueResult("no audio", start.request.uris.size, 0)
-        handBack(start)
+        handBack(if (start.confirmed) "no audio in $AUDIO_WAIT_S s" else "no start in $AUDIO_WAIT_S s", start)
     }
+
+    /** Asked once a second. The old song's last samples reach the output after
+     * the new one is announced, for less than a second: only music that goes
+     * on from one check to the next belongs to the new song. */
+    private inner class Sound {
+        private var last = audio?.audioWriteRevision
+        var growing = false
+            private set
+
+        fun heard(): Boolean {
+            val now = audio?.audioWriteRevision ?: return true
+            val grew = now != last
+            last = now
+            return (grew && growing).also { growing = grew }
+        }
+    }
+
+    /** A step, a song that follows or a resume: no new Play, and the same end
+     * when nothing is heard. Stops as soon as Soloist is no longer playing. */
+    private fun watchAudio(at: Long, item: MediaItem? = null) {
+        audioWatch?.cancel()
+        selection = null // from here on this watch answers for what is in front
+        if (audio == null) return
+        val generation = playGeneration
+        audioWatch = main.launch {
+            val sound = Sound()
+            repeat(AUDIO_WAIT_S) {
+                delay(1_000)
+                if (generation != playGeneration || !playbackRequested || sound.heard()) return@launch
+            }
+            handBack("no audio in $AUDIO_WAIT_S s", requestedAt = at, item = item)
+        }
+    }
+
+    /** For the crossfade: the music written since [before] is the song in front, not the one it replaced. */
+    fun audibleSince(before: Long): Boolean =
+        selection?.confirmed != false && (audio?.audioWriteRevision ?: 0L) > maxOf(before, writesBeforePlay ?: before)
 
     private fun confirmStart(event: SoloistEvent) {
         val start = starting ?: return
@@ -417,8 +490,9 @@ class SoloistPlayer(
         val now = queue.current?.uri ?: return
         if (queue.status != (if (start.request.paused) "paused" else "playing")) return
         start.confirmed = true
+        writesBeforePlay = audio?.audioWriteRevision
         if (start.request.paused) selection = null
-        replaceTail(now, if (start.request.consumeManual) listOf(now) else emptyList())
+        replaceTail(now, if (start.request.consumeManual) listOf(now) else emptyList(), initial = true)
     }
 
     private fun manualItem(item: MediaItem): MediaItem {
@@ -445,28 +519,25 @@ class SoloistPlayer(
     /** Read-only polls share a single worker. Main owns the deadline, so
      * even a blocked Connect write cannot keep a selection pending forever. */
     private fun replaceTail(now: String, removed: List<String> = emptyList(),
-                            added: List<String> = emptyList(), keepWindow: Boolean = false) {
+                            added: List<String> = emptyList(), keepWindow: Boolean = false, initial: Boolean = false) {
         val tail = if (managed) queue.remainingUris(QUEUE_WINDOW) else emptyList()
-        val wanted = SoloistQueuePlan(now, managed, tail, queue.userRows().map { it.mediaId }, removed, added, keepWindow)
+        val wanted = SoloistQueuePlan(now, managed, tail, queue.userRows().map { it.mediaId }, removed, added, keepWindow, initial)
         plan = wanted
         val launch = engine.processGeneration
         main.launch {
             var polling = false
-            var received = 0
-            var sentAt: Int? = null
-            fun fail(reason: String) {
-                engine.queueResult(reason, tail.size, received)
-                engine.rejectQueue(launch)
-                handBack()
+            var replacing = false
+            // Nothing was written over a queue already verified: what could not
+            // be read or written now waits for the next change. Otherwise this
+            // selection, and only this one, goes to librespot.
+            fun giveUp(reason: String) {
+                plan = null
+                if (unsettled || replacing) handBack(reason) else engine.queueNote("queue check postponed reason=\"$reason\"")
             }
             for (second in 0..20) {
                 if (second > 0) delay(1_000)
                 if (plan !== wanted) return@launch
-                if (second == 20 || sentAt?.let { second - it >= 5 } == true) {
-                    if (sentAt != null || managed) fail(if (sentAt == null) "snapshot unavailable" else "set_queue ignored")
-                    else plan = null
-                    return@launch
-                }
+                if (second == 20) return@launch giveUp(if (replacing) "set_queue unanswered" else "no picture from Connect in 20 s")
                 if (polling) continue
                 polling = true
                 commands.trySend {
@@ -481,21 +552,31 @@ class SoloistPlayer(
                         polling = false
                         if (plan !== wanted) return@applyResult
                         val report = result.getOrElse {
-                            fail("queue read failed")
+                            giveUp("queue read failed")
                             return@applyResult
                         } ?: return@applyResult
-                        received = report.received
                         mergeManual(report.users)
                         when (report.result) {
                             QueueResult.WAIT -> Unit
-                            QueueResult.SENT -> sentAt = second
-                            QueueResult.REJECTED -> fail("set_queue rejected")
-                            QueueResult.TRUNCATED -> fail("truncated")
-                            QueueResult.CONFLICT -> fail("queue changed during set_queue")
+                            QueueResult.SENT -> replacing = true
+                            QueueResult.REJECTED -> {
+                                engine.rejectQueue(launch)
+                                giveUp("set_queue refused")
+                            }
+                            QueueResult.UNSENT -> giveUp("set_queue not sent")
+                            QueueResult.IGNORED -> {
+                                replacing = true
+                                engine.rejectQueue(launch)
+                                giveUp("set_queue ignored")
+                            }
+                            QueueResult.TRUNCATED -> giveUp("80 queued songs, maybe more out of sight")
+                            QueueResult.CONFLICT -> giveUp("the queue changed during set_queue")
                             QueueResult.CONFIRMED, QueueResult.REWRITTEN -> {
+                                if (wanted.proven) engine.proveQueue(launch)
                                 val label = if (report.result == QueueResult.REWRITTEN) " rewritten" else ""
-                                engine.queueResult("queue confirmed$label", report.generated, received)
+                                engine.queueNote("queue confirmed$label ours=${report.generated} manual=${report.users.size}")
                                 plan = null
+                                unsettled = false
                                 val start = queue.appIndex + report.users.size
                                 if (!keepWindow) {
                                     refillAt = if (managed && start + report.generated + 1 < queue.shown().size)
@@ -509,17 +590,12 @@ class SoloistPlayer(
         }
     }
 
-    private fun run(command: SoloistCommand, ticket: Long) {
-        when (command) {
-            is SoloistCommand.Socket -> engine.send(command.message, ticket)
-            is SoloistCommand.Edit -> {
-                val snapshot = readQueue() ?: return
-                if (!snapshot.truncated && ticket == engine.controlTicket() && !musicElsewhere()) {
-                    sender.edit(command.op, command.uid, command.before)
-                }
-            }
-            is SoloistCommand.Play -> error("Play goes through dispatchStart")
-        }
+    /** False when [command] could not be sent. */
+    private fun run(command: SoloistCommand, ticket: Long): Boolean = when (command) {
+        is SoloistCommand.Socket -> engine.send(command.message, ticket)
+        is SoloistCommand.Edit -> readQueue()?.cut == false && ticket == engine.controlTicket() &&
+            !musicElsewhere() && sender.edit(command.op, command.uid, command.before)
+        is SoloistCommand.Play -> error("Play goes through dispatchStart")
     }
 
     /** True when [event] changed what is shown. */
@@ -527,8 +603,8 @@ class SoloistPlayer(
         if (handoverWaitsForPlay) return false
         if (queue.waitingForPlay) return false
         // A brief playing echo followed by idle is still an unfulfilled
-        // Play until this output has written a packet.
-        if (selection?.confirmed == true && writesBeforePlay != null && audio?.audioWriteRevision == writesBeforePlay &&
+        // Play until the new song is really heard.
+        if (selection?.confirmed == true && audio != null &&
             (event is SoloistEvent.PlaybackState && event.item == null ||
                 event is SoloistEvent.TrackChanged && event.item == null ||
                 event is SoloistEvent.PlaybackChanged && event.status == "idle")
@@ -538,23 +614,30 @@ class SoloistPlayer(
             is SoloistEvent.TrackChanged -> event.item?.uri
             else -> null
         }
-        if (incoming != null && incoming != queue.current?.uri && plan?.residues?.contains(incoming) == true &&
-            queue.shownInApp && queue.shown().app?.none { it.mediaId == incoming } == true
-        ) {
-            // A natural transition beat cleanup. Do not adopt a residual
-            // outside the new list, or cancel cleanup and play its tail.
-            audio?.blockForFocusLoss()
-            if (queue.stageNext()) handBack(requestedAt = 0L) else pauseLocally(manual = true)
-            invalidateState()
-            return false
-        }
         if (incoming != null && incoming != (starting?.uri ?: queue.current?.uri) &&
             retiredPlays.matches(localDevice, incoming) &&
             queue.shown().app?.getOrNull(queue.appIndex + 1)?.mediaId != incoming
         ) {
             // The previous Connect request actually displaced a newer Play.
             // Keep the new selection and resume locally, never follow the echo.
-            if (starting == null && queue.shownInApp && playbackRequested) handBack()
+            if (starting == null && queue.shownInApp && playbackRequested) handBack("a withdrawn Play came late")
+            return false
+        }
+        if (incoming != null && unsettled && starting == null && queue.shownInApp &&
+            incoming != queue.current?.uri && incoming != queue.nextUri
+        ) {
+            // The device moved on before its queue was put right. Only the
+            // song that follows here is an advance: any other, even one the
+            // list holds further on, comes from the queue to be replaced.
+            // Before the chosen song was really heard it is no advance at all,
+            // and the chosen song is still the one to play.
+            val play = playbackRequested
+            val heard = selection == null
+            audio?.blockForFocusLoss()
+            if (!heard) handBack("another song before the chosen one was heard", play = play)
+            else if (queue.stageNext()) handBack("a song of the former queue", requestedAt = 0L, play = play)
+            else pauseLocally(manual = true)
+            invalidateState()
             return false
         }
         // While a manual resume is checking the device, keep the local
@@ -566,8 +649,12 @@ class SoloistPlayer(
             if (!start.issued) return false
             // Empty envelopes are common before Connect replies and permanent
             // for a rejected Play. Neither may erase the chosen item or intent.
+            // A playlist may open on another song when the chosen one can't be
+            // played. Soloist also repeats what librespot was doing, and the
+            // song before: another song counts only when it is Soloist's own.
             fun expected(uri: String?) = uri != null && (uri == start.uri ||
-                !start.request.internalList && uri in start.request.uris)
+                !start.request.internalList && !unsettled && uri in start.request.uris && uri != start.replaced &&
+                (engine.status.value.active == true || audio?.audioWriteRevision != start.writes))
             val status = when (event) {
                 is SoloistEvent.PlaybackState -> if (expected(event.item?.uri)) event.status else return false
                 is SoloistEvent.TrackChanged -> if (expected(event.item?.uri)) null else return false
@@ -585,10 +672,13 @@ class SoloistPlayer(
         val changed = queue.onEvent(event, preserveHandoverOrder = preserveOrder,
             positionMs = position?.let(::positionNow) ?: 0L)
         if (starting == null && (before != queue.current?.uri || indexBefore != queue.appIndex)) {
-            val repairing = plan != null
+            val repairing = plan
             plan = null
             val refill = refillAt?.let { queue.appIndex >= it } == true
-            if (repairing || refill && managed && queue.shownInApp) queue.current?.uri?.let { replaceTail(it) }
+            if (repairing != null || refill && managed && queue.shownInApp) queue.current?.uri?.let {
+                replaceTail(it, initial = repairing?.initial == true)
+            }
+            if (before != null && queue.shownInApp && playbackRequested) watchAudio(0L)
         } else if (starting == null && plan == null && event is SoloistEvent.QueueChanged &&
             queue.shownInApp && event.upcoming.any { it.source == "queue" || it.provider == "queue" }
         ) {
@@ -597,6 +687,7 @@ class SoloistPlayer(
             queue.current?.uri?.let { replaceTail(it, keepWindow = refillAt != null) }
         }
         confirmStart(event)
+        queue.current?.let { lastUri = it.uri }
         if (event is SoloistEvent.PlaybackState || event is SoloistEvent.PlaybackChanged) {
             if (resume != null || awaitingPause && (queue.status == "playing" || queue.status == "buffering")) {
                 // Only a confirmed seek and Play may reopen the output.
@@ -857,7 +948,7 @@ class SoloistPlayer(
                 resume = null
                 if (manual && queue.handover(at ?: 0L) != null) {
                     lastTransport = true
-                    handBack()
+                    handBack("no answer to a resume")
                 } else pauseLocally(manual = true)
                 invalidateState()
             }
@@ -946,7 +1037,7 @@ class SoloistPlayer(
             playingShown = true
             lastTransport = true
             queue.setPlayWhenReady(true)
-            watchSocketOutput(wanted.at ?: state.position?.positionMs ?: 0L)
+            watchAudio(wanted.at ?: state.position?.positionMs ?: 0L)
             if (focus != null) audio?.allowPlayback()
             invalidateState()
             return
@@ -992,25 +1083,16 @@ class SoloistPlayer(
         }
     }
 
-    private fun watchSocketOutput(at: Long) {
-        val writes = audio?.audioWriteRevision ?: return
-        val generation = playGeneration
-        main.launch {
-            delay(30_000)
-            if (generation == playGeneration && audio.audioWriteRevision == writes && playbackRequested) {
-                handBack(requestedAt = at)
-            }
-        }
-    }
 
     private fun playSelection(ticket: Long) {
         if (starting != null) return
-        if (!queue.hasPending) watchSocketOutput(position?.let(::positionNow) ?: 0L)
+        val resumed = !queue.hasPending
         blockedAt = null
         lastTransport = true
         playingShown = true
         if (focus != null) audio?.allowPlayback()
         send(queue.setPlayWhenReady(true), ticket)
+        if (resumed) watchAudio(position?.let(::positionNow) ?: 0L)
     }
 
     /** Join the outgoing player's grant so a call or unplug also stops the warming renderer. */
@@ -1085,8 +1167,14 @@ class SoloistPlayer(
         val forward = target != null && target > here
         val safe = plan == null && starting == null &&
             (!queue.shownInApp || forward && (!managed || nextManual))
-        send(queue.seek(target, if (positionMs == C.TIME_UNSET) 0L else positionMs, safe), ticket)
+        val commands = queue.seek(target, if (positionMs == C.TIME_UNSET) 0L else positionMs, safe)
+        send(commands, ticket)
         val at = if (positionMs == C.TIME_UNSET) 0L else positionMs.coerceAtLeast(0)
+        // A step inside Soloist's queue. The song asked for is the one to go
+        // back with, even if Soloist never says it got there.
+        if (target != null && target != here && starting == null && commands.isNotEmpty() && playbackRequested) {
+            watchAudio(at, queue.shown().app?.getOrNull(target))
+        }
         if (target == null || target == here) {
             position = SoloistPosition(at, System.currentTimeMillis(), position?.speed ?: 0.0)
         } else {
@@ -1124,33 +1212,68 @@ class SoloistPlayer(
 
     override fun handleAddMediaItems(index: Int, mediaItems: MutableList<MediaItem>): ListenableFuture<*> {
         val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
-        edited(queue.add(index, mediaItems.map(::manualItem)), ticket, added = mediaItems.map { it.mediaId })
+        val before = queue.Kept()
+        edited(before, queue.add(index, mediaItems.map(::manualItem)), ticket, added = mediaItems.map { it.mediaId })
         return Futures.immediateVoidFuture()
     }
 
     override fun handleRemoveMediaItems(fromIndex: Int, toIndex: Int): ListenableFuture<*> {
         val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
-        val removed = queue.shown().app.orEmpty().take(toIndex).drop(maxOf(fromIndex, queue.appIndex + 1))
-            .filter(::isManual).map { it.mediaId }
-        edited(queue.remove(fromIndex, toIndex), ticket, removed = removed)
+        val before = queue.Kept()
+        val coming = upcoming(fromIndex, toIndex)
+        edited(before, queue.remove(fromIndex, toIndex), ticket, changed = coming,
+            removed = coming.filter(::isManual).map { it.mediaId })
         return Futures.immediateVoidFuture()
     }
 
     override fun handleMoveMediaItems(fromIndex: Int, toIndex: Int, newIndex: Int): ListenableFuture<*> {
         val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
-        edited(queue.move(fromIndex, toIndex, newIndex), ticket)
+        val before = queue.Kept()
+        val coming = upcoming(fromIndex, toIndex)
+        edited(before, queue.move(fromIndex, toIndex, newIndex), ticket, changed = coming)
         return Futures.immediateVoidFuture()
     }
 
-    private fun edited(commands: List<SoloistCommand>, ticket: Long, added: List<String> = emptyList(),
+    /** The songs still to come among these rows of the app's list. */
+    private fun upcoming(from: Int, to: Int) =
+        queue.shown().app.orEmpty().take(to).drop(maxOf(from, queue.appIndex + 1))
+
+    private fun edited(before: SoloistQueue<MediaItem>.Kept, edits: List<SoloistCommand>, ticket: Long,
+                       changed: List<MediaItem> = emptyList(), added: List<String> = emptyList(),
                        removed: List<String> = emptyList()) {
         if (queue.shown().size == 0) {
             clearSelection()
             return
         }
-        if ((managed || added.isNotEmpty() || removed.isNotEmpty()) && queue.shownInApp) {
-            if (starting == null) queue.current?.uri?.let { replaceTail(it, removed, added) }
-        } else send(commands, ticket)
+        if (!queue.shownInApp) return send(edits, ticket)
+        // Held until play, or on its way: the whole list, or the first check, carries it.
+        if (edits.any { it is SoloistCommand.Play }) return send(edits, ticket)
+        if (queue.hasPending || starting != null) return
+        if (managed || removed.isNotEmpty() || unsettled && added.isNotEmpty()) {
+            unsettled = true
+            queue.current?.uri?.let {
+                replaceTail(it, removed, added, initial = added.isNotEmpty() || plan?.initial == true)
+            }
+            return
+        }
+        // A real context keeps its own queue: the songs added go after those
+        // already queued with Soloist's own command, which works on the phone,
+        // and the others are edited in the queue it published. What can't be
+        // sent isn't shown either.
+        val rows = if (added.isEmpty()) changed else queue.userRows().takeLast(added.size)
+        val generation = playGeneration
+        fun undo(unsent: List<MediaItem>) {
+            if (playGeneration != generation) return
+            engine.queueNote("edit not sent, list restored")
+            if (added.isEmpty()) queue.undo(before, unsent) else queue.withdraw(unsent)
+            invalidateState()
+        }
+        if (edits.size < rows.size) return undo(rows)
+        commands.trySend {
+            if (playGeneration != generation) return@trySend
+            val sent = edits.takeWhile { runCatching { run(it, ticket) }.getOrDefault(false) }.size
+            if (sent < edits.size) main.launch { undo(rows.drop(sent)) }
+        }
     }
 
     override fun handlePrepare(): ListenableFuture<*> = Futures.immediateVoidFuture()
@@ -1171,6 +1294,7 @@ class SoloistPlayer(
         plan = null
         refillAt = null
         managed = false
+        unsettled = false
     }
 
     override fun handleStop(): ListenableFuture<*> {
@@ -1249,7 +1373,7 @@ class SoloistPlayer(
         requestedRepeat = repeatMode
         repeat = repeatName(repeatMode)
         if (managed && repeatMode == Player.REPEAT_MODE_ALL && queue.shownInApp) {
-            handBack(starting)
+            handBack("repeat all on an internal list", starting)
         } else if (!queue.updateStagedRepeat(repeatMode)) {
             send(SoloistMessages.setRepeat(repeat).map { SoloistCommand.Socket(it) }, ticket)
         }
@@ -1290,6 +1414,8 @@ class SoloistPlayer(
         /** Soloist plays untouched: no speed, pitch, reverb, karaoke or crossfade of Fluidify's. */
         const val EFFECTS_OFF = true
 
+        /** How long a song may take to be heard, from the Play or the step that asked for it. */
+        private const val AUDIO_WAIT_S = 30
         private const val RESUME_MS = 60_000L
         private const val MANUAL_RESUME_MS = 6_000L
         private const val SEEK_TOLERANCE_MS = 1_500L

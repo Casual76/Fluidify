@@ -1198,8 +1198,11 @@ class SoloistEngineTest {
             s.socket.callbacks.single().first("""{"type":"playback_state","status":"playing","item":{"uri":"spotify:track:def"},"username":"alice"}""")
             s.socket.callbacks.single().first("""{"type":"error","message":"playback_error for alice"}""")
             val log = File(s.home(), SoloistFullLog.NAME).readText()
-            assertTrue(log, body in log && linked in log && "spotify:track:next" in log && "playback_state" in log && "playback_error" in log)
-            assertFalse(log, "alice" in log || "0123456789abcdef" in log)
+            // The songs are numbered as the log meets them: the same one keeps its number.
+            fun said(text: String) = text.replace("spotify:track:abc", "#1").replace("spotify:track:def", "#2")
+            assertTrue(log, said(body) in log && said(linked) in log && "\"#3\"" in log &&
+                "\"playback_state\",\"status\":\"playing\",\"uri\":\"#2\"" in log && "playback_error" in log)
+            assertFalse(log, "alice" in log || "0123456789abcdef" in log || "spotify:" in log)
         } finally { s.engine.stop() }
     }
 

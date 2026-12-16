@@ -99,6 +99,8 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     val hasPending: Boolean get() = pending != null
     internal val waitingForPlay get() = pending != null && !resend
     internal val appIndex get() = listIndex
+    internal val appItem get() = list?.getOrNull(listIndex)
+    internal val nextUri get() = list?.getOrNull(listIndex + 1)?.let(uriOf)
     internal val shownInApp get() = listShown() && !smartShuffle
     // An occurrence carries its provenance through edits and handovers.
     internal var manual: (T) -> Boolean = { false }
@@ -110,6 +112,34 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         val items = list?.takeIf { it.isNotEmpty() } ?: return
         val after = listIndex + 1
         list = items.take(after) + rows + items.drop(after).filterNot(manual)
+    }
+
+    /** The list before an edit, to put back what could not be sent. */
+    internal inner class Kept {
+        val items = list.orEmpty()
+        val contextUri = context
+    }
+
+    /** Takes back additions that could not be sent. They are all still to come. */
+    internal fun withdraw(items: List<T>) {
+        list = list?.filterNot { item -> items.any { it === item } }
+    }
+
+    /** Puts back what an unsent edit took away or moved: each song after the
+     * one that preceded it, whatever else has happened to the list since. */
+    internal fun undo(before: Kept, changed: List<T>) {
+        val now = list?.toMutableList() ?: return
+        val here = now.getOrNull(listIndex) ?: return
+        fun at(item: T) = now.indexOfFirst { it === item }
+        for (item in changed) {
+            if (item === here) continue
+            at(item).takeIf { it >= 0 }?.let(now::removeAt)
+            val after = before.items.take(before.items.indexOfFirst { it === item }).lastOrNull { at(it) >= 0 }
+            now.add(after?.let { at(it) + 1 } ?: 0, item)
+        }
+        list = now
+        listIndex = at(here)
+        if (now == before.items) context = before.contextUri
     }
 
     private fun playRequest(items: List<T>, index: Int, at: Long, paused: Boolean, repeat: Int? = null): SoloistCommand {
@@ -286,8 +316,9 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     }
 
     /** Hold an interrupted Play until the next permitted play. */
-    fun restage(positionMs: Long, repeatMode: Int? = null): Boolean {
+    fun restage(positionMs: Long, repeatMode: Int? = null, item: T? = null): Boolean {
         if (list.isNullOrEmpty()) return false
+        if (item != null) list.orEmpty().indexOfFirst { it === item }.takeIf { it >= 0 }?.let { listIndex = it }
         current = null
         status = "paused"
         smartShuffle = false
