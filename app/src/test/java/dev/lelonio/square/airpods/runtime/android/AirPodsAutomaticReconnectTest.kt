@@ -35,7 +35,7 @@ import org.robolectric.util.ReflectionHelpers
 class AirPodsAutomaticReconnectTest {
     @Before fun processIdentity() { org.robolectric.shadows.ShadowProcess.setPid(41049) }
 
-    private class SchedulingContext(base: Context) : ContextWrapper(base) {
+    internal class SchedulingContext(base: Context) : ContextWrapper(base) {
         @Volatile var starts = 0
         var gate: Any? = null
         var queriedUnderGate = false
@@ -54,12 +54,12 @@ class AirPodsAutomaticReconnectTest {
             return ComponentName(this, AirPodsControlService::class.java)
         }
     }
-    private class Disk : RuntimePersistence {
+    internal class Disk : RuntimePersistence {
         private var bytes: ByteArray? = null
         override fun read() = bytes?.copyOf()
         override fun commit(bytes: ByteArray): Boolean { this.bytes = bytes.copyOf(); return true }
     }
-    private class Facts : BluetoothRuntimeFacts {
+    internal class Facts : BluetoothRuntimeFacts {
         override val adapter: BluetoothAdapter? = null
         var audio: List<ConnectedAudio>? = emptyList()
         override fun connectedAudio() = audio
@@ -71,8 +71,14 @@ class AirPodsAutomaticReconnectTest {
         override fun hasBondedAacp(excluded: Set<PairAddress>) = aacpBond
         var profileRequests = 0
         val callbacks = mutableListOf<() -> Unit>()
-        override fun permitted() = permission
-        override fun bond(address: PairAddress) = if (aacpBond == null) BondFact.UNKNOWN else if (bonded) BondFact.BONDED else BondFact.NONE
+        var unbonded: PairAddress? = null
+        val mainReads = java.util.concurrent.atomic.AtomicInteger()
+        private fun read() { if (Looper.myLooper() == Looper.getMainLooper()) mainReads.incrementAndGet() }
+        override fun permitted(): Boolean { read(); return permission }
+        override fun bond(address: PairAddress): BondFact {
+            read()
+            return if (aacpBond == null) BondFact.UNKNOWN else if (bonded && address != unbonded) BondFact.BONDED else BondFact.NONE
+        }
         override fun connection(address: PairAddress) = if (address == offline) ProfileConnection.DISCONNECTED else profile
         override fun prepare() = Unit
         override fun whenProfileReady(ready: () -> Unit): AutoCloseable {
@@ -84,7 +90,7 @@ class AirPodsAutomaticReconnectTest {
             profile = connection; callbacks.toList().forEach { it() }
         }
     }
-    private class Fixture(val disk: Disk = Disk(), seedVerified: Boolean = true) : AutoCloseable {
+    internal class Fixture(val disk: Disk = Disk(), seedVerified: Boolean = true) : AutoCloseable {
         val context = SchedulingContext(RuntimeEnvironment.getApplication())
         val pair = PairAddress("AA:BB:CC:DD:EE:49")
         val facts = Facts()

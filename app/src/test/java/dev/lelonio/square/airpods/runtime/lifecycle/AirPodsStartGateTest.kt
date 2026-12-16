@@ -45,6 +45,18 @@ class AirPodsStartGateTest {
     }
     private fun denied(reason: GateReason, result: GateResult) { assertEquals(GateResult.Denied(reason), result) }
 
+    /** The choice could not reach the disk. A later technical failure that does is not a way back. */
+    @Test fun technicalFailureCannotMakeAnUnsavedStopRecoverable() {
+        val f = Fixture(); f.prepare(); f.resume()
+        f.disk.failCommit = true
+        denied(GateReason.PERSISTENCE_FAILED, f.gate.stop(SuppressReason.USER_STOP))
+        f.disk.failCommit = false
+        f.gate.stop(SuppressReason.START_FAILED)
+        assertNull(f.gate.restoreProductAccess(true))
+        denied(GateReason.SUPPRESSED, f.attempt())
+        assertTrue(f.resume() is GateResult.Resumed)
+        assertTrue(f.attempt() is GateResult.Started)
+    }
     @Test fun defaultsOffAndOpeningOrListeningIsNotConsent() {
         val f = Fixture(); f.prepare()
         listOf(StartIngress.APP_OPEN, StartIngress.NLS_CALLBACK, StartIngress.TILE_LISTENING, StartIngress.APPLICATION, StartIngress.RESTORE).forEach {

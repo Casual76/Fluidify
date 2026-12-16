@@ -178,4 +178,30 @@ class AirPodsHostSnapshotTest {
         assertEquals("the title and the text were the same words", 1,
             compose.onAllNodesWithText(tile, useUnmergedTree = true).fetchSemanticsNodes().size)
     }
+
+    /** An action that really is dropped says so on the page where it was tapped, not only in Diagnostics. */
+    private fun droppedActionIsTold(action: SetupAction, change: () -> Unit) {
+        compose(notices = { rememberFluidNotificationHostState() })
+        compose.waitUntil(10_000) { binding.binding.state.bluetoothGranted }
+        compose.mainClock.advanceTimeByFrame()
+        change()
+        compose.runOnIdle { binding.binding.dispatch(AirPodsUiAction.Setup(action)) }
+        val stale = context.getString(R.string.airpods_host_stale)
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText(stale, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test(timeout = 30_000) fun forgettingAPairThatIsNoLongerTheOneOnScreenIsToldAndTouchesNeither() {
+        val other = PairAddress("00:11:22:33:44:66")
+        droppedActionIsTold(SetupAction.FORGET) { owner.store.select(other).getOrThrow() }
+        val data = owner.store.snapshot().getOrThrow()
+        assertEquals(other, data.selectedPair)
+        assertTrue(selected in data.pairs)
+        assertTrue(data.excludedFromDiscovery.isEmpty())
+        assertEquals(null, data.start.userStop)
+    }
+
+    @Test(timeout = 30_000) fun anyOtherStaleCommandIsToldToo() =
+        droppedActionIsTold(SetupAction.VERIFY_SELECTED, ::changeOnlyTheConsent)
 }
