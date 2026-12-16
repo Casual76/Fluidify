@@ -3,12 +3,14 @@ package dev.lelonio.square.ui.settings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -62,18 +64,16 @@ class SharedGlassWriterTest {
      * A move of the slider, or «Follow Pampa Store again», is a choice made by hand (ricontrollo, medio): the old
      * glass's move is ended before the write is even queued, so it can never be written over it.
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test fun aChoiceByHandEndsTheOldGlassMoveBeforeItsWrite() = runTest {
-        // Inspect the synchronous tap before yielding to the writer. On Dispatchers.Default
-        // the write can legitimately start between set() returning and the first assertion.
-        val writer = writer(writerScope = backgroundScope)
+        // A waiting collector starts the write inline as soon as the choice is queued.
+        // Moving choseByHand() below the enqueue would record "write" first.
+        val writer = writer(writerScope = backgroundScope + UnconfinedTestDispatcher(testScheduler))
         writer.set(0.35f)
-        assertEquals("ended at the tap, before the write", listOf("chosen"), order.toList())
-        withTimeout(5_000) { writer.draft.first { it == null } }
         assertEquals(listOf("chosen", "write"), order.toList())
+        withTimeout(5_000) { writer.draft.first { it == null } }
         order.clear()
         writer.followShared()
-        assertEquals("chosen", order.first())
-        withTimeout(5_000) { while (followed.isEmpty()) delay(10) }
         assertEquals(listOf("chosen", "follow"), order.toList())
     }
 
