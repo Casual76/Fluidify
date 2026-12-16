@@ -247,6 +247,22 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
 - **`.e4` del giro 4 pronta alle 15:41**, compilata sul PC col via dell'engine: build unica, `fy-prova-giro4-e4` PASS in 136 s.
   - **File:** `Fluidify-prove\fluidify-e4-5c8310ab.apk`, 79.707.289 byte, SHA-256 `95b864fa5646efccb8ef22b896929ef0a01c16a96220c297441b1578db8986de`, firma `d7a409a3…`, dal merge `5c8310ab`. Mandata all'engine per il controllo preliminare.
   - **Finestra S25:** l'orario lo decide Alessio, comunque fuori dalle 18:00–22:10, quando l'S25 è occupato dalle prove dell'orologio. Scaletta in `PROVE-16-12-SERA.md`.
+- **Revisioni del giro 4 arrivate alle 15:4x** (`revisioni/S25/GIRO4-ASTRA.md`, `GIRO4-OPUS.md`). Pre-check dell'engine PASS sulla `.e4` `5c8310ab`.
+  - **Astra:** Soloist e merge «da non unire»; AirPods «da unire dopo i ritocchi». Punti alti:
+    - lista persa con una pausa subito dopo la scelta;
+    - salto rifiutato durante la pulizia;
+    - attivazione tardiva dopo un comando manuale;
+    - scadenza sulla revisione sbagliata;
+    - ripresa muta fino a 60 s.
+  - **Opus:** Soloist e merge «da unire dopo i ritocchi»; AirPods «da unire». Punti alti:
+    - brani aggiunti che restano nella coda utente di Soloist;
+    - conferma della coda troppo rigida, che restituisce a librespot.
+  - **Tutti e due:** S2 si conferma solo sul telefono, perché il finto Soloist accetta la pagina di un brano per costruzione. I loro casi sono aggiunti a `PROVE-16-12-SERA.md`.
+- **Giro 5 partito alle 15:5x** sulla VM, con due thread Astra xhigh dal merge `5c8310ab`:
+  - **Soloist** `mcp:launch:15ed3602129ffe295b020a1ba4deadb6652121bcd41a39f590d169af3089793c`, ramo `t3/fluidify-soloist-giro5`: tutti i punti delle due revisioni e un finto Soloist che non conferma per costruzione. S2 robusto ai due comportamenti possibili; i risultati della prova di stasera gli arrivano dopo.
+  - **AirPods** `mcp:launch:4a1977ab386c461bd21dd52070850e78b230aad9c2f360e62ab320a09c8276bc`, ramo `t3/fluidify-airpods-giro5`: Astra 11–13. **Decisione dell'orchestratore su Opus 10:** l'avviso «una sola app di controllo» si propone da solo solo se è abbinato un dispositivo audio Apple; la riga «Accesso Bluetooth» lo apre sempre.
+  
+  Controllo di riserva ogni 30 min, anche sulle corse del merge.
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
