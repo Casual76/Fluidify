@@ -274,6 +274,14 @@ La risorsa `audio_light_note` di Wear usata da `MoreScreen.kt` è separata e res
 
 In `origin/t3/fluidify-soloist-giro3` a `53505487`, `SettingsScreen.kt` legge `page.summary` alla riga 315 e cita ancora le cinque chiavi alle righe 703–707. Rimettendo quell'enum mancherebbero cinque riferimenti a `R.string`. All'unione mantenere l'enum di questo ramo con il solo titolo alla riga 756 e il controllo della riga 333 che dà il sottotitolo solo a `SettingsPage.Soloist`. Ho verificato la presenza di `soloist_page_summary` in tutte e otto le lingue su entrambi i rami. Controllare anche la goccia di `SoloistPairAction` in `SoloistGuideSheet.kt`. In questo giro entrambi i file sono invariati.
 
+Ho simulato il confronto a tre sui singoli file contro `c9294a39` del ramo Soloist, senza unire i rami. I file in comune sono tre.
+
+- In `SettingsScreen.kt` ci sono due conflitti. Per entrambi mantenere la parte AirPods, sia la chiamata a `PageRow` sia l'assenza del parametro `summary` nell'enum.
+- `SoloistGuideSheet.kt` si combina senza conflitti. Conservare le modifiche della guida del ramo Soloist e l'accento di `SoloistPairAction`.
+- In `app/src/test/java/dev/lelonio/square/ui/wrapped/ReviewWrappedShareLifetimeTest.kt` entrambi i rami registrano la sorgente della miniatura. Nel conflitto di `pressingBackWhileTheShareSheetIsOpenClosesOnlyTheSheet` tenere il blocco AirPods che imposta `thumbnailOpened`. L'attesa più sotto controlla quel valore. Basta un solo fornitore del PNG.
+
+La correzione di `I14RecentProjectionTest.kt` è già nel ramo Soloist a `53505487`. Mantenerla all'unione. Controlla lo svuotamento mentre il lettore dell'archivio non può ancora ripubblicare i brani.
+
 ### Collegamento automatico e servizio
 
 | Revisioni | Modifica e prova |
@@ -311,6 +319,25 @@ Usare la .e4 del PC con il certificato abituale. Per l'avvio pulito usare un pro
 6. **Barra del lettore.** Su Daily Mix 3 osservare la copertina mentre entra ed esce la pillola. Toccare la sorgente. Passare da FLAC a karaoke e tornare indietro. Verificare l'artista al primo Play e dopo due cambi, compresi i collegamenti. Confrontare il menu su una playlist propria modificabile e una senza permesso di modifica.
 7. **Titolo hindi.** Scorrere Impostazioni › App con e senza abbinamento in corso. Confrontare il titolo compatto con la cattura indicata nella FY.
 
+### Cosa falliva sulla base
+
+Ho ripetuto i casi sulla base dopo il riavvio. In `air3-rosso3` sono passate 78 prove su 113, con **35 errori** in 7 min 22 s dopo 18 min 25 s di coda. Ho controllato i 1.385 file di produzione e di configurazione della copia contro Git. Le prove usano le firme disponibili in `fe279b90`.
+
+| Casi | Risposta prima della correzione |
+|---|---|
+| Astra 1, 7 | Sia a interruttore spento sia a servizio assente arrivava `NONE` invece di `UNKNOWN`. Il componente risultava abilitato anche senza l'abbinamento verificato. |
+| Opus N1, Astra 5 | Dopo Annulla e Indietro l'avviso non ricompariva. Con permesso già concesso la pagina non conteneva Accesso Bluetooth. |
+| Opus N2, Astra 2, 8 | Dopo Stop restava un avvio invece di due e mancava Riattiva. Il blocco restava anche dopo Dimentica, revoca o uscita prima della verifica. Revocando mentre Android restituiva l'elenco vuoto, invece, al ritorno del permesso partiva un avvio invece di zero. |
+| Astra 3, 4 | Un solo avvio invece di due per entrambi gli ordini e per la distruzione tardiva. Dopo l'arrivo della coppia preferita era stata salvata quella della sonda. |
+| Astra 6, Opus N6 | Dopo errore e Dimentica la memoria conteneva ancora letture di INFORMATION. Alla risposta di modello sconosciuto scadeva l'attesa della chiusura immediata. |
+| Astra 9, 10, Opus N8 | Dopo l'aggiornamento l'apertura dava zero avvii. Nel percorso dal servizio i comandi tornavano disponibili prima della nuova verifica. Il servizio ricreato restituiva `START_NOT_STICKY` e non registrava la revoca. Con autorizzazione scaduta mancava la promozione. |
+| Opus N7, N9, Astra 14 | Nessun gestore degli errori del processo. Accesso al gestore dei componenti con il blocco del gate ancora preso. Zero chiusure del proxy invece di una. |
+| Opus N3, Astra 11 | La prima prova della riga non trovava il punto di misura aggiunto nel giro 3. Ho ripetuto la prova sulla sola posizione della copertina. Il bordo passava da 141 a 117 px in un fotogramma, senza posizioni intermedie. Al passaggio diretto a FLAC apparivano entrambi i badge già al primo fotogramma. |
+| Opus N4, Astra 15 | La modalità tedesca di cancellazione scendeva a 6,07 sp al 150%. Quella adattiva hindi a 7,44 sp al 200%. Il minimo atteso era 8,8 sp. |
+| Astra 12, 13 | Al nuovo aggiornamento tornava «Old» al posto della riga vuota. Mancava il permesso della singola playlist nella pagina. Togliendo quel permesso dopo il tocco sul menu partiva ancora una richiesta di rimozione. |
+
+In `air3-rosso4` ho eseguito sulla base solo la prova del movimento della copertina e quella di Indietro su Wrapped. In 1 min 26 s la prima ha mostrato il salto, la seconda è passata riproducendo sia la riga del dispatcher sia la traccia del flusso non registrato. Questo distingue l'eccezione nel test dal gestore mancante nel controller.
+
 ### File toccati nel giro 3
 
 Nei percorsi dell’app, `…` indica `java/dev/lelonio/square`.
@@ -325,7 +352,7 @@ Nei percorsi dell’app, `…` indica `java/dev/lelonio/square`.
 - `app/src/main/…/ui/airpods/host` — `AirPodsHost.kt`, `AirPodsHostComposition.kt`.
 - `app/src/main/…/ui/player` — `PlayerScreen.kt`, `PlayerState.kt`.
 - `app/src/main/…/ui/playlist` — `PlaylistEdits.kt`.
-- `app/src/test/…/airpods/runtime/android` — `AirPodsAutomaticReconnectTest.kt`, `AirPodsComponentsTest.kt`, `AirPodsForegroundRestoreTest.kt`, `AndroidBluetoothReadinessTest.kt`.
+- `app/src/test/…/airpods/runtime/android` — `AirPodsAutomaticReconnectTest.kt`, `AirPodsComponentsTest.kt`, `AirPodsForegroundRestoreTest.kt`, `AirPodsOrdinaryWiringTest.kt`, `AndroidBluetoothReadinessTest.kt`.
 - `app/src/test/…/airpods/runtime/media` — `C9ExternalProfileObservationTest.kt`, `C9ProfileRequestShadow.java`.
 - `app/src/test/…/airpods/runtime/storage` — `AirPodsCleanupPersistenceTest.kt`.
 - `app/src/test/…/ui/airpods` — `AirPodsNoiseLabelTest.kt`, `S25AirPodsTest.kt`.
@@ -352,3 +379,23 @@ Java 21, `JAVA_TOOL_OPTIONS="-Duser.language=it -Duser.country=IT"`. Per ogni co
 - I primi due tentativi si sono fermati durante la compilazione di `engine-ui` per memoria esaurita. Le corse successive sono state interrotte dal riavvio della VM. Il registro della base conteneva già 17 errori nelle prove di collegamento, abbinamento e rilascio del proxy. Non ho contato queste corse come complete.
 - Sul ramo, `air3-mirati3` ha superato 203 prove su 205. Dopo una scelta manuale la prova chiedeva subito una scelta automatica. Ora avvia la verifica manuale e controlla la coppia ammessa. Per la barra leggevo i 48 dp interni anche quando la riga era parzialmente nascosta. Ora misuro lo spazio occupato dalla riga insieme alla posizione della copertina.
 - Una ricompilazione si è fermata sulla chiamata a `AnimatedVisibility` dentro un Box. Ho indicato la funzione di Compose senza il ricevitore della colonna. In `air3-cambio2`, 16 prove su 17, la seconda entrata cercava il vecchio nodo della pillola, già uscito. Ora il test legge l'albero corrente per otto fotogrammi in ciascuna direzione. In `air3-cambio3`, **17 su 17** in 1 min 22 s, compresa la miniatura di Wrapped.
+- Senza Soloist, `air3-senza2` su `9cb7f19f`, 3.110 prove superate su 3.115 in 20 min 42 s. Tutte le 37 prove S25 erano verdi. I cinque errori erano in `AirPodsOrdinaryWiringTest` con Android 11 simulato. La prova fissava l'abbinamento e lasciava spento l'adattatore. Il nuovo controllo rispondeva `STALE` prima di raggiungere le operazioni audio. Ora la prova accende l'adattatore. Il controllo dell'app resta invariato.
+
+#### Risultati sul codice `edde291e`
+
+Ho confrontato con Git i 1.792 file di sorgenti, prove e configurazione della copia con Soloist. Ho incluso la correzione di `AirPodsOrdinaryWiringTest` prima che Gradle compilasse le prove e verificato anche la chiamata a `setState` nella classe compilata. Ho controllato gli stessi 1.792 file per la ripetizione senza Soloist. Ho verificato il valore generato di `SOLOIST_RUNTIME` nelle due configurazioni.
+
+- Con Soloist, `air3-con1`, **3.549 su 3.549** in 24 min 7 s, dopo 17 min 53 s di coda. 473 classi, nessuna prova saltata, 539 task eseguiti. Runner 0. Manifest release e APK debug telefono e Wear riusciti con `-Pfluidify.soloist=true -Pfluidify.coreAbis=arm64-v8a,armeabi-v7a`. Ho controllato l'integrità dei due archivi e la presenza dei manifest. Nessuna installazione.
+- Senza Soloist, `air3-senza3`, 3.114 su 3.115 in 15 min 16 s. Le cinque prove dei comandi audio sono passate. L'unico errore è quello intermittente alla riga 78 di `I14RecentProjectionTest.kt`, già visto al giro 2. Il lettore può ripubblicare i recenti dell'account A prima della verifica della lista vuota. Non ho modificato la cronologia né questa prova sul ramo AirPods. La correzione del ramo Soloist è indicata sopra.
+- Senza Soloist, ripetizione `air3-senza4`, **3.115 su 3.115** in 15 min 28 s, senza attesa in coda. 422 classi, nessuna prova saltata, 428 task di cui 4 eseguiti e 424 aggiornati. Runner 0. Manifest release aggiornato. È passata anche la prova dei recenti. Nessun cambiamento ai sorgenti rispetto alla corsa con Soloist.
+
+| Modulo | Con Soloist | Senza Soloist |
+|---|---:|---:|
+| App | 2.911 / 2.911 | 2.911 / 2.911 |
+| Wear | 204 / 204 | 204 / 204 |
+| Protocollo Wear | 97 / 97 | — |
+| Core | 63 / 63 | — |
+| Soloist | 274 / 274 | — |
+| **Totale** | **3.549 / 3.549** | **3.115 / 3.115** |
+
+I conteggi vengono dagli XML delle due corse finali. Sono verdi tutte le 37 prove S25 in entrambe le configurazioni. Nei due registri non compare più «Exception in thread» e nell'XML della prova Wrapped non c'è più la traccia del flusso mancante. Restano alcuni avvisi Robolectric su `Surface.release` nelle prove grafiche. La VM non verifica la consegna reale dei messaggi Bluetooth a processo chiuso, i tempi di disegno sul Samsung o il titolo hindi sul dispositivo.
