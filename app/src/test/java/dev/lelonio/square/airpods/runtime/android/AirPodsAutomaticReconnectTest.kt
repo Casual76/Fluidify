@@ -148,10 +148,11 @@ class AirPodsAutomaticReconnectTest {
             runBlocking { controller.discover() }
         }
         fun system(boot: Boolean = false, previous: Int = -1, device: PairAddress? = pair,
-            state: Int = BluetoothProfile.STATE_CONNECTED) = ingress {
+            state: Int = BluetoothProfile.STATE_CONNECTED, update: Boolean = false) = ingress {
             ReflectionHelpers.setStaticField(AirPodsAndroidRuntime::class.java, "installed", controller)
             try {
-                if (boot) AirPodsBootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+                if (update) AirPodsBootReceiver().onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+                else if (boot) AirPodsBootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
                 else AirPodsConnectionReceiver().onReceive(context, Intent(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
                     .apply {
                         if (device != null) putExtra(BluetoothDevice.EXTRA_DEVICE,
@@ -772,6 +773,71 @@ class AirPodsAutomaticReconnectTest {
         f.system(previous = BluetoothProfile.STATE_CONNECTING)
         f.controller.controlChannelFailed(requireNotNull(f.controller.admittedTicket()))
         assertEquals(2, f.context.starts)
+    }
+
+    private fun Fixture.connectedAfterProcessDeath() {
+        facts.profile = ProfileConnection.CONNECTED
+        facts.audio = listOf(ConnectedAudio(pair, false))
+        history = ExitHistory.Available(listOf(OwnProcessExit(
+            ExitKey(200, 39, Application.getProcessName(), 10), ExitCause.USER_REQUESTED)))
+        controller.store.transaction { it.copy(start = it.start.copy(
+            marker = ProcessMarker("old", 39, Application.getProcessName(), 100))) to Unit }.getOrThrow()
+    }
+
+    @Test fun packageReplacementRestoresPreviouslyEnabledPairDespiteAnEarlierForceStop() = Fixture().use { f ->
+        f.connectedAfterProcessDeath()
+        f.controller.store.transaction { it.copy(start = it.start.copy(
+            suppressUntilExplicitResume = true, suppressReason = SuppressReason.USER_REQUESTED_EXIT)) to Unit }.getOrThrow()
+        f.system(update = true)
+        assertEquals(f.pair, f.controller.admittedTicket()?.address)
+        assertFalse(f.data().start.suppressUntilExplicitResume)
+        assertEquals(7L, f.data().start.consentGeneration)
+        f.system()
+        assertEquals(1, f.context.starts)
+    }
+
+    @Test fun openingAfterForceStopRestoresOnlyExistingConsent() = Fixture().use { f ->
+        f.connectedAfterProcessDeath()
+        f.visible.value = true
+        runBlocking { repeat(2) { f.controller.appOpened() } }
+        assertEquals(1, f.context.starts)
+        assertEquals(f.pair, f.controller.admittedTicket()?.address)
+        assertEquals(7L, f.data().start.consentGeneration)
+        assertFalse(f.data().start.suppressUntilExplicitResume)
+    }
+
+    @Test fun bluetoothGrantAfterRevocationRestartsAndLogsOnlyReasons() = Fixture().use { f ->
+        f.facts.profile = ProfileConnection.CONNECTED
+        f.facts.audio = listOf(ConnectedAudio(f.pair, false))
+        f.grant()
+        f.facts.permission = false
+        runBlocking { f.controller.permissionsChanged() }
+        assertFalse(f.controller.hasAdmission())
+        f.facts.permission = true
+        f.grant()
+        assertEquals(2, f.context.starts)
+        assertTrue(f.controller.hasAdmission())
+        assertFalse(f.data().start.suppressUntilExplicitResume)
+        runBlocking { f.controller.stopControls() }
+        val logs = org.robolectric.shadows.ShadowLog.getLogsForTag("AirPods").map { it.msg }
+        assertTrue(logs.contains("Control stopped reason=REVOKED"))
+        assertTrue(logs.contains("Control stopped reason=USER_STOP"))
+        assertTrue(logs.any { it.startsWith("Control started reason=") })
+        assertTrue(logs.none { it.contains(f.pair.value) })
+    }
+
+    @Test fun explicitStopSurvivesProcessExitPackageReplacementAndBluetoothGrant() = Fixture().use { f ->
+        f.connectedAfterProcessDeath()
+        runBlocking { f.controller.stopControls() }
+        f.system(update = true)
+        f.facts.permission = false
+        runBlocking { f.controller.permissionsChanged() }
+        f.facts.permission = true
+        f.grant()
+        runBlocking { f.controller.appOpened() }
+        assertEquals(SuppressReason.USER_STOP, f.data().start.suppressReason)
+        assertFalse(f.controller.hasAdmission())
+        assertEquals(0, f.context.starts)
     }
 
     @Test fun appOpeningAfterSystemUpdateRechecksTheSavedPair() = Fixture().use { f ->

@@ -23,7 +23,7 @@ import dev.lelonio.square.R
 import dev.lelonio.square.airpods.runtime.android.*
 import dev.lelonio.square.airpods.runtime.lifecycle.ExitHistory
 import dev.lelonio.square.airpods.runtime.lifecycle.ExitHistoryProvider
-import dev.lelonio.square.airpods.runtime.storage.PairAddress
+import dev.lelonio.square.airpods.runtime.storage.*
 import dev.lelonio.square.ui.AirPodsOnboardingAccess
 import dev.lelonio.square.ui.airpods.*
 import dev.lelonio.square.ui.theme.SquareTheme
@@ -51,7 +51,8 @@ class S25AccessTest {
     private enum class Dismiss { Cancel, Back, Page, ColdStart }
 
     private fun access(grant: Boolean, alreadyGranted: Boolean = false, dismiss: Dismiss? = null,
-        onboarding: Boolean = false, previousAcceptance: Boolean = false, compatibleBond: Boolean? = true) {
+        onboarding: Boolean = false, previousAcceptance: Boolean = false, compatibleBond: Boolean? = true,
+        revokedPair: Boolean = false) {
         if (previousAcceptance) app.getSharedPreferences("airpods_access", 0).edit()
             .putBoolean("noticeAccepted", true).putBoolean("asked", true).commit()
         org.robolectric.shadows.ShadowProcess.setPid(41857)
@@ -95,6 +96,13 @@ class S25AccessTest {
         fun controller() = AirPodsAndroidController(app, MutableStateFlow(true), { true }, null,
             factsOverride = facts, exitHistoryOverride = ExitHistoryProvider { ExitHistory.Available(emptyList()) })
         var owner = controller()
+        if (revokedPair) {
+            owner.store.select(pair).getOrThrow()
+            owner.store.recordSetup(pair, PairVerification("A3063", android.os.Build.FINGERPRINT, 1)).getOrThrow()
+            owner.store.transaction { it.copy(pocMigrationCompleted = true, start = StartState(
+                enabled = true, consentGeneration = 8, suppressUntilExplicitResume = true,
+                suppressReason = SuppressReason.REVOKED)) to Unit }.getOrThrow()
+        }
         var host = AirPodsHost(app, owner)
         fun dispose() {
             host.close()
@@ -129,7 +137,7 @@ class S25AccessTest {
             }
             // The bond query returns from IO to the UI thread after composition.
             fun awaitDecision() = compose.waitUntil(5_000) { compose.runOnIdle { owner.accessNoticeHandled } }
-            if (!onboarding) awaitDecision()
+            if (!onboarding && !previousAcceptance) awaitDecision()
             if (!onboarding && (!alreadyGranted || compatibleBond != true)) {
                 if (!alreadyGranted) assertFalse(bondsRead.get())
                 compose.onNodeWithText(app.getString(R.string.airpods_feature_exclusive_summary)).assertDoesNotExist()
@@ -240,6 +248,9 @@ class S25AccessTest {
 
     @Test fun manualRowStillOpensTheWarningWithBothConsentAndPermission() =
         access(true, alreadyGranted = true, onboarding = true, previousAcceptance = true)
+
+    @Test fun continueAndGrantRestoreTheRevokedPairWithoutResume() =
+        access(true, previousAcceptance = true, revokedPair = true)
 
     @Test fun cancelEndsWithTheProcess() = access(true, alreadyGranted = true, dismiss = Dismiss.ColdStart)
     @Test fun cancelSurvivesResumeAndRecompositionUntilManualRequest() = access(true, alreadyGranted = true, dismiss = Dismiss.Cancel)
