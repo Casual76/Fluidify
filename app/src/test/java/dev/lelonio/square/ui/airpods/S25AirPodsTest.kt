@@ -122,7 +122,7 @@ class S25AirPodsTest {
             }
         }
         val path = java.io.File("build/final-product-layout/s25-pictures.png")
-        path.parentFile.mkdirs()
+        path.parentFile?.mkdirs()
         compose.onRoot().captureRoboImage(path.path,
             roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record))
         val screen = compose.onNodeWithTag("s25").fetchSemanticsNode()

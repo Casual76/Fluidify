@@ -495,7 +495,7 @@ class AirPodsAndroidController internal constructor(
                         updateConnectionReceiver()
                         if (visibility.value && ticket == null) {
                             // Only the privileged manifest receiver can signal a new link.
-                            if (connected) i?.connectedAudioDevice()?.let { discover(eventDevice = it) }
+                            if (connected) i.connectedAudioDevice()?.let { discover(eventDevice = it) }
                             else discover()
                         }
                     }

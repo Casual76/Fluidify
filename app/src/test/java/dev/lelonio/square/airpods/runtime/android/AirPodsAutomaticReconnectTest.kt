@@ -132,9 +132,13 @@ class AirPodsAutomaticReconnectTest {
             runBlocking { withTimeout(5_000) { workers.joinAll() } }
             workers.forEach { assertFalse("ingress worker failed or was cancelled", it.isCancelled) }
         }
-        fun broadcast() = ingress {
-            ReflectionHelpers.getField<BroadcastReceiver>(controller, "receiver")
-                .onReceive(context, Intent(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED))
+        fun broadcast(device: PairAddress? = null) = ingress {
+            val event = Intent(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+            if (device != null) {
+                event.putExtra(BluetoothProfile.EXTRA_STATE, BluetoothProfile.STATE_CONNECTED)
+                event.putExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothAdapter.getDefaultAdapter().getRemoteDevice(device.value))
+            }
+            ReflectionHelpers.getField<BroadcastReceiver>(controller, "receiver").onReceive(context, event)
         }
         fun grant() {
             context.getSharedPreferences("airpods_access", Context.MODE_PRIVATE).edit()
@@ -626,6 +630,18 @@ class AirPodsAutomaticReconnectTest {
         f.facts.audio = emptyList()
         f.controller.controlChannelFailed(old)
         assertFalse(f.controller.hasAdmission())
+        assertEquals(1, f.context.starts)
+    }
+
+    @Test fun visibleReceiverRejectsAnotherDevicesEventBeforeTheFirstProbe() = Fixture(seedVerified = false).use { f ->
+        f.grant()
+        val speaker = PairAddress("AA:BB:CC:DD:EE:17")
+        f.facts.profile = ProfileConnection.CONNECTED
+        f.facts.audio = listOf(ConnectedAudio(f.pair, true), ConnectedAudio(speaker, false))
+        f.broadcast(speaker)
+        assertEquals(0, f.context.starts)
+        f.broadcast(f.pair)
+        assertEquals(f.pair, f.controller.admittedTicket()?.address)
         assertEquals(1, f.context.starts)
     }
 
