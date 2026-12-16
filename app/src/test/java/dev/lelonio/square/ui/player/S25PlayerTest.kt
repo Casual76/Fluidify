@@ -84,9 +84,32 @@ class S25PlayerTest {
         val expected = credits.read(one, first)
         assertEquals("artist:shared", expected.uri)
         repeat(2) { assertEquals(PlaybackCredit(), credits.read(two, first)) }
-        val second = first.buildUpon().setTitle("Second").build()
+        val second = first.buildUpon().setTitle("Second").setExtras(android.os.Bundle(first.extras!!).apply {
+            putString(dev.lelonio.square.ui.EXTRA_ARTIST_MEDIA_ID, "two")
+        }).build()
         assertEquals(expected, credits.read(two, second))
         assertEquals(expected, credits.read(two, first))
+    }
+
+    @Test fun newTitleAloneCannotLinkToADifferentArtistWithTheSameName() {
+        fun artist(title: String, uri: String) = MediaMetadata.Builder().setTitle(title).setArtist("Alex")
+            .setExtras(android.os.Bundle().apply {
+                putString(dev.lelonio.square.ui.EXTRA_ARTIST_URI, uri)
+                putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_NAMES, arrayListOf("Alex"))
+                putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_URIS, arrayListOf(uri))
+            }).build()
+        val credits = PlaybackCredits(PlaybackState())
+        val first = artist("First", "artist:one")
+        val one = MediaItem.Builder().setMediaId("one").setMediaMetadata(first).build()
+        val two = MediaItem.Builder().setMediaId("two")
+            .setMediaMetadata(MediaMetadata.Builder().setTitle("Second").build()).build()
+        assertEquals("artist:one", credits.read(one, first).uri)
+        val titleOnly = first.buildUpon().setTitle("Second").build()
+        repeat(2) { assertEquals(PlaybackCredit("Alex"), credits.read(two, titleOnly)) }
+        val second = credits.read(two, artist("Second", "artist:two"))
+        assertEquals("artist:two", second.uri)
+        assertEquals(listOf(CatalogArtist("Alex", "artist:two")), second.artists)
+        assertEquals(second, credits.read(two, first))
     }
 
     @Test fun twoStaleUpdatesDoNotRestoreOldCreditsOrLinks() {

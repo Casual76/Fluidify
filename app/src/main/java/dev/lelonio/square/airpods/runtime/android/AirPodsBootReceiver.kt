@@ -27,9 +27,16 @@ internal fun Intent.connectedAudioDevice(): PairAddress? = runCatching {
 
 class AirPodsConnectionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED ||
-            intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) != BluetoothProfile.STATE_CONNECTED) return
+        if (intent.action != BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED) return
         val device = intent.connectedAudioDevice() ?: return
+        when (intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)) {
+            BluetoothProfile.STATE_CONNECTING, BluetoothProfile.STATE_DISCONNECTED -> {
+                AirPodsAndroidRuntime.get()?.onAudioLinkChanging(device)
+                return
+            }
+            BluetoothProfile.STATE_CONNECTED -> Unit
+            else -> return
+        }
         val previous = intent.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1)
         restoreControls(device, previous == BluetoothProfile.STATE_CONNECTING ||
             previous == BluetoothProfile.STATE_DISCONNECTED)

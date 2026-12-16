@@ -12,7 +12,8 @@ interface RuntimePersistence {
     fun commit(bytes: ByteArray): Boolean
 }
 
-class AirPodsRuntimeStore(private val persistence: RuntimePersistence) {
+class AirPodsRuntimeStore(private val persistence: RuntimePersistence,
+    private val onSuppressed: (SuppressReason) -> Unit = {}) {
     private val changes = java.util.concurrent.atomic.AtomicLong()
     /** In-memory fence only, never authorization. Changes before AND after a durable write. */
     internal val revision: Long get() = changes.get()
@@ -32,6 +33,10 @@ class AirPodsRuntimeStore(private val persistence: RuntimePersistence) {
             // Invalidate even on false/throw: platform memory may have changed without durability.
             try { check(persistence.commit(AirPodsRuntimeCodec.encode(after))) { "AirPods durable commit failed" } }
             finally { cached = null; cachedToken = null; cachedBytes = null; changes.incrementAndGet() }
+            if (after.start.suppressUntilExplicitResume && (!before.start.suppressUntilExplicitResume ||
+                    before.start.suppressReason != after.start.suppressReason)) {
+                after.start.suppressReason?.let { reason -> runCatching { onSuppressed(reason) } }
+            }
         }
         result
     }

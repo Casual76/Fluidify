@@ -236,11 +236,17 @@ class AndroidCompanionRegistry(private val context: Context, private val facts: 
 /** Stable lifetime identity is shared across callback sources, never derived from callback IDs. */
 class ConnectionLifetimes {
     private var next = 0L
-    private data class Link(val id: String, val ordinal: Long)
+    private data class Link(val id: String, val ordinal: Long, var admittedFromA2dp: Boolean = false)
     private val active = mutableMapOf<PairAddress, Link>()
     @Synchronized fun observe(address: PairAddress, connected: Boolean): String? {
         if (!connected) { active.remove(address); return null }
         return active.getOrPut(address) { val ordinal = Math.addExact(next, 1L); next = ordinal; Link("link-$ordinal", ordinal) }.id
+    }
+    // Both receivers can deliver CONNECTED for the same link. Remember an admission
+    // through either one past socket failure, until the profile leaves CONNECTED.
+    @Synchronized internal fun admittedFromA2dp(address: PairAddress) = active[address]?.admittedFromA2dp == true
+    @Synchronized internal fun setAdmittedFromA2dp(address: PairAddress, admitted: Boolean) {
+        active[address]?.admittedFromA2dp = admitted
     }
     /** Issued by this process for the currently observed real connection, never by a callback. */
     @Synchronized fun ordinal(address: PairAddress): Long? = active[address]?.ordinal

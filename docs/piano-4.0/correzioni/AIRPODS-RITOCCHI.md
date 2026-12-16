@@ -449,3 +449,86 @@ Tutte le corse passano per `gradle-slots` con Java 21, `JAVA_TOOL_OPTIONS="-Duse
 - **Con Soloist**, `air4-con` con `-Pfluidify.soloist=true -Pfluidify.coreAbis=arm64-v8a,armeabi-v7a`. Runner 0 in 30 min 29 s, coda 6 min 17 s, 475 classi e 539 task, di cui 250 eseguiti. Controllo dei componenti del manifest release riuscito. Entrambi gli APK debug superano la verifica di integrità ZIP e contengono il manifest. Il core è compilato per entrambe le architetture richieste. Wear le include entrambe, il filtro ABI esistente del telefono conserva `libsquarecore.so` solo per `arm64-v8a`. Nessun APK installato o pubblicato.
 - **Senza Soloist**, `air4-senza`. Runner 0 in 28 min 57 s, coda 3 min 50 s, 424 classi e 428 task eseguiti. Controllo dei componenti del manifest release riuscito.
 - Ho verificato `SOLOIST_RUNTIME` nei due `BuildConfig` generati. Gli XML danno zero fallimenti, errori e prove saltate. Le prove App e Wear coincidono per classe e nome nelle due corse, inclusa `visibleReceiverRejectsAnotherDevicesEventBeforeTheFirstProbe`. Tutte le 44 prove S25 passano in entrambe le configurazioni. La cattura della pagina ha lo stesso SHA-256 nelle due corse complete e in quella mirata.
+
+## Giro 5
+
+Base `5c8310ab` sul ramo `t3/fluidify-airpods-giro5`, Fluid Engine R38. Le revisioni di [Astra](https://github.com/Casual76/Fluidify/blob/b995243d/docs/piano-4.0/revisioni/S25/GIRO4-ASTRA.md) e [Opus](https://github.com/Casual76/Fluidify/blob/b995243d/docs/piano-4.0/revisioni/S25/GIRO4-OPUS.md) sono sul ramo di coordinamento, successive al merge di prova.
+
+### Prove sulla base
+
+Il commit `4acb297b` cambia solo le prove. Nella corsa `air5-base` sulle classi `AirPodsAutomaticReconnectTest`, `S25PlayerTest` e `S25AccessTest` il runner ha restituito 1. Gli XML contengono **54 prove superate e 8 fallite su 62**. Nessun errore di compilazione e nessuna prova saltata.
+
+| Rilievo | Prova | Risultato prima della modifica |
+|---|---|---|
+| Astra 11 | `bothReceiversDeliveringTheFirstConnectionCannotRetryTheProbe` e `manifestCopyAfterAFastFailureCannotRetryTheSameConnection` | Due avvii del servizio per una sola transizione. Succede sia con chiusura dopo 30 secondi simulati sia con chiusura prima della consegna al manifest. |
+| Astra 12 | `notificationPermissionResultKeepsTheNewLinkUntilTheOldChannelCloses` | Un avvio invece di due. Il risultato di un altro permesso cancellava la nuova connessione già osservata. |
+| Astra 13 | `newTitleAloneCannotLinkToADifferentArtistWithTheSameName` | Con il titolo del secondo brano, «Alex» conservava `artist:one` sia nel link principale sia nell’elenco degli artisti. |
+| Opus 10 | `noCompatibleBondLeavesTheWarningToTheAccessRow`, `unreadableBondsLeaveTheWarningToTheAccessRow`, `warningThenSinglePermissionRequestAndAutomaticProbe` e `denialSurvivesRecompositionAndResume` | Compose trovava già l’avviso prima del tocco sulla riga, anche senza una coppia compatibile, con abbinamenti illeggibili o senza il permesso Bluetooth. |
+
+### Correzioni e limiti
+
+- **Astra 11.** `ConnectionLifetimes` ricorda per ciascuna connessione se un evento A2DP ha già avviato il servizio. Il controllo e l’ammissione avvengono sotto lo stesso blocco. La seconda consegna non prenota un tentativo alla chiusura del canale, anche se il primo tentativo è già fallito. Una disconnessione osservata dal profilo ritira la connessione. Se le letture del profilo risultano sempre connesse, il ricevitore privilegiato può distinguere il nuovo ciclo con `DISCONNECTED` o `CONNECTING` dello stesso dispositivo. Non ci sono scadenze. Due prove precedenti ora specificano lo stato di provenienza della riconnessione. Una notifica senza transizione può far controllare lo stato iniziale, ma da sola non autorizza un altro tentativo.
+- **Astra 12.** Con Bluetooth ancora consentito, `permissionsChanged()` conserva l’evento del proprietario valido e quello già passato al servizio in chiusura. Annulla ancora le richieste legate all’apertura precedente. Alla ripartenza si ricontrollano consenso, abbinamento e profilo. La prova della revoca Bluetooth verifica il blocco anche dopo il ripristino del permesso.
+- **Astra 13.** Per i metadati senza identificativo un titolo distinto che coincide con quello in coda conferma il nome visualizzato. I link ancora presenti nei crediti precedenti restano esclusi. La prova con gli omonimi ripete due volte l’aggiornamento parziale, poi riceve `artist:two` e un aggiornamento tardivo del primo brano. Restano prioritari i crediti in coda e quelli con l’identificativo del brano corrente, anche quando due brani condividono lo stesso artista.
+- **Opus 10.** Al primo ingresso dopo l’introduzione, senza consenso già registrato, l’avviso automatico richiede un abbinamento attuale con servizio AACP oppure una coppia verificata e ancora abbinata. La lettura avviene fuori dal thread dell’interfaccia ed esclude le coppie dimenticate o in attesa di rimozione. Il nome Bluetooth da solo non basta. Senza permesso, con Bluetooth spento o con abbinamenti illeggibili l’app resta silenziosa. Chiedere il permesso per stabilire se mostrare l’avviso disturberebbe proprio chi non usa queste cuffie. La riga «Accesso Bluetooth» permette sempre di aprirlo, anche con consenso e permesso già presenti. Solo Continua può chiedere ad Android il permesso mancante.
+
+Le prove della VM simulano Bluetooth e il ciclo di vita di Android. I riscontri sul telefono riportati qui sotto riguardano il merge del giro 4. Nessuna modifica a `SquareApp.kt`, Soloist, codice nativo, engine, manifest di distribuzione, Pathfinder o icona.
+
+### Ritorno della coppia preferita durante una verifica
+
+L’orchestratore ha segnalato un errore intermittente di `S25DiscoveryTest.verifiedPairReturningDuringProbeRetainsPriority` sul merge `5c8310ab` con Soloist. Ho visto la stessa attesa scaduta nella corsa mirata senza Soloist. Nella ripetizione ordinaria la prova è passata. Il messaggio `stage=CLOSED` proviene dal controller ausiliario di `HostProtocolFixture.await`. Per distinguere un ritardo da un arresto effettivo ho controllato la decisione del controller che stava verificando la coppia.
+
+**Riproduzione controllata.** Il commit `425734f4` aggiunge `preferredPairWaitsForTheLastReadToReturnAfterServiceDestruction`. Dopo i due pacchetti di verifica, una barriera fa entrare il lettore nella terza lettura prima che il profilo segnali il ritorno della coppia preferita. Un’altra trattiene la lettura dopo la chiusura del socket. Il servizio viene distrutto quando il lettore è ancora impegnato. In `air5-lettura-base` fallisce l’unica prova con `Unexpected stop: START_FAILED`. Il controller aveva già scritto un blocco persistente. Allungare l’attesa non avrebbe consentito la ripartenza.
+
+**Correzione in `0d972305`.** La chiusura del socket interrompe la lettura, ma il thread che sta leggendo può uscire dopo il ritorno di `close()`. Il controller interpretava quella breve occupazione come un errore di chiusura. Ora il trasporto notifica il rilascio effettivo dopo l’ultima operazione in corso. Il controller revoca subito il vecchio canale e conserva la richiesta fino al rilascio del trasporto e alla distruzione del servizio. Riconsidera la richiesta fuori dal blocco del trasporto, senza interrogazioni periodiche. Un errore reale di chiusura conserva il trattamento precedente.
+
+La prova originaria mantiene il suo limite di quattro secondi. Le due prove con barriera impongono entrambi gli ordini di completamento. Durante l’attesa arriva anche il risultato di un permesso con Bluetooth ancora autorizzato. Si verificano l’assenza di un avvio prematuro, il ritorno della coppia preferita e la stessa generazione del consenso.
+
+### Verifiche sulla VM
+
+Tutte le corse sono passate per `gradle-slots` con Java 21, `JAVA_TOOL_OPTIONS="-Duser.language=it -Duser.country=IT"` e `bash gradlew.lf -Pkotlin.daemon.jvmargs=-Xmx4096m --max-workers=2 --no-daemon --no-watch-fs --no-build-cache --continue`.
+
+- Su `b6424776`, `air5-mirati` ha superato **137 prove su 139**. Sono scadute l’attesa di Compose alla ricreazione del controller e quella del ritorno della coppia preferita. In `fb2b4515` la prova dell’avviso lascia eseguire il lavoro sul thread dell’interfaccia durante l’attesa, mantenendo il limite di cinque secondi. `air5-riprova` ha superato **74 prove su 74**, compresa la prova intermittente prima di forzare l’ordine dei thread.
+- Dopo la riproduzione controllata ho interrotto tramite la coda la prima corsa senza Soloist sul codice precedente (`air5-senza`, uscita 143). L’ho sostituita con una corsa completa sul codice aggiornato.
+- Su `0d972305`, `air5-chiusura` ha superato **117 prove su 117** in nove classi, runner 0 in 5 min 20 s. Oltre alle regressioni comprende le prove di arresto, di esclusione fra proprietari, di chiusura differita e di protocollo.
+- Per le due configurazioni finali ho confrontato byte per byte i 10.096 file copiati, inclusi i 5.901 file di R38, il wrapper LF e la configurazione locale. Le cartelle di compilazione, i risultati e i processi Kotlin sono separati. Su quel codice la prima corsa completa con Soloist ha superato **3.624 prove su 3.625**, quella senza Soloist **3.179 su 3.182**. Le tre prove della coppia preferita sono passate in entrambe. In `AirPodsGlassScreenshots` Espresso ha esaurito i 60 secondi al primo tentativo, rispettivamente in `pageGateOffDark` e `pageSetup`. Senza Soloist sono fallite anche `backSurvivesResumeEvenWithGrantUntilManualRequest` e `PlaybackServiceReviewTest.failedTrialReclaimsAnActivationSeenBeforeTheCleanup` (zero recuperi invece di uno). Ho ritirato dalla coda una ripetizione sul vecchio codice dopo la segnalazione del telefono.
+
+### Prova dell’S25 del 16 dicembre e ripartenza automatica
+
+**Riscontro dell’operatore, 16:55–17:09, build `5c8310ab`.** Si vedono le cime degli auricolari e il coperchio della custodia, con gli anelli al loro posto. Con Bluetooth revocato, Accesso Bluetooth apre l’avviso prima della finestra di Android. Annulla lo chiude, il rientro nella pagina non lo riapre e la riga permette di riprovare. Con consenso precedente e permesso revocato non è comparso all’avvio a freddo. Dopo l’aggiornamento sul posto e dopo Continua e Consenti, però, serviva ancora Riattiva AirPods. Toccando Riattiva tornavano subito il controllo del rumore, la batteria e la pillola.
+
+**Dove rimaneva il blocco.** `AirPodsStartGate.reconcile` trasformava una voce Android `REASON_USER_REQUESTED` in `USER_REQUESTED_EXIT`, anche se l’uscita riguardava l’intero processo. Quando mancava il permesso, `refresh` registrava `REVOKED`. Entrambi i percorsi scrivevano `start.suppressUntilExplicitResume` e `start.suppressReason` nello stato persistente `airpods_runtime_v1`, chiave `runtime_v1`. Il successivo controllo del profilo si fermava prima della selezione. Il registro della prova sul telefono non permette di stabilire quale valore fosse presente nei due momenti.
+
+**Prima della correzione.** Il commit `3a4ce6c1` aggiunge solo le prove. In `air5-s25-base` erano rosse **4 prove su 5**. Dopo `MY_PACKAGE_REPLACED` la coppia attesa era assente, alla prima apertura dopo il force-stop il servizio non partiva, al ripristino del permesso si contava un solo avvio invece di due e dalla pagina scadeva l’attesa dopo Consenti. Lo Stop esplicito, invece, sopravviveva correttamente a tutti e tre gli eventi.
+
+**Correzione in `1bbfe708`.** Il controllo ordinario registra ancora le uscite del processo nel registro limitato, senza interpretarle come una scelta sulle cuffie. Alla prima apertura, alla sostituzione del pacchetto e alla scoperta successiva a Consenti, il controller ricontrolla il permesso. Se c’è un consenso precedente recupera le sospensioni per revoca o uscita del processo, comprese quelle scritte dalla versione precedente. Un blocco per errore di chiusura può essere recuperato in un processo nuovo, quando il vecchio proprietario non esiste più. Nessun ripristino automatico per Stop, Disabilita o Dimentica. La revoca chiude immediatamente il canale e invalida le richieste precedenti. Il ripristino conserva la generazione del consenso e richiede di nuovo abbinamento e profilo connesso. L’app non tenta di riavviare un pacchetto mentre Android lo tiene fermo.
+
+**Registro.** Con il tag `AirPods` si vedono `Control stopped reason=REVOKED` oppure `Control stopped reason=USER_STOP` al salvataggio del blocco. `Control access restored reason=REVOKED` indica il recupero del consenso esistente. `Control started reason=APP_OPEN`, per esempio, segnala l’ammissione del servizio all’apertura dell’app. La verifica della cuffia e l’arrivo della batteria sono successivi. Le righe contengono solo codici definiti dall’app, senza nomi, indirizzi, dati del processo o pacchetti Bluetooth.
+
+**Dopo la correzione.** `air5-s25-corretti` ha superato **182 prove su 182** in 13 classi, runner 0 in 5 min 46 s. La prova della pagina parte da una coppia verificata, consenso precedente e permesso revocato. Tocca Accesso Bluetooth e Continua, concede il permesso e controlla che il servizio parta senza Riattiva. Restano distinti i permessi diagnostici e le azioni esplicite dell’utente. Sul telefono va ripetuto il percorso con il nuovo codice, controllando anche il ritorno della pillola.
+
+### Prime corse complete dopo la prova sul telefono
+
+Le due configurazioni usano `1bbfe708`. Il confronto dei 10.096 file dopo le modifiche per l’S25 trova una sola differenza, questo rapporto. Ho conservato separatamente gli XML precedenti e contato i casi dei nuovi XML per classe e nome.
+
+- **Con Soloist** (`air5-con-s25`). **3.630 prove su 3.630**. Runner 0 in 22 min 47 s, dopo 5 min 23 s di coda. 539 task, 13 eseguiti. Con `-Pfluidify.soloist=true -Pfluidify.coreAbis=arm64-v8a,armeabi-v7a` sono riusciti gli assemblaggi debug di app e Wear, il controllo dei componenti del manifest release e i test dei cinque moduli. Verificati l’integrità ZIP e il manifest di entrambi gli APK. Il core è compilato per entrambe le architetture. Wear le include entrambe, il filtro del telefono conserva solo arm64. Nessun APK installato o pubblicato dalla VM.
+- **Senza Soloist** (`air5-senza-s25`). **3.185 prove su 3.187**. Le 51 prove S25 passano in entrambe le configurazioni. In `SharedGlassWriterTest.aChoiceByHandEndsTheOldGlassMoveBeforeItsWrite` la lista conteneva già la scrittura dopo la scelta manuale. Ho lasciato invariato il codice del vetro. In `AirPodsHostProtocolUiTest.realWriteFailureWithdrawsIntentAndClosesControlsWithoutEcho` l’host mostrava ancora 37 invece del valore ricevuto di 40.
+
+**Sincronizzazione della prova di scrittura fallita.** Lo stesso caso è documentato nella [verifica R36.1](../engine/R36.1.md). Il repository pubblica `SEND_FAILED` prima di chiudere la sessione. La prova aggiorna manualmente l’host e poteva leggerlo fra le due pubblicazioni. In `126afed7` ho modificato solo la prova. Entro gli stessi quattro secondi aspetta anche lo stato `CLOSED` e la fine della sessione attiva prima di aggiornare l’host. Restano tutte le verifiche sul valore di 40, sul singolo tentativo fallito, sulla scomparsa del cursore e sull’assenza di altre scritture.
+
+### Risultati finali del giro 5
+
+Le due corse complete su `126afed7` hanno eseguito tutti i task di test richiesti. Il commit successivo aggiunge soltanto questo rapporto. Ho ricontrollato i file modificati nelle due cartelle di lavoro e i valori di `SOLOIST_RUNTIME` nei rispettivi `BuildConfig`.
+
+| Modulo | Con Soloist | Senza Soloist |
+|---|---:|---:|
+| App | 2.983 / 2.983 | 2.983 / 2.983 |
+| Wear | 204 / 204 | 204 / 204 |
+| Protocollo Wear | 97 / 97 | — |
+| Core | 63 / 63 | — |
+| Soloist | 283 / 283 | — |
+| **Totale** | **3.630 / 3.630** | **3.187 / 3.187** |
+
+- **Con Soloist**, `air5-con-verifica`. Runner 0 in 18 min 39 s, coda 22 min 3 s. 539 task, 12 eseguiti. Gradle ha trovato aggiornati i due APK debug e il controllo del manifest release. Ho ricontrollato l’integrità degli APK e le librerie per le due architetture.
+- **Senza Soloist**, `air5-senza-verifica`. Runner 0 in 15 min 11 s, coda 35 min 52 s. 428 task, 5 eseguiti. Controllo del manifest release aggiornato.
+- Gli XML di entrambe le corse sono successivi all’avvio dei rispettivi lotti. Nessun fallimento, errore o caso saltato. Le prove App e Wear coincidono per classe e nome. In entrambe passano tutte le 51 prove S25, la scrittura fallita, il ritorno della coppia preferita in tutti e tre gli ordini e le prove precedentemente fallite del vetro e della ripresa locale.

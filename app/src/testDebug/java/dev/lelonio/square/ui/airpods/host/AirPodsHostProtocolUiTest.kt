@@ -161,8 +161,12 @@ class AirPodsHostProtocolUiTest {
             mount(f, CommandProperty.CHIME_VOLUME)
             f.transport.failWriteHex = HostProtocolWire.CHIME_37
             progress("airpods-chime-volume", 37)
-            f.await("raw failure withdraws intent") {
-                f.owner.state.value.outcomes[CommandProperty.CHIME_VOLUME] == CommandOutcome.SEND_FAILED
+            // The writer publishes SEND_FAILED before closing the session. Refresh
+            // this manually driven host only after the controller has retired it.
+            f.await("failed write and session closed") {
+                val state = f.owner.state.value
+                state.outcomes[CommandProperty.CHIME_VOLUME] == CommandOutcome.SEND_FAILED &&
+                    state.stage == AacpStage.CLOSED && !f.owner.runtime.value.active
             }
             f.refresh()
             assertEquals(1, f.transport.failedWriteAttempts.get())

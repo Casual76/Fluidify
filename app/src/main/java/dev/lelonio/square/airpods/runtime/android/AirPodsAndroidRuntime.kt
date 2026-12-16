@@ -71,13 +71,16 @@ class AirPodsAndroidController internal constructor(
     private fun productConformance(): Boolean = testPermit == null && conformance()
     internal val isFunctionalTest get() = testPermit != null
     // Main-thread UI state. The installed controller outlives activities, never the process.
-    internal var accessNoticeDismissed = false
+    internal var accessNoticeHandled = false
     private val processScope = CoroutineScope(SupervisorJob() + runtimeDispatcher + CoroutineExceptionHandler { _, error ->
         // Never log a framework message, address, packet or device name.
         android.util.Log.e("AirPods", "PROCESS_WORKER_FAILED (${error.javaClass.simpleName})")
         fail("PROCESS_WORKER_FAILED")
     })
-    val store = scratchStore ?: AirPodsRuntimeStore(persistenceOverride ?: SharedPreferencesRuntimePersistence(context.getSharedPreferences("airpods_runtime_v1", Context.MODE_PRIVATE)))
+    val store = scratchStore ?: AirPodsRuntimeStore(persistenceOverride ?: SharedPreferencesRuntimePersistence(
+        context.getSharedPreferences("airpods_runtime_v1", Context.MODE_PRIVATE))) { reason ->
+        android.util.Log.i("AirPods", "Control stopped reason=$reason")
+    }
     private val repository = AirPodsRepository(processScope, AirPodsClock { SystemClock.elapsedRealtime() }, observer = observer,
         valueStore = if (testPermit != null || scratchStore != null || persistenceOverride != null) AirPodsPairValueStore()
         else AirPodsPairValueStore(SharedPreferencesPairValuePersistence(
@@ -125,7 +128,9 @@ class AirPodsAndroidController internal constructor(
     private var pendingAutomaticStart: PendingAutomaticStart? = null
     private data class PendingDiscovery(val pair: PairAddress, val selected: PairAddress?,
         val consent: Long, val system: Boolean, val opening: Long?,
-        val connectionEvent: Boolean = false, val newLink: Boolean = false, val sticky: Boolean = false)
+        val viaA2dp: Boolean = false, val sticky: Boolean = false) {
+        val systemConnection get() = system && viaA2dp
+    }
     private var pendingDiscovery: PendingDiscovery? = null
     // A connected broadcast can overtake EOF on the previous socket. Retain at most one
     // event for that owner, never an unlimited retry permission for a later failure.
@@ -190,10 +195,17 @@ class AirPodsAndroidController internal constructor(
             data.selectedPair == p.pair && data.start.enabled && !data.start.suppressUntilExplicitResume &&
             data.start.consentGeneration == p.consent
     }
-    private fun invalidatePresence() = synchronized(gate) {
-        pendingDiscovery = null
-        reconnect = null
-        failedAudio = null
+    private fun invalidatePresence(permissionResult: Boolean = false) = synchronized(gate) {
+        if (permissionResult && facts.permitted()) {
+            // A notification or call permission result does not end the audio link.
+            // A retiring service can already hold the event instead of the old owner.
+            reconnect = reconnect?.takeIf { sessionCurrent(it.owner) }
+            pendingDiscovery = pendingDiscovery?.takeIf { it.opening == null }
+        } else {
+            pendingDiscovery = null
+            reconnect = null
+            failedAudio = null
+        }
         invalidateExplicitStart()
         invalidateAppOpening()
         invalidateAutomaticStart()
@@ -460,6 +472,7 @@ class AirPodsAndroidController internal constructor(
     // Otherwise its queued stopSelf()/onDestroy can tear down the newly admitted owner.
     private val retiringServices = mutableSetOf<AirPodsControlService>()
     private val retiringServiceCount = MutableStateFlow(0)
+    private val retiringLease = MutableStateFlow<AirPodsTransportOwnership.Lease?>(null)
     private val migrationLock = Mutex()
     @Volatile private var migrationReady = false
     private suspend fun migrate(): Boolean = migrationLock.withLock {
@@ -514,6 +527,15 @@ class AirPodsAndroidController internal constructor(
         } }
     }
 
+    private fun restoreProductAccess() {
+        if (testPermit != null || !facts.permitted() ||
+            store.snapshot().getOrNull()?.start?.suppressUntilExplicitResume != true) return
+        val accepted = context.getSharedPreferences("airpods_access", Context.MODE_PRIVATE)
+            .getBoolean("noticeAccepted", false)
+        val reason = gate.restoreProductAccess(accepted) ?: return
+        android.util.Log.i("AirPods", "Control access restored reason=$reason")
+    }
+
     /**
      * A2DP can be cold at boot, at the end of the permission dialog and even at the
      * Bluetooth broadcast. Hold the receiver only for this bounded query. The intent's
@@ -527,6 +549,7 @@ class AirPodsAndroidController internal constructor(
             updateConnectionReceiver()
             return@withContext
         }
+        restoreProductAccess()
         var before = store.snapshot().getOrNull() ?: return@withContext
         if (before.selectedPair == null && (before.start == StartState() || before.legacyMissingGrant())) {
             // Neither a receiver nor a passive opening can supply the first acknowledgement.
@@ -536,9 +559,11 @@ class AirPodsAndroidController internal constructor(
             before = store.snapshot().getOrNull() ?: return@withContext
         }
         updateConnectionReceiver()
-        val connectionEvent = fromSystem && eventDevice != null
+        // The visible receiver can start the first probe. Only a privileged
+        // transition can signal another link without a disconnected snapshot.
+        val viaA2dp = eventDevice != null && (!fromSystem || newLink)
         if (before.start.suppressUntilExplicitResume || before.start.consentGeneration == 0L ||
-            (ticket != null && !connectionEvent)) return@withContext
+            (ticket != null && !(fromSystem && viaA2dp))) return@withContext
         val connected = facts.connectedAudio() ?: run {
             val ready = CompletableDeferred<Unit>()
             val registration = facts.whenProfileReady { ready.complete(Unit) }
@@ -558,7 +583,7 @@ class AirPodsAndroidController internal constructor(
         // The broadcast can veto a mismatch, never select one of several devices.
         if (eventDevice != null && eventDevice != pair) return@withContext
         val request = PendingDiscovery(pair, before.selectedPair, before.start.consentGeneration, fromSystem,
-            opening, connectionEvent, newLink, sticky)
+            opening, viaA2dp, sticky)
         synchronized(gate) { tryDiscovery(request) }
         updateConnectionReceiver()
     }
@@ -583,17 +608,15 @@ class AirPodsAndroidController internal constructor(
             // If it returns during this probe, it needs a fresh connection ordinal.
             lifetimes.observe(data.selectedPair, false)
         }
+        if (request.viaA2dp && lifetimes.admittedFromA2dp(pair)) return
         ticket?.let { active ->
-            if (request.connectionEvent && active.purpose == ConnectionPurpose.PRODUCT) {
-                // A duplicate without a transition must not erase a real new link.
-                if (request.newLink || reconnect?.request?.pair != pair || reconnect?.request?.newLink != true)
-                    reconnect = Reconnect(active, request)
-            }
+            if (request.systemConnection && active.purpose == ConnectionPurpose.PRODUCT)
+                reconnect = Reconnect(active, request)
             return
         }
         if (gate.cleanupUnconfirmed) {
             if (request.sticky) return // no callback may attach a destroyed service
-            if (request.system || pendingDiscovery?.system != true) pendingDiscovery = request
+            if (request.systemConnection || pendingDiscovery?.system != true) pendingDiscovery = request
             return
         }
         val probe = data.pairs[pair]?.verification == null
@@ -602,8 +625,7 @@ class AirPodsAndroidController internal constructor(
         }
         if (probe) lastProbe = pair
         // EOF can be observed first, with Android already reporting CONNECTED again.
-        // On an unverified probe, a duplicate notification alone is insufficient.
-        if (request.connectionEvent && failedAudio == pair && (!probe || request.newLink)) {
+        if (request.systemConnection && failedAudio == pair) {
             lifetimes.observe(pair, false)
             failedAudio = null
         }
@@ -614,8 +636,10 @@ class AirPodsAndroidController internal constructor(
             else -> StartIngress.RECEIVER
         }
         startingSticky = request.sticky
-        try { admit(ingress, ConnectionPurpose.PRODUCT, prepareProfile = false, discovery = request) }
-        finally { startingSticky = false }
+        try {
+            val result = admit(ingress, ConnectionPurpose.PRODUCT, prepareProfile = false, discovery = request)
+            if (result is GateResult.Started && request.viaA2dp) lifetimes.setAdmittedFromA2dp(pair, true)
+        } finally { startingSticky = false }
     }
 
     private fun PendingDiscovery.current(): Boolean = system || (visibility.value &&
@@ -653,6 +677,25 @@ class AirPodsAndroidController internal constructor(
         }.isSuccess
     }
 
+    /** Unknown preserves the receiver subscription, but cannot justify a cold-start dialog. */
+    private fun compatibleBond(data: AirPodsRuntimeData): Boolean? {
+        val excluded = data.excludedFromDiscovery + data.pendingCleanup.map { it.address }
+        val bonded = data.pairs.filter { (pair, settings) ->
+            pair !in excluded && settings.verification != null
+        }.keys.map(facts::bond)
+        if (BondFact.BONDED in bonded) return true
+        val aacp = facts.hasBondedAacp(excluded)
+        return when {
+            aacp == true -> true
+            BondFact.UNKNOWN in bonded || aacp == null -> null
+            else -> false
+        }
+    }
+
+    internal suspend fun hasCompatibleBond() = withContext(Dispatchers.IO) {
+        facts.permitted() && store.snapshot().getOrNull()?.let(::compatibleBond) == true
+    }
+
     /** Bluetooth broadcasts can start a dead process. Subscribe only after consent and
      * only for a verified pair or an AACP service in the bonded-device UUID cache. */
     internal fun updateConnectionReceiver() {
@@ -663,18 +706,7 @@ class AirPodsAndroidController internal constructor(
             val data = store.snapshot().getOrNull() ?: return
             val allowed = facts.permitted() && !gate.locallySuppressed &&
                 !data.start.suppressUntilExplicitResume && data.start.consentGeneration > 0
-            val eligible = if (!allowed) false else {
-                val excluded = data.excludedFromDiscovery + data.pendingCleanup.map { it.address }
-                val bonded = data.pairs.filter { (pair, settings) ->
-                    pair !in excluded && settings.verification != null
-                }.keys.map(facts::bond)
-                val aacp = facts.hasBondedAacp(excluded)
-                when {
-                    BondFact.BONDED in bonded || aacp == true -> true
-                    BondFact.UNKNOWN in bonded || aacp == null -> return // keep last known eligibility
-                    else -> false
-                }
-            }
+            val eligible = if (allowed) compatibleBond(data) ?: return else false
             setConnectionReceiverEnabled(context, eligible)
         }
     }
@@ -964,6 +996,7 @@ class AirPodsAndroidController internal constructor(
         withContext(Dispatchers.IO) {
             if (disposed || testPermit != null || !migrate() || !foreground.isCurrentForeground(epoch)) return@withContext
             refresh(StartIngress.APP_OPEN, allowAcquisition = false)
+            restoreProductAccess()
             val snapshot = store.snapshot().getOrNull() ?: return@withContext
             val selected = snapshot.selectedPair
             if (selected == null || snapshot.pairs[selected]?.verification == null ||
@@ -1299,8 +1332,11 @@ class AirPodsAndroidController internal constructor(
             acquisitionCurrent = { discovery?.current() != false && startingAppOpening?.let(::appOpeningCurrent) != false &&
                 startingExplicitStart?.let(::explicitStartCurrent) != false })
         if (result == GateResult.Denied(GateReason.START_FAILED)) recordControlFailure("CONTROL_START_FAILED", foregroundAtStart)
-        else if (result is GateResult.Started && mutableRuntime.value.controlRecovery == ControlChannelRecovery.WAITING)
-            mutableRuntime.value = mutableRuntime.value.copy(controlRecovery = ControlChannelRecovery.RECONNECTING)
+        else if (result is GateResult.Started) {
+            if (testPermit == null) android.util.Log.i("AirPods", "Control started reason=$ingress")
+            if (mutableRuntime.value.controlRecovery == ControlChannelRecovery.WAITING)
+                mutableRuntime.value = mutableRuntime.value.copy(controlRecovery = ControlChannelRecovery.RECONNECTING)
+        }
         return result
     } }
     private fun backgroundStartAllowed(ingress: StartIngress, data: AirPodsRuntimeData, address: PairAddress): Boolean {
@@ -1359,6 +1395,9 @@ class AirPodsAndroidController internal constructor(
         return result
     }
     private fun cleanupSettled(): GateResult = synchronized(gate) {
+        // A live I/O operation still owns the transport, even past the generic
+        // service cleanup deadline. Its release will resume this same request.
+        if (retiringLease.value != null) return@synchronized GateResult.Denied(GateReason.CLEANUP_PENDING)
         val result = gate.settleCleanup()
         if (result !is GateResult.Denied) {
             val discovery = pendingDiscovery
@@ -1395,9 +1434,9 @@ class AirPodsAndroidController internal constructor(
             val data = store.snapshot().getOrNull()
             if (ticket == null && (data?.start?.suppressUntilExplicitResume == true ||
                 (selected == null && (data == null || data.start.consentGeneration == 0L)))) return@synchronized
-            // A revoked Bluetooth permission is a durable stop in this design: the
-            // session cannot lawfully continue and re-enabling is explicit. This is
-            // distinct from the instantaneous A2DP facts FIX-01 decoupled.
+            // Fence every old callback immediately. With no Bluetooth access the
+            // lifetime of this link cannot be observed across the permission dialog.
+            ticket?.let { lifetimes.observe(it.address, false) }
             invalidatePresence(); gate.stop(SuppressReason.REVOKED); return@synchronized
         }
         if (selected != null && facts.bond(selected) == BondFact.NONE) {
@@ -1518,6 +1557,11 @@ class AirPodsAndroidController internal constructor(
     internal fun foregroundDenied(admission: ConnectionAdmission) {
         processScope.launch { controlChannelFailed(admission, "FGS_START_DENIED") }
     }
+    // The privileged receiver can see the transition even when both profile
+    // queries still return CONNECTED. This alone never retires a live session.
+    internal fun onAudioLinkChanging(device: PairAddress) {
+        lifetimes.setAdmittedFromA2dp(device, false)
+    }
     internal fun onSystemRestart(device: PairAddress?, newLink: Boolean, finish: () -> Unit) {
         processScope.launch {
             discover(fromSystem = true, eventDevice = device, newLink = newLink)
@@ -1536,7 +1580,7 @@ class AirPodsAndroidController internal constructor(
         }
     }
     suspend fun permissionsChanged() = withContext(Dispatchers.IO) {
-        invalidatePresence()
+        invalidatePresence(permissionResult = true)
         cancelPlatform()
         calls.observe()
         refresh(StartIngress.APP_OPEN, allowAcquisition = false)
@@ -1739,7 +1783,7 @@ class AirPodsAndroidController internal constructor(
         val oldTransport: GuardedTransport?; val oldScope: CoroutineScope?; val oldMedia: AirPodsMediaPort?; val oldService: AirPodsControlService?
         val oldLease: AirPodsTransportOwnership.Lease?
         synchronized(lock) {
-            oldLease = transportLease
+            oldLease = transportLease; transportLease = null
             ticket = null; oldTransport = transport; transport = null; oldScope = sessionScope; sessionScope = null
             oldMedia = media; media = null; oldService = service; service = null
             if (oldService != null) { retiringServices.add(oldService); retiringServiceCount.value = retiringServices.size }
@@ -1761,7 +1805,7 @@ class AirPodsAndroidController internal constructor(
         }
         repository.close() // closes before cancellation; blocked Bluetooth I/O must be interrupted
         oldScope?.cancel()
-        synchronized(lock) { if (oldLease?.released != false && transportLease === oldLease) { transportLease = null; AirPodsServiceOwnerRegistry.release(this, oldLease, oldService != null) } }
+        if (oldLease != null) retireLease(oldLease, oldService != null)
         mutableVolume.value = null
         observedSetupAt = null
         val observationStop = if (retainObservationForDisconnect) CompanionResult.Stopped else companion.stop()
@@ -1779,11 +1823,25 @@ class AirPodsAndroidController internal constructor(
         }
         mutableRuntime.value = AndroidRuntimeState(productConformance = productConformance(),
             failure = recovery?.failure, controlRecovery = if (recovery != null) ControlChannelRecovery.WAITING else ControlChannelRecovery.NONE)
-        check(observationPersisted && leaseClose.isSuccess && oldLease?.released != false && close.isSuccess && mediaClose.isSuccess && observationStop !is CompanionResult.Denied && SystemClock.elapsedRealtime() - began < 2000) {
+        check(observationPersisted && leaseClose.isSuccess && close.isSuccess && mediaClose.isSuccess && observationStop !is CompanionResult.Denied && SystemClock.elapsedRealtime() - began < 2000) {
             fail("CLEANUP_FAILED"); "AirPods cleanup failed"
         }
         // Stop/lifecycle: a teardown that main already ran and failed must survive the state reset above.
         check(ownerCleanup() != OwnerCleanup.FAILED) { fail("CLEANUP_FAILED"); "AirPods media teardown failed" }
+    }
+
+    // Closing the socket interrupts a read. Its worker can still own the lease
+    // when close() returns. Never wait for that worker under the admission gate.
+    private fun retireLease(lease: AirPodsTransportOwnership.Lease, hadService: Boolean) {
+        if (lease.released) {
+            AirPodsServiceOwnerRegistry.release(this, lease, hadService)
+            return
+        }
+        retiringLease.value = lease
+        lease.whenReleased(Dispatchers.IO.asExecutor()) {
+            AirPodsServiceOwnerRegistry.release(this, lease, hadService)
+            if (retiringLease.compareAndSet(lease, null)) cleanupSettled()
+        }
     }
 
     // ---- Stop/lifecycle: media retirement ------------------------------------------------------
@@ -1868,7 +1926,7 @@ class AirPodsAndroidController internal constructor(
     private fun ownerCleanup(): OwnerCleanup = synchronized(lock) {
         when {
             failedMedia.isNotEmpty() || failedTransports.isNotEmpty() -> OwnerCleanup.FAILED
-            retiringMedia.isNotEmpty() || retiringServices.isNotEmpty() -> OwnerCleanup.OUTSTANDING
+            retiringLease.value != null || retiringMedia.isNotEmpty() || retiringServices.isNotEmpty() -> OwnerCleanup.OUTSTANDING
             else -> OwnerCleanup.COMPLETE
         }
     }
@@ -1876,7 +1934,11 @@ class AirPodsAndroidController internal constructor(
      * teardown, then asks the gate for its final answer. The teardown and the gate conclude on
      * their own if this gives up first. */
     private suspend fun settleMediaRetirement(): GateResult {
-        withTimeoutOrNull(2_000) { combine(retiringCount, retiringServiceCount) { media, services -> media + services }.first { it == 0 } }
+        withTimeoutOrNull(2_000) {
+            combine(retiringCount, retiringServiceCount, retiringLease) { media, services, lease ->
+                media == 0 && services == 0 && lease == null
+            }.first { it }
+        }
         return cleanupSettled()
     }
     private suspend fun settled(result: GateResult): GateResult =
