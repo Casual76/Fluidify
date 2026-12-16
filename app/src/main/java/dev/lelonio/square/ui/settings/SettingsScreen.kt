@@ -126,7 +126,6 @@ import dev.antigravity.fluidengine.account.ui.PampaAccountRow
 import dev.antigravity.fluidengine.account.ui.openPampaAccountAction
 import dev.lelonio.square.ui.components.appAccountLabels
 import dev.lelonio.square.ui.theme.Ink
-import dev.lelonio.square.ui.theme.InkDim
 import dev.lelonio.square.ui.theme.softShadow
 import dev.lelonio.square.ui.navigation.FluidifyPageHost
 
@@ -246,10 +245,7 @@ fun SettingsScreen(
     val onClosePage: () -> Unit = { open = null }
     // Soloist's long work (the download, the pairing) in the engine's activity pill (S6), on the
     // settings' bars; an activity host of the app's, if one comes, is used instead.
-    // FluidExperimentSettingsLink and the other actionable rows use primary.
-    // Avoid handing them a neutral cover's grey as the active colour.
-    val accent = dev.lelonio.square.ui.actionAccent()
-    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent, onPrimary = settingsInk(accent))) {
+    MaterialTheme(colorScheme = settingsColors()) {
     dev.lelonio.square.ui.soloist.SoloistActivityScope {
     dev.lelonio.square.ui.soloist.SoloistActivities()
     FluidifyPageHost(
@@ -1092,7 +1088,7 @@ private fun DownloadsSection() {
         Text(
             stringResource(R.string.download_quality),
             style = MaterialTheme.typography.labelLarge,
-            color = InkDim,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp),
         )
         dev.lelonio.square.data.DownloadQuality.entries.forEach { entry ->
@@ -1266,7 +1262,7 @@ private fun CreditRow(name: String, url: String, avatarUrl: String) {
             Icon(
                 PhosphorIcons.Regular.ArrowUpRight,
                 contentDescription = null,
-                tint = InkDim,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
         },

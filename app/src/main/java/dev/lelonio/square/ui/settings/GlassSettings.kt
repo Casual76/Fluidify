@@ -1,6 +1,8 @@
 package dev.lelonio.square.ui.settings
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -8,6 +10,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -26,11 +31,17 @@ import dev.antigravity.fluidengine.ui.fluid.FluidAppearanceStrings
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassPreference
 import dev.antigravity.fluidengine.ui.fluid.FluidSliderRow
 import dev.antigravity.fluidengine.ui.fluid.FluidToggleRow
+import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.lelonio.square.R
 import dev.lelonio.square.SquareApplication
+import dev.lelonio.square.ui.Oklch
+import dev.lelonio.square.ui.actionAccent
+import dev.lelonio.square.ui.theme.LocalAmoledTheme
+import dev.lelonio.square.ui.theme.LocalLightTheme
+import dev.lelonio.square.ui.veilStops
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +54,45 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * A bright patch of artwork can sit under any row. Use the least covered end of the page and the
+ * engine's content film as a reference, once per palette. Never sample pixels or scroll in Compose.
+ */
+@Composable
+internal fun settingsColors(): ColorScheme {
+    val colors = MaterialTheme.colorScheme
+    val accent = actionAccent()
+    val light = LocalLightTheme.current
+    val veil = veilStops(light, LocalAmoledTheme.current).first().second
+    val film = GlassDefaults.contentTint().overlay
+    return remember(colors, accent, light, veil, film) {
+        val page = veil.compositeOver(if (light) Color.Black else Color.White)
+        val panel = film.compositeOver(page)
+        val ink = colors.onSurface
+        // Both the accent and the destructive colour are also used for small text.
+        fun readable(color: Color): Color {
+            if (Oklch.contrast(color, panel) >= 4.5f) return color
+            var low = 0f
+            var high = 1f
+            repeat(8) {
+                val mid = (low + high) / 2f
+                if (Oklch.contrast(lerp(color, ink, mid), panel) >= 4.5f) high = mid else low = mid
+            }
+            return lerp(color, ink, high)
+        }
+        val primary = readable(accent)
+        val error = readable(colors.error)
+        val subtitle = colors.onSurfaceVariant
+        colors.copy(
+            primary = primary,
+            onPrimary = settingsInk(primary),
+            error = error,
+            onError = if (error == colors.error) colors.onError else settingsInk(error),
+            onSurfaceVariant = if (Oklch.contrast(subtitle.compositeOver(panel), panel) >= 4.5f) subtitle else ink,
+        )
+    }
+}
 
 /**
  * The glass, as far as it is still this app's to set.
