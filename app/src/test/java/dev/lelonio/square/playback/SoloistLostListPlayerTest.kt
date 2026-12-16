@@ -673,6 +673,7 @@ class SoloistLostListPlayerTest {
         repeat(16) { round ->
             val trace = mutableListOf<String>()
             val random = kotlin.random.Random(seed + round)
+            val delays = kotlin.random.Random((seed + round) xor 0xECE)
             try {
                 Rig(true).use { r ->
                     var id = 100
@@ -713,6 +714,7 @@ class SoloistLostListPlayerTest {
                     SoloistTestFeed(r.audio).use { feed ->
                         repeat(12 + random.nextInt(12)) {
                             val stale = d.window()
+                            d.delayed = delays.nextInt(4) == 0
                             when (random.nextInt(10)) {
                                 0, 1 -> choose(random.nextBoolean())
                                 2 -> {
@@ -777,7 +779,18 @@ class SoloistLostListPlayerTest {
                                     r.says(stale)
                                 }
                             }
+                            val beforeWrite = r.audio.audioWriteRevision
                             feed.write()
+                            assertTrue("PCM missing", r.audio.audioWriteRevision > beforeWrite)
+                            if (d.delayed) {
+                                trace += "late edit"
+                                r.waitMs(delays.nextLong(1, 1_500))
+                                d.flush()
+                                d.delayed = false
+                                r.says(d.window())
+                                r.says(stale)
+                                r.waitMs(1_100)
+                            }
                             r.waitMs(100)
                             checkState()
                         }
@@ -1764,6 +1777,21 @@ class SoloistLostListPlayerTest {
     // idle before it. The button stayed on pause, and the focus, given back at
     // the loss, was not asked for again when Soloist played a song after: it
     // played over calls and on through an unplugged headset.
+    @Test fun anEmptyEchoAfterPlayingWithoutAudioDoesNotCancelRecovery() {
+        Rig(true).use { r ->
+            r.player.stageHandover(items(1, 2), 0, 12_345, "spotify:playlist:test", false, 0)
+            r.player.play()
+            r.settle()
+            r.says(state("playing", track(1), 144_652, 0.0))
+            r.says("""{"type":"track_changed","item":null}""")
+            r.says("""{"type":"playback_state","status":"idle"}""")
+            r.waitMs(30_100)
+            assertEquals(1, r.failures)
+            assertEquals(12_345L, r.player.handover()?.positionMs)
+            assertTrue(r.player.playbackRequested)
+        }
+    }
+
     @Test
     fun aLossWithNoIdleShowsPlayAndTheNextSongAsksForTheFocus() {
         Rig(withFocus = true).use { r ->
@@ -1772,6 +1800,7 @@ class SoloistLostListPlayerTest {
             r.player.prepare(); r.player.play()
             r.settle()
             r.says(state("playing", track(1), 30_000, 1.0))
+            SoloistTestFeed(r.audio).use { it.write() }
             assertTrue(r.holdsFocus())
 
             r.says("""{"type":"track_changed","item":null}""")
