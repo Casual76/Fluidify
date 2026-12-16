@@ -72,14 +72,14 @@ class SoloistLostListPlayerTest {
     private val looper: Looper get() = Looper.getMainLooper()
     private fun idle() = shadowOf(looper).idle()
 
-    private inner class Rig(withFocus: Boolean, musicElsewhere: () -> Boolean = { false }) : AutoCloseable {
+    private inner class Rig(withFocus: Boolean, home: File = folder.newFolder(), musicElsewhere: () -> Boolean = { false }) : AutoCloseable {
         val scope = TestScope()
         private val callbacks = mutableListOf<SocketCallbacks>()
         val sent = mutableListOf<String>()
         var failures = 0
+        var allowConnect = true
         var linkTrack = true
         var device: FixtureSoloist? = null
-        var revision = 0L
         var failNextPlay = false
         val plays = mutableListOf<SoloistPlayRequest>()
         private val logFinished = CountDownLatch(1)
@@ -89,7 +89,6 @@ class SoloistLostListPlayerTest {
         val player: SoloistPlayer
 
         init {
-            val home = folder.newFolder()
             val build = File(home, "build").apply { writeText("test build") }
             val store = SoloistBuildStore(home)
             store.install(build, SoloistBuildStore.sha256(build), null)
@@ -147,12 +146,11 @@ class SoloistLostListPlayerTest {
                 looper, engine, audio = audio,
                 sender = object : SoloistQueueSender {
                     override fun linkInternalTrack() = linkTrack
-                    override fun play(request: SoloistPlayRequest) = plays.add(request)
+                    override fun play(request: SoloistPlayRequest) = plays.add(request) && allowConnect
                     override fun queueForEdit() = device?.cluster()
                     override fun replaceQueue(device: String, body: String) =
                         this@Rig.device?.replace(device, body) == true
                 },
-                commandRevision = { revision },
                 io = scope,
                 focus = focus?.let { controller ->
                     object : SoloistFocus {
@@ -628,12 +626,21 @@ class SoloistLostListPlayerTest {
             device.play(SoloistMessages.connectPlay(r.plays.single()))
             r.says(device.snapshot())
             r.waitMs(1_100)
-            assertEquals(songs.take(81), device.queue)
-            repeat(40) { r.says(device.advance()) }
+            assertEquals(songs.take(79), device.queue)
+            repeat(40) {
+                r.says(device.advance())
+                r.says(device.window())
+            }
             r.waitMs(1_100)
             assertEquals(40, r.player.currentMediaItemIndex)
+            assertEquals(songs.take(118), device.queue)
+            repeat(39) {
+                r.says(device.advance())
+                r.says(device.window())
+            }
+            r.waitMs(1_100)
             assertEquals(songs, device.queue)
-            assertEquals(2, device.replacements.size)
+            assertEquals(3, device.replacements.size)
             assertEquals(songs.size, r.player.mediaItemCount)
         }
     }
@@ -658,22 +665,564 @@ class SoloistLostListPlayerTest {
         }
     }
 
-    @Test fun aNewCommandRetiresTheOriginalDeadlineEvenWithoutAnotherPlay() {
-        Rig(withFocus = false).use { r ->
+    /** Independent model of the selected suffix and the user's FIFO. The
+     * fixture only sees wire commands. Check each prefix, including restart
+     * and the state that would be handed back on process death. */
+    @Test fun seededSelectionsAndInterruptions() {
+        val seed = 0x525600
+        repeat(16) { round ->
+            val trace = mutableListOf<String>()
+            val random = kotlin.random.Random(seed + round)
+            try {
+                Rig(true).use { r ->
+                    var id = 100
+                    val d = FixtureSoloist(rewriteUids = round % 2 == 0, checkRevision = round % 4 < 2,
+                        keepUserQueue = round % 8 < 4)
+                    r.device = d
+                    val users = mutableListOf<Int>()
+                    var songs = emptyList<Int>()
+                    var index = 0
+                    var current = 0
+                    var playlist = false
+
+                    fun choose(context: Boolean) {
+                        playlist = context
+                        songs = List(6) { ++id }
+                        index = random.nextInt(3)
+                        current = songs[index]
+                        trace += "play($current,playlist=$playlist)"
+                        val contextUri = if (playlist) "spotify:playlist:test" else null
+                        r.player.stageHandover(items(*songs.toIntArray()), index, 0, contextUri, false, 0)
+                        r.player.play()
+                        r.deliver()
+                    }
+
+                    fun checkState(dead: Boolean = false) {
+                        val suffix = (listOf(current) + users + songs.drop(index + 1)).map(::track)
+                        assertEquals(track(current), d.uri)
+                        assertEquals(track(current), r.player.currentMediaItem?.mediaId)
+                        assertEquals(suffix.drop(1), d.future)
+                        val back = requireNotNull(r.player.handover())
+                        assertEquals(suffix, back.items.drop(back.index).map { it.mediaId })
+                        assertEquals(if (dead) 1 else 0, r.failures)
+                        if (dead) assertTrue(r.player.playbackRequested) else assertTrue(r.player.playWhenReady)
+                        assertTrue(d.targets.all { it == d.device })
+                    }
+
+                    choose(random.nextBoolean())
+                    SoloistTestFeed(r.audio).use { feed ->
+                        repeat(12 + random.nextInt(12)) {
+                            val stale = d.window()
+                            when (random.nextInt(10)) {
+                                0, 1 -> choose(random.nextBoolean())
+                                2 -> {
+                                    trace += "phone"
+                                    users += ++id
+                                    r.addManual(id)
+                                }
+                                3 -> {
+                                    trace += "pc"
+                                    users += ++id
+                                    d.enqueue(track(id))
+                                    r.says(d.window())
+                                }
+                                4 -> if (users.isNotEmpty() || index < songs.lastIndex) {
+                                    trace += "next"
+                                    current = if (users.isNotEmpty()) users.removeAt(0) else songs[++index]
+                                    val count = r.plays.size
+                                    r.sent.clear()
+                                    r.player.seekToNextMediaItem()
+                                    r.settle()
+                                    if (count != r.plays.size) r.deliver() else {
+                                        assertTrue(SoloistMessages.skipNext() in r.sent)
+                                        r.says(d.advance())
+                                        r.says(d.window())
+                                    }
+                                }
+                                5 -> if (index > 0 && current == songs[index]) {
+                                    trace += "previous"
+                                    current = songs[--index]
+                                    val count = r.plays.size
+                                    r.sent.clear()
+                                    r.player.seekToPreviousMediaItem()
+                                    r.settle()
+                                    if (count != r.plays.size) r.deliver() else {
+                                        assertTrue(SoloistMessages.skipPrevious() in r.sent)
+                                        r.says(d.socket(SoloistMessages.skipPrevious()))
+                                        r.says(d.window())
+                                    }
+                                }
+                                6 -> if (users.isNotEmpty() || !playlist && songs.lastIndex > index) {
+                                    trace += "remove"
+                                    val at = r.player.currentMediaItemIndex + 1
+                                    if (users.isNotEmpty()) users.removeAt(0)
+                                    else songs = songs.toMutableList().apply { removeAt(index + 1) }
+                                    r.player.removeMediaItem(at)
+                                    r.settle()
+                                }
+                                7, 8 -> {
+                                    val call = random.nextBoolean()
+                                    trace += if (call) "focus" else "pause"
+                                    if (call) r.focusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) else r.player.pause()
+                                    r.says(state("paused", track(current), 0, 0.0))
+                                    assertFalse(r.player.playWhenReady)
+                                    if (call) r.focusChange(AudioManager.AUDIOFOCUS_GAIN) else r.player.play()
+                                    r.settle()
+                                    r.says(state("paused", track(current), 0, 0.0))
+                                    r.says(d.snapshot())
+                                }
+                                else -> {
+                                    trace += "delay"
+                                    r.waitMs(random.nextLong(1, 1_500))
+                                    r.says(stale)
+                                }
+                            }
+                            feed.write()
+                            r.waitMs(100)
+                            checkState()
+                        }
+                        trace += "death"
+                        r.engine.stop(force = true)
+                        r.settle()
+                        assertFalse(r.engine.status.value.running)
+                        checkState(dead = true)
+                    }
+                }
+            } catch (failure: Throwable) {
+                throw AssertionError("seed=${seed + round} trace=$trace", failure)
+            }
+        }
+    }
+
+    @Test fun previousAfterAManualTrackDoesNotEnqueueItAgain() {
+        Rig(false).use { r ->
+            val d = FixtureSoloist()
+            r.device = d
+            r.player.stageHandover(items(1, 2, 3), 0, 0, "spotify:playlist:test", false, 0)
+            r.player.play()
+            r.deliver()
+            r.addManual(9)
+            r.says(d.advance())
+            r.says(d.advance())
+            assertEquals(track(2), d.uri)
+            r.player.seekToPreviousMediaItem()
+            r.deliver()
+            assertEquals((1..3).map(::track), d.queue)
+            assertEquals((1..3).map(::track), r.player.handover()?.items?.map { it.mediaId })
+        }
+    }
+
+    @Test fun failedConnectCannotPlayABareUriWithInheritedOptions() {
+        Rig(false).use { r ->
+            r.allowConnect = false
+            r.player.stageHandover(items(1, 2, 3), 1, 123, "spotify:playlist:test", false, 0)
+            r.player.play()
+            r.settle()
+            assertFalse(SoloistMessages.play(track(2)) in r.sent)
+            assertEquals(1, r.failures)
+            assertEquals(123L, r.player.currentPosition)
+        }
+    }
+
+    @Test fun aPcAdditionObservedDuringAnUncheckedWriteCannotBeLost() {
+        for (check in listOf(false, true)) Rig(false).use { r ->
+            val d = FixtureSoloist(delayed = true, checkRevision = check, rewriteUids = true)
+            r.device = d
+            r.player.setMediaItems(items(1, 2, 3))
+            r.player.play()
+            r.deliver()
+            d.enqueue(track(9))
+            r.says(d.window())
+            r.waitMs(1_100)
+            d.flush()
+            d.delayed = false
+            r.says(d.window())
+            repeat(6) { r.waitMs(1_000) }
+            val expected = listOf(1, 9, 2, 3).map(::track)
+            assertEquals(expected, r.player.handover()?.items?.map { it.mediaId })
+            if (r.failures == 0) assertEquals(expected, d.queue) else assertEquals(1, r.failures)
+        }
+    }
+
+    @Test fun lateDirectEchoCannotReplaceANewerConfirmedPlay() {
+        Rig(true).use { r ->
             r.player.setMediaItems(items(1, 2, 3))
             r.player.play()
             r.settle()
-            r.revision++
+            r.player.setMediaItems(items(4, 5))
+            r.settle()
+            r.says(state("playing", track(4), 123, 0.0))
+            SoloistTestFeed(r.audio).use { it.write() }
+            r.says(state("playing", track(1), 0, 0.0))
+            assertEquals(track(4), r.player.currentMediaItem?.mediaId)
+            assertEquals(listOf(4, 5).map(::track), r.player.handover()?.items?.map { it.mediaId })
+        }
+    }
+
+    @Test fun aManualResumeWithNoAnswerReturnsThePausedPosition() {
+        Rig(true).use { r ->
+            r.player.setMediaItems(items(1, 2))
+            r.player.play()
+            r.settle()
+            r.pauseAt30()
+            r.player.play()
+            r.settle()
+            r.waitMs(7_000)
+            assertEquals(1, r.failures)
+            assertEquals(30_000L, r.player.currentPosition)
+            assertTrue(r.player.playbackRequested)
+        }
+    }
+
+    @Test fun previousCarriesBothPendingAdditionsInTheHandback() {
+        Rig(false).use { r ->
+            val d = FixtureSoloist()
+            r.device = d
+            r.player.setMediaItems(items(1, 2, 3), 1, 0)
+            r.player.play()
+            r.deliver()
+            d.enqueue(track(7))
+            r.says(d.window())
+            r.addManual(8)
+            r.player.seekToPreviousMediaItem()
+            r.deliver()
+            val expected = listOf(1, 7, 8, 2, 3).map(::track)
+            assertEquals(expected, d.queue)
+            assertEquals(expected, r.player.handover()?.items?.map { it.mediaId })
+        }
+    }
+
+    @Test fun identicalPcAndPhoneRequestsAreTwoOccurrencesEvenBeforeTheBroadcast() {
+        Rig(false).use { r ->
+            val d = FixtureSoloist(rewriteUids = true)
+            r.device = d
+            r.player.setMediaItems(items(1, 2))
+            r.player.play()
+            r.deliver()
+            d.enqueue(track(9))
+            r.addManual(9)
+            assertEquals(listOf(1, 9, 9, 2).map(::track), d.queue)
+            r.player.setMediaItems(items(3, 4))
+            r.deliver()
+            assertEquals(listOf(3, 9, 9, 4).map(::track), d.queue)
+        }
+    }
+
+    @Test fun playbackEchoWithoutPcmAfterResumeAlsoHasADeadline() {
+        Rig(true).use { r ->
+            r.player.setMediaItems(items(1, 2))
+            r.player.play()
+            r.settle()
+            r.pauseAt30()
+            r.player.play()
+            r.settle()
+            r.says(state("paused", track(1), 30_000, 0.0))
+            r.says(state("playing", track(1), 30_000, 1.0))
+            r.waitMs(31_000)
+            assertEquals(1, r.failures)
+            assertEquals(30_000L, r.player.currentPosition)
+        }
+    }
+
+    @Test fun anUnconfirmedManualNextCannotBecomeADuplicateAfterRestart() {
+        Rig(false).use { r ->
+            val d = FixtureSoloist(rewriteUids = true)
+            r.device = d
+            r.player.setMediaItems(items(1, 2, 3))
+            r.player.play()
+            r.deliver()
+            r.addManual(9)
+            r.player.setMediaItems(items(4, 5))
+            r.settle()
+            r.player.seekToNextMediaItem()
+            r.settle()
+            r.deliver()
+            assertEquals(listOf(9, 5).map(::track), d.queue)
+            assertEquals(track(9), r.player.currentMediaItem?.mediaId)
+        }
+    }
+
+    @Test fun aPlaylistNeverAdoptsAResidualSearchTrackDuringCleanup() {
+        Rig(false).use { r ->
+            val d = FixtureSoloist()
+            r.device = d
+            r.player.setMediaItems(items(1, 2, 3))
+            r.player.play()
+            r.deliver()
+            d.delayed = true
+            r.player.stageHandover(items(4, 5, 6), 0, 0, "spotify:playlist:test", false, 0)
+            r.player.play()
+            r.deliver()
+            r.says(d.advance())
+            assertEquals(1, r.failures)
+            assertEquals(track(5), r.player.currentMediaItem?.mediaId)
+            assertEquals(0L, r.player.currentPosition)
+        }
+    }
+
+    @Test fun restartedAppRecognizesTheReturnedUidsAndPreservesTheManualCopy() {
+        val home = folder.newFolder()
+        val d = FixtureSoloist(rewriteUids = true)
+        Rig(false, home).use { r ->
+            r.device = d
+            r.player.setMediaItems(items(1, 2, 3))
+            r.player.play()
+            r.deliver()
+        }
+        d.enqueue(track(2))
+        Rig(false, home).use { r ->
+            r.device = d
+            r.player.stageHandover(items(4, 5), 0, 0, "spotify:playlist:test", false, 0)
+            r.player.play()
+            r.deliver()
+            assertEquals(listOf(4, 2, 5).map(::track), d.queue)
+        }
+    }
+
+    @Test fun anIgnoredCommandDoesNotDisableTheNextProcess() {
+        val home = folder.newFolder()
+        val d = FixtureSoloist(setQueue = FixtureSoloist.SetQueue.IGNORE)
+        Rig(false, home).use { r ->
+            r.device = d
+            r.player.setMediaItems(items(1, 2, 3))
+            r.player.play()
+            r.deliver()
+            repeat(6) { r.waitMs(1_000) }
+            assertEquals(1, r.failures)
+        }
+        d.setQueue = FixtureSoloist.SetQueue.ACCEPT
+        Rig(false, home).use { r ->
+            r.device = d
+            r.player.setMediaItems(items(4, 5))
+            r.player.play()
+            r.deliver()
+            assertEquals(listOf(4, 5).map(::track), d.queue)
+        }
+    }
+
+    private fun Rig.deliver() {
+        settle()
+        val fixture = requireNotNull(device)
+        sent.clear()
+        fixture.start(SoloistMessages.connectPlay(plays.last()), ::says)
+        settle()
+    }
+
+    private fun Rig.addManual(id: Int) {
+        val metadata = androidx.media3.common.MediaMetadata.Builder().setTitle("Queued $id")
+            .setExtras(android.os.Bundle().apply { putBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT, true) }).build()
+        player.addMediaItem(MediaItem.Builder().setMediaId(track(id)).setMediaMetadata(metadata).build())
+        settle()
+    }
+
+    @Test fun rewrittenOccurrencesAreLearnedEvenBeforeTheNextPlay() {
+        for (revision in listOf(false, true)) Rig(false).use { r ->
+            val d = FixtureSoloist(rewriteUids = true, checkRevision = revision)
+            r.device = d
+            r.player.setMediaItems(items(1, 2, 2))
+            r.player.play()
+            r.deliver()
+            repeat(5) { r.waitMs(1_000) }
+            assertEquals(1, d.replacements.size)
+            assertEquals(listOf(1, 2, 2).map(::track), d.queue)
+            d.enqueue(track(2))
+            r.player.setMediaItems(items(3, 4))
+            r.deliver()
+            assertEquals(listOf(3, 2, 4).map(::track), d.queue)
+            r.player.stageHandover(items(5, 6), 0, 0, "spotify:playlist:mix", false, 0)
+            r.player.play()
+            r.deliver()
+            assertEquals(listOf(5, 2, 6).map(::track), d.queue)
+        }
+    }
+
+    @Test fun manualRowsSurviveSearchAndMixAndAreConsumedExactlyOnce() {
+        for (context in listOf(null, "spotify:album:record")) Rig(false).use { r ->
+            val d = FixtureSoloist(rewriteUids = true)
+            r.device = d
+            r.player.stageHandover(items(1, 2, 3), 0, 0, context, false, 0)
+            r.player.play()
+            r.deliver()
+            r.addManual(9)
+            r.waitMs(1_000)
+            assertEquals(track(9), r.player.getMediaItemAt(1).mediaId)
+            d.enqueue(track(7))
+            r.says(d.window())
+            r.waitMs(1_000)
+            assertEquals(listOf(1, 9, 7, 2, 3).map(::track), d.queue)
+            r.player.seekToNextMediaItem()
+            r.settle()
+            assertTrue(SoloistMessages.skipNext() in r.sent)
+            r.says(d.advance())
+            r.says(d.window())
+            assertEquals(track(9), r.player.currentMediaItem?.mediaId)
+            r.player.stageHandover(items(5, 6), 0, 0, "spotify:playlist:mix", false, 0)
+            r.player.play()
+            r.deliver()
+            assertEquals(listOf(5, 7, 6).map(::track), d.queue)
+            assertEquals(listOf(5, 7, 6).map(::track), r.player.handover()?.items?.map { it.mediaId })
+        }
+    }
+
+    @Test fun aPhoneAdditionBeforeTheFirstEchoSurvivesAChangeOfList() {
+        Rig(false).use { r ->
+            val d = FixtureSoloist()
+            r.device = d
+            r.player.setMediaItems(items(1, 2, 3))
+            r.player.play()
+            r.addManual(9)
+            r.deliver()
+            assertEquals(listOf(1, 9, 2, 3).map(::track), d.queue)
+            r.player.setMediaItems(items(4, 5))
+            r.deliver()
+            assertEquals(listOf(4, 9, 5).map(::track), d.queue)
+        }
+    }
+
+    @Test fun idleAndImmediateNextCannotPlayTheOldSearchInTheMix() {
+        Rig(false).use { r ->
+            val d = FixtureSoloist(checkRevision = false)
+            r.device = d
+            r.player.setMediaItems(items(1, 2, 3))
+            r.player.play()
+            r.deliver()
+            d.delayed = true
+            r.player.stageHandover(items(5, 6, 7), 0, 0, "spotify:playlist:mix", false, 0)
+            r.player.play()
+            r.settle()
+            r.says(state("playing", track(1), 0, 0.0))
+            r.deliver()
+            assertEquals(track(5), r.player.currentMediaItem?.mediaId)
+            r.player.seekToNextMediaItem()
+            r.settle()
+            assertFalse(SoloistMessages.skipNext() in r.sent)
+            assertEquals(track(6), r.player.currentMediaItem?.mediaId)
+            d.flush()
+            assertFalse(d.queue.contains(track(2)))
+        }
+    }
+
+    @Test fun noDestructiveReplacementOfAPossiblyTruncatedSnapshot() {
+        Rig(false).use { r ->
+            val d = FixtureSoloist()
+            r.device = d
+            r.player.setMediaItems(items(1, 2))
+            r.player.play()
+            r.settle()
+            d.play(SoloistMessages.connectPlay(r.plays.single()))
+            repeat(81) { d.enqueue(track(100 + it)) }
+            r.says(d.snapshot())
+            r.waitMs(2_000)
+            assertTrue(d.replacements.isEmpty())
+            assertEquals(track(180), d.queue.last())
+        }
+    }
+
+    @Test fun longTailLeavesRoomForThePcAndTheNextSelectionKeepsIt() {
+        Rig(false).use { r ->
+            val d = FixtureSoloist()
+            r.device = d
+            r.player.setMediaItems(items(*(0..119).toList().toIntArray()))
+            r.player.play()
+            r.deliver()
+            d.enqueue(track(150))
+            r.player.setMediaItems(items(4, 5))
+            r.deliver()
+            assertEquals(listOf(4, 150, 5).map(::track), d.queue)
+        }
+    }
+
+    @Test fun anUnsupportedReplacementReturnsTheWholeListAndIsNotTriedAgain() {
+        for (mode in listOf(FixtureSoloist.SetQueue.REJECT, FixtureSoloist.SetQueue.IGNORE)) Rig(false).use { r ->
+            val d = FixtureSoloist(setQueue = mode)
+            r.device = d
+            r.player.setMediaItems(items(1, 2, 3), 0, 7_000)
+            r.player.play()
+            r.deliver()
+            repeat(10) { r.waitMs(1_000) }
+            assertEquals(mode.name, 1, r.failures)
+            assertEquals(listOf(1, 2, 3).map(::track), r.player.handover()?.items?.map { it.mediaId })
+            assertEquals(1, d.replacements.size)
+            r.player.setMediaItems(items(4, 5))
+            r.player.play()
+            r.settle()
+            assertEquals(2, r.failures)
+            assertEquals(1, r.plays.size)
+        }
+    }
+
+    @Test fun everyPlaylistHasItsOwnDeadlineEvenAfterAudioAndAnEdit() {
+        for (status in listOf("idle", "buffering", "playing")) Rig(true).use { r ->
+            r.player.setMediaItems(items(1))
+            r.player.play()
+            r.settle()
+            r.says(state("playing", track(1), 0, 1.0))
+            SoloistTestFeed(r.audio).use { it.write() }
+            r.player.stageHandover(items(4, 5, 6), 0, 12_345, "spotify:playlist:mix", false, 0)
+            r.player.play()
+            r.settle()
+            r.says(if (status == "idle") """{"type":"playback_state","status":"idle"}"""
+                else state(status, track(4), 144_652, 0.0))
             r.player.removeMediaItem(2)
-            r.waitMs(9_000)
+            r.waitMs(29_000)
             assertEquals(0, r.failures)
+            r.waitMs(1_100)
+            assertEquals(status, 1, r.failures)
+            assertEquals(12_345L, r.player.currentPosition)
             assertEquals(2, r.player.mediaItemCount)
         }
     }
 
-    @Test fun delayedAndRejectedEditsUseTheSameOccurrencesDespiteOutOfOrderReplies() {
+    @Test fun anInactiveLocalRendererCanResumeAfterACall() {
+        Rig(true).use { r ->
+            r.callWithNoSocket()
+            r.reconnect()
+            r.says(state("paused", track(1), 30_000, 0.0).dropLast(1) + ""","is_active":false}""")
+            assertEquals(1, r.sent.count { it == SoloistMessages.play() })
+        }
+    }
+
+    @Test fun aSilentResumeReleasesFocusOnDisconnect() {
+        Rig(true).use { r ->
+            r.pauseAt30()
+            r.player.play()
+            r.settle()
+            assertTrue(r.holdsFocus())
+            r.disconnect()
+            assertFalse(r.holdsFocus())
+        }
+    }
+
+    @Test fun aTransferredQueueRestartsAtItsPlaceWhenTheRendererIsEmpty() {
+        Rig(true).use { r ->
+            r.says(state("playing", track(1), 30_000, 0.0))
+            r.says("""{"type":"queue_changed","upcoming":[{"source":"context","item":{"uri":"${track(2)}"}}]}""")
+            r.player.pause()
+            r.says(state("paused", track(1), 30_000, 0.0))
+            r.player.play()
+            r.settle()
+            r.says("""{"type":"playback_state","status":"idle","is_active":false}""")
+            val restart = r.plays.single()
+            assertEquals(30_000L, restart.positionMs)
+            assertEquals(listOf(track(1), track(2)), restart.uris)
+        }
+    }
+
+    @Test fun aQueueEditKeepsTheOriginalPlayDeadline() {
+        Rig(withFocus = false).use { r ->
+            r.player.setMediaItems(items(1, 2, 3))
+            r.player.play()
+            r.settle()
+            r.player.removeMediaItem(2)
+            r.waitMs(9_000)
+            assertEquals(1, r.failures)
+            assertEquals(2, r.player.mediaItemCount)
+        }
+    }
+
+    @Test fun delayedEditIsNeverRepeatedDespiteOutOfOrderReplies() {
         Rig(withFocus = true).use { r ->
-            val device = FixtureSoloist(contextCopies = 3, delayed = true, rejections = 1)
+            val device = FixtureSoloist(contextCopies = 3, delayed = true)
             r.device = device
             val songs = (0 until 50).map(::track)
             r.player.setMediaItems(songs.map { MediaItem.Builder().setMediaId(it).build() })
@@ -684,10 +1233,9 @@ class SoloistLostListPlayerTest {
             r.says(device.snapshot())
             assertEquals(1, device.replacements.size)
             r.waitMs(1_100)
-            assertEquals(2, device.replacements.size)
-            assertEquals(device.replacements.first(), device.replacements.last())
+            assertEquals(1, device.replacements.size)
             assertEquals(List(3) { songs.first() }, device.queue)
-            repeat(8) { r.waitMs(1_000) }
+            repeat(2) { r.waitMs(1_000) }
             assertEquals(0, r.failures)
             device.flush()
             assertEquals(songs, device.queue)
@@ -738,9 +1286,11 @@ class SoloistLostListPlayerTest {
             assertEquals(listOf(track(1), track(2), track(2)), device.queue)
             r.player.seekToNextMediaItem()
             r.settle()
-            device.play(SoloistMessages.connectPlay(r.plays.last()))
-            r.says(device.snapshot())
-            assertEquals(listOf(track(2), track(2)), device.queue)
+            assertTrue(SoloistMessages.skipNext() in r.sent)
+            r.says(device.advance())
+            r.says(device.window())
+            assertEquals(track(2), device.uri)
+            assertEquals(listOf(track(2)), device.future)
         }
     }
 
@@ -750,7 +1300,6 @@ class SoloistLostListPlayerTest {
             r.player.play()
             r.settle()
             r.waitMs(7_500)
-            r.revision++
             r.player.seekToNextMediaItem()
             r.settle()
             r.waitMs(1_000)
@@ -861,11 +1410,11 @@ class SoloistLostListPlayerTest {
                 device.enqueue(track(9))
                 r.player.seekToPreviousMediaItem()
                 deliver()
-                val manual = if (keep) listOf(track(9)) else emptyList()
-                assertEquals(listOf(track(1), track(2), track(3), track(4)) + manual, device.queue)
+                val manual = listOf(track(9))
+                assertEquals(listOf(track(1)) + manual + listOf(track(2), track(3), track(4)), device.queue)
                 r.player.setMediaItems(items(1, 2, 3, 4), 2, 0)
                 deliver()
-                assertEquals(listOf(track(3), track(4)) + manual, device.queue)
+                assertEquals(listOf(track(3)) + manual + track(4), device.queue)
                 r.player.stageHandover(items(5, 6), 0, 0, "spotify:playlist:mix", false, 0)
                 r.player.play()
                 deliver()
@@ -1115,14 +1664,14 @@ class SoloistLostListPlayerTest {
     }
 
     @Test fun reconnectNeverResumesAnotherSongOrDevice() {
-        for (case in listOf("pc", "other track", "inactive")) {
+        for (case in listOf("pc", "other track")) {
             var pc = false
             Rig(withFocus = true, musicElsewhere = { pc }).use { r ->
                 r.callWithNoSocket()
                 pc = case == "pc"
                 r.reconnect()
                 val item = if (case == "other track") track(2) else track(1)
-                r.says(state("paused", item, 0, 0.0).dropLast(1) + ""","is_active":${case != "inactive"}}""")
+                r.says(state("paused", item, 0, 0.0).dropLast(1) + ""","is_active":false}""")
                 assertFalse(case, SoloistMessages.play() in r.sent)
                 assertFalse(r.holdsFocus())
             }

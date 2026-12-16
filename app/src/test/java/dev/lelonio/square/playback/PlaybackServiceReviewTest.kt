@@ -427,6 +427,7 @@ class PlaybackServiceReviewTest {
         // The picker drops an unavailable device before the cluster catches up.
         RemoteConnect.setSoloistDevice(null)
         activeDevice = device
+        connectOwner = device
         main.idle()
         assertFalse(local.isLocalPlaybackRequested)
         repeat(2) { listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN) }
@@ -881,6 +882,122 @@ class PlaybackServiceReviewTest {
         } finally {
             unblock.countDown()
         }
+    }
+
+    @Test fun deadSoloistIsStillThisPhoneWhileConnectCatchesUp() {
+        RemoteConnect.setSoloistDevice("soloist")
+        val request = startTrial()
+        confirmTrack(request.uris[request.index])
+        writeAudio()
+        connectOwner = "soloist"
+        activeDevice = connectOwner
+        RemoteConnect.setSoloistDevice(null)
+        ReflectionHelpers.getField<MutableStateFlow<Boolean>>(link, "_playsNow").value = false
+        main.idle()
+        assertSame(local, front)
+        assertTrue(local.isLocalPlaybackRequested)
+        assertEquals(1, reclaims)
+    }
+
+    @Test fun returningFromSoloistCannotResumeAParkedPcProjection() {
+        for (standby in listOf(false, true)) {
+            if (standby) local.showAccountLast(projection("pc")) else local.showRemote(projection("pc"))
+            local.restore(tracks.map { PlayQueue.Track(it.uri, it.name, it.artist, durationMs = 60_000, artworkUri = null) }, null, 1, 23_000,
+                Player.REPEAT_MODE_OFF, null, false, "", handOverNow = false)
+            local.handOverFromSoloist("soloist", true)
+            main.idle()
+            assertFalse(local.isMirroring)
+            assertTrue(local.isLocalPlaybackRequested)
+            assertEquals("load 1 true 23000", handback.last())
+            local.pause()
+        }
+    }
+
+    @Test fun directPlayAtNineSecondsCannotCancelPause() = delayedDirect(9, false)
+    @Test fun directPlayAtTwelveSecondsCannotUndoNext() = delayedDirect(12, true)
+    @Test fun directPlayAtTwentyFiveSecondsCannotUndoNext() = delayedDirect(25, true)
+
+    private fun delayedDirect(seconds: Long, next: Boolean) {
+        RemoteConnect.setSoloistDevice("soloist")
+        observeSoloist()
+        choose()
+        local.onEvent("paused", tracks[1].uri, 0)
+        main.idle()
+        ready()
+        sessionPlayer.play()
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS))
+        main.idleFor(Duration.ofMillis(8_100))
+        assertSame(local, front)
+        if (next) sessionPlayer.seekToNextMediaItem() else sessionPlayer.pause()
+        main.idleFor(Duration.ofMillis(seconds * 1_000 - 8_100))
+        confirmTrack(request.uris[request.index])
+        setSoloistActive()
+        assertSame(local, front)
+        assertEquals(if (next) 2 else 1, local.currentMediaItemIndex)
+        assertEquals(next, local.isLocalPlaybackRequested)
+    }
+
+    @Test fun theSameSongCanBeTransferredWhenTheRetiredPlayHasExpired() {
+        RemoteConnect.setSoloistDevice("soloist")
+        startTrial()
+        sessionPlayer.pause()
+        main.idleFor(Duration.ofSeconds(35))
+        setSoloistActive()
+        assertTrue(front is SoloistPlayer)
+    }
+
+    @Test fun skipDuringTrialDoesNotBlacklistTheFollowingTrack() {
+        RemoteConnect.setSoloistDevice("soloist")
+        val unblock = CountDownLatch(1)
+        beforePlayReturns = { check(unblock.await(30, TimeUnit.SECONDS)) }
+        try {
+            startTrial()
+            sessionPlayer.seekToPreviousMediaItem()
+            main.idle()
+            // Advance with the first worker still held. Only the natural
+            // successor can enter a trial when cleanup finishes.
+            local.onEvent("playing", tracks[0].uri, 0)
+            main.idle()
+            local.onEvent("playing", tracks[1].uri, 0)
+            main.idleFor(Duration.ofMillis(SoloistLink.CLEANUP_MS + 100))
+            assertEquals(tracks[1].uri, local.currentMediaItem?.mediaId)
+            val retry = requests.poll(5, TimeUnit.SECONDS)
+            assertEquals(handoverDiagnostics(), tracks[1].uri, retry?.let { it.uris[it.index] })
+        } finally {
+            unblock.countDown()
+        }
+    }
+
+    @Test fun aDeadRendererProjectionCannotBecomeARemoteTargetAfterLocalLoad() {
+        local.restore(tracks.map { PlayQueue.Track(it.uri, it.name, it.artist, durationMs = 60_000, artworkUri = null) },
+            null, 1, 3_000, Player.REPEAT_MODE_OFF, null, false, "", handOverNow = false)
+        local.handOverFromSoloist("soloist", true)
+        main.idle()
+        local.showRemote(projection("soloist"))
+        assertFalse(local.isMirroring)
+        local.showRemote(projection("pc"))
+        assertTrue(local.isMirroring)
+    }
+
+    @Test fun aPhoneAdditionRemainsManualInTheFallbackAndOnDisk() {
+        RemoteConnect.setSoloistDevice("soloist")
+        observeSoloist()
+        choose()
+        local.onEvent("paused", tracks[1].uri, 0)
+        main.idle()
+        ready()
+        sessionPlayer.play()
+        checkNotNull(requests.poll(5, TimeUnit.SECONDS))
+        sessionPlayer.addMediaItem(MediaItem.Builder().setMediaId("spotify:track:manual").build())
+        main.idleFor(Duration.ofSeconds(9))
+        assertSame(local, front)
+        assertTrue(local.isLocalPlaybackRequested)
+        assertEquals(listOf("first", "second", "manual", "third").map { "spotify:track:$it" },
+            queue.items.map { it.uri })
+        assertTrue(queue.items[2].queued)
+        assertEquals(2, store.load()?.tracks?.indexOfFirst { it.uri == "spotify:track:manual" })
+        local.setMediaItems(tracks.take(2).map { MediaItem.Builder().setMediaId(it.uri).build() })
+        assertEquals(listOf("first", "manual", "second").map { "spotify:track:$it" }, queue.items.map { it.uri })
     }
 
     private fun setSoloistActive() {

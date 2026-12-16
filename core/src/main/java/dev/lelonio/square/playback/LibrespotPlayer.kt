@@ -182,7 +182,7 @@ class LibrespotPlayer(
                     )
                 }
                     .onFailure {
-                        android.util.Log.e("SquarePlayer", "load failed: ${it.message}")
+                        android.util.Log.e("SquarePlayer", "load failed: ${it.javaClass.simpleName}")
                         // C26: a load the engine refused is a queue it has never
                         // seen, and the next play has to hand it over again. Left
                         // unmarked, that play went to the engine as a bare play,
@@ -207,6 +207,10 @@ class LibrespotPlayer(
      */
     private var takeOverUntil = 0L
     private var returningFromSoloist: String? = null
+    // Scoped to this account's player. Even after the return completes a
+    // stale cluster may briefly project the dead renderer as a remote.
+    private var returnedSoloistDevice: String? = null
+    val returnedFromSoloist get() = returnedSoloistDevice != null
     private var ignoreRetiredProjectionUntil = 0L
 
     /**
@@ -443,6 +447,7 @@ class LibrespotPlayer(
      * play/pause intention and the requested position in one operation. */
     fun handOverFromSoloist(device: String?, resume: Boolean) {
         if (!awaitingEngine) return
+        returnedSoloistDevice = device
         val active = connectOwner()
         if (active != null && active != device) {
             awaitingEngine = false
@@ -456,7 +461,13 @@ class LibrespotPlayer(
         if (active != null) {
             runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture() }.getOrNull()?.let(::requestTakeOver)
         }
-        if (resume) play()
+        // The parked player may still display a PC or a standby track.
+        // This is a local Load, never a transport command on that projection.
+        retireRemoteProjection()
+        if (resume && focus.requestFocus()) {
+            needsFocusOnEnginePlay = true
+            setPlaybackIntent(true)
+        }
         handOverToEngine()
     }
 
@@ -633,7 +644,8 @@ class LibrespotPlayer(
         queue: dev.lelonio.square.data.RemoteQueue = dev.lelonio.square.data.RemoteQueue(),
     ) {
         if (released || (queueLoadPending && takeOverUntil != 0L)) return
-        if (playback != null && ignoreRemoteProjection?.invoke(playback.deviceId) == true) return
+        if (playback != null && (playback.deviceId == returnedSoloistDevice ||
+                ignoreRemoteProjection?.invoke(playback.deviceId) == true)) return
         if (playback != null && android.os.SystemClock.uptimeMillis() < ignoreRetiredProjectionUntil &&
             !runCatching { elsewhereCommand() }.getOrDefault(true)
         ) return
@@ -1991,9 +2003,10 @@ class LibrespotPlayer(
 
         android.util.Log.i(
             "SquarePlayer",
-            "queue set: ${mediaItems.size} items at $startIndex, " +
-                "first=${mediaItems.getOrNull(startIndex)?.mediaId}",
+            "queue set: ${mediaItems.size} items at $startIndex",
         )
+        val pendingUsers = if (returnedFromSoloist && !isMirroring)
+            queue.items.drop(queue.currentIndex + 1).filter { it.queued } else emptyList()
         queue.replaceFromMediaItems(mediaItems, startIndex)
         // A new queue: whatever the engine was playing is no longer at any
         // index of this one.
@@ -2003,6 +2016,7 @@ class LibrespotPlayer(
         // Shuffle before picking the track to load: with the mode on, the tapped
         // track moves to the front and the rest are reordered behind it.
         reapplyShuffle()
+        if (pendingUsers.isNotEmpty() && queue.items.none { it.queued }) queue.insertNext(pendingUsers)
         queue.items.getOrNull(queue.currentIndex)?.let { listeningOccurrence.select(queue.currentIndex, it.uri, notify = false) }
         onQueueChanged()
 
@@ -2010,8 +2024,7 @@ class LibrespotPlayer(
             // Every item was rejected for lacking a Spotify URI as its media id.
             android.util.Log.w(
                 "SquarePlayer",
-                "nothing playable in ${mediaItems.size} items; " +
-                    "first id=${mediaItems.firstOrNull()?.mediaId}",
+                "nothing playable in ${mediaItems.size} items",
             )
             return Futures.immediateVoidFuture()
         }
@@ -2417,7 +2430,7 @@ class LibrespotPlayer(
             // an order the engine had already been handed.
             engineQueueStale = false
         }.onFailure {
-            android.util.Log.w("SquarePlayer", "could not reorder: ${it.message}")
+            android.util.Log.w("SquarePlayer", "could not reorder: ${it.javaClass.simpleName}")
             engineQueueStale = true
         }
     }
@@ -2675,7 +2688,7 @@ class LibrespotPlayer(
         if (type != "position" && type != "progress") {
             android.util.Log.i(
                 "SquarePlayer",
-                "engine $type $uri at ${eventPositionMs}ms " +
+                "engine $type at ${eventPositionMs}ms " +
                     "(queue ${queue.currentIndex}/${queue.items.size}, engine $engineIndex, " +
                     "sounding=$sounding, skipPending=$skipPending, own=$ownQueuePending, empty=$engineEmpty)",
             )
@@ -2724,7 +2737,7 @@ class LibrespotPlayer(
                 // report on a queue mid-rebuild does not set this going.
                 android.util.Log.i(
                     "SquarePlayer",
-                    "engine is $type $uri, which is not in this queue of ${queue.items.size}",
+                    "engine event $type for an item outside this queue of ${queue.items.size}",
                 )
                 unknownAsked = uri
                 onUnknownTrack?.invoke(uri)

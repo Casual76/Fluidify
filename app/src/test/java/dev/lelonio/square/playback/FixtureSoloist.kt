@@ -16,10 +16,16 @@ internal class FixtureSoloist(
     private val acceptUnlinked: Boolean = false,
     var delayed: Boolean = false,
     var rejections: Int = 0,
+    var rewriteUids: Boolean = false,
+    var setQueue: SetQueue = SetQueue.ACCEPT,
+    var checkRevision: Boolean = true,
+    var active: Boolean = false,
 ) {
-    private data class Row(val uri: String, val uid: String, val source: String) {
+    enum class SetQueue { ACCEPT, REJECT, IGNORE }
+    private var paused = false
+    private data class Row(val uri: String, val uid: String, val source: String, val metadata: JSONObject? = null) {
         fun wire() = JSONObject().put("source", source).put("uid", uid).put("item", JSONObject().put("uri", uri))
-        fun connect() = JSONObject().put("provider", source).put("uid", uid).put("uri", uri)
+        fun connect() = JSONObject().put("provider", source).put("uid", uid).put("uri", uri).put("metadata", metadata)
     }
 
     var positionMs = 0L
@@ -31,6 +37,8 @@ internal class FixtureSoloist(
     private val upcoming = mutableListOf<Row>()
     private val pending = mutableListOf<() -> Unit>()
     val uri get() = current?.uri
+    val targets = mutableListOf<String>()
+    val future get() = upcoming.map { it.uri }
     val queue get() = (past + listOfNotNull(current) + upcoming).map { it.uri }
     val replies = mutableListOf<String>()
     val replacements = mutableListOf<String>()
@@ -44,6 +52,7 @@ internal class FixtureSoloist(
         val link = context.optString("uri")
         val tracks = context.getJSONArray("pages").getJSONObject(0).getJSONArray("tracks")
         val options = command.getJSONObject("options")
+        paused = options.optBoolean("initially_paused")
         // Soloist keeps the preceding context's settings unless overridden.
         options.optJSONObject("player_options_override")?.let {
             shuffle = it.optBoolean("shuffling_context", shuffle)
@@ -56,7 +65,7 @@ internal class FixtureSoloist(
         val resolved = when {
             link.isEmpty() -> if (acceptUnlinked) page else emptyList()
             context.optString("url") != "context://$link" -> return SoloistEvent.Error("playback_error")
-            link.startsWith("spotify:playlist:") -> page
+            link.startsWith("spotify:playlist:") || link.startsWith("spotify:album:") -> page
             link == page[index] -> {
                 index = 0
                 List(contextCopies) { link }
@@ -91,23 +100,33 @@ internal class FixtureSoloist(
         .put("next_tracks", JSONArray(upcomingRows(0, true).take(80).map { it.connect() })).toString()
 
     fun replace(target: String, body: String): Boolean {
+        targets += target
         require(target == device)
         replacements += body
         val command = JSONObject(body).getJSONObject("command")
         require(command.getString("endpoint") == "set_queue")
         val expected = command.getString("queue_revision")
+        if (setQueue == SetQueue.REJECT) return false
+        if (setQueue == SetQueue.IGNORE) return true
         if (rejections > 0) {
             rejections--
             return false
         }
-        val next = command.getJSONArray("next_tracks")
+        fun rows(name: String): List<Row> {
+            val rows = command.getJSONArray(name)
+            return List(rows.length()) {
+                val entry = rows.getJSONObject(it)
+                val provider = entry.getString("provider")
+                val id = if (rewriteUids && provider == "queue") "q${++uid}" else entry.getString("uid")
+                Row(entry.getString("uri"), id, provider, entry.optJSONObject("metadata"))
+            }
+        }
         val change = {
-            if (expected == revision.toString()) {
+            if (!checkRevision || expected == revision.toString()) {
+                past.clear()
+                past += rows("prev_tracks")
                 upcoming.clear()
-                repeat(next.length()) {
-                    val entry = next.getJSONObject(it)
-                    upcoming += Row(entry.getString("uri"), entry.getString("uid"), entry.getString("provider"))
-                }
+                upcoming += rows("next_tracks")
                 revision++
             }
         }
@@ -144,6 +163,13 @@ internal class FixtureSoloist(
                 if (delayed) pending += { enqueue(track) } else enqueue(track)
                 """{"type":"command_result","command":"add_to_queue"}"""
             }
+            "skip_next" -> advance()
+            "skip_prev" -> {
+                current?.let { upcoming.add(0, it) }
+                if (past.isNotEmpty()) current = past.removeAt(past.lastIndex)
+                revision++
+                snapshot()
+            }
             "get_queue" -> window(message.optInt("limit"))
             "get_state" -> snapshot()
             else -> error("unexpected command")
@@ -159,6 +185,17 @@ internal class FixtureSoloist(
     }
 
     fun state(): SoloistEvent = requireNotNull(SoloistMessages.parse(snapshot()))
-    fun snapshot() = if (uri == null) """{"type":"playback_state","status":"idle","is_active":true,"item":{"uri":""},"position":{"position_ms":$positionMs,"speed":0.0}}"""
-        else """{"type":"playback_state","status":"playing","item":{"uri":"$uri"},"position":{"position_ms":$positionMs,"speed":1.0,"timestamp_ms":${System.currentTimeMillis()}}}"""
+    fun start(body: String, receive: (String) -> Unit) {
+        val old = positionMs
+        play(body)
+        receive("""{"type":"playback_state","status":"idle","is_active":$active,"position":{"position_ms":$old}}""")
+        if (uri == null) return
+        receive("""{"type":"track_changed","item":{"uri":"$uri"}}""")
+        receive("""{"type":"playback_changed","status":"buffering"}""")
+        receive(snapshot())
+        receive(window())
+    }
+
+    fun snapshot() = if (uri == null) """{"type":"playback_state","status":"idle","is_active":$active,"item":{"uri":""},"position":{"position_ms":$positionMs,"speed":0.0}}"""
+        else """{"type":"playback_state","status":"${if (paused) "paused" else "playing"}","is_active":$active,"item":{"uri":"$uri"},"position":{"position_ms":$positionMs,"speed":${if (paused) 0.0 else 1.0},"timestamp_ms":${System.currentTimeMillis()}}}"""
 }

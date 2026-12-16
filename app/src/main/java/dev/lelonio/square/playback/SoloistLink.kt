@@ -84,7 +84,7 @@ class SoloistLink(
     val playsNow: StateFlow<Boolean> = _playsNow.asStateFlow()
     internal var onFocusChanged: () -> Unit = {}
     internal var onPlayFailed: (SoloistPlayer) -> Unit = {}
-    internal var commandRevision: () -> Long = { 0L }
+    internal val retiredPlays = dev.lelonio.square.playback.soloist.RetiredSoloistPlays()
     private val warmup = SoloistWarmup()
 
     /**
@@ -107,7 +107,8 @@ class SoloistLink(
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var handover: Job? = null
     private var handoverListener: Pair<Player, Player.Listener>? = null
-    private var handoverGeneration = 0L
+    @Volatile private var handoverGeneration = 0L
+    @Volatile private var playerGeneration = 0L
 
     val audioWriteRevision: Long get() = soloist.audioBridge.audioWriteRevision
 
@@ -276,7 +277,7 @@ class SoloistLink(
             SoloistGate.activates(SoloistSwitch.current, SoloistRuntime.packaged)
         ) {
             warmup.start(io, engine::canWarmUp, start = {
-                android.util.Log.i("PlaybackService", "R1 Soloist start, warmup=$it")
+                if (dev.lelonio.square.BuildConfig.DEBUG) android.util.Log.i("PlaybackService", "R1 Soloist start, warmup=$it")
                 engine.start()
             }, stopIdle = {
                 val status = engine.status.value
@@ -285,7 +286,7 @@ class SoloistLink(
                     !status.running -> true
                     status.playing || status.pairing || RemoteConnect.soloistActive.value -> false
                     else -> {
-                        android.util.Log.i("PlaybackService", "R1 Soloist idle after warmup, stopping")
+                        if (dev.lelonio.square.BuildConfig.DEBUG) android.util.Log.i("PlaybackService", "R1 Soloist idle after warmup, stopping")
                         engine.stop()
                         // Demand may have arrived while stop was blocking.
                         if (warmup.requested) ensureRunning()
@@ -317,7 +318,7 @@ class SoloistLink(
             refresh()
         }
         if (plays != _playsNow.value) {
-            android.util.Log.i("PlaybackService", "R1 Soloist ready=$plays, running=${status.running}")
+            if (dev.lelonio.square.BuildConfig.DEBUG) android.util.Log.i("PlaybackService", "R1 Soloist ready=$plays, running=${status.running}")
             if (plays) warmup.sample("ready")
         }
         _playsNow.value = plays
@@ -390,7 +391,8 @@ class SoloistLink(
     fun newPlayer(looper: Looper): SoloistPlayer {
         // Readiness can go away during a call. The cluster may still name
         // this player after refresh() removes it from the device picker.
-        val localDevice = RemoteConnect.soloistDevice ?: soloist.engine.status.value.deviceId
+        playerGeneration++
+        val localDevice = soloist.engine.status.value.deviceId ?: RemoteConnect.soloistDevice
         lateinit var player: SoloistPlayer
         val focus = AudioFocusController(
             context,
@@ -425,10 +427,11 @@ class SoloistLink(
                 override fun paused() = focus.onPlaybackPaused()
                 override fun release() = focus.release()
             },
-            musicElsewhere = { anotherDevice(RemoteConnect.soloistDevice ?: localDevice) },
+            musicElsewhere = { anotherDevice(player.localDevice) },
             canResumeHere = { playsNow.value },
             onPlayFailed = { onPlayFailed(it) },
-            commandRevision = commandRevision,
+            localDevice = localDevice,
+            retiredPlays = retiredPlays,
         )
         AirPodsExoOutputs.bind(player, output)
         soloist.audioBridge.watchTrack(object : dev.lelonio.square.playback.soloist.SoloistOutput.TrackWatcher {
@@ -475,7 +478,7 @@ class SoloistLink(
                     if (generation == handoverGeneration && current()) {
                         if (!parked.isMirroring) parked.pause()
                         SoloistProcessFlags.switches.keepSounding(false)
-                        android.util.Log.i("PlaybackService", "R1 Soloist fade complete, librespot PCM muted")
+                        if (dev.lelonio.square.BuildConfig.DEBUG) android.util.Log.i("PlaybackService", "R1 Soloist fade complete, librespot PCM muted")
                     }
                 }
             }
@@ -500,7 +503,7 @@ class SoloistLink(
                     // A fresh Play can sit behind a Connect write, and a
                     // playlist may buffer or skip its first item. The 8 s
                     // limit belongs to the trial on an audible librespot.
-                    var revision = commandRevision()
+                    var revision = front.playGeneration
                     var waiting = 0L
                     var heard = false
                     while (current() && (front.playbackRequested || parked.isLocalPlaybackRequested)) {
@@ -508,8 +511,8 @@ class SoloistLink(
                             heard = true
                             break
                         }
-                        if (revision != commandRevision() || front.awaitingInternalStart) {
-                            revision = commandRevision()
+                        if (revision != front.playGeneration || front.awaitingPlayback) {
+                            revision = front.playGeneration
                             waiting = 0L
                         }
                         if (waiting >= PCM_TIMEOUT_MS) break
@@ -521,7 +524,7 @@ class SoloistLink(
                         finish()
                     } else {
                         SoloistProcessFlags.switches.keepSounding(false)
-                        if (revision == commandRevision() && front.playbackRequested && !front.awaitingFocusResume) {
+                        if (revision == front.playGeneration && front.playbackRequested && !front.awaitingFocusResume) {
                             onTimeout(front)
                         }
                     }
@@ -553,26 +556,24 @@ class SoloistLink(
     }
 
     /** Enqueue a socket pause after the released player's command worker has stopped. */
-    fun pauseAbandonedTrial() {
+    fun pauseAbandonedTrial(delayMs: Long = 0) {
         if (!active || SoloistFront.active.value) return
-        runCatching { soloist.engine.send(SoloistMessages.pause()) }
-    }
-
-    /**
-     * Soloist let go: paused late, and only if it is still the account's
-     * player and nothing here took it back. Sent at once, the pause made
-     * Soloist the account's active device again and took the song from
-     * librespot (Square saw it: its SoloistPlayer ~1565).
-     */
-    private fun pauseIfStillActive() {
-        if (!active) return
+        val engine = soloist.engine
+        val device = engine.status.value.deviceId ?: return
+        val generation = playerGeneration
+        val launch = engine.processGeneration
         io.launch {
-            delay(LEAVE_PAUSE_MS)
-            if (!SoloistFront.active.value && RemoteConnect.soloistActive.value) {
-                runCatching { soloist.engine.send(SoloistMessages.pause()) }
+            if (delayMs > 0) delay(delayMs)
+            runCatching {
+                engine.sendCleanupPause(launch, device) {
+                    active && playerGeneration == generation && !SoloistFront.active.value &&
+                        RemoteConnect.soloistActive.value && !anotherDevice(device)
+                }
             }
         }
     }
+
+    private fun pauseIfStillActive() = pauseAbandonedTrial(LEAVE_PAUSE_MS)
 
     companion object {
         /**
@@ -617,7 +618,7 @@ internal class SoloistWarmup {
     /** Cumulative app UID counters, including any concurrent traffic. Compare
      * the two samples with the same idle session on the phone without warmup. */
     fun sample(event: String) {
-        if (!attempted) return
+        if (!dev.lelonio.square.BuildConfig.DEBUG || !attempted) return
         val uid = android.os.Process.myUid()
         android.util.Log.i("PlaybackService", "R1 Soloist $event elapsedMs=${android.os.SystemClock.elapsedRealtime()} " +
             "uid=$uid rxBytes=${android.net.TrafficStats.getUidRxBytes(uid)} txBytes=${android.net.TrafficStats.getUidTxBytes(uid)}")

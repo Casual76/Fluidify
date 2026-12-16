@@ -178,6 +178,22 @@ class SoloistEngine(
 
     /** Bumped by every [stop] or network revocation: lock-free so callers never wait on launch I/O. */
     private val generation = AtomicLong(0L)
+    val processGeneration get() = generation.get()
+    @Volatile private var unsupportedGeneration: Long? = null
+    val supportsInternalLists get() = unsupportedGeneration != generation.get()
+    internal fun rejectQueue(launch: Long) {
+        if (generation.get() == launch) unsupportedGeneration = launch
+    }
+
+    private var queueBook: Pair<String, SoloistQueueBook>? = null
+    internal fun queueBook(device: String): SoloistQueueBook {
+        val scope = accountDigest("${runningOwner}:$device")
+        return synchronized(booksLock) {
+            queueBook?.takeIf { it.first == scope }?.second
+                ?: SoloistQueueBook(File(host.home, "s2-$scope")).also { queueBook = scope to it }
+        }
+    }
+    private val booksLock = Any()
 
     @Volatile
     private var channel: SoloistChannel? = null
@@ -393,6 +409,7 @@ class SoloistEngine(
             if (launching || process?.isAlive() == true) return
             launching = true
             launch = generation.incrementAndGet()
+            synchronized(booksLock) { queueBook = null }
         }
         background("soloist-launch") {
             try {
@@ -1352,6 +1369,14 @@ class SoloistEngine(
         return send(message, socketGeneration.get())
     }
 
+    /** Check again under the same lock as stop, after any wait on the worker. */
+    @Synchronized
+    fun sendCleanupPause(launch: Long, device: String, allowed: () -> Boolean) {
+        if (generation.get() == launch && status.value.deviceId == device && allowed()) {
+            send(SoloistMessages.pause())
+        }
+    }
+
     internal fun controlTicket(): Long? = socketGeneration.get().takeUnless { _status.value.reconnecting }
 
     @Synchronized
@@ -1564,6 +1589,8 @@ class SoloistEngine(
         File(host.home, "data").deleteRecursively()
         File(host.home, "cache").deleteRecursively()
         File(host.home, SoloistArgs.CONTROL_SOCKET).delete()
+        synchronized(booksLock) { queueBook = null }
+        host.home.listFiles()?.filter { it.name.startsWith("s2-") && it.isFile }?.forEach { it.delete() }
         // It may name the account: it goes with the session.
         fullLog?.delete() ?: SoloistFullLog.deleteIn(host.home)
         _status.value = SoloistStatus()
