@@ -20,6 +20,7 @@ import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.ClockCounterClockwise
 import androidx.compose.material3.Icon
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
+import dev.antigravity.fluidengine.ui.fluid.FluidGroupedMaterial
 import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
 import dev.antigravity.fluidengine.ui.fluid.FluidPressGrip
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
@@ -118,6 +119,8 @@ fun ListeningHistoryPage(
                     }
                     fluidGroupedItems(
                         items = state.entries,
+                        // Keep individual event keys and pagination without a glass capture per song.
+                        material = FluidGroupedMaterial.Tinted,
                         key = { "wf_i14_event:${it.event.id}" },
                         contentType = { "wf_i14_event" },
                     ) { entry ->

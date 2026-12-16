@@ -1051,6 +1051,7 @@ private fun Notice(
     onAction: () -> Unit,
 ) {
     FluidInlineMessage(
+        glass = true,
         message = text,
         action = action,
         onClick = if (action != null) onAction else null,
