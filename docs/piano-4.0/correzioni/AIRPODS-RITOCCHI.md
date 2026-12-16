@@ -386,3 +386,16 @@ Java 21, `JAVA_TOOL_OPTIONS="-Duser.language=it -Duser.country=IT"`. Per ogni co
 Ho confrontato con Git i 1.792 file di sorgenti, prove e configurazione della copia con Soloist. Ho incluso la correzione di `AirPodsOrdinaryWiringTest` prima che Gradle compilasse le prove e verificato anche la chiamata a `setState` nella classe compilata. Ho controllato gli stessi 1.792 file per la ripetizione senza Soloist. Ho verificato il valore generato di `SOLOIST_RUNTIME` nelle due configurazioni.
 
 - Con Soloist, `air3-con1`, **3.549 su 3.549** in 24 min 7 s, dopo 17 min 53 s di coda. 473 classi, nessuna prova saltata, 539 task eseguiti. Runner 0. Manifest release e APK debug telefono e Wear riusciti con `-Pfluidify.soloist=true -Pfluidify.coreAbis=arm64-v8a,armeabi-v7a`. Ho controllato l'integrità dei due archivi e la presenza dei manifest. Nessuna installazione.
+- Senza Soloist, `air3-senza3`, 3.114 su 3.115 in 15 min 16 s. Le cinque prove dei comandi audio sono passate. L'unico errore è quello intermittente alla riga 78 di `I14RecentProjectionTest.kt`, già visto al giro 2. Il lettore può ripubblicare i recenti dell'account A prima della verifica della lista vuota. Non ho modificato la cronologia né questa prova sul ramo AirPods. La correzione del ramo Soloist è indicata sopra.
+- Senza Soloist, ripetizione `air3-senza4`, **3.115 su 3.115** in 15 min 28 s, senza attesa in coda. 422 classi, nessuna prova saltata, 428 task di cui 4 eseguiti e 424 aggiornati. Runner 0. Manifest release aggiornato. È passata anche la prova dei recenti. Nessun cambiamento ai sorgenti rispetto alla corsa con Soloist.
+
+| Modulo | Con Soloist | Senza Soloist |
+|---|---:|---:|
+| App | 2.911 / 2.911 | 2.911 / 2.911 |
+| Wear | 204 / 204 | 204 / 204 |
+| Protocollo Wear | 97 / 97 | — |
+| Core | 63 / 63 | — |
+| Soloist | 274 / 274 | — |
+| **Totale** | **3.549 / 3.549** | **3.115 / 3.115** |
+
+I conteggi vengono dagli XML delle due corse finali. Sono verdi tutte le 37 prove S25 in entrambe le configurazioni. Nei due registri non compare più «Exception in thread» e nell'XML della prova Wrapped non c'è più la traccia del flusso mancante. Restano alcuni avvisi Robolectric su `Surface.release` nelle prove grafiche. La VM non verifica la consegna reale dei messaggi Bluetooth a processo chiuso, i tempi di disegno sul Samsung o il titolo hindi sul dispositivo.
