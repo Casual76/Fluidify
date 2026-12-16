@@ -4,6 +4,8 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## 14 dicembre 2026: ricontrollo del piano
 
+**Modelli (Alessio, 16/12 ore 21, via l'engine, registrato alle 21:03): NIENTE NUOVI AGENTI ASTRA.** Implementazioni, correzioni, unioni e revisioni vanno a **Claude Opus 5.5 sul terziario** (`claudeAgent_claude_tertiary` sul PC, `claude-3` sulla VM). Gli agenti Astra già partiti (impostazioni in vetro, AirPods giro 6) finiscono lì; se si fermano per quota si riprendono su Opus **nello stesso worktree**, dopo `git status` e `git log`, senza ricominciare. Autore e revisore restano due agenti diversi: il revisore è nuovo e legge il codice prima del rapporto. Pochi agenti insieme, e mai un altro account di nostra iniziativa. Vale finché Alessio non dice altro.
+
 **Account Claude (Alessio, 16/12, via l'engine, registrato alle 17:16): TERZIARIO.** Il primario ha finito il limite settimanale e torna il **21/12 alle 11:00**. Tutti i subagenti Claude (revisioni, operatori sui dispositivi) vanno su `claudeAgent_claude_tertiary` sul PC e `claude-3` sulla VM, niente primario. Astra non cambia: i due agenti del giro 5 continuano.
 
 **Modelli (Alessio, in chat, 14/12 ~15:2x).** La quota di GPT-6.3 Astra è finita fino al 19/12 alle 05:01: i tre controlli lanciati su Astra si sono fermati subito. Alessio: «usa modelli Anthropic o Gemini ora», Claude sull'**account primario** (`claudeAgent`), Sonnet o Haiku bastano per la sola lettura; per Gemini **solo Neon**. Questa regola supera la direttiva Astra dell'11/12 finché Astra non torna.
