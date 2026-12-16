@@ -3,7 +3,10 @@ package dev.lelonio.square.ui.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
+import dev.antigravity.fluidengine.diagnostics.FluidDiagnostics
+import dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsDataPage
 import dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsLabels
+import dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsSettingsGroup
 import dev.antigravity.fluidengine.feedback.FluidFeedbackConfig
 import dev.antigravity.fluidengine.feedback.FluidFeedbackHost
 import dev.antigravity.fluidengine.feedback.FluidFeedbackLabelResources
@@ -14,6 +17,7 @@ import dev.antigravity.fluidengine.foundation.lab.FluidLab
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidLabels
 import dev.lelonio.square.R
 import dev.lelonio.square.ui.components.rememberAppWords
+import dev.lelonio.square.ui.theme.TintedEngineGroup
 
 @Composable
 internal fun FluidifyProblemReportHost(lab: FluidLab? = null, content: @Composable () -> Unit) {
@@ -95,6 +99,20 @@ internal val ProblemReportWords = FluidFeedbackLabelResources(
 
 @Composable
 internal fun problemReportLabels(): FluidFeedbackLabels = fluidFeedbackLabels(ProblemReportWords)
+
+@Composable
+internal fun SettingsDiagnosticsGroup(diagnostics: FluidDiagnostics, onOpenData: () -> Unit) {
+    TintedEngineGroup {
+        FluidDiagnosticsSettingsGroup(diagnostics, onOpenData, labels = localDiagnosticsLabels())
+    }
+}
+
+@Composable
+internal fun SettingsDiagnosticsPage(diagnostics: FluidDiagnostics, onBack: () -> Unit) {
+    TintedEngineGroup {
+        FluidDiagnosticsDataPage(diagnostics, onBack, labels = localDiagnosticsLabels())
+    }
+}
 
 @Composable
 internal fun localDiagnosticsLabels(): FluidDiagnosticsLabels = rememberAppWords {

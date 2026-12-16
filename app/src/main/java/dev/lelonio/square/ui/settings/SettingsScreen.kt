@@ -76,8 +76,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.fluidLicensesSection
 import dev.antigravity.fluidengine.ui.fluid.fluidAppearanceSection
 import dev.antigravity.fluidengine.ui.fluid.lab.FluidExperimentsGroup
+import dev.antigravity.fluidengine.ui.fluid.lab.fluidLabLabels
 import dev.antigravity.fluidengine.foundation.EngineSettings
 import dev.antigravity.fluidengine.foundation.ThemeMode
+import dev.antigravity.fluidengine.foundation.lab.FluidExperimentStatus
 import dev.antigravity.fluidengine.foundation.lab.FluidLab
 import dev.antigravity.fluidengine.ui.fluid.fluidUpdateSection
 import dev.antigravity.fluidengine.ui.fluid.release
@@ -126,6 +128,7 @@ import dev.antigravity.fluidengine.account.ui.PampaAccountRow
 import dev.antigravity.fluidengine.account.ui.openPampaAccountAction
 import dev.lelonio.square.ui.components.appAccountLabels
 import dev.lelonio.square.ui.theme.Ink
+import dev.lelonio.square.FluidifyExperiments
 import dev.lelonio.square.ui.theme.TintedEngineGroup
 import dev.lelonio.square.ui.theme.softShadow
 import dev.lelonio.square.ui.navigation.FluidifyPageHost
@@ -241,8 +244,6 @@ fun SettingsScreen(
     // page -- glass bar included, which glass must never be -- is gone with it.
     val stack = remember(open) { listOf(RootPageKey) + listOfNotNull(open?.name) }
     val openPage: (SettingsPage) -> Unit = { open = it }
-    // The Lab's words in the app's languages (engine F8.98), read here where there is a composition.
-    val labWords = dev.antigravity.fluidengine.ui.fluid.lab.fluidLabLabels(dev.lelonio.square.FluidifyExperiments.LabWords)
     val onClosePage: () -> Unit = { open = null }
     // Soloist's long work (the download, the pairing) in the engine's activity pill (S6), on the
     // settings' bars; an activity host of the app's, if one comes, is used instead.
@@ -510,23 +511,12 @@ fun SettingsScreen(
         // Soloist is the only experiment in this section. Keep it registered on every build
         // so the Lab can retain the choice even when there is no row to show.
         if (open == SettingsPage.App &&
-            app.experimentLab.experiments.any(dev.lelonio.square.FluidifyExperiments::isOffered)
+            app.experimentLab.experiments.any(FluidifyExperiments::isOffered)
         ) {
             // Switched on, Soloist's own row links to its page («Soloist settings ›», engine F8.99):
             // the app's own «Soloist ›» row under the section is gone.
-            // The engine's section, spelled out until it takes `glass` (FY-85).
             item("fluid-experiments-body") {
-                Column {
-                    FluidSectionHeader(labWords.sectionTitle.uppercase(
-                        androidx.compose.ui.platform.LocalConfiguration.current.locales[0],
-                    ))
-                    TintedEngineGroup {
-                        FluidExperimentsGroup(app.experimentLab, labels = labWords, onOpenSettings = { experiment ->
-                            if (experiment.key == dev.lelonio.square.FluidifyExperiments.SOLOIST_KEY) openPage(SettingsPage.Soloist)
-                        })
-                    }
-                    if (labWords.sectionFootnote.isNotBlank()) FluidSectionFootnote(labWords.sectionFootnote)
-                }
+                SettingsExperiments(app.experimentLab) { openPage(SettingsPage.Soloist) }
             }
         }
 
@@ -653,13 +643,7 @@ fun SettingsScreen(
         }
 
         if (open == SettingsPage.About && onOpenDiagnostics != null) item("diagnostics") {
-            TintedEngineGroup {
-                dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsSettingsGroup(
-                    diagnostics = app.diagnostics,
-                    onOpenData = onOpenDiagnostics,
-                    labels = localDiagnosticsLabels(),
-                )
-            }
+            SettingsDiagnosticsGroup(app.diagnostics, onOpenDiagnostics)
         }
 
         // The engine's update section: what is installed, whether there is something newer, the
@@ -723,6 +707,23 @@ fun SettingsScreen(
     // The Soloist guide, over every page of the settings (S6).
     dev.lelonio.square.ui.soloist.SoloistGuideHost()
     }
+    }
+}
+
+/** Mirror fluidExperimentsSection until it accepts glass (FY-85), including remote visibility. */
+@Composable
+internal fun SettingsExperiments(lab: FluidLab, onOpenSoloist: () -> Unit) {
+    val state by lab.state.collectAsStateWithLifecycle()
+    if (lab.experiments.none { state.status(it.key) != FluidExperimentStatus.Hidden }) return
+    val words = fluidLabLabels(FluidifyExperiments.LabWords)
+    Column {
+        FluidSectionHeader(words.sectionTitle.uppercase(LocalConfiguration.current.locales[0]))
+        TintedEngineGroup {
+            FluidExperimentsGroup(lab, labels = words, onOpenSettings = { experiment ->
+                if (experiment.key == FluidifyExperiments.SOLOIST_KEY) onOpenSoloist()
+            })
+        }
+        if (words.sectionFootnote.isNotBlank()) FluidSectionFootnote(words.sectionFootnote)
     }
 }
 
