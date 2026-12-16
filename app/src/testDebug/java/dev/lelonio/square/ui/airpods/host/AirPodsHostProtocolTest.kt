@@ -7,7 +7,7 @@ import dev.lelonio.square.airpods.*
 import dev.lelonio.square.airpods.protocol.*
 import dev.lelonio.square.airpods.runtime.storage.SuppressReason
 import dev.lelonio.square.ui.airpods.*
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,6 +21,40 @@ import java.util.concurrent.TimeUnit
 @Config(application = Application::class, sdk = [35],
     instrumentedPackages = ["dev.lelonio.square.airpods"], shadows = [HostProtocolSocketShadow::class])
 class AirPodsHostProtocolTest {
+    @Test fun refreshSuspendedOnAssociationsCannotPublishAnExpiredValue() {
+        HostProtocolFixture().use { f ->
+            f.start()
+            val property = CommandProperty.CHIME_VOLUME
+            f.receive(HostProtocolWire.CHIME_40, property, PropertyValue.Number(40))
+            val block = HostProtocolTransport.Barrier(HostProtocolWire.CHIME_37)
+            val registry = object : dev.lelonio.square.airpods.runtime.lifecycle.CompanionRegistryFacade by f.owner.companionRegistry {
+                override fun ownAssociations(): List<dev.lelonio.square.airpods.runtime.lifecycle.OwnedAssociation> {
+                    block.entered.countDown()
+                    check(block.release.await(4, TimeUnit.SECONDS))
+                    return emptyList()
+                }
+            }
+            val host = AirPodsHost(f.context, f.owner, associationRegistry = registry)
+            f.installHostBluetooth(host)
+            try {
+                f.write(property, PropertyValue.Number(37))
+                f.sent(property)
+                runBlocking {
+                    val old = launch(Dispatchers.IO) { host.refresh() }
+                    try {
+                        assertTrue(block.entered.await(4, TimeUnit.SECONDS))
+                        f.receive(HostProtocolWire.CHIME_40, property, PropertyValue.Number(40))
+                    } finally { block.release.countDown() }
+                    old.join()
+                }
+                assertEquals(PropertyValue.Number(40), host.state.value.domain.propertyEffective(property)?.value)
+            } finally {
+                f.detachHostBluetooth(host)
+                host.close()
+            }
+        }
+    }
+
     @Test fun sharedScalarMultibyteInversionEqAndUtf8NameReachTransportWithoutOptimisticRx() {
         HostProtocolFixture().use { f ->
             f.start()

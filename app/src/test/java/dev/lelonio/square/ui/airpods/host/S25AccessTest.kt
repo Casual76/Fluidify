@@ -52,7 +52,7 @@ class S25AccessTest {
 
     private fun access(grant: Boolean, alreadyGranted: Boolean = false, dismiss: Dismiss? = null,
         onboarding: Boolean = false, previousAcceptance: Boolean = false, compatibleBond: Boolean? = true,
-        revokedPair: Boolean = false) {
+        revokedPair: Boolean = false, powerOnLater: Boolean = false) {
         if (previousAcceptance) app.getSharedPreferences("airpods_access", 0).edit()
             .putBoolean("noticeAccepted", true).putBoolean("asked", true).commit()
         org.robolectric.shadows.ShadowProcess.setPid(41857)
@@ -78,13 +78,14 @@ class S25AccessTest {
         val results = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = registry
         }
+        val powered = java.util.concurrent.atomic.AtomicBoolean(!powerOnLater)
         val bondsRead = java.util.concurrent.atomic.AtomicBoolean()
         val facts = object : BluetoothRuntimeFacts {
             override val adapter: BluetoothAdapter? = null
             override fun permitted() = app.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
             override fun hasBondedAacp(excluded: Set<PairAddress>): Boolean? {
                 bondsRead.set(true)
-                return compatibleBond
+                return compatibleBond.takeIf { powered.get() }
             }
             override fun bond(address: PairAddress) = BondFact.BONDED
             override fun connection(address: PairAddress) = ProfileConnection.CONNECTED
@@ -137,7 +138,17 @@ class S25AccessTest {
             }
             // The bond query returns from IO to the UI thread after composition.
             fun awaitDecision() = compose.waitUntil(5_000) { compose.runOnIdle { owner.accessNoticeHandled } }
-            if (!onboarding && !previousAcceptance) awaitDecision()
+            if (powerOnLater) {
+                compose.waitUntil(5_000) { bondsRead.get() }
+                compose.runOnIdle {
+                    assertFalse(owner.accessNoticeHandled)
+                    screen.lifecycle.currentState = Lifecycle.State.CREATED
+                }
+                powered.set(true)
+                compose.runOnIdle { screen.lifecycle.currentState = Lifecycle.State.RESUMED }
+            }
+            if (!onboarding && !previousAcceptance && alreadyGranted && compatibleBond != null) awaitDecision()
+            if (compatibleBond == null) compose.waitUntil(5_000) { bondsRead.get() }
             if (!onboarding && (!alreadyGranted || compatibleBond != true)) {
                 if (!alreadyGranted) assertFalse(bondsRead.get())
                 compose.onNodeWithText(app.getString(R.string.airpods_feature_exclusive_summary)).assertDoesNotExist()
@@ -215,6 +226,9 @@ class S25AccessTest {
 
     @Test fun accessAlreadyGrantedStillShowsTheWarningBeforeStarting() =
         access(grant = true, alreadyGranted = true)
+
+    @Test fun bluetoothOffLeavesTheDecisionOpenUntilTheNextResume() =
+        access(true, alreadyGranted = true, powerOnLater = true)
 
     @Test fun noCompatibleBondLeavesTheWarningToTheAccessRow() =
         access(grant = true, alreadyGranted = true, compatibleBond = false)

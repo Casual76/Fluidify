@@ -180,13 +180,16 @@ class AirPodsCleanupRecoveryTest {
             assertQuiet(f, starts)
         }
     }
-    @Test fun bondNoneUsesSameDurablePathWithAndWithoutTicket() {
+    @Test fun androidUnpairNeverAuthorizesFluidifyRemovalWithOrWithoutTicket() {
         for (active in listOf(false, true)) Fixture().use { f ->
             f.presence(); if (active) f.facts.ready()
             f.registry.removal = "false"; f.facts.bond = BondFact.NONE; f.bondBroadcast()
-            assertNull(f.data().selectedPair); assertEquals(1, f.data().pendingCleanup.size)
+            assertNull(f.data().selectedPair)
+            assertFalse(f.data().start.suppressUntilExplicitResume)
+            assertTrue(f.data().pendingCleanup.isEmpty())
             f.recreate(); f.registry.removal = "ok"; retry(f)
-            assertTrue(f.data().pendingCleanup.isEmpty()); assertEquals(0, f.factoryCalls)
+            assertTrue(f.registry.removed.isEmpty())
+            assertEquals(0, f.factoryCalls)
         }
     }
     @Test fun failedQueryNeverBecomesAbsenceOrDeletionAuthority() = Fixture().use { f ->

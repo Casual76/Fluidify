@@ -84,11 +84,44 @@ class S25PlayerTest {
         val expected = credits.read(one, first)
         assertEquals("artist:shared", expected.uri)
         repeat(2) { assertEquals(PlaybackCredit(), credits.read(two, first)) }
+        val anonymous = first.buildUpon().setTitle("Second").build()
+        assertEquals(expected, credits.read(two, anonymous))
+        assertEquals(expected, credits.read(two, first))
         val second = first.buildUpon().setTitle("Second").setExtras(android.os.Bundle(first.extras!!).apply {
             putString(dev.lelonio.square.ui.EXTRA_ARTIST_MEDIA_ID, "two")
         }).build()
         assertEquals(expected, credits.read(two, second))
         assertEquals(expected, credits.read(two, first))
+    }
+
+    @Test fun sharedGuestDoesNotEraseTheNewLeadOrTheGuest() {
+        fun song(title: String, lead: String) = MediaMetadata.Builder().setTitle(title).setArtist("$lead, X")
+            .setExtras(android.os.Bundle().apply {
+                putString(dev.lelonio.square.ui.EXTRA_ARTIST_URI, "artist:$lead")
+                putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_NAMES, arrayListOf(lead, "X"))
+                putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_URIS, arrayListOf("artist:$lead", "artist:X"))
+            }).build()
+        val credits = PlaybackCredits(PlaybackState())
+        val first = song("First", "A")
+        credits.read(MediaItem.Builder().setMediaId("one").setMediaMetadata(first).build(), first)
+        val two = MediaItem.Builder().setMediaId("two")
+            .setMediaMetadata(MediaMetadata.Builder().setTitle("Second").build()).build()
+        val next = credits.read(two, song("Second", "B"))
+        assertEquals("artist:B", next.uri)
+        assertEquals(listOf(CatalogArtist("B", "artist:B"), CatalogArtist("X", "artist:X")), next.artists)
+        assertEquals(next, credits.read(two, first))
+    }
+
+    @Test fun currentIdentifiedMetadataCompletesANameOnlyQueueEntry() {
+        val item = MediaItem.Builder().setMediaId("two")
+            .setMediaMetadata(MediaMetadata.Builder().setArtist("B").build()).build()
+        val complete = MediaMetadata.Builder().setArtist("B").setExtras(android.os.Bundle().apply {
+            putString(dev.lelonio.square.ui.EXTRA_ARTIST_MEDIA_ID, "two")
+            putString(dev.lelonio.square.ui.EXTRA_ARTIST_URI, "artist:B")
+        }).build()
+        val credits = PlaybackCredits(PlaybackState())
+        assertEquals("artist:B", credits.read(item, complete).uri)
+        assertEquals("artist:B", credits.read(item, MediaMetadata.EMPTY).uri)
     }
 
     @Test fun newTitleAloneCannotLinkToADifferentArtistWithTheSameName() {

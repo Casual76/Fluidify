@@ -7,9 +7,7 @@ import android.content.Intent
 import android.os.Looper
 import dev.lelonio.square.airpods.AacpStage
 import dev.lelonio.square.airpods.runtime.android.*
-import dev.lelonio.square.airpods.runtime.lifecycle.AirPodsStartGate
-import dev.lelonio.square.airpods.runtime.lifecycle.ExitHistory
-import dev.lelonio.square.airpods.runtime.lifecycle.ExitHistoryProvider
+import dev.lelonio.square.airpods.runtime.lifecycle.*
 import dev.lelonio.square.airpods.runtime.storage.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,8 +27,8 @@ import java.util.concurrent.TimeUnit
 @Config(application = Application::class, sdk = [35],
     instrumentedPackages = ["dev.lelonio.square.airpods"], shadows = [HostProtocolSocketShadow::class])
 class S25DiscoveryTest {
-    private enum class Scenario { First, Fail, Forget, Unknown, Preferred, Sticky, Stop, Update, Expiry }
-    private enum class LastRead { Normal, BeforeDestroy, AfterDestroy }
+    private enum class Scenario { First, Fail, Forget, Unknown, Preferred, Sticky, Stop, Update, Expiry, Manual, ManualExpiry }
+    private enum class LastRead { Normal, BeforeDestroy, AfterDestroy, BeyondDeadline, SlowClose }
 
     @Test fun firstAutomaticConnectionVerifiesOnTheSameSocketWithoutChangingTheHeadphones() = probe(Scenario.First)
     @Test fun failureDropsUnverifiedInformation() = probe(Scenario.Fail)
@@ -47,12 +45,21 @@ class S25DiscoveryTest {
     @Test fun updateRequiresCurrentIdentityAndIndependentData() = probe(Scenario.Update)
     @Test fun missingEvidenceAfterUpdateExpiresWithoutForgetting() = probe(Scenario.Expiry)
 
+    @Test fun delayedReaderDoesNotReplaceDestructionAfterTenSeconds() =
+        probe(Scenario.Preferred, LastRead.BeyondDeadline)
+    @Test fun expiryWaitsForReaderWithoutBlockingConsent() = probe(Scenario.Expiry, LastRead.AfterDestroy)
+    @Test fun expiryWithSuccessfulSlowCloseNeverSavesAStop() = probe(Scenario.Expiry, LastRead.SlowClose)
+    @Test fun manualVerificationPromotesTheSameAudioConnectionOnce() = probe(Scenario.Manual)
+    @Test fun manualExpiryIsNotStop() = probe(Scenario.ManualExpiry)
+
     private fun probe(scenario: Scenario, lastRead: LastRead = LastRead.Normal) {
         HostProtocolFixture().use { f ->
             val pair = HostProtocolFixture.PAIR
             val preferred = PairAddress("02:00:00:00:00:52")
             val returned = java.util.concurrent.atomic.AtomicBoolean()
-            val holdLastRead = lastRead != LastRead.Normal
+            val holdLastRead = lastRead !in setOf(LastRead.Normal, LastRead.SlowClose)
+            val manual = scenario in setOf(Scenario.Manual, Scenario.ManualExpiry)
+            val clock = java.util.concurrent.atomic.AtomicLong(100)
             val readerReady = CountDownLatch(1)
             val lateRead = HostProtocolTransport.Barrier(HostProtocolWire.CHIME_37)
             val facts = object : BluetoothRuntimeFacts by f.facts {
@@ -71,12 +78,14 @@ class S25DiscoveryTest {
             val update = scenario == Scenario.Update || scenario == Scenario.Expiry
             val owner = AirPodsAndroidController(f.context, visible, { true }, null,
                 factsOverride = facts, exitHistoryOverride = ExitHistoryProvider { ExitHistory.Available(emptyList()) },
-                verificationWindowMs = if (scenario == Scenario.Expiry) 2_000 else 30_000,
+                verificationWindowMs = if (scenario == Scenario.Expiry || manual) 2_000 else 30_000,
                 persistenceOverride = object : RuntimePersistence {
                     var bytes: ByteArray? = null
                     override fun read() = bytes?.clone()
                     override fun commit(bytes: ByteArray): Boolean { this.bytes = bytes.clone(); return true }
                 })
+            val gate = ReflectionHelpers.getField<AirPodsStartGate>(owner, "gate")
+            ReflectionHelpers.setField(gate, "clock", RuntimeClock { clock.get() })
             val host = AirPodsHost(f.context, owner)
             val service = Robolectric.buildService(AirPodsControlService::class.java)
             var destroyed = false
@@ -106,11 +115,15 @@ class S25DiscoveryTest {
                     returned.set(false)
                 }
                 val sticky = scenario == Scenario.Sticky
-                if (!sticky) {
+                if (manual) {
+                    owner.store.select(pair).getOrThrow()
+                    owner.setSetupVisible(true)
+                    assertTrue(runBlocking { owner.beginVerification() } is GateResult.Started)
+                } else if (!sticky) {
                     runBlocking { owner.discover() }
                     assertTrue(owner.hasAdmission())
                 }
-                visible.value = scenario == Scenario.Preferred
+                visible.value = scenario == Scenario.Preferred || manual
                 assertTrue(HostProtocolSocketShadow.next.compareAndSet(null, f.transport))
                 service.create()
                 if (sticky) ReflectionHelpers.setStaticField(AirPodsAndroidRuntime::class.java, "installed", owner)
@@ -140,16 +153,50 @@ class S25DiscoveryTest {
                 f.await("identity") { owner.state.value.identityReceived != null }
                 runBlocking { host.refresh() }
                 assertFalse(host.state.value.playerVisible)
+                if (manual) {
+                    if (scenario == Scenario.Manual) {
+                        f.transport.deliver(HostProtocolWire.CHIME_37)
+                        f.await("verified") { owner.runtime.value.setupVerified }
+                    }
+                    f.await("verification finished", timeoutMs = 35_000) { !owner.hasAdmission() }
+                    destroyService()
+                    synchronized(gate) { assertFalse(owner.store.snapshot().getOrThrow().start.suppressUntilExplicitResume) }
+                    if (scenario == Scenario.Manual) {
+                        f.await("one product admission") { owner.admittedTicket()?.purpose == ConnectionPurpose.PRODUCT }
+                        val product = requireNotNull(owner.admittedTicket())
+                        runBlocking { owner.discover() }
+                        assertSame(product, owner.admittedTicket())
+                    }
+                    return
+                }
                 if (update) {
                     assertEquals("older", owner.store.snapshot().getOrThrow().pairs[pair]?.verification?.conformanceBuild)
                     assertTrue(owner.runtime.value.verifying)
                     assertFalse(owner.requestInformation())
                     if (scenario == Scenario.Expiry) {
+                        if (holdLastRead) {
+                            f.transport.lateOnClose = lateRead.hex
+                            f.transport.lateReadBarrier = lateRead
+                            f.await("second read") { f.transport.readsStarted.get() >= 2 }
+                        }
+                        if (lastRead == LastRead.SlowClose) f.transport.onClose = {
+                            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(3))
+                        }
                         f.await("verification window closed", timeoutMs = 6_000) { !owner.hasAdmission() }
-                        val old = owner.store.snapshot().getOrThrow()
+                        if (holdLastRead) {
+                            f.await("close interrupted pending read") { lateRead.entered.count == 0L }
+                            destroyService()
+                        }
+                        val old = synchronized(gate) { owner.store.snapshot().getOrThrow() }
                         assertEquals(pair, old.selectedPair)
                         assertEquals("older", old.pairs[pair]?.verification?.conformanceBuild)
-                        assertFalse(old.start.suppressUntilExplicitResume)
+                        assertFalse("Unexpected stop: ${old.start.suppressReason}", old.start.suppressUntilExplicitResume)
+                        if (holdLastRead) {
+                            assertTrue(gate.cleanupUnconfirmed)
+                            lateRead.release.countDown()
+                            f.await("reader released") { !gate.cleanupUnconfirmed }
+                            assertFalse(owner.store.snapshot().getOrThrow().start.suppressUntilExplicitResume)
+                        }
                         return
                     }
                 } else assertNull(owner.store.snapshot().getOrThrow().pairs[pair]?.verification)
@@ -192,10 +239,9 @@ class S25DiscoveryTest {
                     f.await("replacement retired") { !owner.hasAdmission() || owner.runtime.value.setupVerified }
                     assertEquals(preferred, owner.store.snapshot().getOrThrow().selectedPair)
                     assertFalse(owner.hasAdmission())
-                    if (lastRead != LastRead.BeforeDestroy) destroyService()
+                    if (lastRead !in setOf(LastRead.BeforeDestroy, LastRead.BeyondDeadline)) destroyService()
                     if (holdLastRead) {
                         // Observe the completed disconnect decision, not just ticket = null.
-                        val gate = ReflectionHelpers.getField<AirPodsStartGate>(owner, "gate")
                         synchronized(gate) {
                             val start = owner.store.snapshot().getOrThrow().start
                             assertFalse("Unexpected stop: ${start.suppressReason}", start.suppressUntilExplicitResume)
@@ -203,9 +249,12 @@ class S25DiscoveryTest {
                             assertFalse(owner.hasAdmission())
                         }
                         runBlocking { owner.permissionsChanged() }
+                        if (lastRead == LastRead.BeyondDeadline) clock.addAndGet(11_000)
                         lateRead.release.countDown()
-                        if (lastRead == LastRead.BeforeDestroy) {
-                            f.await("last read returned") { f.transport.readsReturned.get() == 3 }
+                        if (lastRead in setOf(LastRead.BeforeDestroy, LastRead.BeyondDeadline)) {
+                            val retiring = ReflectionHelpers.getField<kotlinx.coroutines.flow.StateFlow<*>>(owner, "retiringLease")
+                            f.await("lease released") { retiring.value == null }
+                            assertEquals(GateResult.Denied(GateReason.CLEANUP_PENDING), gate.settleCleanup())
                             assertFalse(owner.hasAdmission())
                             destroyService()
                         }

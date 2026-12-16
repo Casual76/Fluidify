@@ -25,6 +25,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -69,6 +70,37 @@ class AirPodsHostSnapshotTest {
         host.close(); owner.stopControls()
         context.unregisterReceiver(ReflectionHelpers.getField(owner, "receiver"))
         ReflectionHelpers.getField<CoroutineScope>(owner, "processScope").cancel()
+    }
+
+    @Test fun noProfileBeforeConsentAndProfileRequestedOutsideMain() {
+        owner = AirPodsAndroidController(context, MutableStateFlow(false), { true }, null)
+        host = AirPodsHost(context, owner)
+        val threads = mutableListOf<Thread>()
+        ReflectionHelpers.setField(host, "bluetooth", HostBluetooth(context, requestProfile = {
+            threads.add(Thread.currentThread())
+            false
+        }))
+        runBlocking { host.refresh() }
+        assertTrue(threads.isEmpty())
+        context.getSharedPreferences("airpods_access", 0).edit().putBoolean("noticeAccepted", true).commit()
+        owner.store.transaction { it.copy(start = it.start.copy(consentGeneration = 1)) to Unit }.getOrThrow()
+        runBlocking { host.refresh() }
+        assertNotEquals(android.os.Looper.getMainLooper().thread, threads.single())
+    }
+
+    @Test fun changingConsentDuringTheLastReadRetriesWithoutAnotherEvent() {
+        owner = consentOwner()
+        var reads = 0
+        val registry = object : dev.lelonio.square.airpods.runtime.lifecycle.CompanionRegistryFacade by owner.companionRegistry {
+            override fun ownAssociations(): List<dev.lelonio.square.airpods.runtime.lifecycle.OwnedAssociation> {
+                if (reads++ == 0) owner.store.transaction { it.copy(start = it.start.copy(consentGeneration = 7)) to Unit }.getOrThrow()
+                return emptyList()
+            }
+        }
+        host = AirPodsHost(context, owner, associationRegistry = registry)
+        runBlocking { host.refresh() }
+        assertTrue(host.stamp?.matches(owner.store.snapshot().getOrThrow(), owner.state.value.generation) == true)
+        assertTrue(reads >= 2)
     }
 
     /** An owner with a pair chosen and set up, as the facade tests have it. */

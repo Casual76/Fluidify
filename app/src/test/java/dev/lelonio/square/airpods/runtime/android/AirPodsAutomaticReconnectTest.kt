@@ -67,7 +67,7 @@ class AirPodsAutomaticReconnectTest {
         var bonded = true
         var profile = ProfileConnection.DISCONNECTED
         var offline: PairAddress? = null
-        var aacpBond: Boolean? = false
+        var aacpBond: Boolean? = true
         override fun hasBondedAacp(excluded: Set<PairAddress>) = aacpBond
         var profileRequests = 0
         val callbacks = mutableListOf<() -> Unit>()
@@ -109,7 +109,10 @@ class AirPodsAutomaticReconnectTest {
         val gate: AirPodsStartGate = ReflectionHelpers.getField(controller, "gate")
         init {
             context.gate = gate
-            if (seedVerified) seed()
+            if (seedVerified) {
+                seed()
+                controller.updateConnectionReceiver()
+            }
         }
         private fun seed() {
             controller.store.select(pair).getOrThrow()
@@ -132,11 +135,12 @@ class AirPodsAutomaticReconnectTest {
             runBlocking { withTimeout(5_000) { workers.joinAll() } }
             workers.forEach { assertFalse("ingress worker failed or was cancelled", it.isCancelled) }
         }
-        fun broadcast(device: PairAddress? = null, previous: Int = -1) = ingress {
+        fun broadcast(device: PairAddress? = null, previous: Int = -1,
+            state: Int = BluetoothProfile.STATE_CONNECTED) = ingress {
             val event = Intent(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
             if (device != null) {
                 event.putExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, previous)
-                event.putExtra(BluetoothProfile.EXTRA_STATE, BluetoothProfile.STATE_CONNECTED)
+                event.putExtra(BluetoothProfile.EXTRA_STATE, state)
                 event.putExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothAdapter.getDefaultAdapter().getRemoteDevice(device.value))
             }
             ReflectionHelpers.getField<BroadcastReceiver>(controller, "receiver").onReceive(context, event)
@@ -147,13 +151,15 @@ class AirPodsAutomaticReconnectTest {
             visible.value = true
             runBlocking { controller.discover() }
         }
+        fun subscribed() = context.packageManager.getComponentEnabledSetting(
+            ComponentName(context, AirPodsConnectionReceiver::class.java)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         fun system(boot: Boolean = false, previous: Int = -1, device: PairAddress? = pair,
             state: Int = BluetoothProfile.STATE_CONNECTED, update: Boolean = false) = ingress {
             ReflectionHelpers.setStaticField(AirPodsAndroidRuntime::class.java, "installed", controller)
             try {
                 if (update) AirPodsBootReceiver().onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
                 else if (boot) AirPodsBootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
-                else AirPodsConnectionReceiver().onReceive(context, Intent(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+                else if (subscribed()) AirPodsConnectionReceiver().onReceive(context, Intent(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
                     .apply {
                         if (device != null) putExtra(BluetoothDevice.EXTRA_DEVICE,
                             BluetoothAdapter.getDefaultAdapter().getRemoteDevice(device.value))
@@ -171,6 +177,199 @@ class AirPodsAutomaticReconnectTest {
             context.unregisterReceiver(ReflectionHelpers.getField(controller, "receiver"))
             ReflectionHelpers.getField<CoroutineScope>(controller, "processScope").cancel()
         }
+    }
+
+    private fun Fixture.audioOn() {
+        facts.profile = ProfileConnection.CONNECTED
+        facts.audio = listOf(ConnectedAudio(pair, false))
+    }
+
+    @Test fun androidSettingsGrantWakesAColdReceiverWithNoAppOpening() {
+        val disk = Disk()
+        Fixture(disk).let { f ->
+            f.audioOn()
+            f.system()
+            f.facts.permission = false
+            runBlocking { f.controller.permissionsChanged() }
+            assertFalse(f.controller.hasAdmission())
+            assertEquals(SuppressReason.REVOKED, f.data().start.suppressReason)
+            f.context.unregisterReceiver(ReflectionHelpers.getField(f.controller, "receiver"))
+            ReflectionHelpers.getField<CoroutineScope>(f.controller, "processScope").cancel()
+        }
+        Fixture(disk, seedVerified = false).use { f ->
+            f.audioOn()
+            f.system()
+            assertEquals(f.pair, f.controller.admittedTicket()?.address)
+        }
+    }
+
+    @Test fun liveReceiverRestoresPermissionBeforeAdmission() = Fixture().use { f ->
+        f.audioOn()
+        f.system()
+        f.facts.permission = false
+        f.broadcast()
+        f.facts.permission = true
+        f.broadcast()
+        assertEquals(2, f.context.starts)
+    }
+
+    @Test fun androidRebondRestartsEvenWithoutCachedUuids() = Fixture().use { f ->
+        f.facts.aacpBond = false
+        f.audioOn()
+        f.system()
+        f.facts.bonded = false
+        f.facts.profile = ProfileConnection.DISCONNECTED
+        f.facts.audio = emptyList()
+        f.broadcast()
+        val data = f.data()
+        assertNull(data.selectedPair)
+        assertFalse(f.pair in data.excludedFromDiscovery)
+        assertFalse(data.start.suppressUntilExplicitResume)
+        assertTrue(f.subscribed())
+        f.facts.bonded = true
+        f.audioOn()
+        f.system(previous = BluetoothProfile.STATE_CONNECTING)
+        assertEquals(f.pair, f.controller.admittedTicket()?.address)
+        assertEquals(2, f.context.starts)
+    }
+
+    @Test fun stopSurvivesTechnicalFailureOnDisk() = Fixture().use { f ->
+        runBlocking { f.controller.stopControls() }
+        f.gate.stop(SuppressReason.START_FAILED)
+        val saved = AirPodsRuntimeStore(f.disk).snapshot().getOrThrow().start
+        assertEquals(SuppressReason.USER_STOP, saved.suppressReason)
+        assertTrue(saved.suppressUntilExplicitResume)
+        f.audioOn()
+        f.system(update = true)
+        assertFalse(f.controller.hasAdmission())
+        assertFalse(f.subscribed())
+    }
+
+    @Test fun confirmedCleanupRecoversStartFailureInTheSameProcess() = Fixture().use { f ->
+        f.audioOn()
+        f.gate.stop(SuppressReason.START_FAILED)
+        f.controller.updateConnectionReceiver()
+        f.system()
+        assertEquals(f.pair, f.controller.admittedTicket()?.address)
+        assertNull(f.data().start.suppressReason)
+    }
+
+    @Test fun leavingPairVerificationNeverStopsTheNextLink() = Fixture().use { f ->
+        f.visible.value = true
+        f.audioOn()
+        f.controller.setSetupVisible(true)
+        assertTrue(runBlocking { f.controller.beginVerification() } is GateResult.Started)
+        f.controller.setSetupVisible(false)
+        runBlocking { withTimeout(4_000) {
+            while (ReflectionHelpers.getField<ConnectionAdmission?>(f.controller, "ticket") != null) delay(5)
+        } }
+        assertFalse(f.data().start.suppressUntilExplicitResume)
+        f.facts.profile = ProfileConnection.DISCONNECTED
+        f.broadcast()
+        f.audioOn()
+        f.system()
+        assertEquals(ConnectionPurpose.PRODUCT, f.controller.admittedTicket()?.purpose)
+    }
+
+    @Test fun configurePreservesTheNewLinkAcrossEof() = Fixture().use { f ->
+        f.audioOn()
+        f.system()
+        val old = requireNotNull(f.controller.admittedTicket())
+        f.system(state = BluetoothProfile.STATE_CONNECTING)
+        f.system(previous = BluetoothProfile.STATE_CONNECTING)
+        runBlocking { f.controller.configure { it.copy(secondMode = QuickMode.OFF) }.getOrThrow() }
+        f.controller.controlChannelFailed(old)
+        assertEquals(2, f.context.starts)
+        assertNotSame(old, f.controller.admittedTicket())
+    }
+
+    @Test fun lateConnectingWorkerAlreadyConsumedTheManifestConnection() = Fixture(seedVerified = false).use { f ->
+        f.grant()
+        f.facts.profile = ProfileConnection.CONNECTED
+        f.facts.audio = listOf(ConnectedAudio(f.pair, true))
+        f.system(state = BluetoothProfile.STATE_CONNECTING)
+        f.broadcast(f.pair, state = BluetoothProfile.STATE_CONNECTING)
+        val old = requireNotNull(f.controller.admittedTicket())
+        f.system(previous = BluetoothProfile.STATE_CONNECTING)
+        f.controller.controlChannelFailed(old)
+        assertEquals(1, f.context.starts)
+        assertFalse(f.controller.hasAdmission())
+    }
+
+    @Test fun openingBeforeManifestConsumesTheSameLinkEvenAfterFastEof() = Fixture().use { f ->
+        f.audioOn()
+        f.visible.value = true
+        runBlocking { f.controller.appOpened() }
+        f.controller.controlChannelFailed(requireNotNull(f.controller.admittedTicket()))
+        f.system(previous = BluetoothProfile.STATE_CONNECTING)
+        assertEquals(1, f.context.starts)
+    }
+
+    @Test fun disconnectHandsOverToTheOnlyOtherVerifiedPairInBackground() = Fixture().use { f ->
+        val other = PairAddress("AA:BB:CC:DD:EE:17")
+        f.controller.store.transaction { it.copy(pairs = it.pairs + (other to it.pairs.getValue(f.pair))) to Unit }.getOrThrow()
+        f.associationPresent = false
+        f.audioOn()
+        f.system()
+        f.facts.audio = f.facts.audio!! + ConnectedAudio(other, false)
+        f.system(device = other, previous = BluetoothProfile.STATE_CONNECTING)
+        assertEquals(f.pair, f.controller.admittedTicket()?.address)
+        f.facts.offline = f.pair
+        f.facts.audio = listOf(ConnectedAudio(other, false))
+        f.broadcast(f.pair, state = BluetoothProfile.STATE_DISCONNECTED)
+        f.system(state = BluetoothProfile.STATE_DISCONNECTED)
+        assertEquals(other, f.controller.admittedTicket()?.address)
+        assertEquals(2, f.context.starts)
+    }
+
+    @Test fun serviceOwnsItsGenerationBeforeTheAttachWorkerRuns() = Fixture().use { f ->
+        f.audioOn()
+        f.system()
+        val service = Robolectric.buildService(AirPodsControlService::class.java).create()
+        val queued = java.util.concurrent.ConcurrentLinkedQueue<Runnable>()
+        val paused = object : CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { queued.add(block) }
+        }
+        ReflectionHelpers.setField(service.get(), "workers", CoroutineScope(SupervisorJob() + paused))
+        val action = f.controller.serviceStopAction
+        try {
+            service.get().onStartCommand(Intent(), 0, 41)
+            assertFalse(queued.isEmpty())
+            f.facts.profile = ProfileConnection.DISCONNECTED
+            f.broadcast()
+            f.audioOn()
+            f.system()
+            assertTrue(f.gate.cleanupUnconfirmed)
+            assertEquals(1, f.context.starts)
+            queued.poll().run()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(41, shadowOf(service.get()).stopSelfResultId)
+        } finally { service.destroy() }
+        assertEquals(2, f.context.starts)
+        assertNotEquals(action, f.controller.serviceStopAction)
+        assertTrue(f.controller.hasAdmission())
+    }
+
+    @Test fun receiptOfStopBeforeAttachFencesTheQueuedWorker() = Fixture().use { f ->
+        f.audioOn()
+        f.system()
+        val service = Robolectric.buildService(AirPodsControlService::class.java).create()
+        val queued = java.util.concurrent.ConcurrentLinkedQueue<Runnable>()
+        val paused = object : CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { queued.add(block) }
+        }
+        ReflectionHelpers.setField(service.get(), "workers", CoroutineScope(SupervisorJob() + paused))
+        try {
+            service.get().onStartCommand(Intent(), 0, 41)
+            service.get().onStartCommand(Intent(f.controller.serviceStopAction), 0, 42)
+            runBlocking { withTimeout(4_000) { while (!f.data().start.suppressUntilExplicitResume) delay(5) } }
+            synchronized(f.gate) { assertTrue(f.gate.cleanupUnconfirmed) }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(42, shadowOf(service.get()).stopSelfResultId)
+        } finally { service.destroy() }
+        f.system(boot = true)
+        assertEquals(SuppressReason.USER_STOP, f.data().start.suppressReason)
+        assertEquals(1, f.context.starts)
     }
 
     @Test fun appearanceBeforeAudioConnectionDoesNotConsumeTheBackgroundReconnect() = Fixture().use { f ->
@@ -338,6 +537,7 @@ class AirPodsAutomaticReconnectTest {
     }
 
     @Test fun manifestSubscriptionFollowsBondsVerificationAndStop() = Fixture(seedVerified = false).use { f ->
+        f.facts.aacpBond = false
         val pm = f.context.packageManager
         val component = ComponentName(f.context, AirPodsConnectionReceiver::class.java)
         fun enabled() = pm.getComponentEnabledSetting(component) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
@@ -582,6 +782,7 @@ class AirPodsAutomaticReconnectTest {
     }
 
     @Test fun historicalVerificationDoesNotSubscribeAnUnpairedDevice() = Fixture().use { f ->
+        f.facts.aacpBond = false
         val pm = f.context.packageManager
         val component = ComponentName(f.context, AirPodsConnectionReceiver::class.java)
         f.controller.updateConnectionReceiver()
@@ -656,6 +857,7 @@ class AirPodsAutomaticReconnectTest {
         f.facts.audio = listOf(ConnectedAudio(f.pair, false))
         f.system()
         val old = requireNotNull(f.controller.admittedTicket())
+        f.system(state = BluetoothProfile.STATE_CONNECTING)
         f.system(previous = BluetoothProfile.STATE_CONNECTING)
         runBlocking { f.controller.permissionsChanged() }
         assertSame(old, f.controller.admittedTicket())
@@ -688,6 +890,7 @@ class AirPodsAutomaticReconnectTest {
         f.facts.audio = listOf(ConnectedAudio(f.pair, false))
         f.system()
         val old = requireNotNull(f.controller.admittedTicket())
+        f.system(state = BluetoothProfile.STATE_CONNECTING)
         f.system(previous = BluetoothProfile.STATE_CONNECTING)
         f.facts.permission = false
         runBlocking { f.controller.permissionsChanged() }
@@ -706,6 +909,7 @@ class AirPodsAutomaticReconnectTest {
         f.facts.audio = listOf(ConnectedAudio(f.pair, false))
         f.system()
         val old = requireNotNull(f.controller.admittedTicket())
+        f.system(state = BluetoothProfile.STATE_CONNECTING)
         f.system(previous = BluetoothProfile.STATE_CONNECTING)
         org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(6))
         f.controller.controlChannelFailed(old)
@@ -720,6 +924,7 @@ class AirPodsAutomaticReconnectTest {
         f.facts.audio = listOf(ConnectedAudio(f.pair, false))
         f.system()
         val old = requireNotNull(f.controller.admittedTicket())
+        f.system(state = BluetoothProfile.STATE_CONNECTING)
         f.system(previous = BluetoothProfile.STATE_CONNECTING)
         org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(6))
         f.facts.audio = emptyList()
@@ -751,6 +956,7 @@ class AirPodsAutomaticReconnectTest {
         f.system(previous = BluetoothProfile.STATE_CONNECTING, device = null)
         assertEquals(1, f.context.starts)
         assertFalse(f.controller.hasAdmission())
+        f.system(state = BluetoothProfile.STATE_CONNECTING)
         f.system(previous = BluetoothProfile.STATE_CONNECTING)
         assertEquals(2, f.context.starts)
     }
@@ -761,6 +967,7 @@ class AirPodsAutomaticReconnectTest {
         f.facts.audio = listOf(ConnectedAudio(f.pair, false))
         f.system()
         val old = requireNotNull(f.controller.admittedTicket())
+        f.system(state = BluetoothProfile.STATE_CONNECTING)
         f.system(previous = BluetoothProfile.STATE_CONNECTING)
         assertEquals(1, f.context.starts)
         f.controller.controlChannelFailed(old)
@@ -776,6 +983,7 @@ class AirPodsAutomaticReconnectTest {
         f.controller.controlChannelFailed(requireNotNull(f.controller.admittedTicket()))
         f.system() // A state snapshot cannot prove that a new link exists.
         assertEquals(1, f.context.starts)
+        f.system(state = BluetoothProfile.STATE_CONNECTING)
         f.system(previous = BluetoothProfile.STATE_CONNECTING)
         assertEquals(2, f.context.starts)
         f.system(previous = BluetoothProfile.STATE_CONNECTING)
@@ -859,6 +1067,7 @@ class AirPodsAutomaticReconnectTest {
     }
 
     @Test fun bluetoothOffAndColdOpeningRetainSelectionSettingsAndReceiverUntilConfirmedUnpair() = Fixture().use { f ->
+        f.facts.aacpBond = false
         val component = ComponentName(f.context, AirPodsConnectionReceiver::class.java)
         fun enabled() = f.context.packageManager.getComponentEnabledSetting(component) ==
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED
@@ -888,7 +1097,7 @@ class AirPodsAutomaticReconnectTest {
         f.facts.bonded = false
         f.broadcast()
         assertNull(f.data().selectedPair)
-        assertFalse(enabled())
+        assertTrue("Keep listening for Android pairing again", enabled())
     }
 
     @Test fun stickyRestartCannotGrantConsentUndoStopOrAssumePermissionOrAudio() {
@@ -958,6 +1167,7 @@ class AirPodsAutomaticReconnectTest {
         ReflectionHelpers.setField(f.controller, "service", old.get())
         ReflectionHelpers.setField(old.get(), "attachedOwner", f.controller)
         ReflectionHelpers.setField(old.get(), "attachedStopAction", f.controller.serviceStopAction)
+        f.system(state = BluetoothProfile.STATE_CONNECTING)
         f.system(previous = BluetoothProfile.STATE_CONNECTING)
         f.facts.profile = ProfileConnection.DISCONNECTED
         f.broadcast()
@@ -974,6 +1184,7 @@ class AirPodsAutomaticReconnectTest {
         f.facts.profile = ProfileConnection.CONNECTED
         f.grant()
         val old = requireNotNull(f.controller.admittedTicket())
+        f.system(state = BluetoothProfile.STATE_CONNECTING)
         f.system(previous = BluetoothProfile.STATE_CONNECTING)
         f.system() // A duplicate without a transition must not erase the new link.
         f.controller.controlChannelFailed(old)
