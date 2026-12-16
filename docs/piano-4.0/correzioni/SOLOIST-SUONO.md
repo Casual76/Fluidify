@@ -225,13 +225,21 @@ Le corse `solo-g3-con2`, `solo-g3-con3` e `solo-g3-senza` usano `3ee95046`, comp
 | `solo-g3-senza` senza Soloist | **3.073 su 3.073** in 419 classi. 2.869 in app e 204 in wear. Nessun errore o salto. Controllo del manifest release superato. 27 min 37 s, coda 20 min 35 s. |
 | `solo-g3-con3` e `solo-g3-senza2` | La compilazione con Soloist è riuscita. Prima del riavvio della VM ho visto un fallimento in `I14RecentProjectionTest` alla riga 78. La corsa si è interrotta prima del riepilogo. Il ticket senza Soloist è scaduto in coda. |
 
-Al ritorno sull’account A la prova dei recenti controllava che la lista fosse stata svuotata. Nel frattempo il lettore in background poteva già avere ripubblicato l’archivio di A. Ho tenuto il blocco di `ListeningRepository` fra il cambio di account e il controllo della lista vuota. Poi la prova lascia pubblicare l’archivio e verifica gli stessi brani e conteggi di prima. Nessuna modifica alla gestione della cronologia nell’app.
+Al ritorno sull’account A la prova dei recenti controllava che la lista fosse stata svuotata. Nel frattempo il lettore in background poteva già avere ripubblicato l’archivio di A. Ho tenuto il blocco di `ListeningRepository` fra il cambio di account e il controllo della lista vuota. Poi la prova lascia pubblicare l’archivio e verifica gli stessi brani e conteggi di prima. Nessuna modifica alla gestione della cronologia nell’app. Oltre alle due corse complete ho ripetuto il singolo metodo 20 volte in JUnit, con 20 successi.
 
 ### Corse finali del 16 dicembre
 
 Codice `53505487`. Ho confrontato i 41 file modificati fra le due cartelle di build. Il secondo controllo in `native/` con `cargo test --lib` è passato con 65 prove su 65 in 12,79 s. Con `aapt2` ho verificato il pacchetto debug `dev.pampa.fluidify.e4`, l’unica attività nel launcher, il testo italiano dell’interruttore e le otto traduzioni di `soloist_page_summary`. Il core è stato compilato per `arm64-v8a` e `armeabi-v7a`.
 
 Durante `solo-g3-con4` ho trovato una `ConcurrentModificationException` in `AirPodsRepositoryTest.retiredEarGenerationCannotAddEvidenceToTheNextOwner`. La traccia riporta `ArrayList.Itr.next`. La lista degli eventi è sincronizzata, ma alla riga 90 la prova la percorre con `any` e alla 92 con `single` mentre l’osservatore può aggiungere righe. Nel ramo AirPods conviene leggere una copia presa sotto il blocco della lista. Ho lasciato intatti i file AirPods e mantenuto la prova nella suite.
+
+| Corsa | Risultato dagli XML |
+|---|---|
+| `solo-g3-senza3` senza Soloist | **3.073 su 3.073** in 419 classi. 2.869 nell’app e 204 in wear. Nessun errore o salto. Controllo del manifest release aggiornato. 19 min 8 s, coda 1 min 9 s. |
+| `solo-g3-con4` con Soloist | 3.513 su 3.514 in 470 classi. Solo la prova AirPods indicata sopra è fallita. Nessun salto. 21 min 23 s, coda 0 s. |
+| `solo-g3-con5` con Soloist, stesso codice | **3.514 su 3.514** in 470 classi. 2.869 nell’app, 204 in wear, 97 in wear-protocol, 281 in soloist e 63 in core. Nessun errore o salto. 14 min 19 s, coda 18 min 42 s. |
+
+In entrambe le configurazioni Gradle ha eseguito tutta la suite dell’app e riusato i risultati aggiornati degli altri moduli. Gli APK debug e il controllo del manifest release erano aggiornati. Non ho escluso prove. La prova AirPods è passata nella ripetizione e nella corsa senza Soloist. Resta il rischio di intermittenza descritto sopra. Nei due registri finali e negli XML dell’app non ho ritrovato né la riga troncata di Wrapped né l’errore di chiusura di `PlaybackServiceReviewTest`.
 
 ### File del giro 3
 
