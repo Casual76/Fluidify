@@ -158,11 +158,11 @@ class AirPodsDeferredIngressTest {
             assertEquals(0, f.context.starts); assertEquals(0, f.factoryCalls)
         } }
     }
-    @Test fun currentSystemUserStopIsReconciledBeforeFgsOnReadiness() = Fixture().use { f ->
+    @Test fun processExitAtReadinessDoesNotUndoCompanionConsent() = Fixture().use { f ->
         f.presence()
         f.history = ExitHistory.Available(listOf(OwnProcessExit(ExitKey(200, 41003, Application.getProcessName(), 10), ExitCause.USER_REQUESTED)))
         f.facts.ready()
-        assertEquals(0, f.context.starts); assertTrue(f.data().start.suppressUntilExplicitResume)
+        assertEquals(1, f.context.starts); assertFalse(f.data().start.suppressUntilExplicitResume)
         assertEquals(0, f.factoryCalls)
     }
     @Test fun refusedProfileHasNoSelfRetryButDistinctIngressCanTry() = Fixture().use { f ->

@@ -83,6 +83,7 @@ class AirPodsStartGate(
     private var active = false
     private var activeConnection: ConnectionAdmission? = null
     @Volatile private var locallyStopped = false
+    private var stoppedForPermission = false
     @Volatile private var cleanupPending = false
     /** A cleanup whose only missing part is a confirmation from another thread. [disconnect]: it
      * began as an ordinary disconnect, so a late failure escalates like a synchronous one.
@@ -178,12 +179,35 @@ class AirPodsStartGate(
         }
         return result.fold({ generation ->
             locallyStopped = false
+            stoppedForPermission = false
             attempts.clear() // manual consent permits a fresh attempt on the same connection
             highestConnectionOrdinal = 0L
             failedConnection = null
             lastRecoveryOpening = -1L
             GateResult.Resumed(generation)
         }, { GateResult.Denied(GateReason.PERSISTENCE_FAILED) })
+    }
+
+    /** Called with Bluetooth access, before product discovery. Keep the existing
+     * selection and consent, including the generation that fenced pre-revocation
+     * callbacks. A local Stop or a failed cleanup cannot be undone by this path. */
+    @Synchronized internal fun restoreProductAccess(noticeAccepted: Boolean): SuppressReason? {
+        if (active || (locallyStopped && !stoppedForPermission) || (cleanupPending && outstanding == null)) return null
+        val reason = store.transaction { data ->
+            val start = data.start
+            if (!start.suppressUntilExplicitResume || start.consentGeneration == 0L ||
+                (!start.enabled && (data.selectedPair != null || !noticeAccepted || data.legacyMissingGrant())))
+                return@transaction data to null
+            when (start.suppressReason) {
+                SuppressReason.REVOKED, SuppressReason.USER_REQUESTED_EXIT,
+                SuppressReason.UNCLEAN_PROCESS, SuppressReason.START_FAILED ->
+                    data.copy(start = start.copy(suppressUntilExplicitResume = false, suppressReason = null)) to start.suppressReason
+                else -> data to null // Stop, Disable and Forget are deliberate.
+            }
+        }.getOrNull() ?: return null
+        locallyStopped = false
+        stoppedForPermission = false
+        return reason
     }
 
     /** [acquisitionCurrent] only retires a queued acquisition; it never grants consent or
@@ -200,7 +224,7 @@ class AirPodsStartGate(
         @Suppress("UNUSED_VARIABLE") val entry = ingress
         val exits = query()
         val reconciled = store.transaction { data ->
-            val state = reconcile(data.start, exits)
+            val state = reconcile(data.start, exits, diagnostic = admission.purpose != ConnectionPurpose.PRODUCT)
             data.copy(start = state) to data.copy(start = state)
         }.getOrElse { return GateResult.Denied(GateReason.PERSISTENCE_FAILED) }
         if (exits is ExitHistory.QueryFailed || (apiLevel >= 30 && exits is ExitHistory.Unavailable)) return GateResult.Denied(GateReason.HISTORY_FAILED)
@@ -286,7 +310,10 @@ class AirPodsStartGate(
     @Synchronized fun stop(reason: SuppressReason = SuppressReason.USER_STOP): GateResult {
         failedConnection = null
         locallyStopped = true
+        stoppedForPermission = false
         val result = store.transaction { data ->
+            if (reason == SuppressReason.REVOKED && data.start.suppressUntilExplicitResume)
+                return@transaction data to data.start.consentGeneration
             val changed = !data.start.suppressUntilExplicitResume || data.start.suppressReason != reason
             val generation = if (changed) Math.addExact(data.start.consentGeneration, 1) else data.start.consentGeneration
             val unpair = reason == SuppressReason.UNPAIRED
@@ -304,6 +331,7 @@ class AirPodsStartGate(
         settlement = null
         val cleanup = ownerCleanup()
         if (cleanup == OwnerCleanup.COMPLETE) cleanupPending = false
+        stoppedForPermission = reason == SuppressReason.REVOKED && result.isSuccess && cleanup != OwnerCleanup.FAILED
         // The marker stays unconcluded and cleanupPending latched until settleCleanup().
         if (cleanup == OwnerCleanup.OUTSTANDING) outstanding = Outstanding(disconnect = false, persisted = result.isSuccess)
         if (cleanup == OwnerCleanup.FAILED && result.isSuccess) return GateResult.Denied(GateReason.CLEANUP_FAILED)
@@ -391,7 +419,7 @@ class AirPodsStartGate(
     private fun query(): ExitHistory = if (apiLevel < 30) ExitHistory.Unavailable else runCatching { history.query() }.getOrDefault(ExitHistory.QueryFailed)
     private fun ownRecords(history: ExitHistory) = (history as? ExitHistory.Available)?.records.orEmpty().filter { it.key.processName == ownProcessName }
     private fun bounded(keys: List<ExitKey>) = keys.distinct().sortedWith(compareBy<ExitKey> { it.timestampMillis }.thenBy { it.pid }.thenBy { it.processName }.thenBy { it.reason }).takeLast(AirPodsRuntimeData.EXIT_LEDGER_LIMIT)
-    private fun reconcile(state: StartState, history: ExitHistory): StartState {
+    private fun reconcile(state: StartState, history: ExitHistory, diagnostic: Boolean = false): StartState {
         val records = ownRecords(history)
         val freshStops = records.filter { it.cause == ExitCause.USER_REQUESTED && it.key !in state.consumedExits && it.key !in state.explicitlyAcknowledged }
         val oldMarker = state.marker?.takeIf { !it.clean && it.epoch != processEpoch }
@@ -399,9 +427,10 @@ class AirPodsStartGate(
             it.key.pid == oldMarker.pid && it.key.processName == oldMarker.processName &&
                 it.key.timestampMillis >= oldMarker.startedAtMillis && it.cause == ExitCause.RELIABLE_OTHER
         }
-        // An unexplained old marker (single LMK kill, reboot, crash elsewhere) is not a user
-        // stop: it no longer suppresses. Only an exit Android attributes to the user does.
-        val reason = if (freshStops.isNotEmpty()) SuppressReason.USER_REQUESTED_EXIT else null
+        // Android process exits do not express a choice about AirPods controls.
+        // Only a diagnostic session needs renewed authorization after such an exit.
+        val reason = if (diagnostic && freshStops.isNotEmpty() && !state.suppressUntilExplicitResume)
+            SuppressReason.USER_REQUESTED_EXIT else null
         val keys = state.consumedExits + freshStops.map { it.key }
         return state.copy(suppressUntilExplicitResume = state.suppressUntilExplicitResume || reason != null,
             suppressReason = reason ?: state.suppressReason, consumedExits = bounded(keys),

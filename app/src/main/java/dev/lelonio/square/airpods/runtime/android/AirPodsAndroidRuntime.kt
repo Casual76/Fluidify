@@ -77,7 +77,10 @@ class AirPodsAndroidController internal constructor(
         android.util.Log.e("AirPods", "PROCESS_WORKER_FAILED (${error.javaClass.simpleName})")
         fail("PROCESS_WORKER_FAILED")
     })
-    val store = scratchStore ?: AirPodsRuntimeStore(persistenceOverride ?: SharedPreferencesRuntimePersistence(context.getSharedPreferences("airpods_runtime_v1", Context.MODE_PRIVATE)))
+    val store = scratchStore ?: AirPodsRuntimeStore(persistenceOverride ?: SharedPreferencesRuntimePersistence(
+        context.getSharedPreferences("airpods_runtime_v1", Context.MODE_PRIVATE))) { reason ->
+        android.util.Log.i("AirPods", "Control stopped reason=$reason")
+    }
     private val repository = AirPodsRepository(processScope, AirPodsClock { SystemClock.elapsedRealtime() }, observer = observer,
         valueStore = if (testPermit != null || scratchStore != null || persistenceOverride != null) AirPodsPairValueStore()
         else AirPodsPairValueStore(SharedPreferencesPairValuePersistence(
@@ -524,6 +527,15 @@ class AirPodsAndroidController internal constructor(
         } }
     }
 
+    private fun restoreProductAccess() {
+        if (testPermit != null || !facts.permitted() ||
+            store.snapshot().getOrNull()?.start?.suppressUntilExplicitResume != true) return
+        val accepted = context.getSharedPreferences("airpods_access", Context.MODE_PRIVATE)
+            .getBoolean("noticeAccepted", false)
+        val reason = gate.restoreProductAccess(accepted) ?: return
+        android.util.Log.i("AirPods", "Control access restored reason=$reason")
+    }
+
     /**
      * A2DP can be cold at boot, at the end of the permission dialog and even at the
      * Bluetooth broadcast. Hold the receiver only for this bounded query. The intent's
@@ -537,6 +549,7 @@ class AirPodsAndroidController internal constructor(
             updateConnectionReceiver()
             return@withContext
         }
+        restoreProductAccess()
         var before = store.snapshot().getOrNull() ?: return@withContext
         if (before.selectedPair == null && (before.start == StartState() || before.legacyMissingGrant())) {
             // Neither a receiver nor a passive opening can supply the first acknowledgement.
@@ -983,6 +996,7 @@ class AirPodsAndroidController internal constructor(
         withContext(Dispatchers.IO) {
             if (disposed || testPermit != null || !migrate() || !foreground.isCurrentForeground(epoch)) return@withContext
             refresh(StartIngress.APP_OPEN, allowAcquisition = false)
+            restoreProductAccess()
             val snapshot = store.snapshot().getOrNull() ?: return@withContext
             val selected = snapshot.selectedPair
             if (selected == null || snapshot.pairs[selected]?.verification == null ||
@@ -1318,8 +1332,11 @@ class AirPodsAndroidController internal constructor(
             acquisitionCurrent = { discovery?.current() != false && startingAppOpening?.let(::appOpeningCurrent) != false &&
                 startingExplicitStart?.let(::explicitStartCurrent) != false })
         if (result == GateResult.Denied(GateReason.START_FAILED)) recordControlFailure("CONTROL_START_FAILED", foregroundAtStart)
-        else if (result is GateResult.Started && mutableRuntime.value.controlRecovery == ControlChannelRecovery.WAITING)
-            mutableRuntime.value = mutableRuntime.value.copy(controlRecovery = ControlChannelRecovery.RECONNECTING)
+        else if (result is GateResult.Started) {
+            if (testPermit == null) android.util.Log.i("AirPods", "Control started reason=$ingress")
+            if (mutableRuntime.value.controlRecovery == ControlChannelRecovery.WAITING)
+                mutableRuntime.value = mutableRuntime.value.copy(controlRecovery = ControlChannelRecovery.RECONNECTING)
+        }
         return result
     } }
     private fun backgroundStartAllowed(ingress: StartIngress, data: AirPodsRuntimeData, address: PairAddress): Boolean {
@@ -1417,9 +1434,9 @@ class AirPodsAndroidController internal constructor(
             val data = store.snapshot().getOrNull()
             if (ticket == null && (data?.start?.suppressUntilExplicitResume == true ||
                 (selected == null && (data == null || data.start.consentGeneration == 0L)))) return@synchronized
-            // A revoked Bluetooth permission is a durable stop in this design: the
-            // session cannot lawfully continue and re-enabling is explicit. This is
-            // distinct from the instantaneous A2DP facts FIX-01 decoupled.
+            // Fence every old callback immediately. With no Bluetooth access the
+            // lifetime of this link cannot be observed across the permission dialog.
+            ticket?.let { lifetimes.observe(it.address, false) }
             invalidatePresence(); gate.stop(SuppressReason.REVOKED); return@synchronized
         }
         if (selected != null && facts.bond(selected) == BondFact.NONE) {

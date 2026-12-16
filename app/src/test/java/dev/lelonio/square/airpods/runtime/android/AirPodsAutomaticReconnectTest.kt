@@ -358,7 +358,7 @@ class AirPodsAutomaticReconnectTest {
         assertFalse(enabled())
     }
 
-    @Test fun preConsentExitDoesNotSuppressFirstGrantButLaterExitDoes() = Fixture(seedVerified = false).use { f ->
+    @Test fun processExitBeforeOrAfterFirstGrantDoesNotSuppressTheNextOpening() = Fixture(seedVerified = false).use { f ->
         val exit = OwnProcessExit(ExitKey(100, 123, Application.getProcessName(), 10), ExitCause.USER_REQUESTED)
         f.history = ExitHistory.Available(listOf(exit))
         f.facts.audio = listOf(ConnectedAudio(f.pair, true))
@@ -372,8 +372,9 @@ class AirPodsAutomaticReconnectTest {
         f.visible.value = true
         runBlocking { f.controller.appOpened() }
         f.system()
-        assertEquals(1, f.context.starts)
-        assertEquals(SuppressReason.USER_REQUESTED_EXIT, f.data().start.suppressReason)
+        assertEquals(2, f.context.starts)
+        assertNull(f.data().start.suppressReason)
+        assertTrue(f.controller.hasAdmission())
     }
 
     @Test fun failedProbeRetriesOncePerNewOpeningOnSameAudioLink() = Fixture(seedVerified = false).use { f ->
@@ -432,10 +433,12 @@ class AirPodsAutomaticReconnectTest {
             f.facts.permission = false
             f.broadcast()
             f.system(boot = true)
-            f.facts.permission = true
-            f.system()
             assertEquals(2, f.context.starts)
             assertEquals(SuppressReason.REVOKED, f.data().start.suppressReason)
+            f.facts.permission = true
+            f.system()
+            assertEquals(3, f.context.starts)
+            assertNull(f.data().start.suppressReason)
         }
     }
 
@@ -484,12 +487,13 @@ class AirPodsAutomaticReconnectTest {
         if (revoke) {
             assertEquals(SuppressReason.REVOKED, f.data().start.suppressReason)
             f.facts.permission = true
+            assertFalse(f.controller.hasAdmission())
             f.system()
-            assertEquals(1, f.context.starts)
+            assertEquals(2, f.context.starts)
         }
     }
 
-    @Test fun revocationDuringColdProfileWaitBlocksLaterSystemConnection() = Fixture().use { f ->
+    @Test fun revocationDuringColdProfileWaitNeedsRestoredPermissionAndFreshDiscovery() = Fixture().use { f ->
         f.controller.store.transaction { AirPodsRuntimeData(pocMigrationCompleted = true) to Unit }.getOrThrow()
         f.grant()
         f.facts.audio = null
@@ -502,11 +506,13 @@ class AirPodsAutomaticReconnectTest {
             f.facts.ready()
             probe.join()
             assertNull(f.data().selectedPair)
+            assertEquals(0, f.context.starts)
+            assertEquals(SuppressReason.REVOKED, f.data().start.suppressReason)
             f.facts.permission = true
             f.facts.audio = listOf(renamed)
             f.controller.discover(fromSystem = true)
-            assertEquals(0, f.context.starts)
-            assertEquals(SuppressReason.REVOKED, f.data().start.suppressReason)
+            assertEquals(1, f.context.starts)
+            assertNull(f.data().start.suppressReason)
         }
     }
 
@@ -687,10 +693,12 @@ class AirPodsAutomaticReconnectTest {
         runBlocking { f.controller.permissionsChanged() }
         f.facts.permission = true
         f.controller.controlChannelFailed(old)
-        f.system(previous = BluetoothProfile.STATE_CONNECTING)
         assertEquals(SuppressReason.REVOKED, f.data().start.suppressReason)
         assertFalse(f.controller.hasAdmission())
         assertEquals(1, f.context.starts)
+        f.system(previous = BluetoothProfile.STATE_CONNECTING)
+        assertEquals(2, f.context.starts)
+        assertTrue(f.controller.hasAdmission())
     }
 
     @Test fun anEarlyReconnectSurvivesSlowEofAndIsConsumedOnlyOnce() = Fixture().use { f ->
@@ -892,8 +900,10 @@ class AirPodsAutomaticReconnectTest {
                 "stop" -> runBlocking { f.controller.stopControls() }
                 "permission" -> f.facts.permission = false
                 "audio" -> f.facts.audio = emptyList()
-                "exit" -> f.history = ExitHistory.Available(listOf(OwnProcessExit(
-                    ExitKey(100, 123, Application.getProcessName(), 10), ExitCause.USER_REQUESTED)))
+                "exit" -> {
+                    runBlocking { f.controller.stopControls() }
+                    f.connectedAfterProcessDeath()
+                }
             }
             val service = Robolectric.buildService(AirPodsControlService::class.java).create()
             ReflectionHelpers.setStaticField(AirPodsAndroidRuntime::class.java, "installed", f.controller)
@@ -910,7 +920,7 @@ class AirPodsAutomaticReconnectTest {
                 assertFalse(blocked, f.controller.hasAdmission())
                 assertEquals(0, f.context.starts)
                 if (blocked == "permission") assertEquals(SuppressReason.REVOKED, f.data().start.suppressReason)
-                if (blocked == "exit") assertEquals(SuppressReason.USER_REQUESTED_EXIT, f.data().start.suppressReason)
+                if (blocked == "exit") assertEquals(SuppressReason.USER_STOP, f.data().start.suppressReason)
             } finally {
                 ReflectionHelpers.setStaticField(AirPodsAndroidRuntime::class.java, "installed", null)
                 service.destroy()
@@ -918,7 +928,7 @@ class AirPodsAutomaticReconnectTest {
         }
     }
 
-    @Test fun userExitOrRevocationBeforeFirstPairCanBeAcknowledgedExplicitly() {
+    @Test fun consentedDiscoveryResumesAfterExitOrRestoredAccessEvenBeforeFirstPair() {
         for (reason in listOf(SuppressReason.USER_REQUESTED_EXIT, SuppressReason.REVOKED)) Fixture(seedVerified = false).use { f ->
             f.grant()
             if (reason == SuppressReason.USER_REQUESTED_EXIT) {
@@ -932,9 +942,8 @@ class AirPodsAutomaticReconnectTest {
             f.facts.profile = ProfileConnection.CONNECTED
             f.facts.audio = listOf(ConnectedAudio(f.pair, true))
             f.system()
-            assertEquals(reason, f.data().start.suppressReason)
-            assertFalse(f.controller.hasAdmission())
-            runBlocking { f.controller.enableOrResume() }
+            assertNull(f.data().start.suppressReason)
+            assertEquals(1, f.context.starts)
             assertTrue(f.controller.hasAdmission())
             assertNull(f.data().selectedPair)
         }

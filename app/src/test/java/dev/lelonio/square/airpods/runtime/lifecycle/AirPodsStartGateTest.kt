@@ -52,13 +52,13 @@ class AirPodsStartGateTest {
         }
         assertEquals(0, f.starts)
     }
-    @Test fun taskManagerExitBlocksThreeConcurrentIngressesBeforeAnyAcquire() {
+    @Test fun threeConcurrentIngressesAfterProcessExitAcquireExactlyOnce() {
         val f = Fixture(); f.prepare(); f.resume()
         f.exits = ExitHistory.Available(listOf(f.userExit()))
         concurrent(f)
-        assertEquals(0, f.starts)
+        assertEquals(1, f.starts)
         val state = f.store.snapshot().getOrThrow().start
-        assertTrue(state.suppressUntilExplicitResume)
+        assertFalse(state.suppressUntilExplicitResume)
         assertEquals(listOf(f.userExit().key), state.consumedExits)
     }
     @Test fun threeConcurrentIngressesAcquireExactlyOnce() {
@@ -74,17 +74,19 @@ class AirPodsStartGateTest {
             start.countDown(); jobs.forEach { it.get(3, TimeUnit.SECONDS) }
         } finally { pool.shutdownNow() }
     }
-    @Test fun sameAcknowledgedEventDoesNotResuppressButNewEventWithReusedPidDoes() {
+    @Test fun newExitWithReusedPidIsConsumedWithoutStoppingControls() {
         val f = Fixture(); f.prepare(); f.exits = ExitHistory.Available(listOf(f.userExit()))
         f.resume(); assertTrue(f.attempt() is GateResult.Started)
         f.disconnect()
         f.exits = ExitHistory.Available(listOf(f.userExit(), f.userExit(time = 201)))
-        denied(GateReason.SUPPRESSED, f.attempt("real-connection-2"))
-        assertEquals(1, f.starts)
+        assertTrue(f.attempt("real-connection-2") is GateResult.Started)
+        assertEquals(2, f.starts)
+        assertTrue(f.userExit(time = 201).key in f.store.snapshot().getOrThrow().start.consumedExits)
     }
-    @Test fun processRestartKeepsSuppressionEvenWhenEventWasConsumed() {
+    @Test fun processRestartKeepsExplicitStopEvenWhenExitWasConsumed() {
         val first = Fixture(); first.prepare(); first.resume()
         first.exits = ExitHistory.Available(listOf(first.userExit())); first.attempt()
+        first.gate.stop()
         val next = Fixture(first.disk, "epoch-B")
         next.exits = first.exits; denied(GateReason.SUPPRESSED, next.attempt())
         next.resume(); assertTrue(next.attempt() is GateResult.Started)
@@ -172,14 +174,17 @@ class AirPodsStartGateTest {
         assertTrue(f.store.snapshot().getOrThrow().pairs.isEmpty())
         assertFalse(f.store.snapshot().getOrThrow().start.enabled)
     }
-    @Test fun ledgerIsBoundedAndSameTimestampDifferentIdentityIsNewStop() {
+    @Test fun ledgerIsBoundedAndSameTimestampDifferentIdentityIsRecorded() {
         val f = Fixture(); f.prepare()
         f.exits = ExitHistory.Available((1..100).map { f.userExit(it.toLong()) }); f.resume()
         assertEquals(64, f.store.snapshot().getOrThrow().start.consumedExits.size)
         assertTrue(f.store.snapshot().getOrThrow().start.ledgerTruncated)
         // Drop old history, then add a different PID at the SAME timestamp.
         f.exits = ExitHistory.Available(listOf(f.userExit(100), f.userExit(100, pid = 9)))
-        denied(GateReason.SUPPRESSED, f.attempt())
+        assertTrue(f.attempt() is GateResult.Started)
+        val ledger = f.store.snapshot().getOrThrow().start.consumedExits
+        assertEquals(64, ledger.size)
+        assertTrue(f.userExit(100, pid = 9).key in ledger)
     }
     @Test fun admissionRequiresSetupBondPermissionRealConnectionAndFgsEligibility() {
         val f = Fixture(); f.prepare(); f.resume(); val a = f.admission()

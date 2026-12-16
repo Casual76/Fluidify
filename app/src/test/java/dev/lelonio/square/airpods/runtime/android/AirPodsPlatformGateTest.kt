@@ -7,7 +7,7 @@ import org.junit.Test
 
 /** PREPARED, NOT EXECUTED. Ordinary operations share C4 without acquiring AACP. */
 class AirPodsPlatformGateTest {
-    @Test fun platformAuthorizationReconcilesNewStopAndCannotClearIt() {
+    @Test fun platformAuthorizationIgnoresProcessDeathAndHonorsAnExplicitStop() {
         var bytes: ByteArray? = null
         val store = AirPodsRuntimeStore(object : RuntimePersistence {
             override fun read() = bytes
@@ -17,7 +17,7 @@ class AirPodsPlatformGateTest {
         val gate = AirPodsStartGate(store, { history }, { 100L }, "platform", 41993, "own", 35,
             object : RuntimeOwnerFacade {
                 override fun start(admission: ConnectionAdmission, generation: Long): Boolean = error("No acquisition")
-                override fun stop() = error("No owner callback")
+                override fun stop() = Unit
             })
         val pair = PairAddress("11:22:33:44:55:66")
         store.select(pair).getOrThrow(); gate.explicitConsent(StartIngress.EXPLICIT_ENABLE)
@@ -25,9 +25,11 @@ class AirPodsPlatformGateTest {
         assertNull(gate.platformAuthorization(pair, consent))
         assertNull(store.snapshot().getOrThrow().start.marker)
         history = ExitHistory.Available(listOf(OwnProcessExit(ExitKey(101, 41993, "own", 10), ExitCause.USER_REQUESTED)))
-        assertEquals(GateReason.SUPPRESSED, gate.platformAuthorization(pair, consent))
-        assertEquals(GateReason.SUPPRESSED, gate.platformAuthorization(pair, consent))
-        assertTrue(store.snapshot().getOrThrow().start.suppressUntilExplicitResume)
+        assertNull(gate.platformAuthorization(pair, consent))
         assertEquals(consent, store.snapshot().getOrThrow().start.consentGeneration)
+        gate.stop()
+        history = ExitHistory.Available(listOf(OwnProcessExit(ExitKey(102, 41993, "own", 10), ExitCause.USER_REQUESTED)))
+        repeat(2) { assertEquals(GateReason.SUPPRESSED, gate.platformAuthorization(pair, consent)) }
+        assertEquals(SuppressReason.USER_STOP, store.snapshot().getOrThrow().start.suppressReason)
     }
 }
