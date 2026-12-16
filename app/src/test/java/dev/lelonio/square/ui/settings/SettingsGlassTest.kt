@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -21,26 +22,48 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import dev.antigravity.fluidengine.account.AccountState
+import dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsConfig
+import dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsTags
+import dev.antigravity.fluidengine.diagnostics.testing.FluidDiagnosticsTesting
+import dev.antigravity.fluidengine.foundation.EngineConfig
+import dev.antigravity.fluidengine.foundation.lab.FluidExperimentRequirement
+import dev.antigravity.fluidengine.foundation.lab.FluidLab
+import dev.antigravity.fluidengine.foundation.lab.FluidLabStore
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassPreference
 import dev.antigravity.fluidengine.ui.fluid.FluidSliderRow
+import dev.antigravity.fluidengine.ui.fluid.FluidSystemContrast
 import dev.antigravity.fluidengine.ui.fluid.FluidToggleRow
 import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasIsGlass
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassPreference
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidReduceTransparency
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidSystemContrast
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
+import dev.antigravity.fluidengine.ui.fluid.lab.FluidLabTags
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
+import dev.lelonio.square.FluidifyExperiments
+import dev.lelonio.square.R
 import dev.lelonio.square.captureForPixels
-import dev.lelonio.square.ui.FluidifyTrace
+import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.data.HistoryArchiveEntry
+import dev.lelonio.square.data.HistorySession
+import dev.lelonio.square.data.ListeningEvent
 import dev.lelonio.square.ui.Oklch
-import dev.lelonio.square.ui.RecompositionMark
+import dev.lelonio.square.ui.library.history.ListeningHistoryPage
+import dev.lelonio.square.ui.library.history.ListeningHistoryPhase
+import dev.lelonio.square.ui.library.history.ListeningHistoryRequest
+import dev.lelonio.square.ui.library.history.ListeningHistoryState
 import dev.lelonio.square.ui.theme.SquareTheme
 import dev.lelonio.square.ui.veilStops
 import java.io.File
@@ -73,18 +96,24 @@ class SettingsGlassTest {
     )
 
     @Composable
-    private fun Page(sample: Sample, content: @Composable () -> Unit) {
+    private fun Page(
+        sample: Sample,
+        contrast: Float = FluidSystemContrast.Standard,
+        content: @Composable () -> Unit,
+    ) {
         SquareTheme(seed = sample.cover, darkTheme = sample.dark, amoled = sample.black, systemBars = false) {
-            MaterialTheme(colorScheme = settingsColors()) {
-                val ground = rememberGlassBackdrop()
-                Box(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxSize().glassBackdropSource(ground).background(sample.cover)
-                        .background(Brush.verticalGradient(*veilStops(!sample.dark, sample.black))))
-                    CompositionLocalProvider(
-                        LocalFluidCanvasBackdrop provides ground,
-                        LocalFluidGlassPreference provides sample.preference,
-                        content = content,
-                    )
+            val ground = rememberGlassBackdrop()
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().glassBackdropSource(ground).background(sample.cover)
+                    .background(Brush.verticalGradient(*veilStops(!sample.dark, sample.black))))
+                CompositionLocalProvider(
+                    LocalFluidCanvasBackdrop provides ground,
+                    LocalFluidGlassPreference provides sample.preference,
+                    LocalFluidSystemContrast provides contrast,
+                ) {
+                    MaterialTheme(colorScheme = settingsColors()) {
+                        Box(Modifier.fillMaxSize().settingsPageWash()) { content() }
+                    }
                 }
             }
         }
@@ -115,6 +144,12 @@ class SettingsGlassTest {
                             for ((_, veil) in veilStops(!sample.dark, sample.black)) {
                                 val page = veil.compositeOver(sample.cover)
                                 for (panel in listOf(tint.overlay.compositeOver(page), tint.fallback)) {
+                                    val title = colors.onSurface.compositeOver(panel)
+                                    val subtitle = colors.onSurfaceVariant.compositeOver(panel)
+                                    check(Oklch.distance(title, subtitle) >= 0.02f &&
+                                        Oklch.contrast(title, panel) > Oklch.contrast(subtitle, panel)) {
+                                        "Indistinguishable title and subtitle: $sample on $panel"
+                                    }
                                     checkInk("title", colors.onSurface, panel)
                                     checkInk("subtitle", colors.onSurfaceVariant, panel)
                                     checkInk("accent", colors.primary, panel)
@@ -145,16 +180,18 @@ class SettingsGlassTest {
             // Fixed 360 dp / xhdpi layout. Compare solid strokes against the empty part of the
             // same scanline so changes to the wash do not count as a change of ink.
             fun pixel(x: Int, y: Int) = Color(bitmap.getPixel(x, y))
-            fun measure(name: String, xs: IntRange, ys: IntRange, backgroundX: Int = 310) {
+            fun measure(name: String, xs: IntRange, ys: IntRange, backgroundX: Int = 310): Float {
                 val contrast = ys.maxOf { y ->
                     val background = pixel(backgroundX, y)
                     xs.maxOf { x -> Oklch.contrast(pixel(x, y), background) }
                 }
                 minima[name] = minOf(minima[name] ?: Float.MAX_VALUE, contrast)
+                return contrast
             }
             try {
-                measure("title pixels", 74..190, 96..125)
-                measure("subtitle pixels", 74..162, 144..164)
+                val title = measure("title pixels", 74..190, 96..125)
+                val subtitle = measure("subtitle pixels", 74..162, 144..164)
+                assertTrue("$sample: title=$title subtitle=$subtitle", title > subtitle)
                 measure("Pampa subtitle", 190..410, 866..889, 552)
                 measure("avatar", 98..126, 840..872, 92)
                 measure("chevron", 622..636, 120..144)
@@ -178,22 +215,189 @@ class SettingsGlassTest {
         // The engine deliberately draws fine separators and muted tracks. Check that they
         // survive rendering, without treating them as text or claiming 3:1 for these marks.
         for (name in listOf("divider", "switch off track", "slider track")) {
-            assertTrue("$name: $minima", minima.getValue(name) > 1f)
+            assertTrue("$name: $minima", minima.getValue(name) >= 1.1f)
+        }
+    }
+
+    @Test fun sectionHeaderAndFootnoteReadOnThePageEvenWhenOnlyTheGlassGetsDenser() {
+        val sample = mutableStateOf(Sample(Theme.Dark, covers[1], 0f))
+        val contrast = mutableStateOf(FluidSystemContrast.Medium)
+        compose.setContent {
+            Page(sample.value, contrast.value) {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 90.dp)) {
+                    Section("TEMA", "Nota sulla pagina") { InfoRow("App", "Fluidify") }
+                }
+            }
+        }
+        val output = File("build/settings-glass/captions").apply { mkdirs() }
+        var weakest = Float.MAX_VALUE
+        for (theme in Theme.entries) for ((index, cover) in covers.withIndex()) {
+            for (level in listOf(FluidSystemContrast.Standard, FluidSystemContrast.Medium)) {
+                compose.runOnIdle {
+                    sample.value = Sample(theme, cover, 0f)
+                    contrast.value = level
+                }
+                val file = File(output, "$theme-$index-$level.png")
+                compose.onRoot().captureForPixels(file.path)
+                val image = BitmapFactory.decodeFile(file.path)
+                try {
+                    // Both labels are short. The right edge of the same line is bare artwork.
+                    for (text in listOf("TEMA", "Nota sulla pagina")) {
+                        val bounds = compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot
+                        val ratio = (bounds.top.toInt() until bounds.bottom.toInt()).maxOf { y ->
+                            val page = Color(image.getPixel(image.width - 30, y))
+                            (bounds.left.toInt() until image.width / 2).maxOf { x ->
+                                Oklch.contrast(Color(image.getPixel(x, y)), page)
+                            }
+                        }
+                        assertTrue("${file.name} $text: $ratio", ratio >= 4.5f)
+                        weakest = minOf(weakest, ratio)
+                        if (theme == Theme.Dark && index == 1 && level == FluidSystemContrast.Medium) {
+                            println("SettingsGlass: dark, cream, medium contrast, $text: $ratio")
+                        }
+                    }
+                } finally {
+                    image.recycle()
+                }
+            }
+        }
+        println("SettingsGlass: weakest page caption $weakest")
+    }
+
+    private enum class Surface { Settings, Data, History }
+
+    @Test fun labDiagnosticsAndHistoryUseTheFilmOnlyWithACanvasAndTransparencyEnabled() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val diagnostics = FluidDiagnosticsTesting.create(context, FluidDiagnosticsConfig("Fluidify"))
+        val experiment = FluidifyExperiments.soloist(
+            runtimePresent = { true },
+            arm64 = FluidExperimentRequirement.arm64 { listOf("arm64-v8a") },
+        )
+        val lab = FluidLab(listOf(experiment), FluidLabStore.inMemory())
+        val cover = covers.first()
+        val theme = mutableStateOf(Theme.Light)
+        val canvas = mutableStateOf(false)
+        val reduced = mutableStateOf(false)
+        val surface = mutableStateOf(Surface.Settings)
+        val history = ListeningHistoryState(
+            request = ListeningHistoryRequest(HistorySession(), "", 0, 0),
+            phase = ListeningHistoryPhase.READY,
+            entries = listOf(HistoryArchiveEntry(ListeningEvent("1", CatalogTrack("spotify:track:1", "Song", "Artist"), 1000), 1000)),
+        )
+        val output = File("build/settings-glass/groups").apply { mkdirs() }
+        var fill = Color.Unspecified
+        compose.setContent {
+            SquareTheme(cover, darkTheme = theme.value != Theme.Light, amoled = theme.value == Theme.Black, systemBars = false) {
+                val ground = rememberGlassBackdrop()
+                val solid = MaterialTheme.colorScheme.surfaceContainerLow
+                val film = GlassDefaults.contentTint().overlay
+                fill = if (canvas.value && !reduced.value) film else solid
+                check(solid.alpha == 1f && film.alpha > 0f && film.alpha < 1f)
+                check(Oklch.distance(solid, film.compositeOver(cover)) > 0.02f)
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().glassBackdropSource(ground).background(cover))
+                    CompositionLocalProvider(
+                        LocalFluidCanvasBackdrop provides ground.takeIf { canvas.value },
+                        LocalFluidReduceTransparency provides reduced.value,
+                    ) {
+                        when (surface.value) {
+                            Surface.Data -> SettingsDiagnosticsPage(diagnostics) {}
+                            Surface.History -> ListeningHistoryPage(history, {}, {}, {}, {})
+                            Surface.Settings -> MaterialTheme(colorScheme = settingsColors()) {
+                                Column(Modifier.padding(20.dp)) {
+                                    SettingsExperiments(lab) {}
+                                    SettingsDiagnosticsGroup(diagnostics) {}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val backgrounds = listOf(false to false, true to false, true to true)
+        for (mode in Theme.entries) for ((withCanvas, reduce) in backgrounds) for (screen in Surface.entries) {
+            compose.runOnIdle {
+                theme.value = mode
+                canvas.value = withCanvas
+                reduced.value = reduce
+                surface.value = screen
+            }
+            val rows = when (screen) {
+                Surface.Data -> listOf(
+                    compose.onNodeWithText(context.getString(R.string.component_diag_crashes)),
+                    compose.onNodeWithText(context.getString(R.string.component_diag_private)),
+                )
+                Surface.History -> listOf(compose.onNodeWithText("Song"))
+                Surface.Settings -> listOf(
+                    compose.onNodeWithTag(FluidLabTags.Section),
+                    compose.onNodeWithTag(FluidDiagnosticsTags.Toggle),
+                    compose.onNodeWithTag(FluidDiagnosticsTags.DataRow),
+                )
+            }
+            val file = File(output, "$screen-$mode-canvas-$withCanvas-reduced-$reduce.png")
+            compose.onRoot().captureForPixels(file.path)
+            val bitmap = BitmapFactory.decodeFile(file.path)
+            try {
+                for (row in rows) {
+                    // Inside the group's left margin, 8 dp beyond the page's 20 dp inset.
+                    val y = row.fetchSemanticsNode().boundsInRoot.center.y.toInt()
+                    val actual = Color(bitmap.getPixel(56, y))
+                    val expected = fill.compositeOver(Color(bitmap.getPixel(8, y)))
+                    assertTrue("${file.name} y=$y: $actual vs $expected", Oklch.distance(actual, expected) < 0.01f)
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        compose.runOnIdle { surface.value = Surface.Settings }
+        val note = compose.onNodeWithText(context.getString(R.string.lab_section_footnote))
+        note.assertExists()
+        compose.runOnIdle {
+            lab.applyRemote(EngineConfig(flags = mapOf("experiment.soloist.hidden" to true), fetchedAtEpochMillis = 1))
+        }
+        compose.onNodeWithTag(FluidLabTags.Section).assertDoesNotExist()
+        note.assertDoesNotExist()
+    }
+
+    @Test fun watchErrorsOpenOnThePageOutsideTheUpdateGlass() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        compose.setContent {
+            Page(Sample(Theme.Dark, covers.first(), 1f)) {
+                Column {
+                    WatchUpdateGroup(allowInstall = true, installForm = {
+                        check(!LocalFluidCanvasIsGlass.current)
+                        check(LocalFluidCanvasBackdrop.current != null)
+                        WatchInstallField("", {}, R.string.watch_install_address, R.string.watch_install_not_found)
+                        WatchInstallField("", {}, R.string.watch_install_code, R.string.salto_watch_code_invalid)
+                    }) { open ->
+                        check(LocalFluidCanvasIsGlass.current)
+                        InfoRow("App", "Fluidify")
+                        if (open != null) ActionRow("Install", false, open)
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Install").performClick().assertDoesNotExist()
+        for (message in listOf(R.string.watch_install_not_found, R.string.salto_watch_code_invalid)) {
+            compose.onNodeWithText(context.getString(message), useUnmergedTree = true).assertExists()
         }
     }
 
     @Test fun openingAndScrollingGlassGroupsCostsNoExtraRowCompositions() {
         val glass = mutableStateOf<Boolean?>(null)
-        FluidifyTrace.resetCounts()
+        // Local counters also run in release, where the app turns off FluidifyTrace.
+        val pageRuns = IntArray(2)
+        val groupRuns = Array(2) { IntArray(24) }
         compose.setContent {
             Page(Sample(Theme.Light, covers.first(), 1f)) {
                 glass.value?.let { enabled ->
                     key(enabled) {
-                        RecompositionMark("page-$enabled")
+                        val variant = if (enabled) 1 else 0
+                        SideEffect { pageRuns[variant]++ }
                         LazyColumn(Modifier.testTag("settings")) {
                             items(24, key = { it }) { index ->
                                 val rows: @Composable ColumnScope.() -> Unit = {
-                                    RecompositionMark("rows-$enabled-$index")
+                                    SideEffect { groupRuns[variant][index]++ }
                                     check(LocalFluidCanvasIsGlass.current == enabled)
                                     FluidListRow("Account $index", "Spotify", onClick = {})
                                     FluidListDivider()
@@ -210,12 +414,13 @@ class SettingsGlassTest {
         fun counts(enabled: Boolean): List<Int> {
             compose.runOnIdle { glass.value = enabled }
             compose.waitForIdle()
-            val opened = FluidifyTrace.count("rows-$enabled-0")
+            val variant = if (enabled) 1 else 0
+            val opened = groupRuns[variant][0]
             for (index in listOf(1, 2, 6, 12, 20, 0)) compose.onNodeWithTag("settings").performScrollToIndex(index)
             compose.waitForIdle()
-            val rowRuns = (0..23).sumOf { FluidifyTrace.count("rows-$enabled-$it") }
+            val rowRuns = groupRuns[variant].sum()
             assertTrue(opened > 0 && rowRuns > opened)
-            return listOf(opened, FluidifyTrace.count("page-$enabled"), rowRuns)
+            return listOf(opened, pageRuns[variant], rowRuns)
         }
         val before = counts(false)
         val after = counts(true)
