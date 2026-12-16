@@ -289,6 +289,28 @@ class AirPodsAutomaticReconnectTest {
         assertNull(f.data().start.suppressReason)
     }
 
+    @Test fun explicitResumeRemainsAvailableAfterStoppingAnUnverifiedSelection() = Fixture(seedVerified = false).use { f ->
+        f.grant()
+        f.facts.profile = ProfileConnection.CONNECTED
+        f.facts.audio = listOf(ConnectedAudio(f.pair, true))
+        f.controller.setSetupVisible(true)
+        val host = dev.lelonio.square.ui.airpods.host.AirPodsHost(f.context, f.controller)
+        try {
+            runBlocking {
+                f.controller.selectPair(f.pair).getOrThrow()
+                assertTrue(f.controller.beginVerification() is GateResult.Started)
+                f.controller.stopControls()
+                host.refresh()
+                assertTrue(host.state.value.allowed("setup.RESUME"))
+                assertFalse(host.state.value.allowed("setup.VERIFY_SELECTED"))
+                assertEquals(SuppressReason.USER_STOP, f.data().start.userStop)
+                assertTrue(f.controller.enableOrResume() is GateResult.Resumed)
+            }
+            assertTrue(f.controller.admittedTicket()?.provisional == true)
+            assertFalse(f.data().start.blocked)
+        } finally { host.close() }
+    }
+
     @Test fun leavingPairVerificationNeverStopsTheNextLink() = Fixture().use { f ->
         f.visible.value = true
         f.audioOn()
