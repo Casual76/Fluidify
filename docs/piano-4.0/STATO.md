@@ -264,6 +264,20 @@ Le bozze FY delle prestazioni (`PRESTAZIONI.md`) e quelle che porterà l'agganci
   
   Controllo di riserva ogni 30 min, anche sulle corse del merge.
 - **Corse complete del merge `5c8310ab` (16:2x, VM): verdi.** Senza Soloist 3.171/3.171; con Soloist 3.613/3.614; Rust 69/69. L'unica caduta è `S25DiscoveryTest.verifiedPairReturningDuringProbeRetainsPriority` (timeout, `stage=CLOSED`), che ripetuta da sola passa: è intermittente e l'ho passata al giro 5 AirPods. Engine avvisato.
+- **Prova sull'S25 della sera, 16:55–17:10, build `5c8310ab`** (`ESITI-16-12-SERA.md`). Post-check dell'engine PASS; la `.e4` resta installata (Alessio).
+  - **OK:**
+    - R1: riscaldamento all'apertura, spegnimento dopo 60 s, Play dritto su Soloist;
+    - pausa di 37 s e ripresa allo stesso punto;
+    - immagine AirPods intera;
+    - avviso «una sola app» prima della finestra di Android.
+  - **S2 col Soloist vero:**
+    - la pagina di un brano più `add_to_queue` funziona la prima volta;
+    - le aggiunte però **restano nella coda utente** a ogni Play successivo, quindi mismatch, ritorno a librespot rifiutato («another device has playback») e silenzio; nel Daily Mix suonano i resti della ricerca;
+    - con il ripeti di Soloist attivo, il contesto di un brano si ripete all'infinito;
+    - con OFF il ritorno a librespot parte dalla posizione vecchia.
+  - **AirPods:** «Arrestato» dopo l'aggiornamento e dopo Consenti; serve Riattiva.
+  - Risultati mandati ai thread del giro 5 alle 17:1x.
+  - **Errore mio:** un Back di troppo ha portato al launcher e ne ho letto l'elenco testuale (non salvato). Regola dell'engine: sul launcher niente snapshot, nemmeno testuale.
 - **Alessio ha staccato il telefono alle 15:5x**: tornerà disponibile quando ci saranno le correzioni da provare. Per la prova servirà una `.e4` debuggable compilata **sul PC**, con il suo accesso a Spotify e un abbinamento nuovo.
 
 **Promemoria di Alessio (14/12 ~15:55): VM per i lavori pesanti.** I grandi pacchetti con molte build (prestazioni, elementi vecchi, agganci, suite complete) vanno sulla VM Cloud, dove possibile; sul PC restano i dispositivi e gli APK `.e4` col certificato locale. VM `e65e3032-3940-4033-bd91-d85f785c8115`, progetto Fluidify `mcp:7b0392b7-bedf-4586-9304-5d46e6462fa8`. I due lavori già partiti sul PC (aggancio R38, correzione d'avvio) finiscono lì; il pacchetto d'interfaccia e quello delle prestazioni partiranno sulla VM.
