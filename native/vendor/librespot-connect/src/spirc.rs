@@ -954,6 +954,9 @@ impl SpircTask {
             SpircCommand::RefreshCluster => {
                 return self.handle_refresh_cluster().await;
             }
+            // Do not fall through to notify for an ignored, revoked load
+            // even if the device has also become inactive in the meantime.
+            SpircCommand::Load(_, _) if !self.connect_state.is_active() => return Ok(()),
             SpircCommand::Transfer(..) | SpircCommand::Activate(..) => {
                 warn!("SpircCommand::{cmd:?} will be ignored while already active")
             }
@@ -1006,7 +1009,9 @@ impl SpircTask {
             SpircCommand::SetVolume(volume) => self.set_volume(volume),
             SpircCommand::Load(command, local) => {
                 if local.enter().is_none() { return Ok(()); }
-                self.handle_load(command, None, None, Some(local)).await?;
+                if !self.handle_load(command, None, None, Some(local)).await? {
+                    return Ok(()); // revoked during resolution, nothing to publish
+                }
             }
         };
 
@@ -1850,21 +1855,62 @@ impl SpircTask {
         page: Option<ContextPage>,
         fallback_index: Option<usize>,
         local: Option<LocalPlayback>,
-    ) -> Result<(), Error> {
+    ) -> Result<bool, Error> {
+        // Resolve into a private queue. Neither the old context nor its
+        // pending pages/options may change until we still own playback.
+        let update_context = if matches!(cmd.context_options, Some(LoadContextOptions::Autoplay)) {
+            ContextType::Autoplay
+        } else {
+            ContextType::Default
+        };
+        let resolved = if let PlayContext::Uri(uri) = &cmd.context {
+            let fallback = match page.as_ref() {
+                Some(page) => ConnectState::find_valid_uri(Some(uri), Some(page))
+                    .ok_or_else(|| SpircError::InvalidUri(uri.clone()))?,
+                None => uri,
+            };
+            if self.connect_state.context_uri() == uri && fallback == uri &&
+                ConnectState::valid_resolve_uri(uri).is_some()
+            {
+                None
+            } else {
+                let mut resolver = self.context_resolver.for_replacement();
+                resolver.add(ResolveContext::from_uri(
+                    uri, fallback, update_context, ContextAction::Replace,
+                ));
+                let result = resolver.get_next_context(Vec::new).await;
+                Some((resolver, result))
+            }
+        } else {
+            None
+        };
+
+        // No await while applying a local command. A revocation even across a
+        // full handover and return leaves the complete old state intact.
+        let _grant = match local {
+            Some(local) => {
+                let Some(grant) = local.enter() else { return Ok(false); };
+                Some(grant)
+            }
+            None => None, // incoming Connect play
+        };
         self.connect_state
             .reset_context(if let PlayContext::Uri(ref uri) = cmd.context {
                 ResetContext::WhenDifferent(uri)
             } else {
                 ResetContext::Completely
             });
-
         self.connect_state.reset_options();
-
-        let autoplay = matches!(cmd.context_options, Some(LoadContextOptions::Autoplay));
         match cmd.context {
-            PlayContext::Uri(uri) => {
-                self.load_context_from_uri(uri, page.as_ref(), autoplay)
-                    .await?
+            PlayContext::Uri(_) => {
+                if !self.connect_state.is_active() {
+                    self.handle_activate();
+                }
+                self.connect_state.set_active_context(update_context);
+                if let Some((resolver, result)) = resolved {
+                    self.context_resolver = resolver;
+                    self.handle_next_context(result);
+                }
             }
             PlayContext::Tracks(tracks) => self.load_context_from_tracks(tracks, None)?,
             PlayContext::TracksIn {
@@ -1872,16 +1918,6 @@ impl SpircTask {
                 tracks,
             } => self.load_context_from_tracks(tracks, Some(context_uri))?,
         }
-
-        // A URI resolution can outlive a whole visit to Soloist. Recheck at
-        // the player boundary, including the stop on an empty context.
-        let _grant = match local {
-            Some(local) => {
-                let Some(grant) = local.enter() else { return Ok(()); };
-                Some(grant)
-            }
-            None => None, // incoming Connect play
-        };
         let cmd_options = cmd.options;
 
         self.connect_state.set_active_context(ContextType::Default);
@@ -1959,55 +1995,7 @@ impl SpircTask {
             self.handle_stop()
         }
 
-        Ok(())
-    }
-
-    async fn load_context_from_uri(
-        &mut self,
-        context_uri: String,
-        page: Option<&ContextPage>,
-        autoplay: bool,
-    ) -> Result<(), Error> {
-        if !self.connect_state.is_active() {
-            self.handle_activate();
-        }
-
-        let update_context = if autoplay {
-            ContextType::Autoplay
-        } else {
-            ContextType::Default
-        };
-
-        self.connect_state.set_active_context(update_context);
-
-        let fallback = match page {
-            // check that the uri is valid or the page has a valid uri that can be used
-            Some(page) => match ConnectState::find_valid_uri(Some(&context_uri), Some(page)) {
-                Some(ctx_uri) => ctx_uri,
-                None => return Err(SpircError::InvalidUri(context_uri).into()),
-            },
-            // when there is no page, the uri should be valid
-            None => &context_uri,
-        };
-
-        let current_context_uri = self.connect_state.context_uri();
-
-        if current_context_uri == &context_uri && fallback == context_uri {
-            debug!("context <{current_context_uri}> didn't change, no resolving required")
-        } else {
-            debug!("resolving context for load command");
-            self.context_resolver.clear();
-            self.context_resolver.add(ResolveContext::from_uri(
-                &context_uri,
-                fallback,
-                update_context,
-                ContextAction::Replace,
-            ));
-            let context = self.context_resolver.get_next_context(Vec::new).await;
-            self.handle_next_context(context);
-        }
-
-        Ok(())
+        Ok(true)
     }
 
     fn load_context_from_tracks(
@@ -2558,6 +2546,38 @@ impl OfflineCommands {
     pub fn new(session: Session, player: Arc<Player>) -> (Spirc, Self) {
         let (handle, task) = offline_spirc(session, player, false);
         (handle, Self(task))
+    }
+
+    #[doc(hidden)]
+    pub async fn check_revoked_load(&mut self) {
+        use std::sync::Mutex;
+        // Enter once at dequeue, then refuse the grant on return from the
+        // offline context lookup. No mock of handle_load or notify.
+        static CHECKS: Mutex<u64> = Mutex::new(0);
+        *CHECKS.lock().unwrap() = 0;
+        let local = LocalPlayback { generation: 1, admit: |_| {
+            let mut checks = CHECKS.lock().unwrap();
+            *checks += 1;
+            (*checks == 1).then_some(checks)
+        }};
+        self.0.load_context_from_tracks(
+            vec!["spotify:track:0000000000000000000001".to_owned()],
+            Some("spotify:playlist:original".to_owned()),
+        ).unwrap();
+        let state = &mut self.0.connect_state;
+        state.set_active(true);
+        state.set_shuffle(true);
+        state.set_repeat_context(true);
+        state.set_now(42);
+        let _ = self.0.handle_command(SpircCommand::Load(LoadRequest {
+            context: PlayContext::Uri("spotify:playlist:replacement".to_owned()),
+            options: LoadRequestOptions::default(),
+        }, local)).await;
+        assert_eq!(*CHECKS.lock().unwrap(), 2);
+        let state = &self.0.connect_state;
+        assert_eq!(state.context_uri(), "spotify:playlist:original");
+        assert!(state.shuffling_context() && state.repeat_context());
+        assert_eq!(state.notification_time(), 42);
     }
 
     #[doc(hidden)]

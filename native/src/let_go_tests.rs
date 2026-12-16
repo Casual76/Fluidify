@@ -384,3 +384,76 @@ fn local_play_and_load_waiting_in_spirc_cannot_restart_after_handover() {
     engine::play().unwrap();
     assert!(rt.block_on(commands.drain()).2);
 }
+
+#[test]
+fn refused_skips_leave_the_sink_open_and_new_skips_reach_the_device() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(60_000);
+    r.playing();
+    let rt = engine::runtime_handle().unwrap();
+    let mut commands = { let _enter = rt.enter(); host_device::held_queue(URI) };
+    host_device::told(CONNECTION).unwrap();
+    engine::set_keep_sounding(true);
+    for skip in [engine::next, engine::previous] {
+        assert!(skip().is_err());
+        assert!(engine::playback_armed(), "a rejected skip cannot mute the old track");
+    }
+    engine::set_keep_sounding(false);
+    engine::next().unwrap();
+    engine::previous().unwrap();
+    assert_eq!(rt.block_on(commands.drain()).0, ["Activate", "Next", "Activate", "Prev"]);
+}
+
+#[test]
+fn after_the_fade_librespot_pauses_and_late_pcm_cannot_reopen_the_sink() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(60_000);
+    r.playing();
+    engine::set_keep_sounding(true);
+    engine::set_soloist_owns(true);
+    assert!(engine::playback_armed());
+    engine::set_keep_sounding(false);
+    assert!(!engine::playback_armed());
+    r.next("local pause", |e| matches!(e, PlayerEvent::Paused { .. }).then_some(()));
+    engine::set_soloist_owns(false);
+    assert!(engine::playback_armed());
+}
+
+#[test]
+fn load_revoked_during_resolution_preserves_context_options_and_last_notification() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let _r = Rig::new(60_000);
+    let rt = engine::runtime_handle().unwrap();
+    let mut commands = { let _enter = rt.enter(); host_device::held_queue(URI) };
+    rt.block_on(commands.check_revoked_load());
+}
+
+#[test]
+fn first_play_on_a_paused_adoption_needs_the_source_until_playing() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(60_000);
+    r.playing();
+    r.player.pause();
+    r.next("paused before restart", |e| matches!(e, PlayerEvent::Paused { .. }).then_some(()));
+    r.settled();
+    let rt = engine::runtime_handle().unwrap();
+    let mut commands = { let _enter = rt.enter(); host_device::held_queue(URI) };
+    // Reproduce the race: the session still reports READY on this paused
+    // item when Soloist restarts. A trial now revokes the very first Play.
+    engine::play().unwrap();
+    engine::set_keep_sounding(true);
+    let (queued, active, _) = rt.block_on(commands.drain());
+    assert_eq!(&queued[..3], ["Adopt", "Activate", "Play"]);
+    assert!(!active);
+    engine::set_keep_sounding(false);
+    r.settled();
+    while let Ok(event) = r.heard.try_recv() {
+        assert!(!matches!(event, PlayerEvent::Playing { .. }));
+    }
+    // With the trial deferred, the same receiver actually starts the tone.
+    engine::play().unwrap();
+    let (queued, active, _) = rt.block_on(commands.drain());
+    assert_eq!(&queued[..3], ["Adopt", "Activate", "Play"]);
+    assert!(active);
+    r.next("first play", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
+}

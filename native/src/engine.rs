@@ -146,6 +146,12 @@ pub fn set_keep_sounding(on: bool) {
     // The trial itself can last longer than LOAD_ACK. Only the audio already
     // playing should continue, never a delayed reload of the outgoing queue.
     let was = change_owner(&librespot_connect::KEEP_SOUNDING, on);
+    if !on && SOLOIST_OWNS.load(Ordering::SeqCst) {
+        // Even if Media3 now mirrors another device, retire the local decoder.
+        // Never send this pause through Connect. A late Playing cannot write PCM.
+        let paused = with_engine(|e| e.player.pause()).is_ok();
+        log::info!("R1 Soloist owns output: librespot PCM muted, local pause queued={paused}");
+    }
     if was && !on {
         let _ = with_engine(|e| {
             e.player.emit_session_client_changed_event(
@@ -216,6 +222,9 @@ fn uptime_ms() -> u64 {
 
 /// Whether the sink may write. See [`PLAYBACK_ARMED`].
 pub(crate) fn playback_armed() -> bool {
+    if SOLOIST_OWNS.load(Ordering::SeqCst) && !librespot_connect::KEEP_SOUNDING.load(Ordering::SeqCst) {
+        return false;
+    }
     PLAYBACK_ARMED.load(Ordering::SeqCst) || uptime_ms() >= ARM_BY_MS.load(Ordering::SeqCst)
 }
 
@@ -3232,6 +3241,9 @@ pub fn seek(position_ms: u32) -> EngineResult<()> {
 // queue instead — so the fallback is for a device that dies between the two.
 pub fn next() -> EngineResult<()> {
     let intent_guard = TRANSPORT_INTENT.advance();
+    // Validate before closing the sink, including the direct-player path.
+    // TRANSPORT_INTENT holds ownership stable through dispatch.
+    local_playback()?;
     let before = current_uri();
     leaving();
     let through_device = is_adopted() && !elsewhere_active();
@@ -3244,6 +3256,9 @@ pub fn next() -> EngineResult<()> {
 
 pub fn previous() -> EngineResult<()> {
     let intent_guard = TRANSPORT_INTENT.advance();
+    // Validate before closing the sink, including the direct-player path.
+    // TRANSPORT_INTENT holds ownership stable through dispatch.
+    local_playback()?;
     let before = current_uri();
     leaving();
     let through_device = is_adopted() && !elsewhere_active();
