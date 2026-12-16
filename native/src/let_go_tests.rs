@@ -484,3 +484,19 @@ fn first_play_on_a_paused_adoption_needs_the_source_until_playing() {
     assert!(active);
     r.next("first play", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
 }
+
+#[test]
+fn repeat_all_load_of_second_a_continues_with_b() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(60_000);
+    r.playing();
+    let rt = engine::runtime_handle().unwrap();
+    let mut commands = { let _enter = rt.enter(); host_device::held_queue(URI) };
+    let b = "spotify:track:0000000000000000000002";
+    engine::set_repeat(true, false).unwrap();
+    engine::load_queue(vec![URI.into(), URI.into(), b.into()], 1, true, 0, String::new(), false).unwrap();
+    rt.block_on(commands.drain());
+    engine::set_repeat(false, false).unwrap();
+    assert!(commands.playback_options().1);
+    assert_eq!(commands.next_uri(), Some(b));
+}

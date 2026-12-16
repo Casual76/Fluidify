@@ -1448,24 +1448,13 @@ impl SpircTask {
     ) -> Result<(), Error> {
         let reason = cluster_update.update_reason.enum_value();
 
-        let device_ids = cluster_update.devices_that_changed.join(", ");
-        debug!(
-            "cluster update: {reason:?} from {device_ids}, active device: {}",
-            cluster_update.cluster.active_device_id
-        );
+        debug!("cluster update: {reason:?}");
 
         if let Some(cluster) = cluster_update.cluster.take() {
             let became_inactive = self.connect_state.is_active()
                 && cluster.active_device_id != self.session.device_id();
             if became_inactive {
-                // LOCAL PATCH: which device took the account's playback, at the
-                // level the app logs at, so a stop nobody here asked for can be
-                // traced afterwards. Only on this change, not on every update.
-                let active = cluster.active_device_id.as_str();
-                info!(
-                    "device became inactive: cluster update {reason:?} from {device_ids}, active device: {}",
-                    if active.is_empty() { "none" } else { active }
-                );
+                info!("device became inactive: {reason:?}");
                 self.handle_disconnect().await?;
                 // LOCAL PATCH (Fluidify, from Square 498ad164): the account
                 // moving to the other player on this phone does not cut the
@@ -1510,13 +1499,6 @@ impl SpircTask {
 
     async fn handle_request(&mut self, request: Request) -> Result<(), Error> {
         use Command::*;
-
-        // LOCAL PATCH: who asked, and for what.
-        //
-        // A queue that moves on its own has two possible authors — this device
-        // and the account — and from the events alone they look the same. This
-        // says when the instruction came over the wire.
-        info!("connect asked for {:?}", request.command);
 
         match request.command {
             // errors and unknown commands
@@ -1968,6 +1950,13 @@ impl SpircTask {
             self.connect_state.set_repeat_track(options.repeat_track);
         }
 
+        // Local repeat must participate in the initial fill at the resolved
+        // occurrence. Reapplying it by URI afterwards rewinds A-A-B to A1
+        // and can fail after loading audio but before notify().
+        if cmd_options.local_options.as_ref().is_some_and(|options| options.repeat) {
+            self.connect_state.set_repeat_context(true);
+        }
+
         if matches!(cmd_options.context_options, Some(LoadContextOptions::Options(ref o)) if o.shuffle)
         {
             if let Some(index) = index {
@@ -2006,8 +1995,8 @@ impl SpircTask {
             if options.repeat_track {
                 self.handle_repeat_track(true);
             }
-            if options.repeat {
-                self.handle_repeat_context(true)?;
+            if options.repeat && !options.repeat_track {
+                self.player.emit_repeat_changed_event(true, false);
             }
         }
         Ok(true)
@@ -2569,6 +2558,11 @@ impl OfflineCommands {
         assert!(matches!(command, SpircCommand::Activate(_)));
         let _ = self.0.handle_command(command).await;
         assert!(self.0.connect_state.is_active());
+    }
+
+    #[doc(hidden)]
+    pub fn next_uri(&self) -> Option<&str> {
+        self.0.connect_state.player().next_tracks.first().map(|t| t.uri.as_str())
     }
 
     #[doc(hidden)]

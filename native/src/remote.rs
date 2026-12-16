@@ -299,7 +299,13 @@ pub fn queue_json() -> String {
 /// This private payload is never logged.
 pub fn queue_for_edit() -> String {
     let Ok(guard) = CLUSTER.lock() else { return "{}".into(); };
-    guard.as_ref().map(edit_snapshot).unwrap_or_else(|| "{}".into())
+    let snapshot = guard.as_ref().map(|cluster| Cluster {
+        active_device_id: cluster.active_device_id.clone(),
+        player_state: cluster.player_state.clone(),
+        ..Default::default()
+    });
+    drop(guard);
+    snapshot.as_ref().map(edit_snapshot).unwrap_or_else(|| "{}".into())
 }
 
 fn edit_snapshot(cluster: &Cluster) -> String {

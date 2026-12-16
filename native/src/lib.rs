@@ -40,7 +40,9 @@ use std::ffi::c_void;
 /// crate may touch audio before this has run.
 #[no_mangle]
 pub extern "system" fn JNI_OnLoad(vm: JavaVM, _reserved: *mut c_void) -> jint {
-    #[cfg(target_os = "android")]
+    // The Android packages link the release core. Third-party log records
+    // can include account names and entire Connect payloads even on errors.
+    #[cfg(all(target_os = "android", debug_assertions))]
     {
         android_logger::init_once(
             android_logger::Config::default()
