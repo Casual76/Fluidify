@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.lelonio.square.airpods
 
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executor
+
 /** Process-local Fluidify exclusion only. Does not inspect or control LibrePods.
  * Reserve BEFORE scheduling a service or repository factory. No platform call holds [lock]. */
 class AirPodsTransportOwnership {
@@ -22,7 +25,13 @@ class AirPodsTransportOwnership {
         private var raw: AacpTransport? = null
         private var closing = false
         private var closed = false
+        private val terminal = CompletableFuture<Unit>()
         val released: Boolean get() = synchronized(lock) { active !== this }
+
+        /** Also covers the last operation returning between the released check and registration. */
+        internal fun whenReleased(executor: Executor, action: Runnable) {
+            terminal.thenRunAsync(action, executor)
+        }
 
         /** At most one factory; queued callbacks after close never invoke it. A cancelled
          * blocking factory retains the lease until it returns and its result is closed. */
@@ -77,7 +86,10 @@ class AirPodsTransportOwnership {
         }
 
         private fun releaseIfTerminal() {
-            if (active === this && stopping && !constructing && operations == 0 && !closing && (raw == null || closed)) active = null
+            if (active === this && stopping && !constructing && operations == 0 && !closing && (raw == null || closed)) {
+                active = null
+                terminal.complete(Unit)
+            }
         }
     }
 }

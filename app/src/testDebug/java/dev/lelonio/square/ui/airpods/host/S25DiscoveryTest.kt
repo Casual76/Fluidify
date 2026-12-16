@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit
     instrumentedPackages = ["dev.lelonio.square.airpods"], shadows = [HostProtocolSocketShadow::class])
 class S25DiscoveryTest {
     private enum class Scenario { First, Fail, Forget, Unknown, Preferred, Sticky, Stop, Update, Expiry }
+    private enum class LastRead { Normal, BeforeDestroy, AfterDestroy }
 
     @Test fun firstAutomaticConnectionVerifiesOnTheSameSocketWithoutChangingTheHeadphones() = probe(Scenario.First)
     @Test fun failureDropsUnverifiedInformation() = probe(Scenario.Fail)
@@ -37,18 +38,21 @@ class S25DiscoveryTest {
     @Test fun unknownModelClosesWithoutWaitingAndIsNotAutomaticallyProbedAgain() = probe(Scenario.Unknown)
     @Test fun verifiedPairReturningDuringProbeRetainsPriority() = probe(Scenario.Preferred)
     @Test fun preferredPairWaitsForTheLastReadToReturnAfterServiceDestruction() =
-        probe(Scenario.Preferred, holdLastRead = true)
+        probe(Scenario.Preferred, LastRead.AfterDestroy)
+    @Test fun preferredPairWaitsForServiceDestructionWhenTheLastReadReturnsFirst() =
+        probe(Scenario.Preferred, LastRead.BeforeDestroy)
     @Test fun stickyRestartRebuildsAdmissionFromPersistedConsent() = probe(Scenario.Sticky)
     @Test fun resumeOfferedAfterStopDuringProbe() = probe(Scenario.Stop)
 
     @Test fun updateRequiresCurrentIdentityAndIndependentData() = probe(Scenario.Update)
     @Test fun missingEvidenceAfterUpdateExpiresWithoutForgetting() = probe(Scenario.Expiry)
 
-    private fun probe(scenario: Scenario, holdLastRead: Boolean = false) {
+    private fun probe(scenario: Scenario, lastRead: LastRead = LastRead.Normal) {
         HostProtocolFixture().use { f ->
             val pair = HostProtocolFixture.PAIR
             val preferred = PairAddress("02:00:00:00:00:52")
             val returned = java.util.concurrent.atomic.AtomicBoolean()
+            val holdLastRead = lastRead != LastRead.Normal
             val readerReady = CountDownLatch(1)
             val lateRead = HostProtocolTransport.Barrier(HostProtocolWire.CHIME_37)
             val facts = object : BluetoothRuntimeFacts by f.facts {
@@ -188,7 +192,7 @@ class S25DiscoveryTest {
                     f.await("replacement retired") { !owner.hasAdmission() || owner.runtime.value.setupVerified }
                     assertEquals(preferred, owner.store.snapshot().getOrThrow().selectedPair)
                     assertFalse(owner.hasAdmission())
-                    destroyService()
+                    if (lastRead != LastRead.BeforeDestroy) destroyService()
                     if (holdLastRead) {
                         // Observe the completed disconnect decision, not just ticket = null.
                         val gate = ReflectionHelpers.getField<AirPodsStartGate>(owner, "gate")
@@ -198,9 +202,16 @@ class S25DiscoveryTest {
                             assertTrue(gate.cleanupUnconfirmed)
                             assertFalse(owner.hasAdmission())
                         }
+                        runBlocking { owner.permissionsChanged() }
                         lateRead.release.countDown()
+                        if (lastRead == LastRead.BeforeDestroy) {
+                            f.await("last read returned") { f.transport.readsReturned.get() == 3 }
+                            assertFalse(owner.hasAdmission())
+                            destroyService()
+                        }
                     }
                     f.await("preferred pair readmitted") { owner.admittedTicket()?.address == preferred }
+                    assertEquals(3L, owner.store.snapshot().getOrThrow().start.consentGeneration)
                     return
                 }
                 f.await("basic RX and durable verification") { owner.runtime.value.setupVerified }

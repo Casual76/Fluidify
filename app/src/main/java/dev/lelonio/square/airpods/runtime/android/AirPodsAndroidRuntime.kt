@@ -197,7 +197,7 @@ class AirPodsAndroidController internal constructor(
             // A notification or call permission result does not end the audio link.
             // A retiring service can already hold the event instead of the old owner.
             reconnect = reconnect?.takeIf { sessionCurrent(it.owner) }
-            pendingDiscovery = pendingDiscovery?.takeIf { it.system }
+            pendingDiscovery = pendingDiscovery?.takeIf { it.opening == null }
         } else {
             pendingDiscovery = null
             reconnect = null
@@ -469,6 +469,7 @@ class AirPodsAndroidController internal constructor(
     // Otherwise its queued stopSelf()/onDestroy can tear down the newly admitted owner.
     private val retiringServices = mutableSetOf<AirPodsControlService>()
     private val retiringServiceCount = MutableStateFlow(0)
+    private val retiringLease = MutableStateFlow<AirPodsTransportOwnership.Lease?>(null)
     private val migrationLock = Mutex()
     @Volatile private var migrationReady = false
     private suspend fun migrate(): Boolean = migrationLock.withLock {
@@ -1377,6 +1378,9 @@ class AirPodsAndroidController internal constructor(
         return result
     }
     private fun cleanupSettled(): GateResult = synchronized(gate) {
+        // A live I/O operation still owns the transport, even past the generic
+        // service cleanup deadline. Its release will resume this same request.
+        if (retiringLease.value != null) return@synchronized GateResult.Denied(GateReason.CLEANUP_PENDING)
         val result = gate.settleCleanup()
         if (result !is GateResult.Denied) {
             val discovery = pendingDiscovery
@@ -1762,7 +1766,7 @@ class AirPodsAndroidController internal constructor(
         val oldTransport: GuardedTransport?; val oldScope: CoroutineScope?; val oldMedia: AirPodsMediaPort?; val oldService: AirPodsControlService?
         val oldLease: AirPodsTransportOwnership.Lease?
         synchronized(lock) {
-            oldLease = transportLease
+            oldLease = transportLease; transportLease = null
             ticket = null; oldTransport = transport; transport = null; oldScope = sessionScope; sessionScope = null
             oldMedia = media; media = null; oldService = service; service = null
             if (oldService != null) { retiringServices.add(oldService); retiringServiceCount.value = retiringServices.size }
@@ -1784,7 +1788,7 @@ class AirPodsAndroidController internal constructor(
         }
         repository.close() // closes before cancellation; blocked Bluetooth I/O must be interrupted
         oldScope?.cancel()
-        synchronized(lock) { if (oldLease?.released != false && transportLease === oldLease) { transportLease = null; AirPodsServiceOwnerRegistry.release(this, oldLease, oldService != null) } }
+        if (oldLease != null) retireLease(oldLease, oldService != null)
         mutableVolume.value = null
         observedSetupAt = null
         val observationStop = if (retainObservationForDisconnect) CompanionResult.Stopped else companion.stop()
@@ -1802,11 +1806,25 @@ class AirPodsAndroidController internal constructor(
         }
         mutableRuntime.value = AndroidRuntimeState(productConformance = productConformance(),
             failure = recovery?.failure, controlRecovery = if (recovery != null) ControlChannelRecovery.WAITING else ControlChannelRecovery.NONE)
-        check(observationPersisted && leaseClose.isSuccess && oldLease?.released != false && close.isSuccess && mediaClose.isSuccess && observationStop !is CompanionResult.Denied && SystemClock.elapsedRealtime() - began < 2000) {
+        check(observationPersisted && leaseClose.isSuccess && close.isSuccess && mediaClose.isSuccess && observationStop !is CompanionResult.Denied && SystemClock.elapsedRealtime() - began < 2000) {
             fail("CLEANUP_FAILED"); "AirPods cleanup failed"
         }
         // Stop/lifecycle: a teardown that main already ran and failed must survive the state reset above.
         check(ownerCleanup() != OwnerCleanup.FAILED) { fail("CLEANUP_FAILED"); "AirPods media teardown failed" }
+    }
+
+    // Closing the socket interrupts a read. Its worker can still own the lease
+    // when close() returns. Never wait for that worker under the admission gate.
+    private fun retireLease(lease: AirPodsTransportOwnership.Lease, hadService: Boolean) {
+        if (lease.released) {
+            AirPodsServiceOwnerRegistry.release(this, lease, hadService)
+            return
+        }
+        retiringLease.value = lease
+        lease.whenReleased(Dispatchers.IO.asExecutor()) {
+            AirPodsServiceOwnerRegistry.release(this, lease, hadService)
+            if (retiringLease.compareAndSet(lease, null)) cleanupSettled()
+        }
     }
 
     // ---- Stop/lifecycle: media retirement ------------------------------------------------------
@@ -1891,7 +1909,7 @@ class AirPodsAndroidController internal constructor(
     private fun ownerCleanup(): OwnerCleanup = synchronized(lock) {
         when {
             failedMedia.isNotEmpty() || failedTransports.isNotEmpty() -> OwnerCleanup.FAILED
-            retiringMedia.isNotEmpty() || retiringServices.isNotEmpty() -> OwnerCleanup.OUTSTANDING
+            retiringLease.value != null || retiringMedia.isNotEmpty() || retiringServices.isNotEmpty() -> OwnerCleanup.OUTSTANDING
             else -> OwnerCleanup.COMPLETE
         }
     }
@@ -1899,7 +1917,11 @@ class AirPodsAndroidController internal constructor(
      * teardown, then asks the gate for its final answer. The teardown and the gate conclude on
      * their own if this gives up first. */
     private suspend fun settleMediaRetirement(): GateResult {
-        withTimeoutOrNull(2_000) { combine(retiringCount, retiringServiceCount) { media, services -> media + services }.first { it == 0 } }
+        withTimeoutOrNull(2_000) {
+            combine(retiringCount, retiringServiceCount, retiringLease) { media, services, lease ->
+                media == 0 && services == 0 && lease == null
+            }.first { it }
+        }
         return cleanupSettled()
     }
     private suspend fun settled(result: GateResult): GateResult =
