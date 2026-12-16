@@ -163,7 +163,9 @@ internal data class PlaybackCredit(
     val name: String = "",
     val uri: String? = null,
     val artists: List<CatalogArtist> = emptyList(),
-)
+) {
+    fun containsLink(link: String?) = !link.isNullOrBlank() && (uri == link || artists.any { it.uri == link })
+}
 
 private fun MediaMetadata.credit(): PlaybackCredit? {
     val names = extras?.getStringArrayList(EXTRA_ARTIST_NAMES)?.filter(String::isNotBlank).orEmpty()
@@ -199,18 +201,19 @@ internal class PlaybackCredits(seed: PlaybackState) {
         val own = item?.mediaMetadata?.credit()
         val creditId = metadata.extras?.getString(EXTRA_ARTIST_MEDIA_ID)
         val fresh = merged?.let { candidate ->
-            // Credits can be identical across tracks. For untagged sources, only
-            // a distinct title matching the queue confirms the change of track.
+            if (creditId != null) return@let candidate.takeIf { creditId == nextId }
+            // Media3 can merge the next title before replacing either artist URI.
+            // A distinct queue title confirms the display name only.
             val sameName = prior.any { it.name == candidate.name }
-            val oldLinks = prior.any { (candidate.uri != null && candidate.uri == it.uri) ||
-                (candidate.artists.isNotEmpty() && candidate.artists == it.artists) }
+            val newTitle = title.isNotBlank() && title != previousTitle && title == metadata.title?.toString()
+            if (sameName && !newTitle) return@let null
+            val oldLinks = prior.any { old ->
+                old.containsLink(candidate.uri) || candidate.artists.any { old.containsLink(it.uri) }
+            }
             when {
-                creditId != null -> candidate.takeIf { creditId == nextId }
-                sameName -> candidate.takeIf { title.isNotBlank() && title != previousTitle &&
-                    title == metadata.title?.toString() }
-                // A new display name can arrive before the previous links change.
-                oldLinks -> PlaybackCredit(candidate.name)
-                else -> candidate
+                !oldLinks -> candidate
+                current.name == candidate.name -> current
+                else -> PlaybackCredit(candidate.name)
             }
         }
         current = when {

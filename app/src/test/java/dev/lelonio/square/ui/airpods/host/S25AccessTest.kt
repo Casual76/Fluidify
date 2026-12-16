@@ -77,13 +77,17 @@ class S25AccessTest {
         val results = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = registry
         }
+        val bondsRead = java.util.concurrent.atomic.AtomicBoolean()
         val facts = object : BluetoothRuntimeFacts {
             override val adapter: BluetoothAdapter? = null
             override fun permitted() = app.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-            override fun hasBondedAacp(excluded: Set<PairAddress>) = compatibleBond
+            override fun hasBondedAacp(excluded: Set<PairAddress>): Boolean? {
+                bondsRead.set(true)
+                return compatibleBond
+            }
             override fun bond(address: PairAddress) = BondFact.BONDED
             override fun connection(address: PairAddress) = ProfileConnection.CONNECTED
-            override fun connectedAudio() = listOf(ConnectedAudio(pair, true))
+            override fun connectedAudio() = if (compatibleBond == true) listOf(ConnectedAudio(pair, true)) else emptyList()
             override fun prepare() = Unit
             override fun whenProfileReady(ready: () -> Unit): AutoCloseable? = null
             override fun audioSettingsIntent() = Intent()
@@ -123,7 +127,9 @@ class S25AccessTest {
                     }
                 }
             }
+            if (!onboarding && alreadyGranted) compose.waitUntil(5_000) { owner.accessNoticeHandled }
             if (!onboarding && (!alreadyGranted || compatibleBond != true)) {
+                if (!alreadyGranted) assertFalse(bondsRead.get())
                 compose.onNodeWithText(app.getString(R.string.airpods_feature_exclusive_summary)).assertDoesNotExist()
                 assertEquals(0, requests)
                 assertFalse(owner.hasAdmission())
@@ -154,6 +160,7 @@ class S25AccessTest {
                 }
                 if (dismiss == Dismiss.ColdStart) {
                     // New process controller, same application preferences.
+                    bondsRead.set(false)
                     compose.runOnIdle {
                         dispose()
                         owner = controller()
@@ -161,6 +168,8 @@ class S25AccessTest {
                         binding = AirPodsHostBinding(ui, host, false, null, {})
                         generation++
                     }
+                    compose.waitUntil(5_000) { owner.accessNoticeHandled }
+                    assertTrue(bondsRead.get())
                 } else {
                     compose.runOnIdle { page = true }
                     compose.onNodeWithText(app.getString(R.string.airpods_feature_bluetooth_access))
@@ -170,7 +179,7 @@ class S25AccessTest {
                 assertEquals(0, requests)
             }
             compose.onNodeWithText(app.getString(R.string.batch_continue)).performClick()
-            if (onboarding) {
+            if (onboarding && !alreadyGranted) {
                 compose.runOnIdle {
                     assertEquals(1, requests)
                     assertEquals(Lifecycle.State.STARTED, screen.lifecycle.currentState)
@@ -178,12 +187,13 @@ class S25AccessTest {
                     screen.lifecycle.currentState = Lifecycle.State.RESUMED
                 }
             }
-            compose.waitUntil(5_000) { requests == expectedRequests && (!grant || owner.hasAdmission()) }
+            val shouldConnect = grant && compatibleBond == true
+            compose.waitUntil(5_000) { requests == expectedRequests && (!shouldConnect || owner.hasAdmission()) }
             compose.runOnIdle { screen.lifecycle.currentState = Lifecycle.State.CREATED }
             compose.runOnIdle { generation++; screen.lifecycle.currentState = Lifecycle.State.RESUMED }
             compose.waitForIdle()
             assertEquals(expectedRequests, requests)
-            assertEquals(grant, owner.hasAdmission())
+            assertEquals(shouldConnect, owner.hasAdmission())
             compose.onNodeWithText(app.getString(R.string.airpods_feature_exclusive_summary)).assertDoesNotExist()
         } finally {
             runBlocking { owner.stopControls() }
@@ -223,6 +233,9 @@ class S25AccessTest {
     @Test fun onboardingWarnsBeforeAndroidAndRecoversGrantOnResume() = access(true, onboarding = true)
     @Test fun manualRequestWithoutGrantWarnsEvenAfterAnEarlierAcceptance() =
         access(true, onboarding = true, previousAcceptance = true)
+
+    @Test fun manualRowStillOpensTheWarningWithBothConsentAndPermission() =
+        access(true, alreadyGranted = true, onboarding = true, previousAcceptance = true)
 
     @Test fun cancelEndsWithTheProcess() = access(true, alreadyGranted = true, dismiss = Dismiss.ColdStart)
     @Test fun cancelSurvivesResumeAndRecompositionUntilManualRequest() = access(true, alreadyGranted = true, dismiss = Dismiss.Cancel)

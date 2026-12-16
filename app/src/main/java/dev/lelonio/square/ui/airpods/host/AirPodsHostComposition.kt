@@ -278,9 +278,8 @@ fun AirPodsHostQuick(host: AirPodsHostBinding, openSettings: () -> Unit) {
         host.binding.dispatch, { host.dismissQuick(); openSettings() }, origin = { host.quickOrigin })
 }
 
-/** Android 12+ cannot even identify the audio device without Nearby Devices.
- * Ask once in the resumed music UI, never while signing in or from a receiver.
- * A denial can be revisited deliberately from the AirPods page. */
+/** Only offer access automatically for a known compatible bond. Without permission
+ * to read bonds, the Bluetooth access row remains the user's way in. */
 @Composable
 internal fun AirPodsAccess(binding: AirPodsHostBinding, automatic: Boolean = true): (() -> Unit)? {
     val host = binding.host
@@ -291,14 +290,6 @@ internal fun AirPodsAccess(binding: AirPodsHostBinding, automatic: Boolean = tru
     val scope = rememberCoroutineScope()
     val prefs = remember(context) { context.getSharedPreferences("airpods_access", android.content.Context.MODE_PRIVATE) }
     var notice by remember(host) { mutableStateOf(false) }
-    var accepted by remember(prefs) { mutableStateOf(prefs.getBoolean("noticeAccepted", false)) }
-    DisposableEffect(prefs) {
-        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == "noticeAccepted") accepted = prefs.getBoolean(key, false)
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
     fun granted() = Build.VERSION.SDK_INT < 31 ||
         context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED
     suspend fun refreshGranted() {
@@ -316,9 +307,13 @@ internal fun AirPodsAccess(binding: AirPodsHostBinding, automatic: Boolean = tru
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             when {
                 !prefs.getBoolean("noticeAccepted", false) -> {
-                    if (!owner.accessNoticeDismissed &&
-                        context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH))
-                        notice = true
+                    if (!owner.accessNoticeHandled) {
+                        val compatible = granted() && owner.hasCompatibleBond()
+                        // The page can open its own dialog while the bond query is in flight.
+                        if (compatible && !owner.accessNoticeHandled && granted() &&
+                            !prefs.getBoolean("noticeAccepted", false)) notice = true
+                        owner.accessNoticeHandled = true
+                    }
                 }
                 granted() -> refreshGranted()
                 prefs.getBoolean("asked", false) -> host.permissionsChanged()
@@ -326,7 +321,6 @@ internal fun AirPodsAccess(binding: AirPodsHostBinding, automatic: Boolean = tru
         }
     }
     fun dismiss() {
-        owner.accessNoticeDismissed = true
         notice = false
     }
     val title = stringResource(R.string.airpods_feature_title)
@@ -339,7 +333,6 @@ internal fun AirPodsAccess(binding: AirPodsHostBinding, automatic: Boolean = tru
                 if (notice && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                     notice = false
                     if (!owner.isFunctionalTest) {
-                        accepted = true
                         prefs.edit().remove("dismissed").putBoolean("noticeAccepted", true).putBoolean("asked", true).apply()
                     }
                     if (!granted()) launcher.launch(Manifest.permission.BLUETOOTH_CONNECT)
@@ -347,5 +340,9 @@ internal fun AirPodsAccess(binding: AirPodsHostBinding, automatic: Boolean = tru
                 }
             }, FluidAlertAction.Emphasis.Preferred))
         })
-    return if (automatic || ((accepted || owner.isFunctionalTest) && granted())) null else ({ notice = true })
+    if (automatic || (owner.isFunctionalTest && granted())) return null
+    return {
+        owner.accessNoticeHandled = true
+        notice = true
+    }
 }

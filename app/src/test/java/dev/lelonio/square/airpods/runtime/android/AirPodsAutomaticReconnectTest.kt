@@ -147,7 +147,8 @@ class AirPodsAutomaticReconnectTest {
             visible.value = true
             runBlocking { controller.discover() }
         }
-        fun system(boot: Boolean = false, previous: Int = -1, device: PairAddress? = pair) = ingress {
+        fun system(boot: Boolean = false, previous: Int = -1, device: PairAddress? = pair,
+            state: Int = BluetoothProfile.STATE_CONNECTED) = ingress {
             ReflectionHelpers.setStaticField(AirPodsAndroidRuntime::class.java, "installed", controller)
             try {
                 if (boot) AirPodsBootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
@@ -157,7 +158,7 @@ class AirPodsAutomaticReconnectTest {
                             BluetoothAdapter.getDefaultAdapter().getRemoteDevice(device.value))
                     }
                     .putExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, previous)
-                    .putExtra(BluetoothProfile.EXTRA_STATE, BluetoothProfile.STATE_CONNECTED))
+                    .putExtra(BluetoothProfile.EXTRA_STATE, state))
             } finally {
                 ReflectionHelpers.setStaticField(AirPodsAndroidRuntime::class.java, "installed", null)
             }
@@ -657,6 +658,40 @@ class AirPodsAutomaticReconnectTest {
         assertFalse(f.controller.hasAdmission())
     }
 
+    @Test fun aNewConnectingStateRearmsOnlyItsOwnDeviceEvenIfTheProfileNeverLookedOffline() =
+        Fixture(seedVerified = false).use { f ->
+            f.grant()
+            f.facts.profile = ProfileConnection.CONNECTED
+            f.facts.audio = listOf(ConnectedAudio(f.pair, true))
+            f.system(previous = BluetoothProfile.STATE_CONNECTING)
+            f.broadcast(f.pair, previous = BluetoothProfile.STATE_CONNECTING)
+            val old = requireNotNull(f.controller.admittedTicket())
+            f.system(device = PairAddress("AA:BB:CC:DD:EE:17"), state = BluetoothProfile.STATE_CONNECTING)
+            f.system(previous = BluetoothProfile.STATE_CONNECTING)
+            f.controller.controlChannelFailed(old)
+            assertEquals(1, f.context.starts)
+            f.system(state = BluetoothProfile.STATE_CONNECTING)
+            f.system(previous = BluetoothProfile.STATE_CONNECTING)
+            assertEquals(2, f.context.starts)
+            assertTrue(f.controller.hasAdmission())
+        }
+
+    @Test fun bluetoothRevocationStillCancelsAnEarlyReconnect() = Fixture().use { f ->
+        f.facts.profile = ProfileConnection.CONNECTED
+        f.facts.audio = listOf(ConnectedAudio(f.pair, false))
+        f.system()
+        val old = requireNotNull(f.controller.admittedTicket())
+        f.system(previous = BluetoothProfile.STATE_CONNECTING)
+        f.facts.permission = false
+        runBlocking { f.controller.permissionsChanged() }
+        f.facts.permission = true
+        f.controller.controlChannelFailed(old)
+        f.system(previous = BluetoothProfile.STATE_CONNECTING)
+        assertEquals(SuppressReason.REVOKED, f.data().start.suppressReason)
+        assertFalse(f.controller.hasAdmission())
+        assertEquals(1, f.context.starts)
+    }
+
     @Test fun anEarlyReconnectSurvivesSlowEofAndIsConsumedOnlyOnce() = Fixture().use { f ->
         f.facts.profile = ProfileConnection.CONNECTED
         f.facts.audio = listOf(ConnectedAudio(f.pair, false))
@@ -717,7 +752,7 @@ class AirPodsAutomaticReconnectTest {
         f.facts.audio = listOf(ConnectedAudio(f.pair, false))
         f.system()
         val old = requireNotNull(f.controller.admittedTicket())
-        f.system()
+        f.system(previous = BluetoothProfile.STATE_CONNECTING)
         assertEquals(1, f.context.starts)
         f.controller.controlChannelFailed(old)
         runBlocking { withTimeoutOrNull(1_000) { while (f.context.starts == 1) delay(5) } }
@@ -730,9 +765,12 @@ class AirPodsAutomaticReconnectTest {
         f.facts.audio = listOf(ConnectedAudio(f.pair, false))
         f.system()
         f.controller.controlChannelFailed(requireNotNull(f.controller.admittedTicket()))
-        f.system()
+        f.system() // A state snapshot cannot prove that a new link exists.
+        assertEquals(1, f.context.starts)
+        f.system(previous = BluetoothProfile.STATE_CONNECTING)
         assertEquals(2, f.context.starts)
-        f.system()
+        f.system(previous = BluetoothProfile.STATE_CONNECTING)
+        f.controller.controlChannelFailed(requireNotNull(f.controller.admittedTicket()))
         assertEquals(2, f.context.starts)
     }
 
@@ -850,6 +888,7 @@ class AirPodsAutomaticReconnectTest {
         f.broadcast()
         assertTrue(f.gate.cleanupUnconfirmed)
         f.facts.profile = ProfileConnection.CONNECTED
+        runBlocking { f.controller.permissionsChanged() }
         old.destroy()
         assertEquals(2, f.context.starts)
         assertTrue(f.controller.hasAdmission())
