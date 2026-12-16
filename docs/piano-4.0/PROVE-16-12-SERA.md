@@ -25,6 +25,13 @@ Le chiamate, il trasferimento al PC e la caduta del canale (punto 5 del rapporto
 
 Aspettare sempre più di 8 s prima di giudicare una coda.
 
+**Aggiunte dalla revisione Opus del giro 4** (`revisioni/S25/GIRO4-OPUS.md`), le più utili per il giro 5:
+- in Q2, `get_queue` dopo le aggiunte: valori di `source`. Resta una copia del brano con `context`?
+- in Q2, **coda che resta** (problema 1): dopo il brano 21, nell'ordine Indietro, un altro brano della stessa ricerca, poi il Daily Mix. Sul PC, in «In coda», i brani aggiunti prima ci sono ancora? Cosa suona dopo il primo brano del Daily Mix?
+- in Q2, una lista lunga dal brano 1 (fino a 49 aggiunte): `S2 queue mismatch` o `S2 Soloist did not confirm…` con Soloist che suona il brano giusto vuol dire problema 2;
+- Ripeti tutto su una lista interna: cosa suona dopo l'ultimo brano;
+- **Pausa e Play manuali** (problema 4): pausa di almeno 30 s, poi il primo Play deve suonare alla posizione giusta.
+
 ## Regole (engine, 16/12)
 
 Sempre `--user 0`. Mai `wm`, nemmeno per leggere: la densità si prende da `settings`, `getprop ro.sf.lcd_density` o `dumpsys display`. Mai gli utenti 10/150, niente `dumpsys notification`. Niente foglio di condivisione né scelta in «Apri con». Niente Home del launcher e niente catture col launcher davanti. Campi senza autofill; se compare Proton Pass si chiude senza salvare. `BLUETOOTH_CONNECT` e simili solo col sì di Alessio in quel momento. Volume e cuffie li tocca Alessio. Mai il tasto di accensione. I registri grezzi e le catture con dati personali restano in `Documents\Fluidify-prove\16-12-sera\`, fuori da git.
