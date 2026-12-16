@@ -813,12 +813,47 @@ class PlaybackServiceReviewTest {
         main.idle()
     }
 
-    @Test fun failedTrialReclaimsAnActivationSeenBeforeTheCleanup() {
-        startTrial()
-        setSoloistActive()
-        main.idleFor(Duration.ofMillis(SoloistLink.HANDOVER_MS + SoloistLink.CLEANUP_MS + 100))
-        assertSame(local, front)
-        assertEquals(1, reclaims)
+    @Test fun failedTrialReclaimsAnActivationSeenBeforeTheCleanup() = reclaimAfterCleanup(timeout = false)
+
+    @Test fun failedTrialReclaimsOnceEvenIfTheWorkerOutlivesCleanup() = reclaimAfterCleanup(timeout = true)
+
+    private fun reclaimAfterCleanup(timeout: Boolean) {
+        // The sender runs on Dispatchers.IO. Moving Robolectric's main clock
+        // cannot order the end of that real job relative to the cleanup timer.
+        val unblock = CountDownLatch(1)
+        beforePlayReturns = { check(unblock.await(30, TimeUnit.SECONDS)) }
+        try {
+            startTrial()
+            val trial = ReflectionHelpers.getField<Any>(service, "soloistTrial")
+            val candidate = ReflectionHelpers.getField<SoloistPlayer>(trial, "candidate")
+            val worker = ReflectionHelpers.getField<kotlinx.coroutines.Job>(candidate, "worker")
+            setSoloistActive()
+            main.idleFor(Duration.ofMillis(SoloistLink.HANDOVER_MS + 1))
+            val cleanup = ReflectionHelpers.getField<kotlinx.coroutines.Job>(service, "soloistCleanup")
+            assertTrue(cleanup.isActive)
+            assertEquals(0, reclaims)
+
+            // Register behind cleanup's join while the worker is still held.
+            // Its completion will have posted the continuation to Main before
+            // this latch opens. The wall-clock limit only detects a deadlock.
+            val posted = CountDownLatch(1)
+            worker.invokeOnCompletion { posted.countDown() }
+            if (timeout) {
+                main.idleFor(Duration.ofMillis(SoloistLink.CLEANUP_MS + 1))
+                assertTrue(cleanup.isCompleted)
+                assertEquals(1, reclaims)
+            }
+            unblock.countDown()
+            assertTrue("worker did not stop", posted.await(5, TimeUnit.SECONDS))
+            main.idle()
+            assertTrue(cleanup.isCompleted)
+            assertSame(local, front)
+            assertEquals(1, reclaims)
+            main.idleFor(Duration.ofMillis(SoloistLink.CLEANUP_MS + 1))
+            assertEquals("a late cleanup must not reclaim again", 1, reclaims)
+        } finally {
+            unblock.countDown()
+        }
     }
 
     @Test fun failedTrialIsRememberedAcrossBufferingUntilTheNextCommand() {
