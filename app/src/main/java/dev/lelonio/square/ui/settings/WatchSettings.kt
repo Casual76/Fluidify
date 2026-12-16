@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -150,7 +151,10 @@ internal fun WatchSection() {
         WhatsNewRow(version, notes)
     }
 
-    Section(stringResource(R.string.update_channel)) {
+    WatchUpdateGroup(
+        allowInstall = current == null || BuildConfig.BUILD_TYPE != "release",
+        installForm = { WatchInstallForm(app) },
+    ) { openInstaller ->
         UpdateChannelRows()
 
         FluidListDivider()
@@ -167,7 +171,10 @@ internal fun WatchSection() {
         WatchDownloadsRows(app, watchKnown = current != null)
 
         // Only while no watch has the app yet (or for reinstalling one in development).
-        if (current == null || BuildConfig.BUILD_TYPE != "release") WatchInstallRows(app)
+        if (openInstaller != null) {
+            FluidListDivider()
+            ActionRow(stringResource(R.string.watch_install), destructive = false, onClick = openInstaller)
+        }
 
         // While developing: any build, straight from the phone, without a computer.
         if (BuildConfig.BUILD_TYPE != "release" && current != null) {
@@ -178,6 +185,20 @@ internal fun WatchSection() {
         }
     }
     }
+}
+
+/** The closed action belongs to the update group. The open form and its error pills sit on the page. */
+@Composable
+internal fun WatchUpdateGroup(
+    allowInstall: Boolean,
+    installForm: @Composable () -> Unit,
+    rows: @Composable (openInstaller: (() -> Unit)?) -> Unit,
+) {
+    var open by rememberSaveable(allowInstall) { mutableStateOf(false) }
+    Section(stringResource(R.string.update_channel)) {
+        rows(if (allowInstall && !open) ({ open = true }) else null)
+    }
+    if (allowInstall && open) installForm()
 }
 
 /** Whether pressing "Update the watch" would start something, rather than collide with it. */
