@@ -108,7 +108,7 @@ class AirPodsDeferredIngressTest {
         override fun close() {
             runBlocking { controller.stopControls() }
             context.unregisterReceiver(ReflectionHelpers.getField(controller, "receiver"))
-            ReflectionHelpers.getField<CoroutineScope>(controller, "processScope").cancel()
+            controller.finishWorkers()
         }
     }
     @Test fun companionDelayedProxyAdmitsOnceWithoutAnotherBroadcast() = Fixture().use { f ->

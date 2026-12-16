@@ -186,7 +186,7 @@ class AirPodsAutomaticReconnectTest {
         override fun close() {
             runBlocking { controller.stopControls() }
             context.unregisterReceiver(ReflectionHelpers.getField(controller, "receiver"))
-            ReflectionHelpers.getField<CoroutineScope>(controller, "processScope").cancel()
+            controller.finishWorkers()
         }
     }
 

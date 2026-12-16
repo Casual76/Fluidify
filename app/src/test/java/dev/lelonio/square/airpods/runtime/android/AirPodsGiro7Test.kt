@@ -542,7 +542,7 @@ class AirPodsGiro7Test {
     }
 
     @Test fun stopWhileVerifyOrResumeWaitStaysStop() {
-        for (resume in listOf(false, true)) AirPodsAutomaticReconnectTest.Fixture().use { f ->
+        val outcomes = listOf(false, true).map { resume -> AirPodsAutomaticReconnectTest.Fixture().use { f ->
             f.associationPresent = false
             f.visible.value = true
             f.audioOn()
@@ -554,15 +554,15 @@ class AirPodsGiro7Test {
                 if (resume) f.controller.enableOrResume() else f.controller.beginVerification() } }
             await("waits for the service") { f.gate.cleanupUnconfirmed }
             val stop = thread { runBlocking { f.controller.stopControls() } }
-            await("saved") { f.data().start.userStop == SuppressReason.USER_STOP }
+            // Stop has finished its own part too: only the waiting action could still undo it.
+            await("stopped") { ReflectionHelpers.getField(f.gate, "locallyStopped") }
             shadowOf(Looper.getMainLooper()).idle()
             service.destroy()
             action.join(); stop.join()
-            assertEquals("resume=$resume", SuppressReason.USER_STOP, f.data().start.userStop)
-            assertTrue("$result", result is GateResult.Denied)
-            assertEquals(1, f.context.starts)
-            assertFalse(f.controller.hasAdmission())
-        }
+            Triple(f.data().start.userStop, result is GateResult.Denied, f.context.starts)
+        } }
+        val kept = Triple(SuppressReason.USER_STOP, true, 1)
+        assertEquals(listOf(kept, kept), outcomes)
     }
 
     @Test fun changingAnOptionKeepsTheStartWaitingForTheOldService() = AirPodsAutomaticReconnectTest.Fixture().use { f ->

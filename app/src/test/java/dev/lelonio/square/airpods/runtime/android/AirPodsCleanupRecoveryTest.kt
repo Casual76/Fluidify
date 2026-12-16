@@ -130,7 +130,7 @@ class AirPodsCleanupRecoveryTest {
             persistenceOverride = disk).also { ReflectionHelpers.setField(it, "migrationReady", true) }
         fun abandon() {
             context.unregisterReceiver(ReflectionHelpers.getField(controller, "receiver"))
-            ReflectionHelpers.getField<CoroutineScope>(controller, "processScope").cancel()
+            controller.finishWorkers()
         }
         fun recreate() { abandon(); controller = createController() }
         init {
@@ -151,7 +151,7 @@ class AirPodsCleanupRecoveryTest {
         override fun close() {
             runBlocking { controller.stopControls() }
             context.unregisterReceiver(ReflectionHelpers.getField(controller, "receiver"))
-            ReflectionHelpers.getField<CoroutineScope>(controller, "processScope").cancel()
+            controller.finishWorkers()
         }
     }
     private fun retry(f: Fixture): CompanionCleanupResult {
