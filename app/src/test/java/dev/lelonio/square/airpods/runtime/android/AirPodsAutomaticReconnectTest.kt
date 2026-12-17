@@ -755,10 +755,17 @@ class AirPodsAutomaticReconnectTest {
         } finally { service.destroy() }
     }
 
-    /**
-     * REVIEW (docs/piano-4.0/revisioni/MORPH-AIRPODS8.md). FAILS until the text follows the session: the notification is
-     * built as the service starts, before any control channel, and says «Connected» while the page says something else.
-     */
+    /** The line of the notification is the page's word on the same session, not a wish (review of round 8, finding 3). */
+    @Test fun theNotificationLineFollowsTheSession() {
+        assertEquals(dev.lelonio.square.R.string.airpods_feature_connecting, notificationLine(dev.lelonio.square.airpods.AacpStage.CLOSED, ControlChannelRecovery.NONE))
+        assertEquals(dev.lelonio.square.R.string.airpods_feature_connecting, notificationLine(dev.lelonio.square.airpods.AacpStage.HANDSHAKE_SENT, ControlChannelRecovery.NONE))
+        assertEquals(dev.lelonio.square.R.string.airpods_feature_connected, notificationLine(dev.lelonio.square.airpods.AacpStage.SUBSCRIBED, ControlChannelRecovery.NONE))
+        assertEquals(dev.lelonio.square.R.string.airpods_ui_aacp_error, notificationLine(dev.lelonio.square.airpods.AacpStage.ERROR, ControlChannelRecovery.NONE))
+        assertEquals(dev.lelonio.square.R.string.airpods_ui_aacp_error, notificationLine(dev.lelonio.square.airpods.AacpStage.CLOSED, ControlChannelRecovery.WAITING))
+        assertEquals(dev.lelonio.square.R.string.airpods_feature_connecting, notificationLine(dev.lelonio.square.airpods.AacpStage.CLOSED, ControlChannelRecovery.RECONNECTING))
+    }
+
+    /** Built as the service starts, before any controls channel: it must not say «Connected» yet. */
     @Test fun theNotificationSaysConnectedOnlyWhenThePageDoes() = Fixture().use { f ->
         f.facts.audio = listOf(ConnectedAudio(f.pair, false))
         f.facts.profile = ProfileConnection.CONNECTED

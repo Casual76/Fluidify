@@ -809,3 +809,7 @@ Autore: l'orchestratore (Claude Opus 5.5). Ramo `t3/fluidify-airpods-giro8`, da 
 Nessuna stringa nuova. Corsa sul PC con Soloist, tutte le prove delle AirPods: 1.555 su 1.555. Le corse complete si fanno all'unione con il giro 8 di Soloist.
 
 **Da guardare sul telefono:** toccare la notifica a lettore chiuso, a lettore aperto e ad app chiusa; «Diagnostica» e «Collega AirPods» dall'inizio della pagina.
+
+**Dopo la revisione** ([MORPH-AIRPODS8.md](../revisioni/MORPH-AIRPODS8.md)): la pagina aperta dalla notifica ha di nuovo un ritorno, perché si
+apre sopra quella che c'è. La riga della notifica segue la sessione (`notificationLine`) e cambia mentre il servizio vive. Si aggiorna solo
+sul thread principale e solo se il servizio è ancora quello della sessione, così non può ricomparire dopo lo stop.

@@ -20,7 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** REVIEW of d960cf80 (docs/piano-4.0/revisioni/MORPH-AIRPODS8.md): what the tap on the AirPods notification leads to. */
+/** What the tap on the AirPods notification leads to (review of d960cf80, docs/piano-4.0/revisioni/MORPH-AIRPODS8.md). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = SquareApplication::class, qualifiers = "it-w440dp-h900dp-mdpi",
@@ -47,7 +47,12 @@ class AirPodsNotificationReviewTest {
         compose.onRoot().captureRoboImage("build/morph-revisione/$name.png")
     }
 
-    /** FAILS (finding 1). The page is the whole stack, so its own back arrow takes the last page away and leaves nothing. */
+    /** The action the notification carries is the one the activity turns into the page. */
+    @Test fun theNotificationsActionIsTheAirPodsPage() {
+        assertEquals(Routes.AIRPODS, PlainPages[dev.lelonio.square.airpods.runtime.android.AirPodsControlService.ACTION_OPEN_PAGE])
+    }
+
+    /** Finding 1. The page was the whole stack: its own back arrow took the last page away and left nothing. */
     @Test fun theBackArrowOfThePageOpenedFromTheNotificationLeadsSomewhere() {
         val app = mount(onboarded = true)
         val home = app.getString(R.string.unofficial_client)

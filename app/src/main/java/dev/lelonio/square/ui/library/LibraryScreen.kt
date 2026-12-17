@@ -648,7 +648,7 @@ fun LibraryScreen(
             val gridLayoutLabel = stringResource(R.string.library_layout_grid)
             val listLayoutLabel = stringResource(R.string.library_layout_list)
             val settingsLabel = stringResource(R.string.settings)
-            val panelWidth = dev.lelonio.square.ui.theme.LocalPageEndInset.current
+            val panelWidth = dev.lelonio.square.ui.components.rememberPanelRoom()
             val chooseLayout: (Layout) -> Unit = {
                 layout = it
                 view.grid = it == Layout.GRID

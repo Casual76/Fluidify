@@ -1036,9 +1036,25 @@ fun SquareApp(
 
                 // A tab a launcher shortcut asked for. Here rather than higher up
                 // because this is where the controller it drives is made.
-                LaunchedEffect(shortcut) {
-                    val wanted = shortcut?.first ?: return@LaunchedEffect
-                    navController.switchTab(wanted)
+                //
+                // A tab takes the place of what is open. A page a notification leads to does not:
+                // it goes over it, or its own back arrow would have nothing to go back to (the
+                // settings and the AirPods were the whole stack, and Back left an empty window).
+                // Not before the guide is through, which covers every page: the request waits.
+                var shortcutsTaken by remember { mutableStateOf(0) }
+                LaunchedEffect(shortcut, onboarded) {
+                    val (wanted, asked) = shortcut ?: return@LaunchedEffect
+                    if (!onboarded || asked <= shortcutsTaken) return@LaunchedEffect
+                    shortcutsTaken = asked
+                    if (wanted == Routes.SETTINGS || wanted == Routes.AIRPODS) {
+                        if (!navController.popBackStack(wanted, inclusive = false)) {
+                            navController.navigate(wanted) { launchSingleTop = true }
+                        }
+                    } else {
+                        navController.switchTab(wanted)
+                    }
+                    // Under an open player the page would have opened unseen.
+                    if (expand.value > 0f) expand.animateTo(0f, PlayerMorphSpec)
                 }
                 val route = currentEntry?.destination?.route
                 route?.let {

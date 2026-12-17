@@ -28,6 +28,18 @@ internal class ControlServiceBinding(
     val stopAction = "dev.lelonio.square.airpods.STOP.$id"
 }
 
+/**
+ * The one line of the notification: what the page says of the same session (`connectionSummary`), as
+ * far as a running service can be in it. Before the channel has been tried it is on its way.
+ */
+internal fun notificationLine(stage: AacpStage, recovery: ControlChannelRecovery): Int = when {
+    recovery == ControlChannelRecovery.WAITING -> R.string.airpods_ui_aacp_error
+    recovery == ControlChannelRecovery.RECONNECTING -> R.string.airpods_feature_connecting
+    stage == AacpStage.ERROR -> R.string.airpods_ui_aacp_error
+    stage == AacpStage.SUBSCRIBED -> R.string.airpods_feature_connected
+    else -> R.string.airpods_feature_connecting
+}
+
 /** Not exported. No intent extra grants acquisition; only the process gate reservation does. */
 class AirPodsControlService : Service() {
     @Volatile private var binding: ControlServiceBinding? = null
@@ -36,14 +48,40 @@ class AirPodsControlService : Service() {
     override fun onBind(intent: Intent?) = null
     private val workers = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private fun promote(owner: AirPodsAndroidController?) {
+    /**
+     * Keeps the line of the notification true to the session: it is put up before the controls channel
+     * opens, and the channel can be lost and taken back while the service stays.
+     */
+    private fun follow(owner: AirPodsAndroidController, session: ControlServiceBinding) {
+        synchronized(this) { if (destroyed || followed === session) return; followed = session; following?.cancel() }
+        following = workers.launch {
+            combine(owner.state, owner.runtime) { state, runtime -> notificationLine(state.stage, runtime.controlRecovery) }
+                .distinctUntilChanged().collect { line ->
+                    withContext(Dispatchers.Main.immediate) {
+                        // On main, where the service is also taken down: put up again after that, it would stay for good.
+                        if (line != shownLine && !destroyed && binding === session && owner.ownsService(this@AirPodsControlService, session)) {
+                            runCatching { promote(owner, line) }
+                        }
+                    }
+                }
+        }
+    }
+    private var followed: ControlServiceBinding? = null
+    @Volatile private var following: Job? = null
+    private var shownLine = 0
+
+    private fun promote(owner: AirPodsAndroidController?, line: Int = owner.let {
+        if (it == null) R.string.airpods_feature_connecting else notificationLine(it.state.value.stage, it.runtime.value.controlRecovery)
+    }) {
+        shownLine = line
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.airpods_feature_title), NotificationManager.IMPORTANCE_LOW))
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_airpods_service).setContentTitle(getString(R.string.airpods_feature_title))
             // The state, never the button's words: closed, the notification shows only this line, and
             // «Stop the controls» written on it is tapped in vain. A tap on the body opens the page.
-            .setContentText(getString(if (owner?.isFunctionalTest == true) R.string.airpods_functional_test_notification else R.string.airpods_feature_connected))
+            .setContentText(getString(if (owner?.isFunctionalTest == true) R.string.airpods_functional_test_notification else line))
+            .setOnlyAlertOnce(true)
             .setContentIntent(PendingIntent.getActivity(this, NOTIFICATION,
                 Intent(this, dev.lelonio.square.ui.MainActivity::class.java).setAction(ACTION_OPEN_PAGE),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
@@ -99,6 +137,8 @@ class AirPodsControlService : Service() {
                 if (session == null || !owner.attach(this@AirPodsControlService, session)) {
                     session?.let { owner.foregroundDenied(it.ticket) }
                     finishFromOwner(startId)
+                } else {
+                    follow(owner, session)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

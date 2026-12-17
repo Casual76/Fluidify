@@ -4,9 +4,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -18,6 +21,7 @@ import dev.antigravity.fluidengine.ui.fluid.toolbar.FluidToolbarPlacement
 import dev.antigravity.fluidengine.ui.fluid.toolbar.FluidToolbarScope
 import dev.antigravity.fluidengine.ui.fluid.toolbar.FluidToolbarTitleMode
 import dev.lelonio.square.ui.theme.LocalPageEndInset
+import kotlinx.coroutines.delay
 
 /*
  * The buttons at the top of a page, as the engine's one bar wants them: declared, not drawn.
@@ -63,7 +67,7 @@ internal fun PageBarButtons(
     onBack: (() -> Unit)? = null,
     buttons: FluidToolbarScope.() -> Unit,
 ) {
-    val room = LocalPageEndInset.current
+    val room = rememberPanelRoom()
     val tapTop by rememberUpdatedState(onTapTop)
     FluidCollapsingTopBar(
         title = "",
@@ -110,6 +114,29 @@ internal fun FluidToolbarScope.accountButton(name: String, avatarUrl: String?, l
         )
     }
 }
+
+/**
+ * How much of the bar's end the now-playing panel takes, once it has stopped moving.
+ *
+ * To the bar this room is a change of state like any other, and every change is a journey: followed
+ * step by step under a finger, the journeys started over at every frame, and the buttons came apart
+ * from their glass and ran into each other. So it waits for the number to stand still. The panel
+ * is drawn over the bar and covers what it reaches in the meantime.
+ */
+@Composable
+internal fun rememberPanelRoom(): Dp {
+    val now = LocalPageEndInset.current
+    var settled by remember { mutableStateOf(now) }
+    LaunchedEffect(now) {
+        if (now == settled) return@LaunchedEffect
+        delay(PanelStillMs)
+        settled = now
+    }
+    return settled
+}
+
+/** How long the panel's width has to hold before the bar makes room for it. */
+private const val PanelStillMs = 140L
 
 /**
  * The room the now-playing panel takes at the end of a wide window, kept clear by the bar.

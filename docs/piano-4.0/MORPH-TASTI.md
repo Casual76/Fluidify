@@ -63,4 +63,35 @@ capsula del lettore che si divide aprendo coda o playlist, quindi il lettore res
 `app/build/morph-tasti/` con `-Proborazzi.test.record=true`: si guardano, non si confrontano. Contrasto del segno sul Play
 della barra, misurato sulle riprese: fra 4,5 e 7,3 (copertina chiara e scura, giorno e notte).
 
-Da guardare sul telefono: la fluidità mentre si scorre, le copertine vere, il passaggio Home → Libreria al tocco.
+## Dopo la revisione
+
+Rapporto: [MORPH-AIRPODS8.md](revisioni/MORPH-AIRPODS8.md), 14 rilievi. Le dieci prove che fallivano apposta sono rimaste e ora sono verdi.
+
+| N. | Che cosa è cambiato |
+|---|---|
+| 1 | La pagina aperta da una notifica (AirPods e Impostazioni) va **sopra** quella che c'è, quindi la sua freccia riporta indietro. Se il lettore è aperto si chiude. |
+| 2 | Il posto del pannello sul tablet arriva alla barra solo quando il pannello è fermo da 140 ms. Intanto il pannello copre i tasti. |
+| 3 | La notifica AirPods segue lo stato della sessione: «Connessione…», «Collegate», «Audio collegato · errore canale controlli». |
+| 5, 11 | La riga della copertina misura le parole: se non ci stanno, Play resta col solo segno in un tondo più grande; con testo molto grande va a capo. Due tasti che arrivano insieme escono uno dopo l'altro. |
+| 7 | Un dito sulla pagina ferma la testata che si riapre da sola. |
+| 8 | Il titolo piccolo comincia dove finisce quello grande, a metà corsa. |
+| 9 | Il tasto dello scaricamento nella barra dice anche a che punto è. |
+| 10 | Due soglie: la barra chiude a 0,5 e riapre a 0,42. |
+| 12 | Di notte il velo in alto sulla copertina è più scuro (0,55 invece di 0,35). |
+| 13 | Se l'accoglienza non è finita la richiesta aspetta. **Senza prova**: in Robolectric l'accoglienza non compare. |
+| 14 | L'azione della notifica e la pagina che apre hanno una prova. |
+
+**Restano aperti**, perché dipendono dall'engine:
+
+- **FY-87 · Posto libero alla fine della barra dell'host.** Un pannello dell'app sopra la pagina (il brano sul tablet) copre la fine della
+  barra. Serve un margine finale per `FluidPageHost`/`FluidNavHost`, letto in layout, che restringa la barra senza restringere le
+  pagine, così i tasti seguono il pannello «nello stesso fotogramma» come quando il contenitore cambia misura. Oggi il posto è un
+  elemento invisibile fissato in fondo: oltre 69 dp l'engine spegne i tasti e li fa rinascere (rilievo 6).
+- **FY-88 · Movimento ridotto: un vetro disegnato fuori posto.** Cambiando i tasti della barra mentre la pagina scorre, il vetro
+  dell'indietro resta disegnato 15 dp sotto la sua freccia fino al cambio successivo (rilievo 4).
+  `FluidGlassContainerDiagnostics.lastRest` lo dà al posto giusto (0…46 dp), quindi la geometria è buona e sbaglia il disegno. Non succede
+  a movimento pieno, né cambiando i tasti a pagina ferma o con uno scorrimento di 40 ms. Si rivede con
+  `MorphAirPods8ReviewTest.theBackGlassUnderItsArrowWithReducedMotion`. Visto solo in Robolectric.
+
+Da guardare sul telefono: la fluidità mentre si scorre (la Home registra anche la fascia in alto), le copertine vere, il passaggio Home →
+Libreria al tocco, giù e su senza staccare il dito. Sul tablet: il pannello che si allarga e la musica che parte.

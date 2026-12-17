@@ -67,8 +67,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * REVIEW of 14f5ceba (docs/piano-4.0/revisioni/MORPH-AIRPODS8.md). The tests whose comment says «FAILS» are the proof of
- * a finding: they are meant to fail until it is fixed. The others only take pictures, for the eye.
+ * The review of 14f5ceba (docs/piano-4.0/revisioni/MORPH-AIRPODS8.md): its proofs, which failed on that commit and hold its
+ * corrections since. The others only take pictures, for the eye.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -172,8 +172,8 @@ class MorphAirPods8ReviewTest {
     private fun firstRow() = compose.onAllNodes(hasText("Brano 0")).fetchSemanticsNodes().firstOrNull()?.positionInRoot?.y ?: Float.NaN
 
     /**
-     * FAILS (finding 10). The half way point has no margin: the header goes two dp one way and two dp the other across it, and the
-     * bar changes its whole set each time. Down is moved until the header has come down: in this harness every other
+     * Finding 10. With one threshold, a header going two dp one way and two the other across it changed the bar's whole
+     * set each time. Down is moved until the header has come down: in this harness every other
      * step of a finger going down is lost, and a plain back and forth would walk away from the threshold.
      */
     @Test fun aTremblingFingerAtTheThresholdDoesNotFlipTheBar() {
@@ -246,11 +246,11 @@ class MorphAirPods8ReviewTest {
     @Config(qualifiers = "w1200dp-h800dp-mdpi")
     @Test fun thePanelUnderAFinger() = panelDrag("pannello-dito", still = false)
 
-    /** FAILS (finding 2). The same at 750 dp a second. */
+    /** Finding 2. The same at 750 dp a second. */
     @Config(qualifiers = "w1200dp-h800dp-mdpi")
     @Test fun thePanelUnderAQuickFinger() = panelDrag("pannello-dito-svelto", still = false, by = 12)
 
-    /** FAILS (finding 2). The same with reduced motion, where the bar crossfades whole copies of itself. */
+    /** Finding 2. The same with reduced motion, where the bar crossfades whole copies of itself. */
     @Config(qualifiers = "w1200dp-h800dp-mdpi")
     @Test fun thePanelUnderAFingerWithReducedMotion() = panelDrag("pannello-dito-ridotto", still = true)
 
@@ -318,7 +318,7 @@ class MorphAirPods8ReviewTest {
         assertTrue("cover buttons $said", cover.values.all { it.left >= 0f && it.right <= width && it.width >= 44 * px })
     }
 
-    /** FAIL, these four (finding 5): the cover's row does not fit, and the last buttons are squeezed out. */
+    /** Finding 5, these four: the cover's row did not fit, and the last buttons were squeezed out. */
     @Config(qualifiers = "it-w360dp-h740dp-xhdpi")
     @Test fun theRecordOnANarrowPhone() = narrow("stretto-360", 1f)
     @Config(qualifiers = "it-w411dp-h900dp-xhdpi")
@@ -328,7 +328,7 @@ class MorphAirPods8ReviewTest {
     @Config(qualifiers = "it-w360dp-h740dp-xhdpi")
     @Test fun theRecordRightToLeft() = narrow("stretto-360-rtl", 1f, rtl = true)
 
-    /** FAILS (finding 7). The opening and a finger write the same number: the header taken in hand while it opens by itself. */
+    /** Finding 7. The opening and a finger write the same number: the header taken in hand while it opens by itself. */
     @Test fun aFingerOnTheHeaderStopsItsOwnOpening() {
         stack = listOf(Page.Library, Page.Record)
         mount()
