@@ -221,7 +221,9 @@ class SoloistPlayer(
      * taken out, an edit under way. It ends with a confirmation or on librespot. */
     private var unsettled = false
     private var refillAt: Int? = null
-    private var position: SoloistPosition? = null
+    /** Where the song is, tied to the music when the word on it came ([SoloistAudio.place]). */
+    private var position: MusicPlace? = null
+    private var endCheck: Job? = null
     private var playingShown = false
     /** The audio written before the song now expected was confirmed. Anything
      * up to here may be the last samples of the previous one. */
@@ -311,6 +313,7 @@ class SoloistPlayer(
         if (!apply(event)) return
         if (event is SoloistEvent.PlaybackState || event is SoloistEvent.PlaybackChanged) awaitingAudibleEcho = false
         followFocus()
+        watchEnd()
         invalidateState()
     }
 
@@ -430,7 +433,7 @@ class SoloistPlayer(
         }
         val unheard = start ?: selection?.takeIf { !it.confirmed || writesBeforePlay == audio?.audioWriteRevision }
         val request = unheard?.request
-        val at = requestedAt ?: request?.positionMs ?: position?.let(::positionNow) ?: 0L
+        val at = requestedAt ?: request?.positionMs ?: heardAt()
         val wanted = play ?: request?.let { !it.paused } ?: playbackRequested
         clearSelection()
         failed = true
@@ -439,7 +442,7 @@ class SoloistPlayer(
         // and an echo another song of the list.
         queue.restage(at, request?.orderedRepeat, item ?: unheard?.item)
         lastTransport = wanted
-        position = SoloistPosition(at, System.currentTimeMillis(), 0.0)
+        position = still(at)
         audio?.blockForFocusLoss()
         invalidateState()
         onPlayFailed(this)
@@ -704,13 +707,14 @@ class SoloistPlayer(
             }
             if (status == "idle" || status == "paused" && !start.request.paused) return false
         }
+        val chosen = starting
         val before = queue.current?.uri
         val indexBefore = queue.appIndex
         val lossesBefore = queue.losses
         // Where the music was, for a list Soloist turns out to have lost (SoloistQueue.lost).
         val preserveOrder = handoverOrder || managed || starting?.request?.internalList == true
         val changed = queue.onEvent(event, preserveHandoverOrder = preserveOrder,
-            positionMs = position?.let(::positionNow) ?: 0L)
+            positionMs = heardAt())
         if (starting == null && (before != queue.current?.uri || indexBefore != queue.appIndex)) {
             val repairing = plan
             plan = null
@@ -739,13 +743,19 @@ class SoloistPlayer(
             }
         }
         when (event) {
-            is SoloistEvent.PlaybackState -> position = event.position ?: position.takeIf { before == queue.current?.uri }
+            is SoloistEvent.PlaybackState -> position = event.position?.let(::place)
+                ?: position.takeIf { before == queue.current?.uri }
             is SoloistEvent.TrackChanged -> {
-                if (before != queue.current?.uri) position = null
-                send(SoloistCommand.Socket(SoloistMessages.getQueue()))
+                // The place is not in this word, and no other follows by itself:
+                // from its start (or the place asked for) until the state answers.
+                if (before != queue.current?.uri && chosen?.uri != queue.current?.uri) {
+                    position = place(SoloistPosition(0L, System.currentTimeMillis(), if (queue.playing) 1.0 else 0.0))
+                        .let { MusicPlace(it.atMs, it.mark, it.moving, known = false) }
+                }
+                send(SoloistCommand.Socket(SoloistMessages.getState()), SoloistCommand.Socket(SoloistMessages.getQueue()))
             }
-            is SoloistEvent.PlaybackChanged -> position = position?.let { held(it, event.status) }
-            is SoloistEvent.PositionSync -> position = event.position
+            is SoloistEvent.PlaybackChanged -> position = position?.let { held(it, queue.playing) }
+            is SoloistEvent.PositionSync -> position = place(event.position)
             is SoloistEvent.OptionsChanged -> {
                 if (!preserveOrder) {
                     shuffle = event.options.shuffle ?: shuffle
@@ -769,7 +779,7 @@ class SoloistPlayer(
         // Soloist lost the list: the place shown stays where the music stopped, paused,
         // which is where the next play sends it from. On every word while the list is
         // held, not only the first: a restart says "no song" and then a state at 0:00.
-        queue.heldAfterLoss?.let { position = SoloistPosition(it, System.currentTimeMillis(), 0.0) }
+        queue.heldAfterLoss?.let { position = still(it) }
         // And the focus goes back, with the resume of a call: see SoloistFocus.abandon.
         // Shown as not playing, so a song Soloist plays afterwards asks for it again
         // (followFocus); left "playing", Soloist played on with no focus at all.
@@ -788,12 +798,12 @@ class SoloistPlayer(
                 if (resume != null) abandonResume()
             } else if (resume == null && queue.status == "paused" &&
                 (event is SoloistEvent.PlaybackState && event.position != null || event is SoloistEvent.PositionSync) &&
-                position?.let { kotlin.math.abs(it.positionMs - place.at) > SEEK_TOLERANCE_MS } == true
+                position?.let { kotlin.math.abs(it.atMs - place.at) > SEEK_TOLERANCE_MS } == true
             ) {
                 // A seek from a different controller while paused supersedes our stop point.
                 blockedAt = null
             } else if (awaitingPause || resume != null || awaitingFocusResume) {
-                position = SoloistPosition(place.at, System.currentTimeMillis(), 0.0)
+                position = still(place.at)
             }
         }
         return changed || queue.current?.uri != before || event is SoloistEvent.PositionSync || event is SoloistEvent.OptionsChanged
@@ -819,7 +829,7 @@ class SoloistPlayer(
                 // A step still awaited keeps its own, which knows the song asked for.
                 if (selection == null && queue.shownInApp &&
                     !(audioWatch?.isActive == true && watchedGeneration == playGeneration)
-                ) watchAudio(position?.let(::positionNow) ?: 0L)
+                ) watchAudio(heardAt())
             } else pauseForFocusLoss()
         } else {
             audio?.blockForFocusLoss()
@@ -827,17 +837,38 @@ class SoloistPlayer(
         }
     }
 
+    /** Soloist's word on the place, tied to the music heard; to the clock when no audio comes through here. */
+    private fun place(at: SoloistPosition): MusicPlace =
+        audio?.place(at) ?: MusicPlace(at.positionMs, (at.timestampMs.takeIf { it > 0 } ?: System.currentTimeMillis()).toDouble(), at.speed != 0.0)
+
+    private fun still(atMs: Long) = MusicPlace(atMs, 0.0, moving = false)
+
     /** A paused song's place stays where the music stopped; a playing one runs on. */
-    private fun held(at: SoloistPosition, status: String): SoloistPosition {
-        val now = System.currentTimeMillis()
-        val placed = positionNow(at)
-        return SoloistPosition(placed, now, if (status == "playing" || status == "buffering") 1.0 else 0.0)
+    private fun held(at: MusicPlace, moving: Boolean): MusicPlace = audio?.held(at, moving)
+        ?: if (at.moving == moving) at else MusicPlace(positionNow(at), System.currentTimeMillis().toDouble(), moving, at.known)
+
+    private fun positionNow(at: MusicPlace): Long = audio?.positionNow(at)
+        ?: if (!at.moving) at.atMs else (at.atMs + System.currentTimeMillis() - at.mark).toLong().coerceAtLeast(0)
+
+    private val length: Long? get() = queue.current?.durationMs?.takeIf { it > 0 }
+
+    /** The place heard now, inside the song: nobody says when a repeated song starts over. */
+    private fun heardAt(): Long {
+        val at = position?.let(::positionNow) ?: return 0L
+        val length = length ?: return at
+        return if (at < length) at else if (repeat == "track" && position?.moving == true) at % length else length
     }
 
-    private fun positionNow(at: SoloistPosition): Long {
-        audio?.let { return it.positionNow(at) }
-        if (at.speed == 0.0) return at.positionMs
-        return at.positionMs + ((System.currentTimeMillis() - at.timestampMs) * at.speed).toLong().coerceAtLeast(0)
+    /** Soloist never says the place by itself. Past the end of a song still
+     * shown playing (it started over, its end was missed) it is asked for. */
+    private fun watchEnd() {
+        endCheck?.cancel()
+        val at = position?.takeIf { it.moving && queue.playing } ?: return
+        val length = length ?: return
+        endCheck = main.launch {
+            delay((length - positionNow(at)).coerceAtLeast(0) + END_GRACE_MS)
+            send(SoloistCommand.Socket(SoloistMessages.getState()))
+        }
     }
 
     override fun getState(): State {
@@ -868,9 +899,8 @@ class SoloistPlayer(
             )
             .setPlaylist(playlist)
         if (shown.index >= 0 && playlist.isNotEmpty()) {
-            val at = position
             builder.setCurrentMediaItemIndex(shown.index.coerceAtMost(playlist.lastIndex))
-                .setContentPositionMs { at?.let(::positionNow) ?: 0L }
+                .setContentPositionMs(::heardAt)
         }
         return builder.build()
     }
@@ -912,7 +942,7 @@ class SoloistPlayer(
         requestedRepeat = repeatMode
         smart = false
         repeat = repeatName(repeatMode)
-        position = SoloistPosition(positionMs, System.currentTimeMillis(), 0.0)
+        position = still(positionMs)
         queue.stageHandover(items, index, positionMs, contextUri, repeatMode)
         invalidateState()
     }
@@ -938,9 +968,11 @@ class SoloistPlayer(
         awaitingAudibleEcho = false
         val uri = queue.current?.uri ?: currentMediaItem?.mediaId
         if (uri != null && blockedAt == null) {
-            blockedAt = position?.let { Place(uri, positionNow(it)) }
+            position = position?.let { held(it, moving = false) }
+            // A place nobody said is good for the bar, not to send Soloist to.
+            blockedAt = position?.takeIf { it.known }?.let { Place(uri, it.atMs) }
         }
-        blockedAt?.let { position = SoloistPosition(it.at, System.currentTimeMillis(), 0.0) }
+        blockedAt?.let { position = still(it.at) }
         audio?.blockForFocusLoss()
         resume = null
         lastTransport = false
@@ -949,7 +981,7 @@ class SoloistPlayer(
         interrupted?.request?.let {
             queue.restage(it.positionMs, it.orderedRepeat)
             blockedAt = null
-            position = SoloistPosition(it.positionMs, System.currentTimeMillis(), 0.0)
+            position = still(it.positionMs)
         }
         if (pause.isNotEmpty() && !awaitingPause) {
             awaitingPause = true
@@ -1079,7 +1111,8 @@ class SoloistPlayer(
             if (ticket != engine.controlTicket() || !engine.accountConfirmed()) return
             resume = null
             blockedAt = null
-            position = state.position
+            position = state.position?.let(::place)
+            watchEnd()
             playingShown = true
             lastTransport = true
             queue.setPlayWhenReady(true)
@@ -1138,7 +1171,7 @@ class SoloistPlayer(
         playingShown = true
         if (focus != null) audio?.allowPlayback()
         send(queue.setPlayWhenReady(true), ticket)
-        if (resumed) watchAudio(position?.let(::positionNow) ?: 0L)
+        if (resumed) watchAudio(heardAt())
     }
 
     /** Join the outgoing player's grant so a call or unplug also stops the warming renderer. */
@@ -1222,9 +1255,10 @@ class SoloistPlayer(
             watchAudio(at, queue.shown().app?.getOrNull(target))
         }
         if (target == null || target == here) {
-            position = SoloistPosition(at, System.currentTimeMillis(), position?.speed ?: 0.0)
+            position = place(SoloistPosition(at, System.currentTimeMillis(), if (position?.moving == true) 1.0 else 0.0))
+            watchEnd()
         } else {
-            position = SoloistPosition(at, System.currentTimeMillis(), 0.0)
+            position = still(at)
         }
         return Futures.immediateVoidFuture()
     }
@@ -1248,7 +1282,7 @@ class SoloistPlayer(
                     extras?.getString(APP_CONTEXT_EXTRA) to (extras?.getBoolean(APP_CONTEXT_ORDERED_EXTRA) == true)
                 },
             )
-        position = SoloistPosition(positionMs.coerceAtLeast(0), System.currentTimeMillis(), 0.0)
+        position = still(positionMs.coerceAtLeast(0))
         val commands = queue.setItems(mediaItems, index, positionMs, context)
         if (inheritedUsers.isNotEmpty() && queue.userRows().isEmpty()) queue.updateUsers(inheritedUsers)
         inheritedUsers = emptyList()
@@ -1410,7 +1444,7 @@ class SoloistPlayer(
      * context, on the song and at the place heard (S7 review, point 5), even
      * while Smart Shuffle shows Soloist's own queue. Main thread.
      */
-    fun handover(): SoloistQueue.Handover<MediaItem>? = queue.handover(position?.let(::positionNow) ?: 0L)
+    fun handover(): SoloistQueue.Handover<MediaItem>? = queue.handover(heardAt())
 
     /** Whether the queue shown is Soloist's own (Smart Shuffle), not the app's list. */
     val showsSoloistQueue: Boolean get() = queue.shown().app == null
@@ -1466,6 +1500,7 @@ class SoloistPlayer(
 
         /** How long a new choice waits for the answer to the last set_queue. */
         private const val ANSWER_WAIT_MS = 2_000
+        private const val END_GRACE_MS = 1_500L
         private const val RESUME_MS = 60_000L
         private const val MANUAL_RESUME_MS = 6_000L
         private const val SEEK_TOLERANCE_MS = 1_500L

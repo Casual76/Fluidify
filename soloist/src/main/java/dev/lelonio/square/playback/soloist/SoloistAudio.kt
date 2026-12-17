@@ -212,16 +212,19 @@ class SoloistAudio internal constructor(
         _state.value = SoloistAudioState()
     }
 
-    /** The music heard so far, brought up to date with the output's head (for the position). */
-    fun heardMs(): Double {
+    /** Soloist's word on the place, tied to the music as it comes ([MusicClock.place]). */
+    fun place(position: SoloistPosition): MusicPlace = clock.place(position)
+
+    /** [MusicClock.held], on the music heard now. */
+    fun held(place: MusicPlace, moving: Boolean): MusicPlace {
         clock.onPlayed(output.playedMs())
-        return clock.heard()
+        return clock.held(place, moving)
     }
 
-    /** The place heard now, from Soloist's word on it. */
-    fun positionNow(position: SoloistPosition): Long {
-        heardMs()
-        return clock.positionNow(position)
+    /** The place heard now. */
+    fun positionNow(place: MusicPlace): Long {
+        clock.onPlayed(output.playedMs())
+        return clock.positionNow(place)
     }
 
     private fun readLoop(feed: Long) {
@@ -387,6 +390,7 @@ class SoloistAudio internal constructor(
         if (frameBytes <= 0L) return
         val frames = packet.length.toLong() / frameBytes
         if (frames <= 0L) return
+        clock.onDropped(frames, rate)
         val packetMs = (frames * 1000.0 / rate).coerceAtMost(MAX_UNCONFIRMED_PACKET_WAIT_MS.toDouble())
         val totalMs = pacer.remainderMs + packetMs
         var remainingMs = totalMs.toLong().coerceAtMost(MAX_UNCONFIRMED_PACKET_WAIT_MS)

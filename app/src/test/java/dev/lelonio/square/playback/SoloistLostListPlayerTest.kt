@@ -3013,6 +3013,72 @@ class SoloistLostListPlayerTest {
         }
     }
 
+    /** Music that reaches the ear as it comes, for [ms]: nothing else tells the bar to go on. */
+    private fun Rig.listen(ms: Long) = repeat((ms / 500).toInt()) {
+        val feed = pcm ?: SoloistTestFeed(audio).also { pcm = it }
+        feed.write()
+        audio.clock.onReceived(23_520, 48_000)
+        audio.clock.onFlush()
+        shadowOf(looper).idleFor(java.time.Duration.ofMillis(500))
+        settle()
+    }
+
+    private fun longState(id: Int, at: Long, repeat: String = "off") =
+        """{"type":"playback_state","status":"playing","item":{"uri":"${track(id)}","decorations":{"playback":{"duration_ms":200000}}},""" +
+            """"options":{"shuffle":false,"repeat":"$repeat"},"position":{"position_ms":$at,"timestamp_ms":${System.currentTimeMillis()},"speed":1}}"""
+
+    /** Soloist says the place only when asked, and Connect's `position_sync` never comes (17/12). */
+    @Test fun theBarGoesOnForTheWholeSongOnTheWordOfItsStart() = Rig(withFocus = true).use { r ->
+        r.player.stageHandover(items(1, 2, 3), 0, 0, "spotify:playlist:mix", false, 0); r.player.play(); r.settle()
+        r.says(longState(1, 0))
+        r.listen(120_000)
+        assertEquals(120_000L, r.player.currentPosition)
+        assertEquals("what librespot and the saved queue take", 120_000L, r.player.handover()?.positionMs)
+
+        // A pause from a PC, and play again: no place in either word.
+        r.says("""{"type":"playback_changed","status":"paused"}""")
+        shadowOf(looper).idleFor(java.time.Duration.ofSeconds(30))
+        assertEquals(120_000L, r.player.currentPosition)
+        r.says("""{"type":"playback_changed","status":"playing"}""")
+        r.listen(20_000)
+        assertEquals(140_000L, r.player.currentPosition)
+
+        // The bar moved, and no word from Soloist but the command's result.
+        r.player.seekTo(30_000)
+        r.settle()
+        r.says("""{"type":"command_result","command":"seek"}""")
+        r.listen(15_000)
+        assertEquals(45_000L, r.player.currentPosition)
+    }
+
+    @Test fun theNextSongsBarStartsFromZeroAndAsksForItsPlace() = Rig(withFocus = true).use { r ->
+        r.player.stageHandover(items(1, 2, 3), 0, 0, "spotify:playlist:mix", false, 0); r.player.play(); r.settle()
+        r.says(longState(1, 190_000))
+        r.listen(10_000)
+        r.sent.clear()
+        r.says("""{"type":"track_changed","item":{"uri":"${track(2)}"}}""")
+        assertTrue(SoloistMessages.getState() in r.sent)
+        r.listen(15_000)
+        assertEquals(1, r.player.currentMediaItemIndex)
+        assertEquals("with no answer, from the start", 15_000L, r.player.currentPosition)
+        r.says(longState(2, 14_000))
+        r.listen(60_000)
+        assertEquals(74_000L, r.player.currentPosition)
+    }
+
+    @Test fun aRepeatedSongStartsItsBarOverWithNobodySayingSo() = Rig(withFocus = true).use { r ->
+        r.player.stageHandover(items(1, 2, 3), 0, 0, "spotify:playlist:mix", false, 0); r.player.play(); r.settle()
+        r.says(longState(1, 190_000, repeat = "track"))
+        r.listen(9_000)
+        r.sent.clear()
+        r.listen(16_000)
+        assertEquals(15_000L, r.player.currentPosition)
+        assertTrue("asked once its end has passed", SoloistMessages.getState() in r.sent)
+        r.says(longState(1, 15_000, repeat = "off"))
+        r.listen(190_000)
+        assertEquals("never past the song", 200_000L, r.player.currentPosition)
+    }
+
     private class SocketCallbacks(val text: (String) -> Unit, val close: (Throwable?) -> Unit)
 
     private class Process : SoloistProcess {

@@ -94,7 +94,9 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     var requested = false
         private set
 
-    val playWhenReady: Boolean get() = wanted ?: (status == "playing" || status == "buffering")
+    /** Music goes on, or is about to, by Soloist's word. */
+    internal val playing get() = status == "playing" || status == "buffering"
+    val playWhenReady: Boolean get() = wanted ?: playing
 
     val hasPending: Boolean get() = pending != null
     internal val waitingForPlay get() = pending != null && !resend
