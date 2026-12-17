@@ -168,6 +168,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
 
     data class Difference(val rows: Int, val apart: Int, val unknown: Int)
 
+    internal fun holdsItems() = list.orEmpty()
     internal fun holds(uri: String) = list.orEmpty().any { uriOf(it) == uri }
 
     private val nowInList get() = list?.getOrNull(listIndex)?.let(uriOf) == current?.uri

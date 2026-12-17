@@ -199,7 +199,8 @@ class SoloistEngine(
     }
     internal fun named(uri: String): SoloistEntity? = synchronized(named) { named[uri] }
     private fun remember(entries: List<SoloistEntity?>) = synchronized(named) {
-        entries.forEach { if (it?.name != null) named[it.uri] = it }
+        // A queue's row may say less of a song than its own word did.
+        entries.forEach { if (it?.name != null) named[it.uri] = it.copy(durationMs = it.durationMs ?: named[it.uri]?.durationMs) }
     }
 
     @Volatile

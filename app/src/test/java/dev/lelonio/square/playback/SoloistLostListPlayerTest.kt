@@ -87,6 +87,9 @@ class SoloistLostListPlayerTest {
         var pcm: SoloistTestFeed? = null
         /** Connect's picture, when it isn't the device's own at this moment. */
         var picture: (() -> String?)? = null
+        /** What the catalogue says of a song, and the songs it was asked of. */
+        var catalogue: ((String) -> dev.lelonio.square.data.CatalogTrack?)? = null
+        val lookedUp = mutableListOf<String>()
         /** What happens inside the blocking Connect write. */
         var duringReplace: () -> Unit = {}
         /** The device answers by itself, as the real one, and its songs last what they last. */
@@ -165,6 +168,8 @@ class SoloistLostListPlayerTest {
                         if (allowConnect && live) device?.let { hear(it.startLive(SoloistMessages.connectPlay(request))) }
                         return allowConnect
                     }
+                    override suspend fun songs(uris: List<String>) =
+                        uris.also { lookedUp += it }.mapNotNull { catalogue?.invoke(it) }.map { it.toQueueItem() }
                     override fun queueForEdit() = picture.let { if (it == null) device?.cluster() else it() }
                     override fun replaceQueue(device: String, body: String): Boolean {
                         duringReplace()
@@ -3464,6 +3469,46 @@ class SoloistLostListPlayerTest {
         assertEquals("spotify:playlist:pc", r.plays.last().contextUri)
         assertEquals(tracks(53), d.coming())
         assertEquals(0, r.failures)
+    }
+
+    private fun fromTheCatalogue(uri: String) = dev.lelonio.square.data.CatalogTrack(
+        uri = uri, name = "Catalogue ${uri.substringAfterLast(':')}", artist = "An artist", artistUri = "spotify:artist:a",
+        artists = listOf(dev.lelonio.square.data.CatalogArtist("An artist", "spotify:artist:a")),
+        album = "A record", albumUri = "spotify:album:r", durationMs = 210_000,
+        artworkUrl = "https://example.invalid/cover")
+
+    /** R2. Cover, length, artist and record also for the songs only their playlist has, and nobody else's item is touched. */
+    @Test fun theirSongsHaveTheirLinksToo() = live { r, d ->
+        r.catalogue = ::fromTheCatalogue
+        d.catalog[MIX] = tracks(1, 12, 2) + tracks(*(20..40).toList().toIntArray())
+        r.touch(listOf(1, 2, 3), at = 0)
+        val mine = r.player.getMediaItemAt(1)
+        r.waitMs(8_000)
+        assertEquals(tracks(1, 12, 2, 20), r.shown().take(4))
+        assertTrue(mine === r.player.getMediaItemAt(2))
+        assertFalse(track(2) in r.lookedUp)
+        assertEquals("asked once", r.lookedUp.toSet().size, r.lookedUp.size)
+        for (at in listOf(1, 3, 20)) { // Soloist names only the first ten
+            val meta = r.player.getMediaItemAt(at).mediaMetadata
+            assertTrue("$at ${meta.title}", meta.title.toString().startsWith("Catalogue"))
+            assertEquals(210_000L, meta.durationMs)
+            assertEquals("https://example.invalid/cover", meta.artworkUri.toString())
+            val extras = requireNotNull(meta.extras)
+            assertEquals("spotify:artist:a", extras.getString(dev.lelonio.square.ui.EXTRA_ARTIST_URI))
+            assertEquals("spotify:album:r", extras.getString(dev.lelonio.square.ui.EXTRA_ALBUM_URI))
+            assertEquals(MIX, extras.getString(dev.lelonio.square.ui.EXTRA_CONTEXT_URI))
+            assertTrue(extras.getBoolean(dev.lelonio.square.ui.EXTRA_CONTEXT_ORDERED))
+        }
+        // A PC's playlist and a song it queues by hand.
+        r.hear(d.run { enqueue(track(60)); listOf(window()) })
+        r.waitMs(6_000)
+        assertEquals("Catalogue lost60", r.player.getMediaItemAt(1).mediaMetadata.title)
+        assertTrue(requireNotNull(r.player.getMediaItemAt(1).mediaMetadata.extras).getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT))
+        r.pcPlays(d, tracks(*(70..95).toList().toIntArray()))
+        r.waitMs(8_000)
+        assertTrue(r.player.showsSoloistQueue)
+        assertEquals("Catalogue lost70", r.player.currentMediaItem?.mediaMetadata?.title)
+        assertTrue(List(r.player.mediaItemCount) { r.player.getMediaItemAt(it).mediaMetadata.title }.all { it != null })
     }
 
     // ------------------------------------------------------------ REVISIONE SOLOIST 8

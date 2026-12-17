@@ -29,6 +29,9 @@ data class SoloistEntity(
     val coverUrl: String?,
     val artists: List<String>,
     val album: String?,
+    /** One for each of [artists], null where Soloist doesn't say it. */
+    val artistUris: List<String?> = emptyList(),
+    val albumUri: String? = null,
 )
 
 data class SoloistOptions(val shuffle: Boolean?, val repeat: String?, val smartShuffle: Boolean?)
@@ -113,18 +116,23 @@ object SoloistMessages {
         val cover = listOf("large", "xlarge", "default", "small").firstNotNullOfOrNull { size ->
             covers.firstOrNull { it.str("size") == size }?.str("url")
         } ?: covers.firstOrNull()?.str("url")
+        val creators = (decorations?.get("creators") as? JsonArray).orEmpty().mapNotNull { creator ->
+            (creator as? JsonObject)?.let { c ->
+                (c.obj("identity")?.str("name") ?: c.obj("decorations")?.obj("identity")?.str("name") ?: c.str("name"))?.let { it to c.str("uri") }
+            }
+        }
         return SoloistEntity(
             uri = o.str("uri").orEmpty(),
             type = o.str("entity_type") ?: "unknown",
             name = decorations?.obj("identity")?.str("name"),
             durationMs = decorations?.obj("playback")?.num("duration_ms")?.toLong(),
             coverUrl = cover,
-            artists = (decorations?.get("creators") as? JsonArray).orEmpty().mapNotNull { creator ->
-                (creator as? JsonObject)?.let { it.obj("identity")?.str("name") ?: it.obj("decorations")?.obj("identity")?.str("name") ?: it.str("name") }
-            },
+            artists = creators.map { it.first },
             album = decorations?.obj("parent")?.obj("entity")?.let {
                 it.obj("decorations")?.obj("identity")?.str("name") ?: it.obj("identity")?.str("name")
             },
+            artistUris = creators.map { it.second }.takeIf { uris -> uris.any { it != null } }.orEmpty(),
+            albumUri = decorations?.obj("parent")?.obj("entity")?.str("uri"),
         )
     }
 

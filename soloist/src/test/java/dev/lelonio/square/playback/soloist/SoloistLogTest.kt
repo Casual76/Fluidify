@@ -85,6 +85,12 @@ class SoloistLogTest {
         assertEquals(SoloistEvent.Other("something_new"), SoloistMessages.parse("""{"type":"something_new"}"""))
         assertNull(SoloistMessages.parse("not json"))
         assertNull(SoloistMessages.parse("""{"no":"type"}"""))
+        // The artists and the record have their links too, where Soloist says them.
+        val linked = (SoloistMessages.parse("""{"type":"track_changed","item":{"uri":"spotify:track:1","decorations":{
+            "creators":[{"uri":"spotify:artist:a","identity":{"name":"A"}},{"identity":{"name":"B"}}],
+            "parent":{"entity":{"uri":"spotify:album:r"}}}}}""") as SoloistEvent.TrackChanged).item!!
+        assertEquals(listOf("spotify:artist:a", null), linked.artistUris)
+        assertEquals("spotify:album:r", linked.albumUri)
         val queue = SoloistMessages.parse("""{"type":"queue_changed","previous":[],"upcoming":[{"uid":"u","source":"queue","item":{"uri":"spotify:track:2"}}]}""")
         assertEquals("spotify:track:2", (queue as SoloistEvent.QueueChanged).upcoming.single().item?.uri)
     }

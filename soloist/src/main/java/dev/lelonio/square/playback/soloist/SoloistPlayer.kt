@@ -44,6 +44,9 @@ fun interface SoloistQueueSender {
     fun queueForEdit(): String? = null
     fun replaceQueue(device: String, body: String): Boolean = false
 
+    /** The catalogue's own items for songs only Soloist has named: cover, length, artists and record. */
+    suspend fun songs(uris: List<String>): List<MediaItem> = emptyList()
+
     /**
      * Takes [uid] out of Soloist's queue (`remove`) or moves it in front of
      * [before] (`move`, null: last): Connect's `set_queue`, built from the
@@ -256,6 +259,10 @@ class SoloistPlayer(
     private val marks = java.util.IdentityHashMap<MediaItem, ManualRow>()
     private val gone = mutableListOf<GoneRow>()
     private var reordered = false
+
+    /** The items made here from a bare URI, with the extras they were given. They
+     * are completed as more is known of their songs; the app's own never change. */
+    private val made = java.util.IdentityHashMap<MediaItem, android.os.Bundle?>()
 
     /** The one song a list of the app's was given to the device as. */
     private var linked: String? = null
@@ -592,19 +599,59 @@ class SoloistPlayer(
         gone += GoneRow(row.uid.takeUnless { row.state == ManualRow.State.SENT }, row.uri)
     }
 
-    /** A song known only by its URI, with what Soloist says of it. */
+    /** A song known only by its URI, with what the catalogue and Soloist say of it. */
     private fun described(uri: String, extras: android.os.Bundle? = null): MediaItem {
-        val entity = engine.named(uri) ?: SoloistEntity(uri, "track", null, null, null, emptyList(), null)
-        return itemData(0, entity).mediaItem.let { item ->
-            if (extras == null) item else item.buildUpon().setMediaMetadata(
-                item.mediaMetadata.buildUpon().setExtras(extras).build()).build()
-        }
+        return withExtras(itemData(0, known(uri)).mediaItem, extras).also { made[it] = extras }
     }
 
-    /** Names come after the rows: an item made from a bare URI is completed when they do. */
-    private fun completeNames() = queue.replaceItems { item ->
-        if (item.mediaMetadata.title != null || engine.named(item.mediaId) == null) null
-        else described(item.mediaId, item.mediaMetadata.extras).also { made -> marks.remove(item)?.let { marks[made] = it } }
+    private fun known(uri: String) = engine.named(uri) ?: SoloistEntity(uri, "track", null, null, null, emptyList(), null)
+
+    private fun withExtras(item: MediaItem, extras: android.os.Bundle?): MediaItem {
+        if (extras == null) return item
+        val all = android.os.Bundle(item.mediaMetadata.extras ?: android.os.Bundle.EMPTY).apply { putAll(extras) }
+        return item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(all).build()).build()
+    }
+
+    /** Names and lengths come after the rows: an item made from a bare URI is completed when they do. */
+    private fun completeNames() {
+        val missing = mutableListOf<String>()
+        queue.replaceItems { item ->
+            if (!made.containsKey(item)) return@replaceItems null
+            if (item.mediaId !in songs) missing += item.mediaId
+            val extras = made[item]
+            val now = withExtras(itemData(0, known(item.mediaId)).mediaItem, extras)
+                .let { if (isManual(item)) manualItem(it) else it }
+            // Media3 doesn't compare the extras.
+            if (now == item && now.mediaMetadata.extras?.size() == item.mediaMetadata.extras?.size()) return@replaceItems null
+            made.remove(item)
+            made[now] = extras
+            marks.remove(item)?.let { marks[now] = it }
+            now
+        }
+        if (made.isNotEmpty()) queue.holdsItems().let { held -> made.keys.retainAll { item -> held.any { it === item } } }
+        if (!queue.shownInApp) queue.window().forEach { (song, _) ->
+            if (song.uri !in songs && (song.name == null || song.uri == queue.current?.uri)) missing += song.uri
+        }
+        lookUp(missing)
+    }
+
+    /** What the catalogue says of the songs Soloist names by their URI, or by little more. */
+    private val songs = object : LinkedHashMap<String, MediaItem>() {
+        override fun removeEldestEntry(eldest: Map.Entry<String, MediaItem>) = size > SONGS
+    }
+    private val asked = mutableSetOf<String>()
+
+    private fun lookUp(uris: List<String>) {
+        val wanted = uris.filter { it.startsWith("spotify:track:") && asked.add(it) }.ifEmpty { return }
+        main.launch {
+            val found = runCatching { sender.songs(wanted) }.getOrDefault(emptyList())
+            currentCoroutineContext().ensureActive()
+            found.forEach { songs[it.mediaId] = it }
+            // No answer (offline): asked again with the next list.
+            if (found.isEmpty()) return@launch
+            completeNames()
+            invalidateState()
+        }
     }
 
     /** The queue by hand becomes the device's. */
@@ -612,11 +659,14 @@ class SoloistPlayer(
         val local = queue.userRows()
         val rows = users.map { user ->
             val uid = user.was ?: user.row.uid
-            (local.firstOrNull { marks[it]?.uid == uid } ?: manualItem(described(user.row.uri))).also { marks[it] = user.row }
+            (local.firstOrNull { marks[it]?.uid == uid } ?: described(user.row.uri).let { song ->
+                manualItem(song).also { made[it] = made.remove(song) }
+            }).also { marks[it] = user.row }
         }
         marks.keys.retainAll { item -> rows.any { it === item } }
         if (rows.size != local.size || rows.zip(local).any { (a, b) -> a !== b }) {
             queue.updateUsers(rows)
+            completeNames()
             invalidateState()
         }
     }
@@ -825,8 +875,10 @@ class SoloistPlayer(
         val extras = android.os.Bundle().apply {
             from?.getString(APP_CONTEXT_EXTRA)?.let { putString(APP_CONTEXT_EXTRA, it) }
             from?.getBoolean(APP_CONTEXT_ORDERED_EXTRA)?.let { putBoolean(APP_CONTEXT_ORDERED_EXTRA, it) }
+            from?.getString(APP_CONTEXT_LABEL_EXTRA)?.let { putString(APP_CONTEXT_LABEL_EXTRA, it) }
         }
         queue.adopt(order, whole) { described(it, extras) }
+        completeNames()
         changed = managed
         invalidateState()
     }
@@ -962,7 +1014,7 @@ class SoloistPlayer(
             send(SoloistCommand.Socket(SoloistMessages.getState()))
             check(window(event))
         } else if (event is SoloistEvent.QueueChanged) plan?.window = window(event)
-        if (event is SoloistEvent.QueueChanged) completeNames()
+        if (event is SoloistEvent.QueueChanged || event is SoloistEvent.PlaybackState || event is SoloistEvent.TrackChanged) completeNames()
         confirmStart(event)
         queue.current?.let { lastUri = it.uri }
         if (event is SoloistEvent.PlaybackState || event is SoloistEvent.PlaybackChanged) {
@@ -1241,25 +1293,46 @@ class SoloistPlayer(
     private fun appItemData(index: Int, item: MediaItem): MediaItemData =
         MediaItemData.Builder("$index ${item.mediaId}")
             .setMediaItem(item)
-            .setDurationUs(item.mediaMetadata.durationMs?.let { it * 1000 } ?: C.TIME_UNSET)
+            .setDurationUs((item.mediaMetadata.durationMs ?: engine.named(item.mediaId)?.durationMs)?.let { it * 1000 } ?: C.TIME_UNSET)
             .build()
 
     private fun itemData(index: Int, entity: SoloistEntity): MediaItemData {
-        val metadata = MediaMetadata.Builder()
+        val known = songs[entity.uri]
+        val length = entity.durationMs ?: known?.mediaMetadata?.durationMs ?: engine.named(entity.uri)?.durationMs
+        val metadata = (known?.mediaMetadata?.buildUpon() ?: MediaMetadata.Builder()
             .setTitle(entity.name)
             .setArtist(entity.artists.joinToString(", ").ifEmpty { null })
             .setAlbumTitle(entity.album)
             .setArtworkUri(entity.coverUrl?.let(Uri::parse))
+            .setExtras(links(entity)))
+            .setDurationMs(length?.takeIf { it > 0 })
             .apply {
                 // Smart Shuffle's recommendations, marked for the queue (S7).
-                if (queue.isRecommended(entity.uri)) setExtras(android.os.Bundle().apply { putBoolean(RECOMMENDED_EXTRA, true) })
+                if (queue.isRecommended(entity.uri)) setExtras(
+                    android.os.Bundle(known?.mediaMetadata?.extras ?: links(entity) ?: android.os.Bundle.EMPTY)
+                        .apply { putBoolean(RECOMMENDED_EXTRA, true) })
             }
             .build()
-        val item = MediaItem.Builder().setMediaId(entity.uri).setMediaMetadata(metadata).build()
+        val item = (known?.buildUpon() ?: MediaItem.Builder().setMediaId(entity.uri)).setMediaMetadata(metadata).build()
         return MediaItemData.Builder("$index ${entity.uri}")
             .setMediaItem(item)
-            .setDurationUs(entity.durationMs?.let { it * 1000 } ?: C.TIME_UNSET)
+            .setDurationUs(length?.let { it * 1000 } ?: C.TIME_UNSET)
             .build()
+    }
+
+    /** The artists and the record as the app's own items carry them (:core's MediaExtras), when Soloist says them. */
+    private fun links(entity: SoloistEntity): android.os.Bundle? {
+        val artists = entity.artists.zip(entity.artistUris).filter { it.second?.startsWith("spotify:artist:") == true }
+        val album = entity.albumUri?.takeIf { it.startsWith("spotify:album:") }
+        if (artists.isEmpty() && album == null) return null
+        return android.os.Bundle().apply {
+            album?.let { putString("dev.lelonio.square.ALBUM_URI", it) }
+            if (artists.isEmpty()) return@apply
+            putString("dev.lelonio.square.ARTIST_MEDIA_ID", entity.uri)
+            putString("dev.lelonio.square.ARTIST_URI", artists.first().second)
+            putStringArrayList("dev.lelonio.square.ARTIST_NAMES", ArrayList(artists.map { it.first }))
+            putStringArrayList("dev.lelonio.square.ARTIST_URIS", ArrayList(artists.map { it.second }))
+        }
     }
 
     /** Stage a known local queue without sending play or changing options on the account. */
@@ -1621,8 +1694,7 @@ class SoloistPlayer(
             }
         }
         return queue.window().map { (song, queued) -> itemData(0, song).mediaItem.let { item ->
-            val made = item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build()).build()
-            if (queued) manualItem(made) else made
+            if (queued) manualItem(item) else withExtras(item, extras)
         } }
     }
 
@@ -1758,6 +1830,7 @@ class SoloistPlayer(
         stepTo = null
         doubt = null
         loopsAfter = false
+        asked.retainAll(songs.keys)
     }
 
     override fun handleStop(): ListenableFuture<*> {
@@ -1894,6 +1967,11 @@ class SoloistPlayer(
 
         /** The list is that context in its own order (`EXTRA_CONTEXT_ORDERED` of :core, same value). */
         const val APP_CONTEXT_ORDERED_EXTRA = "dev.lelonio.square.CONTEXT_ORDERED"
+
+        private const val APP_CONTEXT_LABEL_EXTRA = "dev.lelonio.square.CONTEXT_LABEL"
+
+        /** How many songs the catalogue's word is kept of. */
+        private const val SONGS = 500
 
         /** In a queue item's metadata: Smart Shuffle recommended it (S7). */
         const val RECOMMENDED_EXTRA = SoloistContexts.RECOMMENDED_EXTRA
