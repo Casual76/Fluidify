@@ -298,6 +298,9 @@ internal class FixtureSoloist(
                 val on = message.getBoolean("enabled")
                 if (command == "set_repeat_track") repeatTrack = on else repeatContext = on
                 repeated = link.takeIf { repeatContext && it.startsWith("spotify:track:") }
+                // Spotify's choices come after the end, and a repeating list has none.
+                upcoming.removeAll { it.source == "autoplay" }
+                if (!repeatContext) upcoming += List(autoplay) { row("spotify:track:auto$it", "autoplay") }
                 changed()
                 listOf(result, fullState())
             }
@@ -328,6 +331,13 @@ internal class FixtureSoloist(
         upcoming.clear()
         upcoming += rest + page.drop(page.indexOf(now) + 1).map { row(it, "context") } + tail
         changed()
+    }
+
+    /** Somebody takes [uri] out of the queue from another device. */
+    fun takeOut(uri: String): List<String> {
+        upcoming.removeAt(upcoming.indexOfFirst { it.uri == uri })
+        changed()
+        return listOf(window())
     }
 
     val sounding get() = !paused && uri != null

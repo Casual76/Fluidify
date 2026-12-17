@@ -12,6 +12,9 @@ private const val OWNER = "fluidify-s2-"
 private const val LIMIT = 80
 private const val WRITES = 3
 
+/** Reads left aside because the WebSocket says otherwise. */
+private const val BEHIND = 2
+
 /** A song given to `add_to_queue` shows up within a second, or it never will. */
 private const val ADD_MS = 5_000L
 private fun JsonObject.string(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
@@ -121,6 +124,10 @@ internal class SoloistQueuePlan(
     /** Confined to the command worker. */
     private var writes = 0
     private var added = false
+    private var behind = 0
+
+    /** What the WebSocket has just said is to come: Connect's picture follows within a second. */
+    @Volatile var window: List<String>? = null
     private var trace: SoloistQueueTrace? = null
 
     /** Why the last read was of no use. */
@@ -163,6 +170,8 @@ internal class SoloistQueuePlan(
             snapshot.currentUri != this.current -> "another song in front"
             snapshot.current.uid.startsWith("$OWNER$id-") -> "a later copy in front"
             snapshot == engine.writtenOver -> "still the picture before the last set_queue"
+            behind < BEHIND && window?.let { it != snapshot.next.take(it.size).map { row -> row.uri } } == true ->
+                "older than the device's own window".also { behind++ }
             else -> null
         }
         problem?.let { trace.discarded(it); return null }

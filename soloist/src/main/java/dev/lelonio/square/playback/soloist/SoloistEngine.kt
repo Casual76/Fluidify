@@ -289,6 +289,9 @@ class SoloistEngine(
     private val signInRetry = SignInRetry(clock)
     val qualityWatch = SoloistQualityWatch(clock)
 
+    /** The song in front has sounded. Until then a buffering is its loading, not a stall of the network. */
+    @Volatile private var sounded = false
+
     init {
         store.activeShas = { activeBuilds.get().shas() }
         store.launchInFlight = { launching }
@@ -1326,6 +1329,7 @@ class SoloistEngine(
             }
             is SoloistEvent.TrackChanged -> {
                 confirmedState = null
+                sounded = false
                 remember(listOf(event.item))
             }
             is SoloistEvent.PlaybackChanged -> onPlayback(event.status)
@@ -1343,7 +1347,8 @@ class SoloistEngine(
         val expected = generation.get()
         val was = _status.value.playback
         _status.update { it.copy(playback = playback) }
-        if (playback == "buffering" && was == "playing") qualityWatch.onBuffering()
+        if (playback == "buffering" && was == "playing" && sounded) qualityWatch.onBuffering()
+        if (playback == "playing") sounded = true
         if (!_status.value.playing && was != playback) {
             if (restartWhenIdle && !holdRestarts()) {
                 restartWhenIdle = false
@@ -1377,6 +1382,7 @@ class SoloistEngine(
      */
     fun onPlaySent() {
         cancelPendingPause()
+        sounded = false
         _status.update { it.copy(automix = false) }
     }
 

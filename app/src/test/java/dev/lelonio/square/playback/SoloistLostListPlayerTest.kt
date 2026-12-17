@@ -801,7 +801,7 @@ class SoloistLostListPlayerTest {
                                 d.delayed = false
                                 r.says(d.window())
                                 r.says(stale)
-                                r.waitMs(1_100)
+                                r.waitMs(2_100)
                             }
                             r.waitMs(1_100)
                             checkState()
@@ -2730,11 +2730,32 @@ class SoloistLostListPlayerTest {
         val said = "$why\n${notes()}"
         assertEquals(said, d.uri, player.currentMediaItem?.mediaId)
         val there = d.future.filterNot { "auto" in it }
-        val here = coming()
+        // A song from the PC that came up before it was seen: Soloist's own window, with its choices.
+        val here = if (player.showsSoloistQueue) coming().filterNot { "auto" in it } else coming()
         if (d.repeatContext || player.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ALL) {
-            val n = minOf(there.size, here.size)
+            val n = minOf(there.size, here.size, 80)
             assertEquals(said, there.take(n), here.take(n))
-        } else assertEquals(said, there, here)
+        } else if (shown().size > 78 && plays.last().internalList) {
+            // A long list of the app's: the device has its next part, filled again at half.
+            assertEquals(said, there, here.take(there.size))
+            assertTrue(said, there.size in minOf(39, here.size)..78)
+        } else assertEquals(said, there.take(80), here.take(80)) // Connect shows no more, and a shuffled rest is unknown
+    }
+
+    /** Songs chosen while the music plays load one after the other: the network has nothing to do with it. */
+    @Test fun choosingSongsDoesNotLowerTheQuality() = live { r, d ->
+        for (first in listOf(1, 11, 21, 31)) {
+            r.touch((first..first + 4).toList(), at = 0)
+            r.waitMs(5_000)
+        }
+        val high = dev.lelonio.square.playback.soloist.SoloistQuality.VERY_HIGH
+        assertEquals(high, r.engine.qualityWatch.effective(high))
+        repeat(2) { // the same song stops twice: that is the network
+            r.says("""{"type":"playback_changed","status":"buffering"}""")
+            r.says("""{"type":"playback_changed","status":"playing"}""")
+        }
+        assertTrue(r.engine.qualityWatch.effective(high) < high)
+        assertEquals(track(31), d.uri)
     }
 
     /** Their Mix is not ours: the song touched is not in it, and the first of theirs starts. */
@@ -2930,6 +2951,319 @@ class SoloistLostListPlayerTest {
         assertEquals(track(1), d.uri)
         assertEquals(tracks(1), r.shown())
         assertEquals(0, r.failures)
+    }
+
+    // ------------------------------------------------------------ the queue by hand, from here and from a PC
+
+    private fun FixtureSoloist.without(id: Int) = takeOut(track(id))
+
+    /** What the PC takes out stays out: a song queued by hand, one of the list, in a search and in a playlist. */
+    @Test fun whatThePcTakesOutStaysOut() {
+        for (context in listOf(null, MIX)) live { r, d ->
+            r.touch((1..6).toList(), at = 0, context = context)
+            r.waitMs(3_000)
+            for (id in listOf(21, 22)) { r.addManual(id); r.waitMs(3_000) }
+            assertEquals(tracks(21, 22, 2, 3, 4, 5, 6), r.coming())
+            for (gone in listOf(21, 4)) {
+                r.hear(d.without(gone))
+                r.waitMs(7_000)
+                assertFalse("$context: $gone is back\n${r.notes()}", track(gone) in r.coming())
+                r.agrees(d, "$context without $gone")
+            }
+            assertEquals(tracks(22, 2, 3, 5, 6), r.coming())
+            assertEquals(0, r.failures)
+        }
+    }
+
+    @Test fun quickRemovalsAreAllKept() {
+        for (context in listOf(null, MIX)) live { r, d ->
+            r.touch((1..4).toList(), at = 0, context = context)
+            r.waitMs(3_000)
+            for (id in 21..25) r.addManual(id)
+            r.waitMs(4_000)
+            repeat(3) {
+                r.player.removeMediaItem(2)
+                r.settle()
+                r.waitMs(100)
+            }
+            r.waitMs(8_000)
+            assertEquals("$context", tracks(21, 25, 2, 3, 4), r.coming())
+            r.agrees(d, "$context")
+            assertEquals(0, r.failures)
+        }
+    }
+
+    @Test fun aRemovalWhileTheNextListLoadsIsKept() {
+        for (context in listOf(null, MIX)) live { r, d ->
+            r.touch((1..4).toList(), at = 0, context = context)
+            r.waitMs(3_000)
+            for (id in listOf(21, 22)) r.addManual(id)
+            r.waitMs(4_000)
+            r.live = false
+            r.touch((5..8).toList(), at = 0, context = context)
+            assertEquals(tracks(21, 22, 6, 7, 8), r.coming())
+            r.player.removeMediaItem(1)
+            r.settle()
+            r.live = true
+            r.hear(d.startLive(SoloistMessages.connectPlay(r.plays.last())))
+            r.waitMs(6_000)
+            assertEquals("$context", tracks(22, 6, 7, 8), r.coming())
+            r.agrees(d, "$context")
+        }
+    }
+
+    @Test fun draggedSongsStayWhereTheyAreLeft() {
+        for (context in listOf(null, MIX)) live { r, d ->
+            r.touch((1..5).toList(), at = 0, context = context)
+            r.waitMs(3_000)
+            for (id in listOf(21, 22, 23)) r.addManual(id)
+            r.waitMs(4_000)
+            // Among the songs queued by hand.
+            r.player.moveMediaItem(3, 1)
+            r.waitMs(5_000)
+            assertEquals("$context", tracks(23, 21, 22, 2, 3, 4, 5), r.coming())
+            r.agrees(d, "$context, by hand")
+            // A song of the list ahead of them, and one of theirs in the list.
+            r.player.moveMediaItem(5, 1)
+            r.waitMs(5_000)
+            if (context != null) {
+                // Spotify's playlist keeps its songs: the one dragged goes back.
+                assertEquals(tracks(23, 21, 22, 2, 3, 4, 5), r.coming())
+                r.agrees(d, "back")
+                return@live
+            }
+            assertEquals("$context", tracks(3, 23, 21, 22, 2, 4, 5), r.coming())
+            r.agrees(d, "$context, up")
+            r.player.moveMediaItem(2, 6)
+            r.waitMs(5_000)
+            assertEquals("$context", tracks(3, 21, 22, 2, 4, 23, 5), r.coming())
+            r.agrees(d, "$context, down")
+            assertEquals(0, r.failures)
+            assertEquals(1, r.plays.size)
+        }
+    }
+
+    /** B asked for, then A again, and the old Play of B arrives while A plays. */
+    @Test fun aWithdrawnPlayIsNotTheNextSong() = onDevice(FixtureSoloist(active = true)) { r ->
+        val d = requireNotNull(r.device)
+        r.touch(listOf(1, 2, 3), at = 1, context = MIX)
+        r.touch(listOf(1, 2, 3), at = 0, context = MIX)
+        r.deliver()
+        r.waitMs(3_000)
+        assertEquals(track(1), r.player.currentMediaItem?.mediaId)
+        r.says(longState(1, 20_000))
+        r.says(longState(2, 0))
+        assertEquals("brought back to what was asked last", 1, r.failures)
+        assertEquals(track(1), r.player.currentMediaItem?.mediaId)
+        assertTrue(r.player.playbackRequested)
+    }
+
+    /** The same song, when it comes at the end of the one before or because it was asked for. */
+    @Test fun afterAWithdrawnPlayTheNextSongStillComes() {
+        for (asked in listOf(true, false)) live { r, d ->
+            r.allowConnect = true
+            r.touch(listOf(1, 2, 3), at = 1, context = MIX)
+            r.touch(listOf(1, 2, 3), at = 0, context = MIX)
+            r.waitMs(4_000)
+            if (asked) r.player.seekToNextMediaItem() else {
+                r.player.seekTo(190_000)
+                r.waitMs(12_000)
+            }
+            r.waitMs(2_000)
+            assertEquals(track(2), d.uri)
+            assertEquals(track(2), r.player.currentMediaItem?.mediaId)
+            assertEquals(0, r.failures)
+        }
+    }
+
+    @Test fun aPlaceAskedForBeforeTheSoundIsTheOneLibrespotStartsFrom() = onDevice(FixtureSoloist(active = true)) { r ->
+        r.pcm = null
+        r.playlist(1..3)
+        r.waitMs(3_000)
+        r.player.seekTo(90_000)
+        r.waitMs(40_000)
+        assertEquals(1, r.failures)
+        assertEquals(90_000L, r.player.currentPosition)
+        assertEquals(90_000L, r.player.handover()?.positionMs)
+    }
+
+    /** A song shorter than the check of its queue: the device has nothing after it. */
+    @Test fun aSongThatEndsBeforeItsQueueIsThereIsFollowedByTheNext() =
+        live(FixtureSoloist(autoplay = 58, lagMs = 600, durationMs = 6_000)) { r, d ->
+            d.visibleDevice = "pc" // no picture yet
+            r.touch(listOf(1, 2, 3), at = 0, context = null)
+            r.waitMs(7_000)
+            assertEquals(track(2), d.uri)
+            assertEquals(track(2), r.player.currentMediaItem?.mediaId)
+            assertEquals(0, r.failures)
+            assertEquals(2, r.plays.size)
+            d.visibleDevice = d.device
+            r.waitMs(5_500)
+            assertEquals(track(3), d.uri)
+            assertEquals(track(3), r.player.currentMediaItem?.mediaId)
+            assertEquals(0, r.failures)
+        }
+
+    /**
+     * Any sequence of gestures on a device as the real one, whose Mix is not
+     * ours. After each: the song touched is the one that plays, the queue
+     * shown is the device's, each song queued by hand is there once, and
+     * nothing has gone to librespot.
+     */
+    @Test fun seededGesturesOnADeviceWithAListOfItsOwn() {
+        val all = androidx.media3.common.Player.REPEAT_MODE_ALL
+        val covered = mutableSetOf<String>()
+        repeat(210) { round ->
+            val random = kotlin.random.Random(0x525800 + round)
+            val trace = mutableListOf<String>()
+            val home = folder.newFolder()
+            val d = FixtureSoloist(autoplay = 58, lagMs = 600, durationMs = 30_000)
+            var id = 0
+            var users = emptyList<Int>()
+            val played = mutableSetOf<String?>()
+            var saved: Triple<List<MediaItem>, Int, Int>? = null
+            repeat(2) { opening -> Rig(true, home).use { r -> SoloistTestFeed(r.audio).use { feed ->
+                r.device = d
+                r.pcm = feed
+                r.live = true
+                var allowed = emptySet<String?>()
+                try {
+                    fun touch(kind: String) {
+                        val ours = List(if (random.nextInt(4) == 0) 100 else 4 + random.nextInt(5)) { ++id }
+                        val at = random.nextInt(minOf(ours.size, 60))
+                        trace += "$kind(${ours.first()}..${ours.last()} at ${ours[at]})"
+                        when (kind) {
+                            "search" -> r.touch(ours, at, context = null)
+                            "playlist" -> { d.catalog.remove(MIX); r.touch(ours, at) }
+                            else -> {
+                                // Songs missing, songs of theirs, another order.
+                                val kept = ours.filter { random.nextInt(3) > 0 }.let { if (random.nextBoolean()) it.shuffled(random) else it }
+                                d.catalog[MIX] = (kept + List(1 + random.nextInt(4)) { ++id }).map(::track)
+                                    .let { if (random.nextBoolean()) it.shuffled(random) else it }
+                                r.touch(ours, at)
+                            }
+                        }
+                        allowed = (ours.map(::track) + d.catalog[MIX].orEmpty()).toSet()
+                        if (kind != "playlist" && random.nextInt(3) == 0 && at < ours.lastIndex && users.isEmpty()) {
+                            trace += "next at once"
+                            covered += "next at once $kind"
+                            // The one on screen: shuffled, if shuffle is on and their list lacks the song.
+                            val wanted = r.coming().first()
+                            if (!r.player.shuffleModeEnabled) assertEquals(track(ours[at + 1]), wanted)
+                            r.player.seekToNextMediaItem()
+                            r.waitMs(1_500)
+                            assertEquals(wanted, d.uri)
+                        } else {
+                            r.waitMs(1_500)
+                            assertEquals(track(ours[at]), d.uri)
+                        }
+                    }
+
+                    fun check() {
+                        assertEquals("failures\n${r.notes()}", 0, r.failures)
+                        r.agrees(d)
+                        assertTrue("${d.uri} is of another list", d.uri in allowed || d.uri == track(users.firstOrNull() ?: -1) || d.uri in played)
+                        val by = r.coming().filter { it in users.map(::track) }
+                        assertEquals("queued by hand", users.map(::track), by)
+                        assertEquals(users.map(::track), r.coming().take(users.size))
+                        assertTrue(r.player.playWhenReady)
+                        assertFalse(d.repeatContext && r.plays.last().internalList && r.shown().size > 1 + users.size)
+                    }
+                    /** What was queued by hand and has come up. */
+                    fun heard() {
+                        while (users.isNotEmpty() && track(users.first()) !in d.future) {
+                            played += track(users.first())
+                            users = users.drop(1)
+                        }
+                    }
+
+                    saved?.let { (items, index, repeat) ->
+                        trace += "reopened"
+                        r.player.repeatMode = repeat
+                        allowed = items.map { it.mediaId }.toSet() + d.catalog[MIX].orEmpty()
+                        r.player.setMediaItems(items, index, 0L)
+                        r.player.play()
+                        r.settle()
+                        assertEquals(items[index].mediaId, d.uri)
+                    } ?: touch(listOf("search", "mix", "playlist").random(random))
+                    r.waitMs(9_000)
+                    check()
+                    repeat(6 + random.nextInt(6)) {
+                        if ("auto" in d.uri.orEmpty() || r.coming().isEmpty() && d.future.all { "auto" in it }) {
+                            touch(listOf("search", "mix", "playlist").random(random))
+                            r.waitMs(9_000)
+                            heard()
+                        }
+                        val action = listOf("touch", "phone", "pc", "pc takes out", "remove", "drag", "next", "songs go by",
+                            "repeat", "shuffle", "pause", "pc shuffles")[random.nextInt(12)]
+                        trace += action
+                        val internal = r.plays.last().internalList
+                        covered += action + if (internal) " search" else " playlist"
+                        when (action) {
+                            "touch" -> touch(listOf("search", "mix", "playlist").random(random))
+                            "phone" -> { users = users + ++id; r.addManual(id) }
+                            "pc" -> { users = users + ++id; d.enqueue(track(id)); r.hear(listOf(d.window())) }
+                            "pc takes out" -> if (users.isNotEmpty()) {
+                                val gone = users.random(random)
+                                users = users - gone
+                                r.hear(d.takeOut(track(gone)))
+                            }
+                            "remove" -> if (users.isNotEmpty()) {
+                                val at = random.nextInt(users.size)
+                                users = users - users[at]
+                                r.player.removeMediaItem(r.player.currentMediaItemIndex + 1 + at)
+                            }
+                            "drag" -> if (users.size > 1) {
+                                val from = random.nextInt(users.size)
+                                val to = random.nextInt(users.size)
+                                users = users.toMutableList().apply { add(to, removeAt(from)) }
+                                val first = r.player.currentMediaItemIndex + 1
+                                r.player.moveMediaItem(first + from, first + to)
+                            }
+                            "next" -> repeat(1 + random.nextInt(3)) {
+                                if (r.coming().isEmpty()) return@repeat
+                                val wanted = r.coming().first()
+                                r.player.seekToNextMediaItem()
+                                r.settle()
+                                assertEquals(wanted, d.uri)
+                                r.waitMs(700)
+                            }
+                            "songs go by" -> repeat(if (internal && r.player.repeatMode == all) 12 else 2) {
+                                if (r.player.repeatMode == all || r.coming().isNotEmpty()) r.waitMs(30_000)
+                            }
+                            "repeat" -> {
+                                r.player.repeatMode = if (r.player.repeatMode == all) 0 else all
+                                trace += "to ${r.player.repeatMode}"
+                            }
+                            "shuffle" -> if (!internal) r.player.shuffleModeEnabled = !r.player.shuffleModeEnabled
+                            "pc shuffles" -> if (!internal) r.hear(d.live(SoloistMessages.setShuffle(!d.shuffle)))
+                            "pause" -> {
+                                r.player.pause()
+                                r.waitMs(2_000)
+                                assertFalse(d.sounding)
+                                r.player.play()
+                                r.waitMs(2_000)
+                                assertTrue(d.sounding)
+                            }
+                        }
+                        r.waitMs(9_000)
+                        // Not while a song has just changed.
+                        while (d.positionMs < 6_000) r.waitMs(1_000)
+                        heard()
+                        if ("auto" !in d.uri.orEmpty()) check()
+                    }
+                    if ("auto" in d.uri.orEmpty()) touch("search").also { r.waitMs(9_000); heard() }
+                    saved = Triple(List(r.player.mediaItemCount) { r.player.getMediaItemAt(it) }, r.player.currentMediaItemIndex, r.player.repeatMode)
+                    r.player.pause()
+                    r.settle()
+                } catch (failure: Throwable) {
+                    throw AssertionError("round=$round trace=$trace\n${r.notes().lines().takeLast(25).joinToString("\n")}", failure)
+                }
+            } } }
+        }
+        assertTrue("next at once search" in covered && "next at once mix" in covered)
+        for (case in listOf("songs go by", "phone", "pc", "pc takes out", "remove", "drag", "next", "repeat"))
+            for (list in listOf("search", "playlist")) assertTrue("$case $list", "$case $list" in covered)
     }
 
     /** Music that reaches the ear as it comes, for [ms]: nothing else tells the bar to go on. */

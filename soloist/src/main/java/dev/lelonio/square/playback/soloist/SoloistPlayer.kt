@@ -622,16 +622,19 @@ class SoloistPlayer(
      * Reads are local and share the command worker. Main owns the deadline, so
      * even a blocked Connect write cannot keep a selection pending forever.
      */
-    private fun check() {
+    private fun check(window: List<String>? = null) {
         val now = queue.current?.uri ?: return
         syncLoop()
         val tail = if (managed) queue.remainingUris(QUEUE_WINDOW) else emptyList()
         val wanted = SoloistQueuePlan(now, managed, tail, queue.userRows().map(::mark), gone.toList(), reordered, changed)
+        wanted.window = window
         plan = wanted
         main.launch {
             var polling = false
             var last: List<String>? = null
             var times = 0
+            // The device has just changed it: Connect shows it within a second.
+            if (window != null) delay(1_000)
             for (second in 0..CHECK_S) {
                 if (second > 0) delay(1_000)
                 if (plan !== wanted) return@launch
@@ -673,6 +676,8 @@ class SoloistPlayer(
             }
         }
     }
+
+    private fun window(event: SoloistEvent.QueueChanged) = event.upcoming.take(BROADCAST).mapNotNull { it.item?.uri }
 
     private fun settle(report: SoloistQueuePlan.Report) {
         plan = null
@@ -829,8 +834,8 @@ class SoloistPlayer(
             if (before != null && queue.shownInApp && playbackRequested) watchAudio(0L)
         } else if (starting == null && plan == null && event is SoloistEvent.QueueChanged && plays) {
             // Added, taken out or moved from a PC, or another order altogether.
-            check()
-        }
+            check(window(event))
+        } else if (event is SoloistEvent.QueueChanged) plan?.window = window(event)
         if (event is SoloistEvent.QueueChanged) completeNames()
         if (event is SoloistEvent.PlaybackState && saidContext == null) saidContext = event.context?.uri?.takeIf { it.isNotEmpty() }
         confirmStart(event)
@@ -916,7 +921,11 @@ class SoloistPlayer(
     /** The device's repeat, for a list whose going round is ours: see [syncLoop]. */
     private fun repeated(said: String) {
         when {
-            !managed || queue.lone || said == "track" -> repeat = said
+            !managed || queue.lone || said == "track" -> {
+                val other = repeat != said
+                repeat = said
+                if (other && starting == null) checkSoon()
+            }
             // Turned on from another device: taken as meant for the list.
             said == "context" -> if (repeat != "context") {
                 requestedRepeat = Player.REPEAT_MODE_ALL
@@ -931,7 +940,7 @@ class SoloistPlayer(
     private fun cycle(to: String) {
         val was = queue.cycles
         repeat = to
-        if (!managed) return
+        if (!managed) return checkSoon()
         syncLoop()
         if (queue.cycles != was && starting == null && queue.shownInApp) {
             changed = true
@@ -971,9 +980,10 @@ class SoloistPlayer(
         if (uri != start.replaced) return true
         // The song that was playing may be the first of theirs: it is another
         // start of it when its place is no further than the time since the Play.
+        if (event is SoloistEvent.TrackChanged) send(SoloistCommand.Socket(SoloistMessages.getState()))
         val at = (event as? SoloistEvent.PlaybackState)?.position?.takeIf { it.timestampMs > 0 } ?: return false
         val room = 0..(at.timestampMs - start.issuedAt + RESTART_MS)
-        return at.timestampMs > start.issuedAt && (at.positionMs in room || at.positionMs - start.request.positionMs in room)
+        return at.timestampMs >= start.issuedAt && (at.positionMs in room || at.positionMs - start.request.positionMs in room)
     }
 
     /** The song touched is the one that starts: without the context, which doesn't have it. */
@@ -1045,7 +1055,8 @@ class SoloistPlayer(
     private fun positionNow(at: MusicPlace): Long = audio?.positionNow(at)
         ?: if (!at.moving) at.atMs else (at.atMs + System.currentTimeMillis() - at.mark).toLong().coerceAtLeast(0)
 
-    private val length: Long? get() = queue.current?.durationMs?.takeIf { it > 0 }
+    private val length: Long? get() = (queue.current?.durationMs
+        ?: queue.appItem?.takeIf { it.mediaId == queue.current?.uri }?.mediaMetadata?.durationMs)?.takeIf { it > 0 }
 
     /** The place heard now, inside the song: nobody says when a repeated song starts over. */
     private fun heardAt(): Long {
@@ -1499,6 +1510,12 @@ class SoloistPlayer(
         val edits = queue.move(fromIndex, toIndex, newIndex)
         // Among the songs queued by hand a song is one of them, among the list's one of the list's.
         val (byHand, byList) = queue.settleNature(newIndex, toIndex - fromIndex, ::manualItem, ::listItem)
+        if (playedContext != null && (byHand.isNotEmpty() || byList.isNotEmpty())) {
+            // A context keeps its own songs: one can't be made a queued song, nor the other way round.
+            queue.restore(before)
+            invalidateState()
+            return Futures.immediateVoidFuture()
+        }
         byHand.forEach(::isNew)
         byList.forEach(::forget)
         if (byHand.isNotEmpty() || byList.isNotEmpty() || coming.any(::isManual)) reordered = true
@@ -1654,7 +1671,10 @@ class SoloistPlayer(
         val generation = playGeneration
         main.launch {
             delay(ORDER_MS)
-            if (playGeneration == generation && starting == null && plays) check()
+            if (playGeneration != generation || starting != null) return@launch
+            // Its own window is on screen while a song of another device plays.
+            if (!queue.shownInApp) send(SoloistCommand.Socket(SoloistMessages.getQueue()))
+            if (plays) check()
         }
     }
 
@@ -1729,6 +1749,7 @@ class SoloistPlayer(
         private const val STABLE = 3
         private const val RESTART_MS = 1_000L
         private const val ORDER_MS = 1_500L
+        private const val BROADCAST = 10
         private const val RESUME_MS = 60_000L
         private const val MANUAL_RESUME_MS = 6_000L
         private const val SEEK_TOLERANCE_MS = 1_500L
