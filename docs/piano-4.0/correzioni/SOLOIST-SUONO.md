@@ -523,7 +523,7 @@ Invariati `SquareApp.kt`, AirPods, impostazioni, `PlayerState.kt`, engine, manif
 
 ## Giro 7, prima parte
 
-Ramo `t3/fluidify-soloist-giro7` da `86fc48af`. Il codice è in quattro commit: `010cb775` (Rust), `d82f43ff` (registri nativi), `ef82f595` (player, coda e registro di prova), `41df9f11` (marcatura e trasferimento). Chiude solo i punti che servono qualunque sia la risposta del Soloist vero a `set_queue`. **Quella risposta non è ancora nota:** tutto ciò che segue è provato sulla VM con un processo simulato. La revisione critica (`docs/piano-4.0/revisioni/S25/GIRO7-SOLOIST-OPUS.md` su `t3/fluidify-4`) ha trovato tre delle cinque regole del giro 6 scoperte in casi rari: la 1, la 2 e la 5. I due commit successivi, `202bd1cf` e `de68d08e`, li chiudono: vedi «Dopo la revisione». Resta aperto il rilievo 3.
+Ramo `t3/fluidify-soloist-giro7` da `86fc48af`. Il codice è in quattro commit: `010cb775` (Rust), `d82f43ff` (registri nativi), `ef82f595` (player, coda e registro di prova), `41df9f11` (marcatura e trasferimento). Chiude solo i punti che servono qualunque sia la risposta del Soloist vero a `set_queue`. **Quella risposta non è ancora nota:** tutto ciò che segue è provato sulla VM con un processo simulato. La revisione critica (`docs/piano-4.0/revisioni/S25/GIRO7-SOLOIST-OPUS.md` su `t3/fluidify-4`) ha trovato tre delle cinque regole del giro 6 scoperte in casi rari: la 1, la 2 e la 5. I commit `202bd1cf` e `de68d08e` li chiudono, e `92ba3331` corregge ciò che ha trovato il ricontrollo: vedi «Dopo la revisione». Resta aperto il rilievo 3.
 
 ### Cosa è stato chiuso
 
@@ -571,9 +571,21 @@ Tolte una alla volta, le quattro protezioni fanno cadere ciascuna la propria pro
 
 `seededLongListsAndFalseStarts` ha quattro gesti in più: stop nei primi secondi, pausa dal PC prima del suono, fotografia in ritardo e risposta che arriva durante l'attesa.
 
+**Dopo il ricontrollo.** Un secondo passaggio del revisore ha trovato troppo largo il confronto col WebSocket e tre effetti delle correzioni qui sopra.
+
+| Punto | Correzione | Prova |
+|---|---|---|
+| A · conferma dal WebSocket troppo larga | Le righe `queue` in testa alla finestra devono essere esattamente quelle inviate, né meno né di più. Una finestra piena, 10 o 80 righe, che finisce proprio con l'ultima inviata non conferma: ce ne possono essere altre. | `anIgnoredSearchBehindManualSongsIsNotConfirmedByThem`, `aLostCleanupIsNotConfirmedByTheRowsItKept`; `aLostRemovalPutsTheSongBackOnTheScreen` (controllo) |
+| B · Avanti riportava al brano 1 | Una parola di Soloist sul brano vecchio non sostituisce più la scadenza di Avanti, che conosce il brano chiesto. | `aWordOnTheOldSongDoesNotStealTheDeadlineOfNext` |
+| C · `applied late` per errore | Le righe attese si dimenticano alla scelta successiva o alla prima aggiunta a mano dal telefono. | `aSongQueuedByHandIsNotALateAnswer` |
+| D · Connect fermo a lungo | Nessuna nuova scrittura finché Connect mostra la stessa fotografia dell'ultimo invio. Prima erano 9 in 40 s, ora una. Scegliendo un'altra lista, i brani che possono essere ancora sul dispositivo contano come residui anche se la fotografia non li mostra. | `nothingIsWrittenAgainWhileConnectStandsStill`, `aMixAfterASocketConfirmationKnowsWhatMayBeWaiting` |
+| Protezioni senza prove | Finestra arrivata prima dell'invio, e tipo `queue` delle righe. | `onlyQueuedRowsAfterTheWriteConfirmIt`; `a socket window confirms a write only when its queued rows are exactly those sent` (`SoloistQueueTest`) |
+
 **Non chiusi:**
 
 - **Rilievo 3** (modifiche che si vedono ma non esistono se Soloist ignora il comando): dipende dalla risposta di stasera. Se è «ignora», va chiuso prima dell'unione.
+- **Canzone a mano doppia**, insieme al rilievo 3: toccandone una più avanti in coda, se Soloist ignora il comando il ritorno a librespot la mette due volte.
+- **Canzone messa a mano dal PC** subito dopo una ricerca ignorata, prima di ogni altra scelta: se è proprio l'unica riga che mancava, `applied late` esce ancora per errore. L'app non può distinguerla da una risposta tardiva.
 - **Dubbi 8, 9, 10 e 11:** da guardare sul telefono.
 - **Altri ritocchi**, per la seconda parte: il punto chiesto con la barra mentre si aspetta il suono, il brano 1 che finisce prima della conferma della coda, un altro brano scelto dal PC con la coda ancora da sistemare.
 - **Protezioni senza prova propria:** `keepsManualQueue` alla ripresa di Media3, la distinzione `heard` nel residuo, `musicElsewhere` in `poll` e tre casi in Rust. Per «Uscita con `set_queue` senza risposta» ora c'è la prova di Avanti.
@@ -633,8 +645,8 @@ Le righe che decidono, in ordine:
 Campi della lettura: `connect` sono le righe viste da Connect, `ws` quelle dell'ultima finestra del WebSocket, `last` il tipo dell'ultima riga, `owned` quante il registro riconosce come nostre, `ours` quante delle canzoni inviate si ritrovano. `provider` e `is_queued` sono i valori ricevuti per quelle righe, con il conteggio.
 
 - **Si ferma a 80?** Dopo aver letto l'esito, aprire una playlist da oltre 80 brani. `connect=80` accanto a `ws=80` conferma il limite. Un numero più alto lo smentisce.
-- **Esito tardivo.** Se dopo `set_queue ignored` compare `S2 set_queue applied late, internal lists back on`, Soloist ha accettato oltre i 5 s: la risposta è «accetta», non «ignora». Attendere 15 s prima di concludere. La riga esce solo con le nostre canzoni in testa e segnate `queue`; se un `queue_changed` le mostra altrove o con un altro `sources`, conservare il registro.
-- **`by=websocket`.** Soloist ha accettato, ma Connect non lo mostrava ancora. Gli UID non si sanno: cercarli in una lettura successiva, per esempio aprendo un'altra ricerca.
+- **Esito tardivo.** Se dopo `set_queue ignored` compare `S2 set_queue applied late, internal lists back on`, Soloist ha accettato oltre i 5 s: la risposta è «accetta», non «ignora». Attendere 15 s prima di concludere, senza mettere canzoni in coda né scegliere altro: da quel momento l'app smette di aspettare quella risposta. La riga esce solo se le canzoni in coda sono esattamente le nostre, segnate `queue`; se un `queue_changed` le mostra insieme ad altre o con un altro `sources`, conservare il registro.
+- **`by=websocket`.** Soloist ha accettato, ma Connect non lo mostrava ancora. In coda c'erano esattamente le righe inviate, quindi la risposta è certa. Al contrario, `set_queue ignored` con in coda dal PC altre canzoni, oppure 10 o 80 righe esatte, può ancora essere un «accetta»: guardare i `queue_changed`. Con la coda svuotata prima e 3 brani non succede. Gli UID non si sanno: cercarli in una lettura successiva, per esempio aprendo un'altra ricerca.
 - **`S2 queue confirmed before the next choice`.** Esce saltando in fretta: la risposta al comando di prima è arrivata durante l'attesa. Vale come «accetta».
 - **Revisione cambiata ma `ours=0/2`.** Soloist ha toccato la coda senza tenere le nostre righe. Conservare il registro, è un caso non previsto.
 - **`ours=2/2` con `provider=context:2` o `autoplay:2`.** Le canzoni ci sono ma non come coda dell'utente: la conferma può mancare e il registro finire con `ignored`.
@@ -650,6 +662,9 @@ Campi della lettura: `connect` sono le righe viste da Connect, `ws` quelle dell'
 | `another song in front`, `no song in front` | Soloist è attivo, ma Connect mostra un altro brano o nessuno |
 | `a later copy in front` | è già in corso una riga nostra uguale al brano scelto |
 | `unreadable picture` | la risposta non ha i campi attesi: conservare il registro |
+| `still the picture before the last set_queue` | Connect è fermo a prima dell'ultimo invio e l'app non riscrive. Da sola non decide |
+
+Con Connect fermo possono ripetersi `S2 queue check postponed`, uno ogni 20 s circa, ma non `set_queue sending`: più invii con la stessa fotografia sarebbero un difetto.
 
 - **`reason="set_queue unanswered in 20 s, <causa>"`.** Il comando è partito e accettato, poi le fotografie di Connect non servivano più. Con la causa si capisce perché; la prova va ripetuta.
 - **`reason="a set_queue still unanswered"`.** Esce saltando in fretta: nei 2 s di attesa la risposta al comando di prima non è arrivata. Da sola non dice se Soloist lo ignora.
@@ -686,6 +701,19 @@ Nessun errore e nessuna prova saltata. Con Soloist: 3.072 dell'app, 283 di soloi
 | `cargo test --lib` in `native/` | **76 su 76** | — | 17,66 s | — |
 
 Nessun errore e nessuna prova saltata. Con Soloist: 3.086 dell'app, 283 di soloist, 204 di Wear, 97 di wear-protocol, 63 di core. Le cinque verifiche statiche passano. `solo-g7r-nativelog` ha rifatto la build di prova.
+
+**Dopo il ricontrollo** (`92ba3331`, il codice finale):
+
+- **Prima della correzione.** Le prove nuove sul codice di `1c451a3c`: **6 fallimenti su 121** in `SoloistLostListPlayerTest`.
+- **Protezioni tolte una alla volta:** otto, e ciascuna fa cadere soltanto la prova che la riguarda.
+
+| Corsa | Superate | Classi | Durata | Attesa in coda |
+|---|---|---|---|---|
+| `solo-g7s-con` | **3.741 su 3.742** | 475 | 26 min 37 s | 2 min 24 s |
+| `solo-g7s-senza` | **3.298 su 3.298** | 424 | 21 min 27 s | 6 min 36 s |
+| `cargo test --lib` in `native/` | **76 su 76** | — | 18,78 s | — |
+
+L'unica caduta è `S25DiscoveryTest.missingEvidenceAfterUpdateExpiresWithoutForgetting`, riga 138: il difetto noto delle AirPods, corretto su un altro ramo. Nella corsa senza Soloist la stessa prova passa. La corsa non è stata ripetuta. Con Soloist: 3.094 prove dell'app, 284 di soloist, 204 di Wear, 97 di wear-protocol, 63 di core. Le cinque verifiche statiche passano.
 
 **Registri nativi** (consegna di `f6e2d792`). `solo-g7-nativelog` ha compilato insieme la debug con `-Pfluidify.nativeLog=true` e le librerie della release. Nell'APK debug `libsquarecore.so` scrive nel logcat. La libreria della release non contiene la funzione di Android che lo fa, e nemmeno quella delle due corse complete.
 
