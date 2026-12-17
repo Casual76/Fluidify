@@ -49,6 +49,15 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     /** The context of the list asked for (Spotify's own, or the app's). */
     val contextUri: String? get() = context
 
+    /** A song of the list was taken out, moved or put in, here or on a PC: it is
+     * no longer the context its items come from, and playing that would undo it. */
+    internal var edited = false
+        private set
+    internal fun leaveContext() {
+        context = null
+        edited = true
+    }
+
     /** The context Soloist says it plays (the DJ, a context sent from a PC), when it says one. */
     private var soloistContext: String? = null
     internal val soloistContextUri get() = soloistContext
@@ -269,6 +278,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     internal inner class Kept {
         val items = list.orEmpty()
         val contextUri = context
+        val edited = this@SoloistQueue.edited
     }
 
     /** Takes back additions that could not be sent. They are all still to come. */
@@ -280,6 +290,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     internal fun restore(before: Kept) {
         list = before.items
         context = before.contextUri
+        edited = before.edited
     }
 
     /** Puts back what an unsent edit took away or moved: each song after the
@@ -296,7 +307,10 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         }
         list = now
         listIndex = at(here)
-        if (now == before.items) context = before.contextUri
+        if (now == before.items) {
+            context = before.contextUri
+            edited = before.edited
+        }
     }
 
     private fun playRequest(items: List<T>, index: Int, at: Long, paused: Boolean, repeat: Int? = null): SoloistCommand {
@@ -454,6 +468,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         listIndex = start.coerceIn(0, (items.size - 1).coerceAtLeast(0))
         if (items.isNotEmpty() && retained.isNotEmpty() && items.none(manual)) updateUsers(retained)
         context = contextUri
+        edited = false
         soloistContext = null
         theirs = false
         autoplay.clear()
@@ -587,7 +602,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
             val at = if (queued) listIndex + 1 + userRows().size else index.coerceIn(0, now.size)
             list = now.take(at) + items + now.drop(at)
             if (at <= listIndex && now.isNotEmpty()) listIndex += items.size
-            if (!queued) context = null
+            if (!queued) leaveContext()
         }
         if (pending != null) return emptyList()
         return items.map(uriOf)
@@ -613,7 +628,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
             .map { SoloistCommand.Edit("remove", it, null) }
         if (shown.app != null) {
             val now = shown.app
-            if (now.subList(from, end).any { !manual(it) }) context = null
+            if (now.subList(from, end).any { !manual(it) }) leaveContext()
             list = now.filterIndexed { i, _ -> i !in from until end }
             listIndex = when {
                 listIndex >= end -> listIndex - (end - from)
@@ -650,7 +665,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         }
         if (shown.app != null) {
             val now = shown.app
-            if (block.any { !manual(now[it]) }) context = null
+            if (block.any { !manual(now[it]) }) leaveContext()
             list = order.map { now[it] }
             listIndex = order.indexOf(listIndex).coerceAtLeast(0)
         } else if (here >= 0 && from > here && at > here) {

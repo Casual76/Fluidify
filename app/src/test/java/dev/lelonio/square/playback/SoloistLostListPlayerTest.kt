@@ -3511,6 +3511,71 @@ class SoloistLostListPlayerTest {
         assertTrue(List(r.player.mediaItemCount) { r.player.getMediaItemAt(it).mediaMetadata.title }.all { it != null })
     }
 
+    /** R3. [edit] takes song 3 out of a playlist; opened again, the queue is the one left. */
+    private fun aSongTakenOutStaysOut(edit: (Rig, FixtureSoloist) -> Unit) {
+        val saved = live2(edit)
+        assertEquals(null, SoloistPlayer.contextOf(saved))
+        assertEquals("still says where it comes from", MIX,
+            saved.first().mediaMetadata.extras?.getString(dev.lelonio.square.ui.EXTRA_CONTEXT_URI))
+        // Another process: nothing of the first one is left to help.
+        live { r, d ->
+            d.catalog[MIX] = tracks(1, 2, 3, 4, 5, 6)
+            r.player.setMediaItems(saved, 0, 0L)
+            r.player.play()
+            r.waitMs(8_000)
+            assertEquals(tracks(2, 4, 5, 6), r.coming())
+            assertEquals(tracks(2, 4, 5, 6), d.coming())
+        }
+    }
+
+    private fun live2(edit: (Rig, FixtureSoloist) -> Unit): List<MediaItem> {
+        var saved = emptyList<MediaItem>()
+        live { r, d ->
+            d.catalog[MIX] = tracks(1, 2, 3, 4, 5, 6)
+            r.touch((1..6).toList(), at = 0)
+            r.waitMs(5_000)
+            assertEquals(MIX, SoloistPlayer.contextOf(List(6, r.player::getMediaItemAt)))
+            edit(r, d)
+            r.waitMs(8_000)
+            assertEquals(tracks(2, 4, 5, 6), r.coming())
+            assertEquals(tracks(2, 4, 5, 6), d.coming())
+            assertEquals(r.shown(), requireNotNull(r.player.handover()).items.map { it.mediaId })
+            assertEquals("to librespot too", null, requireNotNull(r.player.handover()).contextUri)
+            assertEquals(null, SoloistPlayer.contextOf(requireNotNull(r.player.handover()).items))
+            saved = List(r.player.mediaItemCount, r.player::getMediaItemAt)
+        }
+        return saved
+    }
+
+    @Test fun aSongTakenOutHereStaysOut() = aSongTakenOutStaysOut { r, _ -> r.player.removeMediaItem(2) }
+
+    @Test fun aSongTakenOutOnThePcStaysOut() = aSongTakenOutStaysOut { r, d -> r.hear(d.takeOut(track(3))) }
+
+    /** Their version, another shuffle: the playlist is still that playlist. */
+    @Test fun anotherOrderOfThePlaylistIsNoEdit() = live { r, d ->
+        fun context() = SoloistPlayer.contextOf(List(r.player.mediaItemCount, r.player::getMediaItemAt))
+        d.catalog[MIX] = tracks(1, 11, 2, 12, 3)
+        r.touch(listOf(1, 2, 3), at = 0)
+        r.waitMs(8_000)
+        assertEquals(tracks(1, 11, 2, 12, 3), r.shown())
+        assertEquals(MIX, context())
+        for (on in listOf(true, false)) {
+            r.player.shuffleModeEnabled = on
+            r.waitMs(8_000)
+            r.agrees(d)
+            assertEquals(MIX, context())
+        }
+        r.hear(d.live(SoloistMessages.setShuffle(true)))
+        r.waitMs(8_000)
+        r.agrees(d)
+        assertEquals(MIX, context())
+        val next = r.coming()[1]
+        r.hear(d.takeOut(next))
+        r.waitMs(8_000)
+        r.agrees(d)
+        assertEquals("taken out of a shuffled one", null, context())
+    }
+
     // ------------------------------------------------------------ REVISIONE SOLOIST 8
     // PROVE DELLA REVISIONE: FALLISCONO TUTTE su 363f959e. Tre (R6b, R8, R11) mostrano limiti che
     // l'autore ha dichiarato.

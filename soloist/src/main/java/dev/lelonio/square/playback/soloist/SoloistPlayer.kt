@@ -250,6 +250,10 @@ class SoloistPlayer(
      * nothing has changed here since: what comes next there is what comes next here. */
     private var verified = false
 
+    /** The order shown is the context's as the device has it, seen there. Another
+     * one later is somebody's edit. Not after a change of shuffle or repeat. */
+    private var ordered = false
+
     /** Since then something was changed here, and the device is to follow. */
     private var changed = false
 
@@ -839,6 +843,7 @@ class SoloistPlayer(
         plan = null
         unsettled = false
         verified = true
+        ordered = true
         changed = false
         reordered = false
         gone.clear()
@@ -870,6 +875,7 @@ class SoloistPlayer(
     /** The list shown takes the device's order: what is on screen is what plays. */
     private fun adopt(order: List<String>, whole: Boolean, apart: SoloistQueue.Difference) {
         engine.queueNote("the device's list differs rows=${apart.apart}/${apart.rows} unknown=${apart.unknown}")
+        val edit = managed || ordered && (!shuffle || tookOut(order))
         // Made from bare URIs, the songs keep where they come from: the saved queue and librespot ask for it.
         val from = queue.listItem?.mediaMetadata?.extras
         val extras = android.os.Bundle().apply {
@@ -878,9 +884,19 @@ class SoloistPlayer(
             from?.getString(APP_CONTEXT_LABEL_EXTRA)?.let { putString(APP_CONTEXT_LABEL_EXTRA, it) }
         }
         queue.adopt(order, whole) { described(it, extras) }
+        // The context, played again, would bring back what was taken out.
+        if (edit) queue.leaveContext()
         completeNames()
         changed = managed
         invalidateState()
+    }
+
+    /** The songs shown, less some: not another shuffled order. */
+    private fun tookOut(order: List<String>): Boolean {
+        val here = queue.remainingUris(order.size + QUEUE_WINDOW)
+        val left = here.filter(order.toSet()::contains)
+        return left.isNotEmpty() && left == order.filter(here.toSet()::contains) &&
+            here.take(here.lastIndexOf(left.last())).any { it !in order }
     }
 
     /** Repeat all on a list of the app's is ours: its songs follow each other
@@ -1255,9 +1271,20 @@ class SoloistPlayer(
         }
     }
 
+    /** An item as it leaves here. In an edited list it doesn't say it is its context in order, or the queue
+     * saved and librespot would play that context again, with what was taken out. The list keeps its own. */
+    private fun given(item: MediaItem): MediaItem {
+        if (!queue.edited || item.mediaMetadata.extras?.getBoolean(APP_CONTEXT_ORDERED_EXTRA) != true) return item
+        return given.getOrPut(item) {
+            withExtras(item, android.os.Bundle().apply { putBoolean(APP_CONTEXT_ORDERED_EXTRA, false) })
+        }
+    }
+    private val given = java.util.IdentityHashMap<MediaItem, MediaItem>()
+
     override fun getState(): State {
         val shown = queue.shown()
-        val playlist = shown.app?.mapIndexed { i, item -> appItemData(i, item) }
+        if (!queue.edited) given.clear()
+        val playlist = shown.app?.mapIndexed { i, item -> appItemData(i, given(item)) }
             ?: shown.soloist.mapIndexed { i, entity -> itemData(i, entity) }
         val builder = State.Builder()
             .setAvailableCommands(when {
@@ -1826,6 +1853,7 @@ class SoloistPlayer(
         saidContext = null
         unsettled = false
         verified = false
+        ordered = false
         askedAt = null
         stepTo = null
         doubt = null
@@ -1899,6 +1927,7 @@ class SoloistPlayer(
     private fun checkSoon() {
         if (managed || playedContext == null) return
         verified = false
+        ordered = false
         plan = null
         val generation = playGeneration
         main.launch {
@@ -1918,7 +1947,7 @@ class SoloistPlayer(
      */
     fun handover(): SoloistQueue.Handover<MediaItem>? {
         val index = queue.shown().index
-        if (!queue.theirs || index < 0) return queue.handover(heardAt())
+        if (!queue.theirs || index < 0) return queue.handover(heardAt())?.let { it.copy(items = it.items.map(::given)) }
         return windowItems().let { SoloistQueue.Handover(it, index, heardAt(), contextOf(it)) }
     }
 
