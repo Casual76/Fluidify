@@ -1,4 +1,4 @@
-# Esiti 4.0 · Galaxy S25 con Alessio, 17 dicembre 13:57–14:21 (Soloist giro 7, AirPods giro 7, vetro)
+# Esiti 4.0 · Galaxy S25 con Alessio, 17 dicembre 13:57–14:24 (Soloist giro 7, AirPods giro 7, vetro)
 
 Operatore: l'orchestratore (Claude Opus 5.5), che dal passo 2 guida il telefono con adb: Alessio non vuole fare i tocchi. Finestra dell'engine dalle 13:56, fino alle 18:30 al massimo. Alessio è uscito alle 14:07 lasciando il telefono collegato e ha dato il permesso di continuare. Catture, registri e appunti sono in `C:\Users\casua\Documents\Fluidify-prove\17-12-sera\`, fuori da git.
 
@@ -39,7 +39,18 @@ Gli identificativi (UID) restano identici. Tutti gli invii della sessione sono s
 
 **D1 · La barra del brano si ferma (grave, si vede sempre).** Con Soloist la posizione avanza per 8 secondi e poi resta lì; si fermano anche il testo e il minutaggio. `MusicClock.writtenAt` (`SoloistPcm.kt:282`) tiene 8 secondi di storia; quando il momento dell'ultima parola di Soloist è più vecchio, restituisce il primo punto rimasto, quindi la posizione diventa «ultima parola + 8 s». Il codice contava su `position_sync`, che il Soloist vero non manda: nei registri non ce n'è nemmeno uno, arrivano solo `playback_state` ai cambi di stato. Misure: 7.553, 7.853 e 7.834 ms in due minuti e mezzo di musica; al cambio di Ripeti la posizione salta a quella vera. Conseguenza: alla riapertura il brano riparte dal punto sbagliato (9,3 s invece di circa 2:20).
 
-**D2 · Nei Mix la coda mostrata non è quella che suona.** Mix arrabbiato: la lista di Fluidify ha 50 brani, Soloist riceve l'indirizzo della playlist e usa la versione del server, con un ordine diverso e 7 brani diversi. L'app annunciava «Zero Feelings», è partita «Put Your Money Where Your Mouth Is». Nel Daily Mix 2 la differenza è più piccola. Ora che `set_queue` funziona si può imporre la lista mostrata, oppure mostrare quella di Soloist.
+**D2 · Nei Mix, Fluidify e Soloist hanno due liste diverse (grave).** Fluidify manda l'indirizzo della playlist e la sua lista; Soloist ignora la lista e usa la versione del server. Nei Mix di Spotify le due non coincidono. Misure, con casuale spento:
+
+| Mix | Solo in Fluidify | Ordine di Soloist, in posizioni di Fluidify |
+|---|---|---|
+| Mix arrabbiato | 7 su 50 (posizioni 11, 25, 26, 29, 42, 47, 49) | 1, 2, 4, 3, 5, 7… |
+| Mix pop rock | 6 su 50 (32, 39, 44, 46, 49, 50) | 1, 2, 3, 5, 4, 8, 7, 9, 6, 10, 15, 21… |
+
+Due conseguenze:
+- **Il brano toccato non parte.** In Mix pop rock ho toccato il 50°, «Lose Lose», che Soloist non ha: è partito il **primo** del Mix (14:23:44, `S2 Play context index=49 size=50`, poi `track_changed` sul primo). L'app mostra il brano sbagliato, non si corregge e scrive `queue confirmed`.
+- **La coda annunciata non è quella vera.** L'app diceva «Zero Feelings», è partita «Put Your Money Where Your Mouth Is».
+
+La playlist fissa da 100 brani (i più ascoltati del 2026) invece coincide. Da capire perché le due versioni differiscono: la descrizione dello stesso Mix arriva a volte in italiano («e altro») e a volte in inglese («and more»), quindi forse le richieste partono con lingua o cliente diversi.
 
 **D3 · Vetro in Libreria (chiaro).** Su «Cronologia ascolti» e «Statistiche di ascolto» il bordo interno bianco si interrompe prima del lato destro (a x≈685, poi a x≈935) e resta così a schermo fermo. Dietro ai filtri si vede un rettangolo appena più scuro dello sfondo. Nelle Impostazioni il bordo bianco c'è su alcuni riquadri e non su altri (catture 32, 33, 40). Da riguardare con la R39 prima di decidere se è dell'engine.
 
@@ -61,5 +72,5 @@ Gli identificativi (UID) restano identici. Tutti gli invii della sessione sono s
 1. Correggere D1 prima di tutto.
 2. `set_queue` resta. Gli UID non cambiano: il registro delle impronte si può togliere.
 3. D5: portare Ripeti tutto sulle liste interne anche con Soloist.
-4. D2: far coincidere la coda mostrata con quella che suona.
+4. D2: il brano toccato deve sempre partire, e la coda mostrata deve essere quella che suona.
 5. Restano i punti già rinviati nel giro 7 (`correzioni/SOLOIST-SUONO.md`, «Lasciato alla seconda parte»).
