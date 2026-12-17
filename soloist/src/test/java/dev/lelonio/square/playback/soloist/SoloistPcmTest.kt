@@ -237,4 +237,21 @@ class SoloistPcmTest {
         assertEquals(0.8f, PcmLevel.peak(data, data.size, PcmEncoding.FLOAT, stride = 1), 0.0001f)
         assertTrue(before.contentEquals(data))
     }
+
+    /**
+     * REVISIONE SOLOIST 8, R10 (fallisce su 363f959e). Barra, testi (thread principale) e lettore della
+     * FIFO leggono la testina ognuno per conto suo e la passano all'orologio dopo: la lettura
+     * piu' vecchia puo' arrivare per ultima, e non e' una traccia nuova.
+     */
+    @Test
+    fun `revisione8 una lettura della testina arrivata tardi non e' un'altra traccia`() {
+        val l = Listening()
+        val at = l.clock.place(SoloistPosition(0, l.t, 1.0))
+        l.seconds(30)
+        assertEquals(29_700L, l.clock.positionNow(at))
+        l.clock.onPlayed(29_690.0) // letta dal thread principale un attimo prima
+        l.seconds(1)
+        assertEquals(30_700L, l.clock.positionNow(at))
+        assertEquals("musica ancora da sentire", 300.0, l.clock.latencyMs(), 1.0)
+    }
 }

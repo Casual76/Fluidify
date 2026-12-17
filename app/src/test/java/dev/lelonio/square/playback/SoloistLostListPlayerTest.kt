@@ -3332,6 +3332,161 @@ class SoloistLostListPlayerTest {
         assertEquals("never past the song", 200_000L, r.player.currentPosition)
     }
 
+    // ------------------------------------------------------------ REVISIONE SOLOIST 8
+    // Prove della revisione: ognuna dice una cosa che il giro 8 promette e FALLISCE su 363f959e.
+    // Vedi docs/piano-4.0/revisioni/SOLOIST8.md.
+
+    /** R1. Il PC fa partire una playlist sua che contiene un brano della ricerca. */
+    @Test fun revisione8_laPlaylistDelPcNonDiventaLaNostraRicerca() {
+        for (repeat in listOf(0, androidx.media3.common.Player.REPEAT_MODE_ALL)) live { r, d ->
+            r.player.repeatMode = repeat
+            r.touch(listOf(1, 2, 3), at = 0, context = null)
+            r.waitMs(5_000)
+            val theirs = SoloistPlayRequest(tracks(2, 40, 41, 42), 0, 0, false, "spotify:playlist:pc", repeatMode = 0)
+            r.hear(d.startLive(SoloistMessages.connectPlay(theirs)))
+            r.hear(d.live(SoloistMessages.getState()))
+            r.waitMs(6_000)
+            assertEquals(track(2), d.uri)
+            assertEquals("repeat=$repeat, la coda scelta dal PC\n${r.notes()}",
+                tracks(40, 41, 42), d.future.filterNot { "auto" in it }.take(3))
+        }
+    }
+
+    /** R2. Un brano che solo Soloist conosce ha la sua durata e la sua provenienza, come gli altri. */
+    @Test fun revisione8_ilBranoDelServerHaDurataEProvenienza() = live { r, d ->
+        d.catalog[MIX] = tracks(1, 12, 2)
+        r.touch(listOf(1, 2, 3), at = 0)
+        r.waitMs(6_000)
+        r.player.seekToNextMediaItem()
+        r.waitMs(4_000)
+        assertEquals(track(12), r.player.currentMediaItem?.mediaId)
+        assertEquals("durata", 200_000L, r.player.duration)
+    }
+
+    /** R3. Un brano tolto dalla playlist mentre suona Soloist non torna alla riapertura (o al ritorno da librespot). */
+    @Test fun revisione8_ilBranoToltoDallaPlaylistNonTornaRiaprendo() {
+        for (fromPc in listOf(false, true)) live { r, d ->
+            r.touch((1..6).toList(), at = 0)
+            r.waitMs(5_000)
+            if (fromPc) r.hear(d.takeOut(track(3))) else r.player.removeMediaItem(2)
+            r.waitMs(8_000)
+            assertEquals(tracks(2, 4, 5, 6), r.coming())
+            assertEquals(tracks(2, 4, 5, 6), d.future.filterNot { "auto" in it })
+            // Quello che la coda salvata e librespot ricevono: le righe con i loro extra.
+            val saved = List(r.player.mediaItemCount) { r.player.getMediaItemAt(it) }
+            r.player.pause()
+            r.settle()
+            r.player.setMediaItems(saved, 0, 0L)
+            r.player.play()
+            r.waitMs(8_000)
+            assertEquals("dal PC=$fromPc", tracks(2, 4, 5, 6), r.coming())
+        }
+    }
+
+    /** R4. Due Avanti veloci subito dopo essersi corretti: il brano scartato e' quello che segue, ed e' stato chiesto. */
+    @Test fun revisione8_dueAvantiVelociDopoUnToccoSbagliatoRestanoSuSoloist() = live { r, d ->
+        r.touch(listOf(1, 2, 3, 4), at = 2)
+        r.touch(listOf(1, 2, 3, 4), at = 0)
+        r.waitMs(6_000)
+        assertEquals(track(1), d.uri)
+        r.player.seekToNextMediaItem()
+        r.player.seekToNextMediaItem()
+        r.settle()
+        r.waitMs(3_000)
+        assertEquals(r.notes(), 0, r.failures)
+        assertEquals(track(3), r.player.currentMediaItem?.mediaId)
+    }
+
+    /** R5. Ricerca di un brano solo con Ripeti tutto: dopo il brano messo a mano si torna a lui, come sullo schermo. */
+    @Test fun revisione8_unBranoSoloTornaDopoQuelloAMano() = live { r, d ->
+        r.player.repeatMode = androidx.media3.common.Player.REPEAT_MODE_ALL
+        r.touch(listOf(1), at = 0, context = null)
+        r.waitMs(3_000)
+        r.addManual(9)
+        r.player.seekToNextMediaItem() // prima che la coda sia confermata
+        r.waitMs(6_000)
+        assertEquals(track(9), d.uri)
+        r.waitMs(200_000)
+        assertEquals("shown=${r.shown()}\n${r.notes()}", track(1), d.uri)
+    }
+
+    /** R6a. Il casuale su una ricerca: o cambia l'ordine, o non si accende. */
+    @Test fun revisione8_ilCasualeSuUnaRicercaFaQualcosa() = live { r, d ->
+        r.touch((1..20).toList(), at = 0, context = null)
+        r.waitMs(5_000)
+        r.player.shuffleModeEnabled = true
+        r.waitMs(6_000)
+        assertFalse("acceso=${r.player.shuffleModeEnabled} e la coda e' la stessa",
+            r.player.shuffleModeEnabled && r.coming() == (2..20).map(::track))
+    }
+
+    /** R6b. Una playlist mescolata passata da librespot: spento il casuale, torna il suo ordine. */
+    @Test fun revisione8_spegnereIlCasualeDopoIlPassaggioRimetteLOrdine() = live { r, d ->
+        val order = listOf(5, 2, 8, 1, 7, 3, 6, 4)
+        // Come PlaybackService.updateSoloistOwned: casuale acceso, nessun contesto.
+        r.player.stageHandover(items(*order.toIntArray()), 0, 0, null, true, 0)
+        r.player.play()
+        r.waitMs(6_000)
+        assertEquals(order.drop(1).map(::track), r.coming())
+        r.player.shuffleModeEnabled = false
+        r.waitMs(8_000)
+        assertFalse("acceso=${r.player.shuffleModeEnabled} e l'ordine e' ancora quello mescolato",
+            !r.player.shuffleModeEnabled && r.coming() == order.drop(1).map(::track))
+    }
+
+    /** R7. Il brano toccato non si puo' suonare (Paese): Soloist lo dice subito, e il silenzio non dura. */
+    @Test fun revisione8_unErroreDiRiproduzioneNonSonoOttoSecondiDiSilenzio() = onDevice(FixtureSoloist(active = true)) { r ->
+        r.pcm = null
+        r.search(1, 2, 3)
+        r.says("""{"type":"error","message":"playback_error"}""")
+        r.waitMs(3_000)
+        assertEquals("tre secondi dopo l'errore si aspetta ancora", 1, r.failures)
+    }
+
+    /** R8. Due tocchi a un secondo l'uno dall'altro: lo stato del primo non vuol dire che il secondo manca. */
+    @Test fun revisione8_loStatoDelBranoAppenaPartitoNonFaRipartireIlSecondoTocco() = onDevice(FixtureSoloist(active = true)) { r ->
+        val d = requireNotNull(r.device)
+        r.touch(listOf(1, 2, 3), at = 0)
+        r.deliver()
+        r.says(longState(1, 100))
+        r.touch(listOf(1, 2, 3), at = 1)
+        assertEquals(2, r.plays.size)
+        // La risposta a un get_state gia' chiesto: il primo brano, a mezzo secondo.
+        r.says(longState(1, 500))
+        assertEquals("il Play del secondo rimandato senza motivo\n${r.notes()}", 2, r.plays.size)
+        r.deliver()
+        assertEquals(MIX, r.plays.last().contextUri)
+    }
+
+    /** R8b. Avanti e subito un tocco: l'annuncio del brano dell'Avanti arriva dopo il tocco. */
+    @Test fun revisione8_lAnnuncioDiUnAvantiNonVuolDireCheIlBranoToccatoManca() = onDevice(FixtureSoloist(active = true)) { r ->
+        val d = requireNotNull(r.device)
+        r.touch(listOf(1, 2, 3, 4, 5), at = 0)
+        r.deliver()
+        r.waitMs(6_000)
+        r.sent.clear()
+        r.player.seekToNextMediaItem()
+        r.settle()
+        assertTrue(SoloistMessages.skipNext() in r.sent)
+        val late = d.advance()
+        r.touch(listOf(1, 2, 3, 4, 5), at = 4)
+        r.says("""{"type":"track_changed","item":{"uri":"${track(2)}"}}""")
+        r.says(late)
+        assertEquals("il Play del brano toccato rimandato senza motivo\n${r.notes()}", 2, r.plays.size)
+    }
+
+    /** R9. Il casuale acceso dal PC non si spegne con un Avanti. */
+    @Test fun revisione8_unAvantiNonSpegneIlCasualeDelPc() = live { r, d ->
+        r.touch((1..12).toList(), at = 3)
+        r.waitMs(6_000)
+        r.hear(d.live(SoloistMessages.setShuffle(true)))
+        r.settle()
+        assertTrue(r.player.shuffleModeEnabled)
+        r.player.seekToNextMediaItem()
+        r.waitMs(8_000)
+        assertTrue("casuale del PC spento da un Avanti", d.shuffle)
+    }
+
     private class SocketCallbacks(val text: (String) -> Unit, val close: (Throwable?) -> Unit)
 
     private class Process : SoloistProcess {
