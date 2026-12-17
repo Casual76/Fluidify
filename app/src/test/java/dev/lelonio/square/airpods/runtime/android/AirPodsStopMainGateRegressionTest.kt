@@ -114,16 +114,13 @@ class AirPodsStopMainGateRegressionTest {
         override fun whenProfileReady(ready: () -> Unit): AutoCloseable? = null
     }
 
-    /** [nextCommit] models the latency of one durable commit; the gate makes it while owning its monitor. */
+    /** Records which thread made the last durable commit. */
     private class Disk : RuntimePersistence {
         private var bytes: ByteArray? = null
         @Volatile var lastCommitThread: Thread? = null
-        @Volatile var nextCommit: (() -> Unit)? = null
         override fun read() = bytes
         override fun commit(bytes: ByteArray): Boolean {
             lastCommitThread = Thread.currentThread()
-            val hold = nextCommit
-            if (hold != null) { nextCommit = null; hold() }
             this.bytes = bytes
             return true
         }
@@ -146,7 +143,12 @@ class AirPodsStopMainGateRegressionTest {
         override fun onEvent(event: Received<AacpEvent>) = Unit
         override fun setUserVolume(value: Int): Boolean = false
         override fun gesture(action: AirPodsMediaGesture, expectedTarget: Any): Boolean = false
-        override fun revoke() { if (revokes.getAndIncrement() == 0) revokeThread = Thread.currentThread() }
+        /** Runs once while the stop owns the gate and is retiring this port. */
+        @Volatile var nextRevoke: (() -> Unit)? = null
+        override fun revoke() {
+            if (revokes.getAndIncrement() == 0) revokeThread = Thread.currentThread()
+            nextRevoke?.let { hold -> nextRevoke = null; hold() }
+        }
         override fun stop() {
             stopAttempts.incrementAndGet()
             stopThread = Thread.currentThread()
@@ -157,14 +159,16 @@ class AirPodsStopMainGateRegressionTest {
         }
     }
 
-    /** The host's own registry: parks ONE association query, i.e. the second IO hop of AirPodsHost.refresh. */
+    /** Park one association query inside the host IO worker. */
     private class ParkingRegistry(private val delegate: CompanionRegistryFacade) : CompanionRegistryFacade by delegate {
         val parked = CountDownLatch(1)
         val release = CountDownLatch(1)
         @Volatile var parkNext = false
+        @Volatile var reader: Thread? = null
         override fun ownAssociations(): List<OwnedAssociation> {
             if (parkNext) {
                 parkNext = false
+                reader = Thread.currentThread()
                 parked.countDown()
                 release.await(20, TimeUnit.SECONDS)
             }
@@ -323,7 +327,12 @@ class AirPodsStopMainGateRegressionTest {
             }
             val worker = background(name, work)
             if (!holding.await(10, TimeUnit.SECONDS)) throw AssertionError("RIG: l'operazione non ha raggiunto il punto di attesa sotto gate")
+            assertNotNull(hostRegistry.reader)
+            assertNotSame("La pagina deve interrogare le associazioni fuori dal main", main, hostRegistry.reader)
             hostRegistry.release.countDown()
+            // Refresh now runs entirely on IO. Independently contend on main at the
+            // same real selector as before, preserving the lock inversion regression.
+            android.os.Handler(Looper.getMainLooper()).post { controller.trackingUnavailableReason(true) }
             val watch = witness { owner.get() }
             val stall = pumpUntil("refresh UI e operazione conclusi") { refresh.isCompleted && worker.task.isDone }
             return Contention(worker.result(), blocked.get(), watch.finish(), stall)
@@ -434,15 +443,19 @@ class AirPodsStopMainGateRegressionTest {
         }
     }
 
-    /** r2: the refresh reaches the gate while the stop is in its durable commit. */
-    @Test fun s2_userStop_refreshBlockedAtGateDuringDurableCommit() = userStopUnderContention("s2", functional = false)
+    /** r2: a main-thread selector reaches the gate while the stop retires the port, alongside refresh.
+     * The user's choice is already durable by then: it is saved before the stop takes the gate. */
+    @Test fun s2_userStop_refreshBlockedAtGateDuringRetirement() = userStopUnderContention("s2", functional = false)
 
     /** r3: same on the session type that can own a media port in the frozen candidate. */
     @Test fun s3_debugFunctionalSession_sameContention() = userStopUnderContention("s3", functional = true)
 
     private fun userStopUnderContention(id: String, functional: Boolean) {
         Fixture(functional).use { f ->
-            val c = f.contendAtGate("stopgate-stop-caller", { hold -> f.disk.nextCommit = hold }) { f.controller.stopControls() }
+            val c = f.contendAtGate("stopgate-stop-caller", { hold -> f.port.nextRevoke = {
+                assertEquals("($id) Stop non ancora salvato", SuppressReason.USER_STOP, f.start().suppressReason)
+                hold()
+            } }) { f.controller.stopControls() }
             report(id, "contention=${c.blockedAtGate ?: "NOT OBSERVED"}")
             val contention = c.blockedAtGate
                 ?: throw AssertionError("RIG ($id): il main non e' mai stato visto bloccato sul gate")
@@ -528,8 +541,9 @@ class AirPodsStopMainGateRegressionTest {
             f.waitWithoutPumping("vecchio owner revocato e gate libero") { f.port.revokes.get() > 0 && f.gateFree() }
             f.assertRevokedWithoutMain("s6")
             val during = f.start()
-            assertTrue("CONSENSO PREMATURO (s6): concesso a cleanup non concluso", during.suppressUntilExplicitResume)
-            assertEquals(SuppressReason.USER_STOP, during.suppressReason)
+            assertTrue(f.cleanupPending())
+            assertFalse(during.marker!!.clean)
+            assertNull(during.suppressReason)
             assertEquals("SECONDO OWNER (s6) durante il cleanup", 1, f.context.starts)
             assertFalse("ESITO PREMATURO (s6)", resume.task.isDone)
             f.pumpUntil("ripresa conclusa") { resume.task.isDone }
@@ -620,7 +634,8 @@ class AirPodsStopMainGateRegressionTest {
                 "suppressed=${start.suppressUntilExplicitResume} suppressReason=${start.suppressReason} cleanupPending=${f.cleanupPending()}")
             assertEquals("RIPROVA AUTOMATICA (s9)", 2, f.port.stopAttempts.get())
             assertEquals(0, f.port.stops.get())
-            assertTrue(start.suppressUntilExplicitResume)
+            assertTrue(start.blocked)
+            assertNull(start.userStop)
             assertEquals(SuppressReason.START_FAILED, start.suppressReason)
             assertEquals("CLEANUP_FAILED", f.failure())
             assertTrue(f.cleanupPending())

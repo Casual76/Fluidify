@@ -84,9 +84,107 @@ class S25PlayerTest {
         val expected = credits.read(one, first)
         assertEquals("artist:shared", expected.uri)
         repeat(2) { assertEquals(PlaybackCredit(), credits.read(two, first)) }
-        val second = first.buildUpon().setTitle("Second").build()
+        val anonymous = first.buildUpon().setTitle("Second").build()
+        assertEquals(expected, credits.read(two, anonymous))
+        assertEquals(expected, credits.read(two, first))
+        val second = first.buildUpon().setTitle("Second").setExtras(android.os.Bundle(first.extras!!).apply {
+            putString(dev.lelonio.square.ui.EXTRA_ARTIST_MEDIA_ID, "two")
+        }).build()
         assertEquals(expected, credits.read(two, second))
         assertEquals(expected, credits.read(two, first))
+    }
+
+    @Test fun sharedGuestDoesNotEraseTheNewLeadOrTheGuest() {
+        fun song(title: String, lead: String) = MediaMetadata.Builder().setTitle(title).setArtist("$lead, X")
+            .setExtras(android.os.Bundle().apply {
+                putString(dev.lelonio.square.ui.EXTRA_ARTIST_URI, "artist:$lead")
+                putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_NAMES, arrayListOf(lead, "X"))
+                putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_URIS, arrayListOf("artist:$lead", "artist:X"))
+            }).build()
+        val credits = PlaybackCredits(PlaybackState())
+        val first = song("First", "A")
+        credits.read(MediaItem.Builder().setMediaId("one").setMediaMetadata(first).build(), first)
+        val two = MediaItem.Builder().setMediaId("two")
+            .setMediaMetadata(MediaMetadata.Builder().setTitle("Second").build()).build()
+        val next = credits.read(two, song("Second", "B"))
+        assertEquals("artist:B", next.uri)
+        assertEquals(listOf(CatalogArtist("B", "artist:B"), CatalogArtist("X", "artist:X")), next.artists)
+        assertEquals(next, credits.read(two, first))
+    }
+
+    @Test fun aSharedArtistWhoBecomesTheLeadKeepsTheLink() {
+        fun song(title: String, vararg names: String) = MediaMetadata.Builder().setTitle(title).setArtist(names.joinToString(", "))
+            .setExtras(android.os.Bundle().apply {
+                putString(dev.lelonio.square.ui.EXTRA_ARTIST_URI, "artist:${names.first()}")
+                putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_NAMES, arrayListOf(*names))
+                putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_URIS, ArrayList(names.map { "artist:$it" }))
+            }).build()
+        val wrong = listOf(Pair(arrayOf("X"), false), Pair(arrayOf("X", "A"), false), Pair(arrayOf("X"), true)).mapNotNull { (names, named) ->
+            val credits = PlaybackCredits(PlaybackState())
+            val first = song("First", "A", "X")
+            credits.read(MediaItem.Builder().setMediaId("one").setMediaMetadata(first).build(), first)
+            val data = MediaMetadata.Builder().setTitle("Second").apply { if (named) setArtist(names.joinToString(", ")) }.build()
+            val two = MediaItem.Builder().setMediaId("two").setMediaMetadata(data).build()
+            // The old metadata can still be current for a moment, and can come back later.
+            assertFalse(credits.read(two, first).containsLink("artist:A"))
+            val next = credits.read(two, song("Second", *names))
+            val stays = credits.read(two, first)
+            "${names.toList()} named=$named: ${next.uri}, then ${stays.uri}".takeIf {
+                next.uri != "artist:X" || next.artists.firstOrNull() != CatalogArtist("X", "artist:X") || stays != next }
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    /** A new name beside an old list is not evidence for the old links. */
+    @Test fun anOldListNeverLinksANewName() {
+        fun old(title: String, name: String) = MediaMetadata.Builder().setTitle(title).setArtist(name)
+            .setExtras(android.os.Bundle().apply {
+                putString(dev.lelonio.square.ui.EXTRA_ARTIST_URI, "artist:A")
+                putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_NAMES, arrayListOf("A", "X"))
+                putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_URIS, arrayListOf("artist:A", "artist:X"))
+            }).build()
+        for (named in listOf(false, true)) for (name in listOf("A", "X", "Z")) {
+            val credits = PlaybackCredits(PlaybackState())
+            val first = old("First", "A, X")
+            credits.read(MediaItem.Builder().setMediaId("one").setMediaMetadata(first).build(), first)
+            val data = MediaMetadata.Builder().setTitle("Second").apply { if (named) setArtist(name) }.build()
+            val two = MediaItem.Builder().setMediaId("two").setMediaMetadata(data).build()
+            val next = credits.read(two, old("Second", name))
+            assertEquals("$name named=$named", PlaybackCredit(name), next)
+        }
+    }
+
+    @Test fun currentIdentifiedMetadataCompletesANameOnlyQueueEntry() {
+        val item = MediaItem.Builder().setMediaId("two")
+            .setMediaMetadata(MediaMetadata.Builder().setArtist("B").build()).build()
+        val complete = MediaMetadata.Builder().setArtist("B").setExtras(android.os.Bundle().apply {
+            putString(dev.lelonio.square.ui.EXTRA_ARTIST_MEDIA_ID, "two")
+            putString(dev.lelonio.square.ui.EXTRA_ARTIST_URI, "artist:B")
+        }).build()
+        val credits = PlaybackCredits(PlaybackState())
+        assertEquals("artist:B", credits.read(item, complete).uri)
+        assertEquals("artist:B", credits.read(item, MediaMetadata.EMPTY).uri)
+    }
+
+    @Test fun newTitleAloneCannotLinkToADifferentArtistWithTheSameName() {
+        fun artist(title: String, uri: String) = MediaMetadata.Builder().setTitle(title).setArtist("Alex")
+            .setExtras(android.os.Bundle().apply {
+                putString(dev.lelonio.square.ui.EXTRA_ARTIST_URI, uri)
+                putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_NAMES, arrayListOf("Alex"))
+                putStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_URIS, arrayListOf(uri))
+            }).build()
+        val credits = PlaybackCredits(PlaybackState())
+        val first = artist("First", "artist:one")
+        val one = MediaItem.Builder().setMediaId("one").setMediaMetadata(first).build()
+        val two = MediaItem.Builder().setMediaId("two")
+            .setMediaMetadata(MediaMetadata.Builder().setTitle("Second").build()).build()
+        assertEquals("artist:one", credits.read(one, first).uri)
+        val titleOnly = first.buildUpon().setTitle("Second").build()
+        repeat(2) { assertEquals(PlaybackCredit("Alex"), credits.read(two, titleOnly)) }
+        val second = credits.read(two, artist("Second", "artist:two"))
+        assertEquals("artist:two", second.uri)
+        assertEquals(listOf(CatalogArtist("Alex", "artist:two")), second.artists)
+        assertEquals(second, credits.read(two, first))
     }
 
     @Test fun twoStaleUpdatesDoNotRestoreOldCreditsOrLinks() {

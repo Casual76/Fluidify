@@ -159,10 +159,26 @@ class AirPodsHostProtocolUiTest {
             f.start()
             f.receive(HostProtocolWire.CHIME_40, CommandProperty.CHIME_VOLUME, PropertyValue.Number(40))
             mount(f, CommandProperty.CHIME_VOLUME)
+            val failure = HostProtocolTransport.Barrier(HostProtocolWire.CHIME_37)
+            f.onOwnerFailure = {
+                failure.entered.countDown()
+                check(failure.release.await(4, java.util.concurrent.TimeUnit.SECONDS))
+            }
             f.transport.failWriteHex = HostProtocolWire.CHIME_37
             progress("airpods-chime-volume", 37)
-            f.await("raw failure withdraws intent") {
-                f.owner.state.value.outcomes[CommandProperty.CHIME_VOLUME] == CommandOutcome.SEND_FAILED
+            try {
+                f.await("failed intent, before repository release") { failure.entered.count == 0L }
+                f.refresh()
+                val failed = f.host.state.value.domain
+                assertEquals(AacpStage.SUBSCRIBED, failed.stage)
+                assertEquals(CommandOutcome.SEND_FAILED, failed.outcomes[CommandProperty.CHIME_VOLUME])
+                assertEquals(DesiredStatus.FAILED, failed.desired[CommandProperty.CHIME_VOLUME]?.status)
+                assertEquals(PropertyValue.Number(40), failed.propertyEffective(CommandProperty.CHIME_VOLUME)?.value)
+            } finally { failure.release.countDown() }
+            f.await("failed write and session closed") {
+                val state = f.owner.state.value
+                state.outcomes[CommandProperty.CHIME_VOLUME] == CommandOutcome.SEND_FAILED &&
+                    state.stage == AacpStage.CLOSED && !f.owner.runtime.value.active
             }
             f.refresh()
             assertEquals(1, f.transport.failedWriteAttempts.get())

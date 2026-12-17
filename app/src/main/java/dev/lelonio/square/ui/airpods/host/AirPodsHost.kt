@@ -33,7 +33,7 @@ internal class HostBluetooth(
     },
 ) {
     private val adapter get() = context.getSystemService(BluetoothManager::class.java)?.adapter
-    private var profile: BluetoothProfile? = null
+    @Volatile private var profile: BluetoothProfile? = null
     val ready = MutableStateFlow(false)
     private var requested = false
     private var closed = false
@@ -111,29 +111,44 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
     val state: StateFlow<AirPodsUiState> = stateOnly.asStateFlow()
     /** The stamp published with the current state. */
     val stamp: HostStamp? get() = published.value.stamp
-    private fun publish(next: AirPodsUiState, nextStamp: HostStamp?) {
+    @Synchronized private fun publish(next: AirPodsUiState, nextStamp: HostStamp?) {
+        if (closed) return
         published.value = HostSnapshot(next, nextStamp)
         stateOnly.value = next
     }
+    private val dropped = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    /** Why a command the user tapped was not carried out, for the page itself and not only Diagnostics. */
+    val notices: Flow<String> = dropped.receiveAsFlow()
     private val ids = CandidateIds()
     private val bluetooth = HostBluetooth(context)
     val profileReady = bluetooth.ready.asStateFlow()
     private val commands = Mutex()
+    private val refreshes = Mutex()
     private var candidates = emptyList<PairAddress>()
     private var candidateRows: List<PairCandidate>? = null
-    private var failure: String? = null
-    private var mainToggleIssue: Pair<HostStamp, AirPodsMainToggleIssue>? = null
+    @Volatile private var failure: String? = null
+    @Volatile private var mainToggleIssue: Pair<HostStamp, AirPodsMainToggleIssue>? = null
     @Volatile private var closed = false
     private fun text(id: Int) = context.getString(id)
-    fun close() { closed = true; published.value = published.value.copy(stamp = null); bluetooth.close() }
+    @Synchronized fun close() { closed = true; published.value = published.value.copy(stamp = null); bluetooth.close() }
+
+    private fun consented(data: AirPodsRuntimeData) = owner?.isFunctionalTest == true ||
+        (!data.legacyMissingGrant() && data.start.consentGeneration > 0) ||
+        data.selectedPair?.let { data.pairs[it]?.verification } != null ||
+        context.getSharedPreferences("airpods_access", Context.MODE_PRIVATE).getBoolean("noticeAccepted", false)
 
     suspend fun refreshCandidates() {
-        val pairs = owner?.bondedPairs().orEmpty()
+        val pairs = withContext(Dispatchers.IO) {
+            if (owner != null && owner.store.snapshot().getOrNull()?.let(::consented) == true)
+                owner.bondedPairs() else emptyList()
+        }
         val labels = withContext(Dispatchers.IO) { pairs.map(bluetooth::label) }
-        candidates = pairs
-        ids.retain(pairs.toSet())
-        candidateRows = pairs.mapIndexed { index, address ->
-            PairCandidate(ids.id(address), labels[index] ?: context.getString(R.string.airpods_host_candidate, index + 1), "")
+        refreshes.withLock {
+            candidates = pairs
+            ids.retain(pairs.toSet())
+            candidateRows = pairs.mapIndexed { index, address ->
+                PairCandidate(ids.id(address), labels[index] ?: context.getString(R.string.airpods_host_candidate, index + 1), "")
+            }
         }
         refresh()
     }
@@ -142,21 +157,37 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
         owner?.permissionsChanged()
         refresh()
     }
-    suspend fun refresh() {
+    suspend fun refresh() = withContext(Dispatchers.IO) {
+        // Keep the mutex entirely off main. Dispatch, lifecycle and the flow
+        // collectors can all request a refresh concurrently.
+        refreshes.withLock {
+            while (isActive && !closed && !refreshOnce()) yield()
+        }
+    }
+
+    private suspend fun refreshOnce(): Boolean {
         val o = owner
         val revision = o?.store?.revision
-        val data = withContext(Dispatchers.IO) { o?.store?.snapshot()?.getOrNull() }
+        val data = o?.store?.snapshot()?.getOrNull()
         if (closed || !ingressCurrent() || o == null || data == null) {
             publish(AirPodsUiState(diagnostics = listOf(text(if(o == null) R.string.airpods_host_absent else R.string.airpods_host_storage))), null)
-            return
+            return true
         }
-        bluetooth.prepare()
-        val observed = o.state.value
-        val selectedPair = data.selectedPair
-        val cached = selectedPair?.takeUnless { it == observed.sessionPair }?.let { o.cachedPairValues(it) }
-        val domain = if (observed.sessionPair == selectedPair) observed else o.state.value
+        val consent = consented(data)
+        val granted = bluetooth.granted()
+        if (consent && granted) bluetooth.prepare()
+        val bluetoothOn = consent && granted && bluetooth.enabled()
+        val connected = bluetoothOn && bluetooth.connected(data.selectedPair)
+        val associations = if (consent) runCatching { associationRegistry?.ownAssociations() }.getOrNull() else null
+        val companionFeature = consent && runCatching { associationRegistry?.hasFeature() == true }.getOrDefault(false)
+        val trackingStartBlock = o.trackingUnavailableReason(true)
+        val trackingStopBlock = o.trackingUnavailableReason(false)
+        val cached = data.selectedPair?.takeUnless { it == o.state.value.sessionPair }?.let { o.cachedPairValues(it) }
+        // Read live state after the suspending queries, including the association
+        // lookup. A failed write withdraws its optimistic value before close().
+        val domain = o.state.value
         val runtime = o.runtime.value
-        val mapped = mapAirPodsUiState(domain, data, bluetooth.connected(data.selectedPair), bluetooth.granted(),
+        val mapped = mapAirPodsUiState(domain, data, connected, granted,
             runtime.productConformance, Build.FINGERPRINT, now(), cached)
         val callAccess = CallGestureAccess(
             readPhoneState = context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED,
@@ -172,15 +203,15 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
         val nls = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
         val notifications = Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         val selected = data.selectedPair != null
-        val associations = withContext(Dispatchers.IO) { runCatching { associationRegistry?.ownAssociations() }.getOrNull() }
-        val companionFeature = runCatching { associationRegistry?.hasFeature() == true }.getOrDefault(false)
         val alreadyAssociated = associations?.any { it.address == data.selectedPair && it.packageName == context.packageName } == true
+        val verificationStopped = data.start.userStop in setOf(SuppressReason.USER_STOP, SuppressReason.DISABLED)
         val ready = base.controlsReady && runtime.active
-        val configured = base.surfaceAuthorized && base.bluetoothGranted && bluetooth.enabled() && selected
+        val configured = base.surfaceAuthorized && base.bluetoothGranted && bluetoothOn && selected
         val commonReason = when {
             !selected -> R.string.airpods_reason_selection
             !base.bluetoothGranted -> R.string.airpods_reason_bluetooth_permission
-            !bluetooth.enabled() -> R.string.airpods_reason_bluetooth_off
+            !consent -> R.string.airpods_reason_setup
+            !bluetoothOn -> R.string.airpods_reason_bluetooth_off
             !base.verified && !base.testAuthorized -> R.string.airpods_reason_setup
             !base.productGatePassed && !base.testAuthorized -> R.string.airpods_reason_gate
             else -> null
@@ -193,9 +224,6 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
             !ready -> R.string.airpods_reason_session
             else -> null
         }
-        // Read each shared observational selector once for this UI refresh.
-        val trackingStartBlock = o.trackingUnavailableReason(true)
-        val trackingStopBlock = o.trackingUnavailableReason(false)
         fun trackingReason(block: TrackingBlockReason?): Int = when (block) {
             TrackingBlockReason.NO_ADMITTED_SESSION -> R.string.airpods_reason_session
             TrackingBlockReason.HEAD_GESTURES_DISABLED -> R.string.airpods_reason_head_preference
@@ -221,6 +249,7 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
                 "setup.VERIFY_SELECTED" -> when {
                     !selected -> R.string.airpods_reason_selection
                     !base.bluetoothGranted -> R.string.airpods_reason_bluetooth_permission
+                    verificationStopped -> R.string.airpods_reason_resume
                     !base.profileConnected -> R.string.airpods_reason_connection
                     !notifications -> R.string.airpods_reason_notifications
                     runtime.verifying -> R.string.airpods_reason_verifying
@@ -270,11 +299,11 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
                     SetupAction.CALL_PERMISSION -> !callAccess.granted
                     SetupAction.MEDIA_ACCESS -> !nls
                     SetupAction.COMPANION_ASSOCIATION -> selected && base.bluetoothGranted && companionFeature && associations != null && !alreadyAssociated
-                    SetupAction.VERIFY_SELECTED -> !o.isFunctionalTest && selected && base.bluetoothGranted && base.profileConnected && !runtime.verifying
+                    SetupAction.VERIFY_SELECTED -> !o.isFunctionalTest && selected && !verificationStopped &&
+                        base.bluetoothGranted && base.profileConnected && !runtime.verifying
                     SetupAction.ENABLE -> !o.isFunctionalTest && configured && base.profileConnected
-                    SetupAction.RESUME -> !o.isFunctionalTest && if (selected) configured && base.profileConnected
-                        else base.suppressed && base.productGatePassed && base.bluetoothGranted &&
-                            context.getSharedPreferences("airpods_access", Context.MODE_PRIVATE).getBoolean("noticeAccepted", false)
+                    SetupAction.RESUME -> !o.isFunctionalTest && if (base.verified) configured && base.profileConnected
+                        else base.productGatePassed && base.bluetoothGranted && o.mayResumeDiscovery(data)
                     SetupAction.CONNECT -> configured && !base.suppressed && data.start.enabled && !base.profileConnected
                     SetupAction.DISCONNECT -> configured && !base.suppressed && data.start.enabled && base.profileConnected
                     SetupAction.DISABLE, SetupAction.STOP -> selected
@@ -343,7 +372,6 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
         val assignments = mapOf(GestureSide.LEFT to stemName(p.leftLongPress), GestureSide.RIGHT to stemName(p.rightLongPress),
             GestureSide.NOD to gestureName(p.nodAction), GestureSide.SHAKE to gestureName(p.shakeAction))
             .mapNotNull { (side, name) -> GestureAction.entries.firstOrNull { it.name == name }?.let { side to it } }.toMap()
-        if (closed || !ingressCurrent() || o.store.revision != revision) return
         val next = base.copy(pendingCleanupCount = data.pendingCleanup.size,
             mainToggleIssue = mainToggleIssue?.takeIf { it.first.matches(data, domain.generation) }?.second,
             candidates = if (base.bluetoothGranted) candidateRows.orEmpty() else emptyList(),
@@ -355,34 +383,66 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
         val nextStamp = HostStamp.capture(data, domain.generation)
         // P5: a refresh that found nothing to show publishes nothing. The stamp is compared too: it travels
         // with the state (HostSnapshot), so a new stamp is a new snapshot even on the same screen.
+        if (closed || !ingressCurrent()) return true
+        if (o.store.revision != revision || o.state.value !== domain || o.runtime.value !== runtime) return false
         val current = published.value
-        if (nextStamp == current.stamp && current.state.sameScreenAs(next)) return
-        publish(next, nextStamp)
+        if (nextStamp != current.stamp || !current.state.sameScreenAs(next)) publish(next, nextStamp)
+        return true
     }
 
-    suspend fun dispatch(captured: HostStamp?, action: AirPodsUiAction, platform: (SetupAction, PairAddress?) -> Unit) = commands.withLock {
-        val o = owner ?: return@withLock
-        if (closed || !ingressCurrent()) return@withLock
-        val data = withContext(Dispatchers.IO) { o.store.snapshot().getOrNull() } ?: return@withLock
-        if(captured == null || !captured.matches(data, o.state.value.generation)) { failure = text(R.string.airpods_host_stale); refresh(); return@withLock }
+    /** The stamp must not stand between the user and Stop: a closing channel changes it by itself. */
+    private suspend fun stopByUser(o: AirPodsAndroidController, captured: HostStamp?, reason: SuppressReason) {
+        val result = o.stopByUser(reason, captured?.pair) { finish -> commands.withLock { finish() } }
+        val denied = (result as? dev.lelonio.square.airpods.runtime.lifecycle.GateResult.Denied)?.reason
+        failure = when {
+            result == null || denied == dev.lelonio.square.airpods.runtime.lifecycle.GateReason.STALE_GENERATION ->
+                text(R.string.airpods_host_stale)
+            // Saved and in force; only the old channel is still closing.
+            denied == null || denied == dev.lelonio.square.airpods.runtime.lifecycle.GateReason.CLEANUP_PENDING -> null
+            else -> text(R.string.airpods_host_platform_failure)
+        }
+        // Diagnostics still names a close that threw, but the choice itself is saved and in force.
+        val saved = denied == dev.lelonio.square.airpods.runtime.lifecycle.GateReason.CLEANUP_FAILED &&
+            withContext(Dispatchers.IO) { o.store.snapshot().getOrNull()?.start?.userStop != null }
+        failure?.takeUnless { saved }?.let { dropped.trySend(it) }
+        refresh()
+    }
+
+    suspend fun dispatch(captured: HostStamp?, action: AirPodsUiAction, platform: (SetupAction, PairAddress?) -> Unit) {
+        val o = owner ?: return
+        val stop = (action as? AirPodsUiAction.Setup)?.action?.userStop
+        if (stop != null && !closed && ingressCurrent()) return stopByUser(o, captured, stop)
+        val refused = execute(o, captured, action, platform)
+        // Switches and sliders return to the real value under the finger. A command has only this.
+        if (refused != null && (action is AirPodsUiAction.Setup || action is AirPodsUiAction.SelectPair)) dropped.trySend(refused)
+    }
+
+    /** Returns why the command was not carried out, or null. */
+    private suspend fun execute(o: AirPodsAndroidController, captured: HostStamp?, action: AirPodsUiAction,
+        platform: (SetupAction, PairAddress?) -> Unit): String? = commands.withLock {
+        suspend fun refused(reason: String): String { failure = reason; refresh(); return reason }
+        if (closed || !ingressCurrent()) return@withLock null
+        val data = withContext(Dispatchers.IO) { o.store.snapshot().getOrNull() }
+            ?: return@withLock refused(text(R.string.airpods_host_platform_failure))
+        if(captured == null || !captured.matches(data, o.state.value.generation)) return@withLock refused(text(R.string.airpods_host_stale))
         refresh() // Recheck platform, persisted gates and pending before execution.
         val latest = withContext(Dispatchers.IO) { o.store.snapshot().getOrNull() }
         if(closed || !ingressCurrent() || latest == null || !captured.matches(latest, o.state.value.generation)) {
-            failure = text(R.string.airpods_host_stale); refresh(); return@withLock
+            return@withLock refused(text(R.string.airpods_host_stale))
         }
         val s = published.value.state
         val key = if (action is AirPodsUiAction.Toggle)
             "local.${action.toggle}.${if (action.enabled) "enable" else "disable"}" else actionKey(action)
-        if(key?.let { !s.allowed(it) } == true) { failure = s.availability[key]?.reason ?: text(R.string.airpods_host_requirements); refresh(); return@withLock }
+        if(key?.let { !s.allowed(it) } == true) return@withLock refused(s.availability[key]?.reason ?: text(R.string.airpods_host_requirements))
         if ((action is AirPodsUiAction.ConversationVolume ||
                 action is AirPodsUiAction.Toggle && action.toggle in conversationToggles) && !s.conversationControlsEnabled()) {
-            failure = text(R.string.airpods_host_requirements)
-            refresh()
-            return@withLock
+            return@withLock refused(text(R.string.airpods_host_requirements))
         }
         var actionFailure: String? = null
         val accepted = when(action) {
-            is AirPodsUiAction.SelectPair -> ids.resolve(action.candidateId)?.takeIf { it in candidates }?.let { o.selectPair(it).isSuccess } == true
+            is AirPodsUiAction.SelectPair -> refreshes.withLock {
+                ids.resolve(action.candidateId)?.takeIf { it in candidates }
+            }?.let { o.selectPair(it).isSuccess } == true
             is AirPodsUiAction.Write -> if (action.property in coordinatedMainProperties) {
                 val number = (action.value as? PropertyValue.Number)?.value
                 val enabled = number == 1
@@ -435,12 +495,12 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
             }
             is AirPodsUiAction.Tracking -> o.setTracking(action.enabled)
             is AirPodsUiAction.Setup -> when(action.action) {
-                SetupAction.VERIFY_SELECTED -> o.beginVerification().let {
+                SetupAction.VERIFY_SELECTED -> o.beginVerification(captured.consent).let {
                     if (it is dev.lelonio.square.airpods.runtime.lifecycle.GateResult.Denied) {
                         actionFailure = admissionFailureMessage(it.reason); false
                     } else true
                 }
-                SetupAction.ENABLE, SetupAction.RESUME -> o.enableOrResume().let {
+                SetupAction.ENABLE, SetupAction.RESUME -> o.enableOrResume(captured.consent).let {
                     if (it is dev.lelonio.square.airpods.runtime.lifecycle.GateResult.Denied) {
                         actionFailure = admissionFailureMessage(it.reason); false
                     } else true
@@ -449,9 +509,7 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
                 // deferred profile callback. It is never a receipt of a connected audio profile.
                 SetupAction.CONNECT -> o.requestAudio(AudioOperation.CONNECT).let { it !is PlatformResult.Denied }
                 SetupAction.DISCONNECT -> o.requestAudio(AudioOperation.DISCONNECT).let { it !is PlatformResult.Denied }
-                SetupAction.DISABLE -> o.stopControls(SuppressReason.DISABLED).let { it !is dev.lelonio.square.airpods.runtime.lifecycle.GateResult.Denied }
-                SetupAction.STOP -> o.stopControls().let { it !is dev.lelonio.square.airpods.runtime.lifecycle.GateResult.Denied }
-                SetupAction.FORGET -> o.forget().let { it !is dev.lelonio.square.airpods.runtime.lifecycle.GateResult.Denied }
+                SetupAction.DISABLE, SetupAction.STOP, SetupAction.FORGET -> false // stopByUser
                 SetupAction.RETRY_CLEANUP -> {
                     val result = o.retryPendingCleanup()
                     actionFailure = cleanupFailureMessage(result)
@@ -470,8 +528,10 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
                 else -> { platform(action.action, data.selectedPair); true }
             }
         }
-        failure = if(accepted) null else actionFailure ?: text(R.string.airpods_host_rejected)
+        if (!accepted) return@withLock refused(actionFailure ?: text(R.string.airpods_host_rejected))
+        failure = null
         refresh()
+        null
     }
 
     private fun admissionFailureMessage(reason: dev.lelonio.square.airpods.runtime.lifecycle.GateReason): String {

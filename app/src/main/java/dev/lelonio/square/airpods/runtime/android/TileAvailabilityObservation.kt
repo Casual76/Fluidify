@@ -24,9 +24,12 @@ internal class TileAvailabilityObservation(
     private val present: (Boolean) -> Boolean,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val presentationIdentity: () -> Any? = { null },
+    /** Where availability is read. Null reads it in place, for a source without platform queries. */
+    private val reads: CoroutineDispatcher? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private var collector: Job? = null
+    private var reading: Job? = null
     private var source: TileAvailabilitySource? = null
     private var listening = false
     private var destroyed = false
@@ -51,7 +54,17 @@ internal class TileAvailabilityObservation(
     /** Click can request a fresh read without starting another subscription. */
     fun refresh() {
         if (!listening || destroyed) return
-        val available = source?.available?.invoke() == true
+        val current = source
+        if (reads == null || current == null) { show(current?.available?.invoke() == true); return }
+        val currentEpoch = epoch
+        reading?.cancel() // only the latest answer may reach the tile
+        reading = scope.launch {
+            val available = withContext(reads) { current.available() }
+            if (listening && !destroyed && epoch == currentEpoch) show(available)
+        }
+    }
+
+    private fun show(available: Boolean) {
         val identity = presentationIdentity()
         if ((lastPresentation != available || lastIdentity !== identity) && present(available)) {
             lastPresentation = available; lastIdentity = identity
@@ -63,6 +76,8 @@ internal class TileAvailabilityObservation(
         epoch++
         collector?.cancel()
         collector = null
+        reading?.cancel()
+        reading = null
         source = null
         lastPresentation = null
         lastIdentity = null

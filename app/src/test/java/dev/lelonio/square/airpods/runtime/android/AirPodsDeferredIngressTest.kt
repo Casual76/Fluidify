@@ -108,7 +108,7 @@ class AirPodsDeferredIngressTest {
         override fun close() {
             runBlocking { controller.stopControls() }
             context.unregisterReceiver(ReflectionHelpers.getField(controller, "receiver"))
-            ReflectionHelpers.getField<CoroutineScope>(controller, "processScope").cancel()
+            controller.finishWorkers()
         }
     }
     @Test fun companionDelayedProxyAdmitsOnceWithoutAnotherBroadcast() = Fixture().use { f ->
@@ -158,11 +158,11 @@ class AirPodsDeferredIngressTest {
             assertEquals(0, f.context.starts); assertEquals(0, f.factoryCalls)
         } }
     }
-    @Test fun currentSystemUserStopIsReconciledBeforeFgsOnReadiness() = Fixture().use { f ->
+    @Test fun processExitAtReadinessDoesNotUndoCompanionConsent() = Fixture().use { f ->
         f.presence()
         f.history = ExitHistory.Available(listOf(OwnProcessExit(ExitKey(200, 41003, Application.getProcessName(), 10), ExitCause.USER_REQUESTED)))
         f.facts.ready()
-        assertEquals(0, f.context.starts); assertTrue(f.data().start.suppressUntilExplicitResume)
+        assertEquals(1, f.context.starts); assertFalse(f.data().start.suppressUntilExplicitResume)
         assertEquals(0, f.factoryCalls)
     }
     @Test fun refusedProfileHasNoSelfRetryButDistinctIngressCanTry() = Fixture().use { f ->
@@ -177,12 +177,12 @@ class AirPodsDeferredIngressTest {
             if (active) { f.facts.ready(); assertTrue(f.controller.hasAdmission()) }
             f.facts.bond = BondFact.NONE; f.bondBroadcast()
             val d = f.data()
-            assertNull(d.selectedPair); assertFalse(d.pairs.containsKey(f.pair))
+            assertNull(d.selectedPair); assertNotNull(d.pairs[f.pair]?.verification)
             assertNotNull(d.pairs[f.other]?.verification)
-            assertFalse(d.start.enabled); assertTrue(d.start.suppressUntilExplicitResume)
-            assertEquals(SuppressReason.UNPAIRED, d.start.suppressReason)
+            assertFalse(d.start.enabled); assertFalse(d.start.blocked)
+            assertFalse(f.pair in d.excludedFromDiscovery)
             assertTrue(d.start.consentGeneration > 7)
-            assertEquals(listOf(f.registry.selected), f.registry.removed)
+            assertTrue(f.registry.removed.isEmpty())
             assertTrue(f.registry.associations.containsAll(listOf(f.registry.otherOwn, f.registry.foreign)))
             assertTrue(f.registry.stops > 0)
             assertNull(ReflectionHelpers.getField<Any?>(f.controller, "observation"))

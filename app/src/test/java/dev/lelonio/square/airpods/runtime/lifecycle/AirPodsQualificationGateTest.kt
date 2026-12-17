@@ -63,10 +63,20 @@ class AirPodsQualificationGateTest {
             assertEquals(if (mayStart) 1 else 0, replacement.starts)
             if (!mayStart) {
                 repeat(3) { recreated.attempt(StartIngress.RECEIVER, admission(consent)) }
-                assertTrue(store.snapshot().getOrThrow().start.suppressUntilExplicitResume)
+                assertTrue(store.snapshot().getOrThrow().start.blocked)
                 assertEquals(0, replacement.starts)
             }
         }
+    }
+    @Test fun platformCheckCannotConsumeExitBeforeDiagnosticAdmission() {
+        val store = store()
+        val owner = Owner()
+        val consent = (gate(store, owner).explicitConsent(StartIngress.EXPLICIT_ENABLE) as GateResult.Resumed).generation
+        val exit = OwnProcessExit(ExitKey(200, 123, "app", 10), ExitCause.USER_REQUESTED)
+        val next = gate(store, owner, "epoch-2", ExitHistory.Available(listOf(exit)))
+        assertNull(next.platformAuthorization(pair, consent))
+        assertEquals(GateResult.Denied(GateReason.SUPPRESSED), next.attempt(StartIngress.COMPANION, admission(consent)))
+        assertEquals(0, owner.starts)
     }
     @Test fun stopDominatesOldConsentEvenWhenEntitlementStillSaysTrue() {
         val store = store(); val owner = Owner(); val gate = gate(store, owner)

@@ -233,7 +233,7 @@ class AirPodsColdFunctionalIngressTest {
             assertEquals(GateResult.Denied(if (failed) GateReason.HISTORY_FAILED else GateReason.SUPPRESSED),
                 withTimeout(3_000) { result.await() })
             f.noAcquisition(); assertEquals(consent, f.data().start.consentGeneration)
-            if (!failed) assertTrue(f.data().start.suppressUntilExplicitResume)
+            if (!failed) assertTrue(f.data().start.blocked)
         } }
     }
     @Test fun hideShowOrCancellationWhileC4QueryIsBlockedStillCannotAcquire() = runBlocking {
