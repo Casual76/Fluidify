@@ -623,3 +623,102 @@ Nessuna installazione o pubblicazione dalla VM. Sul telefono, in ordine di utili
 5. Con schermo spento chiudere e riaprire rapidamente la custodia, passare al Mac e tornare. Cambiare un’opzione durante la riconnessione. Verificare una sola notifica e provare il suo Stop. Con due coppie verificate, lasciare collegata solo la seconda.
 6. Distinguere la morte del processo con audio attivo, l’arresto forzato seguito dall’apertura e il riavvio seguito dallo sblocco. Provare anche Bluetooth inizialmente spento e poi riacceso.
 7. In Diagnostica interrompere la verifica con Indietro e Home, poi ripeterla fino alla scadenza con e senza dati completi. Controllare che la verifica riuscita porti ai comandi e che l’interruzione non mostri uno Stop. Nel player controllare i link di due brani con un ospite in comune e di artisti omonimi.
+
+## Giro 7
+
+Base `212335db` sul ramo `t3/fluidify-airpods-giro7`. Chiude i rilievi della [revisione del giro 6](https://github.com/Casual76/Fluidify/blob/t3/fluidify-4/docs/piano-4.0/revisioni/S25/GIRO6-AIRPODS-OPUS.md). Nessuna modifica a `SquareApp.kt`, `playback/`, `soloist/`, `native/`, `ui/settings/`, Libreria, `engine/`, manifest o icona. Nessuna riga nuova nei registri: si riusano i codici fissi esistenti.
+
+### Punti e prove
+
+Le prove senza classe sono in `AirPodsGiro7Test`. Usano controller, archivio, servizio, ricevitore e pagina veri; sono simulati solo la chiusura del socket, lo stato del profilo e l’avvio del servizio da parte di Android.
+
+| Punto | Che cosa succede ora | Prova |
+|---|---|---|
+| 1. Stop dalla notifica durante la chiusura | Lo Stop si salva subito, senza aspettare il vecchio canale. Vale anche se la sessione è già finita o se il tocco arriva al servizio successivo. | `notificationStopDuringASlowCloseIsTheUsersChoice`, `notificationStopDeliveredToTheNextServiceInstanceIsTheUsersChoice` |
+| 2. Stop, Disabilita e Dimentica dalla pagina | Si salvano al tocco e non dipendono più dallo stato del canale né dalla pagina aperta. Valgono anche se Android toglie l’abbinamento un attimo prima. | `pageStopDuringASlowClose`, `pageDisableDuringASlowClose`, `pageForgetDuringASlowClose`, `pageActionsSurviveTheBondDisappearingUnderTheTap` |
+| 2. Azioni scartate | Dimentica non tocca una coppia diversa da quella sullo schermo. Quando un comando viene scartato, la pagina lo dice con un avviso, non più soltanto in Diagnostica. | `AirPodsHostSnapshotTest.forgettingAPairThatIsNoLongerTheOneOnScreenIsToldAndTouchesNeither`, `anyOtherStaleCommandIsToldToo` |
+| 3. Verifica e poi Home | La sessione torna da sola con Home, Home più uscita dalla pagina, servizio ancora in chiusura, canale caduto, canale caduto durante Home ed evento Bluetooth nel mezzo. Se Android rifiuta l’avvio, riparte al collegamento successivo. | `sessionReturnsHoweverTheVerificationEnds`, `androidMayStillRefuseTheReturnAndTheNextConnectionRecovers` |
+| 3. Casi vicini | Se la verifica ferma la sessione e poi non parte, la sessione torna. Se si lascia la prima verifica di una coppia nuova, continua quella automatica. | `aCheckThatNeverStartsGivesTheSessionBack`, `leavingTheFirstCheckHandsItToTheAutomaticOne` |
+| 4. Scegliere la propria riga | La scelta non spegne più l’automatismo, né con la coppia appena riabbinata (A) né al primo uso (B). Scegliere un’altra coppia verificata e collegata la avvia subito. Una coppia già rimasta spenta per questo difetto riparte da sola. | `choosingTheRepairedPairBeforeItConnectsKeepsItAutomatic`, `choosingAPairAtFirstUseLeavesItACandidateForTheFirstAutomaticCheck`, `choosingAnotherVerifiedConnectedPairStartsItAtOnce`, `aPairLeftOffByAnEarlierSelectionRecoversByItself` |
+| 5. Seconda coppia | Il passaggio vale anche se la seconda non è mai stata verificata, purché sia l’unica compatibile. Vale anche se Android toglie l’abbinamento della prima prima dell’audio, oppure mentre la seconda è in verifica. | `disconnectHandsOverToTheOnlyCompatiblePairEvenIfNeverVerified`, `losingTheBondBeforeTheAudioStillHandsOver`, `losingTheBondDuringTheSecondPairsFirstCheckStartsItAgain` |
+| 6. Apertura durante una chiusura lunga | L’apertura resta in attesa finché l’app è davanti e parte a chiusura conclusa, anche se intanto si cambia un’opzione. | `openingDuringALongCloseIsKept` |
+| 7. Crediti | I tre passaggi da «A, X» tengono il link di X. Un elenco vecchio non dà mai un link a un nome nuovo. | `S25PlayerTest.aSharedArtistWhoBecomesTheLeadKeepsTheLink`, controllo `anOldListNeverLinksANewName` |
+| 8. Chiusura che lancia un errore | Il collegamento già annunciato riparte appena la chiusura riesce. | `aNewLinkSurvivesACloseThatThrows` |
+| 8. `recoverableStop` | Un errore tecnico non rende più recuperabile uno Stop che il disco ha rifiutato. | `AirPodsStartGateTest.technicalFailureCannotMakeAnUnsavedStopRecoverable` |
+| 8. Piastrella rapida | Nessuna lettura Bluetooth sul thread principale (10 sulla base nella stessa prova). Conta solo l’ultima risposta e i tocchi restano in ordine. | `quickTileNeverReadsBluetoothOnTheMainThread` |
+
+**Sulla base.** Tutte le 24 prove di correzione falliscono con il codice di `212335db`. `anOldListNeverLinksANewName` è un controllo e passa anche lì. La prima corsa sulla base non bastava: un fallimento lasciava occupato il canale e faceva cadere le prove successive. Le 20 di `AirPodsGiro7Test` sono quindi state ripetute ciascuna in un processo separato, e falliscono per il motivo atteso.
+
+### Le sei protezioni senza prove
+
+Tolte una alla volta in una copia, ciascuna in un processo separato. Con tutte attive le sei prove passano.
+
+| Protezione tolta | Prova | Esito senza | Rimessa |
+|---|---|---|---|
+| Blocco delle ripartenze mentre si elabora lo Stop della notifica | `nothingRestartsWhileTheNotificationStopIsBeingSaved` | Cade: 2 avvii invece di 1 | Passa |
+| Passaggio solo se la prima coppia è davvero scollegata | `onlyAConfirmedDisconnectionHandsOver` | Cade: 2 avvii invece di 1 | Passa |
+| Stop arrivato mentre Verifica o Riattiva attendono | `stopWhileVerifyOrResumeWaitStaysStop` | Cade in entrambi i casi: Stop cancellato e nuovo avvio | Passa |
+| Attesa della chiusura conservata cambiando opzione | `changingAnOptionKeepsTheStartWaitingForTheOldService` | Cade: nessun avvio | Passa |
+| Stop della notifica valido a sessione già chiusa | `notificationStopCountsEvenIfTheSessionEndsBeforeItIsSaved` | Cade: nessuno Stop salvato | Passa |
+| Ricontrollo dell’abbinamento durante la ricerca | `searchingRechecksTheBondOfTheSelectedPair` | Cade: la seconda coppia non parte | Passa |
+
+La seconda protezione è doppia quando la prima coppia è ancora selezionata: il controllo si ripete subito prima dell’avvio. Togliendone uno solo cade il caso con la selezione già persa, togliendoli entrambi cade anche l’altro.
+
+### Prove esistenti adattate
+
+- `AirPodsStopMainGateRegressionTest` (s2 e s3) tratteneva il salvataggio dello Stop mentre il controllo era bloccato. Ora lo Stop si salva prima di quel blocco, quindi la contesa si crea durante il ritiro della porta. La prova verifica anche che a quel punto lo Stop sia già salvato.
+- `AirPodsCleanupRecoveryTest.captureCommitFailureRetainsSelectionAndVerificationAndNeverDisassociates` fa fallire la scrittura successiva alla scelta e controlla che resti comunque uno Stop.
+- `AirPodsDeferredIngressTest`, `AirPodsCleanupRecoveryTest` e `AirPodsAutomaticReconnectTest` attendono la fine dei lavori prima della prova successiva. Senza, un controller già chiuso poteva scrivere nell’archivio della prova dopo (un fallimento su 1.506 in `air7-mirati2`).
+
+### Limiti che restano
+
+- **Dati della beta 7, lasciati come sono.** La beta 7 scriveva «permesso revocato» sopra uno Stop: dopo l’aggiornamento quello Stop viene annullato. Al contrario, gli Stop scritti da una verifica interrotta o da un abbinamento rimosso restano come volontari e chiedono Riattiva. Dai dati salvati i casi non si distinguono.
+- **Letture Bluetooth ancora sul thread principale:** comandi della pagina (proprietà, nome, equalizzatore, apparecchio acustico, richiesta informazioni), tracciamento della testa, volume, eventi multimediali e loro pubblicazione, pressione lunga e assistente, associazione Companion. Nessun rallentamento misurato.
+- **Android può rifiutare l’avvio** dopo Home o dopo una chiusura di oltre dieci secondi in background. Si riparte al collegamento successivo o riaprendo l’app.
+- **Una lettura del socket che non torna mai** blocca ancora le ripartenze fino alla fine del processo. Lo Stop però si salva comunque.
+- **Più coppie compatibili collegate e mai verificate:** Fluidify non sceglie da solo, a meno che una non sia stata scelta a mano.
+- **Crediti:** nome uguale al brano precedente e link identici, senza identificativo del brano, restano senza link. Potrebbero essere di un omonimo.
+
+### Corse sulla VM
+
+Tutto tramite `gradle-slots`, Java 21, con le stesse opzioni del giro 6.
+
+| Lotto | Codice e risultato |
+|---|---|
+| `air7-base` | Non valida: mancava `gradlew.lf` nella copia, Gradle non è partito. |
+| `air7-base2` | Codice di `212335db` con le prove nuove, un solo processo. 34 su 64. Vale solo per `AirPodsStartGateTest`, `S25PlayerTest` e `AirPodsHostSnapshotTest`, per il motivo scritto sopra. |
+| `air7-base4` | Stesso codice, le 26 prove di `AirPodsGiro7Test` ciascuna nel suo processo. **3 su 26.** Cadono le 20 di correzione. Le sei sulle protezioni non sono regressioni della base: tre passano, due usano un campo che lì non esiste e una richiede anche il punto 5. |
+| `air7-mirati` | Prima stesura. **1.511 su 1.517.** Due difetti delle nuove correzioni (apertura scartata durante la chiusura, sessione persa se la verifica non parte), un errore nella prova della piastrella, tre prove vecchie da adattare. |
+| `air7-mirati2` | `a45a48d5`. **1.505 su 1.506.** Cade `AirPodsDeferredIngressTest.receiverUnpairWithAndWithoutTicketClearsOnlySelectedOwnPair`, per i lavori della prova precedente ancora in corso. |
+| `air7-mirati3` | Con l’attesa dei lavori. **931 su 931.** |
+| `air7-protezioni`, `air7-base3` | Filtro delle prove sbagliato: la prima non ha eseguito prove, la seconda l’ho fermata. |
+| `air7-protezioni2`, `air7-protezioni3` | Sei prove su sei con tutte le protezioni, sette cadute su sette togliendole. Nella seconda corsa la prova su Verifica e Riattiva non dipende più dall’ordine dei lavori. |
+
+### Corse complete sul commit finale del codice
+
+`b9d934f5` in entrambe le configurazioni. Il commit successivo aggiunge solo questa sezione. La seconda configurazione gira in una copia separata, con contenuto confrontato prima della corsa.
+
+| Modulo | Con Soloist | Senza Soloist |
+|---|---:|---:|
+| App | 3.043 / 3.043 | 3.043 / 3.043 |
+| Wear | 204 / 204 | 204 / 204 |
+| Protocollo Wear | 97 / 97 | — |
+| Core | 63 / 63 | — |
+| Soloist | 283 / 283 | — |
+| **Totale** | **3.690 / 3.690** | **3.247 / 3.247** |
+
+- **`air7-con`**: runner 0 in 25 min 16 s, coda 9 min 44 s. Riusciti anche i due APK e `:app:checkReleaseManifestComponents`. ZIP integri, `libsquarecore.so` per arm64 nel telefono e per entrambe le architetture in Wear.
+- **`air7-senza`**: runner 0 in 18 min 59 s, coda 15 min 54 s.
+- Casi contati negli XML prodotti da ciascun lotto. Nessun errore o caso saltato. I nomi delle prove App e Wear coincidono nelle due configurazioni. Le 31 prove in più rispetto al giro 6 sono tutte di questo giro.
+
+### Che cosa guardare sull’S25
+
+Nessuna installazione o pubblicazione dalla VM. In ordine di utilità:
+
+1. **Stop mentre le cuffie si scollegano.** Chiudere la custodia e toccare subito Stop nella notifica, poi riaprirla. I controlli devono restare fermi fino a Riattiva. Ripetere dalla pagina con Stop, Disabilita e Dimentica.
+2. **Verifica e poi Home.** Avviare la verifica in Diagnostica e premere subito Home. Entro pochi secondi rumore, batteria e pillola devono tornare senza riaprire l’app. Ripetere chiudendo la custodia durante la verifica. Se non tornano, controllare se ripartono alla riapertura della custodia: è il caso in cui Android rifiuta l’avvio.
+3. **Togliere l’abbinamento da Android, rifarlo e toccare la propria riga** prima che le cuffie si colleghino. Devono partire da sole.
+4. **Seconda coppia mai verificata**, collegata insieme alla prima: scollegare la prima, poi ripetere togliendone l’abbinamento. Deve partire la seconda.
+5. **Aprire Fluidify subito dopo aver chiuso e riaperto la custodia**, anche cambiando un’opzione.
+6. **Piastrella rapida**: più tocchi ravvicinati, la modalità segue l’ordine dei tocchi.
+7. **Avviso in pagina:** se un comando viene scartato deve comparire il messaggio che chiede di ripeterlo.
