@@ -3828,6 +3828,113 @@ class SoloistLostListPlayerTest {
         assertEquals(1, r.plays.size)
     }
 
+    // ------------------------------------------------------------ the six protections no test saw (review of giro 8)
+
+    /** A repeating search is filled again at half: neither at each song nor only once it is empty. */
+    @Test fun protectionRepeatingListsAreFilledAgainAtHalf() =
+        live(FixtureSoloist(autoplay = 58, lagMs = 600, durationMs = 10_000, asSent = true)) { r, d ->
+            r.player.repeatMode = androidx.media3.common.Player.REPEAT_MODE_ALL
+            r.touch(listOf(1, 2, 3), at = 0, context = null)
+            r.waitMs(5_000)
+            var fewest = Int.MAX_VALUE
+            repeat(120) {
+                r.waitMs(10_000)
+                fewest = minOf(fewest, d.future.count { it in tracks(1, 2, 3) })
+            }
+            assertTrue(d.uri in tracks(1, 2, 3))
+            assertTrue("never near the end: $fewest", fewest >= 36)
+            assertTrue("not at each song: ${d.replacements.size}", d.replacements.size in 2..5)
+            assertEquals(0, r.failures)
+        }
+
+    /** A playlist chosen on the PC over a playlist of ours is theirs: not taken into ours, which a touch brings back. */
+    @Test fun protectionTheirContextIsNotTakenIntoOurs() = live { r, d ->
+        r.touch((1..6).toList(), at = 0)
+        r.waitMs(6_000)
+        val ours = List(r.player.mediaItemCount, r.player::getMediaItemAt)
+        r.pcPlays(d, tracks(60, 61, 62, 63))
+        r.waitMs(8_000)
+        assertTrue(r.player.showsSoloistQueue)
+        assertEquals(tracks(61, 62, 63), r.coming().filterNot { "auto" in it })
+        assertEquals("spotify:playlist:pc", requireNotNull(r.player.handover()).contextUri)
+        r.player.seekToNextMediaItem()
+        r.waitMs(3_000)
+        assertEquals(track(61), d.uri)
+        assertEquals(1, r.plays.size)
+        r.player.setMediaItems(ours, 2, 0L)
+        r.waitMs(6_000)
+        assertEquals(track(3), d.uri)
+        assertEquals(MIX, r.plays.last().contextUri)
+        assertEquals(0, r.failures)
+    }
+
+    /** A song the PC queued plays: our list is not shown, and is not rewritten from that moment either. */
+    @Test fun protectionASongQueuedOnThePcDoesNotRewriteOurList() = live { r, d ->
+        d.catalog[MIX] = tracks(1, 11, 2, 3, 4)
+        r.touch(listOf(1, 2, 3, 4), at = 0)
+        r.waitMs(8_000)
+        val ours = List(r.player.mediaItemCount, r.player::getMediaItemAt)
+        assertEquals(tracks(1, 11, 2, 3, 4), ours.map { it.mediaId })
+        // Queued and played at once: never one of the list's rows here.
+        d.enqueue(track(70))
+        r.hear(d.live(SoloistMessages.skipNext()))
+        r.waitMs(3_000)
+        assertEquals(track(70), d.uri)
+        assertTrue(r.player.showsSoloistQueue)
+        r.hear(d.takeOut(track(2)))
+        r.waitMs(8_000)
+        r.waitMs(200_000)
+        assertEquals(track(11), d.uri)
+        assertEquals(tracks(1, 11, 3, 4), r.shown())
+        assertTrue("the items of the list are still its own", r.shown().indices.all { i ->
+            r.player.getMediaItemAt(i).let { item -> ours.single { it.mediaId == item.mediaId }.mediaMetadata.title == item.mediaMetadata.title } })
+        assertEquals(0, r.failures)
+    }
+
+    /** More than 80 songs queued on the PC: a write would lose those out of sight. */
+    @Test fun protectionNoWriteOverAQueueLongerThanConnectShows() = live(FixtureSoloist(autoplay = 0, lagMs = 600, asSent = true)) { r, d ->
+        r.touch(listOf(1), at = 0, context = null)
+        r.waitMs(5_000)
+        val theirs = (200 until 285).map(::track)
+        r.hear(d.run { theirs.forEach(::enqueue); listOf(window()) })
+        r.waitMs(6_000)
+        r.player.removeMediaItem(3)
+        r.waitMs(25_000)
+        assertTrue("${d.future.size}", d.future.containsAll(theirs.drop(4)))
+        // The edit can't be made: librespot has the list now, the device keeps its queue.
+        assertEquals(1, r.failures)
+    }
+
+    /** Connect a second and a half behind: its picture, older than Soloist's own window, is not the queue.
+     * Written over, it would take away the song the PC has just queued. */
+    @Test fun protectionAPictureOlderThanTheWindowIsNotTheQueue() =
+        live(FixtureSoloist(autoplay = 58, lagMs = 1_500, asSent = true, checkRevision = false)) { r, d ->
+            r.touch(listOf(1, 2, 3), at = 0, context = null)
+            r.waitMs(8_000)
+            d.rejections = 1 // the first write doesn't go: the check goes on reading
+            r.addManual(9)
+            r.waitMs(500)
+            r.hear(d.run { enqueue(track(80)); listOf(window()) })
+            r.settle()
+            r.waitMs(10_000)
+            assertEquals(r.notes(), tracks(80, 9, 2, 3), d.coming().take(4))
+            assertEquals(tracks(80, 9, 2, 3), r.coming())
+            assertEquals(0, r.failures)
+        }
+
+    /** The song ends before its queue is there, and Soloist stops: the next one is played from here. */
+    @Test fun protectionTheNextSongWhenSoloistStops() =
+        live(FixtureSoloist(autoplay = 0, lagMs = 600, durationMs = 15_000, asSent = true)) { r, d ->
+            r.picture = { null } // Connect tells nothing: the queue can't be put right
+            r.touch(listOf(1, 2, 3), at = 0, context = null)
+            r.waitMs(18_000)
+            assertEquals(r.notes(), track(2), d.uri)
+            assertEquals(track(2), r.player.currentMediaItem?.mediaId)
+            assertTrue(r.player.playWhenReady)
+            assertEquals(0, r.failures)
+            assertTrue(r.notes(), "the song ended before its queue was there" in r.notes())
+        }
+
     // ------------------------------------------------------------ REVISIONE SOLOIST 8
     // PROVE DELLA REVISIONE: FALLISCONO TUTTE su 363f959e. Tre (R6b, R8, R11) mostrano limiti che
     // l'autore ha dichiarato.
