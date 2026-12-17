@@ -7,7 +7,8 @@ Scaletta scritta il 17/12 alle 06:22. Sostituisce `PROVE-16-12-GIRO6.md`, mai es
 ## Regole
 
 - Sempre `-s RFCY61FZDHW`. Mai `adb kill-server`, `connect` o `disconnect`.
-- Prima di ogni cosa il via dell'engine con l'orario. Chiedere se il pannello Dispositivi si può aprire; altrimenti niente `device_open`.
+- **Pre-check dell'engine PASS alle 06:23.** Il VIA al telefono lo dà l'engine dopo il suo post-check, perché FluidWeather usa l'S25 fino alle 19:45. L'ora la conferma Alessio; se risponde a noi, dirlo all'engine.
+- **Pannello Dispositivi solo per il passo 5** (vetro). Negli altri passi resta chiuso: lo streaming dello schermo può toccare l'audio. `device_close` non lo ferma del tutto: prima dei passi 1–4 e 6–8 `ps -A -o ARGS | grep -c "[g]enymobile.scrcpy"` deve dare 0; se resta, si ferma solo quel processo.
 - Sul launcher di Alessio niente snapshot. Niente `wm`, utenti 10/150, `dumpsys notification`.
 - Sotto il 20% di batteria si aspetta.
 - Volume, cuffie, coda di Spotify e account li tocca solo Alessio.
@@ -33,6 +34,8 @@ Scaletta scritta il 17/12 alle 06:22. Sostituisce `PROVE-16-12-GIRO6.md`, mai es
 Se manca tempo: 1, 2, 3 e 5 sono quelli che servono.
 
 ### Cosa chiedere ad Alessio sul vetro
+
+Segnare le risposte come «su engine R38»: la R39 ha ritoccato il vetro leggibile, quindi la domanda 2 si riguarda dopo l'adozione, prima di cambiare i colori da noi.
 
 1. In chiaro i riquadri si staccano abbastanza dallo sfondo, anche in basso?
 2. In scuro «Esci» è quasi bianco invece che rosso, e gli interruttori sono sbiaditi: va bene o li vuole più colorati?
