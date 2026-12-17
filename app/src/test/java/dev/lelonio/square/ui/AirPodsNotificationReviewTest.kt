@@ -50,7 +50,15 @@ class AirPodsNotificationReviewTest {
 
     /** The action the notification carries is the one the activity turns into the page. */
     @Test fun theNotificationsActionIsTheAirPodsPage() {
-        assertEquals(Routes.AIRPODS, PlainPages[dev.lelonio.square.airpods.runtime.android.AirPodsControlService.ACTION_OPEN_PAGE])
+        val activity = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).get()
+        val tap = android.content.Intent(dev.lelonio.square.airpods.runtime.android.AirPodsControlService.ACTION_OPEN_PAGE)
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any?>(activity, "takeShortcut",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.content.Intent::class.java, tap))
+        val asked: androidx.compose.runtime.State<Pair<String, Int>?> =
+            org.robolectric.util.ReflectionHelpers.getField(activity, "shortcut\$delegate")
+        assertEquals(Routes.AIRPODS, asked.value?.first)
+        // Taken once: a rotation must not open it again.
+        assertEquals(android.content.Intent.ACTION_MAIN, tap.action)
     }
 
     /** Finding 1. The page was the whole stack: its own back arrow took the last page away and left nothing. */

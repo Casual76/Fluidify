@@ -125,20 +125,19 @@ class AirPodsControlService : Service() {
             finishFromOwner(startId)
             return START_NOT_STICKY
         }
+        if (bound != null) follow(owner, bound)
         workers.launch {
             var current = bound
             try {
                 if (restore) {
                     owner.discover(fromSystem = true, sticky = this@AirPodsControlService)
                     current = binding
-                    if (current != null) promote(owner)
+                    current?.let { promote(owner); follow(owner, it) }
                 }
                 val session = current
                 if (session == null || !owner.attach(this@AirPodsControlService, session)) {
                     session?.let { owner.foregroundDenied(it.ticket) }
                     finishFromOwner(startId)
-                } else {
-                    follow(owner, session)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

@@ -1041,11 +1041,13 @@ fun SquareApp(
                 // it goes over it, or its own back arrow would have nothing to go back to (the
                 // settings and the AirPods were the whole stack, and Back left an empty window).
                 // Not before the guide is through, which covers every page: the request waits.
-                var shortcutsTaken by remember { mutableStateOf(0) }
-                LaunchedEffect(shortcut, onboarded) {
-                    val (wanted, asked) = shortcut ?: return@LaunchedEffect
-                    if (!onboarded || asked <= shortcutsTaken) return@LaunchedEffect
-                    shortcutsTaken = asked
+                // Saved, because choosing a language in the guide makes the activity again.
+                var pageAsked by rememberSaveable { mutableStateOf<String?>(null) }
+                LaunchedEffect(shortcut) { shortcut?.let { pageAsked = it.first } }
+                LaunchedEffect(pageAsked, onboarded) {
+                    val wanted = pageAsked ?: return@LaunchedEffect
+                    if (!onboarded) return@LaunchedEffect
+                    pageAsked = null
                     if (wanted == Routes.SETTINGS || wanted == Routes.AIRPODS) {
                         if (!navController.popBackStack(wanted, inclusive = false)) {
                             navController.navigate(wanted) { launchSingleTop = true }
@@ -1053,8 +1055,11 @@ fun SquareApp(
                     } else {
                         navController.switchTab(wanted)
                     }
-                    // Under an open player the page would have opened unseen.
-                    if (expand.value > 0f) expand.animateTo(0f, PlayerMorphSpec)
+                    // What would cover the page it asks for steps aside: the guide opened again from
+                    // the settings, the player and the AirPods panel over it.
+                    showTutorial = false
+                    playerAirPodsSettingsState.value = false
+                    if (expand.value > 0f) scope.launch { expand.animateTo(0f, PlayerMorphSpec) }
                 }
                 val route = currentEntry?.destination?.route
                 route?.let {
@@ -1391,6 +1396,7 @@ fun SquareApp(
                     // would recompose the whole app with it.
                     PageEndInsetHost(
                         inset = pageEndInset,
+                        moving = remember(reach) { { reach.isRunning || panelDragging.value } },
                     ) {
                     Box(
                         Modifier
@@ -3465,10 +3471,12 @@ private class BackdropDrift(
 @Composable
 private fun PageEndInsetHost(
     inset: State<Dp>,
+    moving: () -> Boolean,
     content: @Composable () -> Unit,
 ) {
     androidx.compose.runtime.CompositionLocalProvider(
         dev.lelonio.square.ui.theme.LocalPageEndInset provides inset.value,
+        dev.lelonio.square.ui.theme.LocalPagePanelMoving provides moving,
         content = content,
     )
 }

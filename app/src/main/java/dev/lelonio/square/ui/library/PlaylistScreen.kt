@@ -470,6 +470,21 @@ fun PlaylistScreen(
         }
     }
 
+    /**
+     * The set the bar is wearing, which with reduced motion waits for the page to stand still.
+     *
+     * There the engine swaps the bar whole, and swapped while the page under it moves it draws the
+     * back button's glass fifteen points under its arrow until the next change (FY-88).
+     */
+    val still = dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy.current.reducedMotion
+    val barOpen by remember(state.uri, collapseRange, listState, still) {
+        var worn = chromeExpanded
+        derivedStateOf {
+            if (!still || !listState.isScrollInProgress) worn = chromeExpanded
+            worn
+        }
+    }
+
     /** The page opening by itself after a tap on the closed bar; a finger takes it over. */
     val opening = remember(state.uri) { arrayOfNulls<kotlinx.coroutines.Job>(1) }
 
@@ -1006,10 +1021,10 @@ fun PlaylistScreen(
 
         // The bar's buttons, which are over the cover while the page is open and over the page's
         // colour once it has closed, so the ground they stand on decides their side.
-        dev.lelonio.square.ui.theme.SelfPaintedPage(ground = if (chromeExpanded) coverGround else headerGround) {
+        dev.lelonio.square.ui.theme.SelfPaintedPage(ground = if (barOpen) coverGround else headerGround) {
             RecordBar(
                 backdrop = pageGlass,
-                open = chromeExpanded,
+                open = barOpen,
                 onBack = onBack,
                 onTapTop = {
                     opening[0]?.cancel()
@@ -1032,7 +1047,6 @@ fun PlaylistScreen(
                 playAccent = playAccent,
                 onPlay = playPage,
                 hasDownload = barHasDownload,
-                downloadStatus = downloadStatus,
                 downloadState = downloadState,
                 downloadPhase = downloadPhase,
                 downloadError = downloadFailures > 0,
@@ -1069,8 +1083,6 @@ private fun RecordBar(
     playAccent: Color,
     onPlay: () -> Unit,
     hasDownload: Boolean,
-    /** How far it has got, in words: TalkBack has no ring to look at. */
-    downloadStatus: String?,
     downloadState: OwnerState,
     downloadPhase: I09DownloadPhase,
     downloadError: Boolean,
@@ -1084,9 +1096,9 @@ private fun RecordBar(
     val playLabel = stringResource(if (playing) R.string.pause else R.string.play)
     val busy = downloadState is OwnerState.Running
     val kept = downloadState !is OwnerState.None || downloadPhase != I09DownloadPhase.NONE
-    val downloadLabel = listOfNotNull(
-        stringResource(if (kept) R.string.remove_download else R.string.download), downloadStatus,
-    ).joinToString(", ")
+    // Without the count, which the closed title says right beside it: a name that changed with every
+    // song was a new button every time, and with reduced motion the whole bar was redrawn for it.
+    val downloadLabel = stringResource(if (kept) R.string.remove_download else R.string.download)
     val accent = MaterialTheme.colorScheme.primary
     val error = MaterialTheme.colorScheme.error
     PageBarButtons(backdrop = backdrop, onTapTop = onTapTop, onBack = onBack) {
@@ -1290,15 +1302,23 @@ private fun DetailHeader(
             // Play says what it does in words as long as the row still fits with them: with a watch
             // paired, «Riproduci» left the last button a third of its width on a common phone, and
             // nothing at all on a narrow one. Without the words it is a larger disc.
-            val playLabel = stringResource(if (playing) R.string.pause else R.string.play)
-            val followLabel = following?.let { stringResource(if (it) R.string.following else R.string.follow) }
+            //
+            // Measured on the longer word of each pair. Play and Pause are one button and so are Follow
+            // and Following: decided on the word of the moment, a tap turned a disc into a pill, and
+            // pushed the whole row aside.
+            val playWords = listOf(stringResource(R.string.play), stringResource(R.string.pause))
+            val playLabel = playWords[if (playing) 1 else 0]
+            val followWords = listOf(stringResource(R.string.follow), stringResource(R.string.following))
+            val playSize = if (tight) FluidGlassSize.Regular else FluidGlassSize.Large
             val measurer = androidx.compose.ui.text.rememberTextMeasurer()
             val labelStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
-            fun words(text: String): Dp = with(density) { measurer.measure(text, labelStyle, maxLines = 1).size.width.toDp() }
+            fun longest(words: List<String>): Dp = with(density) {
+                words.maxOf { measurer.measure(it, labelStyle, maxLines = 1).size.width }.toDp()
+            }
             val discs = 1 + late.count { it != CoverButton.Follow }
             val others = CoverDisc * discs + gap * late.size + gap +
-                if (CoverButton.Follow in late && followLabel != null) words(followLabel) + PillSides else 0.dp
-            val inWords = others + words(playLabel) + PillSides + PlaySign <= maxWidth
+                if (CoverButton.Follow in late) longest(followWords) + pillSides(FluidGlassSize.Regular) else 0.dp
+            val inWords = others + longest(playWords) + pillSides(playSize) + pillSign(playSize) <= maxWidth
             FluidGlassContainer {
             // And where even that is too much, with very large letters, the row goes on below.
             androidx.compose.foundation.layout.FlowRow(
@@ -1322,7 +1342,7 @@ private fun DetailHeader(
                         text = playLabel,
                         onClick = onPlay,
                         style = FluidGlassButtonStyle.Prominent(playAccent),
-                        size = if (tight) FluidGlassSize.Regular else FluidGlassSize.Large,
+                        size = playSize,
                         modifier = Modifier.fluidGlassId("play", row),
                         maxLines = 1,
                         leading = {
@@ -1890,9 +1910,12 @@ private enum class CoverButton { Saved, Download, Watch, Follow }
 private val CoverDisc = 52.dp
 private val PlayDiscAlone = 60.dp
 
-/** What a pill of the row takes beside its words: its two sides; and Play's sign with the gap after it. */
-private val PillSides = 42.dp
-private val PlaySign = 28.dp
+/**
+ * What a glass pill takes beside its words: the engine's two sides (`FluidGlassSize.buttonPadding`) and a
+ * point of rounding each, and the sign before them with its gap (`buttonLeading`).
+ */
+private fun pillSides(size: FluidGlassSize): Dp = if (size == FluidGlassSize.Large) 50.dp else 42.dp
+private fun pillSign(size: FluidGlassSize): Dp = if (size == FluidGlassSize.Large) 30.dp else 28.dp
 
 /**
  * [wanted], let in one at a time.
@@ -1917,8 +1940,11 @@ private fun <T> rememberOneAtATime(wanted: List<T>): List<T> {
     return if (still) wanted else wanted.filter { it in shown }
 }
 
-/** When the next button may come out: the one before has left its own neighbour by then. */
-private const val NEXT_BUTTON_MS = 260L
+/**
+ * When the next button may come out: the engine's birth has come to rest by then (540 ms to the eye), and only
+ * glass at rest is a neighbour to come out of.
+ */
+private const val NEXT_BUTTON_MS = 560L
 
 /** What the hero shrinks to: a bar, under the status bar's own inset. */
 private val COLLAPSED_BAR_HEIGHT = 56.dp
@@ -1928,7 +1954,7 @@ private const val BAR_CLOSES_AT = 0.5f
 private const val BAR_OPENS_AT = 0.42f
 
 /** Where the small title starts to show, right before the large one has gone, and how soon it is whole. */
-private const val CLOSED_TITLE_FROM = 0.46f
+private const val CLOSED_TITLE_FROM = BAR_OPENS_AT
 private const val CLOSED_TITLE_TRAVEL = 0.14f
 
 /** Tall enough to be the top of the screen rather than a banner above a list. */

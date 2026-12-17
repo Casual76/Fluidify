@@ -206,7 +206,7 @@ class MorphAirPods8RecheckTest {
 
     @Test fun theRowFitsWithAWatch() { watch = false; val (b, _) = sweep("watch"); assertTrue("$b", b.isEmpty()) }
     @Test fun theRowFitsWithoutAWatch() { val (b, _) = sweep("phone only"); assertTrue("$b", b.isEmpty()) }
-    /** R2, these two: FAIL on eb95998d. */
+    /** R2, these two: an artist's row went to a second line for a few points. */
     @Test fun theRowFitsOnAnArtist() {
         saved = null; canDownload = false; following = false
         val (b, _) = sweep("artist"); assertTrue("$b", b.isEmpty())
@@ -217,7 +217,7 @@ class MorphAirPods8RecheckTest {
     }
     @Test fun theRowFitsWithLargerLetters() { watch = false; val (b, _) = sweep("watch 130%", 1.3f); assertTrue("$b", b.isEmpty()) }
 
-    /** R1, FAILS on eb95998d. Play and Pause are the same button: pressing it must not change its shape and slide the row. */
+    /** R1. Play and Pause are the same button: pressing it must not change its shape and slide the row. */
     @Test fun playKeepsItsShapeWhenItBecomesPause() {
         val (_, flips) = sweep("shape")
         assertTrue("Play changes shape: $flips", flips.isEmpty())
@@ -234,7 +234,7 @@ class MorphAirPods8RecheckTest {
         for (t in listOf(32, 96, 160, 320, 800)) { compose.mainClock.advanceTimeBy((t - at).toLong()); at = t; shot("play-%03d".format(t)) }
     }
 
-    /** R3, FAILS on eb95998d with reduced motion. The button's own number is in its spoken name now: a song that ends must not redraw the bar. */
+    /** R3. With the count in the button's spoken name, every song that ended redrew the bar with reduced motion. */
     private fun songsArrive(still: Boolean): Pair<Int, Int> {
         width = 411
         mount(still = still)

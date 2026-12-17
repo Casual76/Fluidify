@@ -797,11 +797,11 @@ class AirPodsAutomaticReconnectTest {
         fun text(id: Int) = f.context.getString(id)
         try {
             service.get().onStartCommand(Intent(), 0, 1)
-            queued.clear() // the channel itself is not opened here: its state is written by hand below
-            val session: ControlServiceBinding = ReflectionHelpers.getField(service.get(), "binding")
-            ReflectionHelpers.callInstanceMethod<Any?>(service.get(), "follow",
-                ReflectionHelpers.ClassParameter.from(AirPodsAndroidController::class.java, f.controller),
-                ReflectionHelpers.ClassParameter.from(ControlServiceBinding::class.java, session))
+            // The service's own start sets the line to follow the session, before anything else. The channel itself is
+            // not opened here: its state is written by hand below.
+            val following = queued.poll()!!
+            queued.poll()!! // the attachment
+            following.run()
             val repository: Any = ReflectionHelpers.getField(f.controller, "repository")
             val state: kotlinx.coroutines.flow.MutableStateFlow<dev.lelonio.square.airpods.AirPodsState> =
                 ReflectionHelpers.getField(repository, "mutable")

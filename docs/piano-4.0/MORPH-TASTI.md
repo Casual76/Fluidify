@@ -70,18 +70,18 @@ Rapporto: [MORPH-AIRPODS8.md](revisioni/MORPH-AIRPODS8.md), 14 rilievi. Le dieci
 | N. | Che cosa è cambiato |
 |---|---|
 | 1 | La pagina aperta da una notifica (AirPods e Impostazioni) va **sopra** quella che c'è, quindi la sua freccia riporta indietro. Se il lettore è aperto si chiude. |
-| 2 | Il posto del pannello sul tablet arriva alla barra solo quando il pannello è fermo da 140 ms. Intanto il pannello copre i tasti. |
+| 2 | Il posto del pannello sul tablet arriva alla barra solo quando il pannello ha finito di muoversi, anche piano (`LocalPagePanelMoving`). Intanto il pannello copre i tasti. |
 | 3 | La notifica AirPods segue lo stato della sessione: «Connessione…», «Collegate», «Audio collegato · errore canale controlli». |
-| 5, 11 | La riga della copertina misura le parole: se non ci stanno, Play resta col solo segno in un tondo più grande; con testo molto grande va a capo. Due tasti che arrivano insieme escono uno dopo l'altro. |
+| 5, 11 | La riga della copertina misura le parole: se non ci stanno, Play resta col solo segno in un tondo più grande; con testo molto grande va a capo. Conta la parola più lunga fra Riproduci e Pausa, e fra Segui e Segui già, così un tocco non cambia la forma (R1, R2). Due tasti che arrivano insieme escono uno dopo l'altro: il secondo parte quando il primo è fermo. |
 | 7 | Un dito sulla pagina ferma la testata che si riapre da sola. |
 | 8 | Il titolo piccolo comincia dove finisce quello grande, a metà corsa. |
-| 9 | Il tasto dello scaricamento nella barra dice anche a che punto è. |
-| 10 | Due soglie: la barra chiude a 0,5 e riapre a 0,42. |
+| 9 | A che punto è lo scaricamento lo dice il titolo chiuso, accanto al tasto. Nel nome del tasto ridisegnava la barra a ogni brano (R3). |
+| 10 | Due soglie: la barra chiude a 0,5 e riapre a 0,42, e il titolo piccolo segue la seconda. |
 | 12 | Di notte il velo in alto sulla copertina è più scuro (0,55 invece di 0,35). |
-| 13 | Se l'accoglienza non è finita la richiesta aspetta. **Senza prova**: in Robolectric l'accoglienza non compare. |
+| 13 | Se l'accoglienza non è finita la richiesta aspetta, anche se l'attività si ricrea; la guida riaperta e il pannello AirPods del lettore si chiudono. **Senza prova**: in Robolectric l'accoglienza non compare. |
 | 14 | L'azione della notifica e la pagina che apre hanno una prova. |
 
-**Restano aperti**, perché dipendono dall'engine:
+**Dipendono dall'engine** (il primo resta aperto, il secondo è aggirato):
 
 - **FY-87 · Posto libero alla fine della barra dell'host.** Un pannello dell'app sopra la pagina (il brano sul tablet) copre la fine della
   barra. Serve un margine finale per `FluidPageHost`/`FluidNavHost`, letto in layout, che restringa la barra senza restringere le
@@ -90,8 +90,9 @@ Rapporto: [MORPH-AIRPODS8.md](revisioni/MORPH-AIRPODS8.md), 14 rilievi. Le dieci
 - **FY-88 · Movimento ridotto: un vetro disegnato fuori posto.** Cambiando i tasti della barra mentre la pagina scorre, il vetro
   dell'indietro resta disegnato 15 dp sotto la sua freccia fino al cambio successivo (rilievo 4).
   `FluidGlassContainerDiagnostics.lastRest` lo dà al posto giusto (0…46 dp), quindi la geometria è buona e sbaglia il disegno. Non succede
-  a movimento pieno, né cambiando i tasti a pagina ferma o con uno scorrimento di 40 ms. Si rivede con
-  `MorphAirPods8ReviewTest.theBackGlassUnderItsArrowWithReducedMotion`. Visto solo in Robolectric.
+  a movimento pieno, né cambiando i tasti a pagina ferma o con uno scorrimento di 40 ms. Visto solo in Robolectric. **Aggirato**: col
+  movimento ridotto la barra cambia quando la pagina si ferma. Per rivederlo, in `PlaylistScreen` usare `chromeExpanded` al posto di
+  `barOpen` e lanciare `MorphAirPods8ReviewTest.theBackGlassUnderItsArrowWithReducedMotion`.
 
 Da guardare sul telefono: la fluidità mentre si scorre (la Home registra anche la fascia in alto), le copertine vere, il passaggio Home →
 Libreria al tocco, giù e su senza staccare il dito. Sul tablet: il pannello che si allarga e la musica che parte.

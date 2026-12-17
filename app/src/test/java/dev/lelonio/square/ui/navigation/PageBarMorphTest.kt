@@ -289,11 +289,10 @@ class PageBarMorphTest {
         compose.waitForIdle()
         button(R.string.download).assertDoesNotExist()
         compose.runOnIdle { download = OwnerState.Running(0.2f, 3, 60) }
-        val download = compose.onNode(hasContentDescription(label(R.string.remove_download), substring = true) and placed)
-            .assertIsDisplayed().fetchSemanticsNode()
-        assertTrue(download.boundsInRoot.right <= bounds(R.string.play).left)
-        // How far it has got is said too: the closed bar has no ring to look at.
-        assertTrue(download.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].single().contains("60"))
+        assertTrue(bounds(R.string.remove_download).right <= bounds(R.string.play).left)
+        // How far it has got is said beside it, in the closed title: the bar has no ring to look at.
+        val count = context.resources.getQuantityString(R.plurals.wf_i09_download_count, 60, 3, 60)
+        assertTrue(compose.onAllNodes(hasText(count, substring = true) and placed).fetchSemanticsNodes().isNotEmpty())
     }
 
     /** The answers about the page arrive after it: each button comes out of the one beside it. */
@@ -312,6 +311,8 @@ class PageBarMorphTest {
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         compose.runOnIdle { known = false }
+        compose.waitForIdle()
+        button(R.string.download).assertDoesNotExist()
         film("copertina-scarica") { compose.runOnUiThread { known = true } }
         val order = listOf(R.string.shuffle, R.string.add_to_library, R.string.download, R.string.watch_keep).map { bounds(it).left }
         assertEquals(order.sorted(), order)

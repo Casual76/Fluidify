@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -21,7 +22,9 @@ import dev.antigravity.fluidengine.ui.fluid.toolbar.FluidToolbarPlacement
 import dev.antigravity.fluidengine.ui.fluid.toolbar.FluidToolbarScope
 import dev.antigravity.fluidengine.ui.fluid.toolbar.FluidToolbarTitleMode
 import dev.lelonio.square.ui.theme.LocalPageEndInset
+import dev.lelonio.square.ui.theme.LocalPagePanelMoving
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /*
  * The buttons at the top of a page, as the engine's one bar wants them: declared, not drawn.
@@ -126,9 +129,12 @@ internal fun FluidToolbarScope.accountButton(name: String, avatarUrl: String?, l
 @Composable
 internal fun rememberPanelRoom(): Dp {
     val now = LocalPageEndInset.current
+    val moving by rememberUpdatedState(LocalPagePanelMoving.current)
     var settled by remember { mutableStateOf(now) }
     LaunchedEffect(now) {
         if (now == settled) return@LaunchedEffect
+        // However slowly: a finger that barely moves is not a panel standing still.
+        snapshotFlow { moving() }.first { !it }
         delay(PanelStillMs)
         settled = now
     }

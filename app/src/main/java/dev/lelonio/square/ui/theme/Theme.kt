@@ -441,6 +441,9 @@ val Ink: Color
  */
 val LocalPageEndInset = compositionLocalOf { 0.dp }
 
+/** Whether the panel behind [LocalPageEndInset] is moving, under a finger or by itself. */
+val LocalPagePanelMoving = staticCompositionLocalOf<() -> Boolean> { { false } }
+
 /**
  * The colour a page ends on, where nothing else has been painted.
  *

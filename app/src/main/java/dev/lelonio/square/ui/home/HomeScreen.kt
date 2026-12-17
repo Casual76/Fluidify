@@ -802,8 +802,6 @@ fun HomeScreen(
                 HomeTopBar(
                     backdrop = barBackdrop,
                     strip = stripGlass,
-                    // Closed and moving, it is recorded no more than the page under it is.
-                    stripFrozen = { listState.isScrollInProgress && collapse >= 1f },
                     height = barHeight,
                     statusBar = statusBar,
                     collapse = { collapse },
@@ -858,7 +856,6 @@ private fun HomeTopBar(
     backdrop: dev.antigravity.fluidengine.ui.fluid.GlassBackdropState,
     /** Where the band is recorded, for the buttons that stand on it. */
     strip: dev.antigravity.fluidengine.ui.fluid.GlassBackdropState,
-    stripFrozen: () -> Boolean,
     height: Dp,
     statusBar: Dp,
     collapse: () -> Float,
@@ -881,7 +878,7 @@ private fun HomeTopBar(
             .height(height + dev.antigravity.fluidengine.ui.fluid.FluidScreenDefaults.GlassFadeTail)
             .onGloballyPositioned { barLeftPx = it.positionInWindow().x },
     ) {
-        Box(Modifier.fillMaxSize().glassBackdropSource(strip, frozen = stripFrozen)) {
+        Box(Modifier.fillMaxSize().glassBackdropSource(strip)) {
         Box(
             Modifier
                 .fillMaxSize()
