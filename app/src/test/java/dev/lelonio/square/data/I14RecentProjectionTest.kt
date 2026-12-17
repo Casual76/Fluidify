@@ -64,18 +64,25 @@ class I14RecentProjectionTest {
         assertFalse(context.getSharedPreferences("square_recent", 0).contains("tracks"))
     }
 
+    private fun switchAccount(id: String) {
+        // Check synchronous revocation while publishIfCurrent still waits.
+        // On returning to A, the retained archive can repopulate immediately.
+        synchronized(history) {
+            history.connect(HistoryAccount(id))
+            assertTrue(recent.tracks.value.isEmpty())
+        }
+    }
+
     @Test fun projectionSwitchesAccountsRetainsArchiveAndDeduplicatesOnlyHome() = runBlocking {
         history.record(access(), event("local:one"))
         history.record(access(), event("local:repeat", 2000))
         awaitTracks(listOf(song.uri))
         assertEquals(2, history.archive(access()).entries.size)
-        history.connect(HistoryAccount("b"))
-        assertTrue(recent.tracks.value.isEmpty())
+        switchAccount("b")
         val other = song.copy(uri = "spotify:track:b")
         history.record(access(), event("local:b", 3000, other))
         awaitTracks(listOf(other.uri))
-        history.connect(HistoryAccount("a"))
-        assertTrue(recent.tracks.value.isEmpty())
+        switchAccount("a")
         awaitTracks(listOf(song.uri))
         assertEquals(2, history.archive(access()).entries.size)
         history.disconnect()

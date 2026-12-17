@@ -12,7 +12,8 @@ interface RuntimePersistence {
     fun commit(bytes: ByteArray): Boolean
 }
 
-class AirPodsRuntimeStore(private val persistence: RuntimePersistence) {
+class AirPodsRuntimeStore(private val persistence: RuntimePersistence,
+    private val onSuppressed: (SuppressReason) -> Unit = {}) {
     private val changes = java.util.concurrent.atomic.AtomicLong()
     /** In-memory fence only, never authorization. Changes before AND after a durable write. */
     internal val revision: Long get() = changes.get()
@@ -32,6 +33,9 @@ class AirPodsRuntimeStore(private val persistence: RuntimePersistence) {
             // Invalidate even on false/throw: platform memory may have changed without durability.
             try { check(persistence.commit(AirPodsRuntimeCodec.encode(after))) { "AirPods durable commit failed" } }
             finally { cached = null; cachedToken = null; cachedBytes = null; changes.incrementAndGet() }
+            if (before.start.suppressReason != after.start.suppressReason) {
+                after.start.suppressReason?.let { reason -> runCatching { onSuppressed(reason) } }
+            }
         }
         result
     }
@@ -48,6 +52,7 @@ class AirPodsRuntimeStore(private val persistence: RuntimePersistence) {
         // A decoded map is mutable internally. Shared cache snapshots must not allow a caller
         // to bypass transaction/validation by casting a read-only collection to MutableMap.
         val snapshot = data.copy(
+            excludedFromDiscovery = java.util.Collections.unmodifiableSet(LinkedHashSet(data.excludedFromDiscovery)),
             pairs = java.util.Collections.unmodifiableMap(LinkedHashMap(data.pairs)),
             start = data.start.copy(
                 consumedExits = java.util.Collections.unmodifiableList(ArrayList(data.start.consumedExits)),
@@ -62,7 +67,10 @@ class AirPodsRuntimeStore(private val persistence: RuntimePersistence) {
         // Selection is explicit new setup intent, including reconfiguration of the same pair.
         // Cancel older removal authority atomically with selection, even if later unselected.
         val cancelled = data.pendingCleanup.filter { it.address == address }
-        data.copy(selectedPair = address, pairs = data.pairs + (address to (data.pairs[address] ?: PairSettings())),
+        // Choosing one's own verified pair never leaves it off. A Stop or Disable still holds.
+        val enable = data.start.userStop == null && data.start.consentGeneration > 0 && data.pairs[address]?.verification != null
+        data.copy(selectedPair = address, start = data.start.copy(enabled = data.start.enabled || enable), excludedFromDiscovery = data.excludedFromDiscovery - address,
+            pairs = data.pairs + (address to (data.pairs[address] ?: PairSettings())),
             pendingCleanup = data.pendingCleanup - cancelled.toSet(),
             cancelledCleanup = (data.cancelledCleanup + cancelled).takeLast(64)) to Unit
     }
@@ -70,11 +78,14 @@ class AirPodsRuntimeStore(private val persistence: RuntimePersistence) {
     /** One durable transition: retain cleanup destination BEFORE erasing operational intent.
      * Failure leaves selection and its evidence available; caller must stop locally. */
     fun forgetWithCleanup(expected: PairAddress, cleanup: PendingCompanionCleanup): Result<Unit> = transaction { data ->
-        require(data.selectedPair == expected && cleanup.address == expected)
-        data.copy(selectedPair = null, pairs = data.pairs - expected,
+        // Android may have dropped the bond, and with it the selection, just before the tap.
+        // Another pair may have taken over instead: it keeps its selection, consent and session.
+        require((data.selectedPair == expected || expected in data.pairs) && cleanup.address == expected)
+        val other = data.selectedPair != null && data.selectedPair != expected
+        data.copy(selectedPair = data.selectedPair.takeIf { other }, pairs = data.pairs - expected,
             pendingCleanup = data.pendingCleanup + cleanup,
-            start = data.start.copy(enabled = false, suppressUntilExplicitResume = true,
-                suppressReason = SuppressReason.UNPAIRED,
+            excludedFromDiscovery = data.excludedFromDiscovery + expected,
+            start = if (other) data.start else data.start.copy(enabled = false, userStop = SuppressReason.UNPAIRED,
                 consentGeneration = Math.addExact(data.start.consentGeneration, 1))) to Unit
     }
 

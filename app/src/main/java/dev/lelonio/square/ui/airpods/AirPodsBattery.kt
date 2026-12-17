@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -125,19 +126,32 @@ private object AirPodsPictures {
 
 private const val PictureCacheBytes = 12 * 1024 * 1024
 
+/** Shared by the capsule, battery and both copies of each listening-mode mark. */
+@Composable
+internal fun airPodsPainter(resource: Int): androidx.compose.ui.graphics.painter.Painter {
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    val density = resources.configuration.densityDpi
+    return androidx.compose.runtime.remember(resource, resources, density) {
+        AirPodsPictures.painter(resources, resource)
+    } ?: painterResource(resource)
+}
+
 /** One picture, as wide as it is given and as tall as its own proportions make it. */
 @Composable
-internal fun AirPodsPicture(resource: Int, modifier: Modifier = Modifier, live: Boolean = true) {
-    val resources = androidx.compose.ui.platform.LocalContext.current.resources
-    val cached = androidx.compose.runtime.remember(resource, resources) { AirPodsPictures.painter(resources, resource) }
-    val painter = cached ?: painterResource(resource)
+internal fun AirPodsPicture(resource: Int, modifier: Modifier = Modifier, live: Boolean = true,
+    tag: String? = null, topInset: Dp = 0.dp) {
+    val painter = airPodsPainter(resource)
     val size = painter.intrinsicSize
     val ratio = if (size.width > 0f && size.height > 0f) size.width / size.height else 1f
     Image(
         painter = painter,
         contentDescription = null,
         contentScale = ContentScale.Fit,
-        modifier = modifier.aspectRatio(ratio).alpha(if (live) 1f else AirPodsArtworkIdleAlpha),
+        // Reserve the original aspect ratio first. Fit only the artwork below
+        // the page veil, leaving the battery indicators and following rows in place.
+        modifier = modifier.aspectRatio(ratio).padding(top = topInset)
+            .then(if (tag == null) Modifier else Modifier.testTag(tag))
+            .alpha(if (live) 1f else AirPodsArtworkIdleAlpha),
     )
 }
 
@@ -156,7 +170,7 @@ internal fun AirPodsBatteryIndicator(
     stale: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val fill = if (percent > 25) scheme.primary else scheme.error
+    val fill = if (percent > 25) dev.lelonio.square.ui.actionAccent() else scheme.error
     val track = LocalContentColor.current.copy(alpha = 0.14f)
     val charging = !stale && (status == StatusCharging || status == StatusOptimizedCharging)
     val bolt by animateFloatAsState(
@@ -170,37 +184,40 @@ internal fun AirPodsBatteryIndicator(
             val strokeWidthPx = with(LocalDensity.current) { 4.dp.toPx() }
             val gapFromCenterPx = with(LocalDensity.current) { 8.sp.toPx() }
             val optimizedLimit = 0.8f
-            val progress = percent / 100f
+            val progress = percent.coerceIn(0, 100) / 100f
 
-            Canvas(Modifier.size(BatteryRingSize)) {
-                val startAngle = -90f
-                val stroke = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
-                val radius = size.minDimension / 2
+            Canvas(Modifier.size(BatteryRingSize).testTag("airpods-ring")) {
+                // A stroke straddles the path. Keep both halves inside the layer.
+                inset(strokeWidthPx / 2) {
+                    val startAngle = -90f
+                    val stroke = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
+                    val radius = size.minDimension / 2
 
-                if (!stale && status == StatusOptimizedCharging) {
-                    drawArc(track, startAngle, 360f * optimizedLimit, useCenter = false, style = stroke)
-                    drawArc(fill, startAngle, 360f * min(progress, optimizedLimit), useCenter = false, style = stroke)
+                    if (!stale && status == StatusOptimizedCharging && progress <= optimizedLimit) {
+                        drawArc(track, startAngle, 360f * optimizedLimit, useCenter = false, style = stroke)
+                        drawArc(fill, startAngle, 360f * min(progress, optimizedLimit), useCenter = false, style = stroke)
 
-                    // The marker at 80 %, from the ring toward the centre.
-                    val angleRad = Math.toRadians((startAngle + 360f * optimizedLimit).toDouble())
-                    val arcRadius = radius - strokeWidthPx
-                    val outerX = center.x + arcRadius * cos(angleRad).toFloat()
-                    val outerY = center.y + arcRadius * sin(angleRad).toFloat()
-                    val dirX = center.x - outerX
-                    val dirY = center.y - outerY
-                    val length = sqrt(dirX * dirX + dirY * dirY)
-                    val normX = dirX / length
-                    val normY = dirY / length
-                    drawLine(
-                        color = if (percent >= 80) fill else track,
-                        start = Offset(outerX - normX * strokeWidthPx / 2, outerY - normY * strokeWidthPx / 2),
-                        end = Offset(center.x - normX * gapFromCenterPx, center.y - normY * gapFromCenterPx),
-                        strokeWidth = strokeWidthPx,
-                        cap = StrokeCap.Round,
-                    )
-                } else {
-                    drawArc(track, 0f, 360f, useCenter = false, style = stroke)
-                    drawArc(fill, startAngle, 360f * progress, useCenter = false, style = stroke)
+                        // The marker at 80 %, from the ring toward the centre.
+                        val angleRad = Math.toRadians((startAngle + 360f * optimizedLimit).toDouble())
+                        val arcRadius = radius - strokeWidthPx
+                        val outerX = center.x + arcRadius * cos(angleRad).toFloat()
+                        val outerY = center.y + arcRadius * sin(angleRad).toFloat()
+                        val dirX = center.x - outerX
+                        val dirY = center.y - outerY
+                        val length = sqrt(dirX * dirX + dirY * dirY)
+                        val normX = dirX / length
+                        val normY = dirY / length
+                        drawLine(
+                            color = if (percent >= 80) fill else track,
+                            start = Offset(outerX - normX * strokeWidthPx / 2, outerY - normY * strokeWidthPx / 2),
+                            end = Offset(center.x - normX * gapFromCenterPx, center.y - normY * gapFromCenterPx),
+                            strokeWidth = strokeWidthPx,
+                            cap = StrokeCap.Round,
+                        )
+                    } else {
+                        drawArc(track, 0f, 360f, useCenter = false, style = stroke)
+                        drawArc(fill, startAngle, 360f * progress, useCenter = false, style = stroke)
+                    }
                 }
             }
 
@@ -269,7 +286,7 @@ private fun SideMark(letter: String) {
  * dimmed, and they are the placeholder when the model is unknown.
  */
 @Composable
-internal fun AirPodsBatteryView(s: AirPodsUiState, modifier: Modifier = Modifier) {
+internal fun AirPodsBatteryView(s: AirPodsUiState, modifier: Modifier = Modifier, pictureInset: Dp = 0.dp) {
     val choice = s.artworkChoice()
     val live = choice.known && s.homeVisible
     val left = s.freshBattery(BatteryLeft)
@@ -299,7 +316,7 @@ internal fun AirPodsBatteryView(s: AirPodsUiState, modifier: Modifier = Modifier
             Column(Modifier.weight(earbudWeight).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    AirPodsPicture(choice.artwork.buds, Modifier.fillMaxWidth(), live)
+                    AirPodsPicture(choice.artwork.buds, Modifier.fillMaxWidth(), live, "airpods-picture-buds", pictureInset)
                 }
                 Box(Modifier.fillMaxWidth().testTag("airpods-battery-earbuds"), contentAlignment = Alignment.Center) {
                     if (single && left != null && right != null) {
@@ -316,7 +333,8 @@ internal fun AirPodsBatteryView(s: AirPodsUiState, modifier: Modifier = Modifier
             Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    AirPodsPicture(choice.artwork.case, Modifier.fillMaxWidth(), live && case?.live == true)
+                    AirPodsPicture(choice.artwork.case, Modifier.fillMaxWidth(), live && case?.live == true,
+                        "airpods-picture-case", pictureInset)
                 }
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (case != null) AirPodsBatteryIndicator(case.percent, case.status,

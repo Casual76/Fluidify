@@ -167,6 +167,7 @@ impl Drop for Rig {
     fn drop(&mut self) {
         self.output.release();
         engine::set_keep_sounding(false);
+        engine::set_soloist_owns(false);
         engine::shutdown();
     }
 }
@@ -325,3 +326,228 @@ fn the_end_of_one_move_read_during_the_next_settles_nothing() {
     assert!(!host_device::knows(), "the end of the second move settles it");
 }
 
+
+#[test]
+fn the_real_load_watchdog_stays_silent_under_soloist_and_recovers_after_handback() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(1_200);
+    let handle = engine::runtime_handle().unwrap();
+    let pending = host_device::unacknowledged_load(URI);
+    engine::set_keep_sounding(true);
+    engine::set_soloist_owns(true);
+    engine::set_keep_sounding(false);
+    // Wait for the actual 2.5 s task, without guessing how fast the host runs.
+    handle.block_on(pending).unwrap();
+    r.settled();
+    while let Ok(event) = r.heard.try_recv() {
+        assert!(!matches!(event, PlayerEvent::PlayRequestIdChanged { .. } |
+            PlayerEvent::Loading { .. } | PlayerEvent::Playing { .. }), "second player: {event:?}");
+    }
+    engine::set_soloist_owns(false);
+    // Positive control: same lease, same missing acknowledgement, real local player.
+    handle.block_on(host_device::unacknowledged_load(URI)).unwrap();
+    r.next("the fallback starts the local track", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
+}
+
+#[test]
+fn local_play_and_load_waiting_in_spirc_cannot_restart_after_handover() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(60_000);
+    r.playing();
+    let rt = engine::runtime_handle().unwrap();
+    let mut commands = { let _enter = rt.enter(); host_device::held_queue(URI) };
+    engine::play().unwrap();
+    engine::load_queue(vec![URI.into()], 0, true, 250, String::new(), false).unwrap();
+    engine::set_keep_sounding(true);
+    engine::set_soloist_owns(true);
+    engine::set_keep_sounding(false);
+    let (queued, active, loaded) = rt.block_on(commands.drain());
+    assert_eq!(&queued[..5], ["Adopt", "Activate", "Play", "Activate", "Load"]);
+    assert_eq!((active, loaded), (false, false), "{queued:?}");
+    engine::set_soloist_owns(false);
+    engine::load_queue(vec![URI.into()], 0, true, 500, String::new(), false).unwrap();
+    let (_, active, loaded) = rt.block_on(commands.drain());
+    assert!(active && loaded);
+
+    // An already active receiver would accept Play and Load even if Activate
+    // alone was guarded. Drain only after a complete round trip to Soloist.
+    engine::pause().unwrap();
+    let (_, active, playing) = rt.block_on(commands.drain());
+    assert!(active && !playing);
+    engine::play().unwrap();
+    engine::load_queue(vec![URI.into()], 0, true, 750, String::new(), false).unwrap();
+    engine::set_soloist_owns(true);
+    engine::set_soloist_owns(false);
+    let (queued, active, playing) = rt.block_on(commands.drain());
+    assert_eq!(&queued[..4], ["Activate", "Play", "Activate", "Load"]);
+    assert!(active && !playing, "{queued:?}");
+    engine::play().unwrap();
+    assert!(rt.block_on(commands.drain()).2);
+}
+
+#[test]
+fn refused_skips_leave_the_sink_open_and_new_skips_reach_the_device() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(60_000);
+    r.playing();
+    let rt = engine::runtime_handle().unwrap();
+    let mut commands = { let _enter = rt.enter(); host_device::held_queue(URI) };
+    host_device::told(CONNECTION).unwrap();
+    engine::set_keep_sounding(true);
+    for skip in [engine::next, engine::previous] {
+        assert!(skip().is_err());
+        assert!(engine::playback_armed(), "a rejected skip cannot mute the old track");
+    }
+    engine::set_keep_sounding(false);
+    engine::next().unwrap();
+    engine::previous().unwrap();
+    assert_eq!(rt.block_on(commands.drain()).0, ["Activate", "Next", "Activate", "Prev"]);
+}
+
+#[test]
+fn after_the_fade_librespot_pauses_and_late_pcm_cannot_reopen_the_sink() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(60_000);
+    r.playing();
+    engine::set_keep_sounding(true);
+    engine::set_soloist_owns(true);
+    assert!(engine::playback_armed());
+    engine::set_keep_sounding(false);
+    assert!(!engine::playback_armed());
+    r.next("local pause", |e| matches!(e, PlayerEvent::Paused { .. }).then_some(()));
+    engine::set_soloist_owns(false);
+    assert!(engine::playback_armed());
+}
+
+#[test]
+fn load_revoked_during_resolution_preserves_context_options_and_last_notification() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let _r = Rig::new(60_000);
+    let rt = engine::runtime_handle().unwrap();
+    let mut commands = { let _enter = rt.enter(); host_device::held_queue(URI) };
+    rt.block_on(commands.check_revoked_load());
+}
+
+#[test]
+fn revoked_load_cannot_publish_its_options_on_the_previous_queue() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(60_000);
+    r.playing();
+    let rt = engine::runtime_handle().unwrap();
+    let mut commands = { let _enter = rt.enter(); host_device::held_queue(URI) };
+    // These are stored on the account before the receiver knows a queue.
+    engine::set_shuffle(true).unwrap();
+    engine::set_repeat(true, true).unwrap();
+    let load = || engine::load_queue(vec![URI.into()], 0, true, 250, String::new(), false).unwrap();
+    load();
+    // Admit Activate alone. Revoke before the rest of the real batch runs.
+    rt.block_on(commands.activate_only());
+    engine::set_keep_sounding(true);
+    let queued = rt.block_on(commands.drain()).0;
+    let revoked = commands.playback_options();
+    engine::set_keep_sounding(false);
+    load();
+    rt.block_on(commands.drain());
+    let accepted = commands.playback_options();
+    engine::set_repeat(false, false).unwrap();
+    engine::set_shuffle(false).unwrap();
+    assert_eq!(revoked, (false, false, false), "{queued:?}");
+    assert_eq!(accepted, (true, true, true));
+}
+
+#[test]
+fn first_play_on_a_paused_adoption_needs_the_source_until_playing() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(60_000);
+    r.playing();
+    r.player.pause();
+    r.next("paused before restart", |e| matches!(e, PlayerEvent::Paused { .. }).then_some(()));
+    r.settled();
+    let rt = engine::runtime_handle().unwrap();
+    let mut commands = { let _enter = rt.enter(); host_device::held_queue(URI) };
+    // Reproduce the race: the session still reports READY on this paused
+    // item when Soloist restarts. A trial now revokes the very first Play.
+    engine::play().unwrap();
+    engine::set_keep_sounding(true);
+    let (queued, active, _) = rt.block_on(commands.drain());
+    assert_eq!(&queued[..3], ["Adopt", "Activate", "Play"]);
+    assert!(!active);
+    engine::set_keep_sounding(false);
+    r.settled();
+    while let Ok(event) = r.heard.try_recv() {
+        assert!(!matches!(event, PlayerEvent::Playing { .. }));
+    }
+    // With the trial deferred, the same receiver actually starts the tone.
+    engine::play().unwrap();
+    let (queued, active, _) = rt.block_on(commands.drain());
+    assert_eq!(&queued[..3], ["Adopt", "Activate", "Play"]);
+    assert!(active);
+    r.next("first play", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
+}
+
+#[test]
+fn repeat_all_load_of_second_a_continues_with_b() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(60_000);
+    r.playing();
+    let rt = engine::runtime_handle().unwrap();
+    let mut commands = { let _enter = rt.enter(); host_device::held_queue(URI) };
+    let b = "spotify:track:0000000000000000000002";
+    engine::set_repeat(true, false).unwrap();
+    engine::load_queue(vec![URI.into(), URI.into(), b.into()], 1, true, 0, String::new(), false).unwrap();
+    rt.block_on(commands.drain());
+    engine::set_repeat(false, false).unwrap();
+    assert!(commands.playback_options().1);
+    assert_eq!(commands.next_uri(), Some(b));
+}
+
+/// Astra 10: the second A again, this time with Repeat all turned on while it
+/// plays. The refill looked the song up by URI and went back to the first A.
+#[test]
+fn repeat_all_enabled_during_second_a_continues_with_b() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(60_000);
+    r.playing();
+    let rt = engine::runtime_handle().unwrap();
+    let mut commands = { let _enter = rt.enter(); host_device::held_queue(URI) };
+    let b = "spotify:track:0000000000000000000002";
+    engine::load_queue(vec![URI.into(), URI.into(), b.into()], 1, true, 0, String::new(), false).unwrap();
+    rt.block_on(commands.drain());
+    engine::set_repeat(true, false).unwrap();
+    rt.block_on(commands.drain());
+    engine::set_repeat(false, false).unwrap();
+    assert!(commands.playback_options().1);
+    assert_eq!(commands.next_uri(), Some(b));
+}
+
+/// Astra 10: the same queue taken up by a new device after a reconnection,
+/// whether the second A was asked for or reached by skipping.
+#[test]
+fn adoption_of_second_a_continues_with_b() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let b = "spotify:track:0000000000000000000002";
+    for (skipped, repeat) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut r = Rig::new(60_000);
+        r.playing();
+        let rt = engine::runtime_handle().unwrap();
+        let mut commands = { let _enter = rt.enter(); host_device::held_queue(URI) };
+        engine::set_repeat(repeat, false).unwrap();
+        let start = if skipped { 0 } else { 1 };
+        engine::load_queue(vec![URI.into(), URI.into(), b.into()], start, true, 0, String::new(), false).unwrap();
+        rt.block_on(commands.drain());
+        r.next("the load", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
+        if skipped {
+            engine::next().unwrap();
+            rt.block_on(commands.drain());
+            r.next("the second copy", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
+        }
+        r.settled();
+        assert_eq!(commands.next_uri(), Some(b), "before, skipped={skipped} repeat={repeat}");
+        // The device died, the music did not.
+        let mut commands = { let _enter = rt.enter(); host_device::held_device() };
+        host_device::adopt().unwrap();
+        rt.block_on(commands.drain());
+        engine::set_repeat(false, false).unwrap();
+        assert_eq!(commands.next_uri(), Some(b), "adopted, skipped={skipped} repeat={repeat}");
+    }
+}

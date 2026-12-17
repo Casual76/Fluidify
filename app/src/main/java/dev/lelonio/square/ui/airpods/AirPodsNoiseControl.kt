@@ -58,7 +58,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -70,9 +69,14 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.fluidRowPressable
@@ -117,10 +121,32 @@ internal fun AirPodsNoiseControl(
         val count = shown.size
         val slotWidth = maxWidth / count
         val slotWidthPx = with(density) { slotWidth.toPx() }
-        val legendTextWidthPx = with(density) { (maxWidth - 28.dp).toPx() }
         val measurer = rememberTextMeasurer()
         val labelStyle = MaterialTheme.typography.labelSmall
-        val narrow = density.fontScale >= 1.5f
+        val labels = shown.map { modeLabel(it.wire) }
+        // A wide word only changes its own label. Measure using the actual
+        // density/font scale, reserving a pixel for weighted-row rounding.
+        val slotTextWidth = (slotWidthPx - with(density) { 4.dp.toPx() } - 1f).coerceAtLeast(1f)
+        val lines = remember(labels, slotTextWidth, labelStyle, measurer, density) {
+            val bounds = Constraints(maxWidth = slotTextWidth.toInt().coerceAtLeast(1))
+            labels.map { label ->
+                val balanced = noiseControlLabelLines(label, slotTextWidth) {
+                    measurer.measure(it, labelStyle).size.width.toFloat()
+                }
+                // Prefer whole words. If two lines no longer fit at the minimum size,
+                // let Android break the original label using the active locale.
+                val width = measurer.measure(balanced, labelStyle).size.width
+                val scale = (slotTextWidth / width.coerceAtLeast(1)).coerceIn(0.8f, 1f)
+                val style = if (scale == 1f) labelStyle else labelStyle.copy(
+                    fontSize = labelStyle.fontSize * scale, letterSpacing = 0.sp)
+                if (measurer.measure(balanced, style).size.width <= slotTextWidth) balanced to style
+                else {
+                    val localized = style.copy(lineBreak = LineBreak.Paragraph, hyphens = Hyphens.Auto)
+                    val wrapped = measurer.measure(label, localized, constraints = bounds)
+                    label to if (wrapped.lineCount <= 3) localized else style
+                }
+            }
+        }
         val effectiveIndex = shown.indexOf(effective)
         val targetOffset = slotWidthPx * effectiveIndex.coerceAtLeast(0)
 
@@ -225,7 +251,7 @@ internal fun AirPodsNoiseControl(
                             verticalArrangement = Arrangement.Center,
                         ) {
                             Icon(
-                                painter = painterResource(modeIconRes(mode.wire)),
+                                painter = airPodsPainter(modeIconRes(mode.wire)),
                                 contentDescription = null,
                                 tint = ink,
                                 modifier = Modifier.size(40.dp),
@@ -235,61 +261,24 @@ internal fun AirPodsNoiseControl(
                 }
             }
 
-            if (narrow) {
-                Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("$tagPrefix-legend")) {
-                    shown.forEach { mode ->
-                        val ask = onRequest(mode)
-                        Row(Modifier.fillMaxWidth().testTag("$tagPrefix-legend-${mode.wire}")
-                            // The track owns the accessible choices at every font scale.
-                            // Keep legend pointer input, but suppress its duplicate announcements.
-                            .clearAndSetSemantics { }
-                            .fluidRowPressable(onClick = ask, shape = FluidCapsuleShape)
-                            .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(painterResource(modeIconRes(mode.wire)), null,
-                                modifier = Modifier.size(20.dp))
-                            val label = modeLabel(mode.wire)
-                            val wordFits = label.split(' ').all {
-                                measurer.measure(it, labelStyle).size.width <= legendTextWidthPx
-                            }
-                            Text(label, style = labelStyle, modifier = Modifier.weight(1f),
-                                softWrap = wordFits,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                maxLines = if (wordFits) Int.MAX_VALUE else 1)
-                        }
-                    }
-                }
-            } else {
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("$tagPrefix-labels").clearAndSetSemantics { }) {
-                    shown.forEach { mode ->
-                        val lines = noiseControlLabelLines(modeLabel(mode.wire),
-                            slotWidthPx - with(density) { 4.dp.toPx() }) { measurer.measure(it, labelStyle).size.width.toFloat() }
-                            .split('\n')
-                        Column(Modifier.weight(1f).padding(horizontal = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally) {
-                            lines.take(2).forEachIndexed { index, line ->
-                                Text(text = if (index == 1) lines.drop(1).joinToString(" ") else line,
-                                    style = labelStyle, softWrap = false, maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center)
-                            }
-                        }
-                    }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("$tagPrefix-labels").clearAndSetSemantics { }) {
+                lines.forEachIndexed { index, (text, style) ->
+                    val mode = shown[index]
+                    Text(text, style = style, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).testTag("$tagPrefix-label-${mode.wire}")
+                            .fluidRowPressable(onClick = onRequest(mode), shape = FluidCapsuleShape)
+                            .padding(horizontal = 2.dp))
                 }
             }
         }
     }
 }
 
-/** Explicit word boundaries prevent Compose from breaking long words inside narrow slots.
- * Each overlong line uses Text's ellipsis; the complete name remains on the radio slot. */
+/** Balance two lines at word boundaries before trying the platform's line breaker. */
 internal fun noiseControlLabelLines(label: String, width: Float, measure: (String) -> Float): String {
-    val lines = mutableListOf<String>()
-    for (word in label.split(' ').filter { it.isNotEmpty() }) {
-        if (lines.isNotEmpty() && measure(lines.last() + " " + word) <= width)
-            lines[lines.lastIndex] += " " + word
-        else lines += word
-    }
-    return lines.joinToString("\n")
+    if (measure(label) <= width) return label
+    val split = label.indices.filter { label[it] == ' ' }.minByOrNull {
+        maxOf(measure(label.substring(0, it)), measure(label.substring(it + 1)))
+    } ?: return label
+    return label.replaceRange(split, split + 1, "\n")
 }

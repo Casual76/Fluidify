@@ -100,6 +100,8 @@ internal class HostProtocolTransport : AacpTransport {
     val writes = CopyOnWriteArrayList<List<Byte>>()
     /** Control/EQ/name writes. Bootstrap and tracking packets have separate assertions. */
     val commandWrites get() = writes.filter { (it.getOrNull(4)?.toInt()?.and(255)) in setOf(9, 0x63, 0x1a) }
+    @Volatile var onClose: (() -> Unit)? = null
+    @Volatile var beforeWriteFailure: (() -> Unit)? = null
     @Volatile var failWriteHex: String? = null
     val failedWriteAttempts = AtomicInteger()
     val connects = AtomicInteger()
@@ -126,6 +128,7 @@ internal class HostProtocolTransport : AacpTransport {
     override fun write(packet: ByteArray) {
         check(!closed)
         failWriteHex?.takeIf { packet.contentEquals(HostProtocolWire.bytes(it)) }?.let {
+            beforeWriteFailure?.invoke()
             failedWriteAttempts.incrementAndGet()
             throw java.io.IOException("Synthetic raw transport write failure")
         }
@@ -140,6 +143,7 @@ internal class HostProtocolTransport : AacpTransport {
     override fun close() {
         if (!closed) {
             closed = true
+            onClose?.invoke()
             incoming.offer(lateOnClose?.let(HostProtocolWire::bytes) ?: byteArrayOf())
         }
         barrier?.release?.countDown()
@@ -173,6 +177,7 @@ internal class HostProtocolFixture : AutoCloseable {
         @Synchronized override fun commit(bytes: ByteArray): Boolean { data = bytes.clone(); return true }
     }
     val permit = AirPodsFunctionalTestPermit.issue(SystemClock::elapsedRealtime)
+    @Volatile var onOwnerFailure: (() -> Unit)? = null
     val events = CopyOnWriteArrayList<QualificationEvent>()
     val transport = HostProtocolTransport()
     val owner: AirPodsAndroidController
@@ -192,7 +197,10 @@ internal class HostProtocolFixture : AutoCloseable {
         shadowOf(device).setBondState(BluetoothDevice.BOND_BONDED)
         owner = AirPodsAndroidController(context, visible, { false }, null,
             testPermit = permit, scratchStore = AirPodsRuntimeStore(persistence),
-            factsOverride = facts, observer = AirPodsQualificationObserver { events.add(it) })
+            factsOverride = facts, observer = AirPodsQualificationObserver {
+                events.add(it)
+                if (it.step == QualificationStep.OWNER && it.phase == QualificationPhase.FAILED) onOwnerFailure?.invoke()
+            })
         host = AirPodsHost(context, owner,
             functionalAuthority = AirPodsFunctionalUiAuthority(owner) { ingressCurrent },
             ingressCurrent = { ingressCurrent })
@@ -266,6 +274,11 @@ internal class HostProtocolFixture : AutoCloseable {
         assertFalse(host.state.value.productGatePassed)
         assertFalse(owner.runtime.value.productConformance)
         assertNull(owner.store.snapshot().getOrThrow().pairs.getValue(PAIR).verification)
+    }
+
+    fun enableAutomations() {
+        runBlocking { owner.configure { it.copy(host = it.host.copy(automationsEnabled = true)) }.getOrThrow() }
+        refresh()
     }
 
     fun refresh() = runBlocking { host.refresh() }

@@ -12,9 +12,18 @@ import org.robolectric.shadows.ShadowBluetoothAdapter;
 @Implements(BluetoothAdapter.class)
 public class C9ProfileRequestShadow extends ShadowBluetoothAdapter {
     public int requests;
+    public int capacity = 1;
+    @Implementation(minSdk = 33)
+    public int getMaxConnectedAudioDevices() { return capacity; }
+    public BluetoothProfile.ServiceListener lastListener;
+    public final java.util.List<BluetoothProfile> released = new java.util.ArrayList<>();
+    @Implementation
+    public void closeProfileProxy(int profile, BluetoothProfile proxy) {
+        if (profile == BluetoothProfile.A2DP) released.add(proxy);
+    }
     @Implementation
     public boolean getProfileProxy(Context context, BluetoothProfile.ServiceListener listener, int profile) {
-        if (profile == BluetoothProfile.A2DP) requests++;
+        if (profile == BluetoothProfile.A2DP) { requests++; lastListener = listener; }
         return true;
     }
 }

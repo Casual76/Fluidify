@@ -1,0 +1,4 @@
+<resources>
+    <string name="soloist_probe_track_link">S2 · Link the selected track</string>
+    <string name="soloist_probe_track_link_note">Next Play of an internal list. On starts one track and queues the rest. Off sends an unlinked page.</string>
+</resources>

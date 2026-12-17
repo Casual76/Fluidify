@@ -20,12 +20,14 @@ import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.ClockCounterClockwise
 import androidx.compose.material3.Icon
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
+import dev.antigravity.fluidengine.ui.fluid.FluidGroupedMaterial
 import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
 import dev.antigravity.fluidengine.ui.fluid.FluidPressGrip
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSearchField
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidLabels
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
+import dev.antigravity.fluidengine.ui.fluid.currentFluidReduceTransparency
 import dev.antigravity.fluidengine.ui.fluid.fluidGroupedItems
 import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
@@ -62,6 +64,7 @@ fun ListeningHistoryPage(
     contentPadding: PaddingValues = PaddingValues(),
     onPlay: ((HistoryArchiveEntry) -> Unit)? = null,
 ) {
+    val material = if (currentFluidReduceTransparency()) FluidGroupedMaterial.Opaque else FluidGroupedMaterial.Tinted
     val locale = LocalConfiguration.current.locales[0]
     val zone = ZoneId.systemDefault()
     val dates = remember(locale, zone) {
@@ -118,6 +121,8 @@ fun ListeningHistoryPage(
                     }
                     fluidGroupedItems(
                         items = state.entries,
+                        // Keep individual event keys and pagination without a glass capture per song.
+                        material = material,
                         key = { "wf_i14_event:${it.event.id}" },
                         contentType = { "wf_i14_event" },
                     ) { entry ->

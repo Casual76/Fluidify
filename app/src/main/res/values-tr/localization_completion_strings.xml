@@ -79,7 +79,6 @@
 
     <!-- airpods_strings.xml -->
     <string name="airpods_feature_title">AirPods</string>
-    <string name="airpods_feature_quick_title">AirPods kontrolleri</string>
     <string name="airpods_feature_complete_settings">Tüm AirPods ayarları</string>
     <string name="airpods_feature_enable">AirPods kontrollerini etkinleştir</string>
     <string name="airpods_feature_enable_summary">Eşleştirilmiş AirPods\'unu Fluidify üzerinden yönet.</string>
@@ -125,7 +124,7 @@
     <string name="airpods_feature_permission_required">İzin gerekiyor</string>
     <string name="airpods_feature_companion_setup">Arka planda yeniden bağlanma</string>
     <string name="airpods_feature_companion_summary">Desteklenen durumlarda arka planda yeniden bağlanabilmek için bu AirPods\'u Android üzerinden Fluidify ile ilişkilendir.</string>
-    <string name="airpods_feature_exclusive_summary">Aynı anda yalnızca bir AirPods kontrol uygulaması kullan. Fluidify, LibrePods\'u durdurmaz veya değiştirmez.</string>
+    <string name="airpods_feature_exclusive_summary">AirPods’u kontrol etmek için aynı anda yalnızca bir uygulama kullan. Örneğin Fluidify veya LibrePods.</string>
     <string name="airpods_feature_local_controls">Bu kontroller bu cihaza bağlı AirPods\'u etkiler.</string>
     <string name="airpods_feature_remote_audio">Müzik başka bir cihazda çalıyor.</string>
     <string name="airpods_feature_tracking_alternate">Alternatif baş takibi paketleri</string>

@@ -141,14 +141,14 @@ class AirPodsStartGateDeferredCleanupTest {
         val stops = f.stops
         denied(GateReason.CLEANUP_FAILED, f.gate.settleCleanup())
         assertEquals("the START_FAILED stop retries the owner exactly once", stops + 1, f.stops)
-        assertTrue(f.state().suppressUntilExplicitResume)
+        assertTrue(f.state().blocked)
         assertEquals(SuppressReason.START_FAILED, f.state().suppressReason)
         denied(GateReason.CLEANUP_FAILED, f.gate.settleCleanup())
         denied(GateReason.CLEANUP_FAILED, f.gate.settleCleanup())
         assertEquals("no automatic retry loop", stops + 1, f.stops)
         denied(GateReason.CLEANUP_FAILED, f.resume()) // an explicit resume retries, and is refused while it still fails
         assertEquals(stops + 2, f.stops)
-        assertTrue(f.state().suppressUntilExplicitResume)
+        assertTrue(f.state().blocked)
         f.ownerState = OwnerCleanup.COMPLETE
         assertTrue(f.resume() is GateResult.Resumed)
         assertTrue(f.attempt("connection-2") is GateResult.Started)

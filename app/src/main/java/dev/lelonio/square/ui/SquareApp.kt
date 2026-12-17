@@ -581,6 +581,7 @@ fun SquareApp(
     // P1: one stable object; the quick pane's flag and the earbuds' state are read where they are
     // drawn, never here (see AirPodsHostBinding).
     val airPodsHost = dev.lelonio.square.ui.airpods.host.rememberAirPodsHostBinding(notifications)
+    if (onboarded) dev.lelonio.square.ui.airpods.host.AirPodsAccess(airPodsHost)
     val modalHost = dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassModalHostState()
     val morphMenu = dev.antigravity.fluidengine.ui.fluidphysics.rememberFluidMorphMenuState()
 
@@ -1657,10 +1658,9 @@ fun SquareApp(
                         }
 
                         fluidifyComposable(Routes.DIAGNOSTICS) {
-                            dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsDataPage(
+                            dev.lelonio.square.ui.settings.SettingsDiagnosticsPage(
                                 diagnostics = (context.applicationContext as dev.lelonio.square.SquareApplication).diagnostics,
                                 onBack = { navController.popBackStack() },
-                                labels = dev.lelonio.square.ui.settings.localDiagnosticsLabels(),
                             )
                         }
 
@@ -1783,8 +1783,7 @@ fun SquareApp(
                                             // Taking a track out goes through
                                             // the Spotify access point, so only a
                                             // Spotify playlist can offer it.
-                                            removable = playlist.kind == MainViewModel.DetailKind.PLAYLIST &&
-                                                playlist.uri?.startsWith("spotify:playlist:") == true,
+                                            removable = playlist.canRemovePlaylistTrack(viewModel.canEditPlaylists && !offlineNow, track.uri, -1),
                                             removeOccurrence = viewModel.playlistRemovalAction(playlist, track, -1),
                                         ))
                                     },
@@ -1961,8 +1960,7 @@ fun SquareApp(
                                             // Taking a track out goes through the
                                             // Spotify access point, so only a playlist
                                             // can offer it.
-                                            if (playlist.kind == MainViewModel.DetailKind.PLAYLIST &&
-                                                playlist.uri?.startsWith("spotify:playlist:") == true) {
+                                            if (playlist.canRemovePlaylistTrack(viewModel.canEditPlaylists && !offlineNow, track.uri, sourceIndex)) {
                                                 add(
                                                     dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
                                                         label = removeLabel,
@@ -1983,8 +1981,7 @@ fun SquareApp(
                                             name = playlist.name,
                                             artworkUrl = playlist.artworkUrl,
                                         )
-                                        val editable = !uri.endsWith(":collection") &&
-                                            playlist.mine != false
+                                        val editable = playlist.isEditablePlaylist(viewModel.canEditPlaylists && !offlineNow)
                                         val actions = buildList {
                                             if (playlist.collectionQueueTracks() != null) add(
                                                 dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
@@ -3380,7 +3377,7 @@ private val VeilLight = arrayOf(
     1f to Color.White.copy(alpha = 0.84f),
 )
 
-private fun veilStops(light: Boolean, amoled: Boolean) = when {
+internal fun veilStops(light: Boolean, amoled: Boolean): Array<out Pair<Float, Color>> = when {
     light -> VeilLight
     amoled -> VeilAmoled
     else -> VeilDark
@@ -3568,7 +3565,7 @@ private fun NavHostController.switchTab(route: String) = navigateToPeer(route)
 internal fun Modifier.behindPlayer(covered: Boolean): Modifier =
     if (covered) clearAndSetSemantics { } else this
 
-private fun Player.togglePlay() {
+internal fun Player.togglePlay() {
     // playWhenReady, not isPlaying: a track that is still being fetched is not
     // playing, so asking isPlaying made every tap during a load another play —
     // the listener could tap five times and never stop it. This alternates from
@@ -3747,4 +3744,19 @@ internal fun AirPodsOnboardingAccess(
             dev.antigravity.fluidengine.ui.fluidphysics.FluidMorphMenuHost(menu, pageBackdrop)
         }
     }
+}
+
+/** The playlist can render before its owner arrives. Hide destructive actions until confirmed. */
+private fun MainViewModel.PlaylistState.isEditablePlaylist(backendAllowsEdits: Boolean) =
+    backendAllowsEdits && mine == true && kind == MainViewModel.DetailKind.PLAYLIST &&
+        uri?.startsWith("spotify:playlist:") == true && uri.substringAfterLast(':').isNotBlank()
+
+internal fun MainViewModel.PlaylistState.canRemovePlaylistTrack(
+    backendAllowsEdits: Boolean, trackUri: String, sourceIndex: Int,
+): Boolean {
+    if (editable != true || !isEditablePlaylist(backendAllowsEdits) || loading || loadingMore || trackUri.isBlank()) return false
+    // Same occurrence rule as PlaylistEdits.remove. A menu without an index
+    // cannot distinguish two copies of a song.
+    return if (sourceIndex >= 0) tracks.getOrNull(sourceIndex)?.uri == trackUri
+        else tracks.count { it.uri == trackUri } == 1
 }

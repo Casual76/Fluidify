@@ -2,6 +2,10 @@
 package dev.lelonio.square.playback.soloist
 
 import dev.lelonio.square.playback.ConnectName
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -10,7 +14,7 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * Everything Soloist writes, kept whole in a private file: **test builds only**
+ * Every line from Soloist, scrubbed and kept in a private file: **test builds only**
  * (14/12). Its page shows its words cleaned ([SoloistScrub]); this is what
  * tells, at the next try on a phone, why something did not happen:
  *
@@ -18,10 +22,11 @@ import java.util.TimeZone
  *
  * Only a debuggable `.e4` build writes it ([allowed]): `run-as` reads nothing
  * from any other build, and a release build never has the file (the engine
- * deletes one it finds). It may name the account, so forgetting the pairing,
- * signing out or changing account deletes it too. The key is masked; the
- * rest is as Soloist, the launcher and libsqguard wrote it. Past one
- * megabyte the file becomes `soloist.log.1` and a new one starts.
+ * deletes one it finds). Forgetting the pairing,
+ * signing out or changing account deletes it too. The Connect trace only
+ * includes playback fields; a song is `#1`, `#2`… in the order the log met it,
+ * never a title or an identifier. Past one megabyte the file becomes
+ * `soloist.log.1` and a new one starts.
  */
 class SoloistFullLog(private val home: File, private val maxBytes: Long = MAX_BYTES) {
     private var out: FileOutputStream? = null
@@ -36,6 +41,71 @@ class SoloistFullLog(private val home: File, private val maxBytes: Long = MAX_BY
     /** The current epoch, for a run to write with: see [line]. */
     @Synchronized
     fun epoch(): Long = epoch
+
+    // Build the trace from typed playback fields. Never copy a raw socket
+    // response, a personal collection URI, user-supplied names or error text.
+    private val media = Regex("spotify:(track|episode):[a-zA-Z0-9]+")
+    private val names = HashMap<String, String>()
+    @Synchronized
+    private fun publicUri(uri: String) =
+        if (media.matches(uri)) names.getOrPut(uri) { "#${names.size + 1}" } else "[hidden]"
+
+    internal fun play(request: SoloistPlayRequest, link: Boolean, since: Long) {
+        val safe = request.copy(
+            uris = request.uris.map(::publicUri),
+            contextUri = SoloistContexts.spotifyContext(request.contextUri)?.let(::publicUri),
+        )
+        val variant = if (SoloistContexts.spotifyContext(request.contextUri) != null) "context" else if (link) "ON" else "OFF"
+        mark("S2 Play $variant index=${request.index} size=${request.uris.size} " +
+            SoloistMessages.connectPlay(safe, link), since)
+    }
+
+    internal fun reply(event: SoloistEvent, since: Long) {
+        val body = buildJsonObject {
+            fun status(value: String?) {
+                if (value in listOf("playing", "paused", "idle", "buffering")) put("status", value)
+            }
+            fun tracks(entries: List<SoloistQueueEntry>) =
+                JsonArray(entries.map { JsonPrimitive(publicUri(it.item?.uri.orEmpty())) })
+            when (event) {
+                is SoloistEvent.PlaybackState -> {
+                    put("type", "playback_state")
+                    status(event.status)
+                    event.active?.let { put("is_active", it) }
+                    event.position?.let { put("position_ms", it.positionMs) }
+                    event.item?.let { put("uri", publicUri(it.uri)) }
+                }
+                is SoloistEvent.QueueChanged -> {
+                    put("type", "queue_changed")
+                    put("previous", tracks(event.previous))
+                    put("upcoming", tracks(event.upcoming))
+                    put("sources", JsonArray(event.upcoming.map {
+                        JsonPrimitive(it.source?.takeIf { value -> value in listOf("context", "queue", "autoplay") } ?: "unknown")
+                    }))
+                }
+                is SoloistEvent.TrackChanged -> {
+                    put("type", "track_changed")
+                    event.item?.let { put("uri", publicUri(it.uri)) }
+                }
+                is SoloistEvent.PlaybackChanged -> {
+                    put("type", "playback_changed")
+                    status(event.status)
+                }
+                is SoloistEvent.Error -> {
+                    put("type", "error")
+                    listOf("playback_error", "failed to parse playlist link", "rejecting play request")
+                        .firstOrNull { it in event.message }?.let { put("reason", it) }
+                }
+                is SoloistEvent.CommandResult -> {
+                    if (event.command !in listOf("play", "get_state", "get_queue", "seek", "pause", "add_to_queue")) return
+                    put("type", "command_result")
+                    put("command", event.command)
+                }
+                else -> return
+            }
+        }
+        mark("S2 Soloist $body", since)
+    }
 
     /** A line of the app's own, between Soloist's: a start, an exit. Dropped if [since] is an epoch before a [delete]. */
     @Synchronized
@@ -62,6 +132,7 @@ class SoloistFullLog(private val home: File, private val maxBytes: Long = MAX_BY
     @Synchronized
     fun delete() {
         epoch++
+        names.clear()
         close()
         deleteIn(home)
     }

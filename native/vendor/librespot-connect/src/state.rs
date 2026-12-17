@@ -291,6 +291,11 @@ impl ConnectState {
         self.request.last_command_sent_by_device_id = command.sent_by_device_id;
     }
 
+    #[cfg(feature = "queue-tests")]
+    pub(crate) fn notification_time(&self) -> u64 {
+        self.request.client_side_timestamp
+    }
+
     pub fn set_now(&mut self, now: u64) {
         self.request.client_side_timestamp = now;
 

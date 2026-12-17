@@ -14,13 +14,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.unit.dp
 import dev.antigravity.fluidengine.foundation.UpdateChannel
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
-import dev.lelonio.square.ui.theme.InkDim
 import dev.lelonio.square.wear.WatchUpdateCoordinator
 import dev.lelonio.square.wear.watchUpdateFailureRes
 import dev.pampa.fluidify.wear.protocol.DownloadRequest
@@ -151,7 +151,10 @@ internal fun WatchSection() {
         WhatsNewRow(version, notes)
     }
 
-    Section(stringResource(R.string.update_channel)) {
+    WatchUpdateGroup(
+        allowInstall = current == null || BuildConfig.BUILD_TYPE != "release",
+        installForm = { WatchInstallForm(app) },
+    ) { openInstaller ->
         UpdateChannelRows()
 
         FluidListDivider()
@@ -168,7 +171,10 @@ internal fun WatchSection() {
         WatchDownloadsRows(app, watchKnown = current != null)
 
         // Only while no watch has the app yet (or for reinstalling one in development).
-        if (current == null || BuildConfig.BUILD_TYPE != "release") WatchInstallRows(app)
+        if (openInstaller != null) {
+            FluidListDivider()
+            ActionRow(stringResource(R.string.watch_install), destructive = false, onClick = openInstaller)
+        }
 
         // While developing: any build, straight from the phone, without a computer.
         if (BuildConfig.BUILD_TYPE != "release" && current != null) {
@@ -179,6 +185,20 @@ internal fun WatchSection() {
         }
     }
     }
+}
+
+/** The closed action belongs to the update group. The open form and its error pills sit on the page. */
+@Composable
+internal fun WatchUpdateGroup(
+    allowInstall: Boolean,
+    installForm: @Composable () -> Unit,
+    rows: @Composable (openInstaller: (() -> Unit)?) -> Unit,
+) {
+    var open by rememberSaveable(allowInstall) { mutableStateOf(false) }
+    Section(stringResource(R.string.update_channel)) {
+        rows(if (allowInstall && !open) ({ open = true }) else null)
+    }
+    if (allowInstall && open) installForm()
 }
 
 /** Whether pressing "Update the watch" would start something, rather than collide with it. */
@@ -245,14 +265,13 @@ private fun WhatsNewRow(version: String, notes: String) {
         FluidDisclosureGroup(
             title = stringResource(R.string.watch_whats_new, version),
             state = state,
-            backdrop = null,
             labels = dev.lelonio.square.ui.components.appDisclosureLabels(),
             modifier = Modifier.padding(vertical = 6.dp),
         ) {
             Text(
                 notes,
                 style = MaterialTheme.typography.bodySmall,
-                color = InkDim,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
             )
         }
@@ -324,9 +343,9 @@ private fun withProgress(text: String, progress: Float?): String =
 @Composable
 private fun ProgressRow(label: String) {
     FluidListRow(
-        title = AnnotatedString(label, SpanStyle(color = InkDim)),
+        title = AnnotatedString(label, SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)),
         subtitle = "",
-        leading = { FluidSpinner(size = 18.dp, color = InkDim) },
+        leading = { FluidSpinner(size = 18.dp, color = MaterialTheme.colorScheme.onSurfaceVariant) },
         leadingTile = false,
         disclosure = false,
     )

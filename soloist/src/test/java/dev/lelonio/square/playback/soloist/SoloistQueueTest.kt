@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.lelonio.square.playback.soloist
 
+import kotlinx.serialization.json.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -17,6 +18,61 @@ class SoloistQueueTest {
     private fun entry(n: Int) = SoloistQueueEntry(uid = "u$n", source = "context", item = entity(n))
 
     private fun Iterable<SoloistCommand>.plays() = filterIsInstance<SoloistCommand.Play>().map { it.request }
+
+    @Test
+    fun `internal queue starts only the selected track and keeps the full comparison page`() {
+        val tracks = list.take(30)
+        for (context in listOf(null, "", "  ", "spotify:internal:fluidify", "spotify:internal:other", "spotify:web-api")) {
+            queue.stageHandover(tracks, 20, 12_345, context, androidx.media3.common.Player.REPEAT_MODE_ALL)
+            val request = queue.setPlayWhenReady(true).plays().single()
+            val command = Json.parseToJsonElement(SoloistMessages.connectPlay(request)).jsonObject
+                .getValue("command").jsonObject
+            val page = command.getValue("context").jsonObject
+            assertEquals(track(20), page["uri"]?.jsonPrimitive?.content)
+            assertEquals("context://${track(20)}", page["url"]?.jsonPrimitive?.content)
+            val unlinked = Json.parseToJsonElement(SoloistMessages.connectPlay(request, false)).jsonObject
+                .getValue("command").jsonObject
+            fun tracksIn(context: JsonObject) = context.getValue("pages").jsonArray.single().jsonObject
+                .getValue("tracks").jsonArray.map { it.jsonObject.getValue("uri").jsonPrimitive.content }
+            assertEquals(tracks, tracksIn(unlinked.getValue("context").jsonObject))
+            assertEquals(20, unlinked.getValue("options").jsonObject.getValue("skip_to").jsonObject
+                .getValue("track_index").jsonPrimitive.int)
+            assertEquals(listOf(track(20)), tracksIn(page))
+            val options = command.getValue("options").jsonObject
+            assertEquals(0, options.getValue("skip_to").jsonObject.getValue("track_index").jsonPrimitive.int)
+            assertEquals(12_345, options.getValue("seek_to").jsonPrimitive.int)
+            assertFalse(options.getValue("initially_paused").jsonPrimitive.boolean)
+        }
+    }
+
+    @Test
+    fun `Connect keeps station collection and podcast contexts`() {
+        for (uri in listOf("spotify:station:artist:x", "spotify:user:me:collection", "spotify:show:p", "spotify:episode:e")) {
+            queue.stageHandover(list.take(2), 1, 0, uri, androidx.media3.common.Player.REPEAT_MODE_OFF)
+            val play = queue.setPlayWhenReady(true).plays().single()
+            assertEquals(SoloistMessages.connectPlay(play), SoloistMessages.connectPlay(play, false))
+            val context = Json.parseToJsonElement(SoloistMessages.connectPlay(play)).jsonObject
+                .getValue("command").jsonObject.getValue("context").jsonObject
+            assertEquals(uri, context["uri"]?.jsonPrimitive?.content)
+            assertEquals("context://$uri", context["url"]?.jsonPrimitive?.content)
+        }
+    }
+
+    @Test
+    fun `a repeated song retains its local index when starting a single track after an edit`() {
+        queue.setItems(list.take(3), 0, 0, "spotify:playlist:p")
+        queue.add(2, listOf(track(0)))
+        queue.seek(2, 1_234)
+        val edited = queue.setPlayWhenReady(true).plays().single()
+        assertEquals(listOf(track(0), track(1), track(0), track(2)), edited.uris)
+        assertNull(edited.orderedRepeat)
+        for (request in listOf(edited, edited.copy(index = 0), edited.copy(index = 3))) {
+            val skip = Json.parseToJsonElement(SoloistMessages.connectPlay(request)).jsonObject
+                .getValue("command").jsonObject.getValue("options").jsonObject.getValue("skip_to").jsonObject
+            assertEquals(0, skip.getValue("track_index").jsonPrimitive.int)
+            assertEquals(request.uris[request.index], skip["track_uri"]?.jsonPrimitive?.content)
+        }
+    }
 
     @Test
     fun `a new list waits for play and goes once, playing`() {
@@ -116,8 +172,16 @@ class SoloistQueueTest {
     }
 
     @Test
-    fun `skips and seeks in the shown list go as the quick commands`() {
+    fun `internal list before the selected track is not in the remote history`() {
         queue.setItems(list.take(10), 2, 0, null)
+        queue.setPlayWhenReady(true)
+        queue.onEvent(SoloistEvent.TrackChanged(entity(2)))
+        assertEquals(1, queue.seek(1, 0).plays().single().index)
+    }
+
+    @Test
+    fun `skips and seeks in a Spotify playlist go as the quick commands`() {
+        queue.setItems(list.take(10), 2, 0, "spotify:playlist:p")
         queue.setPlayWhenReady(true)
         queue.onEvent(SoloistEvent.TrackChanged(entity(2)))
         assertEquals(listOf(SoloistCommand.Socket(SoloistMessages.seek(30_000))), queue.seek(2, 30_000))
@@ -288,5 +352,34 @@ class SoloistQueueTest {
 
         queue.onEvent(SoloistEvent.TrackChanged(null), positionMs = 30_000)
         assertFalse(queue.playWhenReady)
+    }
+
+    @Test
+    fun `a socket window confirms a write only when its queued rows are exactly those sent`() {
+        fun sent(queued: Int, total: Int) =
+            QueueRows((1..total).map { buildJsonObject { put("uri", track(it)) } }, queued)
+        fun window(queued: Iterable<Int>, context: Iterable<Int> = emptyList()) =
+            queued.map { entry(it).copy(source = "queue") } + context.map(::entry)
+        val rows = sent(queued = 3, total = 5)
+        assertTrue(rows.shownBy(window(1..3)))
+        assertTrue(rows.shownBy(window(1..3, 4..5)))
+        assertFalse("one more", rows.shownBy(window(1..4, 5..5)))
+        assertFalse("one less", rows.shownBy(window(1..2, 3..5)))
+        assertFalse("another order", rows.shownBy(window(listOf(2, 1, 3))))
+        assertFalse("the same songs from a context", rows.shownBy(window(emptyList(), 1..5)))
+        assertFalse(rows.shownBy(emptyList()))
+        // A full window that ends on the last row sent can't say what follows.
+        for (full in listOf(10, 80)) {
+            assertFalse(sent(full, full).shownBy(window(1..full)))
+            assertFalse(sent(full + 2, full + 2).shownBy(window(1..full)))
+        }
+        assertTrue(sent(10, 12).shownBy(window(1..10, 11..12)))
+        // Nothing of ours to find: whatever is queued there should have gone.
+        val context = sent(queued = 0, total = 5)
+        assertTrue(context.shownBy(window(emptyList(), 1..5)))
+        assertFalse(context.shownBy(window(9..9, 1..5)))
+        assertFalse(context.shownBy(emptyList()))
+        assertTrue(sent(0, 0).shownBy(emptyList()))
+        assertFalse(sent(0, 0).shownBy(window(9..9)))
     }
 }

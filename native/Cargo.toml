@@ -55,6 +55,9 @@ librespot-playback = { path = "vendor/librespot-playback" }
 librespot-connect = { path = "vendor/librespot-connect" }
 librespot-audio = { path = "vendor/librespot-audio" }
 
+[dev-dependencies]
+librespot-connect = { version = "0.8", default-features = false, features = ["queue-tests"] }
+
 [profile.release]
 opt-level = 3
 lto = "thin"
@@ -70,4 +73,7 @@ strip = "symbols"
 panic = "unwind"
 
 [features]
+# The core's own log lines in logcat, for a test build only. Never in a
+# release: see -Pfluidify.nativeLog in core/build.gradle.kts.
+device-log = []
 offline-contract-tests = ["librespot-core/offline-contract-tests", "librespot-audio/offline-contract-tests", "librespot-connect/offline-contract-tests"]

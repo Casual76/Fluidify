@@ -5,6 +5,7 @@
 package dev.lelonio.square.ui.soloist
 
 import android.view.View
+import android.view.ViewStructure
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,13 +23,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCompositionContext
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -38,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
@@ -211,7 +215,8 @@ private fun ColumnScope.KeyStep(state: SoloistGuideState?, onClose: () -> Unit, 
         else -> null
     }
     var typed by remember { mutableStateOf("") }
-    ExcludeFromAutofill()
+    val autofill = LocalAutofillManager.current
+    DisposableEffect(autofill) { onDispose { autofill?.cancel() } }
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SoloistKeySiteButton(
             prominent = state?.keyDone != true && typed.isBlank(),
@@ -220,12 +225,13 @@ private fun ColumnScope.KeyStep(state: SoloistGuideState?, onClose: () -> Unit, 
         if (state?.keyDone == true && keyError == null && progress.keySave != SoloistSetup.KeySave.SAVING) {
             StatusLine(stringResource(R.string.soloist_guide_key_saved))
         }
-        SoloistKeyField(value = typed, onValueChange = { typed = it }, error = keyError)
+        SoloistKeyEntry(value = typed, onValueChange = { typed = it }, error = keyError)
         FluidButton(
             text = stringResource(R.string.soloist_guide_key_save),
             // The wave of the final confirmation leaves from here when the key is what completed it.
             modifier = Modifier.fluidSweepOrigin(key = SoloistReady.SWEEP_KEY),
             onClick = {
+                autofill?.cancel()
                 val key = typed
                 onActed()
                 // The field is emptied at once: the key lives only in the vault from here.
@@ -270,18 +276,33 @@ internal fun SoloistKeySiteButton(prominent: Boolean, onClick: () -> Unit, modif
 }
 
 /**
- * While the key's step is on screen, the window is kept out of autofill: no
- * password manager offers or saves the Soloist key (the probe did the same
- * with `importantForAutofill` on its field). Given back when the step leaves.
+ * AndroidComposeView always reports IMPORTANT_FOR_AUTOFILL_YES. Give only the key its own
+ * host, outside the guide's virtual form. Even a service requesting unimportant views gets
+ * no structure for this subtree. The engine's field still handles selection, paste and masking.
  */
 @Composable
-private fun ExcludeFromAutofill() {
-    val view = LocalView.current
-    DisposableEffect(view) {
-        val before = view.importantForAutofill
-        view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-        onDispose { view.importantForAutofill = before }
+internal fun SoloistKeyEntry(value: String, onValueChange: (String) -> Unit, @StringRes error: Int?) {
+    val parent = rememberCompositionContext()
+    val field by rememberUpdatedStateOf<@Composable () -> Unit> {
+        SoloistKeyField(value, onValueChange, error)
     }
+    AndroidView(
+        modifier = Modifier.fillMaxWidth(),
+        factory = { context ->
+            object : AbstractComposeView(context) {
+                init {
+                    setParentCompositionContext(parent)
+                    importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+                    isSaveEnabled = false
+                }
+
+                override fun dispatchProvideAutofillStructure(structure: ViewStructure, flags: Int) = Unit
+
+                @Composable
+                override fun Content() = field()
+            }
+        },
+    )
 }
 
 @Composable
@@ -394,6 +415,7 @@ internal fun SoloistPairAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val accent = dev.lelonio.square.ui.actionAccent()
     FluidDropletActionButton(
         // The guide's own words (R38, FY-61); «connect» only at rest, which is only
         // before any connection (14/12).
@@ -403,7 +425,10 @@ internal fun SoloistPairAction(
         pendingLabel = stringResource(soloistPairPendingLabel(phase)),
         successLabel = stringResource(R.string.salto_soloist_connected),
         errorLabel = stringResource(R.string.soloist_retry),
-        icon = PhosphorIcons.Regular.Devices,
+        // The droplet and the label share one click action. The arrow belongs
+        // to the main action and carries no separate device-picker affordance.
+        style = dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonStyle.Filled(
+            accent, dev.lelonio.square.ui.settings.settingsInk(accent)),
         modifier = modifier
             .fluidSweepOrigin(key = SoloistReady.SWEEP_PAIR)
             .testTag(SOLOIST_PAIR_ACTION_TAG),
@@ -461,6 +486,7 @@ internal fun soloistPairPendingLabel(phase: SoloistPairPhase): Int =
 @StringRes
 internal fun soloistPairStatusText(phase: SoloistPairPhase, problem: SoloistGuideProblem?): Int? = when {
     problem != null && problem != SoloistGuideProblem.PAIRING_TIMED_OUT -> null
+    phase == SoloistPairPhase.READY -> R.string.soloist_guide_paired
     phase == SoloistPairPhase.WAITING_FOR_PC -> R.string.soloist_guide_pairing
     phase == SoloistPairPhase.CONNECTED_NO_CHANNEL -> R.string.soloist_guide_pair_channel
     else -> null
@@ -535,7 +561,6 @@ private fun ColumnScope.PairStep(state: SoloistGuideState?, onClose: () -> Unit,
                 )
             }
             if (soloistPairOffersForget(done, problem, phase)) ForgetAndPairButton(onActed, FluidButtonStyle.Plain)
-            if (done && !showDroplet) StatusLine(stringResource(R.string.soloist_guide_paired))
         }
         if (!done) LaterButton(onClose)
     }

@@ -938,6 +938,14 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeRem
     guard_string(&mut env, "RemoteQueue", || Ok(crate::remote::queue_json()))
 }
 
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeQueueForEdit(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    guard_string(&mut env, "QueueForEdit", || Ok(crate::remote::queue_for_edit()))
+}
+
 /// Whether the account is playing on a device that is not this one.
 #[no_mangle]
 pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativePlaybackElsewhere(

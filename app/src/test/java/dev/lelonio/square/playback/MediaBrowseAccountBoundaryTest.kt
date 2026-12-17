@@ -58,6 +58,39 @@ class MediaBrowseAccountBoundaryTest {
             catch (expected: ExecutionException) { assertTrue(expected.cause is kotlinx.coroutines.CancellationException) }
         } finally { session.release(); player.release(); scope.cancel() }
     }
+    @Test fun resumptionKeepsTheManualMarkOnTheShuffledOccurrence() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val fixture = AccountLocalDataFixture()
+        fixture.connect()
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val sink = object : SessionLikedTracks {
+            override suspend fun isLiked(uri: String): Boolean? = error("not used")
+            override suspend fun set(uri: String, liked: Boolean) = error("not used")
+        }
+        val store = dev.lelonio.square.data.PlaybackStore(context)
+        store.save(dev.lelonio.square.data.SavedPlayback(
+            List(3) { dev.lelonio.square.data.CatalogTrack("spotify:track:$it", "$it", "Artist") },
+            index = 0, positionMs = 0, shuffleOrder = listOf(2, 1, 0), manualIndices = setOf(0),
+        ))
+        val tree = MediaBrowseTree(context, scope, sink, fixture.accounts)
+        val player = ExoPlayer.Builder(context).build()
+        val session = MediaLibrarySession.Builder(context, player, tree).build()
+        val controller = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+            context.packageName, Process.myPid(), Process.myUid(), 1, 1, true, Bundle.EMPTY, true)
+        try {
+            val read = tree.onPlaybackResumption(session, controller, false)
+            runCurrent()
+            val items = read.get().mediaItems
+            assertEquals(listOf(2, 1, 0).map { "spotify:track:$it" }, items.map { it.mediaId })
+            assertEquals(listOf(false, false, true),
+                items.map { it.mediaMetadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT) == true })
+        } finally {
+            store.clear()
+            session.release()
+            player.release()
+            scope.cancel()
+        }
+    }
     @Test fun informationalResumptionReadsOnlyForTheCurrentAccount() = runTest {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val fixture = AccountLocalDataFixture()

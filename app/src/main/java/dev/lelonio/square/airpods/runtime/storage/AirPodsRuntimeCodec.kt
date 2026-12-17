@@ -13,10 +13,12 @@ object AirPodsRuntimeCodec {
         data.validate()
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
-            out.writeInt(MAGIC); out.writeInt(4)
+            out.writeInt(MAGIC); out.writeInt(6)
             with(data.start) {
-                out.writeBoolean(enabled); out.writeBoolean(suppressUntilExplicitResume)
-                out.writeInt(suppressReason?.ordinal ?: -1); out.writeLong(consentGeneration)
+                out.writeBoolean(enabled)
+                out.writeInt(userStop?.ordinal ?: -1)
+                out.writeInt(interruption?.ordinal ?: -1)
+                out.writeLong(consentGeneration)
                 out.writeBoolean(marker != null)
                 marker?.let { out.writeUTF(it.epoch); out.writeInt(it.pid); out.writeUTF(it.processName); out.writeLong(it.startedAtMillis); out.writeBoolean(it.clean) }
                 out.keys(consumedExits); out.keys(explicitlyAcknowledged)
@@ -41,6 +43,8 @@ object AirPodsRuntimeCodec {
             data.pendingCleanup.forEach { out.cleanup(it) }
             out.writeInt(data.cancelledCleanup.size)
             data.cancelledCleanup.forEach { out.cleanup(it) }
+            out.writeInt(data.excludedFromDiscovery.size)
+            data.excludedFromDiscovery.forEach { out.writeUTF(it.value) }
         }
         return bytes.toByteArray()
     }
@@ -48,9 +52,23 @@ object AirPodsRuntimeCodec {
         require(bytes.size <= 1_048_576)
         return DataInputStream(ByteArrayInputStream(bytes)).use { input ->
             require(input.readInt() == MAGIC)
-            val version = input.readInt(); require(version in 1..4) { "Unknown AirPods schema" }
-            val enabled = input.readBoolean(); val suppress = input.readBoolean()
-            val reason = input.readInt().let { if (it == -1) null else SuppressReason.entries[it] }
+            val version = input.readInt(); require(version in 1..6) { "Unknown AirPods schema" }
+            val enabled = input.readBoolean()
+            fun reason() = input.readInt().let { if (it == -1) null else SuppressReason.entries[it] }
+            val userStop: SuppressReason?
+            val interruption: SuppressReason?
+            if (version >= 6) {
+                userStop = reason()
+                interruption = reason()
+            } else {
+                // Older builds could overwrite a real Stop with USER_REQUESTED_EXIT.
+                // That value is ambiguous. Recover it as a process interruption.
+                val suppressed = input.readBoolean()
+                val legacy = reason()
+                require(!suppressed || legacy != null)
+                userStop = legacy?.takeIf { suppressed && it.userInitiated }
+                interruption = legacy?.takeIf { suppressed && !it.userInitiated }
+            }
             val generation = input.readLong()
             val marker = if (input.readBoolean()) ProcessMarker(input.readUTF(), input.readInt(), input.readUTF(), input.readLong(), input.readBoolean()) else null
             val consumed = input.keys(); val acknowledged = input.keys()
@@ -82,7 +100,15 @@ object AirPodsRuntimeCodec {
                 val size = input.readInt(); require(size in 0..64)
                 List(size) { input.cleanup() }
             }
-            AirPodsRuntimeData(start = StartState(enabled, suppress, reason, generation, marker, consumed, acknowledged, last, truncated), selectedPair = selected, pairs = pairs.toMap(), pocMigrationCompleted = migrated, pendingCleanup = cleanup, cancelledCleanup = cancelled).also {
+            val excluded = if (version < 5) emptySet() else {
+                val countExcluded = input.readInt(); require(countExcluded in 0..1024)
+                buildSet { repeat(countExcluded) { require(add(PairAddress(input.readUTF()))) } }
+            }
+            // A process exit or a revocation could also cover Disable. Nothing else in those
+            // builds left a verified selection off, so it is still the user's choice.
+            val disabled = version < 6 && !enabled && userStop == null && pairs[selected]?.verification != null
+            AirPodsRuntimeData(excludedFromDiscovery = excluded, start = StartState(enabled,
+                if (disabled) SuppressReason.DISABLED else userStop, interruption, generation, marker, consumed, acknowledged, last, truncated), selectedPair = selected, pairs = pairs.toMap(), pocMigrationCompleted = migrated, pendingCleanup = cleanup, cancelledCleanup = cancelled).also {
                 require(input.available() == 0); it.validate()
             }
         }

@@ -43,7 +43,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 
 /**
@@ -75,6 +74,7 @@ class SoloistLink(
     private val isDownloaded: (String) -> Boolean,
     private val offline: () -> Boolean,
     private val accountConfirmed: () -> Boolean = { Soloist.get(context).engine.accountConfirmed() },
+    private val anotherDevice: (String?) -> Boolean = RemoteConnect::anotherDeviceNow,
 ) {
     val soloist: Soloist by lazy { Soloist.get(context) }
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -82,6 +82,10 @@ class SoloistLink(
 
     /** Whether Soloist is the player now (chosen, ready, signed in, online): the service's question. */
     val playsNow: StateFlow<Boolean> = _playsNow.asStateFlow()
+    internal var onFocusChanged: () -> Unit = {}
+    internal var onPlayFailed: (SoloistPlayer) -> Unit = {}
+    internal val retiredPlays = dev.lelonio.square.playback.soloist.RetiredSoloistPlays()
+    private val warmup = SoloistWarmup()
 
     /**
      * What the player screen reads (S6): Soloist is the session's player, so
@@ -103,7 +107,8 @@ class SoloistLink(
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var handover: Job? = null
     private var handoverListener: Pair<Player, Player.Listener>? = null
-    private var handoverGeneration = 0L
+    @Volatile private var handoverGeneration = 0L
+    @Volatile private var playerGeneration = 0L
 
     val audioWriteRevision: Long get() = soloist.audioBridge.audioWriteRevision
 
@@ -114,8 +119,18 @@ class SoloistLink(
      * allowed.
      */
     val sender = object : SoloistQueueSender {
+        override fun linkInternalTrack() = soloist.engine.linkInternalTrack(SoloistQueueProbe.linkTrack)
+
         override fun play(request: SoloistPlayRequest): Boolean =
-            command { device -> NativeBridge.remoteCommand(device, SoloistMessages.connectPlay(request)) }
+            command { device -> NativeBridge.remoteCommand(device, soloist.engine.connectPlay(request)) }
+
+        override fun queueForEdit() = NativeBridge.queueForEdit()
+
+        override fun replaceQueue(device: String, body: String): Boolean =
+            command { current ->
+                check(device == current)
+                NativeBridge.remoteCommand(device, body)
+            }
 
         override fun edit(op: String, uid: String, before: String?): Boolean =
             command { device -> NativeBridge.remoteQueueEdit(device, op, uid, before.orEmpty()) }
@@ -124,15 +139,24 @@ class SoloistLink(
         override fun command(body: String): Boolean =
             command { device -> NativeBridge.remoteCommand(device, body) }
 
+        @Volatile private var refusal: String? = null
+        override fun refusal() = refusal
+
         private fun command(block: (String) -> Any?): Boolean {
+            refusal = "offline"
             val access = accounts.captureOnline() ?: return false
             val engine = soloist.engine
+            refusal = "no device"
             val device = engine.status.value.deviceId ?: return false
+            refusal = null
             return runCatching {
                 SpotifyNetworkPolicy.capture().dispatchWithAdmission({ admit -> accounts.use(access) {
                     check(engine.accountConfirmed() && engine.status.value.deviceId == device)
                     admit()
                 } }, requireNativeScope = true) { block(device) }
+            }.onFailure { failure ->
+                // The status Connect answered with, or the kind of error: its text can hold identifiers.
+                refusal = Regex("\\b[45]\\d\\d\\b").find(failure.message.orEmpty())?.value ?: failure.javaClass.simpleName
             }.isSuccess
         }
     }
@@ -176,6 +200,9 @@ class SoloistLink(
                 if (status.loggedIn && status.accountMatch == dev.lelonio.square.playback.soloist.AccountMatch.UNKNOWN) sight()
             }
         }
+        // The account observer may have fired before vault reconciliation.
+        // Start on completion instead of waiting for the next 30-second tick.
+        jobs += io.launch { Soloist.accountReady.collect { if (it) ensureRunningNow() } }
         jobs += io.launch { RemoteConnect.devices.collect { sight() } }
         jobs += io.launch { SpotifyNetworkPolicy.manual.collect { ensureRunningNow() } }
         jobs += io.launch { accounts.access.collect {
@@ -204,6 +231,7 @@ class SoloistLink(
     }
 
     fun release() {
+        warmup.sample("release")
         networkCallback?.let { callback ->
             runCatching { context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback) }
         }
@@ -234,8 +262,15 @@ class SoloistLink(
         if (!active) return
         io.launch {
             soloist.engine.checkQuality()
-            refresh()
+            ensureRunningNow()
         }
+    }
+
+    /** Re-evaluate on pause, track changes and loss of the local session too. */
+    fun playbackDemand(uri: String?) {
+        val wanted = uri != null && !offline() && !dev.lelonio.square.data.LocalLibrary.isLocal(uri) &&
+            !isDownloaded(uri)
+        if (warmup.requestPlayback(wanted) && wanted) ensureRunning()
     }
 
     /** Starts Soloist in the background when it should run and does not. Never on the main thread. */
@@ -247,8 +282,27 @@ class SoloistLink(
     private suspend fun ensureRunningNow() {
         val engine = soloist.engine
         engine.reevaluate()
-        if (!engine.status.value.running) {
-            engine.start()
+        if (!engine.status.value.running && Soloist.accountReady.value &&
+            SoloistGate.activates(SoloistSwitch.current, SoloistRuntime.packaged)
+        ) {
+            warmup.start(io, engine::canWarmUp, start = {
+                if (dev.lelonio.square.BuildConfig.DEBUG) android.util.Log.i("PlaybackService", "R1 Soloist start, warmup=$it")
+                engine.start()
+            }, stopIdle = {
+                val status = engine.status.value
+                when {
+                    warmup.requested -> false
+                    !status.running -> true
+                    status.playing || status.pairing || RemoteConnect.soloistActive.value -> false
+                    else -> {
+                        if (dev.lelonio.square.BuildConfig.DEBUG) android.util.Log.i("PlaybackService", "R1 Soloist idle after warmup, stopping")
+                        engine.stop()
+                        // Demand may have arrived while stop was blocking.
+                        if (warmup.requested) ensureRunning()
+                        true
+                    }
+                }
+            })
         }
         refresh()
     }
@@ -271,6 +325,10 @@ class SoloistLink(
         if (plays && !ready) io.launch {
             delay(SoloistPlaysGrace.GRACE_MS + 200)
             refresh()
+        }
+        if (plays != _playsNow.value) {
+            if (dev.lelonio.square.BuildConfig.DEBUG) android.util.Log.i("PlaybackService", "R1 Soloist ready=$plays, running=${status.running}")
+            if (plays) warmup.sample("ready")
         }
         _playsNow.value = plays
         // The phone shows once in the account's devices: as Soloist while Soloist really plays
@@ -340,29 +398,50 @@ class SoloistLink(
      * pauses it, navigation ducks it).
      */
     fun newPlayer(looper: Looper): SoloistPlayer {
+        // Readiness can go away during a call. The cluster may still name
+        // this player after refresh() removes it from the device picker.
+        playerGeneration++
+        val localDevice = soloist.engine.status.value.deviceId ?: RemoteConnect.soloistDevice
         lateinit var player: SoloistPlayer
         val focus = AudioFocusController(
             context,
-            onPause = { player.pause() },
-            onResume = { player.play() },
+            onPause = {
+                player.pauseForFocusLoss()
+                onFocusChanged()
+            },
+            onResume = {
+                player.resumeAfterFocusLoss()
+                onFocusChanged()
+            },
             onDuck = { ducked -> soloist.audioBridge.duck(ducked) },
-            isPlaybackIntended = { player.playWhenReady },
+            isPlaybackIntended = { player.canResumeAfterFocusLoss },
         )
+        val output = AirPodsExoOutput()
+        val observation = output.observeFocus(focus)
         player = SoloistPlayer(
             looper, soloist.engine, soloist.audioBridge, sender,
             onStopped = ::pauseIfStillActive,
             onReleased = {
+                observation.close()
                 soloist.audioBridge.watchTrack(null)
                 soloist.audioBridge.duck(false)
             },
             focus = object : SoloistFocus {
-                override fun request(takeBack: Boolean): Boolean = soloistFocusRequest(focus, takeBack)
+                override fun request(takeBack: Boolean): Boolean {
+                    val allowed = soloistFocusRequest(focus, takeBack)
+                    output.focusBlocked = focus.foreignAttenuationActive || !allowed
+                    return allowed
+                }
+                override val awaitingResume get() = focus.awaitingResume
                 override fun paused() = focus.onPlaybackPaused()
                 override fun release() = focus.release()
             },
-            musicElsewhere = RemoteConnect::anotherDeviceNow,
+            musicElsewhere = { anotherDevice(player.localDevice) },
+            canResumeHere = { playsNow.value },
+            onPlayFailed = { onPlayFailed(it) },
+            localDevice = localDevice,
+            retiredPlays = retiredPlays,
         )
-        val output = AirPodsExoOutput()
         AirPodsExoOutputs.bind(player, output)
         soloist.audioBridge.watchTrack(object : dev.lelonio.square.playback.soloist.SoloistOutput.TrackWatcher {
             override fun created(track: android.media.AudioTrack) = output.trackCreated(track)
@@ -396,6 +475,7 @@ class SoloistLink(
         val generation = handoverGeneration
         val main = Handler(parked.applicationLooper)
         fun finish() {
+            warmup.sample("first PCM")
             handoverListener?.let { (player, listener) -> player.removeListener(listener) }
             handoverListener = null
             if (!parked.isLocalPlaybackRequested) {
@@ -407,6 +487,7 @@ class SoloistLink(
                     if (generation == handoverGeneration && current()) {
                         if (!parked.isMirroring) parked.pause()
                         SoloistProcessFlags.switches.keepSounding(false)
+                        if (dev.lelonio.square.BuildConfig.DEBUG) android.util.Log.i("PlaybackService", "R1 Soloist fade complete, librespot PCM muted")
                     }
                 }
             }
@@ -428,21 +509,31 @@ class SoloistLink(
                 val keepSounding = parked.isLocalPlaybackRequested
                 SoloistProcessFlags.switches.keepSounding(keepSounding)
                 handover = io.launch(Dispatchers.Main.immediate) {
-                    val heard = withTimeoutOrNull(HANDOVER_MS) {
-                        while (current() && (front.playbackRequested || parked.isLocalPlaybackRequested)) {
-                            if (audioWriteRevision > before && soloist.audioBridge.state.value.playing) {
-                                return@withTimeoutOrNull true
-                            }
-                            delay(50)
+                    // A fresh Play can sit behind a Connect write, and a
+                    // playlist may buffer or skip its first item. The 8 s
+                    // limit belongs to the trial on an audible librespot.
+                    var revision = front.playGeneration
+                    var waiting = 0L
+                    var heard = false
+                    while (current() && (front.playbackRequested || parked.isLocalPlaybackRequested)) {
+                        if (front.audibleSince(before) && soloist.audioBridge.state.value.playing) {
+                            heard = true
+                            break
                         }
-                        false
+                        if (revision != front.playGeneration || front.awaitingPlayback) {
+                            revision = front.playGeneration
+                            waiting = 0L
+                        }
+                        if (waiting >= PCM_TIMEOUT_MS) break
+                        delay(50)
+                        waiting += 50
                     }
                     if (generation != handoverGeneration || !current()) return@launch
-                    if (heard == true) {
+                    if (heard) {
                         finish()
                     } else {
                         SoloistProcessFlags.switches.keepSounding(false)
-                        if (heard == null && (front.playbackRequested || parked.isLocalPlaybackRequested)) {
+                        if (revision == front.playGeneration && front.playbackRequested && !front.awaitingFocusResume) {
                             onTimeout(front)
                         }
                     }
@@ -466,32 +557,32 @@ class SoloistLink(
     fun onSoloistLeft() {
         SoloistFront.active.value = false
         stopHandoverWatch()
-        SoloistProcessFlags.switches.keepSounding(false)
+        // Clearing KEEP_SOUNDING while Soloist owns the sink queues a local
+        // decoder pause. On return the decoder is about to resume.
         SoloistProcessFlags.switches.soloistOwns(false)
+        SoloistProcessFlags.switches.keepSounding(false)
         pauseIfStillActive()
     }
 
     /** Enqueue a socket pause after the released player's command worker has stopped. */
-    fun pauseAbandonedTrial() {
+    fun pauseAbandonedTrial(delayMs: Long = 0) {
         if (!active || SoloistFront.active.value) return
-        runCatching { soloist.engine.send(SoloistMessages.pause()) }
-    }
-
-    /**
-     * Soloist let go: paused late, and only if it is still the account's
-     * player and nothing here took it back. Sent at once, the pause made
-     * Soloist the account's active device again and took the song from
-     * librespot (Square saw it: its SoloistPlayer ~1565).
-     */
-    private fun pauseIfStillActive() {
-        if (!active) return
+        val engine = soloist.engine
+        val device = engine.status.value.deviceId ?: return
+        val generation = playerGeneration
+        val launch = engine.processGeneration
         io.launch {
-            delay(LEAVE_PAUSE_MS)
-            if (!SoloistFront.active.value && RemoteConnect.soloistActive.value) {
-                runCatching { soloist.engine.send(SoloistMessages.pause()) }
+            if (delayMs > 0) delay(delayMs)
+            runCatching {
+                engine.sendCleanupPause(launch, device) {
+                    active && playerGeneration == generation && !SoloistFront.active.value &&
+                        RemoteConnect.soloistActive.value && !anotherDevice(device)
+                }
             }
         }
     }
+
+    private fun pauseIfStillActive() = pauseAbandonedTrial(LEAVE_PAUSE_MS)
 
     companion object {
         /**
@@ -504,6 +595,7 @@ class SoloistLink(
 
         /** How long librespot goes on at most while Soloist starts. */
         const val HANDOVER_MS = 8_000L
+        private const val PCM_TIMEOUT_MS = 30_000L
         const val CLEANUP_MS = 2_500L
         const val FADE_MS = 400L
         const val LEAVE_PAUSE_MS = 3_000L
@@ -511,5 +603,59 @@ class SoloistLink(
 
         /** Work that outlives a service: stopping Soloist when the service ends. */
         private val PROCESS = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
+}
+
+/** A single speculative launch per service. Expiry disables periodic relaunch
+ * until playback is requested, even if the user keeps browsing. */
+internal class SoloistWarmup {
+    @Volatile var requested = false
+        private set
+    @Volatile private var demandRevision = 0L
+    @Volatile private var attempted = false
+    private var expiry: Job? = null
+
+    // Called on Main. Never wait here for engine.start/stop on the IO thread.
+    fun requestPlayback(wanted: Boolean = true): Boolean {
+        if (requested == wanted) return false
+        requested = wanted
+        demandRevision++
+        sample(if (wanted) "play" else "idle")
+        return true
+    }
+
+    /** Cumulative app UID counters, including any concurrent traffic. Compare
+     * the two samples with the same idle session on the phone without warmup. */
+    fun sample(event: String) {
+        if (!dev.lelonio.square.BuildConfig.DEBUG || !attempted) return
+        val uid = android.os.Process.myUid()
+        android.util.Log.i("PlaybackService", "R1 Soloist $event elapsedMs=${android.os.SystemClock.elapsedRealtime()} " +
+            "uid=$uid rxBytes=${android.net.TrafficStats.getUidRxBytes(uid)} txBytes=${android.net.TrafficStats.getUidTxBytes(uid)}")
+    }
+
+    @Synchronized
+    fun start(scope: CoroutineScope, eligible: () -> Boolean, start: (Boolean) -> Unit, stopIdle: () -> Boolean) {
+        val speculative = !requested
+        if (speculative && (attempted || !eligible())) return
+        attempted = true
+        expiry?.cancel()
+        sample(if (speculative) "warmup" else "demand")
+        start(speculative)
+        expiry = scope.launch {
+            var idleMs = 0L
+            while (true) {
+                val before = demandRevision
+                val wasRequested = requested
+                delay(10_000)
+                idleMs = if (wasRequested || requested || before != demandRevision) 0L else idleMs + 10_000
+                if (idleMs < 60_000 || requested) continue
+                // Pairing or active Connect playback can outlive the deadline.
+                // Keep checking until we really stop or a new start replaces us.
+                if (stopIdle()) {
+                    sample("stopped")
+                    return@launch
+                }
+            }
+        }
     }
 }

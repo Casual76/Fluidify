@@ -182,7 +182,10 @@ class LibrespotPlayer(
                     )
                 }
                     .onFailure {
-                        android.util.Log.e("SquarePlayer", "load failed: ${it.message}")
+                        // The engine's own words ("another device has playback") in a test
+                        // build only, and never a song.
+                        val reason = if (debuggable) it.message.orEmpty().replace(Regex("spotify:\\S+"), "[song]") else ""
+                        android.util.Log.e("SquarePlayer", "load failed: ${it.javaClass.simpleName} $reason".trim())
                         // C26: a load the engine refused is a queue it has never
                         // seen, and the next play has to hand it over again. Left
                         // unmarked, that play went to the engine as a bare play,
@@ -206,6 +209,20 @@ class LibrespotPlayer(
      * the queue chosen on this phone never reached the engine.
      */
     private var takeOverUntil = 0L
+    private var returningFromSoloist: String? = null
+    // Scoped to this account's player. Even after the return completes a
+    // stale cluster may briefly project the dead renderer as a remote.
+    private var returnedSoloistDevice: String? = null
+
+    /**
+     * The songs queued by hand outlive a new selection and a restart, as on
+     * Soloist: once its queue has come back here, and for as long as the saved
+     * one carries their mark. Never so for who does not use Soloist.
+     */
+    var keepsManualQueue = false
+        private set
+    private val debuggable =
+        context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
     private var ignoreRetiredProjectionUntil = 0L
 
     /**
@@ -217,9 +234,23 @@ class LibrespotPlayer(
      */
     private fun afterTakeOver(generation: Long, load: () -> Unit) {
         if (released || generation != queueLoadGeneration) return
-        val waiting = takeOverUntil > android.os.SystemClock.uptimeMillis() &&
-            runCatching { elsewhereCommand() }.getOrDefault(false)
+        val returning = returningFromSoloist
+        val checkAgain = takeOverUntil > android.os.SystemClock.uptimeMillis()
+        val waiting = if (returning != null) {
+            val owner = connectOwner()
+            // Never activate over a PC which intervened during the wait. If
+            // the old renderer still owns Connect at the deadline, only a
+            // requested playing Load can activate (Rust rejects a paused one).
+            if (owner != null && (owner != returning || !checkAgain && (!wantPlay || focus.isPlaybackSuppressed))) {
+                cancelQueueLoad()
+                engineQueueStale = true
+                leaveTheMusicElsewhere()
+                return
+            }
+            checkAgain && owner != null
+        } else checkAgain && runCatching { elsewhereCommand() }.getOrDefault(false)
         if (!waiting) {
+            returningFromSoloist = null
             takeOverUntil = 0L
             load()
             return
@@ -230,6 +261,7 @@ class LibrespotPlayer(
     private fun cancelQueueLoad() {
         queueLoadGeneration++
         queueLoadPending = false
+        returningFromSoloist = null
         takeOverUntil = 0L
         ignoreRetiredProjectionUntil = 0L
         ownQueuePending = false
@@ -247,13 +279,15 @@ class LibrespotPlayer(
             setPlaybackIntent(false)
             engine("pause", pauseCommand)
             onPlaybackActive(false)
+            onFocusPause?.invoke()
         },
         onResume = {
             // The end of a call takes nothing back from another device: with
             // the engine empty, the resume would be a load that starts playing;
             // see musicElsewhere.
             if (!released && !isRemotePlayback &&
-                engineEmpty && !waitsForQueueLoad && !awaitingEngine && musicElsewhere()
+                (resumeElsewhere?.invoke() == true ||
+                    engineEmpty && !waitsForQueueLoad && !awaitingEngine && musicElsewhere())
             ) {
                 leaveTheMusicElsewhere()
             } else if (!released && !isRemotePlayback) {
@@ -389,14 +423,76 @@ class LibrespotPlayer(
     val isLocalPlaybackRequested: Boolean get() = !isMirroring && wantPlay
 
     val canHandOverQueue: Boolean
-        get() = !awaitingEngine && !queueLoadPending && playbackState == Player.STATE_READY
+        // An adopted, paused track is READY too. Do not revoke its queued
+        // Activate/Play until the engine confirms the first local Play.
+        get() = !awaitingEngine && !queueLoadPending && playbackState == Player.STATE_READY &&
+            (!wantPlay || playWhenReady)
+
+    /** The old Spirc queue may already have been retired by the trial.
+     * A skip must load the selected item even if Connect still says adopted. */
+    fun cancelSoloistHandover() {
+        engineQueueStale = true
+    }
+
+    // Focus can change without any Media3 event, especially when Connect has
+    // already switched devices and ignores the outgoing player's Play.
+    var onFocusPause: (() -> Unit)? = null
+    var resumeElsewhere: (() -> Boolean)? = null
+    val awaitingFocusResume: Boolean get() = focus.awaitingResume
     val canSharePlaybackFocus: Boolean get() = isLocalPlaybackRequested && !focus.isPlaybackSuppressed
+
+    private fun requestTakeOver(permit: dev.lelonio.square.data.SpotifyNetworkPolicy.Permit) {
+        runCatching { permit.dispatch(takeOverCommand) }
+            .onSuccess {
+                takeOverUntil = android.os.SystemClock.uptimeMillis() + LibrespotConnect.TAKE_OVER_WAIT_MS
+                ignoreRetiredProjectionUntil = takeOverUntil
+            }
+            .onFailure { android.util.Log.w("SquarePlayer", "could not take over", it) }
+    }
+
+    private fun connectOwner(): String? = runCatching {
+        dev.lelonio.square.data.SpotifyNetworkPolicy.capture().dispatch { elsewhereDevice() }
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+
+    /** The service staged the restored timeline without loading it. Activate
+     * only over this phone's Soloist, then let the first Load carry the live
+     * play/pause intention and the requested position in one operation. */
+    fun handOverFromSoloist(device: String?, resume: Boolean) {
+        if (!awaitingEngine) return
+        returnedSoloistDevice = device
+        if (device != null) keepsManualQueue = true
+        val active = connectOwner()
+        if (active != null && active != device) {
+            awaitingEngine = false
+            engineQueueStale = true
+            leaveTheMusicElsewhere()
+            return
+        }
+        // Keep checking until Load even if Soloist has already left the
+        // cluster. No non-empty device id matches an unknown renderer.
+        returningFromSoloist = device.orEmpty()
+        if (active != null) {
+            runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture() }.getOrNull()?.let(::requestTakeOver)
+        }
+        // The parked player may still display a PC or a standby track.
+        // This is a local Load, never a transport command on that projection.
+        retireRemoteProjection()
+        if (resume && focus.requestFocus()) {
+            needsFocusOnEnginePlay = true
+            setPlaybackIntent(true)
+        }
+        handOverToEngine()
+    }
 
     /** A silent Soloist trial may already have activated its Connect device. */
     fun reclaimAfterSoloist() {
         if (!isLocalPlaybackRequested) return
         runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture().dispatch(takeOverCommand) }
-        if (!sounding) play()
+        // Activate is queued. A plain play can still see the previous device
+        // in the cluster and be ignored until Spirc processes that activation.
+        if (!playWhenReady && !waitsForQueueLoad && !awaitingEngine) {
+            pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
+        }
     }
 
     /** Stop the local session without forwarding a pause to a device it was mirroring. */
@@ -561,7 +657,8 @@ class LibrespotPlayer(
         queue: dev.lelonio.square.data.RemoteQueue = dev.lelonio.square.data.RemoteQueue(),
     ) {
         if (released || (queueLoadPending && takeOverUntil != 0L)) return
-        if (playback != null && ignoreRemoteProjection?.invoke(playback.deviceId) == true) return
+        if (playback != null && (playback.deviceId == returnedSoloistDevice ||
+                ignoreRemoteProjection?.invoke(playback.deviceId) == true)) return
         if (playback != null && android.os.SystemClock.uptimeMillis() < ignoreRetiredProjectionUntil &&
             !runCatching { elsewhereCommand() }.getOrDefault(true)
         ) return
@@ -1914,21 +2011,19 @@ class LibrespotPlayer(
         val takeover = runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture() }.getOrNull()
         if (takeover != null && runCatching { takeover.dispatch { elsewhereCommand() } }.getOrDefault(false)) {
             android.util.Log.i("SquarePlayer", "taking playback back for this device")
-            runCatching { takeover.dispatch { takeOverCommand() } }
-                // The load below waits for the activation to land (C26).
-                .onSuccess {
-                    takeOverUntil = android.os.SystemClock.uptimeMillis() + LibrespotConnect.TAKE_OVER_WAIT_MS
-                    ignoreRetiredProjectionUntil = takeOverUntil
-                }
-                .onFailure { android.util.Log.w("SquarePlayer", "could not take over", it) }
+            requestTakeOver(takeover)
         }
 
         android.util.Log.i(
             "SquarePlayer",
-            "queue set: ${mediaItems.size} items at $startIndex, " +
-                "first=${mediaItems.getOrNull(startIndex)?.mediaId}",
+            "queue set: ${mediaItems.size} items at $startIndex",
         )
+        val pendingUsers = if (keepsManualQueue && !isMirroring)
+            queue.items.drop(queue.currentIndex + 1).filter { it.queued } else emptyList()
+        val fresh = queue.items.isEmpty()
         queue.replaceFromMediaItems(mediaItems, startIndex)
+        // The saved queue, resumed by Media3 before the app put it back.
+        if (fresh && queue.items.any { it.queued }) keepsManualQueue = true
         // A new queue: whatever the engine was playing is no longer at any
         // index of this one.
         engineIndex = -1
@@ -1937,6 +2032,7 @@ class LibrespotPlayer(
         // Shuffle before picking the track to load: with the mode on, the tapped
         // track moves to the front and the rest are reordered behind it.
         reapplyShuffle()
+        if (pendingUsers.isNotEmpty() && queue.items.none { it.queued }) queue.insertNext(pendingUsers)
         queue.items.getOrNull(queue.currentIndex)?.let { listeningOccurrence.select(queue.currentIndex, it.uri, notify = false) }
         onQueueChanged()
 
@@ -1944,8 +2040,7 @@ class LibrespotPlayer(
             // Every item was rejected for lacking a Spotify URI as its media id.
             android.util.Log.w(
                 "SquarePlayer",
-                "nothing playable in ${mediaItems.size} items; " +
-                    "first id=${mediaItems.firstOrNull()?.mediaId}",
+                "nothing playable in ${mediaItems.size} items",
             )
             return Futures.immediateVoidFuture()
         }
@@ -2133,6 +2228,7 @@ class LibrespotPlayer(
         cycleAnchorIndex: Int = 0,
     ) {
         if (tracks.isEmpty()) return
+        if (tracks.any { it.queued }) keepsManualQueue = true
         cancelQueueLoad()
         focus.abandonFocus()
 
@@ -2158,7 +2254,7 @@ class LibrespotPlayer(
         this.repeatMode = repeatMode
         // Told to the engine as well, so what came back from disk is what the
         // account holds. The engine keeps these and puts them back after every
-        // load, since a load resets them; see engine::republish_options. Left
+        // load, since a load resets them; see LoadRequestOptions.local_options. Left
         // unsaid, a restored session shuffled on screen and published a device
         // that did not, until the listener happened to touch the button.
         engine("shuffle") { NativeBridge.setShuffle(shuffleEnabled) }
@@ -2351,7 +2447,7 @@ class LibrespotPlayer(
             // an order the engine had already been handed.
             engineQueueStale = false
         }.onFailure {
-            android.util.Log.w("SquarePlayer", "could not reorder: ${it.message}")
+            android.util.Log.w("SquarePlayer", "could not reorder: ${it.javaClass.simpleName}")
             engineQueueStale = true
         }
     }
@@ -2609,7 +2705,7 @@ class LibrespotPlayer(
         if (type != "position" && type != "progress") {
             android.util.Log.i(
                 "SquarePlayer",
-                "engine $type $uri at ${eventPositionMs}ms " +
+                "engine $type at ${eventPositionMs}ms " +
                     "(queue ${queue.currentIndex}/${queue.items.size}, engine $engineIndex, " +
                     "sounding=$sounding, skipPending=$skipPending, own=$ownQueuePending, empty=$engineEmpty)",
             )
@@ -2658,7 +2754,7 @@ class LibrespotPlayer(
                 // report on a queue mid-rebuild does not set this going.
                 android.util.Log.i(
                     "SquarePlayer",
-                    "engine is $type $uri, which is not in this queue of ${queue.items.size}",
+                    "engine event $type for an item outside this queue of ${queue.items.size}",
                 )
                 unknownAsked = uri
                 onUnknownTrack?.invoke(uri)
@@ -2945,6 +3041,9 @@ class LibrespotPlayer(
                                         putBoolean(dev.lelonio.square.ui.EXTRA_EXPLICIT, true)
                                     }
                                     val credited = track.artists.filter { it.uri != null }
+                                    if (track.artist.isNotBlank() || credited.isNotEmpty()) {
+                                        putString(dev.lelonio.square.ui.EXTRA_ARTIST_MEDIA_ID, track.uri)
+                                    }
                                     if (credited.isNotEmpty()) {
                                         putStringArrayList(
                                             dev.lelonio.square.ui.EXTRA_ARTIST_NAMES,

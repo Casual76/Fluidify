@@ -25,6 +25,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -69,6 +70,37 @@ class AirPodsHostSnapshotTest {
         host.close(); owner.stopControls()
         context.unregisterReceiver(ReflectionHelpers.getField(owner, "receiver"))
         ReflectionHelpers.getField<CoroutineScope>(owner, "processScope").cancel()
+    }
+
+    @Test fun noProfileBeforeConsentAndProfileRequestedOutsideMain() {
+        owner = AirPodsAndroidController(context, MutableStateFlow(false), { true }, null)
+        host = AirPodsHost(context, owner)
+        val threads = mutableListOf<Thread>()
+        ReflectionHelpers.setField(host, "bluetooth", HostBluetooth(context, requestProfile = {
+            threads.add(Thread.currentThread())
+            false
+        }))
+        runBlocking { host.refresh(); host.refreshCandidates() }
+        assertTrue(threads.isEmpty())
+        context.getSharedPreferences("airpods_access", 0).edit().putBoolean("noticeAccepted", true).commit()
+        owner.store.transaction { it.copy(start = it.start.copy(consentGeneration = 1)) to Unit }.getOrThrow()
+        runBlocking { host.refresh() }
+        assertNotEquals(android.os.Looper.getMainLooper().thread, threads.single())
+    }
+
+    @Test fun changingConsentDuringTheLastReadRetriesWithoutAnotherEvent() {
+        owner = consentOwner()
+        var reads = 0
+        val registry = object : dev.lelonio.square.airpods.runtime.lifecycle.CompanionRegistryFacade by owner.companionRegistry {
+            override fun ownAssociations(): List<dev.lelonio.square.airpods.runtime.lifecycle.OwnedAssociation> {
+                if (reads++ == 0) owner.store.transaction { it.copy(start = it.start.copy(consentGeneration = 7)) to Unit }.getOrThrow()
+                return emptyList()
+            }
+        }
+        host = AirPodsHost(context, owner, associationRegistry = registry)
+        runBlocking { host.refresh() }
+        assertTrue(host.stamp?.matches(owner.store.snapshot().getOrThrow(), owner.state.value.generation) == true)
+        assertTrue(reads >= 2)
     }
 
     /** An owner with a pair chosen and set up, as the facade tests have it. */
@@ -131,6 +163,10 @@ class AirPodsHostSnapshotTest {
 
     @Test(timeout = 20_000) fun aMessageOfTheEarbudsIsSaidOnce() {
         compose(notices = { rememberFluidNotificationHostState() })
+        // refresh() publishes on a worker. Wait for the binding to receive it and
+        // for the frame that commits the matching stamp before tapping the row.
+        compose.waitUntil(10_000) { binding.binding.state.bluetoothGranted }
+        compose.mainClock.advanceTimeByFrame()
         compose.runOnIdle { binding.binding.dispatch(AirPodsUiAction.Setup(SetupAction.TILE_INSTRUCTIONS)) }
         val tile = context.getString(R.string.airpods_host_tile)
         val stale = context.getString(R.string.airpods_host_stale)
@@ -142,4 +178,35 @@ class AirPodsHostSnapshotTest {
         assertEquals("the title and the text were the same words", 1,
             compose.onAllNodesWithText(tile, useUnmergedTree = true).fetchSemanticsNodes().size)
     }
+
+    /** An action that really is dropped says so on the page where it was tapped, not only in Diagnostics. */
+    private fun droppedActionIsTold(action: SetupAction, change: () -> Unit) {
+        compose(notices = { rememberFluidNotificationHostState() })
+        compose.waitUntil(10_000) { binding.binding.state.bluetoothGranted }
+        compose.mainClock.advanceTimeByFrame()
+        change()
+        compose.runOnIdle { binding.binding.dispatch(AirPodsUiAction.Setup(action)) }
+        val stale = context.getString(R.string.airpods_host_stale)
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText(stale, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test(timeout = 30_000) fun forgettingThePairOnScreenAfterAHandoverLeavesTheOtherAlone() {
+        val other = PairAddress("00:11:22:33:44:66")
+        compose(notices = { rememberFluidNotificationHostState() })
+        compose.waitUntil(10_000) { binding.binding.state.bluetoothGranted }
+        compose.mainClock.advanceTimeByFrame()
+        owner.store.select(other).getOrThrow()
+        val before = owner.store.snapshot().getOrThrow()
+        compose.runOnIdle { binding.binding.dispatch(AirPodsUiAction.Setup(SetupAction.FORGET)) }
+        compose.waitUntil(10_000) { selected in owner.store.snapshot().getOrThrow().excludedFromDiscovery }
+        val data = owner.store.snapshot().getOrThrow()
+        assertEquals(other, data.selectedPair)
+        assertFalse(selected in data.pairs)
+        assertEquals(before.start, data.start)
+    }
+
+    @Test(timeout = 30_000) fun anyOtherStaleCommandIsToldToo() =
+        droppedActionIsTold(SetupAction.VERIFY_SELECTED, ::changeOnlyTheConsent)
 }

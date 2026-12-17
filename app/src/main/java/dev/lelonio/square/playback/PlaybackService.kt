@@ -178,6 +178,12 @@ class PlaybackService : MediaLibraryService() {
         commandRevision++
         playbackRevision++
         SpotifyVideoMode.invalidateRequests()
+        // The worker can outlive the trial. A new local command needs the
+        // native grant before it returns from this synchronous callback.
+        (soloistTrial?.selection?.source ?: cleaningSource)?.takeIf { it === librespot }?.let {
+            SoloistProcessFlags.switches.keepSounding(false)
+            it.cancelSoloistHandover()
+        }
         abortSoloistTrial()
         soloistChanges.trySend(Unit)
     }
@@ -940,19 +946,34 @@ class PlaybackService : MediaLibraryService() {
         remote: dev.lelonio.square.data.RemotePlayback,
         valid: () -> Boolean,
     ): Boolean {
-        val sent = withContext(Dispatchers.IO) {
-            dev.lelonio.square.data.RemoteConnect.transferTo(soloistId) ||
-                soloistLink.sender.play(
-                    dev.lelonio.square.playback.soloist.SoloistPlayRequest(
-                        uris = listOf(remote.uri),
-                        index = 0,
-                        positionMs = remote.positionMs.coerceAtLeast(0),
-                        paused = false,
-                        contextUri = remote.realContext,
-                    ),
-                )
+        val queue = RemoteConnect.projection.value.queue.takeIf { it.current?.uri == remote.uri }
+        fun wanted() = valid() && soloistLink.handbackDevice(remote.uri) == soloistId
+        val permit = try { SpotifyNetworkPolicy.capture() } catch (_: SpotifyNetworkPolicy.Offline) { return false }
+        val moved = withContext(Dispatchers.IO) {
+            // Asked again before each attempt: the pause between two of them
+            // is time enough for another command.
+            wanted() && RemoteConnect.transferTo(soloistId, dev.lelonio.square.data.ConnectCommandLease(
+                permit, ::wanted, { it() }, requireNativeScope = false))
         }
-        if (!sent || !valid()) return false
+        if (!valid()) return false
+        if (!moved) {
+            // Nothing to transfer. The song starts here as any other selection:
+            // SoloistPlayer queues what follows it, waits for the sound and gives it
+            // back if there is none.
+            accountLifecycle.exclusive {
+                if (!wanted()) return@exclusive
+                if (playerKind != PlayerKind.SOLOIST) swapPlayerOwned(PlayerKind.SOLOIST, restore = false)
+                val items = queue?.items ?: listOf(dev.lelonio.square.data.RemoteQueueItem(
+                    remote.uri, "", remote.title, remote.artist, remote.album, remote.coverUri))
+                player.setMediaItems(items.map { item ->
+                    CatalogTrack(item.uri, item.title, item.artist, artworkUrl = item.coverUrl.ifEmpty { null })
+                        .toQueueItem(contextUri = remote.realContext)
+                }, queue?.index ?: 0, remote.positionMs.coerceAtLeast(0))
+                player.prepare()
+                player.play()
+            }
+            if (!valid()) return false
+        }
         val taken = kotlinx.coroutines.withTimeoutOrNull(PHONE_ACQUISITION_MS) {
             dev.lelonio.square.data.RemoteConnect.soloistActive.first { it }
         } != null
@@ -989,6 +1010,9 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun observeSoloistReadiness() {
+        soloistLink.onFocusChanged = { soloistChanges.trySend(Unit) }
+        soloistLink.onPlayFailed = { returnFromFailedPlay(it) }
+        librespot?.let(::observeSourceFocus)
         scope.launch {
             combine(soloistLink.playsNow, RemoteConnect.projection, OfflineMode.active) { _, _, _ -> Unit }
                 .collect { soloistChanges.trySend(Unit) }
@@ -1018,6 +1042,57 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /** The PCM and queue deadlines can expire together. Only the current
+     * session may hand back, and it must not immediately retry the same Play. */
+    private fun returnFromFailedPlay(expected: SoloistPlayer, reason: String? = null) {
+        val ticket = accountLifecycle.generation
+        val generation = expected.playGeneration
+        scope.launch {
+            yield() // let Media3 publish the current selection and repeat mode
+            accountLifecycle.runCurrent(ticket) {
+                if (expected.playGeneration != generation || expected.awaitingFocusResume) return@runCurrent
+                if (soloistTrial?.candidate === expected) {
+                    interruptSoloistTrial()
+                    return@runCurrent
+                }
+                if (player !== expected) return@runCurrent
+                val elsewhere = RemoteConnect.anotherDeviceNow(expected.localDevice)
+                reason?.let(::noteReturn)
+                android.util.Log.w(TAG, "S2 return selection to librespot, elsewhere=$elsewhere")
+                pendingSoloistTransfer = false
+                swapPlayerOwned(PlayerKind.SPOTIFY, restore = !elsewhere)
+                // Suppress just this occurrence. A natural transition does
+                // not increment commandRevision and may try Soloist again.
+                if (!elsewhere) failedSoloistSelection = librespot?.let(::sourceSelection)
+            }
+        }
+    }
+
+    /** The returns this service decides; SoloistPlayer writes its own. One line each. */
+    private fun noteReturn(reason: String) =
+        soloistLink.soloist.engine.queueNote("leaving Soloist reason=\"$reason\" to=librespot")
+
+    private fun observeSourceFocus(source: LibrespotPlayer) {
+        source.onFocusPause = {
+            if (source.awaitingFocusResume) interruptSoloistTrial()
+            soloistChanges.trySend(Unit)
+        }
+        source.resumeElsewhere = {
+            soloistChanges.trySend(Unit)
+            pendingSoloistTransfer && !retiredTrialEcho() && RemoteConnect.soloistActive.value && soloistLink.playsNow.value
+        }
+    }
+
+    private fun interruptSoloistTrial() {
+        val trial = soloistTrial ?: return
+        // The Play can already have made Soloist the active Connect device.
+        // Re-evaluate the exact selection on GAIN, after cleanup has finished.
+        pendingSoloistTransfer = false
+        reclaimSoloistSelection = trial.selection
+        failedSoloistSelection = trial.selection
+        abortSoloistTrial()
+    }
+
     private val soloistChanges = Channel<Unit>(Channel.CONFLATED)
 
     private data class SoloistSelection(
@@ -1028,7 +1103,18 @@ class PlaybackService : MediaLibraryService() {
         val queueRevision: Long,
         val command: Long,
     )
-    private data class SoloistTrial(val selection: SoloistSelection, val candidate: SoloistPlayer)
+    private data class SoloistTrial(val selection: SoloistSelection, val candidate: SoloistPlayer, val device: String?)
+    private var cleaningSource: LibrespotPlayer? = null
+
+    private fun retiredTrialEcho(): Boolean {
+        val projection = RemoteConnect.projection.value
+        // soloistActive may precede the projection. Never use a PC's URI
+        // to classify a new activation of this phone.
+        val device = RemoteConnect.soloistDevice ?: projection.activeDeviceId
+        val uri = projection.queue.current?.uri.takeIf { projection.activeDeviceId == device }
+        return soloistLink.retiredPlays.matches(device, uri)
+    }
+
     private var soloistTrial: SoloistTrial? = null
     private var soloistCleanup: Job? = null
     private var pendingSoloistTransfer = false
@@ -1071,6 +1157,11 @@ class PlaybackService : MediaLibraryService() {
                     soloistTakesCurrent = soloistLink.wantsSoloist(uri),
                 ),
             )) return null
+        return sourceSelection(source)
+    }
+
+    private fun sourceSelection(source: LibrespotPlayer): SoloistSelection? {
+        val uri = source.currentMediaItem?.mediaId ?: return null
         return SoloistSelection(source, uri, source.currentMediaItemIndex, source.mediaItemCount,
             source.queueRevision, commandRevision)
     }
@@ -1079,7 +1170,39 @@ class PlaybackService : MediaLibraryService() {
     private suspend fun updateSoloistOwned(ticket: Long) {
         if (session == null || idleStopRequested || outputSelections > 0 || soloistCleanup?.isActive == true) return
 
+        // Observe the accepted intent after the session command returns.
+        // Browsing, queue edits and pauses do not turn warmup into demand.
+        val stream = when (val front = player) {
+            is LibrespotPlayer -> front.isLocalPlaybackRequested
+            is SoloistPlayer -> front.playbackRequested || front.awaitingFocusResume
+            else -> false
+        }
+        soloistLink.playbackDemand(player.currentMediaItem?.mediaId.takeIf { stream })
+
+        // The source is paused by Android, not by the listener. Keep it in the
+        // session until its resume, then the player event retries this selection.
+        if (librespot?.awaitingFocusResume == true) {
+            interruptSoloistTrial()
+            return
+        }
+        // Keep the grant with the interrupted output in both directions.
+        // The focus callback also wakes us when Soloist has no working socket.
+        if ((player as? SoloistPlayer)?.awaitingFocusResume == true) return
+
         val reclaim = reclaimSoloistSelection
+        if (RemoteConnect.soloistActive.value && soloistTrial == null &&
+            (pendingSoloistTransfer || reclaim != null) && retiredTrialEcho()
+        ) {
+            pendingSoloistTransfer = false
+            reclaimSoloistSelection = null
+            // Never restore the retired index. If the user has since skipped,
+            // reclaim the *current* transport, and respect a manual pause.
+            if (!RemoteConnect.anotherDeviceNow()) {
+                soloistLink.pauseAbandonedTrial()
+                librespot?.reclaimAfterSoloist()
+            }
+            return
+        }
         reclaimSoloistSelection = null
         if (pendingSoloistTransfer && soloistTrial == null &&
             RemoteConnect.soloistActive.value && soloistLink.playsNow.value
@@ -1090,14 +1213,20 @@ class PlaybackService : MediaLibraryService() {
             else swapPlayerOwned(PlayerKind.SOLOIST, restore = false)
             return
         }
-        if (reclaim != null && RemoteConnect.soloistActive.value && soloistSelection() == reclaim &&
-            reclaim.source.isLocalPlaybackRequested
+        if (reclaim != null && RemoteConnect.soloistActive.value && !RemoteConnect.anotherDeviceNow() &&
+            librespot === reclaim.source && commandRevision == reclaim.command &&
+            reclaim.source.queueRevision == reclaim.queueRevision &&
+            reclaim.source.currentMediaItemIndex == reclaim.index &&
+            reclaim.source.currentMediaItem?.mediaId == reclaim.uri && reclaim.source.isLocalPlaybackRequested
         ) {
             reclaim.source.reclaimAfterSoloist()
             return
         }
         if (playerKind == PlayerKind.SOLOIST) {
-            if (!soloistLink.playsNow.value) swapPlayerOwned(PlayerKind.SPOTIFY, restore = true)
+            if (!soloistLink.playsNow.value) {
+                noteReturn("Soloist cannot play now")
+                swapPlayerOwned(PlayerKind.SPOTIFY, restore = true)
+            }
             return
         }
         val selection = soloistSelection()
@@ -1113,12 +1242,18 @@ class PlaybackService : MediaLibraryService() {
         if (selection == null || selection == failedSoloistSelection) return
 
         val source = selection.source
+        // Do not install a paused candidate over a recently cancelled
+        // trial. A later audible track is free to start a new trial.
+        if (!source.isLocalPlaybackRequested && retiredTrialEcho()) return
         // Librespot's timeline is already in playback order, including shuffle.
         val items = (0 until selection.count).map(source::getMediaItemAt)
+        val context = items[selection.index].mediaMetadata.extras?.getString(dev.lelonio.square.ui.EXTRA_CONTEXT_URI)
+        if ((source.repeatMode == Player.REPEAT_MODE_ALL || !soloistLink.soloist.engine.supportsInternalLists) &&
+            dev.lelonio.square.playback.soloist.SoloistContexts.spotifyContext(context) == null
+        ) return
         val candidate = soloistLink.newPlayer(mainLooper)
         try {
-            candidate.stageHandover(items, selection.index, source.currentPosition.coerceAtLeast(0),
-                items[selection.index].mediaMetadata.extras?.getString(dev.lelonio.square.ui.EXTRA_CONTEXT_URI),
+            candidate.stageHandover(items, selection.index, source.currentPosition.coerceAtLeast(0), context,
                 source.shuffleModeEnabled, source.repeatMode)
             if (!source.isLocalPlaybackRequested) {
                 swapPlayerOwned(PlayerKind.SOLOIST, restore = false, preparedSoloist = candidate)
@@ -1133,7 +1268,8 @@ class PlaybackService : MediaLibraryService() {
 
         // Keep librespot in the session while Soloist warms up. A pause, a new track,
         // or a device choice can still act on the same player the listener sees.
-        val trial = SoloistTrial(selection, candidate)
+        val trial = SoloistTrial(selection, candidate,
+            RemoteConnect.soloistDevice ?: soloistLink.soloist.engine.status.value.deviceId)
         soloistTrial = trial
         // Only this instance of Soloist can be an echo of our own trial.
         // A projection from any other Connect device still takes priority.
@@ -1147,7 +1283,7 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             val audible = withTimeoutOrNull(SoloistLink.HANDOVER_MS) {
                 while (soloistTrial === trial) {
-                    if (soloistLink.audioWriteRevision > beforeWrite && candidate.reportsPlaying(selection.uri)) {
+                    if (candidate.audibleSince(beforeWrite) && candidate.reportsPlaying(selection.uri)) {
                         return@withTimeoutOrNull true
                     }
                     delay(50)
@@ -1163,6 +1299,7 @@ class PlaybackService : MediaLibraryService() {
                     swapPlayerOwned(PlayerKind.SOLOIST, restore = false, preparedSoloist = candidate)
                 } else {
                     if (current) {
+                        noteReturn(if (audible) "audio focus refused" else "trial without sound")
                         failedSoloistSelection = selection
                         reclaimSoloistSelection = selection
                     }
@@ -1175,6 +1312,8 @@ class PlaybackService : MediaLibraryService() {
     private fun abortSoloistTrial() {
         val trial = soloistTrial ?: return
         val soloistWasActive = RemoteConnect.soloistActive.value
+        trial.device?.let { soloistLink.retiredPlays.add(it, trial.selection.uri) }
+        cleaningSource = trial.selection.source
         soloistTrial = null
         trial.candidate.release()
         soloistCleanup = scope.launch {
@@ -1184,9 +1323,12 @@ class PlaybackService : MediaLibraryService() {
                     true
                 } == true
                 // Give a new transfer priority over the abandoned trial's pause and reclaim.
-                if (!soloistWasActive && RemoteConnect.soloistActive.value) pendingSoloistTransfer = true
+                if (RemoteConnect.soloistActive.value && (!soloistWasActive || trial.device != null)) {
+                    pendingSoloistTransfer = true
+                }
                 if (stopped && !pendingSoloistTransfer) soloistLink.pauseAbandonedTrial()
             } finally {
+                cleaningSource = null
                 trial.selection.source.ignoreRemoteProjection = null
                 SoloistProcessFlags.switches.keepSounding(false)
                 soloistChanges.trySend(Unit)
@@ -1484,6 +1626,7 @@ class PlaybackService : MediaLibraryService() {
     private fun buildSpotifyPlayer(): androidx.media3.common.Player {
         val built = container.spotifyBackend.createPlayer(playbackHost) as LibrespotPlayer
         librespot = built
+        observeSourceFocus(built)
 
         // Another client pointing this device at a track of its own; see
         // LibrespotPlayer.onUnknownTrack.
@@ -1525,7 +1668,11 @@ class PlaybackService : MediaLibraryService() {
     /** The service owns this even while bound and while Spotify is parked. */
     private suspend fun tearDownAccount() {
         dev.lelonio.square.playback.soloist.Soloist.awaitAccountCleanup()
+        soloistLink.playbackDemand(null)
         abortSoloistTrial()
+        soloistLink.retiredPlays.clear()
+        reclaimSoloistSelection = null
+        pendingSoloistTransfer = false
         closeNativePolicyBinding()
         engineUp = false
         sleepJob?.cancel()
@@ -1669,6 +1816,9 @@ class PlaybackService : MediaLibraryService() {
             observeForSaving()
             if (kind == PlayerKind.SOLOIST) {
                 val parked = checkNotNull(parkedSpotify)
+                if (preparedSoloist == null && !parked.isMirroring) {
+                    (player as SoloistPlayer).inheritManualQueue(parked)
+                }
                 // Trial audio is already confirmed. For a fresh selection or external
                 // transfer, only a successful write can authorize fading the old audio.
                 soloistLink.onSoloistFront(
@@ -1676,14 +1826,7 @@ class PlaybackService : MediaLibraryService() {
                     audible = preparedSoloist != null && preparedSoloist.playWhenReady,
                     current = { playerKind == PlayerKind.SOLOIST && parkedSpotify === parked },
                     fadeOutParked = { action -> audioOutput.fadeOutThen(SoloistLink.FADE_MS, action) },
-                    onTimeout = { expected ->
-                        val ticket = accountLifecycle.generation
-                        accountLifecycle.runCurrent(ticket) {
-                            if (player === expected && parkedSpotify === parked && playerKind == PlayerKind.SOLOIST) {
-                                swapPlayerOwned(PlayerKind.SPOTIFY, restore = !RemoteConnect.elsewhereActive.value)
-                            }
-                        }
-                    },
+                    onTimeout = { expected -> returnFromFailedPlay(expected, "no sound after taking over") },
                     front = player as SoloistPlayer,
                 )
             }
@@ -1716,14 +1859,11 @@ class PlaybackService : MediaLibraryService() {
             // song, its position), not from the queue it had before Soloist, and keeps playing
             // if Soloist was. Read before Soloist's player is emptied.
             val fromSoloist = playerKind == PlayerKind.SOLOIST
-            val soloistPlaying = fromSoloist && (player as SoloistPlayer).playbackRequested
-            if (fromSoloist && restore) runCatching {
-                // With Smart Shuffle the player shows Soloist's own queue (ten songs or so, no
-                // context): librespot takes the app's list back instead (S7 review, point 5).
-                val handover = (player as? dev.lelonio.square.playback.soloist.SoloistPlayer)
-                    ?.takeIf { it.showsSoloistQueue }?.handover()
-                if (handover != null) saveHandover(handover) else saveTimeline()
+            val soloistPlaying = fromSoloist && (player as SoloistPlayer).let {
+                it.playbackRequested || it.resumeOnHandback
             }
+            val soloistDevice = (player as? SoloistPlayer)?.localDevice
+            if (fromSoloist && restore) runCatching { saveTimeline() }
             runCatching {
                 player.stop()
                 player.clearMediaItems()
@@ -1735,8 +1875,10 @@ class PlaybackService : MediaLibraryService() {
             player = parked
             session?.player = attachAirPodsPlayer()
             container.wearBridge.attach(session?.player ?: player)
-            if (restore) restoreQueue(replace = fromSoloist)
-            if (fromSoloist && restore && soloistPlaying) runCatching { player.play() }
+            if (restore) {
+                restoreQueue(handOverNow = !fromSoloist, replace = fromSoloist)
+                if (fromSoloist) parked.handOverFromSoloist(soloistDevice, soloistPlaying)
+            }
             observeForSaving()
             return
         }
@@ -1846,7 +1988,7 @@ class PlaybackService : MediaLibraryService() {
     ): dev.lelonio.square.data.RemotePlayback {
         if (playback.title.isNotEmpty() && playback.artist.isNotEmpty()) return playback
         val track = runCatching { dev.lelonio.square.data.Catalog.tracks(listOf(playback.uri), permit).firstOrNull() }
-            .onFailure { android.util.Log.w(TAG, "cannot read ${playback.uri}: $it") }
+            .onFailure { android.util.Log.w(TAG, "cannot read remote track: ${it.javaClass.simpleName}") }
             .getOrNull() ?: return playback
 
         val filled = playback.copy(
@@ -1946,7 +2088,7 @@ class PlaybackService : MediaLibraryService() {
         // adoptPlayingTrack.
         val playing = engineUri()
         if (playing.isNotEmpty() && playing != here.uri) {
-            android.util.Log.i(TAG, "${here.uri} is over by now, leaving the queue alone")
+            android.util.Log.i(TAG, "track is over by now, leaving the queue alone")
             return
         }
 
@@ -1995,7 +2137,7 @@ class PlaybackService : MediaLibraryService() {
         } else {
             withContext(Dispatchers.IO) {
                 runCatching { container.activeBackend.tracksOf(source) }
-                    .onFailure { android.util.Log.w(TAG, "cannot read $source: $it") }
+                    .onFailure { android.util.Log.w(TAG, "cannot read context: ${it.javaClass.simpleName}") }
                     .getOrDefault(emptyList())
             }
         }
@@ -2017,7 +2159,7 @@ class PlaybackService : MediaLibraryService() {
             }
             android.util.Log.i(TAG, "adopting ${tracks.size} tracks from the engine itself")
         } else {
-            android.util.Log.i(TAG, "adopting ${tracks.size} tracks from $source")
+            android.util.Log.i(TAG, "adopting ${tracks.size} tracks from the context")
         }
 
         val index = tracks.indexOfFirst { it.uri == uri }
@@ -2026,7 +2168,7 @@ class PlaybackService : MediaLibraryService() {
         // listener can have moved on: an answer about a track that is no longer
         // playing would put the screen somewhere the engine has already left.
         if (engineUri() != uri) {
-            android.util.Log.i(TAG, "$uri is over by now, leaving the queue alone")
+            android.util.Log.i(TAG, "track is over by now, leaving the queue alone")
             return
         }
 
@@ -2460,7 +2602,9 @@ class PlaybackService : MediaLibraryService() {
         val history = container.listeningHistory
         val (restoreToken, restoreValid) = saved.listeningRestoreAuthorization(history)
         engine.restore(
-            tracks = saved.tracks.map(::toQueueTrack),
+            tracks = saved.tracks.mapIndexed { i, track ->
+                toQueueTrack(track).copy(queued = i in saved.manualIndices)
+            },
             shuffleOrder = saved.shuffleOrder,
             index = saved.index,
             positionMs = saved.positionMs,
@@ -2550,6 +2694,8 @@ class PlaybackService : MediaLibraryService() {
         playbackStore.save(
             SavedPlayback(
                 tracks = queue.originalTracks.map(::toCatalogTrack),
+                manualIndices = if (librespot?.keepsManualQueue == true)
+                    queue.originalTracks.indices.filter { queue.originalTracks[it].queued }.toSet() else emptySet(),
                 shuffleOrder = queue.shuffleOrder,
                 index = queue.currentIndex,
                 positionMs = player.currentPosition.coerceAtLeast(0),
@@ -2588,6 +2734,9 @@ class PlaybackService : MediaLibraryService() {
                 tracks = tracks,
                 shuffleOrder = null,
                 index = handover.index,
+                manualIndices = handover.items.indices.filter {
+                    handover.items[it].mediaMetadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT) == true
+                }.toSet(),
                 cycleAnchorIndex = 0,
                 positionMs = handover.positionMs,
                 repeatMode = player.repeatMode,
@@ -2606,6 +2755,18 @@ class PlaybackService : MediaLibraryService() {
      * this is a read of what is loaded rather than a second bookkeeping of it.
      */
     private fun saveTimeline() {
+        // A window can contain 20 previous and 80 upcoming rows, including
+        // repeated context tracks and old user entries. It is not the local
+        // timeline. Use the same rule for periodic saves and for handback.
+        val remote = (player as? SoloistPlayer)?.takeIf { it.showsSoloistQueue }
+        if (remote != null) {
+            val selection = remote.handover() ?: remote.currentMediaItem?.let {
+                dev.lelonio.square.playback.soloist.SoloistQueue.Handover(
+                    listOf(it), 0, remote.currentPosition.coerceAtLeast(0), null,
+                )
+            } ?: return
+            return saveHandover(selection)
+        }
         val count = player.mediaItemCount
         if (count == 0) {
             playbackStore.clear()
@@ -2637,6 +2798,9 @@ class PlaybackService : MediaLibraryService() {
             SavedPlayback(
                 tracks = tracks,
                 shuffleOrder = shuffleOrder,
+                manualIndices = if (player is SoloistPlayer) (0 until count).filter {
+                    player.getMediaItemAt(it).mediaMetadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT) == true
+                }.toSet() else emptySet(),
                 index = shuffleOrder?.indexOf(player.currentMediaItemIndex)?.takeIf { it >= 0 }
                     ?: player.currentMediaItemIndex,
                 cycleAnchorIndex = shuffleOrder?.indexOf(anchorInTimeline)?.takeIf { it >= 0 }
@@ -2690,6 +2854,7 @@ class PlaybackService : MediaLibraryService() {
                             .setExtras(
                                 android.os.Bundle().apply {
                                     putBoolean(dev.lelonio.square.ui.EXTRA_QUEUE_CYCLE_ANCHOR, index == anchor)
+                                    if (index in saved.manualIndices) putBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT, true)
                                     track.artistUri?.let {
                                         putString(dev.lelonio.square.ui.EXTRA_ARTIST_URI, it)
                                     }

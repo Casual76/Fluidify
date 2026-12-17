@@ -7,7 +7,14 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import dev.lelonio.square.data.CatalogArtist
+import dev.lelonio.square.playback.creditedArtists
+import dev.lelonio.square.ui.EXTRA_ARTIST_MEDIA_ID
+import dev.lelonio.square.ui.EXTRA_ARTIST_NAMES
+import dev.lelonio.square.ui.EXTRA_ARTIST_URI
 import dev.lelonio.square.ui.EXTRA_CONTEXT_LABEL
 import kotlinx.coroutines.delay
 
@@ -152,6 +159,96 @@ fun rememberRemotePositionMs(remote: dev.lelonio.square.data.RemotePlayback?): S
     return position
 }
 
+internal data class PlaybackCredit(
+    val name: String = "",
+    val uri: String? = null,
+    val artists: List<CatalogArtist> = emptyList(),
+) {
+    fun containsLink(link: String?) = !link.isNullOrBlank() && (uri == link || artists.any { it.uri == link })
+}
+
+private fun MediaMetadata.credit(): PlaybackCredit? {
+    val names = extras?.getStringArrayList(EXTRA_ARTIST_NAMES)?.filter(String::isNotBlank).orEmpty()
+    val name = artist?.toString()?.takeIf(String::isNotBlank)
+        ?: names.joinToString(", ").takeIf(String::isNotBlank)
+        ?: albumArtist?.toString()?.takeIf(String::isNotBlank) ?: return null
+    val artists = creditedArtists(extras).filter { it.name.isNotBlank() }
+    return PlaybackCredit(name, extras?.getString(EXTRA_ARTIST_URI) ?: artists.firstOrNull()?.uri, artists)
+}
+
+/** The queue item has a known identity. Media3's merged metadata can lag behind
+ * across several callbacks, including callbacks that only change playback controls. */
+internal class PlaybackCredits(seed: PlaybackState) {
+    private var id = seed.mediaId
+    private var title = seed.title
+    private var previousTitle = ""
+    private var current = PlaybackCredit(seed.artist, seed.artistUri, seed.artists)
+    private var lastMerged: PlaybackCredit? = null
+    private var prior = emptyList<PlaybackCredit>()
+
+    fun read(item: MediaItem?, metadata: MediaMetadata): PlaybackCredit {
+        val nextId = item?.mediaId
+        val merged = metadata.credit()
+        if (nextId != id) {
+            if (!id.isNullOrBlank()) {
+                prior = listOfNotNull(current, lastMerged)
+                previousTitle = title
+            }
+            id = nextId
+            current = PlaybackCredit()
+        }
+        title = item?.mediaMetadata?.title?.toString().orEmpty()
+        val own = item?.mediaMetadata?.credit()
+        val creditId = metadata.extras?.getString(EXTRA_ARTIST_MEDIA_ID)
+        val fresh = merged?.let { candidate ->
+            if (creditId != null) return@let candidate.takeIf { creditId == nextId }
+            // Media3 may switch titles before replacing the previous scalar URI.
+            val newTitle = title.isNotBlank() && title != previousTitle && title == metadata.title?.toString()
+            if (!newTitle && prior.any { it.name == candidate.name }) return@let null
+            fun reused(uri: String?) = prior.any { it.containsLink(uri) }
+            val primary = metadata.extras?.getString(EXTRA_ARTIST_URI)
+            val named = candidate.artists
+            // A complete, title-matched list can carry a shared artist even when
+            // this source has no track ID. Never graft stale extras onto a new name.
+            val coherent = named.isNotEmpty() && (candidate.name == named.joinToString(", ") { it.name } ||
+                candidate.name == named.first().name)
+            // «A, X» then «X»: nothing here is new but the credit itself, which did change with
+            // the title. The same name again could still be a homonym under old links.
+            val changed = newTitle && primary == named.firstOrNull()?.uri &&
+                prior.none { it.name == candidate.name || it.artists == named }
+            val validList = coherent && (named.any { !reused(it.uri) } || (newTitle && primary == null) || changed)
+            val artists = if (!validList) emptyList() else named.filter { artist ->
+                !reused(artist.uri) || (newTitle && prior.any { artist in it.artists })
+            }
+            val uri = candidate.uri?.takeIf { link ->
+                !reused(link) || artists.firstOrNull()?.let { it == named.first() && it.uri == link } == true
+            }
+            if (uri == null && artists.isEmpty() && current.name == candidate.name) current
+            else PlaybackCredit(candidate.name, uri, artists)
+        }
+        current = when {
+            item == null -> PlaybackCredit()
+            own != null -> {
+                // A name-only queue entry need not discard confirmed links on a
+                // later partial update. The queue retains precedence on conflict.
+                // Without a track ID, the title and the name must both be this entry's.
+                val supplement = fresh?.takeIf { if (creditId != null) creditId == nextId
+                    else title.isNotBlank() && title == metadata.title?.toString() &&
+                        it.name == own.name && (it.uri != null || it.artists.isNotEmpty()) }
+                    ?: current.takeIf { it.name == own.name }
+                if (supplement == null || (supplement.name != own.name && supplement.artists.firstOrNull()?.name != own.name))
+                    own
+                else own.copy(uri = own.uri ?: supplement.uri, artists = own.artists.ifEmpty { supplement.artists })
+            }
+            fresh != null -> fresh
+            !nextId.isNullOrBlank() -> current
+            else -> PlaybackCredit()
+        }
+        lastMerged = merged
+        return current
+    }
+}
+
 /** How long an empty freshly connected player is given before it is believed. */
 private const val EMPTY_PLAYER_GRACE_MS = 4_000L
 
@@ -192,6 +289,7 @@ fun rememberPlaybackState(
     // it at its word is what made the mini player vanish on the way back in and
     // reappear a moment later.
     val seenItem = remember { mutableStateOf(false) }
+    val credits = remember { PlaybackCredits(state.value) }
 
     DisposableEffect(player) {
         if (player == null) {
@@ -203,11 +301,12 @@ fun rememberPlaybackState(
         fun snapshot() {
             val item = player.currentMediaItem
             val metadata = player.mediaMetadata
+            val credit = credits.read(item, metadata)
             val next = PlaybackState(
                 hasItem = item != null,
                 mediaId = item?.mediaId,
                 title = metadata.title?.toString().orEmpty(),
-                artist = metadata.artist?.toString().orEmpty(),
+                artist = credit.name,
                 artworkUrl = metadata.artworkUri?.toString(),
                 isPlaying = player.isPlaying,
                 wantsPlay = player.playWhenReady,
@@ -221,20 +320,8 @@ fun rememberPlaybackState(
                 speed = player.playbackParameters.speed,
                 pitch = player.playbackParameters.pitch,
                 source = metadata.extras?.getString(EXTRA_CONTEXT_LABEL).orEmpty(),
-                artistUri = metadata.extras?.getString(dev.lelonio.square.ui.EXTRA_ARTIST_URI),
-                artists = run {
-                    val names = metadata.extras
-                        ?.getStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_NAMES)
-                    val uris = metadata.extras
-                        ?.getStringArrayList(dev.lelonio.square.ui.EXTRA_ARTIST_URIS)
-                    if (names == null || uris == null) {
-                        emptyList()
-                    } else {
-                        names.zip(uris) { name, uri ->
-                            dev.lelonio.square.data.CatalogArtist(name, uri)
-                        }
-                    }
-                },
+                artistUri = credit.uri,
+                artists = credit.artists,
                 contextUri = metadata.extras?.getString(dev.lelonio.square.ui.EXTRA_CONTEXT_URI),
                 albumUri = metadata.extras?.getString(dev.lelonio.square.ui.EXTRA_ALBUM_URI),
                 explicit = metadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_EXPLICIT) == true,

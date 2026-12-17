@@ -2,7 +2,13 @@
 package dev.lelonio.square.ui.soloist
 
 import android.app.Application
+import android.app.assist.AssistStructure
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewStructure
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.descendants
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -177,7 +186,7 @@ class SoloistSaltoEsteticoTest {
         assertEquals(R.string.soloist_guide_pairing, soloistPairStatusText(SoloistPairPhase.WAITING_FOR_PC, null))
         assertEquals(R.string.soloist_guide_pair_channel, soloistPairStatusText(SoloistPairPhase.CONNECTED_NO_CHANNEL, null))
         assertNull(soloistPairStatusText(SoloistPairPhase.CONNECTED_UNREACHABLE, SoloistGuideProblem.NO_CONTROL))
-        assertNull(soloistPairStatusText(SoloistPairPhase.READY, null))
+        assertEquals(R.string.soloist_guide_paired, soloistPairStatusText(SoloistPairPhase.READY, null))
         assertNull(soloistPairStatusText(SoloistPairPhase.NOT_CONNECTED, null))
         // The words, in all eight languages: the three states, none of them asking to connect.
         for (language in listOf("en", "it", "de", "es", "fr", "hi", "pt", "tr")) {
@@ -269,12 +278,95 @@ class SoloistSaltoEsteticoTest {
         node().assertIsNotEnabled()
     }
 
+    @Test fun `activation explains the key and support limits in every language`() {
+        // Read the same resources as the Lab, download step and playback settings.
+        val words = mapOf(
+            "en" to listOf("account", "personal key", "does not plan for", "never", "off"),
+            "it" to listOf("account", "chiave personale", "non prevede", "mai", "spenta"),
+            "de" to listOf("Konto", "persönlichen Schlüssel", "sieht", "nie", "ausgeschaltet"),
+            "es" to listOf("cuenta", "clave personal", "no contempla", "nunca", "desactivado"),
+            "fr" to listOf("compte", "clé personnelle", "ne prévoit pas", "jamais", "désactivé"),
+            "hi" to listOf("खाता", "निजी कुंजी", "योजना नहीं", "कभी", "बंद"),
+            "pt" to listOf("conta", "chave pessoal", "não prevê", "nunca", "desativada"),
+            "tr" to listOf("hesabı", "kişisel", "öngörmüyor", "asla", "kapalı"),
+        )
+        for ((language, required) in words) {
+            val resources = localized(language)
+            val warning = resources.getString(R.string.soloist_lab_warning)
+            if (language == "tr") assertTrue(warning, "oluşturduğun kişisel" in warning)
+            val download = resources.getString(R.string.soloist_guide_download_message)
+            val crossfade = resources.getString(R.string.soloist_crossfade_note)
+            assertTrue("$language $warning", required.take(3).all { it in warning })
+            assertTrue("$language $download", listOf("Fluidify", "Spotify", "Soloist", required[3]).all { it in download })
+            assertTrue("$language $crossfade", required[4] in crossfade)
+        }
+    }
+
     // ---- The key's error pill --------------------------------------------------------------------
 
     /** The engine's error pill saying [text]: the one node that is both a polite live region and an error. */
     private fun pill(text: String) =
         SemanticsMatcher.expectValue(SemanticsProperties.Error, text) and
             SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)
+
+    /** Android's own builder, including the virtual children published by Compose. */
+    private fun autofillNodes(view: View, flags: Int): List<AssistStructure.ViewNode> {
+        val assist = AssistStructure::class.java.getDeclaredConstructor().newInstance()
+        val type = AssistStructure.ViewNode::class.java
+        val node = type.getDeclaredConstructor().newInstance()
+        val builder = Class.forName("android.app.assist.AssistStructure\$ViewNodeBuilder")
+            .getDeclaredConstructor(AssistStructure::class.java, type, Boolean::class.javaPrimitiveType)
+            .apply { isAccessible = true }.newInstance(assist, node, false) as ViewStructure
+        view.dispatchProvideAutofillStructure(builder, flags)
+        return buildList {
+            fun visit(child: AssistStructure.ViewNode) {
+                add(child)
+                repeat(child.childCount) { visit(child.getChildAt(it)) }
+            }
+            visit(node)
+        }
+    }
+
+    @Test fun `the key has its own excluded view and still accepts paste`() {
+        val value = mutableStateOf("")
+        lateinit var root: ViewGroup
+        compose.setContent {
+            Host {
+                root = LocalView.current.rootView as ViewGroup
+                SoloistKeyEntry(value.value, { value.value = it }, null)
+            }
+        }
+        compose.runOnIdle {
+            assertTrue(root.descendants.filterIsInstance<AbstractComposeView>().any {
+                it.importantForAutofill == View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS && !it.isSaveEnabled
+            })
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", "fixture"))
+        }
+        val field = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.PasteText), useUnmergedTree = true)
+        field.performClick()
+        field.performSemanticsAction(SemanticsActions.PasteText)
+        compose.runOnIdle {
+            assertEquals("fixture", value.value)
+            val host = root.descendants.filterIsInstance<AbstractComposeView>().single {
+                it.importantForAutofill == View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS && !it.isSaveEnabled
+            }
+            val inner = host.getChildAt(0)
+            val includeAll = View.AUTOFILL_FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
+            // Positive control. Bypassing the wrapper exposes the Compose view to the service.
+            val ids = autofillNodes(inner, includeAll).mapNotNull { it.autofillId }
+            assertTrue(inner.autofillId in ids)
+            for (flags in listOf(0, includeAll)) {
+                val tree = autofillNodes(root, flags)
+                assertTrue(tree.any { it.autofillId == root.autofillId })
+                assertFalse(tree.any { it.autofillId in ids || it.autofillId == host.autofillId })
+                assertFalse(tree.any { it.autofillType == View.AUTOFILL_TYPE_TEXT ||
+                    it.text?.contains("fixture") == true || it.autofillValue?.let { v ->
+                        v.isText && v.textValue?.contains("fixture") == true
+                    } == true })
+                assertNull(autofillNodes(host, flags).single().autofillId)
+            }
+        }
+    }
 
     @Test fun `the key's exact error is said whole under the field, in the pill`() {
         val error = mutableStateOf<Int?>(null)

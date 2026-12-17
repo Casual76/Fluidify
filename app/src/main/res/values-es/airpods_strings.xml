@@ -13,11 +13,8 @@
     <string name="airpods_desc_allow_off">Añade Desactivado a los modos de escucha. Con Desactivado, los sonidos fuertes no se reducen.</string>
     <string name="airpods_desc_ppe">Reduce los sonidos fuertes por encima de 82 dBA.</string>
     <string name="airpods_desc_adaptive_strength">Cuánto ruido exterior deja pasar el modo Adaptativo.</string>
-    <string name="airpods_desc_conversation">Cuando hablas, Fluidify puede pausar la reproducción, bajar el volumen o ambas cosas.</string>
     <string name="airpods_reason_conversation_off">Activa la detección de conversación para usar esta opción.</string>
     <string name="airpods_desc_ear_detection">Pausa el audio cuando te los quitas y lo reanuda cuando vuelves a ponértelos.</string>
-    <string name="airpods_desc_auto_connection">Los AirPods se conectan automáticamente a este dispositivo.</string>
-    <string name="airpods_desc_one_bud_anc">Permite la cancelación de ruido con un solo AirPod puesto.</string>
     <string name="airpods_desc_sleep_detection">Pausa el contenido cuando te duermes.</string>
     <string name="airpods_desc_dynamic_end_of_charge">Aprende tu rutina para cargar hasta un límite optimizado y cuidar la vida útil de la batería.</string>
     <string name="airpods_desc_personalized_volume">Ajusta el volumen del contenido según tu entorno.</string>

@@ -5,7 +5,7 @@
     <string name="soloist_renewal_title">O Soloist precisa de atualização</string>
     <string name="soloist_renewal_update">Atualizar</string>
     <plurals name="soloist_renewal_text">
-        <item quantity="one">O Soloist no Fluidify para de funcionar em %d dia. Atualize agora, ou o Fluidify fará isso sozinho 2 dias antes. Toque para abrir a página do Soloist.</item>
-        <item quantity="other">O Soloist no Fluidify para de funcionar em %d dias. Atualize agora, ou o Fluidify fará isso sozinho 2 dias antes. Toque para abrir a página do Soloist.</item>
+        <item quantity="one">Expira em %d dia. O Fluidify atualiza automaticamente 2 dias antes.</item>
+        <item quantity="other">Expira em %d dias. O Fluidify atualiza automaticamente 2 dias antes.</item>
     </plurals>
 </resources>

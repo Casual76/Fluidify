@@ -45,6 +45,18 @@ class SoloistLogTest {
     }
 
     @Test
+    fun `the PipeWire probe is a warning but actual audio failures stay errors`() {
+        val probe = "Pipewire initialization failed!!"
+        assertEquals(SoloistLogEvent.Problem(false, probe), one("12:00 E [audio] $probe"))
+        assertEquals(SoloistLogEvent.Problem(false, "[probe] [linux] $probe"), one("12:00 E [audio] [probe] [linux] $probe"))
+        assertEquals(SoloistLogEvent.Problem(true, "PulseAudio failed!!"), one("12:00 E [audio] PulseAudio failed!!"))
+        for (suffix in listOf("", "!!")) {
+            val write = "PipeWire write failed$suffix"
+            assertEquals(SoloistLogEvent.Problem(true, write), one("12:00 E [audio] $write"))
+        }
+    }
+
+    @Test
     fun `errors and warnings are kept, without their prefix`() {
         assertEquals(SoloistLogEvent.Problem(true, "Audio driver failed"), one("2026-12-03 12:00:00 E [audio] Audio driver failed"))
         assertEquals(SoloistLogEvent.Problem(false, "slow network"), one("12:00 W [net] slow network"))
@@ -126,9 +138,9 @@ class SoloistLogTest {
         val root = kotlinx.serialization.json.Json.parseToJsonElement(body).let { it as kotlinx.serialization.json.JsonObject }
         val command = root["command"].toString()
         assertTrue(""""endpoint":"play"""" in command)
-        assertTrue(""""uri":"spotify:internal:fluidify"""" in command)
+        assertFalse("spotify:internal:" in command)
         assertTrue(""""feature_identifier":"fluidify"""" in command)
-        assertTrue(""""track_index":1""" in command && """"track_uri":"spotify:track:b"""" in command)
+        assertTrue(""""track_index":0""" in command && """"track_uri":"spotify:track:b"""" in command)
         assertTrue(""""seek_to":1500""" in command && """"initially_paused":true""" in command)
         assertTrue(""""uri":"spotify:playlist:x"""" in SoloistMessages.connectPlay(SoloistPlayRequest(listOf("spotify:track:a"), 0, 0, false, "spotify:playlist:x")))
     }

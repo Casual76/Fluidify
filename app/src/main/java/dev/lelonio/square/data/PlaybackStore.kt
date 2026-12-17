@@ -30,6 +30,8 @@ data class SavedPlayback(
     val historyContinuity: String? = null,
     /** Occurrence that began the round, indexed in the saved effective playback order. */
     val cycleAnchorIndex: Int = 0,
+    /** Occurrences, in the same original order as tracks. */
+    val manualIndices: Set<Int> = emptySet(),
 )
 
 /** Continuity requires the explicit playback token and the still-valid history fence. */

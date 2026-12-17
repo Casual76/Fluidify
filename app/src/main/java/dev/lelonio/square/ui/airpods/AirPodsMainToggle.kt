@@ -35,6 +35,7 @@ internal fun mainToggleSettings(pair: PairSettings, property: CommandProperty, e
 }
 
 internal fun AirPodsUiState.mainToggleAllowed(property: CommandProperty, enabled: Boolean): Boolean {
+    if (property == CommandProperty.CONVERSATION && !pair.host.automationsEnabled) return false
     if (!writeAllowed(property, PropertyValue.Number(if (enabled) 1 else 2))) return false
     if (property !in coordinatedMainProperties) return true
     val toggles = if (property == CommandProperty.EAR_DETECTION_CONFIG)

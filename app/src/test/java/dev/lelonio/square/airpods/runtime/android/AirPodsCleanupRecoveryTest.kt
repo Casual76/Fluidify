@@ -106,9 +106,10 @@ class AirPodsCleanupRecoveryTest {
     private class Disk : RuntimePersistence {
         var bytes: ByteArray? = null
         var failNext = false
+        var passFirst = false
         override fun read() = bytes
         override fun commit(bytes: ByteArray): Boolean {
-            if (failNext) { failNext = false; return false }
+            if (failNext) { if (passFirst) passFirst = false else { failNext = false; return false } }
             this.bytes = bytes.clone(); return true
         }
     }
@@ -129,7 +130,7 @@ class AirPodsCleanupRecoveryTest {
             persistenceOverride = disk).also { ReflectionHelpers.setField(it, "migrationReady", true) }
         fun abandon() {
             context.unregisterReceiver(ReflectionHelpers.getField(controller, "receiver"))
-            ReflectionHelpers.getField<CoroutineScope>(controller, "processScope").cancel()
+            controller.finishWorkers()
         }
         fun recreate() { abandon(); controller = createController() }
         init {
@@ -150,7 +151,7 @@ class AirPodsCleanupRecoveryTest {
         override fun close() {
             runBlocking { controller.stopControls() }
             context.unregisterReceiver(ReflectionHelpers.getField(controller, "receiver"))
-            ReflectionHelpers.getField<CoroutineScope>(controller, "processScope").cancel()
+            controller.finishWorkers()
         }
     }
     private fun retry(f: Fixture): CompanionCleanupResult {
@@ -180,13 +181,16 @@ class AirPodsCleanupRecoveryTest {
             assertQuiet(f, starts)
         }
     }
-    @Test fun bondNoneUsesSameDurablePathWithAndWithoutTicket() {
+    @Test fun androidUnpairNeverAuthorizesFluidifyRemovalWithOrWithoutTicket() {
         for (active in listOf(false, true)) Fixture().use { f ->
             f.presence(); if (active) f.facts.ready()
             f.registry.removal = "false"; f.facts.bond = BondFact.NONE; f.bondBroadcast()
-            assertNull(f.data().selectedPair); assertEquals(1, f.data().pendingCleanup.size)
+            assertNull(f.data().selectedPair)
+            assertFalse(f.data().start.suppressUntilExplicitResume)
+            assertTrue(f.data().pendingCleanup.isEmpty())
             f.recreate(); f.registry.removal = "ok"; retry(f)
-            assertTrue(f.data().pendingCleanup.isEmpty()); assertEquals(0, f.factoryCalls)
+            assertTrue(f.registry.removed.isEmpty())
+            assertEquals(0, f.factoryCalls)
         }
     }
     @Test fun failedQueryNeverBecomesAbsenceOrDeletionAuthority() = Fixture().use { f ->
@@ -210,7 +214,9 @@ class AirPodsCleanupRecoveryTest {
     }
     @Test fun captureCommitFailureRetainsSelectionAndVerificationAndNeverDisassociates() = Fixture().use { f ->
         f.disk.failNext = true
+        f.disk.passFirst = true // the user's choice, saved on its own before the capture
         assertEquals(GateResult.Denied(GateReason.PERSISTENCE_FAILED), forget(f))
+        assertEquals("nothing restarts after a Forget the disk refused", SuppressReason.USER_STOP, f.data().start.userStop)
         assertEquals(f.pair, f.data().selectedPair); assertNotNull(f.data().pairs[f.pair]?.verification)
         assertTrue(f.data().pendingCleanup.isEmpty()); assertTrue(f.registry.removed.isEmpty())
         assertQuiet(f)
@@ -228,7 +234,7 @@ class AirPodsCleanupRecoveryTest {
         runBlocking { f.controller.selectPair(f.other).getOrThrow() }
         f.controller.store.configure(f.other) { it.copy(headPacketAlternate = false) }.getOrThrow()
         f.controller.store.transaction { it.copy(start = it.start.copy(enabled = true,
-            suppressUntilExplicitResume = false, suppressReason = null, consentGeneration = 20)) to Unit }.getOrThrow()
+            userStop = null, interruption = null, consentGeneration = 20)) to Unit }.getOrThrow()
         f.controller.presence(f.other.value, 5)
         val before = f.data(); val observation = ReflectionHelpers.getField<Any?>(f.controller, "observation")
         val starts = f.context.starts

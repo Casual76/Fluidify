@@ -1,6 +1,7 @@
 package dev.lelonio.square.airpods.runtime.android
 
 import android.app.Application
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.os.Build
@@ -19,7 +20,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 
-/** PREPARED, NOT EXECUTED. Actual controller + ordinary adapter with a fake profile port. */
+/** Actual controller and ordinary adapter with a fake profile port. */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, manifest = Config.NONE, sdk = [30])
 class AirPodsOrdinaryWiringTest {
@@ -38,7 +39,9 @@ class AirPodsOrdinaryWiringTest {
         org.robolectric.shadows.ShadowProcess.setPid(41991)
         val context = RuntimeEnvironment.getApplication()
         val pair = PairAddress("11:22:33:44:55:66")
-        val device = context.getSystemService(BluetoothManager::class.java).adapter.getRemoteDevice(pair.value)
+        val adapter = context.getSystemService(BluetoothManager::class.java).adapter
+        shadowOf(adapter).setState(BluetoothAdapter.STATE_ON)
+        val device = adapter.getRemoteDevice(pair.value)
         shadowOf(device).setBondState(BluetoothDevice.BOND_BONDED)
         val owner = AirPodsAndroidController(context, MutableStateFlow(true), { conformance }, null,
             audioProfileFactory = { profile })

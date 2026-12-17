@@ -61,7 +61,7 @@ internal object SoloistWords {
             info debug trace verbose fatal panic crash crashed crashes abort aborted abort exception exceptions
             exit exited exiting exits quit kill killed signal signals signaled interrupted interrupt
             receive received receiving recv send sent sending read reading reads write writing wrote written writes
-            load loaded loading save saved saving init initialize initialized initializing initialise initialised
+            load loaded loading save saved saving init initialization initialize initialized initializing initialise initialised
             create created creating delete deleted deleting remove removed removing add added adding
             update updated updating upgrade register registered registering unregister unregistered
             resolve resolved resolving resolver request requested requesting requests response responses

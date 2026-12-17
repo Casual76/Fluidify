@@ -218,8 +218,15 @@ class ReviewWrappedShareLifetimeTest {
 
     @Test fun pressingBackWhileTheShareSheetIsOpenClosesOnlyTheSheet() {
         val png = AtomicReference<ByteArray>()
+        val thumbnailOpened = AtomicBoolean()
         FluidShareFiles.overrideUrisForTesting { file ->
-            png.set(file.readBytes())
+            val bytes = file.readBytes()
+            // The sheet's native bitmap decoder reopens the URI to sample its thumbnail.
+            shadowOf(app.contentResolver).registerInputStreamSupplier(source) {
+                thumbnailOpened.set(true)
+                bytes.inputStream()
+            }
+            png.set(bytes)
             source
         }
         try {
@@ -234,7 +241,8 @@ class ReviewWrappedShareLifetimeTest {
             }
             compose.waitUntil(10_000) {
                 settle()
-                compose.onAllNodes(hasTestTag(FluidShareSheetTags.Sheet)).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(hasTestTag(FluidShareSheetTags.Sheet)).fetchSemanticsNodes().isNotEmpty() &&
+                    thumbnailOpened.get()
             }
             compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
             settle()

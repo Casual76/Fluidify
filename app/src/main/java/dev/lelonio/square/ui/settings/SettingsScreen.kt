@@ -75,9 +75,11 @@ import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.fluidLicensesSection
 import dev.antigravity.fluidengine.ui.fluid.fluidAppearanceSection
-import dev.antigravity.fluidengine.ui.fluid.lab.fluidExperimentsSection
+import dev.antigravity.fluidengine.ui.fluid.lab.FluidExperimentsGroup
+import dev.antigravity.fluidengine.ui.fluid.lab.fluidLabLabels
 import dev.antigravity.fluidengine.foundation.EngineSettings
 import dev.antigravity.fluidengine.foundation.ThemeMode
+import dev.antigravity.fluidengine.foundation.lab.FluidExperimentStatus
 import dev.antigravity.fluidengine.foundation.lab.FluidLab
 import dev.antigravity.fluidengine.ui.fluid.fluidUpdateSection
 import dev.antigravity.fluidengine.ui.fluid.release
@@ -113,9 +115,21 @@ import dev.lelonio.square.data.Quality
 import dev.lelonio.square.data.QualityStore
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.Artwork
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import dev.antigravity.fluidengine.account.AccountClientConfig
+import dev.antigravity.fluidengine.account.AccountState
+import dev.antigravity.fluidengine.account.PampaAccount
+import dev.antigravity.fluidengine.account.PampaStoreLinks
+import dev.antigravity.fluidengine.account.StoreLocator
+import dev.antigravity.fluidengine.account.ui.PampaAccountAction
+import dev.antigravity.fluidengine.account.ui.PampaAccountAvatar
+import dev.antigravity.fluidengine.account.ui.PampaAccountRow
+import dev.antigravity.fluidengine.account.ui.openPampaAccountAction
 import dev.lelonio.square.ui.components.appAccountLabels
 import dev.lelonio.square.ui.theme.Ink
-import dev.lelonio.square.ui.theme.InkDim
+import dev.lelonio.square.FluidifyExperiments
+import dev.lelonio.square.ui.theme.TintedEngineGroup
 import dev.lelonio.square.ui.theme.softShadow
 import dev.lelonio.square.ui.navigation.FluidifyPageHost
 
@@ -211,7 +225,9 @@ fun SettingsScreen(
     val keepPlayerScreenOn by prefs.keepPlayerScreenOn.collectAsStateWithLifecycle()
     val themeMode by prefs.themeMode.collectAsStateWithLifecycle()
     val themeTitle = stringResource(R.string.theme)
-    val themeNote = stringResource(R.string.theme_note)
+    val themeWords = dev.antigravity.fluidengine.ui.fluid.FluidAppearanceStrings
+        .fromResources(androidx.compose.ui.platform.LocalResources.current)
+        .copy(themeSystemDetail = "", pureBlackDetail = "")
     // VETRO: the engine's glass slider shared by the Pampa apps, shown in Appearance. Collected only on
     // the App page, and read inside the list (SharedGlassControl), so moving it does not run this body.
     val sharedGlass = if (open == SettingsPage.App) rememberSharedGlass() else null
@@ -228,11 +244,10 @@ fun SettingsScreen(
     // page -- glass bar included, which glass must never be -- is gone with it.
     val stack = remember(open) { listOf(RootPageKey) + listOfNotNull(open?.name) }
     val openPage: (SettingsPage) -> Unit = { open = it }
-    // The Lab's words in the app's languages (engine F8.98), read here where there is a composition.
-    val labWords = dev.antigravity.fluidengine.ui.fluid.lab.fluidLabLabels(dev.lelonio.square.FluidifyExperiments.LabWords)
     val onClosePage: () -> Unit = { open = null }
     // Soloist's long work (the download, the pairing) in the engine's activity pill (S6), on the
     // settings' bars; an activity host of the app's, if one comes, is used instead.
+    MaterialTheme(colorScheme = settingsColors()) {
     dev.lelonio.square.ui.soloist.SoloistActivityScope {
     dev.lelonio.square.ui.soloist.SoloistActivities()
     FluidifyPageHost(
@@ -276,6 +291,7 @@ fun SettingsScreen(
     Box(
         Modifier
             .fillMaxSize()
+            .settingsPageWash()
             .fluidTitleCollapseOrigin(collapse),
     ) {
     LazyColumn(
@@ -306,13 +322,14 @@ fun SettingsScreen(
         if (open == null) item("pages") {
             Section(null) {
                 if (onOpenAirPods != null) {
-                    PageRow(stringResource(R.string.airpods_feature_title), stringResource(R.string.airpods_feature_quick_title), onOpenAirPods)
+                    PageRow(stringResource(R.string.airpods_feature_title), onClick = onOpenAirPods)
                     FluidListDivider()
                 }
                 // Soloist's page is listed only while Soloist is on (S6).
                 SettingsPage.entries.filter { it != SettingsPage.Soloist || soloistOn }.forEachIndexed { index, page ->
                     if (index > 0) FluidListDivider()
-                    PageRow(stringResource(page.title), stringResource(page.summary)) {
+                    PageRow(stringResource(page.title),
+                        subtitle = if (page == SettingsPage.Soloist) stringResource(R.string.soloist_page_summary) else "") {
                         openPage(page)
                     }
                 }
@@ -321,7 +338,22 @@ fun SettingsScreen(
 
         if (open == null) item("pampa-account") {
             Section(null) {
-                dev.antigravity.fluidengine.account.ui.PampaAccountRow(labels = appAccountLabels())
+                val availability = rememberStoreAvailability()
+                val account by PampaAccount.state(context).collectAsStateWithLifecycle()
+                LaunchedEffect(availability) {
+                    if (availability == GlassStoreAvailability.Installed) PampaAccount.refresh(context)
+                }
+                StoreAccountRow(availability, account) { action ->
+                    if (availability == GlassStoreAvailability.NoProvider) {
+                        // R38 cannot build an account intent without the provider. Open
+                        // the installed Store itself, without sending any account data.
+                        val locator = StoreLocator(AccountClientConfig(), StoreLocator.isDebuggable(context),
+                            StoreLocator.systemProbe(context))
+                        val intents = locator.candidates().mapNotNull { context.packageManager.getLaunchIntentForPackage(it) }
+                        PampaStoreLinks.open(context, intents)
+                    } else openPampaAccountAction(context, action,
+                        downloadPage = PampaStoreLinks.DOWNLOAD_PAGE.takeIf { availability == GlassStoreAvailability.Absent })
+                }
             }
         }
 
@@ -439,7 +471,6 @@ fun SettingsScreen(
             Section(title = null) {
                 FluidToggleRow(
                     title = stringResource(R.string.keep_playing_on_close),
-                    subtitle = stringResource(R.string.keep_playing_on_close_note),
                     checked = keepPlaying,
                     onCheckedChange = prefs::setKeepPlayingOnClose,
                 )
@@ -465,7 +496,7 @@ fun SettingsScreen(
         // choice that changes every screen at once, and the glass numbers below
         // it are read against whichever side it has chosen.
         if (open == SettingsPage.App && sharedGlass != null) {
-            themeSection(themeMode, prefs::setThemeMode, themeTitle, themeNote)
+            themeSection(themeMode, prefs::setThemeMode, themeTitle, themeWords)
             item("shared-glass") {
                 SharedGlassRow(sharedGlass, Modifier.padding(top = 16.dp))
             }
@@ -481,13 +512,13 @@ fun SettingsScreen(
         // Soloist is the only experiment in this section. Keep it registered on every build
         // so the Lab can retain the choice even when there is no row to show.
         if (open == SettingsPage.App &&
-            app.experimentLab.experiments.any(dev.lelonio.square.FluidifyExperiments::isOffered)
+            app.experimentLab.experiments.any(FluidifyExperiments::isOffered)
         ) {
             // Switched on, Soloist's own row links to its page («Soloist settings ›», engine F8.99):
             // the app's own «Soloist ›» row under the section is gone.
-            fluidExperimentsSection(app.experimentLab, labels = labWords, onOpenSettings = { experiment ->
-                if (experiment.key == dev.lelonio.square.FluidifyExperiments.SOLOIST_KEY) openPage(SettingsPage.Soloist)
-            })
+            item("fluid-experiments-body") {
+                SettingsExperiments(app.experimentLab) { openPage(SettingsPage.Soloist) }
+            }
         }
 
         if (open == SettingsPage.Soloist) item("soloist-page") {
@@ -504,7 +535,7 @@ fun SettingsScreen(
             val prefs = (context.applicationContext as dev.lelonio.square.SquareApplication).audioLightPreferences
             val enabled by prefs.enabled.collectAsStateWithLifecycle()
             Section(stringResource(R.string.audio_light_section)) {
-                FluidToggleRow(title = stringResource(R.string.audio_light_title), subtitle = stringResource(R.string.audio_light_note),
+                FluidToggleRow(title = stringResource(R.string.audio_light_title),
                     checked = enabled, onCheckedChange = prefs::setEnabled)
             }
         }
@@ -519,7 +550,6 @@ fun SettingsScreen(
             Section(stringResource(R.string.local_files)) {
                 FluidToggleRow(
                     title = stringResource(R.string.show_local_files),
-                    subtitle = stringResource(R.string.show_local_files_note),
                     checked = showLocalFiles,
                     onCheckedChange = onShowLocalFiles,
                 )
@@ -614,17 +644,14 @@ fun SettingsScreen(
         }
 
         if (open == SettingsPage.About && onOpenDiagnostics != null) item("diagnostics") {
-            dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsSettingsGroup(
-                diagnostics = app.diagnostics,
-                onOpenData = onOpenDiagnostics,
-                labels = localDiagnosticsLabels(),
-            )
+            SettingsDiagnosticsGroup(app.diagnostics, onOpenDiagnostics)
         }
 
         // The engine's update section: what is installed, whether there is something newer, the
         // channel to follow (the same setting as on the Watch page) and the way to install it.
         if (open == SettingsPage.About) {
             fluidUpdateSection(
+                glass = true,
                 state = update.state.withAppWords(context.resources),
                 onCheck = update::check,
                 onInstall = update::install,
@@ -641,6 +668,7 @@ fun SettingsScreen(
         // glass has to travel with the APK, not sit in a Markdown in the repo.
         if (open == SettingsPage.About) {
             fluidLicensesSection(
+                glass = true,
                 title = engineLicencesTitle,
                 footnote = engineLicencesFootnote,
                 licences = dev.antigravity.fluidengine.ui.fluid.FluidEngineLicenses +
@@ -680,6 +708,50 @@ fun SettingsScreen(
     // The Soloist guide, over every page of the settings (S6).
     dev.lelonio.square.ui.soloist.SoloistGuideHost()
     }
+    }
+}
+
+/** Mirror fluidExperimentsSection until it accepts glass (FY-85), including remote visibility. */
+@Composable
+internal fun SettingsExperiments(lab: FluidLab, onOpenSoloist: () -> Unit) {
+    val state by lab.state.collectAsStateWithLifecycle()
+    if (lab.experiments.none { state.status(it.key) != FluidExperimentStatus.Hidden }) return
+    val words = fluidLabLabels(FluidifyExperiments.LabWords)
+    Column {
+        FluidSectionHeader(words.sectionTitle.uppercase(LocalConfiguration.current.locales[0]))
+        TintedEngineGroup {
+            FluidExperimentsGroup(lab, labels = words, onOpenSettings = { experiment ->
+                if (experiment.key == FluidifyExperiments.SOLOIST_KEY) onOpenSoloist()
+            })
+        }
+        if (words.sectionFootnote.isNotBlank()) FluidSectionFootnote(words.sectionFootnote)
+    }
+}
+
+/** Pick the higher contrast of black and white, including for the guide's filled button. */
+internal fun settingsInk(accent: Color): Color {
+    val light = accent.luminance() + 0.05f
+    return if (light / 0.05f >= 1.05f / light) Color.Black else Color.White
+}
+
+@Composable
+internal fun StoreAccountRow(availability: GlassStoreAvailability, account: AccountState,
+    onAction: (PampaAccountAction) -> Unit) {
+    val labels = appAccountLabels()
+    val state = when (availability) {
+        GlassStoreAvailability.Absent -> AccountState.NoStore
+        GlassStoreAvailability.NoProvider -> AccountState.StoreTooOld("account")
+        GlassStoreAvailability.Installed -> account.takeUnless { it == AccountState.NoStore }
+        GlassStoreAvailability.Unknown, GlassStoreAvailability.DifferentSignature -> null
+    }
+    if (state != null) {
+        PampaAccountRow(state, onAction, labels = labels)
+    } else {
+        FluidListRow(title = labels.title,
+            subtitle = if (availability == GlassStoreAvailability.Unknown) ""
+                else stringResource(R.string.component_account_unavailable),
+            leading = { PampaAccountAvatar(AccountState.NoStore) }, leadingTile = false, disclosure = false)
+    }
 }
 
 /** The list of pages, under the pages themselves in the settings' own stack. */
@@ -697,27 +769,24 @@ private const val RootPageKey = "root"
  */
 private enum class SettingsPage(
     @StringRes val title: Int,
-    /** One line under the name, so a page can be chosen without opening it. */
-    @StringRes val summary: Int,
 ) {
-    Account(R.string.account, R.string.page_account_summary),
-    Playback(R.string.page_playback, R.string.page_playback_summary),
-    App(R.string.page_app, R.string.page_app_summary),
-    Watch(R.string.page_watch, R.string.page_watch_summary),
-    About(R.string.about, R.string.page_about_summary),
+    Account(R.string.account),
+    Playback(R.string.page_playback),
+    App(R.string.page_app),
+    Watch(R.string.page_watch),
+    About(R.string.about),
 
     /** Soloist (S6): listed only while Soloist is on; also reached from the Lab's section. */
-    Soloist(R.string.soloist_page_title, R.string.soloist_page_summary),
+    Soloist(R.string.soloist_page_title),
 }
 
 /** A row that opens a page: the engine's own row, with its chevron. */
 @Composable
-private fun PageRow(title: String, summary: String, onClick: () -> Unit) {
+private fun PageRow(title: String, subtitle: String = "", onClick: () -> Unit) {
     FluidListRow(
         title = title,
-        subtitle = summary,
+        subtitle = subtitle,
         onClick = onClick,
-        subtitleMaxLines = 1,
     )
 }
 
@@ -779,8 +848,9 @@ private fun LazyListScope.themeSection(
     mode: AppThemeMode,
     setMode: (AppThemeMode) -> Unit,
     title: String,
-    footnote: String,
+    words: dev.antigravity.fluidengine.ui.fluid.FluidAppearanceStrings,
 ) = fluidAppearanceSection(
+    glass = true,
     settings = EngineSettings(
         themeMode = when (mode) {
             AppThemeMode.System -> ThemeMode.SYSTEM
@@ -800,7 +870,7 @@ private fun LazyListScope.themeSection(
         )
     },
     title = title,
-    footnote = footnote,
+    strings = words,
     pureBlack = mode == AppThemeMode.Dark || mode == AppThemeMode.Amoled,
     accent = false,
     haptics = false,
@@ -887,7 +957,6 @@ private fun WidgetSection() {
 
     Section(
         title = stringResource(R.string.widget_label),
-        footnote = stringResource(R.string.widget_add_note),
     ) {
         ActionRow(stringResource(R.string.widget_add_row), destructive = false) {
             runCatching {
@@ -947,8 +1016,7 @@ internal fun QualitySection(store: QualityStore, lab: FluidLab) {
 
     Section(
         title = stringResource(R.string.quality),
-        footnote = stringResource(R.string.quality_auto_note) + " " +
-            stringResource(R.string.quality_restarts),
+        footnote = stringResource(R.string.quality_restarts),
     ) {
         Quality.entries.forEachIndexed { index, quality ->
             if (index > 0) FluidListDivider()
@@ -1036,7 +1104,7 @@ private fun DownloadsSection() {
         Text(
             stringResource(R.string.download_quality),
             style = MaterialTheme.typography.labelLarge,
-            color = InkDim,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp),
         )
         dev.lelonio.square.data.DownloadQuality.entries.forEach { entry ->
@@ -1045,10 +1113,6 @@ private fun DownloadsSection() {
                 selected = entry == quality,
             ) { settings.setQuality(entry) }
         }
-        FluidSectionFootnote(
-            text = stringResource(R.string.download_quality_note),
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-        )
 
         FluidListDivider()
         FluidToggleRow(
@@ -1069,7 +1133,6 @@ private fun DownloadsSection() {
         FluidListDivider()
         FluidToggleRow(
             title = stringResource(R.string.offline_mode),
-            subtitle = stringResource(R.string.offline_mode_note),
             checked = offline,
             onCheckedChange = settings::setOfflineMode,
         )
@@ -1143,7 +1206,6 @@ private fun Licences() {
     FluidDisclosureGroup(
         title = stringResource(R.string.licences),
         summary = LICENCES.size.toString(),
-        backdrop = null,
         labels = dev.lelonio.square.ui.components.appDisclosureLabels(),
         modifier = Modifier.padding(vertical = 6.dp),
     ) {
@@ -1158,9 +1220,8 @@ private fun Licences() {
  * A titled group of rows: the engine's section header over the engine's group, with an optional
  * [FluidSectionFootnote] underneath.
  *
- * A plain panel rather than glass (`glass = true`): the groups were a soft grey film before the
- * engine, and on a light page glass reads fainter than that. The rows inside are the engine's
- * (`FluidToggleRow`, `FluidChoiceRow`, `FluidListRow`), so a switch can be slid by its thumb.
+ * One content pane per group over the artwork wash, as on the AirPods and listening stats pages.
+ * Headers and notes stay on the page. Without a canvas the engine keeps its solid group fill.
  */
 @Composable
 internal fun Section(
@@ -1178,7 +1239,7 @@ internal fun Section(
                 modifier = Modifier.padding(bottom = 6.dp),
             )
         }
-        FluidListGroup(content = content)
+        FluidListGroup(glass = true, content = content)
         if (!footnote.isNullOrBlank()) {
             FluidSectionFootnote(
                 text = footnote,
@@ -1217,7 +1278,7 @@ private fun CreditRow(name: String, url: String, avatarUrl: String) {
             Icon(
                 PhosphorIcons.Regular.ArrowUpRight,
                 contentDescription = null,
-                tint = InkDim,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
         },

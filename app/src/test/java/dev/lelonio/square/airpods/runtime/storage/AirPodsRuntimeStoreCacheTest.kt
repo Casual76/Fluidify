@@ -27,8 +27,7 @@ class AirPodsRuntimeStoreCacheTest {
         assertEquals(reads, disk.reads)
         store.configure(pair) { it.copy(host = it.host.copy(headGestures = true)) }.getOrThrow()
         assertTrue(store.snapshot().getOrThrow().pairs.getValue(pair).host.headGestures)
-        store.transaction { it.copy(start = it.start.copy(suppressUntilExplicitResume = true,
-            suppressReason = SuppressReason.USER_STOP, consentGeneration = 9)) to Unit }.getOrThrow()
+        store.transaction { it.copy(start = it.start.copy(userStop = SuppressReason.USER_STOP, consentGeneration = 9)) to Unit }.getOrThrow()
         assertEquals(9L, store.snapshot().getOrThrow().start.consentGeneration)
         store.transaction { it.copy(selectedPair = null, pairs = emptyMap()) to Unit }.getOrThrow()
         assertTrue(store.snapshot().getOrThrow().pairs.isEmpty())

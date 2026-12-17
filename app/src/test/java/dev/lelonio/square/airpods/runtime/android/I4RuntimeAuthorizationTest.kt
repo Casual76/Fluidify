@@ -162,7 +162,7 @@ class I4RuntimeAuthorizationTest {
             assertEquals(1, f.context.starts)
         } }
     }
-    @Test fun permissionLossClosesActiveOwnerAndReturnNeverResumesSuppressedSession() = runBlocking {
+    @Test fun permissionRestorationDoesNotReviveTheOldLease() = runBlocking {
         Fixture().use { f ->
             f.admit()
             val lease = ReflectionHelpers.getField<AirPodsTransportOwnership.Lease>(f.controller, "transportLease")
@@ -170,11 +170,13 @@ class I4RuntimeAuthorizationTest {
             assertFalse(f.controller.hasAdmission()); assertTrue(lease.released)
             assertNull(ReflectionHelpers.getField<Any?>(f.controller, "ticket"))
             assertEquals(SuppressReason.REVOKED, f.data().start.suppressReason)
-            assertTrue(f.data().start.suppressUntilExplicitResume)
+            assertTrue(f.data().start.blocked)
+            assertNull(f.data().start.userStop)
             f.facts.permission = true
             repeat(3) { f.controller.permissionsChanged() }
             assertEquals(1, f.context.starts); assertFalse(f.controller.hasAdmission())
-            assertTrue(f.data().start.suppressUntilExplicitResume)
+            assertFalse(f.data().start.blocked)
+            assertTrue(lease.released)
         }
     }
     @Test fun trackingSelectorAndDispatchSharePreferencesAndForegroundAuthorization() = runBlocking {

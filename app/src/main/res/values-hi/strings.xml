@@ -269,7 +269,6 @@
     <string name="quality_high">उच्च</string>
     <string name="quality_medium">मध्यम</string>
     <string name="quality_low">कम</string>
-    <string name="quality_auto_note">स्वचालित कनेक्शन के अनुमान से शुरू होता है और फिर संगीत का अनुसरण करता है: कोई गाना अटके या देर से शुरू हो तो एक कदम नीचे, और लगातार कई तेज़ गाने फिर से ऊपर।</string>
     <string name="quality_restarts">इसे बदलने पर जो चल रहा है वह फिर से लोड होता है।</string>
     <string name="premium_required">Fluidify को Spotify Premium चाहिए। मुफ़्त खाता लॉग इन तो कर सकता है, पर Spotify ऐसे क्लाइंट को स्ट्रीम नहीं देता।</string>
     <string name="playback_refused">Spotify अभी गाने चलाने नहीं दे रहा है। कुछ मिनट बाद फिर कोशिश करें। अगर ऐसा होता रहे, तो साइन आउट करके फिर से साइन इन करें।</string>
@@ -292,11 +291,7 @@
     </plurals>
     <string name="crossfade_note">एक गाना दूसरे में घुलता है। सिर्फ़ तब जब गाना अपने आप खत्म हो, स्किप करने पर नहीं।</string>
     <string name="page_playback">प्लेबैक</string>
-    <string name="page_app">ऐप</string>
-    <string name="page_account_summary">आपका खाता, Web API ऐप्लिकेशन और साइन आउट</string>
-    <string name="page_playback_summary">संगीत कहाँ से आता है, क्वालिटी, डाउनलोड और क्रॉसफ़ेड</string>
-    <string name="page_app_summary">भाषा, काँच और नीचे की पट्टी</string>
-    <string name="page_about_summary">संस्करण, अनुमतियाँ, लाइसेंस और डेवलपर</string>
+    <string name="page_app">ऐप की सेटिंग</string>
     <string name="playing_on">%1$s पर चल रहा है</string>
     <string name="switching">बदला जा रहा है…</string>
     <string name="in_a_playlist">पहले से एक प्लेलिस्ट में</string>
@@ -308,7 +303,6 @@
     <string name="liked_songs">पसंद किए गए गाने</string>
     <string name="local_files">स्थानीय फ़ाइलें</string>
     <string name="show_local_files">लोकल फ़ाइलें दिखाएँ</string>
-    <string name="show_local_files_note">इस फ़ोन में रखे संगीत के लिए आपकी लाइब्रेरी के ऊपर एक शेल्फ जोड़ता है।</string>
     <string name="local_files_needs_permission">अनुमति देने पर Fluidify इस फ़ोन का संगीत देख सकता है।</string>
     <string name="local_files_allow">अनुमति दें</string>
     <string name="pinned">पिन किया</string>
@@ -341,7 +335,6 @@
     <string name="glass_reset">प्रोफ़ाइल पर लौटें</string>
 
     <string name="bar_folds">पट्टी सिमटती है</string>
-    <string name="bar_folds_note">स्क्रॉल करने पर नीचे की पट्टी सिकुड़कर गोली बन जाती है। यह ऐप का सबसे महँगा एनिमेशन है: बंद रखने पर पुराने फ़ोन पर ज़्यादा सहज चलता है।</string>
     <string name="delete_playlist_title">यह प्लेलिस्ट हटाएँ?</string>
     <string name="delete_playlist_message">%1$s इस खाते के हर डिवाइस से चली जाएगी, और वापस लाने का कोई तरीका नहीं है।</string>
     <string name="glass_indicator">सक्रिय टैब</string>
@@ -378,11 +371,10 @@
     <string name="download_waiting_network">कनेक्शन का इंतज़ार</string>
     <string name="download_waiting_engine">Spotify का इंतज़ार</string>
     <string name="download_quality">डाउनलोड क्वालिटी</string>
-    <string name="download_quality_note">डाउनलोड किस क्वालिटी में रखा जाएगा। यहाँ ऑटोमैटिक नहीं है: डाउनलोड एक बार होता है और रह जाता है।</string>
     <string name="download_wifi_only">केवल Wi‑Fi पर डाउनलोड करें</string>
     <string name="download_wifi_only_note">मोबाइल डेटा पर डाउनलोड रुके रहते हैं और Wi‑Fi आते ही खुद शुरू हो जाते हैं।</string>
     <string name="download_liked_songs">पसंद किए गीत ऑफ़लाइन रखें</string>
-    <string name="download_liked_songs_note">जो भी आपने पसंद किया है सब डाउनलोड करता है।</string>
+    <string name="download_liked_songs_note">सभी पसंदीदा गाने डाउनलोड करता है और उन्हें अपडेट रखता है।</string>
     <string name="download_storage">स्टोरेज</string>
     <string name="download_storage_used">डाउनलोड ने %1$s लिया</string>
     <string name="remove_all_downloads">सभी डाउनलोड हटाएँ</string>
@@ -398,7 +390,6 @@
     <string name="download_retry_failed">फिर कोशिश करें</string>
     <string name="downloaded_tracks">डाउनलोड किए गीत</string>
     <string name="offline_mode">ऑफ़लाइन मोड</string>
-    <string name="offline_mode_note">केवल डाउनलोड किया हुआ चलाएँ, Spotify से कुछ न मांगें।</string>
     <string name="offline_banner_no_network">ऑफ़लाइन — कोई कनेक्शन नहीं</string>
     <string name="offline_banner_slow">ऑफ़लाइन — कनेक्शन डाउनलोड से ख़राब है</string>
     <string name="offline_banner_manual">ऑफ़लाइन — आपने चालू किया</string>
@@ -417,7 +408,6 @@
     <string name="fluid_appearance_local_choice">सिर्फ़ इस ऐप में</string>
     <string name="fluid_appearance_follow_shared">फिर से Pampa Store के अनुसार</string>
     <string name="fluid_appearance_follow_shared_detail">इस ऐप में किए गए चुनाव फिर से Pampa Store वाले हो जाते हैं।</string>
-    <string name="theme_note">हल्का कवर को कागज़ की ओर ले जाता है, गहरा उसे अंधेरे की ओर। एक ही पृष्ठ, दो दिशाओं में पढ़ा हुआ।</string>
     <string name="sleep_timer">स्लीप टाइमर</string>
     <string name="sleep_timer_minutes">%1$d मिनट</string>
     <string name="sleep_timer_track_end">ट्रैक का अंत</string>
@@ -436,7 +426,6 @@
     <string name="widget_label_row">अभी चल रहा है</string>
     <string name="widget_description_row">कवर, जो चल रहा है, और तीन बटन।</string>
     <string name="widget_add_row">पंक्ति जोड़ें</string>
-    <string name="widget_add_note">पीछे कवर, जो चल रहा है, और तीन बटन।</string>
     <string name="widget_nothing_playing_hint">Fluidify खोलें और प्ले दबाएं</string>
     <string name="library_offline">डाउनलोड की गई सामग्री दिखाई जा रही है.</string>
     <string name="library_offline_action">फिर कोशिश करें</string>
@@ -445,7 +434,6 @@
 
     <!-- The watch companion. -->
     <string name="page_watch">घड़ी</string>
-    <string name="page_watch_summary">Wear OS पर Fluidify, अपडेट</string>
     <string name="watch_status">घड़ी</string>
     <string name="watch_none">Fluidify वाली कोई घड़ी नहीं</string>
     <string name="watch_version">घड़ी पर संस्करण</string>
@@ -528,7 +516,6 @@
         <item quantity="other">%1$d बदलाव घड़ी का इंतज़ार कर रहे हैं और घड़ी के फिर से पहुँच में आते ही भेज दिए जाएंगे</item>
     </plurals>
     <string name="audio_light_title">संगीत के साथ प्रकाश प्रभाव</string>
-    <string name="audio_light_note">प्लेयर और मिनी प्लेयर की रोशनी संगीत के साथ बदलती है।</string>
     <string name="audio_light_section">प्लेयर की रोशनी</string>
     <string name="unknown">अज्ञात</string>
     <string name="kbps_value">%1$d kbps</string>

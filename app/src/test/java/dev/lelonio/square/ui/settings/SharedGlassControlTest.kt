@@ -2,6 +2,11 @@ package dev.lelonio.square.ui.settings
 
 import android.app.Application
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import dev.antigravity.fluidengine.account.AccountState
+import dev.antigravity.fluidengine.account.ui.PampaAccountAction
+import dev.lelonio.square.ui.components.appAccountLabels
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,7 +69,39 @@ class SharedGlassControlTest {
         Text("glass ${control.value} ${if (local) "local" else "shared"}")
     }
 
+    @Test fun accentInkKeepsTheSettingsAndGuideButtonReadable() {
+        for (grey in 0..255) {
+            val accent = Color(grey, grey, grey)
+            val a = accent.luminance() + 0.05f
+            val b = settingsInk(accent).luminance() + 0.05f
+            assertTrue(maxOf(a, b) / minOf(a, b) >= 4.5f)
+        }
+    }
+
+    @Test fun storeMessageAndTapFollowTheSameProbe() {
+        val state = mutableStateOf(GlassStoreAvailability.Unknown)
+        val calls = mutableListOf<PampaAccountAction>()
+        lateinit var labels: dev.antigravity.fluidengine.account.ui.PampaAccountLabels
+        compose.setContent {
+            labels = appAccountLabels()
+            StoreAccountRow(state.value, AccountState.SignedOut, calls::add)
+        }
+        compose.onNodeWithText(labels.noStore).assertDoesNotExist()
+        compose.onNodeWithText(labels.title).assertHasNoClickAction()
+        compose.runOnIdle { state.value = GlassStoreAvailability.DifferentSignature }
+        compose.onNodeWithText(labels.title).assertHasNoClickAction()
+        compose.runOnIdle { state.value = GlassStoreAvailability.NoProvider }
+        compose.onNodeWithText(labels.storeTooOld).performClick()
+        compose.runOnIdle { state.value = GlassStoreAvailability.Absent }
+        compose.onNodeWithText(labels.noStore).performClick()
+        compose.runOnIdle { state.value = GlassStoreAvailability.Installed }
+        compose.onNodeWithText(labels.signedOut).performClick()
+        assertEquals(listOf(PampaAccountAction.UPDATE_STORE, PampaAccountAction.DOWNLOAD_STORE,
+            PampaAccountAction.SIGN_IN), calls)
+    }
+
     @Test fun aPackageWithoutTheAccountProviderIsNotASharedGlassLayer() {
+        var signature = true
         var version: String? = null
         var meta: android.os.Bundle? = null
         val probe = object : StoreLocator.Probe {
@@ -72,7 +109,7 @@ class SharedGlassControlTest {
                 assertEquals("com.pampa.store.account", authority)
                 return meta
             }
-            override fun sameSignature(packageName: String) = true
+            override fun sameSignature(packageName: String) = signature
             override fun versionName(packageName: String) = version
         }
         val locator = StoreLocator(AccountClientConfig(), false, probe)
@@ -83,6 +120,9 @@ class SharedGlassControlTest {
         meta = android.os.Bundle().apply { putInt(AccountProtocol.META_HOST, 1) }
         assertEquals(GlassStoreAvailability.Installed, glassStoreAvailability(locator, probe))
         assertEquals("1.9.1", locator.locate()?.versionName)
+        signature = false
+        assertEquals(GlassStoreAvailability.DifferentSignature, glassStoreAvailability(locator, probe))
+        assertEquals(null, locator.locate())
     }
 
     @Test fun glassShowsTheRealOriginAndBothSettingsControlsAreActionable() {

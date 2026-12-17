@@ -366,6 +366,8 @@ class Soloist private constructor(context: Context) {
 
         @Volatile private var verifiedUsername: String? = null
         private val pendingCleanups = kotlinx.coroutines.flow.MutableStateFlow(0)
+        private val ready = kotlinx.coroutines.flow.MutableStateFlow(false)
+        val accountReady: kotlinx.coroutines.flow.StateFlow<Boolean> get() = ready
         private val accountCleanup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val cleanupMutex = kotlinx.coroutines.sync.Mutex()
 
@@ -376,6 +378,7 @@ class Soloist private constructor(context: Context) {
                 File(SoloistRuntime.home(context), "engine.json").isFile)
             if (revoke || reconcile) pendingCleanups.value++
             verifiedUsername = username
+            ready.value = username != null && pendingCleanups.value == 0
             if (!revoke && !reconcile) return
             val soloist = instance ?: get(context)
             accountCleanup.launch {
@@ -389,7 +392,10 @@ class Soloist private constructor(context: Context) {
                     }
                 } finally {
                     cleanupMutex.unlock()
-                    synchronized(Companion) { pendingCleanups.value-- }
+                    synchronized(Companion) {
+                        pendingCleanups.value--
+                        ready.value = verifiedUsername != null && pendingCleanups.value == 0
+                    }
                 }
             }
         }

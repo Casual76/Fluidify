@@ -50,7 +50,7 @@ class PlaylistEditUiTest {
     private val recent = old.copy(addedAt = "2026-01-01T00:00:00Z")
     private val library = MutableStateFlow<MainViewModel.UiState>(MainViewModel.UiState.Ready("Account", listOf(row)))
     private val detail = MutableStateFlow(MainViewModel.PlaylistState(
-        uri = row.uri, name = row.name, tracks = listOf(old, recent), mine = true, saved = true,
+        uri = row.uri, name = row.name, tracks = listOf(old, recent), mine = true, editable = true, saved = true,
         artworkUrl = "android.resource://android/${android.R.drawable.ic_media_play}",
     ))
     private val renameReply = CompletableDeferred<Unit>()

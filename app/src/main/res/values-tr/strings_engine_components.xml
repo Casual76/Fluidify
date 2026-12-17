@@ -22,6 +22,7 @@
 
     <!-- Pampa -->
     <string name="component_account">Pampa hesabı</string>
+    <string name="component_account_unavailable">Pampa Hesabı bu uygulama sürümünde kullanılamıyor.</string>
     <string name="component_account_store">Pampa hesabını kullanmak için Pampa Store gerekiyor.</string>
     <string name="component_account_update">Hesabını kullanmak için Pampa Store’u güncelle.</string>
     <string name="component_account_sign_in">Pampa Store ile giriş yap</string>

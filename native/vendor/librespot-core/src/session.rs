@@ -284,7 +284,7 @@ impl Session {
             .username
             .as_ref()
             .map_or("UNKNOWN", |s| s.as_str());
-        info!("Authenticated as '{username}' !");
+        info!("Authenticated");
         self.set_username(username);
         self.set_auth_data(&reusable_credentials.auth_data);
         if let Some(cache) = self.cache() {

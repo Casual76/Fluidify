@@ -178,6 +178,34 @@ class SoloistEngine(
 
     /** Bumped by every [stop] or network revocation: lock-free so callers never wait on launch I/O. */
     private val generation = AtomicLong(0L)
+    val processGeneration get() = generation.get()
+    @Volatile private var unsupportedGeneration: Long? = null
+    @Volatile private var provenGeneration: Long? = null
+    val supportsInternalLists get() = generation.get().let { it != unsupportedGeneration || it == provenGeneration }
+
+    /** This Soloist refused or ignored `set_queue`. One lost write says
+     * nothing against a process that has applied others, and neither does
+     * one that only takes long: [ignored] rows seen later take it back. */
+    internal fun rejectQueue(launch: Long, ignored: QueueRows? = null) {
+        if (generation.get() != launch || provenGeneration == launch) return
+        unsupportedGeneration = launch
+        lateRows = ignored?.let { launch to it }
+    }
+    @Volatile private var lateRows: Pair<Long, QueueRows>? = null
+
+    /** From a new choice or a song queued by hand on, the same rows may be somebody else's. */
+    internal fun forgetLateRows() { lateRows = null }
+    internal fun proveQueue(launch: Long) { provenGeneration = launch }
+
+    private var queueBook: Pair<String, SoloistQueueBook>? = null
+    internal fun queueBook(device: String): SoloistQueueBook {
+        val scope = accountDigest("${runningOwner}:$device")
+        return synchronized(booksLock) {
+            queueBook?.takeIf { it.first == scope }?.second
+                ?: SoloistQueueBook(File(host.home, "s2-$scope")).also { queueBook = scope to it }
+        }
+    }
+    private val booksLock = Any()
 
     @Volatile
     private var channel: SoloistChannel? = null
@@ -195,6 +223,37 @@ class SoloistEngine(
     private val socketGeneration = AtomicLong(0L)
     private var socketPort = 0
     private var socketAuthenticated = false
+
+    // A queued event or the last full state before a track_changed cannot
+    // authorize a resume. Capture the receive counter under the socket lock.
+    internal data class Snapshot(val ticket: Long, val revision: Long, val state: SoloistEvent.PlaybackState)
+    @Volatile private var confirmedState: Snapshot? = null
+    private var stateRevision = 0L
+
+    internal fun playbackOn(ticket: Long): Snapshot? =
+        confirmedState?.takeIf { it.ticket == ticket && ticket == controlTicket() }
+
+    @Synchronized
+    internal fun requestState(ticket: Long): Long? {
+        val before = stateRevision
+        return before.takeIf { send(SoloistMessages.getState(), ticket) }
+    }
+
+    /** One line in the private log of a test build: counts, states and times, never a song. */
+    fun queueNote(text: String) {
+        playbackLogEpoch?.let { fullLog?.mark("S2 $text", it) }
+    }
+    internal val tracing get() = fullLog != null && playbackLogEpoch != null
+
+    /** The last window from the WebSocket, to set beside Connect's. */
+    @Volatile internal var socketQueue: List<SoloistQueueEntry>? = null
+        private set
+
+    // A manual or focus pause belongs to this process, across socket generations. The
+    // main thread records it without waiting for the engine or a Connect send.
+    private class PendingPause(val launch: Long) { var sentOn: Long? = null }
+    private val focusPause = AtomicReference<PendingPause?>(null)
+
     private var zeroConf: SoloistLogEvent.ZeroConf? = null
     private var pairingJob: Job? = null
     @Volatile private var pairingDeadline: Long? = null
@@ -216,6 +275,17 @@ class SoloistEngine(
     /** Soloist's whole output, in debuggable test builds only. */
     private val fullLog: SoloistFullLog? = if (host.fullLog) SoloistFullLog(host.home) else null
     @Volatile private var fullLogChecked = false
+    @Volatile private var playbackLogEpoch: Long? = null
+
+    /** Connect accepts delivery. Soloist answers separately on its socket. */
+    fun linkInternalTrack(enabled: Boolean) = !host.testBuild || enabled
+
+    fun connectPlay(request: SoloistPlayRequest, linkInternalTrack: Boolean = request.linkInternalTrack): String {
+        val link = this.linkInternalTrack(linkInternalTrack)
+        val body = SoloistMessages.connectPlay(request, link)
+        playbackLogEpoch?.let { fullLog?.play(request, link, it) }
+        return body
+    }
     private var expiryJob: Job? = null
     private var restartJob: Job? = null
     private var portJob: Job? = null
@@ -344,6 +414,11 @@ class SoloistEngine(
         runCatching { store.flushPendingClockFloor() }
     }
 
+    /** Cold start only. A real request still follows the chosen quality
+     * on every network and the regular admission checks in launch(). */
+    fun canWarmUp(): Boolean = host.quality() == SoloistQuality.LOSSLESS &&
+        host.online() && SoloistFallback.shouldRun(facts(), pairing = false)
+
     /** Starts Soloist if it should run and is not running. */
     @Synchronized
     fun start() {
@@ -352,6 +427,7 @@ class SoloistEngine(
             if (launching || process?.isAlive() == true) return
             launching = true
             launch = generation.incrementAndGet()
+            synchronized(booksLock) { queueBook = null }
         }
         background("soloist-launch") {
             try {
@@ -729,7 +805,7 @@ class SoloistEngine(
             }
             // Taken under the lock that forgetting the session takes too: what this run writes
             // to the whole log after a «Forget» (or a sign-out) is dropped, not a new file.
-            fullLog?.epoch()
+            fullLog?.epoch().also { playbackLogEpoch = it.takeUnless { pairing } }
         }
         background("soloist-log") { follow(started, launch, secret, pairing, fullLogEpoch) }
     }
@@ -815,8 +891,17 @@ class SoloistEngine(
         thread(name = "soloist-log-reader", isDaemon = true) {
             try {
                 running.output.bufferedReader().forEachLine { line ->
-                    full?.line(SoloistKeys.redact(line, key), epoch)
-                    for (event in SoloistLog.read(line)) {
+                    val events = SoloistLog.read(line)
+                    if (full != null) {
+                        // Three adjacent PCM fields look like a phone number to the
+                        // text filter. Only retain the parsed format, never the tail.
+                        val pcm = events.filterIsInstance<SoloistLogEvent.Pcm>().firstOrNull()
+                        val text = if (pcm == null) scrub(line, key) else {
+                            "SQPCM ${pcm.format} ${pcm.rate} ${pcm.channels}" + if (pcm.supported) "" else " unsupported"
+                        }
+                        full.line(text, epoch)
+                    }
+                    for (event in events) {
                         if (event is SoloistLogEvent.Expires && event.days <= 0) {
                             synchronized(lock) {
                                 if (generation.get() == launch && process === running && !expiredSaid) {
@@ -1179,15 +1264,45 @@ class SoloistEngine(
         socketAuthenticated = false
         val closing = channel
         channel = null
-        _status.update { it.copy(reconnecting = true) }
+        _status.update { it.copy(reconnecting = true, active = null) }
         closing?.close()
         val wait = socketRetryMs
         socketRetryMs = (wait * 2).coerceAtMost(SOCKET_RETRY_MAX_MS)
         watchPortFile(launch, socketPort, first = wait)
     }
 
+    internal fun requestFocusPause() {
+        focusPause.set(PendingPause(generation.get()))
+    }
+
+    /** A deliberate play supersedes even a pause that could not yet be sent. */
+    internal fun cancelPendingPause() = focusPause.set(null)
+
+    /** Called in command order, and again at authentication if the socket was lost. */
+    @Synchronized
+    internal fun flushFocusPause() {
+        val pause = focusPause.get() ?: return
+        val ticket = socketGeneration.get()
+        if (pause.launch != generation.get()) {
+            focusPause.compareAndSet(pause, null)
+            return
+        }
+        if (pause.sentOn == ticket || !socketAuthenticated || !accountConfirmed()) return
+        val opened = channel ?: return
+        pause.sentOn = ticket
+        if (!opened.send(SoloistMessages.pause())) socketLost(ticket, pause.launch)
+    }
+
+    @Synchronized
+    private fun finishFocusPause() {
+        val pause = focusPause.get() ?: return
+        if (pause.sentOn == socketGeneration.get()) focusPause.compareAndSet(pause, null)
+    }
+
     private fun refreshAfterReconnect() {
-        if (!_status.value.reconnecting || !socketAuthenticated || !accountConfirmed()) return
+        if (!socketAuthenticated || !accountConfirmed()) return
+        flushFocusPause()
+        if (!_status.value.reconnecting) return
         val opened = channel ?: return
         val launch = generation.get()
         val ticket = socketGeneration.get()
@@ -1208,19 +1323,31 @@ class SoloistEngine(
         if (!accountConfirmed()) return
         when (event) {
             is SoloistEvent.PlaybackState -> {
+                if (socketAuthenticated) confirmedState = Snapshot(socketGeneration.get(), ++stateRevision, event)
                 _status.update { it.copy(active = event.active ?: it.active, volume = event.volume ?: it.volume) }
                 event.status?.let(::onPlayback)
             }
+            is SoloistEvent.QueueChanged -> {
+                socketQueue = event.upcoming
+                lateRows?.takeIf { it.second.shownBy(event.upcoming) }?.let { (launch, _) ->
+                    lateRows = null
+                    proveQueue(launch)
+                    queueNote("set_queue applied late, internal lists back on")
+                }
+            }
+            is SoloistEvent.TrackChanged -> confirmedState = null
             is SoloistEvent.PlaybackChanged -> onPlayback(event.status)
             is SoloistEvent.DeviceChanged -> _status.update { it.copy(active = event.active ?: it.active) }
             is SoloistEvent.VolumeChanged -> _status.update { it.copy(volume = event.volume) }
             is SoloistEvent.Error -> diagnostics.add(SoloistDiagnostics.Event.SOCKET_ERROR)
             else -> Unit
         }
+        playbackLogEpoch?.let { fullLog?.reply(event, it) }
         _events.tryEmit(event)
     }
 
     private fun onPlayback(playback: String) {
+        if (playback == "paused" || playback == "idle") finishFocusPause()
         val expected = generation.get()
         val was = _status.value.playback
         _status.update { it.copy(playback = playback) }
@@ -1257,12 +1384,24 @@ class SoloistEngine(
      * anew by its log (Mix, S7; Square 705e9176 resets it with each play).
      */
     fun onPlaySent() {
+        cancelPendingPause()
         _status.update { it.copy(automix = false) }
     }
 
     /** Sends [message] (from [SoloistMessages]); false while control is unavailable. */
     @Synchronized
-    fun send(message: String): Boolean = send(message, socketGeneration.get())
+    fun send(message: String): Boolean {
+        if (message == SoloistMessages.play()) cancelPendingPause()
+        return send(message, socketGeneration.get())
+    }
+
+    /** Check again under the same lock as stop, after any wait on the worker. */
+    @Synchronized
+    fun sendCleanupPause(launch: Long, device: String, allowed: () -> Boolean) {
+        if (generation.get() == launch && status.value.deviceId == device && allowed()) {
+            send(SoloistMessages.pause())
+        }
+    }
 
     internal fun controlTicket(): Long? = socketGeneration.get().takeUnless { _status.value.reconnecting }
 
@@ -1476,6 +1615,8 @@ class SoloistEngine(
         File(host.home, "data").deleteRecursively()
         File(host.home, "cache").deleteRecursively()
         File(host.home, SoloistArgs.CONTROL_SOCKET).delete()
+        synchronized(booksLock) { queueBook = null }
+        host.home.listFiles()?.filter { it.name.startsWith("s2-") && it.isFile }?.forEach { it.delete() }
         // It may name the account: it goes with the session.
         fullLog?.delete() ?: SoloistFullLog.deleteIn(host.home)
         _status.value = SoloistStatus()

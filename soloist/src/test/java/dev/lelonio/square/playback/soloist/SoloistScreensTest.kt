@@ -204,9 +204,24 @@ class SoloistScreensTest {
     }
 
     @Test
+    fun `the page and its copy follow the phone time zone including summer time`() {
+        val previous = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Rome"))
+            val entries = listOf("2026-07-15", "2026-12-15").map {
+                val at = java.time.Instant.parse("${it}T13:54:00Z").toEpochMilli()
+                SoloistDiagnostics.Entry(at, SoloistDiagnostics.Kind.ENGINE, "started")
+            }
+            val lines = SoloistShareableLog.dump(entries, account = null).lines()
+            assertTrue(lines[0].startsWith("2026-07-15 15:54:00 +02:00"))
+            assertTrue(lines[1].startsWith("2026-12-15 14:54:00 +01:00"))
+        } finally { java.util.TimeZone.setDefault(previous) }
+    }
+
+    @Test
     fun `the dump keeps the newest lines within the limit`() {
         val entries = (1..50).map { SoloistDiagnostics.Entry(it * 1_000L, SoloistDiagnostics.Kind.ENGINE, "line $it") }
-        val dump = SoloistShareableLog.dump(entries, account = null, limitChars = 200)
+        val dump = SoloistShareableLog.dump(entries, account = null, limitChars = 200, zone = java.util.TimeZone.getTimeZone("UTC"))
         assertTrue(dump.length <= 200)
         assertTrue(dump.endsWith("engine line 50"))
         assertFalse(dump.contains("line 1\n"))

@@ -1472,7 +1472,7 @@ impl PlayerTrackLoader {
         // nothing in the log naming the format, "the quality setting does
         // nothing" could not be told apart from "this track only exists at
         // that quality" or "you have heard this one before".
-        info!("<{}> streaming as {:?}", audio_item.name, format);
+        info!("streaming as {format:?}");
 
         let bytes_per_second = self.stream_data_rate(format)?;
 

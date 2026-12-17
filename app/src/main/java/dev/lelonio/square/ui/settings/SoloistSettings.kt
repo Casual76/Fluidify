@@ -43,6 +43,7 @@ import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.lelonio.square.FluidifyExperiments
 import dev.lelonio.square.R
+import dev.lelonio.square.playback.SoloistQueueProbe
 import dev.lelonio.square.playback.soloist.BitPerfectBlock
 import dev.lelonio.square.playback.soloist.FallbackReason
 import dev.lelonio.square.playback.soloist.QualityChoice
@@ -57,7 +58,6 @@ import dev.lelonio.square.playback.soloist.SoloistRuntime
 import dev.lelonio.square.playback.soloist.SoloistSwitch
 import dev.lelonio.square.ui.soloist.SoloistSetup
 import dev.lelonio.square.ui.soloist.rememberSoloistGuideState
-import dev.lelonio.square.ui.theme.InkDim
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -171,12 +171,13 @@ internal fun SoloistPageContent() {
         }
     }
 
+    SoloistQueueProbe.Row()
     SoloistLogSection()
 
     Text(
         stringResource(R.string.soloist_page_note),
         style = MaterialTheme.typography.bodySmall,
-        color = InkDim,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
     )
 
@@ -220,7 +221,7 @@ private fun SoloistLogSection() {
             log.lines().takeLast(40).joinToString("\n").ifEmpty { stringResource(R.string.soloist_log_empty) },
             style = MaterialTheme.typography.bodySmall,
             fontFamily = FontFamily.Monospace,
-            color = InkDim,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
         )
     }
@@ -347,7 +348,7 @@ private fun QualityGroup(title: Int, chosen: QualityChoice, network: Boolean, on
                 stringResource(qualityLabel(auto)),
             ),
             style = MaterialTheme.typography.bodySmall,
-            color = InkDim,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
         )
     }
@@ -408,7 +409,7 @@ internal fun SoloistLicencesSection() {
         Text(
             stringResource(R.string.soloist_licences_spotify),
             style = MaterialTheme.typography.bodySmall,
-            color = InkDim,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
         )
     }

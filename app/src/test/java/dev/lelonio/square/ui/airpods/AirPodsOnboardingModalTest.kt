@@ -157,9 +157,11 @@ class AirPodsOnboardingModalTest {
         content(dark = dark, amoled = amoled, opaqueProbe = true)
         open()
         assertTextContrast(name, R.string.airpods_host_absent, compose.onNodeWithText(label(R.string.airpods_host_absent)))
-        for (id in listOf(R.string.airpods_feature_diagnostics_group, R.string.airpods_ui_connect_setup)) {
-            assertTextContrast(name, id, compose.onNodeWithText(label(id)).performScrollTo())
-        }
+        val diagnostics = R.string.airpods_feature_diagnostics_group
+        assertTextContrast(name, diagnostics, compose.onNodeWithText(label(diagnostics)).performScrollTo())
+        touch(compose.onNodeWithTag("airpods-open-Diagnostics").performScrollTo())
+        val setup = R.string.airpods_ui_connect_setup
+        assertTextContrast(name, setup, compose.onNodeWithText(label(setup)).performScrollTo())
         val noticeId = R.string.airpods_feature_exclusive_summary
         compose.onNodeWithText(label(noticeId)).assertDoesNotExist()
         touch(compose.onNodeWithTag("airpods-open-Setup").performScrollTo())

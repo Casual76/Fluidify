@@ -97,7 +97,7 @@ class AirPodsExplicitProfileAdmissionTest {
             // Opt-in exists, suppressed by an earlier transport failure (e.g. case close).
             controller.store.transaction {
                 it.copy(pocMigrationCompleted = true, start = StartState(enabled = true, consentGeneration = 7,
-                    suppressUntilExplicitResume = true, suppressReason = SuppressReason.START_FAILED)) to Unit
+                    interruption = SuppressReason.START_FAILED)) to Unit
             }.getOrThrow()
         }
         override fun close() {

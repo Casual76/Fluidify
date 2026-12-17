@@ -152,7 +152,7 @@ class AirPodsI01SelectionRecoveryTest {
         }
     }
 
-    @Test fun reselectingStoppedPairDoesNotGrantConsentAndDifferentSelectionStillStopsOwner() = runBlocking {
+    @Test fun changingSelectionReleasesOwnerWithoutInventingAStopOrGrantingConsent() = runBlocking {
         Fixture().use { f ->
             f.start(); val lease = f.lease()
             val other = PairAddress("AA:BB:CC:DD:EE:52")
@@ -160,7 +160,7 @@ class AirPodsI01SelectionRecoveryTest {
             assertTrue(lease.released); assertFalse(f.controller.hasAdmission())
             assertEquals(other, f.data().selectedPair)
             val stopped = f.data().start
-            assertEquals(SuppressReason.USER_STOP, stopped.suppressReason)
+            assertNull(stopped.suppressReason)
             assertTrue(f.controller.selectPair(other).isSuccess)
             assertEquals(stopped, f.data().start); assertEquals(1, f.context.starts.get())
         }
@@ -286,9 +286,7 @@ class AirPodsI01SelectionRecoveryTest {
         Fixture().use { f ->
             f.start()
             val oldService = Robolectric.buildService(AirPodsControlService::class.java).create()
-            ReflectionHelpers.setField(f.controller, "service", oldService.get())
-            ReflectionHelpers.setField(oldService.get(), "attachedOwner", f.controller)
-            ReflectionHelpers.setField(oldService.get(), "attachedStopAction", f.controller.serviceStopAction)
+            assertNotNull(oldService.get().bind(f.controller))
             try {
                 f.fail(); assertTrue(f.gate.cleanupUnconfirmed)
                 f.facts.profile = ProfileConnection.DISCONNECTED; f.controller.refresh(StartIngress.RECEIVER)

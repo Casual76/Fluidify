@@ -184,6 +184,15 @@ impl ContextResolver {
         self.queue.pop_front(); // remove used
     }
 
+    // A speculative load must not discard the current context's pending pages.
+    pub fn for_replacement(&self) -> Self {
+        Self {
+            session: self.session.clone(),
+            queue: VecDeque::new(),
+            unavailable_contexts: self.unavailable_contexts.clone(),
+        }
+    }
+
     pub fn clear(&mut self) {
         self.queue = VecDeque::new()
     }

@@ -45,6 +45,10 @@ class AirPodsC4HostCoordinationTest {
         HostProtocolFixture().use { f ->
             f.start()
             f.write(CommandProperty.CONVERSATION, PropertyValue.Number(1))
+            assertEquals(0, f.transport.count("04 00 04 00 09 00 28 01 00 00 00"))
+            assertFalse(f.host.state.value.pair.host.conversationDuck)
+            f.enableAutomations()
+            f.write(CommandProperty.CONVERSATION, PropertyValue.Number(1))
             f.sent(CommandProperty.CONVERSATION)
             val saved = f.owner.store.snapshot().getOrThrow().pairs.getValue(HostProtocolFixture.PAIR).host
             assertTrue(saved.conversationDuck); assertFalse(saved.conversationPause)
@@ -69,7 +73,7 @@ class AirPodsC4HostCoordinationTest {
         HostProtocolFixture().use { f ->
             f.start()
             runBlocking {
-                f.owner.configure { it.copy(host = it.host.copy(conversationPause = true,
+                f.owner.configure { it.copy(host = it.host.copy(automationsEnabled = true, conversationPause = true,
                     conversationDuck = false, conversationRelative = false, conversationVolumePercent = 33)) }.getOrThrow()
             }
             f.refresh()

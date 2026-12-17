@@ -216,19 +216,19 @@ class AirPodsForegroundRestoreTest {
         }
     }
 
-    @Test fun userRequestedExitIsConsumedAndSuppressedWithoutAcknowledgement() = runBlocking {
+    @Test fun processExitIsRecordedWithoutChangingAirPodsConsent() = runBlocking {
         Fixture().use { f ->
             val exit = f.userExit()
             f.history = ExitHistory.Available(listOf(exit))
             repeat(3) { f.controller.appOpened() }
-            f.assertNoAcquisition()
+            assertEquals(1, f.context.starts.get())
             val start = f.data().start
-            assertTrue(start.suppressUntilExplicitResume)
-            assertEquals(SuppressReason.USER_REQUESTED_EXIT, start.suppressReason)
+            assertFalse(start.suppressUntilExplicitResume)
+            assertNull(start.suppressReason)
             assertEquals(listOf(exit.key), start.consumedExits)
             assertTrue(start.explicitlyAcknowledged.isEmpty())
             assertEquals(7L, start.consentGeneration)
-            assertNull(start.marker)
+            assertNotNull(start.marker)
         }
     }
 
@@ -274,13 +274,12 @@ class AirPodsForegroundRestoreTest {
     }
 
     @Test fun productSetupPermissionBondAndConnectionRemainRequired() = runBlocking {
-        for (block in 0..5) Fixture().use { f ->
+        for (block in listOf(0, 1, 3, 4, 5)) Fixture().use { f ->
             when (block) {
                 0 -> f.entitled = false
                 1 -> f.controller.store.transaction {
                     it.copy(pairs = it.pairs + (f.pair to it.pairs.getValue(f.pair).copy(verification = null))) to Unit
                 }.getOrThrow()
-                2 -> f.controller.store.recordSetup(f.pair, PairVerification("A3063", "wrong-build", 1)).getOrThrow()
                 3 -> f.facts.permission = false
                 4 -> f.facts.bond = BondFact.BONDING
                 5 -> f.facts.profile = ProfileConnection.DISCONNECTED
@@ -351,7 +350,7 @@ class AirPodsForegroundRestoreTest {
             f.facts.profile = ProfileConnection.CONNECTED
             f.facts.callbacks.single().invoke()
             withTimeout(2_000) { opening.await() }
-            f.assertNoAcquisition()
+            if (change == 2) assertEquals(1, f.context.starts.get()) else f.assertNoAcquisition()
         }
     }
 

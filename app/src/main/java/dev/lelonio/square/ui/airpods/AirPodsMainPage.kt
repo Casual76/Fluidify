@@ -59,6 +59,9 @@ internal fun ColumnScope.MainPage(state: AirPodsUiState, dispatch: (AirPodsUiAct
     val device = identity?.takeIf { state.controlsReady }
 
     DeviceHeader(state)
+    if (state.allowed("setup.BLUETOOTH_PERMISSION")) {
+        Pane { SetupButton(state, SetupAction.BLUETOOTH_PERMISSION, R.string.airpods_feature_bluetooth_access, dispatch) }
+    }
     if (state.suppressed && state.allowed("setup.RESUME")) {
         Pane { SetupButton(state, SetupAction.RESUME, R.string.airpods_ui_resume, dispatch) }
     }
@@ -79,15 +82,11 @@ internal fun ColumnScope.MainPage(state: AirPodsUiState, dispatch: (AirPodsUiAct
         modifier = Modifier.testTag("airpods-information-needed"),
     )
 
-    if (!state.pair.host.automationsEnabled)
-        Text(stringResource(R.string.airpods_reason_automations_off), style = MaterialTheme.typography.bodySmall)
     MainSettingsFailure(state)
     if (state.surfaceAuthorized) DeviceGroups(state, device, dispatch, onOpen)
 
     // Fluidify's half: what the phone does, and what the pair needs before anything above exists.
     Pane {
-        OpenRow(R.string.airpods_ui_connect_setup, AirPodsSettingsPage.Setup, onOpen)
-        FluidListDivider()
         OpenRow(R.string.airpods_feature_automations_group, AirPodsSettingsPage.Automations, onOpen)
         FluidListDivider()
         // No "On"/"Off" beside this row: the bare word of an alternative between two editors
@@ -324,6 +323,8 @@ internal fun AirPodsUiState.conversationControlsEnabled(): Boolean = controlsRea
     val desired = state.domain.desired[spec.property]?.takeIf { it.wasRequestedIn(state.domain.generation) }
     // The current request gets priority, followed by availability and then the feature description.
     val subtitle = when {
+        spec.property == CommandProperty.CONVERSATION && !state.pair.host.automationsEnabled ->
+            stringResource(R.string.airpods_reason_automations_off)
         state.unreportedAudioSwitch(spec.property) != null -> stringResource(R.string.airpods_state_last_sent)
         desired?.status in setOf(DesiredStatus.QUEUED, DesiredStatus.WRITING, DesiredStatus.SENT) ->
             stringResource(R.string.airpods_state_awaiting_confirmation)

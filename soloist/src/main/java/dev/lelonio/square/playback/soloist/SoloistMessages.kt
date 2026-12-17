@@ -85,14 +85,14 @@ object SoloistMessages {
             "auth_state" -> SoloistEvent.AuthState(root.bool("logged_in") ?: false, root.bool("is_active"), root.str("device_name"))
             "playback_state" -> SoloistEvent.PlaybackState(
                 status = root.str("status"),
-                item = root.obj("item")?.let(::entity),
+                item = root.obj("item")?.let(::entity)?.takeIf { it.uri.isNotBlank() },
                 context = root.obj("context")?.let(::entity),
                 position = root.obj("position")?.let(::position),
                 volume = root.num("volume")?.toInt()?.coerceIn(0, 100),
                 active = root.bool("is_active"),
                 options = root.obj("options")?.let(::options),
             )
-            "track_changed" -> SoloistEvent.TrackChanged(root.obj("item")?.let(::entity))
+            "track_changed" -> SoloistEvent.TrackChanged(root.obj("item")?.let(::entity)?.takeIf { it.uri.isNotBlank() })
             "playback_changed" -> SoloistEvent.PlaybackChanged(root.str("status") ?: "idle")
             "volume_changed" -> root.num("volume")?.let { SoloistEvent.VolumeChanged(it.toInt().coerceIn(0, 100)) }
                 ?: SoloistEvent.Other(type)
@@ -179,23 +179,35 @@ object SoloistMessages {
     /**
      * Spotify Connect's `play` for Soloist's device, sent through librespot
      * (Square's SoloistEngine.playBody, fa0666d7): the list as the context's
-     * one page, the song to start at, where, and whether paused. A list of the
-     * app's own is the context [OWN_CONTEXT]. Commands say they come from
+     * one page, the song to start at, where, and whether paused. For an
+     * internal queue use the selected track as the link for this command
+     * only. A track link resolves to that track regardless of the page on
+     * Soloist. The player replaces the managed tail via Connect after
+     * the selected track is confirmed. Commands come from
      * Fluidify (`feature_identifier`), as the plan chose: honest, not passed
      * off as Spotify's own apps.
      */
-    fun connectPlay(request: SoloistPlayRequest): String {
-        val context = request.contextUri ?: OWN_CONTEXT
-        val index = request.index.coerceIn(0, (request.uris.size - 1).coerceAtLeast(0))
+    fun connectPlay(request: SoloistPlayRequest, linkInternalTrack: Boolean = request.linkInternalTrack): String {
+        val selected = request.index.coerceIn(0, request.uris.lastIndex.coerceAtLeast(0))
+        val track = request.uris.getOrNull(selected)
+        val real = SoloistContexts.spotifyContext(request.contextUri)
+        val single = real == null && linkInternalTrack
+        val context = real ?: requireNotNull(track?.takeIf { it.isNotBlank() }) {
+            "Missing Soloist play context and track"
+        }.takeIf { single }
+        val tracks = if (single) listOfNotNull(track) else request.uris
+        val index = if (single) 0 else selected
         return buildJsonObject {
             put("command", buildJsonObject {
                 put("endpoint", "play")
                 put("context", buildJsonObject {
-                    put("uri", context)
-                    put("url", "context://$context")
+                    if (context != null) {
+                        put("uri", context)
+                        put("url", "context://$context")
+                    }
                     put("metadata", buildJsonObject {})
                     put("pages", JsonArray(listOf(buildJsonObject {
-                        put("tracks", JsonArray(request.uris.map { uri -> buildJsonObject { put("uri", uri) } }))
+                        put("tracks", JsonArray(tracks.map { uri -> buildJsonObject { put("uri", uri) } }))
                     })))
                 })
                 put("play_origin", buildJsonObject {
@@ -205,30 +217,25 @@ object SoloistMessages {
                 put("options", buildJsonObject {
                     put("skip_to", buildJsonObject {
                         put("track_index", index)
-                        request.uris.getOrNull(index)?.let { uri ->
-                            // Connect prefers the URI over the index when both are given.
-                            // Use the index alone for a repeated occurrence in a handover.
-                            if (request.orderedRepeat == null || request.uris.count { it == uri } == 1) {
-                                put("track_uri", uri)
-                            }
+                        // Connect prefers a URI, which would pick the first copy after an edit.
+                        if (track != null && tracks.indexOf(track) == tracks.lastIndexOf(track)) {
+                            put("track_uri", track)
                         }
                     })
                     put("seek_to", request.positionMs.coerceAtLeast(0))
                     put("initially_paused", request.paused)
-                    request.orderedRepeat?.let { repeat ->
-                        put("player_options_override", buildJsonObject {
-                            put("shuffling_context", false)
-                            put("repeating_context", repeat == androidx.media3.common.Player.REPEAT_MODE_ALL)
-                            put("repeating_track", repeat == androidx.media3.common.Player.REPEAT_MODE_ONE)
-                        })
-                    }
+                    // A missing flag retains the previous device setting. In
+                    // particular, context repeat loops a one-track page forever.
+                    val repeat = request.orderedRepeat ?: request.repeatMode
+                    put("player_options_override", buildJsonObject {
+                        put("shuffling_context", real != null && request.orderedRepeat == null && request.shuffleContext)
+                        put("repeating_context", !single && repeat == androidx.media3.common.Player.REPEAT_MODE_ALL)
+                        put("repeating_track", repeat == androidx.media3.common.Player.REPEAT_MODE_ONE)
+                    })
                 })
             })
         }.toString()
     }
-
-    /** The context of a list the app made itself (Square's was `spotify:internal:square`). */
-    const val OWN_CONTEXT = "spotify:internal:fluidify"
 
     fun addToQueue(uri: String) = command("add_to_queue") { field("uri", JsonPrimitive(uri)) }
     fun activate() = command("activate")

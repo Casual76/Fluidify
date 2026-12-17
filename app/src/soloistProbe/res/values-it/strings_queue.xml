@@ -1,0 +1,4 @@
+<resources>
+    <string name="soloist_probe_track_link">S2 · Collega il brano scelto</string>
+    <string name="soloist_probe_track_link_note">Dal prossimo Play di una lista interna. Acceso avvia il brano e aggiunge i successivi in coda. Spento invia la pagina senza collegamento.</string>
+</resources>

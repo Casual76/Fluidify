@@ -14,6 +14,16 @@ use std::ops::Deref;
 /// load, minus the load. See [`Spirc::adopt`](crate::Spirc::adopt).
 #[derive(Debug, Clone)]
 pub struct AdoptRequest {
+    /// Handover in which the snapshot was taken.
+    pub generation: u64,
+    /// Recheck ownership and hold it through activation, never across network I/O.
+    pub admit: fn(u64) -> Option<std::sync::MutexGuard<'static, u64>>,
+    /// Restore the options with this adoption, so revoked commands leave no follow-ups.
+    pub shuffle: bool,
+    /// Repeat this track.
+    pub repeat_track: bool,
+    /// Repeat the whole context.
+    pub repeat_context: bool,
     /// The playlist or album the tracks came from, when there is one.
     pub context_uri: Option<String>,
     /// The whole queue, in playing order.
@@ -28,6 +38,14 @@ pub struct AdoptRequest {
     pub duration_ms: u32,
     /// Whether it is making sound.
     pub playing: bool,
+}
+
+impl AdoptRequest {
+    /// Apply a queued adoption at the point where it would activate the device.
+    pub fn execute<R>(self, activate: impl FnOnce(Self) -> R) -> Option<R> {
+        let _ownership = (self.admit)(self.generation)?;
+        Some(activate(self))
+    }
 }
 
 /// LOCAL PATCH: told whenever the account answers a state update with its
@@ -76,6 +94,9 @@ pub(super) enum PlayContext {
 pub struct LoadRequestOptions {
     /// LOCAL PATCH (Fluidify): never populated by remote/untagged commands.
     pub restore_nonce: Option<String>,
+    /// Account flags to restore after a local load, under its playback grant.
+    /// The caller already supplied the order, unlike a remote shuffle request.
+    pub local_options: Option<Options>,
     /// Whether the given tracks should immediately start playing, or just be initially loaded.
     pub start_playing: bool,
     /// Start the playback at a specific point of the track.

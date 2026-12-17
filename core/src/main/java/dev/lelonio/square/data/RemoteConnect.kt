@@ -80,10 +80,10 @@ object RemoteConnect {
      * [soloistActive], which follow the cluster a moment late. False in manual
      * offline mode, which has no account to take anything from.
      */
-    fun anotherDeviceNow(): Boolean {
+    fun anotherDeviceNow(localSoloist: String? = soloistId): Boolean {
         val permit = runCatching { SpotifyNetworkPolicy.capture() }.getOrNull() ?: return false
         return runCatching {
-            permit.dispatch { isAnotherDevice(NativeBridge.playbackElsewhereDevice, soloistId) }
+            permit.dispatch { isAnotherDevice(NativeBridge.playbackElsewhereDevice, localSoloist) }
         }.getOrDefault(false)
     }
 
@@ -240,7 +240,6 @@ object RemoteConnect {
     private fun refreshAdmitted(permit: SpotifyNetworkPolicy.Permit) {
         if (ownId.isEmpty()) {
             ownId = NativeBridge.deviceId()
-            android.util.Log.i(TAG, "this device is $ownId")
         }
 
         permit.check()
@@ -536,11 +535,11 @@ object RemoteConnect {
      */
     fun removeFromQueue(deviceId: String, item: RemoteQueueItem) {
         if (item.uid.isEmpty()) {
-            android.util.Log.w(TAG, "no uid for ${item.uri}; cannot edit that queue")
+            android.util.Log.w(TAG, "cannot edit a queue row without a uid")
             return
         }
         runCatching { SpotifyNetworkPolicy.capture().dispatch { NativeBridge.remoteQueueEdit(deviceId, "remove", item.uid) } }
-            .onFailure { android.util.Log.w(TAG, "could not remove ${item.uri}", it) }
+            .onFailure { android.util.Log.w(TAG, "could not remove queued item: ${it.javaClass.simpleName}") }
     }
 
     /**
@@ -553,12 +552,12 @@ object RemoteConnect {
      */
     fun moveInQueue(deviceId: String, item: RemoteQueueItem, before: RemoteQueueItem?) {
         if (item.uid.isEmpty()) {
-            android.util.Log.w(TAG, "no uid for ${item.uri}; cannot edit that queue")
+            android.util.Log.w(TAG, "cannot edit a queue row without a uid")
             return
         }
         runCatching {
             SpotifyNetworkPolicy.capture().dispatch { NativeBridge.remoteQueueEdit(deviceId, "move", item.uid, before?.uid.orEmpty()) }
-        }.onFailure { android.util.Log.w(TAG, "could not move ${item.uri}", it) }
+        }.onFailure { android.util.Log.w(TAG, "could not move queued item: ${it.javaClass.simpleName}") }
     }
 
     fun setShuffle(deviceId: String, shuffle: Boolean) =
@@ -620,7 +619,7 @@ object RemoteConnect {
             if (outcome.isSuccess) return true
             failure = outcome.exceptionOrNull()
         }
-        android.util.Log.w(TAG, "transfer refused: ${failure?.message}")
+        android.util.Log.w(TAG, "transfer refused: ${failure?.javaClass?.simpleName}")
         // The "transfer" player command, as a last resort for a device the transfer call does not
         // reach. It carries no state: a librespot device (the watch) refuses it with a 400, which
         // used to be the error reported, hiding the real one above.

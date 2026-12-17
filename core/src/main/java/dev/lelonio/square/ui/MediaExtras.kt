@@ -26,6 +26,9 @@ const val EXTRA_QUEUE_CYCLE_ANCHOR = "dev.lelonio.square.QUEUE_CYCLE_ANCHOR"
 /** What to show the listener: "Playlist · Estate 2025", "Ricerca". */
 const val EXTRA_CONTEXT_LABEL = "dev.lelonio.square.CONTEXT_LABEL"
 
+/** Track that supplied the artist credits in merged Media3 metadata. */
+const val EXTRA_ARTIST_MEDIA_ID = "dev.lelonio.square.ARTIST_MEDIA_ID"
+
 /** The first artist's own uri, so the player's second line can be opened. */
 const val EXTRA_ARTIST_URI = "dev.lelonio.square.ARTIST_URI"
 
