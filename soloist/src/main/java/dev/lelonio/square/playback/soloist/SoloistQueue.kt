@@ -252,14 +252,70 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
 
     /** The items [change] gives back something for take its place. */
     internal fun replaceItems(change: (T) -> T?) {
-        list = list?.map { change(it) ?: it }
+        val remade = java.util.IdentityHashMap<T, T>()
+        list = list?.map { item -> change(item)?.also { remade[item] = it } ?: item }
+        if (remade.isNotEmpty()) sorted = sorted?.map { remade[it] ?: it }
     }
 
-    /** The songs after the one playing, in no order. */
-    internal fun shuffleRest() {
-        val items = list ?: return
-        val after = items.drop(listIndex + 1)
-        list = items.take(listIndex + 1) + after.filter(manual) + after.filterNot(manual).shuffled()
+    /** The list's own songs as they were before a shuffle, to go back to. Null when there was none. */
+    private var sorted: List<T>? = null
+    internal val shuffled get() = sorted != null
+
+    /** The order shown was made here, not by the device. */
+    internal var shuffledHere = false
+        private set
+
+    /** Just asked for, and not sent yet: a shuffle already on is still to be given to it. */
+    internal var fresh = false
+
+    /** The order shown now is the one to go back to: the device is about to give another. */
+    internal fun rememberOrder() { if (sorted == null) sorted = page() }
+    internal fun forgetOrder() { sorted = null }
+
+    /** The list in no order, from the song playing on, or as it was before. Null: there is no such order to go back to. */
+    internal fun shuffle(on: Boolean): Unit? {
+        val items = list?.takeIf { it.isNotEmpty() } ?: return Unit
+        val now = items[listIndex]
+        val users = userRows()
+        if (on) {
+            rememberOrder()
+            list = listOf(now) + users + page().filter { it !== now }.shuffled()
+            listIndex = 0
+            shuffledHere = true
+            return Unit
+        }
+        val before = sorted ?: return null
+        val here = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<T, Boolean>()).apply { addAll(page()) }
+        val songs = before.filter(here::remove).toMutableList()
+        // Put in since: after the song it follows here.
+        page().let { page ->
+            page.forEachIndexed { i, item ->
+                if (here.remove(item)) songs.add(songs.indexOfFirst { it === page.getOrNull(i - 1) } + 1, item)
+            }
+        }
+        var at = songs.indexOfFirst { it === now }
+        if (at < 0) {
+            // A song queued by hand: where it came in, after the list's last one played.
+            at = songs.indexOfFirst { it === items.take(listIndex).lastOrNull { item -> !manual(item) } } + 1
+            songs.add(at, now)
+        }
+        list = songs.take(at + 1) + users + songs.drop(at + 1)
+        listIndex = at
+        sorted = null
+        shuffledHere = false
+        return Unit
+    }
+
+    /** The order to go back to and, for each song shown, its place there. The songs
+     * queued by hand have none, and come last. Null when it is the one shown. */
+    internal fun originalOrder(): Pair<List<T>, List<Int>>? {
+        val items = list ?: return null
+        val before = sorted ?: return null
+        val places = java.util.IdentityHashMap<T, Int>()
+        val shown = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<T, Boolean>()).apply { addAll(items) }
+        val order = (before.filter(shown::contains) + items.filter { item -> before.none { it === item } })
+        order.forEachIndexed { i, item -> places[item] = i }
+        return (order to items.map { places.getValue(it) }).takeIf { places.size == items.size && order.size == items.size }
     }
 
     /** Goes to row [at]. Songs queued by hand that have been played, up to row
@@ -316,6 +372,10 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
             edited = before.edited
         }
     }
+
+    /** [was] again, for the list as it is now. */
+    internal fun requestNow(was: SoloistPlayRequest) =
+        (playRequest(list.orEmpty(), listIndex, was.positionMs, was.paused, was.orderedRepeat) as SoloistCommand.Play).request
 
     private fun playRequest(items: List<T>, index: Int, at: Long, paused: Boolean, repeat: Int? = null): SoloistCommand {
         // Manual additions are in the queue, never also in a context page.
@@ -473,6 +533,9 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         if (items.isNotEmpty() && retained.isNotEmpty() && items.none(manual)) updateUsers(retained)
         context = contextUri
         edited = false
+        sorted = null
+        shuffledHere = false
+        fresh = true
         soloistContext = null
         theirs = false
         autoplay.clear()
@@ -487,13 +550,15 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         return if (requested) flush() else emptyList()
     }
 
-    fun stageHandover(items: List<T>, index: Int, positionMs: Long, contextUri: String?, repeatMode: Int) {
+    /** [original]: for each of [items] its place before they were shuffled. */
+    fun stageHandover(items: List<T>, index: Int, positionMs: Long, contextUri: String?, repeatMode: Int, original: List<Int>? = null) {
         stop()
         current = null
         status = null
         smartShuffle = false
         setItems(items, index, positionMs, contextUri)
         orderedRepeat = repeatMode
+        if (original?.size == items.size) sorted = items.indices.sortedBy(original::get).map(items::get).filterNot(manual)
     }
 
     /** Hold an interrupted Play until the next permitted play. */

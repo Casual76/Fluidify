@@ -1253,7 +1253,7 @@ class PlaybackService : MediaLibraryService() {
         val candidate = soloistLink.newPlayer(mainLooper)
         try {
             candidate.stageHandover(items, selection.index, source.currentPosition.coerceAtLeast(0), context,
-                source.shuffleModeEnabled, source.repeatMode)
+                source.shuffleModeEnabled, source.repeatMode, queue?.shuffleOrder)
             if (!source.isLocalPlaybackRequested) {
                 swapPlayerOwned(PlayerKind.SOLOIST, restore = false, preparedSoloist = candidate)
                 return
@@ -2771,8 +2771,10 @@ class PlaybackService : MediaLibraryService() {
             playbackStore.clear()
             return
         }
-        val tracks = (0 until count).map { index ->
-            val item = player.getMediaItemAt(index)
+        // Soloist's timeline is in playback order, as librespot's. Saved as that one: before the shuffle.
+        val original = (player as? SoloistPlayer)?.originalOrder()?.takeIf { it.first.size == count }
+        val items = original?.first ?: (0 until count).map(player::getMediaItemAt)
+        val tracks = items.map { item ->
             val metadata = item.mediaMetadata
             CatalogTrack(
                 uri = item.mediaId,
@@ -2787,7 +2789,7 @@ class PlaybackService : MediaLibraryService() {
                 artworkUrl = metadata.artworkUri?.toString(),
             )
         }
-        val shuffleOrder = if (player.shuffleModeEnabled) i05TimelineOrder(player) else null
+        val shuffleOrder = original?.second ?: if (player.shuffleModeEnabled) i05TimelineOrder(player) else null
         val anchorInTimeline = (0 until count).firstOrNull { index ->
             player.getMediaItemAt(index).mediaMetadata.extras
                 ?.getBoolean(dev.lelonio.square.ui.EXTRA_QUEUE_CYCLE_ANCHOR) == true
@@ -2798,11 +2800,11 @@ class PlaybackService : MediaLibraryService() {
                 tracks = tracks,
                 shuffleOrder = shuffleOrder,
                 manualIndices = if (player is SoloistPlayer) (0 until count).filter {
-                    player.getMediaItemAt(it).mediaMetadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT) == true
+                    items[it].mediaMetadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT) == true
                 }.toSet() else emptySet(),
-                index = shuffleOrder?.indexOf(player.currentMediaItemIndex)?.takeIf { it >= 0 }
+                index = shuffleOrder?.takeIf { original == null }?.indexOf(player.currentMediaItemIndex)?.takeIf { it >= 0 }
                     ?: player.currentMediaItemIndex,
-                cycleAnchorIndex = shuffleOrder?.indexOf(anchorInTimeline)?.takeIf { it >= 0 }
+                cycleAnchorIndex = shuffleOrder?.takeIf { original == null }?.indexOf(anchorInTimeline)?.takeIf { it >= 0 }
                     ?: anchorInTimeline,
                 positionMs = player.currentPosition.coerceAtLeast(0),
                 repeatMode = player.repeatMode,

@@ -345,6 +345,9 @@ class SoloistPlayer(
     private var requestedRepeat = Player.REPEAT_MODE_OFF
     private var requestedShuffle = false
 
+    /** The device's own shuffle since the last Play, while the list is one of the app's. Null until it says. */
+    private var deviceShuffle: Boolean? = null
+
     init {
         main.launch {
             var reconnecting = false
@@ -420,11 +423,21 @@ class SoloistPlayer(
             val late = stepped
             // A song Soloist's own version of the playlist doesn't have: the list goes row by row.
             // Just found out, it does whatever is remembered: never a second Play of the same context.
-            val absent = rowByRow || command.request.let { (it.contextUri.orEmpty() to it.uris.getOrNull(it.index)) in engine.missing }
+            val again = rowByRow
+            val absent = again || command.request.let { (it.contextUri.orEmpty() to it.uris.getOrNull(it.index)) in engine.missing }
             rowByRow = false
-            if (absent && requestedShuffle && command.request.orderedRepeat == null) queue.shuffleRest()
-            val request = command.request.copy(
-                contextUri = command.request.contextUri.takeUnless { absent },
+            val own = absent || command.request.internalList
+            var asked = command.request
+            if (requestedShuffle && asked.orderedRepeat == null && queue.appItem?.mediaId == asked.uris.getOrNull(asked.index)) {
+                // Only a context is shuffled by the device. This list is to be shuffled here, and only once.
+                if (own && (queue.fresh || again && !queue.shuffledHere)) {
+                    queue.shuffle(true)
+                    asked = queue.requestNow(asked)
+                } else if (!own) queue.rememberOrder()
+            }
+            queue.fresh = false
+            val request = asked.copy(
+                contextUri = asked.contextUri.takeUnless { absent },
                 linkInternalTrack = sender.linkInternalTrack(),
                 repeatMode = requestedRepeat,
                 shuffleContext = requestedShuffle,
@@ -1113,8 +1126,18 @@ class SoloistPlayer(
         }
         if (event is SoloistEvent.PlaybackState) {
             event.options?.let { options ->
+                // From a PC, on a list of the app's: the device has nothing to shuffle, the list does. Every Play
+                // of ours turns it off there, so only what changes since is somebody's wish.
+                if (managed && starting == null && options.shuffle != null) {
+                    if (deviceShuffle == false && options.shuffle) shuffleHere(true)
+                    else if (deviceShuffle == true && !options.shuffle) shuffleHere(false)
+                    deviceShuffle = options.shuffle
+                }
                 if (!preserveOrder) {
-                    if (starting == null && options.shuffle != null && options.shuffle != shuffle) checkSoon()
+                    if (starting == null && options.shuffle != null && options.shuffle != shuffle) {
+                        if (options.shuffle) queue.rememberOrder() else queue.forgetOrder()
+                        checkSoon()
+                    }
                     shuffle = options.shuffle ?: shuffle
                     smart = options.smartShuffle ?: smart
                     // Turned on or off on a PC, it is what the next Play from here asks for too.
@@ -1454,9 +1477,10 @@ class SoloistPlayer(
         }
     }
 
-    /** Stage a known local queue without sending play or changing options on the account. */
+    /** Stage a known local queue without sending play or changing options on the account.
+     * [original]: for each of [items], when they are shuffled, its place in the list they come from. */
     fun stageHandover(items: List<MediaItem>, index: Int, positionMs: Long,
-        contextUri: String?, shuffled: Boolean, repeatMode: Int) {
+        contextUri: String?, shuffled: Boolean, repeatMode: Int, original: List<Int>? = null) {
         clearSelection()
         handoverWaitsForPlay = true
         handoverOrder = true
@@ -1467,9 +1491,15 @@ class SoloistPlayer(
         smart = false
         repeat = repeatName(repeatMode)
         position = still(positionMs)
-        queue.stageHandover(items.map { if (isManual(it)) occurrence(it) else it }, index, positionMs, contextUri, repeatMode)
+        queue.stageHandover(items.map { if (isManual(it)) occurrence(it) else it }, index, positionMs, contextUri, repeatMode,
+            original.takeIf { shuffled })
         invalidateState()
     }
+
+    /** The list as it was before the shuffle, with each shown song's place in it: what is
+     * saved, so that shuffle can be turned off after a restart or on librespot as well. */
+    fun originalOrder(): Pair<List<MediaItem>, List<Int>>? =
+        queue.takeIf { it.shownInApp && shuffle }?.originalOrder()?.let { (items, order) -> items.map(::given) to order }
 
     fun adoptExternalPlayback() {
         if (!handoverWaitsForPlay) return
@@ -1950,6 +1980,7 @@ class SoloistPlayer(
         unsettled = false
         verified = false
         ordered = false
+        deviceShuffle = null
         askedAt = null
         if (steps.isNotEmpty()) stepped = steps.toSet()
         steps.clear()
@@ -1998,6 +2029,11 @@ class SoloistPlayer(
     private fun applyShuffle(nextShuffle: Boolean, nextSmart: Boolean) {
         val ticket = engine.controlTicket() ?: return
         val wasSmart = smart
+        // A list of the app's is shuffled here: for the device it is one song, with others queued.
+        if (managed || playedContext == null && queue.appItem != null && queue.contextUri.let(SoloistContexts::spotifyContext) == null && !queue.theirs) {
+            return shuffleHere(nextShuffle)
+        }
+        if (nextShuffle) queue.rememberOrder() else queue.forgetOrder()
         requestedShuffle = nextShuffle
         handoverOrder = false
         shuffle = nextShuffle
@@ -2018,6 +2054,27 @@ class SoloistPlayer(
             send(listOf(SoloistCommand.Socket(SoloistMessages.setShuffle(nextShuffle))), ticket)
         }
         checkSoon()
+    }
+
+    /** A list of the app's, shuffled from the song playing on or put back as it was. With nothing
+     * to put back (a list that came here shuffled), it stays as it is, and so does the button. */
+    private fun shuffleHere(on: Boolean) {
+        if (on != shuffle || on != queue.shuffled) {
+            if (!on && queue.shuffle(false) == null) return invalidateState()
+            if (on && !queue.shuffled) queue.shuffle(true)
+        }
+        requestedShuffle = on
+        handoverOrder = false
+        shuffle = on
+        smart = false
+        SoloistShuffle.wanted = false
+        SoloistShuffle.smart.value = false
+        // Waiting for play, or on its way: the check that follows sends the songs in the new order.
+        if (queue.hasPending || !managed) return invalidateState()
+        changed = true
+        verified = false
+        if (starting == null) check()
+        invalidateState()
     }
 
     /** Another order is on its way, and no word of Soloist's has to say when it is there. */

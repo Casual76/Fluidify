@@ -38,6 +38,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -3712,6 +3713,94 @@ class SoloistLostListPlayerTest {
         assertEquals(2, r.plays.size)
         assertTrue(d.repeatContext)
         assertEquals(androidx.media3.common.Player.REPEAT_MODE_ALL, r.player.repeatMode)
+    }
+
+    /** R6. Shuffle on the app's own lists: every song once, the one queued by hand first, and back in order. */
+    @Test fun shuffleOnASearchShufflesItAndTurningItOffPutsItBack() {
+        val all = androidx.media3.common.Player.REPEAT_MODE_ALL
+        val list = (1..20).map(::track)
+        for (repeat in listOf(0, all)) for (fromPc in listOf(false, true)) live { r, d ->
+            fun shuffle(on: Boolean) {
+                if (fromPc) r.hear(d.live(SoloistMessages.setShuffle(on))) else r.player.shuffleModeEnabled = on
+                r.waitMs(6_000)
+                assertEquals(on, r.player.shuffleModeEnabled)
+            }
+            r.player.repeatMode = repeat
+            r.touch((1..20).toList(), at = 4, context = null)
+            r.waitMs(5_000)
+            r.addManual(90)
+            r.waitMs(3_000)
+            shuffle(true)
+            assertEquals(track(90), r.coming().first())
+            val order = r.coming().drop(1)
+            assertEquals("every song, once", (list - track(5)).toSet() to 19, order.toSet() to order.size)
+            assertNotEquals(list - track(5), order)
+            assertEquals(order, d.future.drop(1).take(19))
+            r.agrees(d)
+            assertEquals("the song does not start again", 1, r.plays.size)
+            // The song by hand, then one of the list, taken out along the way.
+            repeat(2) { r.player.seekToNextMediaItem(); r.waitMs(3_000) }
+            assertEquals(order.first(), d.uri)
+            r.player.removeMediaItem(2)
+            r.waitMs(3_000)
+            r.agrees(d)
+            shuffle(false)
+            val left = list - order[1]
+            assertEquals(left, r.shown())
+            assertEquals(left.drop(left.indexOf(d.uri) + 1), r.coming())
+            r.agrees(d)
+            assertEquals(0, r.failures)
+            assertEquals(1, r.plays.size)
+        }
+    }
+
+    /** R6. A search, and a playlist theirs lacks the song of, touched with shuffle already on. */
+    @Test fun aListTouchedWithShuffleOnIsShuffled() {
+        for (context in listOf(null, MIX)) live { r, d ->
+            r.touch(listOf(30, 31, 32), at = 0)
+            r.waitMs(5_000)
+            r.player.shuffleModeEnabled = true
+            r.waitMs(5_000)
+            d.catalog[MIX] = tracks(41, 42)
+            r.touch((1..20).toList(), at = 4, context = context)
+            r.waitMs(8_000)
+            assertEquals(track(5), d.uri)
+            assertTrue(r.player.shuffleModeEnabled)
+            assertEquals((1..20).map(::track).toSet(), r.shown().toSet())
+            assertNotEquals((6..20).map(::track), r.coming().take(15))
+            r.agrees(d)
+            // A row of it: the order stays.
+            val shown = r.shown()
+            r.player.seekTo(7, 0L)
+            r.waitMs(6_000)
+            assertEquals(shown, r.shown())
+            assertEquals(shown[7], d.uri)
+            r.player.shuffleModeEnabled = false
+            r.waitMs(6_000)
+            assertEquals((1..20).map(::track), r.shown())
+            r.agrees(d)
+            assertEquals(0, r.failures)
+        }
+    }
+
+    /** R6. A playlist shuffled by librespot comes with the order it had, and goes back with it. */
+    @Test fun aShuffledHandoverKnowsTheOrderItHad() = live { r, d ->
+        val order = listOf(5, 2, 8, 1, 7, 3, 6, 4)
+        val songs = items(*order.toIntArray())
+        r.player.stageHandover(songs, 1, 0, null, true, 0, original = order.map { it - 1 })
+        r.player.play()
+        r.waitMs(6_000)
+        assertEquals(track(2), d.uri)
+        val (original, places) = requireNotNull(r.player.originalOrder())
+        assertEquals((1..8).map(::track), original.map { it.mediaId })
+        assertEquals(r.shown(), places.map { original[it].mediaId })
+        r.player.shuffleModeEnabled = false
+        r.waitMs(6_000)
+        assertEquals((1..8).map(::track), r.shown())
+        assertEquals((3..8).map(::track), r.coming())
+        r.agrees(d)
+        assertEquals(null, r.player.originalOrder())
+        assertEquals(1, r.plays.size)
     }
 
     // ------------------------------------------------------------ REVISIONE SOLOIST 8
