@@ -1929,12 +1929,16 @@ private fun pillSign(size: FluidGlassSize): Dp = if (size == FluidGlassSize.Larg
 private fun <T> rememberOneAtATime(wanted: List<T>): List<T> {
     val still = dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy.current.reducedMotion
     var shown by remember { mutableStateOf(wanted) }
+    // Outlives the effect: a second answer that comes while the first button is still on its way starts
+    // this over, and the wait is the first button's, not the answer's.
+    val free = remember { longArrayOf(0L) }
     LaunchedEffect(wanted, still) {
         shown = if (still) wanted else shown.filter { it in wanted }
         for (next in wanted) {
             if (next in shown) continue
+            kotlinx.coroutines.delay(free[0] - androidx.compose.runtime.withFrameMillis { it })
             shown = wanted.filter { it in shown || it == next }
-            kotlinx.coroutines.delay(NEXT_BUTTON_MS)
+            free[0] = androidx.compose.runtime.withFrameMillis { it } + NEXT_BUTTON_MS
         }
     }
     return if (still) wanted else wanted.filter { it in shown }

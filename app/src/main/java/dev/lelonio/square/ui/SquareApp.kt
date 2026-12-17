@@ -2494,6 +2494,8 @@ fun SquareApp(
                 val panelMiniHeight = remember { floatArrayOf(0f) }
 
                 if (showPanel && chrome > 0.01f) {
+                    // A panel that goes while it is held (the queue ends) never hears the finger leave.
+                    DisposableEffect(Unit) { onDispose { panelDragging.value = false } }
                     Box(
                         Modifier
                             .align(Alignment.CenterEnd)
