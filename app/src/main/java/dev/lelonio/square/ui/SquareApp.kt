@@ -1,6 +1,5 @@
 package dev.lelonio.square.ui
 
-import dev.lelonio.square.ui.library.CapsuleFace
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -1971,8 +1970,9 @@ fun SquareApp(
                                             }
                                         }
                                     },
-                                    onMenuAt = menuAt@{ bounds ->
-                                        val uri = playlist.uri ?: return@menuAt
+                                    // The rows of the menu the bar's dots become; the page
+                                    // with nothing open has no dots.
+                                    pageActions = playlist.uri?.let { uri -> {
                                         // What the menu is allowed to offer, from
                                         // the page that knows: whose list this is,
                                         // and whether it is in the library at all.
@@ -1982,7 +1982,7 @@ fun SquareApp(
                                             artworkUrl = playlist.artworkUrl,
                                         )
                                         val editable = playlist.isEditablePlaylist(viewModel.canEditPlaylists && !offlineNow)
-                                        val actions = buildList {
+                                        buildList {
                                             if (playlist.collectionQueueTracks() != null) add(
                                                 dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
                                                     label = queueCollectionLabel,
@@ -2047,23 +2047,7 @@ fun SquareApp(
                                                 ) { menus.askDelete(target) },
                                             )
                                         }
-                                        if (actions.isNotEmpty()) {
-                                            morphMenu.open(
-                                                bounds,
-                                                null,
-                                                null,
-                                                actions,
-                                                // The capsule's own face, so
-                                                // the last frame of the return
-                                                // journey hands the pixel back
-                                                // to something identical
-                                                // instead of swapping one dots
-                                                // icon for share-and-dots.
-                                                content = { CapsuleFace() },
-                                            )
-                                        }
-                                    },
-                                    menuShown = { morphMenu.isOnScreen },
+                                    } },
                                 )
                             }
                         }
