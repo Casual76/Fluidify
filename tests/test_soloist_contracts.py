@@ -16,6 +16,9 @@ class SoloistContracts(unittest.TestCase):
         # Only this crate's lines: librespot's can hold the account and whole payloads.
         self.assertIn(".filter_level(log::LevelFilter::Off)", init)
         self.assertEqual(1, init.count(".filter_module("))
+        # And no song in them, whatever an error quotes.
+        self.assertIn("out.write_str(&without_uris(&line))", init)
+        self.assertNotIn("the player is on {uri}", (NATIVE / "src/engine.rs").read_text())
         # A library of its own, which only the debug variant has among its sources.
         gradle = (ROOT / "core/build.gradle.kts").read_text()
         self.assertEqual(['    if (nativeLog) sourceSets["debug"].jniLibs.srcDir(nativeLogLibs)'],

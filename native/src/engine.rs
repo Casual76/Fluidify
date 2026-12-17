@@ -2921,7 +2921,7 @@ fn prepare_adoption() -> EngineResult<AdoptRequest> {
 
     let uris = QUEUE.lock().map(|queue| queue.clone()).unwrap_or_default();
     let index = queue_row(&uris, &uri)
-        .ok_or_else(|| format!("the player is on {uri}, which the queue does not hold"))?;
+        .ok_or("the player is on a song the queue does not hold")?;
     let context = current_context();
     Ok(AdoptRequest {
         generation,
