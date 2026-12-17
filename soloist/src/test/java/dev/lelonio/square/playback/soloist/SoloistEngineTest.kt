@@ -1183,6 +1183,18 @@ class SoloistEngineTest {
         assertFalse(setup(emptyList(), user = null).engine.canWarmUp())
     }
 
+    @Test fun theNamesOfTheSongsGoWithTheAccount() {
+        val s = setup(listOf(running to 0), holding = true)
+        try {
+            s.engine.start()
+            s.engine.waitForLog("socket") { s.socket.callbacks.isNotEmpty() }
+            s.socket.callbacks.single().first("""{"type":"track_changed","item":{"uri":"spotify:track:abc","decorations":{"identity":{"name":"A song"}}}}""")
+            assertEquals("A song", s.engine.named("spotify:track:abc")?.name)
+            s.engine.forgetPairing()
+            assertNull(s.engine.named("spotify:track:abc"))
+        } finally { s.engine.stop() }
+    }
+
     @Test fun debugPlayAndReplyContainOnlyPlaybackData() {
         val s = setup(listOf(running to 0), holding = true, fullLog = true)
         try {

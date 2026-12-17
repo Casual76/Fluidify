@@ -1616,6 +1616,7 @@ class SoloistEngine(
         writtenOver = null
         holdsOurs = null
         missing.clear()
+        synchronized(named) { named.clear() }
         // Written by the builds up to round 7.
         host.home.listFiles()?.filter { it.name.startsWith("s2-") && it.isFile }?.forEach { it.delete() }
         // It may name the account: it goes with the session.
