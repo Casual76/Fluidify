@@ -3333,23 +3333,48 @@ class SoloistLostListPlayerTest {
     }
 
     // ------------------------------------------------------------ REVISIONE SOLOIST 8
-    // Prove della revisione: ognuna dice una cosa che il giro 8 promette e FALLISCE su 363f959e.
+    // PROVE DELLA REVISIONE: FALLISCONO TUTTE su 363f959e. Tre (R5, R6a, R7) mostrano limiti che
+    // l'autore ha dichiarato.
     // Vedi docs/piano-4.0/revisioni/SOLOIST8.md.
 
-    /** R1. Il PC fa partire una playlist sua che contiene un brano della ricerca. */
-    @Test fun revisione8_laPlaylistDelPcNonDiventaLaNostraRicerca() {
-        for (repeat in listOf(0, androidx.media3.common.Player.REPEAT_MODE_ALL)) live { r, d ->
-            r.player.repeatMode = repeat
-            r.touch(listOf(1, 2, 3), at = 0, context = null)
-            r.waitMs(5_000)
-            val theirs = SoloistPlayRequest(tracks(2, 40, 41, 42), 0, 0, false, "spotify:playlist:pc", repeatMode = 0)
-            r.hear(d.startLive(SoloistMessages.connectPlay(theirs)))
-            r.hear(d.live(SoloistMessages.getState()))
-            r.waitMs(6_000)
-            assertEquals(track(2), d.uri)
-            assertEquals("repeat=$repeat, la coda scelta dal PC\n${r.notes()}",
-                tracks(40, 41, 42), d.future.filterNot { "auto" in it }.take(3))
-        }
+    /** Il PC sceglie [ids] da una playlist sua mentre qui suona una ricerca di tre brani. */
+    private fun pcChoosesDuringASearch(repeat: Int, ids: List<String>) = live { r, d ->
+        r.player.repeatMode = repeat
+        r.touch(listOf(1, 2, 3), at = 0, context = null)
+        r.waitMs(5_000)
+        val theirs = SoloistPlayRequest(ids, 0, 0, false, "spotify:playlist:pc", repeatMode = 0)
+        r.hear(d.startLive(SoloistMessages.connectPlay(theirs)))
+        r.hear(d.live(SoloistMessages.getState()))
+        r.waitMs(10_000)
+        assertEquals(ids.first(), d.uri)
+        val ours = d.future.filter { it in tracks(1, 2, 3) }.size
+        assertEquals("$ours righe della ricerca davanti alla playlist del PC", ids.drop(1),
+            d.future.filterNot { "auto" in it }.take(ids.size - 1))
+    }
+
+    /** R1. Con Ripeti tutto i giri della ricerca restano in coda davanti a qualunque scelta del PC. */
+    @Test fun revisione8_iGiriDellaRicercaNonRestanoDavantiAllaPlaylistDelPc() =
+        pcChoosesDuringASearch(androidx.media3.common.Player.REPEAT_MODE_ALL, tracks(50, 51, 52, 53))
+
+    /** R1, senza Ripeti: ne restano quanti ne aveva la ricerca (c'era anche prima del giro 8). */
+    @Test fun revisione8_laRicercaNonRestaDavantiAllaPlaylistDelPc() =
+        pcChoosesDuringASearch(0, tracks(50, 51, 52, 53))
+
+    /** R1a. Se il primo brano del PC e' anche nella ricerca, l'app continua a rifornire i suoi giri. */
+    @Test fun revisione8_laPlaylistDelPcNonDiventaLaNostraRicerca() =
+        pcChoosesDuringASearch(androidx.media3.common.Player.REPEAT_MODE_ALL, tracks(2, 40, 41, 42))
+
+    /** R1b. Lo stesso da una playlist nostra: la coda mostrata e' quella che suona, e Avanti va dove dice. */
+    @Test fun revisione8_laPlaylistDelPcSiVedeAncheSeIlBranoENellaNostra() = live { r, d ->
+        r.touch(listOf(1, 2, 3), at = 0)
+        r.waitMs(6_000)
+        val theirs = SoloistPlayRequest(tracks(2, 40, 41, 42), 0, 0, false, "spotify:playlist:pc", repeatMode = 0)
+        r.hear(d.startLive(SoloistMessages.connectPlay(theirs)))
+        r.hear(d.live(SoloistMessages.getState()))
+        r.waitMs(8_000)
+        assertEquals(track(2), d.uri)
+        assertEquals(tracks(40, 41, 42), d.future.filterNot { "auto" in it })
+        assertEquals("la coda mostrata", tracks(40, 41, 42), r.coming().filterNot { "auto" in it })
     }
 
     /** R2. Un brano che solo Soloist conosce ha la sua durata e la sua provenienza, come gli altri. */
@@ -3366,6 +3391,7 @@ class SoloistLostListPlayerTest {
     /** R3. Un brano tolto dalla playlist mentre suona Soloist non torna alla riapertura (o al ritorno da librespot). */
     @Test fun revisione8_ilBranoToltoDallaPlaylistNonTornaRiaprendo() {
         for (fromPc in listOf(false, true)) live { r, d ->
+            d.catalog[MIX] = tracks(1, 2, 3, 4, 5, 6) // la playlist di Spotify, che resta com'e'
             r.touch((1..6).toList(), at = 0)
             r.waitMs(5_000)
             if (fromPc) r.hear(d.takeOut(track(3))) else r.player.removeMediaItem(2)
@@ -3385,7 +3411,9 @@ class SoloistLostListPlayerTest {
 
     /** R4. Due Avanti veloci subito dopo essersi corretti: il brano scartato e' quello che segue, ed e' stato chiesto. */
     @Test fun revisione8_dueAvantiVelociDopoUnToccoSbagliatoRestanoSuSoloist() = live { r, d ->
+        r.live = false // corretto prima che il primo risponda
         r.touch(listOf(1, 2, 3, 4), at = 2)
+        r.live = true
         r.touch(listOf(1, 2, 3, 4), at = 0)
         r.waitMs(6_000)
         assertEquals(track(1), d.uri)
