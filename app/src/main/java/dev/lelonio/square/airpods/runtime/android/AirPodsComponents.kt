@@ -41,7 +41,12 @@ class AirPodsControlService : Service() {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.airpods_feature_title), NotificationManager.IMPORTANCE_LOW))
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_airpods_service).setContentTitle(getString(R.string.airpods_feature_title))
-            .setContentText(getString(if (owner?.isFunctionalTest == true) R.string.airpods_functional_test_notification else R.string.airpods_feature_stop))
+            // The state, never the button's words: closed, the notification shows only this line, and
+            // «Stop the controls» written on it is tapped in vain. A tap on the body opens the page.
+            .setContentText(getString(if (owner?.isFunctionalTest == true) R.string.airpods_functional_test_notification else R.string.airpods_feature_connected))
+            .setContentIntent(PendingIntent.getActivity(this, NOTIFICATION,
+                Intent(this, dev.lelonio.square.ui.MainActivity::class.java).setAction(ACTION_OPEN_PAGE),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setOngoing(true)
         binding?.stopAction?.let { action ->
             val stop = PendingIntent.getService(this, 0, Intent(this, AirPodsControlService::class.java).setAction(action),
@@ -121,6 +126,8 @@ class AirPodsControlService : Service() {
         super.onDestroy()
     }
     companion object {
+        /** The body of the notification: MainActivity opens the AirPods page on it. */
+        internal const val ACTION_OPEN_PAGE = "dev.pampa.fluidify.AIRPODS_PAGE"
         private const val CHANNEL = "airpods_controls"
         private const val NOTIFICATION = 7421
         private const val ACTION_STOP = "dev.lelonio.square.airpods.STOP."

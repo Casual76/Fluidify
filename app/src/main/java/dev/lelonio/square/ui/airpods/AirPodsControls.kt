@@ -30,6 +30,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -47,6 +49,13 @@ import dev.lelonio.square.ui.navigation.FluidifyPageHost
 
 internal val AirPodsPageBarPadding = 64.dp
 internal val AirPodsPageContentPadding = 16.dp
+
+/**
+ * How far the bar's scroll edge reaches over the top of a page. These pages do not give the bar their
+ * content to refract, so whatever starts in there is not blurred: it is hidden.
+ */
+internal fun airPodsPageVeil(): Dp = (FluidScreenDefaults.ControlRowHeight + FluidScrollEdgeDefaults.reach(FluidScrollEdgeSide.Top) -
+    AirPodsPageBarPadding - AirPodsPageContentPadding).coerceAtLeast(0.dp)
 
 @Composable
 private fun pageTitle(page: AirPodsSettingsPage, s: AirPodsUiState): String = when (page) {
@@ -107,8 +116,11 @@ internal fun AirPodsSettingsPages(
             onBack = if (page == AirPodsSettingsPage.Main) onBack else ::up, backdrop = backdrop)
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             Column(Modifier.fillMaxSize().padding(padding).padding(top = AirPodsPageBarPadding)) {
-                if (page == AirPodsSettingsPage.Main && notice != null) Text(notice, Modifier.padding(16.dp))
+                if (page == AirPodsSettingsPage.Main && notice != null)
+                    Text(notice, Modifier.padding(16.dp).padding(top = airPodsPageVeil()))
+                // The main page keeps its own pictures clear of the bar (DeviceHeader).
                 AirPodsSettingsContent(state, dispatch, Modifier.weight(1f), page = page,
+                    topInset = if (page == AirPodsSettingsPage.Main) 0.dp else airPodsPageVeil(),
                     onOpen = { open = it.takeUnless { target -> target == AirPodsSettingsPage.AdaptiveStrength } })
             }
         }
@@ -121,14 +133,16 @@ internal fun AirPodsSettingsPages(
  * Every page is one scrolling column, fully composed: nothing on a page is created by scrolling to it.
  *
  * @param page which page; the main one unless a host or a test asks for another.
+ * @param topInset room for the bar's scroll edge, when a bar is over the page.
  * @param onOpen a row of the main page asks for the page behind it.
  */
 @Composable
 fun AirPodsSettingsContent(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit, modifier: Modifier = Modifier,
-    page: AirPodsSettingsPage = AirPodsSettingsPage.Main, onOpen: (AirPodsSettingsPage) -> Unit = {}) {
+    page: AirPodsSettingsPage = AirPodsSettingsPage.Main, topInset: Dp = 0.dp,
+    onOpen: (AirPodsSettingsPage) -> Unit = {}) {
     Column(
         modifier.fillMaxWidth().verticalScroll(rememberScrollState()).fluidReadingWidth().padding(AirPodsPageContentPadding)
-            .testTag("airpods-page-$page"),
+            .padding(top = topInset).testTag("airpods-page-$page"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         when (page) {
