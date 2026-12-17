@@ -80,7 +80,7 @@ Percorsi: `P` = `soloist/src/main/java/dev/lelonio/square/playback/soloist/`. «
 
 ### R7 · Medio · La playlist del PC non si vede
 
-- **Dove:** `P/SoloistPlayer.kt:655` circa (filtro di `report.order`) e `P/SoloistQueue.kt` (`listShown`).
+- **Dove:** `P/SoloistPlayer.kt:660` (filtro di `report.order`) e `P/SoloistQueue.kt` (`listShown`).
 - **Scenario:** suona la nostra playlist 1, 2, 3. Il PC sceglie una playlist sua che comincia dal 2. La lista si considera ancora nostra perché il brano c'è: si vede il 3, ma dopo viene il 40.
 - **Prova:** `revisione8_laPlaylistDelPcSiVedeAncheSeIlBranoENellaNostra`.
 - **Correzione:** la stessa di R1. Con un contesto altrui si mostra la finestra di Soloist.
@@ -156,6 +156,8 @@ Non ho fatto mutazioni su `SoloistPcm`, `AudioOutput`, `PlayQueue` e Cerca.
 5. Le sequenze casuali saltano apposta il casuale nelle ricerche.
 
 ## Cercato senza trovare difetti
+
+Letto nel codice e nelle prove dell'autore, senza prove nuove mie.
 
 - **Posizione:** buffering lungo, pausa e ripresa, cambio di uscita durante una scrittura, musica scartata senza focus, brano ripetuto, parola vecchia di due minuti.
 - **Brano toccato:** il brano sbagliato non si sente; un Play rifiutato dalla rete passa subito a librespot.

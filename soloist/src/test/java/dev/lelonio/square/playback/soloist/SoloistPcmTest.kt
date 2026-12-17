@@ -239,7 +239,7 @@ class SoloistPcmTest {
     }
 
     /**
-     * REVISIONE SOLOIST 8, R10 (fallisce su 363f959e). Barra, testi (thread principale) e lettore della
+     * REVISIONE SOLOIST 8, R9 (fallisce su 363f959e). Barra, testi (thread principale) e lettore della
      * FIFO leggono la testina ognuno per conto suo e la passano all'orologio dopo: la lettura
      * piu' vecchia puo' arrivare per ultima, e non e' una traccia nuova.
      */
