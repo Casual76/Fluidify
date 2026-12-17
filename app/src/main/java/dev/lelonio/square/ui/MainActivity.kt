@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
         dev.lelonio.square.playback.ACTION_OPEN_PLAYER,
         ACTION_SHORTCUT_SEARCH, ACTION_SHORTCUT_LIBRARY, ACTION_SHORTCUT_RESUME,
         dev.lelonio.square.ui.settings.WatchPageRequest.ACTION,
+        dev.lelonio.square.airpods.runtime.android.AirPodsControlService.ACTION_OPEN_PAGE,
         dev.lelonio.square.playback.soloist.NotificationAsker.ACTION_OPEN_PAGE -> true
         else -> false
     }
@@ -215,8 +216,7 @@ class MainActivity : ComponentActivity() {
                 dev.lelonio.square.ui.soloist.SoloistSetup.requestPage()
                 Routes.SETTINGS
             }
-            ACTION_SHORTCUT_SEARCH -> Routes.SEARCH
-            ACTION_SHORTCUT_LIBRARY -> Routes.LIBRARY
+            in PlainPages -> PlainPages.getValue(intent.action.orEmpty())
             ACTION_SHORTCUT_RESUME -> {
                 // Whatever was left, playing, with the player open on it. The
                 // controller may not have connected yet on a cold start, so the
@@ -681,4 +681,11 @@ data class LinkRequest(val uri: String, val n: Int)
 const val ACTION_SHORTCUT_RESUME = "dev.lelonio.square.SHORTCUT_RESUME"
 const val ACTION_SHORTCUT_SEARCH = "dev.lelonio.square.SHORTCUT_SEARCH"
 const val ACTION_SHORTCUT_LIBRARY = "dev.lelonio.square.SHORTCUT_LIBRARY"
+
+/** The actions that ask for a page and nothing else: the launcher's two, and a tap on the AirPods notification. */
+internal val PlainPages = mapOf(
+    dev.lelonio.square.airpods.runtime.android.AirPodsControlService.ACTION_OPEN_PAGE to Routes.AIRPODS,
+    ACTION_SHORTCUT_SEARCH to Routes.SEARCH,
+    ACTION_SHORTCUT_LIBRARY to Routes.LIBRARY,
+)
 

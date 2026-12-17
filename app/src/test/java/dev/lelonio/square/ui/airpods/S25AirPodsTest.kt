@@ -149,6 +149,42 @@ class S25AirPodsTest {
         }
     }
 
+    /** 17/12 on the S25: the bar's scroll edge hid «Collegate» and the first lines of Diagnostics. */
+    @Test @Config(qualifiers = "it-w412dp-h892dp-420dpi")
+    fun everyInnerPageStartsBelowTheBarOnS25() {
+        val density = 420f / 160
+        val status = 95f
+        val state = uiFixture().copy(diagnostics = listOf("AUDIO_MOVED_OTHER_DEVICE"))
+        val pages = AirPodsSettingsPage.entries - setOf(AirPodsSettingsPage.Main, AirPodsSettingsPage.AdaptiveStrength)
+        val shown = mutableStateOf(pages.first())
+        compose.setContent {
+            SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
+                val backdrop = rememberGlassBackdrop()
+                CompositionLocalProvider(LocalGlassBackdrop provides backdrop,
+                    LocalFluidMotionPolicy provides FluidMotionPolicy(0f),
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density, 1f)) {
+                    Box(Modifier.requiredSize((1080 / density).dp, (2340 / density).dp).testTag("s25")) {
+                        key(shown.value) {
+                            AirPodsSettingsPages(state, {}, PaddingValues(top = (status / density).dp), backdrop, {},
+                                start = shown.value)
+                        }
+                    }
+                }
+            }
+        }
+        for (page in pages) {
+            compose.runOnIdle { shown.value = page }
+            compose.waitForIdle()
+            val barBottom = compose.onNodeWithTag("s25").fetchSemanticsNode().positionInRoot.y + status + density *
+                (FluidScreenDefaults.ControlRowHeight + FluidScrollEdgeDefaults.reach(FluidScrollEdgeSide.Top)).value
+            val inside = compose.onAllNodes(hasAnyAncestor(hasTestTag("airpods-page-$page")), useUnmergedTree = true)
+                .fetchSemanticsNodes()
+            assertTrue("$page has no content", inside.isNotEmpty())
+            val first = inside.minOf { it.positionInRoot.y }
+            assertTrue("$page starts at $first, under the bar that ends at $barBottom", first >= barBottom - 1f)
+        }
+    }
+
     @Test fun caseBudAndNewerBatteryKeepTheChargingBolt() {
         val base = uiFixture()
         for (sample in listOf(EarSample(0, 2), EarSample(2, 0), EarSample(0, 0))) {

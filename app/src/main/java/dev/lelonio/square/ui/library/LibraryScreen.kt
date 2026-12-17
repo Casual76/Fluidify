@@ -89,6 +89,8 @@ import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.loadingSemantics
 import dev.lelonio.square.ui.components.Artwork
 import dev.lelonio.square.ui.components.PlaylistCover
+import dev.lelonio.square.ui.components.accountButton
+import dev.lelonio.square.ui.components.panelRoom
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.lelonio.square.ui.player.GlassFilm
 import dev.lelonio.square.ui.theme.Ink
@@ -645,6 +647,8 @@ fun LibraryScreen(
             val changeLayoutLabel = stringResource(R.string.change_layout)
             val gridLayoutLabel = stringResource(R.string.library_layout_grid)
             val listLayoutLabel = stringResource(R.string.library_layout_list)
+            val settingsLabel = stringResource(R.string.settings)
+            val panelWidth = dev.lelonio.square.ui.components.rememberPanelRoom()
             val chooseLayout: (Layout) -> Unit = {
                 layout = it
                 view.grid = it == Layout.GRID
@@ -663,14 +667,14 @@ fun LibraryScreen(
                 toolbar = {
                     if (canEdit) {
                         button(
-                            id = "library.new-playlist",
+                            id = dev.lelonio.square.ui.components.PageBarIds.NewPlaylist,
                             icon = PhosphorIcons.Regular.Plus,
                             label = newPlaylistLabel,
                             onClick = onCreatePlaylist,
                         )
                     }
                     action(
-                        id = "library.layout",
+                        id = dev.lelonio.square.ui.components.PageBarIds.Layout,
                         icon = if (layout == Layout.GRID) PhosphorIcons.Regular.ListBullets
                         else PhosphorIcons.Regular.SquaresFour,
                         label = changeLayoutLabel,
@@ -688,6 +692,10 @@ fun LibraryScreen(
                             )
                         },
                     )
+                    // The same picture the home has, in the same place: it is what the two
+                    // buttons above come out of when this page arrives from there.
+                    accountButton(state.displayName, state.avatarUrl, settingsLabel, onOpenSettings)
+                    panelRoom(panelWidth)
                 },
             )
             }

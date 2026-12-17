@@ -736,6 +736,93 @@ class AirPodsAutomaticReconnectTest {
         }
     }
 
+    /** 17/12 on the S25: the text said what the button does, so the listener tapped the text, and nothing happened. */
+    @Test fun theNotificationTextIsNotItsStopButtonAndTheBodyOpensThePage() = Fixture().use { f ->
+        f.facts.audio = listOf(ConnectedAudio(f.pair, false))
+        f.facts.profile = ProfileConnection.CONNECTED
+        f.system()
+        val service = Robolectric.buildService(AirPodsControlService::class.java).create()
+        try {
+            assertNotNull(service.get().bind(f.controller))
+            service.get().onStartCommand(Intent(f.context, AirPodsControlService::class.java), 0, 1)
+            val shown = shadowOf(service.get()).lastForegroundNotification
+            val stop = shown.actions.single()
+            assertEquals(f.context.getString(dev.lelonio.square.R.string.airpods_feature_stop), stop.title.toString())
+            assertNotEquals(stop.title.toString(), shown.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
+            val body = shadowOf(requireNotNull(shown.contentIntent) { "a tap on the body does nothing" })
+            assertTrue(body.isActivityIntent)
+            assertEquals(AirPodsControlService.ACTION_OPEN_PAGE, body.savedIntent.action)
+        } finally { service.destroy() }
+    }
+
+    /** The line of the notification is the page's word on the same session, not a wish (review of round 8, finding 3). */
+    @Test fun theNotificationLineFollowsTheSession() {
+        assertEquals(dev.lelonio.square.R.string.airpods_feature_connecting, notificationLine(dev.lelonio.square.airpods.AacpStage.CLOSED, ControlChannelRecovery.NONE))
+        assertEquals(dev.lelonio.square.R.string.airpods_feature_connecting, notificationLine(dev.lelonio.square.airpods.AacpStage.HANDSHAKE_SENT, ControlChannelRecovery.NONE))
+        assertEquals(dev.lelonio.square.R.string.airpods_feature_connected, notificationLine(dev.lelonio.square.airpods.AacpStage.SUBSCRIBED, ControlChannelRecovery.NONE))
+        assertEquals(dev.lelonio.square.R.string.airpods_ui_aacp_error, notificationLine(dev.lelonio.square.airpods.AacpStage.ERROR, ControlChannelRecovery.NONE))
+        assertEquals(dev.lelonio.square.R.string.airpods_ui_aacp_error, notificationLine(dev.lelonio.square.airpods.AacpStage.CLOSED, ControlChannelRecovery.WAITING))
+        assertEquals(dev.lelonio.square.R.string.airpods_feature_connecting, notificationLine(dev.lelonio.square.airpods.AacpStage.CLOSED, ControlChannelRecovery.RECONNECTING))
+    }
+
+    /** Built as the service starts, before any controls channel: it must not say «Connected» yet. */
+    @Test fun theNotificationSaysConnectedOnlyWhenThePageDoes() = Fixture().use { f ->
+        f.facts.audio = listOf(ConnectedAudio(f.pair, false))
+        f.facts.profile = ProfileConnection.CONNECTED
+        f.system()
+        val service = Robolectric.buildService(AirPodsControlService::class.java).create()
+        try {
+            assertNotNull(service.get().bind(f.controller))
+            service.get().onStartCommand(Intent(f.context, AirPodsControlService::class.java), 0, 1)
+            val text = shadowOf(service.get()).lastForegroundNotification.extras
+                .getCharSequence(android.app.Notification.EXTRA_TEXT).toString()
+            val stage = f.controller.state.value.stage
+            assertNotEquals("no session yet ($stage), and the notification says it",
+                f.context.getString(dev.lelonio.square.R.string.airpods_feature_connected), text)
+        } finally { service.destroy() }
+    }
+
+    /** The line really moves with the session, and once the user has stopped it nothing puts the notification up again. */
+    @Test fun theShownNotificationFollowsTheSessionAndStaysDownAfterAStop() = Fixture().use { f ->
+        f.audioOn()
+        f.system()
+        val service = Robolectric.buildService(AirPodsControlService::class.java).create()
+        val queued = pauseAttachment(service.get())
+        fun settle() = repeat(20) {
+            while (true) (queued.poll() ?: break).run()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        fun line() = shadowOf(service.get()).lastForegroundNotification.extras
+            .getCharSequence(android.app.Notification.EXTRA_TEXT).toString()
+        fun text(id: Int) = f.context.getString(id)
+        try {
+            service.get().onStartCommand(Intent(), 0, 1)
+            // The service's own start sets the line to follow the session, before anything else. The channel itself is
+            // not opened here: its state is written by hand below.
+            val following = queued.poll()!!
+            queued.poll()!! // the attachment
+            following.run()
+            val repository: Any = ReflectionHelpers.getField(f.controller, "repository")
+            val state: kotlinx.coroutines.flow.MutableStateFlow<dev.lelonio.square.airpods.AirPodsState> =
+                ReflectionHelpers.getField(repository, "mutable")
+            settle()
+            assertEquals(text(dev.lelonio.square.R.string.airpods_feature_connecting), line())
+            state.value = state.value.copy(stage = dev.lelonio.square.airpods.AacpStage.SUBSCRIBED)
+            settle()
+            assertEquals(text(dev.lelonio.square.R.string.airpods_feature_connected), line())
+            state.value = state.value.copy(stage = dev.lelonio.square.airpods.AacpStage.ERROR)
+            settle()
+            assertEquals(text(dev.lelonio.square.R.string.airpods_ui_aacp_error), line())
+            runBlocking { f.controller.stopControls() }
+            settle()
+            val last = shadowOf(service.get()).lastForegroundNotification
+            state.value = state.value.copy(stage = dev.lelonio.square.airpods.AacpStage.SUBSCRIBED)
+            settle()
+            assertSame("put up again after the stop", last, shadowOf(service.get()).lastForegroundNotification)
+            assertTrue(shadowOf(service.get()).isForegroundStopped)
+        } finally { service.destroy() }
+    }
+
     @Test fun servicePromotionDenialDoesNotSaveAStop() = Fixture().use { f ->
         f.facts.audio = listOf(ConnectedAudio(f.pair, false))
         f.facts.profile = ProfileConnection.CONNECTED

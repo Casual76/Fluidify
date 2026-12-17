@@ -1,20 +1,21 @@
 package dev.lelonio.square.ui.library
 
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
-import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
-import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleAction
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassButton
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassContainer
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassSize
 import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
+import dev.antigravity.fluidengine.ui.fluid.fluidGlassId
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassNamespace
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
-import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidSwipeAction
 import dev.antigravity.fluidengine.ui.fluid.FluidSwipeActionsContainer
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
-import dev.antigravity.fluidengine.ui.fluid.LocalFluidIconSize
 import dev.antigravity.fluidengine.ui.fluid.fluidReadingWidth
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import dev.antigravity.fluidengine.ui.fluid.fluidContextMenuAnchor
-import dev.antigravity.fluidengine.ui.fluid.glassSurface
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidSwipeState
 import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
 import dev.antigravity.fluidengine.ui.theme.FluidEmptyStateDefaults
@@ -23,13 +24,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import dev.lelonio.square.ui.player.GlassFilm
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -82,6 +82,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.geometry.Offset
@@ -94,8 +96,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.BoxScope
@@ -108,13 +108,19 @@ import dev.lelonio.square.data.OwnerState
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.Artwork
 import dev.antigravity.fluidengine.ui.fluid.FluidFastScroller
+import dev.lelonio.square.ui.components.BarEdge
+import dev.lelonio.square.ui.components.BarGroupGap
+import dev.lelonio.square.ui.components.BarLens
 import dev.lelonio.square.ui.components.GlassButton
+import dev.lelonio.square.ui.components.PageBarButtons
+import dev.lelonio.square.ui.components.PageBarIds
 import dev.lelonio.square.ui.components.seeThroughSwipe
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.lelonio.square.ui.theme.InkDim
 import dev.lelonio.square.ui.theme.rememberArtworkColor
 import dev.lelonio.square.ui.theme.softShadow
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.launch
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.regular.Watch
 import com.adamglin.phosphoricons.fill.Watch
@@ -122,14 +128,12 @@ import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.fill.ArrowCircleDown
 import com.adamglin.phosphoricons.fill.Check
-import com.adamglin.phosphoricons.fill.MagnifyingGlass
 import com.adamglin.phosphoricons.regular.MagnifyingGlass
 import com.adamglin.phosphoricons.fill.Pause
 import com.adamglin.phosphoricons.fill.Play
 import com.adamglin.phosphoricons.fill.Stop
 import com.adamglin.phosphoricons.fill.Waveform
 import com.adamglin.phosphoricons.regular.ArrowCircleDown
-import com.adamglin.phosphoricons.regular.ArrowLeft
 import com.adamglin.phosphoricons.regular.ArrowsDownUp
 import com.adamglin.phosphoricons.regular.Check
 import com.adamglin.phosphoricons.regular.DotsThree
@@ -247,15 +251,13 @@ fun PlaylistScreen(
      * MainViewModel.openLocalFiles.
      */
     onAskLocalPermission: () -> Unit = {},
-    /** Opens the sheet with everything else this page can do. */
     /**
-     * Opens the page's own menu from the given root-space bounds: the dots
-     * button does not show a sheet any more, it *becomes* the menu, and the
-     * travelling surface needs to know where to start from.
+     * Everything else this page can do, as the rows of the menu the dots button becomes.
+     *
+     * Asked for as the menu opens. Null on a page with nothing more to offer, which then has no
+     * dots at all.
      */
-    onMenuAt: (androidx.compose.ui.geometry.Rect) -> Unit = {},
-    /** True while that menu is on screen; the anchor hides under it. */
-    menuShown: () -> Boolean = { false },
+    pageActions: (() -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>)? = null,
     /** Keeps the page in the library, or lets it go. */
     onToggleSaved: () -> Unit = {},
     /** The remembered track order, and where a change to it is stored. */
@@ -370,6 +372,19 @@ fun PlaylistScreen(
     val floor = PageFloor
     val pageColor = remember(accent, floor) { pageColorFor(accent, floor) }
 
+    // Play's own colour, on the cover and in the bar: the record's, alive and readable, by the rule
+    // the tab bar's chosen tab already follows (the app's indigo for a grey cover). The accent of the
+    // theme this page is drawn in is made from the page's colour, which is nearly paper, and Play
+    // came out grey on every record.
+    //
+    // The light shade of it on both sides of the theme. The deep one the tab bar writes with by day is
+    // ink, and here the colour is the glass the sign stands on: filled with the deep shade, a black
+    // triangle on it was hard to see.
+    val themeAccent = MaterialTheme.colorScheme.primary
+    val playAccent = remember(accent, themeAccent) {
+        dev.lelonio.square.ui.TabSelectionAccent.of(accent, themeAccent, dark = true) ?: themeAccent
+    }
+
     /**
      * The sleeve, for the two controls that genuinely float on it.
      *
@@ -424,7 +439,7 @@ fun PlaylistScreen(
     // tracks.
     val collapseRange = with(density) { (HERO_HEIGHT - collapsedHeight).toPx() }
     var collapsed by rememberSaveable(state.uri) { mutableFloatStateOf(0f) }
-    val collapseFraction = { (collapsed / collapseRange).coerceIn(0f, 1f) }
+    val collapseFraction = remember(state.uri, collapseRange) { { (collapsed / collapseRange).coerceIn(0f, 1f) } }
 
     LaunchedEffect(state.uri, searching, state.tracks.isNotEmpty(), state.kind) {
         if (searching && !searchReady && state.tracks.isNotEmpty()) {
@@ -437,16 +452,41 @@ fun PlaylistScreen(
     }
 
     /**
-     * Which set of controls owns the touch.
+     * Which of its two sets of buttons the bar is wearing.
      *
-     * The floating capsule and the collapsed bar cross over each other, and
-     * `alpha = 0` hides a control without taking its hit target away: an
-     * invisible capsule was still catching the taps meant for the bar's play
-     * and shuffle, and the invisible bar returns the favour over the open
-     * page. Whichever is more than half visible is the one that answers.
-     * Derived, so this flips once per collapse instead of once per frame.
+     * Open, the page's own (share, and the dots): the record's are the large ones on the cover.
+     * Half closed, those have faded out, and the bar takes them over, Play coming out of the others
+     * as a button of its own. Derived, so this flips once per collapse instead of once per frame,
+     * and the change it makes is the bar's to animate.
+     *
+     * Two thresholds and not one: it closes at a half and opens again a little further up. With one,
+     * a finger resting there and trembling by two points changed the whole bar at every tremble.
      */
-    val chromeExpanded by remember(state.uri, collapseRange) { derivedStateOf { collapseFraction() < 0.5f } }
+    val chromeExpanded by remember(state.uri, collapseRange) {
+        var open = collapseFraction() < BAR_CLOSES_AT
+        derivedStateOf {
+            open = collapseFraction() < if (open) BAR_CLOSES_AT else BAR_OPENS_AT
+            open
+        }
+    }
+
+    /**
+     * The set the bar is wearing, which with reduced motion waits for the page to stand still.
+     *
+     * There the engine swaps the bar whole, and swapped while the page under it moves it draws the
+     * back button's glass fifteen points under its arrow until the next change (FY-88).
+     */
+    val still = dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy.current.reducedMotion
+    val barOpen by remember(state.uri, collapseRange, listState, still) {
+        var worn = chromeExpanded
+        derivedStateOf {
+            if (!still || !listState.isScrollInProgress) worn = chromeExpanded
+            worn
+        }
+    }
+
+    /** The page opening by itself after a tap on the closed bar; a finger takes it over. */
+    val opening = remember(state.uri) { arrayOfNulls<kotlinx.coroutines.Job>(1) }
 
     val headerScroll = remember(state.uri, collapseRange) {
         object : NestedScrollConnection {
@@ -473,6 +513,27 @@ fun PlaylistScreen(
     val heroPx = with(density) { HERO_HEIGHT.roundToPx() }
     val collapsedPx = with(density) { collapsedHeight.roundToPx() }
 
+    // The closed bar has room for a title or for a fourth button, not for both on a phone. The
+    // download takes that room only while it has something to say, under way or not whole; starting
+    // one, and letting a whole one go, is the cover's button, one flick up.
+    val barHasDownload = showDownload && (
+        downloadState is OwnerState.Running || downloadFailures > 0 ||
+            downloadPhase == I09DownloadPhase.PARTIAL || downloadPhase == I09DownloadPhase.INCOMPLETE
+        )
+
+    // What the cover's buttons and the bar's both do.
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val playPage: () -> Unit = { visible.takeIf { it.isNotEmpty() }?.let { onPlayPrimary(it, asContext) } }
+    val toggleSearch: () -> Unit = {
+        searching = !searching
+        searchReady = false
+        if (!searching) {
+            query = ""
+            focusManager.clearFocus()
+            keyboard?.hide()
+        }
+    }
+
     // Everything on this screen that is glass refracts *this* page, not the app's.
     //
     // Wrapped around the whole screen rather than around the list: the capsule of actions and the
@@ -482,7 +543,19 @@ fun PlaylistScreen(
     androidx.compose.runtime.CompositionLocalProvider(
         dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop provides pageGlass,
     ) {
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            // Looks and takes nothing: a finger put down stops the page where it is, as it stops a list.
+            .pointerInput(opening) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        if (event.changes.any { it.changedToDownIgnoreConsumed() }) opening[0]?.cancel()
+                    }
+                }
+            },
+    ) {
         // The page, without the things that sample it.
         //
         // The layer must hold nothing that draws from it: recording the whole
@@ -571,23 +644,11 @@ fun PlaylistScreen(
             collapsedHeight = collapsedHeight,
             topPadding = topPadding,
             barActive = !chromeExpanded,
-            onBack = onBack,
-            onPlay = {
-                visible.takeIf { it.isNotEmpty() }?.let { onPlayPrimary(it, asContext) }
-            },
+            onPlay = playPage,
             shuffleOn = shuffleOn,
             onToggleShuffle = onToggleShuffle,
             playing = playingThis,
-            onToggleSearch = {
-                searching = !searching
-                searchReady = false
-                if (!searching) {
-                    query = ""
-                    focusManager.clearFocus()
-                    keyboard?.hide()
-                }
-            },
-            searching = searching,
+            playAccent = playAccent,
             downloadState = downloadState,
             downloadPhase = downloadPhase,
             downloadStatus = downloadStatus,
@@ -595,6 +656,7 @@ fun PlaylistScreen(
             onToggleDownload = onToggleDownload,
             canDownload = showDownload,
             downloadEnabled = allowDownload,
+            barHasDownload = barHasDownload,
             watchKept = watchKept,
             onToggleWatch = onToggleWatch,
         )
@@ -949,92 +1011,135 @@ fun PlaylistScreen(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(
-                    top = contentPadding.calculateTopPadding(),
+                    // From under the bar: its buttons stand at this same edge.
+                    top = collapsedHeight,
                     bottom = contentPadding.calculateBottomPadding(),
                     // The handle travels 12 dp outward with a built-in inset of 4 dp.
                     end = 8.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
                 ),
         )
 
-        // Both of these float over the cover, so the cover decides their side.
-        //
-        // They were outside the header's scope and therefore on the phone's side, which on a light
-        // phone over a dark cover is how a page came out with white letters in the middle and a
-        // pale back arrow with a dark glyph in the corner, six inches apart. They fade out as the
-        // hero rolls up (see the alphas below), so there is no second case to answer for: while
-        // they are visible they are on the picture.
-        dev.lelonio.square.ui.theme.SelfPaintedPage(ground = coverGround) {
-        // Share and everything else, in one capsule opposite the back button.
-        // Two round buttons side by side would have read as two destinations;
-        // one pane with a divide down it reads as what it is, a place where the
-        // page's own actions live.
-        // One pane of glass with a line down it, not two buttons side by side.
-        // Two would have read as two destinations; one capsule reads as what it
-        // is, the place the page's own actions live.
-        var capsuleBounds by remember {
-            androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
-        }
-        // The app's own capsule and back button, not `FluidGlassButtonGroup` and
-        // `FluidGlassIconButton`, until FY-67: on a cover they take the photo
-        // tints (`floatingTintOnPhoto`, `controlTintOnPhoto` through
-        // `LocalOnPicture`), and the engine's buttons cannot be handed a tint.
-        // Their contrast on a light or a dark sleeve matters more than the
-        // migration (components report, «Ritocchi dopo la revisione»).
-        GlassCapsule(
-            modifier = Modifier
-                .padding(top = contentPadding.calculateTopPadding() + 8.dp, end = 14.dp)
-                .align(Alignment.TopEnd)
-                .onGloballyPositioned { capsuleBounds = it.boundsInRoot() }
-                // The whole capsule is what travels: while the menu is out the
-                // pane on this pixel belongs to the host, and a second copy
-                // underneath would be a ghost.
-                .graphicsLayer {
-                    alpha = (1f - collapseFraction()) * (if (menuShown()) 0f else 1f)
+        // The bar's buttons, which are over the cover while the page is open and over the page's
+        // colour once it has closed, so the ground they stand on decides their side.
+        dev.lelonio.square.ui.theme.SelfPaintedPage(ground = if (barOpen) coverGround else headerGround) {
+            RecordBar(
+                backdrop = pageGlass,
+                open = barOpen,
+                onBack = onBack,
+                onTapTop = {
+                    opening[0]?.cancel()
+                    opening[0] = scope.launch {
+                        listState.animateScrollToItem(0)
+                        androidx.compose.animation.core.animate(
+                            initialValue = collapsed,
+                            targetValue = 0f,
+                            animationSpec = FluidMotion.standard(),
+                        ) { value, _ -> collapsed = value }
+                    }
                 },
-        ) {
-            CapsuleAction(
-                icon = PhosphorIcons.Regular.Export,
-                description = stringResource(R.string.copy_link),
-                onClick = onShare,
-                enabled = chromeExpanded,
+                onShare = onShare,
+                pageActions = pageActions,
+                searching = searching,
+                onToggleSearch = toggleSearch,
+                shuffleOn = shuffleOn,
+                onToggleShuffle = onToggleShuffle,
+                playing = playingThis,
+                playAccent = playAccent,
+                onPlay = playPage,
+                hasDownload = barHasDownload,
+                downloadState = downloadState,
+                downloadPhase = downloadPhase,
+                downloadError = downloadFailures > 0,
+                downloadEnabled = allowDownload,
+                onToggleDownload = onToggleDownload,
             )
-            Box(
-                Modifier
-                    .height(20.dp)
-                    .width(1.dp)
-                    .background(dev.lelonio.square.ui.theme.glassFilm(0.22f)),
-            )
-            CapsuleAction(
-                icon = PhosphorIcons.Regular.DotsThree,
-                description = stringResource(R.string.more),
-                onClick = { capsuleBounds?.let(onMenuAt) },
-                enabled = chromeExpanded,
-            )
-        }
-
-        // Floating rather than a top bar: the list scrolls under it, so the
-        // picture stays uninterrupted. It gives way to the collapsed bar, which
-        // carries a back button of its own.
-        GlassButton(
-            onClick = onBack,
-            modifier = Modifier
-                .padding(top = contentPadding.calculateTopPadding() + 8.dp, start = 14.dp)
-                .align(Alignment.TopStart)
-                .size(42.dp)
-                .graphicsLayer { alpha = 1f - collapseFraction() },
-            contentHeight = 42.dp,
-            contentPadding = 0.dp,
-        ) {
-            Icon(
-                PhosphorIcons.Regular.ArrowLeft,
-                contentDescription = stringResource(R.string.back),
-                tint = dev.lelonio.square.ui.theme.Ink,
-                modifier = Modifier.size(20.dp),
-            )
-        }
         }
 
     }
+    }
+}
+
+/**
+ * The record's buttons in the bar every page shares (docs/piano-4.0/MORPH-TASTI.md).
+ *
+ * One bar in two states, and the engine turns one into the other: the capsule with share and the
+ * dots becomes the one with search and shuffle, and Play comes out of it in the accent's glass;
+ * scrolling back up it is taken in again. They were two sets of controls drawn by this page,
+ * one fading out under the finger while the other faded in.
+ */
+@Composable
+private fun RecordBar(
+    backdrop: dev.antigravity.fluidengine.ui.fluid.GlassBackdropState,
+    open: Boolean,
+    onBack: () -> Unit,
+    onTapTop: () -> Unit,
+    onShare: () -> Unit,
+    pageActions: (() -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>)?,
+    searching: Boolean,
+    onToggleSearch: () -> Unit,
+    shuffleOn: Boolean,
+    onToggleShuffle: () -> Unit,
+    playing: Boolean,
+    playAccent: Color,
+    onPlay: () -> Unit,
+    hasDownload: Boolean,
+    downloadState: OwnerState,
+    downloadPhase: I09DownloadPhase,
+    downloadError: Boolean,
+    downloadEnabled: Boolean,
+    onToggleDownload: () -> Unit,
+) {
+    val shareLabel = stringResource(R.string.copy_link)
+    val moreLabel = stringResource(R.string.more)
+    val searchLabel = stringResource(R.string.search_in_tracks)
+    val shuffleLabel = stringResource(R.string.shuffle)
+    val playLabel = stringResource(if (playing) R.string.pause else R.string.play)
+    val busy = downloadState is OwnerState.Running
+    val kept = downloadState !is OwnerState.None || downloadPhase != I09DownloadPhase.NONE
+    // Without the count, which the closed title says right beside it: a name that changed with every
+    // song was a new button every time, and with reduced motion the whole bar was redrawn for it.
+    val downloadLabel = stringResource(if (kept) R.string.remove_download else R.string.download)
+    val accent = MaterialTheme.colorScheme.primary
+    val error = MaterialTheme.colorScheme.error
+    PageBarButtons(backdrop = backdrop, onTapTop = onTapTop, onBack = onBack) {
+        if (open) {
+            button(PageBarIds.Share, PhosphorIcons.Regular.Export, shareLabel, onClick = onShare)
+            if (pageActions != null) {
+                action(PageBarIds.More, PhosphorIcons.Regular.DotsThree, moreLabel, menu = pageActions)
+            }
+        } else {
+            button(
+                PageBarIds.Search,
+                if (searching) PhosphorIcons.Regular.X else PhosphorIcons.Regular.MagnifyingGlass,
+                searchLabel,
+                onClick = onToggleSearch,
+            )
+            button(
+                PageBarIds.Shuffle, PhosphorIcons.Regular.Shuffle, shuffleLabel,
+                onClick = onToggleShuffle, selected = shuffleOn,
+            )
+            if (hasDownload) {
+                button(
+                    PageBarIds.Download,
+                    if (busy) PhosphorIcons.Fill.Stop else PhosphorIcons.Regular.Warning,
+                    downloadLabel,
+                    onClick = onToggleDownload,
+                    enabled = downloadEnabled,
+                    tint = when {
+                        downloadError -> error
+                        busy -> accent
+                        else -> Color.Unspecified
+                    },
+                )
+            }
+            primary(
+                PageBarIds.Play,
+                if (playing) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play,
+                playLabel,
+                onClick = onPlay,
+                tint = playAccent,
+            )
+        }
     }
 }
 
@@ -1083,16 +1188,14 @@ private fun DetailHeader(
     collapse: () -> Float,
     collapsedHeight: Dp,
     topPadding: Dp,
-    /** True once the collapsed bar owns the touch; see `chromeExpanded`. */
+    /** True once the bar has taken these buttons over; see `chromeExpanded`. */
     barActive: Boolean,
-    searching: Boolean,
-    onBack: () -> Unit,
     onPlay: () -> Unit,
     shuffleOn: Boolean,
     onToggleShuffle: () -> Unit,
     /** True while this page is the one playing; Play becomes Pause. */
     playing: Boolean,
-    onToggleSearch: () -> Unit,
+    playAccent: Color,
     downloadState: OwnerState,
     downloadPhase: I09DownloadPhase,
     downloadStatus: String?,
@@ -1100,6 +1203,8 @@ private fun DetailHeader(
     onToggleDownload: () -> Unit,
     canDownload: Boolean,
     downloadEnabled: Boolean,
+    /** Whether the closed bar carries the download too; its title ends before it. */
+    barHasDownload: Boolean,
     watchKept: Boolean? = null,
     onToggleWatch: () -> Unit = {},
 ) {
@@ -1129,7 +1234,14 @@ private fun DetailHeader(
                 // Gone by the time the header is half closed: below that there
                 // is no room for a 68dp play button and a two-line title, and
                 // watching them be squeezed is worse than watching them leave.
-                .graphicsLayer { alpha = (1f - collapse() * 2f).coerceIn(0f, 1f) },
+                .graphicsLayer { alpha = (1f - collapse() * 2f).coerceIn(0f, 1f) }
+                // And out of the way once it is gone. Nothing seen is not nothing there: these
+                // buttons end up under the closed header's title, and a tap on the title was Play.
+                // Not placed rather than not composed, so closing the page composes nothing.
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, placeable.height) { if (!barActive) placeable.place(0, 0) }
+                },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // The name first and what it is underneath, which is the order
@@ -1169,80 +1281,136 @@ private fun DetailHeader(
             val extras = listOfNotNull(saved, following).size + if (canDownload) 1 else 0
             val tight = extras >= 2
 
-            Row(
-                Modifier.padding(top = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(if (tight) 10.dp else 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // In one container of the engine's glass, because most of this row turns up late: whether
+            // the page is kept, whether it can be downloaded, whether there is a watch are all
+            // answers that arrive once the page is open. Each button comes out of the one beside
+            // it, and the gap is what makes that possible (docs/piano-4.0/MORPH-TASTI.md).
+            val row = rememberFluidGlassNamespace()
+            val gap = if (tight) 10.dp else 14.dp
+            val late = rememberOneAtATime(listOfNotNull(
+                CoverButton.Saved.takeIf { saved != null },
+                // Always present where a download is possible, unlike the others: its off state is
+                // what starts one, so hiding it until there was something to show would leave no way in.
+                CoverButton.Download.takeIf { canDownload },
+                // Only with a watch to keep it on.
+                CoverButton.Watch.takeIf { canDownload && watchKept != null },
+                // An artist has no library button — the question does not apply — so this stands
+                // where that one would.
+                CoverButton.Follow.takeIf { following != null },
+            ))
+            BoxWithConstraints(Modifier.padding(top = 16.dp)) {
+            // Play says what it does in words as long as the row still fits with them: with a watch
+            // paired, «Riproduci» left the last button a third of its width on a common phone, and
+            // nothing at all on a narrow one. Without the words it is a larger disc.
+            //
+            // Measured on the longer word of each pair. Play and Pause are one button and so are Follow
+            // and Following: decided on the word of the moment, a tap turned a disc into a pill, and
+            // pushed the whole row aside.
+            val playWords = listOf(stringResource(R.string.play), stringResource(R.string.pause))
+            val playLabel = playWords[if (playing) 1 else 0]
+            val followWords = listOf(stringResource(R.string.follow), stringResource(R.string.following))
+            val playSize = if (tight) FluidGlassSize.Regular else FluidGlassSize.Large
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            val labelStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
+            fun longest(words: List<String>): Dp = with(density) {
+                words.maxOf { measurer.measure(it, labelStyle, maxLines = 1).size.width }.toDp()
+            }
+            val discs = 1 + late.count { it != CoverButton.Follow }
+            val others = CoverDisc * discs + gap * late.size + gap +
+                if (CoverButton.Follow in late) longest(followWords) + pillSides(FluidGlassSize.Regular) else 0.dp
+            val inWords = others + longest(playWords) + pillSides(playSize) + pillSign(playSize) <= maxWidth
+            FluidGlassContainer {
+            // And where even that is too much, with very large letters, the row goes on below.
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(gap),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 CircleAction(
                     icon = PhosphorIcons.Regular.Shuffle,
                     description = stringResource(R.string.shuffle),
-                    size = 52.dp,
+                    size = CoverDisc,
                     onClick = onToggleShuffle,
                     active = shuffleOn,
+                    modifier = Modifier.fluidGlassId("shuffle", row),
                 )
-                // The one prominent control on the screen, and the only one that
-                // says what it does in words. Everything else here is glass, so
-                // weight comes from the filled pill (narrower when extras >= 2).
-                FluidButton(
-                    text = stringResource(if (playing) R.string.pause else R.string.play),
-                    onClick = onPlay,
-                    style = FluidButtonStyle.Filled,
-                    size = if (tight) FluidButtonSize.Medium else FluidButtonSize.Large,
-                    leading = {
+                // The one prominent control on the screen. The engine's prominent glass: the same
+                // material as the rest of the row, so the buttons beside it can come out of it,
+                // with the cover's colour in it and the sign kept readable on any cover.
+                if (inWords) {
+                    FluidGlassButton(
+                        text = playLabel,
+                        onClick = onPlay,
+                        style = FluidGlassButtonStyle.Prominent(playAccent),
+                        size = playSize,
+                        modifier = Modifier.fluidGlassId("play", row),
+                        maxLines = 1,
+                        leading = {
+                            Icon(
+                                if (playing) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                    )
+                } else {
+                    dev.antigravity.fluidengine.ui.fluid.FluidGlassIconButton(
+                        onClick = onPlay,
+                        size = PlayDiscAlone,
+                        style = FluidGlassButtonStyle.Prominent(playAccent),
+                        backdrop = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current
+                            ?: dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop(),
+                        modifier = Modifier.fluidGlassId("play", row),
+                    ) {
                         Icon(
                             if (playing) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
+                            contentDescription = playLabel,
+                            modifier = Modifier.size(26.dp),
                         )
-                    },
-                )
-                // Keeping the page, which is what the reference puts here.
-                // Absent while the answer is unknown and on the pages the
-                // question does not apply to: a button that cannot say whether
-                // it is on or off is worse than no button.
-                if (saved != null) {
+                    }
+                }
+                // Keeping the page, which is what the reference puts here. Absent while the answer
+                // is unknown and on the pages the question does not apply to: a button that cannot
+                // say whether it is on or off is worse than no button.
+                if (CoverButton.Saved in late && saved != null) {
                     CircleAction(
                         icon = if (saved) PhosphorIcons.Fill.Check else PhosphorIcons.Regular.Plus,
                         description = stringResource(
                             if (saved) R.string.remove_from_library else R.string.add_to_library,
                         ),
-                        size = 52.dp,
+                        size = CoverDisc,
                         onClick = onToggleSaved,
+                        modifier = Modifier.fluidGlassId("saved", row),
                     )
                 }
-
-                // Keeping the music itself, next to keeping the page. Always
-                // present where a download is possible, unlike the two above:
-                // its off state is what starts one, so hiding it until there
-                // was something to show would leave no way in.
-                if (canDownload) {
+                // Keeping the music itself, next to keeping the page.
+                if (CoverButton.Download in late) {
                     DownloadAction(
                         state = downloadState,
                         phase = downloadPhase,
                         status = downloadStatus,
                         hasFailure = downloadError,
                         enabled = downloadEnabled,
-                        size = 52.dp,
+                        size = CoverDisc,
                         onClick = onToggleDownload,
+                        modifier = Modifier.fluidGlassId("download", row),
                     )
                 }
-
-                // The same music, kept on the watch instead: only with a watch to keep it on.
-                if (canDownload && watchKept != null) {
+                // The same music, kept on the watch instead.
+                if (CoverButton.Watch in late && watchKept != null) {
                     CircleAction(
                         icon = if (watchKept) PhosphorIcons.Fill.Watch else PhosphorIcons.Regular.Watch,
                         description = stringResource(if (watchKept) R.string.watch_unkeep else R.string.watch_keep),
-                        size = 52.dp,
+                        size = CoverDisc,
                         onClick = onToggleWatch,
+                        modifier = Modifier.fluidGlassId("watch", row),
                     )
                 }
-
-                // An artist has no library button — the question does not apply
-                // — so this stands where that one would.
-                if (following != null) {
-                    FollowPill(following = following, onClick = onToggleFollow)
+                if (CoverButton.Follow in late && following != null) {
+                    FollowPill(following, onToggleFollow, Modifier.fluidGlassId("follow", row))
                 }
+            }
+            }
             }
 
             // What the list is, in its own words. Only the sources that carry
@@ -1260,105 +1428,41 @@ private fun DetailHeader(
             }
         }
 
-        // What the header becomes: the same title and the same three controls,
-        // at the size a bar can carry them. It arrives in the second half of the
-        // travel, as the full-size version finishes leaving.
-        Row(
+        // What the header becomes: the same title, between the bar's buttons (RecordBar), which
+        // are the engine's. It arrives in the second half of the travel, as the full-size version
+        // finishes leaving.
+        Column(
             Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .height(collapsedHeight)
-                .padding(top = topPadding)
-                .padding(horizontal = 6.dp)
-                .graphicsLayer { alpha = (collapse() * 2f - 1f).coerceIn(0f, 1f) },
-            verticalAlignment = Alignment.CenterVertically,
+                // On the bar's own row, which starts under the status bar and is a little shorter
+                // than the closed header.
+                .padding(top = topPadding, bottom = COLLAPSED_BAR_HEIGHT - BarLens)
+                .padding(
+                    start = BarEdge + BarLens + BarGroupGap,
+                    end = BarEdge + BarLens * (if (barHasDownload) 4 else 3) + BarGroupGap * 2 +
+                        dev.lelonio.square.ui.theme.LocalPageEndInset.current,
+                )
+                // Held on the bar's row, where the buttons it stands between are: the header closes from
+                // the bottom, and left to it the title slid over the cover while its buttons stayed
+                // put. It takes over from the large one, which is gone at the half.
+                .graphicsLayer {
+                    val closed = collapse()
+                    alpha = ((closed - CLOSED_TITLE_FROM) / CLOSED_TITLE_TRAVEL).coerceIn(0f, 1f)
+                    translationY = -(1f - closed) * (heroPx - collapsedPx)
+                },
+            verticalArrangement = Arrangement.Center,
         ) {
-            // Composed only while this bar is the half of the header that
-            // answers, and free to be: its alpha ramp starts at the same
-            // half-collapse that flips `barActive`, so for the whole of the
-            // other half it is drawing nothing anyway.
-            //
-            // What it buys is the hit targets. `enabled = false` does not take
-            // an IconButton's target away — it only stops it acting — and a
-            // Box hit-tests its children from the top down, so the invisible
-            // bar's four icons were swallowing every touch that landed on the
-            // right-hand side of the open header. The download button lives
-            // exactly there and did nothing at all; so, it turns out, did the
-            // add-to-library button on every album page.
-            if (!barActive) return@Row
-
-            CompositionLocalProvider(LocalFluidIconSize provides 20.dp) {
-                FluidCapsuleAction(
-                    icon = PhosphorIcons.Regular.ArrowLeft,
-                    contentDescription = stringResource(R.string.back),
-                    onClick = onBack,
-                    enabled = barActive,
-                    tint = dev.lelonio.square.ui.theme.Ink,
-                )
-            }
-            Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                Text(name, style = MaterialTheme.typography.titleMedium,
-                    color = dev.lelonio.square.ui.theme.Ink,
+            val shown by remember(collapse) { derivedStateOf { collapse() > CLOSED_TITLE_FROM } }
+            if (!shown) return@Column
+            Text(name, modifier = Modifier.testTag("record-closed-title"), style = MaterialTheme.typography.titleMedium,
+                color = dev.lelonio.square.ui.theme.Ink,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (canDownload && downloadStatus != null) {
+                Text(downloadStatus, style = MaterialTheme.typography.labelSmall,
+                    color = dev.lelonio.square.ui.theme.InkDim,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (canDownload && downloadStatus != null) {
-                    Text(downloadStatus, style = MaterialTheme.typography.labelSmall,
-                        color = dev.lelonio.square.ui.theme.InkDim,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            CompositionLocalProvider(LocalFluidIconSize provides 18.dp) {
-                FluidCapsuleAction(
-                    icon = if (searching) PhosphorIcons.Regular.X else PhosphorIcons.Fill.MagnifyingGlass,
-                    contentDescription = stringResource(R.string.search_in_tracks),
-                    onClick = onToggleSearch,
-                    enabled = barActive,
-                    tint = dev.lelonio.square.ui.theme.Ink,
-                )
-                FluidCapsuleAction(
-                    icon = PhosphorIcons.Regular.Shuffle,
-                    contentDescription = stringResource(R.string.shuffle),
-                    onClick = onToggleShuffle,
-                    enabled = barActive,
-                    tint = if (shuffleOn) MaterialTheme.colorScheme.primary else dev.lelonio.square.ui.theme.Ink,
-                )
-            }
-            if (canDownload) {
-                val downloaded = downloadPhase == I09DownloadPhase.COMPLETE
-                val kept = downloadState !is OwnerState.None || downloadPhase != I09DownloadPhase.NONE
-                val busy = downloadState is OwnerState.Running
-                CompositionLocalProvider(LocalFluidIconSize provides if (busy) 14.dp else 18.dp) {
-                    FluidCapsuleAction(
-                        icon = when {
-                            busy -> PhosphorIcons.Fill.Stop
-                            downloaded -> PhosphorIcons.Fill.ArrowCircleDown
-                            downloadPhase == I09DownloadPhase.PARTIAL || downloadPhase == I09DownloadPhase.INCOMPLETE ->
-                                PhosphorIcons.Regular.Warning
-                            else -> PhosphorIcons.Regular.ArrowCircleDown
-                        },
-                        contentDescription = stringResource(
-                            if (kept) R.string.remove_download else R.string.download,
-                        ),
-                        onClick = onToggleDownload,
-                        enabled = barActive && downloadEnabled,
-                        tint = if (downloadError) {
-                            MaterialTheme.colorScheme.error
-                        } else if (downloaded || busy) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            dev.lelonio.square.ui.theme.Ink
-                        },
-                        modifier = Modifier.semantics { stateDescription = downloadStatus.orEmpty() },
-                    )
-                }
-            }
-            CompositionLocalProvider(LocalFluidIconSize provides 22.dp) {
-                FluidCapsuleAction(
-                    icon = if (playing) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play,
-                    contentDescription = stringResource(if (playing) R.string.pause else R.string.play),
-                    onClick = onPlay,
-                    enabled = barActive,
-                    tint = dev.lelonio.square.ui.theme.Ink,
-                )
             }
         }
     }
@@ -1422,7 +1526,12 @@ private fun HeroArt(
                         // near-black glyphs, which a black wash was making harder to read rather
                         // than easier. `pageWash` is the helper for exactly this and it was the
                         // one stop of this gradient not going through it.
-                        0f to dev.lelonio.square.ui.theme.pageWash(0.35f),
+                        //
+                        // Heavier by night: the bar's white signs stand on a glass that takes the
+                        // cover's light, and on a pale sleeve they were under three to one.
+                        0f to dev.lelonio.square.ui.theme.pageWash(
+                            if (dev.lelonio.square.ui.theme.onDarkPage) 0.55f else 0.35f,
+                        ),
                         0.28f to Color.Transparent,
                         0.58f to pageColor.copy(alpha = 0.55f),
                         0.82f to pageColor.copy(alpha = 0.94f),
@@ -1454,101 +1563,7 @@ private fun Modifier.heroCollapse(
     }
 }.clipToBounds()
 
-/**
- * A pane of glass shaped like a capsule, for actions that belong together.
- *
- * Refraction alone is invisible here. The page under these controls is a flat
- * colour taken from the cover, and bending a flat colour gives the same flat
- * colour back: the buttons came out as plain discs, which is the note in the
- * layer above about glass having nothing to bend. What makes glass read against
- * a flat field is its edge, so this adds the two things an edge has — a film so
- * the pane is a shade lighter than what it lies on, and a bright rim where the
- * light would catch it.
- */
-/**
- * What the page's capsule looks like, with no glass and no gestures.
- *
- * The morph menu's travelling surface carries this while the menu is out: the
- * anchor hides itself, and what stands on its pixel has to be the same picture
- * or the hand-over shows. Inert by contract — icons and a divider, nothing that
- * reads state — because it is held in a state object rather than composed here.
- */
-@Composable
-fun CapsuleFace() {
-    Row(
-        Modifier.height(42.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            PhosphorIcons.Regular.Export,
-            contentDescription = null,
-            tint = dev.lelonio.square.ui.theme.Ink,
-            modifier = Modifier.padding(horizontal = 13.dp).size(19.dp),
-        )
-        Box(
-            Modifier
-                .height(20.dp)
-                .width(1.dp)
-                .background(dev.lelonio.square.ui.theme.glassFilm(0.22f)),
-        )
-        Icon(
-            PhosphorIcons.Regular.DotsThree,
-            contentDescription = null,
-            tint = dev.lelonio.square.ui.theme.Ink,
-            modifier = Modifier.padding(horizontal = 13.dp).size(19.dp),
-        )
-    }
-}
-
-@Composable
-private fun GlassCapsule(
-    modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit,
-) {
-    // The engine's floating glass, on a photograph: the same family as the bar
-    // and the pill, with the film the engine keeps for pictures. It was the
-    // app's own renderer until 3.0, with a hand-drawn edge on top; the engine's
-    // rim is the edge now, and there is one.
-    Row(
-        modifier
-            .height(42.dp)
-            .glassSurface(
-                state = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current
-                    ?: dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop(),
-                tint = dev.antigravity.fluidengine.ui.fluid.GlassDefaults.floatingTintOnPhoto(),
-                shape = dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape,
-                role = dev.antigravity.fluidengine.ui.fluid.GlassRole.Floating,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
-}
-
-/** One half of [GlassCapsule], sized so the two halves are the same target. */
-@Composable
-private fun CapsuleAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    description: String,
-    onClick: () -> Unit,
-    /** False while the collapsed bar owns the touch; see `chromeExpanded`. */
-    enabled: Boolean = true,
-) {
-    Box(
-        Modifier
-            .size(width = 46.dp, height = 42.dp)
-            .fluidPressable(onClick = onClick, enabled = enabled, pressedScale = 0.92f),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon,
-            contentDescription = description,
-            tint = dev.lelonio.square.ui.theme.Ink,
-            modifier = Modifier.size(19.dp),
-        )
-    }
-}
-
-/** On the cover, so the app's [GlassButton] with the photo tint until FY-67; see [GlassCapsule]. */
+/** On the cover, so the app's [GlassButton] with the photo tint until FY-67 (components report). */
 @Composable
 private fun CircleAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -1557,6 +1572,7 @@ private fun CircleAction(
     onClick: () -> Unit,
     /** Lit in the accent when the thing it switches is on. */
     active: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     // Animated, because this one is now a switch: a state that changes under
     // the finger has to be seen changing.
@@ -1566,11 +1582,9 @@ private fun CircleAction(
     )
     GlassButton(
         onClick = onClick,
-        // See GlassCapsule: over the page's flat colour the refraction has
-        // nothing to bend, and only the film and the rim say this is glass.
-        modifier = Modifier
-            .size(size)
-            .border(0.6.dp, dev.lelonio.square.ui.theme.glassEdge(0.30f), CircleShape),
+        // No rim of its own: the container draws this glass, rim included, and a ring painted here
+        // would stand at the button's place while the glass is still on its way.
+        modifier = modifier.size(size),
         contentHeight = size,
         contentPadding = 0.dp,
     ) {
@@ -1700,6 +1714,7 @@ private fun DownloadAction(
     enabled: Boolean,
     size: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val running = state as? OwnerState.Running
@@ -1724,10 +1739,9 @@ private fun DownloadAction(
         GlassButton(
             onClick = onClick,
             isInteractive = enabled,
-            modifier = Modifier
+            modifier = modifier
                 .semantics { stateDescription = status.orEmpty() }
-                .size(size)
-                .border(0.6.dp, dev.lelonio.square.ui.theme.glassEdge(0.30f), CircleShape),
+                .size(size),
             contentHeight = size,
             contentPadding = 0.dp,
         ) {
@@ -1889,8 +1903,63 @@ private fun SectionHeader(
     }
 }
 
+/** The cover's buttons that turn up once their answer has. */
+private enum class CoverButton { Saved, Download, Watch, Follow }
+
+/** The round buttons on the cover, and Play when it has no room for its word. */
+private val CoverDisc = 52.dp
+private val PlayDiscAlone = 60.dp
+
+/**
+ * What a glass pill takes beside its words: the engine's two sides (`FluidGlassSize.buttonPadding`) and a
+ * point of rounding each, and the sign before them with its gap (`buttonLeading`).
+ */
+private fun pillSides(size: FluidGlassSize): Dp = if (size == FluidGlassSize.Large) 50.dp else 42.dp
+private fun pillSign(size: FluidGlassSize): Dp = if (size == FluidGlassSize.Large) 30.dp else 28.dp
+
+/**
+ * [wanted], let in one at a time.
+ *
+ * Two answers often come together (the songs, and with them the download and the watch), and of two
+ * buttons that appear at once only the first has a neighbour to come out of. So the second waits for
+ * the first to stand. What is there when the page opens is simply there, what goes leaves at once,
+ * and with reduced motion nobody waits.
+ */
+@Composable
+private fun <T> rememberOneAtATime(wanted: List<T>): List<T> {
+    val still = dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy.current.reducedMotion
+    var shown by remember { mutableStateOf(wanted) }
+    // Outlives the effect: a second answer that comes while the first button is still on its way starts
+    // this over, and the wait is the first button's, not the answer's.
+    val free = remember { longArrayOf(0L) }
+    LaunchedEffect(wanted, still) {
+        shown = if (still) wanted else shown.filter { it in wanted }
+        for (next in wanted) {
+            if (next in shown) continue
+            kotlinx.coroutines.delay(free[0] - androidx.compose.runtime.withFrameMillis { it })
+            shown = wanted.filter { it in shown || it == next }
+            free[0] = androidx.compose.runtime.withFrameMillis { it } + NEXT_BUTTON_MS
+        }
+    }
+    return if (still) wanted else wanted.filter { it in shown }
+}
+
+/**
+ * When the next button may come out: the engine's birth has come to rest by then (540 ms to the eye), and only
+ * glass at rest is a neighbour to come out of.
+ */
+private const val NEXT_BUTTON_MS = 560L
+
 /** What the hero shrinks to: a bar, under the status bar's own inset. */
 private val COLLAPSED_BAR_HEIGHT = 56.dp
+
+/** How closed the header is when the bar takes the record's buttons, and when it gives them back. */
+private const val BAR_CLOSES_AT = 0.5f
+private const val BAR_OPENS_AT = 0.42f
+
+/** Where the small title starts to show, right before the large one has gone, and how soon it is whole. */
+private const val CLOSED_TITLE_FROM = BAR_OPENS_AT
+private const val CLOSED_TITLE_TRAVEL = 0.14f
 
 /** Tall enough to be the top of the screen rather than a banner above a list. */
 private val HERO_HEIGHT = 420.dp
@@ -2348,12 +2417,15 @@ private fun ArtistBiography(biography: String) {
  * both ask to be the one you tap.
  */
 @Composable
-private fun FollowPill(following: Boolean, onClick: () -> Unit) {
-    FluidButton(
+private fun FollowPill(following: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FluidGlassButton(
         text = stringResource(if (following) R.string.following else R.string.follow),
         onClick = onClick,
-        style = if (following) FluidButtonStyle.Tinted else FluidButtonStyle.Filled,
-        size = FluidButtonSize.Medium,
+        // Filled while it is an invitation, plain glass once it has been taken.
+        style = if (following) FluidGlassButtonStyle.Glass else FluidGlassButtonStyle.Prominent,
+        size = FluidGlassSize.Regular,
+        modifier = modifier,
+        maxLines = 1,
     )
 }
 
