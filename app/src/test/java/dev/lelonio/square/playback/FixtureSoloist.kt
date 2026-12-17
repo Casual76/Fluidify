@@ -6,9 +6,17 @@ import dev.lelonio.square.playback.soloist.SoloistMessages
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Device state is derived solely from wire messages. No access to the app timeline. */
+/**
+ * Device state is derived solely from wire messages. No access to the app timeline.
+ *
+ * As the real one of 17/12: `set_queue` is accepted with the UIDs it carries,
+ * the queue by hand outlives every Play, a context is resolved from Spotify's
+ * own list ([catalog]) and not from the page sent with it, a song that list
+ * lacks starts its first one, Connect's picture stops at 80 rows and comes
+ * [lagMs] late, repeating the context of a single song fills it with copies,
+ * and [live] never says the place by itself.
+ */
 internal class FixtureSoloist(
-    private val keepUserQueue: Boolean = true,
     private val contextCopies: Int = 1,
     var repeatContext: Boolean = false,
     var repeatTrack: Boolean = false,
@@ -16,12 +24,21 @@ internal class FixtureSoloist(
     private val acceptUnlinked: Boolean = false,
     var delayed: Boolean = false,
     var rejections: Int = 0,
-    var rewriteUids: Boolean = false,
     var setQueue: SetQueue = SetQueue.ACCEPT,
     var checkRevision: Boolean = true,
     var active: Boolean = false,
+    /** Spotify's own choices after the last song: 58 after a single one, on the S25. */
+    private val autoplay: Int = 0,
+    var lagMs: Long = 0L,
+    private val durationMs: Long = 200_000L,
 ) {
-    enum class SetQueue { ACCEPT, REJECT, IGNORE }
+    enum class SetQueue { ACCEPT, REJECT }
+
+    /** Spotify's version of a playlist, where it isn't the one the app sends. */
+    val catalog = mutableMapOf<String, List<String>>()
+    private var link = ""
+    private val random = kotlin.random.Random(17)
+    private var pictures = listOf<Pair<Long, String>>()
     private var paused = false
     private data class Row(val uri: String, val uid: String, val source: String, val metadata: JSONObject? = null) {
         fun wire() = JSONObject().put("source", source).put("uid", uid).put("item", JSONObject().put("uri", uri))
@@ -63,26 +80,38 @@ internal class FixtureSoloist(
             repeatTrack = it.optBoolean("repeating_track", repeatTrack)
         }
         repeated = link.takeIf { repeatContext && it.startsWith("spotify:track:") }
-        val page = List(tracks.length()) { tracks.getJSONObject(it).getString("uri") }
+        val sent = List(tracks.length()) { tracks.getJSONObject(it).getString("uri") }
+        val theirs = catalog[link]
         var index = options.getJSONObject("skip_to").getInt("track_index")
+        val asked = sent[index]
+        if (theirs != null) index = theirs.indexOf(asked).coerceAtLeast(0)
+        var page = theirs ?: sent
+        val missing = asked !in page
+        val ofContext = link.startsWith("spotify:playlist:") || link.startsWith("spotify:album:")
+        if (ofContext && shuffle) {
+            page = listOf(page[index]) + (page - page[index]).shuffled(random)
+            index = 0
+        }
+        this.link = link
         val resolved = when {
             link.isEmpty() -> if (acceptUnlinked) page else emptyList()
             context.optString("url") != "context://$link" -> return SoloistEvent.Error("playback_error")
-            link.startsWith("spotify:playlist:") || link.startsWith("spotify:album:") -> page
+            ofContext -> page
             link == page[index] -> {
                 index = 0
                 List(contextCopies) { link }
             }
             else -> return SoloistEvent.Error("playback_error")
         }.map { row(it, "context") }
-        this.page = if (link.startsWith("spotify:playlist:") || link.startsWith("spotify:album:")) page else emptyList()
+        this.page = if (ofContext) page else emptyList()
         past.clear()
         past += resolved.take(index)
         current = resolved.getOrNull(index)
-        upcoming.removeAll { !keepUserQueue || it.source != "queue" }
+        upcoming.removeAll { it.source != "queue" }
         upcoming += resolved.drop(index + 1)
-        revision++
-        if (current != null) positionMs = options.getLong("seek_to")
+        if (!repeatContext) upcoming += List(autoplay) { row("spotify:track:auto$it", "autoplay") }
+        changed()
+        if (current != null) positionMs = if (missing) 0 else options.getLong("seek_to")
         return state()
     }
 
@@ -115,11 +144,24 @@ internal class FixtureSoloist(
         upcoming.remove(row)
         if (op == "move") upcoming.add(
             upcoming.indexOfFirst { it.uid == before }.takeIf { it >= 0 } ?: upcoming.size, row)
-        revision++
+        changed()
         return true
     }
 
-    fun cluster(): String = JSONObject().put("device", visibleDevice).put("current", current?.connect())
+    private fun changed() {
+        revision++
+        val now = android.os.SystemClock.elapsedRealtime()
+        pictures = (pictures + (now to picture())).takeLast(50)
+    }
+
+    /** What Connect shows, [lagMs] behind the device. */
+    fun cluster(): String {
+        if (lagMs == 0L) return picture()
+        val seen = android.os.SystemClock.elapsedRealtime() - lagMs
+        return pictures.lastOrNull { it.first <= seen }?.second ?: pictures.firstOrNull()?.second ?: picture()
+    }
+
+    private fun picture(): String = JSONObject().put("device", visibleDevice).put("current", current?.connect())
         .put("queue_revision", revision.toString()).put("prev_tracks", JSONArray(past.map { it.connect() }))
         .put("next_tracks", JSONArray(upcomingRows(0, true).take(80).map { it.connect() })).toString()
 
@@ -131,7 +173,6 @@ internal class FixtureSoloist(
         require(command.getString("endpoint") == "set_queue")
         val expected = command.getString("queue_revision")
         if (setQueue == SetQueue.REJECT) return false
-        if (setQueue == SetQueue.IGNORE) return true
         if (rejections > 0) {
             rejections--
             return false
@@ -141,8 +182,7 @@ internal class FixtureSoloist(
             return List(rows.length()) {
                 val entry = rows.getJSONObject(it)
                 val provider = entry.getString("provider")
-                val id = if (rewriteUids && provider == "queue") "q${++uid}" else entry.getString("uid")
-                Row(entry.getString("uri"), id, provider, entry.optJSONObject("metadata"))
+                Row(entry.getString("uri"), entry.getString("uid"), provider, entry.optJSONObject("metadata"))
             }
         }
         val change = {
@@ -155,7 +195,7 @@ internal class FixtureSoloist(
                 if (!cycles && upcoming.lastOrNull()?.source == "context" && page.isNotEmpty()) {
                     page.drop(afterLastContextRow()).forEach { upcoming += row(it, "context") }
                 }
-                revision++
+                changed()
             }
         }
         if (delayed) pending += change else change()
@@ -169,7 +209,7 @@ internal class FixtureSoloist(
 
     fun enqueue(uri: String) {
         upcoming.add(upcoming.indexOfFirst { it.source != "queue" }.takeIf { it >= 0 } ?: upcoming.size, row(uri, "queue"))
-        revision++
+        changed()
     }
 
     fun window(limit: Int = 10, fill: Boolean = true): String {
@@ -195,7 +235,7 @@ internal class FixtureSoloist(
             "skip_prev" -> {
                 current?.let { upcoming.add(0, it) }
                 if (past.isNotEmpty()) current = past.removeAt(past.lastIndex)
-                revision++
+                changed()
                 snapshot()
             }
             "get_queue" -> window(message.optInt("limit"))
@@ -208,9 +248,101 @@ internal class FixtureSoloist(
         current?.let { past += it }
         val next = if (cycles) page[afterLastContextRow() % page.size] else repeated
         current = if (upcoming.isNotEmpty()) upcoming.removeAt(0) else next?.let { row(it, "context") }
-        revision++
+        changed()
         positionMs = 0
         return snapshot()
+    }
+
+    // ------------------------------------------------------------ as the real one
+
+    /** What happens on the socket after a Connect Play. Nothing about the place. */
+    fun startLive(body: String): List<String> {
+        active = true
+        return if (play(body) is SoloistEvent.Error) listOf("""{"type":"error","message":"playback_error"}""")
+        else listOf(track(), changedTo("buffering"), changedTo("playing".takeUnless { paused } ?: "paused"), window())
+    }
+
+    private fun track() = """{"type":"track_changed","item":${item()}}"""
+    private fun changedTo(status: String) = """{"type":"playback_changed","status":"$status"}"""
+    private fun item() = uri?.let { """{"uri":"$it","decorations":{"identity":{"name":"Their ${it.substringAfterLast(':')}"},"playback":{"duration_ms":$durationMs}}}""" } ?: """{"uri":""}"""
+    private val repeat get() = if (repeatTrack) "track" else if (repeatContext) "context" else "off"
+
+    private fun fullState(): String {
+        val status = if (uri == null) "idle" else if (paused) "paused" else "playing"
+        return """{"type":"playback_state","status":"$status","is_active":$active,"item":${item()},"context":{"uri":"$link"},""" +
+            """"options":{"shuffle":$shuffle,"repeat":"$repeat"},"position":{"position_ms":$positionMs,""" +
+            """"speed":${if (status == "playing") 1.0 else 0.0},"timestamp_ms":${System.currentTimeMillis()}}}"""
+    }
+
+    /** One command, answered with the events seen on the S25. */
+    fun live(body: String): List<String> {
+        val message = JSONObject(body)
+        val command = message.getString("command")
+        val result = """{"type":"command_result","command":"$command"}"""
+        return when (command) {
+            "get_state" -> listOf(fullState())
+            "get_queue" -> listOf(window(message.optInt("limit")).replace(Regex("\"item\":\\{\"uri\":\"([^\"]*)\"\\}")) {
+                val uri = it.groupValues[1].replace("\\/", "/")
+                """"item":{"uri":"$uri","decorations":{"identity":{"name":"Their ${uri.substringAfterLast(':')}"}}}"""
+            })
+            "get_auth_state" -> emptyList()
+            "pause", "play" -> {
+                paused = command == "pause"
+                if (uri == null) listOf(result) else listOf(result, changedTo(if (paused) "paused" else "playing"))
+            }
+            "seek" -> {
+                positionMs = message.getLong("position_ms")
+                listOf(result)
+            }
+            "set_repeat_track", "set_repeat_context" -> {
+                val on = message.getBoolean("enabled")
+                if (command == "set_repeat_track") repeatTrack = on else repeatContext = on
+                repeated = link.takeIf { repeatContext && it.startsWith("spotify:track:") }
+                changed()
+                listOf(result, fullState())
+            }
+            "set_shuffle" -> {
+                shuffle = message.getBoolean("enabled")
+                reorder()
+                listOf(result, fullState())
+            }
+            "add_to_queue" -> listOf(socket(body), window())
+            "skip_next", "skip_prev" -> {
+                socket(body)
+                listOf(result) + moved()
+            }
+            else -> listOf(result)
+        }
+    }
+
+    private fun moved() = if (uri == null) listOf("""{"type":"track_changed","item":null}""", changedTo("idle"))
+        else listOf(track(), window())
+
+    private fun reorder() {
+        if (page.isEmpty()) return
+        val now = current?.takeIf { it.source == "context" }?.uri ?: return
+        val theirs = catalog[link] ?: page.sorted()
+        page = if (shuffle) listOf(now) + (theirs - now).shuffled(random) else theirs
+        val rest = upcoming.filter { it.source == "queue" }
+        val tail = upcoming.filter { it.source == "autoplay" }
+        upcoming.clear()
+        upcoming += rest + page.drop(page.indexOf(now) + 1).map { row(it, "context") } + tail
+        changed()
+    }
+
+    val sounding get() = !paused && uri != null
+
+    /** [ms] of music: the song ends by itself, and what follows is in the queue or nowhere. */
+    fun tick(ms: Long): List<String> {
+        if (paused || uri == null) return emptyList()
+        positionMs += ms
+        if (positionMs < durationMs) return emptyList()
+        if (repeatTrack) {
+            positionMs -= durationMs
+            return emptyList()
+        }
+        advance()
+        return moved()
     }
 
     fun state(): SoloistEvent = requireNotNull(SoloistMessages.parse(snapshot()))

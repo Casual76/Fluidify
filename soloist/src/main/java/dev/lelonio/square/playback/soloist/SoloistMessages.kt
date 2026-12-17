@@ -229,7 +229,7 @@ object SoloistMessages {
                     val repeat = request.orderedRepeat ?: request.repeatMode
                     put("player_options_override", buildJsonObject {
                         put("shuffling_context", real != null && request.orderedRepeat == null && request.shuffleContext)
-                        put("repeating_context", !single && repeat == androidx.media3.common.Player.REPEAT_MODE_ALL)
+                        put("repeating_context", (!single || request.uris.size == 1) && repeat == androidx.media3.common.Player.REPEAT_MODE_ALL)
                         put("repeating_track", repeat == androidx.media3.common.Player.REPEAT_MODE_ONE)
                     })
                 })

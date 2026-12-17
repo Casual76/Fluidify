@@ -1247,10 +1247,9 @@ class PlaybackService : MediaLibraryService() {
         if (!source.isLocalPlaybackRequested && retiredTrialEcho()) return
         // Librespot's timeline is already in playback order, including shuffle.
         val items = (0 until selection.count).map(source::getMediaItemAt)
-        val context = items[selection.index].mediaMetadata.extras?.getString(dev.lelonio.square.ui.EXTRA_CONTEXT_URI)
-        if ((source.repeatMode == Player.REPEAT_MODE_ALL || !soloistLink.soloist.engine.supportsInternalLists) &&
-            dev.lelonio.square.playback.soloist.SoloistContexts.spotifyContext(context) == null
-        ) return
+        // Only a context in its own order is the same list for Soloist: any other goes song by song.
+        val context = dev.lelonio.square.playback.soloist.SoloistPlayer.contextOf(items)
+            .takeUnless { source.shuffleModeEnabled }
         val candidate = soloistLink.newPlayer(mainLooper)
         try {
             candidate.stageHandover(items, selection.index, source.currentPosition.coerceAtLeast(0), context,
