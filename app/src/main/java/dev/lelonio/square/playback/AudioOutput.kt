@@ -452,16 +452,18 @@ class AudioOutput {
     private val fadeGeneration = java.util.concurrent.atomic.AtomicLong(0)
 
     /**
-     * Empties the track's buffer and leaves it running again.
+     * Empties the track's buffer and leaves it as it was.
      *
      * `flush` is only honoured on a paused track, and the track has to be put
-     * back into play afterwards or every following write blocks forever.
+     * back into play afterwards or every following write blocks forever. Not
+     * while the sink is closed: nothing is written then, [start] plays it, and
+     * a paused phone was left with a track started on nothing.
      */
     private fun discardBuffered(output: AudioTrack) {
         runCatching {
             output.pause()
             output.flush()
-            output.play()
+            if (playing) output.play()
         }
         synchronized(this) {
             // The stretcher holds a window of the track being left behind; kept
