@@ -937,12 +937,16 @@ class SoloistPlayer(
      * in the queue, over and over. The device's own repeat would go round the
      * one song it was given, which is right only when the list is that song. */
     private fun syncLoop() {
+        queue.roundAlone = managed && !givenAlone
         if (!managed || repeat == "track") return
-        val loop = queue.cycles && queue.lone && queue.listItem?.mediaId == linked
+        val loop = queue.cycles && givenAlone
         if (loop == deviceLoops) return
         deviceLoops = loop
         send(SoloistMessages.setRepeat(if (loop) "context" else "off").map { SoloistCommand.Socket(it) })
     }
+
+    /** The list is the one song the device was given: repeating it is the device's own repeat. */
+    private val givenAlone get() = queue.lone && queue.listItem?.mediaId == linked
 
     /** False when [command] could not be sent. */
     private fun run(command: SoloistCommand, ticket: Long): Boolean = when (command) {
@@ -1157,7 +1161,7 @@ class SoloistPlayer(
     private fun repeated(said: String) {
         if (loopsAfter && said == "off") return
         when {
-            !managed || queue.lone || said == "track" -> {
+            !managed || givenAlone || said == "track" -> {
                 val other = repeat != said
                 repeat = said
                 if (starting == null && queue.current != null) requestedRepeat = repeatMode(said)
@@ -2054,7 +2058,7 @@ class SoloistPlayer(
         val name = repeatName(repeatMode)
         if (!queue.updateStagedRepeat(repeatMode)) {
             // For a list of the app's the device repeats only a song: see syncLoop.
-            deviceLoops = managed && queue.lone && name == "context"
+            deviceLoops = managed && givenAlone && name == "context"
             val told = if (managed && name == "context" && !deviceLoops) "off" else name
             send(SoloistMessages.setRepeat(told).map { SoloistCommand.Socket(it) }, ticket)
         }

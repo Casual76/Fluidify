@@ -144,12 +144,16 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     /** One song and nothing else, songs queued by hand aside. */
     internal val lone get() = page().size == 1
 
+    /** A list of one song goes round here, the device having been given another one to repeat. */
+    internal var roundAlone = false
+
     /** The list's own songs still to come, over and over when it repeats. A
-     * lone song has no row of its own: repeating it is the device's job. */
+     * lone song has no row of its own: repeating it is the device's job,
+     * unless what it was given is a song queued by hand ([roundAlone]). */
     internal fun remainingUris(limit: Int): List<String> {
         val page = page()
         val rest = list.orEmpty().drop(listIndex + 1).filterNot(manual)
-        val again = if (cycles && page.size > 1) generateSequence { page }.flatten() else emptySequence()
+        val again = if (cycles && (page.size > 1 || roundAlone && page.isNotEmpty())) generateSequence { page }.flatten() else emptySequence()
         return (rest.asSequence() + again).take(limit).map(uriOf).toList()
     }
 
