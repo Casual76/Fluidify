@@ -3332,6 +3332,140 @@ class SoloistLostListPlayerTest {
         assertEquals("never past the song", 200_000L, r.player.currentPosition)
     }
 
+    // ------------------------------------------------------------ after the review of giro 8
+
+    private fun Rig.pcPlays(d: FixtureSoloist, ids: List<String>, link: String = "spotify:playlist:pc") {
+        hear(d.pcPlays(ids, link))
+    }
+
+    private fun FixtureSoloist.coming() = future.filterNot { "auto" in it }
+
+    /** Alessio's everyday case: Repeat always on, a search here, then a playlist chosen on the PC. */
+    @Test fun aPlaylistChosenOnThePcPlaysAloneAndGoesRound() = live { r, d ->
+        r.player.repeatMode = androidx.media3.common.Player.REPEAT_MODE_ALL
+        r.touch(listOf(1, 2, 3), at = 0, context = null)
+        r.waitMs(5_000)
+        r.pcPlays(d, tracks(50, 51, 52))
+        r.waitMs(6_000)
+        assertEquals(track(50), r.player.currentMediaItem?.mediaId)
+        assertEquals("the queue shown is theirs", tracks(51, 52), r.coming().take(2))
+        assertTrue("repeat all stays on, now on the device", d.repeatContext)
+        assertEquals(androidx.media3.common.Player.REPEAT_MODE_ALL, r.player.repeatMode)
+        val heard = mutableListOf(d.uri)
+        repeat(5) { r.waitMs(200_000); heard += d.uri }
+        assertEquals(tracks(50, 51, 52, 50, 51, 52), heard)
+        // Next goes where the screen says, and a list chosen here is ours again.
+        val next = r.coming().first()
+        r.player.seekToNextMediaItem()
+        r.waitMs(2_000)
+        assertEquals(next, d.uri)
+        r.touch(listOf(4, 5), at = 0, context = null)
+        r.waitMs(5_000)
+        assertEquals(tracks(5, 4, 5), d.future.take(3))
+        assertEquals(tracks(4, 5), r.shown())
+        assertEquals(0, r.failures)
+    }
+
+    /** Before the search's songs are confirmed on the device, the PC's choice still is the PC's. */
+    @Test fun aChoiceOnThePcBeforeTheQueueIsSettledStaysOnSoloist() = live { r, d ->
+        for (repeat in listOf(0, androidx.media3.common.Player.REPEAT_MODE_ALL)) for (after in listOf(0L, 400L, 1_200L)) {
+            r.player.repeatMode = repeat
+            r.touch(listOf(1, 2, 3), at = 0, context = null)
+            r.waitMs(after)
+            r.pcPlays(d, tracks(50, 51, 52))
+            r.waitMs(8_000)
+            assertEquals("$repeat $after ${r.notes()}", 0, r.failures)
+            assertEquals(track(50), d.uri)
+            assertEquals(track(50), r.player.currentMediaItem?.mediaId)
+            assertTrue(r.player.playWhenReady)
+            assertFalse("$repeat $after ${r.notes()}", d.future.any { it in tracks(1, 2, 3) })
+        }
+    }
+
+    /** A Soloist that never names its context: Connect's picture tells a song of another one. */
+    @Test fun aPlaylistChosenOnThePcIsSeenWithoutItsNameToo() {
+        for (first in listOf(50, 2)) live(FixtureSoloist(autoplay = 58, lagMs = 600, calls = { "" })) { r, d ->
+            r.player.repeatMode = androidx.media3.common.Player.REPEAT_MODE_ALL
+            r.touch(listOf(1, 2, 3), at = 0, context = null)
+            r.waitMs(5_000)
+            r.pcPlays(d, tracks(first, 51, 52))
+            r.waitMs(10_000)
+            assertEquals(r.notes(), tracks(51, 52), d.coming().take(2))
+            assertFalse(d.future.any { it in tracks(1, 2, 3) && it != track(first) })
+            assertEquals(track(first), r.player.currentMediaItem?.mediaId)
+            assertEquals(tracks(51, 52), r.coming().take(2))
+            assertEquals(0, r.failures)
+        }
+    }
+
+    @Test fun thePcsQueueByHandSurvivesOurCleanup() = live { r, d ->
+        r.touch(listOf(1, 2, 3), at = 0, context = null)
+        r.waitMs(5_000)
+        r.addManual(9)
+        r.waitMs(3_000)
+        r.pcPlays(d, tracks(50, 51, 52))
+        r.waitMs(8_000)
+        assertEquals("ours by hand too: only the search goes", tracks(9, 51, 52), d.coming())
+        assertEquals(tracks(9, 51, 52), r.coming().filterNot { "auto" in it })
+    }
+
+    /** What must never be taken for somebody else's. */
+    @Test fun ourOwnListIsNotTakenForSomebodyElses() {
+        val all = androidx.media3.common.Player.REPEAT_MODE_ALL
+        // Soloist's own name for a context, and for a song given alone.
+        for (calls in listOf<(String) -> String>({ it }, { it.replace("spotify:playlist:", "spotify:user:x:playlist:") },
+            { "spotify:internal:" + it.hashCode() }, { "" })) for (context in listOf(MIX, null)) for (repeat in listOf(0, all))
+            live(FixtureSoloist(autoplay = 58, lagMs = 600, calls = calls)) { r, d ->
+                r.player.repeatMode = repeat
+                r.touch(listOf(1, 2, 3), at = 0, context = context)
+                r.waitMs(5_000)
+                r.addManual(9)
+                r.waitMs(3_000)
+                for (next in listOf(9, 2, 3)) {
+                    r.waitMs(200_000)
+                    assertEquals(track(next), d.uri)
+                    assertEquals(track(next), r.player.currentMediaItem?.mediaId)
+                }
+                assertEquals(tracks(1, 2, 3), r.shown())
+                r.waitMs(200_000)
+                if (repeat == all) assertEquals(track(1), d.uri) else assertTrue("auto" in d.uri.orEmpty())
+                assertFalse(r.notes(), "somebody else" in r.notes())
+                assertEquals(0, r.failures)
+            }
+    }
+
+    /** News of the choice before, late: this one is still ours. */
+    @Test fun lateNewsOfTheListBeforeIsNotSomebodyElsesChoice() = live { r, d ->
+        r.touch(listOf(1, 2, 3), at = 0)
+        r.waitMs(5_000)
+        val late = d.live(SoloistMessages.getState())
+        d.calls = { MIX } // the new song, and still the old name
+        r.hear(late)
+        r.touch(listOf(4, 5, 6), at = 0, context = null)
+        r.waitMs(700)
+        d.calls = { it }
+        r.waitMs(8_000)
+        assertEquals(r.notes(), tracks(5, 6), d.coming())
+        assertEquals(tracks(4, 5, 6), r.shown())
+        assertFalse(r.notes(), "somebody else" in r.notes())
+        assertEquals(0, r.failures)
+    }
+
+    /** A row of the PC's queue touched here: that queue goes on from there, without our old list. */
+    @Test fun aRowOfThePcsQueueStartsThatQueue() = live { r, d ->
+        r.touch(listOf(1, 2, 3), at = 0, context = null)
+        r.waitMs(5_000)
+        r.pcPlays(d, tracks(50, 51, 52, 53))
+        r.waitMs(8_000)
+        r.player.seekTo(2, 0L)
+        r.settle()
+        r.waitMs(6_000)
+        assertEquals(track(52), d.uri)
+        assertEquals("spotify:playlist:pc", r.plays.last().contextUri)
+        assertEquals(tracks(53), d.coming())
+        assertEquals(0, r.failures)
+    }
+
     // ------------------------------------------------------------ REVISIONE SOLOIST 8
     // PROVE DELLA REVISIONE: FALLISCONO TUTTE su 363f959e. Tre (R6b, R8, R11) mostrano limiti che
     // l'autore ha dichiarato.

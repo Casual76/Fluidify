@@ -31,6 +31,8 @@ internal class FixtureSoloist(
     private val autoplay: Int = 0,
     var lagMs: Long = 0L,
     private val durationMs: Long = 200_000L,
+    /** What it calls a context it is given, in its state. */
+    var calls: (String) -> String = { it },
 ) {
     enum class SetQueue { ACCEPT, REJECT }
 
@@ -269,7 +271,7 @@ internal class FixtureSoloist(
 
     private fun fullState(): String {
         val status = if (uri == null) "idle" else if (paused) "paused" else "playing"
-        return """{"type":"playback_state","status":"$status","is_active":$active,"item":${item()},"context":{"uri":"$link"},""" +
+        return """{"type":"playback_state","status":"$status","is_active":$active,"item":${item()},"context":{"uri":"${calls(link)}"},""" +
             """"options":{"shuffle":$shuffle,"repeat":"$repeat"},"position":{"position_ms":$positionMs,""" +
             """"speed":${if (status == "playing") 1.0 else 0.0},"timestamp_ms":${System.currentTimeMillis()}}}"""
     }
@@ -331,6 +333,16 @@ internal class FixtureSoloist(
         upcoming.clear()
         upcoming += rest + page.drop(page.indexOf(now) + 1).map { row(it, "context") } + tail
         changed()
+    }
+
+    /** Somebody chooses [uris] on a PC, which says nothing of shuffle and repeat. */
+    fun pcPlays(uris: List<String>, link: String = "spotify:playlist:pc", at: Int = 0): List<String> {
+        catalog[link] = uris
+        val (repeatedAll, shuffled) = repeatContext to shuffle
+        val play = dev.lelonio.square.playback.soloist.SoloistPlayRequest(uris, at, 0, false, link)
+        val body = JSONObject(SoloistMessages.connectPlay(play))
+        body.getJSONObject("command").getJSONObject("options").remove("player_options_override")
+        return startLive(body.toString()).also { check(repeatContext == repeatedAll && shuffle == shuffled) }
     }
 
     /** Somebody takes [uri] out of the queue from another device. */

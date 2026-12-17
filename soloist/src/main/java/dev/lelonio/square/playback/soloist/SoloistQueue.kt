@@ -60,6 +60,18 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     val shuffleContext: String? get() = soloistContext ?: context
 
     /**
+     * Soloist plays somebody else's choice (a playlist chosen on a PC): its
+     * own window is the queue, also when a song of it is in the list here.
+     */
+    internal var theirs = false
+        private set
+    internal fun letGo() { theirs = true }
+
+    /** Songs Spotify goes on with by itself after the end, as Soloist announced them. */
+    private val autoplay = mutableSetOf<String>()
+    internal fun chosenBySpotify(uri: String) = uri in autoplay
+
+    /**
      * Smart Shuffle is on (S7, Soloist's word on its options): Spotify's
      * order and recommendations are the queue, so Soloist's own window is
      * shown, not the app's list.
@@ -301,7 +313,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     }
 
     private fun listShown(): Boolean {
-        val items = list ?: return false
+        val items = list?.takeUnless { theirs } ?: return false
         if (items.isEmpty()) return false
         val now = current ?: return true
         return pending != null || uriOf(items[listIndex]) == now.uri
@@ -314,6 +326,10 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         val window = previous + listOfNotNull(current) + upcoming.mapNotNull { it.item }
         return Shown(null, window, if (current == null) -1 else previous.size)
     }
+
+    /** Soloist's own window, each song with whether it was queued by hand. */
+    internal fun window(): List<Pair<SoloistEntity, Boolean>> = (previous + listOfNotNull(current)).map { it to false } +
+        upcoming.mapNotNull { entry -> entry.item?.let { it to (entry.source == "queue") } }
 
     // ------------------------------------------------------------ Soloist's word
 
@@ -349,7 +365,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
                 // next occurrence actually leaves the upcoming window.
                 val now = current?.uri
                 val first = upcoming.firstOrNull()
-                if (now != null && pending == null && nextUri == now &&
+                if (now != null && pending == null && !theirs && nextUri == now &&
                     first?.item?.uri == now && event.previous.firstOrNull()?.item?.uri == now &&
                     first.uid != null && first.uid != event.upcoming.firstOrNull()?.uid &&
                     event.upcoming.firstOrNull()?.uid == upcoming.getOrNull(1)?.uid &&
@@ -357,6 +373,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
                 ) nextIndex?.let(::go)
                 previous = event.previous.mapNotNull { it.item }.reversed()
                 upcoming = event.upcoming.filter { it.item != null }
+                upcoming.forEach { if (it.source == "autoplay") it.item?.uri?.let(autoplay::add) }
                 upcoming.filter(SoloistContexts::recommended).forEach { entry -> entry.item?.uri?.let(recommended::add) }
             }
             else -> return false
@@ -401,6 +418,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         val at = positionMs.coerceAtLeast(0).let { p -> if (was?.durationMs?.let { p >= it } == true) 0L else p }
         pending = if (ours) at else 0L
         resend = true
+        theirs = false
     }
 
     /** Soloist plays [item]: where it is in the app's list (the next one first), if it is there. */
@@ -416,7 +434,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         }
         current = item
         val items = list ?: return
-        if (pending != null) return
+        if (pending != null || theirs) return
         val at = when {
             items.getOrNull(listIndex)?.let(uriOf) == item.uri -> return
             nextUri == item.uri -> nextIndex
@@ -436,6 +454,8 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         if (items.isNotEmpty() && retained.isNotEmpty() && items.none(manual)) updateUsers(retained)
         context = contextUri
         soloistContext = null
+        theirs = false
+        autoplay.clear()
         // A new list: the marks of the last one's recommendations go with it.
         recommended.clear()
         pending = positionMs.coerceAtLeast(0)
@@ -465,6 +485,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         smartShuffle = false
         pending = positionMs.coerceAtLeast(0)
         resend = false
+        theirs = false
         orderedRepeat = repeatMode
         return true
     }

@@ -118,6 +118,10 @@ internal class SoloistQueuePlan(
     private val reordered: Boolean = false,
     /** Something changed here since the last check: the device is put right. Otherwise it is the one that is right. */
     private val changed: Boolean = true,
+    /** The one song a list of the app's was given as: the only one of its own the device's context has. */
+    private val linked: String? = null,
+    /** The song in front is not one of the list's: only to see whose it is. */
+    val look: Boolean = false,
 ) {
     private val id = UUID.randomUUID().toString()
 
@@ -148,6 +152,8 @@ internal class SoloistQueuePlan(
         val whole: Boolean = true,
         /** The song in front is one of the context's own, not a queued one or Spotify's choice. */
         val inContext: Boolean = false,
+        /** It is a song of somebody else's context. */
+        val theirs: Boolean = false,
         val failure: String? = null,
     )
 
@@ -176,6 +182,9 @@ internal class SoloistQueuePlan(
         }
         problem?.let { trace.discarded(it); return null }
         trace.read(snapshot!!)
+        val inContext = snapshot.current.string("provider") == "context"
+        val theirs = managed && inContext && current != linked && !snapshot.current.ours
+        if (look || theirs) return Report(emptyList(), 0, settled = false, theirs = theirs)
         val queued = snapshot.next.filter { it.queued && !it.ours }
         val ours = snapshot.next.filter { it.ours }
         // Soloist fills its window with copies of a single track: they are not the context's.
@@ -185,7 +194,7 @@ internal class SoloistQueuePlan(
         val rows = placed.mapNotNull { it.second }
         val count = minOf(tail.size, (LIMIT - 2 - rows.size).coerceAtLeast(0))
         fun report(settled: Boolean, failure: String? = null, users: List<User> = placed.map { it.first }) =
-            Report(users, ours.size, settled, inContext = snapshot.current.string("provider") == "context", failure = failure)
+            Report(users, ours.size, settled, inContext = inContext, failure = failure)
 
         val extra = rows.size - queued.size
         if (!managed && ours.isEmpty() && rows.take(queued.size) == queued) {
@@ -200,7 +209,7 @@ internal class SoloistQueuePlan(
                 }, failure = if (sent.size < extra) "add_to_queue not sent" else null)
             }
             return Report(users, 0, settled = placed.all { it.second != null }, order = snapshot.context, whole = snapshot.whole,
-                inContext = snapshot.current.string("provider") == "context")
+                inContext = inContext)
         }
         val uris = ours.map { it.uri }
         val inPlace = rows.size == queued.size && snapshot.next.take(rows.size + ours.size) == rows + ours

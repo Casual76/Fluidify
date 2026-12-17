@@ -190,6 +190,9 @@ class SoloistEngine(
     /** Songs (context, song) Soloist's own version of a playlist doesn't have: the app's list goes by itself. */
     internal val missing: MutableSet<Pair<String, String?>> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
+    /** What Soloist calls a context it was given, where it has a name of its own for it. */
+    internal val knownAs: MutableMap<String, String> = java.util.concurrent.ConcurrentHashMap()
+
     /** The songs Soloist has named lately, to show those only it knows. */
     private val named = object : LinkedHashMap<String, SoloistEntity>() {
         override fun removeEldestEntry(eldest: Map.Entry<String, SoloistEntity>) = size > NAMED
@@ -1616,6 +1619,7 @@ class SoloistEngine(
         writtenOver = null
         holdsOurs = null
         missing.clear()
+        knownAs.clear()
         synchronized(named) { named.clear() }
         // Written by the builds up to round 7.
         host.home.listFiles()?.filter { it.name.startsWith("s2-") && it.isFile }?.forEach { it.delete() }

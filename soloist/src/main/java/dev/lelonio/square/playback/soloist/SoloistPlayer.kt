@@ -228,8 +228,15 @@ class SoloistPlayer(
     /** The Spotify context Soloist was given to play, when it was. */
     private var playedContext: String? = null
 
-    /** What Soloist called it at first. From another one on, its queue is somebody else's. */
+    /** What Soloist calls what it was given to play, once it has said so. See [isTheirs]. */
     private var saidContext: String? = null
+
+    /** The last context Soloist named, and the one before this Play. */
+    private var heardContext: String? = null
+    private var formerContext: String? = null
+
+    /** A song nobody here asked for, silent until Soloist's state says whose it is. */
+    private var doubt: SoloistEvent? = null
 
     /** The device's queue may differ from the list on screen: a list of the
      * app's before its songs are there, songs of a former search still to be
@@ -255,6 +262,9 @@ class SoloistPlayer(
 
     /** Soloist's repeat context, on only for a list of one song: see [syncLoop]. */
     private var deviceLoops = false
+
+    /** Repeat all was ours to do on a list let go, and the device is still to be told: see [loopAgain]. */
+    private var loopsAfter = false
 
     /** A place asked for with the bar while the song was still to be heard. */
     private var askedAt: Long? = null
@@ -394,6 +404,7 @@ class SoloistPlayer(
             selection = start
             managed = request.singleTrack
             playedContext = SoloistContexts.spotifyContext(request.contextUri)
+            formerContext = heardContext
             val repeatMode = request.orderedRepeat ?: request.repeatMode
             repeat = repeatName(repeatMode)
             deviceLoops = request.loops
@@ -611,10 +622,95 @@ class SoloistPlayer(
     }
 
     /** Soloist said it plays the context it was given, also when this song of it is not in the list. */
-    private val plays: Boolean get() = !queue.smartShuffle && (queue.shownInApp || stillOurs && queue.current != null)
+    private val plays: Boolean get() = !queue.smartShuffle &&
+        (queue.shownInApp || playedContext != null && saidContext != null && queue.current != null)
 
-    private val stillOurs: Boolean get() = playedContext != null &&
-        queue.soloistContextUri.let { it != null && (it == playedContext || it == saidContext) }
+    /** Whose the device's queue is, or what may be left there of ours, is still to be seen. */
+    private val checks: Boolean get() = plays || queue.theirs && engine.holdsOurs != false ||
+        managed && !queue.shownInApp && queue.current?.uri?.let(queue::chosenBySpotify) == false
+
+    /**
+     * Whether Soloist plays somebody else's choice (a PC picked a playlist).
+     * Its state names the context. Not theirs: what it was given, whatever
+     * name it goes by; what it played before, in a word that comes late; the
+     * songs Spotify goes on with after the end of the list.
+     */
+    private fun isTheirs(event: SoloistEvent.PlaybackState): Boolean {
+        val song = event.item?.uri ?: return false
+        val said = event.context?.uri?.takeIf { it.isNotEmpty() } ?: return false
+        heardContext = said
+        val given = playedContext ?: linked.takeIf { managed }
+        if (given == null || queue.theirs || smart) return false
+        if (sameContext(said, given) || said == engine.knownAs[given]) {
+            saidContext = said
+            return false
+        }
+        starting?.let { start ->
+            if (!start.issued) formerContext = said
+            // The song asked for always starts: only well past its time is another one somebody's choice.
+            if (!managed || !start.issued || song == start.uri || said == formerContext ||
+                System.currentTimeMillis() - start.issuedAt < THEIRS_MS
+            ) return false
+            return true
+        }
+        if (saidContext == null) {
+            // Nothing heard yet of what it was given: the old one's name says nothing,
+            // a new one on the song asked for is its own name for it.
+            if (said == formerContext) return false
+            if (song == linked) {
+                saidContext = said
+                engine.knownAs[given] = said
+                return false
+            }
+        }
+        return queue.holds(song) || !queue.chosenBySpotify(song)
+    }
+
+    /** "spotify:user:…:playlist:X" is "spotify:playlist:X", and so is the station Spotify goes on with after it. */
+    private fun sameContext(a: String, b: String) =
+        a == b || a.substringBefore('?').substringAfterLast(':') == b.substringBefore('?').substringAfterLast(':')
+
+    /**
+     * The list here is no longer what plays: nothing more of it goes to the
+     * device, and the queue shown is Soloist's. Its songs still waiting there
+     * are taken out by the checks that follow; nobody else's are.
+     */
+    private fun letGo() {
+        engine.queueNote("somebody else's choice plays, the list here is let go")
+        // Repeat all was ours to do: without the list it is the device's again.
+        loopsAfter = managed && repeat == "context" && !deviceLoops
+        audioWatch?.cancel()
+        selection = null
+        plan = null
+        managed = false
+        playedContext = null
+        saidContext = null
+        unsettled = false
+        verified = false
+        askedAt = null
+        stepTo = null
+        resume = null
+        blockedAt = null
+        awaitingPause = false
+        lastTransport = null
+        if (doubt != null) reopen()
+        queue.letGo()
+        if (!checks) loopAgain()
+    }
+
+    /** Once our songs are out: before, Connect's window could end among them and cut the other list. */
+    private fun loopAgain() {
+        if (!loopsAfter) return
+        loopsAfter = false
+        deviceLoops = true
+        send(SoloistMessages.setRepeat("context").map { SoloistCommand.Socket(it) })
+    }
+
+    /** After a [doubt]: what plays may be heard, by Soloist's next word ([followFocus]). */
+    private fun reopen() {
+        doubt = null
+        playingShown = false
+    }
 
     /**
      * The device's queue against the list shown, until they agree: the songs
@@ -626,7 +722,8 @@ class SoloistPlayer(
         val now = queue.current?.uri ?: return
         syncLoop()
         val tail = if (managed) queue.remainingUris(QUEUE_WINDOW) else emptyList()
-        val wanted = SoloistQueuePlan(now, managed, tail, queue.userRows().map(::mark), gone.toList(), reordered, changed)
+        val wanted = SoloistQueuePlan(now, managed, tail, queue.userRows().map(::mark), gone.toList(), reordered, changed,
+            linked, look = managed && !queue.shownInApp)
         wanted.window = window
         plan = wanted
         main.launch {
@@ -653,11 +750,20 @@ class SoloistPlayer(
                         if (plan !== wanted) return@applyResult
                         if (result.isFailure) return@applyResult giveUp("queue read failed")
                         val report = result.getOrNull() ?: return@applyResult
+                        if (report.theirs) {
+                            letGo()
+                            check()
+                            return@applyResult invalidateState()
+                        }
+                        if (wanted.look) {
+                            plan = null
+                            return@applyResult
+                        }
                         place(report.users)
                         if (report.generated > 0) engine.holdsOurs = true
                         report.failure?.let { return@applyResult giveUp(it) }
                         if (report.settled && !managed) unsettled = false
-                        val order = report.order.takeIf { managed || plays && (stillOurs || playedContext != null && saidContext == null) }
+                        val order = report.order.takeIf { managed || plays }
                         val apart = order?.let { queue.difference(it, report.whole) }
                         if (order != null && apart != null) {
                             if (!queue.shownInApp && !report.inContext) return@applyResult settle(report)
@@ -690,6 +796,7 @@ class SoloistPlayer(
         val line = "queue confirmed ours=${report.generated} manual=${report.users.size}"
         if (line != settledNote) engine.queueNote(line)
         settledNote = line
+        if (queue.theirs) loopAgain()
         invalidateState()
     }
 
@@ -699,8 +806,9 @@ class SoloistPlayer(
      * is not shown either. */
     private fun giveUp(reason: String) {
         plan = null
-        if (unsettled && (managed || engine.holdsOurs == true)) return handBack(reason)
+        if (unsettled && !queue.theirs && (managed || engine.holdsOurs == true)) return handBack(reason)
         engine.queueNote("queue check postponed reason=\"$reason\"")
+        if (queue.theirs) loopAgain()
         if (gone.isEmpty() && !reordered) return
         gone.clear()
         reordered = false
@@ -746,6 +854,8 @@ class SoloistPlayer(
     private fun apply(event: SoloistEvent): Boolean {
         if (handoverWaitsForPlay) return false
         if (queue.waitingForPlay) return false
+        val letGoNow = event is SoloistEvent.PlaybackState && isTheirs(event)
+        if (letGoNow) letGo()
         // A brief playing echo followed by idle is still an unfulfilled
         // Play until the new song is really heard. If it was, see watchStart.
         val stopped = when (event) {
@@ -765,7 +875,7 @@ class SoloistPlayer(
             is SoloistEvent.TrackChanged -> event.item?.uri
             else -> null
         }
-        if (incoming != null && incoming != (starting?.uri ?: queue.current?.uri) &&
+        if (incoming != null && !queue.theirs && incoming != (starting?.uri ?: queue.current?.uri) &&
             retiredPlays.matches(localDevice, incoming) &&
             // The next song of the list comes by itself only at the end of this one, or when asked for.
             !(incoming == queue.nextUri && (incoming == stepTo || length == null || ended))
@@ -783,6 +893,18 @@ class SoloistPlayer(
             // list holds further on, comes from the queue to be replaced.
             // Before the chosen song was really heard it is no advance at all,
             // and the chosen song is still the one to play.
+            if (event is SoloistEvent.TrackChanged && doubt !== event) {
+                // Or somebody has just chosen something else: the state tells.
+                audio?.blockForFocusLoss()
+                doubt = event
+                send(SoloistCommand.Socket(SoloistMessages.getState()))
+                main.launch {
+                    delay(DOUBT_MS)
+                    if (doubt === event) follow(event)
+                }
+                return false
+            }
+            doubt = null
             val play = playbackRequested
             val heard = selection == null
             if (heard && ended && playNext()) return false
@@ -793,6 +915,7 @@ class SoloistPlayer(
             invalidateState()
             return false
         }
+        if (doubt != null && incoming != null) reopen()
         // While a manual resume is checking the device, keep the local
         // selection available for an explicit restart on an idle process.
         if (resume?.manual == true && event is SoloistEvent.PlaybackState &&
@@ -830,14 +953,16 @@ class SoloistPlayer(
             plan = null
             if (queue.current?.uri != next) verified = false
             stepTo = null
-            if (plays) check()
+            if (checks) check()
             if (before != null && queue.shownInApp && playbackRequested) watchAudio(0L)
-        } else if (starting == null && plan == null && event is SoloistEvent.QueueChanged && plays) {
-            // Added, taken out or moved from a PC, or another order altogether.
+        } else if (letGoNow) {
+            if (checks) check()
+        } else if (starting == null && plan == null && event is SoloistEvent.QueueChanged && checks) {
+            // Added, taken out or moved from a PC, another order altogether, or another list.
+            send(SoloistCommand.Socket(SoloistMessages.getState()))
             check(window(event))
         } else if (event is SoloistEvent.QueueChanged) plan?.window = window(event)
         if (event is SoloistEvent.QueueChanged) completeNames()
-        if (event is SoloistEvent.PlaybackState && saidContext == null) saidContext = event.context?.uri?.takeIf { it.isNotEmpty() }
         confirmStart(event)
         queue.current?.let { lastUri = it.uri }
         if (event is SoloistEvent.PlaybackState || event is SoloistEvent.PlaybackChanged) {
@@ -920,6 +1045,7 @@ class SoloistPlayer(
 
     /** The device's repeat, for a list whose going round is ours: see [syncLoop]. */
     private fun repeated(said: String) {
+        if (loopsAfter && said == "off") return
         when {
             !managed || queue.lone || said == "track" -> {
                 val other = repeat != said
@@ -1446,6 +1572,10 @@ class SoloistPlayer(
         blockedAt = null
         val here = queue.shown().index
         val target = if (mediaItemIndex == C.INDEX_UNSET) null else mediaItemIndex
+        if (target != null && here >= 0 && !queue.shownInApp && (target !in here - 1..here + 1 || target != here && positionMs > 0)) {
+            takeWindow(target, positionMs, ticket)
+            return Futures.immediateVoidFuture()
+        }
         // A relative skip goes where the device's queue says: only once that
         // is known to be the list's next song.
         val safe = starting == null && (!queue.shownInApp || verified && !unsettled && target == queue.nextIndex)
@@ -1467,6 +1597,33 @@ class SoloistPlayer(
             position = still(at)
         }
         return Futures.immediateVoidFuture()
+    }
+
+    /** A row of Soloist's own window: that queue becomes the list here, and goes from there. */
+    private fun takeWindow(target: Int, positionMs: Long, ticket: Long) {
+        val play = playbackRequested
+        val items = windowItems()
+        val at = if (positionMs == C.TIME_UNSET) 0L else positionMs.coerceAtLeast(0)
+        clearSelection()
+        queue.updateUsers(emptyList())
+        val commands = queue.setItems(items, target, at, contextOf(items))
+        position = still(at)
+        if (commands.isEmpty() && play) playSelection(ticket) else send(commands, ticket)
+    }
+
+    /** Soloist's own window as items of the app's, with where they come from. */
+    private fun windowItems(): List<MediaItem> {
+        val context = queue.soloistContextUri?.takeIf { uri -> PLAYABLE.any { it in uri } }
+        val extras = android.os.Bundle().apply {
+            context?.let {
+                putString(APP_CONTEXT_EXTRA, it)
+                putBoolean(APP_CONTEXT_ORDERED_EXTRA, true)
+            }
+        }
+        return queue.window().map { (song, queued) -> itemData(0, song).mediaItem.let { item ->
+            val made = item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build()).build()
+            if (queued) manualItem(made) else made
+        } }
     }
 
     override fun handleSetMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
@@ -1599,6 +1756,8 @@ class SoloistPlayer(
         verified = false
         askedAt = null
         stepTo = null
+        doubt = null
+        loopsAfter = false
     }
 
     override fun handleStop(): ListenableFuture<*> {
@@ -1681,9 +1840,14 @@ class SoloistPlayer(
     /**
      * What librespot takes back if Soloist lets go now: the app's list with its
      * context, on the song and at the place heard (S7 review, point 5), even
-     * while Smart Shuffle shows Soloist's own queue. Main thread.
+     * while Smart Shuffle shows Soloist's own queue. Somebody else's choice
+     * goes on with librespot as well. Main thread.
      */
-    fun handover(): SoloistQueue.Handover<MediaItem>? = queue.handover(heardAt())
+    fun handover(): SoloistQueue.Handover<MediaItem>? {
+        val index = queue.shown().index
+        if (!queue.theirs || index < 0) return queue.handover(heardAt())
+        return windowItems().let { SoloistQueue.Handover(it, index, heardAt(), contextOf(it)) }
+    }
 
     /** Whether the queue shown is Soloist's own (Smart Shuffle), not the app's list. */
     val showsSoloistQueue: Boolean get() = queue.shown().app == null
@@ -1691,6 +1855,7 @@ class SoloistPlayer(
     override fun handleSetRepeatMode(repeatMode: Int): ListenableFuture<*> {
         val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
         requestedRepeat = repeatMode
+        loopsAfter = false
         val name = repeatName(repeatMode)
         if (!queue.updateStagedRepeat(repeatMode)) {
             // For a list of the app's the device repeats only a song: see syncLoop.
@@ -1750,6 +1915,14 @@ class SoloistPlayer(
         private const val RESTART_MS = 1_000L
         private const val ORDER_MS = 1_500L
         private const val BROADCAST = 10
+
+        /** How long Soloist may take to say whose song it plays. */
+        private const val DOUBT_MS = 1_000L
+        /** Past this from a Play, another song on Soloist is not a late word. */
+        private const val THEIRS_MS = 2_000L
+
+        /** What Soloist can play as a context, of all it may name. */
+        private val PLAYABLE = listOf(":playlist:", ":album:", ":artist:", ":collection", ":show:")
         private const val RESUME_MS = 60_000L
         private const val MANUAL_RESUME_MS = 6_000L
         private const val SEEK_TOLERANCE_MS = 1_500L

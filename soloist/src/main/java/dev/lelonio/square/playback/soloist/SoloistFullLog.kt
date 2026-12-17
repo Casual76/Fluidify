@@ -50,6 +50,12 @@ class SoloistFullLog(private val home: File, private val maxBytes: Long = MAX_BY
     private fun publicUri(uri: String) =
         if (media.matches(uri)) names.getOrPut(uri) { "#${names.size + 1}" } else "[hidden]"
 
+    /** Its kind, and a number as a song's: enough to tell our list from another. */
+    private fun publicContext(uri: String): String {
+        val kind = uri.split(':').firstOrNull { it in listOf("station", "playlist", "album", "artist", "track", "episode", "show", "collection") }
+        return "${kind ?: "other"} " + names.getOrPut(uri) { "#${names.size + 1}" }
+    }
+
     internal fun play(request: SoloistPlayRequest, link: Boolean, since: Long) {
         val safe = request.copy(
             uris = request.uris.map(::publicUri),
@@ -74,6 +80,7 @@ class SoloistFullLog(private val home: File, private val maxBytes: Long = MAX_BY
                     event.active?.let { put("is_active", it) }
                     event.position?.let { put("position_ms", it.positionMs) }
                     event.item?.let { put("uri", publicUri(it.uri)) }
+                    event.context?.uri?.takeIf { it.isNotEmpty() }?.let { put("context", publicContext(it)) }
                 }
                 is SoloistEvent.QueueChanged -> {
                     put("type", "queue_changed")
