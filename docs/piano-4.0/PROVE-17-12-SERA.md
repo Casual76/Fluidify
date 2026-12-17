@@ -1,13 +1,13 @@
 # Prova 4.0 · Galaxy S25 con Alessio, 17 dicembre sera (versione unica)
 
-Scaletta scritta il 17/12 alle 06:22. Sostituisce `PROVE-16-12-GIRO6.md`, mai eseguita. Orario proposto dall'engine: dalle 19:50, dopo FluidWeather; lo conferma Alessio. Operatore: l'orchestratore. **I tocchi li fa Alessio**; dal PC solo installazione, registri e controlli iniziali e finali.
+Scaletta scritta il 17/12 alle 06:22. Sostituisce `PROVE-16-12-GIRO6.md`, mai eseguita. **Orario (sì di Alessio alle 07:23, anche prima se i tempi lo permettono):** nel pomeriggio, da quando torna (dopo le 14:00) e riattacca l'S25, con tutto finito e ripristinato **entro le 18:30**; oppure la sera verso le 19:50, dopo il post-check di FluidWeather. Se si comincerebbe dopo le 18:00, si passa alla sera. Operatore: l'orchestratore. **I tocchi li fa Alessio**; dal PC solo installazione, registri e controlli iniziali e finali.
 
 **Build:** `C:\Users\casua\Documents\Fluidify-prove\fluidify-e4-cac76caf.apk`, 79.699.465 byte, SHA-256 `7ea8ca3f3dd633b981a17bdf70e5dad0c8c0dba5b571b987cd802a18d2653bf0`, firma `d7a409a3…497e`, registri nativi compresi. Ramo `t3/fluidify-prova-s25-giro7`, commit `cac76caf` = Soloist giro 7 `2a4d04ce` + AirPods giro 7 `b8408faa` + vetro `d046eef4` + stato 4.0. Aggiornamento sul posto della `.e4` con `install -r --user 0`, senza `-d` né `-g`. `dev.pampa.fluidify` non si tocca.
 
 ## Regole
 
 - Sempre `-s RFCY61FZDHW`. Mai `adb kill-server`, `connect` o `disconnect`.
-- **Pre-check dell'engine PASS alle 06:23.** Il VIA al telefono lo dà l'engine dopo il suo post-check, perché FluidWeather usa l'S25 fino alle 19:45. L'ora la conferma Alessio; se risponde a noi, dirlo all'engine.
+- **Pre-check dell'engine PASS alle 06:23.** **Partenza:** l'S25 è collegato e Alessio scrive «pronto» → messaggio all'engine con l'ora → l'engine legge lo stato e dà il VIA → solo allora si installa.
 - **Pannello Dispositivi solo per il passo 5** (vetro). Negli altri passi resta chiuso: lo streaming dello schermo può toccare l'audio. `device_close` non lo ferma del tutto: prima dei passi 1–4 e 6–8 `ps -A -o ARGS | grep -c "[g]enymobile.scrcpy"` deve dare 0; se resta, si ferma solo quel processo.
 - Sul launcher di Alessio niente snapshot. Niente `wm`, utenti 10/150, `dumpsys notification`.
 - Sotto il 20% di batteria si aspetta.
