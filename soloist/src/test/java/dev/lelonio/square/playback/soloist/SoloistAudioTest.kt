@@ -18,12 +18,15 @@ class SoloistAudioTest {
         override var source: PcmEncoding = PcmEncoding.FLOAT,
     ) : SoloistAudioSink {
         override var watcher: SoloistOutput.TrackWatcher? = null
+        override var onTrackMade: () -> Unit = {}
         override val audioSessionId: Int = 0
         override var output: PcmEncoding = source
         override val bitPerfect: Boolean = false
         val configured = mutableListOf<Triple<Int, Int, Int>>()
         var writtenBytes = 0
         var released = 0
+        var played = 1.0
+        var duringWrite: () -> Unit = {}
 
         override fun duck(on: Boolean) = Unit
 
@@ -43,6 +46,7 @@ class SoloistAudioTest {
         override fun write(data: ByteArray, length: Int, allowed: () -> Boolean): Long {
             if (!allowed()) return 0L
             writtenBytes += length
+            duringWrite()
             val frameBytes = (source.bytesPerSample * channels.coerceAtLeast(1)).coerceAtLeast(1)
             return (length / frameBytes).toLong()
         }
@@ -50,7 +54,7 @@ class SoloistAudioTest {
         override fun pause() = Unit
         override fun play() = Unit
         override fun flush() = Unit
-        override fun playedMs(): Double = 1.0
+        override fun playedMs(): Double = played
         override fun release() {
             released++
         }
@@ -59,6 +63,36 @@ class SoloistAudioTest {
     private fun tempFifo(): File {
         val dir = Files.createTempDirectory("soloist-audio").toFile().apply { deleteOnExit() }
         return File(dir, "soloist-pcm")
+    }
+
+    @Test
+    fun `a track made again by a write counts from zero and the place goes on`() {
+        var t = 1_000L
+        val sink = FakeAudioSink()
+        val audio = SoloistAudio(fifo = tempFifo(), output = sink, now = { t })
+        audio.accountConfirmed = { true }
+        audio.allowPlayback()
+        val feed = audio.openForTest()
+        audio.handle(PcmPacket.Format(48_000, 2, 1), feed)
+        val second = PcmPacket.Audio(ByteArray(192_000), 192_000)
+        val at = audio.place(SoloistPosition(0, t, 1.0))
+        sink.played = 0.0
+        repeat(10) {
+            t += 1_000
+            sink.played += 1_000.0
+            audio.handle(second, feed)
+        }
+        assertEquals(10_000L, audio.positionNow(at))
+        sink.duringWrite = { // the headset goes
+            sink.played = 0.0
+            sink.onTrackMade()
+        }
+        audio.handle(second, feed)
+        sink.duringWrite = {}
+        assertEquals(10_000L, audio.positionNow(at))
+        sink.played = 600.0
+        assertEquals(10_600L, audio.positionNow(at))
+        audio.close()
     }
 
     @Test

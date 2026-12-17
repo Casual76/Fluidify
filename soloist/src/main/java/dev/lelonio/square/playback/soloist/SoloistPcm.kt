@@ -281,17 +281,24 @@ class MusicClock(private val now: () -> Long, private val historyMs: Long = 8_00
         onFlush()
     }
 
-    /**
-     * [playedMs]: the output's own count of music played since it opened (its
-     * head position). Less than before: another track has taken the place of
-     * the last one (a route lost, the audio server restarted), from the packet
-     * being written. What the old one still held is gone.
-     */
+    /** [playedMs]: the output's own count of music played since its track was
+     * made or flushed (its head position). It only grows: less than before is
+     * a reading that comes late. */
     @Synchronized
     fun onPlayed(playedMs: Double) {
-        if (playedMs < lastPlayedMs) flushedMs = maxOf(heardMs, packetAtMs)
+        if (playedMs < lastPlayedMs) return
         lastPlayedMs = playedMs
         heardMs = (flushedMs + playedMs).coerceAtMost(writtenMs)
+    }
+
+    /** Another track has taken the place of the last one in the middle of a
+     * write (a route lost, the audio server restarted), from the packet being
+     * written. What the old one still held is gone, and the count starts from 0. */
+    @Synchronized
+    fun onTrackMade() {
+        flushedMs = maxOf(heardMs, packetAtMs)
+        heardMs = flushedMs
+        lastPlayedMs = 0.0
     }
 
     /** What was written and not heard is gone. The output's own count starts again from 0. */

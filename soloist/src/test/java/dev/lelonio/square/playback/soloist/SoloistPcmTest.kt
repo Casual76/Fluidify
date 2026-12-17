@@ -174,6 +174,7 @@ class SoloistPcmTest {
         l.seconds(30)
         // The headset goes: the packet being written opens another track, which counts from 0.
         l.clock.onReceived(44_100, 44_100)
+        l.clock.onTrackMade()
         l.t += 1_000
         l.clock.onPlayed(400.0)
         assertEquals(30_400L, l.clock.positionNow(at))

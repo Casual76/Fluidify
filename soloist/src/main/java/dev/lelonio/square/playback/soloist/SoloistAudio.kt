@@ -84,7 +84,7 @@ class SoloistAudio internal constructor(
     @Volatile
     private var open = false
 
-    val clock = MusicClock(now)
+    val clock = MusicClock(now).also { output.onTrackMade = it::onTrackMade }
     private val lattice = PcmLattice()
     private var toldAt = 0L
 
@@ -217,15 +217,18 @@ class SoloistAudio internal constructor(
 
     /** [MusicClock.held], on the music heard now. */
     fun held(place: MusicPlace, moving: Boolean): MusicPlace {
-        clock.onPlayed(output.playedMs())
+        heard()
         return clock.held(place, moving)
     }
 
     /** The place heard now. */
     fun positionNow(place: MusicPlace): Long {
-        clock.onPlayed(output.playedMs())
+        heard()
         return clock.positionNow(place)
     }
+
+    /** The head read and told as one: between the two, another thread could tell a later one, or the track could change. */
+    private fun heard(): Double = synchronized(output) { output.playedMs().also(clock::onPlayed) }
 
     private fun readLoop(feed: Long) {
         val pacer = UnconfirmedPacerState()
@@ -298,9 +301,8 @@ class SoloistAudio internal constructor(
                 val beforeWriteMs = output.playedMs()
                 val written = output.write(packet.data, packet.length, ::allowed)
                 if (!allowed()) return
-                val playedMs = output.playedMs()
+                val playedMs = heard()
                 if (written > 0 && playedMs > beforeWriteMs) renderedPackets.incrementAndGet()
-                clock.onPlayed(playedMs)
                 val t = now()
                 if (!_state.value.playing || t - toldAt >= 500) {
                     toldAt = t
