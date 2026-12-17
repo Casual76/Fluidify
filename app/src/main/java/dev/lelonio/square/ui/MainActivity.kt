@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
         dev.lelonio.square.playback.ACTION_OPEN_PLAYER,
         ACTION_SHORTCUT_SEARCH, ACTION_SHORTCUT_LIBRARY, ACTION_SHORTCUT_RESUME,
         dev.lelonio.square.ui.settings.WatchPageRequest.ACTION,
+        dev.lelonio.square.airpods.runtime.android.AirPodsControlService.ACTION_OPEN_PAGE,
         dev.lelonio.square.playback.soloist.NotificationAsker.ACTION_OPEN_PAGE -> true
         else -> false
     }
@@ -215,6 +216,8 @@ class MainActivity : ComponentActivity() {
                 dev.lelonio.square.ui.soloist.SoloistSetup.requestPage()
                 Routes.SETTINGS
             }
+            // The AirPods notification: its page.
+            dev.lelonio.square.airpods.runtime.android.AirPodsControlService.ACTION_OPEN_PAGE -> Routes.AIRPODS
             ACTION_SHORTCUT_SEARCH -> Routes.SEARCH
             ACTION_SHORTCUT_LIBRARY -> Routes.LIBRARY
             ACTION_SHORTCUT_RESUME -> {

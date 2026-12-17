@@ -796,3 +796,16 @@ Nessuna installazione o pubblicazione dalla VM. In ordine di utilità:
 7. **Avviso in pagina:** se un comando viene scartato deve comparire il messaggio che chiede di ripeterlo. Dopo uno Stop riuscito non deve comparire nulla.
 8. **Coppia mai verificata scelta dall’elenco** mentre quella verificata è collegata: deve partire la scelta. Tornando a toccare la prima, deve ripartire la prima.
 9. **Aggiornamento dalla beta 7 con Disabilita attivo:** dopo l’aggiornamento le AirPods devono restare ferme fino a Riattiva.
+
+## Giro 8 · due difetti visti sull'S25 il 17 dicembre
+
+Autore: l'orchestratore (Claude Opus 5.5). Ramo `t3/fluidify-airpods-giro8`, da `1644339e`. I difetti sono D6 e D7 di `ESITI-17-12.md`.
+
+| Difetto | Correzione | Prova (cade sul codice di prima) |
+|---|---|---|
+| D6 · nelle sottopagine le prime righe stanno sotto la testata: il contenuto parte a y=305, la testata copre fino a 385 | `airPodsPageVeil()` dice quanto sporge la testata. Prima lo calcolava solo la pagina principale; ora lo usano tutte le sottopagine e l'avviso in cima alla principale | `S25AirPodsTest.everyInnerPageStartsBelowTheBarOnS25`, tutte le pagine con le misure dell'S25 |
+| D7 · il testo della notifica è uguale al tasto, ma toccarlo non fa niente | Il testo dice «Collegate»; un tocco sulla notifica apre la pagina AirPods (`AirPodsControlService.ACTION_OPEN_PAGE`, letto da `MainActivity` come per la notifica di Soloist). Il tasto «Arresta controlli e automazioni» resta al suo posto | `AirPodsAutomaticReconnectTest.theNotificationTextIsNotItsStopButtonAndTheBodyOpensThePage` |
+
+Nessuna stringa nuova. Corsa sul PC con Soloist, tutte le prove delle AirPods: 1.555 su 1.555. Le corse complete si fanno all'unione con il giro 8 di Soloist.
+
+**Da guardare sul telefono:** toccare la notifica a lettore chiuso, a lettore aperto e ad app chiusa; «Diagnostica» e «Collega AirPods» dall'inizio della pagina.

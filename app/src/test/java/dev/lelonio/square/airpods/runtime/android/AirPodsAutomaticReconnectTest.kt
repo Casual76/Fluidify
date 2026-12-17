@@ -736,6 +736,25 @@ class AirPodsAutomaticReconnectTest {
         }
     }
 
+    /** 17/12 on the S25: the text said what the button does, so the listener tapped the text, and nothing happened. */
+    @Test fun theNotificationTextIsNotItsStopButtonAndTheBodyOpensThePage() = Fixture().use { f ->
+        f.facts.audio = listOf(ConnectedAudio(f.pair, false))
+        f.facts.profile = ProfileConnection.CONNECTED
+        f.system()
+        val service = Robolectric.buildService(AirPodsControlService::class.java).create()
+        try {
+            assertNotNull(service.get().bind(f.controller))
+            service.get().onStartCommand(Intent(f.context, AirPodsControlService::class.java), 0, 1)
+            val shown = shadowOf(service.get()).lastForegroundNotification
+            val stop = shown.actions.single()
+            assertEquals(f.context.getString(dev.lelonio.square.R.string.airpods_feature_stop), stop.title.toString())
+            assertNotEquals(stop.title.toString(), shown.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
+            val body = shadowOf(requireNotNull(shown.contentIntent) { "a tap on the body does nothing" })
+            assertTrue(body.isActivityIntent)
+            assertEquals(AirPodsControlService.ACTION_OPEN_PAGE, body.savedIntent.action)
+        } finally { service.destroy() }
+    }
+
     @Test fun servicePromotionDenialDoesNotSaveAStop() = Fixture().use { f ->
         f.facts.audio = listOf(ConnectedAudio(f.pair, false))
         f.facts.profile = ProfileConnection.CONNECTED
