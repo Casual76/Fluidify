@@ -1,6 +1,6 @@
-# Esiti 4.0 · Galaxy S25 con Alessio, 17 dicembre 13:57–14:24 (Soloist giro 7, AirPods giro 7, vetro)
+# Esiti 4.0 · Galaxy S25 con Alessio, 17 dicembre 13:57–14:45 (Soloist giro 7, AirPods giro 7, vetro)
 
-Operatore: l'orchestratore (Claude Opus 5.5), che dal passo 2 guida il telefono con adb: Alessio non vuole fare i tocchi. Finestra dell'engine dalle 13:56, fino alle 18:30 al massimo. Alessio è uscito alle 14:07 lasciando il telefono collegato e ha dato il permesso di continuare. Catture, registri e appunti sono in `C:\Users\casua\Documents\Fluidify-prove\17-12-sera\`, fuori da git.
+Operatore: l'orchestratore (Claude Opus 5.5), che dal passo 2 guida il telefono con adb: Alessio non vuole fare i tocchi. Finestra dell'engine dalle 13:56, fino alle 18:30 al massimo. Alessio è uscito alle 14:07 lasciando il telefono collegato e ha dato il permesso di continuare; è tornato alle 14:34 per le ultime due prove. «S25 libero» all'engine alle 14:45, controllo finale uguale a quello iniziale. Catture, registri e appunti sono in `C:\Users\casua\Documents\Fluidify-prove\17-12-sera\`, fuori da git.
 
 **APK:** `fluidify-e4-cac76caf.apk` (`7ea8ca3f…53bf0`, firma `d7a409a3…`), aggiornata sul posto alle 13:57:42 con `install -r --user 0`. Hash di `base.apk` verificato.
 
@@ -28,9 +28,9 @@ Gli identificativi (UID) restano identici. Tutti gli invii della sessione sono s
 | 3 · Mix dopo la ricerca | **OK**, con D2 | Mix arrabbiato e Daily Mix 2: i brani rimasti sono tolti (`ours=0`) prima dell'Avanti, anche se arriva dopo 1,5 s. Nessun residuo della ricerca |
 | 4 · Coda a mano, playlist da 100 | **OK** | `connect=80 ws=10`: Connect si ferma a 80 righe. Il brano aggiunto suona una volta sola, poi la playlist riprende dal punto giusto, sempre con Soloist |
 | Extra · coda a mano dentro la ricerca | **OK** | `set_queue ours=2 manual=1`: prima il brano a mano, poi i due della ricerca. Nessun doppione |
-| 5 · Vetro | **visto**, mancano le risposte di Alessio | Catture in chiaro e in scuro di Impostazioni, App, Account (solo la parte alta) e Informazioni. Testi, divisori, cursore e interruttore spento si leggono in entrambi i temi. Vedi D3 e D4 |
-| 6 · Stop con la custodia | **da fare** | Serve Alessio |
-| 7 · Verifica e Home | **da fare** | Serve Alessio |
+| 5 · Vetro | **OK** | Catture in chiaro e in scuro di Impostazioni, App, Account (solo la parte alta) e Informazioni. Testi, divisori, cursore e interruttore spento si leggono in entrambi i temi. **Alessio: in scuro il rosa chiaro di interruttori e scritte rosse va bene così; in chiaro i riquadri si staccano abbastanza.** Vedi D3 e D4 |
+| 6 · Stop | **OK** col tasto vero, con D7 | Tasto «Arresta controlli e automazioni» della notifica aperta: `Control stopped reason=USER_STOP` alle 14:43:01, custodia chiusa e riaperta, nessuna ripartenza, pagina «Arrestato» con «Riattiva AirPods». Riattiva alle 14:44:38: `Control started reason=EXPLICIT_RESUME`. Prima, due tentativi a vuoto: vedi D7 |
+| 7 · Verifica e Home | **OK** | Alessio l'ha ripetuta tre volte: ogni volta `Control started reason=VERIFICATION_ENDED` entro 0,1 s e canale riaperto, anche con l'app in sottofondo. «Verifica» sta in Diagnostica › Collega AirPods |
 | 8 · Pausa lunga | **OK** | 63 s di pausa, ripresa da 18,2 s |
 | 8 · Chiusura e riapertura | **OK**, con D1 | Chiusa con `am stop-app` durante la ricerca. Alla riapertura le AirPods tornano in pochi secondi; Daily Mix e Avanti subito dopo: brano giusto, i 5 rimasti tolti |
 | Extra · Ripeti acceso | come da progetto | Con Ripeti tutto la ricerca passa a librespot (`repeat all on an internal list`) e dopo l'ultimo brano ricomincia dal primo. Una playlist riporta Soloist. Vedi D5 |
@@ -58,13 +58,20 @@ La playlist fissa da 100 brani (i più ascoltati del 2026) invece coincide. Da c
 
 **D5 · Ripeti acceso toglie il lossless alle ricerche.** Era una scelta del giro 6, quando `set_queue` non era provato. Alessio tiene Ripeti acceso, quindi nelle sue ricerche Soloist non suonerebbe quasi mai.
 
+**D6 · Sottopagine delle AirPods tagliate in alto.** In «Diagnostica» e «Collega AirPods» le prime righe non si vedono («Collegate», i dati della diagnosi). La testata dell'engine scioglie il contenuto fino a circa 43 dp sotto i tasti (y≈385): la pagina principale ne tiene conto, le sottopagine no. Nostro, in correzione su `t3/fluidify-airpods-giro8`.
+
+**D7 · La notifica delle AirPods inganna.** Il suo testo è «Arresta controlli e automazioni», uguale al tasto, ma è solo testo: toccandolo si vede l'effetto del tocco e non succede niente. Il tasto vero compare solo aprendo la notifica. Alessio ci è cascato due volte. In correzione sullo stesso ramo: il testo dice lo stato e il tocco apre la pagina AirPods. Da sapere: alla chiusura della custodia la notifica sparisce subito (7 ms dopo la fine del collegamento), quindi «chiudere e poi toccare Stop» a mano non è possibile; quel caso resta coperto dalle prove automatiche.
+
+**D8 · Traccia audio avviata in pausa (da verificare).** Dopo lo spegnimento di Soloist per inattività (14:34:26), con la musica in pausa, resta una traccia `state:started` della `.e4` senza dispositivo. Passato al giro 8 di Soloist.
+
 **Minori.** In Cerca la pressione lunga su un brano lo fa partire invece di aprire il menu, come succede nelle playlist. La scheda di Soloist nella pagina App non ha il bordo in vetro: è la richiesta FY-85, già accettata per la R40.
 
 ## Cose successe durante la prova
 
 - **Errore dell'operatore, 14:00:48.** Ho toccato «Riproduci» nella `.e4` mentre il dispositivo attivo era il Fluidify vero di Alessio («Galaxy S25 (Fluidify)»): ha iniziato a suonare quello. Ho avvisato subito. Alessio ha autorizzato la chiusura, fatta una volta sola alle 14:02:04, senza toccare i dati. L'app è poi ripartita da sola in sottofondo, senza suonare. **Da qui in poi, prima di ogni Play si guarda il nome del dispositivo attivo e chi sta suonando.**
 - **14:04:09, pannello Dispositivi.** Il pannello di questa chat si è aperto durante la prova audio. Chiuso; lo streaming era rimasto acceso ed è stato fermato (solo quel processo). `scrcpy` a 0 dalle 14:05:43.
-- **14:06:12, pausa di 9 secondi** a 2:31 del primo brano, arrivata da un comando dell'app. Forse un'AirPod tolta dall'orecchio: da chiedere ad Alessio.
+- **14:06:12, pausa di 9 secondi** a 2:31 del primo brano: era Alessio, nessun difetto.
+- **14:40, conclusione affrettata dell'operatore.** Ho scritto che lo Stop aveva tenuto un attimo prima che le AirPods si ricollegassero e i controlli ripartissero, poi che il tocco di Alessio non era arrivato all'app. Aveva ragione lui: il tocco c'era, sul testo invece che sul tasto (D7).
 - Cambiati e rimessi: Ripeti (acceso, rimesso alle 14:18:59) e tema della `.e4` («Sistema», rimesso alle 14:17:24).
 
 ## Cosa cambia per la seconda parte di Soloist
