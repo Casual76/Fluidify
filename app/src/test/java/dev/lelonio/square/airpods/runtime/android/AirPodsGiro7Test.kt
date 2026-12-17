@@ -5,13 +5,18 @@ import android.app.Application
 import android.bluetooth.BluetoothProfile
 import android.content.Intent
 import android.os.Looper
-import dev.lelonio.square.airpods.AacpTransport
+import dev.lelonio.square.airpods.*
+import dev.lelonio.square.airpods.runtime.AirPodsMediaPort
+import dev.lelonio.square.airpods.runtime.AirPodsMediaGesture
+import dev.lelonio.square.airpods.runtime.automation.AutomationSession
+import dev.lelonio.square.airpods.runtime.automation.MediaVolume
 import dev.lelonio.square.airpods.runtime.lifecycle.*
 import dev.lelonio.square.airpods.runtime.storage.*
 import dev.lelonio.square.ui.airpods.AirPodsUiAction
 import dev.lelonio.square.ui.airpods.SetupAction
 import dev.lelonio.square.ui.airpods.host.AirPodsHost
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -276,7 +281,7 @@ class AirPodsGiro7Test {
 
     @Test fun leavingTheFirstCheckHandsItToTheAutomaticOne() = AirPodsAutomaticReconnectTest.Fixture(seedVerified = false).use { f ->
         f.grant()
-        runBlocking { f.controller.selectPair(f.pair).getOrThrow() }
+        f.select(f.pair)
         f.audio(ConnectedAudio(f.pair, true))
         f.controller.setSetupVisible(true)
         assertTrue(runBlocking { f.controller.beginVerification() } is GateResult.Started)
@@ -311,7 +316,7 @@ class AirPodsGiro7Test {
             f.broadcast()
             assertNull(f.data().selectedPair)
             f.facts.bonded = true
-            runBlocking { f.controller.selectPair(f.pair).getOrThrow() }
+            f.select(f.pair)
             assertFalse(f.controller.hasAdmission())
             f.audioOn()
             if (opening) runBlocking { f.controller.appOpened() } else { f.visible.value = false; f.system() }
@@ -324,7 +329,7 @@ class AirPodsGiro7Test {
     @Test fun choosingAPairAtFirstUseLeavesItACandidateForTheFirstAutomaticCheck() {
         for (opening in listOf(false, true)) AirPodsAutomaticReconnectTest.Fixture(seedVerified = false).use { f ->
             f.grant()
-            runBlocking { f.controller.selectPair(f.pair).getOrThrow() }
+            f.select(f.pair)
             f.audio(ConnectedAudio(f.pair, true))
             if (opening) runBlocking { f.controller.appOpened() } else { f.visible.value = false; f.system() }
             assertTrue("admitted=false enabled=${f.data().start.enabled} reason=${f.data().start.suppressReason}", f.controller.hasAdmission())
@@ -339,7 +344,7 @@ class AirPodsGiro7Test {
         f.audio(ConnectedAudio(f.pair, false), ConnectedAudio(other, false))
         f.system()
         assertEquals(f.pair, f.ticket().address)
-        runBlocking { f.controller.selectPair(other).getOrThrow() }
+        f.select(other)
         await("started") { f.controller.admittedTicket()?.address == other }
         assertEquals(2, f.context.starts)
     }
@@ -423,7 +428,7 @@ class AirPodsGiro7Test {
             if (configure) runBlocking { f.controller.configure { it.copy(secondMode = QuickMode.OFF) }.getOrThrow() }
             shadowOf(Looper.getMainLooper()).idle()
             service.destroy()
-            await("configure=$configure admitted=${f.controller.hasAdmission()} starts=${f.context.starts}", 2_000) { f.controller.hasAdmission() }
+            await("configure=$configure admitted=${f.controller.hasAdmission()} starts=${f.context.starts}", 2_000) { f.controller.hasAdmission() && f.context.starts == 2 }
             assertEquals(2, f.context.starts)
         }
     }
@@ -578,7 +583,7 @@ class AirPodsGiro7Test {
         runBlocking { f.controller.configure { it.copy(secondMode = QuickMode.OFF) }.getOrThrow() }
         shadowOf(Looper.getMainLooper()).idle()
         service.destroy()
-        await("started") { f.controller.hasAdmission() }
+        await("started") { f.controller.hasAdmission() && f.context.starts == 2 }
         assertEquals(2, f.context.starts)
     }
 
@@ -590,5 +595,274 @@ class AirPodsGiro7Test {
         f.system(device = other, previous = BluetoothProfile.STATE_CONNECTING)
         assertEquals(other, f.controller.admittedTicket()?.address)
         assertNull(f.data().selectedPair)
+    }
+
+    // Second review: what the corrections above had left open or broken.
+
+    /** Beta 7: Disable, then a revocation or an exit written over its reason. */
+    @Test fun anOldDisableStaysOffAfterTheUpdate() {
+        for (cover in listOf(SuppressReason.REVOKED, SuppressReason.USER_REQUESTED_EXIT, null)) {
+            val disk = AirPodsAutomaticReconnectTest.Disk().also { it.commit(legacy(5, cover, PairAddress("AA:BB:CC:DD:EE:49"))) }
+            AirPodsAutomaticReconnectTest.Fixture(disk, seedVerified = false).use { f ->
+                f.controller.updateConnectionReceiver()
+                f.audioOn()
+                f.broadcast()
+                f.visible.value = true
+                runBlocking { f.controller.appOpened() }
+                f.system()
+                assertEquals("$cover", 0, f.context.starts)
+                assertEquals("$cover", SuppressReason.DISABLED, f.data().start.userStop)
+                // It is off, not lost: the user turns it on again.
+                assertTrue(runBlocking { f.controller.enableOrResume() } is GateResult.Started)
+            }
+        }
+    }
+
+    /** Opening the app asks twice: MainActivity's opening and the access card's ordinary search. */
+    @Test fun theWholeOpeningOfTheAppDuringALongCloseIsKept() {
+        for (openingFirst in listOf(true, false)) for (configure in listOf(false, true))
+            AirPodsAutomaticReconnectTest.Fixture().use { f ->
+                f.associationPresent = false
+                f.audioOn()
+                f.system()
+                val service = shownService(f)
+                f.controller.controlChannelFailed(f.ticket())
+                f.visible.value = true
+                runBlocking {
+                    if (openingFirst) { f.controller.appOpened(); f.controller.discover() }
+                    else { f.controller.discover(); f.controller.appOpened() }
+                }
+                assertFalse(f.controller.hasAdmission())
+                if (configure) runBlocking { f.controller.configure { it.copy(secondMode = QuickMode.OFF) }.getOrThrow() }
+                shadowOf(Looper.getMainLooper()).idle()
+                service.destroy()
+                await("openingFirst=$openingFirst configure=$configure starts=${f.context.starts}", 2_000) { f.controller.hasAdmission() && f.context.starts == 2 }
+                assertEquals(2, f.context.starts)
+            }
+    }
+
+    /** A media port whose teardown throws the first [failures] times. */
+    private class FailingPort(@Volatile var failures: Int) : AirPodsMediaPort {
+        val stops = java.util.concurrent.atomic.AtomicInteger()
+        override val volume = kotlinx.coroutines.flow.MutableStateFlow<MediaVolume?>(null)
+        override fun start(session: AutomationSession, pair: PairAddress, settings: HostSettings) = Unit
+        override fun updateSettings(settings: HostSettings) = Unit
+        override fun setUiVisible(visible: Boolean) = Unit
+        override fun onEvent(event: Received<AacpEvent>) = Unit
+        override fun setUserVolume(value: Int) = false
+        override fun gesture(action: AirPodsMediaGesture, expectedTarget: Any) = false
+        override fun revoke() = Unit
+        override fun stop() { check(stops.incrementAndGet() > failures) { "synthetic teardown failure" } }
+    }
+    private fun pump(millis: Long) {
+        val end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis)
+        while (System.nanoTime() < end) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(1) }
+    }
+    /** Who ends the session: main tears the port down inline, the others only queue it there. */
+    private enum class End { WORKER, COMPANION, MAIN }
+    /** A session with that port has ended, and the next connection is already waiting for it. */
+    private fun failedClose(f: AirPodsAutomaticReconnectTest.Fixture, end: End, failures: Int): FailingPort {
+        val port = FailingPort(failures)
+        if (end == End.COMPANION) {
+            f.facts.profile = ProfileConnection.CONNECTED
+            f.presence()
+            ReflectionHelpers.setField(f.controller, "media", port)
+            f.facts.profile = ProfileConnection.DISCONNECTED
+            f.broadcast()
+            f.facts.profile = ProfileConnection.CONNECTED
+            f.presence()
+        } else {
+            f.associationPresent = false
+            f.audioOn()
+            f.system()
+            ReflectionHelpers.setField(f.controller, "media", port)
+            val old = f.ticket()
+            f.newLink()
+            if (end == End.MAIN) f.controller.controlChannelFailed(old)
+            else thread { f.controller.controlChannelFailed(old) }.join()
+        }
+        return port
+    }
+
+    // One session per test: a teardown still queued on main could switch off the next one's receiver.
+    @Test fun aCloseThatAlwaysThrowsIsRetriedOnceForTheWaitingLink() = alwaysThrows(End.WORKER)
+    @Test fun theSameCloseIsRetriedOnceForACompanionLink() = alwaysThrows(End.COMPANION)
+    @Test fun theSameCloseOnMainIsRetriedOnce() = alwaysThrows(End.MAIN)
+    private fun alwaysThrows(end: End) {
+        AirPodsAutomaticReconnectTest.Fixture().use { f ->
+            val port = failedClose(f, end, Int.MAX_VALUE)
+            try {
+                pump(500)
+                val stops = port.stops.get()
+                pump(500)
+                assertEquals("$end: still spinning", stops, port.stops.get())
+                assertTrue("$end: $stops attempts", stops in 2..4)
+                assertEquals(1, f.context.starts)
+            } finally { port.failures = 0 }
+            // A new connection is a new reason to try.
+            if (end != End.COMPANION) {
+                f.newLink()
+                // A worker may start it: the admission comes just before the call to Android.
+                await("$end: recovered") { f.controller.hasAdmission() && f.context.starts == 2 }
+            }
+        }
+    }
+
+    @Test fun aLateFailedCloseStillGivesTheWaitingLinkItsOneAttempt() = failsThenCloses(End.WORKER)
+    @Test fun aLateFailedCloseStillGivesACompanionLinkItsOneAttempt() = failsThenCloses(End.COMPANION)
+    @Test fun aFailedCloseOnMainStillGivesTheLinkItsOneAttempt() = failsThenCloses(End.MAIN)
+    private fun failsThenCloses(end: End) {
+        // The queued teardown spends one close less before the attempt that this link is owed.
+        AirPodsAutomaticReconnectTest.Fixture().use { f ->
+            failedClose(f, end, failures = if (end == End.MAIN) 2 else 1)
+            await("$end") { f.controller.hasAdmission() && f.context.starts == 2 }
+            assertFalse(f.data().start.blocked)
+        }
+    }
+
+    @Test fun choosingANeverVerifiedPairWinsOverTheVerifiedOne() = AirPodsAutomaticReconnectTest.Fixture().use { f ->
+        f.associationPresent = false
+        f.visible.value = true
+        f.audio(ConnectedAudio(f.pair, true), ConnectedAudio(other, true))
+        f.system()
+        assertEquals(f.pair, f.ticket().address)
+        f.select(other)
+        await("started") { f.controller.admittedTicket()?.address == other }
+        assertTrue(f.ticket().provisional)
+        assertEquals(2, f.context.starts)
+        // Its evidence will be accepted too, instead of going back to the verified pair.
+        assertEquals(other, automaticPair(f.data(), f.facts.audio!!))
+        // And the user can go back.
+        f.select(f.pair)
+        await("back") { f.controller.admittedTicket()?.address == f.pair }
+    }
+
+    @Test fun choosingARowNeverStartsAnotherOneInItsPlace() = AirPodsAutomaticReconnectTest.Fixture().use { f ->
+        f.associationPresent = false
+        f.visible.value = true
+        // The first pair is connected and could start: no session has used this link yet.
+        f.audioOn()
+        f.facts.offline = other
+        f.select(other)
+        assertEquals(0, f.context.starts)
+        assertEquals(other, f.data().selectedPair)
+    }
+
+    private fun <T> withHost(f: AirPodsAutomaticReconnectTest.Fixture, block: (AirPodsHost) -> T): T {
+        val host = AirPodsHost(f.context, f.controller)
+        return try { runBlocking { host.refresh() }; block(host) } finally { host.close() }
+    }
+    private fun AirPodsHost.notice() = runBlocking {
+        withTimeoutOrNull(300) { notices.first() }
+    }
+
+    @Test fun aSavedStopIsNotReportedAsFailedWhenOnlyTheCloseThrows(): Unit = AirPodsAutomaticReconnectTest.Fixture().use { f ->
+        f.visible.value = true
+        f.audioOn()
+        f.system()
+        withHost(f) { host ->
+            val port = FailingPort(Int.MAX_VALUE)
+            ReflectionHelpers.setField(f.controller, "media", port)
+            val drawn = host.stamp
+            val tap = thread { runBlocking { host.dispatch(drawn, AirPodsUiAction.Setup(SetupAction.STOP)) { _, _ -> } } }
+            await("Stop concluded") { !tap.isAlive }
+            assertEquals(SuppressReason.USER_STOP, f.data().start.userStop)
+            assertTrue("the close did throw", port.stops.get() > 0)
+            assertNull(host.notice())
+            port.failures = 0
+        }
+    }
+
+    @Test fun forgettingThePairOnScreenAfterAHandoverKeepsTheOtherSession(): Unit = AirPodsAutomaticReconnectTest.Fixture().use { f ->
+        f.associationPresent = false
+        f.visible.value = true
+        f.remember(other)
+        f.audioOn()
+        f.system()
+        withHost(f) { host ->
+            val drawn = host.stamp
+            assertEquals(f.pair, drawn?.pair)
+            f.facts.offline = f.pair
+            f.audio(ConnectedAudio(other, true))
+            f.broadcast(f.pair, state = BluetoothProfile.STATE_DISCONNECTED)
+            f.system(state = BluetoothProfile.STATE_DISCONNECTED)
+            val running = f.ticket()
+            assertEquals(other, running.address)
+            runBlocking { host.dispatch(drawn, AirPodsUiAction.Setup(SetupAction.FORGET)) { _, _ -> } }
+            assertTrue(f.pair in f.data().excludedFromDiscovery)
+            assertFalse(f.pair in f.data().pairs)
+            assertSame(running, f.controller.admittedTicket())
+            assertEquals(other, f.data().selectedPair)
+            assertNull(f.data().start.userStop)
+            assertNull(host.notice())
+        }
+    }
+
+    // Four more protections that no test noticed.
+
+    @Test fun aLateNotificationStopDoesNotReplaceDisable(): Unit = AirPodsAutomaticReconnectTest.Fixture().use { f ->
+        f.audioOn()
+        f.system()
+        val service = shownService(f)
+        val tap = shadowOf(shadowOf(service.get()).lastForegroundNotification.actions.single().actionIntent).savedIntent
+        val choices = holdChoices(f)
+        service.get().onStartCommand(tap, 0, 42)
+        runBlocking { f.controller.stopControls(SuppressReason.DISABLED) }
+        choices.release()
+        assertEquals(SuppressReason.DISABLED, f.data().start.userStop)
+        assertFalse(f.data().start.enabled)
+        service.destroy()
+    }
+
+    /** Holds the page's queue, as a slow command tapped just before does. */
+    private fun AirPodsHost.busy(block: () -> Unit) {
+        val commands = ReflectionHelpers.getField<kotlinx.coroutines.sync.Mutex>(this, "commands")
+        runBlocking { commands.lock() }
+        try { block() } finally { commands.unlock() }
+    }
+
+    @Test fun aPageChoiceIsSavedBeforeItsTurnAndOutlivesThePage() {
+        for ((action, reason) in listOf(SetupAction.STOP to SuppressReason.USER_STOP,
+            SetupAction.DISABLE to SuppressReason.DISABLED, SetupAction.FORGET to SuppressReason.UNPAIRED))
+            AirPodsAutomaticReconnectTest.Fixture().use { f ->
+                f.visible.value = true
+                f.audioOn()
+                f.system()
+                withHost(f) { host ->
+                    val drawn = host.stamp
+                    val page = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                    host.busy {
+                        page.launch { host.dispatch(drawn, AirPodsUiAction.Setup(action)) { _, _ -> } }
+                        await("$action saved before its turn", 2_000) { f.data().start.userStop == reason }
+                        assertNotNull("$action still waits for its turn", ReflectionHelpers.getField<Any?>(f.controller, "ticket"))
+                        runBlocking { page.coroutineContext[Job]!!.cancelAndJoin() }
+                        host.close()
+                    }
+                    await("$action concluded without the page", 2_000) {
+                        ReflectionHelpers.getField<Any?>(f.controller, "ticket") == null &&
+                            (action != SetupAction.FORGET || f.pair in f.data().excludedFromDiscovery)
+                    }
+                }
+                assertEquals(reason, f.data().start.userStop)
+            }
+    }
+
+    @Test fun resumeAndVerifyBelongToTheScreenWhereTheyWereTapped() = AirPodsAutomaticReconnectTest.Fixture().use { f ->
+        f.associationPresent = false
+        f.visible.value = true
+        f.audioOn()
+        f.system()
+        f.controller.setSetupVisible(true)
+        val drawn = f.data().start.consentGeneration
+        runBlocking { f.controller.stopControls() }
+        val stale = GateResult.Denied(GateReason.STALE_GENERATION)
+        assertEquals(stale, runBlocking { f.controller.enableOrResume(drawn) })
+        assertEquals(SuppressReason.USER_STOP, f.data().start.userStop)
+        assertEquals(1, f.context.starts)
+        val stopped = f.data().start.consentGeneration
+        assertTrue(runBlocking { f.controller.enableOrResume(stopped) } is GateResult.Started)
+        val running = f.ticket()
+        assertEquals(stale, runBlocking { f.controller.beginVerification(stopped) })
+        assertSame("a late Verify must not end the resumed session", running, f.controller.admittedTicket())
     }
 }

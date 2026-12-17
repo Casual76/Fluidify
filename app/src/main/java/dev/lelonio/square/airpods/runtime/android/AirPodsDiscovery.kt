@@ -13,9 +13,9 @@ internal fun automaticPair(data: AirPodsRuntimeData, connected: List<ConnectedAu
         audio.pair !in data.excludedFromDiscovery && data.pendingCleanup.none { it.address == audio.pair }
     }
     val verified = available.filter { data.pairs[it.pair]?.verification != null }
-    if (verified.isNotEmpty())
-        return verified.firstOrNull { it.pair == selected }?.pair ?: verified.singleOrNull()?.pair
     val compatible = available.filter { it.hasAacp }
-    // Never guess among several, but the row the user chose is not a guess.
-    return compatible.firstOrNull { it.pair == selected }?.pair ?: compatible.singleOrNull()?.pair
+    // Never guess among several, but the row the user chose is not a guess. It also wins over
+    // a verified pair: only the user can leave a selection unverified.
+    (verified + compatible).firstOrNull { it.pair == selected }?.let { return it.pair }
+    return (verified.ifEmpty { compatible }).singleOrNull()?.pair
 }

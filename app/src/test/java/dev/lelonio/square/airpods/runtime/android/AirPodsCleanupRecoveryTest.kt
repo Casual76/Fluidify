@@ -216,7 +216,7 @@ class AirPodsCleanupRecoveryTest {
         f.disk.failNext = true
         f.disk.passFirst = true // the user's choice, saved on its own before the capture
         assertEquals(GateResult.Denied(GateReason.PERSISTENCE_FAILED), forget(f))
-        assertNotNull("nothing restarts after a Forget the disk refused", f.data().start.userStop)
+        assertEquals("nothing restarts after a Forget the disk refused", SuppressReason.USER_STOP, f.data().start.userStop)
         assertEquals(f.pair, f.data().selectedPair); assertNotNull(f.data().pairs[f.pair]?.verification)
         assertTrue(f.data().pendingCleanup.isEmpty()); assertTrue(f.registry.removed.isEmpty())
         assertQuiet(f)

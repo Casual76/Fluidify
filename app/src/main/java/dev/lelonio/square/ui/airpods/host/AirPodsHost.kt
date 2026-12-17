@@ -401,7 +401,10 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
             denied == null || denied == dev.lelonio.square.airpods.runtime.lifecycle.GateReason.CLEANUP_PENDING -> null
             else -> text(R.string.airpods_host_platform_failure)
         }
-        failure?.let { dropped.trySend(it) }
+        // Diagnostics still names a close that threw, but the choice itself is saved and in force.
+        val saved = denied == dev.lelonio.square.airpods.runtime.lifecycle.GateReason.CLEANUP_FAILED &&
+            withContext(Dispatchers.IO) { o.store.snapshot().getOrNull()?.start?.userStop != null }
+        failure?.takeUnless { saved }?.let { dropped.trySend(it) }
         refresh()
     }
 

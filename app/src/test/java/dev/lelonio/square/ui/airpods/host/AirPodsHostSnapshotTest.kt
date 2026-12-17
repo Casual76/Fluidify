@@ -192,14 +192,19 @@ class AirPodsHostSnapshotTest {
         }
     }
 
-    @Test(timeout = 30_000) fun forgettingAPairThatIsNoLongerTheOneOnScreenIsToldAndTouchesNeither() {
+    @Test(timeout = 30_000) fun forgettingThePairOnScreenAfterAHandoverLeavesTheOtherAlone() {
         val other = PairAddress("00:11:22:33:44:66")
-        droppedActionIsTold(SetupAction.FORGET) { owner.store.select(other).getOrThrow() }
+        compose(notices = { rememberFluidNotificationHostState() })
+        compose.waitUntil(10_000) { binding.binding.state.bluetoothGranted }
+        compose.mainClock.advanceTimeByFrame()
+        owner.store.select(other).getOrThrow()
+        val before = owner.store.snapshot().getOrThrow()
+        compose.runOnIdle { binding.binding.dispatch(AirPodsUiAction.Setup(SetupAction.FORGET)) }
+        compose.waitUntil(10_000) { selected in owner.store.snapshot().getOrThrow().excludedFromDiscovery }
         val data = owner.store.snapshot().getOrThrow()
         assertEquals(other, data.selectedPair)
-        assertTrue(selected in data.pairs)
-        assertTrue(data.excludedFromDiscovery.isEmpty())
-        assertEquals(null, data.start.userStop)
+        assertFalse(selected in data.pairs)
+        assertEquals(before.start, data.start)
     }
 
     @Test(timeout = 30_000) fun anyOtherStaleCommandIsToldToo() =

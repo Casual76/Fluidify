@@ -137,6 +137,10 @@ class S25AccessTest {
             }
             // The bond query returns from IO to the UI thread after composition.
             fun awaitDecision() = compose.waitUntil(5_000) { compose.runOnIdle { owner.accessNoticeHandled } }
+            // The decision precedes the dialog's own window: under load it is drawn a moment later.
+            fun awaitWarning() = compose.waitUntil(5_000) {
+                compose.onNodeWithText(app.getString(R.string.airpods_feature_exclusive_summary)).isDisplayed()
+            }
             if (powerOnLater) {
                 compose.waitUntil(5_000) { bondsRead.get() }
                 compose.runOnIdle {
@@ -159,7 +163,7 @@ class S25AccessTest {
                 compose.onNodeWithText(app.getString(R.string.airpods_feature_bluetooth_access))
                     .performScrollTo().performClick()
             }
-            compose.onNodeWithText(app.getString(R.string.airpods_feature_exclusive_summary)).assertIsDisplayed()
+            awaitWarning()
             assertEquals(0, requests)
             assertFalse(owner.hasAdmission())
             if (dismiss != null) {
@@ -195,7 +199,7 @@ class S25AccessTest {
                     compose.onNodeWithText(app.getString(R.string.airpods_feature_bluetooth_access))
                         .performScrollTo().performClick()
                 }
-                warning.assertIsDisplayed()
+                awaitWarning()
                 assertEquals(0, requests)
             }
             compose.onNodeWithText(app.getString(R.string.batch_continue)).performClick()

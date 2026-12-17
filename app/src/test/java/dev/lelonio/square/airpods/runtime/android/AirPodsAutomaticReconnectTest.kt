@@ -156,6 +156,9 @@ class AirPodsAutomaticReconnectTest {
             }
             ReflectionHelpers.getField<BroadcastReceiver>(controller, "receiver").onReceive(context, event)
         }
+        /** Choosing a row also starts a search. Unconfined runs the visibility collector inside
+         * AirPodsForegroundState's lock, so a test that leaves the app must not overlap it. */
+        fun select(pair: PairAddress) = ingress { runBlocking { controller.selectPair(pair).getOrThrow() } }
         fun grant() {
             context.getSharedPreferences("airpods_access", Context.MODE_PRIVATE).edit()
                 .putBoolean("noticeAccepted", true).commit()

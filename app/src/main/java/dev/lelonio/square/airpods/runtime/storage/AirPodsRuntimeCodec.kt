@@ -104,7 +104,11 @@ object AirPodsRuntimeCodec {
                 val countExcluded = input.readInt(); require(countExcluded in 0..1024)
                 buildSet { repeat(countExcluded) { require(add(PairAddress(input.readUTF()))) } }
             }
-            AirPodsRuntimeData(excludedFromDiscovery = excluded, start = StartState(enabled, userStop, interruption, generation, marker, consumed, acknowledged, last, truncated), selectedPair = selected, pairs = pairs.toMap(), pocMigrationCompleted = migrated, pendingCleanup = cleanup, cancelledCleanup = cancelled).also {
+            // A process exit or a revocation could also cover Disable. Nothing else in those
+            // builds left a verified selection off, so it is still the user's choice.
+            val disabled = version < 6 && !enabled && userStop == null && pairs[selected]?.verification != null
+            AirPodsRuntimeData(excludedFromDiscovery = excluded, start = StartState(enabled,
+                if (disabled) SuppressReason.DISABLED else userStop, interruption, generation, marker, consumed, acknowledged, last, truncated), selectedPair = selected, pairs = pairs.toMap(), pocMigrationCompleted = migrated, pendingCleanup = cleanup, cancelledCleanup = cancelled).also {
                 require(input.available() == 0); it.validate()
             }
         }

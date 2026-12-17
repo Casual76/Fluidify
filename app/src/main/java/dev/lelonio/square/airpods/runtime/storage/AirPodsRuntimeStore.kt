@@ -79,11 +79,13 @@ class AirPodsRuntimeStore(private val persistence: RuntimePersistence,
      * Failure leaves selection and its evidence available; caller must stop locally. */
     fun forgetWithCleanup(expected: PairAddress, cleanup: PendingCompanionCleanup): Result<Unit> = transaction { data ->
         // Android may have dropped the bond, and with it the selection, just before the tap.
-        require((data.selectedPair == expected || (data.selectedPair == null && expected in data.pairs)) && cleanup.address == expected)
-        data.copy(selectedPair = null, pairs = data.pairs - expected,
+        // Another pair may have taken over instead: it keeps its selection, consent and session.
+        require((data.selectedPair == expected || expected in data.pairs) && cleanup.address == expected)
+        val other = data.selectedPair != null && data.selectedPair != expected
+        data.copy(selectedPair = data.selectedPair.takeIf { other }, pairs = data.pairs - expected,
             pendingCleanup = data.pendingCleanup + cleanup,
             excludedFromDiscovery = data.excludedFromDiscovery + expected,
-            start = data.start.copy(enabled = false, userStop = SuppressReason.UNPAIRED,
+            start = if (other) data.start else data.start.copy(enabled = false, userStop = SuppressReason.UNPAIRED,
                 consentGeneration = Math.addExact(data.start.consentGeneration, 1))) to Unit
     }
 
