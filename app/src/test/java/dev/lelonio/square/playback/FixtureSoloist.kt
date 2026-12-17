@@ -31,6 +31,10 @@ internal class FixtureSoloist(
     private val autoplay: Int = 0,
     var lagMs: Long = 0L,
     private val durationMs: Long = 200_000L,
+    /** Spotify's version of a playlist is the one the app sends. Otherwise it has a song more, as a Mix made anew. */
+    var asSent: Boolean = false,
+    /** How long its next words take to arrive. They arrive in order. */
+    var replyMs: () -> Long = { 0L },
     /** What it calls a context it is given, in its state. */
     var calls: (String) -> String = { it },
 ) {
@@ -71,7 +75,8 @@ internal class FixtureSoloist(
     var visibleDevice = device
     private fun row(uri: String, source: String) = Row(uri, "device-${++uid}", source)
 
-    fun play(body: String): SoloistEvent {
+    /** [fromApp]: sent by the app, whose copy of a playlist may not be Spotify's. A PC's is. */
+    fun play(body: String, fromApp: Boolean = false): SoloistEvent {
         val command = JSONObject(body).getJSONObject("command")
         val context = command.getJSONObject("context")
         val link = context.optString("uri")
@@ -86,13 +91,15 @@ internal class FixtureSoloist(
         }
         repeated = link.takeIf { repeatContext && it.startsWith("spotify:track:") }
         val sent = List(tracks.length()) { tracks.getJSONObject(it).getString("uri") }
-        val theirs = catalog[link]
         var index = options.getJSONObject("skip_to").getInt("track_index")
+        val real = link.startsWith("spotify:playlist:") || link.startsWith("spotify:album:")
+        if (real && fromApp && !asSent) catalog.getOrPut(link) { sent + THEIRS }
+        val theirs = catalog[link]
         val asked = sent[index]
         if (theirs != null) index = theirs.indexOf(asked).coerceAtLeast(0)
         var page = theirs ?: sent
         val missing = asked !in page
-        val ofContext = link.startsWith("spotify:playlist:") || link.startsWith("spotify:album:")
+        val ofContext = real
         if (ofContext && shuffle) {
             page = listOf(page[index]) + (page - page[index]).shuffled(random)
             index = 0
@@ -261,9 +268,9 @@ internal class FixtureSoloist(
     // ------------------------------------------------------------ as the real one
 
     /** What happens on the socket after a Connect Play. Nothing about the place. */
-    fun startLive(body: String): List<String> {
+    fun startLive(body: String, fromApp: Boolean = false): List<String> {
         active = true
-        return if (play(body) is SoloistEvent.Error) listOf("""{"type":"error","message":"playback_error"}""")
+        return if (play(body, fromApp) is SoloistEvent.Error) listOf("""{"type":"error","message":"playback_error"}""")
         else listOf(track(), changedTo("buffering"), changedTo("playing".takeUnless { paused } ?: "paused"), window())
     }
 
@@ -286,10 +293,14 @@ internal class FixtureSoloist(
         val result = """{"type":"command_result","command":"$command"}"""
         return when (command) {
             "get_state" -> listOf(fullState())
-            "get_queue" -> listOf(window(message.optInt("limit")).replace(Regex("\"item\":\\{\"uri\":\"([^\"]*)\"\\}")) {
-                val uri = it.groupValues[1].replace("\\/", "/")
-                """"item":{"uri":"$uri","decorations":{"identity":{"name":"Their ${uri.substringAfterLast(':')}"}}}"""
-            })
+            // Only the first ten have a name, however many it is asked for.
+            "get_queue" -> listOf(JSONObject(window(message.optInt("limit"))).also { all ->
+                for (side in listOf("previous", "upcoming")) all.getJSONArray(side).let { rows ->
+                    for (i in 0 until minOf(rows.length(), 10)) rows.getJSONObject(i).getJSONObject("item").let { song ->
+                        song.put("decorations", JSONObject().put("identity", JSONObject().put("name", "Their ${song.getString("uri").substringAfterLast(':')}")))
+                    }
+                }
+            }.toString())
             "get_auth_state" -> emptyList()
             "pause", "play" -> {
                 paused = command == "pause"
@@ -373,7 +384,7 @@ internal class FixtureSoloist(
     fun state(): SoloistEvent = requireNotNull(SoloistMessages.parse(snapshot()))
     fun start(body: String, receive: (String) -> Unit) {
         val old = positionMs
-        play(body)
+        play(body, fromApp = true)
         receive("""{"type":"playback_state","status":"idle","is_active":$active,"position":{"position_ms":$old}}""")
         if (uri == null) return
         receive("""{"type":"track_changed","item":{"uri":"$uri"}}""")
@@ -384,4 +395,9 @@ internal class FixtureSoloist(
 
     fun snapshot() = if (uri == null) """{"type":"playback_state","status":"idle","is_active":$active,"item":{"uri":""},"position":{"position_ms":$positionMs,"speed":0.0}}"""
         else """{"type":"playback_state","status":"${if (paused) "paused" else "playing"}","is_active":$active,"item":{"uri":"$uri"},"position":{"position_ms":$positionMs,"speed":${if (paused) 0.0 else 1.0},"timestamp_ms":${System.currentTimeMillis()}}}"""
+
+    companion object {
+        /** In every playlist of Spotify's that the app's copy is without. */
+        const val THEIRS = "spotify:track:lost9999"
+    }
 }

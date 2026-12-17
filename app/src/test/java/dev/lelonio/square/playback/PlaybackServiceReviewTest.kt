@@ -862,7 +862,7 @@ class PlaybackServiceReviewTest {
         val refusal = FixtureSoloist().play(old.toString()) as SoloistEvent.Error
         assertTrue(refusal.message.contains("playback_error"))
 
-        val device = FixtureSoloist()
+        val device = FixtureSoloist(asSent = true)
         val events = ReflectionHelpers.getField<MutableSharedFlow<SoloistEvent>>(link.soloist.engine, "_events")
         events.tryEmit(device.play(body))
         main.idle()

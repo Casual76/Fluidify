@@ -96,8 +96,13 @@ class SoloistLostListPlayerTest {
         var duringReplace: () -> Unit = {}
         /** The device answers by itself, as the real one, and its songs last what they last. */
         var live = false
-        private val inbox = ArrayDeque<String>()
-        fun hear(messages: List<String>) { if (live) inbox += messages }
+        private val inbox = ArrayDeque<Pair<Long, String>>()
+        private val now get() = android.os.SystemClock.elapsedRealtime()
+        fun hear(messages: List<String>) {
+            if (!live || messages.isEmpty()) return
+            val at = maxOf(now + (device?.replyMs?.invoke() ?: 0L), inbox.lastOrNull()?.first ?: 0L)
+            inbox += messages.map { at to it }
+        }
         val plays = mutableListOf<SoloistPlayRequest>()
         private val logFinished = CountDownLatch(1)
         val audio = SoloistAudio(RuntimeEnvironment.getApplication())
@@ -168,7 +173,7 @@ class SoloistLostListPlayerTest {
                     override fun play(request: SoloistPlayRequest): Boolean {
                         plays.add(request)
                         onPlay()
-                        if (allowConnect && live) device?.let { hear(it.startLive(SoloistMessages.connectPlay(request))) }
+                        if (allowConnect && live) device?.let { hear(it.startLive(SoloistMessages.connectPlay(request), fromApp = true)) }
                         return allowConnect
                     }
                     override suspend fun songs(uris: List<String>) =
@@ -201,8 +206,8 @@ class SoloistLostListPlayerTest {
             scope.runCurrent()
             idle()
             scope.runCurrent()
-            while (inbox.isNotEmpty()) {
-                receive(inbox.removeFirst())
+            while (inbox.isNotEmpty() && inbox.first().first <= now) {
+                receive(inbox.removeFirst().second)
                 scope.runCurrent()
                 idle()
                 scope.runCurrent()
@@ -698,7 +703,7 @@ class SoloistLostListPlayerTest {
             try {
                 Rig(true).use { r ->
                     var id = 100
-                    val d = FixtureSoloist(checkRevision = round % 4 < 2)
+                    val d = FixtureSoloist(asSent = true, checkRevision = round % 4 < 2)
                     r.device = d
                     val users = mutableListOf<Int>()
                     var songs = emptyList<Int>()
@@ -829,7 +834,7 @@ class SoloistLostListPlayerTest {
 
     @Test fun previousAfterAManualTrackDoesNotEnqueueItAgain() {
         Rig(false).use { r ->
-            val d = FixtureSoloist()
+            val d = FixtureSoloist(asSent = true)
             r.device = d
             r.player.stageHandover(items(1, 2, 3), 0, 0, "spotify:playlist:test", false, 0)
             r.player.play()
@@ -998,7 +1003,7 @@ class SoloistLostListPlayerTest {
 
     @Test fun restartedAppRecognizesTheReturnedUidsAndPreservesTheManualCopy() {
         val home = folder.newFolder()
-        val d = FixtureSoloist()
+        val d = FixtureSoloist(asSent = true)
         Rig(false, home).use { r ->
             r.device = d
             r.player.setMediaItems(items(1, 2, 3))
@@ -1032,7 +1037,7 @@ class SoloistLostListPlayerTest {
 
     @Test fun manualRowsSurviveSearchAndMixAndAreConsumedExactlyOnce() {
         for (context in listOf(null, "spotify:album:record")) Rig(false).use { r ->
-            val d = FixtureSoloist()
+            val d = FixtureSoloist(asSent = true)
             r.device = d
             r.player.stageHandover(items(1, 2, 3), 0, 0, context, false, 0)
             r.player.play()
@@ -1165,7 +1170,7 @@ class SoloistLostListPlayerTest {
             r.player.stageHandover(items(4, 5, 6), 0, 12_345, "spotify:playlist:mix", false, 0)
             r.player.play()
             r.settle()
-            r.device = FixtureSoloist().apply { play(SoloistMessages.connectPlay(r.plays.last())) }
+            r.device = FixtureSoloist(asSent = true).apply { play(SoloistMessages.connectPlay(r.plays.last())) }
             r.says(if (status == "idle") """{"type":"playback_state","status":"idle"}"""
                 else state(status, track(4), 144_652, 0.0))
             if (status == "playing") r.says(requireNotNull(r.device).window())
@@ -1349,7 +1354,7 @@ class SoloistLostListPlayerTest {
     @Test fun s25TwoSearchPlaysThenMixHaveNoResidualRowsEvenWithoutAnInterveningAck() {
         Rig(withFocus = true).use { r ->
             val songs = items(1, 2, 3, 4, 5, 6, 7, 8)
-            val device = FixtureSoloist(repeatContext = true, shuffle = true)
+            val device = FixtureSoloist(asSent = true, repeatContext = true, shuffle = true)
             r.device = device
             fun dispatch() {
                 r.settle()
@@ -1402,7 +1407,7 @@ class SoloistLostListPlayerTest {
     @Test fun previousSecondSelectionAndPlaylistReplaceOnlyOurQueueRows() {
         for (copies in listOf(1, 3)) {
             Rig(withFocus = false).use { r ->
-                val device = FixtureSoloist(contextCopies = copies)
+                val device = FixtureSoloist(asSent = true, contextCopies = copies)
                 r.device = device
                 fun deliver() {
                     r.settle()
@@ -1903,7 +1908,7 @@ class SoloistLostListPlayerTest {
             val trace = mutableListOf<String>()
             try {
                 Rig(true).use { r -> SoloistTestFeed(r.audio).use { feed ->
-                    val d = FixtureSoloist()
+                    val d = FixtureSoloist(asSent = true)
                     r.device = d
                     r.pcm = feed
                     var id = 1_000
@@ -2137,7 +2142,7 @@ class SoloistLostListPlayerTest {
         for (repeat in listOf(0, androidx.media3.common.Player.REPEAT_MODE_ALL)) Rig(true).use { r ->
             SoloistTestFeed(r.audio).use { feed ->
                 r.pcm = feed
-                val d = FixtureSoloist()
+                val d = FixtureSoloist(asSent = true)
                 r.device = d
                 r.search(301, 302, 303)
                 r.playlist(1..120, repeat = repeat)
@@ -2158,7 +2163,7 @@ class SoloistLostListPlayerTest {
 
     @Test fun anEditThatCannotBeSentIsNotShown() {
         Rig(false).use { r ->
-            val d = FixtureSoloist()
+            val d = FixtureSoloist(asSent = true)
             r.device = d
             r.playlist(1..120)
             // The published row goes away on both sides.
@@ -2480,7 +2485,7 @@ class SoloistLostListPlayerTest {
         for (mix in listOf(true, false)) Rig(true).use { r ->
             SoloistTestFeed(r.audio).use { feed ->
                 r.pcm = feed
-                val d = FixtureSoloist()
+                val d = FixtureSoloist(asSent = true)
                 r.device = d
                 r.search(1, 2, 3)
                 r.waitMs(3_000)
@@ -2845,7 +2850,7 @@ class SoloistLostListPlayerTest {
         assertEquals(0, r.failures)
     }
 
-    @Test fun aPlaylistAsTheirsKeepsItsContextAndItsRows() = live { r, d ->
+    @Test fun aPlaylistAsTheirsKeepsItsContextAndItsRows() = live(FixtureSoloist(autoplay = 58, lagMs = 600, asSent = true)) { r, d ->
         for (repeat in listOf(0, androidx.media3.common.Player.REPEAT_MODE_ALL)) for (size in listOf(8, 150)) {
             r.player.repeatMode = repeat
             r.touch((1..size).toList(), at = 2)
@@ -2967,7 +2972,7 @@ class SoloistLostListPlayerTest {
 
     /** What the PC takes out stays out: a song queued by hand, one of the list, in a search and in a playlist. */
     @Test fun whatThePcTakesOutStaysOut() {
-        for (context in listOf(null, MIX)) live { r, d ->
+        for (context in listOf(null, MIX)) live(FixtureSoloist(autoplay = 58, lagMs = 600, asSent = true)) { r, d ->
             r.touch((1..6).toList(), at = 0, context = context)
             r.waitMs(3_000)
             for (id in listOf(21, 22)) { r.addManual(id); r.waitMs(3_000) }
@@ -2984,7 +2989,7 @@ class SoloistLostListPlayerTest {
     }
 
     @Test fun quickRemovalsAreAllKept() {
-        for (context in listOf(null, MIX)) live { r, d ->
+        for (context in listOf(null, MIX)) live(FixtureSoloist(autoplay = 58, lagMs = 600, asSent = true)) { r, d ->
             r.touch((1..4).toList(), at = 0, context = context)
             r.waitMs(3_000)
             for (id in 21..25) r.addManual(id)
@@ -3002,7 +3007,7 @@ class SoloistLostListPlayerTest {
     }
 
     @Test fun aRemovalWhileTheNextListLoadsIsKept() {
-        for (context in listOf(null, MIX)) live { r, d ->
+        for (context in listOf(null, MIX)) live(FixtureSoloist(autoplay = 58, lagMs = 600, asSent = true)) { r, d ->
             r.touch((1..4).toList(), at = 0, context = context)
             r.waitMs(3_000)
             for (id in listOf(21, 22)) r.addManual(id)
@@ -3021,7 +3026,7 @@ class SoloistLostListPlayerTest {
     }
 
     @Test fun draggedSongsStayWhereTheyAreLeft() {
-        for (context in listOf(null, MIX)) live { r, d ->
+        for (context in listOf(null, MIX)) live(FixtureSoloist(autoplay = 58, lagMs = 600, asSent = true)) { r, d ->
             r.touch((1..5).toList(), at = 0, context = context)
             r.waitMs(3_000)
             for (id in listOf(21, 22, 23)) r.addManual(id)
@@ -3126,6 +3131,14 @@ class SoloistLostListPlayerTest {
             val trace = mutableListOf<String>()
             val home = folder.newFolder()
             val d = FixtureSoloist(autoplay = 58, lagMs = 600, durationMs = 30_000)
+            // Late answers, as on a busy phone: the words of a Play after the one that follows it.
+            val late = listOf(0L, 0L, 150L, 400L)[random.nextInt(4)]
+            val jitter = kotlin.random.Random(round)
+            d.replyMs = { if (late == 0L) 0L else jitter.nextLong(late) }
+            // The song before started again, or still going? With a song just begun it can't be told
+            // before 3 s (R5, OLD_MS): so long the sound stays shut, and then the song asked plays.
+            val started = 3_500 + 4 * late
+            var theirs = false
             var id = 0
             var users = emptyList<Int>()
             val played = mutableSetOf<String?>()
@@ -3151,7 +3164,8 @@ class SoloistLostListPlayerTest {
                                 r.touch(ours, at)
                             }
                         }
-                        allowed = (ours.map(::track) + d.catalog[MIX].orEmpty()).toSet()
+                        allowed = (ours.map(::track) + d.catalog[MIX].orEmpty() + FixtureSoloist.THEIRS).toSet()
+                        theirs = false
                         if (kind != "playlist" && random.nextInt(3) == 0 && at < ours.lastIndex && users.isEmpty()) {
                             trace += "next at once"
                             covered += "next at once $kind"
@@ -3159,10 +3173,10 @@ class SoloistLostListPlayerTest {
                             val wanted = r.coming().first()
                             if (!r.player.shuffleModeEnabled) assertEquals(track(ours[at + 1]), wanted)
                             r.player.seekToNextMediaItem()
-                            r.waitMs(1_500)
+                            r.waitMs(started)
                             assertEquals(wanted, d.uri)
                         } else {
-                            r.waitMs(1_500)
+                            r.waitMs(started)
                             assertEquals(track(ours[at]), d.uri)
                         }
                     }
@@ -3175,7 +3189,8 @@ class SoloistLostListPlayerTest {
                         assertEquals("queued by hand", users.map(::track), by)
                         assertEquals(users.map(::track), r.coming().take(users.size))
                         assertTrue(r.player.playWhenReady)
-                        assertFalse(d.repeatContext && r.plays.last().internalList && r.shown().size > 1 + users.size)
+                        assertFalse(!theirs && d.repeatContext && r.plays.last().internalList && r.shown().size > 1 + users.size)
+                        if (theirs) assertTrue("the PC's list is shown", r.player.showsSoloistQueue)
                     }
                     /** What was queued by hand and has come up. */
                     fun heard() {
@@ -3187,6 +3202,7 @@ class SoloistLostListPlayerTest {
 
                     saved?.let { (items, index, repeat) ->
                         trace += "reopened"
+                        theirs = false
                         r.player.repeatMode = repeat
                         allowed = items.map { it.mediaId }.toSet() + d.catalog[MIX].orEmpty()
                         r.player.setMediaItems(items, index, 0L)
@@ -3203,10 +3219,10 @@ class SoloistLostListPlayerTest {
                             heard()
                         }
                         val action = listOf("touch", "phone", "pc", "pc takes out", "remove", "drag", "next", "songs go by",
-                            "repeat", "shuffle", "pause", "pc shuffles")[random.nextInt(12)]
+                            "repeat", "shuffle", "pause", "pc shuffles", "pc plays")[random.nextInt(13)]
                         trace += action
                         val internal = r.plays.last().internalList
-                        covered += action + if (internal) " search" else " playlist"
+                        covered += action + if (theirs) " theirs" else if (internal) " search" else " playlist"
                         when (action) {
                             "touch" -> touch(listOf("search", "mix", "playlist").random(random))
                             "phone" -> { users = users + ++id; r.addManual(id) }
@@ -3243,8 +3259,15 @@ class SoloistLostListPlayerTest {
                                 r.player.repeatMode = if (r.player.repeatMode == all) 0 else all
                                 trace += "to ${r.player.repeatMode}"
                             }
-                            "shuffle" -> if (!internal) r.player.shuffleModeEnabled = !r.player.shuffleModeEnabled
-                            "pc shuffles" -> if (!internal) r.hear(d.live(SoloistMessages.setShuffle(!d.shuffle)))
+                            "shuffle" -> r.player.shuffleModeEnabled = !r.player.shuffleModeEnabled
+                            "pc shuffles" -> r.hear(d.live(SoloistMessages.setShuffle(!d.shuffle)))
+                            "pc plays" -> {
+                                val list = List(3 + random.nextInt(6)) { track(++id) }
+                                trace += "${list.size} of theirs"
+                                r.hear(d.pcPlays(list, "spotify:playlist:pc$id"))
+                                allowed = allowed + list
+                                theirs = true
+                            }
                             "pause" -> {
                                 r.player.pause()
                                 r.waitMs(2_000)
@@ -3261,17 +3284,19 @@ class SoloistLostListPlayerTest {
                         if ("auto" !in d.uri.orEmpty()) check()
                     }
                     if ("auto" in d.uri.orEmpty()) touch("search").also { r.waitMs(9_000); heard() }
-                    saved = Triple(List(r.player.mediaItemCount) { r.player.getMediaItemAt(it) }, r.player.currentMediaItemIndex, r.player.repeatMode)
+                    // As the service saves it: somebody else's list without Spotify's choices after it.
+                    saved = r.player.handover()?.takeIf { r.player.showsSoloistQueue }?.let { Triple(it.items, it.index, r.player.repeatMode) }
+                        ?: Triple(List(r.player.mediaItemCount) { r.player.getMediaItemAt(it) }, r.player.currentMediaItemIndex, r.player.repeatMode)
                     r.player.pause()
                     r.settle()
                 } catch (failure: Throwable) {
-                    throw AssertionError("round=$round trace=$trace\n${r.notes().lines().takeLast(25).joinToString("\n")}", failure)
+                    throw AssertionError("round=$round late=$late trace=$trace\n${r.notes().lines().takeLast(25).joinToString("\n")}", failure)
                 }
             } } }
         }
         assertTrue("next at once search" in covered && "next at once mix" in covered)
-        for (case in listOf("songs go by", "phone", "pc", "pc takes out", "remove", "drag", "next", "repeat"))
-            for (list in listOf("search", "playlist")) assertTrue("$case $list", "$case $list" in covered)
+        for (case in listOf("songs go by", "phone", "pc", "pc takes out", "remove", "drag", "next", "repeat", "shuffle", "pc shuffles", "pc plays"))
+            for (list in listOf("search", "playlist", "theirs")) assertTrue("$case $list", "$case $list" in covered)
     }
 
     /** Music that reaches the ear as it comes, for [ms]: nothing else tells the bar to go on. */
@@ -3423,7 +3448,7 @@ class SoloistLostListPlayerTest {
         // Soloist's own name for a context, and for a song given alone.
         for (calls in listOf<(String) -> String>({ it }, { it.replace("spotify:playlist:", "spotify:user:x:playlist:") },
             { "spotify:internal:" + it.hashCode() }, { "" })) for (context in listOf(MIX, null)) for (repeat in listOf(0, all))
-            live(FixtureSoloist(autoplay = 58, lagMs = 600, calls = calls)) { r, d ->
+            live(FixtureSoloist(autoplay = 58, lagMs = 600, calls = calls, asSent = true)) { r, d ->
                 r.player.repeatMode = repeat
                 r.touch(listOf(1, 2, 3), at = 0, context = context)
                 r.waitMs(5_000)
