@@ -9,8 +9,10 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Assert.assertEquals
@@ -20,6 +22,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SoloistNetworkTest {
+    /** The worker ends before the policy is put back: left running, its callbacks
+     * changed it again under the next test. */
+    private fun CoroutineScope.finish() {
+        val job = coroutineContext[Job]!!
+        runBlocking { job.cancelAndJoin() }
+    }
+
     @Test
     fun offlineAndSwitchOffInvalidateTheOriginalRequest() {
         val network = SoloistNetwork()
@@ -116,8 +125,8 @@ class SoloistNetworkTest {
         } finally {
             releaseStop.countDown()
             observer.close()
+            scope.finish()
             SpotifyNetworkPolicy.setManual(wasManual)
-            scope.cancel()
         }
     }
 
@@ -154,9 +163,10 @@ class SoloistNetworkTest {
                 scheduledOnce.countDown()
             },
         )
+        // Online to begin with, and not as a change to follow: that would schedule, rightly.
+        SpotifyNetworkPolicy.setManual(false)
         val observer = SpotifyNetworkPolicy.observe { controller.onNetworkChanged(it) }
         try {
-            SpotifyNetworkPolicy.setManual(false)
             SpotifyNetworkPolicy.setManual(true)
             assertTrue(stopEntered.await(5, TimeUnit.SECONDS))
             // Rapid online -> offline while first stop is still running: must NOT schedule renewal.
@@ -175,8 +185,8 @@ class SoloistNetworkTest {
         } finally {
             releaseStop.countDown()
             observer.close()
+            scope.finish()
             SpotifyNetworkPolicy.setManual(wasManual)
-            scope.cancel()
         }
     }
 
@@ -212,8 +222,8 @@ class SoloistNetworkTest {
             assertEquals("cancel", events.last())
         } finally {
             observer.close()
+            scope.finish()
             SpotifyNetworkPolicy.setManual(wasManual)
-            scope.cancel()
         }
     }
 
@@ -265,9 +275,9 @@ class SoloistNetworkTest {
             releasePublish.countDown()
             publisher?.join(5_000)
             observer.close()
+            scope.finish()
             SoloistSwitch.set(initial)
             SpotifyNetworkPolicy.setManual(wasManual)
-            scope.cancel()
         }
     }
 
