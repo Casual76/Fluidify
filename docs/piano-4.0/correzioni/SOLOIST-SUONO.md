@@ -520,3 +520,114 @@ Entrambi gli APK debug sono stati assemblati. Ho verificato il runtime Soloist a
 6. **Registro e consumo.** Nella release controllare l’assenza di nomi, titoli, URI, identificativi e contatori R1. Nella debug ripetere la misura del preriscaldamento e del traffico. Nessun registro grezzo va nel repository.
 
 Invariati `SquareApp.kt`, AirPods, impostazioni, `PlayerState.kt`, engine, manifest di distribuzione, Pathfinder e icona. Non ho eseguito il binario Soloist sulla VM.
+
+## Giro 7, prima parte
+
+Ramo `t3/fluidify-soloist-giro7` da `86fc48af`. Il codice è in quattro commit: `010cb775` (Rust), `d82f43ff` (registri nativi), `ef82f595` (player, coda e registro di prova), `41df9f11` (marcatura e trasferimento). Chiude solo i punti che servono qualunque sia la risposta del Soloist vero a `set_queue`. **Quella risposta non è ancora nota:** tutto ciò che segue è provato sulla VM con un processo simulato. Le cinque regole del giro 6 restano valide.
+
+### Cosa è stato chiuso
+
+Ogni prova della colonna a destra è stata vista fallire sul codice di prima, salvo dove è scritto «controllo» (protegge un comportamento già giusto, oppure non è entrata nel confronto). Sono in `SoloistLostListPlayerTest` quando non c'è altra indicazione.
+
+| Tema | Correzione | Prova |
+|---|---|---|
+| Opus 1, Astra 8 · coda di 80 righe | Una finestra di 80 righe nasconde qualcosa solo se l'ultima è ancora una canzone accodata. In una playlist o in un album senza righe nostre le aggiunte partono con `add_to_queue`, che sull'S25 ha funzionato, e non serve alcuna sostituzione. | `anAdditionToALongOrRepeatingPlaylistStaysOnSoloist`, `aLongPlaylistAfterASearchIsCleanedWithoutLeavingSoloist`, `noDestructiveReplacementOfAPossiblyTruncatedSnapshot` |
+| Opus 2 · modifica non inviata | Se il comando non parte, la lista sullo schermo torna com'era. | `anEditThatCannotBeSentIsNotShown` |
+| Opus 3 · registro bloccato | Una sostituzione senza risposta blocca la coda per 5 s, poi serve soltanto a riconoscere un esito tardivo. Non sopravvive al processo. | `anIgnoredReplacementLeavesThePlaylistsOnSoloist` |
+| Opus 6, Astra 8 · errori passeggeri | Fotografia mancante, conflitto, lettura fallita, rete o dispositivo non raggiungibile fermano solo la selezione in corso. Se la coda era già verificata, il controllo viene rimandato e la musica continua. Le liste interne si spengono per il processo solo con un rifiuto del comando (4xx, esclusi 404, 408 e 429) o con un comando ignorato, e mai se quel processo ne ha già applicato uno. I 5 s partono dalla fine dell'invio. | `aMissingSnapshotOnlyFailsThisSelection`, `aConfirmedQueueSurvivesALongSilenceOfConnect`, `aWriteLostToAPcEditDoesNotDisableTheProcess`, `theReplyTimeStartsWhenTheWriteEnds`; `onlyARefusalOfTheCommandItselfDisablesTheProcess` (controllo) |
+| Astra 1 · campioni del brano vecchio | La soglia audio si prende quando il brano nuovo è confermato e la scrittura deve crescere in due controlli di fila, a un secondo l'uno dall'altro. Anche la dissolvenza da librespot usa questa conferma. | `theLastSamplesOfTheOldSongCannotConfirmTheNewOne` |
+| Opus 5, Astra 7 seconda parte · stato di librespot ripetuto | Prima dell'invio del Play niente può confermarlo. Dopo, un altro brano della playlist vale solo se Soloist è attivo o ha scritto audio, e mai se è il brano che suonava prima. Il ritorno usa l'occorrenza scelta. | `librespotsStateRepeatedBySoloistCannotConfirmTheSelection`, `theSongPlayingBeforeCannotConfirmAnotherOneOfTheSamePlaylist` |
+| Astra 2 · residui nel Mix | Finché la coda del dispositivo può essere diversa dalla lista, l'unico avanzamento valido è il brano successivo. Vale anche senza fotografia e prima della prima lettura. | `aDirtyQueueThatCannotBeReadSendsThePlaylistBack`, `aResidueIsRefusedBeforeTheFirstReadAndWhenTheMixHoldsItToo`; `aCleanPlaylistDoesNotNeedConnectsPicture` (controllo) |
+| Astra 3 · brano giusto in pausa | L'intenzione si legge prima di spostare la lista. Se il brano scelto non si era ancora sentito, torna quello e non il successivo. | `aPlaylistNeverAdoptsAResidualSearchTrackDuringCleanup` |
+| Opus 8 · Avanti e passaggio naturale | Stessa scadenza di 30 s del Play. La pausa la ferma. | `nextAndANaturalAdvanceWithoutSoundHaveADeadline`; `aSoundingAdvanceOrARemotePauseHasNoDeadline` (controllo) |
+| Astra 6 · canzoni messe a mano | La marcatura resta in librespot, nel salvataggio e nella ripresa di Media3, seguendo l'ordine casuale. | `theManualMarkSurvivesEveryRestartAndASelectionMadeMeanwhile` (`PlaybackServiceReviewTest`), `resumptionKeepsTheManualMarkOnTheShuffledOccurrence` (`MediaBrowseAccountBoundaryTest`); `aQueueWithoutSoloistIsSavedAsBefore` (controllo) |
+| Astra 9 · «Su questo telefono» | Ogni tentativo ricontrolla che il comando sia ancora l'ultimo. Se il trasferimento non riesce, la lista passa da `SoloistPlayer` come una scelta normale, con le stesse scadenze. | `aNewCommandStopsTheTransferBetweenItsAttempts`, `theReplacementPlayOfATransferIsAnOrdinarySelection` (`PlaybackServiceReviewTest`) |
+| Astra 10 · Ripeti tutto con A-A-B | La riadozione e l'attivazione durante l'ascolto seguono la riga in riproduzione e non la prima copia. Vale anche per l'orologio e per chi non usa Soloist. | `adoption_of_second_a_continues_with_b`, `repeat_all_enabled_during_second_a_continues_with_b`, `published_row_tells_repeated_songs_apart` (controllo), tutte in Rust |
+| La prova di domani | Vedi «Come leggere il registro». Nessun titolo, URI, UID o identificativo: i brani sono `#1`, `#2`, nell'ordine in cui il registro li incontra. | `theLogTellsTheFourAnswersApart`, `debugPlayAndReplyContainOnlyPlaybackData` (controllo, `SoloistEngineTest`) |
+| Registri nativi | `-Pfluidify.nativeLog=true` aggiunge alla sola variante debug una seconda libreria con le righe di questo crate. La release usa sempre quella muta. In debug `load failed` riporta anche il motivo, con gli URI sostituiti. | `test_native_logging_is_opt_in_for_debug_only` (controllo statico) e verifica delle due librerie compilate |
+
+Sequenze casuali: `seededLongListsAndFalseStarts`, 24 semi da `0x525700`, copre playlist di 120 brani e Ripeti tutto, falso avvio con gli ultimi campioni del brano vecchio, due gesti senza aspettare la conferma, fotografia assente per 26 s e stato di librespot ripetuto. Controlla numero di ritorni, brano, ordine sullo schermo e ordine sul dispositivo dopo ogni passo. Restano le 16 di `seededSelectionsAndInterruptions`.
+
+`aPcAdditionObservedDuringAnUncheckedWriteCannotBeLost` e `noDestructiveReplacementOfAPossiblyTruncatedSnapshot` ora pretendono un solo esito, con il ritorno a librespot e la lista intera. La prima passa anche sul codice di prima: era permissiva la prova, non sbagliato il comportamento.
+
+### Cosa è stato tolto
+
+- **L'elenco dei residui, la fotografia «troncata» e lo spegnimento per motivo.** Li sostituisce un segno solo, `unsettled`: la coda del dispositivo può essere diversa dalla lista. Finisce con una conferma o con il ritorno a librespot.
+- **Il rifiuto preventivo del Play con 80 righe** e la sostituzione della coda per le semplici aggiunte a una playlist.
+- **Il conteggio dei secondi dell'invio nel player.** La scadenza è solo nel registro delle occorrenze.
+- **`watchSocketOutput`.** Avanti, passaggio naturale e ripresa usano un solo controllo, `watchAudio`.
+- **Il Play sostitutivo del trasferimento** inviato fuori dal player.
+
+### Lasciato alla seconda parte
+
+Opus 4 e 7, Astra 4, 5, 7 (prima parte) e 11. Due sono toccati di riflesso:
+
+- **Opus 4, Astra 5:** in una playlist senza righe nostre non si riscrive più la coda, quindi una canzone tolta dal PC non viene rimessa. Nelle liste interne e durante una pulizia il problema resta.
+- **Opus 7:** scegliere un altro brano mentre un `set_queue` è senza risposta riporta ancora a librespot, ora al massimo per 5 s.
+
+Due comportamenti da conoscere:
+
+- In una playlist non si può togliere o spostare un brano oltre la finestra pubblicata da Soloist: la riga torna al suo posto.
+- Ripeti tutto su una lista interna resta a librespot, come nel giro 6.
+
+### La build di domani
+
+```
+bash gradlew.lf -Pfluidify.soloist=true -Pfluidify.nativeLog=true -Pfluidify.coreAbis=arm64-v8a :app:assembleDebug
+```
+
+Senza `-Pfluidify.nativeLog=true` i registri nativi non ci sono. Il registro privato di Soloist c'è in ogni build `.e4` di debug:
+
+```
+adb shell run-as dev.pampa.fluidify.e4 cat files/soloist/soloist.log | grep " S2 "
+adb logcat -s squarecore SquarePlayer RemoteConnect
+```
+
+Prima della prova svuotare dal PC la coda di Soloist: le righe del giro 4 non hanno marchio e conterebbero come `manual`. Poi una ricerca, il primo di 3 brani diversi, Ripeti spento, 10 secondi di ascolto senza toccare altro.
+
+### Come leggere il registro
+
+Le righe che decidono, in ordine:
+
+1. `S2 set_queue sending ours=2 manual=0 rows=N`: il comando parte, con 2 canzoni nostre. Se manca, leggere il motivo in `S2 leaving Soloist` o in `S2 queue check postponed`.
+2. `S2 set_queue delivery=… ms=…`: cosa ha risposto la consegna e dopo quanto. `accepted` dice solo che Spotify ha preso in carico il comando.
+3. `S2 queue read … after_ms=…`: ciò che Connect mostra dopo l'invio. Si scrive solo quando cambia.
+
+| Risposta | `delivery=` | Ultima `S2 queue read` | Riga finale |
+|---|---|---|---|
+| **Accetta** | `accepted` | `ours=2/2 uid=same:2 … revision=changed` | `S2 queue confirmed ours=2 manual=0` |
+| **Accetta e riscrive gli UID** | `accepted` | `ours=2/2 uid=qN:2`, oppure `numeric`, `empty`, `other` | `S2 queue confirmed rewritten ours=2 manual=0` |
+| **Ignora** | `accepted` | `ours=0/2 uid=none … revision=same` | dopo 5 s `S2 leaving Soloist reason="set_queue ignored" to=librespot` |
+| **Rifiuta** | `refused … reason=400` (o un altro 4xx) | quella prima dell'invio | subito `S2 leaving Soloist reason="set_queue refused" to=librespot` |
+
+Campi della lettura: `connect` sono le righe viste da Connect, `ws` quelle dell'ultima finestra del WebSocket, `last` il tipo dell'ultima riga, `owned` quante il registro riconosce come nostre, `ours` quante delle canzoni inviate si ritrovano. `provider` e `is_queued` sono i valori ricevuti per quelle righe, con il conteggio.
+
+- **Si ferma a 80?** Dopo aver letto l'esito, aprire una playlist da oltre 80 brani. `connect=80` accanto a `ws=80` conferma il limite. Un numero più alto lo smentisce.
+- **Esito tardivo.** Se dopo `set_queue ignored` compare un `queue_changed` con `#2` e `#3` e `sources` uguale a `queue`, Soloist ha accettato oltre i 5 s: non è un comando ignorato.
+- **Revisione cambiata ma `ours=0/2`.** Soloist ha toccato la coda senza tenere le nostre righe. Conservare il registro, è un caso non previsto.
+- **`ours=2/2` con `provider=context:2` o `autoplay:2`.** Le canzoni ci sono ma non come coda dell'utente: la conferma può mancare e il registro finire con `ignored`.
+- **`reason="set_queue not sent"`.** Il comando non è arrivato (rete, 404, 5xx). La prova non dice niente su Soloist e va ripetuta.
+- **Nessuna `S2 queue read`**, e dopo 20 s `no picture from Connect in 20 s`: Connect non indica Soloist come dispositivo attivo. Anche qui la prova va ripetuta.
+
+Ogni ritorno a librespot ha una riga sola, `S2 leaving Soloist reason="…" to=…`. Con `to=nobody, another device has the music` la musica resta all'altro dispositivo.
+
+### Prove sulla VM
+
+- **Prima della correzione.** Le prove nuove sul codice di `010cb775`, che contiene solo la parte Rust: **22 fallimenti su 161** nelle tre classi `SoloistLostListPlayerTest`, `PlaybackServiceReviewTest` e `MediaBrowseAccountBoundaryTest`. In Rust cadevano le due prove nuove su A-A-B. Con le correzioni passano tutte.
+- **Prima coppia di corse complete**, su `41df9f11`: una caduta ciascuna, `SoloistQueueProbeTest.switchChangesOnlyTheNextInternalPlay`. Non era l'app: le due prove nuove del trasferimento lasciavano partire in sottofondo la ricerca di un Soloist vero, e l'errore finiva nella prova successiva.
+- **`callAfterTrialPlayMustReclaimTheAccountOnGain`** è caduta una volta in una corsa mirata. Ripetuta da sola passa 200 volte su 200 sia su `010cb775` sia sul codice nuovo. Con la pulizia tenuta aperta fino al ritorno del focus (`aGainDuringTheCleanupStillReclaimsTheAccount`) il recupero avviene 200 volte su 200. È la gara della prova descritta nel giro 5: guardava il risultato prima che finisse il lavoro di rete. Ora lo aspetta.
+- Le due correzioni alle prove sono in `7dd5e79b`, che non tocca il codice dell'app.
+
+Corse complete su `7dd5e79b`, ciascuna in una copia separata dei file tracciati:
+
+| Corsa | Superate | Classi | Durata | Attesa in coda |
+|---|---|---|---|---|
+| `solo-g7-con` | **3.719 su 3.719** | 475 | 24 min 3 s | 6 min 37 s |
+| `solo-g7-senza` | **3.276 su 3.276** | 424 | 20 min 6 s | 6 min 30 s |
+| `cargo test --lib` in `native/` | **75 su 75** | — | 17,98 s | — |
+
+Nessun errore e nessuna prova saltata. Con Soloist: 3.072 dell'app, 283 di soloist, 204 di Wear, 97 di wear-protocol, 63 di core. `S25DiscoveryTest` non è caduto. Passano anche le cinque verifiche statiche di `python3 tests/test_soloist_contracts.py`.
+
+**Registri nativi.** `solo-g7-nativelog` ha compilato insieme la debug con `-Pfluidify.nativeLog=true` e le librerie della release. Nell'APK debug `libsquarecore.so` scrive nel logcat. La libreria della release non contiene la funzione di Android che lo fa, e nemmeno quella delle due corse complete.
+
+Il binario di Soloist non è stato eseguito sulla VM. `SquareApp.kt`, AirPods, impostazioni, Libreria, `PlayerState.kt`, `engine/`, manifest di distribuzione, Pathfinder e icona sono invariati.
