@@ -23,12 +23,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import dev.lelonio.square.nativecore.NativeBridge
 
@@ -179,9 +181,7 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
             downloads.isDownloaded(it)
         }
 
-        kotlinx.coroutines.CoroutineScope(
-            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default,
-        ).launch {
+        appScope.launch {
             listeningHistory.session.collect { accountLocalData.historyChanged() }
         }
 
@@ -192,9 +192,7 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
         // on the home screen until the next track. Here rather than in the preferences, which have
         // no business knowing what a widget is, and rather than in the settings screen, which is not
         // the only thing that can change this.
-        kotlinx.coroutines.CoroutineScope(
-            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default,
-        ).launch {
+        appScope.launch {
             combine(preferences.themeMode, fallbackAccent, ::Pair).drop(1).collect {
                 dev.lelonio.square.widget.media.NowPlayingWidgetBridge
                     .redraw(this@SquareApplication)
@@ -206,6 +204,17 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
         reportProfileStatus(
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob()),
         )
+    }
+
+    /**
+     * Never on a phone: only an emulated process ends this way, as each test does. What
+     * [onCreate] started ends with it, instead of meeting the next test's empty system.
+     */
+    override fun onTerminate() {
+        kotlinx.coroutines.runBlocking {
+            kotlinx.coroutines.withTimeoutOrNull(TerminateWaitMillis) { appScope.coroutineContext.job.cancelAndJoin() }
+        }
+        super.onTerminate()
     }
 
     val tokenStore: TokenStore by lazy { TokenStore(this) }
@@ -512,3 +521,4 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
 
 /** How long the glass migration waits for Pampa Store to answer before writing under it (GlassMigration). */
 private const val PampaStoreReadMillis = 10_000L
+private const val TerminateWaitMillis = 2_000L
