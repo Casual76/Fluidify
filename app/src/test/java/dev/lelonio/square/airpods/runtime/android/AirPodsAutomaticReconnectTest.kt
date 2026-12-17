@@ -755,6 +755,26 @@ class AirPodsAutomaticReconnectTest {
         } finally { service.destroy() }
     }
 
+    /**
+     * REVIEW (docs/piano-4.0/revisioni/MORPH-AIRPODS8.md). FAILS until the text follows the session: the notification is
+     * built as the service starts, before any control channel, and says «Connected» while the page says something else.
+     */
+    @Test fun theNotificationSaysConnectedOnlyWhenThePageDoes() = Fixture().use { f ->
+        f.facts.audio = listOf(ConnectedAudio(f.pair, false))
+        f.facts.profile = ProfileConnection.CONNECTED
+        f.system()
+        val service = Robolectric.buildService(AirPodsControlService::class.java).create()
+        try {
+            assertNotNull(service.get().bind(f.controller))
+            service.get().onStartCommand(Intent(f.context, AirPodsControlService::class.java), 0, 1)
+            val text = shadowOf(service.get()).lastForegroundNotification.extras
+                .getCharSequence(android.app.Notification.EXTRA_TEXT).toString()
+            val stage = f.controller.state.value.stage
+            assertNotEquals("no session yet ($stage), and the notification says it",
+                f.context.getString(dev.lelonio.square.R.string.airpods_feature_connected), text)
+        } finally { service.destroy() }
+    }
+
     @Test fun servicePromotionDenialDoesNotSaveAStop() = Fixture().use { f ->
         f.facts.audio = listOf(ConnectedAudio(f.pair, false))
         f.facts.profile = ProfileConnection.CONNECTED
