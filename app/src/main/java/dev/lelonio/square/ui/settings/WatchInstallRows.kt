@@ -43,13 +43,7 @@ import dev.lelonio.square.wear.install.WatchInstaller
  * phone can see the watch on the network, and can be typed when it cannot.
  */
 @Composable
-internal fun WatchInstallRows(app: SquareApplication) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    FluidListDivider()
-    if (!open) {
-        ActionRow(stringResource(R.string.watch_install), destructive = false) { open = true }
-        return
-    }
+internal fun WatchInstallForm(app: SquareApplication) {
     val model: WatchInstallViewModel = viewModel()
     val installer = model.installer
     val owner = LocalLifecycleOwner.current
@@ -169,8 +163,7 @@ internal fun WatchInstallRows(app: SquareApplication) {
         }
     }
     val busy = step !is WatchInstaller.Step.Idle && step !is WatchInstaller.Step.Done && step !is WatchInstaller.Step.Failed
-    if (!busy) {
-        FluidListDivider()
+    if (!busy) Section(null) {
         ActionRow(stringResource(R.string.watch_install_go), destructive = false) {
             val host = shownAddress.substringBeforeLast(':').trim()
             val port = shownAddress.substringAfterLast(':', "").trim().toIntOrNull()

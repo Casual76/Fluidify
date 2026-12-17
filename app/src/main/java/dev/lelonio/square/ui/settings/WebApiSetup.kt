@@ -8,13 +8,18 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidCopyButton
+import dev.antigravity.fluidengine.ui.fluid.FluidGlass
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidTextField
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasIsGlass
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.fluidNotificationFocusedField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -58,12 +63,18 @@ internal fun WebApiSetup(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
-            FluidCopyButton(
-                text = { state.redirectUri },
-                label = stringResource(R.string.copy),
-                expireAfter = null,
-                backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
-            )
+            // The account group and the setup sheet already provide the glass. In Search these rows
+            // stand on the page itself, so the button keeps its own.
+            val buttonStyle = if (LocalFluidCanvasIsGlass.current) FluidGlassButtonStyle.Glass(FluidGlass.Identity)
+                else LocalFluidGlassButtonStyle.current
+            CompositionLocalProvider(LocalFluidGlassButtonStyle provides buttonStyle) {
+                FluidCopyButton(
+                    text = { state.redirectUri },
+                    label = stringResource(R.string.copy),
+                    expireAfter = null,
+                    backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
+                )
+            }
         }
 
         WebApiSetupInline(state, onClientIdChange, onConnect, onCancel)

@@ -1,6 +1,9 @@
 package dev.lelonio.square.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -8,6 +11,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -26,11 +32,18 @@ import dev.antigravity.fluidengine.ui.fluid.FluidAppearanceStrings
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassPreference
 import dev.antigravity.fluidengine.ui.fluid.FluidSliderRow
 import dev.antigravity.fluidengine.ui.fluid.FluidToggleRow
+import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.lelonio.square.R
 import dev.lelonio.square.SquareApplication
+import dev.lelonio.square.ui.Oklch
+import dev.lelonio.square.ui.actionAccent
+import dev.lelonio.square.ui.theme.artworkGroupColors
+import dev.lelonio.square.ui.theme.artworkGroupReference
+import dev.lelonio.square.ui.theme.artworkPageReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +56,52 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * At the top of a dark page even white text can fall below 4.5:1 on a white sleeve. Fade the
+ * engine's photo scrim down the page only in this case. Glass keeps sampling the original ground.
+ */
+@Composable
+internal fun Modifier.settingsPageWash(): Modifier {
+    if (LocalFluidCanvasBackdrop.current == null) return this
+    val page = artworkPageReference()
+    if (Oklch.contrast(MaterialTheme.colorScheme.onSurface, page) >= 4.5f) return this
+    val scrim = GlassDefaults.barTintOnPhoto().overlay
+    return background(remember(scrim) { Brush.verticalGradient(listOf(scrim, Color.Transparent)) })
+}
+
+/** Keep the artwork hue on actions and switches, including the brand fallback on a grey cover. */
+@Composable
+internal fun settingsColors(): ColorScheme {
+    // Engine sections share one secondary ink for their page captions and their group rows.
+    // A denser glass film at high system contrast only helps the rows.
+    val page = artworkPageReference()
+    val panel = artworkGroupReference(page)
+    val colors = artworkGroupColors(panel, page)
+    val accent = actionAccent()
+    return remember(colors, accent, panel) {
+        val ink = colors.onSurface
+        // Both the accent and the destructive colour are also used for small text.
+        fun readable(color: Color): Color {
+            if (Oklch.contrast(color, panel) >= 4.5f) return color
+            var low = 0f
+            var high = 1f
+            repeat(8) {
+                val mid = (low + high) / 2f
+                if (Oklch.contrast(lerp(color, ink, mid), panel) >= 4.5f) high = mid else low = mid
+            }
+            return lerp(color, ink, high)
+        }
+        val primary = readable(accent)
+        val error = readable(colors.error)
+        colors.copy(
+            primary = primary,
+            onPrimary = settingsInk(primary),
+            error = error,
+            onError = if (error == colors.error) colors.onError else settingsInk(error),
+        )
+    }
+}
 
 /**
  * The glass, as far as it is still this app's to set.
@@ -262,7 +321,7 @@ internal fun GlassPreferenceRow(
                 if (resolved == null) null else stringResource(R.string.glass_store_unavailable)
         }
     Column(modifier) {
-        FluidListGroup(glass = false) {
+        FluidListGroup(glass = true) {
             FluidSliderRow(
                 title = words.glassPreference,
                 subtitle = label.orEmpty(),

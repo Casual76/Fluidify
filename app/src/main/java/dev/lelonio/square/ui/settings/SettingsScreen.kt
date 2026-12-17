@@ -75,9 +75,11 @@ import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.fluidLicensesSection
 import dev.antigravity.fluidengine.ui.fluid.fluidAppearanceSection
-import dev.antigravity.fluidengine.ui.fluid.lab.fluidExperimentsSection
+import dev.antigravity.fluidengine.ui.fluid.lab.FluidExperimentsGroup
+import dev.antigravity.fluidengine.ui.fluid.lab.fluidLabLabels
 import dev.antigravity.fluidengine.foundation.EngineSettings
 import dev.antigravity.fluidengine.foundation.ThemeMode
+import dev.antigravity.fluidengine.foundation.lab.FluidExperimentStatus
 import dev.antigravity.fluidengine.foundation.lab.FluidLab
 import dev.antigravity.fluidengine.ui.fluid.fluidUpdateSection
 import dev.antigravity.fluidengine.ui.fluid.release
@@ -126,7 +128,8 @@ import dev.antigravity.fluidengine.account.ui.PampaAccountRow
 import dev.antigravity.fluidengine.account.ui.openPampaAccountAction
 import dev.lelonio.square.ui.components.appAccountLabels
 import dev.lelonio.square.ui.theme.Ink
-import dev.lelonio.square.ui.theme.InkDim
+import dev.lelonio.square.FluidifyExperiments
+import dev.lelonio.square.ui.theme.TintedEngineGroup
 import dev.lelonio.square.ui.theme.softShadow
 import dev.lelonio.square.ui.navigation.FluidifyPageHost
 
@@ -241,15 +244,10 @@ fun SettingsScreen(
     // page -- glass bar included, which glass must never be -- is gone with it.
     val stack = remember(open) { listOf(RootPageKey) + listOfNotNull(open?.name) }
     val openPage: (SettingsPage) -> Unit = { open = it }
-    // The Lab's words in the app's languages (engine F8.98), read here where there is a composition.
-    val labWords = dev.antigravity.fluidengine.ui.fluid.lab.fluidLabLabels(dev.lelonio.square.FluidifyExperiments.LabWords)
     val onClosePage: () -> Unit = { open = null }
     // Soloist's long work (the download, the pairing) in the engine's activity pill (S6), on the
     // settings' bars; an activity host of the app's, if one comes, is used instead.
-    // FluidExperimentSettingsLink and the other actionable rows use primary.
-    // Avoid handing them a neutral cover's grey as the active colour.
-    val accent = dev.lelonio.square.ui.actionAccent()
-    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent, onPrimary = settingsInk(accent))) {
+    MaterialTheme(colorScheme = settingsColors()) {
     dev.lelonio.square.ui.soloist.SoloistActivityScope {
     dev.lelonio.square.ui.soloist.SoloistActivities()
     FluidifyPageHost(
@@ -293,6 +291,7 @@ fun SettingsScreen(
     Box(
         Modifier
             .fillMaxSize()
+            .settingsPageWash()
             .fluidTitleCollapseOrigin(collapse),
     ) {
     LazyColumn(
@@ -513,13 +512,13 @@ fun SettingsScreen(
         // Soloist is the only experiment in this section. Keep it registered on every build
         // so the Lab can retain the choice even when there is no row to show.
         if (open == SettingsPage.App &&
-            app.experimentLab.experiments.any(dev.lelonio.square.FluidifyExperiments::isOffered)
+            app.experimentLab.experiments.any(FluidifyExperiments::isOffered)
         ) {
             // Switched on, Soloist's own row links to its page («Soloist settings ›», engine F8.99):
             // the app's own «Soloist ›» row under the section is gone.
-            fluidExperimentsSection(app.experimentLab, labels = labWords, onOpenSettings = { experiment ->
-                if (experiment.key == dev.lelonio.square.FluidifyExperiments.SOLOIST_KEY) openPage(SettingsPage.Soloist)
-            })
+            item("fluid-experiments-body") {
+                SettingsExperiments(app.experimentLab) { openPage(SettingsPage.Soloist) }
+            }
         }
 
         if (open == SettingsPage.Soloist) item("soloist-page") {
@@ -645,17 +644,14 @@ fun SettingsScreen(
         }
 
         if (open == SettingsPage.About && onOpenDiagnostics != null) item("diagnostics") {
-            dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsSettingsGroup(
-                diagnostics = app.diagnostics,
-                onOpenData = onOpenDiagnostics,
-                labels = localDiagnosticsLabels(),
-            )
+            SettingsDiagnosticsGroup(app.diagnostics, onOpenDiagnostics)
         }
 
         // The engine's update section: what is installed, whether there is something newer, the
         // channel to follow (the same setting as on the Watch page) and the way to install it.
         if (open == SettingsPage.About) {
             fluidUpdateSection(
+                glass = true,
                 state = update.state.withAppWords(context.resources),
                 onCheck = update::check,
                 onInstall = update::install,
@@ -672,6 +668,7 @@ fun SettingsScreen(
         // glass has to travel with the APK, not sit in a Markdown in the repo.
         if (open == SettingsPage.About) {
             fluidLicensesSection(
+                glass = true,
                 title = engineLicencesTitle,
                 footnote = engineLicencesFootnote,
                 licences = dev.antigravity.fluidengine.ui.fluid.FluidEngineLicenses +
@@ -711,6 +708,23 @@ fun SettingsScreen(
     // The Soloist guide, over every page of the settings (S6).
     dev.lelonio.square.ui.soloist.SoloistGuideHost()
     }
+    }
+}
+
+/** Mirror fluidExperimentsSection until it accepts glass (FY-85), including remote visibility. */
+@Composable
+internal fun SettingsExperiments(lab: FluidLab, onOpenSoloist: () -> Unit) {
+    val state by lab.state.collectAsStateWithLifecycle()
+    if (lab.experiments.none { state.status(it.key) != FluidExperimentStatus.Hidden }) return
+    val words = fluidLabLabels(FluidifyExperiments.LabWords)
+    Column {
+        FluidSectionHeader(words.sectionTitle.uppercase(LocalConfiguration.current.locales[0]))
+        TintedEngineGroup {
+            FluidExperimentsGroup(lab, labels = words, onOpenSettings = { experiment ->
+                if (experiment.key == FluidifyExperiments.SOLOIST_KEY) onOpenSoloist()
+            })
+        }
+        if (words.sectionFootnote.isNotBlank()) FluidSectionFootnote(words.sectionFootnote)
     }
 }
 
@@ -836,6 +850,7 @@ private fun LazyListScope.themeSection(
     title: String,
     words: dev.antigravity.fluidengine.ui.fluid.FluidAppearanceStrings,
 ) = fluidAppearanceSection(
+    glass = true,
     settings = EngineSettings(
         themeMode = when (mode) {
             AppThemeMode.System -> ThemeMode.SYSTEM
@@ -1089,7 +1104,7 @@ private fun DownloadsSection() {
         Text(
             stringResource(R.string.download_quality),
             style = MaterialTheme.typography.labelLarge,
-            color = InkDim,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp),
         )
         dev.lelonio.square.data.DownloadQuality.entries.forEach { entry ->
@@ -1191,7 +1206,6 @@ private fun Licences() {
     FluidDisclosureGroup(
         title = stringResource(R.string.licences),
         summary = LICENCES.size.toString(),
-        backdrop = null,
         labels = dev.lelonio.square.ui.components.appDisclosureLabels(),
         modifier = Modifier.padding(vertical = 6.dp),
     ) {
@@ -1206,9 +1220,8 @@ private fun Licences() {
  * A titled group of rows: the engine's section header over the engine's group, with an optional
  * [FluidSectionFootnote] underneath.
  *
- * A plain panel rather than glass (`glass = true`): the groups were a soft grey film before the
- * engine, and on a light page glass reads fainter than that. The rows inside are the engine's
- * (`FluidToggleRow`, `FluidChoiceRow`, `FluidListRow`), so a switch can be slid by its thumb.
+ * One content pane per group over the artwork wash, as on the AirPods and listening stats pages.
+ * Headers and notes stay on the page. Without a canvas the engine keeps its solid group fill.
  */
 @Composable
 internal fun Section(
@@ -1226,7 +1239,7 @@ internal fun Section(
                 modifier = Modifier.padding(bottom = 6.dp),
             )
         }
-        FluidListGroup(content = content)
+        FluidListGroup(glass = true, content = content)
         if (!footnote.isNullOrBlank()) {
             FluidSectionFootnote(
                 text = footnote,
@@ -1265,7 +1278,7 @@ private fun CreditRow(name: String, url: String, avatarUrl: String) {
             Icon(
                 PhosphorIcons.Regular.ArrowUpRight,
                 contentDescription = null,
-                tint = InkDim,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
         },

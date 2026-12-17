@@ -2293,6 +2293,7 @@ private fun LatestReleaseCard(
         songs,
     ).joinToString(" · ")
     dev.antigravity.fluidengine.ui.theme.FluidListGroup(
+        glass = true,
         modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp),
     ) {
         dev.antigravity.fluidengine.ui.theme.FluidListRow(

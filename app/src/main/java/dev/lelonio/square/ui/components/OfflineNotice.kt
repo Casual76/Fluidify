@@ -49,6 +49,7 @@ fun OfflineNotice(modifier: Modifier = Modifier, onTurnOff: () -> Unit = {}) {
         // The engine's inline message. Only touchable when there is something a tap can do:
         // offline because the network is gone is not something to be talked out of.
         FluidInlineMessage(
+            glass = true,
             message = stringResource(
                 when (reason) {
                     OfflineMode.Reason.MANUAL -> R.string.offline_banner_manual
