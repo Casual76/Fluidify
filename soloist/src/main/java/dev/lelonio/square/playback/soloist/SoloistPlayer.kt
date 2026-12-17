@@ -1113,6 +1113,8 @@ class SoloistPlayer(
                     if (starting == null && options.shuffle != null && options.shuffle != shuffle) checkSoon()
                     shuffle = options.shuffle ?: shuffle
                     smart = options.smartShuffle ?: smart
+                    // Turned on or off on a PC, it is what the next Play from here asks for too.
+                    if (starting == null && queue.current != null) requestedShuffle = shuffle
                 }
                 options.repeat?.let(::repeated)
                 SoloistShuffle.smart.value = smart
@@ -1158,6 +1160,7 @@ class SoloistPlayer(
             !managed || queue.lone || said == "track" -> {
                 val other = repeat != said
                 repeat = said
+                if (starting == null && queue.current != null) requestedRepeat = repeatMode(said)
                 if (other && starting == null) checkSoon()
             }
             // Turned on from another device: taken as meant for the list.
@@ -2057,6 +2060,12 @@ class SoloistPlayer(
         }
         cycle(name)
         return Futures.immediateVoidFuture()
+    }
+
+    private fun repeatMode(name: String): Int = when (name) {
+        "track" -> Player.REPEAT_MODE_ONE
+        "context" -> Player.REPEAT_MODE_ALL
+        else -> Player.REPEAT_MODE_OFF
     }
 
     private fun repeatName(repeatMode: Int): String = when (repeatMode) {

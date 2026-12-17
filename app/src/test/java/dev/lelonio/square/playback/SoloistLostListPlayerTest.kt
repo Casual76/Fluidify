@@ -3701,6 +3701,19 @@ class SoloistLostListPlayerTest {
         assertEquals(track(1), d.uri)
     }
 
+    /** R10. Repeat chosen on a PC too outlives the next Play from here. */
+    @Test fun aNextDoesNotUndoThePcsRepeat() = live { r, d ->
+        r.touch((1..12).toList(), at = 3)
+        r.waitMs(6_000)
+        r.hear(d.live(SoloistMessages.setRepeat("context").last()))
+        r.settle()
+        r.player.seekTo(6, 0)
+        r.waitMs(6_000)
+        assertEquals(2, r.plays.size)
+        assertTrue(d.repeatContext)
+        assertEquals(androidx.media3.common.Player.REPEAT_MODE_ALL, r.player.repeatMode)
+    }
+
     // ------------------------------------------------------------ REVISIONE SOLOIST 8
     // PROVE DELLA REVISIONE: FALLISCONO TUTTE su 363f959e. Tre (R6b, R8, R11) mostrano limiti che
     // l'autore ha dichiarato.
