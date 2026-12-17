@@ -192,6 +192,9 @@ class SoloistEngine(
         lateRows = ignored?.let { launch to it }
     }
     @Volatile private var lateRows: Pair<Long, QueueRows>? = null
+
+    /** From a new choice or a song queued by hand on, the same rows may be somebody else's. */
+    internal fun forgetLateRows() { lateRows = null }
     internal fun proveQueue(launch: Long) { provenGeneration = launch }
 
     private var queueBook: Pair<String, SoloistQueueBook>? = null

@@ -85,13 +85,12 @@ internal class QueueRows(rows: List<JsonObject>, queued: Int) {
     private val queue = queued > 0
     private val uris = (if (queue) rows.take(queued) else rows).map { it.uri }
 
-    /** That window may be shorter than what was written. */
+    /** The queued rows ahead are exactly those written. A window full of them
+     * may hide others: 10 rows in a broadcast, 80 in an answer. */
     fun shownBy(window: List<SoloistQueueEntry>): Boolean {
-        val seen = window.take(uris.size)
-        return seen.size >= minOf(uris.size, 10) && (uris.isNotEmpty() || window.isEmpty()) &&
-            seen.indices.all { i ->
-                seen[i].item?.uri == uris[i] && queue == (seen[i].source == "queue" || seen[i].provider == "queue")
-            }
+        val ahead = window.takeWhile { it.source == "queue" || it.provider == "queue" }
+        if (queue) return ahead.map { it.item?.uri } == uris && (window.size > ahead.size || window.size !in listOf(10, LIMIT))
+        return ahead.isEmpty() && window.isEmpty() == uris.isEmpty() && window.zip(uris).all { (row, uri) -> row.item?.uri == uri }
     }
 }
 
@@ -111,6 +110,7 @@ internal class SoloistQueueBook(
     private var userCount = 0
     private var loaded = false
     private var before: String? = null
+    private var writtenOver: QueueSnapshot? = null
     private var waitsUntil = 0L
     private val settled get() = before == null || now() >= waitsUntil
     private fun signature(rows: List<JsonObject>) = digest(rows.joinToString("\u0000") { it.uid + "\u0000" + it.uri })
@@ -157,6 +157,10 @@ internal class SoloistQueueBook(
     @Synchronized fun owns(row: JsonObject) =
         row.uid.startsWith(OWNER) || row.uid.isNotBlank() && row.identity in owned
 
+    /** Connect still shows what it showed at the last write, which the device
+     * may well have applied: nothing to write over again. */
+    @Synchronized fun stale(snapshot: QueueSnapshot) = snapshot == writtenOver
+
     /** Whether songs of ours may be waiting on the device, when Connect has no picture of it. */
     @Synchronized fun mayHold(): Boolean {
         load()
@@ -173,6 +177,7 @@ internal class SoloistQueueBook(
     @Synchronized fun begin(snapshot: QueueSnapshot, rows: List<JsonObject>, users: Int, generated: Int): Boolean {
         if (!settled) return false
         before = signature(snapshot.next)
+        writtenOver = snapshot
         expected = rows.take(users + generated).map { digest(it.uri) }
         userCount = users
         waitsUntil = Long.MAX_VALUE
@@ -188,6 +193,7 @@ internal class SoloistQueueBook(
     @Synchronized fun rejected() {
         expected = emptyList()
         before = null
+        writtenOver = null
         save()
     }
 
@@ -316,6 +322,10 @@ internal class SoloistQueuePlan(
             proven = true
             seenBySocket = true
             return report(Result.CONFIRMED)
+        }
+        if (!sent && book.stale(snapshot)) {
+            problem = "still the picture before the last set_queue"
+            return null
         }
         // The cluster may have advanced during serialization. A revision
         // alone is insufficient on receivers that hash just the URIs.

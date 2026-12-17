@@ -227,6 +227,7 @@ class SoloistPlayer(
      * up to here may be the last samples of the previous one. */
     private var writesBeforePlay: Long? = null
     private var audioWatch: Job? = null
+    private var watchedGeneration = -1L
     /** The last song Soloist had in front, whichever list it came from. */
     private var lastUri: String? = null
     private var awaitingAudibleEcho = false
@@ -339,6 +340,7 @@ class SoloistPlayer(
             clearSelection()
             val start = Start(request, playGeneration, queue.appItem, replaced)
             selection = start
+            engine.forgetLateRows()
             managed = request.singleTrack
             // A single song with nothing to follow it asks nothing of Connect.
             unsettled = managed && (request.index < request.uris.lastIndex || queue.userRows().isNotEmpty())
@@ -396,9 +398,9 @@ class SoloistPlayer(
                     if (starting === start) mergeManual(manual)
                 }
             }
-            // Known before anything can advance, and with no picture at all
-            // from Connect: what we sent earlier and never saw leave.
-            if (book != null && (before?.next?.any(book::owns) ?: book.mayHold())) {
+            // Known before anything can advance, and with no picture from
+            // Connect or an old one: what we sent earlier and never saw leave.
+            if (book != null && (book.mayHold() || before?.next?.any(book::owns) == true)) {
                 main.launch { if (starting === start) unsettled = true }
             }
             if (ticket != engine.controlTicket() || starting !== start) return@trySend
@@ -498,6 +500,7 @@ class SoloistPlayer(
         selection = null // from here on this watch answers for what is in front
         if (audio == null) return
         val generation = playGeneration
+        watchedGeneration = generation
         audioWatch = main.launch {
             val sound = Sound()
             repeat(AUDIO_WAIT_S) {
@@ -813,7 +816,10 @@ class SoloistPlayer(
                 if (focus != null) audio?.allowPlayback()
                 // A song back from a pause or a loss, by Soloist's own word,
                 // has the same end as any other when nothing is heard.
-                if (selection == null && queue.shownInApp) watchAudio(position?.let(::positionNow) ?: 0L)
+                // A step still awaited keeps its own, which knows the song asked for.
+                if (selection == null && queue.shownInApp &&
+                    !(audioWatch?.isActive == true && watchedGeneration == playGeneration)
+                ) watchAudio(position?.let(::positionNow) ?: 0L)
             } else pauseForFocusLoss()
         } else {
             audio?.blockForFocusLoss()
@@ -1252,6 +1258,7 @@ class SoloistPlayer(
 
     override fun handleAddMediaItems(index: Int, mediaItems: MutableList<MediaItem>): ListenableFuture<*> {
         val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
+        engine.forgetLateRows()
         val before = queue.Kept()
         edited(before, queue.add(index, mediaItems.map(::manualItem)), ticket, added = mediaItems.map { it.mediaId })
         return Futures.immediateVoidFuture()

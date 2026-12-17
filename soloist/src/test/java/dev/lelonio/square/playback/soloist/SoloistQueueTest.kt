@@ -353,4 +353,33 @@ class SoloistQueueTest {
         queue.onEvent(SoloistEvent.TrackChanged(null), positionMs = 30_000)
         assertFalse(queue.playWhenReady)
     }
+
+    @Test
+    fun `a socket window confirms a write only when its queued rows are exactly those sent`() {
+        fun sent(queued: Int, total: Int) =
+            QueueRows((1..total).map { buildJsonObject { put("uri", track(it)) } }, queued)
+        fun window(queued: Iterable<Int>, context: Iterable<Int> = emptyList()) =
+            queued.map { entry(it).copy(source = "queue") } + context.map(::entry)
+        val rows = sent(queued = 3, total = 5)
+        assertTrue(rows.shownBy(window(1..3)))
+        assertTrue(rows.shownBy(window(1..3, 4..5)))
+        assertFalse("one more", rows.shownBy(window(1..4, 5..5)))
+        assertFalse("one less", rows.shownBy(window(1..2, 3..5)))
+        assertFalse("another order", rows.shownBy(window(listOf(2, 1, 3))))
+        assertFalse("the same songs from a context", rows.shownBy(window(emptyList(), 1..5)))
+        assertFalse(rows.shownBy(emptyList()))
+        // A full window that ends on the last row sent can't say what follows.
+        for (full in listOf(10, 80)) {
+            assertFalse(sent(full, full).shownBy(window(1..full)))
+            assertFalse(sent(full + 2, full + 2).shownBy(window(1..full)))
+        }
+        assertTrue(sent(10, 12).shownBy(window(1..10, 11..12)))
+        // Nothing of ours to find: whatever is queued there should have gone.
+        val context = sent(queued = 0, total = 5)
+        assertTrue(context.shownBy(window(emptyList(), 1..5)))
+        assertFalse(context.shownBy(window(9..9, 1..5)))
+        assertFalse(context.shownBy(emptyList()))
+        assertTrue(sent(0, 0).shownBy(emptyList()))
+        assertFalse(sent(0, 0).shownBy(window(9..9)))
+    }
 }

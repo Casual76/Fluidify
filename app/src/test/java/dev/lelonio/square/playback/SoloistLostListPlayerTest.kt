@@ -2850,6 +2850,169 @@ class SoloistLostListPlayerTest {
         }
     }
 
+    // ------------------------------------- the second review of giro 7
+
+    private fun onDevice(d: FixtureSoloist, body: (Rig) -> Unit) = Rig(true).use { r ->
+        SoloistTestFeed(r.audio).use { feed ->
+            r.pcm = feed
+            r.device = d
+            body(r)
+        }
+    }
+
+    /** Connect keeps the picture it had at the first write. */
+    private fun Rig.freezeAtTheFirstWrite() {
+        duringReplace = { if (picture == null) requireNotNull(device).cluster().let { old -> picture = { old } } }
+    }
+
+    @Test fun anIgnoredSearchBehindManualSongsIsNotConfirmedByThem() {
+        for (limit in listOf(10, 0)) for (manual in listOf(2, 8, 9, 10, 12))
+            onDevice(FixtureSoloist(setQueue = FixtureSoloist.SetQueue.IGNORE)) { r ->
+                val case = "manual=$manual window=$limit"
+                val d = requireNotNull(r.device)
+                r.playlist(1..3)
+                r.waitMs(4_000)
+                repeat(manual) { d.enqueue(track(200 + it)) }
+                r.search(11, 12, 13)
+                repeat(9) { r.waitMs(1_000); r.says(d.window(limit)) }
+                assertEquals(case, 1, r.failures)
+                assertFalse(case, "by=websocket" in r.log.readText())
+                assertFalse(case, r.engine.supportsInternalLists)
+            }
+    }
+
+    @Test fun aLostCleanupIsNotConfirmedByTheRowsItKept() = onDevice(FixtureSoloist()) { r ->
+        val d = requireNotNull(r.device)
+        r.search(1, 2, 3)
+        r.waitMs(4_000)
+        r.addManual(101)
+        r.waitMs(4_000)
+        assertEquals(listOf(101, 2, 3).map(::track), d.future)
+        d.delayed = true // lost
+        r.playlist(11..14)
+        repeat(9) { r.waitMs(1_000); r.says(d.window(0)) }
+        assertTrue("the search is still on the device", track(2) in d.future)
+        assertFalse("by=websocket" in r.log.readText())
+        assertEquals(1, r.failures)
+    }
+
+    @Test fun aLostRemovalPutsTheSongBackOnTheScreen() = onDevice(FixtureSoloist()) { r ->
+        val d = requireNotNull(r.device)
+        r.playlist(1..5)
+        r.waitMs(4_000)
+        for (id in listOf(101, 102)) {
+            r.addManual(id)
+            r.says(d.window(0))
+            r.waitMs(4_000)
+        }
+        d.delayed = true // lost
+        r.player.removeMediaItem(2)
+        r.settle()
+        repeat(9) { r.waitMs(1_000); r.says(d.window(0)) }
+        assertFalse("by=websocket" in r.log.readText())
+        assertEquals("the screen shows what will play", d.queue, List(r.player.mediaItemCount) { r.player.getMediaItemAt(it).mediaId })
+        assertEquals(0, r.failures)
+    }
+
+    /** A window with the rows of the search [1, 2, 3], as the device would show them. */
+    private fun rowsOfTheSearch(source: String) = """{"type":"queue_changed","upcoming":[""" +
+        listOf(2, 3).joinToString(",") { """{"uid":"w$it","source":"$source","item":{"uri":"${track(it)}"}}""" } + "]}"
+
+    @Test fun onlyQueuedRowsAfterTheWriteConfirmIt() {
+        for ((case, confirmed) in listOf("before" to false, "context" to false, "after" to true))
+            onDevice(FixtureSoloist(setQueue = FixtureSoloist.SetQueue.IGNORE)) { r ->
+                val d = requireNotNull(r.device)
+                r.player.setMediaItems(items(1, 2, 3))
+                r.player.play()
+                r.settle()
+                d.play(SoloistMessages.connectPlay(r.plays.last()))
+                if (case == "before") r.says(rowsOfTheSearch("queue"))
+                r.says(d.snapshot())
+                assertEquals(1, d.replacements.size)
+                r.waitMs(2_000)
+                if (case != "before") r.says(rowsOfTheSearch(if (case == "context") "context" else "queue"))
+                r.waitMs(7_000)
+                assertEquals(case, if (confirmed) 0 else 1, r.failures)
+                assertEquals(case, confirmed, r.engine.supportsInternalLists)
+            }
+    }
+
+    @Test fun aWordOnTheOldSongDoesNotStealTheDeadlineOfNext() {
+        for (word in listOf("idle", "paused", "buffering")) onDevice(FixtureSoloist()) { r ->
+            r.playlist(1..4)
+            r.waitMs(4_000)
+            r.says(state("playing", track(1), 60_000, 1.0))
+            r.player.seekToNextMediaItem()
+            r.settle()
+            assertTrue(SoloistMessages.skipNext() in r.sent)
+            r.pcm = null
+            r.says("""{"type":"playback_changed","status":"$word"}""")
+            r.says("""{"type":"playback_changed","status":"playing"}""")
+            r.waitMs(32_000)
+            assertEquals(word, 1, r.failures)
+            assertEquals(word, track(2), r.player.currentMediaItem?.mediaId)
+            assertEquals(word, 0L, r.player.handover()?.positionMs)
+        }
+    }
+
+    @Test fun aSongQueuedByHandIsNotALateAnswer() {
+        for (choice in listOf(true, false)) onDevice(FixtureSoloist(setQueue = FixtureSoloist.SetQueue.IGNORE)) { r ->
+            val d = requireNotNull(r.device)
+            r.search(1, 2)
+            r.waitMs(8_000)
+            assertEquals(1, r.failures)
+            assertFalse(r.engine.supportsInternalLists)
+            if (choice) {
+                r.playlist(21..24)
+                r.waitMs(3_000)
+                d.enqueue(track(2)) // from the PC
+            } else {
+                r.addManual(2)
+                if (track(2) !in d.future) d.enqueue(track(2))
+            }
+            r.says(d.window(0))
+            assertFalse("choice=$choice", r.engine.supportsInternalLists)
+            assertFalse("choice=$choice", "applied late" in r.log.readText())
+        }
+    }
+
+    @Test fun nothingIsWrittenAgainWhileConnectStandsStill() = onDevice(FixtureSoloist(checkRevision = false)) { r ->
+        val d = requireNotNull(r.device)
+        r.freezeAtTheFirstWrite()
+        r.search(1, 2, 3)
+        repeat(40) {
+            r.waitMs(1_000)
+            if (it == 10) d.enqueue(track(99))
+            r.says(d.window(0))
+        }
+        assertEquals(0, r.failures)
+        assertEquals(1, d.replacements.size)
+        assertTrue("the PC's song is still there", track(99) in d.future)
+        // Connect moves again: the PC's song goes where the user's songs go.
+        r.picture = null
+        r.duringReplace = {}
+        r.says(d.window(0))
+        r.waitMs(8_000)
+        assertEquals(listOf(1, 99, 2, 3).map(::track), d.queue)
+        assertEquals(0, r.failures)
+    }
+
+    @Test fun aMixAfterASocketConfirmationKnowsWhatMayBeWaiting() {
+        for (rewrite in listOf(false, true)) onDevice(FixtureSoloist(rewriteUids = rewrite)) { r ->
+            val d = requireNotNull(r.device)
+            r.freezeAtTheFirstWrite()
+            r.search(1, 2, 3)
+            repeat(7) { r.waitMs(1_000); if (it < 2) r.says(d.window(0)) }
+            assertEquals(0, r.failures)
+            r.playlist(11..14)
+            r.waitMs(3_000)
+            r.says(d.advance())
+            assertEquals(track(2), d.uri)
+            assertEquals("rewrite=$rewrite", 1, r.failures)
+            assertEquals("rewrite=$rewrite", track(12), r.player.currentMediaItem?.mediaId)
+        }
+    }
+
     private class SocketCallbacks(val text: (String) -> Unit, val close: (Throwable?) -> Unit)
 
     private class Process : SoloistProcess {
