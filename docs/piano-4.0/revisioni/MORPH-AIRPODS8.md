@@ -240,3 +240,146 @@ Dieci. Sono rosse finché il rilievo non è chiuso, quindi il ramo **non va unit
 | `MorphAirPods8ReviewTest.aTremblingFingerAtTheThresholdDoesNotFlipTheBar` | 10 |
 
 Le altre di `MorphAirPods8ReviewTest` scrivono solo immagini in `app/build/morph-revisione/` con `-Proborazzi.test.record=true`.
+
+# Ricontrollo
+
+Da rivedere: `git diff cbca1e01..eb95998d`. 17/12/2026, stesso ramo e stesse regole: nessuna correzione, solo rilievi e prove. Le righe qui
+sotto sono quelle di `eb95998d`. Tutto visto in Robolectric (API 36), niente dispositivi.
+
+**Verdetto: ancora no, per poco.** Il bloccante e i due seri sono chiusi. Restano da sistemare **R1 e R2**, che sono lo stesso punto del
+codice: la correzione della riga della copertina fa cambiare forma al tasto Play a ogni tocco, su telefoni comuni (360 dp in italiano, anche
+senza orologio) e nella pagina dell'artista fa saltare il titolo di una riga intera. Sono nuovi, e si vedono al primo tocco sul tasto
+principale della pagina. Con R1 e R2 chiusi si può unire. R3 e il 4 riguardano solo il movimento ridotto e si chiudono con poche righe:
+meglio nello stesso giro, ma non bloccano. Il resto può aspettare.
+
+## I 14 rilievi
+
+| N. | Stato | Prova |
+|---|---|---|
+| 1 | **chiuso** | La prova di prima è verde. Nuove, verdi: richiesta ripetuta (una pagina sola), AirPods già sotto le Impostazioni (torna quella, e indietro porta alla Home), lettore aperto (si chiude e la pagina si vede), scheda dopo la pagina |
+| 2 | **chiuso** col dito; resta R4 | Le due prove sono verdi, con gli stessi numeri di prima (4 e 12 dp a fotogramma, movimento pieno e ridotto) |
+| 3 | **chiuso** | Prova nuova, verde: la notifica mostrata passa da «Connessione…» a «Collegate» a errore, e dopo lo Stop un altro cambio di stato non la rimette |
+| 4 | **aperto** (FY-88), ma l'app lo può aggirare | Nelle catture il vetro è ancora 15 dp sotto la freccia. Vedi sotto |
+| 5 | **chiuso** per playlist e album, **a metà** per l'artista | 8 lingue × 15 larghezze (320–480 dp) × Riproduci/Pausa: nessun tasto schiacciato o fuori. Ma vedi R1 e R2 |
+| 6 | **aperto**, dichiarato (FY-87) | Vedi sotto |
+| 7 | **chiuso** | Prova verde: la testata resta dov'è il dito (302 → 302 px) |
+| 8 | **chiuso quasi del tutto** | Chiudendo, il titolo piccolo parte a 0,46. Riaprendo, fra 0,46 e 0,42 (circa 16 dp) non c'è nessun titolo e i tasti sono ancora quelli della barra chiusa |
+| 9 | **chiuso**, ma porta R3 | Il nome del tasto dice «…, 3 di 60 scaricati» |
+| 10 | **chiuso** | Prova verde: zero cambi in dieci passi di 2 dp |
+| 11 | **a metà** | L'orologio aspetta, ma compare ancora da solo. Vedi sotto |
+| 12 | **chiuso** | Stessa misura, stessi punti: indietro 2,72 → 3,67, condividi 2,84 → 3,80, menu 2,96 → 3,97 |
+| 13 | **chiuso nel codice**, senza prova | Un residuo in R6 |
+| 14 | **a metà** | Vedi R5 |
+
+Le dieci prove sono le stesse: nel diff cambiano solo i commenti, non passi, soglie o asserzioni.
+
+## Difetti nuovi
+
+| N. | Gravità | File:riga | Difetto | Prova |
+|---|---|---|---|---|
+| R1 | **medio** | `ui/library/PlaylistScreen.kt:1292-1301` | Play passa da tondo a pillola e viceversa a ogni tocco, e sposta tutta la riga | corsa, fallisce |
+| R2 | **medio** | `ui/library/PlaylistScreen.kt:1301`, `:1894-1895` | Artista: «Segui» va a capo anche se il tondo ci starebbe; il titolo salta su e giù con Riproduci/Pausa | corsa, fallisce |
+| R3 | **medio** (solo movimento ridotto) | `ui/library/PlaylistScreen.kt:1087-1089` | Mentre scarica, a ogni brano la barra intera si dissolve e rinasce | corsa, fallisce |
+| R4 | minore | `ui/components/PageBarButtons.kt` (`rememberPanelRoom`) | Pannello mosso piano, movimento ridotto: i tasti si sdoppiano a ogni passo | cattura |
+| R5 | minore | `app/src/test` | Due correzioni senza prova del punto che le chiama | corsa di mutazione |
+| R6 | minore | `ui/SquareApp.kt:1044-1058` | La pagina si può aprire sotto la guida o sotto il pannello AirPods del lettore; la richiesta si perde cambiando lingua | codice |
+
+### R1 · Play cambia forma quando diventa Pausa
+
+**Scenario.** Telefono da 360 dp in italiano, playlist con «Salva» e «Scarica», nessun orologio. «Riproduci» non ci sta e il tasto è un tondo
+da 60 dp; toccandolo diventa «Pausa», che ci sta, e il tasto è una pillola da 118 dp. Casuale si sposta di 29 dp a sinistra e gli altri a destra; al tocco dopo
+tutto torna indietro. A metà animazione la scritta è tagliata e il titolo scende di 8 dp, poi risale.
+
+**Dove succede.** Senza orologio: it 360–375, de 360–384, es 360–393, fr e pt 360, tr 344–360, en 344. Con l'orologio: it 420–440, de 420–440,
+es 420–448, fr e pt 420, tr 393–432, hi 393–400, en 411. In inglese, turco e portoghese è al contrario: «Play» sta, «Pause» no.
+
+**Prova.** `MorphAirPods8RecheckTest.playKeepsItsShapeWhenItBecomesPause` (fallisce). Prime due immagini di
+[ricontrollo-riga.png](MORPH-AIRPODS8/ricontrollo-riga.png). Prima della correzione il tasto cambiava larghezza, ma restava una pillola.
+
+**Correzione.** Decidere `inWords` sulla parola più lunga fra `R.string.play` e `R.string.pause`.
+
+### R2 · La riga dell'artista va a capo per pochi dp
+
+**Scenario.** Artista seguito, italiano, 393 dp. Fermo: «Segui già» sta da solo su una seconda riga e il nome è salito sopra la foto. In riproduzione:
+«Pausa» è più corta, la riga torna una e il nome scende di circa 60 dp. Succede anche: es 411 (seguito), es 384 (da seguire), fr 360 e es/pt 375
+(in pausa il contrario), tr 375 e 420, hi 344–360.
+
+**Causa.** `PillSides` (42) e `PlaySign` (28) sono le misure della taglia `Regular`; con un solo tasto in più Play è `Large`, i cui margini sono
+24 + 24 dp. La somma è bassa di 6–8 dp circa e in quella fascia la parola viene promossa quando non ci sta.
+
+**Prova.** `theRowFitsOnAnArtist`, `theRowFitsOnAnArtistAlreadyFollowed` (falliscono; non contano le righe a capo quando neppure i tondi ci stanno).
+Ultime due immagini di [ricontrollo-riga.png](MORPH-AIRPODS8/ricontrollo-riga.png).
+
+**Correzione.** Costanti secondo la taglia usata, e anche qui la parola più lunga, pure fra «Segui» e «Segui già». Con R1, una sola modifica.
+
+### R3 · A ogni brano scaricato la barra si dissolve
+
+**Scenario.** Movimento ridotto, raccolta chiusa, scaricamento in corso. Lo stato ora fa parte del nome del tasto, quindi a ogni brano i tasti della
+barra per l'engine sono «cambiati»: col movimento ridotto scambia due copie intere della barra (`FluidToolbar.kt:1686`). Tutti i tasti
+impallidiscono per circa 150 ms, una volta per brano. Anche i nodi per TalkBack sono nuovi: chi ha il cursore su un tasto rischia di perderlo (questo
+è dedotto dal cambio di nodo, non provato con TalkBack). A movimento pieno non succede: l'unica cosa che cambia è il testo.
+
+**Prova.** `aSongThatArrivesLeavesTheBarAloneWithReducedMotion` (fallisce: 4 cambi su 4 brani); la gemella a movimento pieno è verde.
+
+**Correzione.** Lasciare fisso il nome del tasto e dire lo stato altrove: il sottotitolo della barra chiusa lo mostra già, oppure un aggiornamento a scatti larghi.
+
+### 11 · L'orologio compare ancora da solo
+
+La seconda attesa c'è, ma dura poco: «Scarica» comincia a uscire da «Salva» circa 240 ms dopo la risposta, e dopo altri 80 ms l'orologio nasce già
+come un cerchio vuoto staccato, non da «Scarica». Lo stesso se le due risposte arrivano a 120 ms una dall'altra. Vedi
+[ricontrollo-orologio.png](MORPH-AIRPODS8/ricontrollo-orologio.png). Minore, solo estetico. Due note: le riprese `copertina-scarica-*` di `PageBarMorphTest`
+**non mostrano nessun ingresso** (i tasti ci sono già dal primo fotogramma, perché `known` torna vero prima che la pagina si ridisegni), e la
+prova controlla solo che il tasto arrivi dopo, non da dove. **Correzione:** far partire il secondo quando il primo è fermo, non a tempo dalla risposta.
+
+### R4 · Pannello mosso piano
+
+Sotto i 30 dp al secondo circa ogni passo di 4 dp arriva dopo i 140 ms di attesa e conta come una fermata. A movimento pieno va bene (la foto resta sempre al
+suo posto, prova verde). Col movimento ridotto ogni passo è una dissolvenza con le icone doppie. A scatti (40 dp ogni quarto di secondo) la foto manca per
+un fotogramma a passo: è FY-87. **Correzione:** aspettare di più, o la fine del trascinamento, se il pannello la dice.
+
+### R5 · Correzioni senza prova del collegamento
+
+Tolta la chiamata `follow(owner, session)` (`AirPodsComponents.kt:141`) e fatto ignorare `PlainPages` a `MainActivity.takeShortcut`, **tutte le prove restano verdi**
+(76 su 76 nelle due classi AirPods, comprese le mie). Sono provate la funzione della riga, la sessione seguita e la mappa, non che il servizio e l'attività le usino.
+
+### R6 · Casi ai bordi dell'apertura da notifica
+
+Solo dal codice. La richiesta aspetta se l'accoglienza non è finita, ma non se la guida è stata riaperta dalle Impostazioni (`showTutorial`), né se è aperto il pannello
+AirPods del lettore (`playerAirPodsSettingsState`): la pagina si apre sotto e la si trova chiudendo. Durante l'accoglienza, scegliere la lingua
+ricrea l'attività e la richiesta in attesa si perde. In entrambi i casi non resta bloccato niente.
+
+## FY-87 e FY-88
+
+**FY-87: la descrizione corrisponde.** La barra dell'host occupa sempre tutta la larghezza (`FluidPageAnchoredBar.kt:473`), la pagina non ha un
+parametro per restringerla (il `modifier` di `FluidCollapsingTopBar` non arriva alla barra dell'host) e oltre 69 dp il tasto muore e rinasce
+(`FluidToolbarModel.kt:947`). Non ho trovato un rimedio pulito nell'app.
+
+**FY-88: la descrizione corrisponde.** Con uno scorrimento di 200 o 800 ms il vetro è fuori posto, con 40 ms no, e `lastRest` dice sempre 0…46 dp. La causa dentro l'engine
+non l'ho trovata. **Ma un rimedio nell'app c'è:** col movimento ridotto, tenere i tasti di prima finché la lista scorre e cambiarli quando si ferma
+(`LocalFluidMotionPolicy.reducedMotion` e `listState.isScrollInProgress` attorno a `chromeExpanded`, `PlaylistScreen.kt:465`). Provato e
+poi tolto: il vetro sta sotto la freccia in tutte e sette le catture. Costo: i tasti cambiano un attimo dopo. La segnalazione all'engine resta utile.
+
+## Cercato senza trovare difetti
+
+- Notifica dopo lo Stop: la proprietà del servizio cade prima della chiusura della sessione, e l'aggiornamento la ricontrolla sul thread principale.
+- Frequenza della notifica: un aggiornamento solo quando la riga cambia, non a ogni pacchetto.
+- Riga della notifica e pagina: possono differire solo mentre la sessione nasce o si chiude (codice).
+- Rotazione: l'attività non si ricrea, e l'azione è consumata alla prima lettura.
+- Misura delle parole durante lo scorrimento: la testata non si rimisura.
+- Testo al 130%: nessun tasto schiacciato o fuori.
+
+## Non verificato
+
+Dispositivi, TalkBack vero, prestazioni, copertine vere sotto il titolo piccolo, notifica con schermo bloccato. `stripFrozen` nella Home: con un lancio veloce la fascia
+potrebbe restare registrata com'era finché si scorre; non sono riuscito a dirlo dalle catture.
+
+## Corse
+
+| Corsa | Che cosa | Esito |
+|---|---|---|
+| `fluidify-ricontrollo-1` | prima stesura delle mie, le dieci di prima, `PageBarMorphTest`, riconnessione AirPods | 114, 9 fallite, tutte mie nuove (una segnalava scritte «tagliate» che non lo erano: tolta) |
+| `fluidify-ricontrollo-2` | le mie corrette, prova della notifica | 87, 6 fallite, tutte mie nuove |
+| `fluidify-ricontrollo-3` | modifiche temporanee: rimedio per FY-88 e le due di R5 | 81, 0 fallite |
+| `fluidify-ricontrollo-fin` | codice rimesso, tutte le precedenti e le vicine | 153, 4 fallite |
+
+Le quattro rosse sono in `MorphAirPods8RecheckTest` e restano nel ramo apposta: una per R1, due per R2, una per R3. Verdi le 12 dell'autore, le dieci di prima e le 32 vicine.

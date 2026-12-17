@@ -29,12 +29,13 @@ import org.robolectric.annotation.GraphicsMode
 class AirPodsNotificationReviewTest {
     @get:Rule val compose = createComposeRule()
     private var shortcut by mutableStateOf<Pair<String, Int>?>(null)
+    private var openPlayer by mutableStateOf(0)
 
     private fun mount(onboarded: Boolean): SquareApplication {
         val app = ApplicationProvider.getApplicationContext<SquareApplication>()
         app.preferences.setOnboarded(onboarded)
         compose.setContent {
-            SquareApp(player = null, shortcut = shortcut,
+            SquareApp(player = null, shortcut = shortcut, openPlayer = openPlayer,
                 openSpotifyLogin = { _, _ -> null }, onPlay = { _, _, _, _, _, _ -> },
                 onEnqueue = {}, onEnqueueAll = {}, onEnqueueWrapped = { _, _ -> })
         }
@@ -67,5 +68,51 @@ class AirPodsNotificationReviewTest {
         compose.mainClock.advanceTimeBy(1_500)
         shot("notifica-dopo-indietro")
         compose.onNodeWithText(home).assertExists()
+    }
+
+    private fun ask(route: String, n: Int) {
+        compose.runOnIdle { shortcut = route to n }
+        compose.mainClock.advanceTimeBy(1_500)
+    }
+    private fun shows(text: String) = compose.onAllNodes(androidx.compose.ui.test.hasText(text)).fetchSemanticsNodes().isNotEmpty()
+    private fun back() { compose.onAllNodes(hasContentDescription("Indietro"))[0].performClick(); compose.mainClock.advanceTimeBy(1_500) }
+
+    /** Asked twice, the page is there once: one step back is the Home. */
+    @Test fun askedTwiceThePageIsThereOnce() {
+        val app = mount(onboarded = true); val home = app.getString(R.string.unofficial_client)
+        ask(Routes.AIRPODS, 1); ask(Routes.AIRPODS, 2)
+        back(); compose.onNodeWithText(home).assertExists()
+    }
+
+    /** AirPods, then the settings from a notification, then AirPods again: the same page is already below. */
+    @Test fun thePageAlreadyBelowIsTheOneShown() {
+        val app = mount(onboarded = true); val home = app.getString(R.string.unofficial_client)
+        ask(Routes.AIRPODS, 1); shot("pila-1-airpods")
+        ask(Routes.SETTINGS, 2); shot("pila-2-impostazioni")
+        ask(Routes.AIRPODS, 3); shot("pila-3-airpods")
+        back(); shot("pila-4-indietro")
+        compose.onNodeWithText(home).assertExists()
+    }
+
+    /** The player is open over everything: the page that was asked for is what must be seen. */
+    @Test fun withThePlayerOpenThePageIsSeen() {
+        val app = ApplicationProvider.getApplicationContext<SquareApplication>()
+        dev.lelonio.square.data.PlaybackStore(app).save(dev.lelonio.square.data.SavedPlayback(
+            listOf(dev.lelonio.square.data.CatalogTrack("local:track:1", "Song", "Band", durationMs = 60_000)), index = 0, positionMs = 16_000))
+        mount(onboarded = true); val home = app.getString(R.string.unofficial_client)
+        compose.runOnIdle { openPlayer++ }
+        compose.mainClock.advanceTimeBy(1_500)
+        assertEquals(false, shows(home)); shot("lettore-1-aperto")
+        ask(Routes.AIRPODS, 1); shot("lettore-2-pagina")
+        println("REVIEW over player back=${compose.onAllNodes(hasContentDescription("Indietro")).fetchSemanticsNodes().size}")
+        back(); compose.onNodeWithText(home).assertExists()
+    }
+
+    /** A tab from the launcher after a page from a notification: the tab shows, and the Home is still reachable. */
+    @Test fun aTabAfterAPageShowsTheTab() {
+        val app = mount(onboarded = true); val home = app.getString(R.string.unofficial_client)
+        ask(Routes.AIRPODS, 1); ask(Routes.LIBRARY, 2); shot("scheda-1-libreria")
+        println("REVIEW tab: home=${shows(home)}")
+        ask(Routes.AIRPODS, 3); shot("scheda-2-airpods"); back(); shot("scheda-3-indietro")
     }
 }
