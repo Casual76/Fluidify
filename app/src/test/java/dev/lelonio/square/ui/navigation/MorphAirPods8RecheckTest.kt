@@ -86,6 +86,7 @@ class MorphAirPods8RecheckTest {
     private var following by mutableStateOf<Boolean?>(null)
     private var inset by mutableStateOf(0.dp)
     private var download by mutableStateOf<OwnerState>(OwnerState.None)
+    private var cover by mutableStateOf<String?>(null)
     private val art = "android.resource://android/${android.R.drawable.ic_media_play}"
     private val ready = MainViewModel.UiState.Ready(
         "Prova", List(14) { CatalogPlaylist("spotify:playlist:$it", "Playlist $it", art) }, art,
@@ -127,7 +128,7 @@ class MorphAirPods8RecheckTest {
                                 playlistOrder = emptyList(), canEdit = true, onOpenSettings = {},
                             ) else PlaylistScreen(
                                 MainViewModel.PlaylistState(
-                                    uri = "spotify:playlist:x", name = "Una raccolta", artworkUrl = art,
+                                    uri = "spotify:playlist:x", name = "Una raccolta", artworkUrl = cover ?: art,
                                     tracks = List(60) { CatalogTrack("spotify:track:$it", "Brano $it", "Artista") },
                                     saved = saved, following = following,
                                     kind = if (following != null) MainViewModel.DetailKind.ARTIST else MainViewModel.DetailKind.PLAYLIST,
@@ -365,4 +366,43 @@ class MorphAirPods8RecheckTest {
     // The download is what the watch depends on: without it there is none.
     @Test fun twoAnswersTogether() = lateButtons("insieme", 0)
     @Test fun twoAnswersCloseToEachOther() = lateButtons("vicine", 120)
+
+    /** The closed bar changed by something else while the page moves, with reduced motion: the back button's glass (FY-88). */
+    @Test fun musicPausesWhileThePageMovesWithReducedMotion() {
+        width = 411; playing = true
+        mount(still = true)
+        val list = compose.onNodeWithTag("playlist-track-list")
+        list.performTouchInput { swipeUp(durationMillis = 400) }
+        compose.waitForIdle(); shot("pausa-scorrendo-0")
+        compose.mainClock.autoAdvance = false
+        list.performTouchInput { down(Offset(center.x, bottom - 40f)); moveBy(Offset(0f, -viewConfiguration.touchSlop)) }
+        repeat(30) { n ->
+            list.performTouchInput { moveBy(Offset(0f, -8 * px)) }
+            if (n == 8) compose.runOnUiThread { playing = false }
+            compose.mainClock.advanceTimeBy(16)
+        }
+        shot("pausa-scorrendo-1")
+        list.performTouchInput { up() }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle(); compose.mainClock.advanceTimeBy(1_000); shot("pausa-scorrendo-2")
+    }
+
+    /** With reduced motion the bar keeps the open set over the closed header while the page moves: is it read there? */
+    @Test fun theHeldSetOverTheClosedHeader() {
+        val file = java.io.File(context.cacheDir, "scura.png")
+        val bitmap = android.graphics.Bitmap.createBitmap(320, 320, android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(0xFF1A1030.toInt())
+        file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        coil.Coil.setImageLoader(coil.ImageLoader.Builder(context).dispatcher(kotlinx.coroutines.Dispatchers.Unconfined).allowHardware(false).build())
+        cover = file.toURI().toString(); width = 411
+        mount(still = true)
+        compose.waitForIdle(); shot("tenuta-0-aperta")
+        val list = compose.onNodeWithTag("playlist-track-list")
+        list.performTouchInput { down(Offset(center.x, bottom - 20f)); moveBy(Offset(0f, -viewConfiguration.touchSlop)); moveBy(Offset(0f, -500 * px)) }
+        compose.mainClock.advanceTimeBy(500); shot("tenuta-1-dito")
+        println("RECHECK held share=${all(R.string.copy_link).size} search=${all(R.string.search_in_tracks).size} play=${all(R.string.play).size}")
+        list.performTouchInput { advanceEventTime(400); up() }
+        compose.waitForIdle(); shot("tenuta-2-lasciata")
+        println("RECHECK let go share=${all(R.string.copy_link).size} search=${all(R.string.search_in_tracks).size} play=${all(R.string.play).size}")
+    }
 }

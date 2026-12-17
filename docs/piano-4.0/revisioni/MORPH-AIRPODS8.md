@@ -383,3 +383,37 @@ potrebbe restare registrata com'era finché si scorre; non sono riuscito a dirlo
 | `fluidify-ricontrollo-fin` | codice rimesso, tutte le precedenti e le vicine | 153, 4 fallite |
 
 Le quattro rosse sono in `MorphAirPods8RecheckTest` e restano nel ramo apposta: una per R1, due per R2, una per R3. Verdi le 12 dell'autore, le dieci di prima e le 32 vicine.
+
+# Ultimo ricontrollo
+
+Da rivedere: `git diff f610efe8..20bbc946`. **Verdetto: si può unire.** Nessun difetto nuovo che blocchi; restano quattro cose minori, sotto.
+
+| Rilievo | Stato | Prova |
+|---|---|---|
+| R1, R2 | **chiusi** | Le tre prove che fallivano sono verdi, senza modifiche: 8 lingue × 15 larghezze, Riproduci/Pausa, artista seguito e da seguire |
+| R3 | **chiuso** | Prova verde: 0 cambi su 4 brani. Quanto manca lo dice il titolo accanto, non più il nome del tasto (9) |
+| 4 (FY-88) | **aggirato** | Vetro sotto la freccia in tutte le catture. In più, una cattura nuova: anche se la musica va in pausa mentre la pagina scorre, resta a posto |
+| R4 | **chiuso nel codice**, senza prova | L'attesa ora dura finché il dito o la molla muovono il pannello. Le mie prove del pannello non passano da `LocalPagePanelMoving` |
+| R5, 14 | **chiusi** | La prova della notifica parte da `onStartCommand`, quella dell'azione da `takeShortcut`: più severe di prima. Senza la chiamata a `follow` la prima non può passare (manca il lavoro in coda) |
+| R6, 13 | **chiusi nel codice**, senza prova | Richiesta salvata, guida e pannello AirPods chiusi. La navigazione non ha sospensioni, quindi azzerare la richiesta prima non la interrompe |
+| 8 | **chiuso** | Il titolo piccolo parte a 0,42, dove la barra torna ai tasti aperti |
+| 11 | **chiuso** se le risposte arrivano insieme | Catture: l'orologio ora esce da «Scarica». Vedi il primo punto sotto |
+
+Le prove non sono state addolcite: in `MorphAirPods8RecheckTest` cambiano solo i commenti.
+
+**Guardati e a posto**
+
+- Riga della notifica seguita prima dell'aggancio: il servizio è già della sessione da `bind`, e se l'aggancio fallisce il servizio si ferma comunque.
+- `barOpen` diverso da `chromeExpanded`: con una copertina scura, di giorno, i tasti tenuti si leggono e si scambiano appena la pagina si ferma. Finché
+  si scorre Play non c'è, né in barra né sulla copertina: è il prezzo del rimedio, solo a movimento ridotto.
+
+**Restano, tutte minori**
+
+- **Due risposte vicine ma non insieme** (provate a 120 ms): l'orologio nasce ancora staccato, perché la seconda risposta fa ripartire l'attesa da capo
+  (`rememberOneAtATime`). Cattura.
+- **Pannello che sparisce sotto il dito** (per esempio finisce la coda): `panelDragging` resta vero, perché il gesto interrotto così non passa da `onDragCancel`.
+  I tasti restano spostati fino al trascinamento dopo. Solo codice; basta azzerarlo quando il pannello esce di scena.
+- **Menu e fogli dell'engine aperti** quando arriva la richiesta della notifica: restano sopra la pagina. Solo codice.
+- **6 (FY-87)**: aperto, dell'engine.
+
+Corsa `fluidify-ricontrollo-b1`: 124 prove, 0 fallite. Solo Robolectric, niente dispositivi.
