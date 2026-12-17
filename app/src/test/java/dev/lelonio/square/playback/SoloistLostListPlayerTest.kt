@@ -3676,6 +3676,31 @@ class SoloistLostListPlayerTest {
         assertEquals(0, r.failures)
     }
 
+    /** R8. The refusal of the choice before is not this one's. */
+    @Test fun theRefusalOfAWithdrawnPlayDoesNotStopTheNewOne() {
+        for (arrives in listOf(true, false)) onDevice(FixtureSoloist(active = true)) { r ->
+            r.touch(listOf(1, 2, 3), at = 0)
+            r.touch(listOf(4, 5, 6), at = 0)
+            r.says("""{"type":"error","message":"playback_error"}""")
+            assertEquals(0, r.failures)
+            if (arrives) r.deliver() else r.pcm = null
+            r.waitMs(3_000)
+            assertEquals("$arrives", if (arrives) 0 else 1, r.failures)
+            assertEquals(track(4), r.player.currentMediaItem?.mediaId)
+        }
+    }
+
+    /** R8. Other errors, and those of a song already heard, stop nothing. */
+    @Test fun anErrorOfAnotherKindDoesNotLeaveSoloist() = live { r, d ->
+        r.touch(listOf(1, 2, 3), at = 0)
+        r.says("""{"type":"error","message":"rejected"}""")
+        r.waitMs(5_000)
+        r.says("""{"type":"error","message":"playback_error"}""")
+        r.waitMs(10_000)
+        assertEquals(0, r.failures)
+        assertEquals(track(1), d.uri)
+    }
+
     // ------------------------------------------------------------ REVISIONE SOLOIST 8
     // PROVE DELLA REVISIONE: FALLISCONO TUTTE su 363f959e. Tre (R6b, R8, R11) mostrano limiti che
     // l'autore ha dichiarato.

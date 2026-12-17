@@ -391,6 +391,7 @@ class SoloistPlayer(
     }
 
     private fun follow(event: SoloistEvent) {
+        if (event is SoloistEvent.Error) return refused(event)
         if (!apply(event)) return
         if (event is SoloistEvent.PlaybackState || event is SoloistEvent.PlaybackChanged) awaitingAudibleEcho = false
         followFocus()
@@ -501,6 +502,19 @@ class SoloistPlayer(
         audio?.blockForFocusLoss()
         invalidateState()
         onPlayFailed(this)
+    }
+
+    /** Soloist can't play what it was asked for, and nothing else will come: librespot has it now, not after
+     * the wait. After a withdrawn Play the refusal may be that one's: a moment for this one to be heard. */
+    private fun refused(event: SoloistEvent.Error) {
+        if (PLAY_ERRORS.none { it in event.message }) return
+        val start = selection?.takeIf { it.issued && !it.request.paused } ?: return
+        val written = audio?.audioWriteRevision
+        if (!start.confirmed && !retiredPlays.matches(localDevice, null)) return handBack("Soloist cannot play it", start)
+        main.launch {
+            delay(REFUSAL_MS)
+            if (selection === start && audio?.audioWriteRevision == written) handBack("Soloist cannot play it", start)
+        }
     }
 
     /** The selection owns this deadline, independently of queue edits and
@@ -2088,6 +2102,10 @@ class SoloistPlayer(
         private const val AUDIO_WAIT_S = 30
 
         private const val END_GRACE_MS = 1_500L
+
+        /** What Soloist says of a Play it cannot carry out. */
+        private val PLAY_ERRORS = listOf("playback_error", "failed to parse playlist link", "rejecting play request")
+        private const val REFUSAL_MS = 2_000L
 
         /** This close to its end, a song that gives way to the next one has ended. */
         private const val END_NEAR_MS = 5_000L
