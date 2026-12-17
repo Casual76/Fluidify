@@ -279,8 +279,10 @@ class SoloistPlayer(
 
     /** A place asked for with the bar while the song was still to be heard. */
     private var askedAt: Long? = null
-    /** The song a step asked the device for. */
-    private var stepTo: String? = null
+    /** The songs steps asked the device for, one for each step not answered yet, and when the last one left. */
+    private val steps = ArrayDeque<String>()
+    private var steppedAt = 0L
+    private fun askedFor(uri: String) = uri in steps && SystemClock.elapsedRealtime() - steppedAt < STEP_MS
 
     /** Where the song is, tied to the music when the word on it came ([SoloistAudio.place]). */
     private var position: MusicPlace? = null
@@ -742,7 +744,7 @@ class SoloistPlayer(
         unsettled = false
         verified = false
         askedAt = null
-        stepTo = null
+        steps.clear()
         resume = null
         blockedAt = null
         awaitingPause = false
@@ -946,7 +948,7 @@ class SoloistPlayer(
         if (incoming != null && !queue.theirs && incoming != (starting?.uri ?: queue.current?.uri) &&
             retiredPlays.matches(localDevice, incoming) &&
             // The next song of the list comes by itself only at the end of this one, or when asked for.
-            !(incoming == queue.nextUri && (incoming == stepTo || length == null || ended))
+            !(askedFor(incoming) || incoming == queue.nextUri && (length == null || ended))
         ) {
             // The previous Connect request actually displaced a newer Play.
             // Keep the new selection and resume locally, never follow the echo.
@@ -1020,7 +1022,8 @@ class SoloistPlayer(
         if (starting == null && (before != queue.current?.uri || indexBefore != queue.appIndex)) {
             plan = null
             if (queue.current?.uri != next) verified = false
-            stepTo = null
+            // Those on the way to it are past. One nobody asked for starts the count anew.
+            steps.indexOf(queue.current?.uri).let { at -> if (at < 0) steps.clear() else repeat(at + 1) { steps.removeFirst() } }
             if (checks) check()
             if (before != null && queue.shownInApp && playbackRequested) watchAudio(0L)
         } else if (letGoNow) {
@@ -1685,7 +1688,11 @@ class SoloistPlayer(
         // A step inside Soloist's queue. The song asked for is the one to go
         // back with, even if Soloist never says it got there.
         if (target != null && target != here && starting == null && commands.isNotEmpty() && playbackRequested) {
-            stepTo = queue.shown().app?.getOrNull(target)?.mediaId
+            val app = queue.shown().app
+            // A second step before the first is answered goes one further.
+            val row = if (target == queue.nextIndex) target + steps.size else target - steps.size
+            app?.getOrNull(if (queue.cycles) row.mod(app.size) else row)?.mediaId?.let(steps::addLast)
+            steppedAt = SystemClock.elapsedRealtime()
             watchAudio(at, queue.shown().app?.getOrNull(target))
         }
         if (target == null || target == here) {
@@ -1855,7 +1862,7 @@ class SoloistPlayer(
         verified = false
         ordered = false
         askedAt = null
-        stepTo = null
+        steps.clear()
         doubt = null
         loopsAfter = false
         asked.retainAll(songs.keys)
@@ -2022,6 +2029,9 @@ class SoloistPlayer(
         private const val RESTART_MS = 1_000L
         private const val ORDER_MS = 1_500L
         private const val BROADCAST = 10
+
+        /** A step not answered by now is lost. */
+        private const val STEP_MS = 10_000L
 
         /** How long Soloist may take to say whose song it plays. */
         private const val DOUBT_MS = 1_000L

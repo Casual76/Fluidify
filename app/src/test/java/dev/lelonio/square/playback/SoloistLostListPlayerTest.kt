@@ -3576,6 +3576,33 @@ class SoloistLostListPlayerTest {
         assertEquals("taken out of a shuffled one", null, context())
     }
 
+    /** R4. The withdrawn song, reached by several steps, forward and back. */
+    @Test fun quickStepsThroughAWithdrawnSongStayOnSoloist() = live { r, d ->
+        r.live = false
+        r.touch(listOf(1, 2, 3, 4, 5), at = 2)
+        r.live = true
+        r.touch(listOf(1, 2, 3, 4, 5), at = 0)
+        r.waitMs(6_000)
+        repeat(4) { r.player.seekToNextMediaItem() }
+        r.settle()
+        assertEquals(track(5), d.uri)
+        r.waitMs(3_000)
+        assertEquals(track(5), r.player.currentMediaItem?.mediaId)
+        for (expected in listOf(4, 3)) {
+            r.player.seekToPreviousMediaItem()
+            r.settle()
+            r.waitMs(1_000)
+            assertEquals(r.notes(), track(expected), r.player.currentMediaItem?.mediaId)
+        }
+        assertEquals(track(3), d.uri)
+        assertEquals(0, r.failures)
+        // Asked for nothing: the same song out of turn is the withdrawn Play after all.
+        r.player.seekToNextMediaItem()
+        r.waitMs(3_000)
+        r.says("""{"type":"track_changed","item":{"uri":"${track(3)}"}}""")
+        assertEquals(1, r.failures)
+    }
+
     // ------------------------------------------------------------ REVISIONE SOLOIST 8
     // PROVE DELLA REVISIONE: FALLISCONO TUTTE su 363f959e. Tre (R6b, R8, R11) mostrano limiti che
     // l'autore ha dichiarato.
