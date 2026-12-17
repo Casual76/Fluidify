@@ -36,6 +36,9 @@ internal class FixtureSoloist(
 ) {
     enum class SetQueue { ACCEPT, REJECT }
 
+    /** Whatever it is asked to play, this is what starts. */
+    var stubborn: String? = null
+
     /** Spotify's version of a playlist, where it isn't the one the app sends. */
     val catalog = mutableMapOf<String, List<String>>()
     private var link = ""
@@ -108,7 +111,7 @@ internal class FixtureSoloist(
         this.page = if (ofContext) page else emptyList()
         past.clear()
         past += resolved.take(index)
-        current = resolved.getOrNull(index)
+        current = stubborn?.let { row(it, "context") } ?: resolved.getOrNull(index)
         upcoming.removeAll { it.source != "queue" }
         upcoming += resolved.drop(index + 1)
         if (!repeatContext) upcoming += List(autoplay) { row("spotify:track:auto$it", "autoplay") }

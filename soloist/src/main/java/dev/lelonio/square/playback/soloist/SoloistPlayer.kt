@@ -205,6 +205,8 @@ class SoloistPlayer(
         val item: MediaItem?,
         /** The song in front before this Play: its late echoes are not the new one's. */
         val replaced: String?,
+        /** The songs steps had asked for just before: late as well. */
+        val stepped: Set<String>,
     ) {
         val uri = request.uris.getOrNull(request.index)
         @Volatile var watched = false
@@ -216,6 +218,12 @@ class SoloistPlayer(
         @Volatile var confirmed = false
         /** Another song is sounding meanwhile: not a note of it is heard. */
         var silent = false
+        /** That song, and since when: see [startedAnother]. */
+        var other: String? = null
+        var otherAt = 0L
+        /** It was in front already, and was announced anew, or is back at its beginning. */
+        var announced = false
+        var again = false
         /** Soloist's stop while the song was still to be heard: noise of the
          * start, unless music turns out to have been there. */
         var stop: SoloistEvent? = null
@@ -268,6 +276,9 @@ class SoloistPlayer(
      * are completed as more is known of their songs; the app's own never change. */
     private val made = java.util.IdentityHashMap<MediaItem, android.os.Bundle?>()
 
+    /** The next Play is the second one for the same touch: without the context, which started another song. */
+    private var rowByRow = false
+
     /** The one song a list of the app's was given to the device as. */
     private var linked: String? = null
 
@@ -282,6 +293,8 @@ class SoloistPlayer(
     /** The songs steps asked the device for, one for each step not answered yet, and when the last one left. */
     private val steps = ArrayDeque<String>()
     private var steppedAt = 0L
+    /** Those of them a new choice has left unanswered. */
+    private var stepped = emptySet<String>()
     private fun askedFor(uri: String) = uri in steps && SystemClock.elapsedRealtime() - steppedAt < STEP_MS
 
     /** Where the song is, tied to the music when the word on it came ([SoloistAudio.place]). */
@@ -402,8 +415,12 @@ class SoloistPlayer(
                 return@forEach
             }
             val replaced = lastUri
+            if (steps.isNotEmpty() || SystemClock.elapsedRealtime() - steppedAt > STEP_MS) stepped = steps.toSet()
+            val late = stepped
             // A song Soloist's own version of the playlist doesn't have: the list goes row by row.
-            val absent = command.request.let { (it.contextUri.orEmpty() to it.uris.getOrNull(it.index)) in engine.missing }
+            // Just found out, it does whatever is remembered: never a second Play of the same context.
+            val absent = rowByRow || command.request.let { (it.contextUri.orEmpty() to it.uris.getOrNull(it.index)) in engine.missing }
+            rowByRow = false
             if (absent && requestedShuffle && command.request.orderedRepeat == null) queue.shuffleRest()
             val request = command.request.copy(
                 contextUri = command.request.contextUri.takeUnless { absent },
@@ -413,8 +430,9 @@ class SoloistPlayer(
             )
             if (request.index !in request.uris.indices) return@forEach
             clearSelection()
-            val start = Start(request, playGeneration, queue.appItem, replaced)
+            val start = Start(request, playGeneration, queue.appItem, replaced, late)
             selection = start
+            stepped = emptySet()
             managed = request.singleTrack
             playedContext = SoloistContexts.spotifyContext(request.contextUri)
             formerContext = heardContext
@@ -1035,7 +1053,12 @@ class SoloistPlayer(
         } else if (event is SoloistEvent.QueueChanged) plan?.window = window(event)
         if (event is SoloistEvent.QueueChanged || event is SoloistEvent.PlaybackState || event is SoloistEvent.TrackChanged) completeNames()
         confirmStart(event)
-        queue.current?.let { lastUri = it.uri }
+        queue.current?.let {
+            lastUri = it.uri
+            // The context plays it after all.
+            if (starting == null && !managed && queue.shownInApp && queue.appItem?.let(::isManual) == false)
+                playedContext?.let { context -> engine.missing -= context to it.uri }
+        }
         if (event is SoloistEvent.PlaybackState || event is SoloistEvent.PlaybackChanged) {
             if (resume != null || awaitingPause && (queue.status == "playing" || queue.status == "buffering")) {
                 // Only a confirmed seek and Play may reopen the output.
@@ -1162,10 +1185,16 @@ class SoloistPlayer(
      * Soloist resolves a context by itself, and its list may not be the one on
      * screen (a Mix is made anew at each request): a song it doesn't have
      * starts the first one instead. Only Soloist's own music counts, not the
-     * state of librespot or of the song before that it repeats.
+     * state of librespot.
+     *
+     * Another song may also be old news: the one before, or a step's, on its
+     * way while this Play was. It is silenced at once, and is the context's
+     * doing when nothing was playing before, when Soloist's state names the
+     * context just given, or when it is still there after a while.
      */
     private fun startedAnother(start: Start, event: SoloistEvent): Boolean {
         if (playedContext == null) return false
+        val state = event as? SoloistEvent.PlaybackState
         val uri = when (event) {
             is SoloistEvent.PlaybackState -> event.item?.uri.takeIf { event.status == "playing" || event.status == "buffering" ||
                 start.request.paused && event.status == "paused" }
@@ -1174,19 +1203,57 @@ class SoloistPlayer(
         } ?: return false
         if (uri == start.uri || retiredPlays.matches(localDevice, uri)) return false
         if (engine.status.value.active != true && audio?.audioWriteRevision == start.writes) return false
-        if (uri != start.replaced) return true
-        // The song that was playing may be the first of theirs: it is another
-        // start of it when its place is no further than the time since the Play.
-        if (event is SoloistEvent.TrackChanged) send(SoloistCommand.Socket(SoloistMessages.getState()))
-        val at = (event as? SoloistEvent.PlaybackState)?.position?.takeIf { it.timestampMs > 0 } ?: return false
-        val room = 0..(at.timestampMs - start.issuedAt + RESTART_MS)
-        return at.timestampMs >= start.issuedAt && (at.positionMs in room || at.positionMs - start.request.positionMs in room)
+        if (uri != start.replaced && start.replaced == null) return true
+        val old = uri == start.replaced || uri in start.stepped
+        val now = SystemClock.elapsedRealtime()
+        val first = start.other != uri
+        if (first) {
+            start.other = uri
+            start.otherAt = now
+        }
+        val said = state?.context?.uri?.takeIf { it.isNotEmpty() }
+        val named = said != null && saidContext == said && said != formerContext
+        if (state == null) {
+            if (uri == start.replaced && uri !in start.stepped) start.announced = true
+            if (first) askAgain(start)
+        } else if (old && !named) {
+            // The song that was playing may be the first of theirs: it is another
+            // start of it when its place is no further than the time since the Play.
+            state.position?.takeIf { it.timestampMs >= start.issuedAt }?.let { at ->
+                val room = 0..(at.timestampMs - start.issuedAt + RESTART_MS)
+                if (at.positionMs in room || at.positionMs - start.request.positionMs in room) start.again = true
+            }
+            if (!start.again) return false
+        }
+        if (!start.silent) {
+            start.silent = true
+            playingShown = false
+            audio?.blockForFocusLoss()
+        }
+        if (state == null) return false
+        if (named || start.announced || now - start.otherAt >= (if (old) OLD_MS else OTHER_MS)) return true
+        if (first) askAgain(start)
+        return false
+    }
+
+    /** Soloist's state now, and once more when what it says cannot be old news any more. */
+    private fun askAgain(start: Start) {
+        send(SoloistCommand.Socket(SoloistMessages.getState()))
+        val generation = start.generation
+        main.launch {
+            for (wait in listOf(OTHER_MS, OLD_MS - OTHER_MS)) {
+                delay(wait)
+                if (playGeneration != generation || starting !== start) return@launch
+                send(SoloistCommand.Socket(SoloistMessages.getState()))
+            }
+        }
     }
 
     /** The song touched is the one that starts: without the context, which doesn't have it. */
     private fun playRowByRow(start: Start, started: String?) {
         engine.queueNote("another song than the one asked started, the list goes row by row")
         engine.missing += start.request.contextUri.orEmpty() to start.uri
+        rowByRow = true
         audio?.blockForFocusLoss()
         lastUri = started
         // Not withdrawn: the same song is asked for again.
@@ -1195,6 +1262,7 @@ class SoloistPlayer(
         queue.restage(start.request.positionMs, start.request.orderedRepeat, start.item)
         val ticket = engine.controlTicket()
         if (paused || ticket == null) {
+            rowByRow = false
             clearSelection()
             position = still(start.request.positionMs)
         } else playAgain(ticket, start.request.positionMs)
@@ -1862,6 +1930,7 @@ class SoloistPlayer(
         verified = false
         ordered = false
         askedAt = null
+        if (steps.isNotEmpty()) stepped = steps.toSet()
         steps.clear()
         doubt = null
         loopsAfter = false
@@ -2026,7 +2095,11 @@ class SoloistPlayer(
         /** A check of the queue lasts this long at most, and this many equal pictures make an order. */
         private const val CHECK_S = 20
         private const val STABLE = 3
-        private const val RESTART_MS = 1_000L
+        /** A song starts again this close to the Play, or it is the old one going on. */
+        private const val RESTART_MS = 300L
+        /** Another song still in front after this long is what the Play started; the one before, after longer. */
+        private const val OTHER_MS = 1_000L
+        private const val OLD_MS = 3_000L
         private const val ORDER_MS = 1_500L
         private const val BROADCAST = 10
 

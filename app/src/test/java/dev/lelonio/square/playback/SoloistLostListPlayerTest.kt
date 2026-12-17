@@ -90,6 +90,7 @@ class SoloistLostListPlayerTest {
         /** What the catalogue says of a song, and the songs it was asked of. */
         var catalogue: ((String) -> dev.lelonio.square.data.CatalogTrack?)? = null
         val lookedUp = mutableListOf<String>()
+        var onPlay: () -> Unit = {}
         /** What happens inside the blocking Connect write. */
         var duringReplace: () -> Unit = {}
         /** The device answers by itself, as the real one, and its songs last what they last. */
@@ -165,6 +166,7 @@ class SoloistLostListPlayerTest {
                     override fun refusal() = refusal
                     override fun play(request: SoloistPlayRequest): Boolean {
                         plays.add(request)
+                        onPlay()
                         if (allowConnect && live) device?.let { hear(it.startLive(SoloistMessages.connectPlay(request))) }
                         return allowConnect
                     }
@@ -3601,6 +3603,77 @@ class SoloistLostListPlayerTest {
         r.waitMs(3_000)
         r.says("""{"type":"track_changed","item":{"uri":"${track(3)}"}}""")
         assertEquals(1, r.failures)
+    }
+
+    /** The memory of the songs their playlist lacks, gone at each Play. */
+    private fun Rig.forgetsWhatIsMissing() {
+        val missing = engine.javaClass.methods.single { it.name.startsWith("getMissing") }.invoke(engine) as MutableSet<*>
+        onPlay = { missing.clear() }
+    }
+
+    /** R5. A device that always starts another song: one more try, then librespot, whatever is remembered. */
+    @Test fun aDeviceThatNeverStartsTheSongAskedIsNotAskedForever() {
+        for (remembers in listOf(true, false)) for (playing in listOf(false, true)) live { r, d ->
+            if (!remembers) r.forgetsWhatIsMissing()
+            if (playing) {
+                r.touch(listOf(21, 22), at = 0)
+                r.waitMs(5_000)
+            }
+            val before = r.plays.size
+            d.stubborn = track(99)
+            r.touch(listOf(1, 2, 3), at = 1)
+            r.waitMs(60_000)
+            assertEquals("$remembers $playing ${r.notes()}", 2, r.plays.size - before)
+            assertEquals(1, r.failures)
+            assertEquals(track(2), r.player.currentMediaItem?.mediaId)
+        }
+    }
+
+    /** R5. With another playlist playing, theirs without the song is seen at Soloist's first word on it. */
+    @Test fun theSongTouchedStartsSoonAlsoWhileAnotherListPlays() = live { r, d ->
+        r.touch(listOf(21, 22), at = 0, context = "spotify:playlist:other")
+        r.waitMs(20_000)
+        d.catalog[MIX] = tracks(11, 1, 2)
+        r.touch((1..8).toList(), at = 5)
+        assertEquals(track(6), d.uri)
+        assertEquals(3, r.plays.size)
+        r.waitMs(6_000)
+        r.agrees(d)
+        assertEquals(0, r.failures)
+        // Their list of the next day has it: the context says so by playing it, and is asked for again.
+        d.catalog[MIX] = tracks(1, 6, 2)
+        r.touch((1..8).toList(), at = 0)
+        r.waitMs(5_000)
+        r.player.seekToNextMediaItem()
+        r.waitMs(5_000)
+        assertEquals(track(6), d.uri)
+        r.touch((1..8).toList(), at = 5)
+        r.waitMs(5_000)
+        assertEquals(MIX, r.plays.last().contextUri)
+        assertEquals(track(6), d.uri)
+        assertEquals(5, r.plays.size)
+    }
+
+    /** R5. A slow Play: the old song goes on, and that is no reason for another one. */
+    @Test fun aSlowPlayIsNotAskedTwice() = onDevice(FixtureSoloist(active = true)) { r ->
+        val d = requireNotNull(r.device)
+        r.touch(listOf(1, 2, 3, 4, 5), at = 0)
+        r.deliver()
+        r.waitMs(30_000)
+        r.player.seekToNextMediaItem()
+        r.settle()
+        d.advance()
+        r.touch(listOf(1, 2, 3, 4, 5), at = 4)
+        r.says("""{"type":"track_changed","item":{"uri":"${track(2)}"}}""")
+        for (at in listOf(0, 1_000, 2_000)) {
+            r.says(longState(2, 1_500L + at))
+            r.waitMs(1_000)
+        }
+        assertEquals(r.notes(), 2, r.plays.size)
+        r.deliver()
+        assertEquals(track(5), r.player.currentMediaItem?.mediaId)
+        assertEquals(track(5), d.uri)
+        assertEquals(0, r.failures)
     }
 
     // ------------------------------------------------------------ REVISIONE SOLOIST 8
