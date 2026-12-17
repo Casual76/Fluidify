@@ -37,6 +37,13 @@ internal data class QueueSnapshot(
 
     fun manual(book: SoloistQueueBook) = next.filter { it.queued && !book.owns(it) }.map { it.uri }
 
+    /** Connect follows the device with some delay: rows up to [playing], the
+     * song really in front, have been played already. */
+    fun after(playing: String?): QueueSnapshot {
+        if (playing == currentUri) return this
+        return copy(next = next.drop(next.indexOfFirst { it.uri == playing } + 1))
+    }
+
     fun replace(rows: List<JsonObject>) = buildJsonObject {
         put("command", buildJsonObject {
             put("endpoint", "set_queue")
@@ -57,6 +64,34 @@ internal data class QueueSnapshot(
                 (obj["next_tracks"] as? JsonArray)?.map { it as? JsonObject ?: return null } ?: return null,
                 obj.string("queue_revision") ?: return null)
         }
+
+        /** Why [read] makes nothing of [raw], in words for the private log. */
+        fun problem(raw: String?, device: String): String {
+            if (raw == null) return "no picture"
+            val obj = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+            val active = obj?.string("device")
+            return when {
+                obj != null && obj.isEmpty() -> "no song on any device"
+                active == null || active == device -> "unreadable picture"
+                active.isEmpty() -> "no active device"
+                else -> "another device is active"
+            }
+        }
+    }
+}
+
+/** The rows of a write, to be found in the window the WebSocket shows. */
+internal class QueueRows(rows: List<JsonObject>, queued: Int) {
+    private val queue = queued > 0
+    private val uris = (if (queue) rows.take(queued) else rows).map { it.uri }
+
+    /** That window may be shorter than what was written. */
+    fun shownBy(window: List<SoloistQueueEntry>): Boolean {
+        val seen = window.take(uris.size)
+        return seen.size >= minOf(uris.size, 10) && (uris.isNotEmpty() || window.isEmpty()) &&
+            seen.indices.all { i ->
+                seen[i].item?.uri == uris[i] && queue == (seen[i].source == "queue" || seen[i].provider == "queue")
+            }
     }
 }
 
@@ -210,6 +245,17 @@ internal class SoloistQueuePlan(
     @Volatile var proven = false
         private set
 
+    /** Why the last read was of no use. */
+    @Volatile var problem: String? = null
+        private set
+
+    /** The rows last sent, and whether only the WebSocket showed them. */
+    @Volatile var written: QueueRows? = null
+        private set
+    @Volatile var seenBySocket = false
+        private set
+    private var windowBefore: List<SoloistQueueEntry>? = null
+
     enum class Result { WAIT, SENT, CONFIRMED, REWRITTEN, REJECTED, UNSENT, IGNORED, TRUNCATED, CONFLICT }
     data class Report(val result: Result, val users: List<String>, val generated: Int)
 
@@ -218,19 +264,30 @@ internal class SoloistQueuePlan(
         fun read() = QueueSnapshot.read(sender.queueForEdit(), device)
         fun current() = valid() && device == engine.status.value.deviceId
         if (!current()) return null
-        val snapshot = read() ?: run {
+        val book = engine.queueBook(device)
+        val trace = trace ?: SoloistQueueTrace(engine, book).also { trace = it }
+        val raw = sender.queueForEdit()
+        val snapshot = QueueSnapshot.read(raw, device)
+        problem = when {
+            snapshot == null -> QueueSnapshot.problem(raw, device)
+            snapshot.currentUri.isEmpty() -> "no song in front"
+            snapshot.currentUri != this.current -> "another song in front"
+            snapshot.current.uid.startsWith("$OWNER$id-") -> "a later copy in front"
+            else -> null
+        }
+        problem?.let(trace::discarded)
+        if (snapshot == null) {
             if (current()) engine.send(SoloistMessages.getQueue())
             return null
         }
-        if (snapshot.currentUri != this.current || snapshot.current.uid.startsWith("$OWNER$id-")) return null
-        val book = engine.queueBook(device)
+        if (problem != null) return null
         val observed = book.observe(snapshot)
-        val trace = trace ?: SoloistQueueTrace(engine, book).also { trace = it }
         trace.read(snapshot)
         if (!observed) {
             // A PC can append during an outstanding write. Remember what we
             // actually saw even if the receiver subsequently overwrites it.
             if (!sent) return null
+            engine.send(SoloistMessages.getQueue())
             val users = snapshot.manual(book)
             if (users.size > seenUsers.size && users.take(seenUsers.size) == seenUsers) seenUsers = users
             return Report(Result.WAIT, seenUsers, 0)
@@ -252,21 +309,31 @@ internal class SoloistQueuePlan(
             if (!single) book.cleaned()
             return report(if (edit.rewritten) Result.REWRITTEN else Result.CONFIRMED)
         }
-        if (sent && !proven) return report(Result.IGNORED)
+        if (sent && !proven) {
+            // Connect may take longer than Soloist itself to show the rows.
+            val window = engine.socketQueue
+            if (window == null || window === windowBefore || written?.shownBy(window) != true) return report(Result.IGNORED)
+            proven = true
+            seenBySocket = true
+            return report(Result.CONFIRMED)
+        }
         // The cluster may have advanced during serialization. A revision
         // alone is insufficient on receivers that hash just the URIs.
         val body = snapshot.replace(edit.rows)
         if (read() != snapshot || !current()) return report(Result.WAIT)
         if (!book.begin(snapshot, edit.rows, edit.users.size, edit.generated)) return null
         trace.sending(snapshot, edit.rows, edit.users.size, edit.generated)
+        written = QueueRows(edit.rows, edit.users.size + edit.generated)
+        windowBefore = engine.socketQueue
         val accepted = current() && runCatching { sender.replaceQueue(device, body) }.getOrDefault(false)
         trace.delivered(accepted, sender)
         if (!accepted) {
             book.rejected()
-            // A device not listed yet, a slow network or a busy server say
-            // nothing about the command itself.
+            // An expired token, a device not listed yet, a queue changed in the
+            // meantime, a slow network or a busy server say nothing about the
+            // command itself.
             val status = sender.refusal()?.toIntOrNull()
-            return report(if (status in 400..499 && status !in listOf(404, 408, 429)) Result.REJECTED else Result.UNSENT)
+            return report(if (status in 400..499 && status !in listOf(401, 404, 408, 409, 429)) Result.REJECTED else Result.UNSENT)
         }
         book.delivered()
         sent = true
@@ -335,11 +402,21 @@ private class SoloistQueueTrace(private val engine: SoloistEngine, private val b
     private var ours = emptyList<JsonObject>()
     private var since = 0L
 
+    fun discarded(cause: String) {
+        if (engine.tracing) say("queue picture discarded cause=\"$cause\"")
+    }
+
+    private fun say(line: String) {
+        if (line == said) return
+        said = line
+        engine.queueNote(line + if (revision != null) " after_ms=${SystemClock.elapsedRealtime() - since}" else "")
+    }
+
     fun read(snapshot: QueueSnapshot) {
         if (!engine.tracing) return
         val rows = snapshot.next
-        val line = buildString {
-            append("queue read connect=${rows.size} ws=${engine.socketWindow} last=${rows.lastOrNull()?.kind ?: "none"}")
+        say(buildString {
+            append("queue read connect=${rows.size} ws=${engine.socketQueue?.size ?: -1} last=${rows.lastOrNull()?.kind ?: "none"}")
             append(" owned=${rows.count(book::owns)}")
             if (revision == null) return@buildString
             // Found by song, so that rewritten and unrecognized rows count too.
@@ -350,10 +427,7 @@ private class SoloistQueueTrace(private val engine: SoloistEngine, private val b
             append(" ours=${found.size}/${ours.size} uid=${kinds(::uid)} provider=${kinds { it.kind }}")
             append(" is_queued=${kinds { (it["metadata"] as? JsonObject)?.string("is_queued")?.takeIf { v -> v in flags } ?: "absent" }}")
             append(" revision=${if (snapshot.revision == revision) "same" else "changed"}")
-        }
-        if (line == said) return
-        said = line
-        engine.queueNote(line + if (revision != null) " after_ms=${SystemClock.elapsedRealtime() - since}" else "")
+        })
     }
 
     fun sending(snapshot: QueueSnapshot, rows: List<JsonObject>, users: Int, generated: Int) {

@@ -207,6 +207,9 @@ class SoloistPlayer(
         @Volatile var issued = false
         @Volatile var writes: Long? = null
         @Volatile var confirmed = false
+        /** Soloist's stop while the song was still to be heard: noise of the
+         * start, unless music turns out to have been there. */
+        var stop: SoloistEvent? = null
     }
     @Volatile private var selection: Start? = null
     private val starting get() = selection?.takeUnless { it.confirmed }
@@ -295,18 +298,19 @@ class SoloistPlayer(
         }
         main.launch {
             engine.events.collect { event ->
-                if (apply(event)) {
-                    if (event is SoloistEvent.PlaybackState || event is SoloistEvent.PlaybackChanged) {
-                        awaitingAudibleEcho = false
-                    }
-                    followFocus()
-                    invalidateState()
-                }
+                follow(event)
                 if (event is SoloistEvent.PlaybackState || event is SoloistEvent.DeviceChanged) tryResume()
             }
         }
         // What Soloist already said, for a player made while it plays.
         send(SoloistCommand.Socket(SoloistMessages.getState()), SoloistCommand.Socket(SoloistMessages.getQueue()))
+    }
+
+    private fun follow(event: SoloistEvent) {
+        if (!apply(event)) return
+        if (event is SoloistEvent.PlaybackState || event is SoloistEvent.PlaybackChanged) awaitingAudibleEcho = false
+        followFocus()
+        invalidateState()
     }
 
     private val worker = io.launch {
@@ -363,14 +367,30 @@ class SoloistPlayer(
             }
             // Read before Play too. A renderer may clear the user queue on Play,
             // or rewrite the UIDs and publish the result between two taps.
-            val before = readQueue()
+            val launch = engine.processGeneration
+            var before = readQueue()
             val book = (before?.device ?: engine.status.value.deviceId)?.let(engine::queueBook)
-            if (before != null && book != null) {
-                if (!book.observe(before)) {
-                    main.launch { handBack("a set_queue still unanswered", start) }
-                    return@trySend
+            if (before != null && book?.observe(before) == false) {
+                // Next right after a choice: Connect shows a set_queue after
+                // about a second, and the next list can't be put in order before.
+                var left = ANSWER_WAIT_MS
+                while (before != null && !book.observe(before)) {
+                    if (left <= 0) {
+                        main.launch { handBack("a set_queue still unanswered", start) }
+                        return@trySend
+                    }
+                    left -= 250
+                    delay(250)
+                    if (ticket != engine.controlTicket() || starting !== start) return@trySend
+                    before = readQueue()
                 }
-                val manual = before.manual(book).toMutableList()
+                if (book.recognized()) {
+                    engine.proveQueue(launch)
+                    engine.queueNote("queue confirmed before the next choice")
+                }
+            }
+            if (before != null && book != null) {
+                val manual = before.after(start.replaced).manual(book).toMutableList()
                 if (request.consumeManual) manual.remove(start.uri)
                 main.launch {
                     if (starting === start) mergeManual(manual)
@@ -427,20 +447,30 @@ class SoloistPlayer(
      * option commands. A playing echo alone cannot prove that audio started. */
     private suspend fun watchStart(start: Start) {
         val sound = Sound()
+        var heard = false
         var second = 0
         // A song confirmed at the very end still gets the time to be heard.
         while (++second <= AUDIO_WAIT_S || sound.growing) {
             delay(1_000)
             if (selection !== start) return
-            if (start.confirmed && sound.heard()) {
+            if (start.confirmed && queue.status == "paused") {
+                // Somebody's pause, from a PC. Playing again opens its own watch.
                 selection = null
+                return
+            }
+            if (start.confirmed && sound.heard()) heard = true
+            // Music that goes on after a stop belies it. One that ends there
+            // makes it true, and nobody would say it again.
+            if (heard && (start.stop == null || !sound.growing)) {
+                selection = null
+                start.stop?.let(::follow)
                 return
             }
             if (second == 8 && starting === start && start.request.internalList) {
                 handBack("no start in 8 s", start)
                 return
             }
-            commands.trySend { if (starting === start) engine.send(SoloistMessages.getState()) }
+            commands.trySend { if (starting === start || start.stop != null) engine.send(SoloistMessages.getState()) }
         }
         handBack(if (start.confirmed) "no audio in $AUDIO_WAIT_S s" else "no start in $AUDIO_WAIT_S s", start)
     }
@@ -537,7 +567,8 @@ class SoloistPlayer(
             for (second in 0..20) {
                 if (second > 0) delay(1_000)
                 if (plan !== wanted) return@launch
-                if (second == 20) return@launch giveUp(if (replacing) "set_queue unanswered" else "no picture from Connect in 20 s")
+                if (second == 20) return@launch giveUp(
+                    "${if (replacing) "set_queue unanswered" else "no picture from Connect"} in 20 s, ${wanted.problem ?: "no read"}")
                 if (polling) continue
                 polling = true
                 commands.trySend {
@@ -566,7 +597,7 @@ class SoloistPlayer(
                             QueueResult.UNSENT -> giveUp("set_queue not sent")
                             QueueResult.IGNORED -> {
                                 replacing = true
-                                engine.rejectQueue(launch)
+                                engine.rejectQueue(launch, wanted.written)
                                 giveUp("set_queue ignored")
                             }
                             QueueResult.TRUNCATED -> giveUp("80 queued songs, maybe more out of sight")
@@ -574,7 +605,8 @@ class SoloistPlayer(
                             QueueResult.CONFIRMED, QueueResult.REWRITTEN -> {
                                 if (wanted.proven) engine.proveQueue(launch)
                                 val label = if (report.result == QueueResult.REWRITTEN) " rewritten" else ""
-                                engine.queueNote("queue confirmed$label ours=${report.generated} manual=${report.users.size}")
+                                engine.queueNote("queue confirmed$label ours=${report.generated} manual=${report.users.size}" +
+                                    if (wanted.seenBySocket) " by=websocket" else "")
                                 plan = null
                                 unsettled = false
                                 val start = queue.appIndex + report.users.size
@@ -603,12 +635,17 @@ class SoloistPlayer(
         if (handoverWaitsForPlay) return false
         if (queue.waitingForPlay) return false
         // A brief playing echo followed by idle is still an unfulfilled
-        // Play until the new song is really heard.
-        if (selection?.confirmed == true && audio != null &&
-            (event is SoloistEvent.PlaybackState && event.item == null ||
-                event is SoloistEvent.TrackChanged && event.item == null ||
-                event is SoloistEvent.PlaybackChanged && event.status == "idle")
-        ) return false
+        // Play until the new song is really heard. If it was, see watchStart.
+        selection?.takeIf { it.confirmed && audio != null }?.let { start ->
+            val stopped = when (event) {
+                is SoloistEvent.PlaybackState -> event.item == null
+                is SoloistEvent.TrackChanged -> event.item == null
+                is SoloistEvent.PlaybackChanged -> event.status == "idle"
+                else -> null
+            }
+            if (stopped != null) start.stop = event.takeIf { stopped }
+            if (stopped == true) return false
+        }
         val incoming = when (event) {
             is SoloistEvent.PlaybackState -> event.item?.uri
             is SoloistEvent.TrackChanged -> event.item?.uri
@@ -774,6 +811,9 @@ class SoloistPlayer(
             if (handoverFocus?.invoke() ?: gate.echoPlays()) {
                 blockedAt = null
                 if (focus != null) audio?.allowPlayback()
+                // A song back from a pause or a loss, by Soloist's own word,
+                // has the same end as any other when nothing is heard.
+                if (selection == null && queue.shownInApp) watchAudio(position?.let(::positionNow) ?: 0L)
             } else pauseForFocusLoss()
         } else {
             audio?.blockForFocusLoss()
@@ -1416,6 +1456,9 @@ class SoloistPlayer(
 
         /** How long a song may take to be heard, from the Play or the step that asked for it. */
         private const val AUDIO_WAIT_S = 30
+
+        /** How long a new choice waits for the answer to the last set_queue. */
+        private const val ANSWER_WAIT_MS = 2_000
         private const val RESUME_MS = 60_000L
         private const val MANUAL_RESUME_MS = 6_000L
         private const val SEEK_TOLERANCE_MS = 1_500L

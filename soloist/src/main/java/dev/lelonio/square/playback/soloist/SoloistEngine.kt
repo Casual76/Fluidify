@@ -180,14 +180,18 @@ class SoloistEngine(
     private val generation = AtomicLong(0L)
     val processGeneration get() = generation.get()
     @Volatile private var unsupportedGeneration: Long? = null
-    val supportsInternalLists get() = unsupportedGeneration != generation.get()
     @Volatile private var provenGeneration: Long? = null
+    val supportsInternalLists get() = generation.get().let { it != unsupportedGeneration || it == provenGeneration }
 
     /** This Soloist refused or ignored `set_queue`. One lost write says
-     * nothing against a process that has applied others. */
-    internal fun rejectQueue(launch: Long) {
-        if (generation.get() == launch && provenGeneration != launch) unsupportedGeneration = launch
+     * nothing against a process that has applied others, and neither does
+     * one that only takes long: [ignored] rows seen later take it back. */
+    internal fun rejectQueue(launch: Long, ignored: QueueRows? = null) {
+        if (generation.get() != launch || provenGeneration == launch) return
+        unsupportedGeneration = launch
+        lateRows = ignored?.let { launch to it }
     }
+    @Volatile private var lateRows: Pair<Long, QueueRows>? = null
     internal fun proveQueue(launch: Long) { provenGeneration = launch }
 
     private var queueBook: Pair<String, SoloistQueueBook>? = null
@@ -238,8 +242,8 @@ class SoloistEngine(
     }
     internal val tracing get() = fullLog != null && playbackLogEpoch != null
 
-    /** How many songs the last window from the WebSocket held, to set beside Connect's. */
-    @Volatile internal var socketWindow = -1
+    /** The last window from the WebSocket, to set beside Connect's. */
+    @Volatile internal var socketQueue: List<SoloistQueueEntry>? = null
         private set
 
     // A manual or focus pause belongs to this process, across socket generations. The
@@ -1320,7 +1324,14 @@ class SoloistEngine(
                 _status.update { it.copy(active = event.active ?: it.active, volume = event.volume ?: it.volume) }
                 event.status?.let(::onPlayback)
             }
-            is SoloistEvent.QueueChanged -> socketWindow = event.upcoming.size
+            is SoloistEvent.QueueChanged -> {
+                socketQueue = event.upcoming
+                lateRows?.takeIf { it.second.shownBy(event.upcoming) }?.let { (launch, _) ->
+                    lateRows = null
+                    proveQueue(launch)
+                    queueNote("set_queue applied late, internal lists back on")
+                }
+            }
             is SoloistEvent.TrackChanged -> confirmedState = null
             is SoloistEvent.PlaybackChanged -> onPlayback(event.status)
             is SoloistEvent.DeviceChanged -> _status.update { it.copy(active = event.active ?: it.active) }

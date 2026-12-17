@@ -325,6 +325,16 @@ class PlaybackServiceReviewTest {
         assertEquals(1, pauses)
     }
 
+    @Test fun soundOfAnEarlierSongCannotEndTheTrial() {
+        val request = startTrial()
+        writeAudio()
+        confirmTrack(request.uris[request.index])
+        assertSame("that sound came before the song", local, front)
+        assertEquals(0, pauses)
+        writeAudio()
+        assertTrue(front is SoloistPlayer)
+    }
+
     @Test fun readinessDuringACallLeavesTheResumeWithTheSessionPlayer() {
         observeSoloist()
         choose()
