@@ -71,6 +71,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.testTag
+import dev.antigravity.fluidengine.ui.fluid.FluidContextAction
 import dev.antigravity.fluidengine.ui.fluid.FluidSwipeAction
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidSwipeState
 import com.adamglin.phosphoricons.regular.Queue
@@ -126,6 +127,8 @@ fun SearchScreen(
     historySession: String? = null,
     onClearHistory: () -> Unit,
     onEnqueue: (CatalogTrack) -> Unit,
+    /** The long press on a song: the menu of a playlist's rows. */
+    trackActions: (CatalogTrack) -> List<FluidContextAction> = { emptyList() },
     /** Opens the same track sheet the library rows open. */
     onTrackMenu: (CatalogTrack) -> Unit,
     onOpenContext: (SearchItem) -> Unit,
@@ -303,6 +306,7 @@ fun SearchScreen(
                             // to follow.
                             onClick = { onPlayTrack(historyTracks, historyTracks.indexOf(track).coerceAtLeast(0)) },
                             onMenu = { (onHistoryMenu ?: onTrackMenu)(track) },
+                            contextActions = { trackActions(track) },
                             explicit = track.explicit,
                             modifier = Modifier
                                 .testTag("search-history-row")
@@ -401,6 +405,7 @@ fun SearchScreen(
                             // share about it that the page does not do
                             // better.
                             onMenu = { onTrackMenu(track) },
+                            contextActions = { trackActions(track) },
                             badge = stringResource(R.string.lyrics_match)
                                 .takeIf { track.uri in state.results.lyricMatches },
                             explicit = track.explicit,
@@ -530,6 +535,7 @@ private fun ResultRow(
     round: Boolean,
     onClick: () -> Unit,
     onMenu: (() -> Unit)?,
+    contextActions: (() -> List<FluidContextAction>)? = null,
     /**
      * Why this row is here, when the title does not say it.
      *
@@ -583,6 +589,7 @@ private fun ResultRow(
         badge = menu,
         disclosure = false,
         onClick = onClick,
+        contextActions = contextActions,
         modifier = row,
     )
 }
