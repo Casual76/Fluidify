@@ -1873,7 +1873,10 @@ class SoloistPlayer(
         return queue.window().map { (song, source) -> itemData(0, song).mediaItem.let { item ->
             when {
                 source == "queue" -> manualItem(item)
-                source == "autoplay" || source?.contains(SoloistContexts.RECOMMENDED) == true -> item
+                // By what Soloist said of the song, not of the row: once played a row has no source left, and Smart
+                // Shuffle may mark a recommendation in its metadata only.
+                source == "autoplay" || source?.contains(SoloistContexts.RECOMMENDED) == true ||
+                    queue.chosenBySpotify(song.uri) || queue.isRecommended(song.uri) -> item
                 else -> withExtras(item, extras)
             }
         } }
