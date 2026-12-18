@@ -176,7 +176,8 @@ class SoloistLostListPlayerTest {
                 sender = object : SoloistQueueSender {
                     override fun linkInternalTrack() = linkTrack
                     override fun refusal() = refusal
-                    override fun playFailure(request: SoloistPlayRequest, expectedDevice: String?, current: () -> Boolean): String? {
+                    override fun playFailure(request: SoloistPlayRequest, expectedDevice: String?, current: (Boolean) -> Boolean): String? {
+                        if (!current(false)) return "superseded"
                         beforeAdmission()
                         return super<SoloistQueueSender>.playFailure(request, expectedDevice, current)
                     }
@@ -949,6 +950,88 @@ class SoloistLostListPlayerTest {
         assertEquals(3, r.plays.size)
         assertEquals(1, r.failures)
         assertFalse(r.player.isPlaying)
+    }
+
+    @Test fun firstPlay404OldEchoBeforeAdmissionCannotCancelTheRequestedPosition() = Rig(false).use { r ->
+        var observed = false
+        r.beforeAdmission = {
+            r.says(state("playing", track(2), 0, 0.0))
+            observed = true
+        }
+        r.player.stageHandover(items(1, 2, 3), 1, 90_000, "spotify:playlist:test", false, 0)
+        r.player.play()
+        r.settle()
+        assertTrue(observed)
+        assertEquals(1, r.plays.size)
+        assertEquals(90_000L, r.plays.single().positionMs)
+        assertFalse(r.player.isPlaying)
+    }
+
+    @Test fun firstPlay404DisconnectBeforeAdmissionRetriesOnceAfterAuth() = Rig(false).use { r ->
+        var disconnected = false
+        r.beforeAdmission = {
+            r.beforeAdmission = {}
+            r.disconnect()
+            disconnected = true
+        }
+        r.player.stageHandover(items(1, 2, 3), 1, 90_000, "spotify:playlist:test", false, 0)
+        r.player.play()
+        r.settle()
+        assertTrue(disconnected)
+        assertTrue(r.plays.isEmpty())
+        r.reconnect()
+        r.waitCommands(1_000)
+        assertEquals(1, r.plays.size)
+        assertEquals(90_000L, r.plays.single().positionMs)
+        assertEquals(0, r.failures)
+    }
+
+    @Test fun firstPlay404RemovingTheSelectionStartsItsSuccessorAtZero() = Rig(false).use { r ->
+        r.firstPlay404()
+        r.player.removeMediaItem(1)
+        r.waitCommands(1_000)
+        assertEquals(1, r.plays.size)
+        assertEquals(1, r.failures)
+        assertEquals(track(3), r.player.currentMediaItem?.mediaId)
+        assertEquals(0L, r.player.currentPosition)
+        assertEquals(0L, r.player.handover()!!.positionMs)
+    }
+
+    @Test fun firstPlay404HistoryOnlyCountsAfterPcm() = kotlinx.coroutines.test.runTest {
+        val context = RuntimeEnvironment.getApplication()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(context,
+            dev.lelonio.square.data.ListeningDatabase::class.java).build()
+        val history = dev.lelonio.square.data.ListeningRepository(context, db)
+        history.connect(dev.lelonio.square.data.HistoryAccount("soloist-fixture"))
+        Rig(withFocus = true).use { r ->
+            r.firstPlay404()
+            r.allowConnect = true
+            r.waitCommands(750)
+            r.says(state("playing", track(2), 0, 1.0))
+            val recorder = ListeningRecorder(history, this, { r.player },
+                { testScheduler.currentTime + 1_000 }, { testScheduler.currentTime })
+            try {
+                runCurrent()
+                advanceTimeBy(4_000)
+                SoloistTestFeed(r.audio).use { feed ->
+                    feed.write()
+                    assertTrue(r.audio.audioWriteRevision > 0)
+                    runCurrent()
+                    advanceTimeBy(3_000)
+                    runCurrent()
+                }
+                recorder.stop()
+                runCurrent()
+                recorder.awaitCheckpoints()
+                val access = history.session.value.access!!
+                assertEquals(3_000L, history.aggregate(access, 0, 100_000).measuredLocalMs)
+            } finally {
+                recorder.stop()
+                runCurrent()
+                recorder.awaitCheckpoints()
+                db.close()
+            }
+        }
     }
 
     @Test fun firstPlay404RetriesOnlyTheOriginalSelection() = Rig(false).use { r ->

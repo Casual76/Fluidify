@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import dev.lelonio.square.data.*
+import dev.lelonio.square.playback.soloist.SoloistPlayer
 import kotlinx.coroutines.*
 
 /** Service-owned acquisition; UI and remote controllers never manufacture measured minutes. */
@@ -125,7 +126,10 @@ class ListeningRecorder(
             artists = creditedArtists(metadata?.extras),
             artworkUrl = metadata?.artworkUri?.toString(), durationMs = player.duration.coerceAtLeast(0)) else null
         val tick = tickNow()
-        val event = sampler.sample(track, allowed && player.isPlaying && player.playbackState == Player.STATE_READY,
+        // A Connect echo can precede this song's first local PCM write.
+        val listening = allowed && player.isPlaying && player.playbackState == Player.STATE_READY &&
+            (player !is SoloistPlayer || player.audibleSince(0L))
+        val event = sampler.sample(track, listening,
             wallNow(), tick, occurrenceId?.let { "local:$it" })
         if (force || tick - lastSaved >= 5_000 || !allowed) { save(event); lastSaved = tick }
     }

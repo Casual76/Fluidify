@@ -38,8 +38,8 @@ fun interface SoloistQueueSender {
     fun play(request: SoloistPlayRequest): Boolean
 
     /** Null on success. A concurrent queue edit must not supply a Play's HTTP status. */
-    fun playFailure(request: SoloistPlayRequest, expectedDevice: String?, current: () -> Boolean): String? =
-        if (!current()) "superseded" else if (play(request)) null else refusal() ?: "unknown"
+    fun playFailure(request: SoloistPlayRequest, expectedDevice: String?, current: (writing: Boolean) -> Boolean): String? =
+        if (!current(true)) "superseded" else if (play(request)) null else refusal() ?: "unknown"
 
     /** Captured once, before the Play is queued on the command worker. */
     fun linkInternalTrack(): Boolean = true
@@ -216,6 +216,8 @@ class SoloistPlayer(
         @Volatile var watched = false
         /** The Play is on its way. Until then whatever Soloist says is about something else. */
         @Volatile var issued = false
+        /** A rejected command has its own bounded retry. Reconnect must not replay it as new. */
+        @Volatile var rejected = false
         /** When it left (wall clock, as Soloist's own). */
         @Volatile var issuedAt = 0L
         @Volatile var writes: Long? = null
@@ -383,7 +385,7 @@ class SoloistPlayer(
                     if (!reconnecting) {
                         // A socket dropped before the worker got to this
                         // Play. Its previous ticket is no longer usable.
-                        starting?.takeIf { !it.issued }?.let { start ->
+                        starting?.takeIf { !it.issued && !it.rejected }?.let { start ->
                             engine.controlTicket()?.let { dispatchStart(start, it) }
                         }
                     }
@@ -480,7 +482,7 @@ class SoloistPlayer(
     private fun dispatchStart(start: Start, ticket: Long, attempt: Int = 0, retryDevice: String? = null) {
         commands.trySend {
             if (starting !== start) return@trySend
-            if (attempt == 0 && (start.issued || ticket != engine.controlTicket())) return@trySend
+            if (attempt == 0 && (start.issued || start.rejected || ticket != engine.controlTicket())) return@trySend
             val request = start.request
             val device = localDevice
             if (attempt > 0 && (device == null || retryDevice != device || device != engine.status.value.deviceId ||
@@ -500,19 +502,38 @@ class SoloistPlayer(
                 start.watched = true
                 main.launch { watchStart(start) }
             }
-            start.writes = audio?.audioWriteRevision
-            start.issuedAt = System.currentTimeMillis()
-            start.issued = true
             val refusal = runCatching {
-                sender.playFailure(request, device) {
-                    (attempt == 0 || canResumeHere() && engine.inRegistrationWindow() &&
+                sender.playFailure(request, device) { writing ->
+                    val valid = (attempt == 0 || canResumeHere() && engine.inRegistrationWindow() &&
                         device == localDevice && device == engine.status.value.deviceId &&
                         !start.queueChanged && start.request === request) &&
                         ticket == engine.controlTicket() && playGeneration == start.generation && starting === start
+                    // Acceptance by the network policy is not a write. Until
+                    // this point even a playing echo of this URI is an old one.
+                    if (valid && writing) {
+                        start.writes = audio?.audioWriteRevision
+                        start.issuedAt = System.currentTimeMillis()
+                        start.issued = true
+                    }
+                    valid
                 }
             }.getOrElse { "unknown" }
             currentCoroutineContext().ensureActive()
-            if (playGeneration != start.generation || ticket != engine.controlTicket()) return@trySend
+            if (playGeneration != start.generation) return@trySend
+            if (refusal == "404") {
+                start.rejected = true
+                start.issued = false
+            }
+            if (ticket != engine.controlTicket()) {
+                // If the reconnect completed inside admission its two status
+                // edges may have been conflated. Recover only a known non-write.
+                if (!start.issued) main.launch {
+                    if (starting !== start || start.issued) return@launch
+                    if (start.rejected) handBack("Connection changed after refused Play", start)
+                    else engine.controlTicket()?.let { dispatchStart(start, it) }
+                }
+                return@trySend
+            }
             if (refusal != null) {
                 // A bare socket play(uri) drops the context, position and options.
                 main.launch {
@@ -1998,7 +2019,16 @@ class SoloistPlayer(
         if (!queue.shownInApp) return send(edits, ticket)
         // Held until play, or on its way: the whole list, or the first check, carries it.
         if (edits.any { it is SoloistCommand.Play }) return send(edits, ticket)
-        starting?.queueChanged = true
+        starting?.let { start ->
+            start.queueChanged = true
+            if (start.item != null && queue.appItem !== start.item &&
+                queue.shown().app?.none { it === start.item } == true) {
+                // A successor never inherits the removed occurrence's seek.
+                start.request = start.request.copy(positionMs = 0L)
+                askedAt = null
+                position = still(0L)
+            }
+        }
         if (queue.hasPending || starting != null) return
         verified = false
         changed = true

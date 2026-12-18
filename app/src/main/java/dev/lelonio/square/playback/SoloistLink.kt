@@ -131,11 +131,11 @@ class SoloistLink(
         override fun play(request: SoloistPlayRequest): Boolean =
             playFailure(request, null) { true } == null
 
-        override fun playFailure(request: SoloistPlayRequest, expectedDevice: String?, current: () -> Boolean): String? =
-            failureOf(expectedDevice, current) { device ->
+        override fun playFailure(request: SoloistPlayRequest, expectedDevice: String?, current: (Boolean) -> Boolean): String? =
+            failureOf(expectedDevice, { current(false) }) { device ->
                 val body = soloist.engine.connectPlay(request)
                 // Building a long page can take time after network admission.
-                check(current())
+                check(current(true))
                 NativeBridge.remoteCommand(device, body)
             }
 
