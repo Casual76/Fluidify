@@ -2140,8 +2140,8 @@ class SoloistPlayer(
     fun handover(): SoloistQueue.Handover<MediaItem>? {
         val index = queue.shown().index
         if (!queue.theirs || index < 0) return queue.handover(heardAt())?.let { it.copy(items = it.items.map(::given)) }
-        // Spotify's own choices after the end of their list are no songs of it.
-        val spotify = queue.window().map { it.second == "autoplay" }
+        // Spotify's own choices after the end of their list are no songs of it, even once played (no source left then).
+        val spotify = queue.window().map { (song, source) -> source == "autoplay" || queue.chosenBySpotify(song.uri) }
         val items = windowItems().filterIndexed { i, _ -> i == index || !spotify[i] }
         return SoloistQueue.Handover(items, index - spotify.take(index).count { it }, heardAt(), contextOf(items))
     }
