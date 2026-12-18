@@ -41,6 +41,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         private set
     private var previous: List<SoloistEntity> = emptyList()
     private var upcoming: List<SoloistQueueEntry> = emptyList()
+    internal val upcomingRows get() = upcoming.size
 
     private var list: List<T>? = null
     private var listIndex = 0

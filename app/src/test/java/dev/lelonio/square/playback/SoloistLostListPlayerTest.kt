@@ -3472,6 +3472,39 @@ class SoloistLostListPlayerTest {
         }
     }
 
+    /** The PC's playlist longer than the ten rows Soloist tells: all of it is shown, also after a song queued here. */
+    @Test fun aLongListOfThePcsIsShownWhole() = live { r, d ->
+        r.touch(listOf(1, 2, 3), at = 0, context = null)
+        r.waitMs(5_000)
+        r.pcPlays(d, (50..63).map(::track))
+        r.waitMs(8_000)
+        assertEquals((51..63).map(::track), r.coming().filterNot { "auto" in it })
+        r.addManual(9)
+        r.waitMs(8_000)
+        assertEquals(listOf(track(9)) + (51..63).map(::track), r.coming().filterNot { "auto" in it })
+        r.agrees(d)
+    }
+
+    /** After the PC's shuffle a song queued by hand is dragged among those of the playlist, as it is on screen. */
+    @Test fun aDragAfterThePcsShuffleIsSent() = live(FixtureSoloist(autoplay = 58, lagMs = 600, asSent = true)) { r, d ->
+        d.catalog[MIX] = tracks(1, 2, 3, 4, 5, 6, 7, 8)
+        r.touch((1..8).toList(), at = 0)
+        r.waitMs(5_000)
+        for (id in listOf(21, 22)) { r.addManual(id); r.waitMs(3_000) }
+        r.hear(d.live(SoloistMessages.setShuffle(true)))
+        r.waitMs(9_000)
+        val shown = r.coming()
+        assertEquals(tracks(21, 22), shown.take(2))
+        r.agrees(d, "shuffled")
+        // 21 after 22, before the first of the playlist in its new order.
+        val first = r.player.currentMediaItemIndex + 1
+        r.player.moveMediaItem(first, first + 1)
+        r.waitMs(5_000)
+        assertFalse(r.notes(), "edit not sent" in r.notes())
+        assertEquals(listOf(track(22), track(21)) + shown.drop(2), r.coming())
+        r.agrees(d, "dragged")
+    }
+
     /** Saved while it plays, the song queued by hand is not of the PC's playlist: it starts again as itself. */
     @Test fun aSongByHandAmongThePcsIsNotOfItsPlaylist() = live { r, d ->
         r.touch(listOf(1, 2, 3), at = 0, context = null)

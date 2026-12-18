@@ -1069,6 +1069,7 @@ class SoloistPlayer(
         val before = queue.current?.uri
         val indexBefore = queue.appIndex
         val lossesBefore = queue.losses
+        val rowsBefore = queue.upcomingRows
         // Where the music was, for a list Soloist turns out to have lost (SoloistQueue.lost).
         val preserveOrder = handoverOrder || managed || starting?.request?.internalList == true
         val changed = queue.onEvent(event, preserveHandoverOrder = preserveOrder,
@@ -1087,6 +1088,9 @@ class SoloistPlayer(
             send(SoloistCommand.Socket(SoloistMessages.getState()))
             check(window(event))
         } else if (event is SoloistEvent.QueueChanged) plan?.window = window(event)
+        // Soloist tells ten rows of its queue: its own on screen (somebody else's list) is asked for whole.
+        if (event is SoloistEvent.QueueChanged && !queue.shownInApp && event.upcoming.size == BROADCAST && rowsBefore > BROADCAST)
+            send(SoloistCommand.Socket(SoloistMessages.getQueue()))
         if (event is SoloistEvent.QueueChanged || event is SoloistEvent.PlaybackState || event is SoloistEvent.TrackChanged) completeNames()
         confirmStart(event)
         queue.current?.let {
@@ -2102,8 +2106,9 @@ class SoloistPlayer(
         main.launch {
             delay(ORDER_MS)
             if (playGeneration != generation || starting != null) return@launch
-            // Its own window is on screen (a song of another device, somebody else's list): it is asked for.
-            if (!queue.shownInApp) send(SoloistCommand.Socket(SoloistMessages.getQueue()))
+            // Soloist says nothing of its queue when the order changes: its window is asked for, the one
+            // on screen (somebody else's list) or the one the edits of a context go by (the uids around).
+            send(SoloistCommand.Socket(SoloistMessages.getQueue()))
             if (context && plays) check()
         }
     }
