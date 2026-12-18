@@ -1774,7 +1774,7 @@ internal fun TopBar(
     airPods: dev.lelonio.square.ui.airpods.AirPodsUiBinding? = null,
     badge: @Composable () -> Unit,
 ) {
-    val showAirPods = airPods?.state?.playerVisible == true
+    val showAirPods = airPods?.playerVisible == true
     val reduced = dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy.current.reducedMotion
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(

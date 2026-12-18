@@ -46,6 +46,20 @@ class ExternalBestEffortProvider(private val clock: AutomationClock) {
         transportRevision++; volumeRevision++
     }
 
+    internal inline fun candidates(
+        local: MediaCandidate?,
+        others: List<MediaCandidate>,
+        facts: () -> ExternalMediaFacts,
+    ): List<MediaCandidate> {
+        // Keep checking for competing players. Without one there is no
+        // external output to qualify, and no previous receipt can survive.
+        if (others.isEmpty()) {
+            invalidate()
+            return listOfNotNull(local)
+        }
+        return candidates(listOfNotNull(local) + others, facts())
+    }
+
     fun candidates(raw: List<MediaCandidate>, facts: ExternalMediaFacts): List<MediaCandidate> {
         // Pause history and live volume ownership have separate lifetimes. A manual pause
         // cannot inherit resume authority, but can retain the same C6 route for volume only.

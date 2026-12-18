@@ -165,7 +165,37 @@ class AirPodsUiBinding(
 
     /** Read in the caller's scope: the reader, not the holder, recomposes when it changes. */
     val state: AirPodsUiState get() = stateSource.value
+
+    // The title bars only choose a slot. Volume, diagnostic and charge changes
+    // must not rebuild them. The capsule also has its own, narrower read.
+    private val home = androidx.compose.runtime.derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) {
+        state.homeVisible
+    }
+    private val player = androidx.compose.runtime.derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) {
+        state.playerVisible
+    }
+    // A temporary test permit has a clock and can expire without a snapshot write.
+    private val testSession = androidx.compose.runtime.derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) {
+        state.functionalAuthority != null
+    }
+    internal val homeVisible get() = if (testSession.value) state.homeVisible else home.value
+    internal val playerVisible get() = if (testSession.value) state.playerVisible else player.value
+    private val charge = androidx.compose.runtime.derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) {
+        state.capsuleState()
+    }
+    internal val capsule get() = if (testSession.value) state.capsuleState() else charge.value
 }
+
+private fun AirPodsUiState.capsuleState() = AirPodsCapsuleState(
+    artworkChoice(), homeVisible, testAuthorized, capsuleBatteryReading(), freshBattery(BatteryCase)?.percent)
+
+internal data class AirPodsCapsuleState(
+    val choice: AirPodsArtworkChoice,
+    val homeVisible: Boolean,
+    val testAuthorized: Boolean,
+    val reading: CapsuleBatteryReading?,
+    val casePercent: Int?,
+)
 
 enum class LocalToggle { AUTOMATIONS, OTHER_APPS, BACKGROUND, EAR_PAUSE, EAR_RESUME, CA_DUCK, CA_PAUSE, CA_RELATIVE, HEAD_GESTURES, ALTERNATE_PACKETS, DISCONNECT_UNWORN }
 
@@ -237,7 +267,8 @@ fun mapAirPodsUiState(domain: AirPodsState, data: AirPodsRuntimeData, profileCon
 
 fun airPodsHeaderFits(availablePx: Float, markPx: Float, trailingPx: Float, capsulePx: Float, collapse: Float, gapPx: Float = 16f): Boolean =
 
-    listOf(availablePx, markPx, trailingPx, capsulePx, collapse, gapPx).all { it.isFinite() } &&
+    availablePx.isFinite() && markPx.isFinite() && trailingPx.isFinite() &&
+        capsulePx.isFinite() && collapse.isFinite() && gapPx.isFinite() &&
         capsulePx > 0f && gapPx >= 0f && collapse >= 0f && collapse < 0.08f &&
         availablePx >= markPx + trailingPx + capsulePx + gapPx
 
@@ -287,12 +318,12 @@ internal fun AirPodsUiState.sameScreenAs(next: AirPodsUiState): Boolean {
 /** Generic charge represents fresh earbuds only. Case charge always has an explicit label. */
 internal data class CapsuleBatteryReading(val percent: Int, val component: Int? = null)
 internal fun AirPodsUiState.capsuleBatteryReading(): CapsuleBatteryReading? {
-    val earbuds = listOf(4, 2).mapNotNull { component ->
-        freshBattery(component)?.percent?.let { component to it }
-    }
-    return when (earbuds.size) {
-        2 -> CapsuleBatteryReading(earbuds.minOf { it.second })
-        1 -> CapsuleBatteryReading(earbuds.single().second, earbuds.single().first)
-        else -> freshBattery(8)?.percent?.let { CapsuleBatteryReading(it, 8) }
+    val left = freshBattery(BatteryLeft)?.percent
+    val right = freshBattery(BatteryRight)?.percent
+    return when {
+        left != null && right != null -> CapsuleBatteryReading(minOf(left, right))
+        left != null -> CapsuleBatteryReading(left, BatteryLeft)
+        right != null -> CapsuleBatteryReading(right, BatteryRight)
+        else -> freshBattery(BatteryCase)?.percent?.let { CapsuleBatteryReading(it, BatteryCase) }
     }
 }

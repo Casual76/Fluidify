@@ -77,16 +77,16 @@ private const val CapsuleMaxFontScale = 1.3f
 fun AirPodsCapsule(binding: AirPodsUiBinding, modifier: Modifier = Modifier,
     backdrop: GlassBackdropState = currentGlassBackdrop()) {
     dev.lelonio.square.ui.RecompositionMark("airpods-capsule")
-    val s = binding.state
+    val s = binding.capsule
     // Where the capsule is, for the pane to grow from. A plain holder, not a state: it moves with
     // every layout of the player and is read only by the tap, so writing a snapshot state for it
     // on every frame of a scroll bought nothing (PRESTAZIONI.md, menu 2).
     val origin = remember { arrayOfNulls<Rect>(1) }
-    val choice = s.artworkChoice()
+    val choice = s.choice
     val live = choice.known && s.homeVisible
     val missing = stringResource(R.string.airpods_ui_missing)
     // Earbuds only under the earbuds: the case never stands in for them here, it has its own cell.
-    val earbuds = s.capsuleBatteryReading()?.takeIf { it.component != BatteryCase }
+    val earbuds = s.reading?.takeIf { it.component != BatteryCase }
     val earbudsText = earbuds?.let { reading ->
         val percent = stringResource(R.string.airpods_feature_percent, reading.percent)
         when (reading.component) {
@@ -95,7 +95,7 @@ fun AirPodsCapsule(binding: AirPodsUiBinding, modifier: Modifier = Modifier,
             else -> percent
         }
     } ?: missing
-    val caseText = s.freshBattery(BatteryCase)?.percent
+    val caseText = s.casePercent
         ?.let { stringResource(R.string.airpods_feature_percent, it) } ?: missing
     // One earbud reporting alone is drawn alone, with the picture of its own side.
     val earbudsPicture = when (earbuds?.component) {
@@ -105,7 +105,7 @@ fun AirPodsCapsule(binding: AirPodsUiBinding, modifier: Modifier = Modifier,
     }
     val title = stringResource(R.string.airpods_feature_settings_accessibility)
     val spokenBattery = stringResource(R.string.airpods_ui_capsule_battery,
-        if (s.testAuthorized) "TEST/NV" else capsuleBatteryLabel(s))
+        if (s.testAuthorized) "TEST/NV" else capsuleBatteryLabel(s.reading))
 
     FluidFloatingCapsule(
         modifier = modifier.testTag("airpods-home-capsule").onGloballyPositioned { origin[0] = it.boundsInWindow() },
@@ -149,8 +149,8 @@ private fun CapsuleCell(picture: Int, text: String, live: Boolean, known: Boolea
     }
 }
 
-@Composable private fun capsuleBatteryLabel(s: AirPodsUiState): String {
-    val reading = s.capsuleBatteryReading() ?: return stringResource(R.string.airpods_ui_missing)
+@Composable private fun capsuleBatteryLabel(reading: CapsuleBatteryReading?): String {
+    if (reading == null) return stringResource(R.string.airpods_ui_missing)
     val percent = stringResource(R.string.airpods_feature_percent, reading.percent)
     return when (reading.component) {
         BatteryLeft -> stringResource(R.string.airpods_ui_left_short) + " " + percent

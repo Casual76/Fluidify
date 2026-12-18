@@ -157,8 +157,9 @@ class AndroidMediaEnvironment(context: Context, private val local: LocalAirPodsM
                     else -> "SESSION_ACTIVE_ROUTE_UNOBSERVABLE"
                 })
         }
-        return this.external.candidates(listOfNotNull(localCandidate) + external,
-            facts(selected, call).copy(foreignDuckActive = localCandidate?.foreignDuckActive == true))
+        return this.external.candidates(localCandidate, external) {
+            facts(selected, call).copy(foreignDuckActive = localCandidate?.foreignDuckActive == true)
+        }
     }
 
     override fun observe(changed: () -> Unit): Closeable {
@@ -251,10 +252,14 @@ class AndroidMediaEnvironment(context: Context, private val local: LocalAirPodsM
         }, ContextCompat.RECEIVER_EXPORTED)
         fun observeVolume() {
             if (closed) return
-            val candidates = read()
-            external.currentTarget()?.let { t -> candidates.singleOrNull { it.target == t }?.volume?.let {
-                external.volumeObserved(t, it.current)
-            } }
+            // Only an existing external receipt needs synchronous correlation.
+            // The local observer still checks its own volume on every event.
+            if (external.currentTarget() != null) {
+                val candidates = read()
+                external.currentTarget()?.let { t -> candidates.singleOrNull { it.target == t }?.volume?.let {
+                    external.volumeObserved(t, it.current)
+                } }
+            }
             signal()
         }
         val volumeObserver = object : ContentObserver(handler) {

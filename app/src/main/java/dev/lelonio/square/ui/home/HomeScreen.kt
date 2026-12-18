@@ -286,8 +286,6 @@ fun HomeScreen(
                     if (filterName == Feed.WRAPPED.name) filterName = Feed.ALL.name
                 }
             }
-            val wrappedHub by dev.lelonio.square.data.wrapped.SpotifyWrapped.hub.collectAsState()
-            val wrappedHubLoading by dev.lelonio.square.data.wrapped.SpotifyWrapped.hubLoading.collectAsState()
             val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
             LaunchedEffect(filter) {
                 if (filter == Feed.WRAPPED) {
@@ -297,18 +295,6 @@ fun HomeScreen(
                 }
             }
             val wrappedLabel = stringResource(R.string.wrapped_chip)
-            val wrappedOwnTitle = stringResource(R.string.wrapped_for_you)
-            val wrappedFirstName = wrapped?.let { stringResource(R.string.wrapped_playlist, it.year) }.orEmpty()
-            val wrappedOtherName = stringResource(R.string.wrapped_playlist_n)
-            val wrappedShelves = remember(wrapped, wrappedHub, state.playlists, shelves) {
-                val offer = wrapped ?: return@remember emptyList()
-                val own = dev.lelonio.square.data.wrapped.WrappedHub.ownPlaylists(
-                    found = offer.playlists,
-                    known = state.playlists + shelves.flatMap { it.items } + wrappedHub.orEmpty().flatMap { it.items },
-                    neutralName = { n -> if (n == 1) wrappedFirstName else String.format(wrappedOtherName, offer.year, n) },
-                )
-                dev.lelonio.square.data.wrapped.WrappedHub.shelves(own, wrappedOwnTitle, wrappedHub.orEmpty())
-            }
             wrapped?.let { offer ->
                 // The engine's story viewer stays composed and opens with `visible` (F8.99).
                 dev.lelonio.square.ui.wrapped.WrappedStories(
@@ -471,7 +457,31 @@ fun HomeScreen(
                 // are a second, worse answer to the same question, printed
                 // underneath the first. They keep their own chips, so nothing
                 // is lost — only the pile on the front page.
-                val visibleShelves = shelves.filter { it.items.isNotEmpty() }
+                // Only the Wrapped page needs to join the three catalogues. Use
+                // the animated page's own filter so its exit keeps its content.
+                val wrappedHub = if (current == Feed.WRAPPED)
+                    dev.lelonio.square.data.wrapped.SpotifyWrapped.hub.collectAsState().value else null
+                val wrappedHubLoading = current == Feed.WRAPPED &&
+                    dev.lelonio.square.data.wrapped.SpotifyWrapped.hubLoading.collectAsState().value
+                val offer = wrapped
+                val wrappedShelves = if (current == Feed.WRAPPED && offer != null) {
+                    val title = stringResource(R.string.wrapped_for_you)
+                    val first = stringResource(R.string.wrapped_playlist, offer.year)
+                    val other = stringResource(R.string.wrapped_playlist_n)
+                    remember(offer, wrappedHub, state.playlists, shelves, title, first, other) {
+                        val own = dev.lelonio.square.data.wrapped.WrappedHub.ownPlaylists(
+                            found = offer.playlists,
+                            known = buildList {
+                                addAll(state.playlists)
+                                shelves.forEach { addAll(it.items) }
+                                wrappedHub.orEmpty().forEach { addAll(it.items) }
+                            },
+                            neutralName = { n -> if (n == 1) first else String.format(other, offer.year, n) },
+                        )
+                        dev.lelonio.square.data.wrapped.WrappedHub.shelves(own, title, wrappedHub.orEmpty())
+                    }
+                } else emptyList()
+                val visibleShelves = remember(shelves) { shelves.filter { it.items.isNotEmpty() } }
                 val ownFeed = visibleShelves.isEmpty()
                 val showReleases = (current == Feed.ALL && ownFeed) || current == Feed.RELEASES
                 val showArtists = (current == Feed.ALL && ownFeed) || current == Feed.ARTISTS
@@ -806,7 +816,7 @@ fun HomeScreen(
                     statusBar = statusBar,
                     collapse = { collapse },
                     airPods = airPods,
-                    airPodsRightPx = airPodsRightPx,
+                    airPodsRightPx = { airPodsRightPx },
                     restingTopPx = { restingTopPx },
                     contentTranslation = { overscroll.offsetPx },
                 )
@@ -862,7 +872,7 @@ private fun HomeTopBar(
     restingTopPx: () -> Float,
     contentTranslation: () -> Float,
     airPods: dev.lelonio.square.ui.airpods.AirPodsUiBinding? = null,
-    airPodsRightPx: Float = 0f,
+    airPodsRightPx: () -> Float = { 0f },
 ) {
     val density = LocalDensity.current
     var barLeftPx by remember { mutableFloatStateOf(0f) }
@@ -930,16 +940,24 @@ private fun HomeTopBar(
         // Centre in the remaining interval rather than attaching to the brand.
         val preferredGapPx = with(density) { 8.dp.toPx() }
         val markRightPx = restingLeftPx + lockupWidthPx
-        val trailingLeftPx = airPodsRightPx - barLeftPx
+        // A tab transition moves both window coordinates together. Only the
+        // gap matters here, and Home itself need not observe either coordinate.
+        val trailingLeftPx by remember(airPodsRightPx) {
+            derivedStateOf { airPodsRightPx() - barLeftPx }
+        }
         val rawRoomPx = trailingLeftPx - markRightPx
         val gapPx = ((rawRoomPx - with(density) { 96.dp.toPx() }) / 2f).coerceIn(0f, preferredGapPx)
         val roomPx = rawRoomPx - 2 * gapPx
         val capsuleWidthPx = minOf(with(density) { 120.dp.toPx() }, roomPx)
         val capsuleStartPx = (markRightPx + trailingLeftPx - capsuleWidthPx) / 2f
-        if (lockupWidthPx > 0f && airPods?.state?.homeVisible == true &&
+        if (lockupWidthPx > 0f && airPods?.homeVisible == true &&
             capsuleWidthPx >= with(density) { 96.dp.toPx() } &&
-            dev.lelonio.square.ui.airpods.airPodsHeaderFits(
-                trailingLeftPx, markRightPx, 0f, capsuleWidthPx, collapse(), 2 * gapPx)) {
+            remember(trailingLeftPx, markRightPx, capsuleWidthPx, collapse, gapPx) {
+                derivedStateOf {
+                    dev.lelonio.square.ui.airpods.airPodsHeaderFits(
+                        trailingLeftPx, markRightPx, 0f, capsuleWidthPx, collapse(), 2 * gapPx)
+                }
+            }.value) {
             dev.lelonio.square.ui.airpods.AirPodsCapsule(airPods,
                 Modifier.width(with(density) { capsuleWidthPx.toDp() })
                     .then(Modifier.offset {

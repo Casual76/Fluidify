@@ -46,7 +46,11 @@ class Corrective8MediaRuntimeTest {
         var applyImmediately = true
         var configureCount = 0
         override fun configureExternal(enabled: Boolean) { configureCount++; provider.configure(enabled) }
-        override fun read() = provider.candidates(listOfNotNull(main.takeIf { present }, extra), facts)
+        var reads = 0
+        override fun read(): List<MediaCandidate> {
+            reads++
+            return provider.candidates(listOfNotNull(main.takeIf { present }, extra), facts)
+        }
         override fun observe(changed: () -> Unit): Closeable {
             observer = changed; registrations.add(changed)
             return Closeable { if (observer === changed) observer = null }
@@ -119,6 +123,24 @@ class Corrective8MediaRuntimeTest {
         fun volumes() = env.sent.filter { it.first == MediaAction.SET_VOLUME }.map { it.second }
         fun step(ms: Long = 150) { now += ms; queue.fire(); queue.drain() }
         fun complete() { env.apply(env.awaiting.removeFirst()); queue.drain() }
+    }
+
+    @Test fun aBurstRereadsOnceAndManualPauseStillRevokesResume() {
+        for (external in listOf(false, true)) {
+            val r = Rig(external)
+            val before = r.env.reads
+            repeat(40) { r.env.observer!!.invoke() }
+            r.queue.drain()
+            assertEquals(1, r.env.reads - before)
+            r.pause()
+            repeat(20) { r.env.observer!!.invoke() }
+            r.now++
+            r.env.manualPause()
+            r.queue.drain()
+            r.core.ear(EarState.BOTH)
+            r.queue.drain()
+            assertEquals(listOf(MediaAction.PAUSE), r.actions())
+        }
     }
 
     @Test fun liveEarBeforeFirstPlaybackStillPausesOnFirstRemoval() {

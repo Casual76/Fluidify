@@ -6,6 +6,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ExternalBestEffortProviderTest {
+    @Test fun noOtherSessionSkipsTopologyAndRevokesThePreviousTarget() {
+        val f = Fixture()
+        f.enable()
+        val local = f.raw.single().copy(local = true)
+        var queries = 0
+        fun facts(): ExternalMediaFacts { queries++; return f.facts }
+        assertNotNull(f.p.currentTarget())
+        assertEquals(listOf(local), f.p.candidates(local, emptyList(), ::facts))
+        assertNull(f.p.currentTarget())
+        assertTrue(f.p.candidates(null, emptyList(), ::facts).isEmpty())
+        assertEquals(0, queries)
+        assertTrue(f.p.candidates(null, f.raw, ::facts).single().routedToPair)
+        assertEquals(1, queries)
+    }
+
     private class Fixture {
         var now = 0L
         val p = ExternalBestEffortProvider(AutomationClock { now })

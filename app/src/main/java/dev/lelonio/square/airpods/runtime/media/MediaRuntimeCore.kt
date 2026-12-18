@@ -116,9 +116,16 @@ class MediaRuntimeCore(
             value.conversationVolumePercent), s.generation)
         val captured = epoch
         val input = coordinator.status().inputEpoch
-        observer = environment.observe { queue.post {
-            if (captured == epoch) refresh(input)
-        } }
+        // A single event (route, volume, player) often arrives on several
+        // observers in the same main-loop turn. The callback has no payload.
+        // Only coalesce pending reads, never ear events, receipts or commands.
+        val pendingRead = java.util.concurrent.atomic.AtomicBoolean()
+        observer = environment.observe {
+            if (pendingRead.compareAndSet(false, true)) queue.post {
+                pendingRead.set(false)
+                if (captured == epoch) refresh(input)
+            }
+        }
         refresh(input)
     }
 

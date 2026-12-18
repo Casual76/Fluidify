@@ -34,6 +34,19 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+
+// Each StateFlow has a value immediately. A refresh samples the whole host under
+// its mutex, so one pending read covers every change during the previous read.
+// Only screen invalidations belong here, never a command or a notice.
+internal suspend fun observeAirPodsScreen(
+    sources: List<StateFlow<*>>,
+    refresh: suspend () -> Unit,
+) {
+    combine(sources) { Unit }.conflate().collect { refresh() }
+}
 
 /**
  * The earbuds' host as the app holds it: one object per host, made once.
@@ -190,14 +203,13 @@ internal fun rememberAirPodsHostBinding(
     LaunchedEffect(host) { host.notices.collect { currentNotify.value(it) } }
     LaunchedEffect(host, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            launch { host.profileReady.collect { host.refresh() } }
-            launch { host.owner?.state?.collect { host.refresh() } }
-            launch { host.owner?.runtime?.collect { host.refresh() } }
-            // Cold profile completion can require Settings after the original dispatch returned.
-            launch { host.owner?.audioProfile?.collect { host.refresh() } }
-            launch { host.owner?.audioResult?.collect { host.refresh() } }
-            launch { host.owner?.volume?.collect { host.refresh() } }
-            launch { host.owner?.diagnostics?.records?.collect { host.refresh() } }
+            launch {
+                val owner = host.owner
+                observeAirPodsScreen(listOfNotNull(
+                    host.profileReady, owner?.state, owner?.runtime, owner?.audioProfile,
+                    owner?.audioResult, owner?.volume, owner?.diagnostics?.records,
+                )) { host.refresh() }
+            }
             // Battery freshness has one exact deadline per current sample. Head samples do not
             // reach this state; there is no global one-second refresh or graph history copy.
             launch {
