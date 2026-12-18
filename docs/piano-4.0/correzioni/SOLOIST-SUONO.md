@@ -789,23 +789,81 @@ Protezioni rimaste, ciascuna per un caso vero:
 - **Finestra tagliata:** con 80 righe che finiscono con un brano a mano non nostro, può essercene altri dopo. Non si sostituisce niente.
 - **Copia successiva in testa:** con A-A-B, una riga nostra uguale al brano scelto non vale come conferma.
 
+### Dopo la revisione
+
+La revisione (`docs/piano-4.0/revisioni/SOLOIST8.md`, `9aac3396`) ha trovato dodici rilievi, R1 bloccante. Il suo ramo è entrato con un avanzamento veloce. Le sue 15 prove, 14 in `SoloistLostListPlayerTest` e una in `SoloistPcmTest`, falliscono su `363f959e` e ora passano. Sono identiche a `9aac3396`: nessuna è stata cambiata.
+
+| Rilievo | Correzione | Prova |
+|---|---|---|
+| **R1 · bloccante**, la scelta del PC resta dietro ai giri della ricerca | La lista è nostra finché Soloist suona il contesto che gli abbiamo dato, o un brano nostro. Se Soloist nomina un altro contesto, o suona un brano che non è nostro né scelto da Spotify dopo la fine, la lista è lasciata. Si tolgono solo le righe `fluidify-s2-`, il rifornimento si ferma e si mostra la coda di Soloist. Con Ripeti acceso il Ripeti del dispositivo torna dopo la pulizia, così la playlist del PC gira. Non contano come «altrui»: fine della lista con le scelte di Spotify, brani messi a mano, un contesto dato come `linked`, notizie in ritardo di una scelta nostra precedente. In dubbio l'app chiede lo stato e intanto tace (1 s). | `revisione8_iGiriDellaRicercaNonRestanoDavantiAllaPlaylistDelPc`, `revisione8_laRicercaNonRestaDavantiAllaPlaylistDelPc`, `revisione8_laPlaylistDelPcNonDiventaLaNostraRicerca`; `aPlaylistChosenOnThePcPlaysAloneAndGoesRound`, `aChoiceOnThePcBeforeTheQueueIsSettledStaysOnSoloist`, `aPlaylistChosenOnThePcIsSeenWithoutItsNameToo`, `thePcsQueueByHandSurvivesOurCleanup`; controlli: `ourOwnListIsNotTakenForSomebodyElses` (quattro modi di nominare il contesto, ricerca e playlist, con e senza Ripeti), `lateNewsOfTheListBeforeIsNotSomebodyElsesChoice` |
+| **R7**, la playlist del PC con un brano in comune non si vede | Stessa correzione: con un contesto altrui si mostra la finestra di Soloist, anche se il brano è nella lista. Toccando una sua riga, quella coda diventa la lista. Salvata, perde le scelte di Spotify dopo la fine. Un brano messo a mano resta «a mano», non «della playlist del PC». | `revisione8_laPlaylistDelPcSiVedeAncheSeIlBranoENellaNostra`; `aRowOfThePcsQueueStartsThatQueue`, `aSongByHandAmongThePcsIsNotOfItsPlaylist`, `aSongByHandGoneAmongThePcsDoesNotComeBack` |
+| **R2**, i brani che solo il server conosce non hanno durata | Durata nei metadati. I brani senza nome o senza durata si completano dal catalogo, una richiesta per gruppo, con un ricordo di 500 brani. Hanno anche collegamenti ad artista e album e provenienza (`CONTEXT_LABEL`). | `revisione8_ilBranoDelServerHaDurataEProvenienza`; `theirSongsHaveTheirLinksToo`, `SoloistLogTest` |
+| **R3**, il brano tolto torna alla riapertura | Quando il contesto cade, le righe escono senza `CONTEXT_ORDERED`: la riapertura e librespot suonano la lista, non la playlist. Lo stesso per l'ordine del dispositivo adottato se manca un brano tolto, da qui o dal PC. Un altro ordine della stessa playlist (casuale) non è una modifica. | `revisione8_ilBranoToltoDallaPlaylistNonTornaRiaprendo`; `aSongTakenOutHereStaysOut`, `aSongTakenOutOnThePcStaysOut`; controllo: `anotherOrderOfThePlaylistIsNoEdit` |
+| **R4**, due Avanti veloci portano a librespot | Si contano gli Avanti senza risposta (10 s al massimo), non un brano solo. | `revisione8_dueAvantiVelociDopoUnToccoSbagliatoRestanoSuSoloist`; `quickStepsThroughAWithdrawnSongStayOnSoloist` |
+| **R5**, tocchi ravvicinati presi per «brano mancante» | Al primo segno di un altro brano si tace e si chiede lo stato, subito, a 1 s e a 3 s. È certo se nulla suonava prima, se lo stato nomina il contesto appena dato, se Soloist annuncia il brano sostituito, o se l'altro brano è ancora lì dopo 1 s (3 s se è quello che suonava, e solo se è ripartito dall'inizio). `missing` si scrive solo dopo, e si cancella se poi quel contesto suona il brano. **Guardia separata** contro il giro di Play: il secondo Play va senza contesto e vale una volta sola. Una lista che va riga per riga si salva senza «contesto in ordine». | `revisione8_loStatoDelBranoAppenaPartitoNonFaRipartireIlSecondoTocco`, `revisione8_lAnnuncioDiUnAvantiNonVuolDireCheIlBranoToccatoManca`; `aDeviceThatNeverStartsTheSongAskedIsNotAskedForever`, `theSongTouchedStartsSoonAlsoWhileAnotherListPlays`, `nextAtOnceToASongTheirListLacks`, `aListGoneRowByRowIsSavedWithoutItsContext`; controllo: `aSlowPlayIsNotAskedTwice` |
+| **R6**, il tasto del casuale cambia e la coda no | Sulle liste dell'app (ricerche, liste riga per riga, passaggi da librespot) il casuale mescola qui il resto della lista, e spento rimette l'ordine di partenza. Una lista toccata col casuale acceso parte mescolata. L'ordine di partenza va anche nella coda salvata e a librespot. Il casuale di una playlist resta del dispositivo. | `revisione8_ilCasualeSuUnaRicercaFaQualcosa`, `revisione8_spegnereIlCasualeDopoIlPassaggioRimetteLOrdine`; `shuffleOnASearchShufflesItAndTurningItOffPutsItBack`, `aListTouchedWithShuffleOnIsShuffled`, `aShuffledHandoverKnowsTheOrderItHad` |
+| **R8**, 8 s di silenzio su un brano non disponibile | `playback_error`, «failed to parse playlist link» e «rejecting play request» mentre si aspetta la partenza: subito a librespot. Se c'è un Play ritirato in giro, l'errore potrebbe essere suo: si aspettano 2 s, e si passa solo se non arriva musica. | `revisione8_unErroreDiRiproduzioneNonSonoOttoSecondiDiSilenzio`; `theRefusalOfAWithdrawnPlayDoesNotStopTheNewOne`; controllo: `anErrorOfAnotherKindDoesNotLeaveSoloist` |
+| **R9**, l'orologio prende una lettura tarda per una traccia nuova | `SoloistOutput` dice quando crea una traccia (`MusicClock.onTrackMade`). Un numero più basso non vuol più dire niente. | `revisione8 una lettura della testina arrivata tardi non e' un'altra traccia`; `a track made again by a write counts from zero and the place goes on` (`SoloistAudioTest`) |
+| **R10**, un Avanti spegne il casuale del PC | Il Play porta casuale e Ripeti come li ha detti Soloist per ultimo, se l'app non ha chiesto altro dopo. | `revisione8_unAvantiNonSpegneIlCasualeDelPc`; `aNextDoesNotUndoThePcsRepeat` |
+| **R11**, un brano solo con Ripeti e un brano a mano | Il giro conta anche il brano solo quando in testa c'è un brano a mano. | `revisione8_unBranoSoloTornaDopoQuelloAMano` |
+| **R12**, nomi dei brani dopo l'uscita dall'account | `named` si svuota con l'account. | `theNamesOfTheSongsGoWithTheAccount` (`SoloistEngineTest`) |
+| **Non verificato**, coda che cambia sotto il dito | Il trascinamento tiene la riga presa per chiave, non per indice: se la coda cambia durante il gesto (un brano che finisce, una riga tolta dal PC, un brano aggiunto davanti) si sposta la stessa riga. Una sola mossa alla volta. | `QueueDragTest` (4 prove) |
+
+**Il finto Soloist.** `FixtureSoloist` è meno gentile nei cinque punti del revisore:
+
+1. Un Play dell'app su una playlist o un album senza lista del server riceve la nostra lista più un brano suo, in fondo. I Play del PC restano come inviati. Le prove di prima che confrontano la lista esatta, 16 di `SoloistLostListPlayerTest` e il dispositivo di `PlaybackServiceReviewTest`, usano `asSent = true`: il loro scopo non è il brano mancante. Le prove della revisione non sono toccate.
+2. Le risposte possono arrivare in ritardo (`replyMs`), sempre nell'ordine.
+3. Il PC può scegliere una playlist (`pcPlays`), senza cambiare casuale e Ripeti.
+4. `get_queue` dà i nomi solo alle prime 10 righe, prima e dopo.
+5. `seededGesturesOnADeviceWithAListOfItsOwn` usa il casuale anche nelle ricerche, fa scegliere playlist al PC e ha risposte in ritardo di 0, 150 o 400 ms.
+
+Con queste aggiunte le sequenze casuali hanno trovato otto difetti, tutti corretti con una prova propria:
+
+- un Avanti subito dopo un tocco, con il brano che manca alla lista del server, preso per l'eco del Play ritirato;
+- il casuale sulla lista del PC, senza che l'app chiedesse la coda nuova;
+- le scelte di Spotify salvate come brani della playlist del PC;
+- un brano a mano salvato come brano della playlist del PC, che alla riapertura faceva partire il primo della playlist;
+- un brano a mano tolto o ascoltato mentre suonava la lista del PC, rimesso in coda dalla lista toccata dopo;
+- una lista riga per riga salvata col suo contesto, che alla riapertura rifaceva il giro del brano sbagliato;
+- dopo un casuale del PC su una playlist, la finestra di Soloist ferma a prima: un brano a mano trascinato tornava indietro;
+- una playlist del PC più lunga di 10 righe, mostrata tagliata dopo un brano messo in coda da qui.
+
+**Una prova cambiata, e perché.** In `seededGesturesOnADeviceWithAListOfItsOwn` l'attesa dopo un tocco passa da 1,5 s a 3,5 s più quattro volte il ritardo delle risposte. Se il brano sbagliato è quello che già suonava ed era appena partito, una ripartenza non si distingue da un Play lento: per R5 si aspettano 3 s, in silenzio. La prova voleva 1,5 s, meno della regola. Fuori dalle sequenze casuali è cambiata solo `another track of Android's, or music thrown away, does not move the place back` in `SoloistPcmTest`: con R9 la traccia nuova va annunciata da chi la crea, e la prova ora lo fa.
+
+**Le sei protezioni che nessuna prova vedeva.** Ognuna ha la sua prova. Tolta una alla volta, la sua prova cade:
+
+| Protezione tolta | Prova | Esito senza la protezione |
+|---|---|---|
+| Rifornimento dei giri a metà, scrivendo a ogni brano | `protectionRepeatingListsAreFilledAgainAtHalf` | 121 scritture |
+| Rifornimento dei giri a metà, solo a coda vuota | stessa | la coda arriva vicino alla fine |
+| Contesto altrui non adottato | `protectionTheirContextIsNotTakenIntoOurs` | cade |
+| Brano fuori contesto (`inContext`) | `protectionASongQueuedOnThePcDoesNotRewriteOurList` | la lista prende 70 righe |
+| Finestra tagliata a 80 in `poll` | `protectionNoWriteOverAQueueLongerThanConnectShows` | scrittura su 79 righe |
+| Fotografia più vecchia della finestra WebSocket | `protectionAPictureOlderThanTheWindowIsNotTheQueue` | 80 righe perse |
+| Brano successivo quando Soloist si ferma | `protectionTheNextSongWhenSoloistStops` | cade |
+
 ### Scelte e limiti
 
-- Con Ripeti tutto su una ricerca, il PC mostra Ripeti spento: i giri li fa l'app. Se lo accende il PC, l'app lo segue.
+- Con Ripeti tutto su una ricerca, il PC mostra Ripeti spento: i giri li fa l'app. Se lo accende il PC, l'app lo segue. Se il PC sceglie un'altra playlist, il Ripeti del dispositivo torna acceso dopo la pulizia, e la playlist del PC gira da sé.
 - Una playlist in casuale, ordinata o modificata a mano, che passa da librespot a Soloist va brano per brano: l'ordine è quello mostrato, ma la cronologia di Spotify non la registra come playlist.
-- Un brano toccato e non disponibile passa per la lista brano per brano, poi per librespot dopo 8 s.
+- Un brano toccato e non disponibile passa per la lista brano per brano. Se Soloist risponde con un errore di riproduzione si va subito a librespot, altrimenti dopo 8 s. Non è verificato quando il Soloist vero manda `playback_error`.
+- Se alla lista del server manca il brano toccato e suonava proprio il suo primo brano, appena partito, una ripartenza non si distingue da un Play lento: fino a 3 s di silenzio, poi parte il brano toccato.
 - In una playlist, un brano trascinato tra «in coda» e «dalla playlist» torna al suo posto. Una modifica che si perde torna com'era dopo 20 s.
 - Se il PC svuota tutta la coda di una ricerca, i brani tornano. Togliere singole righe invece vale.
-- Accendere il casuale durante una ricerca su Soloist non ne cambia l'ordine.
-- Una lista di un solo brano, partita da un brano a mano con Ripeti tutto, non ricomincia.
 - Oltre le 80 righe, il resto in casuale si conosce solo quando entra nella finestra.
-- **Non chiuso:** un altro brano scelto dal PC con la coda ancora da sistemare, circa un secondo, passa ancora a librespot. In quel momento non si distingue da un residuo.
+- Una modifica mentre la coda del dispositivo è più lunga delle 80 righe che Connect mostra non si scrive: quella scelta passa a librespot, e la coda del dispositivo resta com'è.
+- Se il PC sceglie la stessa playlist che suona qui, la lista resta nostra: non si distingue. Il contesto in `playback_state` segue il formato documentato, ma sul telefono non è mai stato visto. Senza, la scelta del PC si riconosce solo da un brano che non è nostro.
+- Il casuale di una lista dell'app la mescola qui. Il casuale di una playlist resta del dispositivo, e dopo il passaggio da librespot la playlist va brano per brano.
+- Il trascinamento tiene la riga per chiave nel pannello. Fra il pannello e il servizio, nello stesso processo, il comando porta ancora l'indice: resta una finestra di pochi millisecondi.
+- I nomi dei brani oltre la decima riga vengono dal catalogo, con una richiesta. Non è verificato se `get_queue` sul telefono ne dia di più.
 - Artisti e album in Cerca non hanno un menu con la pressione lunga. Togliere un brano dai recenti resta nei tre punti e nello scorrimento.
 
 ### Prossima prova sul telefono
 
 | Cosa fare | Cosa deve succedere | Riga del registro |
 |---|---|---|
+| **Ricerca di 3 brani con Ripeti tutto, poi dal PC una playlist sul telefono** | Suona la playlist del PC, nel suo ordine e fino in fondo, e poi ricomincia. Nessun brano della ricerca torna. L'app mostra la coda di Soloist | `somebody else's choice plays, the list here is let go`; nella riga `playback_state` del registro completo `context` passa da `track #n` a `playlist #m` |
+| La stessa cosa senza Ripeti, e con una playlist nostra al posto della ricerca | Come sopra; senza Ripeti alla fine arrivano le scelte di Spotify | come sopra |
 | Un brano, 3 minuti con pausa, salto e testi | La barra segue la musica fino in fondo | nessuna |
 | Un Mix: toccare un brano qualsiasi | Parte quello, e la coda è quella che poi suona | `the device's list differs rows=x/y unknown=n`, oppure `another song than the one asked started, the list goes row by row` |
 | Lo stesso brano un'altra volta | Parte subito, senza il silenzio iniziale | non deve ripetersi `another song than the one asked started` |
@@ -816,22 +874,32 @@ Protezioni rimaste, ciascuna per un caso vero:
 | Scegliere due brani di fila mentre suona | La qualità non cambia | `playback_changed` con `buffering` subito dopo la scelta confermerebbe il difetto corretto |
 | Mettere in pausa e attendere un minuto | `dumpsys audio` non ha tracce avviate di Fluidify | nessuna |
 | Cerca: pressione lunga su un brano | Si apre il menu, il brano non parte | nessuna |
+| Casuale acceso e spento su una ricerca | L'ordine cambia, e spento torna quello di prima | nessuna |
+| Togliere un brano da una playlist, chiudere e riaprire l'app | Il brano resta tolto | nessuna |
+| Toccare un brano non disponibile nel Paese | Parte subito con librespot, o al massimo dopo 8 s | `leaving Soloist reason="Soloist cannot play it"`: annotare dopo quanto |
 
-Ogni `leaving Soloist reason="…"` è un ritorno a librespot e va conservato. Da segnalare anche un tipo di evento nuovo, come `position_sync` o `context_changed`: finora il Soloist vero non ne ha mandati.
+Ogni `leaving Soloist reason="…"` è un ritorno a librespot e va conservato. Da segnalare anche un tipo di evento nuovo, come `position_sync` o `context_changed`: finora il Soloist vero non ne ha mandati. Da guardare anche se `get_queue` dà i nomi oltre la decima riga.
 
 ### Prove sulla VM
 
-Corse complete su `12b10329`, l'ultimo commit del codice:
+**Dopo la revisione**, corse complete sull'unione con `origin/t3/fluidify-4` (`a01b5467`: morph dei tasti e AirPods giro 8). L'unione non ha avuto conflitti.
 
 | Corsa | Superate | Classi | Durata | Attesa in coda |
 |---|---|---|---|---|
-| `sg8-con` | **3.870 su 3.870** | 480 | 29 min 7 s | 26 min 15 s |
-| `sg8-senza` | **3.423 su 3.423** | 429 | 20 min 46 s | 26 min 39 s |
-| `cargo test --lib` in `native/` | **76 su 76** | — | 18,34 s | — |
+| `sg8-con` | **3.974 su 3.982** | 485 | 21 min 10 s | 2 min 39 s |
+| `sg8-senza` | **3.524 su 3.532** | 434 | 19 min 40 s | 0 |
+| `cargo test --lib` in `native/` | **76 su 76** | — | 18,29 s | — |
 | `python3 tests/test_soloist_contracts.py` | **5 su 5** | — | — | — |
 
-Nessun errore e nessuna prova saltata. Con Soloist: 3.219 prove dell'app, 286 di soloist, 204 di Wear, 97 di wear-protocol, 64 di core.
+APK, manifest e moduli `core`, `soloist`, Wear e wear-protocol sono verdi: 64, 289, 204 e 97 prove. Le 8 cadute sono le stesse nelle due corse, e nessuna è di Soloist:
 
-I punti 2, 3, 4 e gran parte del 5 sono in un commit solo, `01dcc6f6`: riscrivono lo stesso codice e non si potevano separare.
+- **6 del morph:** `MorphAirPods8ReviewTest.thePanelUnderAFinger`, `thePanelUnderAQuickFinger` e `thePanelUnderAFingerWithReducedMotion`, e `MorphAirPods8RecheckTest.aPanelMovedSlowly`, `aPanelMovedInSteps` e `aPanelMovedSlowlyWithReducedMotion`. Rileggono l'immagine appena scattata, ma Roborazzi la scrive solo con `-Proborazzi.test.record=true`: in una cartella `build` pulita il file resta vuoto e la lettura dà `null`. Sul risultato unito passano tutte e 35 le prove delle due classi con quel parametro, e poi anche senza, finché le immagini restano su disco.
+- **`ProblemReportsUiTest.problemReportOpensFromItsRowAndOffersLocalZipPreparation`** e **`ArtworkColorTest.uncachedTrackKeepsThePreviousSeedAndPaletteUntilItsCoverArrives`**, sotto il carico della corsa intera. Da sole passano. Su `origin/t3/fluidify-4` senza questo ramo cadono uguali (`sg8-base`, senza Soloist: 2 cadute, proprio queste).
 
-Il binario di Soloist non è stato eseguito sulla VM. AirPods, impostazioni, Libreria, `engine/`, `native/`, manifest di distribuzione, Pathfinder e icona sono invariati. In `SquareApp.kt` sono cambiate solo le righe del menu dei brani, spostate in `TrackContextActions.kt`. In `core` cambiano `PlayQueue.kt` e `LibrespotPlayer.kt`, solo per dire se la coda è ancora la playlist nel suo ordine.
+Nessuna prova saltata.
+
+Prima della revisione, su `12b10329`: con Soloist 3.870 su 3.870, senza 3.423 su 3.423, Rust 76 su 76, contratti 5 su 5. I punti 2, 3, 4 e gran parte del 5 sono in un commit solo, `01dcc6f6`: riscrivono lo stesso codice e non si potevano separare.
+
+Corse mirate dopo la revisione: `SoloistLostListPlayerTest` con `PlaybackServiceReviewTest`, 236 prove, verdi tre volte di fila, ciascuna con i 210 giri delle sequenze casuali. Ogni correzione trovata dalle sequenze ha una prova propria: senza la correzione fallisce, con la correzione passa.
+
+Il binario di Soloist non è stato eseguito sulla VM. AirPods, impostazioni, Libreria, `engine/`, `native/`, manifest di distribuzione, Pathfinder e icona sono invariati dal mio lavoro. Prima della revisione, in `SquareApp.kt` sono cambiate solo le righe del menu dei brani, spostate in `TrackContextActions.kt`, e in `core` `PlayQueue.kt` e `LibrespotPlayer.kt`, solo per dire se la coda è ancora la playlist nel suo ordine. Dopo la revisione, fuori da `soloist/`, cambiano solo `PlaybackService.kt` (l'ordine di partenza nella coda salvata), `SoloistLink.kt` (i brani chiesti al catalogo) e `PlayerPanel.kt` (il trascinamento).
