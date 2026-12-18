@@ -986,6 +986,29 @@ class SoloistLostListPlayerTest {
         assertEquals(0, r.failures)
     }
 
+    @Test fun firstPlay404ReconnectBeforeAdmissionCannotReplayARemovedSelection() = Rig(false).use { r ->
+        var disconnected = false
+        r.beforeAdmission = {
+            r.beforeAdmission = {}
+            r.player.removeMediaItem(1)
+            r.disconnect()
+            disconnected = true
+        }
+        r.player.stageHandover(items(1, 2, 3), 1, 90_000, "spotify:playlist:test", false, 0)
+        r.player.play()
+        r.settle()
+        assertTrue(disconnected)
+        r.reconnect()
+        r.waitCommands(1_000)
+        assertEquals(emptyList<SoloistPlayRequest>(), r.plays)
+        assertEquals(1, r.failures)
+        assertEquals(track(3), r.player.currentMediaItem?.mediaId)
+        val saved = r.player.handover()!!
+        assertEquals(listOf(track(1), track(3)), saved.items.map { it.mediaId })
+        assertEquals(1, saved.index)
+        assertEquals(0L, saved.positionMs)
+    }
+
     @Test fun firstPlay404RemovingTheSelectionStartsItsSuccessorAtZero() = Rig(false).use { r ->
         r.firstPlay404()
         r.player.removeMediaItem(1)

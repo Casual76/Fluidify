@@ -205,6 +205,7 @@ class SoloistPlayer(
     private class Start(
         @Volatile var request: SoloistPlayRequest,
         val generation: Long,
+        private val initialTicket: Long,
         /** The chosen occurrence, whatever Soloist says meanwhile. */
         val item: MediaItem?,
         /** The song in front before this Play: its late echoes are not the new one's. */
@@ -224,6 +225,11 @@ class SoloistPlayer(
         @Volatile var confirmed = false
         /** The originally rejected page must never replace a newly edited queue. */
         @Volatile var queueChanged = false
+        @Volatile var removed = false
+        // A reconnect can repeat an unsent Play with attempt == 0. Its
+        // original page is no more current than a rejected HTTP request.
+        fun obsolete(ticket: Long, attempt: Int) =
+            removed || (queueChanged && (attempt != 0 || ticket != initialTicket))
         /** Another song is sounding meanwhile: not a note of it is heard. */
         var silent = false
         /** That song, and since when: see [startedAnother]. */
@@ -455,7 +461,7 @@ class SoloistPlayer(
             )
             if (request.index !in request.uris.indices) return@forEach
             clearSelection()
-            val start = Start(request, playGeneration, queue.appItem, replaced, late)
+            val start = Start(request, playGeneration, ticket, queue.appItem, replaced, late)
             selection = start
             stepped = emptySet()
             managed = request.singleTrack
@@ -493,8 +499,8 @@ class SoloistPlayer(
             }
             // Repeat and seek may have changed the request during registration.
             // A structural edit needs the live queue, which handBack preserves.
-            if (attempt > 0 && start.queueChanged) {
-                main.launch { if (starting === start) handBack("Queue changed after rejected Play", start) }
+            if (start.obsolete(ticket, attempt)) {
+                main.launch { if (starting === start) handBack("Queue changed before Play", start) }
                 return@trySend
             }
             if (attempt > 0) engine.queueNote("Play 404 during registration, retry $attempt")
@@ -506,7 +512,7 @@ class SoloistPlayer(
                 sender.playFailure(request, device) { writing ->
                     val valid = (attempt == 0 || canResumeHere() && engine.inRegistrationWindow() &&
                         device == localDevice && device == engine.status.value.deviceId &&
-                        !start.queueChanged && start.request === request) &&
+                        start.request === request) && !start.obsolete(ticket, attempt) &&
                         ticket == engine.controlTicket() && playGeneration == start.generation && starting === start
                     // Acceptance by the network policy is not a write. Until
                     // this point even a playing echo of this URI is an old one.
@@ -2024,6 +2030,7 @@ class SoloistPlayer(
             if (start.item != null && queue.appItem !== start.item &&
                 queue.shown().app?.none { it === start.item } == true) {
                 // A successor never inherits the removed occurrence's seek.
+                start.removed = true
                 start.request = start.request.copy(positionMs = 0L)
                 askedAt = null
                 position = still(0L)
