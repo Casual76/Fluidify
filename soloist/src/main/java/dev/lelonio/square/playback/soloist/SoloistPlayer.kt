@@ -1846,8 +1846,8 @@ class SoloistPlayer(
                 putBoolean(APP_CONTEXT_ORDERED_EXTRA, true)
             }
         }
-        return queue.window().map { (song, queued) -> itemData(0, song).mediaItem.let { item ->
-            if (queued) manualItem(item) else withExtras(item, extras)
+        return queue.window().map { (song, source) -> itemData(0, song).mediaItem.let { item ->
+            if (source == "queue") manualItem(item) else withExtras(item, extras)
         } }
     }
 
@@ -2079,17 +2079,20 @@ class SoloistPlayer(
 
     /** Another order is on its way, and no word of Soloist's has to say when it is there. */
     private fun checkSoon() {
-        if (managed || playedContext == null) return
-        verified = false
-        ordered = false
-        plan = null
+        val context = !managed && playedContext != null
+        if (!context && queue.shownInApp) return
+        if (context) {
+            verified = false
+            ordered = false
+            plan = null
+        }
         val generation = playGeneration
         main.launch {
             delay(ORDER_MS)
             if (playGeneration != generation || starting != null) return@launch
-            // Its own window is on screen while a song of another device plays.
+            // Its own window is on screen (a song of another device, somebody else's list): it is asked for.
             if (!queue.shownInApp) send(SoloistCommand.Socket(SoloistMessages.getQueue()))
-            if (plays) check()
+            if (context && plays) check()
         }
     }
 
@@ -2102,7 +2105,10 @@ class SoloistPlayer(
     fun handover(): SoloistQueue.Handover<MediaItem>? {
         val index = queue.shown().index
         if (!queue.theirs || index < 0) return queue.handover(heardAt())?.let { it.copy(items = it.items.map(::given)) }
-        return windowItems().let { SoloistQueue.Handover(it, index, heardAt(), contextOf(it)) }
+        // Spotify's own choices after the end of their list are no songs of it.
+        val spotify = queue.window().map { it.second == "autoplay" }
+        val items = windowItems().filterIndexed { i, _ -> i == index || !spotify[i] }
+        return SoloistQueue.Handover(items, index - spotify.take(index).count { it }, heardAt(), contextOf(items))
     }
 
     /** Whether the queue shown is Soloist's own (Smart Shuffle), not the app's list. */

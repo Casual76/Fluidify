@@ -39,6 +39,7 @@ import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -3440,6 +3441,64 @@ class SoloistLostListPlayerTest {
         r.waitMs(8_000)
         assertEquals("ours by hand too: only the search goes", tracks(9, 51, 52), d.coming())
         assertEquals(tracks(9, 51, 52), r.coming().filterNot { "auto" in it })
+    }
+
+    /** A song queued by hand gone while the PC's playlist plays (taken out here, or heard) is not queued again by the next list. */
+    @Test fun aSongByHandGoneAmongThePcsDoesNotComeBack() {
+        for (how in listOf("removed", "heard")) live { r, d ->
+            r.touch(listOf(1, 2, 3), at = 0, context = null)
+            r.waitMs(5_000)
+            r.addManual(9)
+            r.waitMs(3_000)
+            r.pcPlays(d, tracks(50, 51, 52))
+            r.waitMs(8_000)
+            assertEquals(tracks(9, 51, 52), r.coming().filterNot { "auto" in it })
+            if (how == "removed") r.player.removeMediaItem(r.player.currentMediaItemIndex + 1) else r.player.seekToNextMediaItem()
+            r.waitMs(9_000)
+            assertFalse(how, track(9) in d.future)
+            // One more, queued and taken out while theirs plays.
+            r.addManual(10)
+            r.waitMs(9_000)
+            r.player.removeMediaItem(r.player.currentMediaItemIndex + 1)
+            r.waitMs(9_000)
+            assertEquals(how, tracks(51, 52), d.coming())
+            d.catalog[MIX] = tracks(5, 6, 7)
+            r.touch(listOf(5, 6, 7), at = 0)
+            r.player.seekToNextMediaItem()
+            r.waitMs(5_000)
+            assertEquals(how, track(6), d.uri)
+            assertEquals(how, tracks(7), r.coming())
+            assertEquals(how, tracks(7), d.coming())
+        }
+    }
+
+    /** Saved while it plays, the song queued by hand is not of the PC's playlist: it starts again as itself. */
+    @Test fun aSongByHandAmongThePcsIsNotOfItsPlaylist() = live { r, d ->
+        r.touch(listOf(1, 2, 3), at = 0, context = null)
+        r.waitMs(5_000)
+        r.addManual(9)
+        r.waitMs(3_000)
+        r.pcPlays(d, tracks(50, 51, 52))
+        r.waitMs(8_000)
+        r.player.seekToNextMediaItem()
+        r.waitMs(3_000)
+        assertEquals(track(9), d.uri)
+        val saved = requireNotNull(r.player.handover())
+        val playing = saved.items[saved.index]
+        assertEquals(track(9), playing.mediaId)
+        assertNull(playing.mediaMetadata.extras?.getString(dev.lelonio.square.ui.EXTRA_CONTEXT_URI))
+        val of = saved.items.first { it.mediaId == track(51) }
+        assertEquals("spotify:playlist:pc", of.mediaMetadata.extras?.getString(dev.lelonio.square.ui.EXTRA_CONTEXT_URI))
+        r.player.pause()
+        r.settle()
+        val notes = r.notes().length
+        r.player.setMediaItems(saved.items, saved.index, 0L)
+        r.player.play()
+        r.settle()
+        assertEquals(track(9), d.uri)
+        r.waitMs(5_000)
+        assertEquals(track(9), d.uri)
+        assertFalse(r.notes(), "another song than" in r.notes().drop(notes))
     }
 
     /** What must never be taken for somebody else's. */

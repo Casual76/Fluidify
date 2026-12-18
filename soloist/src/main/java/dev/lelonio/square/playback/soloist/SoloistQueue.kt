@@ -80,6 +80,9 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     private val autoplay = mutableSetOf<String>()
     internal fun chosenBySpotify(uri: String) = uri in autoplay
 
+    /** Songs Soloist announced as queued by hand: once played, still not of the context. */
+    private val byHand = mutableSetOf<String>()
+
     /**
      * Smart Shuffle is on (S7, Soloist's word on its options): Spotify's
      * order and recommendations are the queue, so Soloist's own window is
@@ -406,9 +409,11 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         return Shown(null, window, if (current == null) -1 else previous.size)
     }
 
-    /** Soloist's own window, each song with whether it was queued by hand. */
-    internal fun window(): List<Pair<SoloistEntity, Boolean>> = (previous + listOfNotNull(current)).map { it to false } +
-        upcoming.mapNotNull { entry -> entry.item?.let { it to (entry.source == "queue") } }
+    /** Soloist's own window, each song with where it comes from: `queue` for those queued by hand,
+     * `autoplay` for Spotify's choices after the end. */
+    internal fun window(): List<Pair<SoloistEntity, String?>> =
+        (previous + listOfNotNull(current)).map { it to "queue".takeIf { _ -> it.uri in byHand } } +
+        upcoming.mapNotNull { entry -> entry.item?.let { it to entry.source } }
 
     // ------------------------------------------------------------ Soloist's word
 
@@ -453,6 +458,8 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
                 previous = event.previous.mapNotNull { it.item }.reversed()
                 upcoming = event.upcoming.filter { it.item != null }
                 upcoming.forEach { if (it.source == "autoplay") it.item?.uri?.let(autoplay::add) }
+                // The list here goes as rows of its own (fluidify-s2-), the songs queued by hand do not.
+                upcoming.forEach { if (it.source == "queue" && it.uid?.startsWith("fluidify-s2-") != true) it.item?.uri?.let(byHand::add) }
                 upcoming.filter(SoloistContexts::recommended).forEach { entry -> entry.item?.uri?.let(recommended::add) }
             }
             else -> return false
@@ -527,7 +534,13 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
 
     fun setItems(items: List<T>, start: Int, positionMs: Long, contextUri: String?): List<SoloistCommand> {
         orderedRepeat = null
-        val retained = userRows()
+        val retained = userRows().let { rows ->
+            if (!theirs) return@let rows
+            // Somebody else's list plays: what is still queued by hand is Soloist's
+            // word (taken out, or played since), not the list let go.
+            val still = upcoming.filter { it.source == "queue" }.mapNotNullTo(mutableListOf()) { it.item?.uri }
+            rows.filter { still.remove(uriOf(it)) }
+        }
         list = items.toList()
         listIndex = start.coerceIn(0, (items.size - 1).coerceAtLeast(0))
         if (items.isNotEmpty() && retained.isNotEmpty() && items.none(manual)) updateUsers(retained)
@@ -539,6 +552,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         soloistContext = null
         theirs = false
         autoplay.clear()
+        byHand.clear()
         // A new list: the marks of the last one's recommendations go with it.
         recommended.clear()
         pending = positionMs.coerceAtLeast(0)
