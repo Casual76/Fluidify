@@ -12,7 +12,10 @@ import androidx.palette.graphics.Palette
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -23,26 +26,8 @@ import kotlinx.coroutines.withContext
  * track change is wasteful.
  */
 @Composable
-fun rememberArtworkColor(artworkUrl: String?): State<Color?> {
-    val context = LocalContext.current
-    // Keep the last colour across URL changes. A missing URL clears it
-    // immediately. The effect cancels an older read when a new cover arrives.
-    val state = remember(artworkUrl == null) { mutableStateOf(artworkUrl?.let(cached::get)) }
-
-    LaunchedEffect(artworkUrl) {
-        if (artworkUrl == null) return@LaunchedEffect
-        cached[artworkUrl]?.let {
-            state.value = it
-            return@LaunchedEffect
-        }
-        state.value = extractDominant(context, artworkUrl)?.also { cached[artworkUrl] = it }
-    }
-    return state
-}
-
-private val cached = object : LinkedHashMap<String, Color>(16, 0.75f, true) {
-    override fun removeEldestEntry(eldest: Map.Entry<String, Color>?) = size > 64
-}
+fun rememberArtworkColor(artworkUrl: String?): State<Color?> =
+    rememberArtworkPart(artworkUrl) { it?.seed }
 
 /**
  * A handful of colours from an artwork, for something that has to move.
@@ -53,32 +38,61 @@ private val cached = object : LinkedHashMap<String, Color>(16, 0.75f, true) {
  * Like the theme, keep the previous palette while reading its replacement.
  */
 @Composable
-fun rememberArtworkPalette(artworkUrl: String?): State<List<Color>> {
+fun rememberArtworkPalette(artworkUrl: String?): State<List<Color>> =
+    rememberArtworkPart(artworkUrl) { it?.swatches.orEmpty() }
+
+private data class ArtworkColors(val seed: Color?, val swatches: List<Color>)
+
+private val cached = object : LinkedHashMap<String, ArtworkColors>(16, 0.75f, true) {
+    override fun removeEldestEntry(eldest: Map.Entry<String, ArtworkColors>?) = size > 64
+}
+
+// Main-thread bookkeeping only. Share even the first read, before there is
+// a cache hit. The composables own the work: the last one leaving cancels it.
+private class CoverRead {
+    val lock = Mutex()
+    var readers = 0
+    var result: ArtworkColors? = null
+    var finished = false
+}
+private val pending = mutableMapOf<String, CoverRead>()
+
+@Composable
+private fun <T> rememberArtworkPart(artworkUrl: String?, part: (ArtworkColors?) -> T): State<T> {
     val context = LocalContext.current
     val state = remember(artworkUrl == null) {
-        mutableStateOf(artworkUrl?.let(cachedPalettes::get).orEmpty())
+        mutableStateOf(part(artworkUrl?.let(cached::get)))
     }
 
     LaunchedEffect(artworkUrl) {
         if (artworkUrl == null) return@LaunchedEffect
-        cachedPalettes[artworkUrl]?.let {
-            state.value = it
+        cached[artworkUrl]?.let {
+            state.value = part(it)
             return@LaunchedEffect
         }
-        val swatches = extractPalette(context, artworkUrl)
-        if (swatches.isNotEmpty()) cachedPalettes[artworkUrl] = swatches
-        state.value = swatches
+        val read = pending.getOrPut(artworkUrl) { CoverRead() }
+        read.readers++
+        try {
+            state.value = part(read.lock.withLock {
+                if (!read.finished) {
+                    // Cancellation leaves the lock available for a surviving
+                    // reader. A failed cover can be retried on a later visit.
+                    read.result = extractColors(context, artworkUrl)
+                    read.result?.let { cached[artworkUrl] = it }
+                    read.finished = true
+                }
+                read.result
+            })
+        } finally {
+            if (--read.readers == 0) pending.remove(artworkUrl)
+        }
     }
     return state
 }
 
-private val cachedPalettes = object : LinkedHashMap<String, List<Color>>(16, 0.75f, true) {
-    override fun removeEldestEntry(eldest: Map.Entry<String, List<Color>>?) = size > 32
-}
-
-private suspend fun extractPalette(context: Context, url: String): List<Color> =
+private suspend fun extractColors(context: Context, url: String): ArtworkColors? =
     withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val request = ImageRequest.Builder(context)
                 .data(url)
                 .size(96)
@@ -88,13 +102,13 @@ private suspend fun extractPalette(context: Context, url: String): List<Color> =
             val bitmap = (context.imageLoader.execute(request) as? SuccessResult)
                 ?.drawable
                 ?.let { (it as? android.graphics.drawable.BitmapDrawable)?.bitmap }
-                ?: return@runCatching emptyList()
+                ?: return@withContext null
 
             val palette = Palette.from(bitmap).clearFilters().generate()
             // In this order on purpose: the vivid ones lead, the muted ones fill
             // in behind them, and a cover that is all one colour still answers
             // with something rather than nothing.
-            listOfNotNull(
+            val swatches = listOfNotNull(
                 palette.vibrantSwatch,
                 palette.lightVibrantSwatch,
                 palette.darkVibrantSwatch,
@@ -105,32 +119,14 @@ private suspend fun extractPalette(context: Context, url: String): List<Color> =
                 .map { Color(it.rgb) }
                 .distinct()
                 .take(4)
-        }.getOrDefault(emptyList())
-    }
-
-private suspend fun extractDominant(context: Context, url: String): Color? =
-    withContext(Dispatchers.IO) {
-        runCatching {
-            val request = ImageRequest.Builder(context)
-                .data(url)
-                // Palette only needs colour proportions, so decode small: a
-                // full-size cover costs far more memory for the same answer.
-                .size(96)
-                .allowHardware(false)
-                .build()
-
-            val bitmap = (context.imageLoader.execute(request) as? SuccessResult)
-                ?.drawable
-                ?.let { (it as? android.graphics.drawable.BitmapDrawable)?.bitmap }
-                ?: return@runCatching null
-
-            val palette = Palette.from(bitmap).clearFilters().generate()
             val rgb = palette.vibrantSwatch?.rgb
                 ?: palette.lightVibrantSwatch?.rgb
                 ?: palette.mutedSwatch?.rgb
                 ?: palette.dominantSwatch?.rgb
-                ?: return@runCatching null
-
-            Color(rgb)
-        }.getOrNull()
+            if (swatches.isEmpty()) null else ArtworkColors(rgb?.let { Color(it) }, swatches)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
     }

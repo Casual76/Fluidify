@@ -47,12 +47,14 @@ class ArtworkColorTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val reading = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
+        val secondReads = java.util.concurrent.atomic.AtomicInteger()
         Coil.setImageLoader(ImageLoader.Builder(app).components {
             add(object : Interceptor {
                 override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
                     val rgb = when (chain.request.data) {
                         "cover:first" -> android.graphics.Color.RED
                         "cover:second" -> {
+                            secondReads.incrementAndGet()
                             reading.complete(Unit)
                             release.await()
                             android.graphics.Color.GREEN
@@ -92,6 +94,7 @@ class ArtworkColorTest {
                 release.complete(Unit)
             }
             awaitCover { (seeds.last()?.green ?: 0f) > .8f && palettes.last() != original }
+            assertEquals("Theme and animation share one cover read", 1, secondReads.get())
             assertTrue(seeds.size > start)
             assertFalse("a null seed restores the default brand: $seeds", seeds.drop(start).contains(null))
             assertTrue(palettes.drop(start).all { it.isNotEmpty() })
@@ -107,6 +110,46 @@ class ArtworkColorTest {
             }
         } finally {
             release.complete(Unit)
+            Coil.reset()
+        }
+    }
+
+    @Test fun closingTheFirstReaderDoesNotStrandTheRemainingPlayer() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val started = CompletableDeferred<Unit>()
+        val cancelled = CompletableDeferred<Unit>()
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        Coil.setImageLoader(ImageLoader.Builder(app).components {
+            add(object : Interceptor {
+                override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+                    if (reads.incrementAndGet() == 1) {
+                        started.complete(Unit)
+                        try { kotlinx.coroutines.awaitCancellation() }
+                        finally { cancelled.complete(Unit) }
+                    }
+                    val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+                    bitmap.eraseColor(android.graphics.Color.BLUE)
+                    return SuccessResult(BitmapDrawable(app.resources, bitmap), chain.request, DataSource.MEMORY)
+                }
+            })
+        }.build())
+        try {
+            var detail by mutableStateOf(true)
+            var player by mutableStateOf(false)
+            var latest: List<Color> = emptyList()
+            compose.setContent {
+                if (detail) rememberArtworkColor("cover:leaving-detail")
+                if (player) {
+                    val palette = rememberArtworkPalette("cover:leaving-detail").value
+                    SideEffect { latest = palette }
+                }
+            }
+            awaitCover { started.isCompleted }
+            compose.runOnIdle { player = true }
+            compose.runOnIdle { detail = false }
+            awaitCover { cancelled.isCompleted && latest.any { it.blue > .8f } }
+            assertEquals(2, reads.get())
+        } finally {
             Coil.reset()
         }
     }
