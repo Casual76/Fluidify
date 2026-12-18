@@ -1,6 +1,5 @@
 package dev.lelonio.square.ui
 
-import dev.lelonio.square.ui.library.CapsuleFace
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -1031,9 +1030,30 @@ fun SquareApp(
 
                 // A tab a launcher shortcut asked for. Here rather than higher up
                 // because this is where the controller it drives is made.
-                LaunchedEffect(shortcut) {
-                    val wanted = shortcut?.first ?: return@LaunchedEffect
-                    navController.switchTab(wanted)
+                //
+                // A tab takes the place of what is open. A page a notification leads to does not:
+                // it goes over it, or its own back arrow would have nothing to go back to (the
+                // settings and the AirPods were the whole stack, and Back left an empty window).
+                // Not before the guide is through, which covers every page: the request waits.
+                // Saved, because choosing a language in the guide makes the activity again.
+                var pageAsked by rememberSaveable { mutableStateOf<String?>(null) }
+                LaunchedEffect(shortcut) { shortcut?.let { pageAsked = it.first } }
+                LaunchedEffect(pageAsked, onboarded) {
+                    val wanted = pageAsked ?: return@LaunchedEffect
+                    if (!onboarded) return@LaunchedEffect
+                    pageAsked = null
+                    if (wanted == Routes.SETTINGS || wanted == Routes.AIRPODS) {
+                        if (!navController.popBackStack(wanted, inclusive = false)) {
+                            navController.navigate(wanted) { launchSingleTop = true }
+                        }
+                    } else {
+                        navController.switchTab(wanted)
+                    }
+                    // What would cover the page it asks for steps aside: the guide opened again from
+                    // the settings, the player and the AirPods panel over it.
+                    showTutorial = false
+                    playerAirPodsSettingsState.value = false
+                    if (expand.value > 0f) scope.launch { expand.animateTo(0f, PlayerMorphSpec) }
                 }
                 val route = currentEntry?.destination?.route
                 route?.let {
@@ -1397,6 +1417,7 @@ fun SquareApp(
                     // would recompose the whole app with it.
                     PageEndInsetHost(
                         inset = pageEndInset,
+                        moving = remember(reach) { { reach.isRunning || panelDragging.value } },
                     ) {
                     Box(
                         Modifier
@@ -1884,8 +1905,9 @@ fun SquareApp(
                                             },
                                         )
                                     },
-                                    onMenuAt = menuAt@{ bounds ->
-                                        val uri = playlist.uri ?: return@menuAt
+                                    // The rows of the menu the bar's dots become; the page
+                                    // with nothing open has no dots.
+                                    pageActions = playlist.uri?.let { uri -> {
                                         // What the menu is allowed to offer, from
                                         // the page that knows: whose list this is,
                                         // and whether it is in the library at all.
@@ -1895,7 +1917,7 @@ fun SquareApp(
                                             artworkUrl = playlist.artworkUrl,
                                         )
                                         val editable = playlist.isEditablePlaylist(viewModel.canEditPlaylists && !offlineNow)
-                                        val actions = buildList {
+                                        buildList {
                                             if (playlist.collectionQueueTracks() != null) add(
                                                 dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
                                                     label = queueCollectionLabel,
@@ -1960,23 +1982,7 @@ fun SquareApp(
                                                 ) { menus.askDelete(target) },
                                             )
                                         }
-                                        if (actions.isNotEmpty()) {
-                                            morphMenu.open(
-                                                bounds,
-                                                null,
-                                                null,
-                                                actions,
-                                                // The capsule's own face, so
-                                                // the last frame of the return
-                                                // journey hands the pixel back
-                                                // to something identical
-                                                // instead of swapping one dots
-                                                // icon for share-and-dots.
-                                                content = { CapsuleFace() },
-                                            )
-                                        }
-                                    },
-                                    menuShown = { morphMenu.isOnScreen },
+                                    } },
                                 )
                             }
                         }
@@ -2401,6 +2407,8 @@ fun SquareApp(
                 val panelMiniHeight = remember { floatArrayOf(0f) }
 
                 if (showPanel && chrome > 0.01f) {
+                    // A panel that goes while it is held (the queue ends) never hears the finger leave.
+                    DisposableEffect(Unit) { onDispose { panelDragging.value = false } }
                     Box(
                         Modifier
                             .align(Alignment.CenterEnd)
@@ -3378,10 +3386,12 @@ private class BackdropDrift(
 @Composable
 private fun PageEndInsetHost(
     inset: State<Dp>,
+    moving: () -> Boolean,
     content: @Composable () -> Unit,
 ) {
     androidx.compose.runtime.CompositionLocalProvider(
         dev.lelonio.square.ui.theme.LocalPageEndInset provides inset.value,
+        dev.lelonio.square.ui.theme.LocalPagePanelMoving provides moving,
         content = content,
     )
 }

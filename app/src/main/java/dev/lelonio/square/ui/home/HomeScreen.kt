@@ -77,9 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -105,6 +103,8 @@ import dev.lelonio.square.ui.components.AppLockup
 import dev.lelonio.square.ui.components.Artwork
 import dev.lelonio.square.ui.components.PlaylistCover
 import dev.lelonio.square.ui.components.FluidifyWordmark
+import dev.lelonio.square.ui.components.accountButton
+import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.layout
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.lelonio.square.ui.player.GlassFilm
@@ -514,7 +514,6 @@ fun HomeScreen(
                     item(key = "header", contentType = "header") {
                         Header(
                             name = state.displayName,
-                            avatarUrl = state.avatarUrl,
                             service = R.string.backend_spotify,
                             serviceIcon = PhosphorIcons.Regular.SpotifyLogo,
                             // The chip that is lit is the one that was tapped.
@@ -527,10 +526,7 @@ fun HomeScreen(
                             chips = chips,
                             topPadding = barHeight,
                             onFilter = { filterName = it.name },
-                            onOpenSettings = onOpenSettings,
                             onAirPodsRight = { airPodsRightPx = it },
-                            friends = friends,
-                            onOpenFriends = onOpenFriends,
                             onLockupPlaced = { top, height ->
                                 // Believed only at the top: everywhere else this
                                 // is the scroll's answer, not the layout's.
@@ -802,8 +798,10 @@ fun HomeScreen(
 
                 // The bar the mark docks into: clear at the top of the page,
                 // glass once the page has moved under the status bar.
+                val stripGlass = dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop()
                 HomeTopBar(
                     backdrop = barBackdrop,
+                    strip = stripGlass,
                     height = barHeight,
                     statusBar = statusBar,
                     collapse = { collapse },
@@ -812,6 +810,33 @@ fun HomeScreen(
                     restingTopPx = { restingTopPx },
                     contentTranslation = { overscroll.offsetPx },
                 )
+
+                // The account's picture and the friends, in the bar every page shares: going to
+                // the library, that page's own buttons come out of the picture, and coming back
+                // they are taken in again (docs/piano-4.0/MORPH-TASTI.md). They used to sit in
+                // the header and scroll away with it.
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                val settingsLabel = stringResource(R.string.settings)
+                val friendsLabel = stringResource(R.string.friends_listening)
+                dev.lelonio.square.ui.components.PageBarButtons(
+                    // The page as it looks under the bar, its band of glass included.
+                    backdrop = dev.antigravity.fluidengine.ui.fluid
+                        .rememberCombinedGlassBackdrop(barBackdrop, stripGlass),
+                    onTapTop = { scope.launch { listState.animateScrollToItem(0) } },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                ) {
+                    // Absent rather than empty when nobody is playing: a control that opens onto
+                    // nothing is worse than no control. When somebody starts, it comes out of the
+                    // picture beside it.
+                    if (friends.isNotEmpty()) {
+                        item(
+                            id = dev.lelonio.square.ui.components.PageBarIds.Friends,
+                            label = friendsLabel,
+                            onClick = onOpenFriends,
+                        ) { FriendFaces(friends) }
+                    }
+                    accountButton(state.displayName, state.avatarUrl, settingsLabel, onOpenSettings)
+                }
             }
         }
     }
@@ -829,6 +854,8 @@ fun HomeScreen(
 @Composable
 private fun HomeTopBar(
     backdrop: dev.antigravity.fluidengine.ui.fluid.GlassBackdropState,
+    /** Where the band is recorded, for the buttons that stand on it. */
+    strip: dev.antigravity.fluidengine.ui.fluid.GlassBackdropState,
     height: Dp,
     statusBar: Dp,
     collapse: () -> Float,
@@ -851,6 +878,7 @@ private fun HomeTopBar(
             .height(height + dev.antigravity.fluidengine.ui.fluid.FluidScreenDefaults.GlassFadeTail)
             .onGloballyPositioned { barLeftPx = it.positionInWindow().x },
     ) {
+        Box(Modifier.fillMaxSize().glassBackdropSource(strip)) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -884,6 +912,7 @@ private fun HomeTopBar(
                 alpha = strength,
             )
         }
+        }
         // Measured so the docked pose can be centred on the page rather than on
         // a guess at how wide the mark is.
         var lockupWidthPx by remember { mutableFloatStateOf(0f) }
@@ -897,7 +926,7 @@ private fun HomeTopBar(
                     dev.lelonio.square.ui.theme.LocalPageEndInset.current
                 ).toPx()
         }
-        // The trailing measurement precedes FriendFaces and the avatar, including page inset.
+        // The trailing measurement is the end of the header's row, including page inset.
         // Centre in the remaining interval rather than attaching to the brand.
         val preferredGapPx = with(density) { 8.dp.toPx() }
         val markRightPx = restingLeftPx + lockupWidthPx
@@ -974,7 +1003,6 @@ private val HeaderSidePadding = 24.dp
 private fun Header(
     modifier: Modifier = Modifier,
     name: String,
-    avatarUrl: String?,
     /** Which service the page is showing: see the note on the line it draws. */
     @StringRes service: Int,
     /** Its mark, so the source is recognisable before the line is read. */
@@ -993,10 +1021,6 @@ private fun Header(
     chips: List<Feed>,
     topPadding: Dp,
     onFilter: (Feed) -> Unit,
-    onOpenSettings: () -> Unit,
-    /** Who the account follows and what they play; empty hides the control. */
-    friends: List<dev.lelonio.square.data.FriendListen> = emptyList(),
-    onOpenFriends: () -> Unit = {},
     onAirPodsRight: (Float) -> Unit = {},
     /**
      * False on a page with no feed to filter.
@@ -1023,16 +1047,14 @@ private fun Header(
         Row(
             Modifier
                 .fillMaxWidth()
-                // The panel's room, which this row wants more than any other on
-                // the page: the account's picture is the far end of it, and the
-                // picture is the only door to the settings there is. Without
-                // this it sat underneath the now-playing panel on every tablet
-                // where something was playing, which is to say it was gone.
+                // The panel's room: without it the end of this row sat underneath
+                // the now-playing panel on every tablet where something was playing.
                 .padding(
                     start = 24.dp,
                     end = 24.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
                 )
-                .padding(top = 18.dp),
+                // Little, because the bar's own row is right above, with the account's picture in it.
+                .padding(top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -1095,43 +1117,15 @@ private fun Header(
                 )
             }
 
-            // The way into the settings. They have no tab of their own — see
-            // SettingsScreen — and the account picture is where anyone looks for
-            // them anyway.
-            // The people the account follows, as a huddle of faces.
-            //
-            // Beside the account's own picture because that is what it is about
-            // — who is listening — and because a list nobody has asked for does
-            // not deserve a tab. Absent rather than empty when nobody is
-            // playing: a control that opens onto nothing is worse than no
-            // control.
-            Row(
-                Modifier.testTag("home-airpods-trailing-boundary")
+            // Where this row ends, for the AirPods' capsule that centres itself between here and the
+            // mark. The account's picture and the friends used to close the row; they stand in the
+            // bar above it now (see PageBarButtons in the page).
+            Spacer(
+                Modifier
+                    .size(1.dp)
+                    .testTag("home-airpods-trailing-boundary")
                     .onGloballyPositioned { onAirPodsRight(it.positionInWindow().x) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-            if (friends.isNotEmpty()) {
-                FriendFaces(friends, onOpenFriends)
-            }
-
-            val settingsLabel = stringResource(R.string.settings)
-            Artwork(
-                url = avatarUrl,
-                title = name,
-                profile = true,
-                modifier = Modifier
-                    .padding(start = 14.dp)
-                    // Measured from the scroll rather than sized in
-                    // composition; see the note on `collapse`.
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .semantics { contentDescription = settingsLabel }
-                    .fluidPressable(onClick = onOpenSettings, pressedScale = 0.90f, role = Role.Button)
-                    .softShadow(CircleShape, elevation = 10.dp),
-                corner = 23.dp,
-                decodeSize = 46.dp,
             )
-            }
         }
 
         // The chips carry the header's bottom margin with them; without them
@@ -1679,7 +1673,6 @@ private const val LIBRARY_SIZE = 30
 @Composable
 private fun FriendFaces(
     friends: List<dev.lelonio.square.data.FriendListen>,
-    onClick: () -> Unit,
 ) {
     val items = remember(friends) {
         friends.map { friend ->
@@ -1702,10 +1695,7 @@ private fun FriendFaces(
     }
     FluidAvatarStack(
         items = items,
-        size = 36.dp,
-        contentDescription = stringResource(R.string.friends_listening),
-        onClick = onClick,
-        modifier = Modifier.padding(start = 4.dp),
+        size = FACE,
     )
 }
 
