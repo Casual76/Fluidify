@@ -1,13 +1,13 @@
 # Prova 4.0 · Galaxy S25, 18 dicembre (breve)
 
 Scritta il 18/12 alle 03:55. Prova le correzioni nate dalla prova del 17/12: Soloist giro 8, AirPods giro 8 e morph dei tasti, tutti
-uniti in `t3/fluidify-4` (`39312a0d`). Durata stimata: 50 minuti. Orario: quando lo dice Alessio, di giorno, con la finestra
+uniti in `t3/fluidify-4` (`3736bd83`). Durata stimata: 50 minuti. Orario: quando lo dice Alessio, di giorno, con la finestra
 dell'engine.
 
 **Operatore: l'orchestratore, via adb** (richiesta di Alessio del 17/12: «se fai da solo evito di fare da slave»). Alessio fa solo
 quello che vuole le sue mani: AirPods, custodia, volume, il PC come telecomando di Spotify e l'account Pampa.
 
-**Build:** `C:\Users\casua\Documents\Fluidify-prove\fluidify-e4-39312a0d.apk` (dati e SHA-256 in [STATO.md](STATO.md)), chiave di debug
+**Build:** `C:\Users\casua\Documents\Fluidify-prove\fluidify-e4-3736bd83.apk` (dati e SHA-256 in [STATO.md](STATO.md)), chiave di debug
 del PC (`d7a409a3…497e`, la stessa della `.e4` installata), registri nativi compresi. Aggiornamento sul posto della `.e4` con
 `install -r --user 0`, senza `-d` né `-g`.
 
