@@ -344,3 +344,10 @@ Ripetute da sole passano tutte e due, con e senza Soloist (`rev-soloist8-fin-ins
 - La differenza con la corsa dell'autore, 3.982, sono le 4 prove del mio ricontrollo, entrate con `8548dad5`.
 - La prima corsa senza Soloist è stata interrotta da un riavvio della VM. L'ho ripetuta da capo, dopo aver cancellato i risultati vecchi.
 - Il binario di Soloist non è stato eseguito: le corse fanno solo prove JVM, Robolectric e Rust.
+
+## Ultimo sguardo: N1b e N1c (`87c023e7`)
+
+**La correzione regge.** Ho letto solo `git diff 2a56b12b 87c023e7`, senza nuove corse. `windowItems` ora decide dal brano (`chosenBySpotify`, `isRecommended`), quindi vale anche per le righe già suonate e per i segni messi solo in `provider`. Tre casi la aggirano, tutti minori, e nessuno fa partire un brano sbagliato:
+- **Un brano scelto da Spotify che è anche nella playlist del PC.** La riga della playlist perde il contesto. Toccata, va riga per riga sul brano giusto, e la coda salvata non ha più il contesto.
+- **Gli insiemi svuotati da `setItems`.** Succede anche in `takeWindow`, e un player nuovo parte con gli insiemi vuoti. In quei casi le scelte di Spotify già suonate, se il dispositivo le tiene ancora nella storia, tornano ad avere il contesto. È il vecchio N1b, ma solo in un caso teorico.
+- **`handover()` filtra ancora per `source == "autoplay"`.** Una scelta di Spotify già suonata resta così nella coda salvata, ma ora senza contesto, e quindi `contextOf` toglie il contesto a tutta la lista: librespot e la riapertura vanno riga per riga, sui brani giusti. Correzione in una riga: filtrare anche lì con `queue.chosenBySpotify(uri)`.
