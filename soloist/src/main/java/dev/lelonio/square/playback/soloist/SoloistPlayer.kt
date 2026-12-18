@@ -239,6 +239,9 @@ class SoloistPlayer(
     /** The Spotify context Soloist was given to play, when it was. */
     private var playedContext: String? = null
 
+    /** The list of a context goes without it, row by row: the context lacks the song asked. See [given]. */
+    private var rowsAlone = false
+
     /** What Soloist calls what it was given to play, once it has said so. See [isTheirs]. */
     private var saidContext: String? = null
 
@@ -449,6 +452,7 @@ class SoloistPlayer(
             stepped = emptySet()
             managed = request.singleTrack
             playedContext = SoloistContexts.spotifyContext(request.contextUri)
+            rowsAlone = absent && asked.contextUri != null
             formerContext = heardContext
             val repeatMode = request.orderedRepeat ?: request.repeatMode
             repeat = repeatName(repeatMode)
@@ -1002,7 +1006,8 @@ class SoloistPlayer(
             // The previous Connect request actually displaced a newer Play.
             // Keep the new selection and resume locally, never follow the echo.
             if (starting == null && queue.shownInApp && playbackRequested) handBack("a withdrawn Play came late")
-            return false
+            // While a Play is on its way it may also be its own start of the wrong song: see startedAnother.
+            if (starting == null) return false
         }
         if (incoming != null && unsettled && starting == null && queue.shownInApp &&
             incoming != queue.current?.uri && incoming != queue.nextUri
@@ -1245,10 +1250,12 @@ class SoloistPlayer(
             is SoloistEvent.TrackChanged -> event.item?.uri
             else -> null
         } ?: return false
-        if (uri == start.uri || retiredPlays.matches(localDevice, uri)) return false
+        if (uri == start.uri) return false
         if (engine.status.value.active != true && audio?.audioWriteRevision == start.writes) return false
-        if (uri != start.replaced && start.replaced == null) return true
-        val old = uri == start.replaced || uri in start.stepped
+        // The song of a Play withdrawn for this one may be its echo, or the first of their list.
+        val withdrawn = retiredPlays.matches(localDevice, uri)
+        if (uri != start.replaced && start.replaced == null && !withdrawn) return true
+        val old = uri == start.replaced || uri in start.stepped || withdrawn
         val now = SystemClock.elapsedRealtime()
         val first = start.other != uri
         if (first) {
@@ -1263,7 +1270,8 @@ class SoloistPlayer(
         } else if (old && !named) {
             // The song that was playing may be the first of theirs: it is another
             // start of it when its place is no further than the time since the Play.
-            state.position?.takeIf { it.timestampMs >= start.issuedAt }?.let { at ->
+            // Said before the Play left, it is about what was there: within the clock's grain.
+            state.position?.takeIf { it.timestampMs + CLOCK_MS >= start.issuedAt }?.let { at ->
                 val room = 0..(at.timestampMs - start.issuedAt + RESTART_MS)
                 if (at.positionMs in room || at.positionMs - start.request.positionMs in room) start.again = true
             }
@@ -1387,9 +1395,10 @@ class SoloistPlayer(
     }
 
     /** An item as it leaves here. In an edited list it doesn't say it is its context in order, or the queue
-     * saved and librespot would play that context again, with what was taken out. The list keeps its own. */
+     * saved and librespot would play that context again, with what was taken out. The list keeps its own.
+     * Nor in a list going row by row: that context lacks the song, and would start another one again. */
     private fun given(item: MediaItem): MediaItem {
-        if (!queue.edited || item.mediaMetadata.extras?.getBoolean(APP_CONTEXT_ORDERED_EXTRA) != true) return item
+        if (!queue.edited && !rowsAlone || item.mediaMetadata.extras?.getBoolean(APP_CONTEXT_ORDERED_EXTRA) != true) return item
         return given.getOrPut(item) {
             withExtras(item, android.os.Bundle().apply { putBoolean(APP_CONTEXT_ORDERED_EXTRA, false) })
         }
@@ -1398,7 +1407,7 @@ class SoloistPlayer(
 
     override fun getState(): State {
         val shown = queue.shown()
-        if (!queue.edited) given.clear()
+        if (!queue.edited && !rowsAlone) given.clear()
         val playlist = shown.app?.mapIndexed { i, item -> appItemData(i, given(item)) }
             ?: shown.soloist.mapIndexed { i, entity -> itemData(i, entity) }
         val builder = State.Builder()
@@ -1482,6 +1491,7 @@ class SoloistPlayer(
     fun stageHandover(items: List<MediaItem>, index: Int, positionMs: Long,
         contextUri: String?, shuffled: Boolean, repeatMode: Int, original: List<Int>? = null) {
         clearSelection()
+        rowsAlone = false
         handoverWaitsForPlay = true
         handoverOrder = true
         lastTransport = false
@@ -1831,6 +1841,7 @@ class SoloistPlayer(
         val items = windowItems()
         val at = if (positionMs == C.TIME_UNSET) 0L else positionMs.coerceAtLeast(0)
         clearSelection()
+        rowsAlone = false
         queue.updateUsers(emptyList())
         val commands = queue.setItems(items, target, at, contextOf(items))
         position = still(at)
@@ -1857,6 +1868,7 @@ class SoloistPlayer(
         blockedAt = null
         handoverWaitsForPlay = false
         handoverOrder = false
+        rowsAlone = false
         clearSelection()
         val index = if (startIndex == C.INDEX_UNSET) 0 else startIndex
         val positionMs = if (startPositionMs == C.TIME_UNSET) 0L else startPositionMs
@@ -2194,6 +2206,7 @@ class SoloistPlayer(
         /** Another song still in front after this long is what the Play started; the one before, after longer. */
         private const val OTHER_MS = 1_000L
         private const val OLD_MS = 3_000L
+        private const val CLOCK_MS = 100L
         private const val ORDER_MS = 1_500L
         private const val BROADCAST = 10
 

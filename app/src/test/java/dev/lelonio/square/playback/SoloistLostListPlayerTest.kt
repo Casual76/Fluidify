@@ -3739,6 +3739,51 @@ class SoloistLostListPlayerTest {
         assertEquals(5, r.plays.size)
     }
 
+    /** R5. Next at once after a touch, and theirs lacks the next song: it starts the one touched, which is no echo. */
+    @Test fun nextAtOnceToASongTheirListLacks() = live(FixtureSoloist(autoplay = 58, lagMs = 600, replyMs = { 150L })) { r, d ->
+        d.catalog[MIX] = tracks(2, 4, 5, 6)
+        r.touch(listOf(1, 2, 3, 4), at = 1)
+        r.player.seekToNextMediaItem()
+        r.waitMs(4_000)
+        assertEquals(r.notes(), track(3), d.uri)
+        assertEquals(track(3), r.player.currentMediaItem?.mediaId)
+        assertEquals(0, r.failures)
+    }
+
+    /** R5. A list gone row by row is saved so: opened again, the song touched starts at once, not the context's first. */
+    @Test fun aListGoneRowByRowIsSavedWithoutItsContext() {
+        val home = folder.newFolder()
+        val d = FixtureSoloist(autoplay = 58, lagMs = 600, replyMs = { 150L })
+        d.catalog[MIX] = tracks(1, 2, 4, 5)
+        var saved = emptyList<MediaItem>()
+        repeat(2) { opening -> Rig(true, home).use { r -> SoloistTestFeed(r.audio).use { feed ->
+            r.device = d
+            r.pcm = feed
+            r.live = true
+            if (opening == 0) {
+                r.touch(listOf(1, 2, 3, 4, 5), at = 2)
+                r.waitMs(4_000)
+                assertEquals(track(3), d.uri)
+                assertTrue(r.notes(), "row by row" in r.notes())
+                saved = List(r.player.mediaItemCount, r.player::getMediaItemAt)
+                assertNull(SoloistPlayer.contextOf(saved))
+                r.player.pause()
+                r.settle()
+            } else {
+                r.player.setMediaItems(saved, 2, 0L)
+                r.player.play()
+                r.settle()
+                assertEquals(track(3), d.uri)
+                r.waitMs(4_000)
+                assertEquals(track(3), d.uri)
+                // The log is the one of the first opening too.
+                assertEquals(r.notes(), 1, r.notes().split("another song than").size - 1)
+                assertEquals(tracks(4, 5), r.coming())
+            }
+            assertEquals(0, r.failures)
+        } } }
+    }
+
     /** R5. A slow Play: the old song goes on, and that is no reason for another one. */
     @Test fun aSlowPlayIsNotAskedTwice() = onDevice(FixtureSoloist(active = true)) { r ->
         val d = requireNotNull(r.device)
