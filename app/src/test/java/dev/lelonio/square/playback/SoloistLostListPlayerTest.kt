@@ -4331,6 +4331,23 @@ class SoloistLostListPlayerTest {
         assertEquals("Play mandati: " + plays.map { it.contextUri }, 1, plays.size)
     }
 
+    /** Ultimo sguardo a N1b, punto 1. Le scelte di Spotify gia' suonate non tornano a librespot con la lista dell'app:
+     * resta solo quella che suona. */
+    @Test fun ultimoSguardo8_leScelteDiSpotifyGiaSuonateNonTornanoALibrespot() = live { r, d ->
+        r.touch(listOf(1, 2, 3), at = 0, context = null)
+        r.waitMs(5_000)
+        r.pcPlays(d, tracks(50, 51, 52))
+        r.waitMs(8_000)
+        repeat(5) { r.waitMs(200_000) }
+        assertTrue(r.notes(), "auto" in d.uri.orEmpty())
+        val here = r.player.currentMediaItemIndex
+        assertTrue(r.shown().toString(), r.shown().take(here).any { "auto" in it })
+        val back = requireNotNull(r.player.handover())
+        val ids = back.items.map { it.mediaId }
+        assertEquals(ids.toString(), listOf(d.uri), ids.filter { "auto" in it })
+        assertEquals(d.uri, ids[back.index])
+    }
+
     /** N1c. Smart Shuffle che segna la raccomandazione solo con `provider` (come prevede SoloistContexts.recommended):
      * toccata, non e' un brano della playlist. */
     @Test fun ricontrollo8_unaRaccomandazioneSegnataDalProviderNonHaIlContesto() = live { r, d ->
