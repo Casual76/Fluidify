@@ -1847,12 +1847,21 @@ class SoloistPlayer(
         clearSelection()
         rowsAlone = false
         queue.updateUsers(emptyList())
-        val commands = queue.setItems(items, target, at, contextOf(items))
+        // The context only for one of its own rows, and read from those alone: Spotify's choices after them have none.
+        fun inContext(item: MediaItem) = item.mediaMetadata.extras?.getString(APP_CONTEXT_EXTRA) != null
+        val context = items.getOrNull(target)?.takeIf(::inContext)?.let { contextOf(items.filter { inContext(it) || isManual(it) }) }
+        val commands = queue.setItems(items, target, at, context)
         position = still(at)
         if (commands.isEmpty() && play) playSelection(ticket) else send(commands, ticket)
     }
 
-    /** Soloist's own window as items of the app's, with where they come from. */
+    /**
+     * Soloist's own window as items of the app's, with where they come from.
+     *
+     * Only the rows of the context are the context's, in its order. Spotify's own choices after it (autoplay, Smart
+     * Shuffle's) are not: given the context too, a tap on one of them asked Soloist for the context from that song,
+     * which the context does not have, and it started over from its first.
+     */
     private fun windowItems(): List<MediaItem> {
         val context = queue.soloistContextUri?.takeIf { uri -> PLAYABLE.any { it in uri } }
         val extras = android.os.Bundle().apply {
@@ -1862,7 +1871,11 @@ class SoloistPlayer(
             }
         }
         return queue.window().map { (song, source) -> itemData(0, song).mediaItem.let { item ->
-            if (source == "queue") manualItem(item) else withExtras(item, extras)
+            when {
+                source == "queue" -> manualItem(item)
+                source == "autoplay" || source?.contains(SoloistContexts.RECOMMENDED) == true -> item
+                else -> withExtras(item, extras)
+            }
         } }
     }
 
@@ -2073,10 +2086,12 @@ class SoloistPlayer(
     }
 
     /** A list of the app's, shuffled from the song playing on or put back as it was. With nothing
-     * to put back (a list that came here shuffled), it stays as it is, and so does the button. */
+     * to put back (a list that came here shuffled), the order stays and the shuffle goes off. */
     private fun shuffleHere(on: Boolean) {
         if (on != shuffle || on != queue.shuffled) {
-            if (!on && queue.shuffle(false) == null) return invalidateState()
+            // With no order to put back (the list came here shuffled) it stays as it is, and the shuffle goes off all
+            // the same: a button that cannot be turned off is worse than an order that does not change.
+            if (!on) queue.shuffle(false)
             if (on && !queue.shuffled) queue.shuffle(true)
         }
         requestedShuffle = on

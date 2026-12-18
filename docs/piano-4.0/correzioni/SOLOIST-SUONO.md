@@ -903,3 +903,17 @@ Prima della revisione, su `12b10329`: con Soloist 3.870 su 3.870, senza 3.423 su
 Corse mirate dopo la revisione: `SoloistLostListPlayerTest` con `PlaybackServiceReviewTest`, 236 prove, verdi tre volte di fila, ciascuna con i 210 giri delle sequenze casuali. Ogni correzione trovata dalle sequenze ha una prova propria: senza la correzione fallisce, con la correzione passa.
 
 Il binario di Soloist non è stato eseguito sulla VM. AirPods, impostazioni, Libreria, `engine/`, `native/`, manifest di distribuzione, Pathfinder e icona sono invariati dal mio lavoro. Prima della revisione, in `SquareApp.kt` sono cambiate solo le righe del menu dei brani, spostate in `TrackContextActions.kt`, e in `core` `PlayQueue.kt` e `LibrespotPlayer.kt`, solo per dire se la coda è ancora la playlist nel suo ordine. Dopo la revisione, fuori da `soloist/`, cambiano solo `PlaybackService.kt` (l'ordine di partenza nella coda salvata), `SoloistLink.kt` (i brani chiesti al catalogo) e `PlayerPanel.kt` (il trascinamento).
+
+#### Dopo il ricontrollo (N1–N3)
+
+Corretti dall'orchestratore il 18/12, con le prove `ricontrollo8_` del revisore (`SOLOIST8.md`, «Ricontrollo»).
+
+| # | Correzione |
+|---|---|
+| N1 | Nella finestra di Soloist presa come lista, le scelte di Spotify (`autoplay`, Smart Shuffle) non portano il contesto. Il contesto si dà solo se si tocca una riga della playlist, ed è letto dalle sole righe della playlist. |
+| N2 | Senza un ordine di partenza da rimettere, il casuale si spegne lo stesso e l'ordine resta com'è. |
+| N3 | Il trascinamento confronta le righe per contenuto: la stessa coda rifatta (un nome o una copertina completati) non fa ripetere la mossa. |
+
+La prova `revisione8_spegnereIlCasualeDopoIlPassaggioRimetteLOrdine` ora passa a `stageHandover` l'ordine di partenza, come fa `PlaybackService` con `queue.shuffleOrder`. Senza quell'ordine passava solo perché il tasto restava acceso, che è proprio N2.
+
+**Da aggiungere alla scaletta del telefono:** ascoltare una playlist dal primo brano, poi toccare un brano tolto dalla playlist su Spotify. Annotare quanto dura il silenzio e se compare `another song than the one asked started`.

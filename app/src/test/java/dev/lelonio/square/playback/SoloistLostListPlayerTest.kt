@@ -4191,8 +4191,9 @@ class SoloistLostListPlayerTest {
     /** R6a. Una playlist mescolata passata da librespot: spento il casuale, torna il suo ordine. */
     @Test fun revisione8_spegnereIlCasualeDopoIlPassaggioRimetteLOrdine() = live { r, d ->
         val order = listOf(5, 2, 8, 1, 7, 3, 6, 4)
-        // Come PlaybackService.updateSoloistOwned: casuale acceso, nessun contesto.
-        r.player.stageHandover(items(*order.toIntArray()), 0, 0, null, true, 0)
+        // Come PlaybackService.updateSoloistOwned: casuale acceso, nessun contesto, e l'ordine di partenza che librespot
+        // passa sempre (`queue.shuffleOrder`). Senza, la prova passava solo perche' il tasto restava acceso (N2).
+        r.player.stageHandover(items(*order.toIntArray()), 0, 0, null, true, 0, original = order.map { it - 1 })
         r.player.play()
         r.waitMs(6_000)
         assertEquals(order.drop(1).map(::track), r.coming())

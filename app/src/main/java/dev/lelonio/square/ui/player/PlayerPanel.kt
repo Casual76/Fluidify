@@ -457,7 +457,8 @@ internal class QueueDrag {
     /** [rows] are on screen now: the row may be elsewhere, and the finger is where it was. */
     fun follow(rows: List<String>, rowHeight: Float) {
         val held = key ?: return
-        if (rows === moved) return
+        // The same rows in another list (a name or a cover filled in meanwhile) are not the move made yet.
+        if (rows == moved) return
         moved = null
         val now = rows.indexOf(held)
         if (now < 0) return stop()
@@ -471,7 +472,7 @@ internal class QueueDrag {
         follow(rows, rowHeight)
         if (key == null) return null
         offset += amount
-        if (rows === moved) return null
+        if (rows == moved) return null
         val to = (at + (offset / rowHeight).toInt()).coerceIn(rows.indices)
         if (to == at) return null
         moved = rows
