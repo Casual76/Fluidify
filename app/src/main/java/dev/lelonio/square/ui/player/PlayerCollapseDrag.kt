@@ -55,7 +55,13 @@ fun PlayerCollapseDrag(
 
     val connection = remember {
         object : NestedScrollConnection {
+            // dragPlayerMorph posts a coroutine. Pre-fling can arrive before
+            // the final downward delta has changed the visible position.
+            private var pendingDown = false
+
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                pendingDown = false
                 // Coming back up while the player is part-way down. Taken before
                 // the list, because a list inside a window that is closing is not
                 // what the finger is talking about.
@@ -71,9 +77,10 @@ fun PlayerCollapseDrag(
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
-                // Only what the content could not use: at the top of the scroll
-                // this is the whole drag, anywhere else it is nothing.
-                if (available.y > 0f) {
+                // A queue fling can hit its top *after* onPreFling. Forwarding its
+                // remaining pixels would start a new drag with no finger left to release it.
+                if (source == NestedScrollSource.UserInput && available.y > 0f) {
+                    pendingDown = true
                     currentDrag(available.y)
                     return Offset(0f, available.y)
                 }
@@ -83,7 +90,9 @@ fun PlayerCollapseDrag(
             override suspend fun onPreFling(available: Velocity): Velocity {
                 // A fling that began as a close belongs to the window, not to the
                 // list underneath it.
-                if (!currentOpen()) {
+                val closing = pendingDown || !currentOpen()
+                pendingDown = false
+                if (closing) {
                     currentRelease(available.y)
                     return available
                 }
