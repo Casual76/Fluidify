@@ -37,6 +37,10 @@ import kotlinx.coroutines.launch
 fun interface SoloistQueueSender {
     fun play(request: SoloistPlayRequest): Boolean
 
+    /** Null on success. A concurrent queue edit must not supply a Play's HTTP status. */
+    fun playFailure(request: SoloistPlayRequest, expectedDevice: String?): String? =
+        if (play(request)) null else refusal() ?: "unknown"
+
     /** Captured once, before the Play is queued on the command worker. */
     fun linkInternalTrack(): Boolean = true
 
@@ -471,10 +475,19 @@ class SoloistPlayer(
         }
     }
 
-    private fun dispatchStart(start: Start, ticket: Long) {
+    private fun dispatchStart(start: Start, ticket: Long, attempt: Int = 0, retryDevice: String? = null) {
         commands.trySend {
-            if (ticket != engine.controlTicket() || starting !== start || start.issued) return@trySend
+            if (starting !== start) return@trySend
+            if (attempt == 0 && (start.issued || ticket != engine.controlTicket())) return@trySend
             val request = start.request
+            val device = localDevice
+            if (attempt > 0 && (device == null || retryDevice != device || device != engine.status.value.deviceId ||
+                    ticket != engine.controlTicket() || !engine.inRegistrationWindow() ||
+                    !engine.accountConfirmed() || !canResumeHere() || runCatching { musicElsewhere() }.getOrDefault(true))) {
+                main.launch { if (starting === start) handBack("Play retry no longer available", start) }
+                return@trySend
+            }
+            if (attempt > 0) engine.queueNote("Play 404 during registration, retry $attempt")
             if (!request.paused && !start.watched) {
                 start.watched = true
                 main.launch { watchStart(start) }
@@ -482,12 +495,24 @@ class SoloistPlayer(
             start.writes = audio?.audioWriteRevision
             start.issuedAt = System.currentTimeMillis()
             start.issued = true
-            val sent = runCatching { sender.play(request) }.getOrDefault(false)
+            val refusal = runCatching { sender.playFailure(request, device) }.getOrElse { "unknown" }
             currentCoroutineContext().ensureActive()
             if (playGeneration != start.generation || ticket != engine.controlTicket()) return@trySend
-            if (!sent) {
+            if (refusal != null) {
                 // A bare socket play(uri) drops the context, position and options.
-                main.launch { handBack("Play refused, ${sender.refusal() ?: "unknown"}", start) }
+                main.launch {
+                    if (starting !== start) return@launch
+                    if (refusal == "404" && !request.paused && device != null && attempt < 2 &&
+                        engine.inRegistrationWindow()) {
+                        // Keep the worker free for Pause, a newer selection or a remote takeover.
+                        // Only an explicit rejection is safe to repeat. A timeout may already have played.
+                        delay(if (attempt == 0) 400L else 900L)
+                        if (starting !== start) return@launch
+                        dispatchStart(start, ticket, attempt + 1, device)
+                        return@launch
+                    }
+                    handBack("Play refused, $refusal", start)
+                }
             } else if (request.orderedRepeat == null && SoloistShuffle.wanted &&
                 SoloistContexts.smartShuffleOffered(request.contextUri)
             ) sender.command(SoloistConnectCommands.setShuffleMode(shuffle = true, smart = true))

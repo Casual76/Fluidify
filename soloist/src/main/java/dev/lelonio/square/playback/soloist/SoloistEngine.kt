@@ -205,7 +205,11 @@ class SoloistEngine(
 
     @Volatile
     private var channel: SoloistChannel? = null
-    private var startedAt = 0L
+    @Volatile private var startedAt = 0L
+
+    /** A local socket can be ready slightly before Connect knows this device. */
+    internal fun inRegistrationWindow(): Boolean =
+        status.value.running && clock() - startedAt in 0L..10_000L
     @Volatile private var expiredSaid = false
     private var networkRetryDelay: Long? = null
 

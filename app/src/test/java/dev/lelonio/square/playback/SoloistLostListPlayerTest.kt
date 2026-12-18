@@ -8,6 +8,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Looper
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import dev.lelonio.square.playback.soloist.MemorySoloistKeyStore
 import dev.lelonio.square.playback.soloist.PcmPacket
@@ -105,6 +106,8 @@ class SoloistLostListPlayerTest {
             inbox += messages.map { at to it }
         }
         val plays = mutableListOf<SoloistPlayRequest>()
+        var clockOffset = 0L
+        var availableHere = true
         private val logFinished = CountDownLatch(1)
         val audio = SoloistAudio(RuntimeEnvironment.getApplication())
         val engine: SoloistEngine
@@ -138,6 +141,7 @@ class SoloistLostListPlayerTest {
                     override fun withdraw() = Unit
                 },
                 strays = { 0 }, diagnostics = SoloistDiagnostics(), scope = scope,
+                clock = { System.currentTimeMillis() + clockOffset },
                 background = { name, work ->
                     if (name == "soloist-log") kotlin.concurrent.thread(isDaemon = true) {
                         try {
@@ -197,6 +201,7 @@ class SoloistLostListPlayerTest {
                     }
                 },
                 musicElsewhere = musicElsewhere,
+                canResumeHere = { availableHere },
                 onPlayFailed = { failures++ },
             )
             player = made
@@ -849,6 +854,113 @@ class SoloistLostListPlayerTest {
             assertEquals((1..3).map(::track), d.queue)
             assertEquals((1..3).map(::track), r.player.handover()?.items?.map { it.mediaId })
         }
+    }
+
+    private fun Rig.firstPlay404() {
+        refusal = "404"
+        allowConnect = false
+        player.stageHandover(items(1, 2, 3), 1, 123, "spotify:playlist:test", false, Player.REPEAT_MODE_ALL)
+        player.play()
+        settle()
+        assertEquals(1, plays.size)
+        assertEquals(0, failures)
+    }
+
+    @Test fun firstPlay404RetriesOnlyTheOriginalSelection() = Rig(false).use { r ->
+        r.firstPlay404()
+        r.allowConnect = true
+        r.waitCommands(2_500)
+        assertEquals(2, r.plays.size)
+        assertEquals(r.plays.first(), r.plays.last())
+        assertEquals(0, r.failures)
+        assertFalse(SoloistMessages.play(track(2)) in r.sent)
+    }
+
+    @Test fun firstPlay404IsBoundedAndKeepsThePositionForFallback() = Rig(false).use { r ->
+        r.firstPlay404()
+        r.waitCommands(3_000)
+        assertEquals(3, r.plays.size)
+        assertEquals(1, r.failures)
+        assertEquals(123L, r.player.currentPosition)
+        assertEquals(1, r.player.currentMediaItemIndex)
+    }
+
+    @Test fun firstPlay404CannotRestartAfterPauseOrAnotherChoice() {
+        for (pause in listOf(true, false)) Rig(false).use { r ->
+            r.firstPlay404()
+            r.allowConnect = true
+            r.player.pause()
+            if (!pause) {
+                r.player.stageHandover(items(4, 5), 0, 0L, null, false, 0)
+                r.player.play()
+            }
+            r.settle()
+            r.waitCommands(2_500)
+            assertEquals(1, r.plays.count { it == r.plays.first() })
+            assertEquals(if (pause) 1 else 2, r.plays.size)
+            assertEquals(0, r.failures)
+        }
+    }
+
+    @Test fun firstPlay404YieldsWhenAnotherDeviceStarts() {
+        var elsewhere = false
+        Rig(false, musicElsewhere = { elsewhere }).use { r ->
+            r.firstPlay404()
+            elsewhere = true
+            r.waitCommands(2_500)
+            assertEquals(1, r.plays.size)
+            assertEquals(0, r.failures)
+            assertFalse(r.player.playWhenReady)
+        }
+    }
+
+    @Test fun firstPlay404OnlyRetriesAtStartupAndOnlyOnTheOriginalDevice() {
+        Rig(false).use { r ->
+            r.firstPlay404()
+            r.availableHere = false
+            r.waitCommands(2_500)
+            assertEquals(1, r.plays.size)
+            assertEquals(1, r.failures)
+        }
+        Rig(false).use { r ->
+            r.firstPlay404()
+            org.robolectric.util.ReflectionHelpers.setField(r.player, "localDevice", "changed")
+            r.waitCommands(2_500)
+            assertEquals(1, r.plays.size)
+            assertEquals(1, r.failures)
+        }
+        for (error in listOf("404", "timeout", "403", null)) Rig(false).use { r ->
+            if (error == "404") r.clockOffset = 11_000L
+            r.refusal = error
+            r.allowConnect = false
+            r.player.stageHandover(items(1, 2), 0, 0, null, false, Player.REPEAT_MODE_ALL)
+            r.player.play()
+            r.settle()
+            r.waitCommands(2_500)
+            assertEquals(1, r.plays.size)
+            assertEquals(1, r.failures)
+        }
+    }
+
+    @Test fun firstPlay404RequiresAnHttpStatusRatherThanADuration() {
+        assertEquals("404", soloistCommandFailure(IllegalStateException(
+            "command failed: Requested entity was not found { Response status code: 404 Not Found }")))
+        assertEquals("403", soloistCommandFailure(IllegalStateException("Response status code: 403 Forbidden")))
+        assertEquals("IllegalStateException", soloistCommandFailure(IllegalStateException("Timed out after 404 ms")))
+    }
+
+    @Test fun firstPlay404SearchKeepsTheListAndRepeat() = Rig(false).use { r ->
+        r.refusal = "404"
+        r.allowConnect = false
+        r.player.stageHandover(items(1, 2, 3), 0, 0, null, false, Player.REPEAT_MODE_ALL)
+        r.player.play()
+        r.settle()
+        r.allowConnect = true
+        r.waitCommands(2_500)
+        assertEquals(2, r.plays.size)
+        assertEquals(r.plays.first(), r.plays.last())
+        assertEquals(Player.REPEAT_MODE_ALL, r.plays.last().repeatMode)
+        assertEquals(0, r.failures)
     }
 
     @Test fun failedConnectCannotPlayABareUriWithInheritedOptions() {

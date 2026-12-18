@@ -45,6 +45,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+// NativeBridge.remoteCommand uses librespot-core's HttpClientError::StatusCode.
+// Other numbers in a transport error (a duration, a port) aren't HTTP responses.
+private val responseStatus = Regex("""\bResponse status code:\s*([45]\d\d)\b""")
+
+internal fun soloistCommandFailure(failure: Throwable): String =
+    responseStatus.find(failure.message.orEmpty())?.groupValues?.get(1) ?: failure.javaClass.simpleName
+
 /**
  * The playback service's side of Soloist (S4–S5): when it plays, starting and
  * stopping it, the handover from librespot, and this phone as Soloist's
@@ -122,7 +129,10 @@ class SoloistLink(
         override fun linkInternalTrack() = soloist.engine.linkInternalTrack(SoloistQueueProbe.linkTrack)
 
         override fun play(request: SoloistPlayRequest): Boolean =
-            command { device -> NativeBridge.remoteCommand(device, soloist.engine.connectPlay(request)) }
+            playFailure(request, null) == null
+
+        override fun playFailure(request: SoloistPlayRequest, expectedDevice: String?): String? =
+            failureOf(expectedDevice) { device -> NativeBridge.remoteCommand(device, soloist.engine.connectPlay(request)) }
 
         override fun queueForEdit() = NativeBridge.queueForEdit()
 
@@ -146,21 +156,22 @@ class SoloistLink(
         override fun refusal() = refusal
 
         private fun command(block: (String) -> Any?): Boolean {
-            refusal = "offline"
-            val access = accounts.captureOnline() ?: return false
+            val reason = failureOf(block = block)
+            refusal = reason
+            return reason == null
+        }
+
+        private fun failureOf(expectedDevice: String? = null, block: (String) -> Any?): String? {
+            val access = accounts.captureOnline() ?: return "offline"
             val engine = soloist.engine
-            refusal = "no device"
-            val device = engine.status.value.deviceId ?: return false
-            refusal = null
+            val device = engine.status.value.deviceId ?: return "no device"
+            if (expectedDevice != null && expectedDevice != device) return "device changed"
             return runCatching {
                 SpotifyNetworkPolicy.capture().dispatchWithAdmission({ admit -> accounts.use(access) {
                     check(engine.accountConfirmed() && engine.status.value.deviceId == device)
                     admit()
                 } }, requireNativeScope = true) { block(device) }
-            }.onFailure { failure ->
-                // The status Connect answered with, or the kind of error: its text can hold identifiers.
-                refusal = Regex("\\b[45]\\d\\d\\b").find(failure.message.orEmpty())?.value ?: failure.javaClass.simpleName
-            }.isSuccess
+            }.exceptionOrNull()?.let(::soloistCommandFailure)
         }
     }
 
