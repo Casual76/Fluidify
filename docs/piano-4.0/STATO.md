@@ -2,6 +2,12 @@
 
 Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
+## 18 dicembre 2026 · Dopo la prova del Galaxy S25
+
+Alessio ha chiesto le correzioni dei due difetti del [giro 8](ESITI-18-12.md) e un intervento su AirPods, navigazione rapida e primo avvio. Codice della nuova E4 in `e837c3df` sul ramo `t3/fluidify-4`. Il [rapporto sulle prestazioni](PRESTAZIONI-18-12.md) contiene i risultati, il percorso dell'APK verificato, l'impronta e il copione per il confronto.
+
+Primo Play con 404 e lettore a metà corsa corretti nei casi riprodotti sul PC. Ultimo lotto e contratti Python con 945 prove riuscite, 15 saltate per Linux e nessuna fallita. In attesa di revisione indipendente e confronto su S25. Il turno precedente è chiuso. Nessun dispositivo usato per queste modifiche, nessuna pubblicazione. Prima di una prova fisica serve una nuova finestra dell'engine.
+
 ## 14 dicembre 2026: ricontrollo del piano
 
 **Modelli (Alessio, 18/12 ore 14:45, via l'engine, registrato alle 14:46): TUTTI I NUOVI SUBAGENTI SU GPT-6.3 ASTRA.** Autori, critici, operatori sul PC e pulitori: `codex`, `gpt-6.3-astra`, `reasoningEffort` `xhigh` per scrivere codice e `high` per revisioni e operatori (con `delegate_task` le opzioni vanno in `target.options`). Mai `claude-2`. Gli agenti già partiti su Opus restano dove sono; se uno si ferma per quota, si riprende su Astra nello stesso worktree, col suo rapporto. Il critico resta indipendente e non è mai l'autore: ora è Astra, anche sul codice scritto da Opus. Anche questo orchestratore passa ad Astra. Questa regola supera quella del 16/12 qui sotto.
