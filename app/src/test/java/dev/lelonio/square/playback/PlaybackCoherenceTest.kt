@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import dev.antigravity.fluidengine.ui.fluid.*
@@ -226,6 +227,33 @@ class PlaybackCoherenceTest {
         assertEquals(1, video.mediaItemCount)
         displayed.remove(2) // A callback retained from before the move must not remove the new occupant.
         assertEquals(5, p.queue.items.size)
+    }
+
+    @Test fun openingAStableQueueReadsEachRowOnce() {
+        val player = producer(tracks, 0).player
+        shadowOf(Looper.getMainLooper()).idle()
+        var windows = 0
+        var items = 0
+        val timeline = object : androidx.media3.exoplayer.source.ForwardingTimeline(player.currentTimeline) {
+            override fun getWindow(index: Int, window: Timeline.Window, defaultPositionProjectionUs: Long): Timeline.Window {
+                windows++
+                return super.getWindow(index, window, defaultPositionProjectionUs)
+            }
+        }
+        val counted = object : Player by player {
+            override fun getCurrentTimeline(): Timeline = timeline
+            override fun getMediaItemAt(index: Int): MediaItem {
+                items++
+                return player.getMediaItemAt(index)
+            }
+        }
+        lateinit var displayed: DisplayedPlaybackQueue
+        compose.setContent { displayed = rememberDisplayedPlaybackQueue(counted) }
+        compose.runOnIdle {
+            assertEquals(tracks.map { it.uri }, displayed.entries.map { it.uri })
+            assertEquals(90_000_000L, displayed.timing!!.remaining(0)!!.milliseconds)
+            assertEquals("timeline=$windows items=$items", tracks.size, windows + items)
+        }
     }
 
     @Test fun videoQueueRejectsCallbacksFromAnOldAccountOrOwner() {

@@ -375,9 +375,8 @@ fun SquareApp(
         }
     }
 
-    // Whatever a previous run left owing. Idempotent, and cheap when there is
-    // nothing: the queue asks the store and stops again.
-    LaunchedEffect(Unit) { viewModel.resumeDownloads() }
+    // The view model resumes downloads on initial access and every account
+    // change. Recreating the screen must not scan all the files a second time.
 
     val offlineNow by dev.lelonio.square.playback.OfflineMode.active
         .collectAsStateWithLifecycle()

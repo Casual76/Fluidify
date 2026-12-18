@@ -1,6 +1,7 @@
 package dev.lelonio.square.data
 
 import android.content.Context
+import java.lang.ref.WeakReference
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -60,8 +61,6 @@ class PlaybackStore(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
-    private val json = Json { ignoreUnknownKeys = true }
-
     fun save(state: SavedPlayback) {
         if (state.tracks.isEmpty()) {
             clear()
@@ -72,18 +71,33 @@ class PlaybackStore(context: Context) {
         prefs.edit()
             .putString(KEY_STATE, json.encodeToString(SavedPlayback.serializer(), state))
             .apply()
+        decoded = null
     }
 
     fun load(): SavedPlayback? {
         val raw = prefs.getString(KEY_STATE, null) ?: return null
+        // The mini player, local-file restore and service can all read the same
+        // queue during startup. Check the actual prefs value every time. Neither
+        // a slow old read nor a clear can supply another revision's queue.
+        decoded?.takeIf { it.source.get() === raw }?.value?.get()?.let { return it }
         return runCatching { json.decodeFromString(SavedPlayback.serializer(), raw) }
             .getOrNull()
             ?.takeIf { it.tracks.isNotEmpty() }
+            ?.also { decoded = Decoded(WeakReference(raw), WeakReference(it)) }
     }
 
-    fun clear() = prefs.edit().remove(KEY_STATE).apply()
+    fun clear() {
+        prefs.edit().remove(KEY_STATE).apply()
+        decoded = null
+    }
+
+    // Nothing pins a large queue or its JSON after restore. A miss just
+    // decodes again. Never cache the caller's potentially mutable save input.
+    private class Decoded(val source: WeakReference<String>, val value: WeakReference<SavedPlayback>)
 
     private companion object {
+        val json = Json { ignoreUnknownKeys = true }
+        @Volatile var decoded: Decoded? = null
         const val FILE_NAME = "square_playback"
         const val KEY_STATE = "state"
     }

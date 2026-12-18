@@ -34,6 +34,26 @@ class I05PlaybackPersistenceRegressionTest {
     private val players = mutableListOf<Player>()
     private val store get() = PlaybackStore(context)
 
+    @Test fun startupSharesOnlyTheSameSavedQueueAndNeverTheCallersList() {
+        val tracks = MutableList(2_000) { dev.lelonio.square.data.CatalogTrack("local:track:$it", "Song $it", "Artist") }
+        val queue = dev.lelonio.square.data.SavedPlayback(tracks, tracks.indices.reversed().toList(), 17, 1000)
+        store.save(queue)
+        tracks.clear()
+        val first = store.load()!!
+        assertEquals(2_000, first.tracks.size)
+        assertEquals("local:track:1982", first.tracks[first.shuffleOrder!![first.index]].uri)
+        org.junit.Assert.assertSame(first, store.load())
+        org.junit.Assert.assertSame(first, store.load())
+        store.save(first.copy(index = 1))
+        assertEquals(1, store.load()!!.index)
+        context.getSharedPreferences("square_playback", Context.MODE_PRIVATE).edit().putString("state", "{").apply()
+        org.junit.Assert.assertNull(store.load())
+        store.save(first)
+        assertEquals(first, store.load())
+        store.clear()
+        org.junit.Assert.assertNull(store.load())
+    }
+
     private fun timeline(): ExoPlayer {
         val raw = ExoPlayer.Builder(context).build().also { players += it }
         // This regression measures loaded timeline/persistence, without opening dummy content.

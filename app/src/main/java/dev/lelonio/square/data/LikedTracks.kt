@@ -19,7 +19,7 @@ class LikedTracks(
     private val lookup: suspend (List<String>) -> List<Boolean>? = gateway::inLibrary,
 ) {
     val known = MutableStateFlow<Set<String>>(emptySet())
-    val state: StateFlow<Set<String>> get() = known.asStateFlow()
+    val state: StateFlow<Set<String>> = known.asStateFlow()
     private val gate = Any()
     private val asked = mutableMapOf<String, Any>()
     private val notSaved = mutableSetOf<String>()

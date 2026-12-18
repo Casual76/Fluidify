@@ -368,11 +368,6 @@ fun LibraryScreen(
                     .libraryRowsOnce()
             }
 
-            val playlists = remember(
-                state.playlists, albums, artistItems, filter, downloaded, downloadedSongs,
-                playlistOrder, pinned, order, descending, query, downloadedCollections,
-            ) { sortedFor(filter) }
-
             // Hoisted out of the swap below, so the heading can read the
             // scroll whichever shape the library is wearing. The copy on its
             // way out shares the position for the length of a fade, which is

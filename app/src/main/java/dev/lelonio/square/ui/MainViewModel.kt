@@ -1862,15 +1862,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         if (container.spotifySignedIn) {
             PlaybackService.connect(app)
-            refresh()
         }
 
+        // localDataTransitions supplies the initial library (and downloads),
+        // even for a restored offline account. Its first emission cancels any
+        // speculative refresh. Only later connectivity changes need a reload.
         // Going offline, or coming back, changes what the library is made of:
         // the downloaded shelf on the way in, the account's own list on the way
         // out. Collected rather than left to the screens, because the state
         // this rebuilds is the one they all read.
         viewModelScope.launch {
-            dev.lelonio.square.playback.OfflineMode.reason.collect { reason ->
+            dev.lelonio.square.playback.OfflineMode.reason.drop(1).collect { reason ->
                 if (!container.spotifySignedIn) return@collect
                 if (reason != null) {
                     feedRequests.unavailable(I07FeedAvailability.OFFLINE)

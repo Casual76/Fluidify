@@ -3,6 +3,7 @@
 package dev.lelonio.square.playback
 
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import dev.lelonio.square.ui.EXTRA_QUEUE_CYCLE_ANCHOR
@@ -36,28 +37,32 @@ internal class PlaybackQueueTiming private constructor(
     }
 
     companion object {
-        fun capture(player: Player): PlaybackQueueTiming? {
+        fun capture(player: Player, onItem: ((Int, MediaItem) -> Unit)? = null): PlaybackQueueTiming? {
             val timeline = player.currentTimeline
             val current = player.currentMediaItemIndex
             if (timeline.isEmpty || current !in 0 until timeline.windowCount) return null
-            val order = buildList {
-                var at = timeline.getFirstWindowIndex(player.shuffleModeEnabled)
-                val visited = HashSet<Int>()
-                while (at != C.INDEX_UNSET && visited.add(at)) {
+            val shuffle = player.shuffleModeEnabled
+            val order = buildList(timeline.windowCount) {
+                var at = timeline.getFirstWindowIndex(shuffle)
+                val visited = BooleanArray(timeline.windowCount)
+                while (at in visited.indices && !visited[at]) {
+                    visited[at] = true
                     add(at)
-                    at = timeline.getNextWindowIndex(at, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+                    at = timeline.getNextWindowIndex(at, Player.REPEAT_MODE_OFF, shuffle)
                 }
             }
             val window = Timeline.Window()
+            var anchor = C.INDEX_UNSET
             val durations = (0 until timeline.windowCount).map { index ->
                 val item = timeline.getWindow(index, window).mediaItem
+                onItem?.invoke(index, item)
+                if (anchor == C.INDEX_UNSET && item.mediaMetadata.extras?.getBoolean(EXTRA_QUEUE_CYCLE_ANCHOR) == true) {
+                    anchor = index
+                }
                 item.mediaMetadata.durationMs?.takeIf { it > 0 }
                     ?: window.durationMs.takeIf { it > 0 && it != C.TIME_UNSET }
             }
-            val anchor = (0 until timeline.windowCount).firstOrNull { index ->
-                timeline.getWindow(index, window).mediaItem.mediaMetadata.extras
-                    ?.getBoolean(EXTRA_QUEUE_CYCLE_ANCHOR) == true
-            } ?: order.firstOrNull() ?: return null
+            if (anchor == C.INDEX_UNSET) anchor = order.firstOrNull() ?: return null
             return PlaybackQueueTiming(order, current, anchor, durations, player.playbackParameters.speed,
                 when (player.repeatMode) {
                     Player.REPEAT_MODE_ONE -> QueueDurationBoundary.REPEAT_TRACK

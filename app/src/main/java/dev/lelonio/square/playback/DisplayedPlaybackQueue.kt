@@ -52,16 +52,38 @@ internal class DisplayedPlaybackQueue(
     private val currentIndex = owner?.currentMediaItemIndex ?: 0
     val hasNext: Boolean = owner?.hasNextMediaItem() == true
     val hasPrevious: Boolean = owner?.hasPreviousMediaItem() == true
-    val timing: PlaybackQueueTiming? = owner?.let { PlaybackQueueTiming.capture(it) }
-    val entries: List<QueueEntry> = owner?.let { p ->
-        (currentIndex.coerceAtLeast(0) until p.mediaItemCount).map { index ->
-            val item = p.getMediaItemAt(index)
-            QueueEntry(index, item.mediaId, item.mediaMetadata.title?.toString().orEmpty(),
-                item.mediaMetadata.artist?.toString().orEmpty(), item.mediaMetadata.artworkUri?.toString(),
-                item.mediaMetadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT) == true,
-                index == currentIndex)
+    private val repeatMode = owner?.repeatMode
+    private val shuffle = owner?.shuffleModeEnabled
+    private val speed = owner?.playbackParameters?.speed
+    val timing: PlaybackQueueTiming?
+    val entries: List<QueueEntry>
+
+    init {
+        // Share the timeline walk with the duration and cycle-anchor snapshot.
+        val first = currentIndex.coerceAtLeast(0)
+        val rows = ArrayList<QueueEntry>((timeline.windowCount - first).coerceAtLeast(0))
+        fun add(index: Int, item: androidx.media3.common.MediaItem) {
+            if (index < first) return
+            val metadata = item.mediaMetadata
+            rows.add(QueueEntry(index, item.mediaId, metadata.title?.toString().orEmpty(),
+                metadata.artist?.toString().orEmpty(), metadata.artworkUri?.toString(),
+                metadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT) == true,
+                index == currentIndex))
         }
-    }.orEmpty()
+        timing = owner?.let { PlaybackQueueTiming.capture(it, ::add) }
+        // A player may publish its rows before it has a current occurrence.
+        if (owner != null && rows.isEmpty()) {
+            for (index in first until owner.mediaItemCount) add(index, owner.getMediaItemAt(index))
+        }
+        entries = rows
+    }
+
+    /** Close the gap between composition and listener registration without rebuilding a stable queue. */
+    fun stillMatchesSource(): Boolean = owner == null || (
+        owner.currentTimeline === timeline && isCurrent() && repeatMode == owner.repeatMode &&
+            shuffle == owner.shuffleModeEnabled && speed == owner.playbackParameters.speed &&
+            hasNext == owner.hasNextMediaItem() && hasPrevious == owner.hasPreviousMediaItem()
+        )
 
     fun isCurrent(): Boolean = owner != null && currentEpoch() == epoch &&
         (videoOwner == null || videoOwner.accountEpoch == epoch) &&
@@ -104,7 +126,7 @@ internal fun rememberDisplayedPlaybackQueue(sessionPlayer: Player?): DisplayedPl
             }
         }
         source?.addListener(listener)
-        refresh()
+        if (!snapshot.value.stillMatchesSource()) refresh()
         onDispose { source?.removeListener(listener) }
     }
     return snapshot.value

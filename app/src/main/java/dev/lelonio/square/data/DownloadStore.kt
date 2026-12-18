@@ -164,14 +164,12 @@ class DownloadStore internal constructor(
     private val _progress = MutableStateFlow<Map<String, Float>>(emptyMap())
 
     /** What is on disk, by track URI. */
-    val files: StateFlow<Map<String, FileRecord>>
-        get() = _files.asStateFlow()
     private val _files = MutableStateFlow<Map<String, FileRecord>>(emptyMap())
+    val files: StateFlow<Map<String, FileRecord>> = _files.asStateFlow()
 
     /** Who asked for what, by owner URI, in the order the owner lists them. */
-    val owners: StateFlow<Map<String, List<String>>>
-        get() = _owners.asStateFlow()
     private val _owners = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+    val owners: StateFlow<Map<String, List<String>>> = _owners.asStateFlow()
 
     /** Collection metadata can change without changing its track membership. */
     private val _ownerLabels = MutableStateFlow<Map<String, OwnerLabel>>(emptyMap())
@@ -180,9 +178,8 @@ class DownloadStore internal constructor(
     /** Downloads in flight, as a fraction. Never persisted. */
     val progress: StateFlow<Map<String, Float>> = _progress.asStateFlow()
 
-    val failures: StateFlow<Map<String, Failure>>
-        get() = _failures.asStateFlow()
     private val _failures = MutableStateFlow<Map<String, Failure>>(emptyMap())
+    val failures: StateFlow<Map<String, Failure>> = _failures.asStateFlow()
 
     /**
      * [ownerState] for every owner, ready for a screen to read.

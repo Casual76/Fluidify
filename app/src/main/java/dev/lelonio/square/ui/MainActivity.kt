@@ -243,6 +243,12 @@ class MainActivity : ComponentActivity() {
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Give the saved queue a head start before the first composition.
+        // No service startup or automatic playback, including on a fresh install.
+        val app = applicationContext
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            dev.lelonio.square.data.PlaybackStore(app).load()
+        }
         airPodsOpening.created(savedInstanceState != null, intent?.isOrdinaryAppOpening() == true,
             savedInstanceState?.getBoolean(AIRPODS_USER_OPENING) == true)
         // Transparent bars; SquareTheme sets the icon colour, because it is the
