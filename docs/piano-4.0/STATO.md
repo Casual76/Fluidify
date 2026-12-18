@@ -8,9 +8,9 @@ Il registro inviato mostra due abbinamenti completati, con conferma dello stesso
 
 La pagina distingue il lettore in uso dall’abbinamento. Se Soloist è disponibile, l’uso del lettore integrato non indica più un accesso mancante. A processo fermo, «Account collegato» richiede l’abbinamento verificato per l’account corrente. Scelta del lettore e protezioni invariate.
 
-**Prove sul PC.** Tre controlli fallivano prima della modifica. Prima verifica con 527 prove superate. Dopo le ultime modifiche sono passate 283 prove del modulo Soloist e 39 mirate dell’app, incluse tutte e nove le nuove prove. Le 15 prove native riservate a Linux sono rimaste escluse in entrambi i giri. Nessun accesso al telefono, nessun aggiornamento installato per questa modifica.
+**Prove sul PC.** Tre controlli fallivano prima della modifica. Prima verifica con 527 prove superate. Dopo le ultime modifiche sono passate 283 prove del modulo Soloist e 39 mirate dell’app, incluse tutte e nove le nuove prove. Le 15 prove native riservate a Linux sono rimaste escluse in entrambi i giri.
 
-**Da chiarire con Alessio se il problema continua.** Dopo Play su un brano in streaming, si sente la musica? Che cosa riportano «Suona con» e l’eventuale voce «Perché»? Il registro non dimostra l’uscita audio. Non occorre ripetere l’abbinamento né inviare dati dell’account.
+**Riscontro successivo.** Alessio ha letto «Il player di Fluidify» e «Non ancora collegato a Spotify». Dopo l'aggiornamento privato della principale a `7ed15757`, ha confermato che un brano senza download usa Soloist e che i brani scaricati partono col lettore integrato. La [ricerca sui download e sulla cache](soloist/DOWNLOAD-LOSSLESS.md) include un esperimento ripetibile sul PC e la proposta per il Wi-Fi. Nessuna nuova preferenza applicata, nessun accesso al telefono per la ricerca.
 
 ## 18 dicembre 2026 · AirPods, secondo intervento e confronto E4
 

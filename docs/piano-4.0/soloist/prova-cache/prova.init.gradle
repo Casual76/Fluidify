@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Opt-in research probe for 7ed15757. Generates an extra unit-test class only.
+// No changes to the service, the original tests, or any APK source set.
+gradle.beforeProject { p ->
+    if (p.path != ':app') return
+    p.pluginManager.withPlugin('com.android.application') {
+        p.androidComponents.finalizeDsl { dsl ->
+            def src = p.file('src/test/java/dev/lelonio/square/playback/PlaybackServiceReviewTest.kt')
+            def lab = p.rootProject.file('docs/piano-4.0/soloist/prova-cache')
+            def dir = p.layout.buildDirectory.dir('generated/soloist-cache-probe/test').get().asFile
+            def fixture = src.getText('UTF-8').trim()
+            assert fixture.contains('class PlaybackServiceReviewTest {') && fixture.endsWith('}')
+            def renamed = fixture.replace('PlaybackServiceReviewTest', 'DownloadRouteProbeTest')
+            def probes = new File(lab, 'prove.kt.inc').getText('UTF-8')
+            def body = renamed.substring(0, renamed.length() - 1) + probes + '\n}\n'
+            dir.mkdirs()
+            def out = new File(dir, 'DownloadRouteProbeTest.kt')
+            if (!out.exists() || out.getText('UTF-8') != body) out.setText(body, 'UTF-8')
+            dsl.sourceSets.getByName('test').java.srcDir(dir)
+        }
+    }
+}
