@@ -63,4 +63,18 @@ class QueueDragTest {
         assertEquals(-60f, drag.offset)
         assertEquals("where the finger is", 3 to 2, drag.by(-1f, after, height))
     }
+
+    // ------------------------------------------------------------ RICONTROLLO SOLOIST 8
+
+    /** N3. Fra la mossa e la coda che fa, arriva la stessa coda in un'altra lista (un nome completato, una copertina):
+     * la riga non va mossa una seconda volta per lo stesso tratto. */
+    @Test fun ricontrollo8_laStessaCodaRifattaNonRaddoppiaLaMossa() {
+        val drag = QueueDrag()
+        val shown = rows("now", "a", "b", "c", "d")
+        drag.start("a#0", shown)
+        assertEquals(1 to 2, drag.by(65f, shown, height))
+        val again = shown.toList() // stesse chiavi, un'altra lista: remember(queue) la rifa' se cambia un titolo
+        drag.follow(again, height)
+        assertNull("una seconda mossa prima che la prima si veda", drag.by(1f, again, height))
+    }
 }

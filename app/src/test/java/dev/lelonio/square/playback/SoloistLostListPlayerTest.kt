@@ -4255,6 +4255,60 @@ class SoloistLostListPlayerTest {
         assertTrue("casuale del PC spento da un Avanti", d.shuffle)
     }
 
+    // ------------------------------------------------------------ RICONTROLLO SOLOIST 8
+    // Prove del ricontrollo su a773a8e6: N1 e N2 FALLISCONO (la terza, N3, e' in QueueDragTest).
+    // Vedi la sezione «Ricontrollo» di SOLOIST8.md.
+
+    /** N1. Nella coda del PC, dopo la sua playlist, le scelte di Spotify: toccarne una la fa partire, subito. */
+    @Test fun ricontrollo8_unaSceltaDiSpotifyNellaCodaDelPcParteSubito() = live { r, d ->
+        r.touch(listOf(1, 2, 3), at = 0, context = null)
+        r.waitMs(5_000)
+        r.pcPlays(d, tracks(50, 51, 52))
+        r.waitMs(8_000)
+        assertEquals(track(50), d.uri)
+        val auto = r.coming().first { "auto" in it }
+        val before = r.plays.size
+        r.player.seekToDefaultPosition(r.shown().indexOf(auto))
+        r.settle()
+        r.waitMs(1_500)
+        val plays = r.plays.drop(before)
+        assertEquals(r.notes(), auto, d.uri)
+        assertEquals("Play mandati: " + plays.map { it.contextUri }, 1, plays.size)
+        assertFalse(r.notes(), "another song than" in r.notes())
+    }
+
+    /** Cercato senza trovare (passa). Un Avanti subito dopo il tocco, con un Soloist che chiama il contesto a modo suo: la lista resta nostra. */
+    @Test fun ricontrollo8_unAvantiSubitoDopoIlToccoNonLasciaLaNostraLista() {
+        val failures = mutableListOf<String>()
+        for (context in listOf(MIX, null)) for (after in listOf(300L, 1_500L)) for (reply in listOf(0L, 400L))
+            live(FixtureSoloist(autoplay = 58, lagMs = 600, asSent = true, replyMs = { reply },
+                calls = { "spotify:internal:" + it.hashCode() })) { r, d ->
+                r.touch(listOf(1, 2, 3, 4), at = 0, context = context)
+                r.waitMs(after)
+                r.player.seekToNextMediaItem()
+                r.settle()
+                r.waitMs(8_000)
+                val notes = r.notes()
+                if ("somebody else" in notes || r.shown() != tracks(1, 2, 3, 4) || d.uri != track(2))
+                    failures += "contesto=$context dopo=$after risposta=$reply: suona ${d.uri}, mostrati ${r.shown()}, " +
+                        "lasciata=${"somebody else" in notes}"
+            }
+        assertEquals(failures.joinToString("\n"), 0, failures.size)
+    }
+
+    /** N2. Una lista arrivata qui gia' mescolata, senza l'ordine di partenza: il casuale si spegne lo stesso. */
+    @Test fun ricontrollo8_ilCasualeSiSpegneAncheSenzaOrdineDiPartenza() = live { r, d ->
+        val order = listOf(5, 2, 8, 1, 7, 3, 6, 4)
+        r.player.stageHandover(items(*order.toIntArray()), 1, 0, null, true, 0, original = null)
+        r.player.play()
+        r.waitMs(6_000)
+        assertEquals(track(2), d.uri)
+        assertTrue(r.player.shuffleModeEnabled)
+        r.player.shuffleModeEnabled = false
+        r.waitMs(3_000)
+        assertFalse("il tasto del casuale resta acceso", r.player.shuffleModeEnabled)
+    }
+
     private class SocketCallbacks(val text: (String) -> Unit, val close: (Throwable?) -> Unit)
 
     private class Process : SoloistProcess {
