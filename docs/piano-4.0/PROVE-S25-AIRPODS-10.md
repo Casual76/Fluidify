@@ -6,6 +6,8 @@ Alessio ha scelto ADB diretto senza pannello né streaming per la sola E4. Ha au
 
 ## Prima di partire
 
+La candidata è `C:\Users\casua\Documents\Fluidify-prove\fluidify-e4-6ce90842.apk`, 68.950.616 byte. SHA-256 `3190d92cc3f9ab1b59e8ec335e38e74da3fbd6036a4babb39d498a3e063c33ed`. Firma di debug verificata, stesso certificato della base `d7a409a3…497e`. I due pacchetti usano lo stesso core audio ARM64 con registro. Le librerie C++ sono state ricompilate dagli stessi sorgenti.
+
 - Solo seriale `RFCY61FZDHW`, utente 0, pacchetto di prova `dev.pampa.fluidify.e4`. Non aprire, fermare o comandare la copia personale. Niente altre app, schermata iniziale del telefono, notifiche, Recenti, condivisione, credenziali, modifica di impostazioni o tasto di accensione. Niente letture globali di file o salvataggi di contenuti privati.
 - Verificare blocco schermo, carica almeno al 20%, condizioni termiche, assenza di altri operatori e streaming. Fermarsi in caso di blocco, comparsa di altre app, batteria sotto soglia, stato inatteso, audio fuori controllo o termine anticipato imposto dall'engine. Annotare i valori iniziali e ricontrollarli alla fine, senza toccare la densità del telefono.
 - Confermare versione, firma, prima installazione, accesso già presente e stato iniziale di E4, controlli delle cuffie e riproduzione in pausa. Nessuna disinstallazione, nessuna pulizia dei dati, nessun accesso manuale. Se la base non coincide, evitare l'aggiornamento e avvisare l'engine.

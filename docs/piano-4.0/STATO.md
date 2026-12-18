@@ -2,6 +2,10 @@
 
 Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
+## 18 dicembre 2026 · AirPods, secondo intervento e confronto E4
+
+Codice pronto in `6ce90842`, Fluid Engine R38 invariato. Il [rapporto](AIRPODS-PRESTAZIONI-10.md) documenta misure, revisione indipendente, due ricontrolli, correzioni e prove. Ultimo lotto e contratti con 819 prove superate e 15 riservate a Linux saltate. Il [copione S25](PROVE-S25-AIRPODS-10.md) riporta l'APK, la firma e le autorizzazioni. L'engine ha verificato il pacchetto e riservato un solo giro da 40 minuti dopo lo Store. Necessario il suo VIA esplicito, oltre alla disponibilità di Alessio. ADB diretto solo per E4, senza pannello, ripristino dello stato iniziale dei controlli, nessun Play senza conferma e prova della destinazione. Nessuna pubblicazione.
+
 ## 18 dicembre 2026 · Dopo la prova del Galaxy S25
 
 Alessio ha chiesto le correzioni dei due difetti del [giro 8](ESITI-18-12.md) e un intervento su AirPods, navigazione rapida e primo avvio. Codice della nuova E4 in `e837c3df` sul ramo `t3/fluidify-4`. Il [rapporto sulle prestazioni](PRESTAZIONI-18-12.md) contiene i risultati, il percorso dell'APK verificato, l'impronta e il copione per il confronto.
