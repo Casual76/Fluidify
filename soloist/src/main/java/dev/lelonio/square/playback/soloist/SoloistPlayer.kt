@@ -185,6 +185,8 @@ class SoloistPlayer(
     private val onPlayFailed: (SoloistPlayer) -> Unit = {},
     localDevice: String? = engine.status.value.deviceId,
     private val retiredPlays: RetiredSoloistPlays = RetiredSoloistPlays(),
+    /** A local copy is required by the current network and download preference. */
+    private val preferDownload: (String) -> Boolean = { false },
 ) : SimpleBasePlayer(looper) {
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val queue = SoloistQueue<MediaItem> { it.mediaId }.also { it.manual = ::isManual }
@@ -460,6 +462,10 @@ class SoloistPlayer(
                 shuffleContext = requestedShuffle,
             )
             if (request.index !in request.uris.indices) return@forEach
+            if (preferDownload(request.uris[request.index])) {
+                returnToDownload(request.positionMs, !request.paused)
+                return
+            }
             clearSelection()
             val start = Start(request, playGeneration, ticket, queue.appItem, replaced, late)
             selection = start
@@ -499,6 +505,10 @@ class SoloistPlayer(
             }
             // Repeat and seek may have changed the request during registration.
             // A structural edit needs the live queue, which handBack preserves.
+            if (start.uri?.let(preferDownload) == true) {
+                main.launch { if (starting === start) handBack("using download", start) }
+                return@trySend
+            }
             if (start.obsolete(ticket, attempt)) {
                 main.launch { if (starting === start) handBack("Queue changed before Play", start) }
                 return@trySend
@@ -513,7 +523,8 @@ class SoloistPlayer(
                     val valid = (attempt == 0 || canResumeHere() && engine.inRegistrationWindow() &&
                         device == localDevice && device == engine.status.value.deviceId &&
                         start.request === request) && !start.obsolete(ticket, attempt) &&
-                        ticket == engine.controlTicket() && playGeneration == start.generation && starting === start
+                        ticket == engine.controlTicket() && playGeneration == start.generation && starting === start &&
+                        start.uri?.let(preferDownload) != true
                     // Acceptance by the network policy is not a write. Until
                     // this point even a playing echo of this URI is an old one.
                     if (valid && writing) {
@@ -1870,12 +1881,32 @@ class SoloistPlayer(
         return Futures.immediateVoidFuture()
     }
 
+    private fun returnToDownload(at: Long, play: Boolean) {
+        clearSelection()
+        handBack("using download", requestedAt = at, play = play, item = queue.appItem)
+    }
+
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
         if (resume != null) abandonResume()
         blockedAt = null
         val here = queue.shown().index
         val target = if (mediaItemIndex == C.INDEX_UNSET) null else mediaItemIndex
+        // Decide before sending a skip. For an app list let the queue consume
+        // manual rows and preserve its shuffle order exactly as for a Play.
+        if (target != null && target != here && queue.shown().uri(target) { it.mediaId }?.let(preferDownload) == true) {
+            val play = playbackRequested
+            val at = positionMs.coerceAtLeast(0)
+            if (queue.shownInApp) {
+                queue.seek(target, at, allowSkip = false)
+            } else {
+                val items = windowItems()
+                queue.updateUsers(emptyList())
+                queue.setItems(items, target, at, contextOf(items))
+            }
+            returnToDownload(at, play)
+            return Futures.immediateVoidFuture()
+        }
         if (target != null && here >= 0 && !queue.shownInApp && (target !in here - 1..here + 1 || target != here && positionMs > 0)) {
             takeWindow(target, positionMs, ticket)
             return Futures.immediateVoidFuture()

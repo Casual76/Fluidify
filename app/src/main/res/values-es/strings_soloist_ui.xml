@@ -138,4 +138,19 @@
     <string name="soloist_licences_sources_offer">Oferta por escrito: durante al menos tres años desde que recibes esta versión, te daremos, si lo pides y por un coste no superior al de copiarlo y enviarlo, el código fuente completo de las bibliotecas glibc y GCC de esta app, con los cambios de Fluidify y cómo reconstruirlas y comprobarlas. Pídelo aquí: %1$s</string>
     <string name="soloist_licences_spotify">Soloist es de Spotify y no está dentro de Fluidify: el teléfono lo descarga de Spotify y lo usa con tu clave.</string>
     <string name="soloist_show_account">Mostrar el nombre de la cuenta</string>
+    <string name="soloist_downloads_prefer">Preferir Soloist también para canciones descargadas</string>
+    <string name="soloist_downloads_wifi">Solo con wifi</string>
+    <string name="soloist_downloads_always">Siempre que haya conexión</string>
+    <string name="soloist_downloads_never">Nunca</string>
+    <string name="soloist_downloads_wifi_note">Usa Soloist en redes wifi sin límite de datos y sin itinerancia. En los demás casos se reproduce la copia descargada.</string>
+    <string name="soloist_downloads_always_note">La reproducción en línea puede usar datos móviles, incluso en itinerancia. Las descargas siguen disponibles sin conexión.</string>
+    <string name="soloist_downloads_never_note">Reproduce siempre la copia descargada. Soloist sigue disponible para otras canciones.</string>
+    <string name="soloist_cache_title">Caché de Soloist</string>
+    <string name="soloist_cache_used">Espacio utilizado</string>
+    <string name="soloist_cache_clear">Borrar caché de Soloist</string>
+    <string name="soloist_cache_note">Solo se eliminará el audio temporal. Se conservarán las descargas y la vinculación de la cuenta. Volver a escuchar una canción puede consumir más datos.</string>
+    <string name="soloist_cache_busy">Soloist sigue activo. Espera a que se detenga o activa primero el modo sin conexión.</string>
+    <string name="soloist_cache_error">No se pudo borrar la caché. Inténtalo más tarde.</string>
+    <string name="soloist_cache_clearing">Borrando caché…</string>
+    <string name="soloist_cache_cleared">Caché borrada. Tus descargas siguen disponibles.</string>
 </resources>

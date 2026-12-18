@@ -213,6 +213,7 @@ object SoloistPage {
         normalize: Boolean,
         signedInOnce: Boolean,
         savedPairingConfirmed: Boolean = false,
+        localReason: FallbackReason? = null,
     ): SoloistPageState {
         val playing = front && status.running
         val lossless = playing && SoloistBadges.lossless(status, audio)
@@ -230,7 +231,7 @@ object SoloistPage {
             !status.running && !status.pairing && !status.otherAccount
         val reason = if (playing) null else decision?.reason?.takeUnless {
             it == FallbackReason.NOT_SIGNED_IN && pairedWhileIdle
-        }
+        } ?: localReason
         return SoloistPageState(
             engine = if (playing) SoloistPlayingEngine.SOLOIST else SoloistPlayingEngine.BUILT_IN,
             reason = reason,

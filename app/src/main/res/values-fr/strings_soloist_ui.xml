@@ -138,4 +138,19 @@
     <string name="soloist_licences_sources_offer">Offre écrite : pendant au moins trois ans après que vous avez reçu cette version, nous vous remettrons, sur demande et pour un coût ne dépassant pas celui de la copie et de l’envoi, le code source complet des bibliothèques glibc et GCC de cette appli, avec les modifications de Fluidify et la façon de les reconstruire et de les vérifier. Demandez-le ici : %1$s</string>
     <string name="soloist_licences_spotify">Soloist appartient à Spotify et n’est pas dans Fluidify : le téléphone le télécharge depuis Spotify et l’utilise avec votre clé.</string>
     <string name="soloist_show_account">Afficher le nom du compte</string>
+    <string name="soloist_downloads_prefer">Privilégier Soloist aussi pour les titres téléchargés</string>
+    <string name="soloist_downloads_wifi">En Wi-Fi uniquement</string>
+    <string name="soloist_downloads_always">Dès qu’une connexion est disponible</string>
+    <string name="soloist_downloads_never">Jamais</string>
+    <string name="soloist_downloads_wifi_note">Utilise Soloist sur les réseaux Wi-Fi sans limitation de données et hors itinérance. Sinon, le titre téléchargé est lu.</string>
+    <string name="soloist_downloads_always_note">Le streaming peut utiliser les données mobiles, même en itinérance. Les téléchargements restent disponibles hors connexion.</string>
+    <string name="soloist_downloads_never_note">Toujours lire la copie téléchargée. Soloist reste disponible pour les autres titres.</string>
+    <string name="soloist_cache_title">Cache de Soloist</string>
+    <string name="soloist_cache_used">Espace utilisé</string>
+    <string name="soloist_cache_clear">Vider le cache de Soloist</string>
+    <string name="soloist_cache_note">Seul le son stocké temporairement sera effacé. Les téléchargements et le lien avec le compte seront conservés. Une nouvelle écoute peut consommer plus de données.</string>
+    <string name="soloist_cache_busy">Soloist est encore actif. Attends son arrêt ou active d’abord le mode hors connexion.</string>
+    <string name="soloist_cache_error">Impossible de vider le cache. Réessaie plus tard.</string>
+    <string name="soloist_cache_clearing">Vidage du cache…</string>
+    <string name="soloist_cache_cleared">Cache vidé. Tes téléchargements restent disponibles.</string>
 </resources>

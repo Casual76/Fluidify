@@ -117,6 +117,19 @@ class SoloistScreensTest {
         assertFalse(state.canRetry)
     }
 
+    @Test fun currentDownloadExplainsTheBuiltInPlayerWithoutHidingOtherAccountErrors() {
+        fun state(front: Boolean, decision: EngineDecision) = SoloistPage.state(
+            status = playing, decision = decision, front = front, build = build, now = 0,
+            audio = float, normalize = false, signedInOnce = true,
+            localReason = FallbackReason.DOWNLOADED_TRACK,
+        )
+        val ready = EngineDecision(SoloistEngineChoice.SOLOIST)
+        assertEquals(FallbackReason.DOWNLOADED_TRACK, state(false, ready).reason)
+        assertNull(state(true, ready).reason)
+        val mismatch = EngineDecision(SoloistEngineChoice.LIBRESPOT, FallbackReason.OTHER_ACCOUNT)
+        assertEquals(FallbackReason.OTHER_ACCOUNT, state(false, mismatch).reason)
+    }
+
     @Test fun onlyASavedConfirmationCanExplainMissingLiveFactsWhileIdle() {
         fun pageState(status: SoloistStatus = SoloistStatus(), confirmed: Boolean = true,
                       paired: Boolean = true, failure: FallbackReason = FallbackReason.NOT_SIGNED_IN) =

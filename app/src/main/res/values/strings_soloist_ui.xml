@@ -147,4 +147,19 @@
     <string name="soloist_licences_sources_offer">Written offer: for at least three years after you get this version, we will give you, on request and for no more than the cost of copying and sending it, the complete source code of the glibc and GCC libraries in this app, with Fluidify’s changes and how to rebuild and check them. Ask here: %1$s</string>
     <string name="soloist_licences_spotify">Soloist itself is Spotify’s and is not in Fluidify: the phone downloads it from Spotify and uses it with your key.</string>
     <string name="soloist_show_account">Show account name</string>
+    <string name="soloist_downloads_prefer">Prefer Soloist for downloaded songs</string>
+    <string name="soloist_downloads_wifi">Wi-Fi only</string>
+    <string name="soloist_downloads_always">Whenever online</string>
+    <string name="soloist_downloads_never">Never</string>
+    <string name="soloist_downloads_wifi_note">Use Soloist on unmetered Wi-Fi outside roaming. Otherwise, play the download on this device.</string>
+    <string name="soloist_downloads_always_note">Streaming may use mobile data, including while roaming. The download stays available offline.</string>
+    <string name="soloist_downloads_never_note">Always play downloaded songs from this device. Soloist can still stream other songs.</string>
+    <string name="soloist_cache_title">Soloist cache</string>
+    <string name="soloist_cache_used">Space used</string>
+    <string name="soloist_cache_clear">Clear Soloist cache</string>
+    <string name="soloist_cache_note">Clearing temporary audio keeps your downloads and account connection. Listening again may use more data.</string>
+    <string name="soloist_cache_busy">Soloist is still running. Try again when it stops or switch to offline mode first.</string>
+    <string name="soloist_cache_error">Could not clear the cache. Try again later.</string>
+    <string name="soloist_cache_clearing">Clearing the cache…</string>
+    <string name="soloist_cache_cleared">Cache cleared. Your downloads are still available.</string>
 </resources>

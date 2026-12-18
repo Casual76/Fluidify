@@ -21,6 +21,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The listener's Soloist choices, kept on the phone.
@@ -30,6 +32,13 @@ import kotlinx.coroutines.flow.first
  */
 class SoloistSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("soloist", Context.MODE_PRIVATE)
+    private val _downloads = MutableStateFlow(SoloistDownloads.from(prefs.getString(DOWNLOADS, null)))
+    val downloads = _downloads.asStateFlow()
+
+    fun setDownloads(choice: SoloistDownloads) {
+        prefs.edit().putString(DOWNLOADS, choice.key).apply()
+        _downloads.value = choice
+    }
 
     var quality: QualitySettings
         get() = QualitySettings(wifi = choice(WIFI), mobile = choice(MOBILE))
@@ -52,8 +61,29 @@ class SoloistSettings(context: Context) {
     private companion object {
         const val WIFI = "quality.wifi"
         const val MOBILE = "quality.mobile"
+        const val DOWNLOADS = "playback.downloads"
     }
 }
+
+/** Android 8 exposes roaming on NetworkInfo, not the capabilities of a network. */
+@Suppress("DEPRECATION")
+private fun roaming(cm: ConnectivityManager?, caps: NetworkCapabilities?): Boolean =
+    if (Build.VERSION.SDK_INT >= 28) caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING) != true
+    else cm?.activeNetworkInfo?.isRoaming != false
+
+/** Snapshot on a background thread. A missing network is never permission to stream a download. */
+fun downloadNetworkOf(context: Context): DownloadNetwork = runCatching {
+    val cm = context.getSystemService(ConnectivityManager::class.java)
+    cm?.getNetworkCapabilities(cm.activeNetwork)?.let { caps ->
+        DownloadNetwork(
+            validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+            wifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
+            metered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
+            roaming = roaming(cm, caps),
+        )
+    }
+}.getOrNull() ?: DownloadNetwork()
 
 /** The engine's view of Android: files, network, the phone's name. */
 class AndroidSoloistHost(
@@ -116,7 +146,7 @@ class AndroidSoloistHost(
         val metered = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != true
         return QualityNetwork(
             metered = metered,
-            roaming = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING) == false,
+            roaming = roaming(connectivity, caps),
             dataSaver = connectivity?.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED,
         )
     }

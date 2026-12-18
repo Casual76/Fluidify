@@ -207,6 +207,34 @@ class SoloistEngineTest {
         return Setup(engine, launcher, socket, announcer, scope, store, host)
     }
 
+    @Test fun clearingPlaybackCacheLeavesPairingAndDownloadsAlone() {
+        val s = setup(listOf(emptyList<String>() to 0))
+        val home = s.host.home
+        val state = File(home, "engine.json").readText()
+        val session = File(home, "data/session").apply { parentFile.mkdirs(); writeText("saved") }
+        val copy = File(home, "downloads/local").apply { parentFile.mkdirs(); writeText("local") }
+        val cache = File(home, "cache/a/b").apply { parentFile.mkdirs(); writeBytes(ByteArray(567)) }
+        assertEquals(567L, s.engine.playbackCacheBytes())
+        assertEquals(SoloistCacheResult.CLEARED, s.engine.clearPlaybackCache())
+        assertFalse(cache.exists())
+        assertEquals(0L, s.engine.playbackCacheBytes())
+        assertEquals(state, File(home, "engine.json").readText())
+        assertEquals("saved", session.readText())
+        assertEquals("local", copy.readText())
+    }
+
+    @Test fun clearingPlaybackCacheWhileSoloistRunsDoesNotInterruptIt() {
+        val s = setup(listOf(running to 0), holding = true)
+        try {
+            s.engine.start()
+            s.engine.waitForLog("signed in") { s.engine.accountConfirmed() }
+            val cache = File(s.host.home, "cache/row").apply { parentFile.mkdirs(); writeText("music") }
+            assertEquals(SoloistCacheResult.BUSY, s.engine.clearPlaybackCache())
+            assertEquals("music", cache.readText())
+            assertTrue(s.engine.accountConfirmed())
+        } finally { s.engine.stop() }
+    }
+
     private val extraServer = listOf(
         "SQGUARD control listening",
         "I [ws] websocket server listening on 127.0.0.1:39001",

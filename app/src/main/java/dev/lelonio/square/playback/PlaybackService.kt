@@ -21,6 +21,9 @@ import dev.lelonio.square.data.SavedPlayback
 import dev.lelonio.square.nativecore.NativeBridge
 import dev.lelonio.square.data.RemoteConnect
 import dev.lelonio.square.playback.soloist.SoloistPlayer
+import dev.lelonio.square.playback.soloist.SoloistDownloads
+import dev.lelonio.square.playback.soloist.TrackKind
+import dev.lelonio.square.playback.soloist.FallbackReason
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1011,6 +1014,7 @@ class PlaybackService : MediaLibraryService() {
 
     private fun observeSoloistReadiness() {
         soloistLink.onFocusChanged = { soloistChanges.trySend(Unit) }
+        soloistLink.onRouteChanged = { soloistChanges.trySend(Unit) }
         soloistLink.onPlayFailed = { returnFromFailedPlay(it) }
         librespot?.let(::observeSourceFocus)
         scope.launch {
@@ -1120,6 +1124,10 @@ class PlaybackService : MediaLibraryService() {
     private var pendingSoloistTransfer = false
     private var reclaimSoloistSelection: SoloistSelection? = null
     private var failedSoloistSelection: SoloistSelection? = null
+    // Keep a downloaded occurrence on disk when Wi-Fi comes back mid-song.
+    // A new selection or an explicit preference change may try Soloist again.
+    private var heldDownload: SoloistSelection? = null
+    private var heldChoice: SoloistDownloads? = null
     private var outputSelections = 0
 
     private suspend fun <T> withOutputSelection(action: suspend () -> T): T {
@@ -1177,7 +1185,27 @@ class PlaybackService : MediaLibraryService() {
             is SoloistPlayer -> front.playbackRequested || front.awaitingFocusResume
             else -> false
         }
-        soloistLink.playbackDemand(player.currentMediaItem?.mediaId.takeIf { stream })
+        val uri = player.currentMediaItem?.mediaId
+        val kind = soloistLink.trackKind(uri)
+        val downloaded = kind == TrackKind.DOWNLOADED
+        val onDisk = downloaded && !soloistLink.canStreamDownload()
+        SoloistFront.localReason = when {
+            playerKind == PlayerKind.SOLOIST -> null
+            downloaded -> FallbackReason.DOWNLOADED_TRACK
+            kind == TrackKind.LOCAL_FILE -> FallbackReason.LOCAL_FILE
+            else -> null
+        }
+        val sourceNow = if (downloaded) librespot?.let(::sourceSelection) else null
+        val choice = if (downloaded) soloistLink.downloadChoice else null
+        if (heldDownload != sourceNow || choice != heldChoice) {
+            heldDownload = null
+            heldChoice = null
+        }
+        if (onDisk && stream && sourceNow != null && choice != null) {
+            heldDownload = sourceNow
+            heldChoice = choice
+        }
+        soloistLink.playbackDemand(uri.takeIf { stream && heldDownload == null }, kind)
 
         // The source is paused by Android, not by the listener. Keep it in the
         // session until its resume, then the player event retries this selection.
@@ -1223,9 +1251,14 @@ class PlaybackService : MediaLibraryService() {
             return
         }
         if (playerKind == PlayerKind.SOLOIST) {
-            if (!soloistLink.playsNow.value) {
-                noteReturn("Soloist cannot play now")
-                swapPlayerOwned(PlayerKind.SPOTIFY, restore = true)
+            if (!soloistLink.playsNow.value || onDisk) {
+                noteReturn(if (onDisk) "using download" else "Soloist cannot play now")
+                val elsewhere = onDisk && RemoteConnect.anotherDeviceNow((player as SoloistPlayer).localDevice)
+                swapPlayerOwned(PlayerKind.SPOTIFY, restore = !elsewhere)
+                if (onDisk && !elsewhere) {
+                    heldDownload = librespot?.let(::sourceSelection)
+                    heldChoice = choice
+                }
             }
             return
         }
@@ -1239,7 +1272,7 @@ class PlaybackService : MediaLibraryService() {
         if (failed != null && (librespot !== failed.source || failed.source.queueRevision != failed.queueRevision ||
                 commandRevision != failed.command)
         ) failedSoloistSelection = null
-        if (selection == null || selection == failedSoloistSelection) return
+        if (selection == null || selection == failedSoloistSelection || selection == heldDownload) return
 
         val source = selection.source
         // Do not install a paused candidate over a recently cancelled
@@ -1668,6 +1701,9 @@ class PlaybackService : MediaLibraryService() {
     private suspend fun tearDownAccount() {
         dev.lelonio.square.playback.soloist.Soloist.awaitAccountCleanup()
         soloistLink.playbackDemand(null)
+        heldDownload = null
+        heldChoice = null
+        SoloistFront.localReason = null
         abortSoloistTrial()
         soloistLink.retiredPlays.clear()
         reclaimSoloistSelection = null

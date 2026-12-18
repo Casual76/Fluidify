@@ -18,6 +18,8 @@ import dev.lelonio.square.data.RemoteConnect
 import dev.lelonio.square.data.SpotifyNetworkPolicy
 import dev.lelonio.square.nativecore.NativeBridge
 import dev.lelonio.square.playback.soloist.EngineDecision
+import dev.lelonio.square.playback.soloist.DownloadNetwork
+import dev.lelonio.square.playback.soloist.downloadNetworkOf
 import dev.lelonio.square.playback.soloist.Soloist
 import dev.lelonio.square.playback.soloist.SoloistDeviceSighting
 import dev.lelonio.square.playback.soloist.SoloistFallback
@@ -93,6 +95,21 @@ class SoloistLink(
     internal var onPlayFailed: (SoloistPlayer) -> Unit = {}
     internal val retiredPlays = dev.lelonio.square.playback.soloist.RetiredSoloistPlays()
     private val warmup = SoloistWarmup()
+    internal var onRouteChanged: () -> Unit = {}
+    // null only until the first observation. Start a local copy immediately
+    // in the meantime, without pinning it for the rest of the track.
+    @Volatile private var downloadNetwork: DownloadNetwork? = null
+
+    // Read Android off the playback thread. Query the current default, since
+    // onLost can refer to an old network that was already replaced.
+    @Synchronized
+    private fun updateDownloadNetwork() {
+        val next = downloadNetworkOf(context)
+        if (next != downloadNetwork) {
+            downloadNetwork = next
+            onRouteChanged()
+        }
+    }
 
     /**
      * What the player screen reads (S6): Soloist is the session's player, so
@@ -197,6 +214,10 @@ class SoloistLink(
     private fun activate() {
         if (active) return
         active = true
+        jobs += io.launch { soloist.settings.downloads.collect { onRouteChanged() } }
+        jobs += io.launch {
+            (context.applicationContext as dev.lelonio.square.SquareApplication).downloads.files.collect { onRouteChanged() }
+        }
         // The lights that follow the music read Soloist's samples as they go out, never
         // changing them (S6): the same analyser as for librespot and the phone's files.
         soloist.audioBridge.pcm = dev.lelonio.square.playback.soloist.SoloistPcmTap { data, length, rate, channels, float, queuedMs ->
@@ -244,9 +265,11 @@ class SoloistLink(
         }
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         networkCallback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = onNetwork()
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = onNetwork()
             override fun onLost(network: Network) = onNetwork()
         }.also { callback -> runCatching { connectivity?.registerDefaultNetworkCallback(callback) } }
+        updateDownloadNetwork()
         if (SoloistRuntime.isSupported(context) && !SpotifyNetworkPolicy.manual.value) SoloistRenewalWorker.schedule(context)
     }
 
@@ -281,15 +304,16 @@ class SoloistLink(
     private fun onNetwork() {
         if (!active) return
         io.launch {
+            updateDownloadNetwork()
             soloist.engine.checkQuality()
             ensureRunningNow()
         }
     }
 
     /** Re-evaluate on pause, track changes and loss of the local session too. */
-    fun playbackDemand(uri: String?) {
-        val wanted = uri != null && !offline() && !dev.lelonio.square.data.LocalLibrary.isLocal(uri) &&
-            !isDownloaded(uri)
+    fun playbackDemand(uri: String?, kind: TrackKind? = trackKind(uri)) {
+        val wanted = uri != null && !offline() && kind != TrackKind.LOCAL_FILE &&
+            (kind != TrackKind.DOWNLOADED || canStreamDownload())
         if (warmup.requestPlayback(wanted) && wanted) ensureRunning()
     }
 
@@ -376,6 +400,7 @@ class SoloistLink(
     }
 
     private fun tick() {
+        updateDownloadNetwork()
         if (soloist.engine.status.value.running) soloist.store.effectiveNow()
         soloist.refreshPolicy()
         soloist.engine.reevaluate()
@@ -397,17 +422,29 @@ class SoloistLink(
         if (!active) null
         else soloist.engine.status.value.deviceId?.takeIf { wantsSoloist(uri) && RemoteConnect.isSoloist(it) }
 
-    /** Which player a queue starting at [uri] goes to: Soloist, unless the song is a download, a local file, or the phone is offline. */
+    internal fun canStreamDownload(): Boolean {
+        val network = downloadNetwork ?: return false
+        return !offline() && soloist.settings.downloads.value.allows(network)
+    }
+
+    internal fun preferDownload(uri: String): Boolean = isDownloaded(uri) && !canStreamDownload()
+
+    internal val downloadChoice get() = if (downloadNetwork != null) soloist.settings.downloads.value else null
+
+    internal fun trackKind(uri: String?): TrackKind? = when {
+        uri == null -> null
+        dev.lelonio.square.data.LocalLibrary.isLocal(uri) -> TrackKind.LOCAL_FILE
+        isDownloaded(uri) -> TrackKind.DOWNLOADED
+        else -> TrackKind.STREAM
+    }
+
+    /** Chooses playback independently of the stored copy. */
     fun wantsSoloist(uri: String?): Boolean {
         if (!_playsNow.value || uri == null || !accountConfirmed()) return false
-        val kind = when {
-            dev.lelonio.square.data.LocalLibrary.isLocal(uri) -> TrackKind.LOCAL_FILE
-            isDownloaded(uri) -> TrackKind.DOWNLOADED
-            else -> TrackKind.STREAM
-        }
+        val kind = trackKind(uri) ?: return false
         if (offline()) return false
         val now = decision ?: return false
-        return SoloistFallback.forTrack(now, kind).soloist
+        return SoloistFallback.forTrack(now, kind, kind == TrackKind.DOWNLOADED && canStreamDownload()).soloist
     }
 
     /**
@@ -461,6 +498,7 @@ class SoloistLink(
             onPlayFailed = { onPlayFailed(it) },
             localDevice = localDevice,
             retiredPlays = retiredPlays,
+            preferDownload = ::preferDownload,
         )
         AirPodsExoOutputs.bind(player, output)
         soloist.audioBridge.watchTrack(object : dev.lelonio.square.playback.soloist.SoloistOutput.TrackWatcher {

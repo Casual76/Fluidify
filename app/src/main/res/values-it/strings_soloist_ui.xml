@@ -139,4 +139,19 @@
     <string name="soloist_licences_sources_offer">Offerta scritta: per almeno tre anni da quando ricevi questa versione, ti daremo, su richiesta e per un costo non superiore a quello di copiarlo e spedirlo, il codice sorgente completo delle librerie glibc e GCC di questa app, con le modifiche di Fluidify e come rifarle e controllarle. Chiedilo qui: %1$s</string>
     <string name="soloist_licences_spotify">Soloist è di Spotify e non è dentro Fluidify: il telefono lo scarica da Spotify e lo usa con la tua chiave.</string>
     <string name="soloist_show_account">Mostra il nome dell’account</string>
+    <string name="soloist_downloads_prefer">Preferisci Soloist anche per i brani scaricati</string>
+    <string name="soloist_downloads_wifi">Solo su Wi-Fi</string>
+    <string name="soloist_downloads_always">Sempre quando online</string>
+    <string name="soloist_downloads_never">Mai</string>
+    <string name="soloist_downloads_wifi_note">Usa Soloist sulle reti Wi-Fi non a consumo e fuori roaming. Negli altri casi riproduci la copia scaricata.</string>
+    <string name="soloist_downloads_always_note">Lo streaming può usare i dati mobili anche in roaming. La copia scaricata resta disponibile offline.</string>
+    <string name="soloist_downloads_never_note">Riproduci sempre la copia scaricata. Soloist resta disponibile per gli altri brani.</string>
+    <string name="soloist_cache_title">Cache di Soloist</string>
+    <string name="soloist_cache_used">Spazio utilizzato</string>
+    <string name="soloist_cache_clear">Svuota cache di Soloist</string>
+    <string name="soloist_cache_note">Verrà eliminato solo l’audio temporaneo. I download e il collegamento al tuo account rimarranno intatti. Riascoltare un brano potrebbe consumare più dati.</string>
+    <string name="soloist_cache_busy">Soloist è ancora in esecuzione. Riprova quando si ferma o attiva prima la modalità offline.</string>
+    <string name="soloist_cache_error">Non è stato possibile svuotare la cache. Riprova più tardi.</string>
+    <string name="soloist_cache_clearing">Svuotamento della cache…</string>
+    <string name="soloist_cache_cleared">Cache svuotata. I download sono ancora disponibili.</string>
 </resources>

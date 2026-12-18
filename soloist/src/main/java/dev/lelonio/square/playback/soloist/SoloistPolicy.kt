@@ -50,6 +50,29 @@ data class SoloistFacts(
 /** What a track is, for the choice of its engine. */
 enum class TrackKind { STREAM, DOWNLOADED, LOCAL_FILE }
 
+/** Applies only when the current account has a local Spotify copy. */
+enum class SoloistDownloads(val key: String) {
+    WIFI("wifi"), ONLINE("online"), NEVER("never");
+
+    fun allows(network: DownloadNetwork): Boolean = network.validated && when (this) {
+        WIFI -> network.wifi && !network.metered && !network.roaming
+        ONLINE -> true
+        NEVER -> false
+    }
+
+    companion object {
+        fun from(key: String?) = entries.firstOrNull { it.key == key } ?: WIFI
+    }
+}
+
+/** Unobserved capabilities must not make a download eligible for streaming. */
+data class DownloadNetwork(
+    val validated: Boolean = false,
+    val wifi: Boolean = false,
+    val metered: Boolean = true,
+    val roaming: Boolean = true,
+)
+
 data class EngineDecision(val engine: SoloistEngineChoice, val reason: FallbackReason? = null) {
     val soloist get() = engine == SoloistEngineChoice.SOLOIST
 }
@@ -82,9 +105,9 @@ object SoloistFallback {
     }
 
     /** One track's engine: Soloist cannot play a download (offline) or a local file (d04a8883, f54c4b8a). */
-    fun forTrack(engine: EngineDecision, kind: TrackKind): EngineDecision = when {
+    fun forTrack(engine: EngineDecision, kind: TrackKind, streamDownload: Boolean = false): EngineDecision = when {
         !engine.soloist -> engine
-        kind == TrackKind.DOWNLOADED -> EngineDecision(SoloistEngineChoice.LIBRESPOT, FallbackReason.DOWNLOADED_TRACK)
+        kind == TrackKind.DOWNLOADED && !streamDownload -> EngineDecision(SoloistEngineChoice.LIBRESPOT, FallbackReason.DOWNLOADED_TRACK)
         kind == TrackKind.LOCAL_FILE -> EngineDecision(SoloistEngineChoice.LIBRESPOT, FallbackReason.LOCAL_FILE)
         else -> engine
     }

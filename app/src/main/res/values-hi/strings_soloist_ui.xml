@@ -138,4 +138,19 @@
     <string name="soloist_licences_sources_offer">लिखित प्रस्ताव: इस संस्करण को पाने के कम से कम तीन साल तक, माँगने पर और केवल कॉपी करने व भेजने की लागत पर, हम आपको इस ऐप की glibc और GCC लाइब्रेरी का पूरा सोर्स कोड देंगे, Fluidify के बदलावों और उन्हें दोबारा बनाने व जाँचने के तरीके के साथ। यहाँ माँगें: %1$s</string>
     <string name="soloist_licences_spotify">Soloist ख़ुद Spotify का है और Fluidify में शामिल नहीं: फ़ोन इसे Spotify से डाउनलोड करता है और आपकी कुंजी से इस्तेमाल करता है।</string>
     <string name="soloist_show_account">खाते का नाम दिखाएँ</string>
+    <string name="soloist_downloads_prefer">डाउनलोड किए गए गानों के लिए भी Soloist को प्राथमिकता दें</string>
+    <string name="soloist_downloads_wifi">सिर्फ़ Wi-Fi पर</string>
+    <string name="soloist_downloads_always">इंटरनेट उपलब्ध होने पर हमेशा</string>
+    <string name="soloist_downloads_never">कभी नहीं</string>
+    <string name="soloist_downloads_wifi_note">बिना डेटा सीमा वाले Wi-Fi पर रोमिंग से बाहर Soloist का इस्तेमाल करें। बाकी समय डाउनलोड किया गया गाना चलेगा।</string>
+    <string name="soloist_downloads_always_note">स्ट्रीमिंग में रोमिंग के दौरान भी मोबाइल डेटा खर्च हो सकता है। डाउनलोड किए गए गाने ऑफ़लाइन उपलब्ध रहेंगे।</string>
+    <string name="soloist_downloads_never_note">हमेशा डाउनलोड की गई कॉपी चलाएँ। दूसरे गानों के लिए Soloist उपलब्ध रहेगा।</string>
+    <string name="soloist_cache_title">Soloist का कैश</string>
+    <string name="soloist_cache_used">इस्तेमाल की गई जगह</string>
+    <string name="soloist_cache_clear">Soloist का कैश साफ़ करें</string>
+    <string name="soloist_cache_note">सिर्फ़ अस्थायी ऑडियो हटेगा। आपके डाउनलोड और खाते का कनेक्शन सुरक्षित रहेंगे। दोबारा सुनने में ज़्यादा डेटा खर्च हो सकता है।</string>
+    <string name="soloist_cache_busy">Soloist अभी चल रहा है। इसके रुकने के बाद फिर कोशिश करें या पहले ऑफ़लाइन मोड चालू करें।</string>
+    <string name="soloist_cache_error">कैश साफ़ नहीं हो सका। बाद में फिर कोशिश करें।</string>
+    <string name="soloist_cache_clearing">कैश साफ़ किया जा रहा है…</string>
+    <string name="soloist_cache_cleared">कैश साफ़ हो गया। आपके डाउनलोड अब भी उपलब्ध हैं।</string>
 </resources>

@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
  */
 object SoloistFront {
     val active = MutableStateFlow(false)
+    /** The settings page needs a reason, never an account or media identifier. */
+    @Volatile internal var localReason: dev.lelonio.square.playback.soloist.FallbackReason? = null
 }
 
 /**
@@ -38,6 +40,7 @@ internal object SoloistProcessFlags {
 
     fun reset() {
         SoloistFront.active.value = false
+        SoloistFront.localReason = null
         runCatching { switches.soloistOwns(false) }
         runCatching { switches.keepSounding(false) }
         runCatching { switches.connectHidden(false) }

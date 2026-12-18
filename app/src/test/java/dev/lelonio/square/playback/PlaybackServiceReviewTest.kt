@@ -20,6 +20,8 @@ import dev.lelonio.square.data.RemotePlayback
 import dev.lelonio.square.data.RemoteQueue
 import dev.lelonio.square.data.SavedPlayback
 import dev.lelonio.square.playback.soloist.EngineDecision
+import dev.lelonio.square.playback.soloist.DownloadNetwork
+import dev.lelonio.square.playback.soloist.SoloistDownloads
 import dev.lelonio.square.playback.soloist.SoloistEngineChoice
 import dev.lelonio.square.playback.soloist.SoloistEntity
 import dev.lelonio.square.playback.soloist.SoloistEvent
@@ -643,13 +645,188 @@ class PlaybackServiceReviewTest {
         return warmup.requested
     }
 
-    @Test fun aDownloadedTrackDoesNotRequestSoloist() {
+    @Test fun aDownloadedTrackDoesNotRequestSoloistBeforeTheNetworkIsKnown() {
         observeSoloist()
         ReflectionHelpers.setField(link, "isDownloaded", { _: String -> true })
         choose()
         local.play()
         main.idle()
         assertTrue(local.isLocalPlaybackRequested)
+        assertFalse(playbackDemand())
+    }
+
+    private val wifi = DownloadNetwork(validated = true, wifi = true, metered = false, roaming = false)
+
+    private fun networkChanged(network: DownloadNetwork) {
+        ReflectionHelpers.setField(link, "downloadNetwork", network)
+        link.onRouteChanged()
+        main.idle()
+    }
+
+    @Test fun firstWifiObservationAfterColdStartCanStillUpgradeTheDownload() {
+        observeSoloist()
+        ReflectionHelpers.setField(link, "isDownloaded", { _: String -> true })
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 1_000L)
+        main.idle()
+        ready()
+        assertSame(local, front)
+        assertFalse(playbackDemand())
+        networkChanged(wifi)
+        assertTrue(playbackDemand())
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS))
+        assertEquals(tracks[1].uri, request.uris[request.index])
+        networkChanged(wifi.copy(wifi = false))
+        confirmTrack(tracks[1].uri)
+        writeAudio()
+        main.idleFor(Duration.ofMillis(SoloistLink.CLEANUP_MS + 100))
+        assertSame(local, front)
+        assertTrue(local.isPlaying)
+        assertFalse(playbackDemand())
+        assertEquals(0, pauses)
+    }
+
+    @Test fun losingWifiWhenPausedKeepsThePositionAndDoesNotResume() {
+        startMixed(1)
+        sessionPlayer.pause()
+        main.idle()
+        val events = ReflectionHelpers.getField<MutableSharedFlow<SoloistEvent>>(link.soloist.engine, "_events")
+        events.tryEmit(SoloistEvent.PlaybackState(
+            "paused", SoloistEntity(tracks[1].uri, "track", "Song", 60_000, null, emptyList(), null),
+            null, dev.lelonio.square.playback.soloist.SoloistPosition(23_000, System.currentTimeMillis(), 0.0),
+            null, true, null,
+        ))
+        main.idle()
+        assertFalse(front.playWhenReady)
+        networkChanged(DownloadNetwork())
+        assertSame(local, front)
+        assertEquals(23_000L, local.currentPosition)
+        assertEquals(1, local.currentMediaItemIndex)
+        assertFalse(local.isLocalPlaybackRequested)
+        assertFalse(front.playWhenReady)
+        assertEquals(dev.lelonio.square.playback.soloist.FallbackReason.DOWNLOADED_TRACK, SoloistFront.localReason)
+    }
+
+    @Test fun previousDownloadRespectsTheRequestedPositionAndPause() {
+        startMixed(0)
+        networkChanged(wifi.copy(metered = true))
+        sessionPlayer.pause()
+        main.idle()
+        sessionPlayer.seekTo(0, 12_345L)
+        main.idleFor(Duration.ofMillis(200))
+        assertSame(local, front)
+        assertEquals(0, local.currentMediaItemIndex)
+        assertEquals(12_345L, local.currentPosition)
+        assertFalse(local.isLocalPlaybackRequested)
+        assertNull(requests.poll(250, TimeUnit.MILLISECONDS))
+    }
+
+    private fun startMixed(downloaded: Int) {
+        observeSoloist()
+        ReflectionHelpers.setField(link, "isDownloaded", { uri: String -> uri == tracks[downloaded].uri })
+        networkChanged(wifi)
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 1_000L)
+        main.idle()
+        ready()
+        assertTrue(playbackDemand())
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS))
+        assertEquals(tracks[1].uri, request.uris[request.index])
+        confirmTrack(tracks[1].uri)
+        assertSame(local, front)
+        writeAudio()
+        assertTrue(front is SoloistPlayer)
+    }
+
+    @Test fun downloadOnWifiReturnsOnMeteringAndStaysLocalUntilNextTrack() {
+        startMixed(1)
+        networkChanged(wifi.copy(metered = true))
+        assertSame(local, front)
+        assertEquals(tracks[1].uri, local.currentMediaItem?.mediaId)
+        assertTrue(local.isLocalPlaybackRequested)
+        assertFalse(playbackDemand())
+        assertTrue(link.playsNow.value)
+        assertEquals(tracks.map { it.uri }, (0 until local.mediaItemCount).map { local.getMediaItemAt(it).mediaId })
+        local.onEvent("playing", tracks[1].uri, 4_000L)
+        main.idle()
+        networkChanged(wifi)
+        assertSame(local, front)
+        assertNull(ReflectionHelpers.getField<Any?>(service, "soloistTrial"))
+        local.onEvent("playing", tracks[2].uri, 0)
+        main.idle()
+        assertEquals(tracks[2].uri, requests.poll(5, TimeUnit.SECONDS)?.let { it.uris[it.index] })
+    }
+
+    @Test fun downloadSelectionOnNextSendsNoSoloistPlay() {
+        startMixed(2)
+        networkChanged(wifi.copy(wifi = false, metered = true))
+        assertTrue(front is SoloistPlayer)
+        handback.clear()
+        sessionPlayer.seekToNextMediaItem()
+        main.idleFor(Duration.ofMillis(200))
+        assertSame(local, front)
+        assertEquals(tracks[2].uri, local.currentMediaItem?.mediaId)
+        assertTrue(local.isLocalPlaybackRequested)
+        assertEquals(0L, local.currentPosition)
+        assertEquals(listOf("load 2 true 0"), handback)
+        assertNull(requests.poll(250, TimeUnit.MILLISECONDS))
+    }
+
+    @Test fun explicitChoiceChangeAllowsAnUpgradeButKeepsTheFileUntilAudio() {
+        observeSoloist()
+        ReflectionHelpers.setField(link, "isDownloaded", { _: String -> true })
+        link.soloist.settings.setDownloads(SoloistDownloads.NEVER)
+        networkChanged(wifi)
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 1_000L)
+        main.idle()
+        ready()
+        assertFalse(playbackDemand())
+        assertSame(local, front)
+        link.soloist.settings.setDownloads(SoloistDownloads.WIFI)
+        link.onRouteChanged()
+        main.idle()
+        assertTrue(playbackDemand())
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS))
+        assertEquals(tracks[1].uri, request.uris[request.index])
+        confirmTrack(tracks[1].uri)
+        assertSame(local, front)
+        main.idleFor(Duration.ofMillis(SoloistLink.HANDOVER_MS + 100))
+        assertSame(local, front)
+        assertTrue(local.isPlaying)
+        assertNull(requests.poll())
+    }
+
+    @Test fun downloadedSuccessorInSoloistWindowReturnsToLocalPlayer() {
+        startMixed(2)
+        link.soloist.settings.setDownloads(SoloistDownloads.NEVER)
+        link.onRouteChanged()
+        main.idle()
+        confirmTrack(tracks[2].uri)
+        assertSame(local, front)
+        assertEquals(2, local.currentMediaItemIndex)
+        assertTrue(local.isLocalPlaybackRequested)
+        assertFalse(playbackDemand())
+    }
+
+    @Test fun alwaysUsesMobileDataButManualOfflineStillWinsForDownloads() {
+        observeSoloist()
+        ReflectionHelpers.setField(link, "isDownloaded", { _: String -> true })
+        networkChanged(wifi.copy(wifi = false, metered = true))
+        ready()
+        val uri = tracks[1].uri
+        assertFalse(link.wantsSoloist(uri))
+        link.soloist.settings.setDownloads(SoloistDownloads.ONLINE)
+        assertTrue(link.wantsSoloist(uri))
+        ReflectionHelpers.setField(link, "offline", { true })
+        assertFalse(link.wantsSoloist(uri))
+        link.playbackDemand(uri)
         assertFalse(playbackDemand())
     }
 

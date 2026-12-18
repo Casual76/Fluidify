@@ -14,10 +14,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -49,6 +51,9 @@ import dev.lelonio.square.playback.soloist.FallbackReason
 import dev.lelonio.square.playback.soloist.QualityChoice
 import dev.lelonio.square.playback.soloist.QualitySettings
 import dev.lelonio.square.playback.soloist.Soloist
+import dev.lelonio.square.playback.soloist.SoloistCacheResult
+import dev.lelonio.square.playback.soloist.SoloistDownloads
+import dev.lelonio.square.playback.soloist.SoloistSettings
 import dev.lelonio.square.playback.soloist.SoloistGuide
 import dev.lelonio.square.playback.soloist.SoloistPageState
 import dev.lelonio.square.playback.soloist.SoloistPlayingEngine
@@ -60,6 +65,7 @@ import dev.lelonio.square.ui.soloist.SoloistSetup
 import dev.lelonio.square.ui.soloist.rememberSoloistGuideState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Whether the Soloist rows are shown at all: a build that carries Soloist, and Soloist switched on in the Lab. */
@@ -173,6 +179,7 @@ internal fun SoloistPageContent() {
         }
     }
 
+    SoloistCacheSection()
     SoloistQueueProbe.Row()
     SoloistLogSection()
 
@@ -201,6 +208,56 @@ internal fun SoloistPageContent() {
             ),
         )
     }
+}
+
+@Composable
+internal fun SoloistCacheSection() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var confirm by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
+    var outcome by remember { mutableStateOf<SoloistCacheResult?>(null) }
+    var bytes by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(context) {
+        bytes = withContext(Dispatchers.IO) { runCatching { Soloist.get(context).engine.playbackCacheBytes() }.getOrNull() }
+    }
+    val note = when {
+        clearing -> R.string.soloist_cache_clearing
+        outcome == SoloistCacheResult.BUSY -> R.string.soloist_cache_busy
+        outcome == SoloistCacheResult.ERROR -> R.string.soloist_cache_error
+        outcome == SoloistCacheResult.CLEARED -> R.string.soloist_cache_cleared
+        else -> R.string.soloist_cache_note
+    }
+    Section(stringResource(R.string.soloist_cache_title), footnote = stringResource(note)) {
+        InfoRow(stringResource(R.string.soloist_cache_used), bytes?.let {
+            android.text.format.Formatter.formatShortFileSize(context, it)
+        } ?: "—")
+        if (!clearing && (bytes ?: 0L) > 0) {
+            FluidListDivider()
+            ActionRow(stringResource(R.string.soloist_cache_clear), destructive = true) { confirm = true }
+        }
+    }
+    if (confirm) FluidAlert(
+        onDismissRequest = { confirm = false },
+        title = stringResource(R.string.soloist_cache_clear),
+        message = stringResource(R.string.soloist_cache_note),
+        actions = listOf(
+            FluidAlertAction(stringResource(R.string.soloist_cancel), onClick = { confirm = false }),
+            FluidAlertAction(stringResource(R.string.soloist_cache_clear), onClick = {
+                confirm = false
+                clearing = true
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        val engine = Soloist.get(context).engine
+                        engine.clearPlaybackCache() to engine.playbackCacheBytes()
+                    }
+                    outcome = result.first
+                    bytes = result.second
+                    clearing = false
+                }
+            }, emphasis = FluidAlertAction.Emphasis.Destructive),
+        ),
+    )
 }
 
 /** The log as it may leave the phone (no account, SHAs cut, long numbers grouped), with «Copy». */
@@ -329,6 +386,28 @@ internal fun SoloistQualitySection() {
     }
     QualityGroup(R.string.soloist_quality_wifi, chosen.wifi, network = false) { save(chosen.copy(wifi = it)) }
     QualityGroup(R.string.soloist_quality_mobile, chosen.mobile, network = true) { save(chosen.copy(mobile = it)) }
+    SoloistDownloadChoices(settings)
+}
+
+@Composable
+internal fun SoloistDownloadChoices(settings: SoloistSettings) {
+    val choice by settings.downloads.collectAsStateWithLifecycle()
+    val note = when (choice) {
+        SoloistDownloads.WIFI -> R.string.soloist_downloads_wifi_note
+        SoloistDownloads.ONLINE -> R.string.soloist_downloads_always_note
+        SoloistDownloads.NEVER -> R.string.soloist_downloads_never_note
+    }
+    Section(stringResource(R.string.soloist_downloads_prefer), footnote = stringResource(note)) {
+        SoloistDownloads.entries.forEachIndexed { index, option ->
+            if (index > 0) FluidListDivider()
+            val label = when (option) {
+                SoloistDownloads.WIFI -> R.string.soloist_downloads_wifi
+                SoloistDownloads.ONLINE -> R.string.soloist_downloads_always
+                SoloistDownloads.NEVER -> R.string.soloist_downloads_never
+            }
+            ChoiceRow(stringResource(label), choice == option) { settings.setDownloads(option) }
+        }
+    }
 }
 
 @Composable

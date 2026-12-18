@@ -9,6 +9,28 @@ import org.junit.Test
 
 class SoloistPolicyTest {
 
+    @Test fun downloadsDefaultToUnmeteredValidatedWifiAndRespectLocalOnly() {
+        val wifi = DownloadNetwork(validated = true, wifi = true, metered = false, roaming = false)
+        assertEquals(SoloistDownloads.WIFI, SoloistDownloads.from(null))
+        assertEquals(SoloistDownloads.WIFI, SoloistDownloads.from("other"))
+        for (choice in SoloistDownloads.entries) {
+            assertEquals(choice, SoloistDownloads.from(choice.key))
+            assertFalse(choice.allows(DownloadNetwork()))
+            assertFalse(choice.allows(wifi.copy(validated = false)))
+        }
+        assertTrue(SoloistDownloads.WIFI.allows(wifi))
+        assertFalse(SoloistDownloads.NEVER.allows(wifi))
+        for (other in listOf(wifi.copy(wifi = false), wifi.copy(metered = true), wifi.copy(roaming = true))) {
+            assertFalse(SoloistDownloads.WIFI.allows(other))
+            assertTrue(SoloistDownloads.ONLINE.allows(other))
+        }
+        val ok = SoloistFallback.decide(ready)
+        assertEquals(ok, SoloistFallback.forTrack(ok, TrackKind.DOWNLOADED, true))
+        assertEquals(FallbackReason.LOCAL_FILE, SoloistFallback.forTrack(ok, TrackKind.LOCAL_FILE, true).reason)
+        val offline = SoloistFallback.decide(ready.copy(online = false))
+        assertEquals(offline, SoloistFallback.forTrack(offline, TrackKind.DOWNLOADED, true))
+    }
+
     private val ready = SoloistFacts(wanted = true, supported = true, hasKey = true, hasBinary = true, signedIn = true, account = AccountMatch.SAME)
 
     @Test

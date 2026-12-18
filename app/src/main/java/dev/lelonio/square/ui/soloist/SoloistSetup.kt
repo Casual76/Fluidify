@@ -239,6 +239,7 @@ object SoloistSetup {
         return SoloistPage.state(
             status = status,
             decision = SoloistFallback.decide(facts),
+            localReason = SoloistFront.localReason,
             front = SoloistFront.active.value,
             build = soloist.store.read().current,
             now = System.currentTimeMillis(),

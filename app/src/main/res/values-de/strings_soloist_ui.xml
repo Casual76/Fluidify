@@ -138,4 +138,19 @@
     <string name="soloist_licences_sources_offer">Schriftliches Angebot: Mindestens drei Jahre, nachdem du diese Version erhalten hast, geben wir dir auf Anfrage und für höchstens die Kosten des Kopierens und Versendens den vollständigen Quellcode der glibc- und GCC-Bibliotheken in dieser App, mit den Änderungen von Fluidify und einer Anleitung, sie neu zu bauen und zu prüfen. Frag hier nach: %1$s</string>
     <string name="soloist_licences_spotify">Soloist selbst gehört Spotify und ist nicht in Fluidify: Das Telefon lädt ihn von Spotify und nutzt ihn mit deinem Schlüssel.</string>
     <string name="soloist_show_account">Kontonamen anzeigen</string>
+    <string name="soloist_downloads_prefer">Soloist auch für heruntergeladene Songs bevorzugen</string>
+    <string name="soloist_downloads_wifi">Nur im WLAN</string>
+    <string name="soloist_downloads_always">Immer bei bestehender Internetverbindung</string>
+    <string name="soloist_downloads_never">Nie</string>
+    <string name="soloist_downloads_wifi_note">Soloist nur in WLANs ohne Datenlimit und außerhalb des Roamings verwenden. Sonst wird die heruntergeladene Kopie abgespielt.</string>
+    <string name="soloist_downloads_always_note">Streaming kann auch beim Roaming mobile Daten verbrauchen. Downloads bleiben offline verfügbar.</string>
+    <string name="soloist_downloads_never_note">Immer die heruntergeladene Kopie abspielen. Andere Songs können weiterhin über Soloist gestreamt werden.</string>
+    <string name="soloist_cache_title">Soloist-Cache</string>
+    <string name="soloist_cache_used">Belegter Speicher</string>
+    <string name="soloist_cache_clear">Soloist-Cache leeren</string>
+    <string name="soloist_cache_note">Nur vorübergehend gespeicherte Audiodaten werden gelöscht. Downloads und Kontoverknüpfung bleiben erhalten. Erneutes Abspielen kann mehr Daten verbrauchen.</string>
+    <string name="soloist_cache_busy">Soloist läuft noch. Warte, bis Soloist beendet ist, oder aktiviere zuerst den Offlinemodus.</string>
+    <string name="soloist_cache_error">Der Cache konnte nicht geleert werden. Versuche es später erneut.</string>
+    <string name="soloist_cache_clearing">Cache wird geleert…</string>
+    <string name="soloist_cache_cleared">Cache geleert. Deine Downloads sind weiterhin verfügbar.</string>
 </resources>

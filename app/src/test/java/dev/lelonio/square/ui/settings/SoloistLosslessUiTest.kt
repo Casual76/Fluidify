@@ -6,6 +6,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -24,6 +28,10 @@ import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.lelonio.square.FluidifyExperiments
 import dev.lelonio.square.data.QualityStore
+import dev.lelonio.square.playback.soloist.SoloistDownloads
+import dev.lelonio.square.playback.soloist.SoloistSettings
+import dev.lelonio.square.playback.soloist.SoloistRuntime
+import dev.lelonio.square.R
 import dev.lelonio.square.ui.soloist.SoloistSetup
 import dev.lelonio.square.ui.theme.SquareTheme
 import org.junit.Assert.assertFalse
@@ -39,6 +47,60 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], application = Application::class, qualifiers = "en-rUS-w440dp-h1000dp-mdpi")
 class SoloistLosslessUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun cacheSectionRequiresConfirmationAndRefreshesTheSize() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        // Robolectric doesn't install native libraries. Supply the same empty
+        // directory as the service tests, without starting a native process.
+        context.applicationInfo.nativeLibraryDir = context.cacheDir.resolve("fixture-native").absolutePath
+        val home = SoloistRuntime.home(context)
+        val temp = home.resolve("cache/fixture").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(4096)) }
+        val other = home.resolve("data/fixture").apply { parentFile!!.mkdirs(); writeText("session") }
+        val clear = context.getString(R.string.soloist_cache_clear)
+        compose.setContent {
+            val modal = rememberFluidGlassModalHostState()
+            val backdrop = rememberGlassBackdrop()
+            CompositionLocalProvider(
+                LocalFluidGlassModalHostState provides modal,
+                LocalFluidMotionPolicy provides FluidMotionPolicy(0f),
+            ) {
+                SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
+                    SoloistCacheSection()
+                    FluidGlassModalHost(modal, backdrop)
+                }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(clear).fetchSemanticsNodes().size == 1 }
+        compose.onNodeWithText(clear).performClick()
+        compose.onNodeWithText(context.getString(R.string.soloist_cancel)).performClick()
+        compose.waitForIdle()
+        assertTrue(temp.isFile)
+        compose.onNodeWithText(clear).performClick()
+        compose.onAllNodes(hasText(clear) and hasClickAction()).onLast().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(context.getString(R.string.soloist_cache_cleared))
+            .fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(clear).assertDoesNotExist()
+        assertFalse(temp.exists())
+        assertTrue(other.readText() == "session")
+    }
+
+    @Test fun downloadedSongChoiceIsWifiByDefaultAndSurvivesReopening() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val settings = SoloistSettings(context)
+        assertTrue(settings.downloads.value == SoloistDownloads.WIFI)
+        compose.setContent {
+            SquareTheme(darkTheme = false, amoled = false, systemBars = false) { SoloistDownloadChoices(settings) }
+        }
+        for ((label, wanted) in listOf(
+            R.string.soloist_downloads_always to SoloistDownloads.ONLINE,
+            R.string.soloist_downloads_never to SoloistDownloads.NEVER,
+            R.string.soloist_downloads_wifi to SoloistDownloads.WIFI,
+        )) {
+            compose.onNodeWithText(context.getString(label)).performClick()
+            compose.waitForIdle()
+            assertTrue(SoloistSettings(context).downloads.value == wanted)
+        }
+    }
 
     private fun lab(runtime: Boolean = true, arm64: Boolean = true): FluidLab {
         val experiment = FluidifyExperiments.soloist(

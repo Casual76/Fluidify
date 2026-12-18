@@ -448,6 +448,19 @@ class SoloistEngine(
     fun canWarmUp(): Boolean = host.quality() == SoloistQuality.LOSSLESS &&
         host.online() && SoloistFallback.shouldRun(facts(), pairing = false)
 
+    /** Called once on entry to settings, off the UI thread. */
+    fun playbackCacheBytes(): Long? = runCatching { SoloistPlaybackCache.inspect(host.home) }.getOrNull()
+
+    /** Serialised with launch and stop. Never interrupt playback or touch the pairing. */
+    @Synchronized
+    fun clearPlaybackCache(): SoloistCacheResult {
+        if (launching || process != null || pendingProcess != null || status.value.pairing) return SoloistCacheResult.BUSY
+        return runCatching {
+            SoloistPlaybackCache.inspect(host.home, clear = true)
+            SoloistCacheResult.CLEARED
+        }.getOrDefault(SoloistCacheResult.ERROR)
+    }
+
     /** Starts Soloist if it should run and is not running. */
     @Synchronized
     fun start() {

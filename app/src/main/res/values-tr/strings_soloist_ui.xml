@@ -138,4 +138,19 @@
     <string name="soloist_licences_sources_offer">Yazılı teklif: bu sürümü aldığından itibaren en az üç yıl boyunca, istediğinde ve yalnızca kopyalama ve gönderme maliyetini aşmayan bir bedelle, bu uygulamadaki glibc ve GCC kitaplıklarının kaynak kodunun tamamını, Fluidify’ın değişiklikleri ve bunları yeniden derleyip denetleme yöntemiyle birlikte sana vereceğiz. Buradan iste: %1$s</string>
     <string name="soloist_licences_spotify">Soloist Spotify’ındır ve Fluidify’ın içinde değildir: telefon onu Spotify’dan indirir ve senin anahtarınla kullanır.</string>
     <string name="soloist_show_account">Hesap adını göster</string>
+    <string name="soloist_downloads_prefer">İndirilen şarkılarda da Soloist’i tercih et</string>
+    <string name="soloist_downloads_wifi">Yalnızca Wi-Fi ile</string>
+    <string name="soloist_downloads_always">İnternet bağlantısı olduğunda her zaman</string>
+    <string name="soloist_downloads_never">Hiçbir zaman</string>
+    <string name="soloist_downloads_wifi_note">Soloist’i veri sınırı olmayan Wi-Fi ağlarında ve dolaşım dışındayken kullan. Diğer durumlarda indirilen kopya çalınır.</string>
+    <string name="soloist_downloads_always_note">Çevrimiçi dinlemek dolaşımda da mobil veri tüketebilir. İndirilen şarkılar çevrimdışı kullanılabilir.</string>
+    <string name="soloist_downloads_never_note">Her zaman indirilen kopyayı çal. Diğer şarkılarda Soloist kullanılabilir.</string>
+    <string name="soloist_cache_title">Soloist önbelleği</string>
+    <string name="soloist_cache_used">Kullanılan alan</string>
+    <string name="soloist_cache_clear">Soloist önbelleğini temizle</string>
+    <string name="soloist_cache_note">Yalnızca geçici ses verileri silinir. İndirmelerin ve hesap bağlantın korunur. Tekrar dinlemek daha fazla veri tüketebilir.</string>
+    <string name="soloist_cache_busy">Soloist hâlâ çalışıyor. Durmasını bekle veya önce çevrimdışı modu aç.</string>
+    <string name="soloist_cache_error">Önbellek temizlenemedi. Daha sonra tekrar dene.</string>
+    <string name="soloist_cache_clearing">Önbellek temizleniyor…</string>
+    <string name="soloist_cache_cleared">Önbellek temizlendi. İndirmelerin hâlâ kullanılabilir.</string>
 </resources>
