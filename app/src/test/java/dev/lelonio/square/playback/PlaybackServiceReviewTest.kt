@@ -809,30 +809,48 @@ class PlaybackServiceReviewTest {
         assertNull(requests.poll())
     }
 
-    @Test fun enablingRepeatAllDuringAnInternalListReturnsTheOrderAndModeToLibrespot() {
+    @Test fun enablingRepeatAllDuringAnInternalListStaysOnSoloist() {
         val request = startTrial()
         confirmTrack(request.uris[request.index])
         writeAudio()
         assertTrue(front is SoloistPlayer)
         sessionPlayer.repeatMode = Player.REPEAT_MODE_ALL
         main.idle()
-        assertSame(local, front)
+        assertTrue(front is SoloistPlayer)
         assertEquals(Player.REPEAT_MODE_ALL, sessionPlayer.repeatMode)
         assertEquals(request.uris, (0 until sessionPlayer.mediaItemCount).map { sessionPlayer.getMediaItemAt(it).mediaId })
         assertEquals(request.index, sessionPlayer.currentMediaItemIndex)
-        assertTrue(local.isLocalPlaybackRequested)
+        assertFalse(local.isLocalPlaybackRequested)
         assertNull(requests.poll())
     }
 
-    @Test fun restoredQueueReachesSoloistAndOnlyItPlaysPastTheNativeDeadline() {
-        val songs = List(50) { CatalogTrack("spotify:track:song$it", "Song $it", "Artist") }
-        store.save(SavedPlayback(songs, index = 20, positionMs = 12_345, contextUri = "spotify:playlist:mix"))
-        observeSoloist()
+    private fun restoreAndReady() {
         ReflectionHelpers.callInstanceMethod<Unit>(service, "restoreQueue",
             ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, true),
             ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, false))
         main.idle()
         ready()
+    }
+
+    /** Sorted by title, say: given as the playlist, Soloist would play it in the playlist's own order. */
+    @Test fun aPlaylistInAnotherOrderReachesSoloistSongBySong() {
+        val songs = List(50) { CatalogTrack("spotify:track:song$it", "Song $it", "Artist") }
+        store.save(SavedPlayback(songs, index = 20, positionMs = 12_345, contextUri = "spotify:playlist:mix"))
+        observeSoloist()
+        restoreAndReady()
+        sessionPlayer.play()
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS), ::handoverDiagnostics)
+        assertNull(request.contextUri)
+        assertEquals(songs.map { it.uri }, request.uris)
+        assertEquals(20, request.index)
+    }
+
+    @Test fun restoredQueueReachesSoloistAndOnlyItPlaysPastTheNativeDeadline() {
+        val songs = List(50) { CatalogTrack("spotify:track:song$it", "Song $it", "Artist") }
+        store.save(SavedPlayback(songs, index = 20, positionMs = 12_345, contextUri = "spotify:playlist:mix",
+            contextOrdered = true))
+        observeSoloist()
+        restoreAndReady()
         assertTrue(handoverDiagnostics(), front is SoloistPlayer && soloistOwns)
         assertFalse(local.isLocalPlaybackRequested)
         val before = loads to localPlays
@@ -844,7 +862,7 @@ class PlaybackServiceReviewTest {
         val refusal = FixtureSoloist().play(old.toString()) as SoloistEvent.Error
         assertTrue(refusal.message.contains("playback_error"))
 
-        val device = FixtureSoloist()
+        val device = FixtureSoloist(asSent = true)
         val events = ReflectionHelpers.getField<MutableSharedFlow<SoloistEvent>>(link.soloist.engine, "_events")
         events.tryEmit(device.play(body))
         main.idle()

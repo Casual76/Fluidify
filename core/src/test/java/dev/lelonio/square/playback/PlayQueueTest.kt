@@ -90,6 +90,21 @@ class PlayQueueTest {
         assertTrue(queue.items[2].queued)
     }
 
+    /** Soloist is given the playlist only when it would play the same list: see [PlayQueue.contextIsOrdered]. */
+    @Test fun theListIsItsContextUntilOneOfItsRowsMoves() {
+        fun playlist() = queue(6).apply { restoreContext("spotify:playlist:p", true, "") }
+
+        val queued = playlist().apply { insertNext(listOf(track(100), track(101))) }
+        assertTrue("songs queued by hand leave the playlist what it is", queued.contextIsOrdered)
+        queued.move(1, 2, 2)
+        queued.remove(1, 2)
+        assertTrue(queued.contextIsOrdered)
+        queued.move(3, 4, 5)
+        assertFalse("a row of the playlist was dragged", queued.contextIsOrdered)
+
+        assertFalse("a row of the playlist was taken out", playlist().apply { remove(4, 5) }.contextIsOrdered)
+    }
+
     @Test fun aSavedShuffleIsRestoredExactly() {
         val queue = queue(6)
         queue.setShuffled(true)

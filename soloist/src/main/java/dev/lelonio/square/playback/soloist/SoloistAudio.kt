@@ -84,7 +84,7 @@ class SoloistAudio internal constructor(
     @Volatile
     private var open = false
 
-    val clock = MusicClock(now)
+    val clock = MusicClock(now).also { output.onTrackMade = it::onTrackMade }
     private val lattice = PcmLattice()
     private var toldAt = 0L
 
@@ -212,17 +212,23 @@ class SoloistAudio internal constructor(
         _state.value = SoloistAudioState()
     }
 
-    /** The music heard so far, brought up to date with the output's head (for the position). */
-    fun heardMs(): Double {
-        clock.onPlayed(output.playedMs())
-        return clock.heard()
+    /** Soloist's word on the place, tied to the music as it comes ([MusicClock.place]). */
+    fun place(position: SoloistPosition): MusicPlace = clock.place(position)
+
+    /** [MusicClock.held], on the music heard now. */
+    fun held(place: MusicPlace, moving: Boolean): MusicPlace {
+        heard()
+        return clock.held(place, moving)
     }
 
-    /** The place heard now, from Soloist's word on it. */
-    fun positionNow(position: SoloistPosition): Long {
-        heardMs()
-        return clock.positionNow(position)
+    /** The place heard now. */
+    fun positionNow(place: MusicPlace): Long {
+        heard()
+        return clock.positionNow(place)
     }
+
+    /** The head read and told as one: between the two, another thread could tell a later one, or the track could change. */
+    private fun heard(): Double = synchronized(output) { output.playedMs().also(clock::onPlayed) }
 
     private fun readLoop(feed: Long) {
         val pacer = UnconfirmedPacerState()
@@ -295,9 +301,8 @@ class SoloistAudio internal constructor(
                 val beforeWriteMs = output.playedMs()
                 val written = output.write(packet.data, packet.length, ::allowed)
                 if (!allowed()) return
-                val playedMs = output.playedMs()
+                val playedMs = heard()
                 if (written > 0 && playedMs > beforeWriteMs) renderedPackets.incrementAndGet()
-                clock.onPlayed(playedMs)
                 val t = now()
                 if (!_state.value.playing || t - toldAt >= 500) {
                     toldAt = t
@@ -387,6 +392,7 @@ class SoloistAudio internal constructor(
         if (frameBytes <= 0L) return
         val frames = packet.length.toLong() / frameBytes
         if (frames <= 0L) return
+        clock.onDropped(frames, rate)
         val packetMs = (frames * 1000.0 / rate).coerceAtMost(MAX_UNCONFIRMED_PACKET_WAIT_MS.toDouble())
         val totalMs = pacer.remainderMs + packetMs
         var remainingMs = totalMs.toLong().coerceAtMost(MAX_UNCONFIRMED_PACKET_WAIT_MS)

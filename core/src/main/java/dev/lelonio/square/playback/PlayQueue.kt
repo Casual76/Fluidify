@@ -205,10 +205,8 @@ class PlayQueue {
         _items.addAll(at, marked)
         if (at <= cycleAnchorIndex && _items.size > marked.size) cycleAnchorIndex += marked.size
 
-        // The queue is no longer the context in its own order, so it must not
-        // be handed to the engine as one: played that way Spotify supplies the
-        // playlist's own track list and the inserted track is nowhere in it.
-        contextIsOrdered = false
+        // [contextIsOrdered] stays: it speaks of the rows that are not marked,
+        // and those are still the context in its own order.
     }
 
     /** Just past the queued run that follows the current track. */
@@ -223,6 +221,7 @@ class PlayQueue {
         val from = fromIndex.coerceIn(0, _items.size)
         val to = toIndex.coerceIn(from, _items.size)
         if (from == to) return
+        if (_items.subList(from, to).any { !it.queued }) contextIsOrdered = false
 
         // The shuffled order survives, minus what was taken out.
         //
@@ -263,6 +262,7 @@ class PlayQueue {
         if (from == to) return
 
         val moved = ArrayList(_items.subList(from, to))
+        if (moved.any { !it.queued }) contextIsOrdered = false
         val target = newIndex.coerceIn(0, _items.size - moved.size)
         val current = currentIndex
         val anchor = cycleAnchorIndex
@@ -318,8 +318,9 @@ class PlayQueue {
         contextUri = mediaItems.firstNotNullOfOrNull {
             it.mediaMetadata.extras?.getString(EXTRA_CONTEXT_URI)
         }
-        contextIsOrdered = mediaItems.firstOrNull()
-            ?.mediaMetadata?.extras?.getBoolean(EXTRA_CONTEXT_ORDERED) == true
+        contextIsOrdered = mediaItems.firstOrNull {
+            it.mediaMetadata.extras?.getBoolean(EXTRA_PLAY_NEXT) != true
+        }?.mediaMetadata?.extras?.getBoolean(EXTRA_CONTEXT_ORDERED) == true
         contextLabel = mediaItems.firstNotNullOfOrNull {
             it.mediaMetadata.extras?.getString(EXTRA_CONTEXT_LABEL)
         }.orEmpty()
@@ -357,7 +358,11 @@ class PlayQueue {
     var contextUri: String? = null
         private set
 
-    /** True when this queue is that context in its own order; see LibrespotPlayer. */
+    /**
+     * True when this queue is that context in its own order, apart from the
+     * songs queued by hand ([Track.queued]). Soloist is given the context only
+     * then: for any other list it would play the context's order, not this one.
+     */
     var contextIsOrdered: Boolean = false
         private set
 
@@ -396,8 +401,14 @@ class PlayQueue {
      */
     fun addFromMediaItems(index: Int, mediaItems: List<MediaItem>) {
         val tracks = mediaItems.mapNotNull(::toTrack)
-        if (tracks.isNotEmpty() && tracks.all { it.queued }) insertNext(tracks)
-        else add(index, tracks)
+        if (tracks.isNotEmpty() && tracks.all { it.queued }) return insertNext(tracks)
+        // The next page of the same list keeps it what it was; anything else does not.
+        if (index < _items.size || mediaItems.any {
+                val extras = it.mediaMetadata.extras
+                extras?.getString(EXTRA_CONTEXT_URI) != contextUri || extras?.getBoolean(EXTRA_CONTEXT_ORDERED) != true
+            }
+        ) contextIsOrdered = false
+        add(index, tracks)
     }
 
     /** The two parallel lists put back together; see EXTRA_ARTIST_NAMES. */

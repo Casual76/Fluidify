@@ -50,6 +50,12 @@ class SoloistFullLog(private val home: File, private val maxBytes: Long = MAX_BY
     private fun publicUri(uri: String) =
         if (media.matches(uri)) names.getOrPut(uri) { "#${names.size + 1}" } else "[hidden]"
 
+    /** Its kind, and a number as a song's: enough to tell our list from another. */
+    private fun publicContext(uri: String): String {
+        val kind = uri.split(':').firstOrNull { it in listOf("station", "playlist", "album", "artist", "track", "episode", "show", "collection") }
+        return "${kind ?: "other"} " + names.getOrPut(uri) { "#${names.size + 1}" }
+    }
+
     internal fun play(request: SoloistPlayRequest, link: Boolean, since: Long) {
         val safe = request.copy(
             uris = request.uris.map(::publicUri),
@@ -74,6 +80,7 @@ class SoloistFullLog(private val home: File, private val maxBytes: Long = MAX_BY
                     event.active?.let { put("is_active", it) }
                     event.position?.let { put("position_ms", it.positionMs) }
                     event.item?.let { put("uri", publicUri(it.uri)) }
+                    event.context?.uri?.takeIf { it.isNotEmpty() }?.let { put("context", publicContext(it)) }
                 }
                 is SoloistEvent.QueueChanged -> {
                     put("type", "queue_changed")
@@ -101,11 +108,25 @@ class SoloistFullLog(private val home: File, private val maxBytes: Long = MAX_BY
                     put("type", "command_result")
                     put("command", event.command)
                 }
-                else -> return
+                // Never seen on the S25: that it came at all is worth a line, once.
+                else -> {
+                    val type = when (event) {
+                        is SoloistEvent.PositionSync -> "position_sync"
+                        is SoloistEvent.OptionsChanged -> "options_changed"
+                        is SoloistEvent.ContextChanged -> "context_changed"
+                        is SoloistEvent.DeviceChanged -> "device_changed"
+                        is SoloistEvent.VolumeChanged -> "volume_changed"
+                        is SoloistEvent.Other -> event.type.takeIf { it.matches(Regex("[a-z_]{1,40}")) } ?: "unknown"
+                        else -> return
+                    }
+                    if (!rare.add(type)) return
+                    put("type", type)
+                }
             }
         }
         mark("S2 Soloist $body", since)
     }
+    private val rare = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     /** A line of the app's own, between Soloist's: a start, an exit. Dropped if [since] is an epoch before a [delete]. */
     @Synchronized

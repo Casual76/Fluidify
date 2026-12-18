@@ -3018,6 +3018,8 @@ class LibrespotPlayer(
                                     queue.contextUri?.let {
                                         putString(dev.lelonio.square.ui.EXTRA_CONTEXT_URI, it)
                                     }
+                                    // Read when the queue passes to Soloist.
+                                    putBoolean(dev.lelonio.square.ui.EXTRA_CONTEXT_ORDERED, queue.contextIsOrdered)
                                     // Whether the listener put this one here by
                                     // hand. The queue has always known; the
                                     // rebuilt item did not carry it back, so

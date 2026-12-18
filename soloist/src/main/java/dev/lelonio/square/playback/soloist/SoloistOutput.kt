@@ -26,6 +26,9 @@ import android.os.Build
  */
 internal interface SoloistAudioSink {
     var watcher: SoloistOutput.TrackWatcher?
+
+    /** A write has made another track, its own lock held: the count of [playedMs] starts again. */
+    var onTrackMade: () -> Unit
     val audioSessionId: Int
     val rate: Int
     val channels: Int
@@ -87,6 +90,9 @@ class SoloistOutput(context: Context) : SoloistAudioSink {
     @Volatile
     override var watcher: TrackWatcher? = null
 
+    @Volatile
+    override var onTrackMade: () -> Unit = {}
+
     /** The track's audio session, for whoever follows it (the AirPods bridge, in S4). */
     override val audioSessionId: Int get() = track?.audioSessionId ?: 0
 
@@ -143,6 +149,7 @@ class SoloistOutput(context: Context) : SoloistAudioSink {
         track = null
         return runCatching {
             configure(r, c, if (e == PcmEncoding.S16) 1 else if (e == PcmEncoding.S32) 3 else 2)
+            onTrackMade()
             track
         }.getOrNull()
     }

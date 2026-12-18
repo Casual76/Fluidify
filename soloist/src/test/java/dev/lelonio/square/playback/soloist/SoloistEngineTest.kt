@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -1183,6 +1184,18 @@ class SoloistEngineTest {
         assertFalse(setup(emptyList(), user = null).engine.canWarmUp())
     }
 
+    @Test fun theNamesOfTheSongsGoWithTheAccount() {
+        val s = setup(listOf(running to 0), holding = true)
+        try {
+            s.engine.start()
+            s.engine.waitForLog("socket") { s.socket.callbacks.isNotEmpty() }
+            s.socket.callbacks.single().first("""{"type":"track_changed","item":{"uri":"spotify:track:abc","decorations":{"identity":{"name":"A song"}}}}""")
+            assertEquals("A song", s.engine.named("spotify:track:abc")?.name)
+            s.engine.forgetPairing()
+            assertNull(s.engine.named("spotify:track:abc"))
+        } finally { s.engine.stop() }
+    }
+
     @Test fun debugPlayAndReplyContainOnlyPlaybackData() {
         val s = setup(listOf(running to 0), holding = true, fullLog = true)
         try {
@@ -1197,12 +1210,20 @@ class SoloistEngineTest {
             s.socket.callbacks.single().first("""{"type":"queue_changed","upcoming":[{"item":{"uri":"spotify:track:next"}}]}""")
             s.socket.callbacks.single().first("""{"type":"playback_state","status":"playing","item":{"uri":"spotify:track:def"},"username":"alice"}""")
             s.socket.callbacks.single().first("""{"type":"error","message":"playback_error for alice"}""")
+            repeat(3) {
+                s.socket.callbacks.single().first("""{"type":"position_sync","position":{"position_ms":1234}}""")
+                s.socket.callbacks.single().first("""{"type":"volume_changed","volume":40}""")
+                s.socket.callbacks.single().first("""{"type":"lyrics_changed","owner":"alice"}""")
+            }
             val log = File(s.home(), SoloistFullLog.NAME).readText()
             // The songs are numbered as the log meets them: the same one keeps its number.
             fun said(text: String) = text.replace("spotify:track:abc", "#1").replace("spotify:track:def", "#2")
             assertTrue(log, said(body) in log && said(linked) in log && "\"#3\"" in log &&
                 "\"playback_state\",\"status\":\"playing\",\"uri\":\"#2\"" in log && "playback_error" in log)
             assertFalse(log, "alice" in log || "0123456789abcdef" in log || "spotify:" in log)
+            // The types the S25 has never shown: their name, once.
+            for (type in listOf("position_sync", "volume_changed", "lyrics_changed"))
+                assertEquals(log, 1, log.split("{\"type\":\"$type\"}").size - 1)
         } finally { s.engine.stop() }
     }
 

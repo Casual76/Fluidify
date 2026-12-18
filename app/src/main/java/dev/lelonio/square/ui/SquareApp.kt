@@ -131,9 +131,6 @@ import dev.lelonio.square.update.FluidifyUpdates
 import dev.lelonio.square.update.LocalUpdateController
 import dev.lelonio.square.update.UpdatePrompt
 import dev.lelonio.square.ui.library.openLink
-import com.adamglin.phosphoricons.fill.ArrowCircleDown
-import com.adamglin.phosphoricons.regular.ArrowCircleDown
-import com.adamglin.phosphoricons.regular.LinkSimple
 import com.adamglin.phosphoricons.regular.PencilSimple
 import com.adamglin.phosphoricons.regular.PushPin
 import com.adamglin.phosphoricons.regular.DotsThree
@@ -143,8 +140,6 @@ import com.adamglin.phosphoricons.regular.Queue
 import com.adamglin.phosphoricons.regular.SpotifyLogo
 import com.adamglin.phosphoricons.regular.YoutubeLogo
 import com.adamglin.phosphoricons.regular.Trash
-import com.adamglin.phosphoricons.regular.User
-import com.adamglin.phosphoricons.regular.VinylRecord
 import dev.lelonio.square.data.RemoteConnect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -183,7 +178,6 @@ import dev.lelonio.square.ui.theme.rememberArtworkColor
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.adamglin.PhosphorIcons
-import com.adamglin.phosphoricons.fill.Play
 import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.fill.House
@@ -1078,6 +1072,33 @@ fun SquareApp(
                         } else navController.openPlaylist(viewModel, requested)
                     }
                 }
+                val trackClipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                // The long press on a song, on a list's page and among the results of Cerca alike.
+                val trackActions: (CatalogTrack, String?, Boolean, (() -> Unit)?) ->
+                    List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> = { track, page, isAlbum, remove ->
+                    dev.lelonio.square.ui.components.trackContextActions(
+                        track = track,
+                        word = { id, name -> if (name == null) context.getString(id) else context.getString(id, name) },
+                        page = page,
+                        albumPage = isAlbum,
+                        kept = downloadSingles.contains(track.uri),
+                        onPlay = { playSelection(listOf(track), 0, null, false, "", 0L) },
+                        onQueue = { onEnqueue(track) },
+                        onAddToPlaylist = { openAddToPlaylist(track.uri, track.name) },
+                        onOpen = openPlaylist,
+                        onFindAlbum = {
+                            scope.launch {
+                                val album = viewModel.resolveTrack(track.uri)?.let {
+                                    dev.lelonio.square.ui.components.trackMenuDestinations(it).album
+                                }
+                                if (album != null) openPlaylist(album) else sayAlbumNotFound()
+                            }
+                        },
+                        onDownload = { viewModel.toggleTrackDownload(track) },
+                        onCopyLink = { trackClipboard.setText(AnnotatedString(track.openLink())) },
+                        onRemove = remove,
+                    )
+                }
                 dev.lelonio.square.ui.settings.I10WebApiAccess(
                     request = i10WebApiRequest, state = webApi,
                     onClientIdChange = viewModel::onWebApiClientIdChange,
@@ -1524,6 +1545,7 @@ fun SquareApp(
                                     ))
                                 },
                                 onEnqueue = onEnqueue,
+                                trackActions = { track -> trackActions(track, null, false, null) },
                                 onTrackMenu = { track ->
                                     menus.openTrack(TrackMenuRequest(
                                         track = track,
@@ -1707,13 +1729,10 @@ fun SquareApp(
                             // Resolved here because the menu is built in a click
                             // lambda, where composable calls are out of reach.
                             val shareLabel = stringResource(R.string.copy_link)
-                            val playLabel = stringResource(R.string.play)
-                            val queueLabel = stringResource(R.string.add_to_queue)
                             val queueCollectionLabel = stringResource(
                                 if (playlist.kind == MainViewModel.DetailKind.ALBUM)
                                     R.string.wf_root_enqueue_album else R.string.wf_root_enqueue_collection,
                             )
-                            val addToPlaylistLabel = stringResource(R.string.add_to_playlist)
                             // L5: the whole page into another playlist.
                             val addAllLabel = stringResource(
                                 if (playlist.kind == MainViewModel.DetailKind.ALBUM)
@@ -1727,13 +1746,6 @@ fun SquareApp(
                             val addAllTitle = playlist.name + " · " + androidx.compose.ui.res.pluralStringResource(
                                 R.plurals.release_song_count, addAllCount, addAllCount,
                             )
-                            val goToAlbumLabel = stringResource(R.string.go_to_album)
-                            val goToArtistLabel = stringResource(R.string.go_to_artist)
-                            val removeLabel = stringResource(R.string.remove_from_playlist)
-                            val downloadLabel = stringResource(R.string.download)
-                            val removeDownloadLabel = stringResource(R.string.remove_download)
-                            val detailClipboard =
-                                androidx.compose.ui.platform.LocalClipboardManager.current
                             val pinLabel = stringResource(R.string.pin)
                             val unpinLabel = stringResource(R.string.unpin)
                             val renameLabel = stringResource(R.string.rename)
@@ -1880,117 +1892,18 @@ fun SquareApp(
                                         }
                                     },
                                     trackActionsAt = { track, sourceIndex ->
-                                        val removeOccurrence = viewModel.playlistRemovalAction(playlist, track, sourceIndex)
-                                        buildList {
-                                            add(
-                                                dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                                                    label = playLabel,
-                                                    icon = PhosphorIcons.Fill.Play,
-                                                ) { playSelection(listOf(track), 0, null, false, "", 0L) },
-                                            )
-                                            add(
-                                                dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                                                    label = queueLabel,
-                                                    icon = PhosphorIcons.Regular.Queue,
-                                                ) { onEnqueue(track) },
-                                            )
-                                            add(
-                                                dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                                                    label = addToPlaylistLabel,
-                                                    icon = PhosphorIcons.Regular.Plus,
-                                                ) { openAddToPlaylist(track.uri, track.name) },
-                                            )
-                                            // L1 (Square 067fe5d5): the record and
-                                            // the artists, except the page this
-                                            // already is. An album's own rows do
-                                            // not offer that album; an artist's
-                                            // page does not offer that artist.
-                                            val destinations = dev.lelonio.square.ui.components
-                                                .trackMenuDestinations(track)
-                                            if (destinations.offersAlbum &&
-                                                (destinations.album?.uri ?: "") != playlist.uri &&
-                                                playlist.kind != MainViewModel.DetailKind.ALBUM
-                                            ) {
-                                                add(
-                                                    dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                                                        label = goToAlbumLabel,
-                                                        icon = PhosphorIcons.Regular.VinylRecord,
-                                                    ) {
-                                                        scope.launch {
-                                                            val album = destinations.album
-                                                                ?: viewModel.resolveTrack(track.uri)?.let {
-                                                                    dev.lelonio.square.ui.components.trackMenuDestinations(it).album
-                                                                }
-                                                            if (album != null) {
-                                                                openPlaylist(album)
-                                                            } else {
-                                                                sayAlbumNotFound()
-                                                            }
-                                                        }
-                                                    },
-                                                )
-                                            }
-                                            val artistsHere = destinations.artists.filter { it.uri != playlist.uri }
-                                            artistsHere.forEach { credit ->
-                                                add(
-                                                    dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                                                        label = if (destinations.artists.size == 1) goToArtistLabel
-                                                        else context.getString(R.string.go_to_named_artist, credit.name),
-                                                        icon = PhosphorIcons.Regular.User,
-                                                    ) { openPlaylist(CatalogPlaylist(credit.uri!!, credit.name)) },
-                                                )
-                                            }
-                                            // The only way to download one
-                                            // song. Deliberately not the mark in
-                                            // the row: a fourteen-pixel target
-                                            // inside a list built to be scrolled
-                                            // would start megabytes on a mis-tap.
-                                            if (track.uri.startsWith("spotify:")) {
-                                                // Whether this song is kept in
-                                                // its own right. A track that is
-                                                // only here because its playlist
-                                                // is still shows the mark in the
-                                                // row — it is on the phone — but
-                                                // this entry is about pinning it
-                                                // for itself, so it must not
-                                                // offer to remove what another
-                                                // owner is holding.
-                                                val kept = downloadSingles.contains(track.uri)
-                                                add(
-                                                    dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                                                        label = if (kept) removeDownloadLabel
-                                                        else downloadLabel,
-                                                        icon = if (kept) {
-                                                            PhosphorIcons.Fill.ArrowCircleDown
-                                                        } else {
-                                                            PhosphorIcons.Regular.ArrowCircleDown
-                                                        },
-                                                    ) { viewModel.toggleTrackDownload(track) },
-                                                )
-                                            }
-                                            add(
-                                                dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                                                    label = shareLabel,
-                                                    icon = PhosphorIcons.Regular.LinkSimple,
-                                                ) {
-                                                    detailClipboard.setText(
-                                                        AnnotatedString(track.openLink()),
-                                                    )
-                                                },
-                                            )
+                                        val remove = viewModel.playlistRemovalAction(playlist, track, sourceIndex)
+                                        trackActions(
+                                            track,
+                                            playlist.uri,
+                                            playlist.kind == MainViewModel.DetailKind.ALBUM,
                                             // Taking a track out goes through the
                                             // Spotify access point, so only a playlist
                                             // can offer it.
-                                            if (playlist.canRemovePlaylistTrack(viewModel.canEditPlaylists && !offlineNow, track.uri, sourceIndex)) {
-                                                add(
-                                                    dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                                                        label = removeLabel,
-                                                        icon = PhosphorIcons.Regular.Trash,
-                                                        destructive = true,
-                                                    ) { removeOccurrence() },
-                                                )
-                                            }
-                                        }
+                                            remove.takeIf {
+                                                playlist.canRemovePlaylistTrack(viewModel.canEditPlaylists && !offlineNow, track.uri, sourceIndex)
+                                            },
+                                        )
                                     },
                                     // The rows of the menu the bar's dots become; the page
                                     // with nothing open has no dots.

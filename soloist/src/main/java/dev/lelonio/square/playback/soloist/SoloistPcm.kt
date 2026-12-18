@@ -227,21 +227,33 @@ class PcmLattice {
 }
 
 /**
+ * Soloist's word on the position, tied to the music instead of the clock: at
+ * [atMs] when [mark] ms of music had been written. It stays good for as long as
+ * the music goes on, which is what Soloist needs: it speaks of the position
+ * only when its state changes, and says nothing more for the rest of the song.
+ */
+class MusicPlace(val atMs: Long, val mark: Double, val moving: Boolean, val known: Boolean = true)
+
+/**
  * Where the song is, on the music heard rather than on a clock.
  *
- * Soloist's word on the position (`position_sync`, `playback_state`: a place
- * at a moment) is about the music it has handed over, which reaches the ear
- * later by what the FIFO and Android's track still hold. So the clock counts
- * two things: the music written to the output and the music played out of it.
- * The place heard now is Soloist's place plus what has been heard since the
- * music that was written at Soloist's moment. Paused, nothing is heard and
- * the place stops; flushed (a seek, a skip), what was dropped counts as heard.
+ * Soloist's word on the position (`playback_state`: a place at a moment) is
+ * about the music it has handed over, which reaches the ear later by what the
+ * FIFO and Android's track still hold. So the clock counts two things: the
+ * music written to the output and the music played out of it. The word is tied
+ * to the music once, when it comes ([place]); the place heard now is that place
+ * plus what has been heard since. Paused, nothing is heard and the place stops;
+ * flushed (a seek, a skip), what was dropped counts as heard.
  */
 class MusicClock(private val now: () -> Long, private val historyMs: Long = 8_000L) {
     private var writtenMs = 0.0
     private var heardMs = 0.0
     private var flushedMs = 0.0
+    private var lastPlayedMs = 0.0
+    /** The music written before the last packet. */
+    private var packetAtMs = 0.0
     private val history = ArrayDeque<Pair<Long, Double>>()
+    private var trimmed = false
 
     /**
      * [frames] taken from the FIFO, counted as they are read and before they
@@ -252,16 +264,41 @@ class MusicClock(private val now: () -> Long, private val historyMs: Long = 8_00
     @Synchronized
     fun onReceived(frames: Long, rate: Int) {
         if (rate <= 0) return
+        packetAtMs = writtenMs
         writtenMs += frames * 1000.0 / rate
         val t = now()
         history.addLast(t to writtenMs)
-        while (history.size > 2 && history.first().first < t - historyMs) history.removeFirst()
+        while (history.size > 2 && history.first().first < t - historyMs) {
+            history.removeFirst()
+            trimmed = true
+        }
     }
 
-    /** [playedMs]: the output's own count of music played since it opened (its head position). */
+    /** Music read and thrown away (no focus, the account not confirmed yet): the song goes on all the same. */
+    @Synchronized
+    fun onDropped(frames: Long, rate: Int) {
+        onReceived(frames, rate)
+        onFlush()
+    }
+
+    /** [playedMs]: the output's own count of music played since its track was
+     * made or flushed (its head position). It only grows: less than before is
+     * a reading that comes late. */
     @Synchronized
     fun onPlayed(playedMs: Double) {
+        if (playedMs < lastPlayedMs) return
+        lastPlayedMs = playedMs
         heardMs = (flushedMs + playedMs).coerceAtMost(writtenMs)
+    }
+
+    /** Another track has taken the place of the last one in the middle of a
+     * write (a route lost, the audio server restarted), from the packet being
+     * written. What the old one still held is gone, and the count starts from 0. */
+    @Synchronized
+    fun onTrackMade() {
+        flushedMs = maxOf(heardMs, packetAtMs)
+        heardMs = flushedMs
+        lastPlayedMs = 0.0
     }
 
     /** What was written and not heard is gone. The output's own count starts again from 0. */
@@ -269,33 +306,36 @@ class MusicClock(private val now: () -> Long, private val historyMs: Long = 8_00
     fun onFlush() {
         flushedMs = writtenMs
         heardMs = writtenMs
+        lastPlayedMs = 0.0
     }
-
-    @Synchronized
-    fun heard(): Double = heardMs
 
     /** Music written and not heard yet: the output's latency, in ms. */
     @Synchronized
     fun latencyMs(): Double = writtenMs - heardMs
 
-    /** The music received by the moment [atMs] (wall clock), from the last few seconds. */
-    @Synchronized
-    fun writtenAt(atMs: Long): Double {
-        if (history.isEmpty()) return writtenMs
-        var before: Pair<Long, Double>? = null
-        for (point in history) {
-            if (point.first > atMs) return before?.second ?: point.second
-            before = point
-        }
-        return writtenMs
+    /** The music written by the moment [atMs] (wall clock). Before the history
+     * kept here, as much earlier as the clock says: Soloist was already playing. */
+    private fun writtenAt(atMs: Long): Double {
+        history.lastOrNull { it.first <= atMs }?.let { return it.second }
+        val first = history.firstOrNull()?.takeIf { trimmed } ?: return 0.0
+        return first.second - (first.first - atMs)
     }
 
-    /** The place heard now, from Soloist's [position] (its place at its moment). */
-    fun positionNow(position: SoloistPosition): Long {
-        if (position.speed == 0.0) return position.positionMs
-        val since = heard() - writtenAt(position.timestampMs.coerceAtMost(now()))
-        return (position.positionMs + since).roundToLong().coerceAtLeast(0)
-    }
+    /** Soloist's [position] tied to the music: done as it comes, while its moment is at hand. */
+    @Synchronized
+    fun place(position: SoloistPosition): MusicPlace =
+        MusicPlace(position.positionMs, writtenAt(position.timestampMs.takeIf { it > 0 }?.coerceAtMost(now()) ?: now()),
+            position.speed != 0.0)
+
+    /** The same place stopped, or going again from where it stopped. */
+    @Synchronized
+    fun held(place: MusicPlace, moving: Boolean): MusicPlace =
+        if (place.moving == moving) place else MusicPlace(positionNow(place), heardMs, moving, place.known)
+
+    /** The place heard now. */
+    @Synchronized
+    fun positionNow(place: MusicPlace): Long =
+        if (!place.moving) place.atMs else (place.atMs + heardMs - place.mark).roundToLong().coerceAtLeast(0)
 }
 
 /**

@@ -179,33 +179,29 @@ class SoloistEngine(
     /** Bumped by every [stop] or network revocation: lock-free so callers never wait on launch I/O. */
     private val generation = AtomicLong(0L)
     val processGeneration get() = generation.get()
-    @Volatile private var unsupportedGeneration: Long? = null
-    @Volatile private var provenGeneration: Long? = null
-    val supportsInternalLists get() = generation.get().let { it != unsupportedGeneration || it == provenGeneration }
 
-    /** This Soloist refused or ignored `set_queue`. One lost write says
-     * nothing against a process that has applied others, and neither does
-     * one that only takes long: [ignored] rows seen later take it back. */
-    internal fun rejectQueue(launch: Long, ignored: QueueRows? = null) {
-        if (generation.get() != launch || provenGeneration == launch) return
-        unsupportedGeneration = launch
-        lateRows = ignored?.let { launch to it }
+    /** Connect's picture at the last `set_queue`: until it changes, it says nothing of what became of it. */
+    @Volatile internal var writtenOver: QueueSnapshot? = null
+
+    /** Whether songs Fluidify queued may be waiting on the device, whose queue
+     * outlives the app and Soloist itself. Null until a picture has told. */
+    @Volatile internal var holdsOurs: Boolean? = null
+
+    /** Songs (context, song) Soloist's own version of a playlist doesn't have: the app's list goes by itself. */
+    internal val missing: MutableSet<Pair<String, String?>> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** What Soloist calls a context it was given, where it has a name of its own for it. */
+    internal val knownAs: MutableMap<String, String> = java.util.concurrent.ConcurrentHashMap()
+
+    /** The songs Soloist has named lately, to show those only it knows. */
+    private val named = object : LinkedHashMap<String, SoloistEntity>() {
+        override fun removeEldestEntry(eldest: Map.Entry<String, SoloistEntity>) = size > NAMED
     }
-    @Volatile private var lateRows: Pair<Long, QueueRows>? = null
-
-    /** From a new choice or a song queued by hand on, the same rows may be somebody else's. */
-    internal fun forgetLateRows() { lateRows = null }
-    internal fun proveQueue(launch: Long) { provenGeneration = launch }
-
-    private var queueBook: Pair<String, SoloistQueueBook>? = null
-    internal fun queueBook(device: String): SoloistQueueBook {
-        val scope = accountDigest("${runningOwner}:$device")
-        return synchronized(booksLock) {
-            queueBook?.takeIf { it.first == scope }?.second
-                ?: SoloistQueueBook(File(host.home, "s2-$scope")).also { queueBook = scope to it }
-        }
+    internal fun named(uri: String): SoloistEntity? = synchronized(named) { named[uri] }
+    private fun remember(entries: List<SoloistEntity?>) = synchronized(named) {
+        // A queue's row may say less of a song than its own word did.
+        entries.forEach { if (it?.name != null) named[it.uri] = it.copy(durationMs = it.durationMs ?: named[it.uri]?.durationMs) }
     }
-    private val booksLock = Any()
 
     @Volatile
     private var channel: SoloistChannel? = null
@@ -245,8 +241,8 @@ class SoloistEngine(
     }
     internal val tracing get() = fullLog != null && playbackLogEpoch != null
 
-    /** The last window from the WebSocket, to set beside Connect's. */
-    @Volatile internal var socketQueue: List<SoloistQueueEntry>? = null
+    /** The rows of the last window from the WebSocket, to set beside Connect's. */
+    @Volatile internal var socketRows = -1
         private set
 
     // A manual or focus pause belongs to this process, across socket generations. The
@@ -296,6 +292,9 @@ class SoloistEngine(
     private val crashes = SoloistCrashPolicy()
     private val signInRetry = SignInRetry(clock)
     val qualityWatch = SoloistQualityWatch(clock)
+
+    /** The song in front has sounded. Until then a buffering is its loading, not a stall of the network. */
+    @Volatile private var sounded = false
 
     init {
         store.activeShas = { activeBuilds.get().shas() }
@@ -427,7 +426,7 @@ class SoloistEngine(
             if (launching || process?.isAlive() == true) return
             launching = true
             launch = generation.incrementAndGet()
-            synchronized(booksLock) { queueBook = null }
+            writtenOver = null
         }
         background("soloist-launch") {
             try {
@@ -1325,17 +1324,18 @@ class SoloistEngine(
             is SoloistEvent.PlaybackState -> {
                 if (socketAuthenticated) confirmedState = Snapshot(socketGeneration.get(), ++stateRevision, event)
                 _status.update { it.copy(active = event.active ?: it.active, volume = event.volume ?: it.volume) }
+                remember(listOf(event.item))
                 event.status?.let(::onPlayback)
             }
             is SoloistEvent.QueueChanged -> {
-                socketQueue = event.upcoming
-                lateRows?.takeIf { it.second.shownBy(event.upcoming) }?.let { (launch, _) ->
-                    lateRows = null
-                    proveQueue(launch)
-                    queueNote("set_queue applied late, internal lists back on")
-                }
+                socketRows = event.upcoming.size
+                remember((event.previous + event.upcoming).map { it.item })
             }
-            is SoloistEvent.TrackChanged -> confirmedState = null
+            is SoloistEvent.TrackChanged -> {
+                confirmedState = null
+                sounded = false
+                remember(listOf(event.item))
+            }
             is SoloistEvent.PlaybackChanged -> onPlayback(event.status)
             is SoloistEvent.DeviceChanged -> _status.update { it.copy(active = event.active ?: it.active) }
             is SoloistEvent.VolumeChanged -> _status.update { it.copy(volume = event.volume) }
@@ -1351,7 +1351,8 @@ class SoloistEngine(
         val expected = generation.get()
         val was = _status.value.playback
         _status.update { it.copy(playback = playback) }
-        if (playback == "buffering" && was == "playing") qualityWatch.onBuffering()
+        if (playback == "buffering" && was == "playing" && sounded) qualityWatch.onBuffering()
+        if (playback == "playing") sounded = true
         if (!_status.value.playing && was != playback) {
             if (restartWhenIdle && !holdRestarts()) {
                 restartWhenIdle = false
@@ -1385,6 +1386,7 @@ class SoloistEngine(
      */
     fun onPlaySent() {
         cancelPendingPause()
+        sounded = false
         _status.update { it.copy(automix = false) }
     }
 
@@ -1615,7 +1617,12 @@ class SoloistEngine(
         File(host.home, "data").deleteRecursively()
         File(host.home, "cache").deleteRecursively()
         File(host.home, SoloistArgs.CONTROL_SOCKET).delete()
-        synchronized(booksLock) { queueBook = null }
+        writtenOver = null
+        holdsOurs = null
+        missing.clear()
+        knownAs.clear()
+        synchronized(named) { named.clear() }
+        // Written by the builds up to round 7.
         host.home.listFiles()?.filter { it.name.startsWith("s2-") && it.isFile }?.forEach { it.delete() }
         // It may name the account: it goes with the session.
         fullLog?.delete() ?: SoloistFullLog.deleteIn(host.home)
@@ -1626,6 +1633,8 @@ class SoloistEngine(
         internal fun accountDigest(identity: String): String =
             java.security.MessageDigest.getInstance("SHA-256").digest(identity.toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
+
+        private const val NAMED = 300
 
         const val PAIRING_TIMEOUT_MS = 10 * 60_000L
 

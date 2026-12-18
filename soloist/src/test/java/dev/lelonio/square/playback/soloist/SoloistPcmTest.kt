@@ -110,7 +110,7 @@ class SoloistPcmTest {
         clock.onReceived(44_100, 44_100)
         clock.onPlayed(200.0)
         // Soloist: at t=1000 the song was at 30 s, moving.
-        val at = SoloistPosition(30_000, 1_000, 1.0)
+        val at = clock.place(SoloistPosition(30_000, 1_000, 1.0))
         assertEquals(29_200L, clock.positionNow(at))
         assertEquals(800.0, clock.latencyMs(), 0.001)
         t = 1_500
@@ -119,12 +119,71 @@ class SoloistPcmTest {
         // Paused: nothing more is heard, the place stays.
         t = 9_000
         assertEquals(29_700L, clock.positionNow(at))
-        assertEquals(42_000L, clock.positionNow(SoloistPosition(42_000, 9_000, 0.0)))
+        assertEquals(42_000L, clock.positionNow(clock.place(SoloistPosition(42_000, 9_000, 0.0))))
         // Flushed for a seek: what was waiting is dropped, the output counts from 0 again.
         clock.onFlush()
         clock.onReceived(4_410, 44_100)
         clock.onPlayed(50.0)
-        assertEquals(60_000L - 50L, clock.positionNow(SoloistPosition(60_000, 9_000, 1.0)))
+        assertEquals(60_000L - 50L, clock.positionNow(clock.place(SoloistPosition(60_000, 9_000, 1.0))))
+    }
+
+    /** Music taken from the FIFO 10 ms at a time and heard 300 ms later. */
+    private class Listening {
+        var t = 100_000L
+        private var taken = 0.0
+        val clock = MusicClock({ t })
+
+        fun seconds(n: Int) = repeat(n * 100) {
+            t += 10
+            clock.onReceived(441, 44_100)
+            taken += 10
+            clock.onPlayed((taken - 300).coerceAtLeast(0.0))
+        }
+    }
+
+    @Test
+    fun `the first word on a song is enough for all of it`() {
+        val l = Listening()
+        val at = l.clock.place(SoloistPosition(0, l.t, 1.0))
+        l.seconds(180)
+        assertEquals(179_700L, l.clock.positionNow(at))
+        // A pause and the music again: only what is heard counts.
+        val still = l.clock.held(at, moving = false)
+        l.t += 60_000
+        assertEquals(179_700L, l.clock.positionNow(still))
+        val again = l.clock.held(still, moving = true)
+        l.seconds(20)
+        assertEquals(199_700L, l.clock.positionNow(again))
+    }
+
+    @Test
+    fun `a word about a moment long gone still gives the place heard now`() {
+        val l = Listening()
+        l.seconds(120)
+        // "At 0 two minutes ago", as Soloist may answer at any time of the song.
+        assertEquals(119_700L, l.clock.positionNow(l.clock.place(SoloistPosition(0, 100_000, 1.0))))
+        assertEquals(119_700L, l.clock.positionNow(l.clock.place(SoloistPosition(120_000, l.t, 1.0))))
+        // No moment at all: now.
+        assertEquals(119_700L, l.clock.positionNow(l.clock.place(SoloistPosition(120_000, 0, 1.0))))
+    }
+
+    @Test
+    fun `another track of Android's, or music thrown away, does not move the place back`() {
+        val l = Listening()
+        val at = l.clock.place(SoloistPosition(0, l.t, 1.0))
+        l.seconds(30)
+        // The headset goes: the packet being written opens another track, which counts from 0.
+        l.clock.onReceived(44_100, 44_100)
+        l.clock.onTrackMade()
+        l.t += 1_000
+        l.clock.onPlayed(400.0)
+        assertEquals(30_400L, l.clock.positionNow(at))
+        l.clock.onPlayed(1_000.0)
+        assertEquals(31_000L, l.clock.positionNow(at))
+        // Without the focus the music is read and dropped: Soloist goes on all the same.
+        l.clock.onFlush()
+        repeat(10) { l.clock.onDropped(44_100, 44_100) }
+        assertEquals(41_000L, l.clock.positionNow(at))
     }
 
     @Test
@@ -178,5 +237,22 @@ class SoloistPcmTest {
         val before = data.copyOf()
         assertEquals(0.8f, PcmLevel.peak(data, data.size, PcmEncoding.FLOAT, stride = 1), 0.0001f)
         assertTrue(before.contentEquals(data))
+    }
+
+    /**
+     * REVISIONE SOLOIST 8, R9 (fallisce su 363f959e). Barra, testi (thread principale) e lettore della
+     * FIFO leggono la testina ognuno per conto suo e la passano all'orologio dopo: la lettura
+     * piu' vecchia puo' arrivare per ultima, e non e' una traccia nuova.
+     */
+    @Test
+    fun `revisione8 una lettura della testina arrivata tardi non e' un'altra traccia`() {
+        val l = Listening()
+        val at = l.clock.place(SoloistPosition(0, l.t, 1.0))
+        l.seconds(30)
+        assertEquals(29_700L, l.clock.positionNow(at))
+        l.clock.onPlayed(29_690.0) // letta dal thread principale un attimo prima
+        l.seconds(1)
+        assertEquals(30_700L, l.clock.positionNow(at))
+        assertEquals("musica ancora da sentire", 300.0, l.clock.latencyMs(), 1.0)
     }
 }

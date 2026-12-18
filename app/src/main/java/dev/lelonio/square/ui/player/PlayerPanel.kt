@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
@@ -65,7 +66,7 @@ import com.adamglin.phosphoricons.regular.Info
 import com.adamglin.phosphoricons.regular.X
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.pointer.pointerInput
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
 import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
@@ -258,20 +259,11 @@ internal fun QueueList(
 
     val haptics = LocalFluidHaptics.current
 
-    // Which row is in the hand.
-    //
-    // The index is renumbered *while* the drag happens — every crossing moves
-    // the row and shifts the ones it passed — so this is updated at each
-    // crossing rather than held from the press. Minus one means nobody is
-    // dragging, which is also why it cannot simply be the row's own index.
-    var draggingIndex by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(draggingIndex >= 0) { onReorderingChange(draggingIndex >= 0) }
+    // Which row is in the hand: the row, not its place, which changes while the
+    // drag happens, and not only because of the drag. See [QueueDrag].
+    val drag = remember { QueueDrag() }
+    LaunchedEffect(drag.key != null) { onReorderingChange(drag.key != null) }
 
-    // How far the finger has travelled since the last crossing, not since the
-    // press. Once a row has been moved, the list has already put it under the
-    // finger again, so carrying the whole distance forward would move it a
-    // second time for a journey it has already made.
-    var dragOffset by remember { mutableFloatStateOf(0f) }
     val initialRowHeight = with(LocalDensity.current) { QueueRowHeight.toPx() }
     var measuredRowHeight by remember { mutableFloatStateOf(initialRowHeight) }
     // The drag detector survives recomposition; read the latest measured height inside it.
@@ -304,6 +296,8 @@ internal fun QueueList(
             "${entry.uri}#$nth"
         }
     }
+    val currentKeys by rememberUpdatedState(keys)
+    SideEffect { drag.follow(keys, rowHeight) }
 
     Column {
         // Outside the lazy items: the extension's scroll-to-top contract stays at row zero.
@@ -313,7 +307,8 @@ internal fun QueueList(
                 queue,
                 key = { at, _ -> keys[at] },
             ) { at, entry ->
-                val held = draggingIndex == entry.index
+                val held = drag.key == keys[at]
+                val rowKey by rememberUpdatedState(keys[at])
                 val startIndex by rememberUpdatedState(entry.index)
                 val positionLabel = stringResource(R.string.wf_i13_queue_position, at + 1, queue.size)
                 QueueRow(
@@ -344,7 +339,7 @@ internal fun QueueList(
                         // like the list scrolling under it.
                         .graphicsLayer {
                             if (held) {
-                                translationY = dragOffset
+                                translationY = drag.offset
                                 scaleX = QueueHeldScale
                                 scaleY = QueueHeldScale
                                 shadowElevation = QueueHeldElevation.toPx()
@@ -400,32 +395,18 @@ internal fun QueueList(
                                 .pointerInput(Unit) {
                                     detectVerticalDragGestures(
                                         onDragStart = {
-                                            draggingIndex = startIndex
-                                            dragOffset = 0f
+                                            drag.start(rowKey, currentKeys)
                                             haptics.play(FluidHapticEvent.GestureStart)
                                         },
-                                        onDragEnd = {
-                                            draggingIndex = -1
-                                            dragOffset = 0f
-                                        },
-                                        onDragCancel = {
-                                            draggingIndex = -1
-                                            dragOffset = 0f
-                                        },
+                                        onDragEnd = drag::stop,
+                                        onDragCancel = drag::stop,
                                     ) { change, amount ->
                                         change.consume()
-                                        dragOffset += amount
-                                        if (currentQueue.isEmpty()) return@detectVerticalDragGestures
                                         // One command per event, even when several rows were crossed.
-                                        // The next event uses the refreshed queue/action after that move.
-                                        val rows = (dragOffset / rowHeight).toInt()
-                                        val to = (draggingIndex + rows).coerceIn(
-                                            currentQueue.first().index, currentQueue.last().index,
-                                        )
-                                        if (to != draggingIndex) {
-                                            moveQueueItem(draggingIndex, to)
-                                            dragOffset -= (to - draggingIndex) * rowHeight
-                                            draggingIndex = to
+                                        // The next one waits for the queue that move has made.
+                                        drag.by(amount, currentKeys, rowHeight)?.let { (from, to) ->
+                                            val rows = currentQueue
+                                            moveQueueItem(rows[from].index, rows[to].index)
                                             haptics.play(FluidHapticEvent.Tick)
                                         }
                                     }
@@ -435,6 +416,67 @@ internal fun QueueList(
                 )
             }
         }
+    }
+}
+
+/**
+ * A row of the queue in somebody's hand, told by its key.
+ *
+ * The queue can change under the finger without it: a song ends, another is
+ * queued or taken out from a PC. A place kept from the press would then be
+ * another song's, and the next crossing would move that one. So the place is
+ * looked up in the rows shown at each event, the distance is counted from
+ * where the row is now, and a row that has gone ends the drag.
+ */
+internal class QueueDrag {
+    var key by mutableStateOf<String?>(null)
+        private set
+
+    /** From where the row is in the list to where the finger has it. */
+    var offset by mutableFloatStateOf(0f)
+        private set
+    private var at = -1
+
+    /** The rows a move was asked of: until there are others, where it took the row is not known. */
+    private var moved: List<String>? = null
+
+    fun start(row: String, rows: List<String>) {
+        at = rows.indexOf(row)
+        key = row.takeIf { at >= 0 }
+        offset = 0f
+        moved = null
+    }
+
+    fun stop() {
+        key = null
+        offset = 0f
+        at = -1
+        moved = null
+    }
+
+    /** [rows] are on screen now: the row may be elsewhere, and the finger is where it was. */
+    fun follow(rows: List<String>, rowHeight: Float) {
+        val held = key ?: return
+        // The same rows in another list (a name or a cover filled in meanwhile) are not the move made yet.
+        if (rows == moved) return
+        moved = null
+        val now = rows.indexOf(held)
+        if (now < 0) return stop()
+        if (now != at) offset -= (now - at) * rowHeight
+        at = now
+    }
+
+    /** The finger went [amount] further. The move to make in [rows], if it is past another row. */
+    fun by(amount: Float, rows: List<String>, rowHeight: Float): Pair<Int, Int>? {
+        if (key == null) return null
+        follow(rows, rowHeight)
+        if (key == null) return null
+        offset += amount
+        if (rows == moved) return null
+        val to = (at + (offset / rowHeight).toInt()).coerceIn(rows.indices)
+        if (to == at) return null
+        moved = rows
+        return at to to
     }
 }
 

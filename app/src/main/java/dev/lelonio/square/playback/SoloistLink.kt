@@ -126,6 +126,9 @@ class SoloistLink(
 
         override fun queueForEdit() = NativeBridge.queueForEdit()
 
+        override suspend fun songs(uris: List<String>) =
+            dev.lelonio.square.data.Catalog.tracks(uris).map { it.toQueueItem() }
+
         override fun replaceQueue(device: String, body: String): Boolean =
             command { current ->
                 check(device == current)
