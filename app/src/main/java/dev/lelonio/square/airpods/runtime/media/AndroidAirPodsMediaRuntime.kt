@@ -91,7 +91,7 @@ class AndroidAirPodsMediaRuntime(
     override fun gestureContext(): Any? {
         serial()
         if (revoked) return null
-        return environment.read().filter { it.permitted && it.routedToPair && !it.callActive }.map { it.target }.singleOrNull()
+        return environment.read().singleOrNull { it.permitted && it.routedToPair && !it.callActive }?.target
     }
     override fun gesture(action: AirPodsMediaGesture, expectedTarget: Any): Boolean {
         serial()

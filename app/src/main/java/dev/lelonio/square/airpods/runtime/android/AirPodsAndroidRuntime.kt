@@ -2046,7 +2046,7 @@ class AirPodsAndroidController internal constructor(
                     AirPodsSocket.create(requireNotNull(facts.adapter), requireNotNull(facts.device(a.address)))
                 }
                 val socketGeneration = state.value.generation
-                val socketObserver = AirPodsQualificationObserver { event ->
+                val socketObserver = if (observer === AirPodsQualificationObserver.NONE) observer else AirPodsQualificationObserver { event ->
                     observer.observe(event.copy(generation = socketGeneration, token = event.token ?: lease.generation))
                 }
                 val ingress = debugInformationIngress?.takeIf {
@@ -2332,7 +2332,8 @@ internal class GuardedTransport(private val delegate: AacpTransport, private val
         finally { observer.observe(QualificationEvent(QualificationStep.CONNECT, QualificationPhase.UNCONFIRMED, flags = 1)) }
     }
     override fun readSdu(): ByteArray? {
-        observer.observe(QualificationEvent(QualificationStep.RX_SDU, QualificationPhase.REQUESTED, flags = 1))
+        if (observer !== AirPodsQualificationObserver.NONE)
+            observer.observe(QualificationEvent(QualificationStep.RX_SDU, QualificationPhase.REQUESTED, flags = 1))
         try {
             return delegate.readSdu()?.also { sdu ->
                 onSdu?.let { capture ->
@@ -2345,7 +2346,10 @@ internal class GuardedTransport(private val delegate: AacpTransport, private val
                 }
             }
         }
-        finally { observer.observe(QualificationEvent(QualificationStep.RX_SDU, QualificationPhase.UNCONFIRMED, flags = 1)) }
+        finally {
+            if (observer !== AirPodsQualificationObserver.NONE)
+                observer.observe(QualificationEvent(QualificationStep.RX_SDU, QualificationPhase.UNCONFIRMED, flags = 1))
+        }
     }
     override fun write(packet: ByteArray) {
         check(!closed && authorized())

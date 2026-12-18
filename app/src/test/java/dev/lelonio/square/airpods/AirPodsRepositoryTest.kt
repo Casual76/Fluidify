@@ -20,6 +20,47 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AirPodsRepositoryTest {
+    @Test fun liveBatteryBurstsDoNotRewriteAnUnchangedCaseAndFailedWritesAreRetried() = runTest {
+        val pair = PairAddress("02:00:00:00:00:71")
+        var writes = 0
+        var allow = true
+        val store = AirPodsPairValueStore(object : PairValuePersistence {
+            override fun read(pair: PairAddress): ByteArray? = null
+            override fun write(pair: PairAddress, bytes: ByteArray): Boolean { writes++; return allow }
+            override fun remove(pair: PairAddress) = true
+        })
+        var now = 100L
+        val repo = AirPodsRepository(backgroundScope, AirPodsClock { now }, StandardTestDispatcher(testScheduler),
+            valueStore = store, wallClock = AirPodsClock { now })
+        fun open() {
+            repo.construct(pair) { FakeTransport() }
+            runCurrent()
+        }
+        fun receive(component: Int, percent: Int) {
+            repo.receive(repo.state.value.generation, AacpEvent.Battery(mapOf(component to BatteryValue(percent, 2))))
+            runCurrent()
+        }
+        try {
+            open()
+            receive(8, 90)
+            repeat(40) { now++; receive(4, 80 - it) }
+            assertEquals(41, repo.state.value.batteries[4]?.value?.percent)
+            assertEquals(1, writes)
+            receive(8, 90) // Same level, newer reading matters.
+            assertEquals(2, writes)
+            allow = false
+            receive(8, 89)
+            assertEquals(1L, repo.valueCacheFailures.value)
+            allow = true
+            receive(2, 60)
+            assertEquals(4, writes)
+            repo.forgetPairValues(pair).getOrThrow()
+            open()
+            receive(8, 89)
+            assertEquals(5, writes)
+        } finally { repo.close() }
+    }
+
     private class FakeTransport(private val connectGate: CountDownLatch? = null, val writeGate: CountDownLatch? = null) : AacpTransport {
         val closed = AtomicInteger()
         val connectStarted = AtomicInteger()

@@ -135,9 +135,19 @@ class AndroidMediaEnvironment(context: Context, private val local: LocalAirPodsM
                 callActive = c.callActive || call)
         }
         val active = controllers()
+        if (active.isEmpty()) {
+            generations.clear()
+            external.invalidate()
+            return listOfNotNull(localCandidate)
+        }
         val liveTokens = active.map { it.sessionToken }.toSet()
         generations.keys.retainAll(liveTokens)
-        val external = active.filter { it.packageName != app.packageName }.map { controller ->
+        // STREAM_MUSIC belongs to the phone. All local sessions in this
+        // observation see the same volume. Never carry it to another read.
+        var streamChecked = false
+        var volume: MediaVolume? = null
+        val external = active.mapNotNull { controller ->
+            if (controller.packageName == app.packageName) return@mapNotNull null
             val generation = generations.getOrPut(controller.sessionToken) { ++nextGeneration }
             val info = controller.playbackInfo
             val remote = info?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE
@@ -146,10 +156,13 @@ class AndroidMediaEnvironment(context: Context, private val local: LocalAirPodsM
             val state = playback(controller)
             // Public PlaybackInfo describes local/remote and volume, not the actual output address.
             // Available devices / anticipated USAGE_MEDIA route cannot prove this session's route.
-            val volume = runCatching {
-                MediaVolume(audio.getStreamVolume(AudioManager.STREAM_MUSIC),
-                    audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
-            }.getOrNull()
+            if (!streamChecked) {
+                volume = runCatching {
+                    MediaVolume(audio.getStreamVolume(AudioManager.STREAM_MUSIC),
+                        audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
+                }.getOrNull()
+                streamChecked = true
+            }
             MediaCandidate(target, state, volume, false, nlsGranted() && bluetoothGranted(), false, call,
                 unavailableReason = when {
                     remote -> "REMOTE_PLAYBACK"

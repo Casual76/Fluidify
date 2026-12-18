@@ -166,6 +166,10 @@ class AirPodsRepository(
     }
     private val pairCache = mutableMapOf<PairAddress, AirPodsPairValues>()
     private val persistenceWriter = Mutex()
+    // Only the writer knows whether a commit actually succeeded. A battery
+    // report from a bud often repeats the exact same saved case reading.
+    // Keep at most one result, under persistenceWriter, never as authority.
+    private var lastSaved: Pair<PairAddress, AirPodsPairValues>? = null
     private val pendingPersistence = mutableMapOf<PairAddress, AirPodsPairValues>()
     private val persistenceWakeup = Channel<Unit>(Channel.CONFLATED)
     init {
@@ -174,7 +178,11 @@ class AirPodsRepository(
                 persistenceWriter.withLock {
                     val updates = synchronized(lock) { pendingPersistence.toMap().also { pendingPersistence.clear() } }
                     updates.forEach { (pair, values) ->
+                        val saved = lastSaved
+                        if (saved?.first == pair && saved.second == values) return@forEach
+                        lastSaved = null
                         if (valueStore.save(pair, values).isFailure) mutableCacheFailures.value += 1
+                        else lastSaved = pair to values
                     }
                 }
             }
@@ -210,6 +218,7 @@ class AirPodsRepository(
      * cannot resurrect deleted values. Does not change consent, setup or Bluetooth ownership. */
     suspend fun forgetPairValues(pair: PairAddress): Result<Unit> = withContext(io) {
         persistenceWriter.withLock {
+            if (lastSaved?.first == pair) lastSaved = null
             synchronized(lock) {
                 pairCache.remove(pair); pendingPersistence.remove(pair)
                 if (currentPair == pair) {
@@ -676,7 +685,8 @@ class AirPodsRepository(
             val ordinal = rxOrdinal.incrementAndGet()
             val ingressAt = clock.nowMs()
             if (!synchronized(lock) { isCurrent(g) && transport === socket }) return
-            observer.observe(QualificationEvent(QualificationStep.RX_SDU, QualificationPhase.OBSERVED, g, value = sdu.size))
+            if (observer !== AirPodsQualificationObserver.NONE)
+                observer.observe(QualificationEvent(QualificationStep.RX_SDU, QualificationPhase.OBSERVED, g, value = sdu.size))
             val diagnosticFrame: ((AacpRxFrame) -> Unit)? = if (rxDiagnostics === AirPodsRxDiagnostics.NONE) null
                 else { frame -> rxDiagnostics.observe(g, frame) }
             AacpCodec.decodeSdu(sdu, diagnosticFrame).forEach {
@@ -694,9 +704,7 @@ class AirPodsRepository(
     internal fun receive(g: Long, event: AacpEvent, ingressAt: Long = clock.nowMs()) =
         receive(g, event, ingressAt, rxOrdinal.incrementAndGet())
 
-    private fun receive(g: Long, event: AacpEvent, ingressAt: Long, ordinal: Long) = synchronized(lock) {
-        if (!isCurrent(g)) return@synchronized
-        var s = mutable.value
+    private fun traceReceived(g: Long, event: AacpEvent) {
         // Only enum tags and numeric control values. INFORMATION/name/serial bytes never enter this port.
         val property = (event as? AacpEvent.Property)?.property
         val number = when(event) {
@@ -734,6 +742,12 @@ class AirPodsRepository(
                 // Opcode only: the frame names and addresses other hosts, none of it is exported.
                 is AacpEvent.AudioMovedToOtherDevice -> 10
             }, values = numbers))
+    }
+
+    private fun receive(g: Long, event: AacpEvent, ingressAt: Long, ordinal: Long) = synchronized(lock) {
+        if (!isCurrent(g)) return@synchronized
+        var s = mutable.value
+        if (observer !== AirPodsQualificationObserver.NONE) traceReceived(g, event)
         val now = ingressAt
         fun observed(property: CommandProperty, value: PropertyValue) {
             s = s.copy(properties = s.properties + (property to Received(value, now, g)),
@@ -780,7 +794,10 @@ class AirPodsRepository(
             is AacpEvent.Property -> observed(event.property, event.value)
             is AacpEvent.Ear -> s = s.copy(ears=Received(event.sample,now,g))
             is AacpEvent.Stem -> s = s.copy(stem=Received(event.sample,now,g))
-            is AacpEvent.Head -> if (s.activePacketFormat != null) mutableHead.value = Received(event.sample,now,g)
+            is AacpEvent.Head -> {
+                if (s.activePacketFormat != null) mutableHead.value = Received(event.sample, now, g)
+                return@synchronized // The ordered event is still delivered by readLoop.
+            }
             is AacpEvent.Mode -> { observed(CommandProperty.MODE, PropertyValue.Number(event.value.wire)); s = s.copy(mode = Received(event.value, now, g)) }
             is AacpEvent.ConversationSetting -> { observed(CommandProperty.CONVERSATION, PropertyValue.Number(if (event.enabled) 1 else 2)); s = s.copy(conversation = Received(event.enabled, now, g)) }
             is AacpEvent.ConversationActivity -> s = s.copy(conversationActivity = Received(event.rawStatus, now, g))

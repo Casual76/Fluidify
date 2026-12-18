@@ -98,20 +98,26 @@ object AacpCodec {
     private fun fixedSize(opcode: Int) = when (opcode) {
         9 -> 11; 4 -> 22; 0x4b -> 10; 6, 0x19 -> 8; 0x63 -> 13; 0x17 -> 70; else -> null
     }
+    private fun ByteArray.hasHeader(i: Int) = i <= size - 4 &&
+        this[i] == 4.toByte() && this[i+1] == 0.toByte() && this[i+2] == 4.toByte() && this[i+3] == 0.toByte()
+
     private fun nextFixedFrame(bytes: ByteArray, from: Int): Int? = (from..bytes.size - 6).firstOrNull { i ->
-        bytes[i] == 4.toByte() && bytes[i+1] == 0.toByte() && bytes[i+2] == 4.toByte() &&
-            bytes[i+3] == 0.toByte() && bytes[i+5] == 0.toByte() &&
+        bytes.hasHeader(i) && bytes[i+5] == 0.toByte() &&
             fixedSize(bytes[i+4].toInt() and 255)?.let { bytes.size - i >= it } == true
     }
     private fun nextEnvelope(bytes: ByteArray, from: Int): Int? = (from..bytes.size - 6).firstOrNull { i ->
-        bytes[i] == 4.toByte() && bytes[i+1] == 0.toByte() && bytes[i+2] == 4.toByte() &&
-            bytes[i+3] == 0.toByte() && bytes[i+5] == 0.toByte()
+        bytes.hasHeader(i) && bytes[i+5] == 0.toByte()
     }
 
     private fun capture(frame: ByteArray, onFrame: ((AacpRxFrame) -> Unit)?) {
+        if (onFrame == null && !AirPodsRxCapture.enabled) return
         val opcode = frame.getOrNull(4)?.toInt()?.and(255) ?: return
         val id = if (opcode == 9) frame.getOrNull(6)?.toInt()?.and(255) else null
-        val safe = (opcode == 9 && id?.let(AirPodsProperties::wire) != null) || opcode in setOf(4, 0x63, 6, 0x19, 0x4b, 0x17)
+        val safe = when (opcode) {
+            9 -> id?.let(AirPodsProperties::wire) != null
+            4, 0x63, 6, 0x19, 0x4b, 0x17 -> true
+            else -> false
+        }
         val payloadStart = (if (opcode == 9) 7 else 6).coerceAtMost(frame.size)
         // W2's process-local sink is inert until explicitly enabled. Private/unknown frame
         // bytes never cross this boundary; a zero-filled placeholder preserves length only.
@@ -126,7 +132,7 @@ object AacpCodec {
     /** Physical write attempt, not an acknowledgement. Never copy rename/identity/opaque bytes. */
     internal fun captureTx(packet: ByteArray) {
         if (!AirPodsRxCapture.enabled) return
-        val framed = packet.size >= 6 && packet.copyOfRange(0, 4).contentEquals(header)
+        val framed = packet.size >= 6 && packet.hasHeader(0)
         val opcode = if (framed) packet[4].toInt() and 255 else -1
         val id = if (opcode == 9) packet.getOrNull(6)?.toInt()?.and(255) else null
         val start = (if (opcode == 9) 7 else 6).coerceAtMost(packet.size)
@@ -140,45 +146,50 @@ object AacpCodec {
         val events = mutableListOf<AacpEvent>()
         var offset = 0
         while (offset < sdu.size) {
-            var p = sdu.copyOfRange(offset, sdu.size)
             // Padding belongs to the envelope, not a reason to trim meaningful payload zeros.
-            if (p.all { it == 0.toByte() }) break
-            if (p[0] == 0.toByte()) {
-                val next = nextFixedFrame(p, 1)
-                if (next != null && p.take(next).all { it == 0.toByte() }) {
-                    offset += next
+            if (sdu[offset] == 0.toByte()) {
+                var next = offset + 1
+                while (next < sdu.size && sdu[next] == 0.toByte()) next++
+                if (next == sdu.size) break
+                if (nextFixedFrame(sdu, next) == next) {
+                    offset = next
                     continue
                 }
             }
             // Upstream ControlCommand.fromByteArray explicitly accepts repeated AACP prefixes.
             // Only unwrap when the terminal opcode is a control, rather than treating payload as framing.
-            var wrappers = 0
-            while (p.size - wrappers >= 8 && p.copyOfRange(wrappers, wrappers + 4).contentEquals(header) &&
-                p.copyOfRange(wrappers + 4, wrappers + 8).contentEquals(header)) wrappers += 4
-            if (wrappers > 0 && p.getOrNull(wrappers + 4) == 9.toByte()) {
-                offset += wrappers
-                p = p.copyOfRange(wrappers, p.size)
+            var inner = offset
+            while (sdu.hasHeader(inner) && sdu.hasHeader(inner + 4)) inner += 4
+            if (inner > offset && sdu.getOrNull(inner + 4) == 9.toByte()) offset = inner
+            val remaining = sdu.size - offset
+            if (remaining < 6 || !sdu.hasHeader(offset) || sdu[offset + 5] != 0.toByte()) {
+                events += AacpEvent.Unknown(sdu.getOrNull(offset + 4)?.toInt()?.and(255), remaining,
+                    "Unrecognized header or truncated SDU")
+                break
             }
-            fun unknown(reason: String) = AacpEvent.Unknown(p.getOrNull(4)?.toInt()?.and(255), p.size, reason)
-            if (p.size < 6 || !p.copyOfRange(0, 4).contentEquals(header) || p[5] != 0.toByte()) {
-                events += unknown("Unrecognized header or truncated SDU"); break
-            }
-            val opcode = p[4].toInt() and 255
+            val opcode = sdu[offset + 4].toInt() and 255
             val size = when (opcode) {
-                0x1d -> p.size // INFORMATION has an opaque, potentially header-looking extension.
-                0x17 -> if (p.size < 70) 70 else nextEnvelope(p, 70) ?: p.size
-                else -> fixedSize(opcode) ?: nextFixedFrame(p, 6) ?: p.size
+                0x1d -> remaining // INFORMATION has an opaque, potentially header-looking extension.
+                0x17 -> if (remaining < 70) 70 else (nextEnvelope(sdu, offset + 70) ?: sdu.size) - offset
+                else -> fixedSize(opcode) ?: ((nextFixedFrame(sdu, offset + 6) ?: sdu.size) - offset)
             }
-            if (p.size < size) { capture(p, onFrame); events += unknown("Truncated frame"); break }
-            val frame = p.copyOf(size)
+            if (remaining < size) {
+                if (onFrame != null || AirPodsRxCapture.enabled) capture(sdu.copyOfRange(offset, sdu.size), onFrame)
+                events += AacpEvent.Unknown(opcode, remaining, "Truncated frame")
+                break
+            }
+            // A standalone frame is already exactly the range we need. For a
+            // batch, never copy the undecoded tail or expose it to diagnostics.
+            val frame = if (size == sdu.size && onFrame == null) sdu else sdu.copyOfRange(offset, offset + size)
             capture(frame, onFrame)
             fun frameUnknown(reason: String) = AacpEvent.Unknown(opcode, frame.size, reason)
             val event: AacpEvent = when (frame[4].toInt() and 255) {
                 9 -> {
                     val spec = AirPodsProperties.wire(frame[6].toInt() and 255)
-                    val value = spec?.decode(frame.sliceArray(7..10).map { it.toInt() and 255 })
+                    val payload = List(4) { frame[7 + it].toInt() and 255 }
+                    val value = spec?.decode(payload)
                     fun rejected() = AacpEvent.Unknown(9, frame.size, "Unknown or malformed control",
-                        frame[6].toInt() and 255, frame.sliceArray(7..10).map { it.toInt() and 255 })
+                        frame[6].toInt() and 255, payload)
                     if (spec == null || value == null) rejected()
                     else when (spec.property) {
                         // A mode the enum cannot name stays a retained Unknown, never an exception.
