@@ -2,6 +2,12 @@
 
 Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
+## 18 dicembre 2026 · Soloist e brani scaricati
+
+Implementazione `3d4a8291` su R38, [comportamento e prove](soloist/DOWNLOAD-LOSSLESS.md). Alessio ha scelto «Solo su Wi-Fi» come impostazione iniziale anche per gli aggiornamenti. L’opzione è in Riproduzione quando Soloist è attivo. Nella pagina Soloist si può vedere e svuotare la cache temporanea a motore fermo. Nessuna conversione dei download.
+
+Lotto `fy-download-18-finale` riuscito. 428 prove mirate dell’app e 287 del modulo Soloist superate, 15 native riservate a Linux escluse su Windows. Release privata ARM64 con Soloist, 2.1.0-beta.7 codice 31, SHA-256 `6a4e15f78282f442df03434b15e39267e1737dfb5f634f3ed8c0eec95a1b9c32`. Riutilizzati i due script locali della base per il core verificato e le risorse originali dell’engine. R8, lintVital, firma v2, zipalign, SPAKE2, profilo e 120 testi verificati. Stessi permessi, firma e 19 librerie native della base `7ed15757`. Nessuna installazione o pubblicazione per questa modifica. Da verificare l’ascolto reale e il traffico prima e dopo un cambio rete.
+
 ## 18 dicembre 2026 · Soloist dopo l’abbinamento
 
 Il registro inviato mostra due abbinamenti completati, con conferma dello stesso account. In riproduzione la protezione rifiuta un secondo server di rete mentre il canale privato è già in ascolto. Il messaggio `Failed to initialize webserver` restava in «Ultimo errore» anche a collegamento confermato. Ora resta nel registro come avviso in quel caso preciso. Se il canale non si autentica, il problema resta visibile. Un errore audio separato conserva la precedenza.

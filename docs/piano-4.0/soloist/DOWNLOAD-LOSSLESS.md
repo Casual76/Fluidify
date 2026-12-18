@@ -1,12 +1,26 @@
 # Brani scaricati e Soloist
 
-Ricerca del 18 dicembre 2026 sulla versione `7ed15757`, Fluid Engine R38. Le prove sul PC usano dati sintetici. Il comportamento descritto come proposta non è attivo sul telefono.
+## Implementazione del 18 dicembre 2026
+
+Codice `3d4a8291` su Fluid Engine R38. In **Impostazioni → Riproduzione**, con Soloist abilitato, **Preferisci Soloist anche per i brani scaricati** offre tre scelte. Alessio ha scelto **Solo su Wi-Fi** come valore iniziale anche per chi aggiorna. La scelta resta memorizzata. I download non sono modificati.
+
+Su Wi-Fi con Internet verificato, senza tariffa a consumo e fuori roaming, il brano scaricato può passare a Soloist. «Sempre quando online» permette anche i dati mobili. «Mai» dà precedenza alla copia sul telefono. Le tre opzioni riguardano solo i brani scaricati. La qualità audio rimane quella impostata per la rete. Il formato effettivo si legge nel lettore.
+
+Se la prima indicazione della rete arriva in ritardo, Fluidify può iniziare dalla copia sul telefono. Quando passa dalla copia già in ascolto a Soloist aspetta la conferma del brano e dell’audio. Se la rete smette di essere consentita, il servizio torna alla copia locale. Il ritorno del Wi-Fi durante lo stesso ascolto non forza un secondo passaggio. Una nuova selezione o una modifica esplicita della preferenza permette di riprovare.
+
+La pagina **Soloist** mostra **Cache di Soloist** e lo spazio occupato. Si può svuotarla con conferma a processo fermo. Se è occupata, la schermata suggerisce di riprovare a motore fermo o passare in modalità offline. La cache temporanea non offre un secondo archivio per l’ascolto offline.
+
+Le prove dell’implementazione sono in `PlaybackServiceReviewTest`, `SoloistLosslessUiTest`, `SoloistPolicyTest`, `SoloistEngineTest` e `SoloistScreensTest`. Nel test a freddo il primo passaggio non scattava quando la rete inizialmente non era nota. La prova è passata dopo aver separato la prima osservazione da un effettivo rientro del Wi-Fi. Il test della finestra di conferma della cache usa una cartella nativa vuota nell’ambiente Robolectric. Restano da verificare su un telefono la continuità del suono e il traffico effettivo, incluso l’eventuale precaricamento di Spotify.
+
+## Ricerca precedente
+
+Ricerca del 18 dicembre 2026 sulla versione `7ed15757`. Le prove sul PC usano dati sintetici. Il laboratorio descritto sotto caratterizza il comportamento precedente. Per ripeterlo usare solo la base della ricerca con i file di prova aggiunti nel commit `8690050a`.
 
 ## Proposta per Alessio
 
 Conservare il download di Fluidify come copia offline. Quando la rete lo permette, chiedere a Soloist di suonare lo stesso brano alla qualità scelta per quella rete. In questo modo è possibile ascoltare in FLAC anche se il brano è già sul telefono. I download esistenti restano utilizzabili e non occorre aggiornarli.
 
-In Riproduzione, accanto alla qualità di Soloist, aggiungerei **«Usa Soloist anche per i brani scaricati»**. Per la prova di Alessio sceglierei **Solo su Wi-Fi**. Chi ha già l’app continuerebbe a usare i download finché non sceglie di attivare lo streaming anche per quei brani.
+In Riproduzione, accanto alla qualità di Soloist, aggiungerei **«Usa Soloist anche per i brani scaricati»**. Per la prova di Alessio sceglierei **Solo su Wi-Fi**.
 
 | Scelta | Brano scaricato | Quando si usa la copia sul telefono |
 | --- | --- | --- |
