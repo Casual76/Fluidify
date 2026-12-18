@@ -920,4 +920,6 @@ La prova `revisione8_spegnereIlCasualeDopoIlPassaggioRimetteLOrdine` ora passa a
 
 Restano due casi minori dell'ultimo sguardo (`SOLOIST8.md`), in cui non parte mai un brano sbagliato: un brano scelto da Spotify che è anche nella playlist del PC perde il contesto su quella riga (toccato, va riga per riga sul brano giusto), e dopo `setItems` o con un player nuovo le scelte di Spotify già suonate, se Soloist le tiene ancora nella storia, riprendono il contesto (caso solo teorico). Si chiudono riconoscendo la riga e non il brano, cosa che oggi Soloist non dice per le righe già suonate.
 
+Il revisore ha riletto `679d4d32`: regge. Due note, da non correggere ora. Se sta suonando una scelta di Spotify, resta nella lista salvata senza contesto, e la lista riparte riga per riga: è giusto, il contesto ripartirebbe da un brano che non ha. Con Smart Shuffle su una playlist del PC le raccomandazioni non vengono scartate (`isRecommended` non è nel filtro di `handover()`): restano nella coda salvata senza contesto e la lista va riga per riga, sui brani giusti. È voluto: con Smart Shuffle si tiene quello che si sentiva.
+
 **Da aggiungere alla scaletta del telefono:** ascoltare una playlist dal primo brano, poi toccare un brano tolto dalla playlist su Spotify. Annotare quanto dura il silenzio e se compare `another song than the one asked started`.
