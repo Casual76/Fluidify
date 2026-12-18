@@ -70,6 +70,9 @@ data class AirPodsUiState(
     /** Local transaction/admission failure, never a missing firmware acknowledgement. */
     val mainToggleIssue: AirPodsMainToggleIssue? = null,
 
+    /** Present only while this host has a phone volume. Fixed previews use localVolumePercent. */
+    val liveVolume: kotlinx.coroutines.flow.StateFlow<dev.lelonio.square.airpods.runtime.automation.MediaVolume?>? = null,
+
 ) {
 
     // A previous build still identifies this pair. The host withholds controls while

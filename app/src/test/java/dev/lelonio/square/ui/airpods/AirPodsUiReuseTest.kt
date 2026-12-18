@@ -450,6 +450,31 @@ class AirPodsUiReuseTest {
         compose.onNodeWithTag("airpods-all-settings").assertIsDisplayed()
     }
 
+    @Test fun hostVolumeTracksSystemChangesWithoutRebuildingThePageOrSendingACommand() {
+        val actions = mutableListOf<AirPodsUiAction>()
+        val live = kotlinx.coroutines.flow.MutableStateFlow<dev.lelonio.square.airpods.runtime.automation.MediaVolume?>(
+            dev.lelonio.square.airpods.runtime.automation.MediaVolume(4, 10))
+        val state = uiFixture().copy(liveVolume = live, availability = mapOf("host.volume" to UiAvailability(true)))
+        val title = label(R.string.airpods_feature_setting_host_volume)
+        var pages = 0
+        mount {
+            SideEffect { pages++ }
+            AirPodsSettingsContent(state, actions::add, page = AirPodsSettingsPage.Automations)
+        }
+        val slider = compose.onNodeWithContentDescription(title)
+        slider.performScrollTo()
+        fun position() = slider.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo].current
+        assertEquals(40f, position(), 0.1f)
+        val before = pages
+        compose.runOnIdle { live.value = dev.lelonio.square.airpods.runtime.automation.MediaVolume(14, 20) }
+        compose.waitForIdle()
+        assertEquals(70f, position(), 0.1f)
+        assertEquals(before, pages)
+        compose.runOnIdle { live.value = null }
+        slider.assertDoesNotExist()
+        assertTrue(actions.isEmpty())
+    }
+
     @Test fun hostVolumeSendsDirectlyWithoutApplyOrInventingState() {
         val actions = mutableListOf<AirPodsUiAction>()
         val state = uiFixture().copy(localVolumePercent = 40,

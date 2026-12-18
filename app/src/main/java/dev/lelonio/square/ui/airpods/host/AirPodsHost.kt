@@ -181,7 +181,9 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
         val associations = if (consent) runCatching { associationRegistry?.ownAssociations() }.getOrNull() else null
         val companionFeature = consent && runCatching { associationRegistry?.hasFeature() == true }.getOrDefault(false)
         val trackingStartBlock = o.trackingUnavailableReason(true)
-        val trackingStopBlock = o.trackingUnavailableReason(false)
+        // Stop has only the admission gate. Use the same observation for both
+        // buttons. setTracking still checks the live gate on every command.
+        val trackingStopBlock = trackingStartBlock?.takeIf { it == TrackingBlockReason.NO_ADMITTED_SESSION }
         val cached = data.selectedPair?.takeUnless { it == o.state.value.sessionPair }?.let { o.cachedPairValues(it) }
         // Read live state after the suspending queries, including the association
         // lookup. A failed write withdraws its optimistic value before close().
@@ -231,7 +233,7 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
             TrackingBlockReason.BACKGROUND_DISABLED -> R.string.airpods_reason_tracking_background
             null -> R.string.airpods_reason_capability
         }
-        fun reasonFor(key: String): String {
+        fun reasonFor(key: String): Int {
             val specific = when (key) {
                 "host.select" -> R.string.airpods_reason_bluetooth_permission
                 "setup.CALL_PERMISSION" -> R.string.wf_i03_call_access_granted
@@ -287,10 +289,20 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
                     else -> liveReason
                 }
             }
-            return text(specific ?: R.string.airpods_reason_session)
+            return specific ?: R.string.airpods_reason_session
         }
+        val volume = o.volume.value
         val availability = buildMap {
-            fun putAllowed(key: String, enabled: Boolean, reason: String = reasonFor(key)) { put(key, UiAvailability(enabled, if(enabled) null else reason)) }
+            // Many rows share one blocker. Resolve only disabled rows and
+            // reuse their text within this refresh, never across locale changes.
+            val enabledRow = UiAvailability(true)
+            val blocked = mutableMapOf<Int, UiAvailability>()
+            fun putAllowed(key: String, enabled: Boolean, reason: Int? = null) {
+                put(key, if (enabled) enabledRow else {
+                    val id = reason ?: reasonFor(key)
+                    blocked.getOrPut(id) { UiAvailability(false, text(id)) }
+                })
+            }
             putAllowed("host.select", base.bluetoothGranted && !o.isFunctionalTest)
             SetupAction.entries.forEach { action ->
                 val allowed = when(action) {
@@ -317,13 +329,14 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
                 }
                 putAllowed("setup.$action", allowed)
             }
+            val identity = base.identity
+            val supportsHead = identity?.modelDeclared?.contains(Capability.HEAD_GESTURES) == true
             LocalToggle.entries.forEach { toggle ->
                 // Local preferences can be preconfigured while disconnected; they take
                 // effect at the next connection. Readiness stays reported via status.*.
                 val canEnable = selected && when(toggle) {
                 LocalToggle.OTHER_APPS -> true
-                LocalToggle.HEAD_GESTURES, LocalToggle.ALTERNATE_PACKETS -> base.identity == null ||
-                    base.identity?.modelDeclared?.contains(Capability.HEAD_GESTURES) == true
+                    LocalToggle.HEAD_GESTURES, LocalToggle.ALTERNATE_PACKETS -> identity == null || supportsHead
                 LocalToggle.DISCONNECT_UNWORN -> true
                 else -> true
                 }
@@ -337,32 +350,30 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
                 // Family-specific blockers first: a missing listener grant is what the
                 // user can fix, and must not hide behind a generic session reason.
                 val reason = when {
-                    !base.pair.host.automationsEnabled -> text(R.string.airpods_reason_automations_off)
-                    toggle == LocalToggle.OTHER_APPS && !nls -> text(R.string.airpods_reason_nls)
-                    toggle == LocalToggle.OTHER_APPS && !runtime.mediaAvailable -> text(R.string.airpods_reason_media)
-                    else -> liveReason?.let(::text)
+                    !base.pair.host.automationsEnabled -> R.string.airpods_reason_automations_off
+                    toggle == LocalToggle.OTHER_APPS && !nls -> R.string.airpods_reason_nls
+                    toggle == LocalToggle.OTHER_APPS && !runtime.mediaAvailable -> R.string.airpods_reason_media
+                    else -> liveReason
                 }
-                putAllowed("status.$toggle", reason == null, reason ?: "")
+                putAllowed("status.$toggle", reason == null, reason)
             }
             putAllowed("host.ca_volume", selected)
-            putAllowed("host.volume", ready && o.volume.value != null)
+            putAllowed("host.volume", ready && volume != null)
             putAllowed("local.preferredMode", configured && base.modes.isNotEmpty())
-            GestureSide.entries.forEach { side -> putAllowed("gesture.$side", configured && when(side) {
-                GestureSide.LEFT, GestureSide.RIGHT -> ready && base.stemPresentation().editable
-                else -> base.identity?.modelDeclared?.contains(Capability.HEAD_GESTURES) == true
-            }) }
             val stemReason = liveReason ?: base.stemPresentation().blockReason
-            for (side in listOf(GestureSide.LEFT, GestureSide.RIGHT)) {
-                putAllowed("gesture.$side", configured && ready && stemReason == null,
-                    stemReason?.let(::text) ?: "")
+            GestureSide.entries.forEach { side ->
+                when (side) {
+                    GestureSide.LEFT, GestureSide.RIGHT ->
+                        putAllowed("gesture.$side", configured && ready && stemReason == null, stemReason)
+                    GestureSide.NOD, GestureSide.SHAKE -> putAllowed("gesture.$side", configured && supportsHead)
+                }
             }
-            putAllowed("tracking.start", ready && trackingStartBlock == null && base.identity?.modelDeclared?.contains(Capability.HEAD_GESTURES) == true)
+            putAllowed("tracking.start", ready && trackingStartBlock == null && supportsHead)
             putAllowed("tracking.stop", ready && trackingStopBlock == null && domain.activePacketFormat != null)
             AirPodsProperties.controls.forEach { spec ->
                 // Capability is a visibility rule (pages filter candidates), never a
                 // write refusal: an unknown model still gets its packets sent.
-                val reason = liveReason
-                putAllowed("property.${spec.property}", reason == null, reason?.let(::text) ?: "")
+                putAllowed("property.${spec.property}", liveReason == null, liveReason)
             }
         }
         val p = base.pair
@@ -378,13 +389,14 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
             candidatesLoaded = base.bluetoothGranted && candidateRows != null,
             selectedCandidateId = data.selectedPair?.takeIf { it in candidates }?.let(ids::id), availability = availability,
             gestureAssignments = assignments, headSamples = (o as? AirPodsHeadSampleSource)?.headSamples,
-            localVolumePercent = o.volume.value?.let { it.current * 100 / it.maximum },
+            liveVolume = if (volume != null) o.volume else null,
             diagnostics = listOfNotNull(failure, runtime.failure, o.sanitizedDiagnostics()) + o.diagnostics.records.value.map { "${it.id} ${it.atMillis} ${it.kind} ${it.stage}" })
         val nextStamp = HostStamp.capture(data, domain.generation)
         // P5: a refresh that found nothing to show publishes nothing. The stamp is compared too: it travels
         // with the state (HostSnapshot), so a new stamp is a new snapshot even on the same screen.
         if (closed || !ingressCurrent()) return true
-        if (o.store.revision != revision || o.state.value !== domain || o.runtime.value !== runtime) return false
+        if (o.store.revision != revision || o.state.value !== domain || o.runtime.value !== runtime ||
+            (volume == null) != (o.volume.value == null)) return false
         val current = published.value
         if (nextStamp != current.stamp || !current.state.sameScreenAs(next)) publish(next, nextStamp)
         return true

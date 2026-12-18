@@ -35,17 +35,49 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
+import dev.lelonio.square.airpods.runtime.automation.MediaVolume
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
-// Each StateFlow has a value immediately. A refresh samples the whole host under
+// Each source supplies an initial value. A refresh samples the whole host under
 // its mutex, so one pending read covers every change during the previous read.
 // Only screen invalidations belong here, never a command or a notice.
 internal suspend fun observeAirPodsScreen(
-    sources: List<StateFlow<*>>,
+    sources: List<Flow<*>>,
     refresh: suspend () -> Unit,
 ) {
     combine(sources) { Unit }.conflate().collect { refresh() }
+}
+
+// Only losing or acquiring the stream changes availability. Its numeric
+// level is observed directly and only by the Automations slider.
+internal fun StateFlow<MediaVolume?>.volumeAvailable() = map { it != null }.distinctUntilChanged()
+
+// Use the publication time to identify the next deadline. If the screen
+// resumes after that deadline, refresh immediately. Unrelated volume and
+// diagnostic updates cannot cancel and recreate an unchanged alarm.
+internal suspend fun observeBatteryExpiry(
+    states: StateFlow<AirPodsUiState>,
+    elapsed: () -> Long,
+    refresh: suspend () -> Unit,
+) {
+    states.map { state ->
+        var next = Long.MAX_VALUE
+        for (sample in state.domain.batteries.values) {
+            if (sample.generation != state.domain.generation) continue
+            val expires = sample.atMs + 300_000L
+            if (expires > state.nowMs && expires < next) next = expires
+        }
+        next
+    }.distinctUntilChanged().collectLatest { next ->
+        if (next != Long.MAX_VALUE) {
+            delay(next - elapsed())
+            refresh()
+        }
+    }
 }
 
 /**
@@ -207,18 +239,13 @@ internal fun rememberAirPodsHostBinding(
                 val owner = host.owner
                 observeAirPodsScreen(listOfNotNull(
                     host.profileReady, owner?.state, owner?.runtime, owner?.audioProfile,
-                    owner?.audioResult, owner?.volume, owner?.diagnostics?.records,
+                    owner?.audioResult, owner?.volume?.volumeAvailable(), owner?.diagnostics?.records,
                 )) { host.refresh() }
             }
             // Battery freshness has one exact deadline per current sample. Head samples do not
             // reach this state; there is no global one-second refresh or graph history copy.
             launch {
-                host.state.collectLatest { s ->
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    val next = s.domain.batteries.values.filter { it.generation == s.domain.generation }
-                        .map { it.atMs + 300_000 }.filter { it > now }.minOrNull()
-                    if (next != null) { delay(next - now); host.refresh() }
-                }
+                observeBatteryExpiry(host.state, android.os.SystemClock::elapsedRealtime) { host.refresh() }
             }
         }
     }
@@ -285,7 +312,7 @@ fun AirPodsHostQuick(host: AirPodsHostBinding, openSettings: () -> Unit) {
         }) {
             val state = if (host.quickVisible) host.binding.state else
                 androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { host.binding.state }
-            state.copy(localVolumePercent = null, diagnostics = emptyList(), candidates = emptyList())
+            state.copy(localVolumePercent = null, liveVolume = null, diagnostics = emptyList(), candidates = emptyList())
         }
     }
     AirPodsQuickOverlay(pane, visible, host.dismissQuick,

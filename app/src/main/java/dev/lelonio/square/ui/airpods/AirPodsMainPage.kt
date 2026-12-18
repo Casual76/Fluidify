@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.Info
@@ -211,12 +212,19 @@ private fun ColumnScope.DeviceGroups(state: AirPodsUiState, identity: AirPodsIde
         PreferredModePicker(state, dispatch, inset = true)
         FluidListDivider()
         key(state.domain.generation) {
-            state.localVolumePercent?.let { volume ->
-                AirPodsLiveSlider(volume, { dispatch(AirPodsUiAction.LocalVolume(it)) },
-                    title = stringResource(R.string.airpods_feature_setting_host_volume),
-                    enabled = state.allowed("host.volume"))
-            }
+            PhoneVolumeSlider(state, dispatch)
         }
+    }
+}
+
+@Composable private fun PhoneVolumeSlider(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit) {
+    val live = state.liveVolume
+    val percent = if (live == null) state.localVolumePercent else
+        live.collectAsStateWithLifecycle().value?.let { it.current * 100 / it.maximum }
+    if (percent != null) {
+        AirPodsLiveSlider(percent, { dispatch(AirPodsUiAction.LocalVolume(it)) },
+            title = stringResource(R.string.airpods_feature_setting_host_volume),
+            enabled = state.allowed("host.volume"))
     }
 }
 
