@@ -4310,6 +4310,51 @@ class SoloistLostListPlayerTest {
         assertFalse("il tasto del casuale resta acceso", r.player.shuffleModeEnabled)
     }
 
+    // ------------------------------------------------------------ RICONTROLLO N1–N3 (su 2a56b12b)
+
+    /** N1b. Una scelta di Spotify gia' suonata, due righe indietro nella coda del PC: toccata, parte lei, con un Play solo. */
+    @Test fun ricontrollo8_unaSceltaDiSpotifyGiaSuonataParteSubito() = live { r, d ->
+        r.touch(listOf(1, 2, 3), at = 0, context = null)
+        r.waitMs(5_000)
+        r.pcPlays(d, tracks(50, 51, 52))
+        r.waitMs(8_000)
+        repeat(5) { r.waitMs(200_000) }
+        assertTrue(r.notes(), "auto" in d.uri.orEmpty())
+        val here = r.player.currentMediaItemIndex
+        val back = r.shown().take(here - 1).last { "auto" in it }
+        val before = r.plays.size
+        r.player.seekToDefaultPosition(r.shown().indexOf(back))
+        r.settle()
+        r.waitMs(1_500)
+        val plays = r.plays.drop(before)
+        assertEquals(r.notes(), back, d.uri)
+        assertEquals("Play mandati: " + plays.map { it.contextUri }, 1, plays.size)
+    }
+
+    /** N1c. Smart Shuffle che segna la raccomandazione solo con `provider` (come prevede SoloistContexts.recommended):
+     * toccata, non e' un brano della playlist. */
+    @Test fun ricontrollo8_unaRaccomandazioneSegnataDalProviderNonHaIlContesto() = live { r, d ->
+        d.catalog[MIX] = tracks(1, 2, 3, 4)
+        r.touch(listOf(1, 2, 3, 4), at = 0)
+        r.waitMs(6_000)
+        fun row(uid: String, uri: String, provider: String? = null) = org.json.JSONObject().put("uid", uid).put("source", "context")
+            .put("item", org.json.JSONObject().put("uri", uri))
+            .apply { provider?.let { put("metadata", org.json.JSONObject().put("provider", it)) } }
+        val upcoming = org.json.JSONArray(listOf(row("u2", track(2)), row("u9", "spotify:track:rec1", dev.lelonio.square.playback.soloist.SoloistContexts.RECOMMENDED),
+            row("u3", track(3))))
+        r.says("""{"type":"options_changed","options":{"modes":{"context_enhancement":"RECOMMENDATION"}}}""")
+        r.says(org.json.JSONObject().put("type", "queue_changed").put("previous", org.json.JSONArray())
+            .put("upcoming", upcoming).toString())
+        assertTrue("la coda mostrata e' quella di Soloist", r.player.showsSoloistQueue)
+        val at = r.shown().indexOf("spotify:track:rec1")
+        assertTrue(r.shown().toString(), at > r.player.currentMediaItemIndex + 1)
+        val before = r.plays.size
+        r.player.seekToDefaultPosition(at)
+        r.settle()
+        val plays = r.plays.drop(before)
+        assertEquals("contesto del Play: " + plays.map { it.contextUri }, null, plays.firstOrNull()?.contextUri)
+    }
+
     private class SocketCallbacks(val text: (String) -> Unit, val close: (Throwable?) -> Unit)
 
     private class Process : SoloistProcess {

@@ -293,3 +293,54 @@ Credibile, e severo dove serve: nomi solo per 10 righe, il PC che sceglie senza 
 | `rev-soloist8-ric-2` | `SoloistLostListPlayerTest` intera più `PlaybackServiceReviewTest`, sequenze casuali comprese: **239 passate su 241**. Le 2 cadute sono N1 e N2. Tutte le prove dell'autore sono verdi su `9351f2aa` più le mie prove |
 
 Nessuna corsa ha eseguito il binario di Soloist. `native/`, `engine/`, le impostazioni e AirPods non sono stati toccati, e il codice di prodotto non è cambiato: `git diff 9351f2aa -- '*/src/main'` è vuoto.
+
+## Ricontrollo N1–N3
+
+Ho controllato `git diff 8548dad5 2a56b12b` e portato il ramo a `2a56b12b` con un avanzamento veloce. Ho aggiunto due prove, nella sezione `RICONTROLLO N1–N3` di `SoloistLostListPlayerTest`.
+
+**N2 e N3 sono chiusi. N1 è chiuso a metà.** Nessuno dei casi rimasti blocca la prova sul telefono.
+
+| # | Stato | Prova |
+|---|---|---|
+| N1 | Chiuso a metà | `ricontrollo8_unaSceltaDiSpotifyNellaCodaDelPcParteSubito` ora passa. Falliscono due casi vicini, sotto |
+| N2 | Chiuso | `ricontrollo8_ilCasualeSiSpegneAncheSenzaOrdineDiPartenza` passa: il tasto si spegne e l'ordine resta com'è |
+| N3 | Chiuso | `ricontrollo8_laStessaCodaRifattaNonRaddoppiaLaMossa` passa |
+
+**La mia prova cambiata, `revisione8_spegnereIlCasualeDopoIlPassaggioRimetteLOrdine`.** Il cambio è legittimo. La prova vuole che, spento il casuale, torni l'ordine di partenza, e quell'ordine non si può ricostruire se nessuno lo passa. `PlaybackService` lo passa sempre con `queue.shuffleOrder`, perché librespot mescola solo con `PlayQueue`. Senza quell'ordine la prova passava solo grazie a N2. Ho riletto anche la condizione della prova: cade solo se il tasto è spento e l'ordine è ancora mescolato. Con l'ordine passato, quindi, controlla davvero il ritorno.
+
+**N1: cosa resta aperto.** `windowItems` riconosce le scelte di Spotify solo dalla fonte della riga, e la fonte c'è solo per le righe ancora da suonare. Le righe già suonate e quella che suona hanno fonte nulla in `SoloistQueue.window()`, salvo i brani a mano. Così ricevono il contesto e l'ordine della playlist.
+
+- **N1b, medio-minore.** La playlist del PC è finita e ha suonato qualche scelta di Spotify. Si torna indietro di due o più righe nella coda e se ne tocca una: escono di nuovo due Play, `[spotify:playlist:pc, null]`, e la coppia finisce in `missing`. La prova `ricontrollo8_unaSceltaDiSpotifyGiaSuonataParteSubito` **fallisce**. Le stesse righe vanno anche nella coda salvata (`handover()`) come brani della playlist del PC, in ordine.
+- **N1c, minore.** Smart Shuffle che segna la raccomandazione solo con `metadata.provider`, come prevede `SoloistContexts.recommended`. Il nuovo filtro guarda solo `source`, quindi la raccomandazione prende il contesto e il Play esce con `spotify:playlist:mix` per un brano che la playlist non ha. Poi arriva il secondo Play, riga per riga. La prova `ricontrollo8_unaRaccomandazioneSegnataDalProviderNonHaIlContesto` **fallisce** con `[spotify:playlist:mix, null]`.
+- **Correzione in una riga:** in `windowItems` decidere con quello che la coda già ricorda, cioè `queue.chosenBySpotify(uri)` per le scelte di Spotify e `queue.isRecommended(uri)` per Smart Shuffle, invece della fonte della riga. Il ricordo vale anche per le righe già suonate e per il brano che suona.
+
+**Gli altri casi che mi hai chiesto di cercare:**
+- **Fonte sconosciuta:** riceve il contesto. È giusto per `context` e sbagliato nei due casi sopra.
+- **La riga che sta suonando:** toccarla non passa da `takeWindow`, perché `target == here`.
+- **Brani a mano in mezzo:** non danno il contesto e non entrano nel suo calcolo (`PLAY_NEXT`). Se si tocca un brano a mano, la lista va riga per riga, senza contesto. È accettabile.
+- **N3, una nota:** con il confronto per contenuto, una mossa rifiutata e una coda riemessa uguale lasciano il dito fermo fino al rilascio. Lo stesso succede se si trascina un brano oltre una sua copia, perché le chiavi restano le stesse. Il gesto si blocca, ma nessuna riga va al posto sbagliato. È un limite minore, l'ho solo letto.
+
+Corsa `rev-soloist8-ric-3` (su `2a56b12b` più le due prove nuove), con le prove `revisione8_*`, `ricontrollo8_*` e `QueueDragTest`: 24 prove, 22 passate. Le 2 cadute sono N1b e N1c.
+
+## Corse finali
+
+Le corse sono su `origin/t3/fluidify-4` a `7d35b386`, da un worktree pulito di quel commit: sottomodulo `engine` a `2f13ea06`, più `local.properties` e `gradlew.lf` fuori dal controllo di versione. Gradle è passato da `gradle-slots` con `JAVA_TOOL_OPTIONS="-Duser.language=it -Duser.country=IT"`, `-Pkotlin.daemon.jvmargs=-Xmx4096m`, `--max-workers=2` e `--continue`. I task sono `:app:testDebugUnitTest :soloist:testDebugUnitTest :core:testDebugUnitTest :wear:testDebugUnitTest :wear-protocol:test`.
+
+| Corsa | Prove | app · soloist · core · wear · wear-protocol | Durata |
+|---|---|---|---|
+| `rev-soloist8-fin-con`, `-Pfluidify.soloist=true` | **3.984 su 3.986**, nessuna saltata | 3.332 · 289 · 64 · 204 · 97 | 28 min 28 s (prove: 24 min 21 s) |
+| `rev-soloist8-fin-senza2`, `-Pfluidify.soloist=false` | **3.984 su 3.986**, nessuna saltata | 3.332 · 289 · 64 · 204 · 97 | 20 min 2 s (prove: 20 min 8 s, sommate per classe) |
+| `cargo test --lib` in `native/` | **76 su 76** | — | 18,55 s di prove, 4 min 3 s compilazione compresa |
+| `python3 tests/test_soloist_contracts.py` | **5 su 5** | — | 0,01 s |
+
+**Le cadute.** In tutte e due le corse cadono 2 prove, e sono sempre le stesse:
+- `ProblemReportsUiTest.problemReportOpensFromItsRowAndOffersLocalZipPreparation`, perché il nodo `fluid-feedback:file` non è abilitato;
+- `ArtworkColorTest.uncachedTrackKeepsThePreviousSeedAndPaletteUntilItsCoverArrives`, che scade dopo 5000 ms.
+
+Ripetute da sole passano tutte e due, con e senza Soloist (`rev-soloist8-fin-instabili-true` e `-false`, 1 min 51 s e 1 min 6 s). Non ci sono altre cadute. Le prove del morph e di AirPods 8 sono verdi in tutte e due le corse.
+
+**Note sulle corse:**
+- Con e senza Soloist il numero di prove è lo stesso. Il parametro cambia solo cosa entra nell'APK (runtime e `play-services-code-scanner`), non le prove.
+- La differenza con la corsa dell'autore, 3.982, sono le 4 prove del mio ricontrollo, entrate con `8548dad5`.
+- La prima corsa senza Soloist è stata interrotta da un riavvio della VM. L'ho ripetuta da capo, dopo aver cancellato i risultati vecchi.
+- Il binario di Soloist non è stato eseguito: le corse fanno solo prove JVM, Robolectric e Rust.

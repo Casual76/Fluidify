@@ -912,6 +912,7 @@ Corretti dall'orchestratore il 18/12, con le prove `ricontrollo8_` del revisore 
 |---|---|
 | N1 | Nella finestra di Soloist presa come lista, le scelte di Spotify (`autoplay`, Smart Shuffle) non portano il contesto. Il contesto si dà solo se si tocca una riga della playlist, ed è letto dalle sole righe della playlist. |
 | N2 | Senza un ordine di partenza da rimettere, il casuale si spegne lo stesso e l'ordine resta com'è. |
+| N1b, N1c | La scelta di Spotify si riconosce da quello che Soloist ha detto del brano (`chosenBySpotify`, `isRecommended`), non dalla fonte della riga: una riga già suonata non ne ha più, e Smart Shuffle può segnare una raccomandazione solo nei metadati. |
 | N3 | Il trascinamento confronta le righe per contenuto: la stessa coda rifatta (un nome o una copertina completati) non fa ripetere la mossa. |
 
 La prova `revisione8_spegnereIlCasualeDopoIlPassaggioRimetteLOrdine` ora passa a `stageHandover` l'ordine di partenza, come fa `PlaybackService` con `queue.shuffleOrder`. Senza quell'ordine passava solo perché il tasto restava acceso, che è proprio N2.
