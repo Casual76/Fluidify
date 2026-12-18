@@ -72,6 +72,17 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], application = SquareApplication::class, qualifiers = "w480dp-h900dp-xhdpi")
 class MorphAirPods8RecheckTest {
     @get:Rule val compose = createComposeRule()
+
+    /**
+     * Some of these tests read back the picture they have just taken, and Roborazzi writes one only when it records. So
+     * this class always records, whatever the command line says, and leaves the setting as it found it.
+     */
+    @get:Rule val records = object : org.junit.rules.ExternalResource() {
+        private val key = "roborazzi.test.record"
+        private var was: String? = null
+        override fun before() { was = System.getProperty(key); System.setProperty(key, "true") }
+        override fun after() { was?.let { System.setProperty(key, it) } ?: System.clearProperty(key) }
+    }
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private val px get() = context.resources.displayMetrics.density
 
