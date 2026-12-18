@@ -49,7 +49,7 @@ Alessio giudica Home, Libreria e la playlist «All New Pop» **fluidi e leggibil
 | Finestra di misura | Fotogrammi | Lenti secondo Android | Quota | Mediana | 95° percentile |
 |---|---:|---:|---:|---:|---:|
 | Home, senza registrazione | 429 | 75 | 17,5% | 15 ms | 46 ms |
-| Playlist durante la registrazione | 656 | 121 | 18,4% | 11 ms | 38 ms |
+| Playlist durante la registrazione | 656 | 121 | 18,4% | 10,5 ms | 38 ms |
 
 Differenze fra contatori e istogrammi di `gfxinfo` dello stesso processo. Sono misure della build debug con condizioni diverse. Il filmato H.264 contiene 554 fotogrammi. L'indice 372 mostra un cambio di tinta di un solo fotogramma sul Play. Nel campione x=913–924, y=165–179, la mediana RGB passa da (152,121,89) a (217,166,115) e poi a (152,121,87). La tinta più chiara si stabilizza dal fotogramma 379. È un riscontro sul filmato, senza attribuzione della causa né conferma di uno scatto percepito.
 
