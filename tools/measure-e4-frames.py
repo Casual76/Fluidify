@@ -3,6 +3,7 @@
 Pass one or more independent before/after pairs for the same exercise on one
 build. Counts are added across windows, percentiles are never averaged.
 """
+import csv
 import math
 import re
 import sys
@@ -66,9 +67,34 @@ def measure(paths):
     return total, slow, median, rank(math.ceil(total * 0.95))
 
 
+def peak(before, after):
+    """Peak frame time in the new part of two overlapping E4 framestats rings."""
+    def frames(path):
+        with Path(path).open(encoding="utf-8-sig", newline="") as stream:
+            return {(int(row["IntendedVsync"]), int(row["FrameTimelineVsyncId"])): row
+                    for row in csv.DictReader(stream)}
+
+    start, end = frames(before), frames(after)
+    if not start.keys() & end.keys():
+        raise ValueError(f"{after}: no shared frame, opening may be missing")
+    cutoff = max(t for t, _ in start)
+    elapsed = [(int(row["FrameCompleted"]) - t) / 1_000_000
+               for (t, _), row in end.items() if t > cutoff and row["Flags"] == "0"]
+    valid = [ms for ms in elapsed if 0 < ms < 5_000]
+    if not valid:
+        raise ValueError(f"{after}: no complete new frames")
+    return len(valid), max(valid)
+
+
 if __name__ == "__main__":
     try:
-        frames, jank, median, p95 = measure(sys.argv[1:])
-        print(f"frames={frames} janky={jank} ({jank / frames:.2%}) median={median:g}ms p95={p95}ms")
-    except (OSError, ValueError) as error:
+        if sys.argv[1:2] == ["--peak"]:
+            if len(sys.argv) != 4:
+                raise ValueError("Expected --peak before.csv after.csv")
+            count, ms = peak(sys.argv[2], sys.argv[3])
+            print(f"valid={count} peak={ms:.2f}ms")
+        else:
+            frames, jank, median, p95 = measure(sys.argv[1:])
+            print(f"frames={frames} janky={jank} ({jank / frames:.2%}) median={median:g}ms p95={p95}ms")
+    except (OSError, KeyError, ValueError) as error:
         sys.exit(str(error))
