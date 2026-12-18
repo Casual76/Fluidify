@@ -54,6 +54,29 @@ class I05PlaybackPersistenceRegressionTest {
         org.junit.Assert.assertNull(store.load())
     }
 
+    @Test fun simultaneousStartupReadersShareEvenTheFirstDecode() {
+        val saved = dev.lelonio.square.data.SavedPlayback(
+            List(2_000) { dev.lelonio.square.data.CatalogTrack("local:track:$it", "Song $it", "Artist") },
+            index = 7, positionMs = 321)
+        store.save(saved)
+        val readers = List(4) { store }
+        val gate = java.util.concurrent.CyclicBarrier(readers.size)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(readers.size)
+        try {
+            val results = readers.map { reader ->
+                pool.submit<dev.lelonio.square.data.SavedPlayback> {
+                    gate.await(10, java.util.concurrent.TimeUnit.SECONDS)
+                    reader.load()!!
+                }
+            }.map { it.get(20, java.util.concurrent.TimeUnit.SECONDS) }
+            assertEquals(saved, results.first())
+            assertEquals("duplicate queue decodes", 1, results.distinctBy(System::identityHashCode).size)
+        } finally {
+            pool.shutdownNow()
+            store.clear()
+        }
+    }
+
     private fun timeline(): ExoPlayer {
         val raw = ExoPlayer.Builder(context).build().also { players += it }
         // This regression measures loaded timeline/persistence, without opening dummy content.

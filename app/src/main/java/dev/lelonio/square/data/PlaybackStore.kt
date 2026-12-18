@@ -71,7 +71,7 @@ class PlaybackStore(context: Context) {
         prefs.edit()
             .putString(KEY_STATE, json.encodeToString(SavedPlayback.serializer(), state))
             .apply()
-        decoded = null
+        invalidate()
     }
 
     fun load(): SavedPlayback? {
@@ -79,25 +79,47 @@ class PlaybackStore(context: Context) {
         // The mini player, local-file restore and service can all read the same
         // queue during startup. Check the actual prefs value every time. Neither
         // a slow old read nor a clear can supply another revision's queue.
-        decoded?.takeIf { it.source.get() === raw }?.value?.get()?.let { return it }
-        return runCatching { json.decodeFromString(SavedPlayback.serializer(), raw) }
-            .getOrNull()
-            ?.takeIf { it.tracks.isNotEmpty() }
-            ?.also { decoded = Decoded(WeakReference(raw), WeakReference(it)) }
+        val read = synchronized(cacheLock) {
+            decoded?.takeIf { it.source.get() === raw }?.value?.get()?.let { return it }
+            loading?.takeIf { it.source === raw } ?: Read(raw).also { loading = it }
+        }
+        // The first reader decodes inline. Concurrent readers only share the
+        // parse of these exact bytes. No prefs I/O or parsing under cacheLock.
+        val result = read.result
+        synchronized(cacheLock) {
+            if (loading === read) {
+                loading = null
+                decoded = result?.let { Decoded(WeakReference(raw), WeakReference(it)) }
+            }
+        }
+        return result
     }
 
     fun clear() {
         prefs.edit().remove(KEY_STATE).apply()
-        decoded = null
+        invalidate()
     }
 
     // Nothing pins a large queue or its JSON after restore. A miss just
     // decodes again. Never cache the caller's potentially mutable save input.
     private class Decoded(val source: WeakReference<String>, val value: WeakReference<SavedPlayback>)
 
+    private class Read(val source: String) {
+        val result by lazy {
+            runCatching { json.decodeFromString(SavedPlayback.serializer(), source) }
+                .getOrNull()?.takeIf { it.tracks.isNotEmpty() }
+        }
+    }
+
     private companion object {
         val json = Json { ignoreUnknownKeys = true }
-        @Volatile var decoded: Decoded? = null
+        val cacheLock = Any()
+        var loading: Read? = null
+        var decoded: Decoded? = null
+        fun invalidate() = synchronized(cacheLock) {
+            loading = null
+            decoded = null
+        }
         const val FILE_NAME = "square_playback"
         const val KEY_STATE = "state"
     }
