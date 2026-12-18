@@ -94,6 +94,7 @@ class SoloistLostListPlayerTest {
         var catalogue: ((String) -> dev.lelonio.square.data.CatalogTrack?)? = null
         val lookedUp = mutableListOf<String>()
         var onPlay: () -> Unit = {}
+        var beforeAdmission: () -> Unit = {}
         /** What happens inside the blocking Connect write. */
         var duringReplace: () -> Unit = {}
         /** The device answers by itself, as the real one, and its songs last what they last. */
@@ -175,6 +176,10 @@ class SoloistLostListPlayerTest {
                 sender = object : SoloistQueueSender {
                     override fun linkInternalTrack() = linkTrack
                     override fun refusal() = refusal
+                    override fun playFailure(request: SoloistPlayRequest, expectedDevice: String?, current: () -> Boolean): String? {
+                        beforeAdmission()
+                        return super<SoloistQueueSender>.playFailure(request, expectedDevice, current)
+                    }
                     override fun play(request: SoloistPlayRequest): Boolean {
                         plays.add(request)
                         onPlay()
@@ -864,6 +869,86 @@ class SoloistLostListPlayerTest {
         settle()
         assertEquals(1, plays.size)
         assertEquals(0, failures)
+    }
+
+    @Test fun firstPlay404PauseWhileCheckingTheTargetStopsTheNativeWrite() {
+        var intervene: (() -> Unit)? = null
+        Rig(false, musicElsewhere = {
+            val action = intervene
+            intervene = null
+            action?.invoke()
+            false
+        }).use { r ->
+            r.firstPlay404()
+            r.allowConnect = true
+            intervene = { r.player.pause() }
+            r.waitCommands(2_500)
+            assertNull(intervene)
+            assertEquals(1, r.plays.size)
+            assertFalse(r.player.playWhenReady)
+            assertEquals(0, r.failures)
+        }
+    }
+
+    @Test fun firstPlay404CannotRestoreRepeat() {
+        Rig(false).use { r ->
+            r.firstPlay404()
+            r.player.repeatMode = Player.REPEAT_MODE_ONE
+            r.allowConnect = true
+            r.waitCommands(2_500)
+            assertEquals(2, r.plays.size)
+            val next = r.plays.last()
+            assertEquals(Player.REPEAT_MODE_ONE, next.orderedRepeat ?: next.repeatMode)
+            assertEquals(Player.REPEAT_MODE_ONE, r.player.repeatMode)
+        }
+    }
+
+    @Test fun firstPlay404RechecksAtAdmissionEvenAfterTheDeviceCheck() = Rig(false).use { r ->
+        r.firstPlay404()
+        r.allowConnect = true
+        r.beforeAdmission = { r.player.pause() }
+        r.waitCommands(2_500)
+        assertEquals(1, r.plays.size)
+        assertFalse(r.player.playWhenReady)
+        assertEquals(0, r.failures)
+    }
+
+    @Test fun firstPlay404BecomesReadyOnceTheRetriedTrackIsConfirmed() = Rig(false).use { r ->
+        r.firstPlay404()
+        r.allowConnect = true
+        r.waitCommands(750)
+        assertEquals(2, r.plays.size)
+        assertFalse(r.player.isPlaying)
+        r.says(state("playing", track(2), 0, 0.0))
+        assertTrue(r.player.isPlaying)
+        assertEquals(Player.STATE_READY, r.player.playbackState)
+    }
+
+    @Test fun firstPlay404CannotRestoreADeletedRow() {
+        Rig(false).use { r ->
+            r.firstPlay404()
+            r.player.removeMediaItem(2)
+            r.allowConnect = true
+            r.waitCommands(2_500)
+            assertEquals(1, r.plays.size)
+            assertEquals(1, r.failures)
+            assertEquals(listOf(track(1), track(2)), r.player.handover()!!.items.map { it.mediaId })
+            assertEquals(1, r.player.currentMediaItemIndex)
+        }
+    }
+
+    @Test fun firstPlay404DoesNotCountTheWaitAsListening() = Rig(false).use { r ->
+        r.firstPlay404()
+        repeat(5) {
+            assertTrue(r.player.playWhenReady)
+            assertFalse(r.player.isPlaying)
+            assertEquals(Player.STATE_BUFFERING, r.player.playbackState)
+            r.waitCommands(250)
+        }
+        r.waitCommands(1_000)
+        assertEquals(3, r.plays.size)
+        assertEquals(1, r.failures)
+        assertFalse(r.player.isPlaying)
     }
 
     @Test fun firstPlay404RetriesOnlyTheOriginalSelection() = Rig(false).use { r ->

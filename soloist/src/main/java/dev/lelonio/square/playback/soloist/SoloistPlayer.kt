@@ -38,8 +38,8 @@ fun interface SoloistQueueSender {
     fun play(request: SoloistPlayRequest): Boolean
 
     /** Null on success. A concurrent queue edit must not supply a Play's HTTP status. */
-    fun playFailure(request: SoloistPlayRequest, expectedDevice: String?): String? =
-        if (play(request)) null else refusal() ?: "unknown"
+    fun playFailure(request: SoloistPlayRequest, expectedDevice: String?, current: () -> Boolean): String? =
+        if (!current()) "superseded" else if (play(request)) null else refusal() ?: "unknown"
 
     /** Captured once, before the Play is queued on the command worker. */
     fun linkInternalTrack(): Boolean = true
@@ -203,7 +203,7 @@ class SoloistPlayer(
             .map(source::getMediaItemAt).filter(::isManual).map(::occurrence)
     }
     private class Start(
-        val request: SoloistPlayRequest,
+        @Volatile var request: SoloistPlayRequest,
         val generation: Long,
         /** The chosen occurrence, whatever Soloist says meanwhile. */
         val item: MediaItem?,
@@ -220,6 +220,8 @@ class SoloistPlayer(
         @Volatile var issuedAt = 0L
         @Volatile var writes: Long? = null
         @Volatile var confirmed = false
+        /** The originally rejected page must never replace a newly edited queue. */
+        @Volatile var queueChanged = false
         /** Another song is sounding meanwhile: not a note of it is heard. */
         var silent = false
         /** That song, and since when: see [startedAnother]. */
@@ -487,6 +489,12 @@ class SoloistPlayer(
                 main.launch { if (starting === start) handBack("Play retry no longer available", start) }
                 return@trySend
             }
+            // Repeat and seek may have changed the request during registration.
+            // A structural edit needs the live queue, which handBack preserves.
+            if (attempt > 0 && start.queueChanged) {
+                main.launch { if (starting === start) handBack("Queue changed after rejected Play", start) }
+                return@trySend
+            }
             if (attempt > 0) engine.queueNote("Play 404 during registration, retry $attempt")
             if (!request.paused && !start.watched) {
                 start.watched = true
@@ -495,7 +503,14 @@ class SoloistPlayer(
             start.writes = audio?.audioWriteRevision
             start.issuedAt = System.currentTimeMillis()
             start.issued = true
-            val refusal = runCatching { sender.playFailure(request, device) }.getOrElse { "unknown" }
+            val refusal = runCatching {
+                sender.playFailure(request, device) {
+                    (attempt == 0 || canResumeHere() && engine.inRegistrationWindow() &&
+                        device == localDevice && device == engine.status.value.deviceId &&
+                        !start.queueChanged && start.request === request) &&
+                        ticket == engine.controlTicket() && playGeneration == start.generation && starting === start
+                }
+            }.getOrElse { "unknown" }
             currentCoroutineContext().ensureActive()
             if (playGeneration != start.generation || ticket != engine.controlTicket()) return@trySend
             if (refusal != null) {
@@ -1449,7 +1464,8 @@ class SoloistPlayer(
             .setPlaybackState(
                 when {
                     playlist.isEmpty() || shown.index < 0 -> Player.STATE_IDLE
-                    queue.status == "buffering" -> Player.STATE_BUFFERING
+                    queue.status == "buffering" || queue.playWhenReady &&
+                        (starting?.request?.paused == false || failed) -> Player.STATE_BUFFERING
                     else -> Player.STATE_READY
                 },
             )
@@ -1856,6 +1872,7 @@ class SoloistPlayer(
         if (target == null || target == here) {
             // Not heard yet: if it never is, librespot takes it from here.
             if (selection != null || audioWatch?.isActive == true) askedAt = at
+            starting?.let { it.request = it.request.copy(positionMs = at) }
             position = place(SoloistPosition(at, System.currentTimeMillis(), if (position?.moving == true) 1.0 else 0.0))
             watchEnd()
         } else {
@@ -1981,6 +1998,7 @@ class SoloistPlayer(
         if (!queue.shownInApp) return send(edits, ticket)
         // Held until play, or on its way: the whole list, or the first check, carries it.
         if (edits.any { it is SoloistCommand.Play }) return send(edits, ticket)
+        starting?.queueChanged = true
         if (queue.hasPending || starting != null) return
         verified = false
         changed = true
@@ -2085,6 +2103,7 @@ class SoloistPlayer(
 
     private fun applyShuffle(nextShuffle: Boolean, nextSmart: Boolean) {
         val ticket = engine.controlTicket() ?: return
+        if (nextShuffle != shuffle || nextSmart != smart) starting?.queueChanged = true
         val wasSmart = smart
         // A list of the app's is shuffled here: for the device it is one song, with others queued.
         if (managed || playedContext == null && queue.appItem != null && queue.contextUri.let(SoloistContexts::spotifyContext) == null && !queue.theirs) {
@@ -2177,6 +2196,10 @@ class SoloistPlayer(
     override fun handleSetRepeatMode(repeatMode: Int): ListenableFuture<*> {
         val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
         requestedRepeat = repeatMode
+        starting?.let { start ->
+            val old = start.request
+            start.request = old.copy(repeatMode = repeatMode, orderedRepeat = old.orderedRepeat?.let { repeatMode })
+        }
         loopsAfter = false
         val name = repeatName(repeatMode)
         if (!queue.updateStagedRepeat(repeatMode)) {

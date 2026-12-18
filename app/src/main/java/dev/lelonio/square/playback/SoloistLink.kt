@@ -129,10 +129,15 @@ class SoloistLink(
         override fun linkInternalTrack() = soloist.engine.linkInternalTrack(SoloistQueueProbe.linkTrack)
 
         override fun play(request: SoloistPlayRequest): Boolean =
-            playFailure(request, null) == null
+            playFailure(request, null) { true } == null
 
-        override fun playFailure(request: SoloistPlayRequest, expectedDevice: String?): String? =
-            failureOf(expectedDevice) { device -> NativeBridge.remoteCommand(device, soloist.engine.connectPlay(request)) }
+        override fun playFailure(request: SoloistPlayRequest, expectedDevice: String?, current: () -> Boolean): String? =
+            failureOf(expectedDevice, current) { device ->
+                val body = soloist.engine.connectPlay(request)
+                // Building a long page can take time after network admission.
+                check(current())
+                NativeBridge.remoteCommand(device, body)
+            }
 
         override fun queueForEdit() = NativeBridge.queueForEdit()
 
@@ -161,14 +166,15 @@ class SoloistLink(
             return reason == null
         }
 
-        private fun failureOf(expectedDevice: String? = null, block: (String) -> Any?): String? {
+        private fun failureOf(expectedDevice: String? = null, current: () -> Boolean = { true },
+                              block: (String) -> Any?): String? {
             val access = accounts.captureOnline() ?: return "offline"
             val engine = soloist.engine
             val device = engine.status.value.deviceId ?: return "no device"
             if (expectedDevice != null && expectedDevice != device) return "device changed"
             return runCatching {
                 SpotifyNetworkPolicy.capture().dispatchWithAdmission({ admit -> accounts.use(access) {
-                    check(engine.accountConfirmed() && engine.status.value.deviceId == device)
+                    check(engine.accountConfirmed() && engine.status.value.deviceId == device && current())
                     admit()
                 } }, requireNativeScope = true) { block(device) }
             }.exceptionOrNull()?.let(::soloistCommandFailure)
