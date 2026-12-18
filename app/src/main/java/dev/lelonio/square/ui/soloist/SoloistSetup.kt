@@ -8,6 +8,7 @@ import android.content.Context
 import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.playback.SoloistFront
 import dev.lelonio.square.playback.soloist.Soloist
+import dev.lelonio.square.playback.soloist.SoloistFallback
 import dev.lelonio.square.playback.soloist.SoloistGuide
 import dev.lelonio.square.playback.soloist.SoloistGuideFacts
 import dev.lelonio.square.playback.soloist.SoloistPage
@@ -234,15 +235,17 @@ object SoloistSetup {
         val soloist = Soloist.get(context)
         val engine = soloist.engine
         val facts = engine.facts()
+        val status = engine.status.value
         return SoloistPage.state(
-            status = engine.status.value,
-            decision = runCatching { engine.decision() }.getOrNull(),
+            status = status,
+            decision = SoloistFallback.decide(facts),
             front = SoloistFront.active.value,
             build = soloist.store.read().current,
             now = System.currentTimeMillis(),
             audio = soloist.audioBridge.state.value,
             normalize = soloist.settings.normalize,
             signedInOnce = facts.signedIn,
+            savedPairingConfirmed = !status.running && facts.signedIn && engine.savedPairingConfirmed(),
         )
     }
 

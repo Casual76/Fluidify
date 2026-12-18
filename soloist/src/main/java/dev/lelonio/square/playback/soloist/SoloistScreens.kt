@@ -194,6 +194,8 @@ data class SoloistPageState(
     val canForget: Boolean,
     /** «Retry» makes sense: Soloist gave up, or the build expired, or it is another account. */
     val canRetry: Boolean,
+    /** A verified pairing for this account, even while the process is stopped. */
+    val pairedWhileIdle: Boolean,
 )
 
 object SoloistPage {
@@ -210,6 +212,7 @@ object SoloistPage {
         audio: SoloistAudioState,
         normalize: Boolean,
         signedInOnce: Boolean,
+        savedPairingConfirmed: Boolean = false,
     ): SoloistPageState {
         val playing = front && status.running
         val lossless = playing && SoloistBadges.lossless(status, audio)
@@ -220,7 +223,14 @@ object SoloistPage {
             !audio.bitPerfect -> BitPerfectBlock.MIXED_BY_ANDROID
             else -> null
         }
-        val reason = if (playing) null else decision?.reason ?: if (decision?.soloist == true) FallbackReason.NOT_SIGNED_IN else null
+        // The current track can still belong to the built-in player after
+        // pairing succeeds. An idle process also loses its live account facts
+        // without losing the verified pairing on disk.
+        val pairedWhileIdle = signedInOnce && savedPairingConfirmed &&
+            !status.running && !status.pairing && !status.otherAccount
+        val reason = if (playing) null else decision?.reason?.takeUnless {
+            it == FallbackReason.NOT_SIGNED_IN && pairedWhileIdle
+        }
         return SoloistPageState(
             engine = if (playing) SoloistPlayingEngine.SOLOIST else SoloistPlayingEngine.BUILT_IN,
             reason = reason,
@@ -235,6 +245,7 @@ object SoloistPage {
             lastError = status.lastError,
             canForget = signedInOnce || status.loggedIn || status.account != null,
             canRetry = status.gaveUp || status.expired || status.otherAccount || decision?.reason == FallbackReason.NO_CONTROL,
+            pairedWhileIdle = pairedWhileIdle,
         )
     }
 }

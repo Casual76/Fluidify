@@ -217,12 +217,38 @@ class SoloistEngine(
     private val runningSha: String? get() = activeBuilds.get().running
     @Volatile private var runningBuild: SoloistBuild? = null
     private var runningPairMode = false
+    private var listenerLog = PlaybackListenerLog()
     @Volatile private var runningOwner: String? = null
     @Volatile private var runningUsername: String? = null
     @Volatile private var rebinding = false
     private val socketGeneration = AtomicLong(0L)
     private var socketPort = 0
     private var socketAuthenticated = false
+
+    // Per-process evidence only. A refusal during pairing, or a failure of
+    // the control listener itself, must still be reported.
+    private class PlaybackListenerLog {
+        private var controlListening = false
+        private var refused = false
+        var provisionalError = false
+
+        fun observe(line: String) {
+            if (line == "control listening") controlListening = true
+            if (line.startsWith("listen refused ")) {
+                refused = controlListening && EXTRA_LISTENER.matches(line)
+            }
+        }
+
+        fun secondaryFailure(message: String): Boolean {
+            val matches = refused && message == "Failed to initialize webserver"
+            refused = false
+            return matches
+        }
+
+        private companion object {
+            val EXTRA_LISTENER = Regex("""listen refused family=2 port=\d{1,5} where=any type=1""")
+        }
+    }
 
     // A queued event or the last full state before a track_changed cannot
     // authorize a resume. Capture the receive counter under the socket lock.
@@ -776,6 +802,7 @@ class SoloistEngine(
                 activeBuilds.updateAndGet { it.copy(running = sha, launching = null) }
                 runningBuild = build
                 runningPairMode = pairing
+                listenerLog = PlaybackListenerLog()
                 runningOwner = owner
                 runningUsername = username
                 _status.update { it.copy(running = true, expired = false, connectName = name, lastError = null, quality = quality) }
@@ -1083,14 +1110,30 @@ class SoloistEngine(
             is SoloistLogEvent.LaunchError -> {
                 val text = scrub(event.message, key)
                 diagnostics.add(SoloistDiagnostics.Event.LAUNCH_ERROR, text)
+                listenerLog.provisionalError = false
                 _status.update { it.copy(lastError = text) }
             }
             is SoloistLogEvent.Problem -> {
                 val text = scrub(event.message, key)
-                diagnostics.add(if (event.error) SoloistDiagnostics.Event.LOG_PROBLEM else SoloistDiagnostics.Event.LOG_WARNING, text)
-                if (event.error) _status.update { it.copy(lastError = text) }
+                val secondary = event.error && !runningPairMode && listenerLog.secondaryFailure(event.message)
+                val kind = if (event.error && !secondary) SoloistDiagnostics.Event.LOG_PROBLEM else SoloistDiagnostics.Event.LOG_WARNING
+                diagnostics.add(kind, text)
+                if (secondary) {
+                    // The private channel can authenticate before or after this
+                    // line. Do not mask an unrelated error in either ordering.
+                    if (_status.value.lastError == null && (!socketAuthenticated || !accountConfirmed())) {
+                        listenerLog.provisionalError = true
+                        _status.update { it.copy(lastError = text) }
+                    }
+                } else if (event.error) {
+                    listenerLog.provisionalError = false
+                    _status.update { it.copy(lastError = text) }
+                }
             }
-            is SoloistLogEvent.Guard -> diagnostics.add(SoloistDiagnostics.Event.GUARD, scrub(event.text, key))
+            is SoloistLogEvent.Guard -> {
+                listenerLog.observe(event.text)
+                diagnostics.add(SoloistDiagnostics.Event.GUARD, scrub(event.text, key))
+            }
             is SoloistLogEvent.Note -> diagnostics.add(
                 if (event.about == SoloistLogEvent.Note.About.PAIRING) SoloistDiagnostics.Event.PAIR_NOTE else SoloistDiagnostics.Event.CONTROL_NOTE,
                 scrub(event.text, key),
@@ -1304,6 +1347,10 @@ class SoloistEngine(
 
     private fun refreshAfterReconnect() {
         if (!socketAuthenticated || !accountConfirmed()) return
+        if (listenerLog.provisionalError) {
+            listenerLog.provisionalError = false
+            _status.update { it.copy(lastError = null) }
+        }
         flushFocusPause()
         if (!_status.value.reconnecting) return
         val opened = channel ?: return

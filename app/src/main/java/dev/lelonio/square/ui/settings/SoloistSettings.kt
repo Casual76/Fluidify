@@ -123,6 +123,8 @@ internal fun SoloistPageContent() {
     Section(stringResource(R.string.soloist_section_account)) {
         val account = page?.account
         when {
+            account == null && page?.pairedWhileIdle == true ->
+                InfoRow(stringResource(R.string.soloist_account), stringResource(R.string.soloist_guide_pair_title_connected))
             account == null -> InfoRow(stringResource(R.string.soloist_account), "—")
             showAccount -> InfoRow(stringResource(R.string.soloist_account), account)
             else -> ActionRow(stringResource(R.string.soloist_show_account), destructive = false) { showAccount = true }

@@ -207,6 +207,94 @@ class SoloistEngineTest {
         return Setup(engine, launcher, socket, announcer, scope, store, host)
     }
 
+    private val extraServer = listOf(
+        "SQGUARD control listening",
+        "I [ws] websocket server listening on 127.0.0.1:39001",
+        "SQGUARD listen refused family=2 port=33469 where=any type=1",
+        "test E [http] Failed to initialize webserver",
+        "SQGUARD control connection accepted",
+    )
+
+    @Test fun guardedServerIsNotALastingErrorAfterSuccessfulAuthentication() {
+        val s = setup(listOf((extraServer + "I [session] logged in as alice") to 0))
+        s.engine.start()
+        val log = s.engine.diagnostics.dump()
+        assertTrue(log, "account confirmed" in log)
+        assertTrue(log, "Failed to initialize webserver" in log)
+        assertNull(s.engine.status.value.lastError)
+    }
+
+    @Test fun guardedServerKeepsThePreviousRealFailureWhenAccountWasConfirmedFirst() {
+        val lines = listOf("I [session] logged in as alice", "test E [audio] Audio output failed") + extraServer
+        val s = setup(listOf(lines to 0))
+        s.engine.start()
+        assertTrue("account confirmed" in s.engine.diagnostics.dump())
+        assertEquals("Audio output failed", s.engine.status.value.lastError)
+    }
+
+    @Test fun guardedServerRemainsAnErrorWithoutAWorkingControlConnection() {
+        val s = setup(listOf((extraServer + "I [session] logged in as alice") to 0), answers = { emptyList() })
+        s.engine.start()
+        assertEquals("Failed to initialize webserver", s.engine.status.value.lastError)
+    }
+
+    @Test fun guardedServerClearsOnlyWhenThePrivateChannelActuallyAuthenticates() {
+        val lines = extraServer + "I [session] logged in as alice"
+        val s = setup(listOf(lines to 0), answers = { emptyList() }, holding = true)
+        try {
+            s.engine.start()
+            s.engine.waitForLog("the same account, still waiting for the channel") {
+                s.engine.status.value.accountMatch == AccountMatch.SAME
+            }
+            assertEquals("Failed to initialize webserver", s.engine.status.value.lastError)
+            s.socket.callbacks.single().first("""{"type":"auth_state","logged_in":true,"is_active":false}""")
+            assertTrue(s.engine.accountConfirmed())
+            assertNull(s.engine.status.value.lastError)
+        } finally {
+            s.engine.stop()
+        }
+    }
+
+    @Test fun guardedServerOnThePairingProcessIsNotAnOptionalListener() {
+        val s = setup(listOf(extraServer to 0), paired = false, holding = true)
+        try {
+            s.engine.startPairing()
+            s.engine.waitForLog("the pairing process's error") { s.engine.status.value.lastError != null }
+            assertEquals("Failed to initialize webserver", s.engine.status.value.lastError)
+            assertTrue(s.engine.diagnostics.dump().contains("process reported a problem: Failed to initialize webserver"))
+        } finally {
+            s.engine.stop()
+        }
+    }
+
+    @Test fun guardedServerDoesNotHideAnUnrelatedFailureOrAnUnexplainedServerError() {
+        for (lines in listOf(
+            extraServer.drop(1),
+            extraServer.filterNot { "listen refused" in it },
+            extraServer.map { it.replace("where=any", "where=loopback") },
+            extraServer + "test E [http] Failed to initialize webserver",
+        )) {
+            val s = setup(listOf((lines + "I [session] logged in as alice") to 0))
+            s.engine.start()
+            assertEquals("Failed to initialize webserver", s.engine.status.value.lastError)
+        }
+        val later = setup(listOf((extraServer + listOf("test E [audio] Audio output failed",
+            "I [session] logged in as alice")) to 0))
+        later.engine.start()
+        assertEquals("Audio output failed", later.engine.status.value.lastError)
+    }
+
+    @Test fun guardedServerCannotUseARefusalFromAPreviousProcess() {
+        val first = extraServer.take(3)
+        val next = listOf("I [session] logged in as alice", extraServer[1], "test E [http] Failed to initialize webserver")
+        val s = setup(listOf(first to 1, next to 0))
+        s.engine.start()
+        s.scope.advanceTimeBy(SoloistCrashPolicy.RESTART_AFTER_MS + 1)
+        assertEquals(2, s.launcher.specs.size)
+        assertTrue("account confirmed" in s.engine.diagnostics.dump())
+        assertEquals("Failed to initialize webserver", s.engine.status.value.lastError)
+    }
+
     private val running = listOf(
         "\u001B[32mI [main] Spotify Soloist starting\u001B[0m",
         "I [core] client expires in 42 days",

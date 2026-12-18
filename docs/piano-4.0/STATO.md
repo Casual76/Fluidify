@@ -2,6 +2,16 @@
 
 Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
+## 18 dicembre 2026 · Soloist dopo l’abbinamento
+
+Il registro inviato mostra due abbinamenti completati, con conferma dello stesso account. In riproduzione la protezione rifiuta un secondo server di rete mentre il canale privato è già in ascolto. Il messaggio `Failed to initialize webserver` restava in «Ultimo errore» anche a collegamento confermato. Ora resta nel registro come avviso in quel caso preciso. Se il canale non si autentica, il problema resta visibile. Un errore audio separato conserva la precedenza.
+
+La pagina distingue il lettore in uso dall’abbinamento. Se Soloist è disponibile, l’uso del lettore integrato non indica più un accesso mancante. A processo fermo, «Account collegato» richiede l’abbinamento verificato per l’account corrente. Scelta del lettore e protezioni invariate.
+
+**Prove sul PC.** Tre controlli fallivano prima della modifica. Prima verifica con 527 prove superate. Dopo le ultime modifiche sono passate 283 prove del modulo Soloist e 39 mirate dell’app, incluse tutte e nove le nuove prove. Le 15 prove native riservate a Linux sono rimaste escluse in entrambi i giri. Nessun accesso al telefono, nessun aggiornamento installato per questa modifica.
+
+**Da chiarire con Alessio se il problema continua.** Dopo Play su un brano in streaming, si sente la musica? Che cosa riportano «Suona con» e l’eventuale voce «Perché»? Il registro non dimostra l’uscita audio. Non occorre ripetere l’abbinamento né inviare dati dell’account.
+
 ## 18 dicembre 2026 · AirPods, secondo intervento e confronto E4
 
 Codice `6ce90842`, Fluid Engine R38 invariato. Il [rapporto](AIRPODS-PRESTAZIONI-10.md) documenta misure, revisione indipendente, due ricontrolli, correzioni e prove. Ultimo lotto e contratti con 819 prove superate e 15 riservate a Linux saltate. [Copione S25](PROVE-S25-AIRPODS-10.md) eseguito. [Confronto e ripristino](ESITI-S25-AIRPODS-10.md) completati. Aggiornata solo E4, SHA-256 `3190d92c…`, accesso e dati mantenuti. Confermato l'ascolto regolare da Alessio nella breve ripetizione autorizzata. Entrambi i turni sono chiusi. Pausa, Libreria e controlli arrestati ripristinati. Migliorano il picco alla prima apertura del menu e lo scorrimento della coda. Rimangono da approfondire i cambi di scheda, l'avvio e il consumo sul telefono. Nessun via residuo e nessuna pubblicazione.

@@ -108,6 +108,33 @@ class SoloistScreensTest {
         assertNull(pure.bitPerfectBlock)
     }
 
+    @Test fun pairedSoloistIsNotReportedAsSignedOutWhenTheBuiltInPlayerIsInFront() {
+        val state = page(status = playing.copy(accountMatch = AccountMatch.SAME, playback = "paused"),
+            front = false)
+        assertEquals(SoloistPlayingEngine.BUILT_IN, state.engine)
+        assertNull(state.reason)
+        assertFalse(state.lossless)
+        assertFalse(state.canRetry)
+    }
+
+    @Test fun onlyASavedConfirmationCanExplainMissingLiveFactsWhileIdle() {
+        fun pageState(status: SoloistStatus = SoloistStatus(), confirmed: Boolean = true,
+                      paired: Boolean = true, failure: FallbackReason = FallbackReason.NOT_SIGNED_IN) =
+            SoloistPage.state(status, EngineDecision(SoloistEngineChoice.LIBRESPOT, failure),
+                front = false, build = build, now = 0, audio = SoloistAudioState(), normalize = false,
+                signedInOnce = paired, savedPairingConfirmed = confirmed)
+        assertNull(pageState().reason)
+        assertTrue(pageState().pairedWhileIdle)
+        assertFalse(pageState(confirmed = false).pairedWhileIdle)
+        assertFalse(pageState(SoloistStatus(accountMatch = AccountMatch.DIFFERENT)).pairedWhileIdle)
+        assertEquals(FallbackReason.NOT_SIGNED_IN, pageState(confirmed = false).reason)
+        assertEquals(FallbackReason.NOT_SIGNED_IN, pageState(paired = false).reason)
+        assertEquals(FallbackReason.NOT_SIGNED_IN, pageState(SoloistStatus(running = true)).reason)
+        assertEquals(FallbackReason.NO_CONTROL, pageState(failure = FallbackReason.NO_CONTROL).reason)
+        assertEquals(FallbackReason.OTHER_ACCOUNT, pageState(failure = FallbackReason.OTHER_ACCOUNT).reason)
+        assertEquals(FallbackReason.OFFLINE, pageState(failure = FallbackReason.OFFLINE).reason)
+    }
+
     @Test
     fun `the page says the built-in player plays, and why`() {
         val offline = page(front = false, decision = EngineDecision(SoloistEngineChoice.LIBRESPOT, FallbackReason.OFFLINE))
