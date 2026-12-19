@@ -2,6 +2,14 @@
 
 Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
+## 19 dicembre 2026 · Pulizia del disco della VM
+
+Chiesta da Alessio, fatta dal coordinatore dell'engine, che ne ha comunicato l'esito. Tolte le 18 copie di lavoro di Fluidify in `/home/builder/.t3/worktrees/Fluidify/`, circa 49 GB. Restano la copia principale `/home/builder/projects/Fluidify` e tutti i rami e tag.
+
+- Rapporti, risultati delle prove e uscite finali: `/home/builder/archivio-worktree/giro3-fluidify-1/`.
+- Commit del sottomodulo engine presenti solo nelle copie: `/home/builder/archivio-worktree/sottomoduli-salvati.git`, sotto `refs/salvati/<commit>`.
+- Per riprendere un lavoro si rifà la copia dal suo ramo. La prima build riparte da zero, Cargo compreso: tenerne conto nella stima.
+
 ## 18 dicembre 2026 · Soloist e brani scaricati
 
 Implementazione `3d4a8291` su R38, [comportamento e prove](soloist/DOWNLOAD-LOSSLESS.md). Alessio ha scelto «Solo su Wi-Fi» come impostazione iniziale anche per gli aggiornamenti. L’opzione è in Riproduzione quando Soloist è attivo. Nella pagina Soloist si può vedere e svuotare la cache temporanea a motore fermo. Nessuna conversione dei download.
