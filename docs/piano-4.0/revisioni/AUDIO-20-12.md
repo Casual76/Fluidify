@@ -32,6 +32,24 @@ Prove del terzo giro: sette cadute senza le correzioni. Con le correzioni, verdi
 
 **Non dimostrabile dal codice:** un messaggio sul casuale arrivato in ritardo, dopo un Play nuovo, non dice a quale scelta si riferisce. Va visto su un telefono.
 
+## Terzo controllo
+
+Altro revisore nuovo, sulla differenza `84eebe6e..20e905e1`. N2, N3 e N6 chiusi nel caso segnalato; N1, N4 e N5 a metà. Sette rilievi: quattro corretti, tre annotati.
+
+| N. | Gravità data | Che cosa non andava | Esito |
+|---|---|---|---|
+| T1 | Alta | Casuale detto mentre il brano carica, e non più ripetuto: tasto acceso, playlist dopo in ordine | **Corretto.** `shuffleToldWhileTheSongLoadsHoldsForTheNextPlaylist` |
+| T2 | Alta | Su una ricerca, il casuale acceso dal PC prima del primo messaggio di Soloist si ignora | **Annotato.** Il rimedio proposto tratta il primo valore come una scelta. Se Soloist ripetesse un valore vecchio, la ricerca si rimescolerebbe da sola davanti all'utente: peggio che dover premere di nuovo dal PC. Si decide dopo aver visto i messaggi veri su un telefono |
+| T3 | Alta, portata dal giro prima | Uno stato vuoto dopo una riconnessione spegneva il casuale scelto | **Corretto.** Uno stato senza brano non è una scelta; un cambio detto da solo sì. `shuffleSurvivesAnEmptyStateAfterAReconnect` |
+| T4 | Media, già presente | Orologio: trasferimento di una coda nuova sullo stesso brano già in lista, la coda mostrata resta la vecchia | **Annotato.** Non nasce in questo ramo: `onUnknownTrack` scatta solo per un brano sconosciuto, e vale per il lettore comune. Lavoro a parte |
+| T5 | Media, portata dal giro prima, nell'app non dimostrata | Chi subentra, se rilasciato durante gli avvisi, teneva il controllo dell'audio | **Corretto.** `aNewcomerReleasedDuringItsTakeBackDoesNotKeepTheGrant` |
+| T6 | Media, portata dal giro prima, nell'app non dimostrata | Un'eco rifiutata consumava la ripresa automatica | **Corretto.** `aRefusedEchoDoesNotUseUpTheResume` |
+| T7 | Media, già presente | Smart Shuffle acceso dal telefono e spento dal PC torna alla playlist dopo | **Annotato.** `SoloistShuffle.wanted` segue solo il telefono. Aggiornarlo a ogni stato lo spegnerebbe anche nel breve tempo fra il nostro Play e il comando di Smart Shuffle |
+
+Prove del quarto giro: quattro cadute senza le correzioni. Con le correzioni, verdi 544 prove mirate dell'app, 66 del core, 302 di Soloist (15 saltate) e 204 dell'orologio (1 saltata).
+
+**Da guardare sul telefono per T2:** nel registro di Soloist, il valore di `shuffle` nel primo stato dopo il Play di una ricerca, partendo da un dispositivo col casuale acceso.
+
 ## Sulle prove di prima
 
 - `shuffleTurnedOffAfterAHandoverStaysOff` passa anche senza la correzione: è una guardia generale, non la dimostra.
