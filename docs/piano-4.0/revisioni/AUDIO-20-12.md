@@ -3,7 +3,7 @@
 Ramo `t3/fluidify-audio-20-12`, commit `d54dedd1`, `48ac7570`, `f0f91f9e`, più `3818d384` già in `t3/fluidify-4`.
 Revisore: GPT-6.3 Astra high, agente nuovo, in sola lettura e senza build. Autore delle correzioni: l'orchestratore.
 
-**Primo verdetto: da non unire.** Tre problemi veri e quattro minori. Tutti chiusi nel secondo giro, con le prove proposte dal revisore.
+**Primo verdetto: da non unire.** Tre problemi veri e quattro minori. Corretti nel secondo giro (`a408b86e`), che però ne ha lasciati due a metà: vedi «Ricontrollo».
 
 | N. | Gravità | Che cosa non andava | Correzione | Prova che cade senza |
 |---|---|---|---|---|
@@ -14,6 +14,23 @@ Revisore: GPT-6.3 Astra high, agente nuovo, in sola lettura e senza build. Autor
 | F5 | Media | Annullare chi aspetta lo stato del profilo annullava la risposta, che è una sola per tutto il processo. L'annullamento finiva nel registro come errore | `Futures.nonCancellationPropagating`, e `CancellationException` rilanciata | `whoStopsWaitingDoesNotTakeTheAnswerFromTheOthers`. Non eseguita senza correzione: usa una firma nuova |
 | F6 | Media, nell'app non dimostrato | Un lettore avviato mentre si annuncia la fine della chiamata poteva essere tolto mentre suonava | Si toglie solo chi è stato fermato dall'interruzione | `theEndOfACallCannotDropAPlayerStartedMeanwhile` |
 | F7 | Bassa | Il casuale detto da solo, senza uno stato intero, cambiava il tasto ma non la richiesta successiva | Un solo blocco per le opzioni, da qualunque messaggio arrivino | `shuffleToldByItselfHoldsForTheNextPlay` |
+
+## Ricontrollo
+
+Revisore nuovo, stesso modello, sulla sola differenza `f0f91f9e..84eebe6e`. **Secondo verdetto: da non unire.** F1, F3, F4, F5 e F6 chiusi; F2 e F7 a metà. Sei rilievi, chiusi nel terzo giro.
+
+| N. | Gravità | Che cosa non andava | Correzione | Prova che cade senza |
+|---|---|---|---|---|
+| N1 | Alta, resto di F2 | Se il primo messaggio di Soloist diceva già «casuale acceso», veniva preso come valore di partenza e ignorato per sempre | Il valore di partenza è quello imposto dal nostro Play: spento | `shuffleInTheFirstStateAfterAnOrderedHandoverIsSomebodysWish`, `shuffleToldRightAfterTheFirstStateIsSomebodysWish` |
+| N2 | Alta, portata dal secondo giro | Una lista arrivata già mescolata, senza l'ordine di partenza, si rimescolava se il PC accendeva il casuale | Acceso quando qui è già acceso: non c'è niente da fare | `aListThatCameShuffledIsNotShuffledAgain` |
+| N3 | Media, portata dal secondo giro | Smart Shuffle acceso dal PC cambiava il tasto e non la coda | Si decide prima di passare il messaggio alla coda: tasto e coda seguono la stessa regola | `smartShuffleFromAPcChangesTheQueueInTheSameWord` |
+| N4 | Media, portata dal secondo giro | Sull'orologio due code diverse con nomi inventati diversi sembravano la stessa, e la seconda poteva essere ignorata | Il confronto usa il nome originale, la richiesta a Spotify quello filtrato, come sul telefono | Nessuna: corretta leggendo il codice |
+| N5 | Media, già presente, nell'app non dimostrata | Se l'ultimo lettore usciva proprio mentre un altro subentrava, il controllo appena ottenuto veniva restituito. Un lettore ripartito da sé poteva ricevere un secondo Play | Chi subentra si registra prima che gli altri siano avvisati; chi è già ripartito non viene fatto ripartire | `theLastPlayerLeavingDuringATakeBackKeepsTheNewGrant`, `aPlayerBackByItselfIsNotResumedASecondTime` |
+| N6 | Bassa, resto di F7 | Casuale cambiato prima di qualunque brano: tasto acceso, prima playlist in ordine | Tasto e richiesta cambiano sempre insieme | `shuffleToldBeforeTheFirstSongHoldsForIt` |
+
+Prove del terzo giro: sette cadute senza le correzioni. Con le correzioni, verdi 537 prove mirate dell'app, 66 del core, 302 di Soloist (15 saltate, riservate a Linux) e 204 dell'orologio (1 saltata).
+
+**Non dimostrabile dal codice:** un messaggio sul casuale arrivato in ritardo, dopo un Play nuovo, non dice a quale scelta si riferisce. Va visto su un telefono.
 
 ## Sulle prove di prima
 
