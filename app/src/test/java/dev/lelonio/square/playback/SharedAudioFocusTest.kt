@@ -129,6 +129,43 @@ class SharedAudioFocusTest {
         } finally { source.focus.release(); incoming.focus.release() }
     }
 
+    /** A song paused by a call waits for its end. Another player started meanwhile takes its place: paused in
+     * its turn, nothing plays any more and Android gets the focus back. */
+    @Test fun aPlayDuringACallLeavesNoPausedPlayerHoldingTheFocus() {
+        val waiting = Client()
+        val started = Client()
+        try {
+            assertTrue(waiting.focus.requestFocus())
+            audio.lastAudioFocusRequest.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            waiting.focus.onPlaybackPaused()
+            assertTrue(started.focus.requestFocus())
+            assertFalse(waiting.focus.isPlaybackSuppressed || started.focus.isPlaybackSuppressed)
+            assertNull(audio.lastAbandonedAudioFocusRequest)
+            started.focus.abandonFocus()
+            assertSame(audio.lastAudioFocusRequest.audioFocusRequest, audio.lastAbandonedAudioFocusRequest)
+            assertEquals(0, waiting.resumes)
+            // It is not left out: its next play asks again.
+            assertTrue(waiting.focus.requestFocus())
+            assertNotSame(audio.lastAbandonedAudioFocusRequest, audio.lastAudioFocusRequest.audioFocusRequest)
+        } finally { waiting.focus.release(); started.focus.release() }
+    }
+
+    /** The outgoing side of a fade is paused by the call and never says so (AirPods' Exo player). */
+    @Test fun aPlayerThatDoesNotResumeAfterACallLetsTheFocusGo() {
+        val outgoing = Client()
+        val incoming = Client()
+        try {
+            assertTrue(outgoing.focus.requestFocus())
+            assertTrue(incoming.focus.requestFocus(takeBack = false))
+            val owner = audio.lastAudioFocusRequest.listener
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            assertEquals(listOf(0, 1), listOf(outgoing.resumes, incoming.resumes))
+            incoming.focus.abandonFocus()
+            assertSame(audio.lastAudioFocusRequest.audioFocusRequest, audio.lastAbandonedAudioFocusRequest)
+        } finally { outgoing.focus.release(); incoming.focus.release() }
+    }
+
     @Test fun disconnectDuringACallCancelsResumeForAllOutputs() {
         val players = List(2) { Client() }
         try {

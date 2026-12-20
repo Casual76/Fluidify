@@ -57,8 +57,11 @@ class AudioFocusController(
                 )
             } else {
                 // A new play supersedes the one automatic resume, even if Android later sends GAIN.
+                // The players it paused were only waiting for that resume: left here, one would keep
+                // Android's focus with nothing playing once this one stops.
                 shared.resume = null
                 shared.change(AudioManager.AUDIOFOCUS_GAIN)
+                shared.keepOnly(this)
             }
         }
         if (!holdsFocus) {
@@ -161,8 +164,14 @@ class AudioFocusController(
             audioManager.abandonAudioFocusRequest(previous)
         }
 
+        /** The others are paused and will ask again at their next play. */
+        fun keepOnly(kept: AudioFocusController) {
+            players.filter { it !== kept }.forEach { it.holdsFocus = false; players.remove(it) }
+        }
+
         fun change(change: Int) {
             if (players.isEmpty()) return
+            val paused = interrupted
             when (change) {
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                     // Pause both sides of a fade. Only the incoming player may restart.
@@ -185,6 +194,7 @@ class AudioFocusController(
             if (change == AudioManager.AUDIOFOCUS_GAIN) {
                 val player = resume
                 resume = null
+                if (paused && player != null) keepOnly(player)
                 player?.onResume?.invoke()
             }
         }
