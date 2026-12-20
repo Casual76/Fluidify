@@ -6,7 +6,9 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 Agganciata la R39 `d5aacc8d` (`v4.0.0-r39`), [rapporto](engine/R39.md). Nessun adattamento al codice dell'app. Tradotte nelle altre sei lingue le sette parole nuove che Fluidify può mostrare.
 
-**Prove.** Le quattro cadute della serie intera erano difetti nostri, già presenti con la R38: thread di `Dispatchers.IO` fermi in `ProfileReport.kt` e `Soloist` unico fra le prove. Corretti e verificati con lotti brevi. La serie completa tutta verde manca ancora e si rifà col lavoro successivo. Nessuna installazione, nessuna pubblicazione.
+**Prove.** Le quattro cadute della serie intera erano difetti nostri, già presenti con la R38: thread di `Dispatchers.IO` fermi in `ProfileReport.kt` e `Soloist` unico fra le prove. Corretti e verificati con lotti brevi. La serie completa tutta verde manca ancora. Nessuna installazione, nessuna pubblicazione.
+
+**Si aspetta la R39.1** (engine, 20/12): la serie completa si rifà una volta sola su quella, e nessuna app si pubblica sulla R39. Cambia solo il commit del sottomodulo. PS-04: dopo uno scorrimento pesante una pagina o scheda ferma può tornare a vista senza vetro. Ci riguarda, perché usiamo `FluidPageHost` (Impostazioni, pagine AirPods, accoglienza). E-209: le richieste al server dell'account non contengono più il modello del telefono. FY-87 e FY-88 restano nella R40.
 
 **FY-88 c'è ancora**, il rimedio resta. Passi e immagine mandati all'engine.
 
