@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Engine R39 (FY-76): the tone's name, which TalkBack reads on the default icon of FluidInlineMessage. The engine has them in English and Italian only. -->
+    <string name="fluid_tone_information">Information</string>
+    <string name="fluid_tone_warning">Avertissement</string>
+    <string name="fluid_tone_error">Erreur</string>
+    <string name="fluid_tone_success">Succès</string>
+</resources>
