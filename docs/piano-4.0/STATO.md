@@ -8,6 +8,7 @@ Chiesta da Alessio, fatta dal coordinatore dell'engine, che ne ha comunicato l'e
 
 - Rapporti, risultati delle prove e uscite finali: `/home/builder/archivio-worktree/giro3-fluidify-1/`.
 - Commit del sottomodulo engine presenti solo nelle copie: `/home/builder/archivio-worktree/sottomoduli-salvati.git`, sotto `refs/salvati/<commit>`.
+- Nella notte il giro automatico ha tolto anche una copia staccata della revisione AirPods, ferma a `80230797`, commit già in `t3/fluidify-4`. File locali in `/home/builder/archivio-worktree/periodica-20261219-235356Z-1/`. Dato il via a togliere anche `rev-soloist8-finali` (`7d35b386`, risultati in [SOLOIST8](revisioni/SOLOIST8.md)), dopo i controlli e l'archivio.
 - Per riprendere un lavoro si rifà la copia dal suo ramo. La prima build riparte da zero, Cargo compreso: tenerne conto nella stima.
 
 ## 18 dicembre 2026 · Soloist e brani scaricati
