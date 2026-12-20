@@ -50,6 +50,25 @@ Prove del quarto giro: quattro cadute senza le correzioni. Con le correzioni, ve
 
 **Da guardare sul telefono per T2:** nel registro di Soloist, il valore di `shuffle` nel primo stato dopo il Play di una ricerca, partendo da un dispositivo col casuale acceso.
 
+## Controllo finale
+
+Altro revisore nuovo, sulle circa 50 righe di `20e905e1..94d82534`. **Verdetto: da non unire.** Quattro regressioni, tutte nate dal giro prima e tutte corrette.
+
+| N. | Gravità | Che cosa non andava | Prova |
+|---|---|---|---|
+| U1 | Alta | Casuale acceso e rispento mentre il brano carica: tasto spento, playlist dopo mescolata | `shuffleToldTwiceWhileTheSongLoadsIsTheLastOne` |
+| U2 | Alta | Uno stato vuoto col casuale acceso, dopo una playlist ceduta in ordine: tasto spento, playlist dopo mescolata | `shuffleInAnEmptyStateAfterAnOrderedHandoverIsNobodysWish` |
+| U3 | Media, nell'app non dimostrata | Un Play dell'utente mentre si annuncia la fine della chiamata riceveva anche la ripresa automatica | `aPlayWhileTheEndOfTheCallIsToldIsNotFollowedByAResume` |
+| U4 | Media | Smart Shuffle restava acceso nel lettore dopo che la coda era persa | `smartShuffleEndsWithTheListAndTheShuffleStays` |
+
+**La causa comune.** Tasto (`shuffle`) e richiesta del Play successivo (`requestedShuffle`) erano due valori tenuti uguali a mano in sei punti: ogni correzione ne scopriva un altro. Ora la richiesta **si ricava dal tasto**, tranne finché vale l'ordine ceduto da librespot. Non possono più divergere.
+
+**La prova di fondo** è `theNextPlaylistAlwaysStartsAsTheButtonSays`: 300 sequenze casuali, con seme fisso, di messaggi del dispositivo, tocchi sul tasto, playlist, ricerche e passaggi da librespot. Alla fine la playlist scelta deve partire come dice il tasto. Sul codice di prima cadeva al seme 34.
+
+**Cambia una cosa a vista:** mentre carica una playlist chiesta da noi, il tasto non segue più ciò che dice il dispositivo, che può essere ancora il valore vecchio. Lo segue da quando il brano suona.
+
+Verdi 550 prove mirate dell'app, 66 del core, 302 di Soloist (15 saltate) e 204 dell'orologio (1 saltata).
+
 ## Sulle prove di prima
 
 - `shuffleTurnedOffAfterAHandoverStaysOff` passa anche senza la correzione: è una guardia generale, non la dimostra.
