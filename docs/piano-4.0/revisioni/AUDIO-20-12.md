@@ -69,6 +69,24 @@ Altro revisore nuovo, sulle circa 50 righe di `20e905e1..94d82534`. **Verdetto: 
 
 Verdi 550 prove mirate dell'app, 66 del core, 302 di Soloist (15 saltate) e 204 dell'orologio (1 saltata).
 
+## Quinto controllo
+
+Revisore nuovo, sulla sola differenza `94d82534..d92674df`. **Verdetto: da non unire.** U1, U2 e U3 chiusi, U4 a metà. Tre rilievi, tutti confermati nel codice e corretti.
+
+| N. | Gravità | Che cosa non andava | Nato con | Prova |
+|---|---|---|---|---|
+| V1 | Alta | Casuale acceso dal PC mentre carica un altro brano: se non veniva ridetto, andava perso | giro 5 | `shuffleToldWhileAnotherSongOfTheHandoverLoadsHolds`, `shuffleToldWhileAPlaylistLoadsHolds` |
+| V2 | Media | Smart Shuffle restava acceso se la coda era persa con un messaggio senza opzioni, e uno stato vuoto poteva accenderlo | prima, e in parte giro 5 | `smartShuffleEndsWithTheListHoweverItIsLost` |
+| V3 | Media, sul telefono non dimostrata | Uno stato senza brano e senza `status` spegneva il casuale | giro 5 | `shuffleSurvivesAnEmptyStateWithNoStatus` |
+
+**La causa di V1.** Mentre un brano carica, il dispositivo può dire ancora il casuale di prima del nostro Play. Il giro 5 ignorava perciò ogni parola detta nel caricamento, anche le scelte vere. Ora `DeviceShuffle` ricorda che cosa abbiamo chiesto e che cosa il dispositivo ha detto: scarta solo il valore vecchio, e solo finché non ha confermato il nostro.
+
+**Corretto insieme:** anche un cambio detto da solo (`options_changed`) durante il caricamento andava perso, da prima di questo ramo.
+
+**La prova di fondo, rifatta.** Il revisore ha notato che quella del giro 5 passava anche se tasto e richiesta erano sbagliati allo stesso modo. `theButtonSaysWhatWasChosenLast` usa un dispositivo simulato con un casuale suo, che i nostri comandi cambiano solo quando arrivano. In 300 sequenze con seme fisso (passaggi da librespot, playlist, salti di brano, tasto, PC, pause, riconnessioni, processi nuovi) il tasto deve dire **dopo ogni passo** l'ultima scelta fatta, e così il Play successivo. Sul codice di prima cadeva al seme 2.
+
+**Resta ambiguo, e non si può decidere dal codice:** un PC che cambia il casuale prima che il dispositivo abbia confermato il nostro Play. Conta la prima parola detta a brano avviato.
+
 ## Sulle prove di prima
 
 - `shuffleTurnedOffAfterAHandoverStaysOff` passa anche senza la correzione: è una guardia generale, non la dimostra.
