@@ -9,6 +9,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import dev.lelonio.square.data.Catalog
+import dev.lelonio.square.data.playableContext
 import dev.lelonio.square.nativecore.NativeBridge
 import dev.lelonio.square.playback.LibrespotPlayer
 import dev.lelonio.square.playback.PlayQueue
@@ -152,9 +153,10 @@ class WatchPlaybackService : MediaSessionService() {
         val here = withContext(Dispatchers.IO) {
             runCatching { JSONObject(NativeBridge.playingHere()) }.getOrNull()
         }
-        val contextUri = here?.optString("contextUri").orEmpty()
-            .takeIf { it.startsWith("spotify:") && !it.startsWith("spotify:web-api") }
-        val key = "$contextUri|$uri"
+        val named = here?.optString("contextUri").orEmpty()
+        val contextUri = playableContext(named)
+        // By the name as it is given: two that Spotify can't open are still two lists.
+        val key = "$named|$uri"
         if (adopted == key) return
         adopted = key
         val uris = buildList {

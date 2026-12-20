@@ -2,6 +2,9 @@ package dev.lelonio.square
 
 import android.util.Log
 import androidx.profileinstaller.ProfileVerifier
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.guava.await
@@ -21,11 +24,15 @@ import kotlinx.coroutines.launch
  * has not compiled the app yet impossible to tell apart by feel. This removes
  * the guessing: one line at startup saying which of the two it is.
  */
-fun reportProfileStatus(scope: CoroutineScope) {
+fun reportProfileStatus(
+    scope: CoroutineScope,
+    answer: () -> ListenableFuture<ProfileVerifier.CompilationStatus> = ProfileVerifier::getCompilationStatusAsync,
+) {
     scope.launch(Dispatchers.IO) {
-        runCatching {
+        try {
             // Suspended, not blocked: the answer may never come, and a thread would wait for it for good.
-            val status = ProfileVerifier.getCompilationStatusAsync().await()
+            // The future is one for the whole process: who stops waiting must not cancel it for the others.
+            val status = Futures.nonCancellationPropagating(answer()).await()
             val state = when (status.profileInstallResultCode) {
                 ProfileVerifier.CompilationStatus.RESULT_CODE_NO_PROFILE ->
                     "no profile shipped"
@@ -45,7 +52,11 @@ fun reportProfileStatus(scope: CoroutineScope) {
                     " (compiled with a profile: ${status.isCompiledWithProfile}," +
                     " waiting to be compiled: ${status.hasProfileEnqueuedForCompilation()})",
             )
-        }.onFailure { Log.w(TAG, "could not read the profile status: $it") }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.w(TAG, "could not read the profile status: $failure")
+        }
     }
 }
 

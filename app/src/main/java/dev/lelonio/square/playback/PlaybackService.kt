@@ -2156,9 +2156,7 @@ class PlaybackService : MediaLibraryService() {
                 .getOrNull()
         }
         val contextUri = here?.optString("contextUri").orEmpty()
-        val source = contextUri.takeIf {
-            it.isNotEmpty() && it.startsWith("spotify:") && !it.startsWith("spotify:web-api")
-        }
+        val source = dev.lelonio.square.data.playableContext(contextUri)
 
         val key = "$contextUri|$uri"
         if (adoptedContext == key) return

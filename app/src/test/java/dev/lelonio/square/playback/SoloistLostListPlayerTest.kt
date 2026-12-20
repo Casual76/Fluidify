@@ -4268,6 +4268,455 @@ class SoloistLostListPlayerTest {
         assertEquals(1, r.plays.size)
     }
 
+    /** Shuffle was on when librespot gave way: the playlist opened next is shuffled as well, as the button says. */
+    @Test fun aPlaylistOpenedAfterAShuffledHandoverIsShuffled() = live { r, d ->
+        val order = listOf(5, 2, 8, 1, 7, 3, 6, 4)
+        r.player.stageHandover(items(*order.toIntArray()), 1, 0, null, true, 0, original = order.map { it - 1 })
+        r.player.play()
+        r.waitMs(6_000)
+        assertEquals(track(2), d.uri)
+        assertTrue(r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3)
+        r.waitMs(6_000)
+        assertEquals(track(24), d.uri)
+        assertTrue("shuffle lost by opening a playlist after the handover", d.shuffle)
+        assertTrue(r.player.shuffleModeEnabled)
+    }
+
+    /** The same with a search, which the app shuffles by itself. */
+    @Test fun aSearchOpenedAfterAShuffledHandoverIsShuffled() = live { r, _ ->
+        r.player.stageHandover(items(3, 1, 2), 0, 0, null, true, 0, original = listOf(2, 0, 1))
+        r.player.play()
+        r.waitMs(6_000)
+        val search = (21..40).toList()
+        r.touch(search, at = 3, context = null)
+        r.waitMs(6_000)
+        assertTrue(r.player.shuffleModeEnabled)
+        assertEquals(search.map(::track).toSet(), r.shown().toSet())
+        assertNotEquals(search.map(::track), r.shown())
+    }
+
+    /** Turned off after the handover, it stays off for the playlist opened next. */
+    @Test fun shuffleTurnedOffAfterAHandoverStaysOff() = live { r, d ->
+        r.player.stageHandover(items(3, 1, 2), 0, 0, null, true, 0, original = listOf(2, 0, 1))
+        r.player.play()
+        r.waitMs(6_000)
+        r.player.shuffleModeEnabled = false
+        r.settle()
+        r.touch((21..32).toList(), at = 3)
+        r.waitMs(6_000)
+        assertEquals(track(24), d.uri)
+        assertFalse(d.shuffle || r.player.shuffleModeEnabled)
+    }
+
+    /** A playlist librespot handed over in order is the device's: shuffled from a PC, so is what is opened next. */
+    @Test fun shuffleFromAPcAfterAnOrderedHandoverHoldsForTheNextPlaylist() = pcShufflesAfterAHandover(MIX)
+
+    @Test fun shuffleFromAPcAfterAnOrderedHandoverHoldsForTheNextSearch() = pcShufflesAfterAHandover(null)
+
+    private fun pcShufflesAfterAHandover(next: String?) = live { r, d ->
+        val old = "spotify:playlist:ordered"
+        d.catalog[old] = tracks(1, 2, 3, 4, 5, 6)
+        d.catalog[MIX] = (21..32).map(::track)
+        r.player.stageHandover(items(1, 2, 3, 4, 5, 6), 1, 0, old, false, 0)
+        r.player.play()
+        r.waitMs(6_000)
+        assertEquals(track(2), d.uri)
+        assertFalse(r.player.shuffleModeEnabled)
+        r.hear(d.live(SoloistMessages.setShuffle(true)))
+        r.waitMs(6_000)
+        assertTrue(d.shuffle)
+        assertTrue("the button does not follow the PC", r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3, context = next)
+        r.waitMs(6_000)
+        assertEquals(track(24), d.uri)
+        assertTrue(r.player.shuffleModeEnabled)
+        if (next != null) assertTrue(d.shuffle)
+        assertEquals((21..32).map(::track), r.shown().filterNot { "auto" in it }.sorted())
+        assertNotEquals((21..32).map(::track), r.shown())
+        r.agrees(d)
+    }
+
+    /** Told by itself, without a whole state after it: the next Play asks for what the button shows. */
+    @Test fun shuffleToldByItselfHoldsForTheNextPlay() = live { r, d ->
+        r.touch((1..12).toList(), at = 0)
+        r.waitMs(6_000)
+        d.shuffle = true
+        r.says("""{"type":"options_changed","options":{"shuffle":true}}""")
+        assertTrue(r.player.shuffleModeEnabled)
+        d.catalog[MIX] = (21..32).map(::track)
+        r.touch((21..32).toList(), at = 3)
+        r.waitMs(6_000)
+        assertTrue(r.plays.last().shuffleContext)
+        assertTrue(d.shuffle)
+    }
+
+    /** Shuffled from a PC before Soloist's first word of the song: that word is already the PC's. */
+    @Test fun shuffleInTheFirstStateAfterAnOrderedHandoverIsSomebodysWish() = Rig(false).use { r ->
+        r.player.stageHandover(items(1, 2, 3), 1, 0, "spotify:playlist:ordered", false, 0)
+        r.player.play()
+        r.settle()
+        r.says(longState(2, 100).replace("\"shuffle\":false", "\"shuffle\":true"))
+        assertTrue(r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3)
+        assertTrue(r.plays.last().shuffleContext)
+    }
+
+    /** The same when the first state says nothing of it and the options come by themselves. */
+    @Test fun shuffleToldRightAfterTheFirstStateIsSomebodysWish() = Rig(false).use { r ->
+        r.player.stageHandover(items(1, 2, 3), 1, 0, "spotify:playlist:ordered", false, 0)
+        r.player.play()
+        r.settle()
+        r.says(longState(2, 100).replace("\"options\":{\"shuffle\":false,\"repeat\":\"off\"},", ""))
+        assertFalse(r.player.shuffleModeEnabled)
+        r.says("""{"type":"options_changed","options":{"shuffle":true}}""")
+        assertTrue(r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3)
+        assertTrue(r.plays.last().shuffleContext)
+    }
+
+    /** Said while the song loads, and not again once it plays. */
+    @Test fun shuffleToldWhileTheSongLoadsHoldsForTheNextPlaylist() = Rig(false).use { r ->
+        r.player.stageHandover(items(1, 2, 3), 1, 0, "spotify:playlist:ordered", false, 0)
+        r.player.play()
+        r.settle()
+        r.says(longState(2, 100).replace("\"playing\"", "\"buffering\"").replace("\"shuffle\":false", "\"shuffle\":true"))
+        r.says("""{"type":"playback_changed","status":"playing"}""")
+        assertTrue(r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3)
+        assertTrue(r.plays.last().shuffleContext)
+    }
+
+    /** Turned on and off again while the song loads: off it is. */
+    @Test fun shuffleToldTwiceWhileTheSongLoadsIsTheLastOne() = Rig(false).use { r ->
+        r.player.stageHandover(items(1, 2, 3), 1, 0, "spotify:playlist:ordered", false, 0)
+        r.player.play()
+        r.settle()
+        val loading = longState(2, 100).replace("\"playing\"", "\"buffering\"")
+        r.says(loading.replace("\"shuffle\":false", "\"shuffle\":true"))
+        r.says(loading)
+        r.says("""{"type":"playback_changed","status":"playing"}""")
+        assertFalse(r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3)
+        assertFalse(r.plays.last().shuffleContext)
+    }
+
+    @Test fun shuffleInAnEmptyStateAfterAnOrderedHandoverIsNobodysWish() = Rig(false).use { r ->
+        r.player.stageHandover(items(1, 2, 3), 1, 0, "spotify:playlist:ordered", false, 0)
+        r.player.play()
+        r.settle()
+        r.says(longState(2, 100))
+        r.player.pause()
+        r.says("""{"type":"playback_changed","status":"paused"}""")
+        r.says("""{"type":"playback_state","status":"idle","options":{"shuffle":true}}""")
+        assertFalse(r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3)
+        assertFalse(r.plays.last().shuffleContext)
+    }
+
+    /** With the list goes Smart Shuffle, which was the device's. The plain shuffle is the listener's, and stays. */
+    @Test fun smartShuffleEndsWithTheListAndTheShuffleStays() = Rig(false).use { r ->
+        r.touch((1..12).toList(), at = 3)
+        r.says(longState(4, 100))
+        r.says("""{"type":"options_changed","options":{"shuffle":true,"modes":{"context_enhancement":"RECOMMENDATION"}}}""")
+        assertTrue(dev.lelonio.square.playback.soloist.SoloistShuffle.smart.value)
+        // Paused first: an empty state while it plays is held until the music is known to have stopped.
+        r.player.pause()
+        r.says("""{"type":"playback_changed","status":"paused"}""")
+        r.says("""{"type":"playback_state","status":"idle","options":{"shuffle":false,"modes":{"context_enhancement":"NONE"}}}""")
+        assertFalse(dev.lelonio.square.playback.soloist.SoloistShuffle.smart.value)
+        assertTrue(r.player.shuffleModeEnabled)
+    }
+
+    /**
+     * The rule behind all of these, over any order of messages and taps: the playlist opened next starts as the
+     * button says. The button and the request used to be two values, kept equal by hand in six places.
+     */
+    @Test fun theNextPlaylistAlwaysStartsAsTheButtonSays() {
+        repeat(300) { seed ->
+            val random = kotlin.random.Random(0x525900 + seed)
+            val trace = mutableListOf("seed $seed")
+            Rig(false).use { r ->
+                var id = 100
+                fun song() = r.player.currentMediaItem?.mediaId
+                fun state(status: String, on: Boolean, uri: String?) = """{"type":"playback_state","status":"$status",""" +
+                    (uri?.let { """"item":{"uri":"$it"},""" } ?: "") + """"options":{"shuffle":$on}}"""
+                fun touch(context: String?) {
+                    val first = id; id += 12
+                    r.touch((first until first + 12).toList(), at = random.nextInt(12), context = context)
+                }
+                when (random.nextInt(5)) {
+                    0 -> { trace += "ordered handover"; r.player.stageHandover(items(1, 2, 3, 4), 1, 0, "spotify:playlist:ordered", false, 0); r.player.play() }
+                    1 -> { trace += "shuffled handover"; r.player.stageHandover(items(3, 1, 4, 2), 1, 0, null, true, 0, original = listOf(2, 0, 3, 1)); r.player.play() }
+                    2 -> { trace += "playlist"; touch("spotify:playlist:first") }
+                    3 -> { trace += "search"; touch(null) }
+                    else -> trace += "nothing yet"
+                }
+                r.settle()
+                repeat(1 + random.nextInt(9)) {
+                    val on = random.nextBoolean()
+                    when (random.nextInt(9)) {
+                        0, 1 -> song()?.let { trace += "playing shuffle=$on"; r.says(state("playing", on, it)) }
+                        2 -> song()?.let { trace += "buffering shuffle=$on"; r.says(state("buffering", on, it)) }
+                        3 -> { trace += "options shuffle=$on"; r.says("""{"type":"options_changed","options":{"shuffle":$on}}""") }
+                        4 -> { trace += "plays"; r.says("""{"type":"playback_changed","status":"playing"}""") }
+                        5 -> { trace += "empty shuffle=$on"; r.says(state("idle", on, null)) }
+                        6 -> { trace += "button $on"; r.player.shuffleModeEnabled = on }
+                        7 -> { trace += "playlist"; touch("spotify:playlist:number$id") }
+                        else -> { trace += "search"; touch(null) }
+                    }
+                    r.settle()
+                    trace += "-> ${r.player.shuffleModeEnabled}"
+                }
+                val button = r.player.shuffleModeEnabled
+                val before = r.plays.size
+                touch("spotify:playlist:next")
+                assertEquals("no Play: $trace", before + 1, r.plays.size)
+                assertEquals("$trace", button, r.plays.last().shuffleContext)
+                assertEquals("the button changed by itself: $trace", button, r.player.shuffleModeEnabled)
+            }
+        }
+    }
+
+    /** A state of [uri], or of no song. Null leaves the word out, as Soloist does at times. */
+    private fun word(status: String?, uri: String?, shuffle: Boolean?, smart: String? = null) = listOfNotNull(
+        """"type":"playback_state"""",
+        status?.let { """"status":"$it"""" },
+        uri?.let { """"item":{"uri":"$it","decorations":{"playback":{"duration_ms":200000}}}""" },
+        shuffle?.let { """"options":{"shuffle":$it${smart?.let { mode -> ""","modes":{"context_enhancement":"$mode"}""" }.orEmpty()}}""" },
+    ).joinToString(",", "{", "}")
+
+    private val plays = """{"type":"playback_changed","status":"playing"}"""
+
+    /** Another song of a playlist handed over in order is a Play of its own: shuffled while that one loads. */
+    @Test fun shuffleToldWhileAnotherSongOfTheHandoverLoadsHolds() = Rig(false).use { r ->
+        r.player.stageHandover(items(1, 2, 3, 4, 5, 6), 1, 0, "spotify:playlist:ordered", false, 0)
+        r.player.play()
+        r.settle()
+        r.says(longState(2, 100))
+        r.player.seekTo(4, 0)
+        r.settle()
+        assertEquals(2, r.plays.size)
+        r.says(word("buffering", track(5), true))
+        r.says(plays)
+        assertTrue(r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3)
+        assertTrue(r.plays.last().shuffleContext)
+    }
+
+    /** The same for a playlist opened here, be it told in a state or by itself. */
+    @Test fun shuffleToldWhileAPlaylistLoadsHolds() {
+        listOf(word("buffering", track(24), true), """{"type":"options_changed","options":{"shuffle":true}}""").forEach { told ->
+            Rig(false).use { r ->
+                r.touch((1..12).toList(), at = 3)
+                r.says(longState(4, 100))
+                r.touch((21..32).toList(), at = 3)
+                r.says(told)
+                r.says(plays)
+                assertTrue(told, r.player.shuffleModeEnabled)
+                r.touch((41..52).toList(), at = 3)
+                assertTrue(told, r.plays.last().shuffleContext)
+            }
+        }
+    }
+
+    /** How the device was before our Play got there is nobody's wish, either way. */
+    @Test fun theShuffleOfBeforeToldWhileAPlaylistLoadsIsNobodysWish() {
+        listOf(true, false).forEach { on ->
+            Rig(false).use { r ->
+                r.touch((1..12).toList(), at = 3)
+                r.says(word("playing", track(4), !on))
+                assertEquals(!on, r.player.shuffleModeEnabled)
+                r.player.shuffleModeEnabled = on
+                r.touch((21..32).toList(), at = 3)
+                r.says(word("buffering", track(24), !on))
+                r.says(plays)
+                assertEquals(on, r.player.shuffleModeEnabled)
+                r.touch((41..52).toList(), at = 3)
+                assertEquals(on, r.plays.last().shuffleContext)
+            }
+        }
+    }
+
+    /** Whatever the word that loses the list, and whatever it says of Smart Shuffle. */
+    @Test fun smartShuffleEndsWithTheListHoweverItIsLost() {
+        val smart = dev.lelonio.square.playback.soloist.SoloistShuffle.smart
+        val losses = listOf("""{"type":"track_changed","item":null}""", word("idle", null, null), word("idle", null, true),
+            word("idle", null, true, "RECOMMENDATION"))
+        for (before in listOf("RECOMMENDATION", "NONE")) losses.forEach { loss ->
+            Rig(false).use { r ->
+                r.touch((1..12).toList(), at = 3)
+                r.says(word("playing", track(4), true, before))
+                assertEquals(before == "RECOMMENDATION", smart.value)
+                r.player.pause()
+                r.says("""{"type":"playback_changed","status":"paused"}""")
+                r.says(loss)
+                assertFalse("$before, $loss", smart.value)
+                assertTrue("$before, $loss", r.player.shuffleModeEnabled)
+                // The next press goes from shuffle to Smart Shuffle, and not to off.
+                r.player.cycleShuffle()
+                assertTrue("$before, $loss", smart.value && r.player.shuffleModeEnabled)
+            }
+        }
+    }
+
+    /** No song and no status, where the last status was a song about to come. */
+    @Test fun shuffleSurvivesAnEmptyStateWithNoStatus() = Rig(false).use { r ->
+        r.says("""{"type":"options_changed","options":{"shuffle":true}}""")
+        r.says("""{"type":"playback_changed","status":"buffering"}""")
+        r.disconnect()
+        r.reconnect()
+        r.says(word(null, null, false))
+        assertTrue(r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3)
+        assertTrue(r.plays.last().shuffleContext)
+    }
+
+    /**
+     * Over any order of things the button says what was chosen last, here or on a PC. The device here has a shuffle of
+     * its own, which our Plays and our button change only once they get there: until then it tells the one of before.
+     */
+    @Test fun theButtonSaysWhatWasChosenLast() {
+        repeat(300) { seed ->
+            val random = kotlin.random.Random(0x525A00 + seed)
+            val trace = mutableListOf("seed $seed")
+            Rig(false).use { r ->
+                val r0 = r.player
+                var device = false
+                var chosen = false
+                var loading = false
+                var held = false // a song is on the device
+                var named = false // and it has said which
+                var id = 100
+                var seenPlays = 0
+                var seenSent = r.sent.size
+                val onItsWay = ArrayDeque<Boolean>()
+                fun song() = requireNotNull(r0.currentMediaItem).mediaId
+                /** What went out of here, for the device to get later. */
+                fun gone() {
+                    r.settle()
+                    r.sent.drop(seenSent).forEach { if ("set_shuffle" in it) onItsWay += "true" in it }
+                    seenSent = r.sent.size
+                    r.plays.drop(seenPlays).forEach { onItsWay += it.shuffleContext && it.orderedRepeat == null; loading = true; held = true; named = false }
+                    seenPlays = r.plays.size
+                }
+                fun arrives() { onItsWay.lastOrNull()?.let { device = it }; onItsWay.clear() }
+                fun starts() {
+                    arrives()
+                    r.says(if (named && random.nextBoolean()) plays else word("playing", song(), device))
+                    loading = false
+                    named = true
+                }
+                fun open() {
+                    val first = id; id += 12
+                    r.touch((first until first + 12).toList(), at = random.nextInt(12), context = "spotify:playlist:number$first")
+                }
+                when (random.nextInt(4)) {
+                    0 -> { trace += "ordered handover"; r0.stageHandover(items(1, 2, 3, 4, 5, 6), 1, 0, "spotify:playlist:ordered", false, 0); r0.play() }
+                    1 -> { trace += "shuffled handover"; chosen = true
+                        r0.stageHandover(items(3, 1, 6, 4, 2, 5), 1, 0, "spotify:playlist:ordered", true, 0, original = listOf(2, 0, 5, 3, 1, 4)); r0.play() }
+                    else -> { trace += "playlist"; open() }
+                }
+                gone()
+                repeat(3 + random.nextInt(10)) {
+                    when (random.nextInt(10)) {
+                        0, 1 -> if (held) { trace += "starts"; starts() }
+                        2 -> if (held && loading) { trace += "loads, shuffle $device"; r.says(word("buffering", song(), device)); named = true }
+                        3 -> { trace += "what is on its way arrives"; arrives() }
+                        4, 5 -> if (held) {
+                            arrives()
+                            // Told first as our Play left it: else nobody could tell the two apart.
+                            if (loading) r.says(word("buffering", song(), device))
+                            named = true
+                            device = !device
+                            chosen = device
+                            val alone = random.nextBoolean()
+                            trace += "a PC says shuffle $device" + (if (loading) " while it loads" else "") + if (alone) ", told alone" else ""
+                            r.says(if (alone) """{"type":"options_changed","options":{"shuffle":$device}}"""
+                                else word(if (loading) "buffering" else "playing", song(), device))
+                        }
+                        6 -> { chosen = random.nextBoolean(); trace += "button $chosen"; r0.shuffleModeEnabled = chosen }
+                        7 -> { trace += "another playlist"; open() }
+                        8 -> if (held) (r0.currentMediaItemIndex + 2 + random.nextInt(3)).takeIf { it < r0.mediaItemCount }?.let {
+                            trace += "song $it"; r0.seekTo(it, 0)
+                        }
+                        else -> if (held && !loading) {
+                            arrives()
+                            r0.pause()
+                            r.says("""{"type":"playback_changed","status":"paused"}""")
+                            if (random.nextBoolean()) { r.disconnect(); r.reconnect() }
+                            device = random.nextInt(4) == 0
+                            trace += "a new process, shuffle $device"
+                            r.says(word("idle", null, device))
+                            held = false
+                            gone()
+                            if (random.nextBoolean()) { trace += "play"; r0.play() }
+                        }
+                    }
+                    gone()
+                    assertEquals("$trace", chosen, r0.shuffleModeEnabled)
+                }
+                val before = r.plays.size
+                open()
+                assertEquals("no Play: $trace", before + 1, r.plays.size)
+                assertEquals("$trace", chosen, r.plays.last().shuffleContext)
+            }
+        }
+    }
+
+    /** A process with no song says how it was born, not what anybody chose. */
+    @Test fun shuffleSurvivesAnEmptyStateAfterAReconnect() = Rig(false).use { r ->
+        r.touch((1..12).toList(), at = 3)
+        r.says(longState(4, 100))
+        r.player.shuffleModeEnabled = true
+        r.settle()
+        r.player.pause()
+        r.says("""{"type":"playback_changed","status":"paused"}""")
+        r.disconnect()
+        r.reconnect()
+        r.says("""{"type":"playback_state","status":"idle","is_active":false,"options":{"shuffle":false}}""")
+        assertTrue("the button forgets the choice", r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3)
+        assertTrue(r.plays.last().shuffleContext)
+    }
+
+    /** A list that came shuffled, with no order to go back to: turned on from a PC it is on already. */
+    @Test fun aListThatCameShuffledIsNotShuffledAgain() = live { r, _ ->
+        val order = listOf(5, 2, 8, 1, 7, 3, 6, 4)
+        r.player.stageHandover(items(*order.toIntArray()), 1, 0, null, true, 0, original = null)
+        r.player.play()
+        r.waitMs(6_000)
+        r.says(longState(2, 100))
+        val before = r.shown()
+        assertEquals(1, r.player.currentMediaItemIndex)
+        r.says("""{"type":"options_changed","options":{"shuffle":true}}""")
+        assertEquals(1, r.player.currentMediaItemIndex)
+        assertEquals(before, r.shown())
+        assertTrue(r.player.shuffleModeEnabled)
+        r.says("""{"type":"options_changed","options":{"shuffle":false}}""")
+        assertFalse("turned off from the PC", r.player.shuffleModeEnabled)
+    }
+
+    /** One message for both: the queue goes over to Smart Shuffle with the button. */
+    @Test fun smartShuffleFromAPcChangesTheQueueInTheSameWord() = Rig(false).use { r ->
+        r.player.stageHandover(items(1, 2, 3), 1, 0, "spotify:playlist:ordered", false, 0)
+        r.player.play()
+        r.settle()
+        r.says(longState(2, 100))
+        assertFalse(r.player.showsSoloistQueue)
+        r.says("""{"type":"options_changed","options":{"shuffle":true,"modes":{"context_enhancement":"RECOMMENDATION"}}}""")
+        assertTrue(r.player.shuffleModeEnabled)
+        assertTrue(r.player.showsSoloistQueue)
+    }
+
+    /** Before any song: what the button shows is what the first Play asks for. */
+    @Test fun shuffleToldBeforeTheFirstSongHoldsForIt() = Rig(false).use { r ->
+        r.says("""{"type":"options_changed","options":{"shuffle":true}}""")
+        assertTrue(r.player.shuffleModeEnabled)
+        r.touch((1..12).toList(), at = 3)
+        assertTrue(r.plays.last().shuffleContext)
+    }
+
     // ------------------------------------------------------------ the six protections no test saw (review of giro 8)
 
     /** A repeating search is filled again at half: neither at each song nor only once it is empty. */

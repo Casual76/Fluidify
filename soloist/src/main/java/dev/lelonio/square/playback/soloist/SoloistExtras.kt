@@ -35,9 +35,7 @@ object SoloistContexts {
      * Keep the original Spotify link, including stations, liked songs and shows.
      * Only the app's placeholders lack a context the official player can resolve.
      */
-    fun spotifyContext(appContext: String?): String? = appContext?.takeUnless { uri ->
-        uri.isBlank() || uri.startsWith("spotify:internal:") || uri == "spotify:web-api"
-    }
+    fun spotifyContext(appContext: String?): String? = dev.lelonio.square.data.playableContext(appContext)
 
     /** Smart Shuffle is Spotify's for playlists only (as in its app). */
     fun smartShuffleOffered(context: String?): Boolean = context?.startsWith("spotify:playlist:") == true && context != DJ_URI
@@ -261,6 +259,29 @@ object Jam {
 
     private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
     private fun JsonObject.bool(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull
+}
+
+/**
+ * What the device says of its shuffle, for what it is worth. While a song loads its word may still be how it was before
+ * our Play or our button got there, which is nobody's choice; any other word that is not what we asked for is one.
+ */
+internal class DeviceShuffle {
+    /** What we asked for last, or what it has said since. Off at first: that is how a process is born. */
+    private var on = false
+    /** It was, or may have been, the other way when we asked, and has not said it is as asked yet. */
+    private var late = false
+
+    fun ask(on: Boolean) {
+        late = late || on != this.on
+        this.on = on
+    }
+
+    /** False for the word of before. [loading]: our Play does not play yet. [sent]: it has left. */
+    fun counts(said: Boolean, loading: Boolean, sent: Boolean): Boolean {
+        late = loading && said != on && (late || !sent)
+        if (!late) on = said
+        return !late
+    }
 }
 
 /**
