@@ -12,10 +12,17 @@ Agganciata la R39 `d5aacc8d` (`v4.0.0-r39`), [rapporto](engine/R39.md). Nessun a
 
 **FY-88 c'è ancora**, il rimedio resta. Passi e immagine mandati all'engine.
 
+**Ramo `t3/fluidify-audio-20-12`** (`f0f91f9e`, su origin, **non unito**: aspetta la revisione). Tre difetti emersi dalle revisioni vecchie, ognuno riprodotto prima con una prova che cade:
+- `d54dedd1`: dopo una chiamata Fluidify poteva tenersi il controllo dell'audio senza suonare;
+- `48ac7570`: il casuale si spegneva aprendo una lista dopo il passaggio da librespot a Soloist;
+- `f0f91f9e`: la ripresa da un altro dispositivo poteva chiedere a Spotify un contesto `spotify:internal:`.
+
+Prove mirate verdi. Revisione di Astra high in sola lettura partita alle 16:15 circa: `node:delegated-task:command%3Amcp%3Ac35191e5-16c4-4711-aeeb-5cc9c52779be%3Adelegate-task%3Arev-fluidify-audio-20-12-astra-1`.
+
 **Da fare, in quest'ordine:**
-1. controllo dell'audio non rilasciato dopo una chiamata (`AudioFocusController`), prove e correzione scritte, da eseguire;
-2. casuale che potrebbe spegnersi aprendo una playlist dopo il passaggio da librespot, prova scritta, da eseguire;
-3. minori delle revisioni vecchie: avviso di troppo alle AirPods nella richiesta dell'audio, segnaposto del contesto in `resume_here`, contrasto dei tasti attivi del lettore sul tablet;
+1. esito della revisione, ritocchi, unione del ramo;
+2. R39.1 quando arriva, poi la serie completa una volta sola e la E4 per la prova sul telefono;
+3. minore ancora aperto: `requestFocus` avvisa le AirPods anche per un play nostro. Il contrasto dei tasti sul tablet è stato controllato nel codice: infondato, `primaryContainer` qui è la pellicola dei riquadri;
 4. novità chieste da noi e ora disponibili: maniglia della coda, download interrompibili, interruttori e dialoghi dell'orologio. Le tinte sopra le foto sono una scelta di Alessio.
 
 **VM.** Tolta anche `rev-soloist8-finali`. Archivio: `/home/builder/archivio-worktree/periodica-20261220-112153Z-1/02-7d35b3863c86.tar.gz`.
