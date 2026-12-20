@@ -12,16 +12,18 @@ Agganciata la R39 `d5aacc8d` (`v4.0.0-r39`), [rapporto](engine/R39.md). Nessun a
 
 **FY-88 c'è ancora**, il rimedio resta. Passi e immagine mandati all'engine.
 
-**Ramo `t3/fluidify-audio-20-12`** (`f0f91f9e`, su origin, **non unito**: aspetta la revisione). Tre difetti emersi dalle revisioni vecchie, ognuno riprodotto prima con una prova che cade:
-- `d54dedd1`: dopo una chiamata Fluidify poteva tenersi il controllo dell'audio senza suonare;
-- `48ac7570`: il casuale si spegneva aprendo una lista dopo il passaggio da librespot a Soloist;
-- `f0f91f9e`: la ripresa da un altro dispositivo poteva chiedere a Spotify un contesto `spotify:internal:`.
+**Audio, casuale e contesti: unito** (`330401cb`, dal ramo `t3/fluidify-audio-20-12`). [Verbale](revisioni/AUDIO-20-12.md), sei controlli indipendenti, l'ultimo «da unire».
+- Dopo una chiamata riprende un solo lettore, e Fluidify non si tiene il controllo dell'audio senza suonare.
+- Il casuale scelto, dal telefono o dal PC, vale per la playlist aperta dopo, anche dopo il passaggio da librespot a Soloist.
+- Non si chiedono più a Spotify i contesti inventati dai lettori (`spotify:internal:` e simili).
 
-Prove mirate verdi. Revisione di Astra high in sola lettura partita alle 16:15 circa: `node:delegated-task:command%3Amcp%3Ac35191e5-16c4-4711-aeeb-5cc9c52779be%3Adelegate-task%3Arev-fluidify-audio-20-12-astra-1`.
+Prove mirate verdi sul codice unito: 577 dell'app, 302 di Soloist, 66 del core, 204 dell'orologio. Niente è stato ancora provato su un telefono.
+
+**Da guardare sul telefono:** una chiamata vera con le AirPods, il casuale cambiato dal PC, e nel registro di Soloist il valore di `shuffle` nel primo stato dopo il Play di una ricerca (T2). Annotati nel verbale e non corretti: T2, T4, T7, W1, W2.
 
 **Da fare, in quest'ordine:**
-1. esito della revisione, ritocchi, unione del ramo;
-2. R39.1 quando arriva, poi la serie completa una volta sola e la E4 per la prova sul telefono;
+1. R39.1 quando arriva, poi la serie completa una volta sola e la E4 per la prova sul telefono;
+2. le prove sul telefono qui sopra, nella finestra chiesta all'engine;
 3. minore ancora aperto: `requestFocus` avvisa le AirPods anche per un play nostro. Il contrasto dei tasti sul tablet è stato controllato nel codice: infondato, `primaryContainer` qui è la pellicola dei riquadri;
 4. novità chieste da noi e ora disponibili: maniglia della coda, download interrompibili, interruttori e dialoghi dell'orologio. Le tinte sopra le foto sono una scelta di Alessio.
 
