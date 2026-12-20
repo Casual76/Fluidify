@@ -27,6 +27,10 @@ Prove mirate verdi sul codice unito: 577 dell'app, 302 di Soloist, 66 del core, 
 3. minore ancora aperto: `requestFocus` avvisa le AirPods anche per un play nostro. Il contrasto dei tasti sul tablet è stato controllato nel codice: infondato, `primaryContainer` qui è la pellicola dei riquadri;
 4. novità chieste da noi e ora disponibili: maniglia della coda, download interrompibili, interruttori e dialoghi dell'orologio. Le tinte sopra le foto sono una scelta di Alessio.
 
+**R40 · ST-07, testata nativa dell'engine per playlist, album e artisti** (la vuole Alessio, 20/12). [Risposta e specifica](engine/ST-07.md) mandate all'engine. Intanto `PlaylistScreen.kt` non si riscrive. Da decidere con Alessio: quali tasti restano a testata chiusa quando manca spazio.
+
+**Difetto nostro trovato leggendo, minore:** nella pagina dei file sul telefono «Condividi» c'è e manda un link a Spotify che non porta a niente (`openLinkOf("local:files")`). Va nascosto, barra e menu.
+
 **VM.** Tolta anche `rev-soloist8-finali`. Archivio: `/home/builder/archivio-worktree/periodica-20261220-112153Z-1/02-7d35b3863c86.tar.gz`.
 
 ## 19 dicembre 2026 · Pulizia del disco della VM
