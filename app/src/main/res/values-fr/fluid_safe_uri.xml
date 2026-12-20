@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Engine R39: the notice when no app on the phone opens a link. The engine has it in English and Italian only. -->
+    <string name="fluid_safe_uri_no_app">Aucune application n’ouvre ce lien</string>
+</resources>

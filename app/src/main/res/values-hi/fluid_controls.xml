@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Engine R39 (FY-79): TalkBack's state of a button that is loading, and the name of a title that opens a menu. The engine has them in English and Italian only. -->
+    <string name="fluid_controls_in_progress">जारी है</string>
+    <string name="fluid_title_selector_open">विकल्प दिखाएँ</string>
+</resources>

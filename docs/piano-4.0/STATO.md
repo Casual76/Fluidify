@@ -2,6 +2,22 @@
 
 Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
+## 20 dicembre 2026 · Fluid Engine R39
+
+Agganciata la R39 `d5aacc8d` (`v4.0.0-r39`), [rapporto](engine/R39.md). Nessun adattamento al codice dell'app. Tradotte nelle altre sei lingue le sette parole nuove che Fluidify può mostrare.
+
+**Prove.** Le quattro cadute della serie intera erano difetti nostri, già presenti con la R38: thread di `Dispatchers.IO` fermi in `ProfileReport.kt` e `Soloist` unico fra le prove. Corretti e verificati con lotti brevi. La serie completa tutta verde manca ancora e si rifà col lavoro successivo. Nessuna installazione, nessuna pubblicazione.
+
+**FY-88 c'è ancora**, il rimedio resta. Passi e immagine mandati all'engine.
+
+**Da fare, in quest'ordine:**
+1. controllo dell'audio non rilasciato dopo una chiamata (`AudioFocusController`), prove e correzione scritte, da eseguire;
+2. casuale che potrebbe spegnersi aprendo una playlist dopo il passaggio da librespot, prova scritta, da eseguire;
+3. minori delle revisioni vecchie: avviso di troppo alle AirPods nella richiesta dell'audio, segnaposto del contesto in `resume_here`, contrasto dei tasti attivi del lettore sul tablet;
+4. novità chieste da noi e ora disponibili: maniglia della coda, download interrompibili, interruttori e dialoghi dell'orologio. Le tinte sopra le foto sono una scelta di Alessio.
+
+**VM.** Tolta anche `rev-soloist8-finali`. Archivio: `/home/builder/archivio-worktree/periodica-20261220-112153Z-1/02-7d35b3863c86.tar.gz`.
+
 ## 19 dicembre 2026 · Pulizia del disco della VM
 
 Chiesta da Alessio, fatta dal coordinatore dell'engine, che ne ha comunicato l'esito. Tolte le 18 copie di lavoro di Fluidify in `/home/builder/.t3/worktrees/Fluidify/`, circa 49 GB. Restano la copia principale `/home/builder/projects/Fluidify` e tutti i rami e tag.

@@ -17,6 +17,12 @@ class FluidLabelsTranslationsTest {
     @Test
     fun `the confirmation's dismiss label has complete translations`() = checkEngineFile("fluid_confirmation.xml")
 
+    /** Engine R39 (FY-76, FY-79): what TalkBack says on a loading button and on a message's icon, and the link no app opens. */
+    @Test
+    fun `loading buttons, message tones and unopened links have complete translations`() {
+        for (file in listOf("fluid_controls.xml", "fluid_tones.xml", "fluid_safe_uri.xml")) checkEngineFile(file)
+    }
+
     @Test
     fun `component words and Soloist are present in every app language`() {
         val locales = AppLanguages.map { it.first }.filterNot { it.isEmpty() || it == "en" }
