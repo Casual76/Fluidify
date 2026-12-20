@@ -87,6 +87,21 @@ Revisore nuovo, sulla sola differenza `94d82534..d92674df`. **Verdetto: da non u
 
 **Resta ambiguo, e non si può decidere dal codice:** un PC che cambia il casuale prima che il dispositivo abbia confermato il nostro Play. Conta la prima parola detta a brano avviato.
 
+## Sesto controllo
+
+Revisore nuovo, su `d92674df..129e3eb3` e sull'insieme da `94d82534`. **Verdetto: da unire.** V1, V2 e V3 chiusi, nessuna regressione nuova alta o media.
+
+Prove larghe verdi: 577 dell'app, 302 di Soloist (15 saltate). Core (66) e orologio (204, 1 saltata) invariati dal giro 5 e già verdi.
+
+**Annotati, già presenti prima del ramo e mai visti su un telefono:**
+
+| N. | Che cosa | Quando deciderlo |
+|---|---|---|
+| W1 | Brano in caricamento con casuale acceso, poi uno stato senza brano né `status` col casuale spento: il tasto si spegne | Se il registro del telefono mostra quel messaggio |
+| W2 | Smart Shuffle acceso dal PC mentre la playlist carica, detto una volta sola e da solo: parte il casuale normale, non Smart Shuffle | Con T7, insieme |
+
+**Limite della prova di fondo:** prima di ogni cambio dal PC durante il caricamento, il dispositivo simulato conferma sempre il nostro Play. Il caso senza conferma è quello ambiguo detto sopra.
+
 ## Sulle prove di prima
 
 - `shuffleTurnedOffAfterAHandoverStaysOff` passa anche senza la correzione: è una guardia generale, non la dimostra.
