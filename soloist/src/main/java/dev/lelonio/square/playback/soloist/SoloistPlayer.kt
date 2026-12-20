@@ -1987,6 +1987,8 @@ class SoloistPlayer(
         if (resume != null) abandonResume()
         blockedAt = null
         handoverWaitsForPlay = false
+        // Librespot's list came already in its order, so nothing was to be shuffled. This one is new: as the button says.
+        if (handoverOrder) requestedShuffle = shuffle
         handoverOrder = false
         rowsAlone = false
         clearSelection()

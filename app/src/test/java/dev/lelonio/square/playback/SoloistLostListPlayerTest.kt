@@ -4268,6 +4268,47 @@ class SoloistLostListPlayerTest {
         assertEquals(1, r.plays.size)
     }
 
+    /** Shuffle was on when librespot gave way: the playlist opened next is shuffled as well, as the button says. */
+    @Test fun aPlaylistOpenedAfterAShuffledHandoverIsShuffled() = live { r, d ->
+        val order = listOf(5, 2, 8, 1, 7, 3, 6, 4)
+        r.player.stageHandover(items(*order.toIntArray()), 1, 0, null, true, 0, original = order.map { it - 1 })
+        r.player.play()
+        r.waitMs(6_000)
+        assertEquals(track(2), d.uri)
+        assertTrue(r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3)
+        r.waitMs(6_000)
+        assertEquals(track(24), d.uri)
+        assertTrue("shuffle lost by opening a playlist after the handover", d.shuffle)
+        assertTrue(r.player.shuffleModeEnabled)
+    }
+
+    /** The same with a search, which the app shuffles by itself. */
+    @Test fun aSearchOpenedAfterAShuffledHandoverIsShuffled() = live { r, _ ->
+        r.player.stageHandover(items(3, 1, 2), 0, 0, null, true, 0, original = listOf(2, 0, 1))
+        r.player.play()
+        r.waitMs(6_000)
+        val search = (21..40).toList()
+        r.touch(search, at = 3, context = null)
+        r.waitMs(6_000)
+        assertTrue(r.player.shuffleModeEnabled)
+        assertEquals(search.map(::track).toSet(), r.shown().toSet())
+        assertNotEquals(search.map(::track), r.shown())
+    }
+
+    /** Turned off after the handover, it stays off for the playlist opened next. */
+    @Test fun shuffleTurnedOffAfterAHandoverStaysOff() = live { r, d ->
+        r.player.stageHandover(items(3, 1, 2), 0, 0, null, true, 0, original = listOf(2, 0, 1))
+        r.player.play()
+        r.waitMs(6_000)
+        r.player.shuffleModeEnabled = false
+        r.settle()
+        r.touch((21..32).toList(), at = 3)
+        r.waitMs(6_000)
+        assertEquals(track(24), d.uri)
+        assertFalse(d.shuffle || r.player.shuffleModeEnabled)
+    }
+
     // ------------------------------------------------------------ the six protections no test saw (review of giro 8)
 
     /** A repeating search is filled again at half: neither at each song nor only once it is empty. */
