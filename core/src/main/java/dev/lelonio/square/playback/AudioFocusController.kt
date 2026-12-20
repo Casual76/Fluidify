@@ -76,7 +76,7 @@ class AudioFocusController(
         }
         // Playing by its own word while the end of the call is told around: no second play after it. Not told yet
         // it is still held back, and an echo of its engine does not use up the resume.
-        if (!isPlaybackSuppressed) {
+        if (takeBack || !isPlaybackSuppressed) {
             shared.suspended.remove(this)
             if (shared.resume === this) shared.resume = null
         }

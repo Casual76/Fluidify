@@ -4387,6 +4387,97 @@ class SoloistLostListPlayerTest {
         assertTrue(r.plays.last().shuffleContext)
     }
 
+    /** Turned on and off again while the song loads: off it is. */
+    @Test fun shuffleToldTwiceWhileTheSongLoadsIsTheLastOne() = Rig(false).use { r ->
+        r.player.stageHandover(items(1, 2, 3), 1, 0, "spotify:playlist:ordered", false, 0)
+        r.player.play()
+        r.settle()
+        val loading = longState(2, 100).replace("\"playing\"", "\"buffering\"")
+        r.says(loading.replace("\"shuffle\":false", "\"shuffle\":true"))
+        r.says(loading)
+        r.says("""{"type":"playback_changed","status":"playing"}""")
+        assertFalse(r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3)
+        assertFalse(r.plays.last().shuffleContext)
+    }
+
+    @Test fun shuffleInAnEmptyStateAfterAnOrderedHandoverIsNobodysWish() = Rig(false).use { r ->
+        r.player.stageHandover(items(1, 2, 3), 1, 0, "spotify:playlist:ordered", false, 0)
+        r.player.play()
+        r.settle()
+        r.says(longState(2, 100))
+        r.player.pause()
+        r.says("""{"type":"playback_changed","status":"paused"}""")
+        r.says("""{"type":"playback_state","status":"idle","options":{"shuffle":true}}""")
+        assertFalse(r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3)
+        assertFalse(r.plays.last().shuffleContext)
+    }
+
+    /** With the list goes Smart Shuffle, which was the device's. The plain shuffle is the listener's, and stays. */
+    @Test fun smartShuffleEndsWithTheListAndTheShuffleStays() = Rig(false).use { r ->
+        r.touch((1..12).toList(), at = 3)
+        r.says(longState(4, 100))
+        r.says("""{"type":"options_changed","options":{"shuffle":true,"modes":{"context_enhancement":"RECOMMENDATION"}}}""")
+        assertTrue(dev.lelonio.square.playback.soloist.SoloistShuffle.smart.value)
+        // Paused first: an empty state while it plays is held until the music is known to have stopped.
+        r.player.pause()
+        r.says("""{"type":"playback_changed","status":"paused"}""")
+        r.says("""{"type":"playback_state","status":"idle","options":{"shuffle":false,"modes":{"context_enhancement":"NONE"}}}""")
+        assertFalse(dev.lelonio.square.playback.soloist.SoloistShuffle.smart.value)
+        assertTrue(r.player.shuffleModeEnabled)
+    }
+
+    /**
+     * The rule behind all of these, over any order of messages and taps: the playlist opened next starts as the
+     * button says. The button and the request used to be two values, kept equal by hand in six places.
+     */
+    @Test fun theNextPlaylistAlwaysStartsAsTheButtonSays() {
+        repeat(300) { seed ->
+            val random = kotlin.random.Random(0x525900 + seed)
+            val trace = mutableListOf("seed $seed")
+            Rig(false).use { r ->
+                var id = 100
+                fun song() = r.player.currentMediaItem?.mediaId
+                fun state(status: String, on: Boolean, uri: String?) = """{"type":"playback_state","status":"$status",""" +
+                    (uri?.let { """"item":{"uri":"$it"},""" } ?: "") + """"options":{"shuffle":$on}}"""
+                fun touch(context: String?) {
+                    val first = id; id += 12
+                    r.touch((first until first + 12).toList(), at = random.nextInt(12), context = context)
+                }
+                when (random.nextInt(5)) {
+                    0 -> { trace += "ordered handover"; r.player.stageHandover(items(1, 2, 3, 4), 1, 0, "spotify:playlist:ordered", false, 0); r.player.play() }
+                    1 -> { trace += "shuffled handover"; r.player.stageHandover(items(3, 1, 4, 2), 1, 0, null, true, 0, original = listOf(2, 0, 3, 1)); r.player.play() }
+                    2 -> { trace += "playlist"; touch("spotify:playlist:first") }
+                    3 -> { trace += "search"; touch(null) }
+                    else -> trace += "nothing yet"
+                }
+                r.settle()
+                repeat(1 + random.nextInt(9)) {
+                    val on = random.nextBoolean()
+                    when (random.nextInt(9)) {
+                        0, 1 -> song()?.let { trace += "playing shuffle=$on"; r.says(state("playing", on, it)) }
+                        2 -> song()?.let { trace += "buffering shuffle=$on"; r.says(state("buffering", on, it)) }
+                        3 -> { trace += "options shuffle=$on"; r.says("""{"type":"options_changed","options":{"shuffle":$on}}""") }
+                        4 -> { trace += "plays"; r.says("""{"type":"playback_changed","status":"playing"}""") }
+                        5 -> { trace += "empty shuffle=$on"; r.says(state("idle", on, null)) }
+                        6 -> { trace += "button $on"; r.player.shuffleModeEnabled = on }
+                        7 -> { trace += "playlist"; touch("spotify:playlist:number$id") }
+                        else -> { trace += "search"; touch(null) }
+                    }
+                    r.settle()
+                    trace += "-> ${r.player.shuffleModeEnabled}"
+                }
+                val button = r.player.shuffleModeEnabled
+                val before = r.plays.size
+                touch("spotify:playlist:next")
+                assertEquals("no Play: $trace", before + 1, r.plays.size)
+                assertEquals("$trace", button, r.plays.last().shuffleContext)
+                assertEquals("the button changed by itself: $trace", button, r.player.shuffleModeEnabled)
+            }
+        }
+    }
+
     /** A process with no song says how it was born, not what anybody chose. */
     @Test fun shuffleSurvivesAnEmptyStateAfterAReconnect() = Rig(false).use { r ->
         r.touch((1..12).toList(), at = 3)

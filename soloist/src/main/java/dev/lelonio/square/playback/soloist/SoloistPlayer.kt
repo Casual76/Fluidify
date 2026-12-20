@@ -362,7 +362,8 @@ class SoloistPlayer(
             queue.cycles = value == "context"
         }
     private var requestedRepeat = Player.REPEAT_MODE_OFF
-    private var requestedShuffle = false
+    /** What a Play from here asks for: what the button says, but for the order librespot handed over, which is made already. */
+    private val requestedShuffle get() = shuffle && !handoverOrder
 
     /** The device's own shuffle since the last Play, while the list is one of the app's. Null until it says. */
     private var deviceShuffle: Boolean? = null
@@ -1154,15 +1155,15 @@ class SoloistPlayer(
             is SoloistEvent.PlaybackState -> event.options
             else -> null
         }
+        // A whole state with no song is a process that has just started, or lost its list: its shuffle is nobody's
+        // choice. A change told by itself is one, song or not.
+        val blank = event is SoloistEvent.PlaybackState && event.item == null &&
+            (event.status ?: queue.status).let { it != "playing" && it != "buffering" }
         // A playlist librespot handed over in its order is the device's own, and our Play turned the shuffle off:
         // a device that says otherwise, be it in its first word of the song, was told so by somebody. From there
         // on the order is the device's. Settled here, so the queue and the button go by the same rule.
-        if (handoverOrder && !managed && starting?.request?.internalList != true && said?.shuffle != null) {
-            if (said.shuffle != (deviceShuffle ?: false)) {
-                handoverOrder = false
-                // Now, and not once it plays: said while the song loads, it may not be said again.
-                requestedShuffle = said.shuffle
-            }
+        if (handoverOrder && !managed && !blank && starting?.request?.internalList != true && said?.shuffle != null) {
+            if (said.shuffle != (deviceShuffle ?: false)) handoverOrder = false
             deviceShuffle = said.shuffle
         }
         val preserveOrder = handoverOrder || managed || starting?.request?.internalList == true
@@ -1228,18 +1229,16 @@ class SoloistPlayer(
                 deviceShuffle = options.shuffle
                 if (changed && options.shuffle != shuffle) shuffleHere(options.shuffle)
             }
-            // A whole state with no song is a process that has just started, or lost its list: its options are nobody's
-            // choice. A change told by itself is one, song or not.
-            val blank = event is SoloistEvent.PlaybackState && queue.current == null
-            if (!preserveOrder && !blank) {
-                if (starting == null && options.shuffle != null && options.shuffle != shuffle) {
+            if (!preserveOrder) {
+                smart = options.smartShuffle ?: smart
+                // While a Play of ours loads, the device may still say how it was before it: its word counts once the
+                // song plays. Not so for a list handed over, whose Play asks for no shuffle whatever the button says.
+                val asking = starting?.let { it.request.orderedRepeat == null } == true
+                if (!blank && !asking && options.shuffle != null && options.shuffle != shuffle) {
                     if (options.shuffle) queue.rememberOrder() else queue.forgetOrder()
+                    shuffle = options.shuffle
                     checkSoon()
                 }
-                shuffle = options.shuffle ?: shuffle
-                smart = options.smartShuffle ?: smart
-                // Turned on or off on a PC, it is what the next Play from here asks for too.
-                if (starting == null) requestedShuffle = shuffle
             }
             options.repeat?.let(::repeated)
             SoloistShuffle.smart.value = smart
@@ -1589,7 +1588,6 @@ class SoloistPlayer(
         handoverOrder = true
         lastTransport = false
         shuffle = shuffled
-        requestedShuffle = false // the handover already supplied playback order
         requestedRepeat = repeatMode
         smart = false
         repeat = repeatName(repeatMode)
@@ -1997,8 +1995,6 @@ class SoloistPlayer(
         if (resume != null) abandonResume()
         blockedAt = null
         handoverWaitsForPlay = false
-        // Librespot's list came already in its order, so nothing was to be shuffled. This one is new: as the button says.
-        if (handoverOrder) requestedShuffle = shuffle
         handoverOrder = false
         rowsAlone = false
         clearSelection()
@@ -2190,7 +2186,6 @@ class SoloistPlayer(
             return shuffleHere(nextShuffle)
         }
         if (nextShuffle) queue.rememberOrder() else queue.forgetOrder()
-        requestedShuffle = nextShuffle
         handoverOrder = false
         shuffle = nextShuffle
         smart = nextSmart
@@ -2221,7 +2216,6 @@ class SoloistPlayer(
             if (!on) queue.shuffle(false)
             if (on && !queue.shuffled) queue.shuffle(true)
         }
-        requestedShuffle = on
         handoverOrder = false
         shuffle = on
         smart = false

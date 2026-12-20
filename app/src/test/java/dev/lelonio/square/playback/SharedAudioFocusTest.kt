@@ -296,6 +296,28 @@ class SharedAudioFocusTest {
         } finally { other.release(); resuming.focus.release() }
     }
 
+    /** The listener's own play, before the player has heard that the call is over: it takes the place of the resume. */
+    @Test fun aPlayWhileTheEndOfTheCallIsToldIsNotFollowedByAResume() {
+        val resuming = Client()
+        var play = false
+        val other = AudioFocusController(app, onPause = {}, onResume = {},
+            onDuck = { if (!it && play) { play = false; assertTrue(resuming.focus.requestFocus()) } })
+        try {
+            assertTrue(other.requestFocus())
+            assertTrue(resuming.focus.requestFocus())
+            val owner = audio.lastAudioFocusRequest.listener
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            play = true
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            assertFalse(play)
+            assertEquals(0, resuming.resumes)
+            assertFalse(resuming.focus.isPlaybackSuppressed)
+            assertNull(audio.lastAbandonedAudioFocusRequest)
+            resuming.focus.abandonFocus()
+            assertSame(audio.lastAudioFocusRequest.audioFocusRequest, audio.lastAbandonedAudioFocusRequest)
+        } finally { other.release(); resuming.focus.release() }
+    }
+
     @Test fun disconnectDuringACallCancelsResumeForAllOutputs() {
         val players = List(2) { Client() }
         try {
