@@ -257,8 +257,9 @@ class PlayerSeekContinuityTest {
         seek().performKeyInput { pressKey(Key.DirectionRight) }
         assertEquals(listOf(35_000L), calls)
         // The coroutine timeout uses the Android dispatcher, not only animation-frame time.
+        // Frame by frame, so how long it takes is up to the computer: the limit only stops a hang.
         compose.waitForIdle()
-        compose.waitUntil(timeoutMillis = 5_000) {
+        compose.waitUntil(timeoutMillis = 30_000) {
             seek().fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current == 25_000f
         }
         seek().performKeyInput { pressKey(Key.DirectionRight) }

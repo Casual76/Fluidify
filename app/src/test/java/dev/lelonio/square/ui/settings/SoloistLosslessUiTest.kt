@@ -28,6 +28,7 @@ import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.lelonio.square.FluidifyExperiments
 import dev.lelonio.square.data.QualityStore
+import dev.lelonio.square.playback.soloist.Soloist
 import dev.lelonio.square.playback.soloist.SoloistDownloads
 import dev.lelonio.square.playback.soloist.SoloistSettings
 import dev.lelonio.square.playback.soloist.SoloistRuntime
@@ -41,6 +42,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -53,6 +55,13 @@ class SoloistLosslessUiTest {
         // Robolectric doesn't install native libraries. Supply the same empty
         // directory as the service tests, without starting a native process.
         context.applicationInfo.nativeLibraryDir = context.cacheDir.resolve("fixture-native").absolutePath
+        // One Soloist for the whole process: made by an earlier test, it would look in that test's folder.
+        val earlier = Soloist.existing()
+        ReflectionHelpers.setStaticField(Soloist::class.java, "instance", null)
+        try { clearTheCache(context) } finally { ReflectionHelpers.setStaticField(Soloist::class.java, "instance", earlier) }
+    }
+
+    private fun clearTheCache(context: Application) {
         val home = SoloistRuntime.home(context)
         val temp = home.resolve("cache/fixture").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(4096)) }
         val other = home.resolve("data/fixture").apply { parentFile!!.mkdirs(); writeText("session") }

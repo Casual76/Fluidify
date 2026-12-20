@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.profileinstaller.ProfileVerifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 
 /**
@@ -23,7 +24,8 @@ import kotlinx.coroutines.launch
 fun reportProfileStatus(scope: CoroutineScope) {
     scope.launch(Dispatchers.IO) {
         runCatching {
-            val status = ProfileVerifier.getCompilationStatusAsync().get()
+            // Suspended, not blocked: the answer may never come, and a thread would wait for it for good.
+            val status = ProfileVerifier.getCompilationStatusAsync().await()
             val state = when (status.profileInstallResultCode) {
                 ProfileVerifier.CompilationStatus.RESULT_CODE_NO_PROFILE ->
                     "no profile shipped"
