@@ -9,6 +9,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import dev.lelonio.square.data.Catalog
+import dev.lelonio.square.data.playableContext
 import dev.lelonio.square.nativecore.NativeBridge
 import dev.lelonio.square.playback.LibrespotPlayer
 import dev.lelonio.square.playback.PlayQueue
@@ -152,8 +153,7 @@ class WatchPlaybackService : MediaSessionService() {
         val here = withContext(Dispatchers.IO) {
             runCatching { JSONObject(NativeBridge.playingHere()) }.getOrNull()
         }
-        val contextUri = here?.optString("contextUri").orEmpty()
-            .takeIf { it.startsWith("spotify:") && !it.startsWith("spotify:web-api") }
+        val contextUri = playableContext(here?.optString("contextUri"))
         val key = "$contextUri|$uri"
         if (adopted == key) return
         adopted = key

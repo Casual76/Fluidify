@@ -57,11 +57,8 @@ class AudioFocusController(
                 )
             } else {
                 // A new play supersedes the one automatic resume, even if Android later sends GAIN.
-                // The players it paused were only waiting for that resume: left here, one would keep
-                // Android's focus with nothing playing once this one stops.
                 shared.resume = null
-                shared.change(AudioManager.AUDIOFOCUS_GAIN)
-                shared.keepOnly(this)
+                shared.change(AudioManager.AUDIOFOCUS_GAIN, taking = this)
             }
         }
         if (!holdsFocus) {
@@ -74,6 +71,7 @@ class AudioFocusController(
                 onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
             }
         }
+        shared.suspended.remove(this)
         return true
     }
 
@@ -83,12 +81,8 @@ class AudioFocusController(
         if (!holdsFocus) return
         holdsFocus = false
         shared.players.remove(this)
-        if (shared.players.isEmpty()) {
-            shared.interrupted = false
-            shared.ducked = false
-            shared.retireRequest()
-            runCatching { shared.appContext.unregisterReceiver(shared.noisyReceiver) }
-        }
+        shared.suspended.remove(this)
+        if (shared.players.isEmpty()) shared.giveBack()
     }
 
     /** The service must keep this player in the session until Android gives it the resume. */
@@ -132,6 +126,8 @@ class AudioFocusController(
 
         val audioManager = appContext.getSystemService(AudioManager::class.java)
         val players = linkedSetOf<AudioFocusController>()
+        /** Paused by the interruption and not playing again since. */
+        val suspended = linkedSetOf<AudioFocusController>()
         var interrupted = false
         var ducked = false
         var resume: AudioFocusController? = null
@@ -164,20 +160,35 @@ class AudioFocusController(
             audioManager.abandonAudioFocusRequest(previous)
         }
 
-        /** The others are paused and will ask again at their next play. */
-        fun keepOnly(kept: AudioFocusController) {
-            players.filter { it !== kept }.forEach { it.holdsFocus = false; players.remove(it) }
+        /** Nobody is left: Android has its focus back. */
+        fun giveBack() {
+            interrupted = false
+            ducked = false
+            retireRequest()
+            runCatching { appContext.unregisterReceiver(noisyReceiver) }
         }
 
-        fun change(change: Int) {
+        /**
+         * The interruption is over. Of the players it paused only [staying] plays again: the others leave and ask
+         * at their next play. Left here, one would keep Android's focus with nothing playing.
+         */
+        private fun letGo(staying: AudioFocusController?) {
+            val silent = suspended.filter { it !== staying }
+            suspended.clear()
+            silent.forEach { it.holdsFocus = false; players.remove(it) }
+            if (silent.isNotEmpty() && staying == null && players.isEmpty()) giveBack()
+        }
+
+        /** [taking]: the player whose play ends the interruption, when it is not Android that does. */
+        fun change(change: Int, taking: AudioFocusController? = null) {
             if (players.isEmpty()) return
-            val paused = interrupted
             when (change) {
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                     // Pause both sides of a fade. Only the incoming player may restart.
                     // A second loss after the pause acknowledgement preserves the same choice.
                     if (!interrupted) resume = players.lastOrNull { it.isPlaybackIntended() }
                     interrupted = true
+                    suspended += players
                 }
                 AudioManager.AUDIOFOCUS_LOSS -> {
                     resume = null
@@ -194,7 +205,7 @@ class AudioFocusController(
             if (change == AudioManager.AUDIOFOCUS_GAIN) {
                 val player = resume
                 resume = null
-                if (paused && player != null) keepOnly(player)
+                letGo(player ?: taking)
                 player?.onResume?.invoke()
             }
         }

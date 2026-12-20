@@ -4309,6 +4309,48 @@ class SoloistLostListPlayerTest {
         assertFalse(d.shuffle || r.player.shuffleModeEnabled)
     }
 
+    /** A playlist librespot handed over in order is the device's: shuffled from a PC, so is what is opened next. */
+    @Test fun shuffleFromAPcAfterAnOrderedHandoverHoldsForTheNextPlaylist() = pcShufflesAfterAHandover(MIX)
+
+    @Test fun shuffleFromAPcAfterAnOrderedHandoverHoldsForTheNextSearch() = pcShufflesAfterAHandover(null)
+
+    private fun pcShufflesAfterAHandover(next: String?) = live { r, d ->
+        val old = "spotify:playlist:ordered"
+        d.catalog[old] = tracks(1, 2, 3, 4, 5, 6)
+        d.catalog[MIX] = (21..32).map(::track)
+        r.player.stageHandover(items(1, 2, 3, 4, 5, 6), 1, 0, old, false, 0)
+        r.player.play()
+        r.waitMs(6_000)
+        assertEquals(track(2), d.uri)
+        assertFalse(r.player.shuffleModeEnabled)
+        r.hear(d.live(SoloistMessages.setShuffle(true)))
+        r.waitMs(6_000)
+        assertTrue(d.shuffle)
+        assertTrue("the button does not follow the PC", r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3, context = next)
+        r.waitMs(6_000)
+        assertEquals(track(24), d.uri)
+        assertTrue(r.player.shuffleModeEnabled)
+        if (next != null) assertTrue(d.shuffle)
+        assertEquals((21..32).map(::track), r.shown().filterNot { "auto" in it }.sorted())
+        assertNotEquals((21..32).map(::track), r.shown())
+        r.agrees(d)
+    }
+
+    /** Told by itself, without a whole state after it: the next Play asks for what the button shows. */
+    @Test fun shuffleToldByItselfHoldsForTheNextPlay() = live { r, d ->
+        r.touch((1..12).toList(), at = 0)
+        r.waitMs(6_000)
+        d.shuffle = true
+        r.says("""{"type":"options_changed","options":{"shuffle":true}}""")
+        assertTrue(r.player.shuffleModeEnabled)
+        d.catalog[MIX] = (21..32).map(::track)
+        r.touch((21..32).toList(), at = 3)
+        r.waitMs(6_000)
+        assertTrue(r.plays.last().shuffleContext)
+        assertTrue(d.shuffle)
+    }
+
     // ------------------------------------------------------------ the six protections no test saw (review of giro 8)
 
     /** A repeating search is filled again at half: neither at each song nor only once it is empty. */

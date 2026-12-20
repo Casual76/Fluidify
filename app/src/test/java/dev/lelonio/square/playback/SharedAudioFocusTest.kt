@@ -166,6 +166,58 @@ class SharedAudioFocusTest {
         } finally { outgoing.focus.release(); incoming.focus.release() }
     }
 
+    /** The one to resume is stopped during the call: whoever else it paused is silent too, and nobody plays after it. */
+    @Test fun stoppingTheOneToResumeGivesTheFocusBackAfterTheCall() {
+        val outgoing = Client()
+        val incoming = Client()
+        try {
+            assertTrue(outgoing.focus.requestFocus())
+            assertTrue(incoming.focus.requestFocus(takeBack = false))
+            val owner = audio.lastAudioFocusRequest.listener
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            assertTrue(incoming.focus.awaitingResume)
+            incoming.focus.release()
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            assertEquals(listOf(0, 0), listOf(outgoing.resumes, incoming.resumes))
+            assertSame(audio.lastAudioFocusRequest.audioFocusRequest, audio.lastAbandonedAudioFocusRequest)
+        } finally { outgoing.focus.release(); incoming.focus.release() }
+    }
+
+    @Test fun aCallThatFindsNothingToResumeGivesTheFocusBack() {
+        val player = AudioFocusController(app, onPause = {}, onResume = { fail("unexpected resume") }, onDuck = {},
+            isPlaybackIntended = { false })
+        try {
+            assertTrue(player.requestFocus())
+            val owner = audio.lastAudioFocusRequest.listener
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            assertSame(audio.lastAudioFocusRequest.audioFocusRequest, audio.lastAbandonedAudioFocusRequest)
+        } finally { player.release() }
+    }
+
+    /** Started while the end of the call is being told around, a player was not paused by it and stays. */
+    @Test fun theEndOfACallCannotDropAPlayerStartedMeanwhile() {
+        val joined = Client()
+        var enter = false
+        val outgoing = AudioFocusController(app, onPause = {}, onResume = {}, onDuck = { ducked ->
+            if (!ducked && enter) { enter = false; assertTrue(joined.focus.requestFocus()) }
+        })
+        val incoming = Client()
+        try {
+            assertTrue(outgoing.requestFocus())
+            assertTrue(incoming.focus.requestFocus())
+            val owner = audio.lastAudioFocusRequest.listener
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            enter = true
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            assertFalse(enter)
+            incoming.focus.release()
+            assertNull(audio.lastAbandonedAudioFocusRequest)
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+            assertEquals(1, joined.pauses)
+        } finally { outgoing.release(); incoming.focus.release(); joined.focus.release() }
+    }
+
     @Test fun disconnectDuringACallCancelsResumeForAllOutputs() {
         val players = List(2) { Client() }
         try {

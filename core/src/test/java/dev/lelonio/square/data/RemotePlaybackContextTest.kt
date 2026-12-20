@@ -13,12 +13,13 @@ class RemotePlaybackContextTest {
 
     /** Spotify can't open a name a player made up for a bare list of songs: asked for, the resume fails. */
     @Test fun aMadeUpContextIsNone() {
-        for (uri in listOf("", "spotify:web-api", "spotify:internal:fluidify", "spotify:internal:other"))
+        for (uri in listOf("", "spotify:web-api", "spotify:internal:fluidify", "spotify:internal:other", "spotify:unknown"))
             assertEquals(uri, null, context(uri))
     }
 
     @Test fun spotifysOwnContextsStay() {
-        for (uri in listOf("spotify:playlist:mine", "spotify:album:one", "spotify:station:track:two", "spotify:user:me:collection"))
+        for (uri in listOf("spotify:playlist:mine", "spotify:album:one", "spotify:station:track:two", "spotify:user:me:collection",
+            "spotify:search:unknown", "spotify:artist:three", "spotify:episode:four", "spotify:track:five"))
             assertEquals(uri, context(uri))
     }
 }

@@ -1201,38 +1201,39 @@ class SoloistPlayer(
             }
             is SoloistEvent.PlaybackChanged -> position = position?.let { held(it, queue.playing) }
             is SoloistEvent.PositionSync -> position = place(event.position)
-            is SoloistEvent.OptionsChanged -> {
-                if (!preserveOrder) {
-                    shuffle = event.options.shuffle ?: shuffle
-                    smart = event.options.smartShuffle ?: smart
-                }
-                event.options.repeat?.let(::repeated)
-                SoloistShuffle.smart.value = smart
-            }
             else -> Unit
         }
-        if (event is SoloistEvent.PlaybackState) {
-            event.options?.let { options ->
-                // From a PC, on a list of the app's: the device has nothing to shuffle, the list does. Every Play
-                // of ours turns it off there, so only what changes since is somebody's wish.
-                if (managed && starting == null && options.shuffle != null) {
-                    if (deviceShuffle == false && options.shuffle) shuffleHere(true)
-                    else if (deviceShuffle == true && !options.shuffle) shuffleHere(false)
-                    deviceShuffle = options.shuffle
+        val said = when (event) {
+            is SoloistEvent.OptionsChanged -> event.options
+            is SoloistEvent.PlaybackState -> event.options
+            else -> null
+        }
+        said?.let { options ->
+            // From a PC, on a list of the app's: the device has nothing to shuffle, the list does. Every Play
+            // of ours turns it off there, so only what changes since is somebody's wish.
+            var held = preserveOrder
+            if ((managed || handoverOrder) && starting == null && options.shuffle != null) {
+                val changed = deviceShuffle != null && deviceShuffle != options.shuffle
+                deviceShuffle = options.shuffle
+                if (changed && managed) shuffleHere(options.shuffle)
+                else if (changed) {
+                    // A playlist handed over by librespot is the device's own: from here on so is its order.
+                    handoverOrder = false
+                    held = false
                 }
-                if (!preserveOrder) {
-                    if (starting == null && options.shuffle != null && options.shuffle != shuffle) {
-                        if (options.shuffle) queue.rememberOrder() else queue.forgetOrder()
-                        checkSoon()
-                    }
-                    shuffle = options.shuffle ?: shuffle
-                    smart = options.smartShuffle ?: smart
-                    // Turned on or off on a PC, it is what the next Play from here asks for too.
-                    if (starting == null && queue.current != null) requestedShuffle = shuffle
-                }
-                options.repeat?.let(::repeated)
-                SoloistShuffle.smart.value = smart
             }
+            if (!held) {
+                if (starting == null && options.shuffle != null && options.shuffle != shuffle) {
+                    if (options.shuffle) queue.rememberOrder() else queue.forgetOrder()
+                    checkSoon()
+                }
+                shuffle = options.shuffle ?: shuffle
+                smart = options.smartShuffle ?: smart
+                // Turned on or off on a PC, it is what the next Play from here asks for too.
+                if (starting == null && queue.current != null) requestedShuffle = shuffle
+            }
+            options.repeat?.let(::repeated)
+            SoloistShuffle.smart.value = smart
         }
         // Soloist lost the list: the place shown stays where the music stopped, paused,
         // which is where the next play sends it from. On every word while the list is

@@ -709,13 +709,21 @@ data class RemotePlayback(
      * kind of name, as the official player gives it.
      */
     val realContext: String?
-        get() = contextUri.takeIf {
-            it.startsWith("spotify:") && it != WEB_API_CONTEXT && !it.startsWith("spotify:internal:")
-        }
+        get() = playableContext(contextUri)
 }
 
 /** What librespot publishes in place of a context it does not have. */
 const val WEB_API_CONTEXT = "spotify:web-api"
+
+/**
+ * [uri] if Spotify may know it, null for a name a player made up: librespot's for a bare list of songs or for a
+ * transfer that names no context, the official player's own. Not a list of the kinds that are real: stations,
+ * collections and searches are as well.
+ */
+fun playableContext(uri: String?): String? = uri?.takeIf {
+    it.startsWith("spotify:") && !it.startsWith(WEB_API_CONTEXT) &&
+        !it.startsWith("spotify:internal:") && it != "spotify:unknown"
+}
 
 /** One track in the window the account publishes around its playback. */
 data class RemoteQueueItem(

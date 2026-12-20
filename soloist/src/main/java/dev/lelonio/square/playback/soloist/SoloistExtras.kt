@@ -35,9 +35,7 @@ object SoloistContexts {
      * Keep the original Spotify link, including stations, liked songs and shows.
      * Only the app's placeholders lack a context the official player can resolve.
      */
-    fun spotifyContext(appContext: String?): String? = appContext?.takeUnless { uri ->
-        uri.isBlank() || uri.startsWith("spotify:internal:") || uri == "spotify:web-api"
-    }
+    fun spotifyContext(appContext: String?): String? = dev.lelonio.square.data.playableContext(appContext)
 
     /** Smart Shuffle is Spotify's for playlists only (as in its app). */
     fun smartShuffleOffered(context: String?): Boolean = context?.startsWith("spotify:playlist:") == true && context != DJ_URI
