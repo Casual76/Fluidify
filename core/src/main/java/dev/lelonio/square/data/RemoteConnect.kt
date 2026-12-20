@@ -705,10 +705,13 @@ data class RemotePlayback(
      * for a queue handed over as a bare list of track URIs, and asking Spotify
      * to resolve it answers 400: it was taken for a playlist twice, once when
      * bringing playback back to this phone and once when filling in a queue
-     * handed to it, and both simply failed.
+     * handed to it, and both simply failed. `spotify:internal:` is the same
+     * kind of name, as the official player gives it.
      */
     val realContext: String?
-        get() = contextUri.takeIf { it.startsWith("spotify:") && it != WEB_API_CONTEXT }
+        get() = contextUri.takeIf {
+            it.startsWith("spotify:") && it != WEB_API_CONTEXT && !it.startsWith("spotify:internal:")
+        }
 }
 
 /** What librespot publishes in place of a context it does not have. */
