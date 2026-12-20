@@ -4351,6 +4351,67 @@ class SoloistLostListPlayerTest {
         assertTrue(d.shuffle)
     }
 
+    /** Shuffled from a PC before Soloist's first word of the song: that word is already the PC's. */
+    @Test fun shuffleInTheFirstStateAfterAnOrderedHandoverIsSomebodysWish() = Rig(false).use { r ->
+        r.player.stageHandover(items(1, 2, 3), 1, 0, "spotify:playlist:ordered", false, 0)
+        r.player.play()
+        r.settle()
+        r.says(longState(2, 100).replace("\"shuffle\":false", "\"shuffle\":true"))
+        assertTrue(r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3)
+        assertTrue(r.plays.last().shuffleContext)
+    }
+
+    /** The same when the first state says nothing of it and the options come by themselves. */
+    @Test fun shuffleToldRightAfterTheFirstStateIsSomebodysWish() = Rig(false).use { r ->
+        r.player.stageHandover(items(1, 2, 3), 1, 0, "spotify:playlist:ordered", false, 0)
+        r.player.play()
+        r.settle()
+        r.says(longState(2, 100).replace("\"options\":{\"shuffle\":false,\"repeat\":\"off\"},", ""))
+        assertFalse(r.player.shuffleModeEnabled)
+        r.says("""{"type":"options_changed","options":{"shuffle":true}}""")
+        assertTrue(r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3)
+        assertTrue(r.plays.last().shuffleContext)
+    }
+
+    /** A list that came shuffled, with no order to go back to: turned on from a PC it is on already. */
+    @Test fun aListThatCameShuffledIsNotShuffledAgain() = live { r, _ ->
+        val order = listOf(5, 2, 8, 1, 7, 3, 6, 4)
+        r.player.stageHandover(items(*order.toIntArray()), 1, 0, null, true, 0, original = null)
+        r.player.play()
+        r.waitMs(6_000)
+        r.says(longState(2, 100))
+        val before = r.shown()
+        assertEquals(1, r.player.currentMediaItemIndex)
+        r.says("""{"type":"options_changed","options":{"shuffle":true}}""")
+        assertEquals(1, r.player.currentMediaItemIndex)
+        assertEquals(before, r.shown())
+        assertTrue(r.player.shuffleModeEnabled)
+        r.says("""{"type":"options_changed","options":{"shuffle":false}}""")
+        assertFalse("turned off from the PC", r.player.shuffleModeEnabled)
+    }
+
+    /** One message for both: the queue goes over to Smart Shuffle with the button. */
+    @Test fun smartShuffleFromAPcChangesTheQueueInTheSameWord() = Rig(false).use { r ->
+        r.player.stageHandover(items(1, 2, 3), 1, 0, "spotify:playlist:ordered", false, 0)
+        r.player.play()
+        r.settle()
+        r.says(longState(2, 100))
+        assertFalse(r.player.showsSoloistQueue)
+        r.says("""{"type":"options_changed","options":{"shuffle":true,"modes":{"context_enhancement":"RECOMMENDATION"}}}""")
+        assertTrue(r.player.shuffleModeEnabled)
+        assertTrue(r.player.showsSoloistQueue)
+    }
+
+    /** Before any song: what the button shows is what the first Play asks for. */
+    @Test fun shuffleToldBeforeTheFirstSongHoldsForIt() = Rig(false).use { r ->
+        r.says("""{"type":"options_changed","options":{"shuffle":true}}""")
+        assertTrue(r.player.shuffleModeEnabled)
+        r.touch((1..12).toList(), at = 3)
+        assertTrue(r.plays.last().shuffleContext)
+    }
+
     // ------------------------------------------------------------ the six protections no test saw (review of giro 8)
 
     /** A repeating search is filled again at half: neither at each song nor only once it is empty. */

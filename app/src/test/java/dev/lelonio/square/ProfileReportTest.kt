@@ -17,6 +17,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,7 +67,7 @@ class ProfileReportTest {
             val others = staying.coroutineContext.job.children.toList()
             assertEquals(1, others.count { it.isActive })
             answer.setException(IllegalStateException("no profile"))
-            runBlocking { others.joinAll() }
+            runBlocking { withTimeout(10_000) { others.joinAll() } }
         } finally {
             leaving.cancel(); staying.cancel()
         }

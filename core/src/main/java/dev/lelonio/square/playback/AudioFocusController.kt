@@ -58,6 +58,8 @@ class AudioFocusController(
             } else {
                 // A new play supersedes the one automatic resume, even if Android later sends GAIN.
                 shared.resume = null
+                // In before the others hear of it: one that leaves meanwhile is not the last.
+                shared.players.add(this)
                 shared.change(AudioManager.AUDIOFOCUS_GAIN, taking = this)
             }
         }
@@ -72,6 +74,8 @@ class AudioFocusController(
             }
         }
         shared.suspended.remove(this)
+        // Playing by its own word while the end of the call is told around: no second play after it.
+        if (shared.resume === this) shared.resume = null
         return true
     }
 

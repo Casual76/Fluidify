@@ -153,8 +153,10 @@ class WatchPlaybackService : MediaSessionService() {
         val here = withContext(Dispatchers.IO) {
             runCatching { JSONObject(NativeBridge.playingHere()) }.getOrNull()
         }
-        val contextUri = playableContext(here?.optString("contextUri"))
-        val key = "$contextUri|$uri"
+        val named = here?.optString("contextUri").orEmpty()
+        val contextUri = playableContext(named)
+        // By the name as it is given: two that Spotify can't open are still two lists.
+        val key = "$named|$uri"
         if (adopted == key) return
         adopted = key
         val uris = buildList {

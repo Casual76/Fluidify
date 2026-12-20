@@ -218,6 +218,49 @@ class SharedAudioFocusTest {
         } finally { outgoing.release(); incoming.focus.release(); joined.focus.release() }
     }
 
+    /** The last of the others leaves while it hears that somebody else took over: the new grant stays. */
+    @Test fun theLastPlayerLeavingDuringATakeBackKeepsTheNewGrant() {
+        val incoming = Client()
+        var leave = false
+        lateinit var outgoing: AudioFocusController
+        outgoing = AudioFocusController(app, onPause = {}, onResume = {}, onDuck = { ducked ->
+            if (!ducked && leave) { leave = false; outgoing.release() }
+        })
+        try {
+            assertTrue(outgoing.requestFocus())
+            val owner = audio.lastAudioFocusRequest.listener
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            leave = true
+            assertTrue(incoming.focus.requestFocus())
+            assertFalse(leave)
+            assertNull(audio.lastAbandonedAudioFocusRequest)
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+            assertEquals(1, incoming.pauses)
+        } finally { outgoing.release(); incoming.focus.release() }
+    }
+
+    /** It plays by itself on the word that the call is over: the automatic resume has nothing left to do. */
+    @Test fun aPlayerBackByItselfIsNotResumedASecondTime() {
+        var resumes = 0
+        var again = false
+        lateinit var player: AudioFocusController
+        player = AudioFocusController(app, onPause = {}, onResume = { resumes++ }, onDuck = { ducked ->
+            if (!ducked && again) { again = false; assertTrue(player.requestFocus()) }
+        })
+        try {
+            assertTrue(player.requestFocus())
+            val owner = audio.lastAudioFocusRequest.listener
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            again = true
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            assertFalse(again)
+            assertEquals(0, resumes)
+            assertNull(audio.lastAbandonedAudioFocusRequest)
+            player.abandonFocus()
+            assertSame(audio.lastAudioFocusRequest.audioFocusRequest, audio.lastAbandonedAudioFocusRequest)
+        } finally { player.release() }
+    }
+
     @Test fun disconnectDuringACallCancelsResumeForAllOutputs() {
         val players = List(2) { Client() }
         try {

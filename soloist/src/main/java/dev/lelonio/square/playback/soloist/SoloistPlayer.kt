@@ -1149,6 +1149,18 @@ class SoloistPlayer(
         val lossesBefore = queue.losses
         val rowsBefore = queue.upcomingRows
         // Where the music was, for a list Soloist turns out to have lost (SoloistQueue.lost).
+        val said = when (event) {
+            is SoloistEvent.OptionsChanged -> event.options
+            is SoloistEvent.PlaybackState -> event.options
+            else -> null
+        }
+        // A playlist librespot handed over in its order is the device's own, and our Play turned the shuffle off:
+        // a device that says otherwise, be it in its first word of the song, was told so by somebody. From there
+        // on the order is the device's. Settled here, so the queue and the button go by the same rule.
+        if (handoverOrder && !managed && starting?.request?.internalList != true && said?.shuffle != null) {
+            if (said.shuffle != (deviceShuffle ?: false)) handoverOrder = false
+            deviceShuffle = said.shuffle
+        }
         val preserveOrder = handoverOrder || managed || starting?.request?.internalList == true
         val changed = queue.onEvent(event, preserveHandoverOrder = preserveOrder,
             positionMs = heardAt())
@@ -1203,26 +1215,16 @@ class SoloistPlayer(
             is SoloistEvent.PositionSync -> position = place(event.position)
             else -> Unit
         }
-        val said = when (event) {
-            is SoloistEvent.OptionsChanged -> event.options
-            is SoloistEvent.PlaybackState -> event.options
-            else -> null
-        }
         said?.let { options ->
             // From a PC, on a list of the app's: the device has nothing to shuffle, the list does. Every Play
-            // of ours turns it off there, so only what changes since is somebody's wish.
-            var held = preserveOrder
-            if ((managed || handoverOrder) && starting == null && options.shuffle != null) {
+            // of ours turns it off there, so only what changes since is somebody's wish. Turned on while it is
+            // on here, there is nothing to do: the list would be shuffled a second time.
+            if (managed && starting == null && options.shuffle != null) {
                 val changed = deviceShuffle != null && deviceShuffle != options.shuffle
                 deviceShuffle = options.shuffle
-                if (changed && managed) shuffleHere(options.shuffle)
-                else if (changed) {
-                    // A playlist handed over by librespot is the device's own: from here on so is its order.
-                    handoverOrder = false
-                    held = false
-                }
+                if (changed && options.shuffle != shuffle) shuffleHere(options.shuffle)
             }
-            if (!held) {
+            if (!preserveOrder) {
                 if (starting == null && options.shuffle != null && options.shuffle != shuffle) {
                     if (options.shuffle) queue.rememberOrder() else queue.forgetOrder()
                     checkSoon()
@@ -1230,7 +1232,7 @@ class SoloistPlayer(
                 shuffle = options.shuffle ?: shuffle
                 smart = options.smartShuffle ?: smart
                 // Turned on or off on a PC, it is what the next Play from here asks for too.
-                if (starting == null && queue.current != null) requestedShuffle = shuffle
+                if (starting == null) requestedShuffle = shuffle
             }
             options.repeat?.let(::repeated)
             SoloistShuffle.smart.value = smart
