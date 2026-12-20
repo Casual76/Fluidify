@@ -262,6 +262,29 @@ object Jam {
 }
 
 /**
+ * What the device says of its shuffle, for what it is worth. While a song loads its word may still be how it was before
+ * our Play or our button got there, which is nobody's choice; any other word that is not what we asked for is one.
+ */
+internal class DeviceShuffle {
+    /** What we asked for last, or what it has said since. Off at first: that is how a process is born. */
+    private var on = false
+    /** It was, or may have been, the other way when we asked, and has not said it is as asked yet. */
+    private var late = false
+
+    fun ask(on: Boolean) {
+        late = late || on != this.on
+        this.on = on
+    }
+
+    /** False for the word of before. [loading]: our Play does not play yet. [sent]: it has left. */
+    fun counts(said: Boolean, loading: Boolean, sent: Boolean): Boolean {
+        late = loading && said != on && (late || !sent)
+        if (!late) on = said
+        return !late
+    }
+}
+
+/**
  * Smart Shuffle for the whole process (S7): what the listener asked for last,
  * kept from one playlist to the next, and what Soloist says it is now (for
  * the player's mark).

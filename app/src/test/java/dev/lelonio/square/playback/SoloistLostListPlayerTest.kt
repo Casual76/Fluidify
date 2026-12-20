@@ -4478,6 +4478,192 @@ class SoloistLostListPlayerTest {
         }
     }
 
+    /** A state of [uri], or of no song. Null leaves the word out, as Soloist does at times. */
+    private fun word(status: String?, uri: String?, shuffle: Boolean?, smart: String? = null) = listOfNotNull(
+        """"type":"playback_state"""",
+        status?.let { """"status":"$it"""" },
+        uri?.let { """"item":{"uri":"$it","decorations":{"playback":{"duration_ms":200000}}}""" },
+        shuffle?.let { """"options":{"shuffle":$it${smart?.let { mode -> ""","modes":{"context_enhancement":"$mode"}""" }.orEmpty()}}""" },
+    ).joinToString(",", "{", "}")
+
+    private val plays = """{"type":"playback_changed","status":"playing"}"""
+
+    /** Another song of a playlist handed over in order is a Play of its own: shuffled while that one loads. */
+    @Test fun shuffleToldWhileAnotherSongOfTheHandoverLoadsHolds() = Rig(false).use { r ->
+        r.player.stageHandover(items(1, 2, 3, 4, 5, 6), 1, 0, "spotify:playlist:ordered", false, 0)
+        r.player.play()
+        r.settle()
+        r.says(longState(2, 100))
+        r.player.seekTo(4, 0)
+        r.settle()
+        assertEquals(2, r.plays.size)
+        r.says(word("buffering", track(5), true))
+        r.says(plays)
+        assertTrue(r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3)
+        assertTrue(r.plays.last().shuffleContext)
+    }
+
+    /** The same for a playlist opened here, be it told in a state or by itself. */
+    @Test fun shuffleToldWhileAPlaylistLoadsHolds() {
+        listOf(word("buffering", track(24), true), """{"type":"options_changed","options":{"shuffle":true}}""").forEach { told ->
+            Rig(false).use { r ->
+                r.touch((1..12).toList(), at = 3)
+                r.says(longState(4, 100))
+                r.touch((21..32).toList(), at = 3)
+                r.says(told)
+                r.says(plays)
+                assertTrue(told, r.player.shuffleModeEnabled)
+                r.touch((41..52).toList(), at = 3)
+                assertTrue(told, r.plays.last().shuffleContext)
+            }
+        }
+    }
+
+    /** How the device was before our Play got there is nobody's wish, either way. */
+    @Test fun theShuffleOfBeforeToldWhileAPlaylistLoadsIsNobodysWish() {
+        listOf(true, false).forEach { on ->
+            Rig(false).use { r ->
+                r.touch((1..12).toList(), at = 3)
+                r.says(word("playing", track(4), !on))
+                assertEquals(!on, r.player.shuffleModeEnabled)
+                r.player.shuffleModeEnabled = on
+                r.touch((21..32).toList(), at = 3)
+                r.says(word("buffering", track(24), !on))
+                r.says(plays)
+                assertEquals(on, r.player.shuffleModeEnabled)
+                r.touch((41..52).toList(), at = 3)
+                assertEquals(on, r.plays.last().shuffleContext)
+            }
+        }
+    }
+
+    /** Whatever the word that loses the list, and whatever it says of Smart Shuffle. */
+    @Test fun smartShuffleEndsWithTheListHoweverItIsLost() {
+        val smart = dev.lelonio.square.playback.soloist.SoloistShuffle.smart
+        val losses = listOf("""{"type":"track_changed","item":null}""", word("idle", null, null), word("idle", null, true),
+            word("idle", null, true, "RECOMMENDATION"))
+        for (before in listOf("RECOMMENDATION", "NONE")) losses.forEach { loss ->
+            Rig(false).use { r ->
+                r.touch((1..12).toList(), at = 3)
+                r.says(word("playing", track(4), true, before))
+                assertEquals(before == "RECOMMENDATION", smart.value)
+                r.player.pause()
+                r.says("""{"type":"playback_changed","status":"paused"}""")
+                r.says(loss)
+                assertFalse("$before, $loss", smart.value)
+                assertTrue("$before, $loss", r.player.shuffleModeEnabled)
+                // The next press goes from shuffle to Smart Shuffle, and not to off.
+                r.player.cycleShuffle()
+                assertTrue("$before, $loss", smart.value && r.player.shuffleModeEnabled)
+            }
+        }
+    }
+
+    /** No song and no status, where the last status was a song about to come. */
+    @Test fun shuffleSurvivesAnEmptyStateWithNoStatus() = Rig(false).use { r ->
+        r.says("""{"type":"options_changed","options":{"shuffle":true}}""")
+        r.says("""{"type":"playback_changed","status":"buffering"}""")
+        r.disconnect()
+        r.reconnect()
+        r.says(word(null, null, false))
+        assertTrue(r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3)
+        assertTrue(r.plays.last().shuffleContext)
+    }
+
+    /**
+     * Over any order of things the button says what was chosen last, here or on a PC. The device here has a shuffle of
+     * its own, which our Plays and our button change only once they get there: until then it tells the one of before.
+     */
+    @Test fun theButtonSaysWhatWasChosenLast() {
+        repeat(300) { seed ->
+            val random = kotlin.random.Random(0x525A00 + seed)
+            val trace = mutableListOf("seed $seed")
+            Rig(false).use { r ->
+                val r0 = r.player
+                var device = false
+                var chosen = false
+                var loading = false
+                var held = false // a song is on the device
+                var named = false // and it has said which
+                var id = 100
+                var seenPlays = 0
+                var seenSent = r.sent.size
+                val onItsWay = ArrayDeque<Boolean>()
+                fun song() = requireNotNull(r0.currentMediaItem).mediaId
+                /** What went out of here, for the device to get later. */
+                fun gone() {
+                    r.settle()
+                    r.sent.drop(seenSent).forEach { if ("set_shuffle" in it) onItsWay += "true" in it }
+                    seenSent = r.sent.size
+                    r.plays.drop(seenPlays).forEach { onItsWay += it.shuffleContext && it.orderedRepeat == null; loading = true; held = true; named = false }
+                    seenPlays = r.plays.size
+                }
+                fun arrives() { onItsWay.lastOrNull()?.let { device = it }; onItsWay.clear() }
+                fun starts() {
+                    arrives()
+                    r.says(if (named && random.nextBoolean()) plays else word("playing", song(), device))
+                    loading = false
+                    named = true
+                }
+                fun open() {
+                    val first = id; id += 12
+                    r.touch((first until first + 12).toList(), at = random.nextInt(12), context = "spotify:playlist:number$first")
+                }
+                when (random.nextInt(4)) {
+                    0 -> { trace += "ordered handover"; r0.stageHandover(items(1, 2, 3, 4, 5, 6), 1, 0, "spotify:playlist:ordered", false, 0); r0.play() }
+                    1 -> { trace += "shuffled handover"; chosen = true
+                        r0.stageHandover(items(3, 1, 6, 4, 2, 5), 1, 0, "spotify:playlist:ordered", true, 0, original = listOf(2, 0, 5, 3, 1, 4)); r0.play() }
+                    else -> { trace += "playlist"; open() }
+                }
+                gone()
+                repeat(3 + random.nextInt(10)) {
+                    when (random.nextInt(10)) {
+                        0, 1 -> if (held) { trace += "starts"; starts() }
+                        2 -> if (held && loading) { trace += "loads, shuffle $device"; r.says(word("buffering", song(), device)); named = true }
+                        3 -> { trace += "what is on its way arrives"; arrives() }
+                        4, 5 -> if (held) {
+                            arrives()
+                            // Told first as our Play left it: else nobody could tell the two apart.
+                            if (loading) r.says(word("buffering", song(), device))
+                            named = true
+                            device = !device
+                            chosen = device
+                            val alone = random.nextBoolean()
+                            trace += "a PC says shuffle $device" + (if (loading) " while it loads" else "") + if (alone) ", told alone" else ""
+                            r.says(if (alone) """{"type":"options_changed","options":{"shuffle":$device}}"""
+                                else word(if (loading) "buffering" else "playing", song(), device))
+                        }
+                        6 -> { chosen = random.nextBoolean(); trace += "button $chosen"; r0.shuffleModeEnabled = chosen }
+                        7 -> { trace += "another playlist"; open() }
+                        8 -> if (held) (r0.currentMediaItemIndex + 2 + random.nextInt(3)).takeIf { it < r0.mediaItemCount }?.let {
+                            trace += "song $it"; r0.seekTo(it, 0)
+                        }
+                        else -> if (held && !loading) {
+                            arrives()
+                            r0.pause()
+                            r.says("""{"type":"playback_changed","status":"paused"}""")
+                            if (random.nextBoolean()) { r.disconnect(); r.reconnect() }
+                            device = random.nextInt(4) == 0
+                            trace += "a new process, shuffle $device"
+                            r.says(word("idle", null, device))
+                            held = false
+                            gone()
+                            if (random.nextBoolean()) { trace += "play"; r0.play() }
+                        }
+                    }
+                    gone()
+                    assertEquals("$trace", chosen, r0.shuffleModeEnabled)
+                }
+                val before = r.plays.size
+                open()
+                assertEquals("no Play: $trace", before + 1, r.plays.size)
+                assertEquals("$trace", chosen, r.plays.last().shuffleContext)
+            }
+        }
+    }
+
     /** A process with no song says how it was born, not what anybody chose. */
     @Test fun shuffleSurvivesAnEmptyStateAfterAReconnect() = Rig(false).use { r ->
         r.touch((1..12).toList(), at = 3)

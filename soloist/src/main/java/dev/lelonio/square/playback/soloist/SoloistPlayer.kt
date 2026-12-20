@@ -367,6 +367,7 @@ class SoloistPlayer(
 
     /** The device's own shuffle since the last Play, while the list is one of the app's. Null until it says. */
     private var deviceShuffle: Boolean? = null
+    private val shuffleWord = DeviceShuffle()
 
     init {
         main.launch {
@@ -473,6 +474,7 @@ class SoloistPlayer(
             stepped = emptySet()
             managed = request.singleTrack
             playedContext = SoloistContexts.spotifyContext(request.contextUri)
+            shuffleWord.ask(!request.internalList && request.orderedRepeat == null && request.shuffleContext)
             rowsAlone = absent && asked.contextUri != null
             formerContext = heardContext
             val repeatMode = request.orderedRepeat ?: request.repeatMode
@@ -1054,6 +1056,23 @@ class SoloistPlayer(
 
     /** True when [event] changed what is shown. */
     private fun apply(event: SoloistEvent): Boolean {
+        val said = when (event) {
+            is SoloistEvent.OptionsChanged -> event.options
+            is SoloistEvent.PlaybackState -> event.options
+            else -> null
+        }
+        // A whole state with no song is a process that has just started, or lost its list: its options are nobody's
+        // choice. A change told by itself is one, song or not.
+        val blank = event is SoloistEvent.PlaybackState && event.item == null &&
+            (queue.current == null || (event.status ?: queue.status).let { it != "playing" && it != "buffering" })
+        val loading = starting?.let { start ->
+            event !is SoloistEvent.PlaybackState || !start.issued || event.item?.uri != start.uri ||
+                (event.status ?: queue.status) != (if (start.request.paused) "paused" else "playing")
+        } == true
+        // Read whatever comes of the event: the state of a song left behind, too, says how the device is.
+        val current = said?.shuffle?.let { shuffleWord.counts(it, loading, sent = starting?.issued != false) } != false
+        // The options somebody wants, here or elsewhere.
+        val wanted = said.takeIf { current && !blank }
         if (handoverWaitsForPlay) return false
         if (queue.waitingForPlay) return false
         val letGoNow = event is SoloistEvent.PlaybackState && isTheirs(event)
@@ -1138,7 +1157,15 @@ class SoloistPlayer(
                 is SoloistEvent.PlaybackState -> if (expected(event.item?.uri)) event.status else return false
                 is SoloistEvent.TrackChanged -> if (expected(event.item?.uri)) null else return false
                 is SoloistEvent.PlaybackChanged -> event.status
-                is SoloistEvent.OptionsChanged, is SoloistEvent.ContextChanged, is SoloistEvent.PositionSync -> return false
+                is SoloistEvent.OptionsChanged -> {
+                    // Once the song plays it may not be said again.
+                    if (!start.request.internalList) wanted?.shuffle?.let { on ->
+                        if (on) handoverOrder = false
+                        if (!handoverOrder && shuffledElsewhere(on)) invalidateState()
+                    }
+                    return false
+                }
+                is SoloistEvent.ContextChanged, is SoloistEvent.PositionSync -> return false
                 else -> null
             }
             if (status == "idle" || status == "paused" && !start.request.paused) return false
@@ -1149,25 +1176,13 @@ class SoloistPlayer(
         val indexBefore = queue.appIndex
         val lossesBefore = queue.losses
         val rowsBefore = queue.upcomingRows
-        // Where the music was, for a list Soloist turns out to have lost (SoloistQueue.lost).
-        val said = when (event) {
-            is SoloistEvent.OptionsChanged -> event.options
-            is SoloistEvent.PlaybackState -> event.options
-            else -> null
-        }
-        // A whole state with no song is a process that has just started, or lost its list: its shuffle is nobody's
-        // choice. A change told by itself is one, song or not.
-        val blank = event is SoloistEvent.PlaybackState && event.item == null &&
-            (event.status ?: queue.status).let { it != "playing" && it != "buffering" }
         // A playlist librespot handed over in its order is the device's own, and our Play turned the shuffle off:
-        // a device that says otherwise, be it in its first word of the song, was told so by somebody. From there
+        // a device that says it is on, be it in its first word of the song, was told so by somebody. From there
         // on the order is the device's. Settled here, so the queue and the button go by the same rule.
-        if (handoverOrder && !managed && !blank && starting?.request?.internalList != true && said?.shuffle != null) {
-            if (said.shuffle != (deviceShuffle ?: false)) handoverOrder = false
-            deviceShuffle = said.shuffle
-        }
+        if (wanted?.shuffle == true && !managed && starting?.request?.internalList != true) handoverOrder = false
         val preserveOrder = handoverOrder || managed || starting?.request?.internalList == true
-        val changed = queue.onEvent(event, preserveHandoverOrder = preserveOrder,
+        // Where the music was, for a list Soloist turns out to have lost (SoloistQueue.lost).
+        val changed = queue.onEvent(event, preserveHandoverOrder = preserveOrder || wanted == null,
             positionMs = heardAt())
         if (starting == null && (before != queue.current?.uri || indexBefore != queue.appIndex)) {
             plan = null
@@ -1220,7 +1235,7 @@ class SoloistPlayer(
             is SoloistEvent.PositionSync -> position = place(event.position)
             else -> Unit
         }
-        said?.let { options ->
+        wanted?.let { options ->
             // From a PC, on a list of the app's: the device has nothing to shuffle, the list does. Every Play
             // of ours turns it off there, so only what changes since is somebody's wish. Turned on while it is
             // on here, there is nothing to do: the list would be shuffled a second time.
@@ -1231,18 +1246,11 @@ class SoloistPlayer(
             }
             if (!preserveOrder) {
                 smart = options.smartShuffle ?: smart
-                // While a Play of ours loads, the device may still say how it was before it: its word counts once the
-                // song plays. Not so for a list handed over, whose Play asks for no shuffle whatever the button says.
-                val asking = starting?.let { it.request.orderedRepeat == null } == true
-                if (!blank && !asking && options.shuffle != null && options.shuffle != shuffle) {
-                    if (options.shuffle) queue.rememberOrder() else queue.forgetOrder()
-                    shuffle = options.shuffle
-                    checkSoon()
-                }
+                options.shuffle?.let(::shuffledElsewhere)
             }
-            options.repeat?.let(::repeated)
             SoloistShuffle.smart.value = smart
         }
+        said?.repeat?.let(::repeated)
         // Soloist lost the list: the place shown stays where the music stopped, paused,
         // which is where the next play sends it from. On every word while the list is
         // held, not only the first: a restart says "no song" and then a state at 0:00.
@@ -1252,6 +1260,9 @@ class SoloistPlayer(
         // (followFocus); left "playing", Soloist played on with no focus at all.
         if (queue.losses != lossesBefore) {
             clearSelection()
+            // Smart Shuffle was of the queue that is gone (SoloistQueue.lost), whatever the word that says so.
+            smart = false
+            SoloistShuffle.smart.value = false
             resume = null
             blockedAt = null
             audio?.blockForFocusLoss()
@@ -1274,6 +1285,15 @@ class SoloistPlayer(
             }
         }
         return changed || queue.current?.uri != before || event is SoloistEvent.PositionSync || event is SoloistEvent.OptionsChanged
+    }
+
+    /** Shuffled on another device, or not any more: the button follows, and so does the next Play from here. */
+    private fun shuffledElsewhere(on: Boolean): Boolean {
+        if (on == shuffle) return false
+        if (on) queue.rememberOrder() else queue.forgetOrder()
+        shuffle = on
+        checkSoon()
+        return true
     }
 
     /** The device's repeat, for a list whose going round is ours: see [syncLoop]. */
@@ -2186,6 +2206,7 @@ class SoloistPlayer(
             return shuffleHere(nextShuffle)
         }
         if (nextShuffle) queue.rememberOrder() else queue.forgetOrder()
+        shuffleWord.ask(nextShuffle)
         handoverOrder = false
         shuffle = nextShuffle
         smart = nextSmart
