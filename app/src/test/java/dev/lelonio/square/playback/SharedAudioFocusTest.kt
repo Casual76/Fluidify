@@ -261,6 +261,41 @@ class SharedAudioFocusTest {
         } finally { player.release() }
     }
 
+    /** Released by somebody who hears that it took over, the newcomer holds nothing. */
+    @Test fun aNewcomerReleasedDuringItsTakeBackDoesNotKeepTheGrant() {
+        val incoming = Client()
+        var cancel = false
+        val outgoing = AudioFocusController(app, onPause = {}, onResume = {},
+            onDuck = { if (!it && cancel) incoming.focus.release() })
+        try {
+            assertTrue(outgoing.requestFocus())
+            audio.lastAudioFocusRequest.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            cancel = true
+            assertFalse(incoming.focus.requestFocus())
+            assertSame(audio.lastAudioFocusRequest.audioFocusRequest, audio.lastAbandonedAudioFocusRequest)
+        } finally { outgoing.release(); incoming.focus.release() }
+    }
+
+    /** The engine's echo of a player that has not heard yet that the call is over is refused, and costs it nothing. */
+    @Test fun aRefusedEchoDoesNotUseUpTheResume() {
+        val resuming = Client()
+        var echo = false
+        val other = AudioFocusController(app, onPause = {}, onResume = {},
+            onDuck = { if (!it && echo) { echo = false; assertFalse(soloistFocusRequest(resuming.focus, false)) } })
+        try {
+            assertTrue(other.requestFocus())
+            assertTrue(resuming.focus.requestFocus())
+            val owner = audio.lastAudioFocusRequest.listener
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            echo = true
+            owner.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            assertFalse(echo)
+            assertEquals(1, resuming.resumes)
+            resuming.focus.abandonFocus()
+            assertSame(audio.lastAudioFocusRequest.audioFocusRequest, audio.lastAbandonedAudioFocusRequest)
+        } finally { other.release(); resuming.focus.release() }
+    }
+
     @Test fun disconnectDuringACallCancelsResumeForAllOutputs() {
         val players = List(2) { Client() }
         try {

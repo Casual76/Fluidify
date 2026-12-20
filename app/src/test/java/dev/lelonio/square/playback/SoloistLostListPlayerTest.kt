@@ -4375,6 +4375,34 @@ class SoloistLostListPlayerTest {
         assertTrue(r.plays.last().shuffleContext)
     }
 
+    /** Said while the song loads, and not again once it plays. */
+    @Test fun shuffleToldWhileTheSongLoadsHoldsForTheNextPlaylist() = Rig(false).use { r ->
+        r.player.stageHandover(items(1, 2, 3), 1, 0, "spotify:playlist:ordered", false, 0)
+        r.player.play()
+        r.settle()
+        r.says(longState(2, 100).replace("\"playing\"", "\"buffering\"").replace("\"shuffle\":false", "\"shuffle\":true"))
+        r.says("""{"type":"playback_changed","status":"playing"}""")
+        assertTrue(r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3)
+        assertTrue(r.plays.last().shuffleContext)
+    }
+
+    /** A process with no song says how it was born, not what anybody chose. */
+    @Test fun shuffleSurvivesAnEmptyStateAfterAReconnect() = Rig(false).use { r ->
+        r.touch((1..12).toList(), at = 3)
+        r.says(longState(4, 100))
+        r.player.shuffleModeEnabled = true
+        r.settle()
+        r.player.pause()
+        r.says("""{"type":"playback_changed","status":"paused"}""")
+        r.disconnect()
+        r.reconnect()
+        r.says("""{"type":"playback_state","status":"idle","is_active":false,"options":{"shuffle":false}}""")
+        assertTrue("the button forgets the choice", r.player.shuffleModeEnabled)
+        r.touch((21..32).toList(), at = 3)
+        assertTrue(r.plays.last().shuffleContext)
+    }
+
     /** A list that came shuffled, with no order to go back to: turned on from a PC it is on already. */
     @Test fun aListThatCameShuffledIsNotShuffledAgain() = live { r, _ ->
         val order = listOf(5, 2, 8, 1, 7, 3, 6, 4)

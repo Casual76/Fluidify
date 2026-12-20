@@ -1158,7 +1158,11 @@ class SoloistPlayer(
         // a device that says otherwise, be it in its first word of the song, was told so by somebody. From there
         // on the order is the device's. Settled here, so the queue and the button go by the same rule.
         if (handoverOrder && !managed && starting?.request?.internalList != true && said?.shuffle != null) {
-            if (said.shuffle != (deviceShuffle ?: false)) handoverOrder = false
+            if (said.shuffle != (deviceShuffle ?: false)) {
+                handoverOrder = false
+                // Now, and not once it plays: said while the song loads, it may not be said again.
+                requestedShuffle = said.shuffle
+            }
             deviceShuffle = said.shuffle
         }
         val preserveOrder = handoverOrder || managed || starting?.request?.internalList == true
@@ -1224,7 +1228,10 @@ class SoloistPlayer(
                 deviceShuffle = options.shuffle
                 if (changed && options.shuffle != shuffle) shuffleHere(options.shuffle)
             }
-            if (!preserveOrder) {
+            // A whole state with no song is a process that has just started, or lost its list: its options are nobody's
+            // choice. A change told by itself is one, song or not.
+            val blank = event is SoloistEvent.PlaybackState && queue.current == null
+            if (!preserveOrder && !blank) {
                 if (starting == null && options.shuffle != null && options.shuffle != shuffle) {
                     if (options.shuffle) queue.rememberOrder() else queue.forgetOrder()
                     checkSoon()

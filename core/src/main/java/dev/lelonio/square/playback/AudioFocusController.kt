@@ -47,6 +47,7 @@ class AudioFocusController(
     fun requestFocus(takeBack: Boolean = true): Boolean {
         val first = shared.players.isEmpty()
         if (shared.interrupted && !takeBack) return false
+        val joins = !holdsFocus
         request = shared.request
         if (first || shared.interrupted) {
             if (shared.audioManager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
@@ -59,24 +60,33 @@ class AudioFocusController(
                 // A new play supersedes the one automatic resume, even if Android later sends GAIN.
                 shared.resume = null
                 // In before the others hear of it: one that leaves meanwhile is not the last.
-                shared.players.add(this)
-                shared.change(AudioManager.AUDIOFOCUS_GAIN, taking = this)
+                if (joins) join()
+                shared.change(AudioManager.AUDIOFOCUS_GAIN, taking = this, joins = joins)
+                // Let go of meanwhile, by somebody who heard of it.
+                if (!holdsFocus) return false
             }
         }
-        if (!holdsFocus) {
-            holdsFocus = true
-            shared.players.add(this)
-            isPlaybackSuppressed = false
+        if (joins) {
+            join()
             if (shared.ducked) {
                 onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
             } else if (foreignAttenuationActive) {
                 onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
             }
         }
-        shared.suspended.remove(this)
-        // Playing by its own word while the end of the call is told around: no second play after it.
-        if (shared.resume === this) shared.resume = null
+        // Playing by its own word while the end of the call is told around: no second play after it. Not told yet
+        // it is still held back, and an echo of its engine does not use up the resume.
+        if (!isPlaybackSuppressed) {
+            shared.suspended.remove(this)
+            if (shared.resume === this) shared.resume = null
+        }
         return true
+    }
+
+    private fun join() {
+        holdsFocus = true
+        shared.players.add(this)
+        isPlaybackSuppressed = false
     }
 
     /** A player leaving the session cannot abandon the focus of a player still using it. */
@@ -180,11 +190,14 @@ class AudioFocusController(
             val silent = suspended.filter { it !== staying }
             suspended.clear()
             silent.forEach { it.holdsFocus = false; players.remove(it) }
-            if (silent.isNotEmpty() && staying == null && players.isEmpty()) giveBack()
+            if (silent.isNotEmpty() && players.isEmpty()) giveBack()
         }
 
-        /** [taking]: the player whose play ends the interruption, when it is not Android that does. */
-        fun change(change: Int, taking: AudioFocusController? = null) {
+        /**
+         * [taking]: the player whose play ends the interruption, when it is not Android that does. [joins]: it was
+         * not there for the interruption, and has nothing to hear of its end.
+         */
+        fun change(change: Int, taking: AudioFocusController? = null, joins: Boolean = false) {
             if (players.isEmpty()) return
             when (change) {
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
@@ -205,7 +218,7 @@ class AudioFocusController(
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> ducked = true
             }
             // Pause and observer callbacks may synchronously release a player.
-            players.toList().forEach { if (it.holdsFocus) it.onFocusChange(change) }
+            players.toList().forEach { if (it.holdsFocus && !(joins && it === taking)) it.onFocusChange(change) }
             if (change == AudioManager.AUDIOFOCUS_GAIN) {
                 val player = resume
                 resume = null
