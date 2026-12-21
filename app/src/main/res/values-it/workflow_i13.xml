@@ -13,7 +13,7 @@
     <string name="wf_i13_karaoke_value">Riduzione voce: %1$d%%</string>
     <string name="wf_i13_karaoke_more">Riduci di più la voce</string>
     <string name="wf_i13_karaoke_less">Riduci di meno la voce</string>
-    <string name="wf_i13_karaoke_off">Disattiva karaoke</string>
+    <string name="wf_i13_karaoke_off">Spegni karaoke</string>
     <string name="wf_i13_screen_on">Mantieni schermo acceso</string>
     <string name="wf_i13_screen_on_note">Con il lettore a schermo intero aperto e la musica in riproduzione</string>
 </resources>

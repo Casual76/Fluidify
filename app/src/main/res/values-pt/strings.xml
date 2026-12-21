@@ -225,12 +225,12 @@
     <string name="onboarding_key_intro">Opcional. Uma chave pessoal adiciona seus álbuns salvos, os artistas que você segue e o que ouviu recentemente. É grátis e leva poucos minutos.</string>
     <string name="onboarding_open_dashboard">Abrir o painel</string>
     <string name="onboarding_step_login">Entre com a mesma conta do Spotify.</string>
-    <string name="onboarding_step_create">No alto à direita toque em «Create app».</string>
+    <string name="onboarding_step_create">No alto à direita toque em “Create app”.</string>
     <string name="onboarding_step_names">App name e App description: o que você quiser, por exemplo Fluidify. Website: deixe vazio.</string>
-    <string name="onboarding_step_redirect">Redirect URI: cole a linha abaixo e toque em «Add». Confira que ela aparece na lista sob o campo, senão não é salva.</string>
-    <string name="onboarding_step_api">Em «Which API/SDKs are you planning to use?» marque Web API.</string>
-    <string name="onboarding_step_terms">Aceite os termos e toque em «Save».</string>
-    <string name="onboarding_step_client_id">Na página do app toque em «Settings»: sob «Basic Information» está o Client ID. Copie-o.</string>
+    <string name="onboarding_step_redirect">Redirect URI: cole a linha abaixo e toque em “Add”. Confira que ela aparece na lista sob o campo, senão não é salva.</string>
+    <string name="onboarding_step_api">Em “Which API/SDKs are you planning to use?” marque Web API.</string>
+    <string name="onboarding_step_terms">Aceite os termos e toque em “Save”.</string>
+    <string name="onboarding_step_client_id">Na página do app toque em “Settings”: sob “Basic Information” está o Client ID. Copie-o.</string>
     <string name="onboarding_step_secret">O Client secret não é preciso: não copie e não digite em lugar nenhum.</string>
     <string name="onboarding_paste_title">3. Cole o Client ID</string>
     <string name="onboarding_paste_done">Pronto: seus álbuns e artistas estão a caminho.</string>
@@ -297,7 +297,7 @@
     <string name="show_local_files">Mostrar arquivos locais</string>
     <string name="local_files_needs_permission">O Fluidify pode ver a música neste telefone se você der permissão.</string>
     <string name="local_files_allow">Permitir</string>
-    <string name="pinned">Fixada</string>
+    <string name="pinned">Nos fixados</string>
     <string name="pin">Fixar</string>
     <string name="unpin">Desafixar</string>
     <string name="radio">Rádio</string>
@@ -461,7 +461,7 @@
     <string name="watch_downloads_paused_storage">O relógio está quase cheio</string>
     <string name="watch_downloads_paused_offline">Esperando o telefone ou o Wi-Fi</string>
     <string name="watch_download_quality">Qualidade de download do relógio</string>
-    <string name="watch_transfer_bluetooth">Enviar primeiro por Bluetooth</string>
+    <string name="watch_transfer_bluetooth">Bluetooth primeiro</string>
     <string name="watch_transfer_bluetooth_note">Quando o telefone já tem o mesmo arquivo. Desligado: primeiro o Wi-Fi do relógio, mais rápido.</string>
     <string name="watch_keep">Manter no relógio</string>
     <string name="watch_unkeep">Remover do relógio</string>

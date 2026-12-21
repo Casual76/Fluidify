@@ -184,7 +184,7 @@ fun ListeningStatsPage(
 
     Column(Modifier.fillMaxSize()) {
     FluidScreen(
-        title = stringResource(R.string.listening_stats_page_title),
+        title = stringResource(R.string.listening_stats_title),
         onBack = onBack,
         modifier = Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)
             .testTag("listening-stats-page"),

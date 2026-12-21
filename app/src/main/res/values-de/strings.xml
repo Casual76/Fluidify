@@ -220,12 +220,12 @@
     <string name="onboarding_key_intro">Optional. Ein persönlicher Schlüssel bringt gespeicherte Alben, gefolgte Künstler und zuletzt Gehörtes dazu. Er ist kostenlos und in wenigen Minuten eingerichtet.</string>
     <string name="onboarding_open_dashboard">Dashboard öffnen</string>
     <string name="onboarding_step_login">Melde dich mit demselben Spotify-Konto an.</string>
-    <string name="onboarding_step_create">Oben rechts auf «Create app» tippen.</string>
+    <string name="onboarding_step_create">Oben rechts auf „Create app“ tippen.</string>
     <string name="onboarding_step_names">App name und App description: was du magst, zum Beispiel Fluidify. Website: leer lassen.</string>
-    <string name="onboarding_step_redirect">Redirect URI: die Zeile unten einfügen und «Add» drücken. Prüfe, dass sie in der Liste unter dem Feld auftaucht, sonst wird sie nicht gespeichert.</string>
-    <string name="onboarding_step_api">Bei «Which API/SDKs are you planning to use?» Web API ankreuzen.</string>
-    <string name="onboarding_step_terms">Bedingungen annehmen und «Save» drücken.</string>
-    <string name="onboarding_step_client_id">Auf der Seite der App «Settings» drücken: unter «Basic Information» steht die Client ID. Kopiere sie.</string>
+    <string name="onboarding_step_redirect">Redirect URI: die Zeile unten einfügen und „Add“ drücken. Prüfe, dass sie in der Liste unter dem Feld auftaucht, sonst wird sie nicht gespeichert.</string>
+    <string name="onboarding_step_api">Bei „Which API/SDKs are you planning to use?“ Web API ankreuzen.</string>
+    <string name="onboarding_step_terms">Bedingungen annehmen und „Save“ drücken.</string>
+    <string name="onboarding_step_client_id">Auf der Seite der App „Settings“ drücken: unter „Basic Information“ steht die Client ID. Kopiere sie.</string>
     <string name="onboarding_step_secret">Das Client secret wird nicht gebraucht: nicht kopieren und nirgends eintragen.</string>
     <string name="onboarding_paste_title">3. Client ID einfügen</string>
     <string name="onboarding_paste_done">Fertig: Deine Alben und Künstler werden geladen.</string>
@@ -451,7 +451,7 @@
     <string name="watch_downloads_paused_storage">Die Uhr ist fast voll</string>
     <string name="watch_downloads_paused_offline">Wartet auf Telefon oder WLAN</string>
     <string name="watch_download_quality">Download-Qualität der Uhr</string>
-    <string name="watch_transfer_bluetooth">Zuerst per Bluetooth senden</string>
+    <string name="watch_transfer_bluetooth">Zuerst Bluetooth</string>
     <string name="watch_transfer_bluetooth_note">Wenn das Telefon dieselbe Datei schon hat. Aus: zuerst das WLAN der Uhr, das ist schneller.</string>
     <string name="watch_keep">Auf der Uhr behalten</string>
     <string name="watch_unkeep">Von der Uhr entfernen</string>

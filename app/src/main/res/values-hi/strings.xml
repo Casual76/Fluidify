@@ -234,12 +234,12 @@
     <string name="onboarding_key_intro">वैकल्पिक। निजी कुंजी से आपके सहेजे गए एल्बम, फ़ॉलो किए गए कलाकार और हाल में सुने गए गाने जुड़ जाते हैं। यह मुफ़्त है और कुछ ही मिनट लगते हैं।</string>
     <string name="onboarding_open_dashboard">डैशबोर्ड खोलें</string>
     <string name="onboarding_step_login">उसी Spotify खाते से लॉग इन करें।</string>
-    <string name="onboarding_step_create">ऊपर दाईं ओर «Create app» दबाएँ।</string>
+    <string name="onboarding_step_create">ऊपर दाईं ओर “Create app” दबाएँ।</string>
     <string name="onboarding_step_names">App name और App description: जो चाहें, जैसे Fluidify। Website: खाली छोड़ दें।</string>
-    <string name="onboarding_step_redirect">Redirect URI: नीचे दी गई पंक्ति चिपकाएँ और «Add» दबाएँ। देख लें कि वह फ़ील्ड के नीचे सूची में दिखे, वरना वह सहेजी नहीं जाती।</string>
-    <string name="onboarding_step_api">«Which API/SDKs are you planning to use?» के नीचे Web API चुनें।</string>
-    <string name="onboarding_step_terms">शर्तें स्वीकार करें और «Save» दबाएँ।</string>
-    <string name="onboarding_step_client_id">ऐप के पेज पर «Settings» दबाएँ: Client ID «Basic Information» के नीचे है। उसे कॉपी करें।</string>
+    <string name="onboarding_step_redirect">Redirect URI: नीचे दी गई पंक्ति चिपकाएँ और “Add” दबाएँ। देख लें कि वह फ़ील्ड के नीचे सूची में दिखे, वरना वह सहेजी नहीं जाती।</string>
+    <string name="onboarding_step_api">“Which API/SDKs are you planning to use?” के नीचे Web API चुनें।</string>
+    <string name="onboarding_step_terms">शर्तें स्वीकार करें और “Save” दबाएँ।</string>
+    <string name="onboarding_step_client_id">ऐप के पेज पर “Settings” दबाएँ: Client ID “Basic Information” के नीचे है। उसे कॉपी करें।</string>
     <string name="onboarding_step_secret">Client secret की ज़रूरत नहीं: उसे न कॉपी करें और न कहीं डालें।</string>
     <string name="onboarding_paste_title">3. Client ID चिपकाएँ</string>
     <string name="onboarding_paste_done">हो गया: आपके एल्बम और कलाकार आ रहे हैं।</string>
@@ -466,7 +466,7 @@
     <string name="watch_downloads_paused_storage">घड़ी लगभग भर गई है</string>
     <string name="watch_downloads_paused_offline">फ़ोन या Wi-Fi का इंतज़ार</string>
     <string name="watch_download_quality">घड़ी की डाउनलोड क्वालिटी</string>
-    <string name="watch_transfer_bluetooth">पहले Bluetooth से भेजें</string>
+    <string name="watch_transfer_bluetooth">पहले Bluetooth</string>
     <string name="watch_transfer_bluetooth_note">जब फ़ोन पर वही फ़ाइल हो। बंद: पहले घड़ी का Wi-Fi, जो तेज़ है।</string>
     <string name="watch_keep">घड़ी पर रखें</string>
     <string name="watch_unkeep">घड़ी से हटाएँ</string>

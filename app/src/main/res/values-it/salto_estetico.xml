@@ -2,7 +2,7 @@
 <resources>
     <string name="salto_soloist_downloading">Scaricamento</string>
     <string name="salto_soloist_downloaded">Scaricato</string>
-    <string name="salto_soloist_waiting_pc">In attesa di Spotify</string>
+    <string name="salto_soloist_waiting_pc">In attesa di un altro dispositivo</string>
     <string name="salto_soloist_starting">Avvio Soloist</string>
     <string name="salto_soloist_connected">Collegato</string>
     <string name="salto_soloist_ready_title">Soloist è pronto</string>

@@ -234,12 +234,12 @@
     <string name="onboarding_key_intro">İsteğe bağlı. Kişisel anahtar; kaydettiğin albümleri, takip ettiğin sanatçıları ve son dinlediklerini ekler. Ücretsizdir ve birkaç dakika sürer.</string>
     <string name="onboarding_open_dashboard">Paneli aç</string>
     <string name="onboarding_step_login">Aynı Spotify hesabıyla giriş yap.</string>
-    <string name="onboarding_step_create">Sağ üstte «Create app»e bas.</string>
+    <string name="onboarding_step_create">Sağ üstte “Create app”e bas.</string>
     <string name="onboarding_step_names">App name ve App description: istediğin gibi, örneğin Fluidify. Website: boş bırak.</string>
-    <string name="onboarding_step_redirect">Redirect URI: aşağıdaki satırı yapıştır ve «Add»e bas. Alanın altındaki listede göründüğünü doğrula, yoksa kaydedilmez.</string>
-    <string name="onboarding_step_api">«Which API/SDKs are you planning to use?» altında Web API\'yi işaretle.</string>
-    <string name="onboarding_step_terms">Koşulları kabul et ve «Save»e bas.</string>
-    <string name="onboarding_step_client_id">Uygulamanın sayfasında «Settings»e bas: Client ID, «Basic Information» altındadır. Kopyala.</string>
+    <string name="onboarding_step_redirect">Redirect URI: aşağıdaki satırı yapıştır ve “Add”e bas. Alanın altındaki listede göründüğünü doğrula, yoksa kaydedilmez.</string>
+    <string name="onboarding_step_api">“Which API/SDKs are you planning to use?” altında Web API’yi işaretle.</string>
+    <string name="onboarding_step_terms">Koşulları kabul et ve “Save”e bas.</string>
+    <string name="onboarding_step_client_id">Uygulamanın sayfasında “Settings”e bas: Client ID, “Basic Information” altındadır. Kopyala.</string>
     <string name="onboarding_step_secret">Client secret gerekmez: kopyalama ve hiçbir yere girme.</string>
     <string name="onboarding_paste_title">3. Client ID\'yi yapıştır</string>
     <string name="onboarding_paste_done">Tamam: albümlerin ve sanatçıların geliyor.</string>
@@ -466,7 +466,7 @@
     <string name="watch_downloads_paused_storage">Saat neredeyse dolu</string>
     <string name="watch_downloads_paused_offline">Telefon ya da Wi-Fi bekleniyor</string>
     <string name="watch_download_quality">Saat indirme kalitesi</string>
-    <string name="watch_transfer_bluetooth">Önce Bluetooth ile gönder</string>
+    <string name="watch_transfer_bluetooth">Önce Bluetooth</string>
     <string name="watch_transfer_bluetooth_note">Telefonda aynı dosya varken. Kapalı: önce saatin Wi-Fi\'ı, daha hızlı.</string>
     <string name="watch_keep">Saatte tut</string>
     <string name="watch_unkeep">Saatten kaldır</string>

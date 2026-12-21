@@ -297,7 +297,7 @@
     <string name="show_local_files">Afficher les fichiers locaux</string>
     <string name="local_files_needs_permission">Fluidify peut voir la musique de ce téléphone si vous l\'autorisez.</string>
     <string name="local_files_allow">Autoriser</string>
-    <string name="pinned">Épinglée</string>
+    <string name="pinned">Dans les épinglés</string>
     <string name="pin">Épingler</string>
     <string name="unpin">Désépingler</string>
     <string name="radio">Radio</string>
@@ -461,7 +461,7 @@
     <string name="watch_downloads_paused_storage">La montre est presque pleine</string>
     <string name="watch_downloads_paused_offline">En attente du téléphone ou du Wi-Fi</string>
     <string name="watch_download_quality">Qualité des téléchargements sur la montre</string>
-    <string name="watch_transfer_bluetooth">Envoyer d\'abord par Bluetooth</string>
+    <string name="watch_transfer_bluetooth">Bluetooth d’abord</string>
     <string name="watch_transfer_bluetooth_note">Quand le téléphone a déjà le même fichier. Désactivé : d\'abord le Wi-Fi de la montre, plus rapide.</string>
     <string name="watch_keep">Garder sur la montre</string>
     <string name="watch_unkeep">Retirer de la montre</string>

@@ -9,7 +9,7 @@
     <string name="wf_i15_unknown">Desconocido</string>
     <string name="wf_i15_percent">%1$d%%</string>
     <string name="wf_i15_no_fresh_reading">Sin lectura reciente</string>
-    <string name="wf_i15_phone_unavailable">Teléfono no disponible</string>
+    <string name="wf_i15_phone_unavailable">Teléfono no accesible</string>
     <string name="wf_i15_phone_headphones_only">Para los auriculares que usa el teléfono</string>
     <string name="wf_i15_battery_action">Batería de los auriculares</string>
 </resources>

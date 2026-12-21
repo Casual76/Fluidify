@@ -2,7 +2,7 @@
 <resources>
     <string name="salto_soloist_downloading">डाउनलोड हो रहा है</string>
     <string name="salto_soloist_downloaded">डाउनलोड हो गया</string>
-    <string name="salto_soloist_waiting_pc">Spotify का इंतज़ार</string>
+    <string name="salto_soloist_waiting_pc">किसी दूसरे डिवाइस का इंतज़ार</string>
     <string name="salto_soloist_starting">शुरू हो रहा है</string>
     <string name="salto_soloist_connected">जुड़ गया</string>
     <string name="salto_soloist_ready_title">Soloist तैयार है</string>

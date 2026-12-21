@@ -240,12 +240,12 @@
     <string name="onboarding_key_intro">Optional. A personal key adds your saved albums, followed artists and recent plays. It’s free and takes a few minutes.</string>
     <string name="onboarding_open_dashboard">Open the dashboard</string>
     <string name="onboarding_step_login">Sign in with the same Spotify account.</string>
-    <string name="onboarding_step_create">Top right, press «Create app».</string>
+    <string name="onboarding_step_create">Top right, press “Create app”.</string>
     <string name="onboarding_step_names">App name and App description: anything you like, for instance Fluidify. Website: leave it empty.</string>
-    <string name="onboarding_step_redirect">Redirect URI: paste the line below and press «Add». Check that it appears in the list under the field, or it is not saved.</string>
-    <string name="onboarding_step_api">Under «Which API/SDKs are you planning to use?» tick Web API.</string>
-    <string name="onboarding_step_terms">Accept the terms and press «Save».</string>
-    <string name="onboarding_step_client_id">On the app\'s page press «Settings»: the Client ID is under «Basic Information». Copy it.</string>
+    <string name="onboarding_step_redirect">Redirect URI: paste the line below and press “Add”. Check that it appears in the list under the field, or it is not saved.</string>
+    <string name="onboarding_step_api">Under “Which API/SDKs are you planning to use?” tick Web API.</string>
+    <string name="onboarding_step_terms">Accept the terms and press “Save”.</string>
+    <string name="onboarding_step_client_id">On the app’s page press “Settings”: the Client ID is under “Basic Information”. Copy it.</string>
     <string name="onboarding_step_secret">The Client secret is not needed: do not copy it and do not enter it anywhere.</string>
     <string name="onboarding_paste_title">3. Paste the Client ID</string>
     <string name="onboarding_paste_done">Done: your albums and artists are on their way.</string>
@@ -464,7 +464,7 @@
     <string name="watch_downloads_paused_storage">The watch is almost full</string>
     <string name="watch_downloads_paused_offline">Waiting for the phone or Wi-Fi</string>
     <string name="watch_download_quality">Watch download quality</string>
-    <string name="watch_transfer_bluetooth">Send over Bluetooth first</string>
+    <string name="watch_transfer_bluetooth">Bluetooth first</string>
     <string name="watch_transfer_bluetooth_note">When the phone already has the same file. Off: the watch\'s Wi-Fi first, which is faster.</string>
     <string name="watch_keep">Keep on watch</string>
     <string name="watch_unkeep">Remove from watch</string>

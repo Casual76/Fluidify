@@ -110,7 +110,7 @@
     <string name="top_tracks">Canciones principales</string>
     <string name="search_in_tracks">Buscar entre las canciones</string>
     <string name="no_tracks">Ninguna canción</string>
-    <string name="no_results_for">Sin resultados para “%1$s”</string>
+    <string name="no_results_for">Sin resultados para «%1$s»</string>
     <string name="more_tracks_coming">Llegan más canciones</string>
     <plurals name="track_count_and_length">
         <item quantity="one">" · %1$d canción · %2$s"</item>
@@ -297,7 +297,7 @@
     <string name="show_local_files">Mostrar archivos locales</string>
     <string name="local_files_needs_permission">Fluidify puede ver la música de este teléfono si le das permiso.</string>
     <string name="local_files_allow">Permitir</string>
-    <string name="pinned">Fijada</string>
+    <string name="pinned">En fijados</string>
     <string name="pin">Fijar</string>
     <string name="unpin">Quitar de fijados</string>
     <string name="radio">Radio</string>
@@ -461,7 +461,7 @@
     <string name="watch_downloads_paused_storage">El reloj está casi lleno</string>
     <string name="watch_downloads_paused_offline">Esperando al teléfono o al Wi-Fi</string>
     <string name="watch_download_quality">Calidad de descarga del reloj</string>
-    <string name="watch_transfer_bluetooth">Enviar primero por Bluetooth</string>
+    <string name="watch_transfer_bluetooth">Primero Bluetooth</string>
     <string name="watch_transfer_bluetooth_note">Cuando el teléfono ya tiene el mismo archivo. Desactivado: primero el Wi-Fi del reloj, más rápido.</string>
     <string name="watch_keep">Guardar en el reloj</string>
     <string name="watch_unkeep">Quitar del reloj</string>

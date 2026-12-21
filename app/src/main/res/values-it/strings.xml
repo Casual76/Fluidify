@@ -111,7 +111,7 @@
     <string name="top_tracks">Brani principali</string>
     <string name="search_in_tracks">Cerca fra i brani</string>
     <string name="no_tracks">Nessun brano</string>
-    <string name="no_results_for">Nessun risultato per “%1$s”</string>
+    <string name="no_results_for">Nessun risultato per «%1$s»</string>
     <string name="more_tracks_coming">Altri brani in arrivo</string>
     <plurals name="track_count_and_length">
         <item quantity="one">" · %1$d brano · %2$s"</item>
@@ -298,7 +298,7 @@
     <string name="show_local_files">Mostra i file locali</string>
     <string name="local_files_needs_permission">Fluidify può vedere la musica su questo telefono se glielo permetti.</string>
     <string name="local_files_allow">Consenti</string>
-    <string name="pinned">Fissata</string>
+    <string name="pinned">Nei fissati</string>
     <string name="pin">Fissa</string>
     <string name="unpin">Togli dai fissati</string>
     <string name="radio">Radio</string>
@@ -454,7 +454,7 @@
     <string name="watch_downloads_paused_storage">L\'orologio è quasi pieno</string>
     <string name="watch_downloads_paused_offline">In attesa del telefono o del Wi-Fi</string>
     <string name="watch_download_quality">Qualità dei download sull\'orologio</string>
-    <string name="watch_transfer_bluetooth">Invia prima via Bluetooth</string>
+    <string name="watch_transfer_bluetooth">Prima il Bluetooth</string>
     <string name="watch_transfer_bluetooth_note">Quando il telefono ha già lo stesso file. Spento: prima il Wi-Fi dell\'orologio, che è più veloce.</string>
     <string name="watch_keep">Tieni sull’orologio</string>
     <string name="watch_unkeep">Togli dall\'orologio</string>
@@ -519,7 +519,7 @@
     <string name="watch_whats_new">Novità di %1$s</string>
     <string name="watch_update_current_checked">Aggiornato (%1$s) · controllato %2$s</string>
     <string name="watch_update_waiting_playback">Si installerà quando l\'orologio smette di riprodurre</string>
-    <string name="watch_update_auto_off">Gli aggiornamenti automatici sono disattivati sull\'orologio: aggiorna dalla pagina Altro dell\'orologio</string>
+    <string name="watch_update_auto_off">Gli aggiornamenti automatici sono spenti sull’orologio: aggiorna dalla pagina Altro dell’orologio</string>
     <string name="watch_update_err_expired">L\'orologio non ha risposto in tempo: riprova</string>
     <string name="watch_update_err_interrupted">L\'installazione è stata interrotta: riprova</string>
     <string name="watch_update_installed_notification">Orologio aggiornato a %1$s</string>

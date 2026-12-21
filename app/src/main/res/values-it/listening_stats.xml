@@ -37,8 +37,8 @@
     <string name="listening_stats_partial">Cronologia parziale</string>
     <string name="listening_stats_partial_detail">Ascolti locali qualificati e osservazioni recenti Spotify importate manualmente. Nessuna fonte dimostra un mese completo; gli intervalli mancanti sono sconosciuti.</string>
     <string name="listening_stats_range">Intervallo: %1$s incluso → %2$s escluso\nFuso orario: %3$s</string>
-    <string name="listening_stats_recording_on">Registrazione locale attiva ora</string>
-    <string name="listening_stats_recording_off">Registrazione locale disattivata ora</string>
+    <string name="listening_stats_recording_on">Registrazione locale accesa ora</string>
+    <string name="listening_stats_recording_off">Registrazione locale spenta ora</string>
     <string name="listening_stats_recording_detail">È la scelta attuale, non una prova di registrazione continua durante il mese.</string>
     <string name="listening_stats_sources">Provenienza degli ascolti</string>
     <string name="listening_stats_sources_counts">%1$s totali · %2$s locali qualificati (riconciliati inclusi) · %3$s solo Spotify</string>

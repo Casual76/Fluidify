@@ -2,7 +2,7 @@
 <resources>
     <string name="salto_soloist_downloading">Lädt</string>
     <string name="salto_soloist_downloaded">Geladen</string>
-    <string name="salto_soloist_waiting_pc">Warten auf Spotify</string>
+    <string name="salto_soloist_waiting_pc">Warten auf ein anderes Gerät</string>
     <string name="salto_soloist_starting">Startet</string>
     <string name="salto_soloist_connected">Verbunden</string>
     <string name="salto_soloist_ready_title">Soloist ist bereit</string>
