@@ -328,12 +328,12 @@ class AirPodsAndroidController internal constructor(
             detected.takeIf { input != null }
         } ?: return
         key ?: return
-        gestureFeedback(yes)
         if (key.call.state == OrdinaryCallState.RINGING) {
             val result = synchronized(platformLock) { calls.request(yes, key.callEpoch) {
                 sessionCurrent(a) && writable() &&
                     gate.platformAuthorization(a.address, a.expectedConsentGeneration) == null
             } }
+            if (result == PlatformResult.RequestAccepted) gestureFeedback(yes)
             synchronized(platformLock) { if (platformEpoch.get() == key.platformEpoch && sessionCurrent(a)) fail("CALL_${platformCode(result)}") }
         } else if (noCallOrMix()) {
             val action = if (yes) key.nod else key.shake
@@ -343,13 +343,13 @@ class AirPodsAndroidController internal constructor(
                 HeadAction.PREVIOUS -> AirPodsMediaGesture.PREVIOUS
                 else -> null
             }
-            if (gesture != null) withContext(Dispatchers.Main.immediate) {
-                val port = media ?: return@withContext
-                val target = key.target ?: return@withContext
+            if (gesture != null && withContext(Dispatchers.Main.immediate) {
+                val port = media ?: return@withContext false
+                val target = key.target ?: return@withContext false
                 // Fresh expensive checks only for a detected action, immediately before effects.
-                if (sessionCurrent(a) && currentHeadContext()?.key == key && noCallOrMix() &&
-                    port.gestureContext() == target) port.gesture(gesture, target)
-            }
+                sessionCurrent(a) && currentHeadContext()?.key == key && noCallOrMix() &&
+                    port.gestureContext() == target && port.gesture(gesture, target)
+            }) gestureFeedback(yes)
         }
         resetHeadInput()
     }
@@ -455,8 +455,9 @@ class AirPodsAndroidController internal constructor(
         is PlatformResult.Denied -> "DENIED_${result.reason}"
         is PlatformResult.SettingsRequired -> "SETTINGS_REQUIRED_${result.reason}"
     }
-    /** Confirmation cue on recognition. Upstream plays bundled wav sounds; a short
-     * system tone gives the same "gesture seen" feedback without ~800KB of assets. */
+    /** Confirmation cue, only for an action that was accepted: a gesture with nothing assigned, or
+     * refused, is silent. Upstream plays bundled wav sounds; a short system tone says the same
+     * without ~800KB of assets. */
     private fun gestureFeedback(yes: Boolean) {
         runCatching {
             val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 80)
