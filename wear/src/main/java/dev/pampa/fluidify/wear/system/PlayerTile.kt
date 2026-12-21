@@ -159,25 +159,28 @@ fun MaterialScope.playerTileLayout(
     val sizes = TileSizes.of(deviceConfiguration.screenWidthDp.toFloat())
     val playLabel = context.getString(if (model.isPlaying) R.string.pause else R.string.play)
     val content = primaryLayout(
-        titleSlot = { text(model.title.layoutString, maxLines = 1, color = colorScheme.onSurface) },
+        // The artist under the title, as in the player: on the buttons' side it was closer to the
+        // cover than to the name it belongs to, the more so the bigger the watch.
+        titleSlot = {
+            val title = text(model.title.layoutString, maxLines = 1, color = colorScheme.onSurface)
+            val artist = text(
+                model.artist.layoutString,
+                typography = Typography.BODY_SMALL,
+                color = colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+            // With very large text two lines leave the buttons less than their own height on a small watch.
+            val roomForBoth = deviceConfiguration.fontScale < LARGE_FONT_SCALE || deviceConfiguration.screenWidthDp >= COMPACT_SCREEN_DP
+            if (roomForBoth) column(title, artist, horizontalAlignment = HORIZONTAL_ALIGN_CENTER) else title
+        },
         mainSlot = {
-            column(
-                text(
-                    model.artist.layoutString,
-                    typography = Typography.BODY_SMALL,
-                    color = colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                ),
-                spacer(height = dp(ROW_GAP_DP.toFloat())),
-                row(
-                    transportButton(clicks.previous, R.drawable.ic_tile_previous, context.getString(R.string.previous), sizes.side),
-                    spacer(width = dp(sizes.gap.toFloat())),
-                    centreButton(model, clicks.toggle, cover, coverSizePx, playLabel, sizes.centre),
-                    spacer(width = dp(sizes.gap.toFloat())),
-                    transportButton(clicks.next, R.drawable.ic_tile_next, context.getString(R.string.next), sizes.side),
-                    verticalAlignment = VERTICAL_ALIGN_CENTER,
-                ),
-                horizontalAlignment = HORIZONTAL_ALIGN_CENTER,
+            row(
+                transportButton(clicks.previous, R.drawable.ic_tile_previous, context.getString(R.string.previous), sizes.side),
+                spacer(width = dp(sizes.gap.toFloat())),
+                centreButton(model, clicks.toggle, cover, coverSizePx, playLabel, sizes.centre),
+                spacer(width = dp(sizes.gap.toFloat())),
+                transportButton(clicks.next, R.drawable.ic_tile_next, context.getString(R.string.next), sizes.side),
+                verticalAlignment = VERTICAL_ALIGN_CENTER,
             )
         },
         // Only for a song: an episode or a file on the phone has nothing for a heart to do.
@@ -330,17 +333,22 @@ private fun MaterialScope.centreButton(
 
 /**
  * The app's palette for the Tile rendered by Wear OS: the cover's own colour ([accent]), lifted
- * until it reads on black, as in the player. The brand's indigo is for the empty tile, and for a
- * cover that cannot be read.
+ * until it reads on black, as in the player. Without one, the brand's indigo: the empty tile, and a
+ * song whose cover was never read in this process. A song with no cover of its own is not that: like
+ * the player it keeps the colour of the song before (see [CoverImages.accent]).
  */
 fun fluidifyTileColors(accent: Color? = null): ColorScheme = fluidTileColors(
     brand = accent?.let { FluidifyWearBrand.copy(light = it, dark = it, poles = null) } ?: FluidifyWearBrand,
 ).scheme
 
 internal const val COVER_PX = 160
+
+/** Text this much larger than usual, on a screen this narrow, leaves room for the title alone. */
+private const val LARGE_FONT_SCALE = 1.5f
+private const val COMPACT_SCREEN_DP = 210
+
 /** The cover's corners against its side: 22 dp on the 80 dp cover. */
 private const val CENTRE_CORNER_FRACTION = 22f / 80f
-private const val ROW_GAP_DP = 8f
 
 /** Black at 35%: enough for the white mark to read on a bright cover, not so much it hides it. */
 private const val SCRIM = 0x59000000
