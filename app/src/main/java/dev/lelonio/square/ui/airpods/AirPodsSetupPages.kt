@@ -41,6 +41,9 @@ import dev.lelonio.square.airpods.protocol.*
 @Composable internal fun ColumnScope.SetupPage(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit) {
     StatusLine(stringResource(state.connectionSummary()), state.connectionKind(),
         style = MaterialTheme.typography.bodyMedium)
+    if (state.allowed("setup.RETRY_CONTROLS")) {
+        Pane { SetupButton(state, SetupAction.RETRY_CONTROLS, R.string.airpods_feature_retry, dispatch) }
+    }
     FluidSectionFootnote(stringResource(R.string.airpods_feature_exclusive_summary),
         modifier = Modifier.testTag("airpods-exclusive-notice"))
     Pane {

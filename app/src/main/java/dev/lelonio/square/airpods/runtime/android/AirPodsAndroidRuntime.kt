@@ -36,6 +36,8 @@ object AirPodsAndroidRuntime {
 enum class ControlChannelRecovery { NONE, WAITING, RECONNECTING }
 
 private const val AUDIO_MOVED = "AUDIO_MOVED_OTHER_DEVICE"
+/** After a failed control channel, while its audio link lives. */
+private val CONTROL_RETRY_DELAYS_MS = listOf(2_000L, 10_000L)
 
 data class AndroidRuntimeState(
     val active: Boolean = false,
@@ -223,6 +225,7 @@ class AirPodsAndroidController internal constructor(
             pendingDiscovery = null
             reconnect = null
             failedAudio = null
+            cancelControlRetry()
         }
         invalidateExplicitStart()
         invalidateAppOpening()
@@ -231,6 +234,52 @@ class AirPodsAndroidController internal constructor(
         pendingAutomaticStart = waitingForCleanup?.copy(epoch = presenceEpoch)
         pendingFunctionalStart?.ready?.complete(false); pendingFunctionalStart = null
         functionalReadiness?.close(); functionalReadiness = null
+    }
+    /** What this audio link has already spent of [CONTROL_RETRY_DELAYS_MS]. */
+    private class ControlRetries(val pair: PairAddress, val ordinal: Long?) { var spent = 0 }
+    private var controlRetries: ControlRetries? = null
+    private var controlRetry: Job? = null
+    private fun cancelControlRetry() { controlRetry?.cancel(); controlRetry = null }
+    /** Under the gate, once the failed channel is retired. Two attempts for each audio link, however
+     * many times its channel fails; then it waits, as before, for a new link, an opening or the user.
+     * Stop, a lost link or permission and a new choice cancel it through [invalidatePresence]. */
+    private fun scheduleControlRetry(pair: PairAddress, ordinal: Long?) {
+        cancelControlRetry()
+        if (disposed || testPermit != null || ticket != null || !facts.connected(pair) ||
+            mutableRuntime.value.controlRecovery != ControlChannelRecovery.WAITING) return
+        val link = controlRetries?.takeIf { it.pair == pair && it.ordinal == ordinal }
+            ?: ControlRetries(pair, ordinal).also { controlRetries = it }
+        val wait = CONTROL_RETRY_DELAYS_MS.getOrNull(link.spent) ?: return
+        link.spent++
+        controlRetry = processScope.launch {
+            delay(wait)
+            val self = coroutineContext[Job]
+            synchronized(gate) {
+                if (controlRetry !== self) return@launch
+                controlRetry = null
+                // The audio of a new link has its own first attempt.
+                if (ticket != null || disposed || !facts.permitted() || !facts.connected(pair) ||
+                    lifetimes.ordinal(pair) != ordinal || store.snapshot().getOrNull()?.selectedPair != pair) return@launch
+                val result = admit(StartIngress.CONTROL_RETRY, ConnectionPurpose.PRODUCT)
+                if (result == GateResult.Denied(GateReason.CLEANUP_PENDING) || result == GateResult.Denied(GateReason.START_FAILED))
+                    scheduleControlRetry(pair, ordinal)
+            }
+            updateConnectionReceiver()
+        }
+    }
+    /** The page's own button, while the audio is connected and the controls are not. One attempt. */
+    internal suspend fun retryControls(drawn: Long? = null): GateResult = withContext(Dispatchers.IO) {
+        if (!migrate()) return@withContext GateResult.Denied(GateReason.PERSISTENCE_FAILED)
+        if (!visibility.value || !productConformance()) return@withContext GateResult.Denied(GateReason.SETUP_REQUIRED)
+        if (gate.cleanupUnconfirmed) settleMediaRetirement()
+        synchronized(gate) {
+            val data = store.snapshot().getOrNull() ?: return@withContext GateResult.Denied(GateReason.PERSISTENCE_FAILED)
+            if (drawn != null && data.start.consentGeneration != drawn) return@withContext GateResult.Denied(GateReason.STALE_GENERATION)
+            // An attempt of ours may have started between the drawing and the tap: that is what was asked.
+            ticket?.takeIf(::sessionCurrent)?.let { return@withContext GateResult.Started(it.expectedConsentGeneration) }
+            cancelControlRetry()
+            admit(StartIngress.USER_RETRY, ConnectionPurpose.PRODUCT)
+        }.also { updateConnectionReceiver() }
     }
     private var detector = PinnedHeadGestureDetector()
     private val calls = OrdinaryCallOperations(callPort)
@@ -1571,7 +1620,7 @@ class AirPodsAndroidController internal constructor(
     } }
     private fun backgroundStartAllowed(ingress: StartIngress, data: AirPodsRuntimeData, address: PairAddress): Boolean {
         // The app was on screen a moment ago, with its own service running. Ask Android.
-        if (ingress == StartIngress.VERIFICATION_ENDED) return true
+        if (ingress == StartIngress.VERIFICATION_ENDED || ingress == StartIngress.CONTROL_RETRY) return true
         if (ingress !in setOf(StartIngress.COMPANION, StartIngress.RECEIVER) ||
             data.pairs[address]?.host?.fluidifyBackgroundEnabled != true || Build.VERSION.SDK_INT < 31 ||
             context.checkSelfPermission(android.Manifest.permission.REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
@@ -2299,6 +2348,9 @@ class AirPodsAndroidController internal constructor(
             failedAudio = admission.address
             if (pending != null) resumeLink(pending)
         }
+        // A service Android refused would be refused again; a channel may just have been busy.
+        if (code != "FGS_START_DENIED" && admission.purpose == ConnectionPurpose.PRODUCT && !admission.provisional)
+            scheduleControlRetry(admission.address, admission.connectionOrdinal)
         // The check is over, not the link that the ordinary session was using.
         if (admission.purpose == ConnectionPurpose.VERIFICATION_ONLY) resumeAfterVerification(admission.address)
     }

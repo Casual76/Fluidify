@@ -56,4 +56,16 @@ class AirPodsRevisionPageTest {
         show(base.copy(domain = base.domain.copy(audioMovedElsewhere = Received(true, 1_000, base.domain.generation - 1))))
         compose.onNodeWithText(context.getString(R.string.airpods_audio_moved_other_device)).assertDoesNotExist()
     }
+    @Test fun aLostControlChannelOffersToTryAgain() {
+        val base = uiFixture()
+        show(base.copy(enabled = false, controlRecovery = ControlChannelRecovery.WAITING,
+            domain = base.domain.copy(stage = AacpStage.ERROR),
+            availability = mapOf("setup.RETRY_CONTROLS" to UiAvailability(true))))
+        compose.onNodeWithText(context.getString(R.string.airpods_feature_retry)).performScrollTo().performClick()
+        assertEquals(listOf("RETRY_CONTROLS"), actions.map { (it as AirPodsUiAction.Setup).action.name })
+    }
+    @Test fun withNothingToTryAgainThereIsNoButton() {
+        show(uiFixture())
+        compose.onNodeWithText(context.getString(R.string.airpods_feature_retry)).assertDoesNotExist()
+    }
 }

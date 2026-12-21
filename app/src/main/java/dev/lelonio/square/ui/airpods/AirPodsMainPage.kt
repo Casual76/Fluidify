@@ -66,6 +66,9 @@ internal fun ColumnScope.MainPage(state: AirPodsUiState, dispatch: (AirPodsUiAct
     if (state.suppressed && state.allowed("setup.RESUME")) {
         Pane { SetupButton(state, SetupAction.RESUME, R.string.airpods_ui_resume, dispatch) }
     }
+    if (state.allowed("setup.RETRY_CONTROLS")) {
+        Pane { SetupButton(state, SetupAction.RETRY_CONTROLS, R.string.airpods_feature_retry, dispatch) }
+    }
     AudioRequestOutcome(state, dispatch)
     if (state.surfaceAuthorized && state.domain.audioMovedElsewhere?.generation == state.domain.generation) FluidInlineMessage(
         message = stringResource(R.string.airpods_audio_moved_other_device),
