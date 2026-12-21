@@ -19,6 +19,8 @@ interface NativeEvents {
      *   `download_progress`, the size in bytes for `download_done`. `session`
      *   uses it for the outcome of a handshake: [NativeBridge.SESSION_CONNECTED],
      *   [NativeBridge.SESSION_FAILED] or [NativeBridge.SESSION_PREMIUM_REQUIRED].
+     *   `unavailable` says with it whether the song can ever play here:
+     *   [NativeBridge.SONG_UNPLAYABLE], or 0 when it only did not load.
      */
     fun onEvent(type: String, uri: String, positionMs: Long)
     /** Exact origin revision, retained while the receiver posts onto its own thread. */
@@ -338,6 +340,13 @@ object NativeBridge {
     const val SESSION_FAILED = 0L
     const val SESSION_CONNECTED = 1L
     const val SESSION_PREMIUM_REQUIRED = 2L
+
+    /**
+     * An `unavailable` event's number: this account cannot play the song, now
+     * or later. 0 is a song that did not load, for the network or for want of
+     * an answer, and may at the next try.
+     */
+    const val SONG_UNPLAYABLE = 1L
 
     // --- The account's other devices ---
     //
