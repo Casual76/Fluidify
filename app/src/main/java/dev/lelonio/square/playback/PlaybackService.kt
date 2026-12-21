@@ -2241,7 +2241,9 @@ class PlaybackService : MediaLibraryService() {
      * the queue back afterwards, since the new Connect device has never seen it.
      */
     private fun reconfigureEngine(reason: String) {
-        if (librespot == null || !engineStarted) return
+        // Behind Soloist, a file or a video as well: the engine is up, and plays the next song it is
+        // given with what it was last told (R-8).
+        if (!engineStarted) return
         android.util.Log.i(TAG, "quality: $reason changed, telling the player")
 
         val ticket = accountLifecycle.generation
