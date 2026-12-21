@@ -29,8 +29,8 @@ import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.fill.Lightning
 import dev.antigravity.fluidengine.wear.ambient.LocalFluidWearAmbient
-import dev.antigravity.fluidengine.wear.components.FluidWearList
-import dev.antigravity.fluidengine.wear.components.FluidWearListRow
+import dev.pampa.fluidify.wear.ui.common.WatchList
+import dev.pampa.fluidify.wear.ui.common.WatchRow
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.link.LinkStatus
 import dev.pampa.fluidify.wear.link.PhoneAccountSession
@@ -85,9 +85,9 @@ internal fun rememberAirPodsBatteryModel(controls: PlaybackControls): AirPodsBat
 
 @Composable
 internal fun AirPodsBatteryContent(model: AirPodsBatteryModel, unavailable: Int) {
-    FluidWearList(title = stringResource(R.string.orologio_battery_airpods)) {
+    WatchList(title = stringResource(R.string.orologio_battery_airpods)) {
         item(key = "phone-headphones") {
-            FluidWearListRow(title = stringResource(R.string.wf_i15_airpods),
+            WatchRow(title = stringResource(R.string.wf_i15_airpods),
                 subtitle = stringResource(if (model.available) R.string.wf_i15_from_phone else unavailable),
                 subtitleMaxLines = WearDimens.ExplanationLines)
         }
@@ -102,7 +102,7 @@ internal fun AirPodsBatteryContent(model: AirPodsBatteryModel, unavailable: Int)
 @Composable
 private fun BatteryRow(label: Int, percent: Int?, charging: Boolean) {
     val unknown = stringResource(R.string.wf_i15_unknown)
-    FluidWearListRow(
+    WatchRow(
         title = stringResource(label),
         subtitle = when {
             percent == null -> stringResource(R.string.orologio_unknown_short)

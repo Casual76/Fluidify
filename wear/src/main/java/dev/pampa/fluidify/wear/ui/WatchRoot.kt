@@ -420,7 +420,7 @@ fun WatchRoot(
                                 onPlaying = toPlayer,
                             )
                         }
-                        composable(SEARCH) { SearchScreen(app, onOpen = open, onPlaying = toPlayer) }
+                        composable(SEARCH) { SearchScreen(app, onOpen = open, onPlaying = toPlayer, onNothingAsked = { nav.popBackStack() }) }
                         composable(WATCH_DOWNLOADS) {
                             WatchDownloadsScreen(app.downloads, app.art, onOpen = open)
                         }

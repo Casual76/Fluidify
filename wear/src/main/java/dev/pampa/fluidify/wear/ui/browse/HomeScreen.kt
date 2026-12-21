@@ -33,7 +33,7 @@ import com.adamglin.phosphoricons.regular.House
 import com.adamglin.phosphoricons.regular.MagnifyingGlass
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
 import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
-import dev.antigravity.fluidengine.wear.components.FluidWearListRow
+import dev.pampa.fluidify.wear.ui.common.WatchRow
 import dev.antigravity.fluidengine.wear.theme.FluidWearDimens
 import dev.pampa.fluidify.wear.protocol.LibraryKind
 import kotlinx.coroutines.launch
@@ -42,7 +42,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidPressGrip
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
 import dev.pampa.fluidify.wear.ui.common.Thumb
-import dev.antigravity.fluidengine.wear.components.FluidWearList
+import dev.pampa.fluidify.wear.ui.common.WatchList
 import dev.pampa.fluidify.wear.ui.common.LocalNotice
 import dev.pampa.fluidify.wear.ui.theme.WearDimens
 
@@ -94,7 +94,7 @@ fun HomeScreen(
         pulled = true
         home.retry()
     }
-    FluidWearList(title = null, onRefresh = pull.refresh, refreshing = pull.refreshing) {
+    WatchList(title = null, onRefresh = pull.refresh, refreshing = pull.refreshing) {
         item {
             ListHeader { Icon(PhosphorIcons.Regular.House, contentDescription = stringResource(R.string.home), modifier = Modifier.size(WearDimens.ListIcon)) }
         }
@@ -119,7 +119,7 @@ fun HomeScreen(
                 shelf.items.forEachIndexed { index, entry ->
                     item(key = "$shelfIndex/$index:${entry.uri}") {
                         val pinnable = entry.kind == LibraryKind.PLAYLIST || entry.kind == LibraryKind.ALBUM || entry.kind == LibraryKind.LIKED
-                        FluidWearListRow(
+                        WatchRow(
                             title = entry.title,
                             modifier = if (pinnable) Modifier.semantics {
                                 customActions = listOf(CustomAccessibilityAction(if (entry.pinned) unpinLabel else pinLabel) { pin(entry); true })

@@ -117,7 +117,7 @@ class OrologioBehaviourTest {
         val snapshot = sampleSnapshot().let { it.copy(track = it.track!!.copy(uri = "spotify:episode:1")) }
         val controls = FakeControls(snapshot)
         show { WithQueue(controls) { EssentialsScreen(controls, onQueue = {}, onSleep = {}, onOpenContext = { _, _ -> }, onRadio = {}) } }
-        compose.onNodeWithText(text(R.string.queue)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.orologio_name_queue)).assertIsDisplayed()
         compose.onNodeWithText("Aggiungi alla coda").assertDoesNotExist()
     }
 
@@ -249,12 +249,12 @@ class OrologioBehaviourTest {
     @Test fun f_38_thePageShowsThePhonesChoiceAndKeepsItsSwitchForAnOldPhone() {
         hello(false)
         show { MoreScreen(FakeControls(sampleSnapshot()), onOutput = {}, updater = app.updater) }
-        scrollTo(R.string.auto_update)
-        compose.onNode(hasText(text(R.string.auto_update)) and hasText("Disattivato · Si sceglie sul telefono")).assertExists()
-        compose.onNode(hasText(text(R.string.auto_update)) and isToggleable()).assertDoesNotExist()
+        scrollTo(R.string.orologio_name_auto_update)
+        compose.onNode(hasText(text(R.string.orologio_name_auto_update)) and hasText("Disattivato · Si sceglie sul telefono")).assertExists()
+        compose.onNode(hasText(text(R.string.orologio_name_auto_update)) and isToggleable()).assertDoesNotExist()
         compose.runOnIdle { hello(null) }
-        scrollTo(R.string.auto_update)
-        compose.onNode(hasText(text(R.string.auto_update)) and isToggleable()).assertExists()
+        scrollTo(R.string.orologio_name_auto_update)
+        compose.onNode(hasText(text(R.string.orologio_name_auto_update)) and isToggleable()).assertExists()
     }
 
     // --- M-1: the Home ------------------------------------------------------------------

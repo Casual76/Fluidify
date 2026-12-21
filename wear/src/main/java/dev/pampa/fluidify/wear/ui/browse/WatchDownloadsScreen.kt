@@ -18,15 +18,15 @@ import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.Gauge
 import com.adamglin.phosphoricons.regular.HardDrives
-import dev.antigravity.fluidengine.wear.components.FluidWearListRow
-import dev.antigravity.fluidengine.wear.components.FluidWearToggleRow
+import dev.pampa.fluidify.wear.ui.common.WatchRow
+import dev.pampa.fluidify.wear.ui.common.WatchToggle
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.downloads.WatchDownloads
 import dev.pampa.fluidify.wear.link.ArtStore
 import dev.pampa.fluidify.wear.protocol.artKeyOf
 import dev.pampa.fluidify.wear.ui.common.Thumb
 import dev.pampa.fluidify.wear.protocol.logic.TransferPreference
-import dev.antigravity.fluidengine.wear.components.FluidWearList
+import dev.pampa.fluidify.wear.ui.common.WatchList
 import dev.antigravity.fluidengine.wear.components.noticeItem
 import dev.pampa.fluidify.wear.ui.theme.WearDimens
 import kotlinx.coroutines.launch
@@ -67,11 +67,11 @@ fun WatchDownloadsScreen(downloads: WatchDownloads, art: ArtStore, onOpen: (Stri
     var quality by remember(account) { mutableIntStateOf(downloads.qualityKbps) }
     var bluetoothFirst by remember(account) { mutableStateOf(downloads.preference == TransferPreference.BLUETOOTH_FIRST) }
 
-    FluidWearList(title = stringResource(R.string.downloads)) {
+    WatchList(title = stringResource(R.string.orologio_name_downloads)) {
         if (legacy && account != null) {
             noticeItem(legacyNote)
             item {
-                FluidWearListRow(
+                WatchRow(
                     title = if (confirmLegacy) stringResource(R.string.watch_downloads_legacy_confirm, displayedAccount?.canonical.orEmpty())
                         else stringResource(R.string.watch_downloads_legacy_assign),
                     onClick = {
@@ -86,7 +86,7 @@ fun WatchDownloadsScreen(downloads: WatchDownloads, art: ArtStore, onOpen: (Stri
                 )
             }
             if (confirmLegacy) item {
-                FluidWearListRow(title = stringResource(R.string.watch_downloads_legacy_later), onClick = { confirmLegacy = false })
+                WatchRow(title = stringResource(R.string.watch_downloads_legacy_later), onClick = { confirmLegacy = false })
             }
         }
         pausedText?.let { noticeItem(it) }
@@ -94,7 +94,7 @@ fun WatchDownloadsScreen(downloads: WatchDownloads, art: ArtStore, onOpen: (Stri
         if (status.unavailable > 0) noticeItem(unavailableText)
         status.owners.forEach { owner ->
             item(key = owner.uri) {
-                FluidWearListRow(
+                WatchRow(
                     title = owner.title.ifBlank { owner.uri },
                     subtitle = keptProgress(owner.done, owner.tracks),
                     onClick = { displayedAccount?.let { if (downloads.authority.isCurrent(it)) onOpen(owner.uri, owner.title) } },
@@ -106,16 +106,16 @@ fun WatchDownloadsScreen(downloads: WatchDownloads, art: ArtStore, onOpen: (Stri
             }
         }
         item {
-            FluidWearListRow(
-                title = stringResource(R.string.storage),
+            WatchRow(
+                title = stringResource(R.string.orologio_name_storage),
                 subtitle = storageText,
                 subtitleMaxLines = WearDimens.ExplanationLines,
                 leading = { Icon(PhosphorIcons.Regular.HardDrives, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
             )
         }
         item {
-            FluidWearListRow(
-                title = stringResource(R.string.download_quality),
+            WatchRow(
+                title = stringResource(R.string.orologio_name_download_quality),
                 subtitle = stringResource(R.string.quality_kbps, quality),
                 onClick = {
                     val captured = displayedAccount
@@ -133,7 +133,7 @@ fun WatchDownloadsScreen(downloads: WatchDownloads, art: ArtStore, onOpen: (Stri
             )
         }
         item {
-            FluidWearToggleRow(
+            WatchToggle(
                 label = stringResource(R.string.bluetooth_first),
                 checked = bluetoothFirst,
                 onCheckedChange = { on ->

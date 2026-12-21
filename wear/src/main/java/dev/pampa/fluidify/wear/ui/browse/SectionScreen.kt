@@ -2,14 +2,14 @@ package dev.pampa.fluidify.wear.ui.browse
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import dev.antigravity.fluidengine.wear.components.FluidWearListRow
+import dev.pampa.fluidify.wear.ui.common.WatchRow
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
 import dev.pampa.fluidify.wear.protocol.LibraryKind
 import dev.pampa.fluidify.wear.protocol.LibrarySection
 import dev.pampa.fluidify.wear.ui.common.Thumb
 import dev.pampa.fluidify.wear.ui.common.songRowActions
-import dev.antigravity.fluidengine.wear.components.FluidWearList
+import dev.pampa.fluidify.wear.ui.common.WatchList
 import dev.antigravity.fluidengine.wear.components.noticeItem
 
 /** One library section: playlists, albums, artists, downloads or recent tracks. */
@@ -25,7 +25,7 @@ fun SectionScreen(
     val texts = rememberPhoneDataTexts()
     val nothingHere = stringResource(R.string.nothing_here)
     val pull = rememberPullToRefresh(data)
-    FluidWearList(title = title, onRefresh = pull.refresh, refreshing = pull.refreshing) {
+    WatchList(title = title, onRefresh = pull.refresh, refreshing = pull.refreshing) {
         val page = phoneDataNotices(data, texts)
         when {
             page == null -> Unit
@@ -35,7 +35,7 @@ fun SectionScreen(
             else -> page.shelves.flatMap { it.items }.forEachIndexed { index, entry ->
                 item(key = "$index:${entry.uri}") {
                     val song = songRowActions(entry.uri)
-                    FluidWearListRow(
+                    WatchRow(
                         title = entry.title,
                         modifier = song.modifier,
                         onLongClick = song.onLongClick,

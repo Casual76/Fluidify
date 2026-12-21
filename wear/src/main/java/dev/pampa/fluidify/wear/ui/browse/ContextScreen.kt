@@ -39,10 +39,10 @@ import com.adamglin.phosphoricons.regular.MusicNote
 import com.adamglin.phosphoricons.regular.Shuffle
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
-import dev.antigravity.fluidengine.wear.components.FluidWearListRow
+import dev.pampa.fluidify.wear.ui.common.WatchRow
 import dev.antigravity.fluidengine.wear.components.FluidWearConfirmDialog
 import dev.antigravity.fluidengine.wear.components.FluidWearPill
-import dev.antigravity.fluidengine.wear.components.FluidWearToggleRow
+import dev.pampa.fluidify.wear.ui.common.WatchToggle
 import dev.antigravity.fluidengine.wear.theme.FluidWearDimens
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.pampa.fluidify.wear.R
@@ -50,7 +50,7 @@ import dev.pampa.fluidify.wear.WearApp
 import dev.pampa.fluidify.wear.protocol.LibraryKind
 import dev.pampa.fluidify.wear.ui.common.Thumb
 import dev.pampa.fluidify.wear.ui.common.songRowActions
-import dev.antigravity.fluidengine.wear.components.FluidWearList
+import dev.pampa.fluidify.wear.ui.common.WatchList
 import dev.antigravity.fluidengine.wear.components.noticeItem
 import dev.pampa.fluidify.wear.ui.theme.WearDimens
 import kotlinx.coroutines.launch
@@ -100,8 +100,8 @@ fun ContextScreen(
     }
     var confirmDrop by remember(uri) { mutableStateOf(false) }
 
-    FluidWearList(title = page?.title?.ifEmpty { null } ?: title) {
-        page?.unavailableReason?.let { unavailableItem(it, data, texts); return@FluidWearList }
+    WatchList(title = page?.title?.ifEmpty { null } ?: title) {
+        page?.unavailableReason?.let { unavailableItem(it, data, texts); return@WatchList }
         item {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Thumb(
@@ -124,14 +124,15 @@ fun ContextScreen(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PlayPill(PhosphorIcons.Fill.Play, stringResource(R.string.play), playable) { play(shuffle = false) }
-                PlayPill(PhosphorIcons.Regular.Shuffle, stringResource(R.string.shuffle), playable) { play(shuffle = true) }
+                PlayPill(PhosphorIcons.Regular.Shuffle, stringResource(R.string.orologio_name_shuffle), playable) { play(shuffle = true) }
             }
         }
         // Playlists, albums and Liked Songs only: an artist has no fixed list of tracks to keep.
         if (kindOf(uri) != LibraryKind.ARTIST) {
             item {
-                FluidWearToggleRow(
+                WatchToggle(
                     label = stringResource(R.string.keep_on_watch),
+                    labelMaxLines = WearDimens.NameLines,
                     checked = kept,
                     onCheckedChange = { wanted ->
                         // Turning it off deletes the files: asked first, when there are any.
@@ -150,7 +151,7 @@ fun ContextScreen(
             else -> loaded.tracks.forEachIndexed { index, track ->
                 item(key = "$index:${track.uri}") {
                     val song = songRowActions(track.uri)
-                    FluidWearListRow(
+                    WatchRow(
                         title = track.title,
                         subtitle = track.subtitle.ifEmpty { null },
                         modifier = song.modifier,

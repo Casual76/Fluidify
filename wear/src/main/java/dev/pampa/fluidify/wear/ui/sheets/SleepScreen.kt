@@ -4,12 +4,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.antigravity.fluidengine.wear.components.FluidWearListRow
+import dev.pampa.fluidify.wear.ui.common.WatchRow
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.playback.PlaybackControls
 import dev.pampa.fluidify.wear.protocol.SleepInfo
 import dev.pampa.fluidify.wear.ui.theme.WearDimens
-import dev.antigravity.fluidengine.wear.components.FluidWearList
+import dev.pampa.fluidify.wear.ui.common.WatchList
 import java.text.DateFormat
 import java.util.Date
 
@@ -27,11 +27,11 @@ internal fun sleepSummary(sleep: SleepInfo): String? = when {
 fun SleepScreen(controls: PlaybackControls, onSet: () -> Unit) {
     val now by controls.nowPlaying.collectAsStateWithLifecycle()
     val sleep = now.snapshot?.sleep
-    FluidWearList(title = stringResource(R.string.sleep_timer)) {
+    WatchList(title = stringResource(R.string.orologio_name_sleep_timer)) {
         if (sleep != null) {
             item {
-                FluidWearListRow(
-                    title = stringResource(R.string.sleep_cancel),
+                WatchRow(
+                    title = stringResource(R.string.orologio_name_sleep_cancel),
                     subtitle = sleepSummary(sleep),
                     subtitleMaxLines = WearDimens.ExplanationLines,
                     onClick = {
@@ -43,7 +43,7 @@ fun SleepScreen(controls: PlaybackControls, onSet: () -> Unit) {
         }
         listOf(5, 15, 30, 45, 60).forEach { minutes ->
             item(key = "m$minutes") {
-                FluidWearListRow(
+                WatchRow(
                     title = stringResource(R.string.sleep_minutes, minutes),
                     onClick = {
                         controls.sleep(minutes = minutes)
@@ -53,7 +53,7 @@ fun SleepScreen(controls: PlaybackControls, onSet: () -> Unit) {
             }
         }
         item {
-            FluidWearListRow(
+            WatchRow(
                 title = stringResource(R.string.sleep_at_track_end),
                 onClick = {
                     controls.sleep(atTrackEnd = true)

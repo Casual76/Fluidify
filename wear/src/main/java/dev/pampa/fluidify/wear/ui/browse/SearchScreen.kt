@@ -24,14 +24,14 @@ import androidx.wear.input.RemoteInputIntentHelper
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.MagnifyingGlass
-import dev.antigravity.fluidengine.wear.components.FluidWearListRow
+import dev.pampa.fluidify.wear.ui.common.WatchRow
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
 import dev.pampa.fluidify.wear.protocol.LibraryKind
 import dev.pampa.fluidify.wear.protocol.LibraryPage
 import dev.pampa.fluidify.wear.ui.common.Thumb
 import dev.pampa.fluidify.wear.ui.common.songRowActions
-import dev.antigravity.fluidengine.wear.components.FluidWearList
+import dev.pampa.fluidify.wear.ui.common.WatchList
 import dev.antigravity.fluidengine.wear.components.failedItem
 import dev.antigravity.fluidengine.wear.components.loadingItem
 import dev.antigravity.fluidengine.wear.components.noticeItem
@@ -47,6 +47,8 @@ fun SearchScreen(
     app: WearApp,
     onOpen: (uri: String, title: String) -> Unit,
     onPlaying: () -> Unit,
+    /** The keyboard was closed with nothing written, and there is nothing here to go back to. */
+    onNothingAsked: () -> Unit = {},
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<LibraryPage?>(null) }
@@ -73,9 +75,10 @@ fun SearchScreen(
     }
 
     val input = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
-        val text = result.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY)?.toString()?.trim()
-        if (!text.isNullOrEmpty()) run(text)
+        val text = result.data?.takeIf { result.resultCode == Activity.RESULT_OK }
+            ?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(KEY)?.toString()?.trim()
+        // Left standing, the page was one row on black.
+        if (!text.isNullOrEmpty()) run(text) else if (query.isEmpty()) onNothingAsked()
     }
     val ask: () -> Unit = {
         val intent: Intent = RemoteInputIntentHelper.createActionRemoteInputIntent()
@@ -85,9 +88,9 @@ fun SearchScreen(
     // Straight to the keyboard/voice screen the first time, like Spotify.
     LaunchedEffect(Unit) { if (query.isEmpty()) ask() else if (results == null && !busy) run(query) }
 
-    FluidWearList(title = null) {
+    WatchList(title = null) {
         item {
-            FluidWearListRow(
+            WatchRow(
                 title = query.ifEmpty { label },
                 onClick = ask,
                 leading = { Icon(PhosphorIcons.Regular.MagnifyingGlass, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
@@ -103,7 +106,7 @@ fun SearchScreen(
                 shelf.items.forEachIndexed { index, entry ->
                     item(key = "$shelfIndex/$index:${entry.uri}") {
                         val song = songRowActions(entry.uri)
-                        FluidWearListRow(
+                        WatchRow(
                             title = entry.title,
                             modifier = song.modifier,
                             onLongClick = song.onLongClick,

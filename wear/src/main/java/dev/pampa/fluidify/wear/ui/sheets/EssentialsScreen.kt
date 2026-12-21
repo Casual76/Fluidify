@@ -17,10 +17,10 @@ import com.adamglin.phosphoricons.regular.Queue
 import com.adamglin.phosphoricons.regular.Radio
 import com.adamglin.phosphoricons.regular.Timer
 import com.adamglin.phosphoricons.regular.User
-import dev.antigravity.fluidengine.wear.components.FluidWearListRow
+import dev.pampa.fluidify.wear.ui.common.WatchRow
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.playback.PlaybackControls
-import dev.antigravity.fluidengine.wear.components.FluidWearList
+import dev.pampa.fluidify.wear.ui.common.WatchList
 import dev.antigravity.fluidengine.wear.components.noticeItem
 import dev.pampa.fluidify.wear.ui.common.LocalAddToQueue
 import dev.pampa.fluidify.wear.ui.common.canQueue
@@ -50,20 +50,20 @@ fun EssentialsScreen(
     val notice = playerNotice(status, now.link)
     val hasBattery = rememberAirPodsBatteryModel(controls).available
     val addToQueue = LocalAddToQueue.current
-    FluidWearList(title = track?.title ?: stringResource(R.string.more)) {
+    WatchList(title = track?.title ?: stringResource(R.string.more)) {
         // The player has one short line for it, and a press on that line leads here.
         notice?.let { noticeItem(it) }
         item {
-            FluidWearListRow(
-                title = stringResource(R.string.queue),
+            WatchRow(
+                title = stringResource(R.string.orologio_name_queue),
                 titleMaxLines = WearDimens.NameLines,
                 onClick = onQueue,
                 leading = { Icon(PhosphorIcons.Regular.Queue, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
             )
         }
         item {
-            FluidWearListRow(
-                title = stringResource(R.string.sleep_timer),
+            WatchRow(
+                title = stringResource(R.string.orologio_name_sleep_timer),
                 titleMaxLines = WearDimens.NameLines,
                 onClick = onSleep,
                 leading = { Icon(PhosphorIcons.Regular.Timer, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
@@ -71,7 +71,7 @@ fun EssentialsScreen(
         }
         if (canQueue(track?.uri)) {
             if (addToQueue != null) item(key = "add-to-queue") {
-                FluidWearListRow(
+                WatchRow(
                     title = stringResource(R.string.orologio_add_to_queue),
                     titleMaxLines = WearDimens.NameLines,
                     onClick = { track?.uri?.let(addToQueue) },
@@ -79,16 +79,16 @@ fun EssentialsScreen(
                 )
             }
             item {
-                FluidWearListRow(
-                    title = stringResource(R.string.add_to_playlist),
+                WatchRow(
+                    title = stringResource(R.string.orologio_name_add_to_playlist),
                     titleMaxLines = WearDimens.NameLines,
                     onClick = onAddToPlaylist,
                     leading = { Icon(PhosphorIcons.Regular.ListPlus, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
                 )
             }
             item {
-                FluidWearListRow(
-                    title = stringResource(R.string.radio),
+                WatchRow(
+                    title = stringResource(R.string.orologio_name_radio),
                     titleMaxLines = WearDimens.NameLines,
                     onClick = {
                         controls.startRadio()
@@ -100,7 +100,7 @@ fun EssentialsScreen(
         }
         track?.artistUri?.let { artist ->
             item {
-                FluidWearListRow(
+                WatchRow(
                     title = stringResource(R.string.go_to_artist),
                     titleMaxLines = WearDimens.NameLines,
                     subtitle = track.artist,
@@ -111,7 +111,7 @@ fun EssentialsScreen(
         }
         track?.albumUri?.let { album ->
             item {
-                FluidWearListRow(
+                WatchRow(
                     title = stringResource(R.string.go_to_album),
                     titleMaxLines = WearDimens.NameLines,
                     subtitle = track.album,
@@ -123,7 +123,7 @@ fun EssentialsScreen(
         // Last, and only when the phone has a reading: most people have no AirPods.
         if (onAirPodsBattery != null && hasBattery) {
             item(key = "airpods-battery") {
-                FluidWearListRow(
+                WatchRow(
                     title = stringResource(R.string.orologio_battery_airpods),
                     titleMaxLines = WearDimens.NameLines,
                     onClick = onAirPodsBattery,

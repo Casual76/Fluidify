@@ -19,7 +19,7 @@ object WearDimens {
      * needs, on the smallest watch, at large text, in the longest language: on a list that scrolls
      * there is no reason to cut an explanation before the word that matters.
      */
-    const val ExplanationLines = 8
+    const val ExplanationLines = 12
 
     /** The same for the name of a fixed row: a long word at large text breaks, it does not end in dots. */
     const val NameLines = 4

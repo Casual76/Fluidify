@@ -83,7 +83,7 @@ class PhoneDataTexts(val loading: String, val failed: String, val notUpdated: St
 fun rememberPhoneDataTexts(): PhoneDataTexts = PhoneDataTexts(
     loading = stringResource(R.string.loading),
     failed = stringResource(R.string.couldnt_load),
-    notUpdated = stringResource(R.string.not_updated),
+    notUpdated = stringResource(R.string.orologio_name_not_updated),
     retry = stringResource(R.string.retry),
 )
 

@@ -19,12 +19,12 @@ import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.Headphones
 import com.adamglin.phosphoricons.regular.Plus
 import com.adamglin.phosphoricons.regular.SpeakerHigh
-import dev.antigravity.fluidengine.wear.components.FluidWearListRow
+import dev.pampa.fluidify.wear.ui.common.WatchRow
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.playback.PlaybackControls
 import dev.pampa.fluidify.wear.protocol.DeviceList
 import dev.pampa.fluidify.wear.standalone.LocalOutput
-import dev.antigravity.fluidengine.wear.components.FluidWearList
+import dev.pampa.fluidify.wear.ui.common.WatchList
 import dev.antigravity.fluidengine.wear.components.failedItem
 import dev.antigravity.fluidengine.wear.components.loadingItem
 import dev.antigravity.fluidengine.wear.components.noticeItem
@@ -70,19 +70,19 @@ fun OutputScreen(
         refreshing = true
         attempt++
     }
-    val notUpdated = stringResource(R.string.not_updated)
+    val notUpdated = stringResource(R.string.orologio_name_not_updated)
     val noOthers = stringResource(R.string.orologio_no_other_devices)
     val loadingText = stringResource(R.string.loading)
     val failedText = stringResource(R.string.couldnt_load)
     val retryText = stringResource(R.string.retry)
-    FluidWearList(title = stringResource(R.string.audio_output), onRefresh = refresh, refreshing = refreshing) {
+    WatchList(title = stringResource(R.string.orologio_name_audio_output), onRefresh = refresh, refreshing = refreshing) {
         if (watchOutputs.isNotEmpty() || onConnectHeadphones != null) {
             item { ListSubHeader { Text(stringResource(R.string.on_this_watch)) } }
         }
         watchOutputs.forEach { output ->
             item(key = "watch-${output.id}") {
-                FluidWearListRow(
-                    title = if (output.kind == LocalOutput.Kind.SPEAKER) stringResource(R.string.watch_speaker) else output.name,
+                WatchRow(
+                    title = if (output.kind == LocalOutput.Kind.SPEAKER) stringResource(R.string.orologio_name_watch_speaker) else output.name,
                     selected = watchActive && output == activeOutput,
                     onClick = {
                         // Closed first: choosing the watch may open a question of its own.
@@ -101,7 +101,7 @@ fun OutputScreen(
         }
         if (onConnectHeadphones != null) {
             item(key = "connect-headphones") {
-                FluidWearListRow(
+                WatchRow(
                     title = stringResource(R.string.connect_headphones),
                     onClick = onConnectHeadphones,
                     leading = { Icon(PhosphorIcons.Regular.Plus, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
@@ -120,7 +120,7 @@ fun OutputScreen(
                 others.forEach { device ->
                     item(key = device.id) {
                         val active = device.id == current.activeId && !watchActive
-                        FluidWearListRow(
+                        WatchRow(
                             title = device.name,
                             selected = active,
                             subtitle = when {
