@@ -130,4 +130,35 @@ class AirPodsRevisionPageTest {
         val state = silentFor(300_000).let { it.copy(domain = it.domain.copy(stage = AacpStage.CLOSED, generation = it.domain.generation + 1)) }
         assertNull(state.capsuleBatteryReading())
     }
+
+    /** G3b-20: only the size of the text may change the pictures, never the charge. */
+    @Test @Config(qualifiers = "w360dp-h800dp-mdpi")
+    fun thePicturesKeepTheirSizeAndDistanceWhateverTheCharge() {
+        val right = androidx.compose.runtime.mutableStateOf(50)
+        val fontScale = androidx.compose.runtime.mutableStateOf(1f)
+        compose.setContent {
+            SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
+                    androidx.compose.ui.unit.Density(1f, fontScale.value)) {
+                    val base = uiFixture()
+                    fun at(percent: Int) = Received(BatteryValue(percent, 2), 1_000, base.domain.generation)
+                    AirPodsBatteryView(base.copy(domain = base.domain.copy(batteries =
+                        mapOf(BatteryLeft to at(50), BatteryRight to at(right.value), BatteryCase to at(90)))))
+                }
+            }
+        }
+        fun picture(name: String) = compose.onNodeWithTag("airpods-picture-$name", useUnmergedTree = true)
+            .fetchSemanticsNode().let { it.positionInRoot to it.size }
+        for (scale in listOf(1f, 1.5f, 2f)) {
+            fun measured(charge: Int): Pair<androidx.compose.ui.unit.IntSize, androidx.compose.ui.unit.IntSize> {
+                compose.runOnIdle { fontScale.value = scale; right.value = charge }
+                compose.waitForIdle()
+                val (budsAt, buds) = picture("buds"); val (caseAt, case) = picture("case")
+                assertTrue("text $scale, charge $charge: ${caseAt.x - budsAt.x - buds.width} between the pictures",
+                    caseAt.x - (budsAt.x + buds.width) >= 16f)
+                return buds to case
+            }
+            assertEquals("text $scale", measured(50), measured(60))
+        }
+    }
 }

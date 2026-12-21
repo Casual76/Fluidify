@@ -297,7 +297,9 @@ internal fun AirPodsBatteryView(s: AirPodsUiState, modifier: Modifier = Modifier
     val right = s.batteryReading(BatteryRight)
     val case = s.caseBatteryReading()
     val single = left?.live == right?.live && earbudsReadAsOne(left?.value, right?.value)
-    val earbudWeight = if (LocalDensity.current.fontScale > 1.3f && !single) 2f else 1f
+    // Room for two readings side by side when the text is large. Never by what they say: the
+    // pictures would change size by themselves as the two charges come closer or move apart.
+    val earbudWeight = if (LocalDensity.current.fontScale > 1.3f) 2f else 1f
     val leftLetter = stringResource(R.string.airpods_ui_left_short)
     val rightLetter = stringResource(R.string.airpods_ui_right_short)
     val spoken = listOf(
@@ -315,7 +317,7 @@ internal fun AirPodsBatteryView(s: AirPodsUiState, modifier: Modifier = Modifier
         contentAlignment = Alignment.Center) {
         Row(
             Modifier.widthIn(max = 350.dp).height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.Center,
+            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(earbudWeight).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally,
