@@ -94,4 +94,15 @@ class WatchUpdateCoordinatorTest {
         assertTrue(updates.state.value is WatchUpdateCoordinator.State.Idle)
         assertTrue(apk.exists())
     }
+    @Test fun changingAutomaticUpdatesTellsTheWatchOnce() = runTest(UnconfinedTestDispatcher()) {
+        prefs.edit().clear().commit()
+        var told = 0
+        val updates = WatchUpdateCoordinator(context, WearLink(context), backgroundScope, onAutoUpdateChanged = { told++ })
+        assertTrue(updates.autoUpdate)
+        updates.autoUpdate = true
+        assertEquals(0, told)
+        updates.autoUpdate = false
+        assertFalse(updates.autoUpdate)
+        assertEquals(1, told)
+    }
 }

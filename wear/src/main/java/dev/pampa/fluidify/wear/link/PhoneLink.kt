@@ -264,6 +264,7 @@ class PhoneLink(
             .putLong(dev.pampa.fluidify.wear.update.WatchSelfUpdateWorker.KEY_PHONE_SEEN, System.currentTimeMillis())
             // And which release line it follows, for that updater's own checks.
             .putString(dev.pampa.fluidify.wear.update.UpdateChannelPrefs.KEY, dev.pampa.fluidify.wear.protocol.UpdateChannels.parse(hello.updateChannel))
+            .let { dev.pampa.fluidify.wear.update.AutoUpdatePrefs.remember(it, hello.autoUpdate) }
             .apply()
         answerWatch?.cancel()
         _status.value = when (compatibility(ownHello(), hello)) {

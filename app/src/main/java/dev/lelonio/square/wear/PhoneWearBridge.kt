@@ -89,7 +89,7 @@ class PhoneWearBridge(private val app: SquareApplication) {
     private val artwork = WearArtworkSender(app, link)
 
     /** Keeps the watch app up to date from here; see [WatchUpdateCoordinator]. */
-    val updates = WatchUpdateCoordinator(app, link, scope, channel = { app.preferences.updateChannel.value })
+    val updates = WatchUpdateCoordinator(app, link, scope, channel = { app.preferences.updateChannel.value }, onAutoUpdateChanged = ::refreshWatchLink)
     private val coalescer = StateCoalescer()
     private val seq = AtomicLong(System.currentTimeMillis())
 
@@ -676,6 +676,7 @@ class PhoneWearBridge(private val app: SquareApplication) {
         sentAtEpochMs = System.currentTimeMillis(),
         // The one setting for both: the watch's own checks, when the phone is away, follow it.
         updateChannel = app.preferences.updateChannel.value.word,
+        autoUpdate = updates.autoUpdate,
     )
 
     /** A command from the watch at [nodeId]. Applies it and acknowledges it. */

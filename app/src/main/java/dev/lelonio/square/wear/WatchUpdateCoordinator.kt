@@ -75,6 +75,8 @@ class WatchUpdateCoordinator(
      * checks (see PreferencesStore.updateChannel). Stable when nothing says otherwise.
      */
     private val channel: () -> UpdateChannel = { UpdateChannel.STABLE },
+    /** [autoUpdate] changed: the watch follows it too, and has to hear of it. */
+    private val onAutoUpdateChanged: suspend () -> Unit = {},
 ) {
     sealed interface State {
         data object Idle : State
@@ -183,7 +185,12 @@ class WatchUpdateCoordinator(
 
     var autoUpdate: Boolean
         get() = prefs.getBoolean(KEY_AUTO, true)
-        set(value) = prefs.edit().putBoolean(KEY_AUTO, value).apply()
+        set(value) {
+            if (value == autoUpdate) return
+            prefs.edit().putBoolean(KEY_AUTO, value).apply()
+            // The watch follows the same choice when it is on its own: told now, not at the next hello.
+            scope.launch { onAutoUpdateChanged() }
+        }
 
     /** A watch said hello. Checks for a newer build now and then, and pushes it when allowed. */
     fun onWatchHello(nodeId: String, hello: Hello) {

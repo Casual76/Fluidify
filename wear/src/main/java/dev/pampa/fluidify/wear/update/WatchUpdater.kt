@@ -156,8 +156,9 @@ class WatchUpdater(
         }
     }
 
+    /** The phone's choice when it has made one known (see [AutoUpdatePrefs]), the watch's own otherwise. */
     var autoUpdate: Boolean
-        get() = prefs.getBoolean(KEY_AUTO, true)
+        get() = AutoUpdatePrefs.fromPhone(context) ?: prefs.getBoolean(KEY_AUTO, true)
         set(value) { prefs.edit().putBoolean(KEY_AUTO, value).apply() }
 
     val canRetry: Boolean get() = ready.isFile && prefs.contains(KEY_READY_VERSION)

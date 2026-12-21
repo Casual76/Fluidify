@@ -87,6 +87,13 @@ data class Hello(
      * A word and with a default, so a hello from before this field reads as stable.
      */
     val updateChannel: String = UpdateChannels.STABLE,
+    /**
+     * Whether the phone updates the watch by itself: one setting for the two, like [updateChannel],
+     * so that a watch away from its phone does not do what the phone was told not to.
+     *
+     * Null from a watch, and from a phone of before this field: the watch then keeps its own setting.
+     */
+    val autoUpdate: Boolean? = null,
 )
 
 enum class Compatibility {
