@@ -4,6 +4,8 @@
     <string name="orologio_charging">şarj oluyor</string>
     <string name="orologio_add_to_queue">Sıraya ekle</string>
     <string name="orologio_added_to_queue">Sıraya eklendi</string>
+    <string name="orologio_queue_source">Telefon kendi dosyalarını çalıyor</string>
+    <string name="orologio_queue_unconfirmed">Eklendi mi belli değil: sıraya bak</string>
     <string name="orologio_repeat_all">Tüm şarkılar</string>
     <string name="orologio_no_volume">Bu cihazın sesi ayarlanamıyor</string>
     <string name="orologio_no_other_devices">Başka cihaz yok</string>

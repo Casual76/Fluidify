@@ -4,6 +4,8 @@
     <string name="orologio_charging">चार्ज हो रहा है</string>
     <string name="orologio_add_to_queue">क्यू में जोड़ें</string>
     <string name="orologio_added_to_queue">क्यू में जोड़ा गया</string>
+    <string name="orologio_queue_source">फ़ोन अपनी फ़ाइलें चला रहा है</string>
+    <string name="orologio_queue_unconfirmed">पक्का नहीं कि जुड़ा: क्यू देखें</string>
     <string name="orologio_repeat_all">सभी गाने</string>
     <string name="orologio_no_volume">इस डिवाइस का वॉल्यूम नहीं बदल सकता</string>
     <string name="orologio_no_other_devices">कोई और डिवाइस नहीं</string>

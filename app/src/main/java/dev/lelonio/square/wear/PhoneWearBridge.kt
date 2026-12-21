@@ -830,10 +830,7 @@ class PhoneWearBridge(private val app: SquareApplication) {
         val commandAccess = session.access() // Same-binding LOCAL -> verified ONLINE may finish while binding.
         app.accountLocalData.use(commandAccess) { Unit }
         if (needsOnline) app.accountLocalData.requireOnline(commandAccess)
-        // A song, a list, play and pause are kept until Soloist's channel is back (R-7); these need its answer now.
-        val needsChannel = command is Command.SeekTo || command is Command.SetShuffle || command is Command.SetRepeat ||
-            command is Command.AddToQueue
-        if (needsChannel && dev.lelonio.square.playback.SoloistFront.active.value &&
+        if (dev.lelonio.square.playback.SoloistFront.active.value &&
             dev.lelonio.square.playback.soloist.Soloist.existing()?.engine?.status?.value?.reconnecting == true
         ) return AckErrors.CONTROLS_RECONNECTING
         when (command) {
@@ -891,7 +888,7 @@ class PhoneWearBridge(private val app: SquareApplication) {
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (refused: Exception) {
                     Log.w(TAG, "not queued: ${refused.javaClass.simpleName}")
-                    return AckErrors.INTERNAL
+                    return queueFailure(refused)
                 }
             }
             else -> return AckErrors.UNSUPPORTED
@@ -1028,6 +1025,20 @@ class PhoneWearBridge(private val app: SquareApplication) {
 
         /** Finish the operation before the listener's 9 s callback deadline, including negative ack. */
         private const val COMMAND_WAIT_MS = 8_000L
+
+        /**
+         * Why a song did not get its "added". Refused before anything was sent (the phone's own files
+         * are playing) is a no; anything after that is a song nobody confirmed, which may be there.
+         */
+        internal fun queueFailure(refused: Exception): String =
+            if (refused is dev.lelonio.square.playback.I06QueueSourceMismatch) AckErrors.QUEUE_SOURCE else AckErrors.QUEUE_UNCONFIRMED
+
+        /**
+         * The budget ran out with [command] still at work. For the queue that is no failure: a speaker
+         * can take half a minute to confirm, and the request it already has goes on.
+         */
+        internal fun commandTimedOut(command: Command): String =
+            if (command is Command.AddToQueue) AckErrors.QUEUE_UNCONFIRMED else commandFailure(command)
 
         internal fun commandFailure(command: Command): String = when (command) {
             is Command.SetLiked -> AckErrors.LIKE

@@ -6,6 +6,8 @@
     <string name="orologio_unknown_short" translatable="false">--</string>
     <string name="orologio_add_to_queue">Add to queue</string>
     <string name="orologio_added_to_queue">Added to queue</string>
+    <string name="orologio_queue_source">The phone is playing its own files</string>
+    <string name="orologio_queue_unconfirmed">Not sure it went in: check the queue</string>
     <string name="orologio_repeat_all">All songs</string>
     <string name="orologio_no_volume">This device has no volume control</string>
     <string name="orologio_no_other_devices">No other devices</string>

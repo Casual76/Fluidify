@@ -4,6 +4,8 @@
     <string name="orologio_charging">en charge</string>
     <string name="orologio_add_to_queue">Ajouter à la file</string>
     <string name="orologio_added_to_queue">Ajouté à la file</string>
+    <string name="orologio_queue_source">Le téléphone lit ses propres fichiers</string>
+    <string name="orologio_queue_unconfirmed">Ajout non confirmé : voir la file</string>
     <string name="orologio_repeat_all">Tous les titres</string>
     <string name="orologio_no_volume">Volume non réglable sur cet appareil</string>
     <string name="orologio_no_other_devices">Aucun autre appareil</string>

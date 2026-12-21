@@ -4,6 +4,8 @@
     <string name="orologio_charging">lädt</string>
     <string name="orologio_add_to_queue">Einreihen</string>
     <string name="orologio_added_to_queue">Eingereiht</string>
+    <string name="orologio_queue_source">Das Telefon spielt eigene Dateien</string>
+    <string name="orologio_queue_unconfirmed">Nicht bestätigt: Warteschlange ansehen</string>
     <string name="orologio_repeat_all">Alle Titel</string>
     <string name="orologio_no_volume">Lautstärke hier nicht regelbar</string>
     <string name="orologio_no_other_devices">Keine anderen Geräte</string>
