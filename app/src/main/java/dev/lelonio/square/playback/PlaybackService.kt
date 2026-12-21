@@ -197,6 +197,7 @@ class PlaybackService : MediaLibraryService() {
                     Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
                     Player.EVENT_POSITION_DISCONTINUITY)) {
                 soloistChanges.trySend(Unit)
+                noteWaiting()
             }
         }
         override fun onPlayWhenReadyChanged(value: Boolean, reason: Int) { playbackRevision++ }
@@ -448,6 +449,7 @@ class PlaybackService : MediaLibraryService() {
         container.wearBridge.attach(session?.player ?: player)
         // A watch setting that changes how the notification is built, applied now.
         scope.launch { container.wearBridge.notificationRefresh.collect { session?.let { onUpdateNotification(it, false) } } }
+        scope.launch { NetworkWait.waiting.drop(1).collect { session?.let { onUpdateNotification(it, false) } } }
 
         // The app's own mark in the shade, instead of Media3's generic note.
         // The provider is built rather than subclassed: the small icon is the
@@ -458,6 +460,10 @@ class PlaybackService : MediaLibraryService() {
                     .build()
                     .apply { setSmallIcon(dev.lelonio.square.R.drawable.ic_notification) },
                 localOnly = { container.wearBridge.phoneMediaLocalOnly },
+                status = {
+                    if (!NetworkWait.waiting.value) null
+                    else container.language.wrap(this).getString(dev.lelonio.square.R.string.rete_in_attesa)
+                },
             ),
         )
 
@@ -1067,10 +1073,16 @@ class PlaybackService : MediaLibraryService() {
                 reason?.let(::noteReturn)
                 android.util.Log.w(TAG, "S2 return selection to librespot, elsewhere=$elsewhere")
                 pendingSoloistTransfer = false
+                val afterAGap = soloistSawNoNetwork
+                val song = expected.currentMediaItem?.mediaId
                 swapPlayerOwned(PlayerKind.SPOTIFY, restore = !elsewhere)
                 // Suppress just this occurrence. A natural transition does
                 // not increment commandRevision and may try Soloist again.
                 if (!elsewhere) failedSoloistSelection = librespot?.let(::sourceSelection)
+                if (afterAGap) {
+                    if (!elsewhere) endsOnLibrespot(song)
+                    soloistLink.restartSilent()
+                }
             }
         }
     }
@@ -1132,6 +1144,42 @@ class PlaybackService : MediaLibraryService() {
     private var heldDownload: SoloistSelection? = null
     private var heldChoice: SoloistDownloads? = null
     private var outputSelections = 0
+
+    // A song changes neither player nor quality halfway because of the network
+    // (21/12, Alessio): the one that was playing it takes it to its end.
+    private data class SoloistSong(val uri: String?, val turn: Int, val choice: SoloistDownloads?)
+    private data class LibrespotSong(val uri: String, val choice: SoloistDownloads?)
+
+    /** The song Soloist is playing by right: the network and the choices allowed it when it began. */
+    private var songOnSoloist: SoloistSong? = null
+
+    /** Goes up each time a song on «repeat one» starts over: for the network it is another song. */
+    private var songTurn = 0
+
+    /** The song librespot took over from Soloist for the network's sake; Soloist comes back with the next one. */
+    private var songOnLibrespot: LibrespotSong? = null
+
+    /** Since then Soloist has not been back: it may be ready again in the middle of a later song. */
+    private var awaySinceNetwork = false
+
+    private fun endsOnLibrespot(uri: String?) {
+        songOnLibrespot = uri?.let { LibrespotSong(it, soloistLink.downloadChoice) }
+        awaySinceNetwork = uri != null
+    }
+
+    private fun stillOnLibrespot(selection: SoloistSelection): Boolean {
+        val held = songOnLibrespot
+        if (held?.uri == selection.uri && held.choice == soloistLink.downloadChoice) return true
+        songOnLibrespot = null
+        if (held?.uri == selection.uri) {
+            // The listener has just chosen otherwise for the songs on the phone: that counts at once.
+            awaySinceNetwork = false
+            return false
+        }
+        if (!awaySinceNetwork || selection.source.currentPosition < SONG_BEGUN_MS) return false
+        endsOnLibrespot(selection.uri)
+        return true
+    }
 
     private suspend fun <T> withOutputSelection(action: suspend () -> T): T {
         transportIntent()
@@ -1254,14 +1302,28 @@ class PlaybackService : MediaLibraryService() {
             return
         }
         if (playerKind == PlayerKind.SOLOIST) {
-            if (!soloistLink.playsNow.value || onDisk) {
-                noteReturn(if (onDisk) "using download" else "Soloist cannot play now")
-                val elsewhere = onDisk && RemoteConnect.anotherDeviceNow((player as SoloistPlayer).localDevice)
+            val song = SoloistSong(uri, songTurn, soloistLink.downloadChoice)
+            // The song goes on where it is, even when the network now asks for
+            // the copy: only its silence takes it away (watchSoloist). Not for a
+            // paused one, which nobody hears change, nor for a new choice.
+            val goesOn = stream && song == songOnSoloist
+            val newQuality = soloistLink.qualityWaits && songOnSoloist != null && song != songOnSoloist
+            if (!soloistLink.playsNow.value || onDisk && !goesOn || newQuality) {
+                noteReturn(when {
+                    onDisk -> "using download"
+                    newQuality -> "another quality for this network"
+                    else -> "Soloist cannot play now"
+                })
+                val elsewhere = (onDisk || newQuality) && RemoteConnect.anotherDeviceNow((player as SoloistPlayer).localDevice)
                 swapPlayerOwned(PlayerKind.SPOTIFY, restore = !elsewhere)
                 if (onDisk && !elsewhere) {
                     heldDownload = librespot?.let(::sourceSelection)
                     heldChoice = choice
                 }
+                if ((onDisk && stream || newQuality) && !elsewhere) endsOnLibrespot(uri)
+            } else {
+                awaySinceNetwork = false
+                if (!onDisk) songOnSoloist = song
             }
             return
         }
@@ -1275,7 +1337,8 @@ class PlaybackService : MediaLibraryService() {
         if (failed != null && (librespot !== failed.source || failed.source.queueRevision != failed.queueRevision ||
                 commandRevision != failed.command)
         ) failedSoloistSelection = null
-        if (selection == null || selection == failedSoloistSelection || selection == heldDownload) return
+        if (selection == null || selection == failedSoloistSelection || selection == heldDownload ||
+            stillOnLibrespot(selection)) return
 
         val source = selection.source
         // Do not install a paused candidate over a recently cancelled
@@ -1342,6 +1405,109 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
         }
+    }
+
+    /** Since music was last heard from Soloist with a network there, there has been none for a while. */
+    private var soloistSawNoNetwork = false
+
+    /**
+     * While Soloist is in front: is it heard, and if not, what then (R-6 and the
+     * silent half of R-5)? [SoloistSilence] decides; here it is asked, more
+     * often while the network is away or the copy is due, since what it finds
+     * then is the end of the music in memory. Ends by itself with [front].
+     */
+    private fun watchSoloist(front: SoloistPlayer) {
+        val silence = SoloistSilence(android.os.SystemClock::elapsedRealtime)
+        songOnSoloist = null
+        soloistSawNoNetwork = false
+        scope.launch {
+            var written = -1L
+            var lastAt = 0L
+            var command = commandRevision
+            while (player === front) {
+                val network = soloistLink.networkPresent
+                val uri = front.currentMediaItem?.mediaId
+                val copy = soloistLink.trackKind(uri) == TrackKind.DOWNLOADED
+                val wantsCopy = copy && !soloistLink.canStreamDownload()
+                if (network) front.resumeStarved()
+                val heard = soloistLink.audioWriteRevision
+                if (!network) soloistSawNoNetwork = true
+                else if (heard != written) soloistSawNoNetwork = false
+                written = heard
+                // Nobody says that a song on repeat has started over: its place does.
+                val at = front.currentPosition
+                if (front.repeatMode == Player.REPEAT_MODE_ONE && command == commandRevision &&
+                    lastAt > at + SONG_AGAIN_MS && at < SONG_AGAIN_MS
+                ) {
+                    songTurn++
+                    soloistChanges.trySend(Unit)
+                }
+                lastAt = at
+                command = commandRevision
+                val step = silence.update(SoloistSilence.Facts(
+                    wanted = front.playbackRequested && !front.awaitingFocusResume,
+                    written = heard, network = network, copy = copy, copyPreferred = wantsCopy,
+                    starting = front.awaitingPlayback,
+                ))
+                front.waitingForNetwork = step == SoloistSilence.Step.WAIT
+                noteWaiting()
+                if (step == SoloistSilence.Step.LEAVE) leaveSilentSoloist(front, forCopy = copy && (wantsCopy || !network))
+                delay(if (front.playbackRequested && (!network || wantsCopy)) SOLOIST_WATCH_MS else SOLOIST_WATCH_IDLE_MS)
+            }
+        }
+    }
+
+    /** The song goes on from librespot, from where the music stopped: its copy, or the same stream asked for anew. */
+    private suspend fun leaveSilentSoloist(front: SoloistPlayer, forCopy: Boolean) {
+        val ticket = accountLifecycle.generation
+        accountLifecycle.runCurrent(ticket) {
+            // A pause, a call or another choice may have come while waiting for the lock.
+            if (player !== front || !front.playbackRequested || front.awaitingFocusResume) return@runCurrent
+            val elsewhere = RemoteConnect.anotherDeviceNow(front.localDevice)
+            val song = front.currentMediaItem?.mediaId
+            noteReturn(if (forCopy) "no more music and no network, using download" else "silent with a network there")
+            pendingSoloistTransfer = false
+            swapPlayerOwned(PlayerKind.SPOTIFY, restore = !elsewhere)
+            if (!elsewhere) {
+                endsOnLibrespot(song)
+                if (forCopy) {
+                    heldDownload = librespot?.let(::sourceSelection)
+                    heldChoice = soloistLink.downloadChoice
+                }
+            }
+            // It did not get over the change of network by itself: a new run reads the new name servers.
+            if (!forCopy) soloistLink.restartSilent()
+        }
+    }
+
+    /** Android's word on the network, for what is said while librespot is in front ([watchForNetwork]). */
+    @Volatile private var networkWorks = true
+    private var waitingLock: android.os.PowerManager.WakeLock? = null
+
+    /**
+     * «In attesa della rete»: the music is wanted, none comes, and a network is
+     * what is missing. The phone is kept awake for the first minutes of it, or
+     * the music would not start again before somebody turned the screen on.
+     */
+    private fun noteWaiting() {
+        val waiting = when (val front = player) {
+            is SoloistPlayer -> front.waitingForNetwork && front.playbackRequested && !front.awaitingFocusResume
+            is LibrespotPlayer -> front.isLocalPlaybackRequested && (front.waitingForSong ||
+                !networkWorks && front.playbackState == Player.STATE_BUFFERING)
+            else -> false
+        }
+        if (waiting == NetworkWait.waiting.value) return
+        NetworkWait.set(waiting)
+        stayAwake(if (waiting) WAIT_AWAKE_MS else 0)
+    }
+
+    private fun stayAwake(ms: Long) {
+        runCatching {
+            val lock = waitingLock ?: getSystemService(android.os.PowerManager::class.java)
+                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "fluidify:rete")
+                .also { it.setReferenceCounted(false); waitingLock = it }
+            if (ms > 0) lock.acquire(ms) else if (lock.isHeld) lock.release()
+        }.onFailure { android.util.Log.w(TAG, "wake lock: ${it.javaClass.simpleName}") }
     }
 
     private fun abortSoloistTrial() {
@@ -1569,6 +1735,13 @@ class PlaybackService : MediaLibraryService() {
         } else {
             PlayerKind.SPOTIFY
         }
+        // A song chosen anew owes nothing to the one the network had moved. Chosen while Soloist
+        // waits to start again for this network, it is librespot's to its end.
+        songOnLibrespot = null
+        awaySinceNetwork = false
+        if (wanted == PlayerKind.SPOTIFY && firstUri != null && soloistLink.playsNow.value &&
+            (soloistLink.qualityWaits || !soloistLink.networkPresent)
+        ) endsOnLibrespot(firstUri)
         if (wanted == playerKind) return
 
         // Leaving the video behind, if that is what was in front.
@@ -1710,12 +1883,45 @@ class PlaybackService : MediaLibraryService() {
         engine.onUnknownTrack = { uri -> scope.launch {
             accountLifecycle.runCurrent(ticket) { adoptPlayingTrack(uri) }
         } }
+        // Parked behind a file or a video, it may still be started from a PC (R-1).
+        engine.onEnginePlaying = { uri ->
+            if (engine === parkedSpotify && playerKind != PlayerKind.SOLOIST) scope.launch {
+                yield() // the event that says so is still being applied
+                // Or it is the last word of the song paused a moment ago to make room for the file.
+                val since = android.os.SystemClock.elapsedRealtime() - parkedAt
+                if (since < PARKED_ECHO_MS) delay(PARKED_ECHO_MS - since)
+                accountLifecycle.runCurrent(ticket) { bringEngineForward(engine, uri) }
+            }
+        }
+        engine.onWaitingForSong = ::noteWaiting
         engine.onSession = { outcome ->
             val revision = SpotifyNetworkPolicy.revision
             scope.launch { accountLifecycle.runCurrent(ticket) {
                 if (SpotifyNetworkPolicy.isCurrent(revision)) onSessionOutcome(outcome)
             } }
         }
+    }
+
+    /** When the engine was last parked behind a file or a video, paused. */
+    private var parkedAt = 0L
+
+    /**
+     * The engine plays although a file or a video is in front: somebody chose a
+     * song on this phone from another device (R-1). One thing plays, and it is
+     * what was chosen last: the engine comes to the front, the file stops, and
+     * the notification and the headset command what is heard.
+     */
+    private suspend fun bringEngineForward(engine: LibrespotPlayer, uri: String) {
+        if (engine !== parkedSpotify || !engine.isLocalPlaybackRequested ||
+            playerKind != PlayerKind.LOCAL && playerKind != PlayerKind.VIDEO
+        ) return
+        android.util.Log.i(TAG, "the engine was started from another device: it comes to the front")
+        if (playerKind == PlayerKind.VIDEO) {
+            SpotifyVideoMode.setEnabled(false)
+            SpotifyVideoMode.setManifest(null)
+        }
+        swapPlayerOwned(PlayerKind.SPOTIFY, restore = false)
+        if (queue?.items.orEmpty().none { it.uri == uri }) adoptPlayingTrack(uri)
     }
 
     /** The service owns this even while bound and while Spotify is parked. */
@@ -1729,6 +1935,8 @@ class PlaybackService : MediaLibraryService() {
         soloistLink.retiredPlays.clear()
         reclaimSoloistSelection = null
         pendingSoloistTransfer = false
+        songOnSoloist = null
+        songOnLibrespot = null
         closeNativePolicyBinding()
         engineUp = false
         sleepJob?.cancel()
@@ -1736,6 +1944,7 @@ class PlaybackService : MediaLibraryService() {
         val spotify = librespot ?: parkedSpotify
         spotify?.onSession = null
         spotify?.onUnknownTrack = null
+        spotify?.onEnginePlaying = null
         pauseApplicationPlayer()
         spotify?.recordAirPodsApplicationCommand()
         spotify?.pause()
@@ -1782,6 +1991,7 @@ class PlaybackService : MediaLibraryService() {
         closeNativePolicyBinding()
         stale.onSession = null
         stale.onUnknownTrack = null
+        stale.onEnginePlaying = null
         engineUp = false
         container.downloadQueue.stopAndJoin()
         container.wearBridge.files.stopAndJoin()
@@ -1856,7 +2066,10 @@ class PlaybackService : MediaLibraryService() {
         if (parking) {
             // Going to Soloist, librespot's song goes on until Soloist is heard,
             // then fades out (SoloistLink.onSoloistFront): no silence between.
-            if (kind != PlayerKind.SOLOIST) runCatching { player.playWhenReady = false }
+            if (kind != PlayerKind.SOLOIST) {
+                runCatching { player.playWhenReady = false }
+                parkedAt = android.os.SystemClock.elapsedRealtime()
+            }
             parkedSpotify = librespot
             librespot = null
             playerKind = kind
@@ -1964,6 +2177,23 @@ class PlaybackService : MediaLibraryService() {
             if (restore) restoreTimeline()
             observeForSaving()
         }
+    }
+
+    /** Soloist is the session's player, over [parked]: what goes with it whoever was in front before. */
+    private fun onSoloistInFront(parked: LibrespotPlayer, preparedSoloist: SoloistPlayer?) {
+        val front = player as SoloistPlayer
+        if (preparedSoloist == null && !parked.isMirroring) front.inheritManualQueue(parked)
+        // Trial audio is already confirmed. For a fresh selection or external
+        // transfer, only a successful write can authorize fading the old audio.
+        soloistLink.onSoloistFront(
+            parked = parked,
+            audible = preparedSoloist != null && preparedSoloist.playWhenReady,
+            current = { playerKind == PlayerKind.SOLOIST && parkedSpotify === parked },
+            fadeOutParked = { action -> audioOutput.fadeOutThen(SoloistLink.FADE_MS, action) },
+            onTimeout = { expected -> returnFromFailedPlay(expected, "no sound after taking over") },
+            front = front,
+        )
+        watchSoloist(front)
     }
 
     /**
@@ -2143,23 +2373,6 @@ class PlaybackService : MediaLibraryService() {
             contextLabel = "",
             playing = here.playing,
         )
-    }
-
-    /** Soloist is the session's player, over [parked]: what goes with it whoever was in front before. */
-    private fun onSoloistInFront(parked: LibrespotPlayer, preparedSoloist: SoloistPlayer?) {
-        val front = player as SoloistPlayer
-        if (preparedSoloist == null && !parked.isMirroring) front.inheritManualQueue(parked)
-        // Trial audio is already confirmed. For a fresh selection or external
-        // transfer, only a successful write can authorize fading the old audio.
-        soloistLink.onSoloistFront(
-            parked = parked,
-            audible = preparedSoloist != null && preparedSoloist.playWhenReady,
-            current = { playerKind == PlayerKind.SOLOIST && parkedSpotify === parked },
-            fadeOutParked = { action -> audioOutput.fadeOutThen(SoloistLink.FADE_MS, action) },
-            onTimeout = { expected -> returnFromFailedPlay(expected, "no sound after taking over") },
-            front = front,
-        )
-        watchSoloist(front)
     }
 
     /**
@@ -2568,8 +2781,10 @@ class PlaybackService : MediaLibraryService() {
                         android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED,
                     )
                 ) {
+                    onNetworkWorks(false)
                     return
                 }
+                onNetworkWorks(true)
                 if (runCatching { NativeBridge.isConnected }.getOrDefault(false)) return
                 // Not before the engine exists. This fires once as soon as it
                 // is registered, which on a cold start is while the native side
@@ -2590,9 +2805,22 @@ class PlaybackService : MediaLibraryService() {
                     }
                 } }
             }
+
+            override fun onLost(network: android.net.Network) = onNetworkWorks(false)
         }
         runCatching { manager.registerDefaultNetworkCallback(callback) }
             .onSuccess { networkCallback = callback }
+    }
+
+    /** From the network's own thread. A song that could not load is asked for again as soon as one works (R-3). */
+    private fun onNetworkWorks(works: Boolean) {
+        if (networkWorks == works) return
+        networkWorks = works
+        scope.launch {
+            if (works && NetworkWait.waiting.value) stayAwake(BACK_AWAKE_MS)
+            if (works) librespot?.retryFailedLoad()
+            noteWaiting()
+        }
     }
 
     private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
@@ -3044,6 +3272,8 @@ class PlaybackService : MediaLibraryService() {
         VideoPlaybackQueue.clear()
         detachAirPodsPlayer()
         stopObservingForSaving()
+        NetworkWait.set(false)
+        stayAwake(0)
         listeningRecorder?.close()
         container.wearBridge.detach()
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
@@ -3096,6 +3326,23 @@ class PlaybackService : MediaLibraryService() {
 
         /** How long the account must say "elsewhere" before Soloist's player gives way (S5). */
         private const val SOLOIST_ELSEWHERE_MS = 1_500L
+
+        /** How often Soloist's silence is looked for: with no network or the copy due, and otherwise. */
+        private const val SOLOIST_WATCH_MS = 250L
+        private const val SOLOIST_WATCH_IDLE_MS = 1_000L
+
+        /** A song back within this of its start, from further on, has started over. */
+        private const val SONG_AGAIN_MS = 3_000L
+
+        /** Past this a song has begun: moved to Soloist now, it would change quality halfway. */
+        private const val SONG_BEGUN_MS = 10_000L
+
+        /** The engine parked behind a file may still say, for this long, that its song plays. */
+        private const val PARKED_ECHO_MS = 1_500L
+
+        /** How long the phone stays awake waiting for a network, and once there is one again. */
+        private const val WAIT_AWAKE_MS = 10 * 60_000L
+        private const val BACK_AWAKE_MS = 60_000L
         private val accountLifecycle = AccountLifecycle()
         private val ownershipScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var activeService: PlaybackService? = null

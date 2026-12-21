@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package dev.lelonio.square.playback
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * The listener wants music, there is none to be heard, and what is missing is
+ * the network: «In attesa della rete» (`R.string.rete_in_attesa`). Alessio,
+ * 21/12: a song that is not on the phone waits and starts again by itself.
+ *
+ * An object, as [OfflineMode]: written by the service alone, read by whoever
+ * shows a player. True only while the service means to start the music again;
+ * a pause makes it false at once.
+ */
+object NetworkWait {
+    private val _waiting = MutableStateFlow(false)
+    val waiting: StateFlow<Boolean> = _waiting.asStateFlow()
+
+    internal fun set(on: Boolean) { _waiting.value = on }
+}
+
+/**
+ * What to do about a Soloist that should be heard and is not (R-5, R-6).
+ *
+ * Asked a few times a second while Soloist is the session's player. The music
+ * it holds in memory goes on whatever the network says; only its silence
+ * counts:
+ *
+ *  - the song has a copy on the phone, and there is no network (or the listener
+ *    wants the copy on this one): the copy, from the same place, at once;
+ *  - no copy and no network: wait. No deadline runs, and nothing is given up;
+ *  - a network, and still silence after [STALL_MS]: librespot, from the same
+ *    place. That is also a Soloist which did not get over a change of network.
+ *
+ * It never starts music by itself: with no wish for it ([Facts.wanted]), after
+ * a pause, during a call or with the headset taken off, there is nothing to do
+ * and what was counted is forgotten.
+ *
+ * Pure: the service gives the facts and the time.
+ */
+internal class SoloistSilence(private val now: () -> Long) {
+    enum class Step { NOTHING, WAIT, LEAVE }
+
+    data class Facts(
+        /** The listener wants music from Soloist now, and Android lets it play. */
+        val wanted: Boolean,
+        /** Grows each time a piece of music goes out (`SoloistAudio.audioWriteRevision`). */
+        val written: Long,
+        /** Android says the network works. */
+        val network: Boolean,
+        /** The song is on the phone too. */
+        val copy: Boolean,
+        /** On this network the listener's choice is the copy. */
+        val copyPreferred: Boolean = false,
+        /** A song just asked for has a deadline of its own, in SoloistPlayer. */
+        val starting: Boolean = false,
+    )
+
+    private var written = -1L
+    private var silentSince = 0L
+    private var networkSince = 0L
+    private var hadNetwork = true
+    private var waited = false
+
+    fun reset() {
+        written = -1L
+        waited = false
+    }
+
+    fun update(facts: Facts): Step {
+        val at = now()
+        if (facts.network != hadNetwork) {
+            hadNetwork = facts.network
+            networkSince = at
+        }
+        if (!facts.wanted) {
+            reset()
+            return Step.NOTHING
+        }
+        if (facts.written != written) {
+            written = facts.written
+            silentSince = at
+            waited = false
+            return Step.NOTHING
+        }
+        val silent = at - silentSince
+        if (silent < DRY_MS) return Step.NOTHING
+        if (facts.copy && (!facts.network || facts.copyPreferred)) return Step.LEAVE
+        if (!facts.network) {
+            waited = true
+            return Step.WAIT
+        }
+        // The song asked for a moment ago is given its own time, unless the network was away meanwhile.
+        if (facts.starting && !waited) return Step.NOTHING
+        if (at - maxOf(silentSince, networkSince) >= STALL_MS) return Step.LEAVE
+        return if (waited) Step.WAIT else Step.NOTHING
+    }
+
+    companion object {
+        /** No music for this long is the end of what Soloist had in memory: pieces of it go out many times a second. */
+        const val DRY_MS = 1_200L
+
+        /** How long Soloist has to be heard again with a network there. */
+        const val STALL_MS = 10_000L
+    }
+}

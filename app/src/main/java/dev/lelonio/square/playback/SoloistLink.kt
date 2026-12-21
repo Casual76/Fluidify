@@ -111,6 +111,12 @@ class SoloistLink(
         }
     }
 
+    /** Android says a network works. Not asked yet is no reason to think there is none. */
+    val networkPresent: Boolean get() = downloadNetwork?.validated != false
+
+    /** Soloist runs at another quality than this network's: the next song waits for it to start again. */
+    val qualityWaits: Boolean get() = networkPresent && soloist.engine.qualityWaits
+
     /**
      * What the player screen reads (S6): Soloist is the session's player, so
      * no effect applies (speed, pitch, reverb, karaoke, crossfade) and their
@@ -267,6 +273,8 @@ class SoloistLink(
         networkCallback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = onNetwork()
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = onNetwork()
+            // The name servers may come after the network itself.
+            override fun onLinkPropertiesChanged(network: Network, properties: android.net.LinkProperties) = onNetwork()
             override fun onLost(network: Network) = onNetwork()
         }.also { callback -> runCatching { connectivity?.registerDefaultNetworkCallback(callback) } }
         updateDownloadNetwork()
@@ -305,9 +313,16 @@ class SoloistLink(
         if (!active) return
         io.launch {
             updateDownloadNetwork()
+            // The new network's name servers as well (R-5): Soloist's own file keeps the old ones.
             soloist.engine.checkQuality()
             ensureRunningNow()
         }
+    }
+
+    /** The service took the music back from a Soloist gone silent (it did not get over a change of network). */
+    fun restartSilent() {
+        if (!active) return
+        io.launch { soloist.engine.restartSilent() }
     }
 
     /** Re-evaluate on pause, track changes and loss of the local session too. */
@@ -335,7 +350,7 @@ class SoloistLink(
             }, stopIdle = {
                 val status = engine.status.value
                 when {
-                    warmup.requested -> false
+                    warmup.requested || SoloistFront.active.value -> false
                     !status.running -> true
                     status.playing || status.pairing || RemoteConnect.soloistActive.value -> false
                     else -> {
@@ -364,9 +379,14 @@ class SoloistLink(
         val status = engine.status.value
         val ready = now?.soloist == true && accountConfirmed()
         val transient = SoloistPlaysGrace.transient(now, status.loggedIn)
-        val plays = accountConfirmed() && grace.update(ready, transient)
+        // In front with no network, the music it has in memory goes on (R-6): how long is for the
+        // service to say, which knows whether any is heard ([SoloistSilence]), not for a clock here.
+        val holds = _playsNow.value && SoloistFront.active.value && status.running && !networkPresent &&
+            !SpotifyNetworkPolicy.manual.value
+        val plays = holds || accountConfirmed() && grace.update(ready, transient)
         // A short drop: asked again once the grace has run out.
-        if (plays && !ready) io.launch {
+        // Not while it is held: the network's return asks by itself.
+        if (plays && !ready && !holds) io.launch {
             delay(SoloistPlaysGrace.GRACE_MS + 200)
             refresh()
         }
@@ -379,7 +399,7 @@ class SoloistLink(
         // here (S5's HIDE_DEVICE), and while pairing, so the only phone the Spotify app offers
         // is the one to choose (the lesson of Square's #261). librespot playing (a download,
         // the queue before Soloist) is never hidden.
-        NativeBridge.setConnectHidden(SoloistFront.active.value || status.pairing)
+        SoloistProcessFlags.switches.connectHidden(SoloistFront.active.value || status.pairing)
         // And the app knows that device for this phone's own (S5): the pickers, the output
         // switcher and the watch list it as the phone, a transfer to it is the phone taking
         // the music, and its playing is not "elsewhere".
@@ -440,7 +460,7 @@ class SoloistLink(
 
     /** Chooses playback independently of the stored copy. */
     fun wantsSoloist(uri: String?): Boolean {
-        if (!_playsNow.value || uri == null || !accountConfirmed()) return false
+        if (!_playsNow.value || uri == null || !accountConfirmed() || !networkPresent || qualityWaits) return false
         val kind = trackKind(uri) ?: return false
         if (offline()) return false
         val now = decision ?: return false
@@ -499,6 +519,7 @@ class SoloistLink(
             localDevice = localDevice,
             retiredPlays = retiredPlays,
             preferDownload = ::preferDownload,
+            networkPresent = { networkPresent || SpotifyNetworkPolicy.manual.value },
         )
         AirPodsExoOutputs.bind(player, output)
         soloist.audioBridge.watchTrack(object : dev.lelonio.square.playback.soloist.SoloistOutput.TrackWatcher {
