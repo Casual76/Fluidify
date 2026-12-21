@@ -8,6 +8,7 @@ import dev.lelonio.square.airpods.runtime.automation.MediaVolume
 import dev.lelonio.square.airpods.runtime.storage.HostSettings
 import dev.lelonio.square.airpods.runtime.storage.PairAddress
 import java.io.Closeable
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** Process-local bridge. One Android media arbiter handles local and external sessions.
@@ -19,6 +20,9 @@ interface AirPodsMediaPort : Closeable {
      * Null means unavailable/stopped, never a guessed level or hardware acknowledgement.
      */
     val volume: StateFlow<MediaVolume?>
+    /** Whether the player this port would act on is playing on the pair. A port that cannot
+     * tell stays true: nothing may be switched off on a missing observation. */
+    val playing: StateFlow<Boolean> get() = ALWAYS_PLAYING
     fun start(session: AutomationSession, pair: PairAddress, settings: HostSettings)
     fun updateSettings(settings: HostSettings)
     fun setUiVisible(visible: Boolean)
@@ -48,9 +52,12 @@ interface AirPodsMediaPort : Closeable {
     override fun close() = stop()
 }
 
+private val ALWAYS_PLAYING: StateFlow<Boolean> = MutableStateFlow(true)
+
 enum class AirPodsMediaGesture { TOGGLE_PLAYBACK, NEXT, PREVIOUS, PAUSE, PLAY }
 
 /** Apply before dispatching to main; never apply to the ordered gesture input collector. */
 internal fun AacpEvent.isMediaRuntimeEvent(): Boolean =
     this is AacpEvent.Ear || this is AacpEvent.ConversationSetting ||
-        this is AacpEvent.ConversationActivity || this is AacpEvent.AudioMovedToOtherDevice
+        this is AacpEvent.ConversationActivity || this is AacpEvent.AudioMovedToOtherDevice ||
+        this == AacpEvent.AudioBackOnThisDevice

@@ -64,6 +64,7 @@ class MediaRuntimeCore(
     clock: AutomationClock,
     private val trace: AirPodsQualificationObserver = AirPodsQualificationObserver.NONE,
     private val authority: () -> Boolean = { true },
+    private val onPlaying: (Boolean) -> Unit = {},
     private val onVolume: (MediaVolume?) -> Unit = {},
 ) : MediaHost {
     private val coordinator = AirPodsAutomationCoordinator(this, clock)
@@ -172,6 +173,7 @@ class MediaRuntimeCore(
             s.generation, token = it.observedVolumeEffect ?: it.correlatedVolumeEffect,
             value = it.volume?.current, flags = 1 shl 20)) }
         publishPhoneVolume()
+        onPlaying(c != null && c.playback == Playback.PLAYING && c.permitted && c.routedToPair)
         coordinator.onMedia(MediaSnapshot(s, ++sequence, c?.target,
             c?.playback ?: Playback.UNKNOWN, c?.volume, c?.let(::allowed) == true,
             c != null, c?.routedToPair == true, c?.callActive == true,
@@ -194,6 +196,22 @@ class MediaRuntimeCore(
         coordinator.onEar(s, value, expectedInputEpoch = input)
         publishRetention()
         scheduleTick()
+    }
+
+    /** The pair plays from another device now. A pause of its own kind: no ear movement ends it. */
+    fun audioMoved() {
+        val s = session ?: return
+        val input = coordinator.status().inputEpoch
+        refresh(input)
+        coordinator.onAudioMoved(s, input)
+        publishRetention()
+        scheduleTick()
+    }
+
+    /** Nothing starts by itself here: the user, or the ears, may resume from now on. */
+    fun audioReturned() {
+        coordinator.onAudioReturned(session ?: return)
+        publishRetention()
     }
 
     fun conversation(active: Boolean) = conversation(active, detectorDisabled = false)
@@ -360,6 +378,7 @@ class MediaRuntimeCore(
         session = null; previous = null
         cancelledEffects.clear()
         onVolume(null)
+        onPlaying(false)
         targetAliases.clear()
         trace.observe(QualificationEvent(QualificationStep.MEDIA_CLOSE, QualificationPhase.COMPLETED))
     }

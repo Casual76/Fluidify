@@ -67,6 +67,13 @@ internal fun ColumnScope.MainPage(state: AirPodsUiState, dispatch: (AirPodsUiAct
         Pane { SetupButton(state, SetupAction.RESUME, R.string.airpods_ui_resume, dispatch) }
     }
     AudioRequestOutcome(state, dispatch)
+    if (state.surfaceAuthorized && state.domain.audioMovedElsewhere?.generation == state.domain.generation) FluidInlineMessage(
+        message = stringResource(R.string.airpods_audio_moved_other_device),
+        tone = FluidTone.Info,
+        leading = { Icon(PhosphorIcons.Regular.Info, contentDescription = null) },
+        glass = true,
+        modifier = Modifier.testTag("airpods-audio-moved"),
+    )
     // The gate is said once, at the top, in the tone of a warning.
     if (!state.productGatePassed) FluidInlineMessage(
         message = stringResource(R.string.airpods_ui_gate),

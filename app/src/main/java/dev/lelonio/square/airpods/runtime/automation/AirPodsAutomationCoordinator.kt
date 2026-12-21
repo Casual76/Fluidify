@@ -112,6 +112,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         // instead of lingering until a deadline abandons unrelated effects.
         pending?.takeIf { it.effect.id == effect.id }?.let { p ->
             pending = if (accepted) p.copy(dispatched = true) else null
+            if (!accepted) forgetUnlandedMove(p)
         }
         duck?.takeIf { it.awaiting?.id == effect.id }?.let {
             if (accepted) it.awaitingDispatched = true else it.awaiting = null
@@ -180,6 +181,9 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
             conversation = null
             return
         }
+        // Playing again on this phone is the only thing that ends a pause for moved audio.
+        if (snapshot.playback == Playback.PLAYING && (old?.playback != Playback.PLAYING || snapshot.transportOverride))
+            reasons.remove(PauseReason.OTHER_DEVICE)
         if (snapshot.transportOverride) {
             abandonTransportEffects()
             if (snapshot.playback == Playback.PLAYING) reasons.remove(PauseReason.EAR)
@@ -278,8 +282,13 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
     /** A pause that never landed within its window: drop only the pause slot.
      * The duck and its volume baseline are unrelated and keep their own fate. */
     private fun dropPendingPause() {
-        pending?.let { host.cancelEffect(it.effect) }
+        pending?.let { host.cancelEffect(it.effect); forgetUnlandedMove(it) }
         pending = null
+    }
+
+    /** Music that kept playing here is not paused for another device: the ears still count. */
+    private fun forgetUnlandedMove(pause: PendingPause) {
+        if (pause.origin == PauseReason.OTHER_DEVICE) reasons.remove(PauseReason.OTHER_DEVICE)
     }
 
     /** A manual/foreign volume move during a duck becomes the new baseline: restore at
@@ -365,13 +374,33 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         // L <-> R: preserve the reason, no new action.
     }
 
+    /** Another host is proven to have taken the audio. Not an ear event: the ear state, and what
+     * the next real movement means, stay as they were. */
+    @Synchronized fun onAudioMoved(eventSession: AutomationSession, expectedInputEpoch: Long = inputEpoch) {
+        val c = config ?: return
+        if (expectedInputEpoch != inputEpoch || eventSession != session || !c.enabled || !c.earEnabled) return
+        acquire(PauseReason.OTHER_DEVICE)
+        // Still playing with no pause of ours on its way: there is nothing to hold back later.
+        if (media?.playback == Playback.PLAYING && pending == null) reasons.remove(PauseReason.OTHER_DEVICE)
+    }
+
+    /** The audio is on this phone again. Never a PLAY: a pause made for that alone stays the user's. */
+    @Synchronized fun onAudioReturned(eventSession: AutomationSession) {
+        if (eventSession != session) return
+        reasons.remove(PauseReason.OTHER_DEVICE)
+        if (reasons.isNotEmpty()) return
+        pending?.let { host.cancelEffect(it.effect) }
+        pending = null
+        ownedPause = null
+    }
+
     /** Unknown/cache/baseline is cleanup, never a release that can emit PLAY. */
     private fun invalidateEarResume() {
         reasons.remove(PauseReason.EAR)
         // CA cannot inherit a request originally issued by EAR. Conversely, an active
         // CA-origin pause survives ear uncertainty, even if EAR joined in the meantime.
         fun invalid(origin: PauseReason) = origin == PauseReason.EAR ||
-            PauseReason.CONVERSATION !in reasons
+            (origin == PauseReason.CONVERSATION && PauseReason.CONVERSATION !in reasons)
         pending?.takeIf { invalid(it.origin) }?.let {
             host.cancelEffect(it.effect)
             pending = null
@@ -431,6 +460,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
     private fun resumes(reason: PauseReason): Boolean = when (reason) {
         PauseReason.CONVERSATION -> config?.conversationPause == true
         PauseReason.EAR -> config?.earResumeEnabled == true
+        PauseReason.OTHER_DEVICE -> false
     }
 
     private fun release(reason: PauseReason) {

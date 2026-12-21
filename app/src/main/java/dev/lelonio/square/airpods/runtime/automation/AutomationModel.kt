@@ -4,7 +4,8 @@ package dev.lelonio.square.airpods.runtime.automation
 /** Normalized validated RX only. Missing/invalid sides MUST map to UNKNOWN, never NONE. */
 enum class EarState { BOTH, LEFT, RIGHT, NONE, UNKNOWN }
 enum class Playback { PLAYING, PAUSED, UNKNOWN }
-enum class PauseReason { EAR, CONVERSATION }
+/** OTHER_DEVICE: another host took the pair's audio. Only the user ends that pause. */
+enum class PauseReason { EAR, CONVERSATION, OTHER_DEVICE }
 enum class VolumeMode { RELATIVE, ABSOLUTE }
 /** C6 correlations are explicitly weaker than local corroborated receipts. */
 enum class MediaEvidence { LOCAL_CORROBORATED, EXTERNAL_BEST_EFFORT }

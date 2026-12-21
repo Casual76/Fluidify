@@ -35,6 +35,8 @@ object AirPodsAndroidRuntime {
  * user opening; RECONNECTING is only an admitted attempt, never a hardware success receipt. */
 enum class ControlChannelRecovery { NONE, WAITING, RECONNECTING }
 
+private const val AUDIO_MOVED = "AUDIO_MOVED_OTHER_DEVICE"
+
 data class AndroidRuntimeState(
     val active: Boolean = false,
     val verifying: Boolean = false,
@@ -1952,8 +1954,9 @@ class AirPodsAndroidController internal constructor(
                             }
                         }
                         if (event.value is AacpEvent.AudioMovedToOtherDevice) {
-                            mutableRuntime.value = mutableRuntime.value.copy(failure = "AUDIO_MOVED_OTHER_DEVICE")
+                            mutableRuntime.value = mutableRuntime.value.copy(failure = AUDIO_MOVED)
                         }
+                        if (event.value == AacpEvent.AudioBackOnThisDevice) clearAudioMoved()
                         if (event.value is AacpEvent.Ear) {
                             if (earEpoch != platformEpoch.get()) { previousEar = null; earEpoch = platformEpoch.get() }
                             val normalized = (event.value as AacpEvent.Ear).sample.normalized
@@ -2206,6 +2209,7 @@ class AirPodsAndroidController internal constructor(
                 }
             }
         }
+        if (media === port) scope.launch(Dispatchers.Main) { followPlaying(port, generation) }
         if (media === port) scope.launch(Dispatchers.Main) {
             port.volume.collect { value ->
                 // On main, like the teardown and the next publication: a callback that outlived
@@ -2217,6 +2221,22 @@ class AirPodsAndroidController internal constructor(
             }
         }
         return true
+    }
+    /** The code stands only as long as it is true. */
+    private fun clearAudioMoved() {
+        mutableRuntime.update { if (it.failure == AUDIO_MOVED) it.copy(failure = null) else it }
+    }
+    /** Music that was not playing and starts here, on the pair, has brought the audio back. */
+    private suspend fun followPlaying(port: AirPodsMediaPort, generation: Long) {
+        var before = port.playing.value
+        port.playing.collect { now ->
+            if (media !== port) return@collect
+            if (now && !before && state.value.let { it.generation == generation && it.audioMovedElsewhere != null }) {
+                repository.audioTakenBack(generation)
+                clearAudioMoved()
+            }
+            before = now
+        }
     }
     private fun ownerCleanup(): OwnerCleanup = synchronized(lock) {
         when {

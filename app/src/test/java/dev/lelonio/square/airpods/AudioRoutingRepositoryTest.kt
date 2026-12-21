@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package dev.lelonio.square.airpods
+
+import dev.lelonio.square.airpods.protocol.EarSample
+import java.util.concurrent.LinkedBlockingQueue
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Which smart-routing frames prove that the audio left this phone. All addresses are invented. */
+class AudioRoutingRepositoryTest {
+    private class Transport : AacpTransport {
+        private val rx = LinkedBlockingQueue<ByteArray>()
+        fun deliver(packet: ByteArray) { rx.put(packet) }
+        override fun connect() {}
+        override fun readSdu(): ByteArray? = rx.take().takeIf { it.isNotEmpty() }
+        override fun write(packet: ByteArray) {}
+        override fun close() { rx.offer(byteArrayOf()) }
+    }
+    private class Session(val repository: AirPodsRepository, val socket: Transport) {
+        private var ears = 0
+        /** Delivers [frames] and returns once the reader has consumed them all. */
+        suspend fun receive(vararg frames: ByteArray): Boolean {
+            frames.forEach(socket::deliver)
+            // A distinct ear frame closes the batch: the reader is strictly ordered.
+            val mark = EarSample(++ears % 2, 0)
+            socket.deliver(byteArrayOf(4, 0, 4, 0, 6, 0, mark.firstRaw.toByte(), 0))
+            withTimeout(2_000) { repository.state.first { it.ears?.value == mark } }
+            return moved
+        }
+        val moved get() = repository.state.value.audioMovedElsewhere?.value == true
+    }
+    private fun session(block: suspend (Session) -> Unit) = runBlocking {
+        val scope = TestScope(); val socket = Transport()
+        val repository = AirPodsRepository(scope, AirPodsClock { 100 })
+        suspend fun await(stage: AacpStage) = withTimeout(2_000) { repository.state.first { it.stage == stage } }
+        try {
+            repository.construct { socket }; await(AacpStage.CONSTRUCTED)
+            repository.connect(); await(AacpStage.CONNECTED)
+            repository.handshake(); await(AacpStage.HANDSHAKE_SENT)
+            repository.subscribe(); await(AacpStage.SUBSCRIBED)
+            block(Session(repository, socket))
+        } finally { repository.close(); scope.cancel() }
+    }
+    private val phone = byteArrayOf(2, 0, 0, 0, 0, 0x21)
+    private val other = byteArrayOf(2, 0, 0, 0, 0, 0x42)
+    private val third = byteArrayOf(2, 0, 0, 0, 0, 0x63)
+    private fun header(opcode: Int) = byteArrayOf(4, 0, 4, 0, opcode.toByte(), 0)
+    /** 0x0E: address reversed, then 0 none, 1 call, 2 media. */
+    private fun source(host: ByteArray, kind: Int = 2) = header(0x0e) + host.reversedArray() + kind.toByte()
+    /** 0x2E: count at byte 8, then eight bytes for each host, address not reversed. */
+    private fun hosts(vararg all: ByteArray) = all.fold(header(0x2e) + byteArrayOf(1, 0, all.size.toByte())) { frame, host ->
+        frame + host + byteArrayOf(1, 1)
+    }
+    private fun response(host: ByteArray, text: String) = header(0x11) + host.reversedArray() + text.toByteArray()
+
+    @Test fun theListOfConnectedDevicesNeverMeansTheAudioLeft() = session { s ->
+        assertFalse(s.receive(hosts(phone)))
+        assertFalse(s.receive(hosts(phone, other)))
+        assertFalse(s.receive(hosts(other, phone, third)))
+    }
+    @Test fun aSourceNamedBeforeKnowingWhichHostIsThisPhoneProvesNothing() = session { s ->
+        assertFalse(s.receive(source(other)))
+        assertFalse(s.receive(hosts(phone, other), source(other), source(phone)))
+    }
+    @Test fun aSourceThatNamesThisPhoneIsNotALoss() = session { s ->
+        assertFalse(s.receive(hosts(phone), source(phone)))
+        assertFalse(s.receive(hosts(phone, other), source(phone, kind = 1), source(phone)))
+    }
+    @Test fun aResponseWithoutTheLossTextIsNotALoss() = session { s ->
+        assertFalse(s.receive(response(other, "ShowNearbyUI btName iPad")))
+    }
+    @Test fun aSourceOnAnotherHostIsALossOnceThisPhoneIsKnown() = session { s ->
+        assertFalse(s.receive(hosts(phone), hosts(phone, other)))
+        assertFalse("no playback anywhere", s.receive(source(other, kind = 0)))
+        assertTrue(s.receive(source(other)))
+        assertFalse("the source came back", s.receive(source(phone)))
+    }
+    @Test fun aResponseThatTakesOwnershipIsALossWithoutKnowingAnyAddress() = session { s ->
+        assertTrue(s.receive(response(other, "audioRoutingSetOwnershipToFalse")))
+    }
+}

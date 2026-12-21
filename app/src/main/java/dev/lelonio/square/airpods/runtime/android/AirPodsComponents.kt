@@ -32,10 +32,12 @@ internal class ControlServiceBinding(
  * The one line of the notification: what the page says of the same session (`connectionSummary`), as
  * far as a running service can be in it. Before the channel has been tried it is on its way.
  */
-internal fun notificationLine(stage: AacpStage, recovery: ControlChannelRecovery): Int = when {
+internal fun notificationLine(stage: AacpStage, recovery: ControlChannelRecovery, audioMoved: Boolean = false): Int = when {
     recovery == ControlChannelRecovery.WAITING -> R.string.airpods_ui_aacp_error
     recovery == ControlChannelRecovery.RECONNECTING -> R.string.airpods_feature_connecting
     stage == AacpStage.ERROR -> R.string.airpods_ui_aacp_error
+    // Why the music stopped by itself, for whoever is not on the page.
+    stage == AacpStage.SUBSCRIBED && audioMoved -> R.string.airpods_audio_moved_other_device
     stage == AacpStage.SUBSCRIBED -> R.string.airpods_feature_connected
     else -> R.string.airpods_feature_connecting
 }
@@ -55,7 +57,9 @@ class AirPodsControlService : Service() {
     private fun follow(owner: AirPodsAndroidController, session: ControlServiceBinding) {
         synchronized(this) { if (destroyed || followed === session) return; followed = session; following?.cancel() }
         following = workers.launch {
-            combine(owner.state, owner.runtime) { state, runtime -> notificationLine(state.stage, runtime.controlRecovery) }
+            combine(owner.state, owner.runtime) { state, runtime ->
+                notificationLine(state.stage, runtime.controlRecovery, state.audioMovedElsewhere != null)
+            }
                 .distinctUntilChanged().collect { line ->
                     withContext(Dispatchers.Main.immediate) {
                         // On main, where the service is also taken down: put up again after that, it would stay for good.
@@ -71,7 +75,9 @@ class AirPodsControlService : Service() {
     private var shownLine = 0
 
     private fun promote(owner: AirPodsAndroidController?, line: Int = owner.let {
-        if (it == null) R.string.airpods_feature_connecting else notificationLine(it.state.value.stage, it.runtime.value.controlRecovery)
+        if (it == null) R.string.airpods_feature_connecting else it.state.value.let { state ->
+            notificationLine(state.stage, it.runtime.value.controlRecovery, state.audioMovedElsewhere != null)
+        }
     }) {
         shownLine = line
         val nm = getSystemService(NotificationManager::class.java)
