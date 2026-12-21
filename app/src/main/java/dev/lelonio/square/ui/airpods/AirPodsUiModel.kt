@@ -190,7 +190,8 @@ class AirPodsUiBinding(
 }
 
 private fun AirPodsUiState.capsuleState() = AirPodsCapsuleState(
-    artworkChoice(), homeVisible, testAuthorized, capsuleBatteryReading(), freshBattery(BatteryCase)?.percent)
+    artworkChoice(), homeVisible, testAuthorized, capsuleBatteryReading(),
+    batteryReading(BatteryCase)?.value?.percent, batteryReading(BatteryCase)?.live != false)
 
 internal data class AirPodsCapsuleState(
     val choice: AirPodsArtworkChoice,
@@ -198,6 +199,7 @@ internal data class AirPodsCapsuleState(
     val testAuthorized: Boolean,
     val reading: CapsuleBatteryReading?,
     val casePercent: Int?,
+    val caseLive: Boolean = true,
 )
 
 enum class LocalToggle { AUTOMATIONS, OTHER_APPS, BACKGROUND, EAR_PAUSE, EAR_RESUME, CA_DUCK, CA_PAUSE, CA_RELATIVE, HEAD_GESTURES, ALTERNATE_PACKETS, DISCONNECT_UNWORN }
@@ -300,6 +302,16 @@ internal fun AirPodsUiState.freshBattery(component: Int): BatteryValue? =
             value.copy(status = 2) else value
     }
 
+/** A reading as the phone shows it: past five minutes without news the last percentage stays,
+ * marked as not updated and with no charging state (Alessio, 21/12). */
+internal data class BatteryReading(val value: BatteryValue, val live: Boolean)
+
+internal fun AirPodsUiState.batteryReading(component: Int): BatteryReading? {
+    freshBattery(component)?.let { return BatteryReading(it, live = true) }
+    val last = domain.sessionBattery(component)?.takeIf { homeVisible && nowMs - it.atMs >= 300_000 } ?: return null
+    return last.value.percent?.let { BatteryReading(BatteryValue(it, status = 2), live = false) }
+}
+
 /**
  * P5 (PRESTAZIONI.md): [next] draws exactly what this state draws.
  *
@@ -318,15 +330,23 @@ internal fun AirPodsUiState.sameScreenAs(next: AirPodsUiState): Boolean {
 }
 
 
-/** Generic charge represents fresh earbuds only. Case charge always has an explicit label. */
-internal data class CapsuleBatteryReading(val percent: Int, val component: Int? = null)
+/** Generic charge represents the earbuds only: what they say now, else what they last said. Case
+ * charge always has an explicit label. */
+internal data class CapsuleBatteryReading(val percent: Int, val component: Int? = null, val live: Boolean = true)
 internal fun AirPodsUiState.capsuleBatteryReading(): CapsuleBatteryReading? {
-    val left = freshBattery(BatteryLeft)?.percent
-    val right = freshBattery(BatteryRight)?.percent
-    return when {
-        left != null && right != null -> CapsuleBatteryReading(minOf(left, right))
-        left != null -> CapsuleBatteryReading(left, BatteryLeft)
-        right != null -> CapsuleBatteryReading(right, BatteryRight)
-        else -> freshBattery(BatteryCase)?.percent?.let { CapsuleBatteryReading(it, BatteryCase) }
+    val left = batteryReading(BatteryLeft)
+    val right = batteryReading(BatteryRight)
+    val case = batteryReading(BatteryCase)
+    fun earbuds(live: Boolean): CapsuleBatteryReading? {
+        val l = left?.takeIf { it.live == live }?.value?.percent
+        val r = right?.takeIf { it.live == live }?.value?.percent
+        return when {
+            l != null && r != null -> CapsuleBatteryReading(minOf(l, r), live = live)
+            l != null -> CapsuleBatteryReading(l, BatteryLeft, live)
+            r != null -> CapsuleBatteryReading(r, BatteryRight, live)
+            else -> null
+        }
     }
+    return earbuds(live = true) ?: earbuds(live = false)
+        ?: case?.value?.percent?.let { CapsuleBatteryReading(it, BatteryCase, case.live) }
 }

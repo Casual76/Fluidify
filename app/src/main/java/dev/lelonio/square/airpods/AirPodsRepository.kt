@@ -106,10 +106,14 @@ data class AirPodsState(
     private companion object {
         val WRITABLE_STAGES = setOf(AacpStage.CONNECTED, AacpStage.HANDSHAKE_SENT, AacpStage.SUBSCRIBED)
     }
-    fun liveBattery(component: Int, nowMs: Long): BatteryValue? = batteries[component]?.takeIf {
-        it.generation == generation && stage in setOf(AacpStage.CONNECTED, AacpStage.HANDSHAKE_SENT, AacpStage.SUBSCRIBED) &&
-            nowMs - it.atMs in 0 until 300_000
+    fun liveBattery(component: Int, nowMs: Long): BatteryValue? = sessionBattery(component)?.takeIf {
+        nowMs - it.atMs in 0 until 300_000
     }?.value
+    /** The last reading of a session still open, whatever its age. An old one is a percentage to
+     * show as such, never evidence of charging. */
+    fun sessionBattery(component: Int): Received<BatteryValue>? = batteries[component]?.takeIf {
+        it.generation == generation && stage in setOf(AacpStage.CONNECTED, AacpStage.HANDSHAKE_SENT, AacpStage.SUBSCRIBED)
+    }
 }
 
 /** Internal, inert until construct() is explicitly called. Does not own application lifecycle,

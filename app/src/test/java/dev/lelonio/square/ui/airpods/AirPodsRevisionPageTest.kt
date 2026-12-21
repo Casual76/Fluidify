@@ -89,4 +89,45 @@ class AirPodsRevisionPageTest {
             automationsEnabled = true, fluidifyBackgroundEnabled = true)))
         assertTrue(spoken("airpods-switch-EAR_DETECTION_CONFIG").contains(context.getString(R.string.airpods_desc_ear_detection)))
     }
+
+    private fun silentFor(ms: Long): AirPodsUiState = uiFixture().let { base ->
+        fun at(percent: Int, status: Int) = Received(BatteryValue(percent, status), 1_000, base.domain.generation)
+        base.copy(nowMs = 1_000 + ms, domain = base.domain.copy(
+            batteries = mapOf(BatteryLeft to at(80, 1), BatteryRight to at(60, 1), BatteryCase to at(35, 1))))
+    }
+    @Test fun anOldChargeStaysMarkedAsNotUpdatedOnThePage() {
+        val old = context.getString(R.string.airpods_header_not_live)
+        show(silentFor(300_000))
+        for (percent in listOf(80, 60, 35))
+            compose.onNodeWithText(context.getString(R.string.airpods_feature_percent, percent), useUnmergedTree = true).assertExists()
+        compose.onAllNodesWithText(old, useUnmergedTree = true).assertCountEquals(3)
+        val voice = compose.onAllNodes(hasContentDescription(old, substring = true)).fetchSemanticsNodes().single()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].joinToString()
+        assertEquals("left, right and case", 3, voice.split(old).size - 1)
+    }
+    @Test fun aRecentChargeIsNotMarked() {
+        show(silentFor(299_999))
+        compose.onAllNodesWithText(context.getString(R.string.airpods_header_not_live), useUnmergedTree = true).assertCountEquals(0)
+    }
+    @Test fun theCapsuleKeepsAnOldChargeAndSaysItIsOld() {
+        val state = silentFor(300_000)
+        compose.setContent {
+            SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
+                val backdrop = rememberGlassBackdrop()
+                CompositionLocalProvider(LocalGlassBackdrop provides backdrop, LocalFluidMotionPolicy provides FluidMotionPolicy(0f)) {
+                    AirPodsCapsule(AirPodsUiBinding(state, {}, {}), backdrop = backdrop)
+                }
+            }
+        }
+        compose.waitForIdle()
+        fun text(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text }
+        assertEquals(context.getString(R.string.airpods_feature_percent, 60), text("airpods-capsule-earbuds-text"))
+        assertEquals(context.getString(R.string.airpods_feature_percent, 35), text("airpods-capsule-case-text"))
+        assertTrue(spoken("airpods-capsule-body").contains(context.getString(R.string.airpods_header_not_live)))
+    }
+    @Test fun afterADisconnectionNoOldChargeOfTheEarbudsIsShown() {
+        val state = silentFor(300_000).let { it.copy(domain = it.domain.copy(stage = AacpStage.CLOSED, generation = it.domain.generation + 1)) }
+        assertNull(state.capsuleBatteryReading())
+    }
 }
