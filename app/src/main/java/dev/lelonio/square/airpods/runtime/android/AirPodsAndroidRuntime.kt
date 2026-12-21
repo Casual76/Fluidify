@@ -412,6 +412,11 @@ class AirPodsAndroidController internal constructor(
     suspend fun requestAudio(operation: AudioOperation, origin: AudioOrigin = AudioOrigin.MANUAL): PlatformResult = withContext(Dispatchers.IO) {
         val d = store.snapshot().getOrNull() ?: return@withContext PlatformResult.Denied(PlatformFailure.NOT_ENTITLED)
         val pair = d.selectedPair ?: return@withContext PlatformResult.Denied(PlatformFailure.NOT_SELECTED_BONDED)
+        // The ears ask on every insertion. Nothing to ask for when the audio is already here.
+        if (origin == AudioOrigin.INSERTED && operation == AudioOperation.CONNECT && facts.connected(pair))
+            return@withContext PlatformResult.RequestAccepted
+        // The page tells the outcome of what the user asked, never of what the app tried by itself.
+        val shown = origin == AudioOrigin.MANUAL
         val action = PlatformAction(pair, state.value.generation, d.start.consentGeneration, SystemClock.elapsedRealtime())
         val epoch = platformEpoch.get()
         val foreground = visibility as? AirPodsForegroundState
@@ -420,21 +425,23 @@ class AirPodsAndroidController internal constructor(
         // Called from the audio completion outside its monitor, or from here; never under the audio monitor.
         fun record(result: PlatformResult) { processScope.launch { synchronized(platformLock) {
             if (latestAudio === action && guard()) {
-                if (result == PlatformResult.Queued && mutableAudioResult.value != null && mutableAudioResult.value != PlatformResult.Queued) return@synchronized
-                mutableAudioResult.value = result
+                if (shown) {
+                    if (result == PlatformResult.Queued && mutableAudioResult.value != null && mutableAudioResult.value != PlatformResult.Queued) return@synchronized
+                    mutableAudioResult.value = result
+                }
                 observer.observe(QualificationEvent(QualificationStep.AUDIO, QualificationPhase.UNCONFIRMED,
                     action.sessionGeneration, token = action.consentGeneration, value = operation.ordinal, flags = when(result) {
                         PlatformResult.Queued -> 1; PlatformResult.RequestAccepted -> 2
                         is PlatformResult.SettingsRequired -> 3; is PlatformResult.Denied -> 4
                     }))
-                mutableRuntime.value = mutableRuntime.value.copy(failure = "AUDIO_${operation}_${platformCode(result)}")
+                if (shown) mutableRuntime.value = mutableRuntime.value.copy(failure = "AUDIO_${operation}_${platformCode(result)}")
             }
         } } }
         val result = synchronized(platformLock) {
             val previous = latestAudio
             val previousResult = mutableAudioResult.value
             latestAudio = action
-            mutableAudioResult.value = null
+            if (shown) mutableAudioResult.value = null
             audio.request(action, operation, origin, guard) { record(it) }.also {
                 if (it == PlatformResult.Denied(PlatformFailure.BUSY)) { latestAudio = previous; mutableAudioResult.value = previousResult }
             }
