@@ -24,7 +24,7 @@
     <string name="on">Sì</string>
     <string name="more">Altro</string>
     <string name="playing_on">In riproduzione su %1$s</string>
-    <string name="library_soon">La libreria sta arrivando sull\'orologio</string>
+    <string name="library_soon">La libreria sta arrivando sull’orologio</string>
     <string name="swipe_hint_more">Scorri a sinistra per altro</string>
     <string name="queue">Coda</string>
     <string name="queue_empty">La coda è vuota</string>
@@ -41,8 +41,8 @@
     <string name="sleep_cancel">Spegni timer</string>
     <string name="sleep_ends_at">Si ferma alle %1$s</string>
     <string name="radio">Radio</string>
-    <string name="go_to_artist">Vai all\'artista</string>
-    <string name="go_to_album">Vai all\'album</string>
+    <string name="go_to_artist">Vai all’artista</string>
+    <string name="go_to_album">Vai all’album</string>
     <string name="home">Home</string>
     <string name="search">Cerca</string>
     <string name="library">Libreria</string>
@@ -77,27 +77,27 @@
     <string name="glass_diagnostics_value">%1$d in tutto · %2$d/s</string>
 
     <!-- Playing on the watch itself -->
-    <string name="watch_speaker">Altoparlante dell\'orologio</string>
+    <string name="watch_speaker">Altoparlante dell’orologio</string>
     <string name="on_this_watch">Su questo orologio</string>
     <string name="connect_headphones">Collega le cuffie</string>
-    <string name="engine_starting">Avvio sull\'orologio…</string>
-    <string name="engine_needs_phone">Apri Fluidify sul telefono per far accedere l\'orologio</string>
+    <string name="engine_starting">Avvio sull’orologio…</string>
+    <string name="engine_needs_phone">Apri Fluidify sul telefono per far accedere l’orologio</string>
     <string name="engine_signed_out">Accedi prima sul telefono</string>
-    <string name="engine_premium">Per suonare sull\'orologio serve Spotify Premium</string>
-    <string name="engine_failed">Impossibile avviare la riproduzione sull\'orologio</string>
+    <string name="engine_premium">Per suonare sull’orologio serve Spotify Premium</string>
+    <string name="engine_failed">Impossibile avviare la riproduzione sull’orologio</string>
     <string name="mobile_data">Dati mobili</string>
     <string name="mobile_data_summary">Usa la rete dell’orologio</string>
-    <string name="speaker_allowed">Altoparlante dell\'orologio</string>
+    <string name="speaker_allowed">Altoparlante dell’orologio</string>
     <string name="speaker_allowed_summary">Anche senza cuffie</string>
-    <string name="watch_account">Accesso sull\'orologio</string>
+    <string name="watch_account">Accesso sull’orologio</string>
     <string name="watch_account_none">Non ancora: al primo ascolto</string>
     <string name="radio_on_phone">Avvia la radio dal telefono</string>
     <string name="cellular_question">Usare i dati mobili?</string>
-    <string name="cellular_question_body">Questo orologio ha una connessione sua. Fluidify può usarla quando non c\'è Wi-Fi, consumando il tuo piano dati. Puoi cambiarlo in Altro.</string>
+    <string name="cellular_question_body">Questo orologio ha una connessione sua. Fluidify può usarla quando non c’è Wi-Fi, consumando il tuo piano dati. Puoi cambiarlo in Altro.</string>
     <string name="use_mobile_data">Usa i dati mobili</string>
     <string name="not_now">Non ora</string>
     <!-- Downloads on the watch -->
-    <string name="keep_on_watch">Tieni sull\'orologio</string>
+    <string name="keep_on_watch">Tieni sull’orologio</string>
     <string name="kept_progress">%1$d di %2$d</string>
     <string name="on_the_phone">Sul telefono</string>
     <string name="watch_downloads_empty">Ancora niente: attiva «Tieni sull’orologio» in una playlist</string>
@@ -128,7 +128,7 @@
     <string name="error_unreachable">Telefono non raggiungibile</string>
     <string name="error_phone_unavailable">Apri Fluidify sul telefono</string>
     <string name="error_controls_reconnecting">Soloist si sta ricollegando</string>
-    <string name="error_transfer">La musica non è passata all\'orologio</string>
+    <string name="error_transfer">La musica non è passata all’orologio</string>
     <string name="error_nothing_to_skip">Nessun brano da saltare</string>
     <string name="error_radio">Nessuna radio per questo brano adesso</string>
     <string name="error_like">Non sono riuscito a salvare il Mi piace</string>
@@ -137,7 +137,7 @@
     <string name="error_not_in_queue">Non è più nella coda</string>
     <string name="error_generic">Non ha funzionato</string>
     <string name="radio_of">Radio: %1$s</string>
-    <string name="moving_to_watch">Passo all\'orologio…</string>
+    <string name="moving_to_watch">Passo all’orologio…</string>
     <string name="pinned">Nei fissati</string>
     <string name="up_next">Prossimi</string>
     <string name="other_devices">Altri dispositivi</string>
@@ -149,7 +149,7 @@
     <string name="added_to">Aggiunto a %1$s</string>
     <string name="no_editable_playlists">Nessuna tua playlist a cui aggiungerlo</string>
     <string name="error_playlist">Non è stato aggiunto alla playlist</string>
-    <string name="error_no_output">Collega le cuffie per ascoltare sull\'orologio</string>
+    <string name="error_no_output">Collega le cuffie per ascoltare sull’orologio</string>
     <string name="error_end_of_queue">La coda è finita</string>
     <string name="volume_down">Abbassa volume</string>
     <string name="volume_up">Alza volume</string>

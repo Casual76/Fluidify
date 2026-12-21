@@ -92,7 +92,7 @@
 
     <!-- Library -->
     <string name="recently_opened">Recently opened</string>
-    <string name="spotify_order">Spotify\'s order</string>
+    <string name="spotify_order">Spotify’s order</string>
     <string name="change_layout">Change layout</string>
     <string name="library_layout_grid">Grid</string>
     <string name="library_layout_list">List</string>
@@ -224,7 +224,7 @@
 
     <!-- Web API setup -->
     <string name="turn_on_search">TURN ON SEARCH</string>
-    <string name="web_api_explainer">Search goes through Spotify\'s web API, which has a request limit per application. Register an app in the developer dashboard and paste its client ID here: then the limit is yours alone.</string>
+    <string name="web_api_explainer">Search goes through Spotify’s web API, which has a request limit per application. Register an app in the developer dashboard and paste its client ID here: then the limit is yours alone.</string>
     <string name="redirect_uri_note">This exact Redirect URI has to be added to the app:</string>
 
     <!-- Onboarding -->
@@ -233,8 +233,8 @@
     <string name="onboarding_welcome_2">A Spotify Premium account is required.</string>
     <string name="onboarding_welcome_3">Sign in and you’re ready. The rest is optional.</string>
     <string name="onboarding_login_title">1. Sign in to Spotify</string>
-    <string name="onboarding_login_1">The browser opens on Spotify\'s page. You authorise, and it brings you back here.</string>
-    <string name="onboarding_login_2">You only ever type your password on Spotify\'s own page: Fluidify never sees it.</string>
+    <string name="onboarding_login_1">The browser opens on Spotify’s page. You authorise, and it brings you back here.</string>
+    <string name="onboarding_login_2">You only ever type your password on Spotify’s own page: Fluidify never sees it.</string>
     <string name="onboarding_login_done">Signed in</string>
     <string name="onboarding_key_title">2. Create your key</string>
     <string name="onboarding_key_intro">Optional. A personal key adds your saved albums, followed artists and recent plays. It’s free and takes a few minutes.</string>
@@ -278,8 +278,8 @@
     <string name="quality_low">Low</string>
     <string name="quality_restarts">Changing this reloads what is playing.</string>
     <string name="premium_required">Fluidify needs Spotify Premium.</string>
-    <string name="playback_refused">Spotify isn\'t letting songs play right now. Try again in a few minutes. If it keeps happening, sign out and sign in again.</string>
-    <string name="playback_refused_account">Spotify doesn\'t let this account play songs in apps like Fluidify. It isn\'t something the app can fix; another Premium account may work.</string>
+    <string name="playback_refused">Spotify isn’t letting songs play right now. Try again in a few minutes. If it keeps happening, sign out and sign in again.</string>
+    <string name="playback_refused_account">Spotify doesn’t let this account play songs in apps like Fluidify. It isn’t something the app can fix; another Premium account may work.</string>
     <string name="new_playlist">New playlist</string>
     <string name="rename">Rename</string>
     <string name="delete">Delete</string>
@@ -465,7 +465,7 @@
     <string name="watch_downloads_paused_offline">Waiting for the phone or Wi-Fi</string>
     <string name="watch_download_quality">Watch download quality</string>
     <string name="watch_transfer_bluetooth">Bluetooth first</string>
-    <string name="watch_transfer_bluetooth_note">When the phone already has the same file. Off: the watch\'s Wi-Fi first, which is faster.</string>
+    <string name="watch_transfer_bluetooth_note">When the phone already has the same file. Off: the watch’s Wi-Fi first, which is faster.</string>
     <string name="watch_keep">Keep on watch</string>
     <string name="watch_unkeep">Remove from watch</string>
     <string name="continue_on_watch">Continue on the watch</string>
@@ -483,12 +483,12 @@
     <string name="watch_install_finishing">Opening Fluidify on the watch…</string>
     <string name="watch_install_done">Installed. You can turn off debugging on the watch.</string>
     <string name="watch_install_wrong_code">The code was not accepted: check it and try again</string>
-    <string name="watch_install_not_found">The watch wasn\'t found: type the address shown on the Wireless debugging screen</string>
+    <string name="watch_install_not_found">The watch wasn’t found: type the address shown on the Wireless debugging screen</string>
     <string name="watch_install_refused">The watch refused the connection: is Wireless debugging still on?</string>
     <string name="watch_install_no_apk">Could not get the watch app from the store</string>
     <string name="watch_install_failed">Installation failed: %1$s</string>
     <string name="watch_install_connect_address">Watch address (IP:port on the Wireless debugging screen)</string>
-    <string name="watch_install_connect_hint">Fills in by itself when the phone sees the watch; type it if it doesn\'t</string>
+    <string name="watch_install_connect_hint">Fills in by itself when the phone sees the watch; type it if it doesn’t</string>
     <string name="watch_install_pick">Use an APK on this phone</string>
     <string name="watch_install_picked">Will install: %1$s</string>
     <string name="watch_install_no_release">No watch version is published yet: pick an APK on the phone</string>
@@ -524,11 +524,11 @@
     <string name="update_channel_stable">Stable</string>
     <string name="update_channel_beta">Beta</string>
     <string name="update_channel_note">Beta: new versions earlier, maybe less polished. The watch follows the same channel. Going back to Stable takes effect from the next stable version.</string>
-    <string name="update_whats_new">What\'s new</string>
-    <string name="watch_whats_new">What\'s new in %1$s</string>
+    <string name="update_whats_new">What’s new</string>
+    <string name="watch_whats_new">What’s new in %1$s</string>
     <string name="watch_update_current_checked">Up to date (%1$s) · checked %2$s</string>
     <string name="watch_update_waiting_playback">Will install when the watch stops playing</string>
-    <string name="watch_update_auto_off">Automatic updates are off on the watch: update from the watch\'s More page</string>
+    <string name="watch_update_auto_off">Automatic updates are off on the watch: update from the watch’s More page</string>
     <string name="watch_update_err_expired">The watch did not answer in time: try again</string>
     <string name="watch_update_err_interrupted">The installation was interrupted: try again</string>
     <string name="watch_update_installed_notification">Watch updated to %1$s</string>
@@ -573,7 +573,7 @@
     </plurals>
     <string name="removed_from_recent_searches">%1$s removed from recent searches</string>
     <string name="undo">Undo</string>
-    <string name="album_not_found">This song\'s album could not be found</string>
+    <string name="album_not_found">This song’s album could not be found</string>
     <string name="wrapped_chip" translatable="false">Wrapped</string>
     <string name="wrapped_title">Your Wrapped %1$d</string>
     <string name="wrapped_subtitle">Relive your year on Spotify.</string>
