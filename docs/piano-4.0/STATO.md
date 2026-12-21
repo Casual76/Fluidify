@@ -2,9 +2,26 @@
 
 Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
-## 20 dicembre 2026 · Fluid Engine R39
+## 21 dicembre 2026 · Fluid Engine R39.1 (serie completa verde)
 
 **Modelli (Alessio, 20/12, via l'engine, registrato alle 20:39): DI SERIE GEMINI 4 NEON SU ANTIGRAVITY.** Tutti gli orchestratori e tutti i **nuovi** `delegate_task` passano di serie a **Gemini 4 Neon su Antigravity** (`providerInstanceId: "antigravity"`, `model: "gemini-4-neon"`, `options: { thought_level: "xhigh" }` o `"high"` secondo il compito; vale sia sul PC sia sulla Cloud VM `e65e3032-3940-4033-bd91-d85f785c8115`). **Codex GPT-6.3 Astra** (`codex` / `gpt-6.3-astra`) resta disponibile solo per i delegate dei lavori più complessi. Gli agenti/delegate già partiti continuano così. Fluid Browser è escluso dalla regola. Questo thread orchestratore è già su `antigravity` / `gemini-4-neon` (`thought_level: "xhigh"`). Questa regola supera quella del 18/12 sotto.
+
+Agganciata la **R39.1** `034738700f238d0ca5ce8a461f2d7fd9118a73e8` (`v4.0.0-r39.1`) e unita in `t3/fluidify-4` (`0499f5c7`, dal ramo `t3/fluidify-r39-1`), [rapporto completo](engine/R39.1.md). `engine-doctor.ps1` sul PC: **«Tutto a posto.»** Nessun adattamento al codice dell'app, nessuna nuova parola da tradurre, nessuna occorrenza delle trappole segnalate da PampAI (`Message.Assistant`, `AiStatusStep`, `ChatDelta.Raw`, `AiAssistHost`); `ProfileReport.kt` già su `await()`.
+
+**Serie completa sulla Cloud VM Linux (verde al primo colpo, 0 cadute, 0 saltati):**
+- **Con Soloist** (`fy-r391-con-soloist`, ticket `t92p1569`, 32 min 24 s): **491 classi / 4.088 test** tutti verdi (`:app` 3.419, `:soloist` 302, `:wear` 204, `:wear-protocol` 97, `:core` 66); manifest D7 `release-soloist.txt` **PASS** (91/91); APK debug telefono (`f6ea52a5…`) e Wear (`28fc0adc…`) verificati (ZIP OK, `libsquarecore.so` e 12 `libsq*.so`).
+- **Senza Soloist** (`fy-r391-senza-soloist`, ticket `t93cdf25`, 22 min 11 s): **439 classi / 3.623 test** tutti verdi (`:app` 3.419, `:wear` 204); manifest D7 `release.txt` **PASS** (87/87).
+- **Python statici** (`test_soloist_contracts.py` + `test_source_proof_artifact.py`): **13/13 PASS**.
+
+**Nota tecnica VM:** `delegate_task` con `isolation: "worktree"` sulla Cloud VM non è ancora supportato dal peer remoto; verificato che nessun altro lavoro di Fluidify fosse attivo, la serie completa ha girato con `delegate_task` sul checkout principale libero della VM.
+
+**Prossimi passi, in quest'ordine:**
+1. **APK `.e4` e prova sul Galaxy S25:** chiesto all'engine il via per la build breve della `.e4` con la chiave debug del PC (`d7a409a3…`, o modalità di firma dalla VM) e una finestra sul S25 quando Alessio è disponibile. Da guardare sul telefono: chiamata vera con AirPods, casuale cambiato dal PC, valore di `shuffle` nel log Soloist dopo Play da ricerca (T2), controllo a vista PS-04 (scorrimento forte in una scheda poi ritorno a una ferma senza toccarla) e controlli visivi R39. Nessuna installazione né pubblicazione fatta.
+2. **Minori aperti:** `requestFocus` che avvisa le AirPods anche per un play nostro; nascondere «Condividi» nei file sul telefono (`local:files`, barra e menu).
+3. **Novità R39 da adottare in un lavoro a parte:** maniglia della coda (FY-69), download interrompibili (FY-68), interruttori e dialoghi dell'orologio (FY-70, FY-71), scelta di Alessio sulle tinte sopra le foto (FY-67).
+4. **R40 · ST-07 (testata nativa playlist):** in attesa della scelta di Alessio sull'ordine dei tasti a testata chiusa; `PlaylistScreen.kt` non si riscrive prima della R40. FY-88 resta col rimedio locale fino alla R40.
+
+## 20 dicembre 2026 · Fluid Engine R39
 
 Agganciata la R39 `d5aacc8d` (`v4.0.0-r39`), [rapporto](engine/R39.md). Nessun adattamento al codice dell'app. Tradotte nelle altre sei lingue le sette parole nuove che Fluidify può mostrare.
 
