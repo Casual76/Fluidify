@@ -77,6 +77,14 @@ class I15AirPodsBatteryProjectionTest {
         assertNull(AirPodsBatteryProjection().read(state().copy(batteries = mapOf(2 to Received(BatteryValue(50, 0), 10_000, 1)))))
     }
 
+    @Test fun chargingFollowsTheTwoStatesThatLightThePhonesBolt() {
+        fun charging(status: Int) = AirPodsBatteryProjection { "source" }
+            .read(state().copy(batteries = mapOf(2 to Received(BatteryValue(50, status), 10_000, 1))))!!.right!!.charging
+        assertTrue(charging(1))
+        assertTrue(charging(5))
+        assertFalse(charging(2))
+    }
+
     @Test fun clockJumpAndMonotonicResetRequireRxAfterTheBoundary() {
         val p = AirPodsBatteryProjection()
         assertNotNull(p.read())

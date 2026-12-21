@@ -84,11 +84,16 @@ internal class AirPodsBatteryProjection(private val newSession: () -> String = {
                 elapsedMs < 0 || rx.atMs < 0 || rx.atMs > elapsedMs ||
                 elapsedMs - rx.atMs >= AIRPODS_BATTERY_LIFETIME_MS) return null
             val observedAt = requireNotNull(wallAnchor) + (rx.atMs - elapsedAnchor)
-            return AirPodsBatteryLevel(percent, observedAt).takeIf { observedAt > 0 }
+            return AirPodsBatteryLevel(percent, observedAt, charging = rx.value.status in CHARGING).takeIf { observedAt > 0 }
         }
         val result = AirPodsBatterySnapshot(requireNotNull(accountSession), sourceSession, level(4), level(2), level(8))
         return result.takeIf { it.left != null || it.right != null || it.case != null }
     }
 
-    private companion object { const val CLOCK_STEP_MS = 2_000L }
+    private companion object {
+        const val CLOCK_STEP_MS = 2_000L
+
+        /** Charging, and charging held at 80 %: the two that light the bolt on the phone too. */
+        val CHARGING = setOf(1, 5)
+    }
 }
