@@ -1,0 +1,37 @@
+# Lavori che partono dopo i sei lotti in corso
+
+Lista unica, per non perdere niente. Base di partenza: `t3/fluidify-4` dopo l'unione di «coerenza» e «lettore». Per ogni voce vale il rapporto indicato; le scelte sono in [DECISIONI.md](DECISIONI.md).
+
+## Settimo lotto · Grafica delle pagine del telefono (Opus 5.6 xhigh)
+
+**Regole comuni, prima delle singole voci**
+- Titoli di sezione: 28 in Home, 17 in tutte le altre pagine.
+- «…» su tutte le righe dei brani, con lo stesso menu della pressione lunga (la lista unica la prepara «coerenza»).
+- Riga del brano comune, con brano in corso in grassetto, sfondo leggero e onda (il pezzo comune lo prepara «lettore» in `ui/components`).
+- Ordine delle Impostazioni: Account, Riproduzione, Soloist, AirPods, App, Orologio, Informazioni. Nella pagina Informazioni versione e aggiornamenti in cima, permessi in fondo.
+- Pagine AirPods: solo titoli e margini come nelle Impostazioni, struttura intatta.
+- Artista: «Segui» di vetro, Play unica azione piena. Tessere della Home tutte uguali (152).
+- La testata delle playlist arriva con la R40: niente riscrittura prima.
+
+**Voci**
+- Da `G1.md`: 02, 05, 07, 08, 09, 10 (solo il ponte), 12, 14–18, 21, 23, 24, 26–49 non già assegnate, S4, S5, M1, M2, M4, M5.
+- Da `G3.md`, telefono: 06, 07, 08, 09, 10, 11 (con F-30), 12, 13, 22, 24–28, 30–35, 46, 48, M-2, M-5, M-6, S-3.
+- Da `G3-bis.md`: 04, 07, 09, 10, 11, 17 (parte dell'app), 19 («Più tardi»), 21 (freccia).
+- Da `G1G2-bis.md`: B-01 (rimedio piccolo sulla sfumatura, il resto nella R40), 03, 04, 05, 06, 08, 09, 10, 11, 14.
+
+## Lotto a parte · Libreria senza rete (Opus 5.6 high)
+
+- B-02: con la rete che cade, Home e Libreria già caricate restano dove sono con l'avviso «senza rete»; niente pagina d'errore. Un buco di pochi secondi non deve far ricaricare tutto due volte.
+- Nomi e copertine dell'ultima Libreria salvati per account, per vederla anche riaprendo l'app senza rete; cancellati uscendo dall'account.
+- Prima volta senza rete: dire che serve la rete per accedere.
+- Aprire una playlist già vista senza rete: dire quali brani si possono ascoltare.
+
+## Richieste all'engine da mandare insieme (dopo le revisioni)
+
+- Orologio: margine in fondo a `FluidWearList` e 48 dp minimi in `FluidWearListRow` toccabile (G3b-01, 02, 13); sillabazione nei titoli delle righe (G3b-12); icona di `FluidWearToggleRow` a 24 invece di 40; nomi per TalkBack della pressione lunga in `FluidGlassDisc`; `enabled` in `FluidWearPill`; parole di dialoghi e «tira per aggiornare» in tutte le lingue.
+- Telefono: pomello scuro dell'interruttore su piste chiare (G3b-08); colore della sfumatura in `FluidWelcome` = colore del foglio (G3b-19); riga «Licenze» a 48 dp e in grassetto (G3b-17); titolo del Wrapped su due righe al 200% (B-14).
+- ST-07 (R40): la sfumatura della testata deve partire dall'altezza vera del titolo; con titolo su due righe o testo al 200% il contrasto scende fino a 1,0:1 (B-01).
+
+## Da guardare sul Tab S9 con la nuova `.e4`
+
+Fila dei filtri in Libreria dopo averne scelto uno; titoli in alto senza fondo in Home e Libreria appena scorse; barra piegata al 200%; fila delle lingue nell'accoglienza; Impostazioni al 200% scorse; widget, notifiche e lettore video, mai disegnati nelle prove.
