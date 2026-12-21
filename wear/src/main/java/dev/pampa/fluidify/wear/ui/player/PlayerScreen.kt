@@ -428,7 +428,7 @@ private fun TitleCapsule(
     backdrop: GlassBackdropState,
     compact: Boolean,
     onOpen: () -> Unit,
-    /** Whether the title and a notice may take turns: only while somebody can see them. */
+    /** Whether the title and a notice may take turns, and run: only while somebody can see them. */
     alternating: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -458,7 +458,12 @@ private fun TitleCapsule(
     ) {
         val song = track
         if (song == null) {
-            WrappedOrRunning(notice ?: stringResource(R.string.nothing_playing))
+            WrappedOrRunning(
+                text = notice ?: stringResource(R.string.nothing_playing),
+                running = alternating,
+                // The invitation has been read after a couple of passes; what is wrong stays wrong.
+                iterations = if (notice != null) Int.MAX_VALUE else MarqueeIterations,
+            )
         } else {
             // Both lines are keyed on the turn: each runs from its beginning when it comes back.
             // On the smallest watches the artist gives its line back to the transport.
@@ -484,6 +489,7 @@ private fun TitleCapsule(
                                     style = MaterialTheme.typography.bodyExtraSmall,
                                     // Quiet under the title, and as bright as it when it has the line to itself.
                                     color = if (crowded.value) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    running = alternating,
                                 )
                             }
                         } else {
@@ -506,10 +512,14 @@ private fun TitleCapsule(
     }
 }
 
-/** One line that runs when it is longer than its room; with reduced motion it stops at the edge. */
+/**
+ * One line that runs when it is longer than its room. Not [running] (a page nobody is looking at,
+ * always-on) or with reduced motion it stands still and ends in dots: a line that runs unseen is
+ * a frame drawn for nobody, sixty times a second.
+ */
 @Composable
-private fun RunningLine(text: String, style: TextStyle, color: Color) {
-    val still = LocalFluidMotionPolicy.current.reducedMotion
+private fun RunningLine(text: String, style: TextStyle, color: Color, running: Boolean, iterations: Int = Int.MAX_VALUE) {
+    val still = !running || LocalFluidMotionPolicy.current.reducedMotion
     Text(
         text = text,
         style = style,
@@ -517,23 +527,23 @@ private fun RunningLine(text: String, style: TextStyle, color: Color) {
         textAlign = TextAlign.Center,
         maxLines = 1,
         overflow = if (still) TextOverflow.Ellipsis else TextOverflow.Clip,
-        modifier = if (still) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, velocity = NoticeVelocityDp.dp),
+        modifier = if (still) Modifier else Modifier.basicMarquee(iterations = iterations, velocity = NoticeVelocityDp.dp),
     )
 }
 
 /** [text] on as many lines as it needs when they fit the height there is, and on one running line when not. */
 @Composable
-private fun WrappedOrRunning(text: String) {
+private fun WrappedOrRunning(text: String, running: Boolean, iterations: Int) {
     val style = MaterialTheme.typography.bodySmall
     Layout(
         content = {
             Box { Text(text, style = style, textAlign = TextAlign.Center) }
-            Box { RunningLine(text, style, MaterialTheme.colorScheme.onSurface) }
+            Box { RunningLine(text, style, MaterialTheme.colorScheme.onSurface, running, iterations) }
         },
-    ) { (wrapped, running), constraints ->
+    ) { (wrapped, single), constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val whole = wrapped.measure(loose.copy(maxHeight = Constraints.Infinity))
-        val shown = if (whole.height <= constraints.maxHeight) whole else running.measure(loose)
+        val shown = if (whole.height <= constraints.maxHeight) whole else single.measure(loose)
         layout(shown.width, shown.height) { shown.placeRelative(0, 0) }
     }
 }
