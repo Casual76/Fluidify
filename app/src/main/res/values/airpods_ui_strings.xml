@@ -1,11 +1,8 @@
 <resources>
     <string name="airpods_ui_unknown">Not yet known</string>
-    <string name="airpods_ui_candidate">Choose a setting to try</string>
     <string name="airpods_ui_pending">Applying… waiting for confirmation</string>
     <string name="airpods_ui_not_confirmed">No confirmation received. Try again.</string>
-    <string name="airpods_ui_observed">Current setting</string>
     <string name="airpods_ui_unavailable">Connect your AirPods to use this setting</string>
-    <string name="airpods_ui_excluded">Not applicable to this model</string>
     <string name="airpods_ui_apply">Apply</string>
     <string name="airpods_ui_on">On</string>
     <string name="airpods_ui_off">Off</string>
@@ -19,9 +16,7 @@
     <string name="airpods_ui_longest">Longest</string>
     <string name="airpods_ui_flipped">One press: end · two: mute</string>
     <string name="airpods_ui_normal">One press: mute · two: end</string>
-    <string name="airpods_ui_setup">Setup and service</string>
     <string name="airpods_ui_verify">Verify selected pair</string>
-    <string name="airpods_ui_choose">Choose paired AirPods explicitly</string>
     <string name="airpods_ui_enable">Turn on controls</string>
     <string name="airpods_ui_disable">Turn off controls</string>
     <string name="airpods_ui_stop">Stop AirPods</string>
@@ -39,14 +34,10 @@
     <string name="airpods_ui_alternate_packets">Alternative motion reading</string>
     <string name="airpods_ui_disconnect_unworn">Disconnect when not worn</string>
     <string name="airpods_ui_local_note">Saved on this phone</string>
-    <string name="airpods_ui_background_note">Requires explicit access. Android may prevent background starts; reconnect manually when unavailable.</string>
     <string name="airpods_ui_gate">Audio still works as usual.</string>
     <string name="airpods_ui_aacp_error">Audio connected, controls unavailable</string>
     <string name="airpods_ui_quick">AirPods quick controls</string>
-    <string name="airpods_ui_quick_action">Switch noise control</string>
     <string name="airpods_ui_full">All AirPods settings</string>
-    <string name="airpods_ui_rx_time">Received at %1$d ms</string>
-    <string name="airpods_ui_historical">History · %1$d ms · %2$s</string>
     <string name="airpods_ui_low">Low</string>
     <string name="airpods_ui_mid">Mid</string>
     <string name="airpods_ui_high">High</string>
@@ -66,11 +57,7 @@
     <string name="airpods_ui_delete">Delete diagnostics</string>
     <string name="airpods_ui_collect">Start diagnostic collection</string>
     <string name="airpods_ui_collect_stop">Stop diagnostic collection</string>
-    <string name="airpods_ui_hearing_excluded">Personalized hearing controls are unavailable. Hearing protection appears when supported by the connected AirPods.</string>
-    <string name="airpods_ui_battery">Battery</string>
     <string name="airpods_ui_information">Device information</string>
-    <string name="airpods_ui_status">Connection and received state</string>
-    <string name="airpods_ui_eq_enabled">EQ enabled</string>
     <string name="airpods_ui_quick_preference">Preferred quick mode</string>
     <string name="airpods_ui_forget_confirm">Forget only Fluidify setup and preferences? Android pairing and other apps are kept.</string>
     <string name="airpods_ui_cancel">Cancel</string>
@@ -80,11 +67,5 @@
     <string name="airpods_ui_left_short">L</string>
     <string name="airpods_ui_right_short">R</string>
     <string name="airpods_ui_case_short">Case</string>
-    <string name="airpods_ui_battery_history">%1$s · last known %2$s · %3$s</string>
-    <string name="airpods_ui_age_unknown">Time unavailable</string>
-    <string name="airpods_ui_age_now">Just now</string>
-    <string name="airpods_ui_age_minutes">%1$d min ago</string>
-    <string name="airpods_ui_age_hours">%1$d h ago</string>
-    <string name="airpods_ui_age_days">%1$d d ago</string>
     <string name="airpods_ui_other_apps_consent">Automations also apply to other apps, when Android allows it.</string>
 </resources>

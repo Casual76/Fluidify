@@ -1,11 +1,8 @@
 <resources>
     <string name="airpods_ui_unknown">Non ancora noto</string>
-    <string name="airpods_ui_candidate">Scegli un’impostazione da provare</string>
     <string name="airpods_ui_pending">Applicazione in corso… attendo conferma</string>
     <string name="airpods_ui_not_confirmed">Nessuna conferma ricevuta. Riprova.</string>
-    <string name="airpods_ui_observed">Impostazione attuale</string>
     <string name="airpods_ui_unavailable">Collega le AirPods per usare questa impostazione</string>
-    <string name="airpods_ui_excluded">Non applicabile a questo modello</string>
     <string name="airpods_ui_apply">Applica</string>
     <string name="airpods_ui_on">Sì</string>
     <string name="airpods_ui_off">No</string>
@@ -19,9 +16,7 @@
     <string name="airpods_ui_longest">Il più lungo</string>
     <string name="airpods_ui_flipped">Una pressione: termina · due: muto</string>
     <string name="airpods_ui_normal">Una pressione: muto · due: termina</string>
-    <string name="airpods_ui_setup">Configurazione e servizio</string>
     <string name="airpods_ui_verify">Verifica coppia selezionata</string>
-    <string name="airpods_ui_choose">Scegli esplicitamente le AirPods abbinate</string>
     <string name="airpods_ui_enable">Accendi i controlli</string>
     <string name="airpods_ui_disable">Spegni i controlli</string>
     <string name="airpods_ui_stop">Ferma AirPods</string>
@@ -39,14 +34,10 @@
     <string name="airpods_ui_alternate_packets">Lettura alternativa dei movimenti</string>
     <string name="airpods_ui_disconnect_unworn">Scollega quando non le indossi</string>
     <string name="airpods_ui_local_note">Salvata su questo telefono</string>
-    <string name="airpods_ui_background_note">Richiede accessi espliciti. Android può impedire avvii in background; se necessario riconnetti manualmente.</string>
     <string name="airpods_ui_gate">L’audio funziona come sempre.</string>
     <string name="airpods_ui_aacp_error">Audio collegato, controlli non disponibili</string>
     <string name="airpods_ui_quick">Controlli rapidi AirPods</string>
-    <string name="airpods_ui_quick_action">Cambia controllo rumore</string>
     <string name="airpods_ui_full">Tutte le impostazioni AirPods</string>
-    <string name="airpods_ui_rx_time">Ricevuto a %1$d ms</string>
-    <string name="airpods_ui_historical">Storico · %1$d ms · %2$s</string>
     <string name="airpods_ui_low">Bassi</string>
     <string name="airpods_ui_mid">Medi</string>
     <string name="airpods_ui_high">Alti</string>
@@ -66,11 +57,7 @@
     <string name="airpods_ui_delete">Elimina diagnostica</string>
     <string name="airpods_ui_collect">Avvia raccolta diagnostica</string>
     <string name="airpods_ui_collect_stop">Ferma raccolta diagnostica</string>
-    <string name="airpods_ui_hearing_excluded">Le funzioni uditive personalizzate non sono disponibili. La protezione dell’udito compare se supportata dalle AirPods collegate.</string>
-    <string name="airpods_ui_battery">Batteria</string>
     <string name="airpods_ui_information">Informazioni dispositivo</string>
-    <string name="airpods_ui_status">Collegamento e stato ricevuto</string>
-    <string name="airpods_ui_eq_enabled">EQ attivo</string>
     <string name="airpods_ui_quick_preference">Modalità rapida preferita</string>
     <string name="airpods_ui_forget_confirm">Dimenticare solo configurazione e preferenze di Fluidify? L’accoppiamento Android e le altre app restano invariati.</string>
     <string name="airpods_ui_cancel">Annulla</string>
@@ -80,11 +67,5 @@
     <string name="airpods_ui_left_short">S</string>
     <string name="airpods_ui_right_short">D</string>
     <string name="airpods_ui_case_short">Cust.</string>
-    <string name="airpods_ui_battery_history">%1$s · ultimo valore %2$s · %3$s</string>
-    <string name="airpods_ui_age_unknown">Orario non disponibile</string>
-    <string name="airpods_ui_age_now">Poco fa</string>
-    <string name="airpods_ui_age_minutes">%1$d min fa</string>
-    <string name="airpods_ui_age_hours">%1$d h fa</string>
-    <string name="airpods_ui_age_days">%1$d g fa</string>
     <string name="airpods_ui_other_apps_consent">Le automazioni valgono anche per le altre app, quando Android lo permette.</string>
 </resources>

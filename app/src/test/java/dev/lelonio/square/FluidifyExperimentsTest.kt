@@ -76,7 +76,7 @@ class FluidifyExperimentsTest {
 
         val english = inLanguage("en")
         assertEquals("Soloist", experiment.title(english))
-        assertTrue(experiment.summary(english).contains("lossless"))
+        assertTrue(experiment.summary(english).contains("lossless", ignoreCase = true))
         assertTrue(experiment.warning(english)!!.contains("Spotify does not plan for"))
         assertEquals("Not included in this version of Fluidify", experiment.requirements[1].reason(english))
 

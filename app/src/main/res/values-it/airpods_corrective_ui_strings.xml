@@ -30,7 +30,6 @@
     <string name="airpods_ui_saved_off">No</string>
     <string name="airpods_ui_saved_ready">Sì</string>
     <string name="airpods_ui_saved_blocked">Sì · %1$s</string>
-    <string name="airpods_ui_host_observational">Preferenze salvate, separate dal rilevamento conversazione degli auricolari.</string>
     <string name="airpods_ui_summary_media">Multimedia</string>
     <string name="airpods_ui_summary_background">In background</string>
     <string name="airpods_ui_summary_other_apps">Altre app</string>

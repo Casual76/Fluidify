@@ -30,7 +30,6 @@
     <string name="airpods_ui_saved_off">Off</string>
     <string name="airpods_ui_saved_ready">On</string>
     <string name="airpods_ui_saved_blocked">On · %1$s</string>
-    <string name="airpods_ui_host_observational">Saved preferences, separate from Conversation Awareness on the earbuds.</string>
     <string name="airpods_ui_summary_media">Media</string>
     <string name="airpods_ui_summary_background">Background</string>
     <string name="airpods_ui_summary_other_apps">Other apps</string>
