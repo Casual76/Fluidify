@@ -119,4 +119,6 @@ data class AutomationStatus(
     val ownsPause: Boolean,
     val volumeOwned: Boolean,
     val rampActive: Boolean,
+    /** Time left before a conversation that sends nothing more is taken as ended; null when nothing waits for it. */
+    val speechLeftMillis: Long? = null,
 )

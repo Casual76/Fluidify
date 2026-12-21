@@ -171,7 +171,9 @@ class AutomationContinuitySafetyTest {
             r.env.extra = bystander(local = !external)
             r.core.ear(EarState.BOTH); r.queue.drain()
             assertEquals(1, r.env.sent.count { it.action == MediaAction.PAUSE })
-            assertFalse(r.actions().contains(MediaAction.PLAY))
+            // A conversation that began before the removal ended with it (A-4): the insertion is then
+            // the last blocker. One that began out of the ears still holds the music by itself.
+            assertEquals(if (earFirst) 0 else 1, r.env.sent.count { it.action == MediaAction.PLAY })
             r.core.conversation(false); r.queue.drain(); r.step(300)
             assertEquals(1, r.env.sent.count { it.action == MediaAction.PLAY })
             assertTrue(r.volumes().isEmpty())
@@ -431,6 +433,64 @@ class AutomationContinuitySafetyTest {
             assertTrue(r.core.manualVolume(4))
             r.core.visible(true); r.step(300)
             assertEquals(listOf(4, 4), r.volumes())
+        }
+    }
+
+    // A-4: buds taken off end the conversation, even without the message that says so.
+    @Test fun removingBudsEndsAConversationThatNeverReportedItsEnd() {
+        for (external in listOf(false, true)) {
+            val r = Rig(external, enabled.copy(conversationPause = true))
+            r.core.ear(EarState.BOTH)
+            r.core.conversation(true); r.queue.drain()
+            r.core.ear(EarState.NONE); r.queue.drain()
+            assertEquals("no music in empty ears", listOf(MediaAction.PAUSE), r.actions())
+            r.core.ear(EarState.BOTH); r.queue.drain()
+            assertEquals(listOf(MediaAction.PAUSE, MediaAction.PLAY), r.actions())
+            r.core.conversation(true); r.queue.drain()
+            assertEquals("the next one counts", 2, r.actions().count { it == MediaAction.PAUSE })
+        }
+    }
+    @Test fun withoutEarAutomationThePauseOfAnEndedConversationResumesInTheEars() {
+        for (external in listOf(false, true)) {
+            val r = Rig(external, enabled.copy(earPause = false, earResume = false, conversationPause = true))
+            r.core.ear(EarState.BOTH); r.core.conversation(true); r.queue.drain()
+            r.core.ear(EarState.NONE); r.queue.drain()
+            r.core.conversation(false); r.queue.drain()
+            assertEquals("the late end finds empty ears", listOf(MediaAction.PAUSE), r.actions())
+            r.core.ear(EarState.LEFT); r.queue.drain()
+            assertEquals(listOf(MediaAction.PAUSE, MediaAction.PLAY), r.actions())
+        }
+    }
+    @Test fun aConversationWithoutAnyMoreReportsExpires() {
+        for (external in listOf(false, true)) {
+            val r = ducked(external)
+            r.step(9 * 60_000L)
+            assertEquals("still a conversation", listOf(4), r.volumes())
+            r.core.conversationActivity(3, 0L) // the detector is still following the voice
+            r.step(9 * 60_000L)
+            assertEquals(listOf(4), r.volumes())
+            r.step(60_000L); r.step(300); r.step(300)
+            assertEquals("external=$external", 10, r.env.main.volume!!.current)
+            assertTrue("no more timers", r.queue.timers.isEmpty())
+            r.core.conversation(true); r.step(300)
+            assertEquals("the next one counts", 4, r.env.main.volume!!.current)
+        }
+    }
+    @Test fun anExpiredConversationNeverStartsTheMusic() {
+        for (external in listOf(false, true)) {
+            val r = Rig(external, enabled.copy(conversationPause = true))
+            r.core.ear(EarState.BOTH); r.core.conversation(true); r.queue.drain()
+            r.step(10 * 60_000L); r.step(300)
+            r.core.conversation(false); r.queue.drain()
+            assertEquals(listOf(MediaAction.PAUSE), r.actions())
+        }
+    }
+    @Test fun removingBudsGivesTheConversationVolumeBack() {
+        for (external in listOf(false, true)) {
+            val r = ducked(external)
+            r.core.ear(EarState.BOTH)
+            r.core.ear(EarState.NONE); r.queue.drain(); r.step(300); r.step(300)
+            assertEquals("external=$external", 10, r.env.main.volume!!.current)
         }
     }
 

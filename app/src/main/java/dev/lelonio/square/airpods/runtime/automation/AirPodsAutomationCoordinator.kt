@@ -68,6 +68,9 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
     private var owed: Owed? = null
     // From a voice start to its end, whatever happens to the player meanwhile.
     private var speaking = false
+    private var lastVoice = 0L
+    // Ended by taking the buds off while the ears govern nothing: its pause resumes in the ears.
+    private var resumeInEars = false
     // A manual transport intent while out-of-ear suppresses the repeated-NONE re-pause
     // until the buds are worn again: pressing play by hand must stick.
     private var earManualOverride = false
@@ -158,6 +161,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         duck = null
         owed = null
         speaking = false
+        resumeInEars = false
     }
 
     // Route-to-pair is deliberately not a play/pause condition (upstream sends the
@@ -389,6 +393,9 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         // following transition). Cache/non-live input still cleans up below.
         if (live && value == EarState.UNKNOWN) return
         ear = if (live) value else null
+        // Nobody talks through earbuds that are not in the ears, whether or not the ears pause.
+        if (live && value == EarState.NONE) speechEndsOutOfEars(c)
+        else if (live && resumeInEars) { resumeInEars = false; release(PauseReason.CONVERSATION) }
         // Observation is not permission to act. Retain the first live baseline even while
         // disabled; enabling never replays it, but the next physical transition can act.
         if (!c.enabled || !c.earEnabled) return
@@ -411,6 +418,36 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         else if (from == EarState.NONE && value != EarState.NONE ||
             isMono(from) && value == EarState.BOTH) release(PauseReason.EAR)
         // L <-> R: preserve the reason, no new action.
+    }
+
+    /** The end message may never arrive once the buds are off. Never a PLAY into empty ears. */
+    private fun speechEndsOutOfEars(c: AutomationConfig) {
+        if (!speaking) return
+        speaking = false
+        conversation = false
+        // With the ears governing, the removal itself holds the pause from here (see onEar).
+        if (c.earEnabled) reasons.remove(PauseReason.CONVERSATION)
+        else resumeInEars = PauseReason.CONVERSATION in reasons
+        finishDuck()
+    }
+
+    /** No word from the detector for too long: the end was lost. The volume goes back; music that
+     * has been silent this long starts again only by hand. */
+    private fun speechExpires() {
+        speaking = false
+        conversation = false
+        if (reasons.remove(PauseReason.CONVERSATION) && reasons.isEmpty()) {
+            dropPendingPause()
+            ownedPause = null
+        }
+        finishDuck()
+    }
+
+    private fun speechSilent() = speaking && clock.nowMillis() - lastVoice >= SPEECH_SILENCE_MILLIS
+
+    /** Any other report of the detector during a conversation: it is still following the voice. */
+    @Synchronized fun onVoiceReport(eventSession: AutomationSession) {
+        if (speaking && eventSession == session) lastVoice = clock.nowMillis()
     }
 
     /** Another host is proven to have taken the audio. Not an ear event: the ear state, and what
@@ -456,6 +493,8 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         expectedInputEpoch: Long = inputEpoch, detectorDisabled: Boolean = false) {
         val c = config ?: return
         if (expectedInputEpoch != inputEpoch || eventSession != session || !c.enabled || !c.conversationEnabled) return
+        // After such a silence a start is a new one, even if the end before it was lost.
+        if (live && active && speechSilent()) conversation = null
         val before = conversation
         if (!live) {
             conversation = null // cached state cannot suppress a subsequent fresh live activation
@@ -465,6 +504,8 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         }
         conversation = active
         speaking = active
+        lastVoice = clock.nowMillis()
+        if (active) resumeInEars = false
         if (before == active) return
         // Unlike ear's first-RX baseline, a live voice start is actionable immediately.
         if (active) {
@@ -581,6 +622,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         if (expectedInputEpoch != inputEpoch) return
         val c = config ?: return
         val now = clock.nowMillis()
+        if (speechSilent()) speechExpires()
         if (pending?.let { now >= it.deadline } == true) dropPendingPause()
         // A resume still unconfirmed at the bound: UNKNOWN now forfeits; otherwise close the window.
         if (pendingResume?.dispatchedUntil?.let { now >= it } == true) {
@@ -609,5 +651,13 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
 
     @Synchronized fun status() = AutomationStatus(session, lease, inputEpoch, ear, reasons.toSet(),
         pending != null, ownedPause != null, duck?.observedWrite == true,
-        duck?.let { it.awaiting != null || it.lastWrite != it.goal } == true)
+        duck?.let { it.awaiting != null || it.lastWrite != it.goal } == true,
+        (lastVoice + SPEECH_SILENCE_MILLIS - clock.nowMillis()).coerceAtLeast(0)
+            .takeIf { speaking && (duck != null || owed != null || PauseReason.CONVERSATION in reasons) })
+
+    internal companion object {
+        /** Longer than a talk usually goes without the detector reporting; short enough that a lost
+         * end does not leave the volume low, nor the next conversation unheard, for the whole day. */
+        const val SPEECH_SILENCE_MILLIS = 10 * 60_000L
+    }
 }

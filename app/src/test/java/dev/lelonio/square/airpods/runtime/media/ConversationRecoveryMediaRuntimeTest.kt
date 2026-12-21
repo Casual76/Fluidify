@@ -15,9 +15,12 @@ class ConversationRecoveryMediaRuntimeTest {
     private class Queue : MediaRuntimeQueue {
         val work = ArrayDeque<() -> Unit>()
         val timers = mutableListOf<() -> Unit>()
+        private val delays = mutableMapOf<() -> Unit, Long>()
+        /** The far bound of a conversation is one wake-up in many minutes, not a poll. */
+        fun polls() = timers.any { delays.getValue(it) < 60_000 }
         override fun post(block: () -> Unit) { work.addLast(block) }
         override fun later(delayMillis: Long, block: () -> Unit): Closeable {
-            timers.add(block)
+            timers.add(block); delays[block] = delayMillis
             return Closeable { timers.remove(block) }
         }
         fun drain() {
@@ -164,13 +167,13 @@ class ConversationRecoveryMediaRuntimeTest {
             val r = Rig(external)
             r.conversation(true); r.step(300)
             assertEquals(listOf(20), r.volumes())
-            assertTrue("confirmed duck is idle", r.queue.timers.isEmpty())
+            assertFalse("confirmed duck is idle", r.queue.polls())
             repeat(20) {
                 r.now += 30_000
                 if (external) r.env.duplicatePaused() else r.env.signal()
                 r.queue.drain()
                 r.conversation(true)
-                assertTrue("long conversation must not poll", r.queue.timers.isEmpty())
+                assertFalse("long conversation must not poll", r.queue.polls())
             }
             r.conversation(false); r.step(300)
             assertEquals("external=$external", listOf(20, 50), r.volumes())
@@ -343,10 +346,10 @@ class ConversationRecoveryMediaRuntimeTest {
                 val manualState = r.env.main.playback
                 assertEquals(listOf(target to action), r.env.gestures)
                 repeat(3) {
-                    r.now += 600_000
+                    r.now += 500_000 // short of the silence that makes the next start a new conversation
                     r.conversation(true)
                     assertEquals(listOf(20), r.volumes())
-                    assertTrue("stable owned duck must not poll", r.queue.timers.isEmpty())
+                    assertFalse("stable owned duck must not poll", r.queue.polls())
                 }
                 r.conversation(false); r.step(300)
                 assertEquals("external=$external pause=$pause action=$action", listOf(20, 50), r.volumes())

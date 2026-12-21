@@ -511,15 +511,17 @@ class AirPodsAutomationCoordinatorTest {
                 else { r.ear(EarState.NONE); r.ca(true) }
                 if (owned) r.confirmPause()
                 r.ear(if (cached) EarState.NONE else EarState.UNKNOWN, live = !cached)
-                r.ear(EarState.BOTH) // never a release that emits PLAY by itself
+                r.ear(EarState.BOTH)
                 // A cached sample invalidates the EAR-origin request only; a live UNKNOWN is a glitch
                 // frame and is ignored entirely, so even an EAR-origin pause/resume survives it.
-                val preserved = caFirst || !cached
+                // A conversation that began in the ears ended with the removal (A-4): its pause is then
+                // the ear's, cancelled by the insertion while pending and resumed by it once owned.
+                val preserved = !caFirst && !cached
                 assertEquals(preserved && !owned, r.status().pausePending)
                 assertEquals(preserved && owned, r.status().ownsPause)
                 if (!owned) r.confirmPause()
                 r.ca(false)
-                assertEquals(if (preserved) 1 else 0, r.count(MediaAction.PLAY))
+                assertEquals(if (preserved || (caFirst && owned && !cached)) 1 else 0, r.count(MediaAction.PLAY))
             }
     }
 

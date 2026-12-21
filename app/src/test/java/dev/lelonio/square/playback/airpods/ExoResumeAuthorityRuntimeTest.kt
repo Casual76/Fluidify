@@ -150,7 +150,8 @@ class ExoResumeAuthorityRuntimeTest {
                 assertEquals("fixture reached EOS before the requested ear PAUSE", Player.STATE_READY, player.playbackState)
                 assertTrue("fixture must still be playing before the ear PAUSE", player.isPlaying)
                 assertTrue("fixture must not exhaust the 120-second PCM", player.currentPosition < player.duration)
-                core.ear(EarState.NONE); idle()
+                // One bud: with both off the conversation, and its duck, would be over (A-4).
+                core.ear(EarState.LEFT); idle()
             }
             await("PAUSE must be acknowledged by the real forwarding sink") {
                 !player.playWhenReady && read().observedPauseEffect != null

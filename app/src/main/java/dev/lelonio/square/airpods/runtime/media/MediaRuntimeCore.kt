@@ -80,6 +80,7 @@ class MediaRuntimeCore(
     private var sequence = 0L
     private var observer: Closeable? = null
     private var tick: Closeable? = null
+    private var tickFollowsRamp = false
     private var previous: MediaCandidate? = null
     // Session-local: a fresh voice start can stand in for setting RX on firmware that omits it.
     private var conversationBlocked = false
@@ -212,6 +213,7 @@ class MediaRuntimeCore(
         val input = coordinator.status().inputEpoch
         refresh(input)
         coordinator.onEar(s, value, expectedInputEpoch = input)
+        settleVolume()
         publishRetention()
         scheduleTick()
     }
@@ -265,6 +267,7 @@ class MediaRuntimeCore(
         when (rawStatus) {
             1, 2 -> conversation(true)
             6, 8, 9 -> conversation(false)
+            else -> session?.let(coordinator::onVoiceReport)
         }
     }
 
@@ -278,11 +281,17 @@ class MediaRuntimeCore(
 
     private fun scheduleTick() {
         val status = coordinator.status()
-        if (!status.pausePending && !status.rampActive) { tick?.close(); tick = null; return }
-        if (tick != null) return
+        // One timer: close steps while something is moving, else the far bound of a conversation.
+        val moving = status.pausePending || status.rampActive
+        val delay = if (moving) 50L else status.speechLeftMillis?.coerceAtLeast(50L)
+        if (delay == null) { tick?.close(); tick = null; return }
+        // A far bound that has moved on meanwhile finds itself early when it fires, and waits again.
+        if (tick != null && tickFollowsRamp == moving) return
+        tick?.close()
+        tickFollowsRamp = moving
         val captured = epoch
         val input = status.inputEpoch
-        tick = queue.later(50) {
+        tick = queue.later(delay) {
             if (captured == epoch) {
                 tick = null
                 refresh(input)

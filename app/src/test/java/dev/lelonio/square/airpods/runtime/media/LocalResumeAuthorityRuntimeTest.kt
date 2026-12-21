@@ -418,7 +418,8 @@ class LocalResumeAuthorityRuntimeTest {
         try {
             r.ear(EarState.BOTH); r.conversation(true); r.idle(800)
             assertEquals(4, r.volume())
-            r.ear(EarState.NONE); r.idle(50)
+            // One bud: with both off the conversation itself would be over (A-4).
+            r.ear(EarState.LEFT); r.idle(50)
             assertEquals(1, r.pauses); r.emit("paused"); r.idle(100)
             r.ear(EarState.BOTH); r.idle(10)
             assertEquals(1, r.plays); r.emit("playing"); r.idle(100)
