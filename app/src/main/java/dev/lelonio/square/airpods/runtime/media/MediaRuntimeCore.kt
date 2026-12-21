@@ -362,7 +362,7 @@ class MediaRuntimeCore(
             now.domain == before.domain && now.volume.maximum == before.volume.maximum &&
             value in 0..now.volume.maximum &&
             runCatching { environment.writePhoneVolume(now, value) }.getOrDefault(false)
-        if (accepted) coordinator.onManualVolumeLevel(value)
+        if (accepted) coordinator.onManualVolumeLevel()
         // Publish a fresh platform read, including after a rejected/failed set. No callback echo.
         publishPhoneVolume()
         trace.observe(QualificationEvent(QualificationStep.MEDIA_RESULT, QualificationPhase.UNCONFIRMED,
@@ -384,9 +384,8 @@ class MediaRuntimeCore(
     }
 
     private fun revokeManual() {
-        // Manual volume revokes pause transport authority, but the duck keeps living:
-        // the next snapshot rebases it onto the level the user just chose, so the
-        // conversation-end restore targets that level instead of orphaning volume.
+        // Manual volume revokes pause transport authority; the duck ends only once the user's
+        // level is really written, so a refused write leaves its restore in place.
         coordinator.onManualTransportIntent()
         publishRetention()
         scheduleTick()

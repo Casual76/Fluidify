@@ -68,6 +68,8 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
     private var owed: Owed? = null
     // From a voice start to its end, whatever happens to the player meanwhile.
     private var speaking = false
+    // The user moved the volume while talking: until the talk ends, it is theirs.
+    private var volumeByHand = false
     private var lastVoice = 0L
     // Ended by taking the buds off while the ears govern nothing: its pause resumes in the ears.
     private var resumeInEars = false
@@ -84,10 +86,12 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         if (same) dropDuck()
         val stillOwed = owed.takeIf { same }
         val stillSpeaking = same && speaking && value.enabled && value.conversationEnabled
+        val stillByHand = stillSpeaking && volumeByHand
         clear()
         ear = liveEar
         owed = stillOwed
         speaking = stillSpeaking
+        volumeByHand = stillByHand
         config = value
         session = newSession
     }
@@ -161,6 +165,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         duck = null
         owed = null
         speaking = false
+        volumeByHand = false
         resumeInEars = false
     }
 
@@ -252,7 +257,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
             // A volume revision caused by our own step landing is not an override:
             // rebasing on it would move the restore target to the ducked level.
             else if (snapshot.volumeOverride && !(snapshot.evidence == MediaEvidence.EXTERNAL_BEST_EFFORT &&
-                v.current == a?.volume)) rebaseDuck(d, v.current)
+                v.current == a?.volume)) yieldVolume()
             else if (a != null) {
                 if (clock.nowMillis() >= d.deadline) { d.awaiting = null; d.lastWrite = v.current
                     if (d.restoring && d.lastWrite == d.initial) duck = null }
@@ -275,9 +280,9 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
                     d.lastWrite = v.current
                     d.lastEvidence = receipt
                     d.observedWrite = true
-                } else if ((v.current != d.lastWrite && v.current != a.volume) || newReceipt) {
-                    rebaseDuck(d, v.current)
-                }
+                } else if (v.current != d.lastWrite && (v.current != a.volume || newReceipt)) {
+                    yieldVolume()
+                } else if (newReceipt) rebaseDuck(d, v.current)
                 // A matching requested level with no new receipt is only a pending read.
                 // It grants no ownership and never extends the original receipt deadline.
             } else if (newReceipt && receipt != null && receipt in d.stepIds) {
@@ -293,7 +298,8 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
                     d.started = clock.nowMillis()
                 }
                 if (d.restoring && d.lastWrite == d.initial) duck = null
-            } else if (v.current != d.lastWrite || newReceipt) rebaseDuck(d, v.current)
+            } else if (v.current != d.lastWrite) yieldVolume()
+            else if (newReceipt) rebaseDuck(d, v.current)
         }
     }
 
@@ -314,9 +320,6 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         if (pause.origin == PauseReason.OTHER_DEVICE) reasons.remove(PauseReason.OTHER_DEVICE)
     }
 
-    /** A manual/foreign volume move during a duck becomes the new baseline: restore at
-     * conversation end targets the level the user last chose, and the ramp continues
-     * toward its goal from there instead of abandoning (and orphaning the volume). */
     /** Dropping a duck must also cancel its queued step: an un-cancelled SET_VOLUME
      * already in the host queue would land after the duck is gone and overwrite
      * whatever level superseded it (manual choice, new volume domain, foreign duck).
@@ -335,7 +338,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
      * While the same player goes on and the user is still talking, the level can wait. */
     @Synchronized fun settleVolume(current: MediaVolume, safe: Boolean): Int? {
         val due = owed ?: return null
-        if (current.maximum != due.maximum || current.current != due.written) { owed = null; return null }
+        if (current.maximum != due.maximum || current.current != due.written) { yieldVolume(); return null }
         val samePlayer = media?.target?.let { it.applicationId == due.target.applicationId &&
             it.sessionId == due.target.sessionId && it.sessionGeneration == due.target.sessionGeneration } == true
         if (!safe || duck != null || (speaking && config?.conversationDuck == true && eligible(media) && samePlayer)) return null
@@ -343,6 +346,8 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         return due.baseline
     }
 
+    /** Someone else's receipt at a level nobody moved: no proof of a choice, only that the level
+     * is no longer known to be ours. The duck goes on from it. */
     private fun rebaseDuck(d: Duck, level: Int) {
         d.awaiting?.let { host.cancelEffect(it) }
         d.initial = level
@@ -356,11 +361,18 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         if (d.restoring && d.lastWrite == d.goal) duck = null
     }
 
-    /** The user just set this exact level by hand: it becomes the duck baseline, so a
-     * later conversation-end restore lands on the user's level, never the pre-duck one. */
-    @Synchronized fun onManualVolumeLevel(level: Int) {
+    /** Whoever moves the volume while we hold it wins: the phone's keys, a swipe on a stem, the PC.
+     * We neither lower it again before the conversation ends nor touch it at the end. */
+    private fun yieldVolume() {
+        duck?.awaiting?.let { host.cancelEffect(it) }
+        duck = null
         owed = null
-        duck?.let { rebaseDuck(it, level) }
+        volumeByHand = speaking
+    }
+
+    /** The user just set this exact level by hand, in the app: like a key, it wins. */
+    @Synchronized fun onManualVolumeLevel() {
+        yieldVolume()
     }
 
     private fun abandonTransportEffects() {
@@ -424,6 +436,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
     private fun speechEndsOutOfEars(c: AutomationConfig) {
         if (!speaking) return
         speaking = false
+        volumeByHand = false
         conversation = false
         // With the ears governing, the removal itself holds the pause from here (see onEar).
         if (c.earEnabled) reasons.remove(PauseReason.CONVERSATION)
@@ -435,6 +448,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
      * has been silent this long starts again only by hand. */
     private fun speechExpires() {
         speaking = false
+        volumeByHand = false
         conversation = false
         if (reasons.remove(PauseReason.CONVERSATION) && reasons.isEmpty()) {
             dropPendingPause()
@@ -494,7 +508,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         val c = config ?: return
         if (expectedInputEpoch != inputEpoch || eventSession != session || !c.enabled || !c.conversationEnabled) return
         // After such a silence a start is a new one, even if the end before it was lost.
-        if (live && active && speechSilent()) conversation = null
+        if (live && active && speechSilent()) { conversation = null; volumeByHand = false }
         val before = conversation
         if (!live) {
             conversation = null // cached state cannot suppress a subsequent fresh live activation
@@ -504,6 +518,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         }
         conversation = active
         speaking = active
+        if (!active) volumeByHand = false
         lastVoice = clock.nowMillis()
         if (active) resumeInEars = false
         if (before == active) return
@@ -578,6 +593,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         val s = media ?: return
         val c = config ?: return
         val v = s.volume ?: return
+        if (volumeByHand) return
         val existing = duck
         if (existing != null) {
             if (existing.restoring) {

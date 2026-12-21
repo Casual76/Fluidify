@@ -346,18 +346,19 @@ class AirPodsAutomationCoordinatorTest {
         r.advance(50); assertEquals(20, r.sent.last().volume)
         r.confirmVolume(); r.ca(true); r.advance(500); assertEquals(2, r.sent.size)
     }
-    @Test fun manualVolumeDuringDuckRebasesTheBaselineAndRestoreTargetsTheUserLevel() {
+    /** Until 21/12 the duck went on from the user's level; now that level stands (G-2). */
+    @Test fun manualVolumeDuringDuckStandsUntilAndAfterTheEndOfTheConversation() {
         val r = Rig(duck()); r.ca(true); r.advance(300); r.confirmVolume()
         val lease = r.status().lease
         r.observe { it.copy(volume = MediaVolume(33, 100), volumeOverride = true) }
         r.observe { it.copy(volumeOverride = false) }
-        // The duck survives: same lease, nothing cancelled, ramp keeps going toward its goal.
-        assertEquals(lease, r.status().lease); assertTrue(r.status().rampActive)
-        r.advance(5_000); assertEquals(listOf(20, 20), r.sent.map { it.volume }); r.confirmVolume()
+        assertEquals(lease, r.status().lease); assertFalse(r.status().rampActive)
+        r.advance(5_000); r.ca(true); r.advance(300)
         r.ca(false); r.advance(300)
-        assertEquals("restore lands on the level the user chose, never the pre-duck 50", 33, r.sent.last().volume)
-        r.confirmVolume()
+        assertEquals("nothing after the user's choice", listOf(20), r.sent.map { it.volume })
         assertFalse(r.status().volumeOwned); assertFalse(r.status().rampActive)
+        r.ca(true); r.advance(300)
+        assertEquals("the next conversation starts from the user's level", 13, r.sent.last().volume)
     }
     @Test fun manualVolumeDuringRestoreFinishesAtTheUserLevelWithoutWritingTheOldBaseline() {
         val r = Rig(duck()); r.ca(true); r.advance(300); r.confirmVolume()
@@ -369,15 +370,14 @@ class AirPodsAutomationCoordinatorTest {
         assertTrue(r.sent.none { it.volume == 50 })
         assertFalse(r.status().volumeOwned); assertFalse(r.status().rampActive)
     }
-    @Test fun explicitManualVolumeLevelRebasesTheDuckThroughTheCoordinator() {
+    @Test fun explicitManualVolumeLevelEndsTheDuckThroughTheCoordinator() {
         val r = Rig(duck()); r.ca(true); r.advance(300); r.confirmVolume()
-        r.coordinator.onManualVolumeLevel(33)
-        r.advance(300); assertEquals(20, r.sent.last().volume); r.confirmVolume()
-        r.ca(false); r.advance(300)
-        assertEquals(33, r.sent.last().volume); r.confirmVolume()
+        r.coordinator.onManualVolumeLevel()
+        r.advance(300); r.ca(false); r.advance(300)
+        assertEquals(listOf(20), r.sent.map { it.volume })
         assertFalse(r.status().rampActive)
         // With no duck at all the notice is inert.
-        val q = Rig(duck()); q.coordinator.onManualVolumeLevel(33); assertTrue(q.sent.isEmpty())
+        val q = Rig(duck()); q.coordinator.onManualVolumeLevel(); assertTrue(q.sent.isEmpty())
     }
     @Test fun matchingLevelAloneDoesNotCompleteAStepButItsTimeoutStillRestoresAtConversationEnd() {
         val r = Rig(duck()); r.ca(true); r.advance(300)

@@ -436,6 +436,28 @@ class AutomationContinuitySafetyTest {
         }
     }
 
+    // G-2: a level chosen while talking stays, until the end and after it.
+    @Test fun aVolumeChosenDuringAConversationWinsUntilTheNextOne() {
+        for (external in listOf(false, true)) for (inApp in listOf(false, true)) {
+            val r = ducked(external)
+            if (inApp) assertTrue(r.core.manualVolume(8)) else {
+                r.env.main = r.env.main.copy(volume = MediaVolume(8, 15), volumeRevision = r.env.main.volumeRevision + 1)
+                if (external) { r.env.read(); r.env.provider.currentTarget()?.let { r.env.provider.volumeObserved(it, 8) } }
+            }
+            fun level(expected: Int, whenIs: String) {
+                r.observe(); r.step(150); r.step(300)
+                assertEquals("$whenIs external=$external inApp=$inApp", expected, r.env.main.volume!!.current)
+            }
+            level(8, "at once")
+            r.core.conversation(true); level(8, "still talking")
+            r.core.configure(r.settings.copy(conversationDuck = true, earResume = false))
+            r.core.conversation(true); level(8, "after a change of settings")
+            r.core.conversation(false); level(8, "at the end")
+            r.core.conversation(true); level(3, "the next one")
+            r.core.conversation(false); level(8, "its end")
+        }
+    }
+
     // A-4: buds taken off end the conversation, even without the message that says so.
     @Test fun removingBudsEndsAConversationThatNeverReportedItsEnd() {
         for (external in listOf(false, true)) {
