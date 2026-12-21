@@ -8,6 +8,19 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 **Revisione di tutta l'app (chiesta da Alessio il 21/12 sera):** sei revisioni in sola lettura (grafica in tre aree a `xhigh`, riproduzione, AirPods, coerenza funzionale) e un agente per le immagini. [Mandato](revisioni/APP-21-12/MANDATO.md). I rapporti vanno nella stessa cartella; poi si verificano i difetti, si correggono quelli evidenti e si chiede ad Alessio sulle scelte di gusto.
 
+**Esito, 21/12 alle 22:5x:** le sei revisioni sono finite (`A`, `F`, `R`, `G1`, `G2`, `G3` nella stessa cartella, ognuna con la verifica dell'orchestratore in fondo) e Alessio ha risposto a tutte le domande ([decisioni](revisioni/APP-21-12/DECISIONI.md)). Sei lotti di correzione in corso sulla VM, ognuno col suo ramo; nessuno ancora unito:
+
+| Lotto | Ramo | Modello |
+|---|---|---|
+| Riproduzione, Soloist e player integrato | `t3/fluidify-riproduzione-21-12` | Opus 5.6 xhigh |
+| Lettore, tema, widget, notifiche | `t3/fluidify-lettore-21-12` | Opus 5.6 xhigh |
+| AirPods | `t3/fluidify-airpods-21-12` | Opus 5.6 high |
+| Coerenza funzionale | `t3/fluidify-coerenza-21-12` | Opus 5.6 high |
+| Orologio | `t3/fluidify-orologio-21-12` | Opus 5.6 high |
+| Testi in otto lingue | `t3/fluidify-testi-21-12` | Sonnet 5.6 high |
+
+Dopo ogni lotto: revisione di un agente nuovo, ritocchi, unione `--no-ff`. Il settimo lotto (grafica delle pagine del telefono: resto di `G1` e `G3`, ordine delle Impostazioni, titoli e margini AirPods) parte dopo l'unione di «coerenza» e «lettore», che toccano gli stessi file. Poi corsa completa sulla VM, nuova `.e4`, immagini vere sul Tab S9 e infine l'S25, quando lo dà Alessio. Richieste per l'engine (superficie trasparente letta come piena, popover che non scorre, ST-07) mandate al suo thread alle 22:5x.
+
 Agganciata la **R39.1** `034738700f238d0ca5ce8a461f2d7fd9118a73e8` (`v4.0.0-r39.1`) e unita in `t3/fluidify-4` (`0499f5c7`, dal ramo `t3/fluidify-r39-1`), [rapporto completo](engine/R39.1.md). `engine-doctor.ps1` sul PC: **«Tutto a posto.»** Nessun adattamento al codice dell'app, nessuna nuova parola da tradurre, nessuna occorrenza delle trappole segnalate da PampAI (`Message.Assistant`, `AiStatusStep`, `ChatDelta.Raw`, `AiAssistHost`); `ProfileReport.kt` già su `await()`.
 
 **Serie completa sulla Cloud VM Linux (verde al primo colpo, 0 cadute, 0 saltati):**

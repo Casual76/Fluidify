@@ -19,6 +19,10 @@ Risposte date in chat la sera del 21/12/2026, con il tool delle domande. Valgono
 | Titoli di sezione | **Grandi in Home** (28), **una sola misura media** (17) in tutte le altre pagine |
 | Tasto «…» sulle righe dei brani | **Ovunque**. Tenere premuto continua a funzionare |
 | Brano in riproduzione negli elenchi | **Grassetto, sfondo leggero e onda** ovunque |
+| Vetro sopra le foto (FY-67) | Resta leggero com'è; **si scurisce solo sulle foto chiare**, dove altrimenti si legge male |
+| Notifica del lettore, seconda azione | **Ripeti** al posto di Radio: Casuale e Ripeti, come nel lettore |
+| Pagine AirPods | **Solo titoli e margini** come nelle Impostazioni; la struttura di LibrePods scelta il 10/11 resta |
+| Ordine delle Impostazioni | **Account, Riproduzione, Soloist, AirPods, App, Orologio, Informazioni** |
 
 ## Che cosa succede davvero uscendo di casa (parole di Alessio)
 
