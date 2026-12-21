@@ -5182,4 +5182,70 @@ class SoloistLostListPlayerTest {
             """{"type":"playback_state","status":"$status","item":{"uri":"$uri"},""" +
                 """"position":{"position_ms":$at,"timestamp_ms":${System.currentTimeMillis()},"speed":$speed}}"""
     }
+
+    /** R-7 (21/12): the channel with Soloist is down for a moment, and a song is touched. */
+    @Test fun aSongChosenWhileReconnectingPlaysOnceBack() {
+        Rig(withFocus = false).use { r ->
+            r.pausedOnTheSecond()
+            r.disconnect()
+            val before = r.plays.size
+            assertTrue(r.player.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS))
+            r.player.setMediaItems(listOf(MediaItem.Builder().setMediaId("spotify:track:chosen").build()))
+            r.player.prepare(); r.player.play()
+            r.settle()
+            assertEquals("spotify:track:chosen", r.player.currentMediaItem?.mediaId)
+            assertTrue(r.player.playWhenReady)
+            r.reconnect(); r.settle()
+            assertEquals(before + 1, r.plays.size)
+            assertEquals(listOf("spotify:track:chosen"), r.plays.last().uris)
+        }
+    }
+
+    /** R-7: a channel that does not come back is no reason to lose the song: librespot plays it. */
+    @Test fun aSongChosenWhileReconnectingGoesToLibrespotIfTheChannelStaysDown() {
+        Rig(withFocus = false).use { r ->
+            r.pausedOnTheSecond()
+            r.disconnect()
+            r.player.setMediaItems(listOf(MediaItem.Builder().setMediaId("spotify:track:chosen").build()))
+            r.player.prepare(); r.player.play()
+            r.settle()
+            shadowOf(looper).idleFor(java.time.Duration.ofSeconds(9))
+            assertEquals(1, r.failures)
+            assertEquals("spotify:track:chosen", r.player.currentMediaItem?.mediaId)
+            assertTrue(r.player.playbackRequested)
+        }
+    }
+
+    /** R-7: a pause pressed after the choice, still without the channel, wins over it. */
+    @Test fun aPauseWhileReconnectingUndoesTheChoice() {
+        Rig(withFocus = false).use { r ->
+            r.pausedOnTheSecond()
+            r.disconnect()
+            val before = r.plays.size
+            r.player.setMediaItems(listOf(MediaItem.Builder().setMediaId("spotify:track:chosen").build()))
+            r.player.prepare(); r.player.play()
+            r.player.pause()
+            r.settle()
+            shadowOf(looper).idleFor(java.time.Duration.ofSeconds(9))
+            r.reconnect(); r.settle()
+            assertEquals(before, r.plays.size)
+            assertEquals(0, r.failures)
+            assertFalse(r.player.playWhenReady)
+            assertEquals("spotify:track:chosen", r.player.currentMediaItem?.mediaId)
+        }
+    }
+
+    /** R-7: another row of the queue is a choice as well. */
+    @Test fun aRowOfTheQueueTouchedWhileReconnectingPlaysOnceBack() {
+        Rig(withFocus = false).use { r ->
+            r.pausedOnTheSecond()
+            r.disconnect()
+            val before = r.plays.size
+            r.player.seekTo(2, 0L)
+            r.player.play()
+            r.reconnect(); r.settle()
+            assertEquals(before + 1, r.plays.size)
+            assertEquals(track(2), r.plays.last().let { it.uris[it.index] })
+        }
+    }
 }

@@ -115,8 +115,9 @@ class SoloistReconnectPlayerTest {
             assertFalse(actual.isPlaying)
             assertTrue(sent.isEmpty())
 
+            // Play is still offered: pressed now, it is kept until the channel is back (R-7).
             scope.advanceTimeBy(501)
-            assertFalse(actual.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))
+            assertTrue(actual.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))
             val second = callbacks.last()
             second.text(AUTH)
             second.text(PLAYING)
