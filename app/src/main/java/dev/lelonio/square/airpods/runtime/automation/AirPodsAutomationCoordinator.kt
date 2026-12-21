@@ -57,8 +57,17 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         // Steps actually submitted, kept after their deadlines so a late receipt of
         // any of them is recognized as ours instead of a foreign volume move.
         val stepIds: ArrayDeque<Long> = ArrayDeque(),
+        // The last level the host really wrote for us; null while the phone is at a level of others.
+        var written: Int? = null,
     )
     private var duck: Duck? = null
+    /** A level lowered by us whose duck ended before giving it back: a call, someone else's
+     * attenuation, another player, the background. It is given back at the first safe moment,
+     * and only while the phone is still at exactly the level we wrote. */
+    private data class Owed(val target: MediaTarget, val baseline: Int, val written: Int, val maximum: Int)
+    private var owed: Owed? = null
+    // From a voice start to its end, whatever happens to the player meanwhile.
+    private var speaking = false
     // A manual transport intent while out-of-ear suppresses the repeated-NONE re-pause
     // until the buds are worn again: pressing play by hand must stick.
     private var earManualOverride = false
@@ -67,9 +76,15 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
     @Synchronized fun configure(value: AutomationConfig, generation: Long) {
         val newSession = AutomationSession(value.pairId, generation)
         if (config == value && session == newSession) return
-        val liveEar = ear.takeIf { session == newSession }
+        val same = session == newSession
+        val liveEar = ear.takeIf { same }
+        if (same) dropDuck()
+        val stillOwed = owed.takeIf { same }
+        val stillSpeaking = same && speaking && value.enabled && value.conversationEnabled
         clear()
         ear = liveEar
+        owed = stillOwed
+        speaking = stillSpeaking
         config = value
         session = newSession
     }
@@ -114,6 +129,8 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
             pending = if (accepted) p.copy(dispatched = true) else null
             if (!accepted) forgetUnlandedMove(p)
         }
+        if (accepted && effect.action == MediaAction.SET_VOLUME)
+            duck?.takeIf { effect.id in it.stepIds }?.written = effect.volume
         duck?.takeIf { it.awaiting?.id == effect.id }?.let {
             if (accepted) it.awaitingDispatched = true else it.awaiting = null
         }
@@ -139,6 +156,8 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         ownedPause = null
         pendingResume = null
         duck = null
+        owed = null
+        speaking = false
     }
 
     // Route-to-pair is deliberately not a play/pause condition (upstream sends the
@@ -296,15 +315,34 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
      * toward its goal from there instead of abandoning (and orphaning the volume). */
     /** Dropping a duck must also cancel its queued step: an un-cancelled SET_VOLUME
      * already in the host queue would land after the duck is gone and overwrite
-     * whatever level superseded it (manual choice, new volume domain, foreign duck). */
+     * whatever level superseded it (manual choice, new volume domain, foreign duck).
+     * A level already lowered is remembered: see [settleVolume]. */
     private fun dropDuck() {
-        duck?.awaiting?.let { host.cancelEffect(it) }
+        val d = duck ?: return
+        d.awaiting?.let { host.cancelEffect(it) }
+        d.written?.takeIf { it != d.initial }?.let { owed = Owed(d.target, d.initial, it, d.maximum) }
         duck = null
+    }
+
+    @get:Synchronized val owesVolume: Boolean get() = owed != null
+
+    /** The level to give back now, or null. [current] is the phone's own volume on the pair,
+     * [safe] that nobody else governs it. Any other level is somebody's choice: nothing is owed.
+     * While the same player goes on and the user is still talking, the level can wait. */
+    @Synchronized fun settleVolume(current: MediaVolume, safe: Boolean): Int? {
+        val due = owed ?: return null
+        if (current.maximum != due.maximum || current.current != due.written) { owed = null; return null }
+        val samePlayer = media?.target?.let { it.applicationId == due.target.applicationId &&
+            it.sessionId == due.target.sessionId && it.sessionGeneration == due.target.sessionGeneration } == true
+        if (!safe || duck != null || (speaking && config?.conversationDuck == true && eligible(media) && samePlayer)) return null
+        owed = null
+        return due.baseline
     }
 
     private fun rebaseDuck(d: Duck, level: Int) {
         d.awaiting?.let { host.cancelEffect(it) }
         d.initial = level
+        d.written = null
         d.lastWrite = level
         d.from = level
         d.awaiting = null
@@ -317,6 +355,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
     /** The user just set this exact level by hand: it becomes the duck baseline, so a
      * later conversation-end restore lands on the user's level, never the pre-duck one. */
     @Synchronized fun onManualVolumeLevel(level: Int) {
+        owed = null
         duck?.let { rebaseDuck(it, level) }
     }
 
@@ -337,7 +376,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         pending = null
         ownedPause = null
         pendingResume = null
-        duck = null
+        dropDuck()
     }
 
     @Synchronized fun onEar(eventSession: AutomationSession, value: EarState, live: Boolean = true,
@@ -425,6 +464,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
             return
         }
         conversation = active
+        speaking = active
         if (before == active) return
         // Unlike ear's first-RX baseline, a live voice start is actionable immediately.
         if (active) {
@@ -512,11 +552,15 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         }
         if (!eligible(s) || s.foreignDuckActive || s.volumeOverride ||
             s.playback == Playback.UNKNOWN) return
-        val base = if (c.volumeMode == VolumeMode.RELATIVE) v.current else v.maximum
-        val goal = min(v.current, (base.toDouble() * c.clampedVolumePercent / 100).roundToInt())
-        if (goal == v.current) return
-        duck = Duck(s.target!!, v.current, v.maximum, v.current, goal, v.current, clock.nowMillis(),
-            lastEvidence = volumeEvidence(s))
+        // Still at the level of an interrupted duck: go on from it, with its own starting level.
+        val due = owed?.takeIf { it.maximum == v.maximum && it.written == v.current }
+        val initial = due?.baseline ?: v.current
+        val base = if (c.volumeMode == VolumeMode.RELATIVE) initial else v.maximum
+        val goal = min(initial, (base.toDouble() * c.clampedVolumePercent / 100).roundToInt())
+        if (goal == v.current && due == null) return
+        owed = null
+        duck = Duck(s.target!!, initial, v.maximum, v.current, goal, v.current, clock.nowMillis(),
+            lastEvidence = volumeEvidence(s), written = due?.written)
         tick()
     }
 
@@ -554,13 +598,13 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
             ((now - d.started).toDouble() / c.rampMillis).coerceIn(0.0, 1.0)
         val next = (d.from + (d.goal - d.from) * fraction).roundToInt().coerceIn(0, d.maximum)
         if (next == d.lastWrite) return
-        val e = effect(MediaAction.SET_VOLUME, next) ?: run { duck = null; return }
+        val e = effect(MediaAction.SET_VOLUME, next) ?: run { dropDuck(); return }
         if (host.submit(e)) {
             d.awaiting = e
             d.awaitingDispatched = false
             d.stepIds.addLast(e.id); while (d.stepIds.size > 8) d.stepIds.removeFirst()
             d.deadline = now + c.observationTimeoutMillis
-        } else duck = null
+        } else dropDuck()
     }
 
     @Synchronized fun status() = AutomationStatus(session, lease, inputEpoch, ear, reasons.toSet(),

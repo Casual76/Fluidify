@@ -240,15 +240,16 @@ class AutomationContinuitySafetyTest {
         }
     }
 
-    @Test fun visibilityWithoutBackgroundConsentNeverRestoresOwnedDuck() {
+    @Test fun visibilityWithoutBackgroundConsentRestoresOwnedDuckOnlyOnReturn() {
         for (external in listOf(false, true)) {
             val r = Rig(external, enabled.copy(fluidifyBackgroundEnabled = false, conversationDuck = true))
             r.core.conversation(true); r.step(300)
             r.core.visible(false)
             r.core.conversation(false); r.step(300)
+            assertEquals("nothing without the consent", listOf(4), r.volumes())
             r.core.visible(true)
             r.core.conversation(false); r.step(300)
-            assertEquals(listOf(4), r.volumes())
+            assertEquals("the level only we had lowered", listOf(4, 10), r.volumes())
         }
     }
 
@@ -367,6 +368,70 @@ class AutomationContinuitySafetyTest {
         val paused = env.read().single { !it.local }
         assertFalse(paused.routedToPair)
         assertNull(paused.correlatedPauseEffect)
+    }
+
+    // A-3: a level lowered by us goes back once it is safe, and only while it is still ours.
+    private fun ducked(external: Boolean, settings: HostSettings = enabled) =
+        Rig(external, settings.copy(conversationDuck = true)).also {
+            it.core.conversation(true); it.step(300)
+            assertEquals(listOf(4), it.volumes())
+        }
+    @Test fun volumeReturnsWhenTheCallEnds() {
+        for (external in listOf(false, true)) {
+            val r = ducked(external)
+            fun call(active: Boolean) {
+                r.env.main = r.env.main.copy(callActive = active)
+                r.env.facts = r.env.facts.copy(callActive = active)
+                r.observe()
+            }
+            call(true); r.core.conversation(false); r.step(300)
+            assertEquals("not during the call", listOf(4), r.volumes())
+            call(false)
+            assertEquals("external=$external", listOf(4, 10), r.volumes())
+        }
+    }
+    @Test fun volumeReturnsWhenAnotherAttenuationEnds() {
+        for (external in listOf(false, true)) {
+            val r = ducked(external)
+            fun foreign(active: Boolean) {
+                r.env.main = r.env.main.copy(foreignDuckActive = active)
+                r.env.facts = r.env.facts.copy(foreignDuckActive = active)
+                r.observe()
+            }
+            foreign(true); r.core.conversation(false); r.step(300)
+            assertEquals("not over someone else's", listOf(4), r.volumes())
+            foreign(false)
+            assertEquals("external=$external", listOf(4, 10), r.volumes())
+        }
+    }
+    @Test fun volumeReturnsWhenThePlayerChanges() {
+        for (external in listOf(false, true)) {
+            val r = ducked(external)
+            r.env.main = r.env.main.copy(target = r.env.main.target.copy(sessionId = "session-9", sessionGeneration = 9))
+            r.observe()
+            assertEquals("external=$external", listOf(4, 10), r.volumes())
+            r.core.conversation(false); r.step(300)
+            assertEquals(listOf(4, 10), r.volumes())
+        }
+    }
+    @Test fun volumeChosenByHandMeanwhileIsNeverCovered() {
+        for (external in listOf(false, true)) for (level in listOf(3, 7)) {
+            val r = ducked(external, enabled.copy(fluidifyBackgroundEnabled = false))
+            r.core.visible(false); r.step(300)
+            r.env.main = r.env.main.copy(volume = MediaVolume(level, 15)); r.observe()
+            r.env.main = r.env.main.copy(volume = MediaVolume(4, 15)); r.observe()
+            r.core.visible(true); r.step(300)
+            assertEquals("external=$external level=$level", listOf(4), r.volumes())
+        }
+    }
+    @Test fun theSameLevelChosenByHandIsAChoiceToo() {
+        for (external in listOf(false, true)) {
+            val r = ducked(external, enabled.copy(fluidifyBackgroundEnabled = false))
+            r.core.visible(false); r.step(300)
+            assertTrue(r.core.manualVolume(4))
+            r.core.visible(true); r.step(300)
+            assertEquals(listOf(4, 4), r.volumes())
+        }
     }
 
     companion object {

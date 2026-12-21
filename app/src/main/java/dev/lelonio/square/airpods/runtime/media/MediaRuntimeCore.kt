@@ -48,6 +48,8 @@ interface MediaRuntimeEnvironment {
     fun readPhoneVolume(): PhoneStreamVolume? = null
     /** Reread and reject changed domain/range or lost authority immediately before platform write. */
     fun writePhoneVolume(expected: PhoneStreamVolume, value: Int): Boolean = false
+    /** Android keeps one media volume per output: the level read is the pair's only while media goes there. */
+    fun musicOnPair(): Boolean = true
     /** Reconfigure/revoke before observation; implementations clear all C6 history. */
     fun configureExternal(enabled: Boolean) {}
     /** Fresh reads, including route/account/permission; no cached authorization. */
@@ -184,9 +186,25 @@ class MediaRuntimeCore(
             settings.automationsEnabled && settings.otherAppsEnabled,
             c?.correlatedPauseEffect, c?.correlatedVolumeEffect,
             c?.routeEvidence ?: RouteEvidence.UNAVAILABLE), input)
+        settleVolume()
         publishRetention()
         scheduleTick()
         return c
+    }
+
+    /** Gives back a level that we lowered and could not raise in time. Never over a call, someone
+     * else's attenuation or a level that is no longer the one we wrote; never without the user's
+     * consent to act in the background. */
+    private fun settleVolume() {
+        if (!coordinator.owesVolume || !runCatching { environment.musicOnPair() }.getOrDefault(false)) return
+        val now = phoneVolume() ?: return // also while a call is on
+        val c = previous
+        val level = coordinator.settleVolume(now.volume, (visible || settings.fluidifyBackgroundEnabled) &&
+            c?.callActive != true && c?.foreignDuckActive != true) ?: return
+        val accepted = runCatching { environment.writePhoneVolume(now, level) }.getOrDefault(false)
+        trace.observe(QualificationEvent(QualificationStep.MEDIA_RESULT, QualificationPhase.UNCONFIRMED,
+            session?.generation ?: 0, value = level, flags = if (accepted) 8 else 0))
+        refresh() // our own write is not the user's next choice
     }
 
     fun ear(value: EarState) {
@@ -221,6 +239,7 @@ class MediaRuntimeCore(
         val input = coordinator.status().inputEpoch
         refresh(input)
         coordinator.onConversation(s, active, expectedInputEpoch = input, detectorDisabled = detectorDisabled)
+        settleVolume()
         publishRetention()
         scheduleTick()
     }
@@ -268,6 +287,7 @@ class MediaRuntimeCore(
                 tick = null
                 refresh(input)
                 coordinator.tick(input)
+                settleVolume()
                 publishRetention()
                 scheduleTick()
             }

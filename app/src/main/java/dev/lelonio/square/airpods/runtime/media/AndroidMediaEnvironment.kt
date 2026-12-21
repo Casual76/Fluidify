@@ -126,6 +126,22 @@ class AndroidMediaEnvironment(context: Context, private val local: LocalAirPodsM
             .getOrDefault(false)
     }
 
+    override fun musicOnPair(): Boolean {
+        val selected = pair ?: return false
+        if (!bluetoothGranted()) return false
+        return runCatching {
+            @Suppress("DEPRECATION")
+            val outputs = when {
+                Build.VERSION.SDK_INT >= 33 -> audio.getAudioDevicesForAttributes(android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA).build())
+                audio.isBluetoothA2dpOn -> audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asList()
+                else -> emptyList()
+            }
+            outputs.any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP &&
+                (Build.VERSION.SDK_INT < 28 || it.address.equals(selected.value, true)) }
+        }.getOrDefault(false)
+    }
+
     override fun read(): List<MediaCandidate> {
         val selected = pair ?: return emptyList()
         val call = runCatching { audio.mode != AudioManager.MODE_NORMAL }.getOrDefault(true)

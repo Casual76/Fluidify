@@ -377,7 +377,8 @@ class LocalResumeAuthorityRuntimeTest {
                 val restores = kind != 4 && kind != 6
                 assertEquals("kind=$kind", restores,
                     r.env.executed.drop(sent).any { it == MediaAction.SET_VOLUME })
-                assertEquals("kind=$kind", if (kind == 6) 6 else if (restores) 10 else 4, r.volume())
+                // Turning the automations off gives our own level back too, as a plain phone write.
+                assertEquals("kind=$kind", if (kind == 6) 6 else 10, r.volume())
                 assertEquals("manual transport cannot trigger another automatic command",
                     listOf(MediaAction.PAUSE, MediaAction.PLAY), r.transportSent())
                 if (restores) assertEquals("same session/account/renderer route", target, r.provider.read(pair)!!.target)
