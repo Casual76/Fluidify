@@ -10,7 +10,7 @@ import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.ClockCounterClockwise
 import com.adamglin.phosphoricons.regular.Disc
 import com.adamglin.phosphoricons.regular.DeviceMobile
-import com.adamglin.phosphoricons.regular.Download
+import com.adamglin.phosphoricons.regular.DownloadSimple
 import com.adamglin.phosphoricons.regular.Playlist
 import com.adamglin.phosphoricons.regular.User
 import dev.antigravity.fluidengine.wear.components.FluidWearListRow
@@ -28,9 +28,11 @@ fun LibraryScreen(onSection: (LibrarySection, String) -> Unit, onWatchDownloads:
             item(key = "watch-downloads") {
                 FluidWearListRow(
                     title = stringResource(R.string.downloads),
+                    titleMaxLines = WearDimens.NameLines,
                     subtitle = stringResource(R.string.on_this_watch),
+                    subtitleMaxLines = WearDimens.ExplanationLines,
                     onClick = onWatchDownloads,
-                    leading = { Icon(PhosphorIcons.Regular.Download, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
+                    leading = { Icon(PhosphorIcons.Regular.DownloadSimple, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
                 )
             }
         }
@@ -46,6 +48,7 @@ fun LibraryScreen(onSection: (LibrarySection, String) -> Unit, onWatchDownloads:
                 val title = stringResource(label)
                 FluidWearListRow(
                     title = title,
+                    titleMaxLines = WearDimens.NameLines,
                     onClick = { onSection(section, title) },
                     leading = { Icon(icon, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
                 )

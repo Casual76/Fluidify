@@ -62,7 +62,11 @@ fun HomeScreen(
     onOpen: (uri: String, title: String) -> Unit,
 ) {
     var refresh by remember { mutableIntStateOf(0) }
-    val home = rememberPhoneData("home#$refresh", app.library::cachedHome, app.library::peekHome, enabled = load) { app.library.home() }
+    // Pulled down by hand: the phone is asked even if it answered a moment ago.
+    var pulled by remember { mutableStateOf(false) }
+    val home = rememberPhoneData("home#$refresh", app.library::cachedHome, app.library::peekHome, enabled = load) {
+        app.library.home(force = pulled).also { pulled = false }
+    }
     val texts = rememberPhoneDataTexts()
     val scope = rememberCoroutineScope()
     val haptics = LocalFluidHaptics.current
@@ -86,7 +90,11 @@ fun HomeScreen(
             } finally { pendingPins = pendingPins - entry.uri }
         }
     }
-    FluidWearList(title = null) {
+    val pull = rememberPullToRefresh(home) {
+        pulled = true
+        home.retry()
+    }
+    FluidWearList(title = null, onRefresh = pull.refresh, refreshing = pull.refreshing) {
         item {
             ListHeader { Icon(PhosphorIcons.Regular.House, contentDescription = stringResource(R.string.home), modifier = Modifier.size(WearDimens.ListIcon)) }
         }

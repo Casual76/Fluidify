@@ -16,8 +16,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.wear.compose.material3.Icon
-import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.ListSubHeader
 import androidx.wear.compose.material3.Text
 import androidx.wear.input.RemoteInputIntentHelper
 import com.adamglin.PhosphorIcons
@@ -29,6 +30,7 @@ import dev.pampa.fluidify.wear.WearApp
 import dev.pampa.fluidify.wear.protocol.LibraryKind
 import dev.pampa.fluidify.wear.protocol.LibraryPage
 import dev.pampa.fluidify.wear.ui.common.Thumb
+import dev.pampa.fluidify.wear.ui.common.songRowActions
 import dev.antigravity.fluidengine.wear.components.FluidWearList
 import dev.antigravity.fluidengine.wear.components.failedItem
 import dev.antigravity.fluidengine.wear.components.loadingItem
@@ -97,11 +99,14 @@ fun SearchScreen(
             failed -> failedItem(failedText, retryText) { run(query) }
             page != null && page.shelves.all { it.items.isEmpty() } -> noticeItem(noResults)
             page != null -> page.shelves.forEachIndexed { shelfIndex, shelf ->
-                if (shelf.title.isNotEmpty()) item { ListHeader { Text(shelf.title) } }
+                if (shelf.title.isNotEmpty()) item { ListSubHeader { Text(shelf.title, maxLines = 2, overflow = TextOverflow.Ellipsis) } }
                 shelf.items.forEachIndexed { index, entry ->
                     item(key = "$shelfIndex/$index:${entry.uri}") {
+                        val song = songRowActions(entry.uri)
                         FluidWearListRow(
                             title = entry.title,
+                            modifier = song.modifier,
+                            onLongClick = song.onLongClick,
                             subtitle = entry.subtitle.ifEmpty { null },
                             onClick = {
                                 if (entry.kind == LibraryKind.TRACK) {

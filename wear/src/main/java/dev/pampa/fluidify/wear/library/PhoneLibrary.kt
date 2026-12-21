@@ -54,12 +54,14 @@ class PhoneLibrary(context: Context, private val link: PhoneLink) {
     fun peekContext(uri: String): ContextPage? = peek("context-${hash(uri)}")
 
     fun cachedHome(): LibraryPage? = read("home", LibraryPage.serializer())
-    suspend fun home(): Result<LibraryPage> {
+
+    /** The Home, asked of the phone unless it was read a moment ago; [force] asks anyway. */
+    suspend fun home(force: Boolean = false): Result<LibraryPage> {
         val account = link.accountSessions.capture() ?: return Result.failure(IllegalStateException("account-changed"))
         return homeLock.withLock {
         if (!link.accountSessions.isCurrent(account)) return@withLock Result.failure(IllegalStateException("account-changed"))
         val cached = peekHome()
-        if (cached != null && System.currentTimeMillis() - (fetchedAt[currentKey("home")] ?: 0) < HOME_FRESH_MS) Result.success(cached)
+        if (!force && cached != null && System.currentTimeMillis() - (fetchedAt[currentKey("home")] ?: 0) < HOME_FRESH_MS) Result.success(cached)
         else fetch("home", RpcMethod.Home, LibraryPage.serializer())
         }
     }

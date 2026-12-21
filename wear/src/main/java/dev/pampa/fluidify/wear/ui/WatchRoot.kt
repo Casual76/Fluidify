@@ -53,7 +53,9 @@ import dev.pampa.fluidify.wear.ui.browse.SearchScreen
 import dev.pampa.fluidify.wear.ui.browse.SectionScreen
 import dev.pampa.fluidify.wear.ui.browse.WatchDownloadsScreen
 import dev.pampa.fluidify.wear.ui.common.ErrorMessages
+import dev.pampa.fluidify.wear.ui.common.LocalAddToQueue
 import dev.pampa.fluidify.wear.ui.common.LocalNotice
+import dev.pampa.fluidify.wear.ui.common.rememberAddToQueue
 import dev.pampa.fluidify.wear.ui.common.NoticeSink
 import dev.pampa.fluidify.wear.ui.common.NoticeWindow
 import dev.pampa.fluidify.wear.ui.debug.FrameLog
@@ -152,6 +154,9 @@ fun WatchRoot(
     LaunchedEffect(app) {
         app.controls.errors.collect { code -> showNotice.show(resources.getString(ErrorMessages.textFor(code)), failure = true) }
     }
+    val volumeFixed = stringResource(R.string.orologio_no_volume)
+    LaunchedEffect(app, volumeFixed) { app.volume.refused.collect { showNotice.show(volumeFixed, failure = false) } }
+    val addToQueue = rememberAddToQueue(app.controls, showNotice)
     val noHeadphonePicker = stringResource(R.string.headphone_picker_unavailable)
 
     // Taking a like back asks first, from the player, the cover page and the tile alike.
@@ -245,7 +250,7 @@ fun WatchRoot(
     ) {
         AppScaffold {
             Box(Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalNotice provides showNotice) {
+                CompositionLocalProvider(LocalNotice provides showNotice, LocalAddToQueue provides addToQueue) {
                     SwipeDismissableNavHost(navController = nav, startDestination = HOME) {
                         composable(HOME) {
                             // No page dots: the player is a full-bleed cover with things on every edge, and
@@ -331,6 +336,7 @@ fun WatchRoot(
                                 onRadio = toPlayer,
                                 onAddToPlaylist = addToPlaylist,
                                 onAirPodsBattery = { go(AIRPODS_BATTERY) },
+                                status = standaloneStatus(app),
                             )
                         }
                         composable(AIRPODS_BATTERY) { AirPodsBatteryScreen(app.controls) }
@@ -416,7 +422,7 @@ fun WatchRoot(
                         }
                         composable(SEARCH) { SearchScreen(app, onOpen = open, onPlaying = toPlayer) }
                         composable(WATCH_DOWNLOADS) {
-                            WatchDownloadsScreen(app.downloads, onOpen = open)
+                            WatchDownloadsScreen(app.downloads, app.art, onOpen = open)
                         }
                         composable(CELLULAR) {
                             CellularScreen { yes ->

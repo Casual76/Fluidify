@@ -7,9 +7,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
-import androidx.wear.compose.material3.ConfirmationDialogDefaults
-import androidx.wear.compose.material3.SuccessConfirmationDialog
-import androidx.wear.compose.material3.confirmationDialogCurvedText
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.Playlist
@@ -17,6 +14,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
 import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
 import dev.antigravity.fluidengine.wear.components.FluidWearListRow
+import dev.antigravity.fluidengine.wear.components.FluidWearSuccessDialog
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
 import dev.pampa.fluidify.wear.protocol.LibraryItem
@@ -57,7 +55,7 @@ fun AddToPlaylistScreen(
         val page = phoneDataNotices(data, texts)
         when {
             page == null -> Unit
-            page.unavailableReason != null -> noticeItem(page.unavailableReason!!)
+            page.unavailableReason != null -> unavailableItem(page.unavailableReason!!, data, texts)
             playlists.isEmpty() -> noticeItem(noEditable)
             else -> playlists.forEachIndexed { index, playlist ->
                 item(key = "$index:${playlist.uri}") {
@@ -88,15 +86,13 @@ fun AddToPlaylistScreen(
     }
 
     val name = added
-    val text = if (name != null) stringResource(R.string.added_to, name) else ""
-    val style = ConfirmationDialogDefaults.curvedTextStyle
-    SuccessConfirmationDialog(
-        visible = name != null,
+    FluidWearSuccessDialog(
+        show = name != null,
         onDismissRequest = {
             added = null
             onDone()
         },
-        curvedText = { confirmationDialogCurvedText(text, style) },
+        message = stringResource(R.string.added_to, name.orEmpty()),
     )
 }
 

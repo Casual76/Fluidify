@@ -106,6 +106,40 @@ fun <T : Any> FluidWearListScope.phoneDataNotices(data: PhoneData<T>, texts: Pho
     return value
 }
 
+/**
+ * What the phone said it cannot give, with its reason and a way to ask again: the reason (signed
+ * out, offline) is often gone by the time it has been read.
+ */
+fun <T> FluidWearListScope.unavailableItem(reason: String, data: PhoneData<T>, texts: PhoneDataTexts) {
+    if (data.loading) loadingItem(texts.loading) else failedItem(reason, texts.retry, data.retry)
+}
+
+/** Pulling a list down to ask again: [refresh] asks, [refreshing] while that question is out. */
+class PullToRefresh(val refreshing: Boolean, val refresh: () -> Unit)
+
+/**
+ * The pull of a list built from [data]. The arc is lit only for a refresh somebody asked for: the
+ * quiet one every screen does as it opens is not news.
+ */
+@Composable
+fun <T> rememberPullToRefresh(data: PhoneData<T>, ask: () -> Unit = data.retry): PullToRefresh {
+    var asked by remember { mutableStateOf(false) }
+    LaunchedEffect(data.loading) { if (!data.loading) asked = false }
+    return PullToRefresh(refreshing = asked && data.loading) {
+        asked = true
+        ask()
+    }
+}
+
+/** What a Spotify uri is, for a page opened with nothing but one. */
+fun kindOf(uri: String): LibraryKind = when {
+    uri.startsWith("spotify:track:") -> LibraryKind.TRACK
+    uri.startsWith("spotify:album:") -> LibraryKind.ALBUM
+    uri.startsWith("spotify:artist:") -> LibraryKind.ARTIST
+    uri.endsWith(":collection") -> LibraryKind.LIKED
+    else -> LibraryKind.PLAYLIST
+}
+
 /** The tile icon for a row whose cover has not arrived. */
 fun kindIcon(kind: LibraryKind): ImageVector = when (kind) {
     LibraryKind.ALBUM -> PhosphorIcons.Regular.Disc

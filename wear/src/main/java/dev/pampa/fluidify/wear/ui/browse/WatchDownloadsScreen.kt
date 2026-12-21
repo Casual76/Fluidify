@@ -1,7 +1,6 @@
 package dev.pampa.fluidify.wear.ui.browse
 
 import android.text.format.Formatter
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,16 +14,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.material3.Icon
-import androidx.wear.compose.material3.SwitchButton
-import androidx.wear.compose.material3.Text
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.Gauge
 import com.adamglin.phosphoricons.regular.HardDrives
-import com.adamglin.phosphoricons.regular.Playlist
 import dev.antigravity.fluidengine.wear.components.FluidWearListRow
+import dev.antigravity.fluidengine.wear.components.FluidWearToggleRow
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.downloads.WatchDownloads
+import dev.pampa.fluidify.wear.link.ArtStore
+import dev.pampa.fluidify.wear.protocol.artKeyOf
+import dev.pampa.fluidify.wear.ui.common.Thumb
 import dev.pampa.fluidify.wear.protocol.logic.TransferPreference
 import dev.antigravity.fluidengine.wear.components.FluidWearList
 import dev.antigravity.fluidengine.wear.components.noticeItem
@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
  * Reached from the library ("Download · su questo orologio") and from Altro.
  */
 @Composable
-fun WatchDownloadsScreen(downloads: WatchDownloads, onOpen: (String, String) -> Unit) {
+fun WatchDownloadsScreen(downloads: WatchDownloads, art: ArtStore, onOpen: (String, String) -> Unit) {
     val context = LocalContext.current
     val status by downloads.status.collectAsStateWithLifecycle()
     val account by downloads.authority.access.collectAsStateWithLifecycle()
@@ -48,20 +48,22 @@ fun WatchDownloadsScreen(downloads: WatchDownloads, onOpen: (String, String) -> 
     var legacy by remember(account) { mutableStateOf(downloads.store.hasLegacy()) }
     val emptyText = stringResource(R.string.watch_downloads_empty)
     val unavailableText = context.resources.getQuantityString(R.plurals.unavailable_tracks, status.unavailable, status.unavailable)
-    val pausedStorage = stringResource(R.string.paused_storage)
-    val pausedOffline = stringResource(R.string.paused_offline)
+    // A line of its own at the top: at the end of the storage row it was never read.
+    val pausedText = when (status.paused) {
+        WatchDownloads.PAUSED_STORAGE -> stringResource(R.string.paused_storage)
+        WatchDownloads.PAUSED_OFFLINE -> stringResource(R.string.paused_offline)
+        else -> null
+    }?.replaceFirstChar { it.titlecase() }
+    // The covers' addresses are kept with the lists; the status only counts.
+    val kept by downloads.store.owners.collectAsStateWithLifecycle()
+    val covers = remember(kept) { kept.associate { it.uri to it.artUrl } }
     val waitingText = stringResource(R.string.waiting_tracks, status.waiting)
     val storageUsed = stringResource(
         R.string.storage_used_free,
         Formatter.formatShortFileSize(context, status.bytesUsed),
         Formatter.formatShortFileSize(context, status.bytesFree),
     )
-    val storageText = when {
-        status.paused == WatchDownloads.PAUSED_STORAGE -> stringResource(R.string.two_parts, storageUsed, pausedStorage)
-        status.paused == WatchDownloads.PAUSED_OFFLINE -> stringResource(R.string.two_parts, storageUsed, pausedOffline)
-        status.waiting > 0 -> stringResource(R.string.two_parts, storageUsed, waitingText)
-        else -> storageUsed
-    }
+    val storageText = if (pausedText == null && status.waiting > 0) stringResource(R.string.two_parts, storageUsed, waitingText) else storageUsed
     var quality by remember(account) { mutableIntStateOf(downloads.qualityKbps) }
     var bluetoothFirst by remember(account) { mutableStateOf(downloads.preference == TransferPreference.BLUETOOTH_FIRST) }
 
@@ -87,15 +89,19 @@ fun WatchDownloadsScreen(downloads: WatchDownloads, onOpen: (String, String) -> 
                 FluidWearListRow(title = stringResource(R.string.watch_downloads_legacy_later), onClick = { confirmLegacy = false })
             }
         }
+        pausedText?.let { noticeItem(it) }
         if (status.owners.isEmpty()) noticeItem(emptyText)
         if (status.unavailable > 0) noticeItem(unavailableText)
         status.owners.forEach { owner ->
             item(key = owner.uri) {
                 FluidWearListRow(
                     title = owner.title.ifBlank { owner.uri },
-                    subtitle = stringResource(R.string.kept_progress, owner.done, owner.tracks),
+                    subtitle = keptProgress(owner.done, owner.tracks),
                     onClick = { displayedAccount?.let { if (downloads.authority.isCurrent(it)) onOpen(owner.uri, owner.title) } },
-                    leading = { Icon(PhosphorIcons.Regular.Playlist, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
+                    leading = {
+                        val artUrl = covers[owner.uri]
+                        Thumb(artKeyOf(artUrl), artUrl, art, kindIcon(kindOf(owner.uri)))
+                    },
                 )
             }
         }
@@ -103,6 +109,7 @@ fun WatchDownloadsScreen(downloads: WatchDownloads, onOpen: (String, String) -> 
             FluidWearListRow(
                 title = stringResource(R.string.storage),
                 subtitle = storageText,
+                subtitleMaxLines = WearDimens.ExplanationLines,
                 leading = { Icon(PhosphorIcons.Regular.HardDrives, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
             )
         }
@@ -126,7 +133,8 @@ fun WatchDownloadsScreen(downloads: WatchDownloads, onOpen: (String, String) -> 
             )
         }
         item {
-            SwitchButton(
+            FluidWearToggleRow(
+                label = stringResource(R.string.bluetooth_first),
                 checked = bluetoothFirst,
                 onCheckedChange = { on ->
                     val captured = displayedAccount
@@ -136,9 +144,8 @@ fun WatchDownloadsScreen(downloads: WatchDownloads, onOpen: (String, String) -> 
                     downloads.changed(schedule = false)
                     }
                 },
-                label = { Text(stringResource(R.string.bluetooth_first)) },
-                secondaryLabel = { Text(stringResource(R.string.bluetooth_first_summary)) },
-                modifier = Modifier.fillMaxWidth(),
+                secondaryLabel = stringResource(R.string.bluetooth_first_summary),
+                secondaryLabelMaxLines = WearDimens.ExplanationLines,
             )
         }
     }

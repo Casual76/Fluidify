@@ -4,16 +4,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.wear.compose.material3.AlertDialog
-import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.Icon
-import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.Text
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.HeartBreak
+import dev.antigravity.fluidengine.wear.components.FluidWearConfirmDialog
 import dev.antigravity.fluidengine.wear.theme.FluidWearDimens
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.playback.PlaybackControls
@@ -49,24 +44,12 @@ fun UnlikeDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        visible = visible,
+    FluidWearConfirmDialog(
+        show = visible,
         onDismissRequest = onDismiss,
-        confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = onConfirm) },
-        dismissButton = { AlertDialogDefaults.DismissButton(onClick = onDismiss) },
+        title = stringResource(R.string.unlike_confirm),
+        onConfirm = onConfirm,
+        text = title?.takeIf { it.isNotEmpty() },
         icon = { Icon(PhosphorIcons.Regular.HeartBreak, contentDescription = null, modifier = Modifier.size(FluidWearDimens.IconMedium)) },
-        title = { Text(stringResource(R.string.unlike_confirm), textAlign = TextAlign.Center) },
-        text = title?.takeIf { it.isNotEmpty() }?.let {
-            {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        },
     )
 }

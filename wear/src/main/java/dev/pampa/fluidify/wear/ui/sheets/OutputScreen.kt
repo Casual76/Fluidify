@@ -27,6 +27,8 @@ import dev.pampa.fluidify.wear.standalone.LocalOutput
 import dev.antigravity.fluidengine.wear.components.FluidWearList
 import dev.antigravity.fluidengine.wear.components.failedItem
 import dev.antigravity.fluidengine.wear.components.loadingItem
+import dev.antigravity.fluidengine.wear.components.noticeItem
+import dev.antigravity.fluidengine.wear.components.staleItem
 import dev.pampa.fluidify.wear.ui.theme.WearDimens
 import dev.pampa.fluidify.wear.ui.player.deviceIcon
 import kotlin.math.roundToInt
@@ -58,14 +60,22 @@ fun OutputScreen(
     var list by remember { mutableStateOf<DeviceList?>(null) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
+    var refreshing by remember { mutableStateOf(false) }
     LaunchedEffect(attempt) {
         failed = false
         load().fold(onSuccess = { list = it }, onFailure = { failed = true })
+        refreshing = false
     }
+    val refresh: () -> Unit = {
+        refreshing = true
+        attempt++
+    }
+    val notUpdated = stringResource(R.string.not_updated)
+    val noOthers = stringResource(R.string.orologio_no_other_devices)
     val loadingText = stringResource(R.string.loading)
     val failedText = stringResource(R.string.couldnt_load)
     val retryText = stringResource(R.string.retry)
-    FluidWearList(title = stringResource(R.string.audio_output)) {
+    FluidWearList(title = stringResource(R.string.audio_output), onRefresh = refresh, refreshing = refreshing) {
         if (watchOutputs.isNotEmpty() || onConnectHeadphones != null) {
             item { ListSubHeader { Text(stringResource(R.string.on_this_watch)) } }
         }
@@ -103,23 +113,28 @@ fun OutputScreen(
         when {
             current == null && failed -> failedItem(failedText, retryText) { attempt++ }
             current == null -> loadingItem(loadingText)
-            else -> current.devices.filter { it.id != watchConnectId }.forEach { device ->
-                item(key = device.id) {
-                    val active = device.id == current.activeId && !watchActive
-                    FluidWearListRow(
-                        title = device.name,
-                        selected = active,
-                        subtitle = when {
-                            device.isThisPhone -> stringResource(R.string.this_phone)
-                            active && device.canSetVolume -> stringResource(R.string.volume_percent, (device.volume * 100).roundToInt())
-                            else -> null
-                        },
-                        onClick = {
-                            if (!active) controls.transfer(device.id)
-                            onChosen()
-                        },
-                        leading = { Icon(deviceIcon(device.kind), contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
-                    )
+            else -> {
+                if (failed) staleItem(notUpdated, retryText, refresh)
+                val others = current.devices.filter { it.id != watchConnectId }
+                if (others.isEmpty()) noticeItem(noOthers)
+                others.forEach { device ->
+                    item(key = device.id) {
+                        val active = device.id == current.activeId && !watchActive
+                        FluidWearListRow(
+                            title = device.name,
+                            selected = active,
+                            subtitle = when {
+                                device.isThisPhone -> stringResource(R.string.this_phone)
+                                active && device.canSetVolume -> stringResource(R.string.volume_percent, (device.volume * 100).roundToInt())
+                                else -> null
+                            },
+                            onClick = {
+                                if (!active) controls.transfer(device.id)
+                                onChosen()
+                            },
+                            leading = { Icon(deviceIcon(device.kind), contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
+                        )
+                    }
                 }
             }
         }
