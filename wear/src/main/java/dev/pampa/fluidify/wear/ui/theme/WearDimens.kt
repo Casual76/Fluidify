@@ -14,6 +14,16 @@ object WearDimens {
     /** The glyph in a pill button (Search, Library on the Home). */
     val PillIcon: Dp = 20.dp
 
+    /**
+     * The most lines a sentence that explains a row or a switch may take. More than any of them
+     * needs, on the smallest watch, at large text, in the longest language: on a list that scrolls
+     * there is no reason to cut an explanation before the word that matters.
+     */
+    const val ExplanationLines = 8
+
+    /** The same for the name of a fixed row: a long word at large text breaks, it does not end in dots. */
+    const val NameLines = 4
+
     /** Below this width the screen is the 192 dp class of watch; see the player and the ambient screen. */
     val CompactScreen: Dp = 210.dp
 

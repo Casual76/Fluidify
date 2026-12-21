@@ -2,9 +2,17 @@ package dev.pampa.fluidify.wear.ui.player
 
 import dev.pampa.fluidify.wear.link.LinkStatus
 import dev.pampa.fluidify.wear.link.ReceivedSnapshot
+import dev.pampa.fluidify.wear.protocol.AirPodsBatteryLevel
 import dev.pampa.fluidify.wear.protocol.PlaybackSource
 
-internal data class AirPodsBatteryModel(val left: Int? = null, val right: Int? = null, val case: Int? = null) {
+internal data class AirPodsBatteryModel(
+    val left: Int? = null,
+    val right: Int? = null,
+    val case: Int? = null,
+    val leftCharging: Boolean = false,
+    val rightCharging: Boolean = false,
+    val caseCharging: Boolean = false,
+) {
     val available: Boolean get() = left != null || right != null || case != null
 }
 
@@ -22,10 +30,12 @@ internal fun airPodsBatteryModel(
     if (link != LinkStatus.CONNECTED || snapshot.source != PlaybackSource.PHONE ||
         accountSession.isNullOrBlank() || battery.accountSession != accountSession ||
         receipt.battery != battery || !receipt.isCurrent(wallMs, elapsedMs)) return AirPodsBatteryModel()
-    fun visible(percent: Int?, expires: Long?) = percent?.takeIf { expires != null && elapsedMs < expires }
+    fun visible(level: AirPodsBatteryLevel?, expires: Long?) = level?.takeIf { expires != null && elapsedMs < expires }
+    val left = visible(battery.left, receipt.leftExpiresAtElapsedMs)
+    val right = visible(battery.right, receipt.rightExpiresAtElapsedMs)
+    val case = visible(battery.case, receipt.caseExpiresAtElapsedMs)
     return AirPodsBatteryModel(
-        visible(battery.left?.percent, receipt.leftExpiresAtElapsedMs),
-        visible(battery.right?.percent, receipt.rightExpiresAtElapsedMs),
-        visible(battery.case?.percent, receipt.caseExpiresAtElapsedMs),
+        left?.percent, right?.percent, case?.percent,
+        left?.charging == true, right?.charging == true, case?.charging == true,
     )
 }
