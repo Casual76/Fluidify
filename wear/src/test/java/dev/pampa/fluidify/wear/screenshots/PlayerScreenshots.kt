@@ -1,7 +1,6 @@
 package dev.pampa.fluidify.wear.screenshots
 
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -187,7 +186,13 @@ class PlayerScreenshots {
             PlayerScreen(FakeControls(sampleSnapshot()), art, onQueue = {}, onOutput = {}, onEssentials = {},
                 status = "Connessione in corso")
         }
-        compose.onNodeWithText("Connessione in corso").assertIsDisplayed()
+        assertNoticeOnScreen()
+    }
+
+    /** Not through the capsule's own node, which also carries the words of a line left out. */
+    private fun assertNoticeOnScreen() {
+        val lines = compose.onAllNodesWithText("Connessione in corso", useUnmergedTree = true).fetchSemanticsNodes()
+        org.junit.Assert.assertTrue(lines.any { it.layoutInfo.isPlaced && it.boundsInRoot.height > 0 })
     }
 
     @Test @Config(qualifiers = WatchSmall)
@@ -203,7 +208,7 @@ class PlayerScreenshots {
             PlayerScreen(FakeControls(sampleSnapshot()), art, onQueue = {}, onOutput = {}, onEssentials = {},
                 status = "Connessione in corso")
         }
-        compose.onNodeWithText("Connessione in corso").assertIsDisplayed()
+        assertNoticeOnScreen()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fun bounds(id: Int) = compose.onNodeWithContentDescription(context.getString(id)).fetchSemanticsNode().boundsInRoot
         val previous = bounds(dev.pampa.fluidify.wear.R.string.previous)

@@ -119,10 +119,17 @@ class OrologioCorrectionsTest {
 
     // --- G3-01: the player says what is wrong -------------------------------------------
 
+    /**
+     * How many times [text] is really on screen. In the unmerged tree and by hand, because the
+     * capsule is one node for TalkBack, and that node carries the words of a line that was measured
+     * and then left out: asking it, a notice nobody can see is "displayed".
+     */
+    private fun placed(text: String): Int = compose.onAllNodesWithText(text, useUnmergedTree = true)
+        .fetchSemanticsNodes().count { it.layoutInfo.isPlaced && it.boundsInRoot.height > 0 }
+
     private fun noticeOverASong(fontScale: Float) {
         still(fontScale) { PlayerScreen(FakeControls(sampleSnapshot()), art, onQueue = {}, onOutput = {}, onEssentials = {}, status = connecting) }
-        // A line measured and then left out is not placed, so it is not displayed.
-        compose.onNodeWithText(connecting).assertIsDisplayed()
+        assertEquals(1, placed(connecting))
     }
 
     @Test @Config(qualifiers = "it-$WatchSmall") fun g3_01_noticeOnTheSmallestWatch() = noticeOverASong(1f)
@@ -134,7 +141,9 @@ class OrologioCorrectionsTest {
 
     private fun noticeWithNoSong(fontScale: Float) {
         still(fontScale) { PlayerScreen(FakeControls(null, LinkStatus.UNREACHABLE), art, onQueue = {}, onOutput = {}, onEssentials = {}) }
-        compose.onNodeWithText(text(R.string.phone_unreachable)).assertIsDisplayed()
+        assertEquals(1, placed(text(R.string.phone_unreachable)))
+        // In its place, not over it (the copy that stays is the always-on one).
+        assertEquals(1, placed(text(R.string.nothing_playing)))
     }
 
     @Test @Config(qualifiers = "it-$WatchSmall") fun g3_01_phoneAwayWithNoSongSmallest() = noticeWithNoSong(1f)
@@ -143,12 +152,12 @@ class OrologioCorrectionsTest {
 
     @Test @Config(qualifiers = "it-$WatchSmall") fun g3_01_theSongsTitleHasItsTurnToo() {
         still { PlayerScreen(FakeControls(sampleSnapshot()), art, onQueue = {}, onOutput = {}, onEssentials = {}, status = connecting) }
-        compose.onNodeWithText(connecting).assertIsDisplayed()
-        // Into the title's turn: the notice stays between 3.5 s and a dozen, the title four.
+        // The title is always there once, in the plain copy that always-on shows.
+        assertEquals(1 to 1, placed(connecting) to placed("Notturno sul lago"))
         compose.mainClock.advanceTimeBy(5_500)
-        compose.onNodeWithText("Notturno sul lago").assertIsDisplayed()
+        assertEquals(0 to 2, placed(connecting) to placed("Notturno sul lago"))
         compose.mainClock.advanceTimeBy(4_000)
-        compose.onNodeWithText(connecting).assertIsDisplayed()
+        assertEquals(1 to 1, placed(connecting) to placed("Notturno sul lago"))
     }
 
     @Test fun g3_01_theOptionsRepeatTheNoticeWhole() {
