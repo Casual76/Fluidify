@@ -3,13 +3,13 @@
 <resources>
     <string name="soloist_lab_title">Soloist</string>
     <string name="soloist_lab_summary">Spotify planın içeriyorsa kayıpsız ses. Karaoke ve çapraz geçiş yok.</string>
-    <string name="soloist_lab_warning">Spotify hesabı ve Spotify’ın sitesinde oluşturduğun bir Soloist anahtarı gerekir. Spotify, Linux oynatıcısı Soloist’in telefonda kullanılmasını öngörmüyor. Bir güncelleme çalışmasını engelleyebilir. Daha fazla veri ve pil tüketir.</string>
+    <string name="soloist_lab_warning">Spotify hesabı ve Spotify’ın sitesinde oluşturduğun bir Soloist anahtarı gerekir. Spotify, Linux oynatıcısı Soloist’in bu cihazda kullanılmasını öngörmüyor. Bir güncelleme çalışmasını engelleyebilir. Daha fazla veri ve pil tüketir.</string>
     <string name="soloist_lab_requirement_runtime">Fluidify’ın bu sürümünde yok</string>
 
     <string name="soloist_guide_key_title">Soloist anahtarın</string>
     <string name="soloist_guide_key_create">Spotify’ın sitesinde oluştur</string>
     <string name="soloist_guide_key_create_text">Premium hesabınla giriş yap, anahtarı oluştur ve kopyala.</string>
-    <string name="soloist_guide_key_kept">Bu telefonda kalır</string>
+    <string name="soloist_guide_key_kept">Bu cihazda kalır</string>
     <string name="soloist_guide_key_kept_text">Fluidify anahtarı şifreler ve günlüklere yazmaz.</string>
     <string name="soloist_guide_key_open_site">Anahtarı Spotify’ın sitesinde oluştur</string>
     <string name="soloist_guide_key_field">Soloist anahtarı</string>
@@ -31,25 +31,25 @@
     <string name="soloist_guide_pair_title_connected">Hesap bağlandı</string>
     <string name="soloist_guide_pair_wifi">Aynı Wi-Fi</string>
     <string name="soloist_guide_pair_wifi_text">Aynı ağdaki başka bir cihazda Spotify’ı aç.</string>
-    <string name="soloist_guide_pair_choose">Bu telefonu seç</string>
+    <string name="soloist_guide_pair_choose">Bu cihazı seç</string>
     <string name="soloist_guide_pair_choose_text">Cihazlar menüsünde aşağıdaki adı seç.</string>
     <string name="soloist_guide_pair_account">Fluidify ile aynı hesap</string>
     <string name="soloist_guide_pair_account_text">Fluidify başka bir hesapla Soloist’i kontrol edemez.</string>
     <string name="soloist_guide_pair_name_label">Spotify’da seçilecek ad</string>
     <string name="soloist_guide_pair_start">Bağlanmayı başlat</string>
-    <string name="soloist_guide_pairing">Başka bir cihazda Spotify’ı aç ve 10 dakika içinde bu telefonu seç.</string>
+    <string name="soloist_guide_pairing">Başka bir cihazda Spotify’ı aç ve 10 dakika içinde bu cihazı seç.</string>
     <string name="soloist_guide_pair_channel">Hesabına bağlandı. Fluidify, Soloist’i başlatıyor…</string>
     <string name="soloist_guide_pair_cancel">Beklemeyi bırak</string>
     <string name="soloist_guide_paired">Bağlandı. Soloist hazır.</string>
-    <string name="soloist_guide_pair_blocked">Bitirmek için telefonu Spotify uygulamasından bağla.</string>
+    <string name="soloist_guide_pair_blocked">Bitirmek için bu cihazı Spotify uygulamasından bağla.</string>
     <string name="soloist_guide_pair_blocked_connected">Bitirmek için Fluidify’ın önce Soloist’e ulaşması gerekiyor.</string>
     <string name="soloist_guide_done">Tamam</string>
     <string name="soloist_guide_later">Sonra</string>
 
     <string name="soloist_problem_other_account">Fluidify’daki değil, başka bir Spotify hesabı bağladın. Soloist durduruldu.</string>
-    <string name="soloist_problem_not_starting">Soloist bu telefonda başlamıyor. Bu arada Fluidify’ın oynatıcısı çalıyor.</string>
+    <string name="soloist_problem_not_starting">Soloist bu cihazda başlamıyor. Bu arada Fluidify’ın oynatıcısı çalıyor.</string>
     <string name="soloist_problem_download">Soloist indirilemedi. Bağlantıyı kontrol edip tekrar dene.</string>
-    <string name="soloist_problem_pairing_timed_out">Kimse zamanında Spotify uygulamasında telefonu seçmedi.</string>
+    <string name="soloist_problem_pairing_timed_out">Kimse zamanında Spotify uygulamasında bu cihazı seçmedi.</string>
     <string name="soloist_problem_no_control">Bağlandı, ama Fluidify Soloist ile konuşamıyor.</string>
     <string name="soloist_retry">Tekrar dene</string>
     <string name="soloist_forget_and_pair">Unut ve yeniden bağla</string>
@@ -88,14 +88,14 @@
     <string name="soloist_update_now">Soloist’ı şimdi güncelle</string>
     <string name="soloist_forget">Bağlantıyı unut</string>
     <string name="soloist_forget_title">Bağlantı unutulsun mu?</string>
-    <string name="soloist_forget_message">Soloist bu telefonda hesaptan çıkar. Yeniden kullanmak için Spotify uygulamasından bağla.</string>
+    <string name="soloist_forget_message">Soloist bu cihazda hesaptan çıkar. Yeniden kullanmak için Spotify uygulamasından bağla.</string>
     <string name="soloist_cancel">İptal</string>
     <string name="soloist_log">Kayıt</string>
     <string name="soloist_log_copy">Kaydı kopyala</string>
     <string name="soloist_log_empty">Henüz bir şey yok.</string>
     <string name="soloist_page_note">Günlükte anahtar, hesap adı ve tam sürüm kodları yer almaz.</string>
     <string name="soloist_reason_not_wanted">Soloist kapalı</string>
-    <string name="soloist_reason_unsupported">Bu telefonda kullanılamıyor</string>
+    <string name="soloist_reason_unsupported">Bu cihazda kullanılamıyor</string>
     <string name="soloist_reason_suspended">Geliştirici şimdilik kapattı</string>
     <string name="soloist_reason_no_key">Henüz Soloist anahtarı yok</string>
     <string name="soloist_reason_no_binary">Soloist indirilmedi</string>
@@ -103,7 +103,7 @@
     <string name="soloist_reason_expired">Bu Soloist sürümünün süresi doldu; yenisi geliyor</string>
     <string name="soloist_reason_offline">Bağlantı yok: indirilenler çalıyor</string>
     <string name="soloist_reason_downloaded">İndirilmiş bir şarkı çalıyor</string>
-    <string name="soloist_reason_local_file">Telefondan bir dosya çalıyor</string>
+    <string name="soloist_reason_local_file">Cihazdan bir dosya çalıyor</string>
     <string name="soloist_block_not_playing">Soloist ile bir şey çalmıyor</string>
     <string name="soloist_block_not_lossless">şarkı kayıpsız değil</string>
     <string name="soloist_block_normalization">ses normalleştirme açık</string>
@@ -135,7 +135,7 @@
     <string name="soloist_licences_sources_title">Bu kitaplıkların kaynak kodu</string>
     <string name="soloist_licences_sources_attachment">Bu uygulamadaki glibc ve GCC kitaplıklarının kaynak kodunun tamamı, Fluidify’ın değişiklikleri ve bunları yeniden derleyip denetleme yöntemiyle birlikte, Soloist içeren her Fluidify sürümüne tek bir dosya olarak eklenir. Buradan alabilirsin: %1$s</string>
     <string name="soloist_licences_sources_offer">Yazılı teklif: bu sürümü aldığından itibaren en az üç yıl boyunca, istediğinde ve yalnızca kopyalama ve gönderme maliyetini aşmayan bir bedelle, bu uygulamadaki glibc ve GCC kitaplıklarının kaynak kodunun tamamını, Fluidify’ın değişiklikleri ve bunları yeniden derleyip denetleme yöntemiyle birlikte sana vereceğiz. Buradan iste: %1$s</string>
-    <string name="soloist_licences_spotify">Soloist Spotify’ındır ve Fluidify’ın içinde değildir: telefon onu Spotify’dan indirir ve senin anahtarınla kullanır.</string>
+    <string name="soloist_licences_spotify">Soloist Spotify’ındır ve Fluidify’ın içinde değildir: cihaz onu Spotify’dan indirir ve senin anahtarınla kullanır.</string>
     <string name="soloist_show_account">Hesap adını göster</string>
     <string name="soloist_downloads_prefer">İndirilen şarkılarda da Soloist’i tercih et</string>
     <string name="soloist_downloads_wifi">Yalnızca Wi-Fi ile</string>

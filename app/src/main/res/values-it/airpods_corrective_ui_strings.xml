@@ -11,7 +11,7 @@
     <string name="airpods_reason_connection">Collega la coppia di AirPods selezionata.</string>
     <string name="airpods_reason_session">I controlli AirPods non sono ancora collegati.</string>
     <string name="airpods_reason_access_granted">Accesso già consentito.</string>
-    <string name="airpods_reason_companion_feature">Il ricollegamento in background non è disponibile su questo telefono.</string>
+    <string name="airpods_reason_companion_feature">Il ricollegamento in background non è disponibile su questo dispositivo.</string>
     <string name="airpods_reason_companion_query">Impossibile controllare il ricollegamento in background. Riprova più tardi.</string>
     <string name="airpods_reason_companion_present">Il ricollegamento in background è già attivo per queste AirPods.</string>
     <string name="airpods_reason_verifying">Verifica in corso.</string>

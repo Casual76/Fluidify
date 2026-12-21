@@ -4,7 +4,7 @@
     <string name="wf_i14_search">गाना या कलाकार खोजें</string>
     <string name="wf_i14_clear">खोज साफ़ करें</string>
     <string name="wf_i14_close_search">खोज बंद करें</string>
-    <string name="wf_i14_scope">इस फ़ोन पर रखे गए सुने हुए गाने, Spotify से आयात किए गए भी।</string>
+    <string name="wf_i14_scope">इस डिवाइस पर रखे गए सुने हुए गाने, Spotify से आयात किए गए भी।</string>
     <string name="wf_i14_recording_paused">रिकॉर्डिंग रुकी हुई है। सहेजे गए सुने हुए गाने यहीं रहेंगे।</string>
     <string name="wf_i14_no_account">अपना इतिहास देखने के लिए साइन इन करें</string>
     <string name="wf_i14_no_account_detail">हर खाते का अपना इतिहास होता है।</string>

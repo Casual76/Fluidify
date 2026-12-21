@@ -4,7 +4,7 @@
 <resources>
     <string name="jam_title">Jam</string>
     <string name="jam_start">Start a Jam</string>
-    <string name="jam_start_note">Friends add songs in Spotify. Music plays on this phone.</string>
+    <string name="jam_start_note">Friends add songs in Spotify. Music plays on this device.</string>
     <string name="jam_join">Join a Jam</string>
     <string name="jam_join_note">Scan the QR code with Google’s scanner.</string>
     <string name="jam_qr">QR code to join the Jam</string>
@@ -26,7 +26,7 @@
     </plurals>
     <string name="soloist_guide_key_failed">Couldn’t save the key. Try again.</string>
     <string name="soloist_dj_failed">The DJ did not start. Try again.</string>
-    <string name="jam_no_soloist">This Jam needs Soloist running on this phone.</string>
+    <string name="jam_no_soloist">This Jam needs Soloist running on this device.</string>
     <string name="jam_scan_failed">Google’s code scanner did not open.</string>
     <string name="jam_scan_installing">Google Play is getting the code scanner ready: try again in a moment.</string>
     <string name="soloist_guide_key_account_refused">Key not saved. Sign back in to Spotify and try again.</string>

@@ -3,13 +3,13 @@
 <resources>
     <string name="soloist_lab_title">Soloist</string>
     <string name="soloist_lab_summary">Audio sans perte, si votre abonnement Spotify l’inclut. Sans karaoké ni fondu.</string>
-    <string name="soloist_lab_warning">Il vous faut un compte Spotify et une clé Soloist créée sur le site de Spotify. Spotify ne prévoit pas l’utilisation de Soloist pour Linux sur téléphone. Une mise à jour peut le bloquer. Il consomme plus de données et de batterie.</string>
+    <string name="soloist_lab_warning">Il vous faut un compte Spotify et une clé Soloist créée sur le site de Spotify. Spotify ne prévoit pas l’utilisation de Soloist pour Linux sur cet appareil. Une mise à jour peut le bloquer. Il consomme plus de données et de batterie.</string>
     <string name="soloist_lab_requirement_runtime">Non inclus dans cette version de Fluidify</string>
 
     <string name="soloist_guide_key_title">Votre clé Soloist</string>
     <string name="soloist_guide_key_create">Créez-la sur le site de Spotify</string>
     <string name="soloist_guide_key_create_text">Connectez-vous avec votre compte Premium, créez la clé et copiez-la.</string>
-    <string name="soloist_guide_key_kept">Reste sur ce téléphone</string>
+    <string name="soloist_guide_key_kept">Reste sur cet appareil</string>
     <string name="soloist_guide_key_kept_text">Fluidify chiffre la clé et l’exclut des journaux.</string>
     <string name="soloist_guide_key_open_site">Créer la clé sur le site de Spotify</string>
     <string name="soloist_guide_key_field">Clé Soloist</string>
@@ -31,25 +31,25 @@
     <string name="soloist_guide_pair_title_connected">Compte connecté</string>
     <string name="soloist_guide_pair_wifi">Même Wi-Fi</string>
     <string name="soloist_guide_pair_wifi_text">Ouvrez Spotify sur un autre appareil du même réseau.</string>
-    <string name="soloist_guide_pair_choose">Choisissez ce téléphone</string>
+    <string name="soloist_guide_pair_choose">Choisissez cet appareil</string>
     <string name="soloist_guide_pair_choose_text">Dans Appareils, sélectionnez le nom ci-dessous.</string>
     <string name="soloist_guide_pair_account">Le même compte que Fluidify</string>
     <string name="soloist_guide_pair_account_text">Avec un autre compte, Fluidify ne peut pas contrôler Soloist.</string>
     <string name="soloist_guide_pair_name_label">Le nom à choisir dans Spotify</string>
     <string name="soloist_guide_pair_start">Lancer la connexion</string>
-    <string name="soloist_guide_pairing">Ouvrez Spotify sur un autre appareil et choisissez ce téléphone sous 10 minutes.</string>
+    <string name="soloist_guide_pairing">Ouvrez Spotify sur un autre appareil et choisissez celui-ci sous 10 minutes.</string>
     <string name="soloist_guide_pair_channel">Connecté à votre compte. Fluidify démarre Soloist…</string>
     <string name="soloist_guide_pair_cancel">Arrêter d’attendre</string>
     <string name="soloist_guide_paired">Connecté. Soloist est prêt.</string>
-    <string name="soloist_guide_pair_blocked">Connectez le téléphone depuis l’app Spotify pour terminer.</string>
+    <string name="soloist_guide_pair_blocked">Connectez cet appareil depuis l’app Spotify pour terminer.</string>
     <string name="soloist_guide_pair_blocked_connected">Fluidify doit encore joindre Soloist pour terminer.</string>
     <string name="soloist_guide_done">Terminé</string>
     <string name="soloist_guide_later">Plus tard</string>
 
     <string name="soloist_problem_other_account">Vous avez connecté un autre compte Spotify, pas celui de Fluidify. Soloist a été arrêté.</string>
-    <string name="soloist_problem_not_starting">Soloist ne démarre pas sur ce téléphone. En attendant, le lecteur de Fluidify joue.</string>
+    <string name="soloist_problem_not_starting">Soloist ne démarre pas sur cet appareil. En attendant, le lecteur de Fluidify joue.</string>
     <string name="soloist_problem_download">Impossible de télécharger Soloist. Vérifiez la connexion et réessayez.</string>
-    <string name="soloist_problem_pairing_timed_out">Personne n’a choisi le téléphone dans l’app Spotify à temps.</string>
+    <string name="soloist_problem_pairing_timed_out">Personne n’a choisi cet appareil dans l’app Spotify à temps.</string>
     <string name="soloist_problem_no_control">Connecté, mais Fluidify n’arrive pas à parler à Soloist.</string>
     <string name="soloist_retry">Réessayer</string>
     <string name="soloist_forget_and_pair">Oublier et reconnecter</string>
@@ -88,14 +88,14 @@
     <string name="soloist_update_now">Mettre à jour Soloist</string>
     <string name="soloist_forget">Oublier la connexion</string>
     <string name="soloist_forget_title">Oublier la connexion ?</string>
-    <string name="soloist_forget_message">Soloist se déconnecte sur ce téléphone. Pour l’utiliser à nouveau, connectez-le depuis l’app Spotify.</string>
+    <string name="soloist_forget_message">Soloist se déconnecte sur cet appareil. Pour l’utiliser à nouveau, connectez-le depuis l’app Spotify.</string>
     <string name="soloist_cancel">Annuler</string>
     <string name="soloist_log">Journal</string>
     <string name="soloist_log_copy">Copier le journal</string>
     <string name="soloist_log_empty">Rien pour l’instant.</string>
     <string name="soloist_page_note">Le journal exclut la clé, le nom du compte et les identifiants complets des versions.</string>
     <string name="soloist_reason_not_wanted">Soloist est désactivé</string>
-    <string name="soloist_reason_unsupported">Indisponible sur ce téléphone</string>
+    <string name="soloist_reason_unsupported">Indisponible sur cet appareil</string>
     <string name="soloist_reason_suspended">Désactivé pour l’instant par le développeur</string>
     <string name="soloist_reason_no_key">Pas encore de clé Soloist</string>
     <string name="soloist_reason_no_binary">Soloist n’est pas téléchargé</string>
@@ -103,7 +103,7 @@
     <string name="soloist_reason_expired">Cette version de Soloist a expiré ; une nouvelle arrive</string>
     <string name="soloist_reason_offline">Pas de connexion : les téléchargements jouent</string>
     <string name="soloist_reason_downloaded">Un titre téléchargé joue</string>
-    <string name="soloist_reason_local_file">Un fichier du téléphone joue</string>
+    <string name="soloist_reason_local_file">Un fichier de l’appareil joue</string>
     <string name="soloist_block_not_playing">rien ne joue avec Soloist</string>
     <string name="soloist_block_not_lossless">le titre n’est pas sans perte</string>
     <string name="soloist_block_normalization">la normalisation du volume est activée</string>
@@ -135,7 +135,7 @@
     <string name="soloist_licences_sources_title">Code source de ces bibliothèques</string>
     <string name="soloist_licences_sources_attachment">Le code source complet des bibliothèques glibc et GCC de cette appli, avec les modifications de Fluidify et la façon de les reconstruire et de les vérifier, est joint à chaque version de Fluidify qui inclut Soloist, en un seul fichier. Vous le trouvez ici : %1$s</string>
     <string name="soloist_licences_sources_offer">Offre écrite : pendant au moins trois ans après que vous avez reçu cette version, nous vous remettrons, sur demande et pour un coût ne dépassant pas celui de la copie et de l’envoi, le code source complet des bibliothèques glibc et GCC de cette appli, avec les modifications de Fluidify et la façon de les reconstruire et de les vérifier. Demandez-le ici : %1$s</string>
-    <string name="soloist_licences_spotify">Soloist appartient à Spotify et n’est pas dans Fluidify : le téléphone le télécharge depuis Spotify et l’utilise avec votre clé.</string>
+    <string name="soloist_licences_spotify">Soloist appartient à Spotify et n’est pas dans Fluidify : l’appareil le télécharge depuis Spotify et l’utilise avec votre clé.</string>
     <string name="soloist_show_account">Afficher le nom du compte</string>
     <string name="soloist_downloads_prefer">Privilégier Soloist aussi pour les titres téléchargés</string>
     <string name="soloist_downloads_wifi">En Wi-Fi uniquement</string>

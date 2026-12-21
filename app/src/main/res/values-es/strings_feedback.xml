@@ -17,7 +17,7 @@
     <string name="feedback_mark_title">Marca el problema</string>
     <string name="feedback_sends">Qué contiene el archivo</string>
     <string name="feedback_sends_screenshot">La captura</string>
-    <string name="feedback_sends_device">La app y el teléfono</string>
+    <string name="feedback_sends_device">La app y el dispositivo</string>
     <string name="feedback_app_section_detail">Se añade al crear el archivo, sin datos personales</string>
     <string name="feedback_show_what_sends">Mostrar todo el contenido</string>
     <string name="feedback_hide_what_sends">Ocultar</string>

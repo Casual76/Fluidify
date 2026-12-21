@@ -4,7 +4,7 @@
 <resources>
     <string name="jam_title">Jam</string>
     <string name="jam_start">Jam başlat</string>
-    <string name="jam_start_note">Arkadaşların Spotify’dan şarkı ekler. Müzik bu telefonda çalar.</string>
+    <string name="jam_start_note">Arkadaşların Spotify’dan şarkı ekler. Müzik bu cihazda çalar.</string>
     <string name="jam_join">Bir Jam’e katıl</string>
     <string name="jam_join_note">QR kodunu Google tarayıcısıyla tara.</string>
     <string name="jam_qr">Jam’e katılmak için QR kod</string>
@@ -26,7 +26,7 @@
     </plurals>
     <string name="soloist_guide_key_failed">Anahtar kaydedilemedi. Tekrar dene.</string>
     <string name="soloist_dj_failed">DJ başlamadı. Tekrar dene.</string>
-    <string name="jam_no_soloist">Bu Jam için Soloist’in bu telefonda çalışması gerekir.</string>
+    <string name="jam_no_soloist">Bu Jam için Soloist’in bu cihazda çalışması gerekir.</string>
     <string name="jam_scan_failed">Google’ın kod tarayıcısı açılmadı.</string>
     <string name="jam_scan_installing">Google Play kod tarayıcısını hazırlıyor: birazdan tekrar dene.</string>
     <string name="soloist_guide_key_account_refused">Anahtar kaydedilmedi. Spotify’da tekrar oturum açıp yeniden dene.</string>

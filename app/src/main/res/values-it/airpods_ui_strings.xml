@@ -33,7 +33,7 @@
     <string name="airpods_ui_head_gestures">Gesti della testa</string>
     <string name="airpods_ui_alternate_packets">Lettura alternativa dei movimenti</string>
     <string name="airpods_ui_disconnect_unworn">Scollega quando non le indossi</string>
-    <string name="airpods_ui_local_note">Salvata su questo telefono</string>
+    <string name="airpods_ui_local_note">Salvata su questo dispositivo</string>
     <string name="airpods_ui_gate">L’audio funziona come sempre.</string>
     <string name="airpods_ui_aacp_error">Audio collegato, controlli non disponibili</string>
     <string name="airpods_ui_quick">Controlli rapidi AirPods</string>

@@ -11,7 +11,7 @@
     <string name="airpods_reason_connection">Connect the selected AirPods pair.</string>
     <string name="airpods_reason_session">AirPods controls are not connected yet.</string>
     <string name="airpods_reason_access_granted">Access is already allowed.</string>
-    <string name="airpods_reason_companion_feature">Background reconnection isn’t available on this phone.</string>
+    <string name="airpods_reason_companion_feature">Background reconnection isn’t available on this device.</string>
     <string name="airpods_reason_companion_query">Couldn’t check background reconnection. Try again later.</string>
     <string name="airpods_reason_companion_present">Background reconnection is already on for these AirPods.</string>
     <string name="airpods_reason_verifying">Verification is in progress.</string>

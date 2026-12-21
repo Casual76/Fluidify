@@ -17,7 +17,7 @@
     <string name="feedback_mark_title">Mark the problem</string>
     <string name="feedback_sends">What’s in the file</string>
     <string name="feedback_sends_screenshot">The screenshot</string>
-    <string name="feedback_sends_device">The app and the phone</string>
+    <string name="feedback_sends_device">The app and the device</string>
     <string name="feedback_app_section_detail">Added when the file is made, without personal data</string>
     <string name="feedback_show_what_sends">Show everything in the file</string>
     <string name="feedback_hide_what_sends">Hide</string>

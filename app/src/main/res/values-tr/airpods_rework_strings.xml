@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="airpods_c4_save_failed">Bu ayar telefona kaydedilemedi.</string>
-    <string name="airpods_c4_partial_save">Bu telefona kaydedildi. AirPods’a gönderilemedi.</string>
+    <string name="airpods_c4_save_failed">Bu ayar bu cihaza kaydedilemedi.</string>
+    <string name="airpods_c4_partial_save">Bu cihaza kaydedildi. AirPods’a gönderilemedi.</string>
     <string name="airpods_c4_send_failed">AirPods’a gönderilemedi.</string>
     <string name="airpods_c3_mute">Mikrofonu kapat / aç</string>
     <string name="airpods_c3_end_call">Aramayı bitir</string>

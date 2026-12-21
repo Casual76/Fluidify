@@ -4,7 +4,7 @@
     <string name="wf_i14_search">Cerca titolo o artista</string>
     <string name="wf_i14_clear">Svuota la ricerca</string>
     <string name="wf_i14_close_search">Chiudi la ricerca</string>
-    <string name="wf_i14_scope">Ascolti su questo telefono, inclusi quelli importati da Spotify.</string>
+    <string name="wf_i14_scope">Ascolti su questo dispositivo, inclusi quelli importati da Spotify.</string>
     <string name="wf_i14_recording_paused">Registrazione in pausa. Gli ascolti conservati restano qui.</string>
     <string name="wf_i14_no_account">Accedi per vedere la cronologia</string>
     <string name="wf_i14_no_account_detail">Ogni account ha la sua cronologia.</string>

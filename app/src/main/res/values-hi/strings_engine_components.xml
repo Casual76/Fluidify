@@ -31,19 +31,19 @@
     <!-- Diagnostics -->
     <string name="component_diag_title">डायग्नोस्टिक डेटा</string>
     <plurals name="component_diag_count">
-        <item quantity="one">फ़ोन पर %1$d रिपोर्ट</item>
-        <item quantity="other">फ़ोन पर %1$d रिपोर्ट</item>
+        <item quantity="one">डिवाइस पर %1$d रिपोर्ट</item>
+        <item quantity="other">डिवाइस पर %1$d रिपोर्ट</item>
     </plurals>
     <string name="component_diag_what">Fluidify क्या रिकॉर्ड करता है</string>
-    <string name="component_diag_device">इस फ़ोन पर</string>
+    <string name="component_diag_device">इस डिवाइस पर</string>
     <string name="component_diag_included">रिपोर्ट में शामिल</string>
     <string name="component_diag_crashes">ऐप कब और कोड में कहाँ क्रैश होता है या अटकता है</string>
     <string name="component_diag_slow">कौन सी स्क्रीन रुक-रुककर चलती हैं</string>
-    <string name="component_diag_versions">फ़ोन का मॉडल और Android व Fluidify के वर्शन</string>
+    <string name="component_diag_versions">डिवाइस का मॉडल और Android व Fluidify के वर्शन</string>
     <string name="component_diag_excluded">कभी शामिल नहीं होता</string>
     <string name="component_diag_private">आप जो लिखते हैं, आपकी फ़ोटो और फ़ाइलें, नाम और खाता, जगह और नेटवर्क का पता</string>
     <string name="component_diag_clear">डेटा मिटाएँ</string>
-    <string name="component_diag_confirm">इस फ़ोन की रिपोर्ट मिटाएँ?</string>
+    <string name="component_diag_confirm">इस डिवाइस की रिपोर्ट मिटाएँ?</string>
     <string name="component_diag_crash">ऐप क्रैश हो गया</string>
     <string name="component_diag_anr">ऐप ने जवाब देना बंद कर दिया</string>
     <string name="component_diag_memory">मेमोरी खाली करने के लिए Android ने ऐप बंद कर दिया</string>
@@ -106,7 +106,7 @@
     <string name="component_data_saver">डेटा सेवर चालू है</string>
     <string name="component_low_data">कम डेटा वाला मोड चालू है</string>
     <string name="component_power_save">बैटरी सेवर चालू है</string>
-    <string name="component_hot">फ़ोन गर्म है</string>
+    <string name="component_hot">डिवाइस गर्म है</string>
 
     <!-- Problem report, including the preview -->
     <string name="component_report">समस्या की रिपोर्ट</string>
@@ -124,7 +124,7 @@
     <string name="component_report_by">%1$s ने %2$s से रिपोर्ट किया</string>
     <string name="component_report_from">%1$s से रिपोर्ट किया गया</string>
     <string name="component_report_credit">%1$s ने रिपोर्ट किया</string>
-    <string name="component_report_phone">फ़ोन</string>
+    <string name="component_report_phone">डिवाइस</string>
     <string name="component_report_screen">स्क्रीन</string>
     <string name="component_report_appearance">दिखावट</string>
     <string name="component_report_light">लाइट · टेक्स्ट %1$d%%</string>
@@ -143,7 +143,7 @@
         <item quantity="one">- %1$s · हाल का %2$d इवेंट</item>
         <item quantity="other">- %1$s · हाल के %2$d इवेंट</item>
     </plurals>
-    <string name="component_report_privacy">रिपोर्ट बनाने से पहले फ़ोन ने ईमेल पते, फ़ोन नंबर, कुंजियाँ और कोड जैसे निजी डेटा को फ़िल्टर किया।</string>
+    <string name="component_report_privacy">रिपोर्ट बनाने से पहले डिवाइस ने ईमेल पते, फ़ोन नंबर, कुंजियाँ और कोड जैसे निजी डेटा को फ़िल्टर किया।</string>
 
     <!-- Messages supplied by the R38 installer to the update sheet -->
     <string name="component_update_download_error">अपडेट डाउनलोड नहीं हो सका।</string>

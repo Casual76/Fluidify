@@ -172,7 +172,7 @@
     <string name="see_setup_again">Go through the setup again</string>
     <string name="permissions_asked">Permissions asked for</string>
     <string name="permissions_note">After an update, reconnect your key if a section stays empty.</string>
-    <string name="forked_by">Forked by</string>
+    <string name="forked_by">Version by</string>
     <string name="based_on">Based on</string>
     <string name="engine_licences_title">Fluid Engine licences</string>
     <string name="engine_licences_footnote">Fluid Engine %1$s includes these third-party works, among them GPL-3.0 code (LibrePods): Fluidify is distributed under the same licence, and its source code is available to everyone who receives it, at github.com/Casual76/Fluidify. Full licence texts live in the engine repository, under LICENSES/.</string>
@@ -257,7 +257,7 @@
     <!-- Auth -->
     <string name="browser_return">You can go back to the app.</string>
     <string name="language">Language</string>
-    <string name="system_language">Phone language</string>
+    <string name="system_language">Device language</string>
     <string name="check_for_updates">Check for updates</string>
     <string name="update_checking">Checking…</string>
     <string name="update_none">Up to date</string>
@@ -300,11 +300,11 @@
     <string name="effect_quality_high">Faithful</string>
     <string name="effect_quality_high_note">Best on music, and the heaviest on the battery.</string>
     <string name="effect_quality_light">Light</string>
-    <string name="effect_quality_light_note">The phone does the work. Kinder to older devices, rougher on attacks.</string>
+    <string name="effect_quality_light_note">The device does the work. Kinder to older devices, rougher on attacks.</string>
     <string name="liked_songs">Liked Songs</string>
     <string name="local_files">Local files</string>
     <string name="show_local_files">Show local files</string>
-    <string name="local_files_needs_permission">Fluidify can see the music on this phone once you allow it.</string>
+    <string name="local_files_needs_permission">Fluidify can see the music on this device once you allow it.</string>
     <string name="local_files_allow">Allow</string>
     <string name="pinned">Pinned</string>
     <string name="pin">Pin</string>
@@ -508,8 +508,8 @@
     <string name="onboarding_step_of">Step %1$d of %2$d</string>
     <string name="update_section_title">Updates</string>
     <string name="history_title">Listening history</string>
-    <string name="history_record">Record listening on this phone</string>
-    <string name="history_retention">Kept on this phone until you delete it. Spotify only shares recent plays.</string>
+    <string name="history_record">Record listening on this device</string>
+    <string name="history_retention">Kept on this device until you delete it. Spotify only shares recent plays.</string>
     <string name="history_account">Spotify account</string>
     <string name="history_import">Import recent Spotify listening</string>
     <string name="history_importing">Importing…</string>
@@ -519,7 +519,7 @@
     <string name="history_import_error">Import failed. Check your personal key in Account and try again.</string>
     <string name="history_import_partial">Some recent plays imported.</string>
     <string name="history_delete">Delete this account history</string>
-    <string name="history_delete_confirm">Delete all plays saved for %1$s on this phone? You can’t undo this.</string>
+    <string name="history_delete_confirm">Delete all plays saved for %1$s on this device? You can’t undo this.</string>
     <string name="go_to_album">Go to album</string>
     <string name="go_to_artist">Go to artist</string>
     <string name="go_to_named_artist">Go to %1$s</string>

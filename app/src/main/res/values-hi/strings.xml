@@ -166,7 +166,7 @@
     <string name="see_setup_again">सेटअप फिर से देखें</string>
     <string name="permissions_asked">माँगी गई अनुमतियाँ</string>
     <string name="permissions_note">अपडेट के बाद कोई हिस्सा खाली रहे तो अपनी कुंजी फिर से जोड़ें।</string>
-    <string name="forked_by">फ़ोर्क किया</string>
+    <string name="forked_by">इस संस्करण के निर्माता</string>
     <string name="based_on">आधारित है</string>
     <string name="engine_licences_title">Fluid Engine लाइसेंस</string>
     <string name="engine_licences_footnote">Fluid Engine %1$s में ये third-party कार्य शामिल हैं, जिनमें GPL-3.0 कोड (LibrePods) भी है: Fluidify इसी लाइसेंस के तहत वितरित होता है, और इसका source code हर उस व्यक्ति के लिए github.com/Casual76/Fluidify पर उपलब्ध है जिसे यह मिलता है। पूरे लाइसेंस engine repository में LICENSES/ के अंतर्गत हैं।</string>
@@ -251,7 +251,7 @@
     <!-- Auth -->
     <string name="browser_return">आप ऐप पर लौट सकते हैं।</string>
     <string name="language">भाषा</string>
-    <string name="system_language">फ़ोन की भाषा</string>
+    <string name="system_language">डिवाइस की भाषा</string>
     <string name="check_for_updates">अपडेट देखें</string>
     <string name="update_checking">देखा जा रहा है…</string>
     <string name="update_none">अप टू डेट</string>
@@ -294,11 +294,11 @@
     <string name="effect_quality_high">सटीक</string>
     <string name="effect_quality_high_note">संगीत के लिए सबसे अच्छा, बैटरी पर सबसे भारी।</string>
     <string name="effect_quality_light">हल्का</string>
-    <string name="effect_quality_light_note">काम फ़ोन करता है। पुराने डिवाइस के लिए आसान, तेज़ आघातों पर थोड़ा खुरदरा।</string>
+    <string name="effect_quality_light_note">काम डिवाइस करता है। पुराने डिवाइस के लिए आसान, तेज़ आघातों पर थोड़ा खुरदरा।</string>
     <string name="liked_songs">पसंद किए गए गाने</string>
     <string name="local_files">स्थानीय फ़ाइलें</string>
     <string name="show_local_files">लोकल फ़ाइलें दिखाएँ</string>
-    <string name="local_files_needs_permission">अनुमति देने पर Fluidify इस फ़ोन का संगीत देख सकता है।</string>
+    <string name="local_files_needs_permission">अनुमति देने पर Fluidify इस डिवाइस का संगीत देख सकता है।</string>
     <string name="local_files_allow">अनुमति दें</string>
     <string name="pinned">पिन किया</string>
     <string name="pin">पिन करें</string>
@@ -510,8 +510,8 @@
     <string name="onboarding_step_of">चरण %1$d / %2$d</string>
     <string name="update_section_title">अपडेट</string>
     <string name="history_title">सुनने का इतिहास</string>
-    <string name="history_record">इस फ़ोन पर सुनने का रिकॉर्ड रखें</string>
-    <string name="history_retention">आपके मिटाने तक इस फ़ोन पर रहता है। Spotify सिर्फ़ हाल में सुने गए गाने साझा करता है।</string>
+    <string name="history_record">इस डिवाइस पर सुनने का रिकॉर्ड रखें</string>
+    <string name="history_retention">आपके मिटाने तक इस डिवाइस पर रहता है। Spotify सिर्फ़ हाल में सुने गए गाने साझा करता है।</string>
     <string name="history_account">Spotify खाता</string>
     <string name="history_import">Spotify पर हाल में सुने गए गाने आयात करें</string>
     <string name="history_importing">आयात हो रहा है…</string>
@@ -521,7 +521,7 @@
     <string name="history_import_error">आयात विफल रहा। खाता में अपनी निजी कुंजी जाँचें और फिर कोशिश करें।</string>
     <string name="history_import_partial">हाल में सुने गए कुछ गाने आयात हो गए।</string>
     <string name="history_delete">इस खाते का इतिहास मिटाएँ</string>
-    <string name="history_delete_confirm">इस फ़ोन पर %1$s के सहेजे गए सभी सुनने के रिकॉर्ड मिटाएँ? इसे वापस नहीं किया जा सकता।</string>
+    <string name="history_delete_confirm">इस डिवाइस पर %1$s के सहेजे गए सभी सुनने के रिकॉर्ड मिटाएँ? इसे वापस नहीं किया जा सकता।</string>
     <string name="go_to_album">एल्बम पर जाएँ</string>
     <string name="go_to_artist">कलाकार पर जाएँ</string>
     <string name="go_to_named_artist">%1$s पर जाएँ</string>

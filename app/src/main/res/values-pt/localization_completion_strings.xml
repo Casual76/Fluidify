@@ -32,7 +32,7 @@
     <string name="airpods_reason_connection">Conecte o par de AirPods selecionado.</string>
     <string name="airpods_reason_session">Os controles dos AirPods ainda não estão conectados.</string>
     <string name="airpods_reason_access_granted">O acesso já está permitido.</string>
-    <string name="airpods_reason_companion_feature">A reconexão em segundo plano não está disponível neste telefone.</string>
+    <string name="airpods_reason_companion_feature">A reconexão em segundo plano não está disponível neste dispositivo.</string>
     <string name="airpods_reason_companion_query">Não foi possível verificar a reconexão em segundo plano. Tente novamente mais tarde.</string>
     <string name="airpods_reason_companion_present">A reconexão em segundo plano já está ativada para estes AirPods.</string>
     <string name="airpods_reason_verifying">Verificação em andamento.</string>
@@ -63,7 +63,7 @@
 
     <!-- airpods_host_strings.xml -->
     <string name="airpods_host_title">AirPods</string>
-    <string name="airpods_host_absent">Os controles dos AirPods não estão disponíveis neste telefone.</string>
+    <string name="airpods_host_absent">Os controles dos AirPods não estão disponíveis neste dispositivo.</string>
     <string name="airpods_host_storage">Não foi possível ler os ajustes dos seus AirPods.</string>
     <string name="airpods_host_requirements">Primeiro escolha seus AirPods e conceda as permissões.</string>
     <string name="airpods_host_disconnect">A desconexão automática do áudio requer acesso ao sistema indisponível para apps comuns. Use as configurações de Bluetooth.</string>
@@ -185,7 +185,7 @@
     <string name="airpods_ui_head_gestures">Gestos de cabeça</string>
     <string name="airpods_ui_alternate_packets">Leitura alternativa dos movimentos</string>
     <string name="airpods_ui_disconnect_unworn">Desconectar quando não estiver usando</string>
-    <string name="airpods_ui_local_note">Salvo neste telefone</string>
+    <string name="airpods_ui_local_note">Salvo neste dispositivo</string>
     <string name="airpods_ui_gate">O áudio funciona como sempre.</string>
     <string name="airpods_ui_aacp_error">Áudio conectado, controles indisponíveis</string>
     <string name="airpods_ui_quick">Controles rápidos dos AirPods</string>

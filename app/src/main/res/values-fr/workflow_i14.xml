@@ -4,7 +4,7 @@
     <string name="wf_i14_search">Rechercher un titre ou un artiste</string>
     <string name="wf_i14_clear">Effacer la recherche</string>
     <string name="wf_i14_close_search">Fermer la recherche</string>
-    <string name="wf_i14_scope">Écoutes conservées sur ce téléphone, y compris les importations Spotify.</string>
+    <string name="wf_i14_scope">Écoutes conservées sur cet appareil, y compris les importations Spotify.</string>
     <string name="wf_i14_recording_paused">Enregistrement en pause. Les écoutes enregistrées restent ici.</string>
     <string name="wf_i14_no_account">Connectez-vous pour voir votre historique</string>
     <string name="wf_i14_no_account_detail">Chaque compte a son propre historique.</string>

@@ -159,7 +159,7 @@
     <string name="see_setup_again">Rever a configuração guiada</string>
     <string name="permissions_asked">Permissões solicitadas</string>
     <string name="permissions_note">Depois de uma atualização, conecte sua chave de novo se alguma seção ficar vazia.</string>
-    <string name="forked_by">Fork de</string>
+    <string name="forked_by">Versão de</string>
     <string name="based_on">Baseada em</string>
     <string name="engine_licences_title">Licenças do Fluid Engine</string>
     <string name="engine_licences_footnote">O Fluid Engine %1$s inclui estas obras de terceiros, entre elas código GPL-3.0 (LibrePods): o Fluidify é distribuído com a mesma licença, e o código-fonte está à disposição de quem o recebe, em github.com/Casual76/Fluidify. As licenças completas estão no repositório do engine, em LICENSES/.</string>
@@ -241,7 +241,7 @@
 
     <string name="browser_return">Você já pode voltar ao app.</string>
     <string name="language">Idioma</string>
-    <string name="system_language">Idioma do telefone</string>
+    <string name="system_language">Idioma do dispositivo</string>
     <string name="check_for_updates">Procurar atualizações</string>
     <string name="update_checking">Verificando…</string>
     <string name="update_none">Já atualizada</string>
@@ -285,11 +285,11 @@
     <string name="effect_quality_high">Fiel</string>
     <string name="effect_quality_high_note">A melhor com música e a mais exigente para a bateria.</string>
     <string name="effect_quality_light">Leve</string>
-    <string name="effect_quality_light_note">O telefone é que trata disso. Melhor para aparelhos antigos, mais áspera nos ataques.</string>
+    <string name="effect_quality_light_note">O próprio dispositivo cuida disso. Melhor para aparelhos antigos, mais áspera nos ataques.</string>
     <string name="liked_songs">Músicas curtidas</string>
     <string name="local_files">Arquivos locais</string>
     <string name="show_local_files">Mostrar arquivos locais</string>
-    <string name="local_files_needs_permission">O Fluidify pode ver a música neste telefone se você der permissão.</string>
+    <string name="local_files_needs_permission">O Fluidify pode ver a música neste dispositivo se você der permissão.</string>
     <string name="local_files_allow">Permitir</string>
     <string name="pinned">Nos fixados</string>
     <string name="pin">Fixar</string>
@@ -506,8 +506,8 @@
     <string name="onboarding_step_of">Passo %1$d de %2$d</string>
     <string name="update_section_title">Atualizações</string>
     <string name="history_title">Histórico de reprodução</string>
-    <string name="history_record">Registrar reproduções neste telefone</string>
-    <string name="history_retention">Fica neste telefone até você excluir. O Spotify só compartilha as reproduções recentes.</string>
+    <string name="history_record">Registrar reproduções neste dispositivo</string>
+    <string name="history_retention">Fica neste dispositivo até você excluir. O Spotify só compartilha as reproduções recentes.</string>
     <string name="history_account">Conta Spotify</string>
     <string name="history_import">Importar reproduções recentes do Spotify</string>
     <string name="history_importing">Importando…</string>
@@ -517,7 +517,7 @@
     <string name="history_import_error">A importação falhou. Verifique sua chave pessoal em Conta e tente novamente.</string>
     <string name="history_import_partial">Algumas reproduções recentes foram importadas.</string>
     <string name="history_delete">Excluir o histórico desta conta</string>
-    <string name="history_delete_confirm">Excluir todas as reproduções de %1$s salvas neste telefone? Não dá para desfazer.</string>
+    <string name="history_delete_confirm">Excluir todas as reproduções de %1$s salvas neste dispositivo? Não dá para desfazer.</string>
     <string name="go_to_album">Ir para o álbum</string>
     <string name="go_to_artist">Ir para o artista</string>
     <string name="go_to_named_artist">Ir para %1$s</string>

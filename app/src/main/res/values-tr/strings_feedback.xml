@@ -17,7 +17,7 @@
     <string name="feedback_mark_title">Sorunu işaretle</string>
     <string name="feedback_sends">Dosyada neler var</string>
     <string name="feedback_sends_screenshot">Ekran görüntüsü</string>
-    <string name="feedback_sends_device">Uygulama ve telefon</string>
+    <string name="feedback_sends_device">Uygulama ve cihaz</string>
     <string name="feedback_app_section_detail">Dosya oluşturulurken eklenir, kişisel veri olmadan</string>
     <string name="feedback_show_what_sends">Dosyanın tüm içeriğini göster</string>
     <string name="feedback_hide_what_sends">Gizle</string>

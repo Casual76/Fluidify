@@ -3,13 +3,13 @@
 <resources>
     <string name="soloist_lab_title">Soloist</string>
     <string name="soloist_lab_summary">लॉसलेस ऑडियो, अगर आपके Spotify प्लान में शामिल है। कराओके और क्रॉसफ़ेड नहीं।</string>
-    <string name="soloist_lab_warning">Spotify खाता और Spotify की वेबसाइट पर बनाई गई Soloist कुंजी चाहिए। Spotify ने फ़ोन पर Linux के Soloist प्लेयर के इस इस्तेमाल की योजना नहीं बनाई है। अपडेट के बाद यह बंद हो सकता है। डेटा और बैटरी ज़्यादा लगते हैं।</string>
+    <string name="soloist_lab_warning">Spotify खाता और Spotify की वेबसाइट पर बनाई गई Soloist कुंजी चाहिए। Spotify ने इस डिवाइस पर Linux के Soloist प्लेयर के इस्तेमाल की योजना नहीं बनाई है। अपडेट के बाद यह बंद हो सकता है। डेटा और बैटरी ज़्यादा लगते हैं।</string>
     <string name="soloist_lab_requirement_runtime">Fluidify के इस संस्करण में शामिल नहीं</string>
 
     <string name="soloist_guide_key_title">आपकी Soloist कुंजी</string>
     <string name="soloist_guide_key_create">Spotify की साइट पर बनाएँ</string>
     <string name="soloist_guide_key_create_text">अपने Premium खाते से साइन इन करें, कुंजी बनाएँ और कॉपी करें।</string>
-    <string name="soloist_guide_key_kept">इसी फ़ोन पर रहती है</string>
+    <string name="soloist_guide_key_kept">इसी डिवाइस पर रहती है</string>
     <string name="soloist_guide_key_kept_text">Fluidify कुंजी को एन्क्रिप्ट करता है और लॉग में नहीं लिखता।</string>
     <string name="soloist_guide_key_open_site">Spotify की साइट पर कुंजी बनाएँ</string>
     <string name="soloist_guide_key_field">Soloist कुंजी</string>
@@ -31,25 +31,25 @@
     <string name="soloist_guide_pair_title_connected">खाता जुड़ गया</string>
     <string name="soloist_guide_pair_wifi">वही Wi-Fi</string>
     <string name="soloist_guide_pair_wifi_text">उसी नेटवर्क से जुड़े दूसरे डिवाइस पर Spotify खोलें।</string>
-    <string name="soloist_guide_pair_choose">यह फ़ोन चुनें</string>
+    <string name="soloist_guide_pair_choose">यह डिवाइस चुनें</string>
     <string name="soloist_guide_pair_choose_text">डिवाइस मेन्यू में नीचे दिया नाम चुनें।</string>
     <string name="soloist_guide_pair_account">Fluidify वाला ही खाता</string>
     <string name="soloist_guide_pair_account_text">दूसरे खाते से Fluidify, Soloist को नियंत्रित नहीं कर सकता।</string>
     <string name="soloist_guide_pair_name_label">Spotify में चुनने वाला नाम</string>
     <string name="soloist_guide_pair_start">जोड़ना शुरू करें</string>
-    <string name="soloist_guide_pairing">किसी दूसरे डिवाइस पर Spotify खोलें और 10 मिनट के अंदर यह फ़ोन चुनें।</string>
+    <string name="soloist_guide_pairing">किसी दूसरे डिवाइस पर Spotify खोलें और 10 मिनट के अंदर यह वाला चुनें।</string>
     <string name="soloist_guide_pair_channel">आपके खाते से जुड़ गया। Fluidify, Soloist शुरू कर रहा है…</string>
     <string name="soloist_guide_pair_cancel">इंतज़ार बंद करें</string>
     <string name="soloist_guide_paired">जुड़ गया। Soloist तैयार है।</string>
-    <string name="soloist_guide_pair_blocked">पूरा करने के लिए Spotify ऐप से फ़ोन जोड़ें।</string>
+    <string name="soloist_guide_pair_blocked">पूरा करने के लिए Spotify ऐप से यह डिवाइस जोड़ें।</string>
     <string name="soloist_guide_pair_blocked_connected">पूरा करने के लिए Fluidify को अभी Soloist तक पहुँचना है।</string>
     <string name="soloist_guide_done">हो गया</string>
     <string name="soloist_guide_later">बाद में</string>
 
     <string name="soloist_problem_other_account">आपने Fluidify वाले की जगह कोई दूसरा Spotify खाता जोड़ा। Soloist रोक दिया गया है।</string>
-    <string name="soloist_problem_not_starting">इस फ़ोन पर Soloist शुरू नहीं हुआ। तब तक Fluidify का प्लेयर चलता है।</string>
+    <string name="soloist_problem_not_starting">इस डिवाइस पर Soloist शुरू नहीं हुआ। तब तक Fluidify का प्लेयर चलता है।</string>
     <string name="soloist_problem_download">Soloist डाउनलोड नहीं हो सका। कनेक्शन जाँचें और फिर से कोशिश करें।</string>
-    <string name="soloist_problem_pairing_timed_out">किसी ने समय पर Spotify ऐप में फ़ोन नहीं चुना।</string>
+    <string name="soloist_problem_pairing_timed_out">किसी ने समय पर Spotify ऐप में यह डिवाइस नहीं चुना।</string>
     <string name="soloist_problem_no_control">जुड़ गया, पर Fluidify, Soloist से बात नहीं कर पा रहा।</string>
     <string name="soloist_retry">फिर से कोशिश करें</string>
     <string name="soloist_forget_and_pair">भूलें और फिर से जोड़ें</string>
@@ -88,14 +88,14 @@
     <string name="soloist_update_now">Soloist अभी अपडेट करें</string>
     <string name="soloist_forget">जुड़ाव भूलें</string>
     <string name="soloist_forget_title">जुड़ाव भूलें?</string>
-    <string name="soloist_forget_message">Soloist इस फ़ोन पर खाते से बाहर हो जाएगा। फिर से इस्तेमाल के लिए Spotify ऐप से जोड़ें।</string>
+    <string name="soloist_forget_message">Soloist इस डिवाइस पर खाते से बाहर हो जाएगा। फिर से इस्तेमाल के लिए Spotify ऐप से जोड़ें।</string>
     <string name="soloist_cancel">रद्द करें</string>
     <string name="soloist_log">लॉग</string>
     <string name="soloist_log_copy">लॉग कॉपी करें</string>
     <string name="soloist_log_empty">अभी कुछ नहीं।</string>
     <string name="soloist_page_note">लॉग में कुंजी, खाते का नाम या पूरे संस्करण कोड नहीं होते।</string>
     <string name="soloist_reason_not_wanted">Soloist बंद है</string>
-    <string name="soloist_reason_unsupported">इस फ़ोन पर उपलब्ध नहीं</string>
+    <string name="soloist_reason_unsupported">इस डिवाइस पर उपलब्ध नहीं</string>
     <string name="soloist_reason_suspended">डेवलपर ने अभी के लिए बंद किया है</string>
     <string name="soloist_reason_no_key">अभी Soloist कुंजी नहीं है</string>
     <string name="soloist_reason_no_binary">Soloist डाउनलोड नहीं हुआ</string>
@@ -103,7 +103,7 @@
     <string name="soloist_reason_expired">Soloist का यह संस्करण समाप्त हो गया; नया आ रहा है</string>
     <string name="soloist_reason_offline">कनेक्शन नहीं: डाउनलोड चल रहे हैं</string>
     <string name="soloist_reason_downloaded">डाउनलोड किया गाना चल रहा है</string>
-    <string name="soloist_reason_local_file">फ़ोन की फ़ाइल चल रही है</string>
+    <string name="soloist_reason_local_file">डिवाइस की फ़ाइल चल रही है</string>
     <string name="soloist_block_not_playing">Soloist से कुछ नहीं चल रहा</string>
     <string name="soloist_block_not_lossless">गाना लॉसलेस नहीं है</string>
     <string name="soloist_block_normalization">आवाज़ नॉर्मलाइज़ेशन चालू है</string>
@@ -135,7 +135,7 @@
     <string name="soloist_licences_sources_title">इन लाइब्रेरी का सोर्स कोड</string>
     <string name="soloist_licences_sources_attachment">इस ऐप की glibc और GCC लाइब्रेरी का पूरा सोर्स कोड, Fluidify के बदलावों और उन्हें दोबारा बनाने व जाँचने के तरीके के साथ, Soloist वाली हर Fluidify रिलीज़ के साथ एक फ़ाइल के रूप में जुड़ा होता है। इसे यहाँ से लें: %1$s</string>
     <string name="soloist_licences_sources_offer">लिखित प्रस्ताव: इस संस्करण को पाने के कम से कम तीन साल तक, माँगने पर और केवल कॉपी करने व भेजने की लागत पर, हम आपको इस ऐप की glibc और GCC लाइब्रेरी का पूरा सोर्स कोड देंगे, Fluidify के बदलावों और उन्हें दोबारा बनाने व जाँचने के तरीके के साथ। यहाँ माँगें: %1$s</string>
-    <string name="soloist_licences_spotify">Soloist ख़ुद Spotify का है और Fluidify में शामिल नहीं: फ़ोन इसे Spotify से डाउनलोड करता है और आपकी कुंजी से इस्तेमाल करता है।</string>
+    <string name="soloist_licences_spotify">Soloist ख़ुद Spotify का है और Fluidify में शामिल नहीं: डिवाइस इसे Spotify से डाउनलोड करता है और आपकी कुंजी से इस्तेमाल करता है।</string>
     <string name="soloist_show_account">खाते का नाम दिखाएँ</string>
     <string name="soloist_downloads_prefer">डाउनलोड किए गए गानों के लिए भी Soloist को प्राथमिकता दें</string>
     <string name="soloist_downloads_wifi">सिर्फ़ Wi-Fi पर</string>

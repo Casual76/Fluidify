@@ -4,7 +4,7 @@
     <string name="wf_i14_search">Titel oder Künstler suchen</string>
     <string name="wf_i14_clear">Suche löschen</string>
     <string name="wf_i14_close_search">Suche schließen</string>
-    <string name="wf_i14_scope">Auf diesem Telefon gespeicherte Wiedergaben, einschließlich Spotify-Importen.</string>
+    <string name="wf_i14_scope">Auf diesem Gerät gespeicherte Wiedergaben, einschließlich Spotify-Importen.</string>
     <string name="wf_i14_recording_paused">Aufzeichnung pausiert. Gespeicherte Wiedergaben bleiben hier.</string>
     <string name="wf_i14_no_account">Melde dich an, um deinen Verlauf zu sehen</string>
     <string name="wf_i14_no_account_detail">Jedes Konto hat seinen eigenen Verlauf.</string>

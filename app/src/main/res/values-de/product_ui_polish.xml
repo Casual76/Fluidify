@@ -3,7 +3,7 @@
     <string name="airpods_ui_connect_setup">AirPods verbinden</string>
     <string name="listening_stats_partial_compact">Einige Wiedergaben können fehlen. Der Monat ist nicht vollständig.</string>
     <string name="listening_stats_recording_compact">Deine aktuelle Einstellung; früher kann die Aufzeichnung anders gewesen sein.</string>
-    <string name="listening_stats_local_source">Auf diesem Telefon, auch die, die Spotify kennt</string>
+    <string name="listening_stats_local_source">Auf diesem Gerät, auch die, die Spotify kennt</string>
     <string name="listening_stats_spotify_source">Nur von Spotify</string>
     <string name="listening_stats_calculation">So werden die Zahlen berechnet</string>
 </resources>

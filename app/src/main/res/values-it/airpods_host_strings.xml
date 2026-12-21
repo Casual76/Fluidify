@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="airpods_host_title">AirPods</string>
-    <string name="airpods_host_absent">I controlli delle AirPods non sono disponibili su questo telefono.</string>
+    <string name="airpods_host_absent">I controlli delle AirPods non sono disponibili su questo dispositivo.</string>
     <string name="airpods_host_storage">Impossibile leggere le impostazioni delle AirPods.</string>
     <string name="airpods_host_requirements">Prima scegli le AirPods e concedi i permessi.</string>
     <string name="airpods_host_disconnect">Lo scollegamento automatico dell’audio richiede accessi non disponibili alle app ordinarie. Usa le impostazioni Bluetooth.</string>

@@ -33,7 +33,7 @@
     <string name="airpods_ui_head_gestures">Head gestures</string>
     <string name="airpods_ui_alternate_packets">Alternative motion reading</string>
     <string name="airpods_ui_disconnect_unworn">Disconnect when not worn</string>
-    <string name="airpods_ui_local_note">Saved on this phone</string>
+    <string name="airpods_ui_local_note">Saved on this device</string>
     <string name="airpods_ui_gate">Audio still works as usual.</string>
     <string name="airpods_ui_aacp_error">Audio connected, controls unavailable</string>
     <string name="airpods_ui_quick">AirPods quick controls</string>
