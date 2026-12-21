@@ -154,6 +154,24 @@ class PlaybackAirPodsMediaBridgeTest {
             assertFalse(f.provider.read(pair)!!.routedToPair)
         } finally { f.provider.close() }
     }
+    @Test fun aSettingThatIsNotTheVolumeWakesNobody() {
+        val f = Fixture()
+        var changes = 0
+        val observation = f.provider.observe { changes++ }
+        fun changesFor(uri: android.net.Uri?): Int {
+            changes = 0
+            org.robolectric.Shadows.shadowOf(f.context.contentResolver)
+                .getContentObservers(android.provider.Settings.System.CONTENT_URI).toList().forEach { it.dispatchChange(false, uri) }
+            org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
+            return changes
+        }
+        try {
+            org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(0, changesFor(android.provider.Settings.System.getUriFor(android.provider.Settings.System.SCREEN_BRIGHTNESS)))
+            assertEquals(1, changesFor(android.provider.Settings.System.getUriFor("volume_music_bt_a2dp")))
+            assertEquals(1, changesFor(null))
+        } finally { observation.close(); f.provider.close() }
+    }
     @Test fun onlyKnownEmptyLocalPlayerReportsNonparticipantEvidence() {
         val f = Fixture()
         try {

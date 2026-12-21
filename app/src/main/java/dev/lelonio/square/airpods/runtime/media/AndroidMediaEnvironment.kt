@@ -33,6 +33,14 @@ import dev.lelonio.square.airpods.runtime.storage.PairAddress
 import dev.lelonio.square.playback.PlaybackService
 import java.io.Closeable
 
+/** Settings.System also holds brightness, rotation and ringtones, and every change of any of them
+ * reaches its observers. Only a change that names something else is skipped: without an address,
+ * or with the whole table's, it may be the volume. */
+internal fun mayConcernVolume(uri: android.net.Uri?): Boolean {
+    val key = uri?.pathSegments?.getOrNull(1) ?: return true
+    return key.contains("volume", ignoreCase = true)
+}
+
 /** Android discovery with conservative per-target routing. No privileged API or media-key fallback. */
 class AndroidMediaEnvironment(context: Context, private val local: LocalAirPodsMediaBridge? = null) : MediaRuntimeEnvironment {
     override fun retainAutomation(target: MediaTarget?) {
@@ -292,7 +300,9 @@ class AndroidMediaEnvironment(context: Context, private val local: LocalAirPodsM
             signal()
         }
         val volumeObserver = object : ContentObserver(handler) {
-            override fun onChange(selfChange: Boolean) = observeVolume()
+            override fun onChange(selfChange: Boolean, uri: android.net.Uri?) {
+                if (mayConcernVolume(uri)) observeVolume()
+            }
         }
         app.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volumeObserver)
         val modeListener = if (Build.VERSION.SDK_INT >= 31) AudioManager.OnModeChangedListener {

@@ -277,7 +277,8 @@ internal class PlaybackAirPodsProvider(
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = signal(true)
     }
     private val volumeObserver = object : ContentObserver(handler) {
-        override fun onChange(selfChange: Boolean) {
+        override fun onChange(selfChange: Boolean, uri: android.net.Uri?) {
+            if (!dev.lelonio.square.airpods.runtime.media.mayConcernVolume(uri)) return
             // Notifications also arrive asynchronously after our own setStreamVolume,
             // or for unrelated Settings keys. They never create ownership. Preserve an
             // existing controlled write/readback only while the observed domain matches.
