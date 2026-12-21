@@ -23,6 +23,8 @@ import androidx.wear.protolayout.material3.ProgressIndicatorColors
 import androidx.wear.protolayout.material3.circularProgressIndicator
 import androidx.wear.protolayout.material3.ColorScheme
 import androidx.wear.protolayout.material3.MaterialScope
+import androidx.wear.protolayout.material3.PrimaryLayoutMargins.Companion.DEFAULT_PRIMARY_LAYOUT_MARGIN
+import androidx.wear.protolayout.material3.PrimaryLayoutMargins.Companion.MIN_PRIMARY_LAYOUT_MARGIN
 import androidx.wear.protolayout.material3.Typography
 import androidx.wear.protolayout.material3.icon
 import androidx.wear.protolayout.material3.iconButton
@@ -178,7 +180,8 @@ fun MaterialScope.playerTileLayout(
                 horizontalAlignment = HORIZONTAL_ALIGN_CENTER,
             )
         },
-        bottomSlot = {
+        // Only for a song: an episode or a file on the phone has nothing for a heart to do.
+        bottomSlot = if (!model.likeable) null else ({
             val liked = model.liked == true
             iconEdgeButton(
                 onClick = clicks.like,
@@ -193,8 +196,11 @@ fun MaterialScope.playerTileLayout(
                     protoLayoutResourceId = if (liked) "heart_fill" else "heart",
                 )
             }
-        },
+        }),
         onClick = clicks.open,
+        // Without a bottom slot the layout keeps wider sides for the main one, and the row of
+        // buttons, which is as wide as it can be, lost the end of "next" to them.
+        margins = if (model.likeable) DEFAULT_PRIMARY_LAYOUT_MARGIN else MIN_PRIMARY_LAYOUT_MARGIN,
     )
     val layers = listOfNotNull(
         backdrop?.let { bytes ->
@@ -221,7 +227,12 @@ fun MaterialScope.playerTileLayout(
 private fun MaterialScope.progressRing(model: PlayerTileModel): LayoutElement {
     val live = if (model.isPlaying) LiveProgress.expression(model.positionMs, model.sampledAtEpochMs, model.durationMs) else null
     val (right, left) = RingHalves.split(model.progress)
-    val bottomHalfGap = RingHalves.bottomGapDegrees(deviceConfiguration.screenWidthDp.toFloat()) / 2f
+    // Open at the bottom for the heart, and nearly closed where there is none.
+    val bottomHalfGap = if (model.likeable) {
+        RingHalves.bottomGapDegrees(deviceConfiguration.screenWidthDp.toFloat()) / 2f
+    } else {
+        CLOSED_HALF_GAP_DEGREES
+    }
     val topHalfGap = RING_GAP_DEGREES / 2f
     fun arc(progress: Float, index: Int, start: Float, end: Float) = circularProgressIndicator(
         staticProgress = progress,
@@ -317,8 +328,14 @@ private fun MaterialScope.centreButton(
     )
 }
 
-/** The app's palette for the Tile rendered by Wear OS. */
-fun fluidifyTileColors(): ColorScheme = fluidTileColors(brand = FluidifyWearBrand).scheme
+/**
+ * The app's palette for the Tile rendered by Wear OS: the cover's own colour ([accent]), lifted
+ * until it reads on black, as in the player. The brand's indigo is for the empty tile, and for a
+ * cover that cannot be read.
+ */
+fun fluidifyTileColors(accent: Color? = null): ColorScheme = fluidTileColors(
+    brand = accent?.let { FluidifyWearBrand.copy(light = it, dark = it, poles = null) } ?: FluidifyWearBrand,
+).scheme
 
 internal const val COVER_PX = 160
 /** The cover's corners against its side: 22 dp on the 80 dp cover. */
@@ -337,13 +354,16 @@ private const val TRACK = 0x24FFFFFF
 /** The top of the ring left open for the title, as the player leaves it for the clock. */
 private const val RING_GAP_DEGREES = 64f
 
+/** Between the ends of the two arcs with nothing in between: room for their round caps. */
+private const val CLOSED_HALF_GAP_DEGREES = 2.5f
+
 /** The backdrop's pixels; see [CoverImages.backdrop]. */
 private const val BACKDROP_INLINE_PX = 48
 
 /**
  * The transport row's sizes for a [screen][of] that wide: 52 + 8 + 80 + 8 + 52 dp on a 240 dp
  * watch, which is 200 dp and ran off a 192 dp one. Below 240 the side buttons and the gaps scale
- * with the screen (the sides never under 44 dp) and the cover takes what room is left.
+ * with the screen (the sides never under 48 dp, the smallest a thumb is asked to hit) and the cover takes what room is left.
  */
 internal data class TileSizes(val side: Float, val centre: Float, val gap: Float) {
     companion object {
@@ -365,6 +385,6 @@ internal data class TileSizes(val side: Float, val centre: Float, val gap: Float
         private const val SIDE_DP = 52f
         private const val CENTRE_DP = 80f
         private const val GAP_DP = 8f
-        private const val MIN_SIDE_DP = 44f
+        private const val MIN_SIDE_DP = 48f
     }
 }
