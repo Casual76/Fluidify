@@ -362,7 +362,7 @@
     <string name="offline_banner_manual">Offline — você ativou isso</string>
     <string name="theme">Tema</string>
     <string name="fluid_appearance_theme_system">Sistema</string>
-    <string name="fluid_appearance_theme_system_detail">Segue as configurações do celular.</string>
+    <string name="fluid_appearance_theme_system_detail">Segue as configurações do dispositivo.</string>
     <string name="fluid_appearance_theme_light">Claro</string>
     <string name="fluid_appearance_theme_dark">Escuro</string>
     <string name="fluid_appearance_pure_black">Preto puro</string>

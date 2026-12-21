@@ -41,7 +41,7 @@
     <string name="airpods_reason_media">मीडिया कंट्रोल उपलब्ध नहीं हैं।</string>
     <string name="airpods_reason_collecting">जाँच की जानकारी पहले से इकट्ठा हो रही है।</string>
     <string name="airpods_reason_not_collecting">जाँच की जानकारी इकट्ठा करना बंद है।</string>
-    <string name="airpods_reason_volume">इस फ़ोन का वॉल्यूम उपलब्ध नहीं है।</string>
+    <string name="airpods_reason_volume">इस डिवाइस का वॉल्यूम उपलब्ध नहीं है।</string>
     <string name="airpods_reason_modes">समर्थित सुनने के मोड अभी उपलब्ध नहीं हैं।</string>
     <string name="airpods_reason_head_preference">पहले सिर के इशारे चालू करें।</string>
     <string name="airpods_reason_capability">मौजूदा AirPods कनेक्शन पर यह कंट्रोल उपलब्ध नहीं है।</string>

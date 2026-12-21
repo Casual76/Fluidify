@@ -363,7 +363,7 @@
     <string name="offline_banner_manual">Offline — l’hai attivato tu</string>
     <string name="theme">Tema</string>
     <string name="fluid_appearance_theme_system">Sistema</string>
-    <string name="fluid_appearance_theme_system_detail">Segue le impostazioni del telefono.</string>
+    <string name="fluid_appearance_theme_system_detail">Segue le impostazioni del dispositivo.</string>
     <string name="fluid_appearance_theme_light">Chiaro</string>
     <string name="fluid_appearance_theme_dark">Scuro</string>
     <string name="fluid_appearance_pure_black">Nero assoluto</string>

@@ -362,7 +362,7 @@
     <string name="offline_banner_manual">Sin conexión — lo activaste tú</string>
     <string name="theme">Tema</string>
     <string name="fluid_appearance_theme_system">Sistema</string>
-    <string name="fluid_appearance_theme_system_detail">Sigue los ajustes del teléfono.</string>
+    <string name="fluid_appearance_theme_system_detail">Sigue los ajustes del dispositivo.</string>
     <string name="fluid_appearance_theme_light">Claro</string>
     <string name="fluid_appearance_theme_dark">Oscuro</string>
     <string name="fluid_appearance_pure_black">Negro puro</string>

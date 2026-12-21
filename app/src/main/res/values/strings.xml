@@ -374,7 +374,7 @@
     <string name="offline_banner_manual">Offline — you turned this on</string>
     <string name="theme">Theme</string>
     <string name="fluid_appearance_theme_system">System</string>
-    <string name="fluid_appearance_theme_system_detail">Follows the phone’s settings.</string>
+    <string name="fluid_appearance_theme_system_detail">Follows the device’s settings.</string>
     <string name="fluid_appearance_theme_light">Light</string>
     <string name="fluid_appearance_theme_dark">Dark</string>
     <string name="fluid_appearance_pure_black">Pure black</string>

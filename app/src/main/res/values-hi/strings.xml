@@ -368,7 +368,7 @@
     <string name="offline_banner_manual">ऑफ़लाइन — आपने चालू किया</string>
     <string name="theme">थीम</string>
     <string name="fluid_appearance_theme_system">सिस्टम</string>
-    <string name="fluid_appearance_theme_system_detail">फ़ोन की सेटिंग का पालन करता है।</string>
+    <string name="fluid_appearance_theme_system_detail">डिवाइस की सेटिंग का पालन करता है।</string>
     <string name="fluid_appearance_theme_light">हल्का</string>
     <string name="fluid_appearance_theme_dark">गहरा</string>
     <string name="fluid_appearance_pure_black">शुद्ध काला</string>
