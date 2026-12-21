@@ -32,11 +32,16 @@ class AirPodsHeadSensorNeedTest {
     }
     private fun AirPodsHeadGestureContinuityTest.Fixture.ears(first: Int, second: Int) =
         repository.receive(repository.state.value.generation, AacpEvent.Ear(EarSample(first, second)))
-    private suspend fun AirPodsHeadGestureContinuityTest.Fixture.settings(nod: HeadAction = HeadAction.NEXT,
-        shake: HeadAction = HeadAction.NONE, background: Boolean = false) = controller.configure {
-        it.copy(host = HostSettings(headGestures = true, automationsEnabled = true, fluidifyBackgroundEnabled = background),
-            nodAction = nod, shakeAction = shake)
-    }.getOrThrow()
+    /** Saves the choices, then lets the unchanged phone state have the sensor decided again. The
+     * controller's own configure() needs the main thread that this test is holding. */
+    private fun AirPodsHeadGestureContinuityTest.Fixture.settings(nod: HeadAction = HeadAction.NEXT,
+        shake: HeadAction = HeadAction.NONE, background: Boolean = false) {
+        controller.store.configure(pair) {
+            it.copy(host = HostSettings(headGestures = true, automationsEnabled = true, fluidifyBackgroundEnabled = background),
+                nodAction = nod, shakeAction = shake)
+        }.getOrThrow()
+        phoneState(callState.state)
+    }
     private suspend fun AirPodsHeadGestureContinuityTest.Fixture.sensor(on: Boolean) =
         withTimeoutOrNull(1_000) { controller.state.first { (it.activePacketFormat != null) == on } } != null
     /** Off now and still off after every worker had the time to turn it on. */
@@ -48,6 +53,27 @@ class AirPodsHeadSensorNeedTest {
         callState = OrdinaryCallState(state)
         ReflectionHelpers.getField<BroadcastReceiver>(controller, "receiver")
             .onReceive(context, Intent(TelephonyManager.ACTION_PHONE_STATE_CHANGED))
+    }
+
+    @Test fun sensorIsOffWithoutAnAssignedAction() = session { f ->
+        f.ears(0, 0); f.settings(nod = HeadAction.NONE)
+        assertTrue(f.staysOff())
+        f.settings(nod = HeadAction.NONE, shake = HeadAction.PREVIOUS)
+        assertTrue(f.sensor(true))
+    }
+    @Test fun sensorIsOffWhileTheBudsAreNotWorn() = session { f ->
+        f.ears(1, 1); f.settings()
+        assertTrue(f.staysOff())
+        f.ears(0, 1); f.settings(shake = HeadAction.PREVIOUS)
+        assertTrue(f.sensor(true))
+    }
+    @Test fun aRingingCallTurnsItOnWithTheScreenOffAndNothingElse() = session { f ->
+        f.settings(nod = HeadAction.NONE); f.visible.value = false
+        assertTrue(f.staysOff())
+        f.phoneState(OrdinaryCallState.RINGING)
+        assertTrue(f.sensor(true))
+        f.phoneState(OrdinaryCallState.IDLE)
+        assertTrue(f.sensor(false))
     }
 
     private suspend fun AirPodsHeadGestureContinuityTest.Fixture.nodded(): Int {

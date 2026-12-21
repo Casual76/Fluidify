@@ -521,11 +521,22 @@ class AirPodsAndroidController internal constructor(
             processScope.launch { delay(300); runCatching { tone.release() } }
         }
     }
+    /** The user is looking at the sensor in Diagnostics: it stays on for them while the app is open. */
+    @Volatile private var watchedTracking = false
+    /** The sensor streams over the radio: only while a gesture could do something. A ringing call can
+     * be answered with the screen off; anything else needs the buds in, music on and an action. */
+    private fun headSensorNeeded(p: PairSettings): Boolean {
+        if (!p.host.headGestures || !p.host.automationsEnabled) return false
+        if (calls.observe().state == OrdinaryCallState.RINGING) return true
+        if (!visibility.value && !p.host.fluidifyBackgroundEnabled) return false
+        if (p.nodAction == HeadAction.NONE && p.shakeAction == HeadAction.NONE) return false
+        val ears = state.value.let { s -> s.ears?.takeIf { it.generation == s.generation } }?.value ?: return false
+        return (ears.firstRaw == 0 || ears.secondRaw == 0) && media?.playing?.value == true
+    }
     private fun armTracking() {
         val p = ticket?.address?.let { store.snapshot().getOrNull()?.pairs?.get(it) } ?: return
         if (writable()) repository.setHeadTracking(if (p.headPacketAlternate) HeadPacketFormat.ALTERNATE else HeadPacketFormat.STANDARD,
-            p.host.headGestures && p.host.automationsEnabled && (visibility.value || p.host.fluidifyBackgroundEnabled ||
-                calls.observe().state == OrdinaryCallState.RINGING))
+            headSensorNeeded(p) || (watchedTracking && trackingAvailability(true).reason == null))
     }
     fun tileUnavailableReason(): String? {
         if (!writable()) return "NO_ADMITTED_SESSION"
@@ -604,7 +615,7 @@ class AirPodsAndroidController internal constructor(
         else context.registerReceiver(receiver, filter)
         processScope.launch { visibility.collect { visible -> withContext(Dispatchers.Main.immediate) { media?.setUiVisible(visible) }
             if (visible && ticket != null) refresh(StartIngress.APP_OPEN, allowAcquisition = false)
-            if (!visible && !visibility.value) invalidateAppOpening()
+            if (!visible && !visibility.value) { invalidateAppOpening(); watchedTracking = false }
             armTracking()
             if (!visible && !visibility.value) {
                 ticket?.takeIf { it.purpose == ConnectionPurpose.VERIFICATION_ONLY }?.let { finishVerification(it, left = true) }
@@ -1466,6 +1477,7 @@ class AirPodsAndroidController internal constructor(
         val availability = trackingAvailability(enabled)
         if (availability.reason != null) return@synchronized false
         val p = availability.pair ?: return@synchronized false
+        watchedTracking = enabled && visibility.value
         repository.setHeadTracking(if (p.headPacketAlternate) HeadPacketFormat.ALTERNATE else HeadPacketFormat.STANDARD, enabled)
     }
     /** Explicit local intent; one shared STEM command, no replay on reconnect.
@@ -1980,6 +1992,7 @@ class AirPodsAndroidController internal constructor(
                                 media?.onEvent(event)
                             } }
                         }
+                        if (event.value is AacpEvent.Ear) armTracking()
                         if (event.value is AacpEvent.Stem && SystemClock.elapsedRealtime() - event.atMs in 0..1_000) handleLongPress((event.value as AacpEvent.Stem).sample)
                         if (event.value is AacpEvent.Ear) {
                             // Insertion: ask the platform to (re)connect A2DP, like upstream's
@@ -2133,6 +2146,7 @@ class AirPodsAndroidController internal constructor(
     private fun stopOwner() {
         invalidatePresence()
         cancelPlatform()
+        watchedTracking = false
         calls.reset()
         val oldTransport: GuardedTransport?; val oldScope: CoroutineScope?; val oldMedia: AirPodsMediaPort?; val oldService: AirPodsControlService?
         val oldLease: AirPodsTransportOwnership.Lease?
@@ -2267,6 +2281,11 @@ class AirPodsAndroidController internal constructor(
             }
         }
         if (media === port) scope.launch(Dispatchers.Main) { followPlaying(port, generation) }
+        // The gap between two tracks, or a short buffering, is not worth a stop and a start.
+        if (media === port) scope.launch { port.playing.collectLatest { playing ->
+            if (!playing) delay(2_000)
+            if (media === port) armTracking()
+        } }
         if (media === port) scope.launch(Dispatchers.Main) {
             port.volume.collect { value ->
                 // On main, like the teardown and the next publication: a callback that outlived

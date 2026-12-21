@@ -164,7 +164,9 @@ class AirPodsHeadGestureContinuityTest {
     private suspend fun Fixture.feed(values: List<Int>) { values.forEach { controller.consumeHead(head(it)) } }
     private suspend fun prepared(block: suspend (Fixture) -> Unit) {
         Fixture().use { f ->
-            f.ready(); f.gestures(true); f.tracking(true)
+            f.ready(); f.gestures(true)
+            f.repository.receive(f.repository.state.value.generation, AacpEvent.Ear(EarSample(0, 0)))
+            f.tracking(true)
             f.controller.refreshHeadContext(); assertTrue(f.fresh())
             block(f)
         }
