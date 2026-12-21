@@ -12,9 +12,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -56,6 +58,7 @@ import dev.pampa.fluidify.wear.ui.common.ErrorMessages
 import dev.pampa.fluidify.wear.ui.common.LocalAddToQueue
 import dev.pampa.fluidify.wear.ui.common.LocalNotice
 import dev.pampa.fluidify.wear.ui.common.rememberAddToQueue
+import dev.pampa.fluidify.wear.ui.common.screenStarted
 import dev.pampa.fluidify.wear.ui.common.NoticeSink
 import dev.pampa.fluidify.wear.ui.common.NoticeWindow
 import dev.pampa.fluidify.wear.ui.debug.FrameLog
@@ -81,7 +84,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -199,10 +201,12 @@ fun WatchRoot(
     }
     // The Home is composed at launch (the pager keeps its neighbours ready) but asks the phone for
     // nothing until the first time it is swiped towards, and keeps what it has after that.
-    var homeWanted by remember { mutableStateOf(false) }
+    // Each return to it, from the player or from the watch face, asks again: at once with what it
+    // has, and of the phone only when that is more than a couple of minutes old (PhoneLibrary.home).
+    var homeVisits by remember { mutableIntStateOf(0) }
+    val inFront by rememberUpdatedState(screenStarted())
     LaunchedEffect(vertical) {
-        snapshotFlow { vertical.currentPage }.first { it == PAGE_HOME }
-        homeWanted = true
+        snapshotFlow { vertical.currentPage == PAGE_HOME && inFront }.collect { if (it) homeVisits++ }
     }
     // What the frame log (dev builds) says was on screen when a frame ran late.
     val backStack by nav.currentBackStackEntryAsState()
@@ -316,7 +320,8 @@ fun WatchRoot(
                                             }
                                             else -> HomeScreen(
                                                 app = app,
-                                                load = homeWanted,
+                                                load = homeVisits > 0,
+                                                visit = homeVisits,
                                                 onSearch = { go(SEARCH) },
                                                 onLibrary = { go(LIBRARY) },
                                                 onOpen = open,

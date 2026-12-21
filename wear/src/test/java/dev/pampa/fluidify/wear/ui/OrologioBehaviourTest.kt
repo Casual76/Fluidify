@@ -39,7 +39,6 @@ import dev.pampa.fluidify.wear.screenshots.storeSampleCover
 import dev.pampa.fluidify.wear.system.CoverImages
 import dev.pampa.fluidify.wear.system.fluidifyTileColors
 import dev.pampa.fluidify.wear.ui.browse.ContextScreen
-import dev.pampa.fluidify.wear.ui.browse.HomeScreen
 import dev.pampa.fluidify.wear.ui.browse.WatchDownloadsScreen
 import dev.pampa.fluidify.wear.ui.common.LocalAddToQueue
 import dev.pampa.fluidify.wear.ui.common.NoticeSink
@@ -255,14 +254,6 @@ class OrologioBehaviourTest {
         compose.runOnIdle { hello(null) }
         scrollTo(R.string.orologio_name_auto_update)
         compose.onNode(hasText(text(R.string.orologio_name_auto_update)) and isToggleable()).assertExists()
-    }
-
-    // --- M-1: the Home ------------------------------------------------------------------
-
-    @Test fun m_1_theHomeCanBePulledDown() {
-        show { HomeScreen(app, load = false, onSearch = {}, onLibrary = {}, onOpen = { _, _ -> }) }
-        val list = compose.onNode(hasScrollToIndexAction()).fetchSemanticsNode()
-        assertTrue(list.config.getOrNull(SemanticsActions.CustomActions).orEmpty().any { it.label == "Aggiorna" })
     }
 
     // --- The tile's colour --------------------------------------------------------------
