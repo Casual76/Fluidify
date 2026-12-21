@@ -141,7 +141,8 @@ class SoloistEngineTest {
         override fun closeAudio() = Unit
         override fun supported() = true
         override fun wanted() = true
-        override fun online() = true
+        @Volatile var online = true
+        override fun online() = online
         override fun networkAllowed() = networkAllowed
         var device: String? = "Galaxy S25"
         var phone: String? = null
@@ -151,7 +152,8 @@ class SoloistEngineTest {
         override fun prepareRuntime() {
             File(home, "data").mkdirs()
         }
-        override fun writeResolver() = Unit
+        var resolverWrites = 0
+        override fun writeResolver() { resolverWrites++ }
         var selectedQuality = SoloistQuality.LOSSLESS
         override fun quality() = selectedQuality
         override fun normalize() = false
@@ -457,7 +459,7 @@ class SoloistEngineTest {
 
     @Test
     fun reconnectSuspendsCommandsAndRefreshesStateAndQueueAfterFreshAuth() {
-        val s = setup(listOf(running to 0), holding = true)
+        val s = setup(listOf(running to 0, running to 0), holding = true)
         try {
             s.engine.start()
             waitFor("account and device") { s.engine.accountConfirmed() && s.engine.status.value.deviceId != null }
@@ -480,7 +482,9 @@ class SoloistEngineTest {
             assertTrue(s.engine.accountConfirmed())
             s.socket.callbacks.last().first("""{"type":"auth_state","logged_in":false}""")
             assertFalse(s.engine.accountConfirmed())
-            assertFalse(s.engine.status.value.running)
+            // It starts again to be sure (R-17); what it says now is of the new run.
+            s.scope.runCurrent()
+            assertEquals(2, s.launcher.processes.size)
         } finally {
             s.engine.stop()
         }
@@ -1766,5 +1770,115 @@ class SoloistEngineTest {
         assertFalse(s.engine.status.value.pairing)
         assertFalse(s.engine.facts().unreachable)
         assertFalse(s.engine.facts().signedIn)
+    }
+
+    /** R-5 (21/12): the phone leaves the Wi-Fi, and the name servers of home stay in Soloist's file. */
+    @Test fun aNetworkChangeRewritesTheNameServers() {
+        val s = setup(listOf(running to 0), holding = true)
+        try {
+            s.engine.start()
+            waitFor("running") { s.engine.status.value.running }
+            val host = s.host as Host
+            val before = host.resolverWrites
+            s.engine.checkQuality() // what SoloistLink.onNetwork asks for
+            assertEquals(before + 1, host.resolverWrites)
+        } finally { s.engine.stop() }
+    }
+
+    /** R-17 (21/12): one "not signed in" is not the end of a pairing made from a PC. */
+    @Test fun oneWordOfBeingSignedOutKeepsThePairing() {
+        val s = signedOut { true }
+        try {
+            // Signed in again after its new start, whatever comes next.
+            waitFor("signed in again") { s.engine.accountConfirmed() }
+            s.scope.advanceTimeBy(10 * 60_000)
+            assertTrue(s.state(), s.state().contains("\"paired\":true"))
+            assertEquals(2, s.launcher.processes.size)
+        } finally { s.engine.stop() }
+    }
+
+    @Test fun aSoloistThatStaysSignedOutIsForgotten() {
+        val s = signedOut { false }
+        try {
+            s.scope.advanceTimeBy(50_000)
+            assertTrue(s.state(), s.state().contains("\"paired\":true"))
+            s.scope.advanceTimeBy(20_000)
+            assertFalse(s.state(), s.state().contains("\"paired\":true"))
+        } finally { s.engine.stop() }
+    }
+
+    @Test fun withoutANetworkNoSignOutIsBelieved() {
+        val s = signedOut(online = false) { false }
+        try {
+            s.scope.advanceTimeBy(60 * 60_000)
+            assertTrue(s.state(), s.state().contains("\"paired\":true"))
+            assertEquals("nothing to start again for without a network", 1, s.launcher.processes.size)
+            (s.host as Host).online = true
+            s.scope.advanceTimeBy(5_001)
+            assertEquals(2, s.launcher.processes.size)
+        } finally { s.engine.stop() }
+    }
+
+    /** A Soloist that was in and says it is out; [again] is what it says at its next start. */
+    private fun signedOut(online: Boolean = true, again: () -> Boolean): Setup {
+        var starts = 0
+        val s = setup(listOf(running to 0, running to 0, running to 0), holding = true, answers = {
+            if (it != "open") emptyList()
+            else listOf("""{"type":"auth_state","logged_in":${starts++ == 0 || again()},"is_active":false}""")
+        })
+        s.engine.start()
+        waitFor("signed in") { s.engine.accountConfirmed() }
+        (s.host as Host).online = online
+        s.socket.callbacks.last().first("""{"type":"auth_state","logged_in":false}""")
+        s.scope.runCurrent()
+        return s
+    }
+
+    /** R-7 (21/12): the channel stays down, nothing plays, and nobody started Soloist again. */
+    @Test fun aChannelThatStaysDownStartsSoloistAgainUnlessItPlays() {
+        for (playing in listOf(false, true)) {
+            var open = true
+            val s = setup(listOf(running to 0, running to 0), holding = true, answers = {
+                if (it == "open" && open) listOf("""{"type":"auth_state","logged_in":true,"is_active":false}""") else emptyList()
+            })
+            try {
+                s.engine.holdRestarts = { true }
+                s.engine.start()
+                waitFor("signed in") { s.engine.accountConfirmed() }
+                s.socket.callbacks.last().first("""{"type":"playback_changed","status":"${if (playing) "playing" else "paused"}"}""")
+                open = false
+                s.socket.callbacks.last().second(null)
+                s.scope.advanceTimeBy(14_000)
+                assertEquals(1, s.launcher.processes.size)
+                s.scope.advanceTimeBy(60_000)
+                assertEquals(if (playing) 1 else 2, s.launcher.processes.size)
+            } finally { s.engine.stop() }
+        }
+    }
+
+    /** A gap of the network's is not a network that cannot carry the quality chosen. */
+    @Test fun withoutANetworkNothingIsDecidedAboutTheQuality() {
+        val s = setup(listOf(running to 0, running to 0), holding = true)
+        try {
+            s.engine.start()
+            waitFor("signed in") { s.engine.accountConfirmed() }
+            val host = s.host as Host
+            host.online = false
+            host.selectedQuality = SoloistQuality.VERY_HIGH
+            val written = host.resolverWrites
+            s.engine.checkQuality()
+            assertFalse(s.engine.qualityWaits)
+            assertEquals(written, host.resolverWrites)
+            assertEquals(1, s.launcher.processes.size)
+            host.online = true
+            s.engine.holdRestarts = { true }
+            s.engine.checkQuality()
+            assertTrue(s.engine.qualityWaits)
+            assertEquals(1, s.launcher.processes.size)
+            s.engine.holdRestarts = { false }
+            s.engine.onReleasedFront()
+            assertFalse(s.engine.qualityWaits)
+            assertEquals(2, s.launcher.processes.size)
+        } finally { s.engine.stop() }
     }
 }

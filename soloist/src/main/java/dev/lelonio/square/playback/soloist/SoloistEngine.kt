@@ -533,6 +533,7 @@ class SoloistEngine(
         runningBuild = null
         runningOwner = null
         runningPairMode = false
+        qualityWaits = false
         _status.update {
             SoloistStatus(
                 accountMatch = AccountMatch.UNKNOWN, gaveUp = it.gaveUp, expired = it.expired,
@@ -675,13 +676,36 @@ class SoloistEngine(
     }
 
     fun checkQuality() {
+        // No network is no choice of one: the quality of the next is known when it is there.
+        if (!host.online()) return
+        // Soloist reads its name servers from a file, and keeps the old network's otherwise (R-5).
+        if (_status.value.running) runCatching { host.writeResolver() }
         qualityWatch.onNetwork(host.qualityNetwork())
         val status = _status.value
         val wanted = qualityWatch.effective(host.quality())
+        val differs = status.quality != null && status.quality != wanted
         if (SoloistQualityWatch.restartNow(status.quality, wanted, status.playing) && !holdRestarts()) {
             diagnostics.add(SoloistDiagnostics.Event.QUALITY_CHANGED)
+            qualityWaits = false
             restart()
-        }
+        } else qualityWaits = differs
+    }
+
+    /**
+     * Soloist runs at another quality than the one for this network, and a new
+     * run would interrupt a song: the service lets the song end, gives the next
+     * one to librespot, and this restarts meanwhile (21/12, Alessio: the change
+     * between Wi-Fi and mobile data is made between two songs).
+     */
+    @Volatile
+    var qualityWaits = false
+        private set
+
+    /** The service took the music back from a Soloist that had gone silent: it starts over. */
+    fun restartSilent() {
+        if (!_status.value.running || _status.value.pairing || holdRestarts()) return
+        diagnostics.add(SoloistDiagnostics.Event.RESTARTING)
+        restart()
     }
 
     private fun launch(launch: Long) {
@@ -1232,6 +1256,8 @@ class SoloistEngine(
         if (_status.value.loggedIn) return
         val wait = signInRetry.onNetworkError() ?: return
         networkRetryDelay = wait
+        // It cannot reach Spotify: whether it is signed in is not known (see doubtSignOut).
+        signedOutMs = 0
         diagnostics.add(SoloistDiagnostics.Event.NETWORK_RETRY)
         val expected = generation.get()
         restartJob?.cancel()
@@ -1323,12 +1349,40 @@ class SoloistEngine(
         socketAuthenticated = false
         val closing = channel
         channel = null
+        if (!_status.value.reconnecting) watchReconnect(launch)
         _status.update { it.copy(reconnecting = true, active = null) }
         closing?.close()
         val wait = socketRetryMs
         socketRetryMs = (wait * 2).coerceAtMost(SOCKET_RETRY_MAX_MS)
         watchPortFile(launch, socketPort, first = wait)
     }
+
+    /**
+     * The channel is down and stays down: with nothing playing, or a song that
+     * librespot has taken over meanwhile, Soloist starts over (R-7, 21/12). The
+     * waits between the tries grow to half a minute with no end to them, and
+     * nobody restarted it. Music that plays is left alone: it does not need the
+     * channel. Nor before the first sign-in, which has its own ten minutes.
+     */
+    private fun watchReconnect(launch: Long) {
+        reconnectJob?.cancel()
+        reconnectJob = scope.launch {
+            while (true) {
+                delay(RECONNECT_RESTART_MS)
+                synchronized(this@SoloistEngine) {
+                    val status = _status.value
+                    if (!isGeneration(launch) || !status.reconnecting) return@launch
+                    if (status.loggedIn && !status.pairing && (status.playback != "playing" || !holdRestarts())) {
+                        diagnostics.add(SoloistDiagnostics.Event.RESTARTING)
+                        restart()
+                        return@launch
+                    }
+                }
+            }
+        }
+    }
+
+    private var reconnectJob: Job? = null
 
     internal fun requestFocusPause() {
         focusPause.set(PendingPause(generation.get()))
@@ -1415,7 +1469,8 @@ class SoloistEngine(
         val expected = generation.get()
         val was = _status.value.playback
         _status.update { it.copy(playback = playback) }
-        if (playback == "buffering" && was == "playing" && sounded) qualityWatch.onBuffering()
+        // A song that waits because there is no network says nothing of what the network can carry.
+        if (playback == "buffering" && was == "playing" && sounded && host.online()) qualityWatch.onBuffering()
         if (playback == "playing") sounded = true
         if (!_status.value.playing && was != playback) {
             if (restartWhenIdle && !holdRestarts()) {
@@ -1436,11 +1491,52 @@ class SoloistEngine(
     private fun onAuth(loggedIn: Boolean, active: Boolean?) {
         val was = _status.value.loggedIn
         _status.update { it.copy(loggedIn = loggedIn, active = active ?: it.active) }
+        if (loggedIn) {
+            signOutJob?.cancel()
+            signOutJob = null
+        }
         if (loggedIn && !was) {
             signInRetry.onSignedIn()
             if (_status.value.accountMatch == AccountMatch.SAME) confirmAccount()
         } else if (was && !loggedIn) {
-            forgetPairing()
+            doubtSignOut()
+        }
+    }
+
+    private var signOutJob: Job? = null
+    private var signedOutMs = 0L
+
+    /**
+     * Soloist was signed in and says it is not any more. Forgetting the pairing
+     * at the first word meant doing it again from a PC, for what may be a bad
+     * moment of the network (R-17, 21/12). So Soloist starts again with its
+     * session kept, and only one that stays out for [SIGN_OUT_MS], with a
+     * network there and up all the while, has really been signed out.
+     */
+    private fun doubtSignOut() {
+        if (signOutJob?.isActive == true) return
+        diagnostics.add(SoloistDiagnostics.Event.SIGNED_OUT)
+        val account = runningOwner
+        signedOutMs = 0
+        var restarted = false
+        signOutJob = scope.launch {
+            while (true) {
+                synchronized(this@SoloistEngine) {
+                    val status = _status.value
+                    if (status.loggedIn || account == null || account != owner() || !readState().paired) return@launch
+                    if (host.online() && host.networkAllowed() && status.running) {
+                        if (!restarted) {
+                            restarted = true
+                            diagnostics.add(SoloistDiagnostics.Event.RESTARTING)
+                            restart()
+                        } else if (signedOutMs >= SIGN_OUT_MS) {
+                            forgetPairing()
+                            return@launch
+                        } else signedOutMs += SIGN_OUT_STEP_MS
+                    }
+                }
+                delay(SIGN_OUT_STEP_MS)
+            }
         }
     }
 
@@ -1677,6 +1773,8 @@ class SoloistEngine(
 
     private fun clearSession() {
         controlDeadline = null
+        signOutJob?.cancel()
+        signOutJob = null
         writeState(EngineState())
         File(host.home, "data").deleteRecursively()
         File(host.home, "cache").deleteRecursively()
@@ -1711,6 +1809,13 @@ class SoloistEngine(
         /** The first wait before trying a lost control socket again, and the longest. */
         const val SOCKET_RETRY_FIRST_MS = 500L
         const val SOCKET_RETRY_MAX_MS = 30_000L
+
+        /** How long the channel may stay down before a Soloist nobody is listening to starts over. */
+        const val RECONNECT_RESTART_MS = 15_000L
+
+        /** How long a Soloist that says it is signed out has to come back in, with a network, before it is believed. */
+        const val SIGN_OUT_MS = 60_000L
+        private const val SIGN_OUT_STEP_MS = 5_000L
 
         /** How many times the port file is read, or a lost socket tried, before waiting for the log again. */
         private const val PORT_TRIES = 5
