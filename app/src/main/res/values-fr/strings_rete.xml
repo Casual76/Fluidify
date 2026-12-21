@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rete_in_attesa">En attente du réseau</string>
+    <string name="rete_coda_file_davanti">Non ajouté : un fichier du téléphone est en cours et un titre Spotify ne peut pas rejoindre sa file d’attente. Lancez le titre pour changer.</string>
+    <string name="rete_coda_spotify_davanti">Non ajouté : Spotify est en cours et un fichier du téléphone ne peut pas rejoindre sa file d’attente. Lancez le fichier pour changer.</string>
+    <string name="rete_file_non_leggibile">Ignoré : ce fichier ne peut pas être lu</string>
+    <string name="rete_motore_non_parte">La lecture ne démarre pas. Fermez Fluidify puis rouvrez-le.</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rete_in_attesa">Aguardando a rede</string>
+    <string name="rete_coda_file_davanti">Não adicionado: está tocando um arquivo do telefone e uma música do Spotify não pode entrar na fila dele. Toque a música para trocar.</string>
+    <string name="rete_coda_spotify_davanti">Não adicionado: está tocando o Spotify e um arquivo do telefone não pode entrar na fila dele. Toque o arquivo para trocar.</string>
+    <string name="rete_file_non_leggibile">Ignorado: este arquivo não pode ser reproduzido</string>
+    <string name="rete_motore_non_parte">A reprodução não consegue começar. Feche o Fluidify e abra de novo.</string>
+</resources>

@@ -417,38 +417,61 @@ class MediaBrowseTree private constructor(
      * and this asks for it. If it will not, the queue is left alone rather than
      * replaced with something nobody chose.
      */
-    private fun startRadio(session: MediaSession) = startRadio(session.player)
+    private fun startRadio(session: MediaSession) {
+        val access = accounts.captureOnline() ?: return
+        scope.launch {
+            // A list chosen while the station was being read wins over it.
+            try { startRadioNow(session::getPlayer, access) }
+            catch (superseded: kotlinx.coroutines.CancellationException) { android.util.Log.i(TAG, "radio superseded") }
+        }
+    }
 
     /**
-     * The same station, started on [player] directly: for the watch, which
-     * reaches the player without going through a session.
+     * The same station, waited for: true once it is loaded and playing, false
+     * when there is none. For the watch, which reaches the player without going
+     * through a session. [live] is the player in front, asked for again once
+     * the right one is there.
      */
-    fun startRadio(player: androidx.media3.common.Player) {
-        val access = accounts.captureOnline() ?: return
-        scope.launch { startRadioNow(player, access) }
-    }
-
-    /** [startRadio], waited for: true once the station is loaded and playing, false when there is none. */
-    suspend fun startRadioNow(player: androidx.media3.common.Player): Boolean {
+    suspend fun startRadioNow(live: () -> androidx.media3.common.Player?): Boolean {
         val access = accounts.captureOnline() ?: return false
-        return startRadioNow(player, access)
+        return startRadioNow(live, access)
     }
-    private suspend fun startRadioNow(player: androidx.media3.common.Player, access: Access): Boolean {
+    private suspend fun startRadioNow(live: () -> androidx.media3.common.Player?, access: Access): Boolean {
         accounts.requireOnline(access)
-        val uri = player.currentMediaItem?.mediaId ?: return false
+        val revision = playbackSelectionRevision
+        val uri = live()?.currentMediaItem?.mediaId ?: return false
         if (!uri.startsWith("spotify:track:")) return false
         val station = "spotify:station:track:${uri.substringAfterLast(':')}"
         val tracks = runCatching { Catalog.tracks(Catalog.contextTrackUris(station)) }
             .onFailure { android.util.Log.w(TAG, "no station for $uri: $it") }
             .getOrDefault(emptyList())
         if (tracks.isEmpty()) return false
-        withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+        return withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
             accounts.requireOnline(access)
-            player.setMediaItems(tracks.map { queueItem(access, it, strings.getString(R.string.radio)) })
-            player.prepare()
-            player.play()
+            if (revision != playbackSelectionRevision)
+                throw kotlinx.coroutines.CancellationException("Queue selection superseded")
+            playList(live, tracks.map { queueItem(access, it, strings.getString(R.string.radio)) }, 0)
         }
-        return true
+    }
+
+    /**
+     * A list chosen outside Media3's own way in (the watch, the radio): the
+     * right player first, then the list, one selection at a time with those of
+     * [resolvePlayback]. True only when the player has taken it.
+     */
+    suspend fun playList(live: () -> androidx.media3.common.Player?, items: List<MediaItem>, start: Int,
+        shuffle: Boolean? = null): Boolean {
+        val revision = ++playbackSelectionRevision
+        return playbackRouting.withLock {
+            if (revision != playbackSelectionRevision) throw kotlinx.coroutines.CancellationException("Queue selection superseded")
+            playSelection(ensurePlayerFor, live, items, start, shuffle = shuffle)
+        }
+    }
+
+    /** A song queued from the watch, with the rules of the app's own «add to queue». Throws when it is not added. */
+    suspend fun enqueue(live: () -> androidx.media3.common.Player?, item: MediaItem) {
+        val access = checkNotNull(accounts.capture()) { "No configured Spotify local authority" }
+        addToQueue(access, { checkNotNull(live()) }, listOf(item), playbackSelectionRevision, confirm = true)
     }
 
     override fun onGetLibraryRoot(
@@ -854,7 +877,7 @@ class MediaBrowseTree private constructor(
         val revision = playbackSelectionRevision
         val requested = mediaItems.toList()
         return accountFuture { access ->
-            addToQueue(access, mediaSession, requested, revision, confirm = false)
+            addToQueue(access, mediaSession::getPlayer, requested, revision, confirm = false)
         }
     }
 
@@ -864,14 +887,14 @@ class MediaBrowseTree private constructor(
         val revision = playbackSelectionRevision
         // The reply carries only the outcome of an already authorized mutation.
         return accountFuture(validateAtCompletion = false) { access ->
-            addToQueue(access, session, listOf(requested), revision, confirm = true)
+            addToQueue(access, session::getPlayer, listOf(requested), revision, confirm = true)
             SessionResult(SessionResult.RESULT_SUCCESS)
         }
     }
 
     private suspend fun addToQueue(
         access: Access,
-        session: MediaSession,
+        live: () -> androidx.media3.common.Player,
         requested: List<MediaItem>,
         revision: Long,
         confirm: Boolean,
@@ -887,13 +910,13 @@ class MediaBrowseTree private constructor(
                 if (videoOwner != null && videoOwner.accountEpoch != PlaybackService.mediaAccountEpoch) {
                     throw kotlinx.coroutines.CancellationException("Video queue account changed")
                 }
-                val initialPlayer = videoOwner?.player ?: session.player
+                val initialPlayer = videoOwner?.player ?: live()
                 i06RequireEnqueueSource(initialPlayer.currentMediaItem?.mediaId, items)
                 val start = videoOwner == null && initialPlayer.mediaItemCount == 0
                 if (start) ensurePlayerFor(items.first().mediaId)
                 requirePlaybackRequest(access, requested, revision)
 
-                val target = videoOwner?.player ?: session.player
+                val target = videoOwner?.player ?: live()
                 if (!start) i06RequireEnqueueSource(target.currentMediaItem?.mediaId, items)
                 if (!confirm && videoOwner == null && !start) return@withLock items.toMutableList()
 
@@ -934,7 +957,10 @@ class MediaBrowseTree private constructor(
                 // Insertion already happened on the destination. Media3 must not add the items again.
                 mutableListOf()
             } catch (failure: I06QueueSourceMismatch) {
-                android.widget.Toast.makeText(strings, R.string.wf_i06_queue_source_mismatch,
+                // Said with what is playing now (R-24): the listener only sees a song that was not added.
+                val file = live().currentMediaItem?.mediaId?.let(dev.lelonio.square.data.LocalLibrary::isLocal) == true
+                android.widget.Toast.makeText(strings,
+                    if (file) R.string.rete_coda_file_davanti else R.string.rete_coda_spotify_davanti,
                     android.widget.Toast.LENGTH_LONG).show()
                 throw failure
             }
