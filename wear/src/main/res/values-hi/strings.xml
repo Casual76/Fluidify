@@ -7,7 +7,6 @@
     <string name="like">पसंदीदा गानों में जोड़ें</string>
     <string name="unlike">पसंदीदा गानों से हटाएं</string>
     <string name="audio_output">ऑडियो आउटपुट</string>
-    <string name="browse">ब्राउज़ करें</string>
     <string name="nothing_playing">सुनने के लिए कुछ चुनें</string>
     <string name="phone_unreachable">फ़ोन तक पहुँच नहीं</string>
     <string name="phone_not_found">अपने फ़ोन पर Fluidify इंस्टॉल करें</string>
@@ -15,7 +14,6 @@
     <string name="signature_mismatch">फ़ोन से घड़ी पर Fluidify दोबारा इंस्टॉल करें।</string>
     <string name="phone_outdated">अपने फ़ोन पर Fluidify अपडेट करें</string>
     <string name="watch_outdated">इस घड़ी पर Fluidify अपडेट करें</string>
-    <string name="command_failed">फ़ोन तक नहीं पहुंच सके</string>
     <string name="shuffle">शफ़ल</string>
     <string name="repeat">दोहराएं</string>
     <string name="repeat_one">यह गाना</string>
@@ -23,9 +21,6 @@
     <string name="off">बंद</string>
     <string name="on">चालू</string>
     <string name="more">और</string>
-    <string name="playing_on">%1$s पर चल रहा है</string>
-    <string name="library_soon">आपकी लाइब्रेरी जल्द घड़ी पर आ रही है</string>
-    <string name="swipe_hint_more">और के लिए बाएं स्वाइप करें</string>
     <string name="queue">कतार</string>
     <string name="queue_empty">कतार खाली है</string>
     <string name="now_playing">अभी चल रहा है</string>
@@ -68,13 +63,10 @@
     <string name="tile_label">Fluidify प्लेयर</string>
     <string name="complication_label">अभी चल रहा है</string>
     <string name="complication_preview_title">गाने का नाम</string>
-    <string name="watch_face_icon">वॉच फ़ेस पर आइकन</string>
-    <string name="watch_face_icon_summary">जब फ़ोन पर चल रहा हो</string>
     <string name="notifications_blocked">सूचनाएँ बंद हैं</string>
     <string name="phone_notifications">फ़ोन की सूचनाएँ</string>
     <string name="phone_notifications_summary">फ़ोन की सूचनाएँ यहाँ भी</string>
     <string name="glass_diagnostics">ग्लास री-कैप्चर</string>
-    <string name="glass_diagnostics_value">कुल %1$d · %2$d/से</string>
 
     <!-- Playing on the watch itself -->
     <string name="watch_speaker">घड़ी का स्पीकर</string>
@@ -91,7 +83,6 @@
     <string name="speaker_allowed_summary">हेडफ़ोन के बिना भी</string>
     <string name="watch_account">घड़ी पर साइन इन</string>
     <string name="watch_account_none">अभी नहीं: पहली बार चलाने पर</string>
-    <string name="radio_on_phone">रेडियो फ़ोन से शुरू करें</string>
     <string name="cellular_question">मोबाइल डेटा इस्तेमाल करें?</string>
     <string name="cellular_question_body">इस घड़ी का अपना कनेक्शन है। Wi-Fi न होने पर Fluidify उसे इस्तेमाल कर सकता है, आपके डेटा प्लान से। और में बदल सकते हैं।</string>
     <string name="use_mobile_data">मोबाइल डेटा इस्तेमाल करें</string>

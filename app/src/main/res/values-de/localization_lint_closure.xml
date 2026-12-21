@@ -52,7 +52,6 @@
     <string name="airpods_ui_saved_off">Aus</string>
     <string name="airpods_ui_saved_ready">An</string>
     <string name="airpods_ui_saved_blocked">An · %1$s</string>
-    <string name="airpods_ui_host_observational">Gespeicherte Einstellungen, unabhängig von der Konversationserkennung der Ohrhörer.</string>
     <string name="airpods_ui_summary_media">Medien</string>
     <string name="airpods_ui_summary_background">Hintergrund</string>
     <string name="airpods_ui_summary_other_apps">Andere Apps</string>
@@ -68,11 +67,8 @@
     <string name="airpods_host_absent">Die AirPods-Steuerung ist auf diesem Telefon nicht verfügbar.</string>
     <string name="airpods_host_storage">Deine AirPods-Einstellungen konnten nicht gelesen werden.</string>
     <string name="airpods_host_requirements">Wähle zuerst deine AirPods aus und erteile die Berechtigungen.</string>
-    <string name="airpods_host_information">Empfangene Informationen werden auf dieser Seite angezeigt. Ein gesondertes Aktualisieren der Informationen ist nicht verfügbar.</string>
-    <string name="airpods_host_diagnostics">Während der Ausführung hält die Laufzeitkomponente eine begrenzte Liste von Ereignissen ohne sensible Daten im aktuellen Prozess vor. Es gibt keine separate Aufzeichnungssitzung.</string>
     <string name="airpods_host_disconnect">Die automatische Audiotrennung erfordert Systemzugriff, der gewöhnlichen Apps nicht zur Verfügung steht. Nutze die Bluetooth-Einstellungen.</string>
     <string name="airpods_host_candidate">Gekoppeltes Gerät %1$d</string>
-    <string name="airpods_host_label_only">Der Bluetooth-Name ist nur eine Bezeichnung; überprüfe das ausgewählte Gerät ausdrücklich.</string>
     <string name="airpods_host_stale">Etwas hat sich geändert. Versuche es erneut.</string>
     <string name="airpods_host_rejected">Das hat nicht geklappt. Versuche es erneut.</string>
     <string name="airpods_host_platform_failure">Android hat die Aktion nicht abgeschlossen. Prüfe die Berechtigungen und versuche es erneut.</string>
@@ -80,41 +76,23 @@
 
     <!-- airpods_strings.xml -->
     <string name="airpods_feature_title">AirPods</string>
-    <string name="airpods_feature_complete_settings">Alle AirPods-Einstellungen</string>
-    <string name="airpods_feature_enable">AirPods-Steuerung aktivieren</string>
-    <string name="airpods_feature_enable_summary">Verwalte deine gekoppelten AirPods mit Fluidify.</string>
-    <string name="airpods_feature_automations_enable">Automationen aktivieren</string>
-    <string name="airpods_feature_automations_summary">Nutze die Ohrerkennung und die Gesprächssteuerung mit anderen Apps, auch wenn Fluidify im Hintergrund ist.</string>
     <string name="airpods_feature_stop">Steuerung und Automationen stoppen</string>
-    <string name="airpods_feature_resume">AirPods-Steuerung fortsetzen</string>
-    <string name="airpods_feature_setup">AirPods einrichten</string>
-    <string name="airpods_feature_select_device">Gekoppelte AirPods auswählen</string>
     <string name="airpods_feature_no_candidates">Keine gekoppelten AirPods gefunden. Kopple sie zuerst in den Bluetooth-Einstellungen von Android.</string>
     <string name="airpods_feature_connected">Verbunden</string>
     <string name="airpods_feature_disconnected">Nicht verbunden</string>
     <string name="airpods_feature_connecting">Verbindung wird hergestellt…</string>
     <string name="airpods_feature_controls_unavailable">Steuerung nicht verfügbar</string>
-    <string name="airpods_feature_verification_needed">Noch nicht überprüft</string>
-    <string name="airpods_feature_applying">Wird angewendet…</string>
-    <string name="airpods_feature_not_confirmed">Änderung nicht bestätigt</string>
-    <string name="airpods_feature_retry">Erneut versuchen</string>
-    <string name="airpods_feature_manual_restart">Manueller Neustart erforderlich</string>
     <string name="airpods_feature_stopped">Gestoppt</string>
-    <string name="airpods_feature_unknown">Nicht verfügbar</string>
-    <string name="airpods_feature_historical">Letzte Aktualisierung: %1$s</string>
     <string name="airpods_feature_left">Links</string>
     <string name="airpods_feature_right">Rechts</string>
     <string name="airpods_feature_case">Ladecase</string>
-    <string name="airpods_feature_charging">Wird geladen</string>
     <string name="airpods_feature_percent">%1$d%%</string>
     <string name="airpods_feature_battery_accessibility">Batterie %1$s: %2$d%%</string>
     <string name="airpods_feature_mode_off">Aus</string>
     <string name="airpods_feature_mode_anc">Geräuschunterdrückung</string>
     <string name="airpods_feature_mode_transparency">Transparenz</string>
     <string name="airpods_feature_mode_adaptive">Adaptiv</string>
-    <string name="airpods_feature_preferred_mode">Bevorzugter Schnellmodus</string>
     <string name="airpods_feature_connect">Verbinden</string>
-    <string name="airpods_feature_disconnect_controls">Steuerung trennen</string>
     <string name="airpods_feature_forget">Aus Fluidify entfernen</string>
     <string name="airpods_feature_forget_summary">Entferne die AirPods-Einrichtung und die zugehörigen Einstellungen aus Fluidify. Die Android-Kopplung bleibt erhalten.</string>
     <string name="airpods_feature_open_bluetooth">Bluetooth-Einstellungen öffnen</string>
@@ -122,24 +100,17 @@
     <string name="airpods_feature_bluetooth_access_summary">Erlaube Fluidify, sich mit den ausgewählten gekoppelten AirPods zu verbinden und sie zu steuern.</string>
     <string name="airpods_feature_media_access">Benachrichtigungszugriff für die Mediensteuerung</string>
     <string name="airpods_feature_media_access_summary">Android erfordert Benachrichtigungszugriff, um Mediensitzungen anderer Apps zu beobachten. Fluidify nutzt deren Wiedergabesteuerung und liest oder speichert keine Benachrichtigungsinhalte.</string>
-    <string name="airpods_feature_permission_required">Berechtigung erforderlich</string>
     <string name="airpods_feature_companion_setup">Erneut im Hintergrund verbinden</string>
     <string name="airpods_feature_companion_summary">Ordne diese AirPods über Android Fluidify zu, um die unterstützte Wiederverbindung im Hintergrund zu erlauben.</string>
     <string name="airpods_feature_exclusive_summary">Steuere deine AirPods nur mit einer App gleichzeitig, etwa Fluidify oder LibrePods.</string>
-    <string name="airpods_feature_local_controls">Diese Steuerungsfunktionen betreffen deine lokalen AirPods.</string>
-    <string name="airpods_feature_remote_audio">Die Musik wird auf einem anderen Gerät wiedergegeben.</string>
-    <string name="airpods_feature_tracking_alternate">Alternative Datenpakete zur Kopfbewegungserfassung</string>
-    <string name="airpods_feature_tracking_compatibility">Kompatibilität der Bewegungserfassung</string>
     <string name="airpods_feature_device_group">Gerät</string>
     <string name="airpods_feature_audio_group">Audio</string>
     <string name="airpods_feature_controls_group">Steuerung und Gesten</string>
     <string name="airpods_feature_calls_group">Anrufe und Mikrofon</string>
     <string name="airpods_feature_accessibility_group">Gedrückt halten</string>
-    <string name="airpods_feature_protection_group">Schutz und Laden</string>
     <string name="airpods_feature_automations_group">Automationen</string>
     <string name="airpods_feature_service_group">Dienst und Berechtigungen</string>
     <string name="airpods_feature_diagnostics_group">Diagnose</string>
-    <string name="airpods_feature_advanced">Erweitert</string>
     <string name="airpods_feature_settings_accessibility">AirPods-Steuerung öffnen</string>
     <string name="airpods_feature_setting_aacp_mic_mode">Mikrofonseite</string>
     <string name="airpods_feature_setting_aacp_double_click_interval">Druckgeschwindigkeit</string>
@@ -182,12 +153,9 @@
 
     <!-- airpods_ui_strings.xml -->
     <string name="airpods_ui_unknown">Noch unbekannt</string>
-    <string name="airpods_ui_candidate">Einstellung zum Ausprobieren wählen</string>
     <string name="airpods_ui_pending">Wird angewendet… Bestätigung wird erwartet</string>
     <string name="airpods_ui_not_confirmed">Keine Bestätigung empfangen. Versuche es erneut.</string>
-    <string name="airpods_ui_observed">Aktuelle Einstellung</string>
     <string name="airpods_ui_unavailable">Verbinde deine AirPods, um diese Einstellung zu nutzen</string>
-    <string name="airpods_ui_excluded">Für dieses Modell nicht zutreffend</string>
     <string name="airpods_ui_apply">Anwenden</string>
     <string name="airpods_ui_on">An</string>
     <string name="airpods_ui_off">Aus</string>
@@ -201,9 +169,7 @@
     <string name="airpods_ui_longest">Am längsten</string>
     <string name="airpods_ui_flipped">Einmal drücken: beenden · zweimal: stummschalten</string>
     <string name="airpods_ui_normal">Einmal drücken: stummschalten · zweimal: beenden</string>
-    <string name="airpods_ui_setup">Einrichtung und Dienst</string>
     <string name="airpods_ui_verify">Ausgewähltes Paar überprüfen</string>
-    <string name="airpods_ui_choose">Gekoppelte AirPods ausdrücklich auswählen</string>
     <string name="airpods_ui_enable">Steuerung aktivieren</string>
     <string name="airpods_ui_disable">Steuerung deaktivieren</string>
     <string name="airpods_ui_stop">AirPods stoppen</string>
@@ -221,14 +187,10 @@
     <string name="airpods_ui_alternate_packets">Alternative Bewegungsmessung</string>
     <string name="airpods_ui_disconnect_unworn">Trennen, wenn du sie nicht trägst</string>
     <string name="airpods_ui_local_note">Auf diesem Telefon gespeichert</string>
-    <string name="airpods_ui_background_note">Erfordert ausdrücklich erteilten Zugriff. Android kann Starts im Hintergrund verhindern; verbinde dich dann manuell erneut.</string>
     <string name="airpods_ui_gate">Die Audiowiedergabe funktioniert wie gewohnt.</string>
     <string name="airpods_ui_aacp_error">Audio verbunden, Steuerung nicht verfügbar</string>
     <string name="airpods_ui_quick">AirPods-Schnellsteuerung</string>
-    <string name="airpods_ui_quick_action">Geräuschkontrolle wechseln</string>
     <string name="airpods_ui_full">Alle AirPods-Einstellungen</string>
-    <string name="airpods_ui_rx_time">Bei %1$d ms empfangen</string>
-    <string name="airpods_ui_historical">Verlauf · %1$d ms · %2$s</string>
     <string name="airpods_ui_low">Niedrig</string>
     <string name="airpods_ui_mid">Mittel</string>
     <string name="airpods_ui_high">Hoch</string>
@@ -248,11 +210,7 @@
     <string name="airpods_ui_delete">Diagnosedaten löschen</string>
     <string name="airpods_ui_collect">Diagnoseerfassung starten</string>
     <string name="airpods_ui_collect_stop">Diagnoseerfassung stoppen</string>
-    <string name="airpods_ui_hearing_excluded">Personalisierte Hörfunktionen sind nicht verfügbar. Gehörschutz wird angezeigt, wenn die verbundenen AirPods ihn unterstützen.</string>
-    <string name="airpods_ui_battery">Batterie</string>
     <string name="airpods_ui_information">Geräteinformationen</string>
-    <string name="airpods_ui_status">Verbindung und empfangener Zustand</string>
-    <string name="airpods_ui_eq_enabled">EQ aktiviert</string>
     <string name="airpods_ui_quick_preference">Bevorzugter Schnellmodus</string>
     <string name="airpods_ui_forget_confirm">Nur die Einrichtung und Einstellungen von Fluidify entfernen? Die Android-Kopplung und andere Apps bleiben erhalten.</string>
     <string name="airpods_ui_cancel">Abbrechen</string>
@@ -262,12 +220,6 @@
     <string name="airpods_ui_left_short">L</string>
     <string name="airpods_ui_right_short">R</string>
     <string name="airpods_ui_case_short">Case</string>
-    <string name="airpods_ui_battery_history">%1$s · zuletzt bekannt %2$s · %3$s</string>
-    <string name="airpods_ui_age_unknown">Zeitangabe nicht verfügbar</string>
-    <string name="airpods_ui_age_now">Gerade eben</string>
-    <string name="airpods_ui_age_minutes">Vor %1$d Min.</string>
-    <string name="airpods_ui_age_hours">Vor %1$d Std.</string>
-    <string name="airpods_ui_age_days">Vor %1$d T.</string>
     <string name="airpods_ui_other_apps_consent">Die Automationen gelten auch für andere Apps, wenn Android es zulässt.</string>
 
     <!-- playlist_improvement_strings.xml -->

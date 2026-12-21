@@ -119,7 +119,6 @@
     </plurals>
     <string name="hours_minutes">%1$d h %2$d min</string>
     <string name="minutes_only">%1$d min</string>
-    <string name="artist_needs_app">Ouvrir un artiste demande votre propre application Spotify : configurez-la dans Rechercher.</string>
     <string name="liked_songs_failed">Impossible de lire vos titres likés : réessayez dans un instant.</string>
 
     <string name="add_to_queue">Ajouter à la file</string>
@@ -209,8 +208,6 @@
     <string name="later">Plus tard</string>
     <string name="needs_your_app">Pour voir tous les appareils, ajoutez votre clé personnelle dans Réglages → Compte.</string>
 
-    <string name="turn_on_search">ACTIVER LA RECHERCHE</string>
-    <string name="web_api_explainer">La recherche passe par l\'API web de Spotify, limitée en nombre de requêtes par application. Enregistrez une app dans le tableau de bord développeur et collez ici son client ID : la limite n\'est alors qu\'à vous.</string>
     <string name="redirect_uri_note">Ce Redirect URI doit être ajouté à l\'app, à l\'identique :</string>
 
     <string name="onboarding_start">Commencer à écouter</string>
@@ -251,8 +248,6 @@
     <string name="update_available">%1$s disponible</string>
     <string name="update_downloading">Téléchargement…</string>
     <string name="update_installing">En attente de votre confirmation</string>
-    <string name="update_needs_permission">Autorisez l\'installation — touchez</string>
-    <string name="update_failed">Pas maintenant — touchez pour réessayer</string>
     <string name="quality">Qualité audio</string>
     <string name="backend_spotify">Spotify</string>
     <string name="trending_now">Tendances</string>
@@ -268,7 +263,6 @@
     <string name="rename">Renommer</string>
     <string name="delete">Supprimer</string>
     <string name="remove">Retirer</string>
-    <string name="playlist_name">Nom de la playlist</string>
     <string name="create">Créer</string>
     <string name="update_prompt">La télécharger et l\'installer maintenant ?</string>
     <string name="update_prompt_size">La télécharger et l\'installer maintenant ? %1$s.</string>
@@ -303,33 +297,11 @@
     <string name="radio">Radio</string>
 
     <string name="glass">Verre</string>
-    <string name="glass_performance">Le plus rapide</string>
-    <string name="glass_performance_note">Un film teinté, sans rien prélever derrière. Coûte à peu près autant que dessiner un rectangle.</string>
-    <string name="glass_balanced">Équilibré</string>
-    <string name="glass_balanced_note">Givre et réfraction, aux intensités pour lesquelles l\'application a été conçue.</string>
-    <string name="glass_quality">Qualité</string>
-    <string name="glass_quality_note">Givre plus profond, réfraction plus forte et couleurs qui se séparent sur les bords. La première chose qui coûte des images sur un téléphone chargé.</string>
-    <string name="glass_unsupported">Ce téléphone n\'a pas de flou matériel : toutes les surfaces utilisent le film teinté.</string>
-    <string name="glass_advanced">Régler soi-même</string>
-    <string name="glass_vibrancy">Couleur</string>
-    <string name="glass_blur">Givre</string>
-    <string name="glass_refraction_depth">Profondeur du bord</string>
-    <string name="glass_refraction_amount">Courbure</string>
-    <string name="glass_rim">Lumière du bord</string>
-    <string name="glass_film">Film</string>
-    <string name="glass_dispersion">Séparation des couleurs</string>
-    <string name="glass_dispersion_note">La lumière qui se décompose en couleurs sur les bords, comme dans le verre épais.</string>
-    <string name="glass_depth">Profondeur</string>
-    <string name="glass_depth_note">Donne à la surface l\'épaisseur d\'une dalle. Sur les petits contrôles, coûte plus qu\'il ne se voit.</string>
-    <string name="glass_where_bar">Verre sur la barre du bas</string>
-    <string name="glass_where_mini_player">Verre sur la barre de lecture</string>
     <string name="glass_where_player">Verre dans le lecteur</string>
-    <string name="glass_reset">Revenir au profil</string>
 
     <string name="bar_folds">La barre se replie</string>
     <string name="delete_playlist_title">Supprimer cette playlist ?</string>
     <string name="delete_playlist_message">%1$s disparaîtra de tous les appareils de ce compte, sans retour possible.</string>
-    <string name="glass_indicator">Onglet actif</string>
     <string name="quality_link">Connexion</string>
     <string name="quality_link_value">%1$d kbps, donc audio à %2$d kbps</string>
     <string name="quality_link_unknown">inconnue, donc audio à %1$d kbps</string>

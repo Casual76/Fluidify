@@ -21,7 +21,6 @@
     <string name="soloist_guide_download_title">Soloist herunterladen</string>
     <string name="soloist_guide_download_message">Fluidify lädt Soloist von Spotify herunter und verteilt ihn nie selbst. Etwa 13 MB. Automatische Prüfung und Erneuerung alle 90 Tage.</string>
     <string name="soloist_guide_download_button">Herunterladen</string>
-    <string name="soloist_guide_downloading">Soloist wird heruntergeladen…</string>
     <string name="soloist_guide_downloaded">Heruntergeladen und geprüft.</string>
     <plurals name="soloist_guide_downloaded_days">
         <item quantity="one">Heruntergeladen und geprüft: Version %1$s, läuft noch %2$d Tag.</item>

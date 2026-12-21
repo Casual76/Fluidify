@@ -9,6 +9,5 @@
     <string name="airpods_stem_timeout">No answer from your AirPods. Try again.</string>
     <string name="airpods_stem_failed">No answer from your AirPods. Try again.</string>
     <string name="airpods_stem_closed">No answer from your AirPods. Try again.</string>
-    <string name="airpods_stem_no_command">No request in this connection. Saved choices are local intent.</string>
     <string name="airpods_stem_need_observation">Waiting for your AirPods…</string>
 </resources>

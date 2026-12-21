@@ -6,5 +6,4 @@
     <string name="listening_stats_local_source">Auf diesem Telefon, auch die, die Spotify kennt</string>
     <string name="listening_stats_spotify_source">Nur von Spotify</string>
     <string name="listening_stats_calculation">So werden die Zahlen berechnet</string>
-    <string name="listening_stats_period">Zeitraum und Datenstand</string>
 </resources>

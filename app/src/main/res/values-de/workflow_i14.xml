@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wf_i14_title">Hörverlauf</string>
-    <string name="wf_i14_library_detail">Deine gespeicherten Wiedergaben</string>
     <string name="wf_i14_search">Titel oder Künstler suchen</string>
     <string name="wf_i14_clear">Suche löschen</string>
     <string name="wf_i14_close_search">Suche schließen</string>

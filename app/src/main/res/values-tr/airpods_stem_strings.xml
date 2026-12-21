@@ -10,6 +10,5 @@
     <string name="airpods_stem_timeout">AirPods’undan yanıt yok. Tekrar dene.</string>
     <string name="airpods_stem_failed">AirPods’undan yanıt yok. Tekrar dene.</string>
     <string name="airpods_stem_closed">AirPods’undan yanıt yok. Tekrar dene.</string>
-    <string name="airpods_stem_no_command">Bu bağlantıda istek yok. Kaydedilen seçimler yalnızca yerel tercihlerdir.</string>
     <string name="airpods_stem_need_observation">AirPods’un bekleniyor…</string>
 </resources>

@@ -7,7 +7,6 @@
     <string name="like">Ajouter aux Titres likés</string>
     <string name="unlike">Retirer des Titres likés</string>
     <string name="audio_output">Sortie audio</string>
-    <string name="browse">Parcourir</string>
     <string name="nothing_playing">Choisissez quelque chose à écouter</string>
     <string name="phone_unreachable">Téléphone injoignable</string>
     <string name="phone_not_found">Installez Fluidify sur votre téléphone</string>
@@ -15,7 +14,6 @@
     <string name="signature_mismatch">Réinstallez Fluidify sur la montre depuis le téléphone.</string>
     <string name="phone_outdated">Mettez à jour Fluidify sur votre téléphone</string>
     <string name="watch_outdated">Mettez à jour Fluidify sur cette montre</string>
-    <string name="command_failed">Impossible de joindre le téléphone</string>
     <string name="shuffle">Aléatoire</string>
     <string name="repeat">Répéter</string>
     <string name="repeat_one">Ce titre</string>
@@ -23,9 +21,6 @@
     <string name="off">Non</string>
     <string name="on">Oui</string>
     <string name="more">Plus</string>
-    <string name="playing_on">Lecture sur %1$s</string>
-    <string name="library_soon">Votre bibliothèque arrive bientôt sur la montre</string>
-    <string name="swipe_hint_more">Balayez vers la gauche pour plus</string>
     <string name="queue">File d\'attente</string>
     <string name="queue_empty">La file est vide</string>
     <string name="now_playing">En cours</string>
@@ -68,13 +63,10 @@
     <string name="tile_label">Lecteur Fluidify</string>
     <string name="complication_label">En cours de lecture</string>
     <string name="complication_preview_title">Titre du morceau</string>
-    <string name="watch_face_icon">Icône sur le cadran</string>
-    <string name="watch_face_icon_summary">Pendant la lecture sur le téléphone</string>
     <string name="notifications_blocked">Notifications désactivées</string>
     <string name="phone_notifications">Notifications du téléphone</string>
     <string name="phone_notifications_summary">Alertes du téléphone ici aussi</string>
     <string name="glass_diagnostics">Recaptures du verre</string>
-    <string name="glass_diagnostics_value">%1$d au total · %2$d/s</string>
 
     <!-- Playing on the watch itself -->
     <string name="watch_speaker">Haut-parleur de la montre</string>
@@ -91,7 +83,6 @@
     <string name="speaker_allowed_summary">Même sans écouteurs</string>
     <string name="watch_account">Connexion sur la montre</string>
     <string name="watch_account_none">Pas encore : à la première lecture</string>
-    <string name="radio_on_phone">Lancez une radio depuis le téléphone</string>
     <string name="cellular_question">Utiliser les données mobiles ?</string>
     <string name="cellular_question_body">Cette montre a sa propre connexion. Fluidify peut l\'utiliser sans Wi-Fi, sur votre forfait. Modifiable dans Plus.</string>
     <string name="use_mobile_data">Utiliser les données mobiles</string>

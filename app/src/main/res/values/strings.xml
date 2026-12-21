@@ -128,7 +128,6 @@
     </plurals>
     <string name="hours_minutes">%1$dh %2$dmin</string>
     <string name="minutes_only">%1$dmin</string>
-    <string name="artist_needs_app">Opening an artist needs your own Spotify application; set it up in Search.</string>
     <string name="liked_songs_failed">Liked Songs could not be read; try again in a moment.</string>
 
     <!-- Track menu -->
@@ -223,8 +222,6 @@
     <string name="needs_your_app">To see every device, add your personal key in Settings → Account.</string>
 
     <!-- Web API setup -->
-    <string name="turn_on_search">TURN ON SEARCH</string>
-    <string name="web_api_explainer">Search goes through Spotify’s web API, which has a request limit per application. Register an app in the developer dashboard and paste its client ID here: then the limit is yours alone.</string>
     <string name="redirect_uri_note">This exact Redirect URI has to be added to the app:</string>
 
     <!-- Onboarding -->
@@ -267,8 +264,6 @@
     <string name="update_available">%1$s available</string>
     <string name="update_downloading">Downloading…</string>
     <string name="update_installing">Waiting for you to confirm</string>
-    <string name="update_needs_permission">Allow installing — tap</string>
-    <string name="update_failed">Not now — tap to retry</string>
     <string name="quality">Audio quality</string>
     <string name="backend_spotify">Spotify</string>
     <string name="trending_now">Trending now</string>
@@ -284,7 +279,6 @@
     <string name="rename">Rename</string>
     <string name="delete">Delete</string>
     <string name="remove">Remove</string>
-    <string name="playlist_name">Playlist name</string>
     <string name="create">Create</string>
     <string name="update_prompt">Download and install it now?</string>
     <string name="update_prompt_size">Download and install it now? %1$s.</string>
@@ -318,33 +312,11 @@
     <string name="radio">Radio</string>
 
     <string name="glass">Glass</string>
-    <string name="glass_performance">Fastest</string>
-    <string name="glass_performance_note">A tinted film, with nothing sampled from behind it. Costs about as much as drawing a rectangle.</string>
-    <string name="glass_balanced">Balanced</string>
-    <string name="glass_balanced_note">Frost and refraction, at the strengths the app was designed against.</string>
-    <string name="glass_quality">Quality</string>
-    <string name="glass_quality_note">Deeper frost, stronger refraction and colour splitting at the edges. The first thing to cost frames on a busy phone.</string>
-    <string name="glass_unsupported">This phone has no hardware blur, so every surface uses the tinted film.</string>
-    <string name="glass_advanced">Adjust it yourself</string>
-    <string name="glass_vibrancy">Colour</string>
-    <string name="glass_blur">Frost</string>
-    <string name="glass_refraction_depth">Edge depth</string>
-    <string name="glass_refraction_amount">Bend</string>
-    <string name="glass_rim">Edge light</string>
-    <string name="glass_film">Film</string>
-    <string name="glass_dispersion">Colour splitting</string>
-    <string name="glass_dispersion_note">Light breaking into colour at the edges, as thick glass does.</string>
-    <string name="glass_depth">Depth</string>
-    <string name="glass_depth_note">Makes the surface read as a thicker slab. Costs more than it shows on small controls.</string>
-    <string name="glass_where_bar">Glass on the bottom bar</string>
-    <string name="glass_where_mini_player">Glass on the playing bar</string>
     <string name="glass_where_player">Glass in the player</string>
-    <string name="glass_reset">Back to the profile</string>
 
     <string name="bar_folds">Bar folds away</string>
     <string name="delete_playlist_title">Delete this playlist?</string>
     <string name="delete_playlist_message">%1$s will be gone from every device on this account, and there is no way back.</string>
-    <string name="glass_indicator">Active tab</string>
     <string name="quality_link">Connection</string>
     <string name="quality_link_value">%1$d kbps, so %2$d kbps audio</string>
     <string name="quality_link_unknown">unknown, so %1$d kbps audio</string>

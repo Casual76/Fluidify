@@ -6,5 +6,4 @@
     <string name="listening_stats_local_source">On this phone, including ones also on Spotify</string>
     <string name="listening_stats_spotify_source">Only from Spotify</string>
     <string name="listening_stats_calculation">How the numbers are calculated</string>
-    <string name="listening_stats_period">Period and data update</string>
 </resources>

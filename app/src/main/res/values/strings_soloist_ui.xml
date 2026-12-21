@@ -24,7 +24,6 @@
     <string name="soloist_guide_download_title">Download Soloist</string>
     <string name="soloist_guide_download_message">Fluidify downloads Soloist from Spotify and never distributes it. About 13 MB, checked and renewed automatically every 90 days.</string>
     <string name="soloist_guide_download_button">Download</string>
-    <string name="soloist_guide_downloading">Downloading Soloist…</string>
     <string name="soloist_guide_downloaded">Downloaded and checked.</string>
     <plurals name="soloist_guide_downloaded_days">
         <item quantity="one">Downloaded and checked: version %1$s, works for %2$d more day.</item>

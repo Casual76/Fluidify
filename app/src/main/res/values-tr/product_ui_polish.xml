@@ -6,5 +6,4 @@
     <string name="listening_stats_local_source">Bu telefondakiler, Spotify’da da olanlar dahil</string>
     <string name="listening_stats_spotify_source">Yalnızca Spotify’dan</string>
     <string name="listening_stats_calculation">Sayılar nasıl hesaplanır</string>
-    <string name="listening_stats_period">Dönem ve veri güncellemesi</string>
 </resources>

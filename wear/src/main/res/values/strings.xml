@@ -8,7 +8,6 @@
     <string name="like">Add to Liked Songs</string>
     <string name="unlike">Remove from Liked Songs</string>
     <string name="audio_output">Audio output</string>
-    <string name="browse">Browse</string>
     <string name="nothing_playing">Pick something to play</string>
     <string name="phone_unreachable">Phone not reachable</string>
     <string name="phone_not_found">Install Fluidify on your phone</string>
@@ -16,7 +15,6 @@
     <string name="signature_mismatch">Install Fluidify again on the watch from the phone.</string>
     <string name="phone_outdated">Update Fluidify on your phone</string>
     <string name="watch_outdated">Update Fluidify on this watch</string>
-    <string name="command_failed">Couldn’t reach the phone</string>
     <string name="shuffle">Shuffle</string>
     <string name="repeat">Repeat</string>
     <string name="repeat_one">This song</string>
@@ -24,9 +22,6 @@
     <string name="off">Off</string>
     <string name="on">On</string>
     <string name="more">More</string>
-    <string name="playing_on">Playing on %1$s</string>
-    <string name="library_soon">Your library is coming to the watch</string>
-    <string name="swipe_hint_more">Swipe left for more</string>
     <string name="queue">Queue</string>
     <string name="queue_empty">The queue is empty</string>
     <string name="now_playing">Now playing</string>
@@ -69,13 +64,10 @@
     <string name="tile_label">Fluidify player</string>
     <string name="complication_label">Now playing</string>
     <string name="complication_preview_title">Song title</string>
-    <string name="watch_face_icon">Icon on the watch face</string>
-    <string name="watch_face_icon_summary">While the phone plays</string>
     <string name="notifications_blocked">Notifications are off</string>
     <string name="phone_notifications">Phone notifications</string>
     <string name="phone_notifications_summary">Phone alerts here too</string>
     <string name="glass_diagnostics">Glass recaptures</string>
-    <string name="glass_diagnostics_value">%1$d total · %2$d/s</string>
 
     <!-- Playing on the watch itself -->
     <string name="watch_speaker">Watch speaker</string>
@@ -92,7 +84,6 @@
     <string name="speaker_allowed_summary">Even without headphones</string>
     <string name="watch_account">Signed in on the watch</string>
     <string name="watch_account_none">Not yet: at first playback</string>
-    <string name="radio_on_phone">Start a radio from the phone</string>
     <string name="cellular_question">Use mobile data?</string>
     <string name="cellular_question_body">This watch has its own connection. Fluidify can stream over it when there is no Wi-Fi; it uses your data plan. You can change this in More.</string>
     <string name="use_mobile_data">Use mobile data</string>

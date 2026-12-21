@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wf_i14_title">Dinleme geçmişi</string>
-    <string name="wf_i14_library_detail">Kayıtlı dinlemelerin</string>
     <string name="wf_i14_search">Şarkı veya sanatçı ara</string>
     <string name="wf_i14_clear">Aramayı temizle</string>
     <string name="wf_i14_close_search">Aramayı kapat</string>

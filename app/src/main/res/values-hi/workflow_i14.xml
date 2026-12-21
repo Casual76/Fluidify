@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wf_i14_title">सुनने का इतिहास</string>
-    <string name="wf_i14_library_detail">आपके सहेजे गए सुने हुए गाने</string>
     <string name="wf_i14_search">गाना या कलाकार खोजें</string>
     <string name="wf_i14_clear">खोज साफ़ करें</string>
     <string name="wf_i14_close_search">खोज बंद करें</string>

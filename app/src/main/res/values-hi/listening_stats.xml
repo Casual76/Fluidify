@@ -2,7 +2,6 @@
 <resources>
     <string name="listening_stats_title">सुनने के आँकड़े</string>
     <string name="listening_stats_entry">संगीत में आपका महीना · स्थानीय इतिहास</string>
-    <string name="listening_stats_subtitle">इस खाते के लिए सहेजे गए इतिहास का मासिक सारांश</string>
     <string name="listening_stats_demo">डेमो · काल्पनिक डेटा</string>
     <string name="listening_stats_previous">पिछला महीना</string>
     <string name="listening_stats_next">अगला महीना</string>
@@ -32,17 +31,10 @@
         <item quantity="other">स्थानीय रूप से मापे गए मिनट</item>
     </plurals>
     <string name="listening_stats_minutes_detail">Fluidify में सुना गया समय गिना जाता है। आपने कहीं और कितनी देर सुना, यह Spotify नहीं बताता।</string>
-    <string name="listening_stats_under_minute">एक स्थानीय मिनट से कम मापा गया। केवल Spotify अवलोकनों की अवधि अज्ञात है। मिलाए गए रिकॉर्ड एक बार गिने जाते हैं।</string>
     <string name="listening_stats_coverage">स्रोत और कवरेज</string>
     <string name="listening_stats_partial">आंशिक इतिहास</string>
-    <string name="listening_stats_partial_detail">योग्य स्थानीय सुनना और मैन्युअल रूप से आयात किए गए हाल के Spotify अवलोकन। कोई स्रोत पूरा महीना सिद्ध नहीं करता; खाली अंतराल अज्ञात हैं।</string>
-    <string name="listening_stats_range">अंतराल: %1$s शामिल → %2$s बाहर\nसमय क्षेत्र: %3$s</string>
     <string name="listening_stats_recording_on">स्थानीय रिकॉर्डिंग अभी चालू है</string>
     <string name="listening_stats_recording_off">स्थानीय रिकॉर्डिंग अभी बंद है</string>
-    <string name="listening_stats_recording_detail">यह वर्तमान सेटिंग है, पूरे महीने लगातार रिकॉर्डिंग का प्रमाण नहीं।</string>
-    <string name="listening_stats_sources">सुनने के स्रोत</string>
-    <string name="listening_stats_sources_counts">%1$s कुल · %2$s योग्य स्थानीय (मिलाए गए सहित) · %3$s केवल Spotify</string>
-    <string name="listening_stats_loaded">स्थानीय डेटा पढ़ा गया: %1$s</string>
     <string name="listening_stats_receipts">हाल के Spotify आयात</string>
     <string name="listening_stats_receipts_detail">आपके पिछले 3 आयात, किसी भी महीने के।</string>
     <string name="listening_stats_no_imports">अभी तक कोई आयात नहीं</string>
@@ -58,7 +50,6 @@
     <string name="listening_stats_reload">रीफ़्रेश करें</string>
     <string name="listening_stats_settings">इतिहास नियंत्रण</string>
     <string name="listening_stats_settings_detail">सेटिंग में रिकॉर्डिंग, मैन्युअल आयात और मिटाना</string>
-    <string name="listening_stats_page_title">संगीत में आपका महीना</string>
     <string name="listening_stats_partial_short">आंशिक सारांश</string>
     <string name="listening_stats_details">इस सारांश के बारे में</string>
     <string name="listening_stats_details_subtitle">स्रोत और आँकड़ों का अर्थ</string>

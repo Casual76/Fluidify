@@ -122,7 +122,6 @@
     </plurals>
     <string name="hours_minutes">%1$d घं %2$d मि</string>
     <string name="minutes_only">%1$d मि</string>
-    <string name="artist_needs_app">किसी कलाकार को खोलने के लिए आपका अपना Spotify ऐप्लिकेशन चाहिए; इसे खोज में सेट करें।</string>
     <string name="liked_songs_failed">पसंद किए गए गाने पढ़े नहीं जा सके; थोड़ी देर बाद फिर कोशिश करें।</string>
 
     <!-- Track menu -->
@@ -217,8 +216,6 @@
     <string name="needs_your_app">सभी डिवाइस देखने के लिए सेटिंग → खाता में अपनी निजी कुंजी जोड़ें।</string>
 
     <!-- Web API setup -->
-    <string name="turn_on_search">खोज चालू करें</string>
-    <string name="web_api_explainer">खोज Spotify के web API से होकर जाती है, जिसकी हर ऐप्लिकेशन पर अनुरोध सीमा है। डेवलपर डैशबोर्ड में एक ऐप रजिस्टर करें और उसकी क्लाइंट आईडी यहाँ चिपकाएँ: तब वह सीमा सिर्फ़ आपकी होगी।</string>
     <string name="redirect_uri_note">ठीक यही Redirect URI ऐप में जोड़ना होगा:</string>
 
     <!-- Onboarding -->
@@ -261,8 +258,6 @@
     <string name="update_available">%1$s उपलब्ध</string>
     <string name="update_downloading">डाउनलोड हो रहा है…</string>
     <string name="update_installing">आपकी पुष्टि का इंतज़ार</string>
-    <string name="update_needs_permission">इंस्टॉल की अनुमति दें — टैप करें</string>
-    <string name="update_failed">अभी नहीं — फिर कोशिश के लिए टैप करें</string>
     <string name="quality">ऑडियो गुणवत्ता</string>
     <string name="backend_spotify">Spotify</string>
     <string name="trending_now">अभी चर्चा में</string>
@@ -278,7 +273,6 @@
     <string name="rename">नाम बदलें</string>
     <string name="delete">मिटाएँ</string>
     <string name="remove">हटाएँ</string>
-    <string name="playlist_name">प्लेलिस्ट का नाम</string>
     <string name="create">बनाएँ</string>
     <string name="update_prompt">अभी डाउनलोड करके इंस्टॉल करें?</string>
     <string name="update_prompt_size">अभी डाउनलोड करके इंस्टॉल करें? %1$s।</string>
@@ -312,33 +306,11 @@
     <string name="radio">रेडियो</string>
 
     <string name="glass">काँच</string>
-    <string name="glass_performance">सबसे तेज़</string>
-    <string name="glass_performance_note">एक रंगी हुई परत, पीछे से कुछ भी लिए बिना। लागत बस एक आयत बनाने जितनी।</string>
-    <string name="glass_balanced">संतुलित</string>
-    <string name="glass_balanced_note">धुंध और अपवर्तन, उसी मात्रा में जिसके लिए ऐप बनाया गया है।</string>
-    <string name="glass_quality">गुणवत्ता</string>
-    <string name="glass_quality_note">गहरी धुंध, तेज़ अपवर्तन और किनारों पर रंगों का बँटवारा। व्यस्त फ़ोन पर सबसे पहले यही फ़्रेम खाता है।</string>
-    <string name="glass_unsupported">इस फ़ोन में हार्डवेयर ब्लर नहीं है, इसलिए हर सतह रंगी हुई परत का उपयोग करती है।</string>
-    <string name="glass_advanced">खुद समायोजित करें</string>
-    <string name="glass_vibrancy">रंग</string>
-    <string name="glass_blur">धुंध</string>
-    <string name="glass_refraction_depth">किनारे की गहराई</string>
-    <string name="glass_refraction_amount">मोड़</string>
-    <string name="glass_rim">किनारे की रोशनी</string>
-    <string name="glass_film">परत</string>
-    <string name="glass_dispersion">रंगों का बँटवारा</string>
-    <string name="glass_dispersion_note">मोटे काँच की तरह, किनारों पर रोशनी का रंगों में टूटना।</string>
-    <string name="glass_depth">गहराई</string>
-    <string name="glass_depth_note">सतह को मोटी पट्टी जैसा दिखाता है। छोटे नियंत्रणों पर दिखने से ज़्यादा खर्च करता है।</string>
-    <string name="glass_where_bar">नीचे की पट्टी पर काँच</string>
-    <string name="glass_where_mini_player">चल रही पट्टी पर काँच</string>
     <string name="glass_where_player">प्लेयर में काँच</string>
-    <string name="glass_reset">प्रोफ़ाइल पर लौटें</string>
 
     <string name="bar_folds">पट्टी सिमटती है</string>
     <string name="delete_playlist_title">यह प्लेलिस्ट हटाएँ?</string>
     <string name="delete_playlist_message">%1$s इस खाते के हर डिवाइस से चली जाएगी, और वापस लाने का कोई तरीका नहीं है।</string>
-    <string name="glass_indicator">सक्रिय टैब</string>
     <string name="quality_link">कनेक्शन</string>
     <string name="quality_link_value">%1$d kbps, इसलिए %2$d kbps ऑडियो</string>
     <string name="quality_link_unknown">अज्ञात, इसलिए %1$d kbps ऑडियो</string>

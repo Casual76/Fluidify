@@ -8,8 +8,6 @@
     <string name="wf_root_queue_unknown">Duração indisponível</string>
     <string name="wf_root_enqueue_album">Adicionar álbum à fila</string>
     <string name="wf_root_enqueue_collection">Adicionar à fila</string>
-    <string name="wf_root_queue_loading">Carregando músicas…</string>
     <string name="wf_root_queue_added">Adicionado à fila</string>
     <string name="wf_root_queue_failed">Não foi possível adicionar à fila. Tente novamente.</string>
-    <string name="wf_root_queue_empty">Nenhuma música disponível para adicionar</string>
 </resources>

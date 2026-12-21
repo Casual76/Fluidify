@@ -350,10 +350,6 @@ fun ListeningStatsPage(
                     FluidListDivider()
                     FluidListRow(title = stringResource(R.string.listening_stats_artists),
                         subtitle = stringResource(R.string.listening_stats_artist_note), disclosure = false)
-                    FluidListDivider()
-                    FluidListRow(title = stringResource(R.string.listening_stats_period),
-                        subtitle = stringResource(R.string.listening_stats_range, time(period.from), time(period.until), period.zone.id),
-                        meta = stats?.let { stringResource(R.string.listening_stats_loaded, time(it.loadedAt)) }, disclosure = false)
                 }
             }
         }

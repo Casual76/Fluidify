@@ -2,7 +2,6 @@
 <resources>
     <string name="listening_stats_title">Estadísticas de escucha</string>
     <string name="listening_stats_entry">Tu mes en música · historial local</string>
-    <string name="listening_stats_subtitle">Resumen mensual del historial guardado para esta cuenta</string>
     <string name="listening_stats_demo">DEMO · Datos ficticios</string>
     <string name="listening_stats_previous">Mes anterior</string>
     <string name="listening_stats_next">Mes siguiente</string>
@@ -32,17 +31,10 @@
         <item quantity="other">Minutos locales medidos</item>
     </plurals>
     <string name="listening_stats_minutes_detail">Cuenta el tiempo escuchado en Fluidify. Spotify no indica cuánto has escuchado en otros sitios.</string>
-    <string name="listening_stats_under_minute">Menos de un minuto local medido. La duración de las observaciones solo de Spotify es desconocida. Los registros conciliados cuentan una vez.</string>
     <string name="listening_stats_coverage">Fuentes y cobertura</string>
     <string name="listening_stats_partial">Historial parcial</string>
-    <string name="listening_stats_partial_detail">Escuchas locales calificadas y observaciones recientes de Spotify importadas manualmente. Ninguna fuente acredita un mes completo; los huecos son desconocidos.</string>
-    <string name="listening_stats_range">Intervalo: %1$s incluido → %2$s excluido\nZona horaria: %3$s</string>
     <string name="listening_stats_recording_on">La grabación local está activa ahora</string>
     <string name="listening_stats_recording_off">La grabación local está desactivada ahora</string>
-    <string name="listening_stats_recording_detail">Es el ajuste actual, no una prueba de grabación continua durante el mes.</string>
-    <string name="listening_stats_sources">Procedencia de las escuchas</string>
-    <string name="listening_stats_sources_counts">%1$s total · %2$s locales calificadas (incluidas las conciliadas) · %3$s solo Spotify</string>
-    <string name="listening_stats_loaded">Datos locales leídos: %1$s</string>
     <string name="listening_stats_receipts">Importaciones recientes de Spotify</string>
     <string name="listening_stats_receipts_detail">Tus 3 últimas importaciones, de cualquier mes.</string>
     <string name="listening_stats_no_imports">Aún no hay importaciones</string>
@@ -58,7 +50,6 @@
     <string name="listening_stats_reload">Actualizar</string>
     <string name="listening_stats_settings">Controles del historial</string>
     <string name="listening_stats_settings_detail">Grabación, importación manual y eliminación en Ajustes</string>
-    <string name="listening_stats_page_title">Tu mes en música</string>
     <string name="listening_stats_partial_short">Resumen parcial</string>
     <string name="listening_stats_details">Sobre este resumen</string>
     <string name="listening_stats_details_subtitle">Fuentes y significado de las cifras</string>

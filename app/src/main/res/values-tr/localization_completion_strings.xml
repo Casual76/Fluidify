@@ -51,7 +51,6 @@
     <string name="airpods_ui_saved_off">Kapalı</string>
     <string name="airpods_ui_saved_ready">Açık</string>
     <string name="airpods_ui_saved_blocked">Açık · %1$s</string>
-    <string name="airpods_ui_host_observational">Kaydedilmiş tercihlerdir; kulaklıklardaki konuşma farkındalığı ayarından ayrıdır.</string>
     <string name="airpods_ui_summary_media">Medya</string>
     <string name="airpods_ui_summary_background">Arka plan</string>
     <string name="airpods_ui_summary_other_apps">Diğer uygulamalar</string>
@@ -67,11 +66,8 @@
     <string name="airpods_host_absent">AirPods kontrolleri bu telefonda kullanılamıyor.</string>
     <string name="airpods_host_storage">AirPods ayarların okunamadı.</string>
     <string name="airpods_host_requirements">Önce AirPods’unu seç ve izinleri ver.</string>
-    <string name="airpods_host_information">Alınan bilgiler bu sayfada gösterilir. Bilgileri ayrıca yenileme seçeneği yoktur.</string>
-    <string name="airpods_host_diagnostics">Çalışma modülü, çalışırken hassas verilerden arındırılmış olayların sınırlı bir listesini yalnızca mevcut işlem içinde tutar. Ayrı bir kayıt oturumu yoktur.</string>
     <string name="airpods_host_disconnect">Ses bağlantısını otomatik kesmek, sıradan uygulamalara verilmeyen sistem erişimi gerektirir. Bluetooth ayarlarını kullan.</string>
     <string name="airpods_host_candidate">Eşleştirilmiş cihaz %1$d</string>
-    <string name="airpods_host_label_only">Bluetooth adı yalnızca bir etikettir; seçili cihazı açıkça doğrula.</string>
     <string name="airpods_host_stale">Bir şeyler değişti. Tekrar dene.</string>
     <string name="airpods_host_rejected">Olmadı. Tekrar dene.</string>
     <string name="airpods_host_platform_failure">Android işlemi tamamlamadı. İzinleri kontrol edip tekrar dene.</string>
@@ -79,41 +75,23 @@
 
     <!-- airpods_strings.xml -->
     <string name="airpods_feature_title">AirPods</string>
-    <string name="airpods_feature_complete_settings">Tüm AirPods ayarları</string>
-    <string name="airpods_feature_enable">AirPods kontrollerini etkinleştir</string>
-    <string name="airpods_feature_enable_summary">Eşleştirilmiş AirPods\'unu Fluidify üzerinden yönet.</string>
-    <string name="airpods_feature_automations_enable">Otomasyonları etkinleştir</string>
-    <string name="airpods_feature_automations_summary">Kulağa takılı olma algılamasını ve konuşma kontrollerini diğer uygulamalarla da kullan; Fluidify arka plandayken bile.</string>
     <string name="airpods_feature_stop">Kontrolleri ve otomasyonları durdur</string>
-    <string name="airpods_feature_resume">AirPods kontrollerini sürdür</string>
-    <string name="airpods_feature_setup">AirPods\'u kur</string>
-    <string name="airpods_feature_select_device">Eşleştirilmiş AirPods\'u seç</string>
     <string name="airpods_feature_no_candidates">Eşleştirilmiş AirPods bulunamadı. Önce Android Bluetooth ayarlarından eşleştir.</string>
     <string name="airpods_feature_connected">Bağlı</string>
     <string name="airpods_feature_disconnected">Bağlı değil</string>
     <string name="airpods_feature_connecting">Bağlanıyor…</string>
     <string name="airpods_feature_controls_unavailable">Kontroller kullanılamıyor</string>
-    <string name="airpods_feature_verification_needed">Henüz doğrulanmadı</string>
-    <string name="airpods_feature_applying">Uygulanıyor…</string>
-    <string name="airpods_feature_not_confirmed">Değişiklik onaylanmadı</string>
-    <string name="airpods_feature_retry">Tekrar dene</string>
-    <string name="airpods_feature_manual_restart">Elle yeniden başlatılması gerekiyor</string>
     <string name="airpods_feature_stopped">Durduruldu</string>
-    <string name="airpods_feature_unknown">Kullanılamıyor</string>
-    <string name="airpods_feature_historical">Son güncelleme: %1$s</string>
     <string name="airpods_feature_left">Sol</string>
     <string name="airpods_feature_right">Sağ</string>
     <string name="airpods_feature_case">Kutu</string>
-    <string name="airpods_feature_charging">Şarj oluyor</string>
     <string name="airpods_feature_percent">%1$d%%</string>
     <string name="airpods_feature_battery_accessibility">%1$s pili: %2$d%%</string>
     <string name="airpods_feature_mode_off">Kapalı</string>
     <string name="airpods_feature_mode_anc">Gürültü engelleme</string>
     <string name="airpods_feature_mode_transparency">Şeffaflık</string>
     <string name="airpods_feature_mode_adaptive">Uyarlanabilir</string>
-    <string name="airpods_feature_preferred_mode">Tercih edilen hızlı mod</string>
     <string name="airpods_feature_connect">Bağla</string>
-    <string name="airpods_feature_disconnect_controls">Kontrol bağlantısını kes</string>
     <string name="airpods_feature_forget">Fluidify\'dan kaldır</string>
     <string name="airpods_feature_forget_summary">AirPods kurulumunu ve tercihlerini Fluidify\'dan kaldır. Android eşleştirmesi korunur.</string>
     <string name="airpods_feature_open_bluetooth">Bluetooth ayarlarını aç</string>
@@ -121,24 +99,17 @@
     <string name="airpods_feature_bluetooth_access_summary">Fluidify\'ın seçili eşleştirilmiş AirPods\'a bağlanmasına ve onu kontrol etmesine izin ver.</string>
     <string name="airpods_feature_media_access">Medya kontrolleri için bildirim erişimi</string>
     <string name="airpods_feature_media_access_summary">Android, diğer uygulamalardaki medya oturumlarını gözlemlemek için bildirim erişimi gerektirir. Fluidify, bu oturumların oynatma kontrollerini kullanır; bildirim içeriğini okumaz veya kaydetmez.</string>
-    <string name="airpods_feature_permission_required">İzin gerekiyor</string>
     <string name="airpods_feature_companion_setup">Arka planda yeniden bağlanma</string>
     <string name="airpods_feature_companion_summary">Desteklenen durumlarda arka planda yeniden bağlanabilmek için bu AirPods\'u Android üzerinden Fluidify ile ilişkilendir.</string>
     <string name="airpods_feature_exclusive_summary">AirPods’u kontrol etmek için aynı anda yalnızca bir uygulama kullan. Örneğin Fluidify veya LibrePods.</string>
-    <string name="airpods_feature_local_controls">Bu kontroller bu cihaza bağlı AirPods\'u etkiler.</string>
-    <string name="airpods_feature_remote_audio">Müzik başka bir cihazda çalıyor.</string>
-    <string name="airpods_feature_tracking_alternate">Alternatif baş takibi paketleri</string>
-    <string name="airpods_feature_tracking_compatibility">Baş takibi uyumluluğu</string>
     <string name="airpods_feature_device_group">Cihaz</string>
     <string name="airpods_feature_audio_group">Ses</string>
     <string name="airpods_feature_controls_group">Kontroller ve hareketler</string>
     <string name="airpods_feature_calls_group">Aramalar ve mikrofon</string>
     <string name="airpods_feature_accessibility_group">Basılı tutma</string>
-    <string name="airpods_feature_protection_group">Koruma ve şarj</string>
     <string name="airpods_feature_automations_group">Otomasyonlar</string>
     <string name="airpods_feature_service_group">Hizmet ve izinler</string>
     <string name="airpods_feature_diagnostics_group">Tanılama</string>
-    <string name="airpods_feature_advanced">Gelişmiş</string>
     <string name="airpods_feature_settings_accessibility">AirPods kontrollerini aç</string>
     <string name="airpods_feature_setting_aacp_mic_mode">Mikrofon tarafı</string>
     <string name="airpods_feature_setting_aacp_double_click_interval">Basma hızı</string>
@@ -181,12 +152,9 @@
 
     <!-- airpods_ui_strings.xml -->
     <string name="airpods_ui_unknown">Henüz bilinmiyor</string>
-    <string name="airpods_ui_candidate">Denemek için bir ayar seç</string>
     <string name="airpods_ui_pending">Uygulanıyor… onay bekleniyor</string>
     <string name="airpods_ui_not_confirmed">Onay alınmadı. Tekrar dene.</string>
-    <string name="airpods_ui_observed">Mevcut ayar</string>
     <string name="airpods_ui_unavailable">Bu ayarı kullanmak için AirPods\'unu bağla</string>
-    <string name="airpods_ui_excluded">Bu model için geçerli değil</string>
     <string name="airpods_ui_apply">Uygula</string>
     <string name="airpods_ui_on">Açık</string>
     <string name="airpods_ui_off">Kapalı</string>
@@ -200,9 +168,7 @@
     <string name="airpods_ui_longest">En uzun</string>
     <string name="airpods_ui_flipped">Bir basma: bitir · iki basma: mikrofonu kapat</string>
     <string name="airpods_ui_normal">Bir basma: mikrofonu kapat · iki basma: bitir</string>
-    <string name="airpods_ui_setup">Kurulum ve hizmet</string>
     <string name="airpods_ui_verify">Seçili çifti doğrula</string>
-    <string name="airpods_ui_choose">Eşleştirilmiş AirPods\'u açıkça seç</string>
     <string name="airpods_ui_enable">Kontrolleri etkinleştir</string>
     <string name="airpods_ui_disable">Kontrolleri devre dışı bırak</string>
     <string name="airpods_ui_stop">AirPods\'u durdur</string>
@@ -220,14 +186,10 @@
     <string name="airpods_ui_alternate_packets">Alternatif hareket okuması</string>
     <string name="airpods_ui_disconnect_unworn">Takmadığında bağlantıyı kes</string>
     <string name="airpods_ui_local_note">Bu telefonda kayıtlı</string>
-    <string name="airpods_ui_background_note">Açıkça erişim izni verilmesi gerekir. Android arka planda başlatmayı engelleyebilir; kullanılamadığında elle yeniden bağlan.</string>
     <string name="airpods_ui_gate">Ses her zamanki gibi çalışır.</string>
     <string name="airpods_ui_aacp_error">Ses bağlı, kontroller kullanılamıyor</string>
     <string name="airpods_ui_quick">AirPods hızlı kontrolleri</string>
-    <string name="airpods_ui_quick_action">Gürültü kontrolünü değiştir</string>
     <string name="airpods_ui_full">Tüm AirPods ayarları</string>
-    <string name="airpods_ui_rx_time">%1$d ms anında alındı</string>
-    <string name="airpods_ui_historical">Geçmiş · %1$d ms · %2$s</string>
     <string name="airpods_ui_low">Bas</string>
     <string name="airpods_ui_mid">Orta</string>
     <string name="airpods_ui_high">Tiz</string>
@@ -247,11 +209,7 @@
     <string name="airpods_ui_delete">Tanılama verilerini sil</string>
     <string name="airpods_ui_collect">Tanılama verisi toplamayı başlat</string>
     <string name="airpods_ui_collect_stop">Tanılama verisi toplamayı durdur</string>
-    <string name="airpods_ui_hearing_excluded">Kişiselleştirilmiş işitme özellikleri kullanılamıyor. Bağlı AirPods destekliyorsa işitme koruması gösterilir.</string>
-    <string name="airpods_ui_battery">Pil</string>
     <string name="airpods_ui_information">Cihaz bilgileri</string>
-    <string name="airpods_ui_status">Bağlantı ve alınan durum</string>
-    <string name="airpods_ui_eq_enabled">EQ etkin</string>
     <string name="airpods_ui_quick_preference">Tercih edilen hızlı mod</string>
     <string name="airpods_ui_forget_confirm">Yalnızca Fluidify kurulumu ve tercihleri kaldırılsın mı? Android eşleştirmesi ve diğer uygulamalar korunur.</string>
     <string name="airpods_ui_cancel">Vazgeç</string>
@@ -261,12 +219,6 @@
     <string name="airpods_ui_left_short">Sol</string>
     <string name="airpods_ui_right_short">Sağ</string>
     <string name="airpods_ui_case_short">Kutu</string>
-    <string name="airpods_ui_battery_history">%1$s · son bilinen değer %2$s · %3$s</string>
-    <string name="airpods_ui_age_unknown">Zaman bilgisi yok</string>
-    <string name="airpods_ui_age_now">Az önce</string>
-    <string name="airpods_ui_age_minutes">%1$d dk önce</string>
-    <string name="airpods_ui_age_hours">%1$d sa önce</string>
-    <string name="airpods_ui_age_days">%1$d gün önce</string>
     <string name="airpods_ui_other_apps_consent">Android izin verdiğinde otomasyonlar diğer uygulamalarda da geçerlidir.</string>
 
     <!-- playlist_improvement_strings.xml -->

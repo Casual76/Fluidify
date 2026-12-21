@@ -10,6 +10,5 @@
     <string name="airpods_stem_timeout">Vos AirPods n’ont pas répondu. Réessayez.</string>
     <string name="airpods_stem_failed">Vos AirPods n’ont pas répondu. Réessayez.</string>
     <string name="airpods_stem_closed">Vos AirPods n’ont pas répondu. Réessayez.</string>
-    <string name="airpods_stem_no_command">Aucune demande dans cette connexion. Les choix enregistrés sont des intentions locales.</string>
     <string name="airpods_stem_need_observation">En attente de vos AirPods…</string>
 </resources>

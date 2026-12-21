@@ -7,7 +7,6 @@
     <string name="like">Beğenilen Şarkılar\'a ekle</string>
     <string name="unlike">Beğenilen Şarkılar\'dan kaldır</string>
     <string name="audio_output">Ses çıkışı</string>
-    <string name="browse">Göz at</string>
     <string name="nothing_playing">Dinlemek için bir şey seç</string>
     <string name="phone_unreachable">Telefona ulaşılamıyor</string>
     <string name="phone_not_found">Telefonuna Fluidify yükle</string>
@@ -15,7 +14,6 @@
     <string name="signature_mismatch">Fluidify’ı telefondan saate yeniden yükle.</string>
     <string name="phone_outdated">Telefondaki Fluidify\'ı güncelle</string>
     <string name="watch_outdated">Bu saatteki Fluidify\'ı güncelle</string>
-    <string name="command_failed">Telefona ulaşılamadı</string>
     <string name="shuffle">Karıştır</string>
     <string name="repeat">Tekrarla</string>
     <string name="repeat_one">Bu şarkı</string>
@@ -23,9 +21,6 @@
     <string name="off">Kapalı</string>
     <string name="on">Açık</string>
     <string name="more">Diğer</string>
-    <string name="playing_on">%1$s üzerinde çalıyor</string>
-    <string name="library_soon">Kitaplığın yakında saate geliyor</string>
-    <string name="swipe_hint_more">Daha fazlası için sola kaydır</string>
     <string name="queue">Sıra</string>
     <string name="queue_empty">Sıra boş</string>
     <string name="now_playing">Çalıyor</string>
@@ -68,13 +63,10 @@
     <string name="tile_label">Fluidify oynatıcı</string>
     <string name="complication_label">Şimdi çalıyor</string>
     <string name="complication_preview_title">Şarkı adı</string>
-    <string name="watch_face_icon">Kadranda simge</string>
-    <string name="watch_face_icon_summary">Telefon çalarken</string>
     <string name="notifications_blocked">Bildirimler kapalı</string>
     <string name="phone_notifications">Telefon bildirimleri</string>
     <string name="phone_notifications_summary">Telefon bildirimleri burada da</string>
     <string name="glass_diagnostics">Cam yeniden çekimleri</string>
-    <string name="glass_diagnostics_value">toplam %1$d · %2$d/sn</string>
 
     <!-- Playing on the watch itself -->
     <string name="watch_speaker">Saat hoparlörü</string>
@@ -91,7 +83,6 @@
     <string name="speaker_allowed_summary">Kulaklık olmadan da</string>
     <string name="watch_account">Saatte oturum açık</string>
     <string name="watch_account_none">Henüz değil: ilk çalmada</string>
-    <string name="radio_on_phone">Radyoyu telefondan başlat</string>
     <string name="cellular_question">Mobil veri kullanılsın mı?</string>
     <string name="cellular_question_body">Bu saatin kendi bağlantısı var. Fluidify Wi-Fi yokken onu kullanabilir; veri paketinden düşer. Daha Fazla\'dan değiştirebilirsin.</string>
     <string name="use_mobile_data">Mobil veriyi kullan</string>

@@ -21,7 +21,6 @@
     <string name="soloist_guide_download_title">Soloist’ı indir</string>
     <string name="soloist_guide_download_message">Fluidify, Soloist’i Spotify’dan indirir ve asla dağıtmaz. Yaklaşık 13 MB. Her 90 günde bir otomatik doğrulama ve yenileme.</string>
     <string name="soloist_guide_download_button">İndir</string>
-    <string name="soloist_guide_downloading">Soloist indiriliyor…</string>
     <string name="soloist_guide_downloaded">İndirildi ve kontrol edildi.</string>
     <plurals name="soloist_guide_downloaded_days">
         <item quantity="one">İndirildi ve kontrol edildi: sürüm %1$s, %2$d gün daha çalışır.</item>

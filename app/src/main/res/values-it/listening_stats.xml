@@ -2,7 +2,6 @@
 <resources>
     <string name="listening_stats_title">Statistiche di ascolto</string>
     <string name="listening_stats_entry">Il tuo mese in musica</string>
-    <string name="listening_stats_subtitle">Un riepilogo mensile della cronologia salvata per questo account</string>
     <string name="listening_stats_demo">DEMO · Dati inventati</string>
     <string name="listening_stats_previous">Mese precedente</string>
     <string name="listening_stats_next">Mese successivo</string>
@@ -32,17 +31,10 @@
         <item quantity="other">Minuti su questo dispositivo</item>
     </plurals>
     <string name="listening_stats_minutes_detail">Conta il tempo ascoltato in Fluidify. Spotify non dice quanto hai ascoltato altrove.</string>
-    <string name="listening_stats_under_minute">Meno di un minuto locale misurato. La durata delle sole osservazioni Spotify è sconosciuta. I record riconciliati contano una volta.</string>
     <string name="listening_stats_coverage">Fonti e copertura</string>
     <string name="listening_stats_partial">Cronologia parziale</string>
-    <string name="listening_stats_partial_detail">Ascolti locali qualificati e osservazioni recenti Spotify importate manualmente. Nessuna fonte dimostra un mese completo; gli intervalli mancanti sono sconosciuti.</string>
-    <string name="listening_stats_range">Intervallo: %1$s incluso → %2$s escluso\nFuso orario: %3$s</string>
     <string name="listening_stats_recording_on">Registrazione locale accesa ora</string>
     <string name="listening_stats_recording_off">Registrazione locale spenta ora</string>
-    <string name="listening_stats_recording_detail">È la scelta attuale, non una prova di registrazione continua durante il mese.</string>
-    <string name="listening_stats_sources">Provenienza degli ascolti</string>
-    <string name="listening_stats_sources_counts">%1$s totali · %2$s locali qualificati (riconciliati inclusi) · %3$s solo Spotify</string>
-    <string name="listening_stats_loaded">Lettura dei dati locali: %1$s</string>
     <string name="listening_stats_receipts">Importazioni Spotify recenti</string>
     <string name="listening_stats_receipts_detail">Le tue ultime 3 importazioni, di qualsiasi mese.</string>
     <string name="listening_stats_no_imports">Ancora nessuna importazione</string>
@@ -58,7 +50,6 @@
     <string name="listening_stats_reload">Aggiorna</string>
     <string name="listening_stats_settings">Controlli della cronologia</string>
     <string name="listening_stats_settings_detail">Registrazione, importazione manuale ed eliminazione nelle Impostazioni</string>
-    <string name="listening_stats_page_title">Il tuo mese in musica</string>
     <string name="listening_stats_partial_short">Riepilogo parziale</string>
     <string name="listening_stats_details">Come leggere il riepilogo</string>
     <string name="listening_stats_details_subtitle">Fonti e significato dei numeri</string>

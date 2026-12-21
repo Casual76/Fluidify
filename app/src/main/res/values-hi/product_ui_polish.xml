@@ -6,5 +6,4 @@
     <string name="listening_stats_local_source">इस फ़ोन पर, Spotify में भी मौजूद गानों सहित</string>
     <string name="listening_stats_spotify_source">सिर्फ़ Spotify से</string>
     <string name="listening_stats_calculation">आँकड़े कैसे निकाले जाते हैं</string>
-    <string name="listening_stats_period">अवधि और डेटा अपडेट</string>
 </resources>

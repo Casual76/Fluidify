@@ -2,7 +2,6 @@
 <resources>
     <string name="listening_stats_title">Dinleme istatistikleri</string>
     <string name="listening_stats_entry">Müzikle geçen ayınız · yerel geçmiş</string>
-    <string name="listening_stats_subtitle">Bu hesap için kaydedilen geçmişin aylık özeti</string>
     <string name="listening_stats_demo">DEMO · Kurgusal veriler</string>
     <string name="listening_stats_previous">Önceki ay</string>
     <string name="listening_stats_next">Sonraki ay</string>
@@ -32,17 +31,10 @@
         <item quantity="other">Ölçülen yerel dakika</item>
     </plurals>
     <string name="listening_stats_minutes_detail">Fluidify’da dinlenen süre sayılır. Spotify başka yerde ne kadar dinlediğini bildirmez.</string>
-    <string name="listening_stats_under_minute">Bir dakikadan az yerel süre ölçüldü. Yalnızca Spotify gözlemlerinin süresi bilinmez. Eşleştirilen kayıtlar bir kez sayılır.</string>
     <string name="listening_stats_coverage">Kaynaklar ve kapsam</string>
     <string name="listening_stats_partial">Kısmi geçmiş</string>
-    <string name="listening_stats_partial_detail">Nitelikli yerel dinlemeler ve elle içe aktarılan son Spotify gözlemleri. Hiçbir kaynak tam ayı kanıtlamaz; boşluklar bilinmez.</string>
-    <string name="listening_stats_range">Aralık: %1$s dahil → %2$s hariç\nSaat dilimi: %3$s</string>
     <string name="listening_stats_recording_on">Yerel kayıt şu anda açık</string>
     <string name="listening_stats_recording_off">Yerel kayıt şu anda kapalı</string>
-    <string name="listening_stats_recording_detail">Bu, geçerli ayardır; ay boyunca kesintisiz kayıt yapıldığının kanıtı değildir.</string>
-    <string name="listening_stats_sources">Dinlemelerin kaynağı</string>
-    <string name="listening_stats_sources_counts">%1$s toplam · %2$s nitelikli yerel (eşleştirilenler dahil) · %3$s yalnızca Spotify</string>
-    <string name="listening_stats_loaded">Yerel verilerin okunma zamanı: %1$s</string>
     <string name="listening_stats_receipts">Son Spotify içe aktarmaları</string>
     <string name="listening_stats_receipts_detail">Herhangi bir aya ait son 3 içe aktarman.</string>
     <string name="listening_stats_no_imports">Henüz içe aktarma yok</string>
@@ -58,7 +50,6 @@
     <string name="listening_stats_reload">Yenile</string>
     <string name="listening_stats_settings">Geçmiş denetimleri</string>
     <string name="listening_stats_settings_detail">Ayarlar’da kayıt, elle içe aktarma ve silme</string>
-    <string name="listening_stats_page_title">Müzikle geçen ayınız</string>
     <string name="listening_stats_partial_short">Kısmi özet</string>
     <string name="listening_stats_details">Bu özet hakkında</string>
     <string name="listening_stats_details_subtitle">Kaynaklar ve sayıların anlamı</string>

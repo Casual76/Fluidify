@@ -8,8 +8,6 @@
     <string name="wf_root_queue_unknown">अवधि उपलब्ध नहीं है</string>
     <string name="wf_root_enqueue_album">एल्बम कतार में जोड़ें</string>
     <string name="wf_root_enqueue_collection">कतार में जोड़ें</string>
-    <string name="wf_root_queue_loading">गाने लोड हो रहे हैं…</string>
     <string name="wf_root_queue_added">कतार में जोड़ा गया</string>
     <string name="wf_root_queue_failed">कतार में नहीं जोड़ा जा सका। फिर कोशिश करें।</string>
-    <string name="wf_root_queue_empty">जोड़ने के लिए कोई गाना उपलब्ध नहीं है</string>
 </resources>

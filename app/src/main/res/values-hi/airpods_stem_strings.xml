@@ -10,6 +10,5 @@
     <string name="airpods_stem_timeout">आपके AirPods से कोई जवाब नहीं मिला। फिर कोशिश करें।</string>
     <string name="airpods_stem_failed">आपके AirPods से कोई जवाब नहीं मिला। फिर कोशिश करें।</string>
     <string name="airpods_stem_closed">आपके AirPods से कोई जवाब नहीं मिला। फिर कोशिश करें।</string>
-    <string name="airpods_stem_no_command">इस कनेक्शन में कोई अनुरोध नहीं किया गया। सहेजे गए विकल्प केवल स्थानीय मंशा हैं।</string>
     <string name="airpods_stem_need_observation">आपके AirPods का इंतज़ार है…</string>
 </resources>

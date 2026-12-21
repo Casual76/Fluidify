@@ -2,7 +2,6 @@
 <resources>
     <string name="listening_stats_title">Listening stats</string>
     <string name="listening_stats_entry">Your month in music</string>
-    <string name="listening_stats_subtitle">A monthly view of the history saved for this account</string>
     <string name="listening_stats_demo">DEMO · Fictional data</string>
     <string name="listening_stats_previous">Previous month</string>
     <string name="listening_stats_next">Next month</string>
@@ -32,17 +31,10 @@
         <item quantity="other">Minutes on this device</item>
     </plurals>
     <string name="listening_stats_minutes_detail">Counts time played in Fluidify. Spotify doesn’t report how long you listened elsewhere.</string>
-    <string name="listening_stats_under_minute">Less than one local minute measured. Spotify-only duration is unknown. Reconciled observations count once.</string>
     <string name="listening_stats_coverage">Sources and coverage</string>
     <string name="listening_stats_partial">Partial history</string>
-    <string name="listening_stats_partial_detail">Local qualified listens and manually imported Spotify recent observations. Neither source establishes a complete month; gaps are unknown.</string>
-    <string name="listening_stats_range">Query: %1$s inclusive → %2$s exclusive\nTime zone: %3$s</string>
     <string name="listening_stats_recording_on">Local recording is on now</string>
     <string name="listening_stats_recording_off">Local recording is off now</string>
-    <string name="listening_stats_recording_detail">This is the current setting, not proof of continuous recording throughout this month.</string>
-    <string name="listening_stats_sources">Listen provenance</string>
-    <string name="listening_stats_sources_counts">%1$s total · %2$s local qualified (including reconciled) · %3$s Spotify only</string>
-    <string name="listening_stats_loaded">Local snapshot read: %1$s</string>
     <string name="listening_stats_receipts">Recent Spotify imports</string>
     <string name="listening_stats_receipts_detail">Your last 3 imports, from any month.</string>
     <string name="listening_stats_no_imports">No imports yet</string>
@@ -58,7 +50,6 @@
     <string name="listening_stats_reload">Refresh</string>
     <string name="listening_stats_settings">History controls</string>
     <string name="listening_stats_settings_detail">Recording, manual import and deletion in Settings</string>
-    <string name="listening_stats_page_title">Your month in music</string>
     <string name="listening_stats_partial_short">Partial recap</string>
     <string name="listening_stats_details">About this recap</string>
     <string name="listening_stats_details_subtitle">Sources and how your listening is counted</string>

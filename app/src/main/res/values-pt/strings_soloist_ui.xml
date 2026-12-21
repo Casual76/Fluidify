@@ -21,7 +21,6 @@
     <string name="soloist_guide_download_title">Baixar o Soloist</string>
     <string name="soloist_guide_download_message">O Fluidify baixa o Soloist do Spotify e nunca o distribui. Cerca de 13 MB. Verificação e renovação automáticas a cada 90 dias.</string>
     <string name="soloist_guide_download_button">Baixar</string>
-    <string name="soloist_guide_downloading">Baixando o Soloist…</string>
     <string name="soloist_guide_downloaded">Baixado e verificado.</string>
     <plurals name="soloist_guide_downloaded_days">
         <item quantity="one">Baixado e verificado: versão %1$s, funciona por mais %2$d dia.</item>

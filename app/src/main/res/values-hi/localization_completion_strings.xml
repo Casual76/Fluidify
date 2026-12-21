@@ -51,7 +51,6 @@
     <string name="airpods_ui_saved_off">बंद</string>
     <string name="airpods_ui_saved_ready">चालू</string>
     <string name="airpods_ui_saved_blocked">चालू · %1$s</string>
-    <string name="airpods_ui_host_observational">सहेजी गई प्राथमिकताएँ, जो ईयरबड में बातचीत की पहचान की सेटिंग से अलग हैं।</string>
     <string name="airpods_ui_summary_media">मीडिया</string>
     <string name="airpods_ui_summary_background">बैकग्राउंड</string>
     <string name="airpods_ui_summary_other_apps">दूसरे ऐप</string>
@@ -67,11 +66,8 @@
     <string name="airpods_host_absent">इस फ़ोन पर AirPods कंट्रोल उपलब्ध नहीं हैं।</string>
     <string name="airpods_host_storage">आपके AirPods की सेटिंग पढ़ी नहीं जा सकीं।</string>
     <string name="airpods_host_requirements">पहले अपने AirPods चुनें और अनुमतियाँ दें।</string>
-    <string name="airpods_host_information">मिली हुई जानकारी इस पेज पर दिखाई जाती है। जानकारी को अलग से रीफ़्रेश करना उपलब्ध नहीं है।</string>
-    <string name="airpods_host_diagnostics">चलते समय रनटाइम संवेदनशील जानकारी हटाए गए इवेंट की एक सीमित सूची रखता है, जो सिर्फ़ इसी प्रोसेस में रहती है। अलग रिकॉर्डिंग सत्र नहीं है।</string>
     <string name="airpods_host_disconnect">ऑडियो अपने-आप डिस्कनेक्ट करने के लिए सिस्टम की ऐसी पहुँच चाहिए जो सामान्य ऐप को नहीं मिलती। Bluetooth सेटिंग का इस्तेमाल करें।</string>
     <string name="airpods_host_candidate">पेयर किया गया डिवाइस %1$d</string>
-    <string name="airpods_host_label_only">Bluetooth नाम सिर्फ़ एक लेबल है; चुने हुए डिवाइस का स्पष्ट रूप से सत्यापन करें।</string>
     <string name="airpods_host_stale">कुछ बदल गया है। फिर कोशिश करें।</string>
     <string name="airpods_host_rejected">यह नहीं हो पाया। फिर कोशिश करें।</string>
     <string name="airpods_host_platform_failure">Android यह कार्रवाई पूरी नहीं कर सका। अनुमतियाँ जाँचें और फिर कोशिश करें।</string>
@@ -79,41 +75,23 @@
 
     <!-- airpods_strings.xml -->
     <string name="airpods_feature_title">AirPods</string>
-    <string name="airpods_feature_complete_settings">AirPods की सभी सेटिंग</string>
-    <string name="airpods_feature_enable">AirPods कंट्रोल चालू करें</string>
-    <string name="airpods_feature_enable_summary">पेयर किए गए अपने AirPods को Fluidify से नियंत्रित करें।</string>
-    <string name="airpods_feature_automations_enable">ऑटोमेशन चालू करें</string>
-    <string name="airpods_feature_automations_summary">दूसरे ऐप में भी कान में लगे होने की पहचान और बातचीत के कंट्रोल इस्तेमाल करें, Fluidify के बैकग्राउंड में होने पर भी।</string>
     <string name="airpods_feature_stop">कंट्रोल और ऑटोमेशन बंद करें</string>
-    <string name="airpods_feature_resume">AirPods कंट्रोल फिर चालू करें</string>
-    <string name="airpods_feature_setup">AirPods सेटअप करें</string>
-    <string name="airpods_feature_select_device">पेयर किए गए AirPods चुनें</string>
     <string name="airpods_feature_no_candidates">कोई पेयर किए गए AirPods नहीं मिले। पहले Android की Bluetooth सेटिंग में उन्हें पेयर करें।</string>
     <string name="airpods_feature_connected">कनेक्ट हैं</string>
     <string name="airpods_feature_disconnected">कनेक्ट नहीं हैं</string>
     <string name="airpods_feature_connecting">कनेक्ट हो रहा है…</string>
     <string name="airpods_feature_controls_unavailable">कंट्रोल उपलब्ध नहीं हैं</string>
-    <string name="airpods_feature_verification_needed">अभी सत्यापित नहीं हैं</string>
-    <string name="airpods_feature_applying">लागू हो रहा है…</string>
-    <string name="airpods_feature_not_confirmed">बदलाव की पुष्टि नहीं हुई</string>
-    <string name="airpods_feature_retry">फिर कोशिश करें</string>
-    <string name="airpods_feature_manual_restart">खुद दोबारा चालू करना ज़रूरी है</string>
     <string name="airpods_feature_stopped">बंद है</string>
-    <string name="airpods_feature_unknown">उपलब्ध नहीं है</string>
-    <string name="airpods_feature_historical">पिछला अपडेट: %1$s</string>
     <string name="airpods_feature_left">बायाँ</string>
     <string name="airpods_feature_right">दायाँ</string>
     <string name="airpods_feature_case">केस</string>
-    <string name="airpods_feature_charging">चार्ज हो रहा है</string>
     <string name="airpods_feature_percent">%1$d%%</string>
     <string name="airpods_feature_battery_accessibility">%1$s की बैटरी: %2$d%%</string>
     <string name="airpods_feature_mode_off">बंद</string>
     <string name="airpods_feature_mode_anc">शोर कम करना</string>
     <string name="airpods_feature_mode_transparency">पारदर्शिता</string>
     <string name="airpods_feature_mode_adaptive">अनुकूलनीय</string>
-    <string name="airpods_feature_preferred_mode">पसंदीदा त्वरित मोड</string>
     <string name="airpods_feature_connect">कनेक्ट करें</string>
-    <string name="airpods_feature_disconnect_controls">कंट्रोल डिस्कनेक्ट करें</string>
     <string name="airpods_feature_forget">Fluidify से हटाएँ</string>
     <string name="airpods_feature_forget_summary">Fluidify से AirPods का सेटअप और प्राथमिकताएँ हटाएँ। Android की पेयरिंग बनी रहेगी।</string>
     <string name="airpods_feature_open_bluetooth">Bluetooth सेटिंग खोलें</string>
@@ -121,24 +99,17 @@
     <string name="airpods_feature_bluetooth_access_summary">Fluidify को चुने हुए पेयर किए गए AirPods से कनेक्ट होने और उन्हें नियंत्रित करने की अनुमति दें।</string>
     <string name="airpods_feature_media_access">मीडिया कंट्रोल के लिए सूचनाओं की पहुँच</string>
     <string name="airpods_feature_media_access_summary">दूसरे ऐप के मीडिया सत्र देखने के लिए Android सूचनाओं की पहुँच माँगता है। Fluidify उनके प्लेबैक कंट्रोल इस्तेमाल करता है और सूचनाओं की सामग्री न पढ़ता है, न सहेजता है।</string>
-    <string name="airpods_feature_permission_required">अनुमति ज़रूरी है</string>
     <string name="airpods_feature_companion_setup">बैकग्राउंड में दोबारा कनेक्ट करना</string>
     <string name="airpods_feature_companion_summary">इन AirPods को Android के ज़रिए Fluidify से जोड़ें, ताकि समर्थन मिलने पर बैकग्राउंड में दोबारा कनेक्ट हो सकें।</string>
     <string name="airpods_feature_exclusive_summary">AirPods को कंट्रोल करने के लिए एक बार में सिर्फ़ एक ऐप इस्तेमाल करें, जैसे Fluidify या LibrePods।</string>
-    <string name="airpods_feature_local_controls">ये कंट्रोल आपके इस डिवाइस से जुड़े AirPods पर असर डालते हैं।</string>
-    <string name="airpods_feature_remote_audio">संगीत किसी दूसरे डिवाइस पर चल रहा है।</string>
-    <string name="airpods_feature_tracking_alternate">सिर की गतिविधि की ट्रैकिंग के वैकल्पिक पैकेट</string>
-    <string name="airpods_feature_tracking_compatibility">सिर की गतिविधि की ट्रैकिंग की संगतता</string>
     <string name="airpods_feature_device_group">डिवाइस</string>
     <string name="airpods_feature_audio_group">ऑडियो</string>
     <string name="airpods_feature_controls_group">कंट्रोल और इशारे</string>
     <string name="airpods_feature_calls_group">कॉल और माइक्रोफ़ोन</string>
     <string name="airpods_feature_accessibility_group">दबाकर रखें</string>
-    <string name="airpods_feature_protection_group">सुरक्षा और चार्जिंग</string>
     <string name="airpods_feature_automations_group">ऑटोमेशन</string>
     <string name="airpods_feature_service_group">सेवा और अनुमतियाँ</string>
     <string name="airpods_feature_diagnostics_group">जाँच की जानकारी</string>
-    <string name="airpods_feature_advanced">उन्नत</string>
     <string name="airpods_feature_settings_accessibility">AirPods कंट्रोल खोलें</string>
     <string name="airpods_feature_setting_aacp_mic_mode">माइक्रोफ़ोन की तरफ़</string>
     <string name="airpods_feature_setting_aacp_double_click_interval">दबाने की गति</string>
@@ -181,12 +152,9 @@
 
     <!-- airpods_ui_strings.xml -->
     <string name="airpods_ui_unknown">अभी पता नहीं है</string>
-    <string name="airpods_ui_candidate">आज़माने के लिए एक सेटिंग चुनें</string>
     <string name="airpods_ui_pending">लागू हो रहा है… पुष्टि का इंतज़ार है</string>
     <string name="airpods_ui_not_confirmed">पुष्टि नहीं मिली। फिर कोशिश करें।</string>
-    <string name="airpods_ui_observed">मौजूदा सेटिंग</string>
     <string name="airpods_ui_unavailable">यह सेटिंग इस्तेमाल करने के लिए अपने AirPods कनेक्ट करें</string>
-    <string name="airpods_ui_excluded">इस मॉडल पर लागू नहीं है</string>
     <string name="airpods_ui_apply">लागू करें</string>
     <string name="airpods_ui_on">चालू</string>
     <string name="airpods_ui_off">बंद</string>
@@ -200,9 +168,7 @@
     <string name="airpods_ui_longest">सबसे ज़्यादा देर</string>
     <string name="airpods_ui_flipped">एक बार दबाएँ: कॉल समाप्त · दो बार: म्यूट</string>
     <string name="airpods_ui_normal">एक बार दबाएँ: म्यूट · दो बार: कॉल समाप्त</string>
-    <string name="airpods_ui_setup">सेटअप और सेवा</string>
     <string name="airpods_ui_verify">चुनी हुई जोड़ी का सत्यापन करें</string>
-    <string name="airpods_ui_choose">पेयर किए गए AirPods खुद चुनें</string>
     <string name="airpods_ui_enable">कंट्रोल चालू करें</string>
     <string name="airpods_ui_disable">कंट्रोल बंद करें</string>
     <string name="airpods_ui_stop">AirPods सेवा बंद करें</string>
@@ -220,14 +186,10 @@
     <string name="airpods_ui_alternate_packets">गतिविधि की वैकल्पिक रीडिंग</string>
     <string name="airpods_ui_disconnect_unworn">न पहने होने पर डिस्कनेक्ट करें</string>
     <string name="airpods_ui_local_note">इस फ़ोन पर सहेजा गया</string>
-    <string name="airpods_ui_background_note">स्पष्ट रूप से पहुँच की अनुमति देना ज़रूरी है। Android बैकग्राउंड में शुरू होने से रोक सकता है; उपलब्ध न होने पर खुद दोबारा कनेक्ट करें।</string>
     <string name="airpods_ui_gate">ऑडियो पहले की तरह काम करता है।</string>
     <string name="airpods_ui_aacp_error">ऑडियो कनेक्ट है, कंट्रोल उपलब्ध नहीं</string>
     <string name="airpods_ui_quick">AirPods के त्वरित कंट्रोल</string>
-    <string name="airpods_ui_quick_action">शोर नियंत्रण बदलें</string>
     <string name="airpods_ui_full">AirPods की सभी सेटिंग</string>
-    <string name="airpods_ui_rx_time">%1$d ms पर मिला</string>
-    <string name="airpods_ui_historical">पुराना रिकॉर्ड · %1$d ms · %2$s</string>
     <string name="airpods_ui_low">बास</string>
     <string name="airpods_ui_mid">मिड</string>
     <string name="airpods_ui_high">ट्रेबल</string>
@@ -247,11 +209,7 @@
     <string name="airpods_ui_delete">जाँच की जानकारी मिटाएँ</string>
     <string name="airpods_ui_collect">जाँच की जानकारी इकट्ठा करना शुरू करें</string>
     <string name="airpods_ui_collect_stop">जाँच की जानकारी इकट्ठा करना बंद करें</string>
-    <string name="airpods_ui_hearing_excluded">निजी श्रवण सुविधाएँ उपलब्ध नहीं हैं। जुड़े हुए AirPods में समर्थित होने पर श्रवण सुरक्षा दिखाई देती है।</string>
-    <string name="airpods_ui_battery">बैटरी</string>
     <string name="airpods_ui_information">डिवाइस की जानकारी</string>
-    <string name="airpods_ui_status">कनेक्शन और डिवाइस से मिली स्थिति</string>
-    <string name="airpods_ui_eq_enabled">EQ चालू है</string>
     <string name="airpods_ui_quick_preference">पसंदीदा त्वरित मोड</string>
     <string name="airpods_ui_forget_confirm">सिर्फ़ Fluidify का सेटअप और प्राथमिकताएँ हटाएँ? Android की पेयरिंग और दूसरे ऐप बने रहेंगे।</string>
     <string name="airpods_ui_cancel">रद्द करें</string>
@@ -261,12 +219,6 @@
     <string name="airpods_ui_left_short">बायाँ</string>
     <string name="airpods_ui_right_short">दायाँ</string>
     <string name="airpods_ui_case_short">केस</string>
-    <string name="airpods_ui_battery_history">%1$s · आखिरी ज्ञात मान %2$s · %3$s</string>
-    <string name="airpods_ui_age_unknown">समय उपलब्ध नहीं है</string>
-    <string name="airpods_ui_age_now">अभी-अभी</string>
-    <string name="airpods_ui_age_minutes">%1$d मिनट पहले</string>
-    <string name="airpods_ui_age_hours">%1$d घंटे पहले</string>
-    <string name="airpods_ui_age_days">%1$d दिन पहले</string>
     <string name="airpods_ui_other_apps_consent">Android अनुमति दे तो ऑटोमेशन दूसरे ऐप पर भी लागू होते हैं।</string>
 
     <!-- playlist_improvement_strings.xml -->

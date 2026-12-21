@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wf_i14_title">Cronologia ascolti</string>
-    <string name="wf_i14_library_detail">I tuoi ascolti conservati</string>
     <string name="wf_i14_search">Cerca titolo o artista</string>
     <string name="wf_i14_clear">Svuota la ricerca</string>
     <string name="wf_i14_close_search">Chiudi la ricerca</string>

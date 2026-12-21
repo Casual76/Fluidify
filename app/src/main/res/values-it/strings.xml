@@ -120,7 +120,6 @@
     </plurals>
     <string name="hours_minutes">%1$dh %2$dmin</string>
     <string name="minutes_only">%1$dmin</string>
-    <string name="artist_needs_app">Per aprire un artista serve la tua applicazione Spotify, configurala in Cerca.</string>
     <string name="liked_songs_failed">Non è stato possibile leggere i Brani che ti piacciono, riprova tra poco.</string>
 
     <string name="add_to_queue">Aggiungi alla coda</string>
@@ -210,8 +209,6 @@
     <string name="later">Più tardi</string>
     <string name="needs_your_app">Per vedere tutti i dispositivi aggiungi la chiave personale in Impostazioni → Account.</string>
 
-    <string name="turn_on_search">ATTIVA LA RICERCA</string>
-    <string name="web_api_explainer">La ricerca usa le API web di Spotify, che hanno un limite di richieste per applicazione. Registra un’app nel dashboard per sviluppatori e incolla qui il suo client id: così il limite è solo tuo.</string>
     <string name="redirect_uri_note">Nell’app va aggiunto questo Redirect URI, identico:</string>
 
     <string name="onboarding_start">Inizia ad ascoltare</string>
@@ -252,8 +249,6 @@
     <string name="update_available">%1$s disponibile</string>
     <string name="update_downloading">Scarico…</string>
     <string name="update_installing">Aspetto la tua conferma</string>
-    <string name="update_needs_permission">Consenti l’installazione — tocca</string>
-    <string name="update_failed">Non adesso — tocca per riprovare</string>
     <string name="quality">Qualità audio</string>
     <string name="backend_spotify">Spotify</string>
     <string name="trending_now">Tendenze</string>
@@ -269,7 +264,6 @@
     <string name="rename">Rinomina</string>
     <string name="delete">Elimina</string>
     <string name="remove">Togli</string>
-    <string name="playlist_name">Nome della playlist</string>
     <string name="create">Crea</string>
     <string name="update_prompt">Scaricarlo e installarlo adesso?</string>
     <string name="update_prompt_size">Scaricarlo e installarlo adesso? %1$s.</string>
@@ -304,33 +298,11 @@
     <string name="radio">Radio</string>
 
     <string name="glass">Vetro</string>
-    <string name="glass_performance">Più veloce</string>
-    <string name="glass_performance_note">Una pellicola colorata, senza niente campionato da dietro. Costa quanto disegnare un rettangolo.</string>
-    <string name="glass_balanced">Bilanciato</string>
-    <string name="glass_balanced_note">Brina e rifrazione, alle intensità per cui l’app è stata disegnata.</string>
-    <string name="glass_quality">Qualità</string>
-    <string name="glass_quality_note">Brina più profonda, rifrazione più forte e colore che si separa ai bordi. La prima cosa che costa fotogrammi su un telefono impegnato.</string>
-    <string name="glass_unsupported">Questo telefono non ha la sfocatura hardware, quindi ogni superficie usa la pellicola colorata.</string>
-    <string name="glass_advanced">Regolalo tu</string>
-    <string name="glass_vibrancy">Colore</string>
-    <string name="glass_blur">Brina</string>
-    <string name="glass_refraction_depth">Profondità del bordo</string>
-    <string name="glass_refraction_amount">Curvatura</string>
-    <string name="glass_rim">Luce sul bordo</string>
-    <string name="glass_film">Pellicola</string>
-    <string name="glass_dispersion">Separazione dei colori</string>
-    <string name="glass_dispersion_note">La luce che si scompone in colori ai bordi, come nel vetro spesso.</string>
-    <string name="glass_depth">Profondità</string>
-    <string name="glass_depth_note">Fa sembrare la superficie una lastra più spessa. Sui controlli piccoli costa più di quanto si veda.</string>
-    <string name="glass_where_bar">Vetro nella barra in basso</string>
-    <string name="glass_where_mini_player">Vetro nella barra di riproduzione</string>
     <string name="glass_where_player">Vetro nel lettore</string>
-    <string name="glass_reset">Torna al profilo</string>
 
     <string name="bar_folds">La barra si richiude</string>
     <string name="delete_playlist_title">Eliminare questa playlist?</string>
     <string name="delete_playlist_message">%1$s sparirà da ogni dispositivo di questo account, e non si può tornare indietro.</string>
-    <string name="glass_indicator">Tab attiva</string>
     <string name="quality_link">Connessione</string>
     <string name="quality_link_value">%1$d kbps, quindi audio a %2$d kbps</string>
     <string name="quality_link_unknown">sconosciuta, quindi audio a %1$d kbps</string>
