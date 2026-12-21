@@ -552,3 +552,15 @@ and stays on the second: without a network every song fails, and going past each
 of them emptied the queue in silence and marked it all unavailable for the rest
 of the session. The app asks for the same song again when it may work
 (`LibrespotPlayer.onLoadFailed`). See `librespot-connect/src/not_loaded.rs`.
+
+### Fluidify · The last song, and the volume another device asks for (R-21 and R-11, 21/12)
+
+`PlayerEvent::EndOfTrack` says whether it is `early`, a crossfade's length
+before the end. With no track to follow, Spirc leaves an early one unanswered:
+it used to stop the player there and cut the last seconds of the last song. The
+player says it again, not early, when the track has really run out.
+
+`APP_OWNS_VOLUME`, set by the phone's app, keeps the samples at full scale: what
+another device asks for is told to the app, which moves the phone's own volume
+as it does for Soloist, and the app tells Spirc what the phone is at. Without
+it, as on the watch, nothing changes.

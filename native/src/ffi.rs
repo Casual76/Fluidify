@@ -429,6 +429,15 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSet
 }
 
 #[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSetConnectVolume(
+    mut env: JNIEnv,
+    _class: JClass,
+    volume: jint,
+) {
+    guard(&mut env, "SetConnectVolume", || engine::set_connect_volume(volume.clamp(0, u16::MAX as jint) as u16));
+}
+
+#[no_mangle]
 pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeVolume(
     mut env: JNIEnv,
     _class: JClass,

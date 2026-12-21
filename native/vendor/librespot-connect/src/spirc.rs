@@ -750,7 +750,7 @@ impl SpircTask {
                 volume_update = self.connect_state_volume_update.next() => unwrap! {
                     volume_update,
                     match |volume_update| match volume_update.volume.try_into() {
-                        Ok(volume) => self.set_volume(volume),
+                        Ok(volume) => self.set_volume_asked(volume, true),
                         Err(why) => error!("can't update volume, failed to parse i32 to u16: {why}")
                     }
                 },
@@ -1198,6 +1198,16 @@ impl SpircTask {
         }
 
         match event {
+            // LOCAL PATCH: early, and nothing follows (R-21). Stopping now cut the
+            // last seconds of the last song of a list; the player says it again
+            // when it has played them.
+            PlayerEvent::EndOfTrack { early: true, .. }
+                if !self.connect_state.repeat_track()
+                    && !self.connect_state.has_next_tracks(None) =>
+            {
+                debug!("the last track of the queue plays to its real end");
+                return Ok(());
+            }
             PlayerEvent::EndOfTrack { track_id, .. } => {
                 // LOCAL PATCH: only the track that is still current can end.
                 //
@@ -2064,8 +2074,12 @@ impl SpircTask {
 
         // Synchronize the volume from the mixer. This is useful on
         // systems that can switch sources from and back to librespot.
-        let current_volume = self.mixer.volume();
-        self.set_volume(current_volume);
+        // LOCAL PATCH: not where the app keeps it (APP_OWNS_VOLUME): the mixer
+        // is then at full scale whatever this device's volume is.
+        if !crate::APP_OWNS_VOLUME.load(Ordering::Relaxed) {
+            let current_volume = self.mixer.volume();
+            self.set_volume(current_volume);
+        }
     }
 
     fn handle_play_pause(&mut self) {
@@ -2484,7 +2498,27 @@ impl SpircTask {
     }
 
     fn set_volume(&mut self, volume: u16) {
-        debug!("SpircTask::set_volume({volume})");
+        self.set_volume_asked(volume, false)
+    }
+
+    /// LOCAL PATCH: `remote` when another device of the account asked for it.
+    ///
+    /// With APP_OWNS_VOLUME the volume of this device is the phone's own, moved
+    /// by the app: the samples stay at full scale, the account is told what the
+    /// phone is at, and what another device asks for goes to the app (R-11).
+    fn set_volume_asked(&mut self, volume: u16, remote: bool) {
+        debug!("SpircTask::set_volume({volume}, remote={remote})");
+
+        if crate::APP_OWNS_VOLUME.load(Ordering::Relaxed) {
+            if self.connect_state.device_info().volume != volume as u32 {
+                self.update_volume = true;
+                self.connect_state.set_volume(volume as u32);
+            }
+            if remote && self.connect_state.is_active() {
+                self.player.emit_volume_changed_event(volume);
+            }
+            return;
+        }
 
         let old_volume = self.connect_state.device_info().volume;
         let new_volume = volume as u32;

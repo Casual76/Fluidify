@@ -50,6 +50,9 @@ use crate::{NUM_CHANNELS, SAMPLE_RATE, SAMPLES_PER_SECOND};
 /// is gone does not hold the queue for a minute.
 const MAX_LOAD_ATTEMPTS: u8 = 3;
 const LOAD_RETRY_BACKOFF: Duration = Duration::from_millis(900);
+/// LOCAL PATCH: a track still playing this long after its end was announced
+/// early is one nothing follows; the shortest crossfade is as long.
+const PLAYED_ON: Duration = Duration::from_millis(900);
 
 const PRELOAD_NEXT_TRACK_BEFORE_END_DURATION_MS: u32 = 30000;
 
@@ -130,6 +133,8 @@ struct PlayerInternal {
     fade_out: Option<FadeOut>,
     /// LOCAL PATCH: the play request whose end has already been announced early.
     early_end: Option<u64>,
+    /// LOCAL PATCH: and when. See `announce_end`.
+    early_end_at: Option<Instant>,
     /// LOCAL PATCH: the play request that has been heard playing before its own
     /// fade window, and so may have its end announced early. See the use of it.
     fade_armed: Option<u64>,
@@ -280,6 +285,11 @@ pub enum PlayerEvent {
     EndOfTrack {
         play_request_id: u64,
         track_id: SpotifyUri,
+        // LOCAL PATCH: said a crossfade's length before the end, for the next
+        // track to be ready. When nothing follows there is nothing to be early
+        // for: whoever owns the queue lets the track play on, and the real end
+        // is announced as well, with false.
+        early: bool,
     },
     // The player was unable to load the requested track.
     Unavailable {
@@ -594,6 +604,7 @@ impl Player {
 
                 fade_out: None,
                 early_end: None,
+                early_end_at: None,
                 fade_armed: None,
                 short_end: None,
                 ended: None,
@@ -2204,7 +2215,8 @@ impl Future for PlayerInternal {
                             "crossfade: {position} ms of {duration} ms played,                              announcing the end of <{track_id:?}>"
                         );
                         self.early_end = Some(play_request_id);
-                        self.announce_end(track_id, play_request_id);
+                        self.early_end_at = Some(Instant::now());
+                        self.announce_end(track_id, play_request_id, true);
                     }
                 }
             }
@@ -2760,7 +2772,7 @@ impl PlayerInternal {
                 } = self.state
                 {
                     let track_id = track_id.clone();
-                    self.announce_end(track_id, play_request_id)
+                    self.announce_end(track_id, play_request_id, false)
                 } else {
                     error!("PlayerInternal handle_packet: Invalid PlayerState");
                     exit(1);
@@ -3344,7 +3356,7 @@ impl PlayerInternal {
                             warn!(
                                 "Currently loaded track is explicit, which client setting forbids -- skipping to next track."
                             );
-                            self.announce_end(track_id, play_request_id)
+                            self.announce_end(track_id, play_request_id, false)
                         }
                     }
                 }
@@ -3362,8 +3374,16 @@ impl PlayerInternal {
     /// them arrive within a fraction of a second. Whoever owns the queue obeys
     /// each one, so two announcements are two songs skipped: one heard for an
     /// instant and one not heard at all.
-    fn announce_end(&mut self, track_id: SpotifyUri, play_request_id: u64) {
-        if self.ended == Some(play_request_id) {
+    ///
+    /// Except for the last track of a queue (R-21): its early announcement is
+    /// left unanswered, so that its last seconds are heard, and the track that
+    /// is still the player's own when it runs out is really over. Told from the
+    /// two roads above by the time between them.
+    fn announce_end(&mut self, track_id: SpotifyUri, play_request_id: u64, early: bool) {
+        let played_on = !early
+            && self.early_end == Some(play_request_id)
+            && self.early_end_at.is_some_and(|at| at.elapsed() >= PLAYED_ON);
+        if self.ended == Some(play_request_id) && !played_on {
             debug!("<{track_id:?}> has already been announced as finished");
             return;
         }
@@ -3371,6 +3391,7 @@ impl PlayerInternal {
         self.send_event(PlayerEvent::EndOfTrack {
             track_id,
             play_request_id,
+            early,
         });
     }
 

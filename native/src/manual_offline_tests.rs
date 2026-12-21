@@ -141,6 +141,45 @@ async fn missing_corrupt_audio_or_key_is_terminal_without_remote_fallback_or_ret
     crate::downloads::clear_source();
 }
 
+/// As long as the music lasts, like a real output.
+struct RealTime(Arc<AtomicUsize>);
+impl Sink for RealTime {
+    fn write(&mut self, packet: AudioPacket, _: &mut Converter) -> SinkResult<()> {
+        if let AudioPacket::Samples(samples) = packet {
+            self.0.fetch_add(samples.len(), Ordering::SeqCst);
+            std::thread::sleep(Duration::from_micros(samples.len() as u64 * 1_000_000 / 88_200));
+        }
+        Ok(())
+    }
+}
+
+/// R-21 (21/12): with a crossfade the end is announced early, for the next song.
+/// When nobody answers, because nothing follows, the song plays to its real end
+/// and that is announced too.
+#[tokio::test(flavor = "current_thread")]
+async fn the_last_song_with_a_crossfade_is_heard_to_its_end() {
+    let _serial = SOURCE_TEST.lock().unwrap();
+    let temp = Temp::new(); temp.seed(); temp.bind("A", "namespace-A");
+    let authority = NetworkAuthority::new(Snapshot { revision:1, manual:true });
+    let played = Arc::new(AtomicUsize::new(0)); let sink = played.clone();
+    let config = PlayerConfig { crossfade_duration_ms: 1_000, ..config(&authority, Arc::new(AtomicUsize::new(0))) };
+    let (_, player) = crate::local_player::build(config, SessionConfig::default(), None,
+        Box::new(NoOpVolume), move || Box::new(RealTime(sink)));
+    let mut events = player.get_player_event_channel();
+    player.load(SpotifyUri::from_uri(URI).unwrap(), true, 0);
+    let mut ends = Vec::new();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while ends.last().map(|(early, _)| *early) != Some(false) {
+            if let PlayerEvent::EndOfTrack { early, .. } = events.recv().await.unwrap() {
+                ends.push((early, played.load(Ordering::SeqCst)));
+            }
+        }
+    }).await.unwrap();
+    assert_eq!(ends.iter().map(|(early, _)| *early).collect::<Vec<_>>(), [true, false]);
+    assert!(ends[1].1 > ends[0].1 + 44_100, "the last second was not heard: {ends:?}");
+    player.stop(); drop(player); crate::downloads::clear_source();
+}
+
 /// R-3, R-16 (21/12): with no session to ask, the song is tried four times by
 /// the player alone (nobody read the answer of the second try), and then it is
 /// not one the account cannot play: whoever owns the queue stays on it.

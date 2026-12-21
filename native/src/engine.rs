@@ -2048,8 +2048,15 @@ fn spawn_event_pump(
                         ..
                     } => ("position", uri_string(&track_id), position_ms as i64),
                     PlayerEvent::Stopped { track_id, .. } => ("stopped", uri_string(&track_id), 0),
-                    PlayerEvent::EndOfTrack { track_id, .. } => {
-                        ("end_of_track", uri_string(&track_id), 0)
+                    // 1 when it is said a crossfade early (NativeBridge.END_EARLY).
+                    PlayerEvent::EndOfTrack { track_id, early, .. } => {
+                        ("end_of_track", uri_string(&track_id), early as i64)
+                    }
+                    // Another device of the account moved this one's volume.
+                    PlayerEvent::VolumeChanged { volume }
+                        if librespot_connect::APP_OWNS_VOLUME.load(Ordering::Relaxed) =>
+                    {
+                        ("connect_volume", String::new(), volume as i64)
                     }
                     PlayerEvent::Loading { track_id, .. } => ("loading", uri_string(&track_id), 0),
                     // NativeBridge.SONG_UNPLAYABLE, or 0 for a song that only
@@ -2080,8 +2087,7 @@ fn spawn_event_pump(
                             0
                         },
                     ),
-                    // Volume and the session's own comings and goings are not
-                    // surfaced yet.
+                    // The session's own comings and goings are not surfaced yet.
                     _ => continue,
                 };
 
@@ -3610,6 +3616,20 @@ pub fn set_repeat(repeat_context: bool, repeat_track: bool) -> EngineResult<()> 
 /// `volume` is the raw 0..=65535 range librespot uses.
 pub fn set_volume(volume: u16) -> EngineResult<()> {
     with_engine(|e| e.mixer.set_volume(volume))
+}
+
+/// What this phone's volume is, for the account to show and for the next session
+/// to start from. Once called, the volume other devices ask for comes to the app
+/// as a `connect_volume` event and no longer touches the samples (R-11).
+pub fn set_connect_volume(volume: u16) -> EngineResult<()> {
+    librespot_connect::APP_OWNS_VOLUME.store(true, Ordering::Relaxed);
+    let mut guard = engine_lock();
+    let engine = guard.as_mut().ok_or("engine not started")?;
+    engine.recipe.connect_config.initial_volume = volume;
+    if let Some(spirc) = engine.spirc.as_ref() {
+        let _ = spirc.set_volume(volume);
+    }
+    Ok(())
 }
 
 pub fn volume() -> EngineResult<u16> {

@@ -28,6 +28,11 @@ pub static KEEP_SOUNDING: std::sync::atomic::AtomicBool = std::sync::atomic::Ato
 /// player on it (Soloist), not twice.
 pub static HIDE_DEVICE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// LOCAL PATCH (Fluidify, R-11): the app moves the phone's own volume for what
+/// another device asks of this one, as it does for Soloist, and says here what
+/// it is at. Without it (the watch) the volume is the mixer's, as upstream.
+pub static APP_OWNS_VOLUME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub use model::*;
 pub use spirc::*;
 pub use state::*;
