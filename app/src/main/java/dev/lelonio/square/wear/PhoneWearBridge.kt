@@ -830,7 +830,10 @@ class PhoneWearBridge(private val app: SquareApplication) {
         val commandAccess = session.access() // Same-binding LOCAL -> verified ONLINE may finish while binding.
         app.accountLocalData.use(commandAccess) { Unit }
         if (needsOnline) app.accountLocalData.requireOnline(commandAccess)
-        if (dev.lelonio.square.playback.SoloistFront.active.value &&
+        // A song, a list, play and pause are kept until Soloist's channel is back (R-7); these need its answer now.
+        val needsChannel = command is Command.SeekTo || command is Command.SetShuffle || command is Command.SetRepeat ||
+            command is Command.AddToQueue
+        if (needsChannel && dev.lelonio.square.playback.SoloistFront.active.value &&
             dev.lelonio.square.playback.soloist.Soloist.existing()?.engine?.status?.value?.reconnecting == true
         ) return AckErrors.CONTROLS_RECONNECTING
         when (command) {
@@ -860,7 +863,7 @@ class PhoneWearBridge(private val app: SquareApplication) {
             is Command.StartRadio -> {
                 val tree = browseTree ?: return AckErrors.PHONE_UNAVAILABLE
                 // Answered once the station is playing or known not to be, not before.
-                if (!tree.startRadioNow(player)) return AckErrors.RADIO
+                if (!tree.startRadioNow { this.player }) return AckErrors.RADIO
             }
             is Command.PlayContext -> {
                 val tracks = withContext(Dispatchers.IO) { app.spotifyBackend.tracksOf(command.contextUri) }
@@ -868,21 +871,28 @@ class PhoneWearBridge(private val app: SquareApplication) {
                 if (tracks.isEmpty()) return AckErrors.EMPTY
                 val start = command.startTrackUri?.let { uri -> tracks.indexOfFirst { it.uri == uri } }?.takeIf { it >= 0 } ?: 0
                 android.util.Log.i("SquarePlayer", "Wear selection: ${tracks.size} items at $start")
-                player.setMediaItems(
+                val tree = browseTree ?: return AckErrors.PHONE_UNAVAILABLE
+                // The player that can play it first: the one in front may be the phone's files or a video (R-2).
+                val taken = tree.playList(
+                    { this.player },
                     tracks.map { it.toQueueItem(command.contextUri, asContext = true, contextLabel = command.label) },
                     start,
-                    0,
+                    shuffle = command.shuffle,
                 )
-                player.shuffleModeEnabled = command.shuffle
-                player.prepare()
-                player.play()
+                if (!taken) return AckErrors.CONTEXT
             }
             is Command.AddToQueue -> {
                 val track = withContext(Dispatchers.IO) {
                     dev.lelonio.square.data.Catalog.tracks(listOf(command.uri)).firstOrNull()
                 } ?: return AckErrors.NOT_FOUND
                 app.accountLocalData.requireOnline(commandAccess)
-                player.addMediaItem(track.toQueueItem(playNext = true))
+                val tree = browseTree ?: return AckErrors.PHONE_UNAVAILABLE
+                try { tree.enqueue({ this.player }, track.toQueueItem(playNext = true)) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (refused: Exception) {
+                    Log.w(TAG, "not queued: ${refused.javaClass.simpleName}")
+                    return AckErrors.INTERNAL
+                }
             }
             else -> return AckErrors.UNSUPPORTED
         }
