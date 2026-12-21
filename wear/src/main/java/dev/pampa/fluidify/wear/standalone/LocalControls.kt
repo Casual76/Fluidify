@@ -35,6 +35,7 @@ import dev.pampa.fluidify.wear.protocol.RepeatMode
 import dev.pampa.fluidify.wear.protocol.SleepInfo
 import dev.pampa.fluidify.wear.protocol.TrackInfo
 import dev.pampa.fluidify.wear.protocol.artKeyOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -453,11 +454,20 @@ class LocalControls(
         if (index in 0 until it.mediaItemCount && it.getMediaItemAt(index).mediaId == uri) it.seekTo(index, 0)
     }
 
-    override fun addToQueue(uri: String) {
-        scope.launch {
-            val track = runCatching { Catalog.tracks(listOf(uri)).firstOrNull() }.getOrNull() ?: return@launch
-            withController { it.addMediaItem((it.currentMediaItemIndex + 1).coerceAtMost(it.mediaItemCount), track.toQueueItem(playNext = true)) }
+    override suspend fun addToQueue(uri: String): Boolean {
+        val track = loadTracks(uri)?.firstOrNull()
+        if (track == null) {
+            _errors.tryEmit(dev.pampa.fluidify.wear.protocol.AckErrors.NOT_FOUND)
+            return false
         }
+        val placed = CompletableDeferred<Unit>()
+        withController {
+            it.addMediaItem((it.currentMediaItemIndex + 1).coerceAtMost(it.mediaItemCount), track.toQueueItem(playNext = true))
+            placed.complete(Unit)
+        }
+        val done = withTimeoutOrNull(QUEUE_WAIT_MS) { placed.await() } != null
+        if (!done) _errors.tryEmit(dev.pampa.fluidify.wear.playback.ActivePlayback.ENGINE_FAILED)
+        return done
     }
 
     override fun startRadio() {
@@ -672,6 +682,9 @@ class LocalControls(
 
         /** How long a write waits for a resting engine to come back. */
         private const val ENGINE_WAKE_MS = 15_000L
+
+        /** How long a song waits for the watch's player to take it into the queue. */
+        private const val QUEUE_WAIT_MS = 5_000L
 
         /** Past this far into a song, "previous" starts it again rather than going back. */
         private const val RESTART_AFTER_MS = 3_000L

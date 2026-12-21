@@ -313,7 +313,7 @@ class ActivePlayback(
         front.playContext(contextUri, startTrackUri, shuffle, label)
     }
     override fun playQueueIndex(index: Int, uri: String) = front.playQueueIndex(index, uri)
-    override fun addToQueue(uri: String) = front.addToQueue(uri)
+    override suspend fun addToQueue(uri: String): Boolean = front.addToQueue(uri)
     override fun startRadio() = front.startRadio()
     override fun setVolume(level: Float, deviceId: String?) = front.setVolume(level, deviceId)
     override fun sleep(minutes: Int?, atTrackEnd: Boolean, cancel: Boolean) = front.sleep(minutes, atTrackEnd, cancel)
