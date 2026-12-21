@@ -12,7 +12,7 @@
     <string name="phone_unreachable">Phone not reachable</string>
     <string name="phone_not_found">Install Fluidify on your phone</string>
     <string name="phone_no_answer">Phone not reachable</string>
-    <string name="signature_mismatch">Install Fluidify again on the watch from the phone.</string>
+    <string name="signature_mismatch">Reinstall Fluidify from the phone</string>
     <string name="phone_outdated">Update Fluidify on your phone</string>
     <string name="watch_outdated">Update Fluidify on this watch</string>
     <string name="shuffle">Shuffle</string>

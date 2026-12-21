@@ -11,7 +11,7 @@
     <string name="phone_unreachable">Telefon nicht erreichbar</string>
     <string name="phone_not_found">Installiere Fluidify auf deinem Telefon</string>
     <string name="phone_no_answer">Telefon nicht erreichbar</string>
-    <string name="signature_mismatch">Installiere Fluidify vom Telefon aus neu auf der Uhr.</string>
+    <string name="signature_mismatch">Fluidify vom Telefon neu installieren</string>
     <string name="phone_outdated">Aktualisiere Fluidify auf deinem Telefon</string>
     <string name="watch_outdated">Aktualisiere Fluidify auf dieser Uhr</string>
     <string name="shuffle">Zufallswiedergabe</string>
@@ -147,7 +147,7 @@
     <string name="pin">Anheften</string>
     <string name="unpin">Lösen</string>
     <string name="pin_failed">Angeheftetes konnte nicht geändert werden</string>
-    <string name="update_retry_cached">Nicht installiert. Tippe für neuen Versuch</string>
+    <string name="update_retry_cached">Nicht installiert. Tippe zum Wiederholen</string>
     <string name="audio_light_title">Lichteffekte zur Musik</string>
     <string name="audio_light_note">Sanftes Leuchten am Fortschritt</string>
     <string name="errors_channel">Probleme</string>

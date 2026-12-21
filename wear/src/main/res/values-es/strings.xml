@@ -11,7 +11,7 @@
     <string name="phone_unreachable">Teléfono no accesible</string>
     <string name="phone_not_found">Instala Fluidify en tu teléfono</string>
     <string name="phone_no_answer">Teléfono no accesible</string>
-    <string name="signature_mismatch">Vuelve a instalar Fluidify en el reloj desde el teléfono.</string>
+    <string name="signature_mismatch">Reinstala Fluidify desde el teléfono</string>
     <string name="phone_outdated">Actualiza Fluidify en tu teléfono</string>
     <string name="watch_outdated">Actualiza Fluidify en este reloj</string>
     <string name="shuffle">Aleatorio</string>

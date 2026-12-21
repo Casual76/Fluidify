@@ -11,7 +11,7 @@
     <string name="phone_unreachable">फ़ोन तक पहुँच नहीं</string>
     <string name="phone_not_found">अपने फ़ोन पर Fluidify इंस्टॉल करें</string>
     <string name="phone_no_answer">फ़ोन तक पहुँच नहीं</string>
-    <string name="signature_mismatch">फ़ोन से घड़ी पर Fluidify दोबारा इंस्टॉल करें।</string>
+    <string name="signature_mismatch">फ़ोन से Fluidify दोबारा डालें</string>
     <string name="phone_outdated">अपने फ़ोन पर Fluidify अपडेट करें</string>
     <string name="watch_outdated">इस घड़ी पर Fluidify अपडेट करें</string>
     <string name="shuffle">शफ़ल</string>
@@ -147,7 +147,7 @@
     <string name="pin">पिन करें</string>
     <string name="unpin">पिन हटाएँ</string>
     <string name="pin_failed">पिन की गई सूची नहीं बदल सकी</string>
-    <string name="update_retry_cached">इंस्टॉल नहीं हुआ। फिर कोशिश के लिए टैप करें</string>
+    <string name="update_retry_cached">इंस्टॉल नहीं हुआ। दोबारा टैप करें</string>
     <string name="audio_light_title">संगीत के साथ प्रकाश प्रभाव</string>
     <string name="audio_light_note">प्रगति पर हल्की रोशनी</string>
     <string name="errors_channel">समस्याएँ</string>

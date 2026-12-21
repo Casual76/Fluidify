@@ -11,7 +11,7 @@
     <string name="phone_unreachable">Téléphone injoignable</string>
     <string name="phone_not_found">Installez Fluidify sur votre téléphone</string>
     <string name="phone_no_answer">Téléphone injoignable</string>
-    <string name="signature_mismatch">Réinstallez Fluidify sur la montre depuis le téléphone.</string>
+    <string name="signature_mismatch">Réinstallez Fluidify via le téléphone</string>
     <string name="phone_outdated">Mettez à jour Fluidify sur votre téléphone</string>
     <string name="watch_outdated">Mettez à jour Fluidify sur cette montre</string>
     <string name="shuffle">Aléatoire</string>
