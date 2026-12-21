@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airpods_ear_detection_idle">Your AirPods notice when you take them off, but Fluidify does not pause. Turn this off and on again to use it.</string>
+    <string name="airpods_ear_detection_app_open">Pauses and resumes only while Fluidify is open. Turn this off and on again to use it always.</string>
+    <string name="airpods_ear_detection_pause_only">Pauses audio when you take them off. Resuming is off.</string>
+</resources>

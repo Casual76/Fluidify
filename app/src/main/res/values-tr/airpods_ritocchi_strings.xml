@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airpods_ear_detection_idle">AirPods\'ların çıkarıldığını algılıyor ama Fluidify duraklatmıyor. Kullanmak için kapatıp yeniden aç.</string>
+    <string name="airpods_ear_detection_app_open">Yalnızca Fluidify açıkken duraklatır ve sürdürür. Her zaman kullanmak için kapatıp yeniden aç.</string>
+    <string name="airpods_ear_detection_pause_only">Çıkardığında sesi duraklatır. Sürdürme kapalı.</string>
+</resources>

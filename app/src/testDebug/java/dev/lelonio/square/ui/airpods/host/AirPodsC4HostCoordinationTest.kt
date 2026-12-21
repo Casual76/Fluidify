@@ -26,8 +26,10 @@ class AirPodsC4HostCoordinationTest {
             f.write(property, PropertyValue.Number(1))
             f.sent(property)
             val saved = f.owner.store.snapshot().getOrThrow().pairs.getValue(HostProtocolFixture.PAIR).host
-            assertFalse(saved.automationsEnabled); assertTrue(saved.earPause); assertTrue(saved.earResume)
-            assertFalse(saved.otherAppsEnabled); assertFalse(saved.fluidifyBackgroundEnabled)
+            // All that pause and resume need, and nothing else (A-2).
+            assertTrue(saved.automationsEnabled); assertTrue(saved.fluidifyBackgroundEnabled)
+            assertTrue(saved.earPause); assertTrue(saved.earResume)
+            assertFalse(saved.otherAppsEnabled); assertFalse(saved.disconnectUnworn)
             assertEquals(1, f.transport.count("04 00 04 00 09 00 0a 01 00 00 00"))
             assertNull(f.observed(property))
             assertEquals(PropertyValue.Number(1), f.host.state.value.domain.propertyEffective(property)?.value)
@@ -37,7 +39,7 @@ class AirPodsC4HostCoordinationTest {
             f.write(property, PropertyValue.Number(2))
             val off = f.owner.store.snapshot().getOrThrow().pairs.getValue(HostProtocolFixture.PAIR).host
             assertFalse(off.earPause); assertFalse(off.earResume)
-            assertFalse(off.automationsEnabled)
+            assertTrue("other features may use them", off.automationsEnabled && off.fluidifyBackgroundEnabled)
         }
     }
 

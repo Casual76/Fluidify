@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airpods_ear_detection_idle">Deine AirPods merken, wenn du sie herausnimmst, aber Fluidify pausiert nicht. Schalte dies aus und wieder ein, um es zu nutzen.</string>
+    <string name="airpods_ear_detection_app_open">Pausiert und setzt nur fort, solange Fluidify geöffnet ist. Schalte dies aus und wieder ein, um es immer zu nutzen.</string>
+    <string name="airpods_ear_detection_pause_only">Pausiert die Wiedergabe, wenn du sie herausnimmst. Das Fortsetzen ist aus.</string>
+</resources>

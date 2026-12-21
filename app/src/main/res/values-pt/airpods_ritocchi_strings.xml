@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airpods_ear_detection_idle">Seus AirPods percebem quando você os tira, mas o Fluidify não pausa. Desative e ative de novo para usar.</string>
+    <string name="airpods_ear_detection_app_open">Pausa e retoma só com o Fluidify aberto. Desative e ative de novo para usar sempre.</string>
+    <string name="airpods_ear_detection_pause_only">Pausa o áudio quando você os tira. A retomada está desativada.</string>
+</resources>

@@ -347,6 +347,8 @@ internal fun AirPodsUiState.conversationControlsEnabled(): Boolean = controlsRea
         desired?.status in setOf(DesiredStatus.QUEUED, DesiredStatus.WRITING, DesiredStatus.SENT) ->
             stringResource(R.string.airpods_state_awaiting_confirmation)
         !canToggle -> state.availability["property.${spec.property}"]?.reason ?: ""
+        checked && spec.property == CommandProperty.EAR_DETECTION_CONFIG && state.pair.earDetectionNote() != null ->
+            stringResource(state.pair.earDetectionNote()!!)
         else -> featureDescriptions[spec.catalogId]?.let { stringResource(it) } ?: ""
     }
     FluidToggleRow(

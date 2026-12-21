@@ -22,14 +22,16 @@ class AirPodsC4CoordinationTest {
         }
     }
 
-    @Test fun earGestureUpdatesBothPreferencesAtomicallyAndKeepsOtherOptIns() {
+    /** Until 21/12 the master gate and the background stayed off, and the switch did nothing. */
+    @Test fun earGestureTurnsOnAllItNeedsAtomicallyAndOnlyEndsItsOwnPreferences() {
         val old = PairSettings(host = HostSettings(conversationPause = true, conversationVolumePercent = 55,
             headGestures = true, disconnectUnworn = true))
         val enabled = mainToggleSettings(old, CommandProperty.EAR_DETECTION_CONFIG, true)
-        assertFalse(enabled.host.automationsEnabled)
         assertTrue(enabled.host.earPause); assertTrue(enabled.host.earResume)
-        assertEquals(old.host.copy(earPause = true, earResume = true), enabled.host)
-        assertFalse(enabled.host.otherAppsEnabled); assertFalse(enabled.host.fluidifyBackgroundEnabled)
+        assertEquals(old.host.copy(earPause = true, earResume = true, automationsEnabled = true,
+            fluidifyBackgroundEnabled = true), enabled.host)
+        val neverOptedIn = mainToggleSettings(PairSettings(), CommandProperty.EAR_DETECTION_CONFIG, true)
+        assertFalse(neverOptedIn.host.otherAppsEnabled); assertFalse(neverOptedIn.host.disconnectUnworn)
         val disabled = mainToggleSettings(enabled, CommandProperty.EAR_DETECTION_CONFIG, false)
         assertEquals(enabled.host.copy(earPause = false, earResume = false), disabled.host)
     }
