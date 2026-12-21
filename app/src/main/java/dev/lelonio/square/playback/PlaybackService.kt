@@ -209,15 +209,18 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun videoSelection(): SpotifyVideoMode.Selection? {
-        if (!::player.isInitialized || playerKind != PlayerKind.SPOTIFY) return null
+        // Soloist's song as well (R-10): its queue is handed to librespot before the video takes its place.
+        val onSoloist = playerKind == PlayerKind.SOLOIST
+        if (!::player.isInitialized || playerKind != PlayerKind.SPOTIFY && !onSoloist) return null
         val item = player.currentMediaItem ?: return null
         if (!item.mediaId.startsWith("spotify:")) return null
         val index = player.currentMediaItemIndex
         val timeline = player.currentTimeline
         val uid = if (index in 0 until timeline.windowCount)
             timeline.getWindow(index, androidx.media3.common.Timeline.Window()).uid else null
+        // Soloist says where it is by itself, and each word of it counts as a change of place.
         return SpotifyVideoMode.Selection(player, item.mediaId, index, uid,
-            librespot?.listeningOccurrence?.id, playbackRevision, player.playWhenReady)
+            librespot?.listeningOccurrence?.id, if (onSoloist) commandRevision else playbackRevision, player.playWhenReady)
     }
 
     private var engineStarted = false
@@ -1455,6 +1458,12 @@ class PlaybackService : MediaLibraryService() {
                         videoOwnerAlive = java.util.concurrent.atomic.AtomicBoolean(true)
                         val owner = videoOwnerAlive
                         videoNetworkOwner = { owner.get() && accountLifecycle.current(ticket) }
+                        (player as? SoloistPlayer)?.let { soloist ->
+                            // Silent, and then parked with the queue Soloist was playing: the video shows
+                            // that queue, and gives it back ([leaveVideoOwned]).
+                            soloist.pause()
+                            swapPlayerOwned(PlayerKind.SPOTIFY, restore = true)
+                        }
                         swapPlayerOwned(PlayerKind.VIDEO, restore = false)
                         if (!currentCommand()) throw CancellationException("Video command changed")
                         videoPermit.admit {
@@ -1476,29 +1485,44 @@ class PlaybackService : MediaLibraryService() {
                     if (!installed) file?.delete()
                 }
             }
-            is SpotifyVideoMode.Request.Skip, is SpotifyVideoMode.Request.Listen -> {
+            is SpotifyVideoMode.Request.Skip, is SpotifyVideoMode.Request.Listen, is SpotifyVideoMode.Request.Ended -> {
                 if (playerKind != PlayerKind.VIDEO) return
-                val wantedPlay = player.playWhenReady
                 accountLifecycle.exclusive {
                     if (!currentCommand() || playerKind != PlayerKind.VIDEO) return@exclusive
-                    SpotifyVideoMode.setEnabled(false)
-                    SpotifyVideoMode.setManifest(null)
-                    swapPlayerOwned(PlayerKind.SPOTIFY, restore = true)
-                    if (!currentCommand()) return@exclusive
-                    when (request) {
-                        is SpotifyVideoMode.Request.Skip -> {
-                            if (request.forward) player.seekToNext() else player.seekToPrevious()
-                            player.playWhenReady = wantedPlay
-                        }
-                        is SpotifyVideoMode.Request.Listen -> {
-                            player.seekTo(request.positionMs)
-                            player.playWhenReady = wantedPlay
-                        }
-                        else -> Unit
-                    }
+                    leaveVideoOwned(request, ::currentCommand)
                 }
             }
         }
+    }
+
+    /**
+     * From the video back to the song: the same one at the same place, or the
+     * one the skip or the end of the video leads to, on the player that would
+     * play it now. Soloist takes its queue back directly (R-10), without a few
+     * seconds of librespot in between.
+     */
+    private suspend fun leaveVideoOwned(request: SpotifyVideoMode.Request, current: () -> Boolean) {
+        val parked = parkedSpotify ?: return
+        val to = afterVideo(request, parked, player.currentPosition.coerceAtLeast(0), player.playWhenReady)
+        SpotifyVideoMode.setEnabled(false)
+        SpotifyVideoMode.setManifest(null)
+        val uri = if (to.index in 0 until parked.mediaItemCount) parked.getMediaItemAt(to.index).mediaId else null
+        if (uri != null && soloistLink.wantsSoloist(uri)) {
+            val items = (0 until parked.mediaItemCount).map(parked::getMediaItemAt)
+            val candidate = soloistLink.newPlayer(mainLooper)
+            try {
+                candidate.stageHandover(items, to.index, to.positionMs,
+                    SoloistPlayer.contextOf(items).takeUnless { parked.shuffleModeEnabled },
+                    parked.shuffleModeEnabled, parked.repeatMode, queue?.shuffleOrder)
+                swapPlayerOwned(PlayerKind.SOLOIST, restore = false, preparedSoloist = candidate)
+            } finally { if (player !== candidate) candidate.release() }
+            if (current() && to.play) player.play()
+            return
+        }
+        swapPlayerOwned(PlayerKind.SPOTIFY, restore = true)
+        if (!current()) return
+        player.seekTo(to.index, to.positionMs)
+        player.playWhenReady = to.play
     }
 
     private fun handOverVideoQueue(snapshot: DisplayedPlaybackQueue, selected: (androidx.media3.common.Player) -> Unit) {
@@ -1626,10 +1650,7 @@ class PlaybackService : MediaLibraryService() {
                             scope.launch {
                                 if (player !== built || playerKind != PlayerKind.VIDEO) return@launch
                                 runCatching {
-                                    playVideoRequest(
-                                        dev.lelonio.square.backend.spotify.SpotifyVideoMode
-                                            .Request.Skip(forward = true),
-                                    )
+                                    playVideoRequest(SpotifyVideoMode.Request.Ended())
                                 }.onFailure {
                                     android.util.Log.w(TAG, "after the video: $it")
                                 }
@@ -1849,22 +1870,7 @@ class PlaybackService : MediaLibraryService() {
             if (restore) restoreTimeline()
             followReverb()
             observeForSaving()
-            if (kind == PlayerKind.SOLOIST) {
-                val parked = checkNotNull(parkedSpotify)
-                if (preparedSoloist == null && !parked.isMirroring) {
-                    (player as SoloistPlayer).inheritManualQueue(parked)
-                }
-                // Trial audio is already confirmed. For a fresh selection or external
-                // transfer, only a successful write can authorize fading the old audio.
-                soloistLink.onSoloistFront(
-                    parked = parked,
-                    audible = preparedSoloist != null && preparedSoloist.playWhenReady,
-                    current = { playerKind == PlayerKind.SOLOIST && parkedSpotify === parked },
-                    fadeOutParked = { action -> audioOutput.fadeOutThen(SoloistLink.FADE_MS, action) },
-                    onTimeout = { expected -> returnFromFailedPlay(expected, "no sound after taking over") },
-                    front = player as SoloistPlayer,
-                )
-            }
+            if (kind == PlayerKind.SOLOIST) onSoloistInFront(checkNotNull(parkedSpotify), preparedSoloist)
             return
         }
 
@@ -1877,13 +1883,15 @@ class PlaybackService : MediaLibraryService() {
                 player.clearMediaItems()
             }
             runCatching { player.release() }
-            player = buildPlayer(kind)
+            playerKind = kind
+            player = preparedSoloist ?: buildPlayer(kind)
             session?.player = attachAirPodsPlayer()
             container.wearBridge.attach(session?.player ?: player)
             if (restore) restoreTimeline()
             followReverb()
             observeForSaving()
-            if (kind == PlayerKind.SOLOIST) soloistLink.onSoloistFront()
+            // From a file as from librespot (R-13): the songs queued by hand, and the way back if nothing is heard.
+            if (kind == PlayerKind.SOLOIST) onSoloistInFront(parkedEngine, preparedSoloist)
             return
         }
 
@@ -2135,6 +2143,23 @@ class PlaybackService : MediaLibraryService() {
             contextLabel = "",
             playing = here.playing,
         )
+    }
+
+    /** Soloist is the session's player, over [parked]: what goes with it whoever was in front before. */
+    private fun onSoloistInFront(parked: LibrespotPlayer, preparedSoloist: SoloistPlayer?) {
+        val front = player as SoloistPlayer
+        if (preparedSoloist == null && !parked.isMirroring) front.inheritManualQueue(parked)
+        // Trial audio is already confirmed. For a fresh selection or external
+        // transfer, only a successful write can authorize fading the old audio.
+        soloistLink.onSoloistFront(
+            parked = parked,
+            audible = preparedSoloist != null && preparedSoloist.playWhenReady,
+            current = { playerKind == PlayerKind.SOLOIST && parkedSpotify === parked },
+            fadeOutParked = { action -> audioOutput.fadeOutThen(SoloistLink.FADE_MS, action) },
+            onTimeout = { expected -> returnFromFailedPlay(expected, "no sound after taking over") },
+            front = front,
+        )
+        watchSoloist(front)
     }
 
     /**
@@ -3171,6 +3196,43 @@ class PlaybackService : MediaLibraryService() {
                 Intent(context, PlaybackService::class.java).setAction(ACTION_CONNECT)
                     .putExtra(EXTRA_NETWORK_REVISION, revision),
             )
+        }
+    }
+}
+
+/** Where the music goes on once the video is left. */
+internal data class AfterVideo(val index: Int, val positionMs: Long, val play: Boolean)
+
+/**
+ * [queue] is the player parked behind the video, with the list the listener is
+ * in. A video that ends is a song that ended (R-9): on «repeat one» it starts
+ * over, and after the last song of the list nothing plays. It used to go to the
+ * next one in the first case, and back to the middle of the same in the second.
+ */
+internal fun afterVideo(request: SpotifyVideoMode.Request, queue: Player, videoMs: Long, playing: Boolean): AfterVideo {
+    val here = queue.currentMediaItemIndex
+    val unset = androidx.media3.common.C.INDEX_UNSET
+    // Next and previous are about the list, whatever «repeat one» says of the song.
+    fun beside(forward: Boolean): Int {
+        val mode = if (queue.repeatMode == Player.REPEAT_MODE_ONE) Player.REPEAT_MODE_OFF else queue.repeatMode
+        val timeline = queue.currentTimeline
+        if (here !in 0 until timeline.windowCount) return unset
+        return if (forward) timeline.getNextWindowIndex(here, mode, queue.shuffleModeEnabled)
+            else timeline.getPreviousWindowIndex(here, mode, queue.shuffleModeEnabled)
+    }
+    return when (request) {
+        is SpotifyVideoMode.Request.Skip -> {
+            val to = beside(request.forward)
+            when {
+                to != unset -> AfterVideo(to, 0L, playing)
+                request.forward -> AfterVideo(here, videoMs, playing)
+                else -> AfterVideo(here, 0L, playing)
+            }
+        }
+        is SpotifyVideoMode.Request.Listen -> AfterVideo(here, request.positionMs.coerceAtLeast(0), playing)
+        else -> {
+            val to = if (queue.repeatMode == Player.REPEAT_MODE_ONE) here else beside(forward = true)
+            if (to != unset) AfterVideo(to, 0L, playing) else AfterVideo(here, 0L, play = false)
         }
     }
 }
