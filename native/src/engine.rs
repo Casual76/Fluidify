@@ -2052,8 +2052,10 @@ fn spawn_event_pump(
                         ("end_of_track", uri_string(&track_id), 0)
                     }
                     PlayerEvent::Loading { track_id, .. } => ("loading", uri_string(&track_id), 0),
-                    PlayerEvent::Unavailable { track_id, .. } => {
-                        ("unavailable", uri_string(&track_id), 0)
+                    // NativeBridge.SONG_UNPLAYABLE, or 0 for a song that only
+                    // did not load.
+                    PlayerEvent::Unavailable { track_id, unplayable, .. } => {
+                        ("unavailable", uri_string(&track_id), unplayable as i64)
                     }
                     // Shuffle and repeat belong to the account, so the app has
                     // to hear about them rather than only ever set them: they

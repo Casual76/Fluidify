@@ -10,6 +10,7 @@ use librespot_protocol as protocol;
 
 mod context_resolver;
 mod model;
+mod not_loaded;
 mod shuffle_vec;
 mod previous;
 mod spirc;

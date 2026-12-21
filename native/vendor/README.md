@@ -537,3 +537,18 @@ the item and handles a restart of the first song as a seek. Applying the
 three-second restart rule a second time left the same URI playing and tripped
 `watch_skip`. Incoming Connect `SkipPrev` keeps the original three-second rule.
 See `librespot-connect/src/previous.rs` and its host tests.
+
+### Fluidify · A song that did not load (R-3 and R-16, 21/12)
+
+Two changes for a network that goes away.
+
+The retry of a failed load was never looked at: the player put a new loader in
+place and went to sleep with nobody to wake it, so a song that failed once
+loaded for ever, until the next command. `player.rs` goes around once more.
+
+`PlayerEvent::Unavailable` now says whether the catalogue refused the song
+(`unplayable`) or it only did not load. Spirc goes past the first, as upstream,
+and stays on the second: without a network every song fails, and going past each
+of them emptied the queue in silence and marked it all unavailable for the rest
+of the session. The app asks for the same song again when it may work
+(`LibrespotPlayer.onLoadFailed`). See `librespot-connect/src/not_loaded.rs`.

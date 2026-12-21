@@ -1325,6 +1325,17 @@ impl SpircTask {
                 self.handle_preload_next_track();
                 return Ok(());
             }
+            // LOCAL PATCH: a song that did not load is not a song that cannot be
+            // played. Without a network every song fails, and going past each of
+            // them ran the queue out in silence, all of it marked unavailable for
+            // the rest of the session. The app, which knows the network, asks for
+            // the same song again (LibrespotPlayer.onLoadFailed); see not_loaded.rs.
+            PlayerEvent::Unavailable { track_id, unplayable, .. }
+                if !crate::not_loaded::goes_past(unplayable) =>
+            {
+                warn!("<{track_id:?}> did not load: staying on it");
+                return Ok(());
+            }
             PlayerEvent::Unavailable { track_id, .. } => {
                 self.handle_unavailable(&track_id)?;
                 if self.connect_state.current_track(|t| &t.uri) == &track_id.to_uri()? {

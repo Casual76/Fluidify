@@ -285,6 +285,10 @@ pub enum PlayerEvent {
     Unavailable {
         play_request_id: u64,
         track_id: SpotifyUri,
+        // LOCAL PATCH: whether the catalogue says this account cannot play it.
+        // False for a song that did not load (no network, no answer, no key):
+        // it says nothing of the song, and is no reason to go past it.
+        unplayable: bool,
     },
     // The mixer volume was set to a new level.
     VolumeChanged {
@@ -1082,7 +1086,12 @@ impl PlayerState {
 }
 
 #[derive(Debug)]
-enum LoadFailure { Failed, NetworkDenied }
+enum LoadFailure {
+    Failed,
+    NetworkDenied,
+    /// LOCAL PATCH: the catalogue answered, and this account cannot play the song.
+    Unplayable,
+}
 
 struct PlayerTrackLoader {
     network: librespot_core::network::NetworkLease,
@@ -1093,9 +1102,16 @@ struct PlayerTrackLoader {
     /// start on the next one. Only the former tells `audio_key` that a
     /// listener is waiting, so a refused preload says nothing.
     for_playback: bool,
+    /// LOCAL PATCH: set once the catalogue has said that this account cannot
+    /// play the song, as opposed to the many ways a load fails on its way.
+    unplayable: std::sync::atomic::AtomicBool,
 }
 
 impl PlayerTrackLoader {
+    fn refused_by_the_catalogue(&self) {
+        self.unplayable.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
     async fn find_available_alternative(
         &self,
         session: &Session,
@@ -1103,6 +1119,7 @@ impl PlayerTrackLoader {
     ) -> Option<AudioItem> {
         if let Err(e) = audio_item.availability {
             error!("Track is unavailable: {e}");
+            self.refused_by_the_catalogue();
             None
         } else if !audio_item.files.is_empty() {
             Some(audio_item)
@@ -1121,6 +1138,7 @@ impl PlayerTrackLoader {
                 .await
         } else {
             error!("Track should be available, but no alternatives found.");
+            self.refused_by_the_catalogue();
             None
         }
     }
@@ -1460,6 +1478,7 @@ impl PlayerTrackLoader {
                         "<{}> is not available in any supported format",
                         audio_item.name
                     );
+                    self.refused_by_the_catalogue();
                     return None;
                 }
             };
@@ -1906,13 +1925,18 @@ impl Future for PlayerInternal {
                                     start_playback,
                                     loader,
                                 };
+                                // Around once more, so that the new loader is
+                                // looked at. Left for later it had nobody to
+                                // wake the player when it was done, and the
+                                // retry was only read at the next command: a
+                                // song that failed once loaded for ever (R-3).
+                                all_futures_completed_or_not_ready = false;
                             } else {
-                                error!(
-                                    "Skipping to next track, unable to load track <{track_id:?}>: {e:?}"
-                                );
+                                error!("Unable to load track <{track_id:?}>: {e:?}");
                                 self.send_event(PlayerEvent::Unavailable {
                                     track_id,
                                     play_request_id,
+                                    unplayable: matches!(e, LoadFailure::Unplayable),
                                 })
                             }
                         }
@@ -3428,6 +3452,7 @@ impl PlayerInternal {
             config: self.config.clone(),
             local_file_lookup: self.local_file_lookup.clone(),
             for_playback,
+            unplayable: std::sync::atomic::AtomicBool::new(false),
         };
 
         let (result_tx, result_rx) = oneshot::channel();
@@ -3444,6 +3469,9 @@ impl PlayerInternal {
                 let result = match data {
                     Some(data) => Ok(data),
                     None if loader.network.check().is_err() => Err(LoadFailure::NetworkDenied),
+                    None if loader.unplayable.load(std::sync::atomic::Ordering::Relaxed) => {
+                        Err(LoadFailure::Unplayable)
+                    }
                     None => Err(LoadFailure::Failed),
                 };
                 let _ = result_tx.send(result);

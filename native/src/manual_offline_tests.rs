@@ -141,6 +141,31 @@ async fn missing_corrupt_audio_or_key_is_terminal_without_remote_fallback_or_ret
     crate::downloads::clear_source();
 }
 
+/// R-3, R-16 (21/12): with no session to ask, the song is tried four times by
+/// the player alone (nobody read the answer of the second try), and then it is
+/// not one the account cannot play: whoever owns the queue stays on it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_song_that_only_did_not_load_is_not_called_unplayable() {
+    let _serial = SOURCE_TEST.lock().unwrap();
+    crate::downloads::clear_source();
+    let authority = NetworkAuthority::new(Snapshot { revision:1, manual:false });
+    let remote = Arc::new(AtomicUsize::new(0));
+    let pcm = Arc::new(AtomicUsize::new(0)); let sink = pcm.clone();
+    let (_, player) = crate::local_player::build(config(&authority, remote.clone()),
+        SessionConfig::default(), None, Box::new(NoOpVolume), move || Box::new(Pcm(sink)));
+    let mut events = player.get_player_event_channel();
+    player.load(SpotifyUri::from_uri(URI).unwrap(), true, 0);
+    let unplayable = tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            if let PlayerEvent::Unavailable { unplayable, .. } = events.recv().await.unwrap() { break unplayable; }
+        }
+    }).await.unwrap();
+    assert!(!unplayable);
+    assert_eq!(remote.load(Ordering::SeqCst), 4, "the first try and its three repeats");
+    assert_eq!(pcm.load(Ordering::SeqCst), 0);
+    player.stop(); drop(player);
+}
+
 #[test]
 fn source_binding_rejects_another_account_same_root_and_late_decoded_results() {
     let _serial = SOURCE_TEST.lock().unwrap();
