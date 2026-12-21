@@ -5,10 +5,10 @@
     <string name="airpods_call_permission">Configurar gestos para chamadas recebidas</string>
     <string name="airpods_call_explanation">Com os gestos de cabeça e as automações ativados: mova a cabeça para cima e para baixo para solicitar o atendimento, ou para os lados para solicitar a rejeição. Requer acesso ao estado do telefone e permissão para atender chamadas. O uso em segundo plano também exige consentimento explícito separado. O suporte padrão do Android varia; o envio não confirma o resultado da chamada. Gestos são bloqueados quando se detecta um aviso de chamada em espera ou várias chamadas; algumas chamadas colocadas em espera podem não ser detectadas. Os gestos de mídia ficam desativados durante chamadas.</string>
     <string name="airpods_tile_cycle">ANC / Transparência</string>
-    <string name="airpods_tile_unavailable">Abrir AirPods: sessão, identidade ou modo indisponível / pendente</string>
-    <string name="airpods_audio_connect">Conectar áudio de mídia (A2DP)</string>
-    <string name="airpods_audio_disconnect">Desconectar áudio de mídia (A2DP)</string>
-    <string name="airpods_audio_explanation">Solicitações de áudio não confirmam a conexão nem controlam todos os perfis Bluetooth. Se o Android recusar, abra as configurações de Bluetooth manualmente. A automação para fones fora dos ouvidos nunca abre as Configurações. Tentativas do assistente em segundo plano exigem consentimento para automações em segundo plano e a associação deste dispositivo ao Fluidify.</string>
+    <string name="airpods_tile_unavailable">Abra AirPods no Fluidify</string>
+    <string name="airpods_audio_connect">Conectar áudio</string>
+    <string name="airpods_audio_disconnect">Desconectar áudio</string>
+    <string name="airpods_audio_explanation">Se os seus AirPods não conectarem, use as configurações de Bluetooth do Android.</string>
 
     <!-- airpods_cleanup_strings.xml -->
     <string name="airpods_cleanup_pending">Remoções pendentes: %1$d</string>
@@ -17,24 +17,24 @@
     <string name="airpods_cleanup_identity">Não foi possível identificar a associação anterior com certeza. A remoção continua pendente.</string>
     <string name="airpods_cleanup_permission">O acesso concedido pelo Android é insuficiente para concluir esta remoção.</string>
     <string name="airpods_cleanup_storage">Não foi possível salvar o resultado da remoção. Ela continua pendente.</string>
-    <string name="airpods_cleanup_stop">Não foi possível parar os controles anteriores. Inicie uma nova tentativa manualmente.</string>
-    <string name="airpods_cleanup_platform">O Android não concluiu a remoção. Inicie uma nova tentativa manualmente.</string>
+    <string name="airpods_cleanup_stop">Não foi removido. Tente novamente.</string>
+    <string name="airpods_cleanup_platform">Não foi removido. Tente novamente.</string>
 
     <!-- airpods_corrective_ui_strings.xml -->
     <string name="airpods_reason_selection">Escolha primeiro um par de AirPods.</string>
     <string name="airpods_reason_bluetooth_permission">Permita o acesso ao Bluetooth.</string>
     <string name="airpods_reason_bluetooth_off">Ative o Bluetooth.</string>
     <string name="airpods_reason_setup">Conclua a verificação deste par de AirPods.</string>
-    <string name="airpods_reason_gate">Os controles dos AirPods ainda não foram validados para esta versão.</string>
+    <string name="airpods_reason_gate">Os controles dos AirPods não estão disponíveis nesta versão.</string>
     <string name="airpods_reason_resume">Retome os controles dos AirPods.</string>
     <string name="airpods_reason_enable">Ative os controles dos AirPods.</string>
     <string name="airpods_reason_notifications">Permita as notificações dos controles dos AirPods.</string>
     <string name="airpods_reason_connection">Conecte o par de AirPods selecionado.</string>
     <string name="airpods_reason_session">Os controles dos AirPods ainda não estão conectados.</string>
     <string name="airpods_reason_access_granted">O acesso já está permitido.</string>
-    <string name="airpods_reason_companion_feature">A configuração de dispositivo associado não está disponível neste dispositivo.</string>
-    <string name="airpods_reason_companion_query">Não foi possível verificar as associações de dispositivos. Tente novamente mais tarde.</string>
-    <string name="airpods_reason_companion_present">Este par já está associado ao Fluidify.</string>
+    <string name="airpods_reason_companion_feature">A reconexão em segundo plano não está disponível neste telefone.</string>
+    <string name="airpods_reason_companion_query">Não foi possível verificar a reconexão em segundo plano. Tente novamente mais tarde.</string>
+    <string name="airpods_reason_companion_present">A reconexão em segundo plano já está ativada para estes AirPods.</string>
     <string name="airpods_reason_verifying">Verificação em andamento.</string>
     <string name="airpods_reason_connected">Este par já está conectado.</string>
     <string name="airpods_reason_nls">Permita o acesso às sessões de mídia nas configurações do Android.</string>
@@ -45,18 +45,18 @@
     <string name="airpods_reason_modes">Os modos de escuta compatíveis ainda não estão disponíveis.</string>
     <string name="airpods_reason_head_preference">Ative primeiro os gestos de cabeça.</string>
     <string name="airpods_reason_capability">Este controle não está disponível na conexão atual dos AirPods.</string>
-    <string name="airpods_reason_tracking">O rastreamento da cabeça está parado.</string>
-    <string name="airpods_reason_automations_off">Ative primeiro as automações do Fluidify.</string>
+    <string name="airpods_reason_tracking">O teste de movimento está parado.</string>
+    <string name="airpods_reason_automations_off">Ative primeiro as automações.</string>
     <string name="airpods_ui_host_summary">Preferências de automação</string>
-    <string name="airpods_ui_saved_off">Desativadas</string>
-    <string name="airpods_ui_saved_ready">Ativadas · pré-requisitos disponíveis</string>
-    <string name="airpods_ui_saved_blocked">Ativadas · %1$s</string>
+    <string name="airpods_ui_saved_off">Não</string>
+    <string name="airpods_ui_saved_ready">Sim</string>
+    <string name="airpods_ui_saved_blocked">Sim · %1$s</string>
     <string name="airpods_ui_host_observational">Preferências salvas, separadas da detecção de conversa nos fones de ouvido.</string>
     <string name="airpods_ui_summary_media">Mídia</string>
     <string name="airpods_ui_summary_background">Segundo plano</string>
-    <string name="airpods_ui_summary_other_apps">Outros apps · funcionamento não garantido</string>
+    <string name="airpods_ui_summary_other_apps">Outros apps</string>
     <string name="airpods_ui_capsule_battery">Bateria: %1$s</string>
-    <string name="airpods_reason_tracking_background">Mantenha o Fluidify em primeiro plano ou ative primeiro os controles em segundo plano.</string>
+    <string name="airpods_reason_tracking_background">Mantenha o Fluidify na tela ou ative primeiro as automações em segundo plano.</string>
     <string name="airpods_reason_information">São necessárias informações atuais sobre o modelo dos AirPods.</string>
 
     <!-- airpods_entry_strings.xml -->
@@ -64,18 +64,18 @@
 
     <!-- airpods_host_strings.xml -->
     <string name="airpods_host_title">AirPods</string>
-    <string name="airpods_host_absent">Este app não instalou o módulo de execução dos AirPods. A configuração não está disponível.</string>
-    <string name="airpods_host_storage">Não foi possível ler a configuração dos AirPods. Nenhum comando está autorizado.</string>
-    <string name="airpods_host_requirements">Requer um par selecionado e verificado, permissões válidas e o cumprimento das condições de liberação aplicáveis do produto.</string>
+    <string name="airpods_host_absent">Os controles dos AirPods não estão disponíveis neste telefone.</string>
+    <string name="airpods_host_storage">Não foi possível ler os ajustes dos seus AirPods.</string>
+    <string name="airpods_host_requirements">Primeiro escolha seus AirPods e conceda as permissões.</string>
     <string name="airpods_host_information">As informações recebidas aparecem nesta página. Não há atualização separada dessas informações.</string>
     <string name="airpods_host_diagnostics">Durante a execução, o módulo mantém uma lista limitada de eventos com dados sensíveis removidos, restrita ao processo atual. Não há uma sessão de gravação separada.</string>
     <string name="airpods_host_disconnect">A desconexão automática do áudio requer acesso ao sistema indisponível para apps comuns. Use as configurações de Bluetooth.</string>
     <string name="airpods_host_candidate">Dispositivo pareado %1$d</string>
     <string name="airpods_host_label_only">O nome Bluetooth é apenas um rótulo; verifique explicitamente o dispositivo selecionado.</string>
-    <string name="airpods_host_stale">A seleção ou a autorização mudou. Repita a ação na tela atual.</string>
-    <string name="airpods_host_rejected">A ação não foi aceita. A gravação de configurações no dispositivo exige confirmação recebida dele.</string>
-    <string name="airpods_host_platform_failure">A ação do sistema falhou ou está indisponível. Confira as permissões e inicie uma nova tentativa manualmente.</string>
-    <string name="airpods_host_tile">Abra as Configurações rápidas do Android, edite os blocos e adicione AirPods. O bloco usa o mesmo consentimento e os mesmos controles de parada.</string>
+    <string name="airpods_host_stale">Algo mudou. Tente novamente.</string>
+    <string name="airpods_host_rejected">Não deu certo. Tente novamente.</string>
+    <string name="airpods_host_platform_failure">O Android não concluiu a ação. Confira as permissões e tente novamente.</string>
+    <string name="airpods_host_tile">Edite as Configurações rápidas e adicione o bloco AirPods.</string>
 
     <!-- airpods_strings.xml -->
     <string name="airpods_feature_title">AirPods</string>
@@ -148,16 +148,16 @@
     <string name="airpods_feature_setting_aacp_listening_mode">Modo de escuta</string>
     <string name="airpods_feature_setting_aacp_chime_volume">Volume dos sinais sonoros</string>
     <string name="airpods_feature_setting_aacp_volume_swipe_interval">Velocidade do gesto de volume</string>
-    <string name="airpods_feature_setting_aacp_call_management_config">Gestos para silenciar/reativar o microfone e encerrar chamadas</string>
+    <string name="airpods_feature_setting_aacp_call_management_config">Controles de chamada</string>
     <string name="airpods_feature_setting_aacp_volume_swipe_mode">Controlar volume ao deslizar</string>
     <string name="airpods_feature_setting_aacp_adaptive_volume_config">Volume personalizado</string>
-    <string name="airpods_feature_setting_aacp_conversation_detect_config">Interruptor de detecção de conversa nos fones</string>
+    <string name="airpods_feature_setting_aacp_conversation_detect_config">Detecção de conversa</string>
     <string name="airpods_feature_setting_aacp_auto_anc_strength">Intensidade do áudio adaptativo</string>
     <string name="airpods_feature_setting_aacp_allow_off_option">Permitir modo de escuta desativado</string>
     <string name="airpods_feature_setting_aacp_sleep_detection_config">Pausar ao adormecer</string>
-    <string name="airpods_feature_setting_aacp_ear_detection_config">Configuração de detecção automática de uso nos ouvidos</string>
-    <string name="airpods_feature_setting_aacp_automatic_connection_config">Configuração de conexão automática dos fones</string>
-    <string name="airpods_feature_setting_aacp_ppe_toggle_config">Proteção auditiva / PPE no trabalho</string>
+    <string name="airpods_feature_setting_aacp_ear_detection_config">Detecção automática nos ouvidos</string>
+    <string name="airpods_feature_setting_aacp_automatic_connection_config">Conexão automática</string>
+    <string name="airpods_feature_setting_aacp_ppe_toggle_config">Proteção auditiva</string>
     <string name="airpods_feature_setting_aacp_dynamic_end_of_charge">Carregamento otimizado</string>
     <string name="airpods_feature_setting_device_rename">Renomear AirPods</string>
     <string name="airpods_feature_setting_device_battery">Bateria e carregamento dos fones esquerdo/direito e do estojo</string>
@@ -169,15 +169,15 @@
     <string name="airpods_feature_setting_host_ca_pause">Pausar/retomar durante conversa</string>
     <string name="airpods_feature_setting_host_ca_relative">Volume relativo durante conversa</string>
     <string name="airpods_feature_setting_host_ca_volume">Volume desejado durante conversa</string>
-    <string name="airpods_feature_setting_host_head_gestures">Gestos de cabeça e gráfico de rastreamento ao vivo</string>
+    <string name="airpods_feature_setting_host_head_gestures">Gestos de cabeça</string>
     <string name="airpods_feature_setting_host_long_press">Ação da pressão longa no lado esquerdo/direito</string>
     <string name="airpods_feature_setting_host_disconnect_unworn">Desconectar áudio quando fora dos ouvidos</string>
-    <string name="airpods_feature_setting_device_disconnect">Controle manual de desconexão/reconexão</string>
-    <string name="airpods_feature_setting_extra_qs">Comportamento do bloco nas Configurações rápidas do Android</string>
+    <string name="airpods_feature_setting_device_disconnect">Conexão dos controles</string>
+    <string name="airpods_feature_setting_extra_qs">Bloco nas Configurações rápidas</string>
     <string name="airpods_feature_setting_extra_diagnostics">Coleta de diagnóstico/registros</string>
 
     <!-- airpods_test_strings.xml -->
-    <string name="airpods_functional_test_notification">TESTE AirPods — validação de hardware pendente — sessão limitada</string>
+    <string name="airpods_functional_test_notification">Teste dos AirPods em andamento</string>
 
     <!-- airpods_ui_strings.xml -->
     <string name="airpods_ui_unknown">Ainda desconhecido</string>
@@ -188,8 +188,8 @@
     <string name="airpods_ui_unavailable">Conecte seus AirPods para usar esta configuração</string>
     <string name="airpods_ui_excluded">Não se aplica a este modelo</string>
     <string name="airpods_ui_apply">Aplicar</string>
-    <string name="airpods_ui_on">Ativado</string>
-    <string name="airpods_ui_off">Desativado</string>
+    <string name="airpods_ui_on">Sim</string>
+    <string name="airpods_ui_off">Não</string>
     <string name="airpods_ui_automatic">Automático</string>
     <string name="airpods_ui_left">Esquerdo</string>
     <string name="airpods_ui_right">Direito</string>
@@ -208,21 +208,21 @@
     <string name="airpods_ui_stop">Parar AirPods</string>
     <string name="airpods_ui_resume">Retomar AirPods</string>
     <string name="airpods_ui_notifications">Permissão de notificações</string>
-    <string name="airpods_ui_automations">Ativar automações de mídia</string>
-    <string name="airpods_ui_other_apps">Outros apps · funcionamento não garantido</string>
+    <string name="airpods_ui_automations">Automações de mídia</string>
+    <string name="airpods_ui_other_apps">Outros apps</string>
     <string name="airpods_ui_background">Automações com o Fluidify em segundo plano</string>
-    <string name="airpods_ui_ear_pause">Pausar ao retirar</string>
-    <string name="airpods_ui_ear_resume">Retomar ao colocar apenas se o Fluidify tiver pausado</string>
+    <string name="airpods_ui_ear_pause">Pausar ao tirar</string>
+    <string name="airpods_ui_ear_resume">Retomar ao recolocar</string>
     <string name="airpods_ui_ca_duck">Reduzir volume durante conversa</string>
     <string name="airpods_ui_ca_pause">Pausar durante conversa</string>
     <string name="airpods_ui_ca_relative">Volume relativo durante conversa</string>
-    <string name="airpods_ui_head_gestures">Ativar gestos de cabeça</string>
-    <string name="airpods_ui_alternate_packets">Pacotes alternativos de rastreamento</string>
-    <string name="airpods_ui_disconnect_unworn">Desconectar quando fora dos ouvidos (sem garantia)</string>
-    <string name="airpods_ui_local_note">Preferência local · não grava no dispositivo</string>
+    <string name="airpods_ui_head_gestures">Gestos de cabeça</string>
+    <string name="airpods_ui_alternate_packets">Leitura alternativa dos movimentos</string>
+    <string name="airpods_ui_disconnect_unworn">Desconectar quando não estiver usando</string>
+    <string name="airpods_ui_local_note">Salvo neste telefone</string>
     <string name="airpods_ui_background_note">Requer permissões explícitas. O Android pode impedir a inicialização em segundo plano; reconecte manualmente quando ela estiver indisponível.</string>
-    <string name="airpods_ui_gate">Os controles reais continuam indisponíveis até a validação física em modo autônomo.</string>
-    <string name="airpods_ui_aacp_error">Áudio conectado · erro no canal de controles</string>
+    <string name="airpods_ui_gate">O áudio funciona como sempre.</string>
+    <string name="airpods_ui_aacp_error">Áudio conectado, controles indisponíveis</string>
     <string name="airpods_ui_quick">Controles rápidos dos AirPods</string>
     <string name="airpods_ui_quick_action">Alternar controle de ruído</string>
     <string name="airpods_ui_full">Todas as configurações dos AirPods</string>
@@ -232,9 +232,9 @@
     <string name="airpods_ui_mid">Médios</string>
     <string name="airpods_ui_high">Agudos</string>
     <string name="airpods_ui_name">Novo nome do dispositivo</string>
-    <string name="airpods_ui_tracking_start">Iniciar rastreamento ao vivo</string>
-    <string name="airpods_ui_tracking_stop">Parar rastreamento ao vivo</string>
-    <string name="airpods_ui_raw_plot">Amostras brutas de rastreamento · unidades e gestos não verificados</string>
+    <string name="airpods_ui_tracking_start">Iniciar teste de movimento</string>
+    <string name="airpods_ui_tracking_stop">Parar teste de movimento</string>
+    <string name="airpods_ui_raw_plot">Movimento da cabeça</string>
     <string name="airpods_ui_none">Nenhuma ação</string>
     <string name="airpods_ui_play_pause">Reproduzir / pausar</string>
     <string name="airpods_ui_next">Próxima</string>
@@ -242,8 +242,8 @@
     <string name="airpods_ui_noise_control">Controle de ruído</string>
     <string name="airpods_ui_nod">Mover a cabeça para cima e para baixo</string>
     <string name="airpods_ui_shake">Mover a cabeça para os lados</string>
-    <string name="airpods_ui_tile">Adicione o bloco Fluidify AirPods na edição das Configurações rápidas do Android. Abrir ou escutar não retoma um serviço parado.</string>
-    <string name="airpods_ui_export">Exportar diagnóstico com dados sensíveis removidos</string>
+    <string name="airpods_ui_tile">Edite as Configurações rápidas e adicione o bloco AirPods.</string>
+    <string name="airpods_ui_export">Exportar diagnóstico sem dados pessoais</string>
     <string name="airpods_ui_delete">Apagar diagnóstico</string>
     <string name="airpods_ui_collect">Iniciar coleta de diagnóstico</string>
     <string name="airpods_ui_collect_stop">Parar coleta de diagnóstico</string>
@@ -267,7 +267,7 @@
     <string name="airpods_ui_age_minutes">Há %1$d min</string>
     <string name="airpods_ui_age_hours">Há %1$d h</string>
     <string name="airpods_ui_age_days">Há %1$d dias</string>
-    <string name="airpods_ui_other_apps_consent">Opcional e desativado por padrão. O Fluidify tenta controlar outros apps, sem garantia de funcionamento: nem sempre é possível identificar a saída de áudio deles ou uma pausa manual quando a reprodução já está pausada. Outros áudios podem compartilhar o volume do telefone. A reprodução no Fluidify usa uma confirmação local separada; o funcionamento em segundo plano tem seu próprio interruptor.</string>
+    <string name="airpods_ui_other_apps_consent">As automações valem também para outros apps, quando o Android permite.</string>
 
     <!-- playlist_improvement_strings.xml -->
     <string name="playlist_added_newest_first">Mais recentes primeiro</string>
@@ -279,7 +279,7 @@
         <item quantity="other">%1$d de %2$d faixas carregadas</item>
     </plurals>
     <string name="playlist_search_loading_scope">Mais faixas estão sendo carregadas. A busca abrange as faixas carregadas até agora.</string>
-    <string name="playlist_added_dates_unavailable">A fonte não fornece as datas de adição destas faixas carregadas. A ordem original é mantida.</string>
+    <string name="playlist_added_dates_unavailable">A data de adição não está disponível para estas músicas.</string>
 
     <!-- search_downloads_strings.xml -->
     <string name="search_downloads_scope">Nos downloads</string>

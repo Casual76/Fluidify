@@ -399,7 +399,7 @@ fun SettingsScreen(
                 footnote = if (webApi.connected && webApi.incomplete) stringResource(R.string.web_api_regrant_why) else null,
             ) {
                 if (webApi.connected) {
-                    InfoRow(stringResource(R.string.application), stringResource(R.string.connected))
+                    InfoRow(stringResource(R.string.key_status), stringResource(R.string.connected))
                     FluidListDivider()
                     InfoRow(
                         stringResource(R.string.client_id),

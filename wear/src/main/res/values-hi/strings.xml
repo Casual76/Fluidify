@@ -9,16 +9,17 @@
     <string name="audio_output">ऑडियो आउटपुट</string>
     <string name="browse">ब्राउज़ करें</string>
     <string name="nothing_playing">सुनने के लिए कुछ चुनें</string>
-    <string name="phone_unreachable">फ़ोन उपलब्ध नहीं</string>
+    <string name="phone_unreachable">फ़ोन जवाब नहीं दे रहा</string>
     <string name="phone_not_found">अपने फ़ोन पर Fluidify इंस्टॉल करें</string>
-    <string name="phone_no_answer">आपका फ़ोन जवाब नहीं दे रहा</string>
-    <string name="signature_mismatch">फ़ोन और घड़ी के संस्करण मेल नहीं खाते</string>
+    <string name="phone_no_answer">फ़ोन जवाब नहीं दे रहा</string>
+    <string name="signature_mismatch">फ़ोन से घड़ी पर Fluidify दोबारा इंस्टॉल करें।</string>
     <string name="phone_outdated">अपने फ़ोन पर Fluidify अपडेट करें</string>
     <string name="watch_outdated">इस घड़ी पर Fluidify अपडेट करें</string>
     <string name="command_failed">फ़ोन तक नहीं पहुंच सके</string>
     <string name="shuffle">शफ़ल</string>
     <string name="repeat">दोहराएं</string>
-    <string name="repeat_one">गाना दोहराएं</string>
+    <string name="repeat_one">यह गाना</string>
+    <string name="repeat_all">सभी गाने</string>
     <string name="off">बंद</string>
     <string name="on">चालू</string>
     <string name="more">और</string>
@@ -29,7 +30,7 @@
     <string name="queue_empty">कतार खाली है</string>
     <string name="now_playing">अभी चल रहा है</string>
     <string name="loading">लोड हो रहा है…</string>
-    <string name="couldnt_load">फ़ोन ने जवाब नहीं दिया</string>
+    <string name="couldnt_load">फ़ोन जवाब नहीं दे रहा</string>
     <string name="nothing_here">यहां अभी कुछ नहीं</string>
     <string name="no_results">कोई परिणाम नहीं</string>
     <string name="this_phone">यह फ़ोन</string>
@@ -99,7 +100,7 @@
     <string name="keep_on_watch">इस घड़ी पर रखें</string>
     <string name="kept_progress">%2$d में से %1$d</string>
     <string name="on_the_phone">फ़ोन पर</string>
-    <string name="watch_downloads_empty">अभी कुछ नहीं: किसी प्लेलिस्ट में \"इस घड़ी पर रखें\" चालू करें</string>
+    <string name="watch_downloads_empty">अभी कुछ नहीं: किसी प्लेलिस्ट में “इस घड़ी पर रखें” चालू करें</string>
     <string name="storage">स्टोरेज</string>
     <string name="storage_used_free">%1$s इस्तेमाल, %2$s खाली</string>
     <string name="paused_storage">घड़ी लगभग भरी</string>
@@ -126,6 +127,7 @@
     <string name="mirror_now_bar_summary">प्रयोग: फ़ोन अपनी सूचना रखता है और घड़ी अपनी दिखाती है</string>
     <string name="error_unreachable">फ़ोन जवाब नहीं दे रहा</string>
     <string name="error_phone_unavailable">फ़ोन पर Fluidify शुरू नहीं हुआ</string>
+    <string name="error_controls_reconnecting">Soloist दोबारा कनेक्ट हो रहा है</string>
     <string name="error_transfer">संगीत घड़ी पर नहीं आया</string>
     <string name="error_nothing_to_skip">छोड़ने के लिए कुछ नहीं चल रहा</string>
     <string name="error_radio">अभी इस गाने के लिए कोई रेडियो नहीं</string>
@@ -142,7 +144,7 @@
     <string name="group_playback">प्लेबैक</string>
     <string name="group_watch">घड़ी</string>
     <string name="group_updates">अपडेट</string>
-    <string name="add_to_playlist">प्लेलिस्ट में जोड़ें</string>
+    <string name="add_to_playlist">किसी प्लेलिस्ट में जोड़ें</string>
     <string name="unlike_confirm">पसंद किए गए गानों से हटाएं?</string>
     <string name="added_to">%1$s में जोड़ा गया</string>
     <string name="no_editable_playlists">जोड़ने के लिए आपकी कोई प्लेलिस्ट नहीं है</string>

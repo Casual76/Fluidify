@@ -9,5 +9,5 @@
         <item quantity="other">%1$d di %2$d brani caricati</item>
     </plurals>
     <string name="playlist_search_loading_scope">Altri brani in caricamento. La ricerca copre i brani caricati finora.</string>
-    <string name="playlist_added_dates_unavailable">La fonte non fornisce date di aggiunta per questi brani caricati. Viene mantenuto il loro ordine originale.</string>
+    <string name="playlist_added_dates_unavailable">La data di aggiunta non è disponibile per questi brani.</string>
 </resources>

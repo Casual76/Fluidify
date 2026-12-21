@@ -208,7 +208,7 @@ fun MoreScreen(
                 subtitle = stringResource(
                     when (repeat) {
                         RepeatMode.OFF -> R.string.off
-                        RepeatMode.ALL -> R.string.on
+                        RepeatMode.ALL -> R.string.repeat_all
                         RepeatMode.ONE -> R.string.repeat_one
                     },
                 ),

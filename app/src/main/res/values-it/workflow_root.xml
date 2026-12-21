@@ -6,10 +6,10 @@
     <string name="wf_root_queue_until_track">%1$s alla ripetizione del brano</string>
     <string name="wf_root_queue_at_least">almeno %1$s</string>
     <string name="wf_root_queue_unknown">Durata non disponibile</string>
-    <string name="wf_root_enqueue_album">Accoda album</string>
+    <string name="wf_root_enqueue_album">Aggiungi l’album alla coda</string>
     <string name="wf_root_enqueue_collection">Aggiungi alla coda</string>
     <string name="wf_root_queue_loading">Caricamento brani…</string>
     <string name="wf_root_queue_added">Aggiunto alla coda</string>
-    <string name="wf_root_queue_failed">Impossibile accodare i brani. Riprova.</string>
+    <string name="wf_root_queue_failed">Impossibile aggiungere alla coda. Riprova.</string>
     <string name="wf_root_queue_empty">Nessun brano disponibile da accodare</string>
 </resources>

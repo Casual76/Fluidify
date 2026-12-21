@@ -44,8 +44,8 @@
     <string name="component_diag_versions">Il modello del telefono e le versioni di Android e Fluidify</string>
     <string name="component_diag_excluded">Mai nei rapporti</string>
     <string name="component_diag_private">Quello che scrivi, foto e file, nome e account, posizione e indirizzo di rete</string>
-    <string name="component_diag_clear">Cancella i dati</string>
-    <string name="component_diag_confirm">Cancellare i rapporti sul telefono?</string>
+    <string name="component_diag_clear">Elimina i dati</string>
+    <string name="component_diag_confirm">Eliminare i rapporti sul telefono?</string>
     <string name="component_diag_crash">L’app si è chiusa da sola</string>
     <string name="component_diag_anr">L’app non rispondeva</string>
     <string name="component_diag_memory">Android ha chiuso l’app per liberare memoria</string>

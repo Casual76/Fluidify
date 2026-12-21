@@ -10,6 +10,6 @@
     <string name="wf_root_enqueue_collection">Añadir a la cola</string>
     <string name="wf_root_queue_loading">Cargando canciones…</string>
     <string name="wf_root_queue_added">Añadido a la cola</string>
-    <string name="wf_root_queue_failed">No se pudieron añadir estas canciones. Inténtalo de nuevo.</string>
+    <string name="wf_root_queue_failed">No se ha podido añadir a la cola. Inténtalo de nuevo.</string>
     <string name="wf_root_queue_empty">No hay canciones disponibles para añadir</string>
 </resources>

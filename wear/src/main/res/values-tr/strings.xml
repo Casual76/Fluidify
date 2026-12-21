@@ -9,16 +9,17 @@
     <string name="audio_output">Ses çıkışı</string>
     <string name="browse">Göz at</string>
     <string name="nothing_playing">Dinlemek için bir şey seç</string>
-    <string name="phone_unreachable">Telefona ulaşılamıyor</string>
+    <string name="phone_unreachable">Telefon yanıt vermiyor</string>
     <string name="phone_not_found">Telefonuna Fluidify yükle</string>
-    <string name="phone_no_answer">Telefonun yanıt vermiyor</string>
-    <string name="signature_mismatch">Telefon ve saat sürümleri eşleşmiyor</string>
+    <string name="phone_no_answer">Telefon yanıt vermiyor</string>
+    <string name="signature_mismatch">Fluidify’ı telefondan saate yeniden yükle.</string>
     <string name="phone_outdated">Telefondaki Fluidify\'ı güncelle</string>
     <string name="watch_outdated">Bu saatteki Fluidify\'ı güncelle</string>
     <string name="command_failed">Telefona ulaşılamadı</string>
     <string name="shuffle">Karıştır</string>
     <string name="repeat">Tekrarla</string>
-    <string name="repeat_one">Şarkıyı tekrarla</string>
+    <string name="repeat_one">Bu şarkı</string>
+    <string name="repeat_all">Tüm şarkılar</string>
     <string name="off">Kapalı</string>
     <string name="on">Açık</string>
     <string name="more">Diğer</string>
@@ -29,7 +30,7 @@
     <string name="queue_empty">Sıra boş</string>
     <string name="now_playing">Çalıyor</string>
     <string name="loading">Yükleniyor…</string>
-    <string name="couldnt_load">Telefon yanıt vermedi</string>
+    <string name="couldnt_load">Telefon yanıt vermiyor</string>
     <string name="nothing_here">Burada henüz bir şey yok</string>
     <string name="no_results">Sonuç yok</string>
     <string name="this_phone">Bu telefon</string>
@@ -99,7 +100,7 @@
     <string name="keep_on_watch">Bu saatte tut</string>
     <string name="kept_progress">%1$d / %2$d</string>
     <string name="on_the_phone">Telefonda</string>
-    <string name="watch_downloads_empty">Henüz yok: bir çalma listesinde \"Bu saatte tut\"u aç</string>
+    <string name="watch_downloads_empty">Henüz yok: bir çalma listesinde “Bu saatte tut”u aç</string>
     <string name="storage">Depolama</string>
     <string name="storage_used_free">%1$s kullanıldı, %2$s boş</string>
     <string name="paused_storage">saat neredeyse dolu</string>
@@ -126,6 +127,7 @@
     <string name="mirror_now_bar_summary">Deneme: telefon bildirimini kendinde tutar, saat kendi bildirimini gösterir</string>
     <string name="error_unreachable">Telefon yanıt vermiyor</string>
     <string name="error_phone_unavailable">Fluidify telefonda başlamadı</string>
+    <string name="error_controls_reconnecting">Soloist yeniden bağlanıyor</string>
     <string name="error_transfer">Müzik saate geçmedi</string>
     <string name="error_nothing_to_skip">Atlanacak bir şey çalmıyor</string>
     <string name="error_radio">Şu an bu şarkı için radyo yok</string>
@@ -142,7 +144,7 @@
     <string name="group_playback">Oynatma</string>
     <string name="group_watch">Saat</string>
     <string name="group_updates">Güncellemeler</string>
-    <string name="add_to_playlist">Çalma listesine ekle</string>
+    <string name="add_to_playlist">Bir çalma listesine ekle</string>
     <string name="unlike_confirm">Beğenilen Şarkılar\'dan kaldırılsın mı?</string>
     <string name="added_to">%1$s listesine eklendi</string>
     <string name="no_editable_playlists">Ekleyebileceğin bir çalma listen yok</string>

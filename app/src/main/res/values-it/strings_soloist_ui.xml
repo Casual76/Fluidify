@@ -3,8 +3,8 @@
 <!-- Soloist (sperimentale), S6: guida, pagina di Soloist, qualità, badge, licenze. -->
 <resources>
     <string name="soloist_lab_title">Soloist</string>
-    <string name="soloist_lab_summary">Audio lossless se incluso nel piano Spotify. Effetti disattivati.</string>
-    <string name="soloist_lab_warning">Servono un account Spotify e una chiave personale creata sul sito di Spotify. Spotify non prevede l’uso di Soloist per Linux sul telefono. Un aggiornamento può bloccarlo. Consuma più dati e batteria.</string>
+    <string name="soloist_lab_summary">Audio lossless, se incluso nel tuo piano Spotify. Senza karaoke e dissolvenza.</string>
+    <string name="soloist_lab_warning">Servono un account Spotify e una chiave Soloist creata sul sito di Spotify. Spotify non prevede che Soloist per Linux funzioni sul telefono. Un aggiornamento può impedirne l’uso. Consuma più dati e batteria.</string>
     <string name="soloist_lab_requirement_runtime">Non incluso in questa versione di Fluidify</string>
 
     <string name="soloist_guide_key_title">La tua chiave Soloist</string>
@@ -25,13 +25,13 @@
     <string name="soloist_guide_downloading">Scarico Soloist…</string>
     <string name="soloist_guide_downloaded">Scaricato e controllato.</string>
     <plurals name="soloist_guide_downloaded_days">
-        <item quantity="one">Scaricato e controllato: build %1$s, funziona ancora per %2$d giorno.</item>
-        <item quantity="other">Scaricato e controllato: build %1$s, funziona ancora per %2$d giorni.</item>
+        <item quantity="one">Scaricato e controllato: versione %1$s, funziona ancora %2$d giorno.</item>
+        <item quantity="other">Scaricato e controllato: versione %1$s, funziona ancora %2$d giorni.</item>
     </plurals>
     <string name="soloist_guide_download_blocked">Scarica Soloist per andare avanti.</string>
     <string name="soloist_guide_pair_title">Collega il tuo account</string>
     <string name="soloist_guide_pair_title_connected">Account collegato</string>
-    <string name="soloist_guide_pair_wifi">Stessa Wi-Fi</string>
+    <string name="soloist_guide_pair_wifi">Stesso Wi-Fi</string>
     <string name="soloist_guide_pair_wifi_text">Apri Spotify su un altro dispositivo collegato alla stessa rete.</string>
     <string name="soloist_guide_pair_choose">Scegli questo telefono</string>
     <string name="soloist_guide_pair_choose_text">Nel menu Dispositivi scegli il nome qui sotto.</string>
@@ -39,7 +39,7 @@
     <string name="soloist_guide_pair_account_text">Con un altro account Fluidify non può controllare Soloist.</string>
     <string name="soloist_guide_pair_name_label">Il nome da scegliere in Spotify</string>
     <string name="soloist_guide_pair_start">Inizia il collegamento</string>
-    <string name="soloist_guide_pairing">In attesa del PC. Hai 10 minuti per scegliere il telefono in Spotify.</string>
+    <string name="soloist_guide_pairing">Apri Spotify su un altro dispositivo e scegli questo telefono entro 10 minuti.</string>
     <string name="soloist_guide_pair_channel">Collegato al tuo account. Fluidify sta avviando Soloist…</string>
     <string name="soloist_guide_pair_cancel">Smetti di aspettare</string>
     <string name="soloist_guide_paired">Collegato. Soloist è pronto.</string>
@@ -61,7 +61,7 @@
     <string name="soloist_activity_pairing">In attesa di Spotify</string>
 
     <string name="soloist_page_title">Soloist</string>
-    <string name="soloist_page_summary">Account, build, lossless e chi suona adesso</string>
+    <string name="soloist_page_summary">Account, versione e suono</string>
     <string name="soloist_section_now">Adesso</string>
     <string name="soloist_plays_with">Suona con</string>
     <string name="soloist_engine_soloist">Soloist</string>
@@ -72,9 +72,9 @@
     <string name="soloist_yes">Sì</string>
     <string name="soloist_no">No</string>
     <string name="soloist_no_because">No: %1$s</string>
-    <string name="soloist_section_account">Account e build</string>
+    <string name="soloist_section_account">Account e versione</string>
     <string name="soloist_account">Account</string>
-    <string name="soloist_build">Build</string>
+    <string name="soloist_build">Versione</string>
     <string name="soloist_build_none">Non scaricata</string>
     <string name="soloist_days_left">Funziona ancora</string>
     <plurals name="soloist_days">
@@ -95,14 +95,14 @@
     <string name="soloist_log">Registro</string>
     <string name="soloist_log_copy">Copia il registro</string>
     <string name="soloist_log_empty">Ancora niente.</string>
-    <string name="soloist_page_note">Il registro esclude la chiave, il nome dell’account e i codici completi delle build.</string>
+    <string name="soloist_page_note">Il registro non include chiave, nome dell’account e i codici completi delle versioni.</string>
     <string name="soloist_reason_not_wanted">Soloist è spento</string>
     <string name="soloist_reason_unsupported">Non disponibile su questo telefono</string>
     <string name="soloist_reason_suspended">Spento per ora dallo sviluppatore</string>
     <string name="soloist_reason_no_key">Manca la chiave Soloist</string>
     <string name="soloist_reason_no_binary">Soloist non è scaricato</string>
     <string name="soloist_reason_not_signed_in">Non ancora collegato a Spotify</string>
-    <string name="soloist_reason_expired">Questa build di Soloist è scaduta; ne arriva una nuova</string>
+    <string name="soloist_reason_expired">Questa versione di Soloist è scaduta; ne arriva una nuova</string>
     <string name="soloist_reason_offline">Senza connessione: suonano i download</string>
     <string name="soloist_reason_downloaded">Suona un brano scaricato</string>
     <string name="soloist_reason_local_file">Suona un file del telefono</string>
@@ -127,7 +127,7 @@
     <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
     <string name="soloist_badge_spoken">Suona con Soloist, %1$s</string>
     <string name="soloist_badge_title">Suona con Soloist</string>
-    <string name="soloist_effects_off">Velocità, tono, riverbero, karaoke e dissolvenza tornano attivi col player di Fluidify.</string>
+    <string name="soloist_effects_off">Con Soloist karaoke e dissolvenza sono spenti.</string>
     <string name="soloist_ok">OK</string>
 
     <string name="soloist_licences">Licenze di Soloist</string>

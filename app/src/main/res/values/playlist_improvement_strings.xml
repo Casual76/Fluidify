@@ -9,5 +9,5 @@
         <item quantity="other">%1$d of %2$d loaded tracks</item>
     </plurals>
     <string name="playlist_search_loading_scope">More tracks are loading. Search covers the tracks loaded so far.</string>
-    <string name="playlist_added_dates_unavailable">The source has no added dates for these loaded tracks. Their original order is kept.</string>
+    <string name="playlist_added_dates_unavailable">Added dates aren’t available for these songs.</string>
 </resources>

@@ -66,7 +66,7 @@
     <string name="unofficial_client">Premium hesaplar için resmi olmayan istemci</string>
     <string name="log_in_with_spotify">Spotify ile giriş yap</string>
     <string name="connect">Bağla</string>
-    <string name="client_id">İstemci kimliği</string>
+    <string name="client_id">Client ID</string>
 
     <!-- Home -->
     <string name="good_morning">Günaydın</string>
@@ -136,10 +136,10 @@
     <string name="remove_from_liked">Beğenilen şarkılardan kaldır</string>
     <string name="no_playlists_in_account">Hesabında çalma listesi yok</string>
     <string name="track_cannot_be_added">Bu şarkı eklenemiyor.</string>
-    <string name="connect_app_in_settings">Uygulamanı ayarlardan bağla.</string>
+    <string name="connect_app_in_settings">Kişisel anahtarını telefonda Ayarlar → Hesap bölümünden ekle.</string>
     <string name="add_failed">%1$s listesine eklenemedi. Liste senin değilse değiştiremezsin.</string>
     <string name="remove_failed">%1$s değiştirilemedi. Birazdan tekrar dene.</string>
-    <string name="add_failed_permission">Uygulamanın çalma listelerini değiştirme izni yok. Ayarlar → Web API bölümünden yeniden bağla.</string>
+    <string name="add_failed_permission">Anahtarının bu değişikliği yapma izni yok. Ayarlar → Hesap bölümünden yeniden bağla.</string>
 
     <!-- Player -->
     <string name="play_on">Şurada çal</string>
@@ -158,14 +158,15 @@
     <string name="not_connected">Bağlı değil</string>
     <string name="log_in_to_resume">Devam etmek için giriş yap</string>
     <string name="connect_device">Cihazı bağla</string>
-    <string name="web_api">Web API</string>
+    <string name="web_api">Kişisel anahtar</string>
     <string name="application">Uygulama</string>
+    <string name="key_status">Durum</string>
     <string name="connected">Bağlandı</string>
     <string name="disconnect">Bağlantıyı kes</string>
     <string name="guide">Rehber</string>
     <string name="see_setup_again">Kurulumu yeniden gör</string>
     <string name="permissions_asked">İstenen izinler</string>
-    <string name="permissions_note">Bir güncellemeden önce bağlanan uygulamanın, sonradan eklenen izinleri vermesi için yeniden bağlanması gerekir: o zamana kadar bu izinleri kullanan bölümler boş kalır.</string>
+    <string name="permissions_note">Güncellemeden sonra bir bölüm boş kalırsa anahtarını yeniden bağla.</string>
     <string name="forked_by">Fork eden</string>
     <string name="based_on">Temel alınan</string>
     <string name="engine_licences_title">Fluid Engine lisansları</string>
@@ -179,7 +180,7 @@
     <string name="scope_transfer">Çalmayı taşı</string>
     <string name="scope_private_playlists">Özel çalma listelerine ekleme</string>
     <string name="scope_public_playlists">Herkese açık listelere ekleme</string>
-    <string name="enter_client_id">İstemci kimliğini gir.</string>
+    <string name="enter_client_id">Client ID’yi gir.</string>
     <string name="add_to_library">Kitaplığa ekle</string>
     <string name="remove_from_library">Kitaplıktan kaldır</string>
     <string name="artist_playlists">Bu sanatçının çalma listeleri</string>
@@ -198,7 +199,7 @@
     <string name="add_friend_hint">Profil bağlantısı veya kullanıcı adı</string>
     <string name="add_friend_done">Artık takip ediyorsun. Paylaşırsa burada görünür.</string>
     <string name="add_friend_failed">Bu bağlantı bir profile gitmiyor.</string>
-    <string name="add_friend_unsupported">Birini takip etmek için kendi Spotify uygulamanı bağla.</string>
+    <string name="add_friend_unsupported">Birini takip etmek için kişisel anahtarını ekle.</string>
     <string name="just_now">Az önce</string>
     <string name="minutes_ago">%1$d dk önce</string>
     <string name="hours_ago">%1$d sa önce</string>
@@ -208,12 +209,12 @@
     <string name="spotify_links_note">Parça, albüm, çalma listesi ve sanatçı bağlantıları burada açılabilir. Android bunu kendi ekranında bir kez sorar.</string>
     <string name="open_by_default">Varsayılan olarak aç</string>
     <string name="web_api_expired_title">Oturum sona erdi</string>
-    <string name="web_api_expired_body">Arama ve ana sayfanın geri gelmesi için Spotify uygulamana yeniden giriş yap.</string>
+    <string name="web_api_expired_body">Kaydedilen albümleri ve takip edilen sanatçıları görmek için yeniden giriş yap.</string>
     <string name="web_api_expired_action">Yeniden giriş yap</string>
     <string name="web_api_regrant">Eksik izinleri ver</string>
-    <string name="web_api_regrant_why">Fluidify artık bu uygulamayı bağladığında istediklerinden fazlasını istiyor. Yeniden giriş tek dokunuş, hiçbir şeyi tekrar kaydetmen gerekmez.</string>
+    <string name="web_api_regrant_why">Fluidify’ın yeni izinlere ihtiyacı var. Vermek için yeniden giriş yap.</string>
     <string name="later">Sonra</string>
-    <string name="needs_your_app">Kendi Spotify uygulaman gerekiyor: Ara bölümünden ayarla.</string>
+    <string name="needs_your_app">Tüm cihazları görmek için kişisel anahtarını Ayarlar → Hesap bölümünden ekle.</string>
 
     <!-- Web API setup -->
     <string name="turn_on_search">ARAMAYI AÇ</string>
@@ -222,15 +223,15 @@
 
     <!-- Onboarding -->
     <string name="onboarding_start">Dinlemeye başla</string>
-    <string name="onboarding_welcome_1">Spotify müziğin; sözler, canvas ve ses efektleriyle.</string>
+    <string name="onboarding_welcome_1">Spotify müziğin; sözler, Canvas ve karaokeyle.</string>
     <string name="onboarding_welcome_2">Spotify Premium hesabı gerekir.</string>
-    <string name="onboarding_welcome_3">İki adım ve hazırsın. Bir kereliğine beş dakika.</string>
+    <string name="onboarding_welcome_3">Giriş yap, hazırsın. Gerisi isteğe bağlı.</string>
     <string name="onboarding_login_title">1. Spotify\'a giriş yap</string>
     <string name="onboarding_login_1">Tarayıcı Spotify\'ın sayfasında açılır. İzin verirsin ve buraya geri döner.</string>
     <string name="onboarding_login_2">Şifreni yalnızca Spotify\'ın kendi sayfasına yazarsın: Fluidify onu hiç görmez.</string>
     <string name="onboarding_login_done">Giriş yapıldı</string>
     <string name="onboarding_key_title">2. Anahtarını oluştur</string>
-    <string name="onboarding_key_intro">Arama ve öneriler, kişisel bir anahtarla kullanılması gereken Spotify API\'sinden geçer. Bir dakika sürer, ücretsizdir ve kart gerekmez.</string>
+    <string name="onboarding_key_intro">İsteğe bağlı. Kişisel anahtar; kaydettiğin albümleri, takip ettiğin sanatçıları ve son dinlediklerini ekler. Ücretsizdir ve birkaç dakika sürer.</string>
     <string name="onboarding_open_dashboard">Paneli aç</string>
     <string name="onboarding_step_login">Aynı Spotify hesabıyla giriş yap.</string>
     <string name="onboarding_step_create">Sağ üstte «Create app»e bas.</string>
@@ -241,13 +242,13 @@
     <string name="onboarding_step_client_id">Uygulamanın sayfasında «Settings»e bas: Client ID, «Basic Information» altındadır. Kopyala.</string>
     <string name="onboarding_step_secret">Client secret gerekmez: kopyalama ve hiçbir yere girme.</string>
     <string name="onboarding_paste_title">3. Client ID\'yi yapıştır</string>
-    <string name="onboarding_paste_done">Tamam: arama ve öneriler açık.</string>
+    <string name="onboarding_paste_done">Tamam: albümlerin ve sanatçıların geliyor.</string>
     <string name="onboarding_key_linked">Anahtar bağlandı</string>
     <string name="onboarding_paste_hint">Client ID\'yi buraya yapıştır ve Bağla\'ya bas. Onay için tarayıcı son bir kez açılır.</string>
     <string name="onboarding_paste_error">Tarayıcı hata gösterirse bir adım geri dön: neredeyse her zaman Redirect URI listeye eklenmemiştir.</string>
     <string name="onboarding_done_title">Her şey hazır</string>
     <string name="onboarding_done_1">Ana sayfada çalma listelerin var, büyüteç ise tüm katalogda arar.</string>
-    <string name="onboarding_done_2">Oynatıcıda şarkı değiştirmek için kaydır; sözleri, sırayı ve efektleri kapağın altındaki çubuktan aç.</string>
+    <string name="onboarding_done_2">Oynatıcıda şarkı değiştirmek için kapağı kaydır. Sözler ve sıra tek dokunuş uzakta.</string>
     <string name="onboarding_done_3">Bu rehberi, ana sayfada fotoğrafına dokunup Ayarlar\'dan yeniden görebilirsin.</string>
 
     <!-- Auth -->
@@ -270,7 +271,7 @@
     <string name="quality_medium">Orta</string>
     <string name="quality_low">Düşük</string>
     <string name="quality_restarts">Bunu değiştirmek çalan parçayı yeniden yükler.</string>
-    <string name="premium_required">Fluidify, Spotify Premium gerektirir. Ücretsiz hesap giriş yapabilir ama Spotify böyle bir istemciye yayın vermez.</string>
+    <string name="premium_required">Fluidify, Spotify Premium gerektirir.</string>
     <string name="playback_refused">Spotify şu anda şarkı çalmaya izin vermiyor. Birkaç dakika sonra tekrar dene. Devam ederse çıkış yapıp yeniden giriş yap.</string>
     <string name="playback_refused_account">Spotify bu hesabın Fluidify gibi uygulamalarda şarkı çalmasına izin vermiyor. Bu uygulamadan kaynaklanmıyor; başka bir Premium hesapla çalışabilir.</string>
     <string name="new_playlist">Yeni çalma listesi</string>
@@ -306,7 +307,7 @@
     <string name="local_files_needs_permission">İzin verirsen Fluidify bu telefondaki müziği görebilir.</string>
     <string name="local_files_allow">İzin ver</string>
     <string name="pinned">Sabitlendi</string>
-    <string name="pin">Yukarı sabitle</string>
+    <string name="pin">Sabitle</string>
     <string name="unpin">Sabitlemeyi kaldır</string>
     <string name="radio">Radyo</string>
 
@@ -358,7 +359,7 @@
 
     <!-- Downloads -->
     <string name="download">İndir</string>
-    <string name="remove_download">İndirmeyi kaldır</string>
+    <string name="remove_download">İndirmeyi sil</string>
     <string name="downloaded">İndirildi</string>
     <string name="downloading">İndiriliyor</string>
     <string name="downloads">İndirilenler</string>
@@ -374,11 +375,11 @@
     <string name="download_wifi_only">Yalnızca Wi‑Fi ile indir</string>
     <string name="download_wifi_only_note">Mobil veride indirmeler bekler ve Wi‑Fi geldiğinde kendiliğinden devam eder.</string>
     <string name="download_liked_songs">Beğenilen Şarkıları çevrimdışı tut</string>
-    <string name="download_liked_songs_note">Tüm beğendiğin şarkıları indirir ve güncel tutar.</string>
+    <string name="download_liked_songs_note">Beğenilen Şarkılar’ını indirir ve güncel tutar.</string>
     <string name="download_storage">Depolama</string>
     <string name="download_storage_used">İndirmeler %1$s kullanıyor</string>
-    <string name="remove_all_downloads">Tüm indirmeleri kaldır</string>
-    <string name="remove_all_downloads_confirm">İndirilen her şey silinecek. Çalma listelerine dokunulmaz.</string>
+    <string name="remove_all_downloads">Tüm indirmeleri sil</string>
+    <string name="remove_all_downloads_confirm">Tüm indirmeler silinecek ve Beğenilen Şarkılar artık indirilmeyecek. Çalma listelerin kalır.</string>
     <plurals name="download_artist_confirm">
         <item quantity="one">%2$s sanatçısından %1$d parça indirilsin mi? Yaklaşık %3$s.</item>
         <item quantity="other">%2$s sanatçısından %1$d parça indirilsin mi? Yaklaşık %3$s.</item>
@@ -391,7 +392,7 @@
     <string name="downloaded_tracks">İndirilen şarkılar</string>
     <string name="offline_mode">Çevrimdışı mod</string>
     <string name="offline_banner_no_network">Çevrimdışı — bağlantı yok</string>
-    <string name="offline_banner_slow">Çevrimdışı — bağlantı indirmelerinden kötü</string>
+    <string name="offline_banner_slow">Yavaş bağlantı: yalnızca indirilenler. Yayın için sabit bir ses kalitesi seç.</string>
     <string name="offline_banner_manual">Çevrimdışı — sen açtın</string>
     <string name="theme">Tema</string>
     <string name="fluid_appearance_theme_system">Sistem</string>
@@ -429,7 +430,7 @@
     <string name="widget_nothing_playing_hint">Fluidify&#8217;ı aç ve oynata bas</string>
     <string name="library_offline">İndirilen içerik gösteriliyor.</string>
     <string name="library_offline_action">Yeniden dene</string>
-    <string name="library_needs_app">Takip ettiğin sanatçılar ve kaydettiğin albümler için kendi Spotify uygulamanın bağlı olması gerekir.</string>
+    <string name="library_needs_app">Takip edilen sanatçıları ve kaydedilen albümleri görmek için kişisel anahtarını ekle.</string>
     <string name="library_needs_app_action">Bağla</string>
 
     <!-- The watch companion. -->
@@ -456,7 +457,7 @@
     <string name="watch_sending">Saate müzik gönderiliyor</string>
     <string name="watch_sending_channel">Saate gönderim</string>
     <string name="watch_downloads">Saatte</string>
-    <string name="watch_downloads_none">Henüz yok: bir çalma listesinde \"Saate indir\"i seç</string>
+    <string name="watch_downloads_none">Henüz yok: bir çalma listesinde “Saatte tut”u seç</string>
     <plurals name="watch_downloads_summary">
         <item quantity="one">%1$d / %2$d şarkı · %3$s kullanıldı, %4$s boş</item>
         <item quantity="other">%1$d / %2$d şarkı · %3$s kullanıldı, %4$s boş</item>
@@ -467,7 +468,7 @@
     <string name="watch_download_quality">Saat indirme kalitesi</string>
     <string name="watch_transfer_bluetooth">Önce Bluetooth ile gönder</string>
     <string name="watch_transfer_bluetooth_note">Telefonda aynı dosya varken. Kapalı: önce saatin Wi-Fi\'ı, daha hızlı.</string>
-    <string name="watch_keep">Saate indir</string>
+    <string name="watch_keep">Saatte tut</string>
     <string name="watch_unkeep">Saatten kaldır</string>
     <string name="continue_on_watch">Saatte devam et</string>
     <string name="continue_on_watch_note">Saat kendisi çalar: hoparlör ya da kulaklık</string>
@@ -538,17 +539,17 @@
     <string name="update_section_title">Güncellemeler</string>
     <string name="history_title">Dinleme geçmişi</string>
     <string name="history_record">Bu telefondaki dinlemeleri kaydet</string>
-    <string name="history_retention">Geçmiş siz silene kadar saklanır. Spotify aktarımları son gözlemlerdir, tam bir aylık geçmiş değildir. Uzaktan dinleme süresi bilinmiyor.</string>
+    <string name="history_retention">Sen silene kadar bu telefonda kalır. Spotify yalnızca son dinlemeleri paylaşır.</string>
     <string name="history_account">Spotify hesabı</string>
     <string name="history_import">Son Spotify dinlemelerini içe aktar</string>
     <string name="history_importing">İçe aktarılıyor…</string>
     <string name="history_import_result">Son içe aktarma</string>
-    <string name="history_import_observed">Son gözlemler içe aktarıldı; aylık kapsam eksik kalıyor.</string>
-    <string name="history_import_empty">Spotify son gözlem döndürmedi.</string>
-    <string name="history_import_error">İçe aktarma başarısız. Kaydedilen geçmiş korunur. Bağlı Web API hesabını ve izinleri kontrol edin.</string>
-    <string name="history_import_partial">Son gözlemler kısmen içe aktarıldı; kapsam sınırlı.</string>
+    <string name="history_import_observed">Son dinlemeler içe aktarıldı.</string>
+    <string name="history_import_empty">Spotify’da son dinleme yoktu.</string>
+    <string name="history_import_error">İçe aktarma başarısız. Hesap bölümünde kişisel anahtarını kontrol edip tekrar dene.</string>
+    <string name="history_import_partial">Son dinlemelerin bir kısmı içe aktarıldı.</string>
     <string name="history_delete">Bu hesabın geçmişini sil</string>
-    <string name="history_delete_confirm">Bu telefondaki %1$s hesabına ait tüm dinleme kayıtları ve içe aktarma kapsamı verileri silinsin mi? Bu işlem geri alınamaz. Etkinse kayıt devam eder.</string>
+    <string name="history_delete_confirm">Bu telefonda %1$s için kayıtlı tüm dinlemeler silinsin mi? Bu işlem geri alınamaz.</string>
     <string name="go_to_album">Albüme git</string>
     <string name="go_to_artist">Sanatçıya git</string>
     <string name="go_to_named_artist">%1$s sayfasına git</string>

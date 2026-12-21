@@ -21,7 +21,7 @@
     <string name="listening_stats_tracks">Titres les plus écoutés</string>
     <string name="listening_stats_artists">Artistes les plus écoutés</string>
     <string name="listening_stats_rank">%1$s. %2$s</string>
-    <string name="listening_stats_artist_note">Chaque artiste crédité reçoit une écoute. Les totaux par artiste peuvent dépasser les écoutes des titres.</string>
+    <string name="listening_stats_artist_note">Un titre à plusieurs artistes compte pour chacun.</string>
     <plurals name="listening_stats_plays">
         <item quantity="one">Écoute enregistrée</item>
         <item quantity="other">Écoutes enregistrées</item>
@@ -31,7 +31,7 @@
         <item quantity="one">Minute locale mesurée</item>
         <item quantity="other">Minutes locales mesurées</item>
     </plurals>
-    <string name="listening_stats_minutes_detail">Les minutes comprennent les intervalles locaux mesurés, même courts, arrondis à l’entier inférieur. La durée des observations Spotify seules est inconnue. Les entrées rapprochées comptent une fois.</string>
+    <string name="listening_stats_minutes_detail">Compte le temps écouté dans Fluidify. Spotify n’indique pas combien de temps vous avez écouté ailleurs.</string>
     <string name="listening_stats_under_minute">Moins d’une minute locale mesurée. La durée des observations Spotify seules est inconnue. Les entrées rapprochées comptent une fois.</string>
     <string name="listening_stats_coverage">Sources et couverture</string>
     <string name="listening_stats_partial">Historique partiel</string>
@@ -44,18 +44,18 @@
     <string name="listening_stats_sources_counts">%1$s au total · %2$s locales qualifiées (rapprochées incluses) · %3$s Spotify seules</string>
     <string name="listening_stats_loaded">Données locales lues : %1$s</string>
     <string name="listening_stats_receipts">Importations Spotify récentes</string>
-    <string name="listening_stats_receipts_detail">Jusqu’aux 3 dernières tentatives de ce compte, tous mois confondus. Les dates signalées ne constituent pas une couverture continue.</string>
-    <string name="listening_stats_no_imports">Aucun reçu d’importation récent</string>
-    <string name="listening_stats_no_imports_detail">Ces données ne permettent pas d’établir une période Spotify.</string>
-    <string name="listening_stats_observed">Dates signalées : %1$s → %2$s</string>
-    <string name="listening_stats_observed_none">Aucune période signalée</string>
+    <string name="listening_stats_receipts_detail">Vos 3 dernières importations, tous mois confondus.</string>
+    <string name="listening_stats_no_imports">Aucune importation pour l’instant</string>
+    <string name="listening_stats_no_imports_detail">Importez vos écoutes récentes dans Réglages → Compte.</string>
+    <string name="listening_stats_observed">Écoutes : %1$s → %2$s</string>
+    <string name="listening_stats_observed_none">Aucune date disponible</string>
     <string name="listening_stats_receipt_at">Écoutes récentes Spotify · importées le %1$s</string>
-    <string name="listening_stats_receipt_error">Importation échouée ou arrêtée après une erreur ; des observations peuvent rester enregistrées. Durée inconnue.</string>
-    <string name="listening_stats_receipt_missing">Importation partielle : pages manquantes ou incorrectes. Durée inconnue.</string>
-    <string name="listening_stats_receipt_truncated">Importation partielle : limite de pages récentes atteinte. Durée inconnue.</string>
-    <string name="listening_stats_receipt_empty">Réponse vide ; ne prouve pas l’absence d’écoute.</string>
-    <string name="listening_stats_receipt_partial">Écoutes récentes observées uniquement ; le mois reste incomplet. Durée inconnue.</string>
-    <string name="listening_stats_reload">Relire les données locales</string>
+    <string name="listening_stats_receipt_error">Importation interrompue. Réessayez.</string>
+    <string name="listening_stats_receipt_missing">Seules certaines écoutes ont été importées.</string>
+    <string name="listening_stats_receipt_truncated">Seules certaines écoutes ont été importées.</string>
+    <string name="listening_stats_receipt_empty">Spotify n’avait aucune écoute récente.</string>
+    <string name="listening_stats_receipt_partial">Écoutes récentes importées.</string>
+    <string name="listening_stats_reload">Actualiser</string>
     <string name="listening_stats_settings">Gestion de l’historique</string>
     <string name="listening_stats_settings_detail">Enregistrement, importation manuelle et suppression dans les Réglages</string>
     <string name="listening_stats_page_title">Votre mois en musique</string>

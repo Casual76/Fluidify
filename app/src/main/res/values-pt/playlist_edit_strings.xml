@@ -4,7 +4,7 @@
     <string name="playlist_edit_rename_unconfirmed">Renomeação de “%1$s” não confirmada</string>
     <string name="playlist_edit_delete_unconfirmed">Eliminação de “%1$s” não confirmada</string>
     <string name="playlist_edit_remove_unconfirmed">Remoção de “%1$s” não confirmada</string>
-    <string name="playlist_edit_check_before_retry">O serviço não confirmou a alteração. Atualize a biblioteca ou reabra a playlist para verificar antes de tentar novamente.</string>
+    <string name="playlist_edit_check_before_retry">O Spotify não confirmou. Confira antes de tentar novamente.</string>
     <string name="playlist_edit_unavailable">A edição de playlists está indisponível. Verifique a conexão e a conta conectada antes de tentar novamente.</string>
-    <string name="playlist_edit_selection_changed">A playlist mudou ou ainda está carregando. Abra de novo o menu da faixa e selecione novamente a ocorrência.</string>
+    <string name="playlist_edit_selection_changed">A playlist mudou. Escolha a música novamente.</string>
 </resources>

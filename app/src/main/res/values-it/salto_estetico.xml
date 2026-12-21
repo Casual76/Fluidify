@@ -2,7 +2,7 @@
 <resources>
     <string name="salto_soloist_downloading">Scaricamento</string>
     <string name="salto_soloist_downloaded">Scaricato</string>
-    <string name="salto_soloist_waiting_pc">Attendo il PC</string>
+    <string name="salto_soloist_waiting_pc">In attesa di Spotify</string>
     <string name="salto_soloist_starting">Avvio Soloist</string>
     <string name="salto_soloist_connected">Collegato</string>
     <string name="salto_soloist_ready_title">Soloist è pronto</string>
@@ -10,5 +10,5 @@
     <string name="salto_soloist_ready_close">Fatto</string>
     <!-- Review: the watch's code, short enough for the error pill; and a pairing that failed for a reason other than the code. -->
     <string name="salto_watch_code_invalid">Codice non valido: ricontrollalo</string>
-    <string name="salto_watch_pair_failed">Associazione non riuscita: controlla che l’orologio mostri ancora il codice, poi riprova</string>
+    <string name="salto_watch_pair_failed">Accoppiamento non riuscito: controlla che l’orologio mostri ancora il codice, poi riprova</string>
 </resources>

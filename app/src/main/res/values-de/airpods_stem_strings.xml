@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="airpods_stem_shared">Langes Drücken &#183; gemeinsamer Gerätestatus</string>
-    <string name="airpods_stem_unknown">Aktuelles Abfangen: unbekannt. Keine aktuelle Geräterückmeldung.</string>
-    <string name="airpods_stem_intercepted">Aktuelle Rückmeldung: Fluidify fängt langes Drücken auf beiden Seiten ab.</string>
-    <string name="airpods_stem_hardware">Aktuelle Rückmeldung: Die Ohrhörer verarbeiten langes Drücken.</string>
-    <string name="airpods_stem_pending">Letzte Anfrage: Warten auf eine Geräterückmeldung. Änderungen auf beiden Seiten sind ausgesetzt.</string>
-    <string name="airpods_stem_match">Letzte Anfrage: Eine passende Geräterückmeldung wurde empfangen.</string>
-    <string name="airpods_stem_other">Letzte Anfrage: Das Gerät hat eine andere Einstellung gemeldet.</string>
-    <string name="airpods_stem_timeout">Letzte Anfrage: Keine Bestätigung innerhalb von 5 Sekunden. Die gespeicherte Auswahl bleibt ein lokaler Wunsch.</string>
-    <string name="airpods_stem_failed">Letzte Anfrage: Senden fehlgeschlagen. Die gespeicherte Auswahl bleibt ein lokaler Wunsch.</string>
-    <string name="airpods_stem_closed">Letzte Anfrage: Verbindung vor der Bestätigung geschlossen.</string>
+    <string name="airpods_stem_shared">Langes Drücken</string>
+    <string name="airpods_stem_unknown">Warten auf deine AirPods…</string>
+    <string name="airpods_stem_intercepted">Langes Drücken wird von Fluidify verarbeitet.</string>
+    <string name="airpods_stem_hardware">Langes Drücken wird von deinen AirPods verarbeitet.</string>
+    <string name="airpods_stem_pending">Wird gespeichert…</string>
+    <string name="airpods_stem_match">Gespeichert.</string>
+    <string name="airpods_stem_other">Deine AirPods haben eine andere Einstellung behalten.</string>
+    <string name="airpods_stem_timeout">Keine Antwort von deinen AirPods. Versuche es erneut.</string>
+    <string name="airpods_stem_failed">Keine Antwort von deinen AirPods. Versuche es erneut.</string>
+    <string name="airpods_stem_closed">Keine Antwort von deinen AirPods. Versuche es erneut.</string>
     <string name="airpods_stem_no_command">Keine Anfrage in dieser Verbindung. Gespeicherte Auswahlen sind lokale Wünsche.</string>
-    <string name="airpods_stem_need_observation">Vor Änderungen am langen Drücken auf eine aktuelle Geräterückmeldung warten.</string>
+    <string name="airpods_stem_need_observation">Warten auf deine AirPods…</string>
 </resources>

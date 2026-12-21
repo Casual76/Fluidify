@@ -21,7 +21,7 @@
     <string name="listening_stats_tracks">Top-Titel</string>
     <string name="listening_stats_artists">Top-Künstler</string>
     <string name="listening_stats_rank">%1$s. %2$s</string>
-    <string name="listening_stats_artist_note">Jeder beteiligte Künstler erhält eine Wiedergabe. Künstlersummen können die Titelwiedergaben übersteigen.</string>
+    <string name="listening_stats_artist_note">Ein Titel mit mehreren Künstlern zählt für jeden von ihnen.</string>
     <plurals name="listening_stats_plays">
         <item quantity="one">Gespeicherte Wiedergabe</item>
         <item quantity="other">Gespeicherte Wiedergaben</item>
@@ -31,7 +31,7 @@
         <item quantity="one">Lokal gemessene Minute</item>
         <item quantity="other">Lokal gemessene Minuten</item>
     </plurals>
-    <string name="listening_stats_minutes_detail">Minuten enthalten gemessene lokale Intervalle, auch kurze, abgerundet. Die Dauer reiner Spotify-Beobachtungen ist unbekannt. Abgeglichene Einträge zählen einmal.</string>
+    <string name="listening_stats_minutes_detail">Zählt die in Fluidify gehörte Zeit. Spotify verrät nicht, wie lange du anderswo gehört hast.</string>
     <string name="listening_stats_under_minute">Weniger als eine lokale Minute gemessen. Die Dauer reiner Spotify-Beobachtungen ist unbekannt. Abgeglichene Einträge zählen einmal.</string>
     <string name="listening_stats_coverage">Quellen und Abdeckung</string>
     <string name="listening_stats_partial">Unvollständiger Verlauf</string>
@@ -44,18 +44,18 @@
     <string name="listening_stats_sources_counts">%1$s gesamt · %2$s lokal qualifiziert (einschließlich Abgleich) · %3$s nur Spotify</string>
     <string name="listening_stats_loaded">Lokale Daten gelesen: %1$s</string>
     <string name="listening_stats_receipts">Letzte Spotify-Importe</string>
-    <string name="listening_stats_receipts_detail">Bis zu 3 letzte Versuche dieses Kontos, über alle Monate. Gemeldete Zeitpunkte sind keine durchgehende Abdeckung.</string>
-    <string name="listening_stats_no_imports">Keine aktuellen Importbelege</string>
-    <string name="listening_stats_no_imports_detail">Aus diesen Daten lässt sich kein Spotify-Zeitraum ableiten.</string>
-    <string name="listening_stats_observed">Gemeldete Zeitpunkte: %1$s → %2$s</string>
-    <string name="listening_stats_observed_none">Kein gemeldeter Zeitraum</string>
+    <string name="listening_stats_receipts_detail">Deine letzten 3 Importe, aus allen Monaten.</string>
+    <string name="listening_stats_no_imports">Noch keine Importe</string>
+    <string name="listening_stats_no_imports_detail">Importiere zuletzt Gehörtes unter Einstellungen → Konto.</string>
+    <string name="listening_stats_observed">Wiedergaben: %1$s → %2$s</string>
+    <string name="listening_stats_observed_none">Keine Datumsangaben verfügbar</string>
     <string name="listening_stats_receipt_at">Spotify-Verlauf · importiert am %1$s</string>
-    <string name="listening_stats_receipt_error">Import fehlgeschlagen oder nach Fehler gestoppt; gespeicherte Beobachtungen können verbleiben. Dauer unbekannt.</string>
-    <string name="listening_stats_receipt_missing">Teilimport: fehlende oder fehlerhafte Seiten. Dauer unbekannt.</string>
-    <string name="listening_stats_receipt_truncated">Teilimport: Seitenlimit des letzten Verlaufs erreicht. Dauer unbekannt.</string>
-    <string name="listening_stats_receipt_empty">Leere Antwort; kein Beleg für fehlende Wiedergaben.</string>
-    <string name="listening_stats_receipt_partial">Nur beobachteter letzter Verlauf; der Monat bleibt unvollständig. Dauer unbekannt.</string>
-    <string name="listening_stats_reload">Lokale Daten erneut lesen</string>
+    <string name="listening_stats_receipt_error">Import abgebrochen. Versuche es erneut.</string>
+    <string name="listening_stats_receipt_missing">Es wurden nur einige Wiedergaben importiert.</string>
+    <string name="listening_stats_receipt_truncated">Es wurden nur einige Wiedergaben importiert.</string>
+    <string name="listening_stats_receipt_empty">Spotify hatte nichts zuletzt Gehörtes.</string>
+    <string name="listening_stats_receipt_partial">Zuletzt Gehörtes importiert.</string>
+    <string name="listening_stats_reload">Aktualisieren</string>
     <string name="listening_stats_settings">Verlaufseinstellungen</string>
     <string name="listening_stats_settings_detail">Aufzeichnung, manueller Import und Löschen in den Einstellungen</string>
     <string name="listening_stats_page_title">Dein Musikmonat</string>

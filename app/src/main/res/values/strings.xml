@@ -32,8 +32,8 @@
     <string name="credits_producers">Producers</string>
     <string name="search_history">From your searches</string>
     <string name="lyrics_match">Lyrics match</string>
-    <string name="retry">Retry</string>
-    <string name="log_out">Log out</string>
+    <string name="retry">Try again</string>
+    <string name="log_out">Sign out</string>
     <string name="refresh">Refresh</string>
     <string name="more">More</string>
     <string name="sort">Sort</string>
@@ -70,7 +70,7 @@
     <string name="player_panel_widen">Wider player</string>
     <string name="player_panel_narrow">Narrower player</string>
     <string name="unofficial_client">Unofficial client for Premium accounts</string>
-    <string name="log_in_with_spotify">Log in with Spotify</string>
+    <string name="log_in_with_spotify">Sign in with Spotify</string>
     <string name="connect">Connect</string>
     <string name="client_id">Client ID</string>
 
@@ -142,10 +142,10 @@
     <string name="remove_from_liked">Remove from Liked Songs</string>
     <string name="no_playlists_in_account">No playlists in your account</string>
     <string name="track_cannot_be_added">This song cannot be added.</string>
-    <string name="connect_app_in_settings">Connect your application in settings.</string>
+    <string name="connect_app_in_settings">Add your personal key on the phone, in Settings → Account.</string>
     <string name="add_failed">%1$s could not be added to. If the playlist is not yours, you cannot change it.</string>
     <string name="remove_failed">%1$s could not be changed. Try again in a moment.</string>
-    <string name="add_failed_permission">Your application is not allowed to change playlists. Reconnect it under Settings → Web API.</string>
+    <string name="add_failed_permission">Your key isn’t allowed to make this change. Reconnect it in Settings → Account.</string>
 
     <!-- Player -->
     <string name="play_on">Play on</string>
@@ -162,16 +162,17 @@
     <!-- Settings -->
     <string name="account">Account</string>
     <string name="not_connected">Not connected</string>
-    <string name="log_in_to_resume">Log in to carry on</string>
+    <string name="log_in_to_resume">Sign in to carry on</string>
     <string name="connect_device">Connect device</string>
-    <string name="web_api">Web API</string>
-    <string name="application">Application</string>
+    <string name="web_api">Personal key</string>
+    <string name="application">App</string>
+    <string name="key_status">Status</string>
     <string name="connected">Connected</string>
     <string name="disconnect">Disconnect</string>
     <string name="guide">Guide</string>
     <string name="see_setup_again">Go through the setup again</string>
     <string name="permissions_asked">Permissions asked for</string>
-    <string name="permissions_note">An application connected before an update has to be reconnected to grant the permissions added since: the sections that use them stay empty until you do.</string>
+    <string name="permissions_note">After an update, reconnect your key if a section stays empty.</string>
     <string name="forked_by">Forked by</string>
     <string name="based_on">Based on</string>
     <string name="engine_licences_title">Fluid Engine licences</string>
@@ -185,9 +186,9 @@
     <string name="scope_transfer">Move playback</string>
     <string name="scope_private_playlists">Add to private playlists</string>
     <string name="scope_public_playlists">Add to public playlists</string>
-    <string name="enter_client_id">Enter the client ID.</string>
-    <string name="add_to_library">Add to library</string>
-    <string name="remove_from_library">Remove from library</string>
+    <string name="enter_client_id">Enter the Client ID.</string>
+    <string name="add_to_library">Add to Library</string>
+    <string name="remove_from_library">Remove from Library</string>
     <string name="artist_playlists">Playlists with this artist</string>
     <string name="singles_and_eps">Singles and EPs</string>
     <string name="appears_on">Appears on</string>
@@ -203,8 +204,8 @@
     <string name="add_friend">Add a friend</string>
     <string name="add_friend_hint">Profile link or username</string>
     <string name="add_friend_done">Following. They appear here when they share what they play.</string>
-    <string name="add_friend_failed">That link did not lead to a profile.</string>
-    <string name="add_friend_unsupported">Connect your own Spotify application to follow people.</string>
+    <string name="add_friend_failed">That link isn’t a profile.</string>
+    <string name="add_friend_unsupported">Add your personal key to follow people.</string>
     <string name="just_now">Just now</string>
     <string name="minutes_ago">%1$d min ago</string>
     <string name="hours_ago">%1$d h ago</string>
@@ -214,12 +215,12 @@
     <string name="spotify_links_note">Links to tracks, albums, playlists and artists can open here. Android asks you to allow it once, on its own screen.</string>
     <string name="open_by_default">Open by default</string>
     <string name="web_api_expired_title">Session expired</string>
-    <string name="web_api_expired_body">Sign in to your Spotify application again to bring search and the home page back.</string>
+    <string name="web_api_expired_body">Sign in again to see saved albums and followed artists.</string>
     <string name="web_api_expired_action">Sign in again</string>
     <string name="web_api_regrant">Grant the missing permissions</string>
-    <string name="web_api_regrant_why">Fluidify now asks for more than it did when you connected this application. Signing in again takes one tap and nothing has to be registered a second time.</string>
+    <string name="web_api_regrant_why">Fluidify needs new permissions. Sign in again to grant them.</string>
     <string name="later">Later</string>
-    <string name="needs_your_app">You need your own Spotify application: set it up in Search.</string>
+    <string name="needs_your_app">To see every device, add your personal key in Settings → Account.</string>
 
     <!-- Web API setup -->
     <string name="turn_on_search">TURN ON SEARCH</string>
@@ -228,17 +229,17 @@
 
     <!-- Onboarding -->
     <string name="onboarding_start">Start listening</string>
-    <string name="onboarding_welcome_1">Your Spotify music, with lyrics, canvas and audio effects.</string>
+    <string name="onboarding_welcome_1">Your Spotify music, with lyrics, Canvas and karaoke.</string>
     <string name="onboarding_welcome_2">A Spotify Premium account is required.</string>
-    <string name="onboarding_welcome_3">Two steps and you are ready. Five minutes, once.</string>
-    <string name="onboarding_login_title">1. Log in to Spotify</string>
+    <string name="onboarding_welcome_3">Sign in and you’re ready. The rest is optional.</string>
+    <string name="onboarding_login_title">1. Sign in to Spotify</string>
     <string name="onboarding_login_1">The browser opens on Spotify\'s page. You authorise, and it brings you back here.</string>
     <string name="onboarding_login_2">You only ever type your password on Spotify\'s own page: Fluidify never sees it.</string>
-    <string name="onboarding_login_done">Logged in</string>
+    <string name="onboarding_login_done">Signed in</string>
     <string name="onboarding_key_title">2. Create your key</string>
-    <string name="onboarding_key_intro">Search and recommendations go through Spotify\'s API, which has to be used with a personal key. It takes a minute, it is free, and no card is needed.</string>
+    <string name="onboarding_key_intro">Optional. A personal key adds your saved albums, followed artists and recent plays. It’s free and takes a few minutes.</string>
     <string name="onboarding_open_dashboard">Open the dashboard</string>
-    <string name="onboarding_step_login">Log in with the same Spotify account.</string>
+    <string name="onboarding_step_login">Sign in with the same Spotify account.</string>
     <string name="onboarding_step_create">Top right, press «Create app».</string>
     <string name="onboarding_step_names">App name and App description: anything you like, for instance Fluidify. Website: leave it empty.</string>
     <string name="onboarding_step_redirect">Redirect URI: paste the line below and press «Add». Check that it appears in the list under the field, or it is not saved.</string>
@@ -247,13 +248,13 @@
     <string name="onboarding_step_client_id">On the app\'s page press «Settings»: the Client ID is under «Basic Information». Copy it.</string>
     <string name="onboarding_step_secret">The Client secret is not needed: do not copy it and do not enter it anywhere.</string>
     <string name="onboarding_paste_title">3. Paste the Client ID</string>
-    <string name="onboarding_paste_done">Done: search and recommendations are on.</string>
+    <string name="onboarding_paste_done">Done: your albums and artists are on their way.</string>
     <string name="onboarding_key_linked">Key connected</string>
     <string name="onboarding_paste_hint">Paste the Client ID here and press Connect. The browser opens one last time to confirm.</string>
     <string name="onboarding_paste_error">If the browser shows an error, go back one step: nearly always the Redirect URI was not added to the list.</string>
     <string name="onboarding_done_title">All set</string>
     <string name="onboarding_done_1">Home has your playlists, and the lens searches the whole catalogue.</string>
-    <string name="onboarding_done_2">In the player, swipe to change song and open lyrics, queue and effects from the bar under the cover.</string>
+    <string name="onboarding_done_2">In the player, swipe the cover to change song. Lyrics and queue are one tap away.</string>
     <string name="onboarding_done_3">You can see this guide again from Settings, by tapping your picture on the home page.</string>
 
     <!-- Auth -->
@@ -276,7 +277,7 @@
     <string name="quality_medium">Medium</string>
     <string name="quality_low">Low</string>
     <string name="quality_restarts">Changing this reloads what is playing.</string>
-    <string name="premium_required">Fluidify needs Spotify Premium. A free account can sign in, but Spotify does not stream to a client like this one.</string>
+    <string name="premium_required">Fluidify needs Spotify Premium.</string>
     <string name="playback_refused">Spotify isn\'t letting songs play right now. Try again in a few minutes. If it keeps happening, sign out and sign in again.</string>
     <string name="playback_refused_account">Spotify doesn\'t let this account play songs in apps like Fluidify. It isn\'t something the app can fix; another Premium account may work.</string>
     <string name="new_playlist">New playlist</string>
@@ -295,7 +296,7 @@
         <item quantity="one">%1$d second</item>
         <item quantity="other">%1$d seconds</item>
     </plurals>
-    <string name="crossfade_note">One track dissolves into the next. Only where a track ends on its own, not when you skip.</string>
+    <string name="crossfade_note">One song dissolves into the next. Only where a song ends on its own, not when you skip.</string>
     <string name="page_playback">Playback</string>
     <string name="page_app">App</string>
     <string name="playing_on">Playing on %1$s</string>
@@ -312,7 +313,7 @@
     <string name="local_files_needs_permission">Fluidify can see the music on this phone once you allow it.</string>
     <string name="local_files_allow">Allow</string>
     <string name="pinned">Pinned</string>
-    <string name="pin">Pin to the top</string>
+    <string name="pin">Pin</string>
     <string name="unpin">Unpin</string>
     <string name="radio">Radio</string>
 
@@ -348,7 +349,7 @@
     <string name="quality_link_value">%1$d kbps, so %2$d kbps audio</string>
     <string name="quality_link_unknown">unknown, so %1$d kbps audio</string>
     <string name="canvas">Canvas</string>
-    <string name="canvas_show">Show a track\'s Canvas</string>
+    <string name="canvas_show">Show a song’s Canvas</string>
     <string name="canvas_note">The short looping clip some tracks ship instead of a cover. Off saves data and battery.</string>
     <string name="play_here">Play here</string>
     <string name="playing_here">Playing here</string>
@@ -364,7 +365,7 @@
 
     <!-- Downloads -->
     <string name="download">Download</string>
-    <string name="remove_download">Remove download</string>
+    <string name="remove_download">Delete download</string>
     <string name="downloaded">Downloaded</string>
     <string name="downloading">Downloading</string>
     <string name="downloads">Downloads</string>
@@ -380,11 +381,11 @@
     <string name="download_wifi_only">Download over Wi‑Fi only</string>
     <string name="download_wifi_only_note">On mobile data downloads wait, and start again by themselves once you are on Wi‑Fi.</string>
     <string name="download_liked_songs">Keep Liked Songs offline</string>
-    <string name="download_liked_songs_note">Downloads all your liked songs and keeps them up to date.</string>
+    <string name="download_liked_songs_note">Downloads your Liked Songs and keeps them up to date.</string>
     <string name="download_storage">Storage</string>
     <string name="download_storage_used">%1$s used by downloads</string>
-    <string name="remove_all_downloads">Remove all downloads</string>
-    <string name="remove_all_downloads_confirm">Everything downloaded will be deleted. Your playlists are not touched.</string>
+    <string name="remove_all_downloads">Delete all downloads</string>
+    <string name="remove_all_downloads_confirm">All downloads will be deleted and Liked Songs will stop downloading. Your playlists stay.</string>
     <plurals name="download_artist_confirm">
         <item quantity="one">Download %1$d track by %2$s? That is about %3$s.</item>
         <item quantity="other">Download %1$d tracks by %2$s? That is about %3$s.</item>
@@ -397,7 +398,7 @@
     <string name="downloaded_tracks">Downloaded songs</string>
     <string name="offline_mode">Offline mode</string>
     <string name="offline_banner_no_network">Offline — no connection</string>
-    <string name="offline_banner_slow">Offline — the connection is worse than your downloads</string>
+    <string name="offline_banner_slow">Slow connection: downloads only. To stream, pick a fixed audio quality.</string>
     <string name="offline_banner_manual">Offline — you turned this on</string>
     <string name="theme">Theme</string>
     <string name="fluid_appearance_theme_system">System</string>
@@ -408,9 +409,9 @@
     <string name="fluid_appearance_pure_black_detail">Black backgrounds in the dark theme, for OLED screens.</string>
     <string name="sleep_timer">Sleep timer</string>
     <string name="sleep_timer_minutes">%1$d min</string>
-    <string name="sleep_timer_track_end">End of track</string>
+    <string name="sleep_timer_track_end">End of song</string>
     <string name="sleep_timer_left">Stops in %1$s</string>
-    <string name="sleep_timer_track_end_active">Stops at the end of this track</string>
+    <string name="sleep_timer_track_end_active">Stops at the end of this song</string>
     <string name="sleep_timer_note">Keeps counting with the screen off. The music fades before it stops.</string>
     <string name="shortcut_resume">Resume</string>
     <string name="shortcut_resume_short">Resume</string>
@@ -427,7 +428,7 @@
     <string name="widget_nothing_playing_hint">Open Fluidify and press play</string>
     <string name="library_offline">Showing downloaded content.</string>
     <string name="library_offline_action">Try again</string>
-    <string name="library_needs_app">Your followed artists and saved albums need your own Spotify application connected.</string>
+    <string name="library_needs_app">Add your personal key to see followed artists and saved albums.</string>
     <string name="library_needs_app_action">Connect</string>
 
     <!-- The watch companion. -->
@@ -454,7 +455,7 @@
     <string name="watch_sending">Sending music to the watch</string>
     <string name="watch_sending_channel">Sending to the watch</string>
     <string name="watch_downloads">On the watch</string>
-    <string name="watch_downloads_none">Nothing yet: choose \"Download to watch\" on a playlist</string>
+    <string name="watch_downloads_none">Nothing yet: choose “Keep on watch” on a playlist</string>
     <plurals name="watch_downloads_summary">
         <item quantity="one">%1$d of %2$d track · %3$s used, %4$s free</item>
         <item quantity="other">%1$d of %2$d tracks · %3$s used, %4$s free</item>
@@ -465,7 +466,7 @@
     <string name="watch_download_quality">Watch download quality</string>
     <string name="watch_transfer_bluetooth">Send over Bluetooth first</string>
     <string name="watch_transfer_bluetooth_note">When the phone already has the same file. Off: the watch\'s Wi-Fi first, which is faster.</string>
-    <string name="watch_keep">Download to watch</string>
+    <string name="watch_keep">Keep on watch</string>
     <string name="watch_unkeep">Remove from watch</string>
     <string name="continue_on_watch">Continue on the watch</string>
     <string name="continue_on_watch_note">The watch plays it on its own: its speaker or headphones</string>
@@ -492,8 +493,8 @@
     <string name="watch_install_picked">Will install: %1$s</string>
     <string name="watch_install_no_release">No watch version is published yet: pick an APK on the phone</string>
     <string name="watch_made_for_you">Made for you</string>
-    <string name="watch_update_connection_missing">Watch not connected over Bluetooth. Bring it closer and retry.</string>
-    <string name="watch_update_offer_failed">Could not contact Fluidify on the watch. Open it and retry.</string>
+    <string name="watch_update_connection_missing">Watch not connected over Bluetooth. Bring it closer and try again.</string>
+    <string name="watch_update_offer_failed">The watch isn’t answering. Open Fluidify on it and try again.</string>
     <string name="watch_looking">Looking for your watch…</string>
     <string name="watch_none_hint">Keep the watch close, with Bluetooth on and Fluidify installed on it.</string>
     <string name="watch_downloads_reading">Reading what the watch keeps…</string>
@@ -536,17 +537,17 @@
     <string name="update_section_title">Updates</string>
     <string name="history_title">Listening history</string>
     <string name="history_record">Record listening on this phone</string>
-    <string name="history_retention">Keep history until you delete it. Spotify imports are recent observations, not complete monthly history. Remote listening duration is unknown.</string>
+    <string name="history_retention">Kept on this phone until you delete it. Spotify only shares recent plays.</string>
     <string name="history_account">Spotify account</string>
     <string name="history_import">Import recent Spotify listening</string>
     <string name="history_importing">Importing…</string>
     <string name="history_import_result">Last import</string>
-    <string name="history_import_observed">Recent observations imported; monthly coverage remains incomplete.</string>
-    <string name="history_import_empty">Spotify returned no recent observations.</string>
-    <string name="history_import_error">Import failed. Saved history is retained. Check the connected Web API account and permission.</string>
-    <string name="history_import_partial">Partial recent observations imported; coverage is limited.</string>
+    <string name="history_import_observed">Recent plays imported.</string>
+    <string name="history_import_empty">Spotify had no recent plays.</string>
+    <string name="history_import_error">Import failed. Check your personal key in Account and try again.</string>
+    <string name="history_import_partial">Some recent plays imported.</string>
     <string name="history_delete">Delete this account history</string>
-    <string name="history_delete_confirm">Delete all listening records and import coverage for %1$s on this phone? This cannot be undone. Recording will continue if enabled.</string>
+    <string name="history_delete_confirm">Delete all plays saved for %1$s on this phone? You can’t undo this.</string>
     <string name="go_to_album">Go to album</string>
     <string name="go_to_artist">Go to artist</string>
     <string name="go_to_named_artist">Go to %1$s</string>
