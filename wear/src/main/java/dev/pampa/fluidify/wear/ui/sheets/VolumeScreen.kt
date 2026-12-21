@@ -13,9 +13,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
@@ -35,38 +35,67 @@ import dev.antigravity.fluidengine.wear.theme.FluidWearDimens
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.playback.PlaybackControls
 import dev.pampa.fluidify.wear.playback.VolumeControl
+import dev.pampa.fluidify.wear.playback.canTurnVolume
+import dev.pampa.fluidify.wear.playback.volumeIsFixed
+import dev.pampa.fluidify.wear.ui.player.playerNotice
 import kotlin.math.roundToInt
 
-/** The volume on its own screen: the bezel turns it, and so do the two buttons. */
+/**
+ * The volume on its own screen: the bezel turns it, and so do the two buttons.
+ *
+ * Where it cannot be turned — a speaker that keeps it to itself, the phone away — the buttons are
+ * off and the line under the number says why, instead of a knob that turns nothing.
+ */
 @Composable
 fun VolumeScreen(controls: PlaybackControls, volume: VolumeControl) {
     val now by controls.nowPlaying.collectAsStateWithLifecycle()
     val level by volume.level.collectAsStateWithLifecycle()
+    val known by volume.isKnown.collectAsStateWithLifecycle()
     val backdrop = rememberEmptyGlassBackdrop()
-    val percent = stringResource(R.string.volume_percent, (level * 100).roundToInt())
+    val works = known && now.canTurnVolume
+    val blocked = if (now.volumeIsFixed) stringResource(R.string.orologio_no_volume) else playerNotice(status = null, now.link)
+    // A device that hides its volume sends a number that means nothing.
+    val shown = if (known && !now.volumeIsFixed) {
+        stringResource(R.string.volume_percent, (level * 100).roundToInt())
+    } else {
+        stringResource(R.string.orologio_unknown_short)
+    }
 
     Box(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).fluidRotarySteps(onSteps = volume::turn),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .then(if (works) Modifier.fluidRotarySteps(onSteps = volume::turn) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        FluidEdgeLevelArc(level = level, startAngle = 135f, sweepAngle = 270f)
+        if (known && !now.volumeIsFixed) FluidEdgeLevelArc(level = level, startAngle = 135f, sweepAngle = 270f)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(stringResource(R.string.volume), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text((level * 100).roundToInt().toString(), style = MaterialTheme.typography.numeralMedium,
-                modifier = Modifier.semantics {
-                    liveRegion = LiveRegionMode.Polite
-                    stateDescription = percent
-                })
-            Text(now.snapshot?.device?.name.orEmpty(), style = MaterialTheme.typography.bodyExtraSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 28.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                FluidGlassDisc(onClick = { volume.turn(-2) }, backdrop = backdrop, contentDescription = stringResource(R.string.volume_down), size = FluidWearDimens.MinTouchTarget) {
+            Text(
+                shown,
+                style = MaterialTheme.typography.numeralMedium,
+                maxLines = 1,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            Text(
+                blocked ?: now.snapshot?.device?.name.orEmpty(),
+                style = MaterialTheme.typography.bodyExtraSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = if (blocked != null) BlockedLines else 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 28.dp),
+            )
+            Row(modifier = Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                FluidGlassDisc(onClick = { volume.turn(-2) }, backdrop = backdrop, contentDescription = stringResource(R.string.volume_down), size = FluidWearDimens.MinTouchTarget, enabled = works) {
                     Icon(PhosphorIcons.Regular.SpeakerSimpleLow, contentDescription = null, modifier = Modifier.size(FluidWearDimens.IconSmall))
                 }
-                FluidGlassDisc(onClick = { volume.turn(2) }, backdrop = backdrop, contentDescription = stringResource(R.string.volume_up), size = FluidWearDimens.MinTouchTarget) {
+                FluidGlassDisc(onClick = { volume.turn(2) }, backdrop = backdrop, contentDescription = stringResource(R.string.volume_up), size = FluidWearDimens.MinTouchTarget, enabled = works) {
                     Icon(PhosphorIcons.Regular.SpeakerSimpleHigh, contentDescription = null, modifier = Modifier.size(FluidWearDimens.IconSmall))
                 }
             }
         }
     }
 }
+
+private const val BlockedLines = 4

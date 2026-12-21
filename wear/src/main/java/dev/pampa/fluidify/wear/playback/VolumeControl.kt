@@ -1,13 +1,23 @@
 package dev.pampa.fluidify.wear.playback
 
+import dev.pampa.fluidify.wear.link.LinkStatus
 import dev.pampa.fluidify.wear.protocol.logic.VolumeCoalescer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+/** The device playing says its volume is not for others to change (some speakers, some TVs). */
+val NowPlaying.volumeIsFixed: Boolean get() = snapshot?.device?.canSetVolume == false
+
+/** Whether turning the volume would do anything now. */
+val NowPlaying.canTurnVolume: Boolean get() = link == LinkStatus.CONNECTED && !volumeIsFixed
 
 /**
  * The bezel as a volume knob for whatever is playing.
@@ -25,7 +35,9 @@ class VolumeControl(private val scope: CoroutineScope, private val controls: Pla
     private val _visible = MutableStateFlow(false)
     private var sendJob: Job? = null
     private var hideJob: Job? = null
-    private var known = false
+    private val _known = MutableStateFlow(false)
+    private var known by _known::value
+    private val _refused = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     init {
         scope.launch {
             var device: Pair<dev.pampa.fluidify.wear.protocol.PlaybackSource?, String?>? = null
@@ -40,6 +52,12 @@ class VolumeControl(private val scope: CoroutineScope, private val controls: Pla
     val level: StateFlow<Float> = _level.asStateFlow()
     val visible: StateFlow<Boolean> = _visible.asStateFlow()
 
+    /** Whether the volume has been heard at all: until then [level] is not a level. */
+    val isKnown: StateFlow<Boolean> = _known.asStateFlow()
+
+    /** The bezel was turned on a device that does not let its volume be changed. */
+    val refused: SharedFlow<Unit> = _refused.asSharedFlow()
+
     /** What the phone last reported; ignored while the hand is turning. */
     fun sync(remoteLevel: Float) {
         known = true
@@ -48,6 +66,7 @@ class VolumeControl(private val scope: CoroutineScope, private val controls: Pla
     }
 
     fun turn(steps: Int) {
+        if (controls.nowPlaying.value.volumeIsFixed) _refused.tryEmit(Unit)
         if (!known || !canSend()) return
         _level.value = coalescer.turn(steps.toFloat())
         show()
@@ -61,9 +80,7 @@ class VolumeControl(private val scope: CoroutineScope, private val controls: Pla
         schedule()
     }
 
-    private fun canSend(): Boolean = controls.nowPlaying.value.let {
-        it.link == dev.pampa.fluidify.wear.link.LinkStatus.CONNECTED && it.snapshot?.device?.canSetVolume != false
-    }
+    private fun canSend(): Boolean = controls.nowPlaying.value.canTurnVolume
 
     fun reset(remoteLevel: Float?) {
         sendJob?.cancel()
