@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="orologio_battery_airpods">AirPods-Akku</string>
+    <string name="orologio_charging">lädt</string>
+    <string name="orologio_add_to_queue">In Warteschlange</string>
+    <string name="orologio_added_to_queue">In der Warteschlange</string>
+    <string name="orologio_repeat_all">Alle Titel</string>
+    <string name="orologio_no_volume">Lautstärke hier nicht regelbar</string>
+    <string name="orologio_no_other_devices">Keine anderen Geräte</string>
+    <string name="orologio_preparing">Wird vorbereitet</string>
+    <string name="orologio_drop_title">Von der Uhr löschen?</string>
+    <plurals name="orologio_drop_text">
+        <item quantity="one">%1$d Titel schon geladen</item>
+        <item quantity="other">%1$d Titel schon geladen</item>
+    </plurals>
+    <string name="orologio_drop_confirm">Löschen</string>
+    <string name="orologio_on_phone_choice">Am Telefon wählen</string>
+    <!-- The engine's own words for its dialogs and its pull to refresh: it only has English and Italian. -->
+    <string name="fluid_wear_confirm">Bestätigen</string>
+    <string name="fluid_wear_cancel">Abbrechen</string>
+    <string name="fluid_wear_done">Fertig</string>
+    <string name="fluid_wear_refresh">Aktualisieren</string>
+    <string name="fluid_wear_refreshing">Wird aktualisiert</string>
+</resources>

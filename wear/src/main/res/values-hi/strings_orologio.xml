@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="orologio_battery_airpods">AirPods बैटरी</string>
+    <string name="orologio_charging">चार्ज हो रहा है</string>
+    <string name="orologio_add_to_queue">क्यू में जोड़ें</string>
+    <string name="orologio_added_to_queue">क्यू में जोड़ा गया</string>
+    <string name="orologio_repeat_all">सभी गाने</string>
+    <string name="orologio_no_volume">इस डिवाइस का वॉल्यूम नहीं बदल सकता</string>
+    <string name="orologio_no_other_devices">कोई और डिवाइस नहीं</string>
+    <string name="orologio_preparing">तैयारी हो रही है</string>
+    <string name="orologio_drop_title">घड़ी से हटाएँ?</string>
+    <plurals name="orologio_drop_text">
+        <item quantity="one">%1$d गाना डाउनलोड हो चुका है</item>
+        <item quantity="other">%1$d गाने डाउनलोड हो चुके हैं</item>
+    </plurals>
+    <string name="orologio_drop_confirm">हटाएँ</string>
+    <string name="orologio_on_phone_choice">फ़ोन पर चुनें</string>
+    <!-- The engine's own words for its dialogs and its pull to refresh: it only has English and Italian. -->
+    <string name="fluid_wear_confirm">पुष्टि करें</string>
+    <string name="fluid_wear_cancel">रद्द करें</string>
+    <string name="fluid_wear_done">हो गया</string>
+    <string name="fluid_wear_refresh">रीफ़्रेश करें</string>
+    <string name="fluid_wear_refreshing">रीफ़्रेश हो रहा है</string>
+</resources>

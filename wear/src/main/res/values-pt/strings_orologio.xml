@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="orologio_battery_airpods">Bateria dos AirPods</string>
+    <string name="orologio_charging">carregando</string>
+    <string name="orologio_add_to_queue">Adicionar à fila</string>
+    <string name="orologio_added_to_queue">Adicionada à fila</string>
+    <string name="orologio_repeat_all">Todas as músicas</string>
+    <string name="orologio_no_volume">Este aparelho não permite ajustar o volume</string>
+    <string name="orologio_no_other_devices">Nenhum outro aparelho</string>
+    <string name="orologio_preparing">Preparando</string>
+    <string name="orologio_drop_title">Apagar do relógio?</string>
+    <plurals name="orologio_drop_text">
+        <item quantity="one">%1$d música já baixada</item>
+        <item quantity="many">%1$d músicas já baixadas</item>
+        <item quantity="other">%1$d músicas já baixadas</item>
+    </plurals>
+    <string name="orologio_drop_confirm">Apagar</string>
+    <string name="orologio_on_phone_choice">Escolha no telefone</string>
+    <!-- The engine's own words for its dialogs and its pull to refresh: it only has English and Italian. -->
+    <string name="fluid_wear_confirm">Confirmar</string>
+    <string name="fluid_wear_cancel">Cancelar</string>
+    <string name="fluid_wear_done">Pronto</string>
+    <string name="fluid_wear_refresh">Atualizar</string>
+    <string name="fluid_wear_refreshing">Atualizando</string>
+</resources>

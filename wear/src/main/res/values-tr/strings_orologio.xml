@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="orologio_battery_airpods">AirPods pili</string>
+    <string name="orologio_charging">şarj oluyor</string>
+    <string name="orologio_add_to_queue">Sıraya ekle</string>
+    <string name="orologio_added_to_queue">Sıraya eklendi</string>
+    <string name="orologio_repeat_all">Tüm şarkılar</string>
+    <string name="orologio_no_volume">Bu cihazın sesi ayarlanamıyor</string>
+    <string name="orologio_no_other_devices">Başka cihaz yok</string>
+    <string name="orologio_preparing">Hazırlanıyor</string>
+    <string name="orologio_drop_title">Saatten silinsin mi?</string>
+    <plurals name="orologio_drop_text">
+        <item quantity="one">%1$d şarkı indirilmişti</item>
+        <item quantity="other">%1$d şarkı indirilmişti</item>
+    </plurals>
+    <string name="orologio_drop_confirm">Sil</string>
+    <string name="orologio_on_phone_choice">Telefondan seçilir</string>
+    <!-- The engine's own words for its dialogs and its pull to refresh: it only has English and Italian. -->
+    <string name="fluid_wear_confirm">Onayla</string>
+    <string name="fluid_wear_cancel">İptal</string>
+    <string name="fluid_wear_done">Tamam</string>
+    <string name="fluid_wear_refresh">Yenile</string>
+    <string name="fluid_wear_refreshing">Yenileniyor</string>
+</resources>
