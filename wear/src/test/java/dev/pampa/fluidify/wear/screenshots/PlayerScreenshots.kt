@@ -1,6 +1,7 @@
 package dev.pampa.fluidify.wear.screenshots
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -178,6 +179,17 @@ class PlayerScreenshots {
     @Config(qualifiers = WatchSmall)
     fun playingSmallestWatch() = capture("player_playing_192dp", content = player(sampleSnapshot()))
 
+    /** What is wrong is said on the smallest watch too: it was measured, and left out (G3-01). */
+    @Test
+    @Config(qualifiers = WatchSmall)
+    fun noticeIsShownOnTheSmallestWatch() {
+        capture("player_192dp_status") {
+            PlayerScreen(FakeControls(sampleSnapshot()), art, onQueue = {}, onOutput = {}, onEssentials = {},
+                status = "Connessione in corso")
+        }
+        compose.onNodeWithText("Connessione in corso").assertIsDisplayed()
+    }
+
     @Test @Config(qualifiers = WatchSmall)
     fun largeFontSmallest() = largeFont("player_192dp_font130_status")
 
@@ -191,6 +203,7 @@ class PlayerScreenshots {
             PlayerScreen(FakeControls(sampleSnapshot()), art, onQueue = {}, onOutput = {}, onEssentials = {},
                 status = "Connessione in corso")
         }
+        compose.onNodeWithText("Connessione in corso").assertIsDisplayed()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fun bounds(id: Int) = compose.onNodeWithContentDescription(context.getString(id)).fetchSemanticsNode().boundsInRoot
         val previous = bounds(dev.pampa.fluidify.wear.R.string.previous)

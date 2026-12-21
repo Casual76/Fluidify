@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,10 +35,14 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -67,6 +72,7 @@ import com.adamglin.phosphoricons.regular.Television
 import com.adamglin.phosphoricons.regular.Watch
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
@@ -83,7 +89,6 @@ import dev.antigravity.fluidengine.wear.theme.FluidWearAccent
 import dev.antigravity.fluidengine.wear.theme.FluidWearDimens
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.link.ArtStore
-import dev.pampa.fluidify.wear.link.LinkStatus
 import dev.pampa.fluidify.wear.playback.NowPlaying
 import dev.pampa.fluidify.wear.playback.PlaybackControls
 import dev.pampa.fluidify.wear.playback.VolumeControl
@@ -92,6 +97,7 @@ import dev.pampa.fluidify.wear.ui.common.CoverLayer
 import dev.pampa.fluidify.wear.ui.common.rememberArtworkAccent
 import dev.pampa.fluidify.wear.ui.common.screenStarted
 import dev.pampa.fluidify.wear.ui.theme.WearDimens
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -192,6 +198,8 @@ fun PlayerScreen(
             val controlsAlpha = { volumeAlpha * (1f - (chrome?.hidden ?: 0f)) * (1f - dimmed.value) }
             // The clock and the title stay in always-on, as plain type in place of their glass.
             val glassAlpha = { (1f - (chrome?.hidden ?: 0f)) * (1f - dimmed.value) }
+            // The title steps back with the buttons: the volume's disc covers half of it.
+            val titleAlpha = { volumeAlpha * glassAlpha() }
             val plainAlpha = { dimmed.value }
             // The clock's width, for the ring to leave a gap round it. A state of its own that only
             // the ring reads (see AudioReactiveRing): measuring the clock must not recompose the player.
@@ -262,9 +270,10 @@ fun PlayerScreen(
                                 backdrop = backdrop,
                                 compact = compact,
                                 onOpen = onEssentials,
+                                alternating = active && started && !ambient.isAmbient,
                                 modifier = Modifier
                                     .widthIn(max = capsuleMax)
-                                    .graphicsLayer { alpha = glassAlpha() },
+                                    .graphicsLayer { alpha = titleAlpha() },
                             )
                             PlainTitle(
                                 nowState = nowState,
@@ -403,6 +412,15 @@ private fun PlayerLayout(
     }
 }
 
+/**
+ * The song's title on glass, with the artist or a notice under it.
+ *
+ * A notice (the phone is away, Premium is needed) is always seen, on every watch and at every text
+ * size: with no song it takes the place of "pick something to play"; with one it goes under the
+ * title, and where the two do not fit together they take turns on the one line there is, the
+ * notice first. The capsule keeps the size of the larger of the two, so the buttons under it stay
+ * where they are.
+ */
 @Composable
 private fun TitleCapsule(
     nowState: State<NowPlaying>,
@@ -410,11 +428,27 @@ private fun TitleCapsule(
     backdrop: GlassBackdropState,
     compact: Boolean,
     onOpen: () -> Unit,
+    /** Whether the title and a notice may take turns: only while somebody can see them. */
+    alternating: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val track by remember { derivedStateOf { nowState.value.snapshot?.track } }
     val link by remember { derivedStateOf { nowState.value.link } }
     val openLabel = stringResource(R.string.song_options)
+    val notice = playerNotice(status, link)
+    // Written by the layout, which is the one that knows whether both lines fit.
+    val crowded = remember { mutableStateOf(false) }
+    var noticeTurn by remember(notice) { mutableStateOf(true) }
+    LaunchedEffect(notice, crowded.value, alternating) {
+        noticeTurn = true
+        if (notice == null || !crowded.value || !alternating) return@LaunchedEffect
+        while (true) {
+            delay(noticeTurnMs(notice))
+            noticeTurn = false
+            delay(TITLE_TURN_MS)
+            noticeTurn = true
+        }
+    }
     FluidGlassCapsule(
         backdrop = backdrop,
         onClick = onOpen,
@@ -422,37 +456,85 @@ private fun TitleCapsule(
         // activate" does not tell where it leads.
         modifier = modifier.semantics { onClick(label = openLabel) { onOpen(); true } },
     ) {
-        // On the smallest watches the artist gives its line back to the transport, unless there
-        // is something to say there that matters more (the phone is away, the watch is starting).
-        val notice = status ?: linkMessage(link)?.let { stringResource(it) }
-        val second = notice ?: track?.artist?.takeUnless { compact }
-        TitleLines(
-            first = {
-                Text(
-                    text = track?.title ?: stringResource(R.string.nothing_playing),
-                    style = when {
-                        track == null -> MaterialTheme.typography.bodySmall
-                        compact -> MaterialTheme.typography.labelSmall
-                        else -> MaterialTheme.typography.labelMedium
-                    },
-                    textAlign = TextAlign.Center,
-                    maxLines = if (track == null) 2 else 1,
-                    modifier = if (track != null) Modifier.basicMarquee(iterations = MarqueeIterations) else Modifier,
-                )
-            },
-            second = second?.takeIf { it.isNotEmpty() }?.let { line ->
-                {
-                    Text(
-                        text = line,
-                        style = MaterialTheme.typography.bodyExtraSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            },
-        )
+        val song = track
+        if (song == null) {
+            WrappedOrRunning(notice ?: stringResource(R.string.nothing_playing))
+        } else {
+            // Both lines are keyed on the turn: each runs from its beginning when it comes back.
+            // On the smallest watches the artist gives its line back to the transport.
+            val second = notice ?: song.artist.takeUnless { compact }
+            TitleLines(
+                first = {
+                    key(noticeTurn) {
+                        Text(
+                            text = song.title,
+                            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            modifier = Modifier.basicMarquee(iterations = MarqueeIterations),
+                        )
+                    }
+                },
+                second = second?.takeIf { it.isNotEmpty() }?.let { line ->
+                    {
+                        if (line == notice) {
+                            key(noticeTurn) {
+                                RunningLine(
+                                    text = line,
+                                    style = MaterialTheme.typography.bodyExtraSmall,
+                                    // Quiet under the title, and as bright as it when it has the line to itself.
+                                    color = if (crowded.value) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = line,
+                                style = MaterialTheme.typography.bodyExtraSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                },
+                takeTurns = notice != null,
+                secondsTurn = { noticeTurn },
+                onCrowded = { crowded.value = it },
+            )
+        }
+    }
+}
+
+/** One line that runs when it is longer than its room; with reduced motion it stops at the edge. */
+@Composable
+private fun RunningLine(text: String, style: TextStyle, color: Color) {
+    val still = LocalFluidMotionPolicy.current.reducedMotion
+    Text(
+        text = text,
+        style = style,
+        color = color,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = if (still) TextOverflow.Ellipsis else TextOverflow.Clip,
+        modifier = if (still) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, velocity = NoticeVelocityDp.dp),
+    )
+}
+
+/** [text] on as many lines as it needs when they fit the height there is, and on one running line when not. */
+@Composable
+private fun WrappedOrRunning(text: String) {
+    val style = MaterialTheme.typography.bodySmall
+    Layout(
+        content = {
+            Box { Text(text, style = style, textAlign = TextAlign.Center) }
+            Box { RunningLine(text, style, MaterialTheme.colorScheme.onSurface) }
+        },
+    ) { (wrapped, running), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val whole = wrapped.measure(loose.copy(maxHeight = Constraints.Infinity))
+        val shown = if (whole.height <= constraints.maxHeight) whole else running.measure(loose)
+        layout(shown.width, shown.height) { shown.placeRelative(0, 0) }
     }
 }
 
@@ -505,13 +587,20 @@ private fun PlainTitle(
 }
 
 /**
- * Two lines of text, one over the other and centred, the second left out when both do not fit the
- * height it is given. Deciding that here, while measuring, is what lets the title be composed
- * once: the layout above used to compose it with the second line, find it too tall, and compose
- * it again without.
+ * Two lines of text, one over the other and centred. When both do not fit the height they are
+ * given the second is left out, or, with [takeTurns], the two are shown one at a time: the second
+ * while [secondsTurn] says so. Deciding that here, while measuring, is what lets the title be
+ * composed once: the layout above used to compose it with the second line, find it too tall, and
+ * compose it again without.
  */
 @Composable
-private fun TitleLines(first: @Composable () -> Unit, second: (@Composable () -> Unit)?) {
+private fun TitleLines(
+    first: @Composable () -> Unit,
+    second: (@Composable () -> Unit)?,
+    takeTurns: Boolean = false,
+    secondsTurn: () -> Boolean = { false },
+    onCrowded: (Boolean) -> Unit = {},
+) {
     Layout(
         content = {
             Box(Modifier.layoutId(FirstLine)) { first() }
@@ -522,12 +611,23 @@ private fun TitleLines(first: @Composable () -> Unit, second: (@Composable () ->
         val top = measurables.first { it.layoutId == FirstLine }.measure(loose)
         val bottom = measurables.firstOrNull { it.layoutId == SecondLine }?.measure(loose)
         val fits = bottom != null && (constraints.maxHeight == Constraints.Infinity || top.height + bottom.height <= constraints.maxHeight)
-        val shown = bottom.takeIf { fits }
-        val width = maxOf(top.width, shown?.width ?: 0)
-        val height = top.height + (shown?.height ?: 0)
-        layout(width, height) {
-            top.placeRelative((width - top.width) / 2, 0)
-            shown?.placeRelative((width - shown.width) / 2, top.height)
+        val turns = takeTurns && bottom != null && !fits
+        onCrowded(turns)
+        if (turns) {
+            val width = maxOf(top.width, bottom!!.width)
+            val height = maxOf(top.height, bottom.height)
+            layout(width, height) {
+                val shown = if (secondsTurn()) bottom else top
+                shown.placeRelative((width - shown.width) / 2, (height - shown.height) / 2)
+            }
+        } else {
+            val shown = bottom.takeIf { fits }
+            val width = maxOf(top.width, shown?.width ?: 0)
+            val height = top.height + (shown?.height ?: 0)
+            layout(width, height) {
+                top.placeRelative((width - top.width) / 2, 0)
+                shown?.placeRelative((width - shown.width) / 2, top.height)
+            }
         }
     }
 }
@@ -604,6 +704,7 @@ private fun ArcActions(
     modifier: Modifier = Modifier,
 ) {
     val batteryLabel = stringResource(R.string.wf_i15_battery_action)
+    val playlistLabel = stringResource(R.string.add_to_playlist)
     val deviceKind by remember { derivedStateOf { nowState.value.snapshot?.device?.kind } }
     val liked by remember { derivedStateOf { nowState.value.snapshot?.liked == true } }
     val likeable by remember { derivedStateOf { nowState.value.snapshot?.track.likeable() } }
@@ -615,9 +716,7 @@ private fun ArcActions(
         FluidGlassDisc(
             onClick = onOutput,
             onLongClick = onAirPodsBattery,
-            modifier = onAirPodsBattery?.let { open ->
-                Modifier.semantics { onLongClick(label = batteryLabel) { open(); true } }
-            } ?: Modifier,
+            modifier = Modifier.spokenDisc(stringResource(R.string.audio_output), onOutput, batteryLabel, onAirPodsBattery),
             backdrop = backdrop,
             grip = FluidPressGrip.YieldsToScroll,
             contentDescription = stringResource(R.string.audio_output),
@@ -640,9 +739,16 @@ private fun ArcActions(
             }
             lastLiked = liked
         }
+        val toPlaylist = onAddToPlaylist?.takeIf { likeable }
         FluidGlassDisc(
             onClick = { likes.toggle(liked) },
-            onLongClick = onAddToPlaylist?.takeIf { likeable },
+            onLongClick = toPlaylist,
+            modifier = Modifier.spokenDisc(
+                stringResource(if (liked) R.string.unlike else R.string.like),
+                { likes.toggle(liked) },
+                playlistLabel,
+                toPlaylist,
+            ),
             backdrop = backdrop,
             grip = FluidPressGrip.YieldsToScroll,
             contentDescription = stringResource(if (liked) R.string.unlike else R.string.like),
@@ -666,16 +772,23 @@ private fun ArcActions(
     }
 }
 
-/** Why the phone is not answering, said in the capsule's second line. Null when it is. */
-private fun linkMessage(link: LinkStatus): Int? = when (link) {
-    LinkStatus.CONNECTED, LinkStatus.UNKNOWN -> null
-    LinkStatus.UNREACHABLE -> R.string.phone_unreachable
-    LinkStatus.NOT_FOUND -> R.string.phone_not_found
-    LinkStatus.NO_ANSWER -> R.string.phone_no_answer
-    LinkStatus.SIGNATURE_MISMATCH -> R.string.signature_mismatch
-    LinkStatus.PHONE_OUTDATED -> R.string.phone_outdated
-    LinkStatus.WATCH_OUTDATED -> R.string.watch_outdated
-}
+/**
+ * A disc with a long press, as TalkBack hears it: what a tap does, and what holding it does by
+ * [longLabel]. Said in place of the disc's own words: the disc knows its long press but takes no
+ * name for it, and a name put on the box around it is another node, which nobody lands on. A disc
+ * without a long press keeps its own.
+ */
+private fun Modifier.spokenDisc(name: String, onClick: () -> Unit, longLabel: String, onLongClick: (() -> Unit)?): Modifier =
+    if (onLongClick == null) {
+        this
+    } else {
+        clearAndSetSemantics {
+            contentDescription = name
+            role = Role.Button
+            onClick { onClick(); true }
+            onLongClick(label = longLabel) { onLongClick(); true }
+        }
+    }
 
 /** The disc sizes of a screen class: the transport's play and sides, the arc's sides and its queue. */
 private enum class DiscSizes(val main: Dp, val side: Dp, val arc: Dp, val queue: Dp, val arcSpacing: Float) {
@@ -723,6 +836,9 @@ private const val AmbientExitMs = 260
 /** How faint the controls get while the volume is being turned. */
 private const val DimmedControls = 0.22f
 private const val MarqueeIterations = 2
+
+/** How fast a notice too long for its line runs through it, in dp a second; see [noticeTurnMs]. */
+internal const val NoticeVelocityDp = 45
 private const val HeartPop = 0.6f
 
 /** The ids of the title's two lines, for [TitleLines] to tell its children apart. */
