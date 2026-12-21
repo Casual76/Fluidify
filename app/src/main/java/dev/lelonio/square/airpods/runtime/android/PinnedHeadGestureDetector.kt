@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Adapted from LibrePods contributors (2025), utils/GestureDetector.kt, pinned 89356c08.
-// Same smoothing/extrema/confidence algorithm. Feedback/service coupling removed;
+// Same smoothing/extrema/confidence algorithm, with two bounds upstream lacks: a movement
+// older than MOVEMENT_WINDOW_MS no longer counts, and a yes or no must swing both ways.
+// Upstream listens only while a call rings; here the sensor can stay on for a whole session,
+// where glances minutes apart would add up to a yes. Feedback/service coupling removed;
 // caller owns explicit opt-in, packet format, timing and lifecycle. Raw units; physical NV.
 package dev.lelonio.square.airpods.runtime.android
 import java.util.Collections
@@ -18,6 +21,8 @@ internal class PinnedHeadGestureDetector(private val nowMillis: () -> Long = { a
         private const val MAX_REQUIRED_EXTREMES = 4
 
         private const val MAX_VALID_ORIENTATION_VALUE = 6000
+        /** Two swings of even a slow nod fit: a whole one takes less than two seconds. */
+        private const val MOVEMENT_WINDOW_MS = 2_000L
     }
 
     private val horizontalBuffer = Collections.synchronizedList(ArrayList<Double>())
@@ -33,6 +38,11 @@ internal class PinnedHeadGestureDetector(private val nowMillis: () -> Long = { a
     private val horizontalTroughs = CopyOnWriteArrayList<Triple<Int, Double, Long>>()
     private val verticalPeaks = CopyOnWriteArrayList<Triple<Int, Double, Long>>()
     private val verticalTroughs = CopyOnWriteArrayList<Triple<Int, Double, Long>>()
+
+    /** Order of the extrema. The buffers slide, so a position in them stops growing at their end. */
+    private var extremum = 0
+    /** When each entry of [peakIntervals] and [movementSpeedIntervals] was measured. */
+    private val intervalTimes = Collections.synchronizedList(ArrayList<Long>())
 
     private var lastPeakTime: Long = 0
     private val peakIntervals = Collections.synchronizedList(ArrayList<Double>())
@@ -70,7 +80,27 @@ internal class PinnedHeadGestureDetector(private val nowMillis: () -> Long = { a
     }
 
 
+    private fun forgetOldMovements() {
+        val oldest = nowMillis() - MOVEMENT_WINDOW_MS
+        listOf(horizontalPeaks, horizontalTroughs, verticalPeaks, verticalTroughs).forEach { list ->
+            while (list.isNotEmpty() && list[0].third < oldest) list.removeAt(0)
+        }
+        while (intervalTimes.isNotEmpty() && intervalTimes[0] < oldest) {
+            intervalTimes.removeAt(0); peakIntervals.removeAt(0); movementSpeedIntervals.removeAt(0)
+        }
+        if (lastPeakTime < oldest) lastPeakTime = 0
+    }
+
+    private fun rememberInterval(now: Long) {
+        intervalTimes.add(now); peakIntervals.add((now - lastPeakTime) / 1000.0)
+        movementSpeedIntervals.add(now - lastPeakTime)
+        if (intervalTimes.size > 5) {
+            intervalTimes.removeAt(0); peakIntervals.removeAt(0); movementSpeedIntervals.removeAt(0)
+        }
+    }
+
     private fun detectPeaksAndTroughs() {
+        forgetOldMovements()
         if (horizontalBuffer.size < 4 || verticalBuffer.size < 4) return
 
         val hValues = horizontalBuffer.takeLast(4)
@@ -114,42 +144,15 @@ internal class PinnedHeadGestureDetector(private val nowMillis: () -> Long = { a
 
         if (increasing && current < prev - dynamicThreshold) {
             if (abs(prev) > peakThreshold) {
-                peaks.add(Triple(buffer.size - 1, prev, now))
-                if (lastPeakTime > 0) {
-                    val interval = (now - lastPeakTime) / 1000.0
-                    val timeDiff = now - lastPeakTime
-
-                    synchronized(peakIntervals) {
-                        peakIntervals.add(interval)
-                        if (peakIntervals.size > 5) peakIntervals.removeAt(0)
-                    }
-
-                    synchronized(movementSpeedIntervals) {
-                        movementSpeedIntervals.add(timeDiff)
-                        if (movementSpeedIntervals.size > 5) movementSpeedIntervals.removeAt(0)
-                    }
-                }
+                peaks.add(Triple(++extremum, prev, now))
+                if (lastPeakTime > 0) rememberInterval(now)
                 lastPeakTime = now
             }
             increasing = false
         } else if (!increasing && current > prev + dynamicThreshold) {
             if (abs(prev) > peakThreshold) {
-                troughs.add(Triple(buffer.size - 1, prev, now))
-
-                if (lastPeakTime > 0) {
-                    val interval = (now - lastPeakTime) / 1000.0
-                    val timeDiff = now - lastPeakTime
-
-                    synchronized(peakIntervals) {
-                        peakIntervals.add(interval)
-                        if (peakIntervals.size > 5) peakIntervals.removeAt(0)
-                    }
-
-                    synchronized(movementSpeedIntervals) {
-                        movementSpeedIntervals.add(timeDiff)
-                        if (movementSpeedIntervals.size > 5) movementSpeedIntervals.removeAt(0)
-                    }
-                }
+                troughs.add(Triple(++extremum, prev, now))
+                if (lastPeakTime > 0) rememberInterval(now)
                 lastPeakTime = now
             }
             increasing = true
@@ -192,8 +195,8 @@ internal class PinnedHeadGestureDetector(private val nowMillis: () -> Long = { a
         val rhythmFactor = calculateRhythmConsistency()
 
         val signs = recent.map { if (it.second > 0) 1 else -1 }
-        val alternating = (1 until signs.size).all { signs[it] != signs[it - 1] }
-        val alternationFactor = if (alternating) 1.0 else 0.5
+        // Three glances down are three movements the same way: never an answer.
+        if ((1 until signs.size).any { signs[it] == signs[it - 1] }) return 0.0
 
         val isolationFactor = if (isVertical) {
             val vertAmplitude = recent.map { abs(it.second) }.average()
@@ -210,7 +213,7 @@ internal class PinnedHeadGestureDetector(private val nowMillis: () -> Long = { a
         return (
             amplitudeFactor * 0.4 +
             rhythmFactor * 0.2 +
-            alternationFactor * 0.2 +
+            0.2 + // alternation, now required
             isolationFactor * 0.2
         )
     }
@@ -264,6 +267,7 @@ internal class PinnedHeadGestureDetector(private val nowMillis: () -> Long = { a
         verticalTroughs.clear()
         peakIntervals.clear()
         movementSpeedIntervals.clear()
+        intervalTimes.clear()
         horizontalIncreasing = null
         verticalIncreasing = null
         lastPeakTime = 0
