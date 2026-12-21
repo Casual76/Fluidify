@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import kotlin.math.cos
 import kotlin.math.sin
+import dev.lelonio.square.ui.theme.quietLight
 
 /**
  * Light in the cover's own colours, moving, for a track with no Canvas.
@@ -49,6 +50,11 @@ fun CoverAura(
 ) {
     if (colors.isEmpty()) return
 
+    // Never brighter than the page can carry, nor darker on paper (G2-18). These lamps are over the veil that
+    // makes the page readable, and at half their strength a white cover's took the small words back to 2.7:1.
+    val light = dev.lelonio.square.ui.theme.LocalLightTheme.current
+    val lamps = remember(colors, light) { colors.map { quietLight(light, it) } }
+
     // The colours cross over rather than cut.
     //
     // A track change replaces the whole palette at once, and the light behind
@@ -56,7 +62,7 @@ fun CoverAura(
     // frame — the one moment on this screen where nothing was moving smoothly.
     // Each lamp is animated to its new colour on its own, so the whole thing
     // turns rather than switches.
-    val blended = colors.mapIndexed { index, target ->
+    val blended = lamps.mapIndexed { index, target ->
         androidx.compose.animation.animateColorAsState(
             targetValue = target,
             animationSpec = FluidMotion.color(700),
@@ -82,7 +88,8 @@ fun CoverAura(
 
     // Read here rather than in the draw pass: the accent is the theme's to
     // give, and a draw lambda has no composition to ask.
-    val glow = androidx.compose.material3.MaterialTheme.colorScheme.primary
+    val accent = androidx.compose.material3.MaterialTheme.colorScheme.primary
+    val glow = remember(accent, light) { quietLight(light, accent) }
 
     // Hands over to the music's light and takes back from it by fading, not cutting. The music
     // light goes on and off with every pause and play, and the aura used to reappear at full
@@ -143,7 +150,7 @@ fun CoverAura(
                     // Swung rather than wrapped. A band that travels and starts
                     // again jumps at the moment it wraps, and the whole loop was
                     // built so there is no such moment.
-                    offset = 0.5f + 0.42f * sin(angle * 0.5f + index),
+                    offset = beamOffset(index, turn),
                 )
             }
         }
@@ -249,6 +256,18 @@ private const val HANDOVER_MS = 320
  */
 private val DRIFT = floatArrayOf(1f, 2f, 3f)
 private val BEAM = floatArrayOf(2f, 3f)
+
+/**
+ * And how many times each beam swings across in a cycle: whole numbers, for the same reason. It was half
+ * of [BEAM], which for the second one is a turn and a half, so once a minute that beam came back from the
+ * other side of the screen (G2-47).
+ */
+private val BEAM_SWING = floatArrayOf(1f, 2f)
+
+/** Where the beam [index] is, as a share of the width, at [turn] radians into the cycle. */
+internal fun beamOffset(index: Int, turn: Float): Float =
+    0.5f + 0.42f * sin(turn * BEAM_SWING[index] + index * 1.85f)
+
 private val CAUSTIC = floatArrayOf(3f, 2f, 4f)
 
 private const val TAU = (2 * Math.PI).toFloat()

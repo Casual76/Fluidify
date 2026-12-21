@@ -147,16 +147,10 @@ fun Modifier.playerControlGlass(
 ): Modifier {
     val canvas = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current
         ?: dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop()
-    val defaults = dev.antigravity.fluidengine.ui.fluid.GlassDefaults
-    val onPicture = dev.lelonio.square.ui.theme.LocalOnPicture.current
     return this.then(
         Modifier.glassSurface(
             state = canvas,
-            tint = if (onPicture) {
-                dev.lelonio.square.ui.components.controlTintOnPhoto()
-            } else {
-                defaults.controlTint()
-            },
+            tint = dev.lelonio.square.ui.components.controlTintHere(),
             shape = shape,
             role = dev.antigravity.fluidengine.ui.fluid.GlassRole.Interactive,
         ),

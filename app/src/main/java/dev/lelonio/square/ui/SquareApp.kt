@@ -3080,10 +3080,12 @@ fun SquareApp(
                         )
                     }
                 }
-                dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost(
-                    state = modalHost,
-                    backdrop = if (pillHidden) playerModalGlass else pageGlass,
-                )
+                dev.lelonio.square.ui.theme.ModalGround {
+                    dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost(
+                        state = modalHost,
+                        backdrop = if (pillHidden) playerModalGlass else pageGlass,
+                    )
+                }
                 dev.antigravity.fluidengine.ui.fluidphysics.FluidMorphMenuHost(
                     state = morphMenu,
                     backdrop = if (pillHidden) playerModalGlass else pageGlass,
@@ -3244,22 +3246,27 @@ private fun AppBackdrop(artworkUrl: String?, alive: Boolean) {
             )
         }
 
+        // The veil, and it is the same veil taken in two
+        // directions: down towards the floor, or up towards paper.
+        // It exists because a cover can be anything — the palette
+        // cannot be built for the page when the page is a photograph
+        // nobody chose — so the veil is what makes the ink a safe bet
+        // whatever is playing. Denser at the bottom on both sides,
+        // because that is where the bar and the pill have to stay
+        // legible; and denser everywhere over a cover the usual one
+        // cannot hold, by as much as it takes (see [veilFloor]). Read
+        // in the draw, and crossed over with the cover it is for.
+        val amoled = dev.lelonio.square.ui.theme.LocalAmoledTheme.current
+        val tone by dev.lelonio.square.ui.theme.rememberArtworkTone(artworkUrl)
+        val floor = androidx.compose.animation.core.animateFloatAsState(
+            targetValue = remember(tone, light) { dev.lelonio.square.ui.theme.veilFloor(light, tone) },
+            animationSpec = FluidMotion.crossFade(BACKDROP_FADE_MS),
+            label = "backdrop-veil",
+        )
         Box(
             Modifier
                 .fillMaxSize()
-                .background(
-                    // The veil, and it is the same veil taken in two
-                    // directions: down towards the floor, or up towards paper.
-                    // It exists because a cover can be anything — the palette
-                    // cannot be built for the page when the page is a photograph
-                    // nobody chose — so the veil is what makes the ink a safe bet
-                    // whatever is playing. Denser at the bottom on both sides,
-                    // because that is where the bar and the pill have to stay
-                    // legible.
-                    Brush.verticalGradient(
-                        *veilStops(light, dev.lelonio.square.ui.theme.LocalAmoledTheme.current),
-                    ),
-                ),
+                .drawBehind { drawRect(Brush.verticalGradient(*veilStops(light, amoled, floor.value))) },
         )
     }
 }
@@ -3297,10 +3304,18 @@ private val VeilLight = arrayOf(
     1f to Color.White.copy(alpha = 0.84f),
 )
 
-internal fun veilStops(light: Boolean, amoled: Boolean): Array<out Pair<Float, Color>> = when {
-    light -> VeilLight
-    amoled -> VeilAmoled
-    else -> VeilDark
+/** @param floor the least any of it may be, for the cover it is laid over: `veilFloor`. */
+internal fun veilStops(light: Boolean, amoled: Boolean, floor: Float = 0f): Array<out Pair<Float, Color>> {
+    val veil = when {
+        light -> VeilLight
+        amoled -> VeilAmoled
+        else -> VeilDark
+    }
+    if (veil.all { (_, colour) -> colour.alpha >= floor }) return veil
+    return Array(veil.size) { index ->
+        val (at, colour) = veil[index]
+        at to colour.copy(alpha = maxOf(colour.alpha, floor))
+    }
 }
 
 /**
