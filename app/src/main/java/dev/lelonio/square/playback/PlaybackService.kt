@@ -2549,8 +2549,10 @@ class PlaybackService : MediaLibraryService() {
         val contextUri = here?.optString("contextUri").orEmpty()
         val source = dev.lelonio.square.data.playableContext(contextUri)
 
+        // A song that did not load, and is being asked for again: whatever came of it before (C-6).
+        val awaited = engine.awaitedOutside == uri
         val key = "$contextUri|$uri"
-        if (adoptedContext == key) return
+        if (adoptedContext == key && !awaited) return
         adoptedContext = key
 
         // The context first, because it is the whole list in its own order: a
@@ -2581,6 +2583,10 @@ class PlaybackService : MediaLibraryService() {
                     .onFailure { android.util.Log.w(TAG, "cannot read the engine's queue: $it") }
                     .getOrDefault(emptyList())
             }
+            // The engine may have lost its queue with the session. The song is still the one that is awaited.
+            if (awaited && tracks.none { it.uri == uri }) tracks = withContext(Dispatchers.IO) {
+                runCatching { dev.lelonio.square.data.Catalog.tracks(listOf(uri)) }.getOrDefault(emptyList())
+            }
             android.util.Log.i(TAG, "adopting ${tracks.size} tracks from the engine itself")
         } else {
             android.util.Log.i(TAG, "adopting ${tracks.size} tracks from the context")
@@ -2591,7 +2597,7 @@ class PlaybackService : MediaLibraryService() {
         // Resolving a long context takes seconds, and in those seconds the
         // listener can have moved on: an answer about a track that is no longer
         // playing would put the screen somewhere the engine has already left.
-        if (engineUri() != uri) {
+        if (if (awaited) engine.awaitedOutside != uri else engineUri() != uri) {
             android.util.Log.i(TAG, "track is over by now, leaving the queue alone")
             return
         }

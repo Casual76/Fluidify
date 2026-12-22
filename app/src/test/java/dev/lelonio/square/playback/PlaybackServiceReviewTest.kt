@@ -2875,6 +2875,59 @@ class PlaybackServiceReviewTest {
         assertEquals(listOf("load 1 true 1000"), handback)
     }
 
+    /** C-6: after the last song Spotify chooses one that is not in the queue, and it does not load. */
+    @Test fun aSongOfSpotifysThatDoesNotLoadIsAskedForAgain() {
+        bindCallbacks()
+        val asked = mutableListOf<String>()
+        local.onUnknownTrack = { asked += it }
+        choose(2, 1_000L)
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[2].uri, 1_000L)
+        local.onEvent("end_of_track", tracks[2].uri, 0L)
+        val theirs = "spotify:track:theirs"
+        local.onEvent("loading", theirs, 0L)
+        local.onEvent("unavailable", theirs, 0L)
+        main.idle()
+        assertEquals("a wheel with no word", NetworkWait.Missing.SONG, NetworkWait.missing.value)
+        handback.clear()
+        asked.clear()
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals(listOf(theirs), asked)
+        assertEquals("the last song does not start over", emptyList<String>(), handback)
+        // Its list has been read: now it has a row, and is loaded.
+        local.adopt(listOf(PlayQueue.Track(theirs, "Theirs", "Artist", durationMs = 60_000, artworkUri = null)),
+            0, 0L, null, "", playing = true)
+        main.idle()
+        assertEquals(listOf("load 0 true 0"), handback)
+        local.onEvent("playing", theirs, 0L)
+        main.idle()
+        assertNull(NetworkWait.missing.value)
+    }
+
+    /** C-6: paused meanwhile, its list comes and nothing plays. */
+    @Test fun aSongOfSpotifysPausedWhileAwaitedStaysPaused() {
+        bindCallbacks()
+        choose(2, 1_000L)
+        local.play()
+        main.idle()
+        local.onEvent("end_of_track", tracks[2].uri, 0L)
+        local.onEvent("loading", "spotify:track:theirs", 0L)
+        local.onEvent("unavailable", "spotify:track:theirs", 0L)
+        local.pause()
+        main.idle()
+        handback.clear()
+        local.adopt(listOf(PlayQueue.Track("spotify:track:theirs", "Theirs", "Artist", durationMs = 60_000, artworkUri = null)),
+            0, 0L, null, "", playing = true)
+        main.idle()
+        assertEquals(emptyList<String>(), handback)
+        assertFalse(local.playWhenReady)
+        local.play()
+        main.idle()
+        assertEquals(listOf("load 0 true 0"), handback)
+    }
+
     /** What the engine says when it takes a load: whose request it is, and that it sounds. */
     private fun engineTakes(request: String, at: Long) {
         loadNonce?.let {
