@@ -75,6 +75,7 @@ import kotlin.math.roundToInt
 import com.adamglin.phosphoricons.regular.Devices
 import dev.lelonio.square.ui.theme.PictureTone
 import dev.lelonio.square.ui.theme.rememberArtworkTone
+import dev.lelonio.square.ui.theme.LocalPictureBehind
 
 /**
  * What is playing, kept on screen beside the page.
@@ -283,8 +284,11 @@ fun NowPlayingPanel(
     // own glass, over the page, and are read on the page's side like every
     // other pane over it. So each column slot is wrapped on its own, and the
     // extension and the button at the corner are left on the app's side.
+    // The clip as the glass there finds it, under the shade that is already on it: measured bare, a clip that was
+    // light at the foot and well darkened by then got a heavy film on top (A-16).
     val side: @Composable (@Composable () -> Unit) -> Unit = { content ->
-        PanelSide(onPicture, if (clip?.isVideo == true) clipTone else stillTone, content)
+        PanelSide(onPicture, (if (clip?.isVideo == true) clipTone else stillTone)
+            ?.under(Color.Black.copy(alpha = PanelShadeAtTheName)), content)
     }
 
     PanelGlass(page = page, controls = controlGlass, inert = backdrop == null) {
@@ -566,17 +570,23 @@ fun NowPlayingPanel(
                         // at the player's, as the panel grows. Same discs of
                         // engine glass, one row, measured at whatever size the
                         // number says; see Controls.
-                        Controls(
-                            state = state,
-                            onTogglePlay = onTogglePlay,
-                            onNext = onNext,
-                            onPrevious = onPrevious,
-                            onToggleShuffle = onToggleShuffle,
-                            onCycleRepeat = onCycleRepeat,
-                            amount = reach01,
-                            isInteractive = interactive,
-                            togglesEnabled = tall,
-                        )
+                        // Lower down, where the shade is three times what it is at the name.
+                        CompositionLocalProvider(
+                            LocalPictureBehind provides LocalPictureBehind.current?.under(Color.Black.copy(
+                                alpha = 1f - (1f - PanelShadeAtTheDiscs) / (1f - PanelShadeAtTheName))),
+                        ) {
+                            Controls(
+                                state = state,
+                                onTogglePlay = onTogglePlay,
+                                onNext = onNext,
+                                onPrevious = onPrevious,
+                                onToggleShuffle = onToggleShuffle,
+                                onCycleRepeat = onCycleRepeat,
+                                amount = reach01,
+                                isInteractive = interactive,
+                                togglesEnabled = tall,
+                            )
+                        }
                     }
                     }
                 },
@@ -670,8 +680,8 @@ private fun PanelPicture(
                     Brush.verticalGradient(
                         0f to Color.Black.copy(alpha = 0.30f),
                         0.22f to Color.Transparent,
-                        0.52f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.64f),
+                        PanelShadeFrom to Color.Transparent,
+                        1f to Color.Black.copy(alpha = PanelShadeAtTheFoot),
                     ),
                 ),
         )
@@ -1015,6 +1025,14 @@ val NowPlayingPanelWidth = 340.dp
 
 /** Below this the panel does not fit beside a page worth reading. See [NowPlayingPanel]. */
 val NowPlayingPanelMinWindow = 900.dp
+
+/** The shade at the foot of the clip: from where, and how dark it gets. */
+private const val PanelShadeFrom = 0.52f
+private const val PanelShadeAtTheFoot = 0.64f
+
+/** What there is of it where the song's name stands, and where the discs do: 0.64 and 0.82 of the way down. */
+private const val PanelShadeAtTheName = PanelShadeAtTheFoot * (0.64f - PanelShadeFrom) / (1f - PanelShadeFrom)
+private const val PanelShadeAtTheDiscs = PanelShadeAtTheFoot * (0.82f - PanelShadeFrom) / (1f - PanelShadeFrom)
 
 /** Nine by sixteen: what a Canvas is, until a decoder says otherwise. */
 private const val CanvasPortrait = 9f / 16f

@@ -72,9 +72,8 @@ fun CanvasSurface(
     /**
      * How bright and how dark the clip gets, as far as it has been seen; see [PictureTone].
      *
-     * For the glass standing on it. Looked at a handful of times while it goes round for the first time,
-     * which is all of a Canvas, and then never again: what is told only ever widens, so the glass over a
-     * flickering clip does not flicker with it.
+     * For the glass standing on it. Looked at three times and then never again, see [ClipLooks]: what is told
+     * only ever widens, so the glass over a flickering clip does not flicker with it.
      */
     onTone: (PictureTone) -> Unit = {},
 ) {
@@ -155,23 +154,19 @@ fun CanvasSurface(
     }
 
     val tone = rememberUpdatedState(onTone)
-    LaunchedEffect(exoPlayer, shown) {
-        if (!shown) return@LaunchedEffect
-        var seen: PictureTone? = null
-        repeat(TONE_LOOKS) {
-            val texture = surface[0]?.videoSurfaceView as? android.view.TextureView
-            // Sixteen dots a side: enough for a patch, and nothing to read back from the graphics chip.
-            val frame = runCatching { texture?.takeIf { it.isAvailable }?.getBitmap(16, 16) }.getOrNull()
-            if (frame != null) {
-                val now = pictureToneOf(frame)
-                frame.recycle()
-                val whole = seen?.and(now) ?: now
-                if (whole != seen) tone.value(whole)
-                seen = whole
-            }
-            kotlinx.coroutines.delay(TONE_LOOK_MS)
-        }
+    val looks = remember(exoPlayer) {
+        ClipLooks(
+            look = {
+                // Sixteen dots a side are enough for a patch, and small for the wait there is in this: the frame
+                // is read back from the graphics chip, on this thread, which is why there are three and no more.
+                val texture = surface[0]?.videoSurfaceView as? android.view.TextureView
+                val frame = runCatching { texture?.takeIf { it.isAvailable }?.getBitmap(16, 16) }.getOrNull()
+                frame?.let { pictureToneOf(it).also { _ -> it.recycle() } }
+            },
+            tell = { tone.value(it) },
+        )
     }
+    LaunchedEffect(looks, shown, isPlaying) { if (shown) looks.go(isPlaying) }
 
     AndroidView(
         factory = { ctx ->
@@ -191,6 +186,48 @@ fun CanvasSurface(
     )
 }
 
-/** How many times a clip is looked at, and how often: once around, since a Canvas is three to eight seconds. */
-private const val TONE_LOOKS = 9
-private const val TONE_LOOK_MS = 900L
+/**
+ * How bright a clip gets, in three looks at it.
+ *
+ * Each of them holds the thread the app draws on until the graphics chip has answered (A-15), so there are few and
+ * none while the clip is coming up, which is the half second in which a lost frame would be seen. The first is
+ * taken of whatever is there, for a player opened on a paused song. The others are taken of a clip that moves:
+ * nine looks at the same still frame were all there were for a song started a moment later, and a clip that went
+ * from dark to white kept the glass of the dark one to its end (A-7).
+ */
+internal class ClipLooks(
+    private val look: () -> PictureTone?,
+    /** Told each time it turns out wider than it was. */
+    private val tell: (PictureTone) -> Unit,
+) {
+    private var taken = 0
+    private var seen: PictureTone? = null
+
+    /** From here on the clip is [playing], or is not. Cancelled and asked again when that changes. */
+    suspend fun go(playing: Boolean) {
+        if (taken == 0) {
+            kotlinx.coroutines.delay(FIRST_LOOK_MS)
+            take()
+        }
+        while (playing && taken < LOOKS) {
+            kotlinx.coroutines.delay(LOOK_EVERY_MS)
+            take()
+        }
+    }
+
+    private fun take() {
+        taken++
+        val now = look() ?: return
+        val whole = seen?.and(now) ?: now
+        if (whole != seen) tell(whole)
+        seen = whole
+    }
+
+    companion object {
+        const val LOOKS = 3
+        const val FIRST_LOOK_MS = 700L
+
+        /** A Canvas is three to eight seconds: the second look and the third are in the middle of it. */
+        const val LOOK_EVERY_MS = 1_700L
+    }
+}
