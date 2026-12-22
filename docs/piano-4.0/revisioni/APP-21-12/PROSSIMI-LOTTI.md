@@ -26,6 +26,16 @@ Lista unica, per non perdere niente. Base di partenza: `t3/fluidify-4` dopo l'un
 - Prima volta senza rete: dire che serve la rete per accedere.
 - Aprire una playlist già vista senza rete: dire quali brani si possono ascoltare.
 
+## Ordine di unione e ponti fra i rami
+
+1. AirPods (nessun file in comune con gli altri finora).
+2. Riproduzione, poi orologio: hanno in comune `wear/PhoneWearBridge.kt`; la conferma della coda (REV-OROLOGIO, punto 2) va riguardata dopo l'unione.
+3. Lettore: dopo la riproduzione. **Ponte:** «In attesa della rete» nel lettore, nel mini lettore e nel widget, leggendo `NetworkWait.waiting`.
+4. Coerenza **insieme** ai testi: `remove_all_downloads_confirm` è vera solo con F-3. Controllare le frasi tolte e ancora usate dagli altri rami.
+5. Poi il settimo lotto e «Libreria senza rete».
+
+**Chiuso solo in parte per scelta dell'autore della riproduzione:** a Spotify arrivano ancora due ascolti parziali quando un brano cambia lettore (R-15); con DAC «bit-perfect» il timer si ferma di colpo (R-20); togliere o spostare brani mentre Soloist si ricollega non ha effetto (R-7).
+
 ## Richieste all'engine da mandare insieme (dopo le revisioni)
 
 - Orologio: margine in fondo a `FluidWearList` e 48 dp minimi in `FluidWearListRow` toccabile (G3b-01, 02, 13); sillabazione nei titoli delle righe (G3b-12); icona di `FluidWearToggleRow` a 24 invece di 40; nomi per TalkBack della pressione lunga in `FluidGlassDisc`; `enabled` in `FluidWearPill`; parole di dialoghi e «tira per aggiornare» in tutte le lingue.
