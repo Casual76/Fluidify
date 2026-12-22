@@ -624,29 +624,37 @@ class MainActivity : ComponentActivity() {
     private fun enqueue(track: CatalogTrack) = enqueueAll(listOf(track))
 
     private fun enqueueWrapped(track: CatalogTrack, onResult: (Boolean) -> Unit) =
-        enqueueAll(listOf(track), onResult)
+        enqueueAll(listOf(track)) { added -> onResult(added == 1) }
 
-    private fun enqueueAll(tracks: List<CatalogTrack>) = enqueueAll(tracks) { added ->
-        // A failure has its own words, said by the intents; see i06FailureMessage.
-        if (added) AppNotices.say(this, getString(R.string.wf_root_queue_added),
+    private fun enqueueAll(tracks: List<CatalogTrack>) = enqueueRest(tracks, tracks.size)
+
+    /** What is still to go of [total]. None at all has its own words, said by the intents; see i06FailureMessage. */
+    private fun enqueueRest(rest: List<CatalogTrack>, total: Int): Unit = enqueueAll(rest) { added ->
+        val left = rest.drop(added)
+        if (left.isEmpty()) AppNotices.say(this, getString(R.string.wf_root_queue_added),
             dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Success, group = "queue-added")
+        // Again from the first that did not go: from the top it would put the others there twice (CB-4).
+        else if (left.size < total) AppNotices.say(this,
+            resources.getQuantityString(R.plurals.queue_added_part, total - left.size, total - left.size, total),
+            dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning, group = "queue-added",
+            retry = { enqueueRest(left, total) })
     }
 
     /**
-     * Adds to the queue and answers whether the service did. Everything goes through the acknowledged
+     * Adds to the queue and answers how many the service took. Everything goes through the acknowledged
      * command: sent and forgotten, an addition that failed was not said, and one that worked was not either (F-10).
      */
-    private fun enqueueAll(tracks: List<CatalogTrack>, onResult: (Boolean) -> Unit) {
+    private fun enqueueAll(tracks: List<CatalogTrack>, onResult: (Int) -> Unit) {
         if (tracks.isEmpty()) return
         val block = tracks.toList()
         val owner = playbackOwner()
         if (owner == null) {
-            onResult(false)
+            onResult(0)
             return
         }
         connectController()
-        var confirmed = false
-        playbackIntents.submit(owner, onFinished = { onResult(confirmed) }) { player, current ->
+        var added = 0
+        playbackIntents.submit(owner, onFinished = { onResult(added) }) { player, current ->
             if (!current()) return@submit
             check(player.isConnected)
             val access = currentPlaybackAccess(owner)
@@ -659,10 +667,10 @@ class MainActivity : ComponentActivity() {
                 // One block; the service handles its place in the queue and empty-queue startup.
                 player.sendCustomCommand(SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY), i06QueueArgs(items))
             }
-            confirmed = try { i06AwaitEnqueueReply(reply, items.size) }
+            added = try { i06AwaitEnqueueReply(reply, items.size) }
                 catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                 catch (failure: Exception) { throw I06EnqueueRejected(failure) }
-            if (!confirmed) throw I06EnqueueRejected()
+            if (added == 0) throw I06EnqueueRejected()
         }
     }
 

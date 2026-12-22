@@ -20,6 +20,8 @@
     <string name="add_friend_error">Non è stato possibile aggiungere l’amico. Controlla la rete e riprova.</string>
     <!-- Annulla e conferme -->
     <string name="queue_removed">Tolto dalla coda: %1$s</string>
+    <string name="queue_back_elsewhere">“%1$s” è di nuovo in coda, ma non dov’era.</string>
+    <string name="queue_back_gone">La coda è cambiata. Il brano non è stato rimesso.</string>
     <string name="search_history_cleared">Ricerche recenti cancellate.</string>
     <string name="log_out_question">Uscire?</string>
     <string name="log_out_keeps">I download e la cronologia restano. Si cancellano playlist fissate, ordine delle playlist e ultimi ascolti della Home. Escono anche la chiave personale e l’orologio.</string>
@@ -58,4 +60,10 @@
     <string name="device_kind_other">Dispositivo</string>
     <!-- AirPods -->
     <string name="airpods_automations_what">Permette a Fluidify di fermare e far ripartire la musica quando togli le AirPods o parli.</string>
+    <!-- Coda: aggiunti solo in parte -->
+    <plurals name="queue_added_part">
+        <item quantity="one">Aggiunto %1$d brano su %2$d</item>
+        <item quantity="many">Aggiunti %1$d brani su %2$d</item>
+        <item quantity="other">Aggiunti %1$d brani su %2$d</item>
+    </plurals>
 </resources>

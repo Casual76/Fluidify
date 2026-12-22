@@ -871,7 +871,7 @@ class MediaBrowseTree private constructor(
         val revision = playbackSelectionRevision
         val requested = mediaItems.toList()
         return accountFuture { access ->
-            addToQueue(access, mediaSession, requested, revision, confirm = false)
+            addToQueue(access, mediaSession, requested, revision)
         }
     }
 
@@ -881,8 +881,11 @@ class MediaBrowseTree private constructor(
         val revision = playbackSelectionRevision
         // The reply carries only the outcome of an already authorized mutation.
         return accountFuture(validateAtCompletion = false) { access ->
-            addToQueue(access, session, requested, revision, confirm = true)
-            SessionResult(SessionResult.RESULT_SUCCESS)
+            var added = 0
+            addToQueue(access, session, requested, revision) { added = it }
+            // None is a failure like any other. Some of them is said as it is, and asked again from there.
+            check(added > 0) { "Player did not confirm the requested addition" }
+            SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putInt(I06_QUEUE_ADDED, added) })
         }
     }
 
@@ -891,9 +894,10 @@ class MediaBrowseTree private constructor(
         session: MediaSession,
         requested: List<MediaItem>,
         revision: Long,
-        confirm: Boolean,
+        /** Told how many of them are in the queue; null when nobody waits to know. */
+        counted: ((Int) -> Unit)? = null,
     ): MutableList<MediaItem> {
-        var confirmation: (suspend () -> Boolean)? = null
+        var confirmation: (suspend () -> Int)? = null
         val remaining = playbackRouting.withLock {
             requirePlaybackRequest(access, requested, revision)
             val items = requested.map { stripBrowseId(access, it) }
@@ -912,7 +916,7 @@ class MediaBrowseTree private constructor(
 
                 val target = videoOwner?.player ?: session.player
                 if (!start) i06RequireEnqueueSource(target.currentMediaItem?.mediaId, items)
-                if (!confirm && videoOwner == null && !start) return@withLock items.toMutableList()
+                if (counted == null && videoOwner == null && !start) return@withLock items.toMutableList()
 
                 val newQueue = if (start) i06PlaybackSelection(items, 0).items else null
                 fun insert() = accounts.use(access) {
@@ -928,11 +932,12 @@ class MediaBrowseTree private constructor(
                         videoOwner?.changed?.invoke()
                     }
                 }
-                if (confirm) {
+                if (counted != null) {
                     val uris = items.map { it.mediaId }
                     var backend = target
                     while (backend is androidx.media3.common.ForwardingPlayer) backend = backend.wrappedPlayer
                     val librespot = backend as? dev.lelonio.square.playback.LibrespotPlayer
+                    val soloist = backend as? dev.lelonio.square.playback.soloist.SoloistPlayer
                     fun onRemote(uri: String) = librespot?.enqueueOnRemote(uri) { enter ->
                         accounts.use(access) {
                             requirePlaybackRequest(access, requested, revision)
@@ -943,16 +948,17 @@ class MediaBrowseTree private constructor(
                     val remote = if (start) null else onRemote(uris.first())
                     confirmation = if (remote != null) {
                         // The other device takes one song at a time, and keeps the order they come in.
-                        { remote.await() && uris.drop(1).all { onRemote(it)?.await() == true } }
-                    } else if (!start && backend is dev.lelonio.square.playback.soloist.SoloistPlayer) {
+                        suspend { i06AddInOrder(uris.size) { at -> (if (at == 0) remote else onRemote(uris[at]))?.await() == true } }
+                    } else if (!start && soloist != null) {
                         val count = accounts.use(access) {
                             requirePlaybackRequest(access, requested, revision)
-                            backend.enqueue(items)
+                            soloist.enqueue(items)
                         }
                         // A little more than the songs have to leave in.
-                        suspend { (withTimeoutOrNull(dev.lelonio.square.playback.soloist.SoloistPlayer.ADD_ANSWER_MS + 1_000) { count.await() } ?: 0) == uris.size }
+                        suspend { withTimeoutOrNull(dev.lelonio.square.playback.soloist.SoloistPlayer.ADD_ANSWER_MS + 1_000) { count.await() } ?: 0 }
                     } else {
-                        i06ObserveQueueAddition(target, uris, startsNewQueue = start, insert = ::insert)
+                        val all = i06ObserveQueueAddition(target, uris, startsNewQueue = start, insert = ::insert)
+                        suspend { if (all()) uris.size else 0 }
                     }
                 } else {
                     insert()
@@ -965,7 +971,7 @@ class MediaBrowseTree private constructor(
                 throw failure
             }
         }
-        confirmation?.let { check(it()) { "Player did not confirm the requested addition" } }
+        confirmation?.let { counted?.invoke(it()) }
         return remaining
     }
 

@@ -20,6 +20,8 @@
     <string name="add_friend_error">Não foi possível adicionar. Verifique a conexão e tente de novo.</string>
     <!-- Annulla e conferme -->
     <string name="queue_removed">Removida da fila: %1$s</string>
+    <string name="queue_back_elsewhere">“%1$s” voltou para a fila, mas em outro lugar.</string>
+    <string name="queue_back_gone">A fila mudou. A música não foi recolocada.</string>
     <string name="search_history_cleared">Buscas recentes apagadas.</string>
     <string name="log_out_question">Sair da conta?</string>
     <string name="log_out_keeps">Os downloads e o histórico ficam. São apagadas as playlists fixadas, a ordem das playlists e as últimas reproduções do Início. A chave pessoal e o relógio também saem.</string>
@@ -58,4 +60,10 @@
     <string name="device_kind_other">Dispositivo</string>
     <!-- AirPods -->
     <string name="airpods_automations_what">Permite ao Fluidify pausar e retomar a música quando você tira os AirPods ou fala.</string>
+    <!-- Coda: aggiunti solo in parte -->
+    <plurals name="queue_added_part">
+        <item quantity="one">%1$d música adicionada de %2$d</item>
+        <item quantity="many">%1$d músicas adicionadas de %2$d</item>
+        <item quantity="other">%1$d músicas adicionadas de %2$d</item>
+    </plurals>
 </resources>

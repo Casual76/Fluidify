@@ -20,6 +20,8 @@
     <string name="add_friend_error">Eklenemedi. Bağlantını kontrol edip yeniden dene.</string>
     <!-- Annulla e conferme -->
     <string name="queue_removed">Sıradan çıkarıldı: %1$s</string>
+    <string name="queue_back_elsewhere">“%1$s” yeniden sırada, ama eski yerinde değil.</string>
+    <string name="queue_back_gone">Sıra değişti. Şarkı geri konmadı.</string>
     <string name="search_history_cleared">Son aramalar silindi.</string>
     <string name="log_out_question">Çıkış yapılsın mı?</string>
     <string name="log_out_keeps">İndirmeler ve dinleme geçmişi kalır. Sabitlenen çalma listeleri, listelerin sırası ve Ana sayfadaki son dinlenenler silinir. Kişisel anahtarın ve saatin oturumu da kapanır.</string>
@@ -58,4 +60,9 @@
     <string name="device_kind_other">Cihaz</string>
     <!-- AirPods -->
     <string name="airpods_automations_what">AirPods’u çıkardığında ya da konuştuğunda Fluidify müziği durdurup sürdürebilir.</string>
+    <!-- Coda: aggiunti solo in parte -->
+    <plurals name="queue_added_part">
+        <item quantity="one">%2$d şarkıdan %1$d tanesi eklendi</item>
+        <item quantity="other">%2$d şarkıdan %1$d tanesi eklendi</item>
+    </plurals>
 </resources>

@@ -20,6 +20,8 @@
     <string name="add_friend_error">Hinzufügen nicht möglich. Prüfe die Verbindung und versuche es erneut.</string>
     <!-- Annulla e conferme -->
     <string name="queue_removed">Aus der Warteschlange entfernt: %1$s</string>
+    <string name="queue_back_elsewhere">„%1$s“ ist wieder in der Warteschlange, aber an anderer Stelle.</string>
+    <string name="queue_back_gone">Die Warteschlange hat sich geändert. Der Song wurde nicht zurückgelegt.</string>
     <string name="search_history_cleared">Letzte Suchen gelöscht.</string>
     <string name="log_out_question">Abmelden?</string>
     <string name="log_out_keeps">Downloads und Hörverlauf bleiben. Angepinnte Playlists, ihre Reihenfolge und zuletzt Gehörtes auf der Startseite werden gelöscht. Auch dein persönlicher Schlüssel und die Uhr werden abgemeldet.</string>
@@ -58,4 +60,9 @@
     <string name="device_kind_other">Gerät</string>
     <!-- AirPods -->
     <string name="airpods_automations_what">So kann Fluidify Musik anhalten und fortsetzen, wenn du die AirPods abnimmst oder sprichst.</string>
+    <!-- Coda: aggiunti solo in parte -->
+    <plurals name="queue_added_part">
+        <item quantity="one">%1$d von %2$d Songs hinzugefügt</item>
+        <item quantity="other">%1$d von %2$d Songs hinzugefügt</item>
+    </plurals>
 </resources>

@@ -20,6 +20,8 @@
     <string name="add_friend_error">Ajout impossible. Vérifie la connexion et réessaie.</string>
     <!-- Annulla e conferme -->
     <string name="queue_removed">Retiré de la file : %1$s</string>
+    <string name="queue_back_elsewhere">« %1$s » est de nouveau dans la file, mais à une autre place.</string>
+    <string name="queue_back_gone">La file a changé. Le titre n’a pas été remis.</string>
     <string name="search_history_cleared">Recherches récentes effacées.</string>
     <string name="log_out_question">Se déconnecter ?</string>
     <string name="log_out_keeps">Les téléchargements et l’historique restent. Les playlists épinglées, l’ordre des playlists et les dernières écoutes de l’accueil sont effacés. La clé personnelle et la montre sont aussi déconnectées.</string>
@@ -58,4 +60,10 @@
     <string name="device_kind_other">Appareil</string>
     <!-- AirPods -->
     <string name="airpods_automations_what">Permet à Fluidify de mettre en pause et de reprendre quand tu retires les AirPods ou que tu parles.</string>
+    <!-- Coda: aggiunti solo in parte -->
+    <plurals name="queue_added_part">
+        <item quantity="one">%1$d titre ajouté sur %2$d</item>
+        <item quantity="many">%1$d titres ajoutés sur %2$d</item>
+        <item quantity="other">%1$d titres ajoutés sur %2$d</item>
+    </plurals>
 </resources>

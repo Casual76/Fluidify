@@ -20,6 +20,8 @@
     <string name="add_friend_error">जोड़ नहीं पाए। कनेक्शन जाँचें और फिर कोशिश करें।</string>
     <!-- Annulla e conferme -->
     <string name="queue_removed">कतार से हटाया गया: %1$s</string>
+    <string name="queue_back_elsewhere">“%1$s” फिर से कतार में है, लेकिन पुरानी जगह पर नहीं।</string>
+    <string name="queue_back_gone">कतार बदल गई है। गाना वापस नहीं रखा गया।</string>
     <string name="search_history_cleared">हाल की खोजें हटा दी गईं।</string>
     <string name="log_out_question">लॉग आउट करें?</string>
     <string name="log_out_keeps">डाउनलोड और सुनने का इतिहास रहेंगे। पिन की गई प्लेलिस्ट, प्लेलिस्ट का क्रम और होम पर हाल में सुना हुआ हट जाएगा। आपकी निजी कुंजी और घड़ी भी साइन आउट होंगी।</string>
@@ -58,4 +60,9 @@
     <string name="device_kind_other">डिवाइस</string>
     <!-- AirPods -->
     <string name="airpods_automations_what">जब आप AirPods निकालते हैं या बोलते हैं, तब Fluidify संगीत रोक और फिर चला सकता है।</string>
+    <!-- Coda: aggiunti solo in parte -->
+    <plurals name="queue_added_part">
+        <item quantity="one">%2$d में से %1$d गाना जोड़ा गया</item>
+        <item quantity="other">%2$d में से %1$d गाने जोड़े गए</item>
+    </plurals>
 </resources>

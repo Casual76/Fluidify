@@ -175,6 +175,20 @@ class SoloistQueueRoadTest {
 
         assertEquals(album, rig.added())
         assertEquals(SessionResult.RESULT_SUCCESS, answer.resultCode)
+        assertEquals(14, answer.extras.getInt(I06_QUEUE_ADDED))
+    }
+
+    /** CB-4: the channel goes after the fourth. */
+    @Test fun anAlbumHalfTakenBySoloistSaysHowMuchOfItIsThere() = Rig().use { rig ->
+        rig.says(PLAYING)
+        rig.itsOwnList((1..6).map { "c$it" })
+        rig.sent.clear()
+        rig.takes = 4
+
+        val answer = rig.enqueue((1..14).map { song("a$it") })
+
+        assertEquals((1..4).map { "a$it" }, rig.added())
+        assertEquals(4, answer.extras.getInt(I06_QUEUE_ADDED))
     }
 
     private class Process : SoloistProcess {

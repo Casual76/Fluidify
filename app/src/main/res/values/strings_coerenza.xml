@@ -20,6 +20,8 @@
     <string name="add_friend_error">Couldn’t add them. Check your connection and try again.</string>
     <!-- Annulla e conferme -->
     <string name="queue_removed">Removed from the queue: %1$s</string>
+    <string name="queue_back_elsewhere">“%1$s” is back in the queue, but not where it was.</string>
+    <string name="queue_back_gone">The queue has changed. The song wasn’t put back.</string>
     <string name="search_history_cleared">Recent searches cleared.</string>
     <string name="log_out_question">Log out?</string>
     <string name="log_out_keeps">Downloads and listening history stay. Pinned playlists, their order and Home’s recent plays are cleared. Your personal key and the watch are signed out too.</string>
@@ -58,4 +60,9 @@
     <string name="device_kind_other">Device</string>
     <!-- AirPods -->
     <string name="airpods_automations_what">Lets Fluidify pause and resume music when you take your AirPods off or talk.</string>
+    <!-- Coda: aggiunti solo in parte -->
+    <plurals name="queue_added_part">
+        <item quantity="one">Added %1$d of %2$d songs</item>
+        <item quantity="other">Added %1$d of %2$d songs</item>
+    </plurals>
 </resources>

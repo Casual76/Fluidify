@@ -4,7 +4,10 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -36,7 +39,8 @@ internal object AppNotices {
     /** The last toast of each group, so a group said again replaces its toast as it replaces its card. */
     private val toasts = ConcurrentHashMap<String, Toast>()
 
-    internal class Notice(val text: String, val tone: FluidNotificationTone, val group: String)
+    /** With [retry], «Try again» is on it. */
+    internal class Notice(val text: String, val tone: FluidNotificationTone, val group: String, val retry: (() -> Unit)? = null)
 
     internal val stream get() = messages.asSharedFlow()
 
@@ -53,8 +57,10 @@ internal object AppNotices {
         tone: FluidNotificationTone = FluidNotificationTone.Info,
         group: String = text,
         toastLength: Int = Toast.LENGTH_SHORT,
+        /** What «Try again» does, for something half done. A toast has no button: it says how far it got. */
+        retry: (() -> Unit)? = null,
     ) {
-        if (messages.subscriptionCount.value > 0 && messages.tryEmit(Notice(text, tone, group))) return
+        if (messages.subscriptionCount.value > 0 && messages.tryEmit(Notice(text, tone, group, retry))) return
         val toast = Toast.makeText(context.applicationContext, text, toastLength)
         toasts.put(group, toast)?.cancel()
         toast.show()
@@ -126,6 +132,7 @@ internal object AppNotices {
 internal fun NoticeRelay(notifications: FluidNotificationHostState) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val window = LocalWindowInfo.current
+    val context by rememberUpdatedState(LocalContext.current)
     LaunchedEffect(notifications, lifecycle, window) {
         val handing = this
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -133,7 +140,9 @@ internal fun NoticeRelay(notifications: FluidNotificationHostState) {
                 if (!focused) return@collectLatest
                 AppNotices.stream.collect { notice ->
                     handing.launch {
-                        notifications.show(AppNotices.notification(notice.text, notice.tone, "app-notice:" + notice.group))
+                        val group = "app-notice:" + notice.group
+                        if (notice.retry == null) notifications.show(AppNotices.notification(notice.text, notice.tone, group))
+                        else if (notifications.offerRetry(context, notice.text, group)) notice.retry()
                     }
                 }
             }
