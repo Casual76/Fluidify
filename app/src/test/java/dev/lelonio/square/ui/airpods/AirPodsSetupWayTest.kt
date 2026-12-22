@@ -4,6 +4,7 @@ package dev.lelonio.square.ui.airpods
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -49,13 +50,22 @@ class AirPodsSetupWayTest {
 
     @Test fun whileNothingAnswersTheMainPageLeadsToTheSetupAndBackComesHome() {
         pages(away)
-        compose.onNodeWithTag("airpods-gate").assertHasClickAction()
+        // About the version, not about the pair: there is nothing to do for it (CA-12).
+        compose.onNodeWithTag("airpods-gate").assertHasNoClickAction()
         compose.onNodeWithTag("airpods-open-Setup").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("airpods-page-Setup").assertIsDisplayed()
         compose.onNodeWithContentDescription(word(R.string.back)).performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("airpods-page-Main").assertIsDisplayed()
+    }
+
+    @Test fun theNoticeThatAsksToVerifyThePairLeadsToTheSetup() {
+        val ready = uiFixture()
+        pages(ready.copy(domain = ready.domain.copy(identityReceived = null)))
+        compose.onNodeWithTag("airpods-information-needed").assertHasClickAction().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("airpods-page-Setup").assertIsDisplayed()
     }
 
     @Test fun aRowThatAsksForAPairOpensThePageWhereOneIsChosen() {

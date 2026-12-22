@@ -74,7 +74,7 @@ internal fun ColumnScope.MainPage(state: AirPodsUiState, dispatch: (AirPodsUiAct
         tone = FluidTone.Warning,
         leading = { Icon(PhosphorIcons.Regular.Warning, contentDescription = null) },
         glass = true,
-        onClick = { onOpen(AirPodsSettingsPage.Setup) },
+        // Not a way to the setup: it is about this version of the app, and choosing a pair changes nothing (CA-12).
         modifier = Modifier.testTag("airpods-gate"),
     ) else if (state.controlsReady && identity == null) FluidInlineMessage(
         message = stringResource(R.string.airpods_reason_information),
