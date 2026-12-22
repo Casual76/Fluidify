@@ -159,6 +159,14 @@ class LocalControls(
         main.postDelayed(idle, IDLE_MS)
     }
 
+    /**
+     * The listener asked something of this player: the two minutes start again. A list still being
+     * read when they ran out was dropped with the engine that was reading it, and not a word said.
+     */
+    private fun noteAsked() {
+        if (controller?.isPlaying == false) restLater()
+    }
+
     /** "At the end of this song": what the sleep timer waits for on the watch's own player. */
     private var sleepAtTrackEnd = false
 
@@ -365,6 +373,7 @@ class LocalControls(
      * or a playlist needs the account, and a rested watch has let its engine go.
      */
     private suspend fun engineReady(): Boolean {
+        noteAsked()
         val asked = tenure
         // Asked of the engine off the main thread, and less and less often while it starts.
         suspend fun connected() = withContext(Dispatchers.IO) { runCatching { engineConnected() }.getOrDefault(false) }
@@ -395,6 +404,7 @@ class LocalControls(
             it.lastContext = contextUri
             it.lastContextLabel = label
         }
+        noteAsked()
         val asked = tenure
         scope.launch {
             val loaded = loadTracks(contextUri)
@@ -465,6 +475,7 @@ class LocalControls(
      * no queue here any more, and [ActivePlayback] asks the phone for it.
      */
     override suspend fun addToQueue(uri: String): Boolean {
+        noteAsked()
         val asked = tenure
         // On the watch already: no need of the engine. Otherwise it is woken first, as for a like: a
         // rested watch has let it go, and the song asked for then was "not found".
@@ -551,6 +562,7 @@ class LocalControls(
     }
 
     private fun withController(action: (MediaController) -> Unit) {
+        noteAsked()
         val current = controller
         if (current != null) {
             action(current)

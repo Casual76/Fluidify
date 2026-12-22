@@ -17,6 +17,7 @@ import dev.lelonio.square.playback.PlayQueue
 import dev.pampa.fluidify.wear.link.ArtStore
 import dev.pampa.fluidify.wear.playback.ActivePlayback
 import dev.pampa.fluidify.wear.protocol.AckErrors
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -109,6 +110,9 @@ class LocalQueueTest {
     private var engineUp = true
     private val list = ('a'..'l').map { it.toString() }
     private val asked = mutableListOf<String>()
+
+    /** How long Spotify takes to answer. */
+    private var reading = CompletableDeferred(Unit)
     private fun track(name: String) = CatalogTrack("spotify:track:$name", name, "Artist", durationMs = 200_000)
 
     private val local = LocalControls(context, scope, ArtStore(context),
@@ -122,6 +126,7 @@ class LocalQueueTest {
         engineConnected = { engineUp },
         catalogue = { uris ->
             asked += uris
+            reading.await()
             check(engineUp) { "no session" }
             uris.map { track(it.substringAfterLast(':')) }
         },
@@ -371,6 +376,41 @@ class LocalQueueTest {
         // And what it was woken for is not lost with it.
         playAgain()
         assertEquals(listOf("a", "kept") + list.drop(1), player.names())
+    }
+
+    /** Asked for with the two minutes nearly over, and answered after them: it still plays. */
+    @Test fun aListAskedForJustBeforeTheRestIsNotDropped() {
+        // The watch as the output, with nothing playing: an empty queue, which has nothing to come back to.
+        local.connect()
+        settle { players.size == 1 }
+        player.engineCame()
+        main.idleFor(Duration.ofSeconds(110))
+        reading = CompletableDeferred()
+        local.playContext("spotify:track:x")
+        settle { asked.isNotEmpty() }
+        main.idleFor(Duration.ofSeconds(30))
+        assertTrue("let go in the middle of a request", local.isConnected)
+        reading.complete(Unit)
+        settle { player.playing }
+        assertEquals(listOf("x"), player.names())
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test fun aSongAskedForJustBeforeTheRestIsNotDropped() {
+        playTheList(at = "a")
+        local.setPlaying(false)
+        settle { !player.playing }
+        main.idleFor(Duration.ofSeconds(110))
+        reading = CompletableDeferred()
+        val answer = scope.async { local.addToQueue("spotify:track:x") }
+        settle { asked.isNotEmpty() }
+        main.idleFor(Duration.ofSeconds(30))
+        assertTrue(local.isConnected)
+        reading.complete(Unit)
+        settle { answer.isCompleted }
+        assertTrue(answer.getCompleted())
+        assertEquals(listOf("a", "x") + list.drop(1), player.names())
+        assertTrue(errors.isEmpty())
     }
 
     @Test fun wokenOnlyForTheShuffleItGoesBackToSleep() {
