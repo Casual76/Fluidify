@@ -2501,9 +2501,11 @@ class LibrespotPlayer(
         listeningOccurrenceId: String? = null,
         listeningContinuityValid: () -> Boolean = { false },
         cycleAnchorIndex: Int = 0,
+        /** Whether songs queued by hand go on under a list chosen later; see [keepsManualQueue]. Never on the watch. */
+        manualQueueOutlives: Boolean = true,
     ) {
         if (tracks.isEmpty()) return
-        if (tracks.any { it.queued }) keepsManualQueue = true
+        if (manualQueueOutlives && tracks.any { it.queued }) keepsManualQueue = true
         cancelQueueLoad()
         forgetFailedLoad()
         focus.abandonFocus()

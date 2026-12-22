@@ -264,6 +264,20 @@ class LocalQueueTest {
         assertEquals(playing, player.now)
     }
 
+    /** A song queued by hand belongs to the queue it was put in, a rest in between or not. */
+    @Test fun aSongAddedBeforeARestDoesNotFollowIntoTheNextList() {
+        playTheList(at = "a")
+        assertTrue(add("spotify:track:x"))
+        rest()
+        playAgain()
+        // Still next here, and one more goes after it.
+        assertTrue(add("spotify:track:y"))
+        assertEquals(listOf("a", "x", "y") + list.drop(1), player.names())
+        local.playContext("spotify:playlist:p", "spotify:track:c", label = "Lista")
+        settle { player.now == "c" }
+        assertEquals(list, player.names())
+    }
+
     /** Two rests in a row, the second without a Play in between. */
     @Test fun aShuffledQueueSurvivesASecondRest() {
         playTheList(at = "a")
