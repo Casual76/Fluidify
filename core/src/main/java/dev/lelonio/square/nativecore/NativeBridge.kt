@@ -11,7 +11,7 @@ import kotlinx.serialization.json.Json
 interface NativeEvents {
     /**
      * @param type one of `loading`, `playing`, `paused`, `position`, `stopped`,
-     *   `end_of_track`, `unavailable`, `cluster`, `session`, `download_progress`,
+     *   `end_of_track`, `unavailable`, `cluster`, `session`, `connect_volume`, `download_progress`,
      *   `download_done`
      * @param uri the Spotify URI the event refers to, possibly empty
      * @param positionMs playback position, 0 for events that carry no position.
@@ -347,6 +347,16 @@ object NativeBridge {
      * an answer, and may at the next try.
      */
     const val SONG_UNPLAYABLE = 1L
+
+    /** An `end_of_track` event's number when it is said a crossfade before the end, for the next song to be ready. */
+    const val END_EARLY = 1L
+
+    /**
+     * The volume the account shows for this phone, raw 0..65535. From the first
+     * call on, the one another device asks for arrives as a `connect_volume`
+     * event and is for the app to apply (R-11).
+     */
+    fun setConnectVolume(volume: Int) = nativeSetConnectVolume(volume)
 
     // --- The account's other devices ---
     //
@@ -816,6 +826,7 @@ object NativeBridge {
     private external fun nativeStop()
     private external fun nativeSeek(positionMs: Long)
     private external fun nativeSetVolume(volume: Int)
+    private external fun nativeSetConnectVolume(volume: Int)
     private external fun nativeVolume(): Int
     private external fun nativeIsConnected(): Boolean
     private external fun nativeIsEstablished(): Boolean

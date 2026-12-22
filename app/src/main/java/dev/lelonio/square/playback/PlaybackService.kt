@@ -180,6 +180,10 @@ class PlaybackService : MediaLibraryService() {
     private fun transportIntent() {
         commandRevision++
         playbackRevision++
+        if (engineFailed && !engineStarted) {
+            engineFailed = false
+            connectEngine()
+        }
         SpotifyVideoMode.invalidateRequests()
         // The worker can outlive the trial. A new local command needs the
         // native grant before it returns from this synchronous callback.
@@ -1913,6 +1917,7 @@ class PlaybackService : MediaLibraryService() {
         } }
         // Parked behind a file or a video, it may still be started from a PC (R-1).
         engine.onEnginePlaying = { uri ->
+            phoneVolume.onPlaying()
             if (engine === parkedSpotify && playerKind != PlayerKind.SOLOIST) scope.launch {
                 yield() // the event that says so is still being applied
                 // Or it is the last word of the song paused a moment ago to make room for the file.
@@ -1922,6 +1927,7 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         engine.onWaitingForSong = ::noteWaiting
+        engine.onConnectVolume = { raw -> if (librespot === engine) phoneVolume.onConnect(raw) }
         engine.onSession = { outcome ->
             val revision = SpotifyNetworkPolicy.revision
             scope.launch { accountLifecycle.runCurrent(ticket) {
@@ -1929,6 +1935,9 @@ class PlaybackService : MediaLibraryService() {
             } }
         }
     }
+
+    /** The volume another device sees and moves, while librespot plays here (R-11). */
+    private val phoneVolume by lazy { ConnectPhoneVolume(this, scope) }
 
     /** When the engine was last parked behind a file or a video, paused. */
     private var parkedAt = 0L
@@ -2697,6 +2706,17 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /** The next command asks for the engine again; see [engineDidNotStart]. */
+    private var engineFailed = false
+
+    /** Without an engine a Play would load for ever: said, and the button back to play (R-23). Rare. */
+    private fun engineDidNotStart(engine: LibrespotPlayer) {
+        engineFailed = true
+        if (!engine.giveUpWaitingForEngine()) return
+        android.widget.Toast.makeText(this, container.language.wrap(this)
+            .getString(dev.lelonio.square.R.string.rete_motore_non_parte), android.widget.Toast.LENGTH_LONG).show()
+    }
+
     private suspend fun connectEngineOwned(restoreQueue: Boolean, ticket: Long) {
         if (!container.spotifySignedIn) return
         val engine = librespot ?: return
@@ -2751,9 +2771,11 @@ class PlaybackService : MediaLibraryService() {
                 if (restoreQueue) restoreQueue()
                 observeForSaving()
                 watchConnection()
+                phoneVolume.engineIsUp()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 android.util.Log.e(TAG, "local engine initialization failed", error)
+                engineDidNotStart(engine)
                 return
             }
         }
@@ -3304,6 +3326,7 @@ class PlaybackService : MediaLibraryService() {
         stopObservingForSaving()
         NetworkWait.set(false)
         stayAwake(0)
+        phoneVolume.close()
         listeningRecorder?.close()
         container.wearBridge.detach()
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {

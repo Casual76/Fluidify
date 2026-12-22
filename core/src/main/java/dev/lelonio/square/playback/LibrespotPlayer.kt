@@ -618,6 +618,9 @@ class LibrespotPlayer(
      */
     var onEnginePlaying: ((String) -> Unit)? = null
 
+    /** Another device of the account asked for this volume here, raw 0..65535. */
+    var onConnectVolume: ((Int) -> Unit)? = null
+
     /**
      * Whether releasing this player also shuts the engine down. True on the phone, where the
      * player and the engine live and die together. The watch sets it false: there the engine is
@@ -2414,6 +2417,22 @@ class LibrespotPlayer(
     }
 
     /**
+     * There is no engine and none is coming: a play that was waiting for it is
+     * given up, with the queue still there for the next. True when there was one.
+     */
+    fun giveUpWaitingForEngine(): Boolean {
+        if (!awaitingEngine && !waitsForQueueLoad) return false
+        val wanted = wantPlay
+        setPlaybackIntent(false)
+        focus.abandonFocus()
+        onPlaybackActive(false)
+        playWhenReady = false
+        playbackState = if (queue.items.isEmpty()) Player.STATE_IDLE else Player.STATE_READY
+        invalidateState()
+        return wanted
+    }
+
+    /**
      * Gives the engine the queue that was put back before it existed.
      *
      * Carries [wantPlay] with it, so a listener who pressed play while the app
@@ -2636,6 +2655,11 @@ class LibrespotPlayer(
             handler.post { if (!released) onKeyRefused(positionMs) }
             return
         }
+        // Nor has the phone's volume, moved from another device.
+        if (type == "connect_volume") {
+            handler.post { if (!released) onConnectVolume?.invoke(positionMs.toInt()) }
+            return
+        }
         val rxSequence = airPodsRxSequence.incrementAndGet()
         if (type == "playing" || type == "paused" || type == "stopped") {
             receivedPlaybackIntent.updateAndGet { previous ->
@@ -2686,6 +2710,9 @@ class LibrespotPlayer(
             else -> endOfQueue()
         }
     }
+
+    private val nothingFollows: Boolean
+        get() = repeatMode == Player.REPEAT_MODE_OFF && queue.currentIndex >= queue.items.lastIndex
 
     private fun endOfQueue() {
         wantPlay = false
@@ -2784,6 +2811,9 @@ class LibrespotPlayer(
     }
 
     private fun publishEventState(type: String, uri: String, eventPositionMs: Long, rxSequence: Long) {
+        // The end of the last song, said a crossfade early: nothing has to be ready, the song goes on, and its real
+        // end will be said too (R-21).
+        if (type == "end_of_track" && eventPositionMs == NativeBridge.END_EARLY && nothingFollows) return
         val hadEnded = trackEnded
         // What the engine holds is a fact about the engine, not about what the
         // listener wants, so it is read before the filter below: a stop that
