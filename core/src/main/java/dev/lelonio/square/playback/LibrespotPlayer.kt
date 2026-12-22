@@ -2754,6 +2754,9 @@ class LibrespotPlayer(
         queue.restoreContext(contextUri, contextUri != null, contextLabel)
         queue.replace(tracks, 0)
         queue.currentIndex = index.coerceIn(0, queue.items.lastIndex)
+        // Before anybody is told anything: the state is read then, and a row of
+        // this queue looked for in the one before closed the app.
+        onQueueChanged()
         // The engine is playing this queue; it is this side that has just
         // learned of it.
         engineIndex = queue.currentIndex
@@ -2789,7 +2792,6 @@ class LibrespotPlayer(
         // left standing past this point it kept the player mirroring a single
         // item, with pause and skip going nowhere. See [standby].
         dropStandby()
-        onQueueChanged()
         // The engine has this song, and gave up on it (C-6): it is asked for, now that it has a row.
         if (awaited == song || unanswered) {
             playWhenReady = false

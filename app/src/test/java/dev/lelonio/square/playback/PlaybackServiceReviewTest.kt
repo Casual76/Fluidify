@@ -125,7 +125,12 @@ class PlaybackServiceReviewTest {
         CatalogTrack("spotify:track:$id", id, "Artist")
     }
 
+    /** What would have closed the app: under a test it is only written down, and the test went on (22/12). */
+    private val crashes = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+
     @Before fun setup() {
+        crashes.clear()
+        Thread.currentThread().setUncaughtExceptionHandler { _, crash -> crashes += crash }
         service = Robolectric.buildService(PlaybackService::class.java).get()
         app = SquareApplication()
         ReflectionHelpers.callInstanceMethod<Unit>(app, "attachBaseContext",
@@ -209,7 +214,9 @@ class PlaybackServiceReviewTest {
                 .coroutineContext[kotlinx.coroutines.Job]!!
             while (stops.children.any() && System.nanoTime() < until) { main.idle(); Thread.sleep(5) }
             assertFalse("Soloist is still being stopped", stops.children.any())
+            crashes.firstOrNull()?.let { throw AssertionError("the app closes", it) }
         } finally {
+            Thread.currentThread().uncaughtExceptionHandler = null
             SoloistProcessFlags.switches = switches
         }
     }
@@ -4549,6 +4556,24 @@ class PlaybackServiceReviewTest {
         assertEquals(8_000L, local.currentPosition)
     }
 
+    /**
+     * Found by the sequences (22/12): the app closed. The song is already waited for, with its word on the screen,
+     * when its list comes, longer than the queue there was: the row was read in the old one.
+     */
+    @Test fun aLongerListThatComesDuringTheWaitIsTaken() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs", first = "loading")
+        local.onEvent("unavailable", theirs.uri, 0L)
+        main.idle()
+        assertEquals(NetworkWait.Missing.SONG, NetworkWait.missing.value)
+        assertNotNull(shownTitle)
+        handback.clear()
+        read("spotify:playlist:theirs").complete(tracks + tracks + theirs)
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        assertEquals(6, local.currentMediaItemIndex)
+        assertEquals(listOf("load 6 true 0"), handback)
+    }
+
     /** Still trying, the engine says that it loads the song again: that is no answer to the pause of it. */
     @Test fun aSongThatIsLoadedAgainStaysPaused() {
         playingOnLibrespot()
@@ -5765,6 +5790,7 @@ class PlaybackServiceReviewTest {
         private var silentFor = 0
         fun forgets() { pausedFor = 0; playingFor = 0; silentFor = 0 }
         fun looks(wanted: Boolean, sounds: Boolean) {
+            crashes.firstOrNull()?.let { never("the app closes: $it at ${it.stackTrace.firstOrNull { at -> "square" in at.className }}") }
             pausedFor = if (!wanted && (front.playWhenReady || NetworkWait.missing.value != null)) pausedFor + 1 else 0
             silentFor = if (front.isPlaying && !sounds) silentFor + 1 else 0
             playingFor = if (sounds && !front.playWhenReady) playingFor + 1 else 0
