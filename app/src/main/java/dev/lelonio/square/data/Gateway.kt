@@ -163,15 +163,16 @@ class Gateway(private val keys: PathfinderKeys) {
      * "Artists" chip reads them from the library. Null when the gateway will
      * not answer, and the caller goes to the Web API then. Square `314ec10a`.
      */
-    suspend fun followedArtists(): List<SearchItem>? =
-        libraryPages("Artists", GatewayLibrary::parseArtists)
+    suspend fun followedArtists(most: Int = LIBRARY_MAX): List<SearchItem>? =
+        libraryPages("Artists", most, GatewayLibrary::parseArtists)
 
     /** The albums the account has saved, all of them; the same way as [followedArtists]. */
-    suspend fun savedAlbums(): List<CatalogPlaylist>? =
-        libraryPages("Albums", GatewayLibrary::parseAlbums)
+    suspend fun savedAlbums(most: Int = LIBRARY_MAX): List<CatalogPlaylist>? =
+        libraryPages("Albums", most, GatewayLibrary::parseAlbums)
 
     private suspend fun <T : Any> libraryPages(
         filter: String,
+        most: Int,
         parse: (String) -> GatewayLibrary.Page<T>?,
     ): List<T>? {
         if (SpotifyNetworkPolicy.manual.value) return null
@@ -198,7 +199,7 @@ class Gateway(private val keys: PathfinderKeys) {
             val page = parse(raw) ?: return null
             gathered += page.items
             offset += LIBRARY_PAGE
-            if (page.rows == 0 || offset >= page.total || offset >= LIBRARY_MAX) break
+            if (page.rows == 0 || offset >= page.total || offset >= most) break
         }
         return gathered
     }

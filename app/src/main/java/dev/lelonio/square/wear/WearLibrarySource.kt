@@ -31,14 +31,16 @@ import kotlinx.coroutines.sync.withLock
  *
  * Home through Spotify's gateway (the same feed the home screen shows), the
  * playlists and Liked Songs through the backend, albums and artists through the
- * listener's own Web API app when they have set one up (and an honest "not
- * available" when they have not), downloads from the download index, which
- * needs no network at all.
+ * gateway too, with the listener's own Web API app behind it when they have set
+ * one up (CA-7), downloads from the download index, which needs no network at all.
  */
 class WearLibrarySource internal constructor(
     private val app: SquareApplication,
     private val accounts: dev.lelonio.square.data.AccountLocalDataCoordinator,
     private val downloadStore: () -> dev.lelonio.square.data.DownloadStore = { app.downloads },
+    private val engineUp: suspend () -> Boolean = { app.wearBridge.engineReady(ENGINE_WAIT_MS) },
+    private val albumsOf: suspend () -> List<CatalogPlaylist>? = { app.gateway.savedAlbums(SECTION_ROWS) },
+    private val artistsOf: suspend () -> List<dev.lelonio.square.data.SearchItem>? = { app.gateway.followedArtists(SECTION_ROWS) },
     private val tracksOf: suspend (uri: String) -> List<CatalogTrack> = { app.spotifyBackend.tracksOf(it) },
 ) {
     constructor(app: SquareApplication) : this(app, app.accountLocalData)
@@ -107,7 +109,7 @@ class WearLibrarySource internal constructor(
     /** Starts the phone's engine if it is not running, and waits a little for it to connect. */
     private suspend fun engineReady(access: Access): Boolean {
         accounts.requireOnline(access)
-        val ready = app.wearBridge.engineReady(ENGINE_WAIT_MS)
+        val ready = engineUp()
         accounts.requireOnline(access)
         return ready
     }
@@ -215,36 +217,18 @@ class WearLibrarySource internal constructor(
             LibrarySection.PLAYLISTS -> LibraryPage(
                 listOf(LibraryShelf("", app.spotifyBackend.playlists().map { it.toItem() })),
             )
-            LibrarySection.ALBUMS -> if (!app.webApi.isReady) {
-                LibraryPage(emptyList(), unavailableReason = app.getString(R.string.connect_app_in_settings))
-            } else {
-                val albums = app.api.savedAlbums(limit = 50).items.map { saved ->
-                    val album = saved.album
-                    val art = album.images.firstOrNull()?.url
-                    LibraryItem(
-                        uri = album.uri.orEmpty(),
-                        title = album.name,
-                        kind = LibraryKind.ALBUM,
-                        artKey = artKeyOf(art),
-                        artUrl = art,
-                    )
-                }.filter { it.uri.isNotEmpty() }
-                LibraryPage(listOf(LibraryShelf("", albums)))
-            }
-            LibrarySection.ARTISTS -> if (!app.webApi.isReady) {
-                LibraryPage(emptyList(), unavailableReason = app.getString(R.string.connect_app_in_settings))
-            } else {
-                val artists = app.api.followedArtists(limit = 50).artists.items.map { artist ->
-                    val art = artist.images.firstOrNull()?.url
-                    LibraryItem(
-                        uri = artist.uri.orEmpty(),
-                        title = artist.name,
-                        kind = LibraryKind.ARTIST,
-                        artKey = artKeyOf(art),
-                        artUrl = art,
-                    )
-                }.filter { it.uri.isNotEmpty() }
-                LibraryPage(listOf(LibraryShelf("", artists)))
+            LibrarySection.ALBUMS -> kept(access, albumsOf, web = {
+                app.api.savedAlbums(limit = 50).items.mapNotNull { saved ->
+                    CatalogPlaylist(saved.album.uri ?: return@mapNotNull null, saved.album.name, saved.album.images.firstOrNull()?.url)
+                }
+            }) { it.toItem() }
+            LibrarySection.ARTISTS -> kept(access, artistsOf, web = {
+                app.api.followedArtists(limit = 50).artists.items.mapNotNull { artist ->
+                    dev.lelonio.square.data.SearchItem(artist.uri ?: return@mapNotNull null, artist.name, "", artist.images.firstOrNull()?.url)
+                }
+                // By name, as the phone's Library has them.
+            }) { rows -> rows.toItem(LibraryKind.ARTIST) }.let { page ->
+                page.copy(shelves = page.shelves.map { shelf -> shelf.copy(items = shelf.items.sortedBy { it.title.lowercase() }) })
             }
             LibrarySection.DOWNLOADS -> {
                 val store = downloads
@@ -267,6 +251,29 @@ class WearLibrarySource internal constructor(
             )
         }
         accounts.use(access) { page }
+    }
+
+    /**
+     * The saved albums or the followed artists: the account's own session first, as the phone's Library reads
+     * them, and the listener's own key only when that will not answer (CA-7).
+     *
+     * With the engine still down and no key this fails instead of naming a reason: the watch keeps the list it
+     * has, and connecting a key is not what is missing.
+     */
+    private suspend fun <T> kept(
+        access: Access,
+        own: suspend () -> List<T>?,
+        web: suspend () -> List<T>,
+        item: (T) -> LibraryItem,
+    ): LibraryPage {
+        val up = engineReady(access)
+        val rows = (if (up) own() else null) ?: if (app.webApi.isReady) web() else null
+        accounts.requireOnline(access)
+        if (rows == null) {
+            check(up) { "engine not ready" }
+            return LibraryPage(emptyList(), unavailableReason = app.getString(R.string.connect_app_in_settings))
+        }
+        return LibraryPage(listOf(LibraryShelf("", rows.map(item))))
     }
 
     suspend fun context(access: Access, uri: String, offset: Int, limit: Int): ContextPage = withContext(Dispatchers.IO) {
@@ -355,6 +362,8 @@ class WearLibrarySource internal constructor(
         private const val SHELF_ITEMS = 10
         private const val MAX_COVER_LOOKUPS = 12
         private const val ENGINE_WAIT_MS = 6_000L
+        /** Four requests: more would push the answer past the watch's patience. */
+        private const val SECTION_ROWS = 200
         // The old global wear-home.json and preferences stay untouched and unassigned.
 
         private const val MADE_FOR_YOU_PREFS = "wear_made_for_you"
