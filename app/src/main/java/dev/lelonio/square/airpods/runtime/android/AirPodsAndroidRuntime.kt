@@ -305,7 +305,8 @@ class AirPodsAndroidController internal constructor(
             // An attempt of ours may have started between the drawing and the tap: that is what was asked.
             ticket?.takeIf(::sessionCurrent)?.let { return@withContext GateResult.Started(it.expectedConsentGeneration) }
             cancelControlRetry()
-            admit(StartIngress.USER_RETRY, ConnectionPurpose.PRODUCT)
+            // It takes the place of the attempt in waiting: refused, nothing is left to wait for.
+            admit(StartIngress.USER_RETRY, ConnectionPurpose.PRODUCT).also { if (it is GateResult.Denied) finishWaitingService() }
         }.also { updateConnectionReceiver() }
     }
     private var detector = PinnedHeadGestureDetector()

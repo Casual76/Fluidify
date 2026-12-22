@@ -163,4 +163,37 @@ class AirPodsControlRetryTest {
         Thread.sleep(200)
         assertTrue(f.controller.hasAdmission())
     }
+    /** B-11: the person's own attempt replaces the one in waiting, even when it is refused. */
+    @Test fun aRefusedRetryTakesTheServiceDown() = AirPodsAutomaticReconnectTest.Fixture().use { f ->
+        f.connected()
+        val service = service()
+        val shadow = org.robolectric.Shadows.shadowOf(service.get())
+        try {
+            f.channelFails(); idle()
+            assertFalse(shadow.isStoppedBySelf)
+            f.visible.value = true
+            f.facts.profile = ProfileConnection.DISCONNECTED // gone, and Android has not told yet
+            assertTrue(runBlocking { f.controller.retryControls() } is GateResult.Denied)
+            idle()
+            assertTrue(shadow.isStoppedBySelf)
+            assertFalse(f.controller.hasAdmission())
+        } finally { service.destroy() }
+    }
+    /** The two attempts are spent and the old service is still leaving: an opening waits for it. */
+    @Test fun openingTheAppWhileTheServiceLeavesAfterTheLastAttemptIsKept() = AirPodsAutomaticReconnectTest.Fixture().use { f ->
+        f.associationPresent = false
+        f.connected()
+        val service = service()
+        for (wait in listOf(4_000L, 14_000L)) { f.channelFails(); idle(); assertTrue(admittedWithin(f, wait)) }
+        f.channelFails()
+        assertTrue(f.gate.cleanupUnconfirmed)
+        f.visible.value = true
+        runBlocking { f.controller.appOpened() }
+        assertFalse("not before the old one has gone", f.controller.hasAdmission())
+        idle()
+        assertTrue(org.robolectric.Shadows.shadowOf(service.get()).isStoppedBySelf)
+        service.destroy()
+        assertTrue(admittedWithin(f, 2_000))
+        assertEquals("one new service", 2, f.context.starts)
+    }
 }
