@@ -1558,7 +1558,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * closed. Following somebody is a write to the account, and a write with no
      * answer is a button people press twice.
      */
-    enum class AddFriend { IDLE, WORKING, DONE, FAILED, UNSUPPORTED }
+    /** FAILED is a link nobody can read; ERROR, a good one that did not get through (F-16). */
+    enum class AddFriend { IDLE, WORKING, DONE, FAILED, ERROR, UNSUPPORTED }
 
     private val _addFriend = MutableStateFlow(AddFriend.IDLE)
     val addFriendState: StateFlow<AddFriend> = _addFriend.asStateFlow()
@@ -1585,7 +1586,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _addFriend.value = AddFriend.FAILED
             return@launch
         }
-        val access = container.accountLocalData.captureOnline() ?: return@launch
+        val access = container.accountLocalData.captureOnline()
+        if (access == null) {
+            _addFriend.value = AddFriend.ERROR
+            return@launch
+        }
         _addFriend.value = AddFriend.WORKING
         // C2: the gateway's followUsers first, as the web player adds a friend,
         // which needs no application of the listener's own; me/library and the
@@ -1598,7 +1603,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 container.accountLocalData.requireOnline(access)
                 android.util.Log.w(TAG, "could not follow $id: ${describe(it)}")
-                _addFriend.value = AddFriend.FAILED
+                _addFriend.value = addFriendFailure(it)
             }
     }
 
@@ -2618,7 +2623,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun toggleSaved() = viewModelScope.launch {
         val target = _playlist
-        val access = container.accountLocalData.captureOnline() ?: return@launch
+        val access = container.accountLocalData.captureOnline() ?: return@launch sayFailed()
         val page = target.value
         val uri = page.uri ?: return@launch
         val was = page.saved ?: return@launch
@@ -2637,9 +2642,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 container.accountLocalData.use(access) {
                     android.util.Log.e(TAG, "keeping failed: ${chain(it)}", it)
                     target.value = target.value.copy(saved = was)
+                    sayFailed()
                 }
             }
     }
+
+    /** An action of the account's that did not get through: it used to undo itself without a word (F-11). */
+    private fun sayFailed() =
+        say(R.string.action_failed, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning)
+
+    private fun say(text: Int, tone: dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone) =
+        AppNotices.say(getApplication(), string(text), tone)
 
     /** A link's own title, from whichever side of Spotify will say. */
     private suspend fun nameOf(uri: String): String? {
@@ -3330,7 +3343,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleDownload(page: PlaylistState) {
         val uri = page.uri ?: return
-        if ((page.tracks.isEmpty() && uri !in container.downloads.owners.value) || _playlist.value !== page) return
+        if (_playlist.value !== page) return
+        if (page.tracks.isEmpty() && uri !in container.downloads.owners.value) {
+            say(R.string.download_list_incomplete, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Info)
+            return
+        }
         val access = container.accountLocalData.capture() ?: return
         // Capture the producer synchronously with the page/selection; never attach a later read.
         val source = collectionDownloadReads.current(uri, access)
@@ -3346,7 +3363,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } else if (page.kind == DetailKind.ARTIST) {
                 askAboutArtist(page, access)
             } else {
-                if (page.error != null || (!sourceComplete && source == null)) return@launch
+                if (page.error != null || (!sourceComplete && source == null)) {
+                    say(R.string.download_list_incomplete, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Info)
+                    return@launch
+                }
                 try {
                     val result = collectionDownloadReads.keep(
                         store = container.downloads,
@@ -3465,17 +3485,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // listener could see and not keep.
         page.tracks.forEach { tracks[it.uri] = it }
 
+        var unread = 0
         for (record in records) {
             container.downloads.read(access) { Unit }
             val fetched = runCatching { container.activeBackend.tracksOf(record) }
                 .onFailure { android.util.Log.i(TAG, "an album of the artist could not be read: ${it::class.java.simpleName}") }
                 .getOrNull()
-                ?: continue
+            if (fetched == null) {
+                unread++
+                continue
+            }
             container.downloads.read(access) { Unit }
             fetched.forEach { tracks[it.uri] = it }
         }
 
-        if (tracks.isEmpty()) return
+        // With albums missing the question would name a number that is not the artist's, and keep less than it
+        // says: nothing is asked, and it is said why (F-11).
+        if (tracks.isEmpty() || unread > 0) return sayFailed()
         container.downloads.read(access) { _artistDownload.value = ArtistDownload(
             access = access,
             uri = uri,
@@ -4309,7 +4335,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun toggleFollowArtist() = viewModelScope.launch {
         val target = _playlist
-        val access = container.accountLocalData.captureOnline() ?: return@launch
+        val access = container.accountLocalData.captureOnline() ?: return@launch sayFailed()
         val page = target.value
         val uri = page.uri ?: return@launch
         if (page.kind != DetailKind.ARTIST) return@launch
@@ -4327,6 +4353,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 container.accountLocalData.use(access) {
                     android.util.Log.e(TAG, "follow failed: ${chain(it)}", it)
                     if (target.value.uri == uri) target.value = target.value.copy(following = was)
+                    sayFailed()
                     // Only a refused token is a session to sign back into. A 429
                     // or a 403 used to say "session expired" too, and signing in
                     // again changed nothing (Square `e7effb36`).

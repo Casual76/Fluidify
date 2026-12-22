@@ -1,5 +1,6 @@
 package dev.lelonio.square.ui.library
 
+import androidx.compose.ui.platform.LocalContext
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassButton
@@ -2029,6 +2030,8 @@ private fun TrackRow(
             haptics.play(dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent.Open)
         }
     }
+    val noticeContext = LocalContext.current
+    val notHere = stringResource(R.string.track_not_on_phone)
     // Eased rather than snapped: rows change state on every track advance, and
     // a hard cut in the middle of a list draws the eye more than the change
     // deserves.
@@ -2066,15 +2069,19 @@ private fun TrackRow(
             }
             .fluidContextMenuAnchor(contextMenu)
             .fluidPressable(
-                // Inert rather than disabled: `enabled = false` would take the
-                // long press with it, and copying a link or queueing a song for
-                // when there is a connection again are still worth doing.
-                onClick = { if (!unavailable) onClick() },
+                // Says why rather than doing nothing (F-11, G1-22), and is not disabled:
+                // `enabled = false` would take the long press with it, and copying a link or
+                // queueing a song for when there is a connection again are still worth doing.
+                onClick = {
+                    if (!unavailable) onClick()
+                    else dev.lelonio.square.ui.AppNotices.say(noticeContext, notHere)
+                },
                 onLongClick = { raiseMenu() },
                 pressedScale = if (unavailable) 1f else 0.985f,
                 // The menu says Open when it opens; nothing else on the hold.
                 longClickHaptic = null,
             )
+            .then(if (unavailable) Modifier.semantics { stateDescription = notHere } else Modifier)
             .padding(horizontal = 12.dp, vertical = 11.dp)
             // Only when it is actually dimmed. `graphicsLayer` gives every row
             // it is applied to a render layer of its own, whatever the alpha —

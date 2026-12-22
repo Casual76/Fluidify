@@ -1208,7 +1208,12 @@ fun SquareApp(
                 LaunchedEffect(link) {
                     val uri = link?.uri ?: return@LaunchedEffect
                     if (uri.startsWith("spotify:track:")) {
-                        menus.openShared(viewModel.resolveTrack(uri))
+                        // Offline, or a song that is not there any more: said, with the way to ask again (F-11, G1-25).
+                        var track = viewModel.resolveTrack(uri)
+                        while (track == null && notifications.offerRetry(context, context.getString(R.string.link_failed), "link-failed")) {
+                            track = viewModel.resolveTrack(uri)
+                        }
+                        menus.openShared(track)
                     } else {
                         openPlaylist(CatalogPlaylist(uri, ""))
                     }
