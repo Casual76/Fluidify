@@ -93,7 +93,8 @@ internal fun JamSection() {
     }
     var share by remember { mutableStateOf<FluidShareItem?>(null) }
     var scanProblem by remember { mutableStateOf<JamScanProblem?>(null) }
-    var ending by remember { mutableStateOf(false) }
+    // Of this Jam: a question left open does not come up again over the next one (B-3).
+    var ending by remember(session?.id) { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         FluidSectionHeader(
@@ -198,8 +199,9 @@ internal fun JamSection() {
     val endMessage = stringResource(R.string.lettore_jam_end_message)
     val cancel = stringResource(R.string.cancel)
     FluidAlert(
-        // Gone with the Jam: somebody else can end it while the question is up.
-        item = Unit.takeIf { ending && stage == JamStage.HOSTING },
+        // Gone with the Jam: somebody else can end it while the question is up. And wherever its button is,
+        // which is also with the music gone from Soloist: that stage is there for the way out (B-3).
+        item = Unit.takeIf { ending && session?.ownedByMe == true },
         onDismissRequest = { ending = false },
         title = { endTitle },
         message = { endMessage },
