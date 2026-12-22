@@ -35,9 +35,17 @@ import kotlinx.coroutines.sync.withLock
  * available" when they have not), downloads from the download index, which
  * needs no network at all.
  */
-class WearLibrarySource(private val app: SquareApplication) {
+class WearLibrarySource internal constructor(
+    private val app: SquareApplication,
+    private val accounts: dev.lelonio.square.data.AccountLocalDataCoordinator,
+    private val downloadStore: () -> dev.lelonio.square.data.DownloadStore = { app.downloads },
+    private val tracksOf: suspend (uri: String) -> List<CatalogTrack> = { app.spotifyBackend.tracksOf(it) },
+) {
+    constructor(app: SquareApplication) : this(app, app.accountLocalData)
+
+    private val downloads get() = downloadStore()
     private val contextsLock = Mutex()
-    private val contexts = AccountRequestCache<Pair<Long, List<CatalogTrack>>>(app.accountLocalData)
+    private val contexts = AccountRequestCache<Pair<Long, List<CatalogTrack>>>(accounts)
 
     /**
      * The watch's Home: the listener's pins on top, then what they played lately, then what they
@@ -50,12 +58,12 @@ class WearLibrarySource(private val app: SquareApplication) {
      * phone answered stands in, with today's pins.
      */
     suspend fun home(access: Access): LibraryPage = withContext(Dispatchers.IO) {
-        app.accountLocalData.use(access) { Unit }
-        if (!app.accountLocalData.isOnlineCurrent(access)) {
+        accounts.use(access) { Unit }
+        if (!accounts.isOnlineCurrent(access)) {
             return@withContext cachedHome(access) ?: section(access, LibrarySection.DOWNLOADS)
         }
         if (!engineReady(access)) return@withContext cachedHome(access) ?: section(access, LibrarySection.DOWNLOADS)
-        app.accountLocalData.requireOnline(access)
+        accounts.requireOnline(access)
         val keys = app.pathfinderKeys
         runCatching { keys.refresh() }
         val shelves = runCatching {
@@ -68,11 +76,11 @@ class WearLibrarySource(private val app: SquareApplication) {
                 ),
             )
         }.getOrDefault(emptyList())
-        app.accountLocalData.requireOnline(access)
+        accounts.requireOnline(access)
         val playlists = runCatching { app.spotifyBackend.playlists() }.getOrDefault(emptyList())
         if (shelves.isEmpty() && playlists.isEmpty()) cachedHome(access)?.let { return@withContext it }
 
-        app.accountLocalData.use(access) { Unit }
+        accounts.use(access) { Unit }
         val pinned = app.pinnedPlaylists.pinned.value
         val top = WatchHome.top(pinned, app.recentContexts.contexts.value, app.playlistOrder.order.value, playlists, HOME_TOP_ROWS)
         val fromHome = shelves.flatMap { shelf -> shelf.items.map { HomeEntry(it.uri, it.name, it.artworkUrl) } }
@@ -98,9 +106,9 @@ class WearLibrarySource(private val app: SquareApplication) {
 
     /** Starts the phone's engine if it is not running, and waits a little for it to connect. */
     private suspend fun engineReady(access: Access): Boolean {
-        app.accountLocalData.requireOnline(access)
+        accounts.requireOnline(access)
         val ready = app.wearBridge.engineReady(ENGINE_WAIT_MS)
-        app.accountLocalData.requireOnline(access)
+        accounts.requireOnline(access)
         return ready
     }
 
@@ -118,17 +126,17 @@ class WearLibrarySource(private val app: SquareApplication) {
         val hasWeekly = present.any { it.removePrefix("spotify:playlist:").startsWith("37i9dQZEVX") }
         val lastSearch = prefs.getLong(KEY_SEARCHED_AT, 0L)
         if (hasWeekly || System.currentTimeMillis() - lastSearch < SEARCH_EVERY_MS) return known
-        app.accountLocalData.use(access) { prefs.edit().putLong(KEY_SEARCHED_AT, System.currentTimeMillis()).commit() }
+        accounts.use(access) { prefs.edit().putLong(KEY_SEARCHED_AT, System.currentTimeMillis()).commit() }
         val labels = SearchLabels(app.getString(R.string.artist), app.getString(R.string.album), app.getString(R.string.playlist))
         val found = SEARCHES.flatMap { query ->
-            app.accountLocalData.requireOnline(access)
+            accounts.requireOnline(access)
             runCatching { app.spotifyBackend.search(query, labels).playlists }.getOrDefault(emptyList())
                 .filter { WatchHome.isMadeForYou(it.uri) }
                 .take(1)
                 .map { HomeEntry(it.uri, it.title, it.artworkUrl) }
         }
         val merged = (found + known).distinctBy { it.uri }.take(MADE_FOR_YOU_ROWS)
-        app.accountLocalData.use(access) { prefs.edit().putString(KEY_MADE, dev.pampa.fluidify.wear.protocol.WearCodec.json.encodeToString(MadeList.serializer(), MadeList(merged.map { MadeItem(it.uri, it.name, it.artworkUrl) }))).commit() }
+        accounts.use(access) { prefs.edit().putString(KEY_MADE, dev.pampa.fluidify.wear.protocol.WearCodec.json.encodeToString(MadeList.serializer(), MadeList(merged.map { MadeItem(it.uri, it.name, it.artworkUrl) }))).commit() }
         return merged
     }
 
@@ -146,7 +154,7 @@ class WearLibrarySource(private val app: SquareApplication) {
                 lookups++
                 // A playlist with no cover is remembered as such too: asked again on every Home, the
                 // same twelve lookups ran each time and pushed the answer past the watch's patience.
-                app.accountLocalData.requireOnline(access)
+                accounts.requireOnline(access)
                 runCatching { dev.lelonio.square.data.Catalog.playlistCover(entry.uri) }.getOrNull()
                     ?.also { coverCache.put(access, entry.uri, it) } ?: null.also { noCover.put(access, entry.uri, true) }
             } else {
@@ -156,11 +164,11 @@ class WearLibrarySource(private val app: SquareApplication) {
         }
     }
 
-    private val coverCache = AccountRequestCache<String>(app.accountLocalData)
-    private val noCover = AccountRequestCache<Boolean>(app.accountLocalData)
+    private val coverCache = AccountRequestCache<String>(accounts)
+    private val noCover = AccountRequestCache<Boolean>(accounts)
     private fun homeFile(access: Access) = java.io.File(app.filesDir, "watch-home-v2/${access.namespace}.json")
 
-    private fun saveHome(access: Access, page: LibraryPage) = app.accountLocalData.use(access) {
+    private fun saveHome(access: Access, page: LibraryPage) = accounts.use(access) {
         val file = homeFile(access)
         file.parentFile!!.mkdirs()
         writeDownloadIndexAtomically(file, dev.pampa.fluidify.wear.protocol.WearCodec.json.encodeToString(LibraryPage.serializer(), page))
@@ -168,10 +176,10 @@ class WearLibrarySource(private val app: SquareApplication) {
 
     /** The last Home answered, with the pins as they are now. */
     fun cachedHome(access: Access): LibraryPage? {
-        app.accountLocalData.use(access) { Unit }
+        accounts.use(access) { Unit }
         val page = runCatching { dev.pampa.fluidify.wear.protocol.WearCodec.decodeOrNull(LibraryPage.serializer(), homeFile(access).readBytes()) }.getOrNull()
             ?: return null
-        app.accountLocalData.use(access) { Unit }
+        accounts.use(access) { Unit }
         val pinned = app.pinnedPlaylists.pinned.value.toSet()
         return page.copy(
             shelves = page.shelves.mapIndexed { index, shelf ->
@@ -201,8 +209,8 @@ class WearLibrarySource(private val app: SquareApplication) {
     private data class MadeList(val items: List<MadeItem>)
 
     suspend fun section(access: Access, section: LibrarySection): LibraryPage = withContext(Dispatchers.IO) {
-        app.accountLocalData.use(access) { Unit }
-        if (section != LibrarySection.DOWNLOADS && section != LibrarySection.RECENT) app.accountLocalData.requireOnline(access)
+        accounts.use(access) { Unit }
+        if (section != LibrarySection.DOWNLOADS && section != LibrarySection.RECENT) accounts.requireOnline(access)
         val page = when (section) {
             LibrarySection.PLAYLISTS -> LibraryPage(
                 listOf(LibraryShelf("", app.spotifyBackend.playlists().map { it.toItem() })),
@@ -239,9 +247,9 @@ class WearLibrarySource(private val app: SquareApplication) {
                 LibraryPage(listOf(LibraryShelf("", artists)))
             }
             LibrarySection.DOWNLOADS -> {
-                val store = app.downloads
+                val store = downloads
                 store.load()
-                app.accountLocalData.use(access) { Unit }
+                accounts.use(access) { Unit }
                 val items = store.owners.value.keys.mapNotNull { owner ->
                     val label = store.labelOf(owner) ?: return@mapNotNull null
                     LibraryItem(
@@ -258,35 +266,33 @@ class WearLibrarySource(private val app: SquareApplication) {
                 listOf(LibraryShelf("", app.recentStore.tracks.value.map { it.toItem() })),
             )
         }
-        app.accountLocalData.use(access) { page }
+        accounts.use(access) { page }
     }
 
     suspend fun context(access: Access, uri: String, offset: Int, limit: Int): ContextPage = withContext(Dispatchers.IO) {
-        app.downloads.load()
-        val offline = app.downloads.read(access) {
+        downloads.load()
+        val offline = downloads.read(access) {
             if (owners.value.containsKey(uri)) tracksForOwner(uri) else null
         }
-        if (offline != null) return@withContext app.accountLocalData.use(access) {
-            val label = app.downloads.labelOf(uri)
+        if (offline != null) return@withContext accounts.use(access) {
+            val label = downloads.labelOf(uri)
             ContextPage(uri, label?.name.orEmpty(), artKey = artKeyOf(label?.artworkUrl),
                 artUrl = label?.artworkUrl, tracks = offline.drop(offset).take(limit).map { it.toItem() }, total = offline.size)
         }
-        app.accountLocalData.requireOnline(access)
-        if (uri.startsWith("spotify:artist:") && !app.webApi.isReady) {
-            return@withContext ContextPage(uri, "", tracks = emptyList(),
-                unavailableReason = app.getString(R.string.connect_app_in_settings))
-        }
+        accounts.requireOnline(access)
+        // An artist too, with or without the listener's own key: the backend reads Spotify's own artist page
+        // first, as the phone's does (C1). This was still refusing for want of the key (F-12).
         val tracks = contextsLock.withLock {
             val now = android.os.SystemClock.elapsedRealtime()
             if (offset == 0) contexts.remove(access, uri)
             val cached = contexts.get(access, uri)?.takeIf { now - it.first <= 120_000L }
-            cached?.second ?: app.spotifyBackend.tracksOf(uri).also {
+            cached?.second ?: tracksOf(uri).also {
                 contexts.put(access, uri, now to it)
             }
         }
-        app.accountLocalData.requireOnline(access)
+        accounts.requireOnline(access)
         val playlist = runCatching { app.spotifyBackend.playlists().firstOrNull { it.uri == uri } }.getOrNull()
-        val label = app.downloads.labelOf(uri)
+        val label = downloads.labelOf(uri)
         val art = playlist?.artworkUrl ?: label?.artworkUrl ?: tracks.firstOrNull()?.artworkUrl
         ContextPage(
             uri = uri,
@@ -299,7 +305,7 @@ class WearLibrarySource(private val app: SquareApplication) {
     }
 
     suspend fun search(access: Access, query: String): LibraryPage = withContext(Dispatchers.IO) {
-        app.accountLocalData.requireOnline(access)
+        accounts.requireOnline(access)
         val labels = SearchLabels(
             artist = app.getString(R.string.artist),
             album = app.getString(R.string.album),
