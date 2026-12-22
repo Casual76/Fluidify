@@ -1393,6 +1393,9 @@ class LibrespotPlayer(
     /** Paused, here or elsewhere, since a song last began. Its list may still be being read ([adopt]). */
     private var pausedSince = false
 
+    /** The engine's last word was that it plays, whichever song: it has music, and confirms a pause of it. */
+    private var enginePlays = false
+
     private fun setPlaybackIntent(wanted: Boolean) {
         // A native pause revokes a still-unacknowledged recovery. A later explicit play
         // must send the current queue anew rather than play an abandoned native load.
@@ -1400,10 +1403,10 @@ class LibrespotPlayer(
         val changed = wantPlay != wanted
         wantPlay = wanted
         pausedSince = !wanted
-        // The engine confirms a pause of music it has (player.rs, handle_pause). Of a song it is loading, or could not
-        // load, or has played to its end, it says nothing: waited for, its word left the button on Pause for good, and
-        // each touch of it was one more pause (L-1, 22/12).
-        if (!wanted && (playbackState == Player.STATE_BUFFERING || trackEnded)) playWhenReady = false
+        // The engine confirms a pause of music it has (player.rs, handle_pause), be it the song a new one is about to
+        // take the place of. Of a song it is loading, or could not load, or has played to its end, it says nothing:
+        // waited for, its word left the button on Pause for good, and each touch of it was one more pause (L-1, 22/12).
+        if (!wanted && (playbackState == Player.STATE_BUFFERING || trackEnded) && !enginePlays) playWhenReady = false
         if (changed && loadFailed) onWaitingForSong?.invoke()
         // An event already received before this command describes the past,
         // even if its handler runs after the command on the player's looper.
@@ -3067,6 +3070,7 @@ class LibrespotPlayer(
         // listener wants, so it is read before the filter below: a stop that
         // came in before the last command emptied the player all the same.
         // Events arrive in order, so a later load or play still clears it.
+        if (type in setOf("playing", "loading", "paused", "stopped", "end_of_track")) enginePlays = type == "playing"
         when (type) {
             "stopped" -> {
                 engineEmpty = true
