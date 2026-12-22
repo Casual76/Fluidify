@@ -8,6 +8,7 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.getValue
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -71,6 +73,9 @@ class Lettore2112TitleTest {
     private var open by mutableStateOf(true)
     private var uncovered by mutableStateOf(true)
     private var motion by mutableStateOf(1f)
+    /** How large the letters are, and the window when it is not all of the screen. */
+    private var font by mutableStateOf(1f)
+    private var window by mutableStateOf<androidx.compose.ui.unit.DpSize?>(null)
     private val opened = mutableListOf<String>()
 
     @Before fun byHand() { compose.mainClock.autoAdvance = false }
@@ -79,11 +84,13 @@ class Lettore2112TitleTest {
         compose.setContent {
             SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
                 val ground = rememberGlassBackdrop()
+                val density = androidx.compose.ui.platform.LocalDensity.current
                 CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, font),
                     LocalGlassBackdrop provides ground, LocalFluidMotionPolicy provides FluidMotionPolicy(motion),
                     LocalAudioLightPreview provides remember { mutableStateOf<AudioLightFrame?>(null) },
                 ) {
-                    Box(Modifier.fillMaxSize().background(Color(0xFF101010))) { if (there) PlayerScreen(
+                    Box((window?.let { Modifier.requiredSize(it) } ?: Modifier.fillMaxSize()).background(Color(0xFF101010))) { if (there) PlayerScreen(
                         state = PlaybackState(hasItem = true, mediaId = song, title = title, artist = artists.joinToString(", "),
                             artists = artists.map { CatalogArtist(it, "spotify:artist:$it") }, isPlaying = playing, wantsPlay = playing,
                             durationMs = 214_000, hasNext = true, hasPrevious = true),
@@ -157,6 +164,132 @@ class Lettore2112TitleTest {
     @Test fun aTitleThatDoesNotFitGoesByOnceOnATablet() {
         title = LONG.repeat(3)
         goesByOnce("tablet", within = 60)
+    }
+
+    /**
+     * Two lines at twice the size, and on a tablet: the first stays, and only the second goes by, with all that was left out
+     * of it. Nothing under it is empty meanwhile, and the capsule and the artists are where they were.
+     */
+    private fun onlyTheSecondLine(name: String) {
+        player()
+        pass(400)
+        val words = line(title)
+        val half = words.height / 2f
+        val (first, second) = words.copy(bottom = words.top + half - 3f) to words.copy(top = words.top + half + 3f)
+        val names = line(artists.joinToString(", "))
+        val before = shot("$name-fermo")
+        val (stillFirst, stillSecond) = before.letters(first) to before.letters(second)
+        assertTrue("$name: two lines", stillFirst.size > 60 && stillSecond.size > 60)
+        pass(1_800)
+        var moved = 0
+        for (quarter in 1..200) {
+            pass(250)
+            val now = shot("$name-scorre")
+            assertFalse("$name: the first line, at $quarter", now.letters(first) isNot stillFirst)
+            // Between the end of it and its beginning there is a gap, which is less than half the room.
+            assertTrue("$name: nothing in the second line, at $quarter", now.letters(second).size > stillSecond.size / 6)
+            assertEquals("$name: the title, at $quarter", words, line(title))
+            assertEquals("$name: the artists, at $quarter", names, line(artists.joinToString(", ")))
+            if (now.letters(second) isNot stillSecond) moved++ else if (moved > 0) break
+        }
+        assertTrue("$name: it goes by: $moved", moved in 12..180)
+        assertEquals("$name: and never again", emptyList<Int>(), moves(words, 6_000))
+    }
+
+    @Test fun onTwoLinesOnlyTheSecondGoesBy() {
+        font = 2f
+        onlyTheSecondLine("lettere-grandi")
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun onTwoLinesOfATabletOnlyTheSecondGoesBy() {
+        title = List(3) { LONG }.joinToString(", ")
+        onlyTheSecondLine("tablet")
+    }
+
+    /** What two lines hold is read where it is, and does not move at all. */
+    private fun twoLinesHoldIt() {
+        player()
+        pass(400)
+        val laid = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        compose.onNodeWithText(title, useUnmergedTree = true).fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(laid)
+        assertEquals("lines", 2, laid.single().lineCount)
+        assertFalse("and all of it is there", laid.single().hasVisualOverflow)
+        assertEquals(emptyList<Int>(), moves(line(title), 8_000))
+    }
+
+    @Test fun aTitleThatTwoLinesHoldStandsStill() {
+        font = 2f
+        title = "Notturno sul lago di sera"
+        twoLinesHoldIt()
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun aTitleThatTwoLinesOfATabletHoldStandsStill() {
+        title = "$LONG, tutta la notte"
+        twoLinesHoldIt()
+    }
+
+    /**
+     * How far the letters of [place] have gone from where they were, and how much of what is there now is them: any two lines
+     * of writing have half of it in common.
+     */
+    private fun gone(from: Set<Pair<Int, Int>>, to: Set<Pair<Int, Int>>, place: Rect, way: IntRange): Pair<Int, Float> = way.map { by ->
+        val there = to.filter { (x, _) -> x - by >= place.left.toInt() && x - by < place.right.toInt() }
+        val found = there.count { (x, y) -> x - by to y in from }
+        by to found / maxOf(from.size, there.size, 1).toFloat()
+    }.maxBy { it.second }
+
+    /**
+     * From its own beginning, whatever the language of the app: an Arabic title in an Italian one was turned to its end in one
+     * go, and went by from there backwards (T-1).
+     */
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    @Test fun aTitleGoesByTheWayItIsRead() {
+        player()
+        for ((name, words, way) in listOf(Triple("italiano", LONG, -1),
+            Triple("ebraico", "\u05dc\u05d9\u05dc\u05d4 \u05e2\u05dc \u05d4\u05d0\u05d2\u05dd \u05d1\u05e2\u05e8\u05d1 \u05e9\u05dc \u05d7\u05d5\u05d3\u05e9 \u05e0\u05d5\u05d1\u05de\u05d1\u05e8 \u05d4\u05e8\u05d7\u05d5\u05e7", 1),
+            Triple("arabo", "\u0644\u064a\u0644\u0629 \u0639\u0644\u0649 \u0627\u0644\u0628\u062d\u064a\u0631\u0629 \u0641\u064a \u0645\u0633\u0627\u0621 \u0645\u0646 \u0634\u0647\u0631 \u0646\u0648\u0641\u0645\u0628\u0631 \u0627\u0644\u0628\u0639\u064a\u062f", 1))) {
+            compose.runOnIdle { title = words; song = "spotify:track:$name" }
+            pass(1_500)
+            val at = line(words)
+            // Its beginning, clear of the dots and of the soft ends.
+            val begins = if (way < 0) at.copy(left = at.left + 60f, right = at.center.x + 30f) else at.copy(left = at.center.x - 30f, right = at.right - 90f)
+            val still = shot("$name-fermo").letters(begins)
+            pass(1_100)
+            val soon = gone(still, shot("$name-parte").letters(at), begins, if (way < 0) -60..0 else 0..60)
+            assertTrue("$name: it sets out from what was read there: $soon", soon.second > 0.75f)
+            pass(400)
+            val later = gone(still, shot("$name-va").letters(at), begins, if (way < 0) -100..0 else 0..100)
+            assertTrue("$name: and goes on that way: $soon, $later", later.second > 0.75f && (later.first - soon.first) * way > 10)
+        }
+    }
+
+    /** Turned on its side when it has gone by, and back: it stays. Turned half way: once more from the start, and no more. */
+    @Config(qualifiers = "w800dp-h800dp-mdpi")
+    @Test fun aPhoneTurnedRoundDoesNotMakeItGoByAgain() {
+        val upright = androidx.compose.ui.unit.DpSize(360.dp, 780.dp)
+        val onItsSide = androidx.compose.ui.unit.DpSize(780.dp, 340.dp)
+        title = "$LONG che non finisce mai e poi mai"
+        window = upright
+        player()
+        val passed = moves(line(title), 26_000)
+        assertTrue("it goes by, and is over: $passed", passed.size > 12 && passed.last() < 100)
+        for ((name, to) in listOf("girato" to onItsSide, "di nuovo in piedi" to upright)) {
+            compose.runOnIdle { window = to }
+            pass(1_000)
+            assertEquals(name, emptyList<Int>(), moves(line(title), 6_000))
+        }
+        compose.runOnIdle { song = "spotify:track:half" }
+        pass(6_000)
+        compose.runOnIdle { window = onItsSide }
+        pass(1_000)
+        val again = moves(line(title), 26_000)
+        assertTrue("turned half way: $again", again.size > 12 && again.last() < 100)
+        compose.runOnIdle { window = upright }
+        pass(1_000)
+        assertEquals("and no more", emptyList<Int>(), moves(line(title), 6_000))
     }
 
     /** One that fits is left alone; and one letter of a font larger than this one is no title that goes by. */

@@ -4,10 +4,10 @@ Ramo `t3/fluidify-lettore-21-12`, da `52f60cfa`. Parte dal rapporto [`G2.md`](..
 voci G1-13, G3-45, F-29, G3b-05, B-07, B-12 e B-13 degli altri rapporti e le decisioni di Alessio (cuore, brano in
 riproduzione, seconda azione della notifica, tinte sopra le foto).
 
-**Stato: finito. Rivisto tre volte, con le scelte definitive di Alessio e la riproduzione unita dentro.** Le voci
-assegnate e quelle dei cinque rapporti di revisione sono corrette o hanno una spiegazione (capitoli 0 e 9). La base
-`t3/fluidify-4` è unita qui fino a `9d849aba`. Le prove passano (capitolo 13). Niente è stato guardato su un telefono
-vero: la lista è nel capitolo 11. **Da rivedere: tutto quello che c'è dopo `8b333141`.** Alessio ha
+**Stato: finito. Rivisto quattro volte, con le scelte definitive di Alessio e la riproduzione unita dentro.** Le voci
+assegnate e quelle dei sei rapporti di revisione sono corrette o hanno una spiegazione (capitoli 0 e 9). La base
+`t3/fluidify-4` è unita qui fino a `4882ecd7`. Le prove passano (capitolo 13). Niente è stato guardato su un telefono
+vero: la lista è nel capitolo 11. **Da rivedere: solo l'ultimo giro, «Quarta revisione» nel capitolo 0.** Alessio ha
 guardato le immagini [`dopo-*.png`](../revisioni/APP-21-12/scelte-alessio/LEGGIMI.md) il 22 dicembre: vanno bene così.
 
 *Dove sono i file.* `P/` = `app/src/main/java/dev/lelonio/square/ui/player/`; `U/` = `…/ui/`; `A/` = `…/square/`.
@@ -53,7 +53,7 @@ dispositivi all'angolo e i colori con l'aura della seconda.
 ## 0. Dopo le revisioni
 
 I rapporti sono in `docs/piano-4.0/revisioni/APP-21-12/`: `REV-LETTORE-A.md` e `-A2.md` (tema, colori, lettore),
-`REV-LETTORE-B.md` e `-B2.md` (cuore, coda, volume, widget), `REV-LETTORE-3.md` (tutto, dopo l'unione). Un commit per
+`REV-LETTORE-B.md` e `-B2.md` (cuore, coda, volume, widget), `REV-LETTORE-3.md` e `-4.md` (tutto). Un commit per
 punto, o per gruppo di punti vicini. «Caduta prima» vuol dire: la stessa prova, sul codice di prima, cade per il difetto
 che descrive.
 
@@ -283,13 +283,17 @@ Scelta di Alessio del 22 dicembre. Codice in `P/SlidingText.kt`, prove in `Letto
 - TalkBack ha un testo solo, intero.
 - Si muove solo il disegno: in sessanta fotogrammi, nessuna ricomposizione.
 - Vale in verticale, girato e su tablet.
+- **Dove ci stanno due righe** (lettere grandi, tablet) scorre solo la seconda, con tutto quello che era rimasto fuori. La
+  prima resta ferma, sotto non resta mai un vuoto e la capsula non cambia altezza. Se il titolo ci sta in due righe non
+  scorre affatto.
+- **Il verso è quello del titolo**, non della lingua dell'app: arabo ed ebraico partono dal loro inizio.
 
 **Perché non `basicMarquee` di Compose:** riparte da capo ogni volta che cambia la larghezza (i tasti accanto si
 ripiegano, si apre un pannello), taglia il testo di netto ai bordi, e non dice né quando ha finito né dove sono le
 parole sotto il dito.
 
-**Viste cadere.** Senza lo scorrimento cadono nove prove su dieci. La decima, `aTitleThatFitsStandsStill`, guarda che un
-titolo corto stia fermo.
+**Viste cadere.** Senza lo scorrimento cadevano nove delle prime dieci prove. La decima, `aTitleThatFitsStandsStill`,
+guarda che un titolo corto stia fermo.
 
 ### Con la riproduzione unita
 
@@ -332,6 +336,22 @@ nel lettore comune e nelle sue prove: li ha corretti chi segue la riproduzione, 
 
 **Viste cadere.** Le prime quattro cadono sul codice di prima. Le tre che mancavano cadono togliendo in una copia la
 riga che ciascuna protegge.
+
+### Quarta revisione
+
+Rapporto `REV-LETTORE-4.md`, su `baae58be`: «pronto da unire». Il lettore è stato unito in `t3/fluidify-4` (`64bea1ba`);
+questo è l'ultimo giro.
+
+| Voce | Che cosa cambia | Prova |
+|---|---|---|
+| T-1 | Un titolo in arabo o in ebraico scorre dal suo inizio, anche con l'app in italiano | `aTitleGoesByTheWayItIsRead` |
+| T-2 | Col video acceso le luci della copertina si spengono, in dissolvenza, e lo sfondo sta fermo. Tornano con la copertina | `behindAVideoTheLampsGoOut` |
+| Titolo su due righe | Scorre solo la seconda riga: prima diventava una riga sola, e sotto restava un vuoto | `onTwoLinesOnlyTheSecondGoesBy`, `onTwoLinesOfATabletOnlyTheSecondGoesBy`; `aTitleThatTwoLinesHoldStandsStill`, `aTitleThatTwoLinesOfATabletHoldStandsStill` |
+| Prove che mancavano | Telefono girato: il titolo già passato non riparte, a metà ricomincia una volta. Canvas bianco: il velo va e viene coi comandi | `aPhoneTurnedRoundDoesNotMakeItGoByAgain`, `theEndsOfAWhiteClipGoAndComeWithTheControls` |
+
+**Viste cadere.** Sul codice di prima cadono T-1, T-2 e le due del titolo su due righe. Le due che mancavano cadono
+rimettendo i difetti che la revisione dice che sfuggivano: titolo che riparte girando il telefono, velo del Canvas che
+resta senza comandi. Le due di un titolo che ci sta in due righe tengono ferma una regola che valeva già.
 
 ---
 
@@ -666,10 +686,13 @@ quella comune.
     nel widget, nello stesso momento; poi di nuovo in linea: le scritte devono sparire da sole. Con TalkBack si deve
     sentire una volta sola.
 31. Soloist che si ricollega con la coda aperta: croce e maniglia spente, poi di nuovo accese.
-32. **Un titolo lungo:** scorre una volta e torna fermo; poi un artista lungo. La velocità va bene? Mettere in pausa a
-    metà, aprire la coda, girare il telefono. Con TalkBack si legge una volta sola.
+32. **Un titolo lungo:** scorre una volta e torna fermo; poi un artista lungo; poi con le lettere al 200%, dove scorre
+    solo la seconda riga. Spegnere e riaccendere lo schermo a metà. La velocità va bene? Mettere in pausa a metà, aprire
+    la coda, girare il telefono. Con TalkBack si legge una volta sola.
 33. App chiusa con l'orologio o l'auto collegati, poi Play da lì: il widget cambia. Avanti e indietro veloci col widget
     in Home: niente scatti nell'app.
+34. «Passa al video» con la musica che va: lo sfondo attorno sta fermo, poi le luci tornano con la copertina.
+35. La coda aperta per qualche minuto con una copertina colorata: fotogrammi persi e batteria.
 
 **Tablet**
 1. Aprire e chiudere la coda: i comandi scorrono, il pannello sfuma al suo posto.
@@ -734,6 +757,10 @@ altri, segnati con un asterisco, su quello di prima: l'unione non cambia nessun 
 | `wear` | 423 | passano |
 
 Sono 4890 prove in 539 classi. Ho confrontato i risultati con i sorgenti: nessun file di prove è rimasto fuori.
+
+**Ultimo giro, dopo la quarta revisione.** Corsa mirata sul lettore, sul codice finale: 244 prove di `ui/player`, tutte
+verdi. Una era scritta male, `aTitleThatTwoLinesOfATabletHoldStandsStill`: corretta, e rilanciate le 16 del titolo. Il
+resto dell'app non l'ho rifatto girare: cambiano solo `SlidingText.kt` e poche righe di `PlayerScreen.kt`.
 
 **Due cadute lungo la strada, tutte e due risolte.** `SoloistLostListPlayerTest` è caduta nella prima metà per colpa di
 una mia prova nuova, `aServiceThatEndsByItselfStopsTheCard`: lasciava in coda lo spegnimento del motore, che si faceva

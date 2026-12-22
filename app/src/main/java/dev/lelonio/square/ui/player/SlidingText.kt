@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.lelonio.square.ui.player
 
+import android.text.TextDirectionHeuristics
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -9,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -26,12 +28,15 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.withSaveLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import kotlinx.coroutines.delay
@@ -41,6 +46,9 @@ import kotlinx.coroutines.flow.first
 /**
  * One line of the player going by, when it has more words than room.
  *
+ * Where there is room for two, the second one is the line that is cut, and the only one that goes by: the first stays as
+ * it is, and nothing under it is left empty meanwhile. A title that two lines hold does not move at all.
+ *
  * Not `basicMarquee`: that one has the words cut off at both ends, starts over whenever its room changes (the buttons
  * beside the title fold away, a panel opens), and says neither when it is done nor where a finger is on the words.
  * Here a line goes by once, the next one waits for it, and the names of two artists stay two places to press.
@@ -49,10 +57,24 @@ import kotlinx.coroutines.flow.first
 internal class LineSlide {
     /** There is more of it than what is seen. Said by the layout. */
     var cut by mutableStateOf(false)
+        private set
 
-    /** All of it on one line, for whoever draws it and for whoever is pressing it. */
+    /** At which letter the line that is cut begins: the first one, or that of the second line. */
+    internal var from by mutableIntStateOf(0)
+        private set
+
+    /** As it stands, with its dots. */
+    internal var still: TextLayoutResult? = null
+        private set
+
+    /** All that is left of it from there on, on one line. */
     internal var whole: TextLayoutResult? = null
-    internal var room = 0
+
+    internal fun laid(layout: TextLayoutResult) {
+        still = layout
+        cut = layout.hasVisualOverflow
+        from = if (cut) layout.getLineStart(layout.lineCount - 1) else 0
+    }
 
     /** How much of what is seen is the line that goes by, and not the still one with its dots: 0 to 1. */
     internal val going = Animatable(0f)
@@ -65,9 +87,12 @@ internal class LineSlide {
     /** From the start of it to the start of it again. */
     internal fun length(gap: Float) = (whole?.size?.width ?: 0) + gap
 
-    /** Where the two copies of it stand: the one going out and the one that comes in after it. */
+    /** Where the two copies of it stand: the one going out, which sets out from under the still one, and the one that
+     * comes in after it. */
     internal fun places(gap: Float): Pair<Float, Float> {
-        val out = if (backwards) room - (whole?.size?.width ?: 0) + gone.value else -gone.value
+        val still = still ?: return 0f to length(gap)
+        val line = still.lineCount - 1
+        val out = if (backwards) still.getLineRight(line) - (whole?.size?.width ?: 0) + gone.value else still.getLineLeft(line) - gone.value
         return out to if (backwards) out - length(gap) else out + length(gap)
     }
 
@@ -87,12 +112,13 @@ internal class LineSlide {
     }
 
     /** Which letter is under a finger: of the still line, or of the one that is going by. */
-    fun letterAt(position: Offset, still: TextLayoutResult?, gap: Float): Int? {
+    fun letterAt(position: Offset, gap: Float): Int? {
+        val still = still ?: return null
         val line = whole
-        if (line == null || going.value < 0.5f) return still?.getOffsetForPosition(position)
+        if (line == null || going.value < 0.5f || position.y < still.getLineTop(still.lineCount - 1)) return still.getOffsetForPosition(position)
         val (first, second) = places(gap)
         val start = if (position.x >= second && position.x < second + line.size.width) second else first
-        return line.getOffsetForPosition(position.copy(x = position.x - start))
+        return from + line.getOffsetForPosition(Offset(position.x - start, line.size.height / 2f))
     }
 }
 
@@ -140,12 +166,19 @@ internal fun SlidingText(
     modifier: Modifier = Modifier,
     color: Color = Color.Unspecified,
     maxLines: Int = 1,
-    onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val ink = color.takeOrElse { style.color.takeOrElse { LocalContentColor.current } }
     val measurer = rememberTextMeasurer(cacheSize = 1)
-    val whole = remember(measurer, text, style, slide.cut) {
-        if (slide.cut) measurer.measure(text, style, softWrap = false, maxLines = 1) else null
+    val page = LocalLayoutDirection.current
+    // Which way it is read is up to its own letters and not to the language of the app: an Arabic title in an Italian one
+    // went by from its end to its beginning (T-1). All of its letters, also where it is the second line that goes by.
+    val direction = remember(text, page) {
+        val letters = if (page == LayoutDirection.Rtl) TextDirectionHeuristics.FIRSTSTRONG_RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR
+        if (letters.isRtl(text, 0, text.length)) TextDirection.Rtl else TextDirection.Ltr
+    }
+    val whole = remember(measurer, text, style, direction, slide.cut, slide.from) {
+        if (slide.cut) measurer.measure(text.drop(slide.from).replace('\n', ' '), style.copy(textDirection = direction),
+            softWrap = false, maxLines = 1) else null
     }
     slide.whole = whole
     Text(
@@ -154,32 +187,35 @@ internal fun SlidingText(
         color = ink,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
-        onTextLayout = {
-            slide.cut = it.hasVisualOverflow
-            slide.room = it.size.width
-            onTextLayout(it)
-        },
+        onTextLayout = slide::laid,
         modifier = modifier.drawWithContent { if (whole == null || slide.going.value <= 0f) drawContent() else goingBy(slide, whole, ink) },
     )
 }
 
-/** The line on its way, over the still one for as long as the one is turning into the other. */
+/** The line on its way, over the still one for as long as the one is turning into the other; and what is above it, as it is. */
 private fun ContentDrawScope.goingBy(slide: LineSlide, whole: TextLayoutResult, ink: Color) {
+    val still = slide.still ?: return drawContent()
+    val line = still.lineCount - 1
+    // Letters may stand out of their line by a little, above and below, but not into the line above.
+    val out = whole.size.height / 4f
+    val all = Rect(0f, if (line == 0) -out else still.getLineTop(line), size.width, size.height + out)
+    if (line > 0) clipRect(0f, -out, size.width, all.top) { this@goingBy.drawContent() }
+    clipRect(all.left, all.top, all.right, all.bottom) {
+        this@goingBy.lastLine(slide, whole, ink, all, still.getLineBaseline(line) - whole.getLineBaseline(0))
+    }
+}
+
+private fun ContentDrawScope.lastLine(slide: LineSlide, whole: TextLayoutResult, ink: Color, all: Rect, top: Float) {
     val share = slide.going.value
-    // Letters may stand out of their line by a little, above and below.
-    val out = size.height / 4f
-    val all = Rect(0f, -out, size.width, size.height + out)
     val canvas = drawContext.canvas
     canvas.withSaveLayer(all, Paint()) {
         if (share < 1f) canvas.withSaveLayer(all, Paint().apply { alpha = 1f - share }) { drawContent() }
         // Added to it and not laid over it: where the two have the same letter it is one letter, as dark as before.
         canvas.withSaveLayer(all, Paint().apply { alpha = share; blendMode = BlendMode.Plus }) {
             val gap = LineGap.toPx()
-            clipRect(all.left, all.top, all.right, all.bottom) {
-                val (first, second) = slide.places(gap)
-                drawText(whole, ink, Offset(first, 0f))
-                drawText(whole, ink, Offset(second, 0f))
-            }
+            val (first, second) = slide.places(gap)
+            drawText(whole, ink, Offset(first, top))
+            drawText(whole, ink, Offset(second, top))
             // Soft at the end the words come in from, always; at the other as long as there are any that have gone out.
             val edge = LineEdge.toPx().coerceAtMost(size.width / 3f)
             val behind = minOf(slide.gone.value, slide.length(gap) - slide.gone.value).coerceIn(0f, edge) / edge
