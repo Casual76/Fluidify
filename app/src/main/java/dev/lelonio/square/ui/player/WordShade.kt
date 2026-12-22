@@ -15,7 +15,11 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import dev.lelonio.square.ui.theme.ToneRows
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /**
  * Where the player has words with nothing under them but its page: the row at the top, and from the bar with the times
@@ -29,9 +33,24 @@ internal class WordPlaces {
     var top by mutableStateOf(Rect.Zero)
     var foot by mutableStateOf(Rect.Zero)
     private var window: LayoutCoordinates? = null
+    private var size by mutableStateOf(IntSize.Zero)
 
     /** On what holds the picture and the words alike; placed before either of them. */
-    fun window(): Modifier = Modifier.onPlaced { window = it }
+    fun window(): Modifier = Modifier.onPlaced { window = it; size = it.size }
+
+    /**
+     * Which rows of a picture lie under the words at the top, or under those from the bar down; see
+     * [dev.lelonio.square.ui.theme.PictureTone.rows]. The picture is [aspect] as wide as it is high, and fills the
+     * window: a clip is the shape of a phone, and on a tablet only the middle of it is there.
+     */
+    fun rowsUnder(foot: Boolean, aspect: Float): IntRange {
+        if (size.width == 0 || size.height == 0) return 0 until ToneRows
+        val from = if (foot) this.foot.top else top.top
+        val to = if (foot) size.height.toFloat() else top.bottom
+        val shown = (aspect * size.height / size.width).coerceIn(0.01f, 1f)
+        fun row(y: Float) = ((1f - shown) / 2f + shown * y / size.height) * ToneRows
+        return floor(row(from)).toInt().coerceIn(0, ToneRows - 1)..(ceil(row(to)).toInt() - 1).coerceIn(0, ToneRows - 1)
+    }
 
     /**
      * Says where what it is on is, and nowhere again once that is off the screen. Measured against the window and not

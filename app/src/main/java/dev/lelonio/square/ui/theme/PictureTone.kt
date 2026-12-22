@@ -15,15 +15,26 @@ import dev.lelonio.square.ui.Oklch
  * neither of the two ever has a sharp pixel behind it: the page is blurred, and so is the glass.
  */
 @Immutable
-data class PictureTone(val darkest: Color, val lightest: Color) {
+data class PictureTone(
+    val darkest: Color,
+    val lightest: Color,
+    /** And the lightest patch of each sixteenth of its height, from the top; none where nobody looked that closely. */
+    val rows: List<Color> = emptyList(),
+) {
     /** The same picture with [veil] over it. */
     fun under(veil: Color): PictureTone =
-        PictureTone(veil.compositeOver(darkest), veil.compositeOver(lightest))
+        PictureTone(veil.compositeOver(darkest), veil.compositeOver(lightest), rows.map(veil::compositeOver))
+
+    /** The lightest there is in the [part] of its rows that something stands on. */
+    fun lightestIn(part: IntRange): Color =
+        rows.filterIndexed { row, _ -> row in part }.maxByOrNull(Oklch::luminance) ?: lightest
 
     /** Both ends of the two: a film is as bright as its brightest moment. */
     fun and(other: PictureTone): PictureTone = PictureTone(
         darkest = if (Oklch.luminance(other.darkest) < Oklch.luminance(darkest)) other.darkest else darkest,
         lightest = if (Oklch.luminance(other.lightest) > Oklch.luminance(lightest)) other.lightest else lightest,
+        rows = if (rows.size != other.rows.size) emptyList()
+            else rows.zip(other.rows) { one, two -> if (Oklch.luminance(two) > Oklch.luminance(one)) two else one },
     )
 
     /** The patch that fights an ink of this [dark] side the most: the brightest one under light ink. */
@@ -47,6 +58,9 @@ private const val WashPasses = 2
 /** How big a picture has to be read to be measured: past this there is nothing more to see once it is blurred. */
 private const val ToneSide = 48
 
+/** How many [PictureTone.rows] a picture is read in. */
+internal const val ToneRows = 16
+
 /**
  * Reads [PictureTone] off a picture that is already in memory. Never decodes anything of its own.
  *
@@ -66,7 +80,11 @@ internal fun pictureToneOf(bitmap: Bitmap): PictureTone {
     dev.lelonio.square.ui.components.BlurTransformation.blur(pixels, width, height,
         radius = kotlin.math.round(maxOf(width, height) * WashReach).toInt().coerceAtLeast(1), passes = WashPasses)
     val colours = pixels.map { Color(it).copy(alpha = 1f) }
-    return PictureTone(colours.minBy(Oklch::luminance), colours.maxBy(Oklch::luminance))
+    return PictureTone(colours.minBy(Oklch::luminance), colours.maxBy(Oklch::luminance), List(ToneRows) { row ->
+        val from = row * height / ToneRows
+        val to = maxOf((row + 1) * height / ToneRows, from + 1)
+        colours.subList((from * width).coerceAtMost(colours.size - width), (to * width).coerceAtMost(colours.size)).maxBy(Oklch::luminance)
+    })
 }
 
 /** How much of the ink the page's quiet words are written with: `onSurfaceVariant`, [InkDim]. */
@@ -80,20 +98,9 @@ internal const val QuietInk = 0.66f
  */
 private const val PageWordsContrast = ReadableContrast
 
-/** The quiet ink of a side reads on [ground]; by the hair a rounding and a small letter's soft edge take. */
-private fun quietInkReads(light: Boolean, ground: Color): Boolean =
-    Oklch.contrast((if (light) LightInk else DarkInk).copy(alpha = QuietInk).compositeOver(ground), ground) >= PageWordsContrast
-
-/**
- * How much darker a clip this bright has to be for a word written straight on it, at the most [most]; nothing for a
- * clip that already lets one be read. [tone] is the clip under its own veil.
- */
-internal fun clipDim(tone: PictureTone?, most: Float): Float {
-    if (tone == null || most <= 0f) return 0f
-    return (0..20).map { most * it / 20f }.firstOrNull { shade ->
-        Oklch.contrast(DarkInk, Color.Black.copy(alpha = shade).compositeOver(tone.lightest)) >= 4.5f
-    } ?: most
-}
+/** The ink of a side, [much] of it, reads on [ground]; by the hair a rounding and a small letter's soft edge take. */
+private fun inkReads(light: Boolean, ground: Color, much: Float): Boolean =
+    Oklch.contrast((if (light) LightInk else DarkInk).copy(alpha = much).compositeOver(ground), ground) >= PageWordsContrast
 
 /**
  * What the aura paints in [colour], over a page made of these colours ([coverPages]); [pages] are those of each side it
@@ -121,16 +128,18 @@ private const val AuraStep = 0.16f
  * forty-five per cent the top of the page is a mid grey, where the title of the page read at 3.4:1 and
  * the second lines at 2.4 (G2-18). There, and by as much as it takes, the veil is made denser; and the
  * same the other way round for a black sleeve on paper.
+ *
+ * @param ink how much of the ink the words are written with, where they are not the quiet ones.
  */
-internal fun veilFloor(light: Boolean, tone: PictureTone?): Float {
+internal fun veilFloor(light: Boolean, tone: PictureTone?, ink: Float = QuietInk): Float {
     val patch = tone?.worst(dark = !light) ?: return 0f
     val veil = if (light) Color.White else Color.Black
-    if (quietInkReads(light, patch)) return 0f
+    if (inkReads(light, patch, ink)) return 0f
     var low = 0f
     var high = 1f
     repeat(10) {
         val middle = (low + high) / 2f
-        if (quietInkReads(light, veil.copy(alpha = middle).compositeOver(patch))) high = middle else low = middle
+        if (inkReads(light, veil.copy(alpha = middle).compositeOver(patch), ink)) high = middle else low = middle
     }
     return high
 }

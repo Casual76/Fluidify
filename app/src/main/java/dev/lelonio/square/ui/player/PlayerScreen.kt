@@ -187,14 +187,6 @@ private const val STAGE_FADE_MS = 180
 /** And the whole of a change between the cover and a Canvas; see the use of it. */
 private const val CLIP_FADE_MS = 460
 
-/**
- * How much darker a near-white clip may be made for the name at the top and the times, which are written straight on
- * it: nothing, today. **The one number to change to darken it**: at 0.45, over a white one, the name is read at 5.4:1
- * and the times, in the quieter ink, at 4.2; a clip that is not that bright is left as it is. Alessio's to choose, on
- * `scelte-alessio/canvas-bianco.png` (LETTORE-21-12.md).
- */
-private const val CLIP_BRIGHT_DIM = 0f
-
 /** How long a clip takes to come up over the page, and to go; the veil on it takes as long. */
 private const val CLIP_ARRIVE_MS = 420
 internal const val CLIP_LEAVE_MS = 500
@@ -450,6 +442,8 @@ fun PlayerScreen(
     // How bright the clip is, for the glass that stands on it (FY-67): seen on its own frames for a film,
     // and for a still read as every cover's is.
     var clipTone by remember(canvas?.url) { mutableStateOf<dev.lelonio.square.ui.theme.PictureTone?>(null) }
+    // As wide as this for its height; nine by sixteen until it says otherwise, which is what they nearly all are.
+    var clipAspect by remember(canvas?.url) { mutableFloatStateOf(9f / 16f) }
     val stillTone by dev.lelonio.square.ui.theme.rememberArtworkTone(canvas?.takeIf { !it.isVideo }?.url)
     // `playerOpen` is handed over as it is: it reads the morph's open fraction, and read here it
     // recomposed this whole screen on every frame of opening and dragging the player.
@@ -690,13 +684,32 @@ fun PlayerScreen(
                 animationSpec = FluidMotion.crossFade(420),
                 label = "canvasVeil",
             )
-            val bright = animateFloatAsState(
-                targetValue = dev.lelonio.square.ui.theme.clipDim(
-                    (if (canvas?.isVideo == true) clipTone else stillTone.takeIf { canvas != null })
-                        ?.under(Color.Black.copy(alpha = CLIP_VEIL_THINNEST)), CLIP_BRIGHT_DIM),
-                animationSpec = FluidMotion.crossFade(420),
-                label = "canvasBright",
-            )
+            // And a near-white clip is darker still where there are words straight on it: at the top, for a name, and
+            // from the bar down, for the times, which are smaller and in a quieter ink. The middle of it is as it was,
+            // and so is all of any clip on which those two are read already: it is looked at where they stand, and a
+            // light sky half way down is no reason to touch either (Alessio's choice, C on
+            // `scelte-alessio/canvas-bianco.png`). With a list open there are words all over it, and all of it counts.
+            //
+            // Of the one that is leaving as long as it is there: this goes with the clip, like the veil.
+            val brightest = remember { arrayOfNulls<dev.lelonio.square.ui.theme.PictureTone>(1) }
+            if (canvas != null) brightest[0] = if (canvas.isVideo) clipTone else stillTone
+            val nameRows by remember(canvas?.url) { derivedStateOf { places.rowsUnder(foot = false, clipAspect) } }
+            val timesRows by remember(canvas?.url) { derivedStateOf { places.rowsUnder(foot = true, clipAspect) } }
+            @Composable
+            fun floorUnder(part: IntRange?, ink: Float): State<Float> {
+                val patch = brightest[0]?.let { if (part == null) it.lightest else it.lightestIn(part) }
+                return animateFloatAsState(
+                    targetValue = remember(patch, ink) {
+                        dev.lelonio.square.ui.theme.veilFloor(light = false,
+                            patch?.let { dev.lelonio.square.ui.theme.PictureTone(it, it) }, ink)
+                    },
+                    animationSpec = FluidMotion.crossFade(CLIP_ARRIVE_MS), label = "canvasFloor",
+                )
+            }
+            val underName = floorUnder(nameRows, ink = 1f)
+            val underTimes = floorUnder(timesRows, ink = dev.lelonio.square.ui.theme.QuietInk)
+            val underList = floorUnder(null, ink = dev.lelonio.square.ui.theme.QuietInk)
+            val clipShade = remember { WordShade() }
             // Black on both sides, and this one does not turn over.
             //
             // It is the odd one out and it is worth saying why. Everywhere
@@ -731,8 +744,19 @@ fun PlayerScreen(
                                 ),
                                 blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop,
                             )
-                            val more = 1f - (1f - dim.value * PAUSED_DIM * much) * (1f - bright.value * much)
+                            val more = dim.value * PAUSED_DIM * much
                             if (more > 0f) drawRect(Color.Black, alpha = more, blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop)
+                            if (shade > 0f && underList.value > 0f) with(clipShade) {
+                                val bands = places.bands(this@drawWithContent)
+                                fun laid(veil: Float) = 1f - (1f - veil * much) * (1f - more)
+                                measure(
+                                    bands, open = pageCovered.value,
+                                    floor = bands.map { if (it.small) underTimes.value else underName.value },
+                                    openFloor = underList.value,
+                                    veil = listOf(laid(0.28f), laid(CLIP_VEIL_THINNEST), laid(0.52f)), colour = Color.Black,
+                                )
+                                lay(androidx.compose.ui.graphics.BlendMode.SrcAtop)
+                            }
                         }
                         // One picture only while something comes or goes: a clip that is all there has nothing under
                         // it to be kept apart from, and is spared a second full screen at every frame.
@@ -772,6 +796,7 @@ fun PlayerScreen(
                             isPlaying = state.isPlaying,
                             onFirstFrame = { if (current) canvasReady = true },
                             onTone = { if (current) clipTone = it },
+                            onAspectRatio = { if (current) clipAspect = it },
                             modifier = Modifier.fillMaxSize(),
                         )
 
@@ -785,7 +810,14 @@ fun PlayerScreen(
                         // A handful of canvases are stills rather than clips.
                         else -> AsyncImage(
                             model = clip.url,
-                            onSuccess = { if (current) canvasReady = true },
+                            onSuccess = { state ->
+                                if (current) {
+                                    val picture = state.result.drawable
+                                    if (picture.intrinsicWidth > 0 && picture.intrinsicHeight > 0)
+                                        clipAspect = picture.intrinsicWidth / picture.intrinsicHeight.toFloat()
+                                    canvasReady = true
+                                }
+                            },
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),

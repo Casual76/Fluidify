@@ -228,10 +228,10 @@ internal fun actionAccent(word: Boolean): Color {
     val grounds = dev.lelonio.square.ui.theme.LocalAccentGrounds.current
     // A Canvas is no cover, and what the accent was made for says nothing of it: on the glass of a button over a
     // white one a lit icon was at 1.8:1 (A-9).
-    val picture = dev.lelonio.square.ui.theme.LocalPictureBehind.current?.worst(dark)
+    val picture = clipUnderWords(small = word)
     val film = if (picture == null) null else dev.lelonio.square.ui.components.controlTintHere().overlay
     return remember(own, dark, grounds, word, picture, film) {
-        val on = if (picture != null && film != null) listOf(film.compositeOver(picture))
+        val on = if (picture != null && film != null) listOf(picture, film.compositeOver(picture))
             else (if (word) grounds?.words else grounds?.shapes).orEmpty()
         val hue = if (Oklch.of(own).c >= TabSelectionAccent.NeutralChroma) own
             else TabSelectionAccent.of(null, own, dark) ?: own
@@ -254,7 +254,7 @@ internal fun litIcon(on: dev.lelonio.square.ui.theme.LiquidLook = dev.lelonio.sq
     val dark = !LocalLightTheme.current
     val amoled = dev.lelonio.square.ui.theme.LocalAmoledTheme.current
     val tone = dev.lelonio.square.ui.theme.LocalPageTone.current
-    val picture = dev.lelonio.square.ui.theme.LocalPictureBehind.current?.worst(dark)
+    val picture = clipUnderWords(small = false)
     val film = dev.lelonio.square.ui.components.controlTintHere().overlay
     val preference = dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassPreference.current
     return remember(own, dark, amoled, tone, picture, film, preference, on) {
@@ -264,6 +264,22 @@ internal fun litIcon(on: dev.lelonio.square.ui.theme.LiquidLook = dev.lelonio.sq
             else -> dev.lelonio.square.ui.theme.coverPages(tone, dark, amoled).map { on.over(it, dark, preference) }
         }
         dev.lelonio.square.ui.theme.readableColor(own, glass, dev.lelonio.square.ui.theme.ShapeContrast, disc = LitDisc)
+    }
+}
+
+/**
+ * The Canvas as it is where anything is written on it or lit: a near-white one is darker there, by what the words ask
+ * for (canvas C). Null with no Canvas. Taken as light as it is in the middle, a lit icon was made for a ground lighter
+ * than itself, and came out a dark blue on a button that was dark already.
+ */
+@Composable
+private fun clipUnderWords(small: Boolean): Color? {
+    val dark = !LocalLightTheme.current
+    val clip = dev.lelonio.square.ui.theme.LocalPictureBehind.current?.worst(dark) ?: return null
+    return remember(clip, dark, small) {
+        val floor = dev.lelonio.square.ui.theme.veilFloor(!dark, dev.lelonio.square.ui.theme.PictureTone(clip, clip),
+            if (small) dev.lelonio.square.ui.theme.QuietInk else 1f)
+        (if (dark) Color.Black else Color.White).copy(alpha = floor).compositeOver(clip)
     }
 }
 
