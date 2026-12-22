@@ -517,8 +517,9 @@ class Lettore2112AuraTest {
     /**
      * What the words come to on the page **Alessio chose on 22/12**: the page first, and then as much contrast as the ink
      * gives. At the worst point of the worst cover, and at the worst moment of the lamps' round, which are seconds of it:
-     * the name over a white sleeve is between 2.2 and 3.7 for the rest. Just under what is measured, so that a change which
-     * takes some away is found here. **Higher is not asked for**: a page made darker to come to 4.5 is the one he sent back.
+     * at the four on `dopo-momenti.png` the name over a white sleeve is between 2.2 and 3.7. Just under what is measured,
+     * so that a change which takes some away is found here. **Higher is not asked for**: a page made darker to come to 4.5
+     * is the one he sent back.
      */
     private object Chosen {
         /** On the bare page: the name at the top and the two times. */
