@@ -4,7 +4,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,9 +43,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -58,6 +53,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 
 /** A clipped lyric pane retains scroll/animation state, while its rows lose input authority. */
 internal val LocalLyricInteractionEnabled = compositionLocalOf { true }
@@ -230,12 +226,21 @@ fun LyricsView(
             }
         }
         if (!following && lyrics.synced && interactionEnabled) {
-            dev.antigravity.fluidengine.ui.fluid.FluidButton(
-                text = stringResource(R.string.wf_i13_follow_song),
-                onClick = { following = true },
-                style = dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle.Plain,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
-            )
+            // On glass: bare, its words were written over the words of the song (G2-52).
+            PlayerPane(
+                shape = dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 6.dp)
+                    .fluidPressable(onClick = { following = true }, role = androidx.compose.ui.semantics.Role.Button),
+            ) {
+                Text(
+                    stringResource(R.string.wf_i13_follow_song),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = GlassInk,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                )
+            }
         }
     }
 }
@@ -508,14 +513,25 @@ private fun LyricRow(
             // Under the line, quieter and smaller: a second voice reading
             // along, not a second line of the song. It fades, blurs and grows
             // with the line above it, being part of the same line.
-            if (!translation.isNullOrBlank()) {
+            //
+            // It opens its line under the words instead of being there from one
+            // frame to the next, with the whole song jumping by as many lines.
+            val spoken = remember { arrayOf("") }
+            if (!translation.isNullOrBlank()) spoken[0] = translation
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !translation.isNullOrBlank(),
+                enter = androidx.compose.animation.expandVertically(FluidMotion.intSize()) +
+                    androidx.compose.animation.fadeIn(FluidMotion.fadeIn(220)),
+                exit = androidx.compose.animation.shrinkVertically(FluidMotion.intSize()) +
+                    androidx.compose.animation.fadeOut(FluidMotion.fadeOut(150)),
+            ) {
                 Text(
-                    text = translation,
+                    text = translation?.takeIf { it.isNotBlank() } ?: spoken[0],
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = 15.sp,
                         lineHeight = 19.sp,
                     ),
-                    color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.62f),
+                    color = dev.lelonio.square.ui.theme.InkDim,
                     textAlign = TextAlign.Start,
                     modifier = Modifier
                         .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier)

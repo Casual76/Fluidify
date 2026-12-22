@@ -125,6 +125,9 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     val playWhenReady: Boolean get() = wanted ?: playing
 
     val hasPending: Boolean get() = pending != null
+
+    /** Where the list held for the next Play starts. */
+    internal val heldAt: Long? get() = pending
     internal val waitingForPlay get() = pending != null && !resend
     internal val appIndex get() = listIndex
     internal val appItem get() = list?.getOrNull(listIndex)
@@ -590,9 +593,21 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         return true
     }
 
-    internal fun stageNext(): Boolean {
-        go(nextIndex ?: return false)
+    internal fun stageNext(): Boolean = stage(nextIndex)
+
+    /** The list held for the next Play, from the start of its [row]. */
+    internal fun stage(row: Int?): Boolean {
+        go(row ?: return false)
         return restage(0)
+    }
+
+    /** Soloist plays by itself, and nobody has to press Play on the list held for it any more: its word is
+     * followed. [ours] is false for a list made of the rows it had told: its own are shown again. */
+    internal fun standDown(ours: Boolean) {
+        pending = null
+        resend = false
+        orderedRepeat = null
+        if (!ours) letGo()
     }
 
     fun updateStagedRepeat(repeatMode: Int): Boolean {
@@ -606,6 +621,12 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         wanted = play.takeIf { showRequest || pending != null }
         if (pending != null) return if (play) flush() else emptyList()
         return listOf(SoloistCommand.Socket(if (play) SoloistMessages.play() else SoloistMessages.pause()))
+    }
+
+    /** The wish for music, with nothing sent for it: a list held until the network can bring it. */
+    internal fun wish(play: Boolean) {
+        requested = play
+        wanted = play
     }
 
     /** Stopped: nothing more is asked of Soloist here (whoever let it go decides, see SoloistLink). */

@@ -41,6 +41,9 @@ import dev.lelonio.square.airpods.protocol.*
 @Composable internal fun ColumnScope.SetupPage(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit) {
     StatusLine(stringResource(state.connectionSummary()), state.connectionKind(),
         style = MaterialTheme.typography.bodyMedium)
+    if (state.allowed("setup.RETRY_CONTROLS")) {
+        Pane { SetupButton(state, SetupAction.RETRY_CONTROLS, R.string.retry, dispatch) }
+    }
     FluidSectionFootnote(stringResource(R.string.airpods_feature_exclusive_summary),
         modifier = Modifier.testTag("airpods-exclusive-notice"))
     Pane {
@@ -164,7 +167,7 @@ private val leavingActions = setOf(SetupAction.BLUETOOTH_PERMISSION, SetupAction
     val scheme = MaterialTheme.colorScheme
     // An available action is written in the accent, like every plain button of the app; a blocked
     // one steps back and leaves the row to its reason.
-    val ink = if (allowed) dev.lelonio.square.ui.actionAccent() else scheme.onSurface.copy(alpha = 0.38f)
+    val ink = if (allowed) dev.lelonio.square.ui.actionAccent(word = true) else scheme.onSurface.copy(alpha = 0.38f)
     val toSetup = onOpenSetup?.takeIf { !allowed && s.availability["setup.$action"]?.reason in listOf(
         stringResource(R.string.airpods_reason_selection), stringResource(R.string.airpods_reason_setup)) }
     FluidListRow(AnnotatedString(stringResource(label), SpanStyle(color = ink,

@@ -162,13 +162,33 @@ object SoloistRuntime {
      * The name servers, where the patched libc looks for them: `r` in the
      * working dir (`/proc/self/cwd/r`), /etc/resolv.conf being a path Android
      * does not have. Soloist's working dir is its home.
+     *
+     * Written when Soloist starts, and again at every change of network while it
+     * runs (R-5, 21/12): with the Wi-Fi's servers only, a phone that had left
+     * home asked the router it had left behind. glibc looks at the file before
+     * each search and reads it again when it is another one.
      */
     fun writeResolver(context: Context, home: File) {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val active = runCatching { connectivity?.activeNetwork }.getOrNull()
         val servers = runCatching {
-            connectivity?.getLinkProperties(connectivity.activeNetwork)?.dnsServers?.mapNotNull { it.hostAddress }
+            connectivity?.getLinkProperties(active)?.dnsServers?.mapNotNull { it.hostAddress }
         }.getOrNull().orEmpty()
-        File(home, "r").writeText(resolverText(servers))
+        val file = File(home, "r")
+        // No network at all says nothing of the next one: its own word will come.
+        if (active == null && file.isFile) return
+        replaceResolver(file, resolverText(servers))
+    }
+
+    /** [text] in [file], never half written: a new file under the same name, and only when it says something new. */
+    internal fun replaceResolver(file: File, text: String) {
+        if (runCatching { file.readText() }.getOrNull() == text) return
+        val next = File(file.parentFile, "${file.name}.new")
+        next.writeText(text)
+        if (!next.renameTo(file)) {
+            file.writeText(text)
+            next.delete()
+        }
     }
 
     /** resolv.conf for [servers] (scope ids dropped); public resolvers when Android gives none. */

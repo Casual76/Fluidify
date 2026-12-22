@@ -31,12 +31,11 @@ sealed interface AacpEvent {
     data class ConversationActivity(val rawStatus: Int) : AacpEvent
     data class Battery(val components: Map<Int, BatteryValue>) : AacpEvent
     data class Information(val identity: AirPodsIdentity) : AacpEvent
-    /** Smart routing RX (0x0E audio source, 0x11 routing response, 0x2E connected devices, pinned
-     * AACPManager.kt:507-559): another host is taking or holding the pair's audio. Only the opcode
-     * survives; the payload names and addresses other people's devices and is never kept.
-     * Upstream acts only on 0x11 (SetOwnershipToFalse/ShowNearbyUI) and on 0x0E naming a host
-     * other than itself; a consumer that pauses should weigh [opcode] accordingly. */
+    /** PROVEN: another host took the pair's audio. Published by [AirPodsRepository] alone, once per
+     * loss, from a frame that [AudioRoutingTracker] could weigh. Only the opcode survives. */
     data class AudioMovedToOtherDevice(val opcode: Int) : AacpEvent
+    /** The same evidence says that the audio which had moved is on this phone again. */
+    data object AudioBackOnThisDevice : AacpEvent
     data class Unknown(val opcode: Int?, val bytes: Int, val reason: String,
         val controlIdentifier: Int? = null, val retainedControlPayload: List<Int>? = null) : AacpEvent
 }
@@ -57,8 +56,8 @@ object AacpCodec {
     private val header = byteArrayOf(4, 0, 4, 0)
     private val BATTERY_COMPONENTS = setOf(2, 4, 8)
     private const val BATTERY_DISCONNECTED = 4
-    /** Variable length, payload carries MACs and host names: decoded to an opcode only, and
-     * deliberately absent from [capture]'s safe set so no byte reaches capture or diagnostics. */
+    /** Variable length, payload carries MACs and host names: deliberately absent from [capture]'s
+     * safe set so no byte reaches capture or diagnostics. */
     private val SMART_ROUTING_OPCODES = setOf(0x0e, 0x11, 0x2e)
     fun handshake() = byteArrayOf(0, 0, 4, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     fun subscribe() = header + byteArrayOf(0x0f, 0, -1, -1, -1, -1)
@@ -231,7 +230,8 @@ object AacpCodec {
                 // Statuses without a known meaning reach consumers raw and are ignored there.
                 0x4b -> AacpEvent.ConversationActivity(frame[9].toInt() and 255)
                 0x1d -> parseInformation(frame) ?: frameUnknown("Incomplete or unknown information layout")
-                in SMART_ROUTING_OPCODES -> AacpEvent.AudioMovedToOtherDevice(opcode)
+                in SMART_ROUTING_OPCODES -> RoutingSignal.parse(frame)?.let(::AudioRouting)
+                    ?: frameUnknown("Routing frame without audio evidence")
                 else -> frameUnknown("Unhandled opcode")
             }
             events += event

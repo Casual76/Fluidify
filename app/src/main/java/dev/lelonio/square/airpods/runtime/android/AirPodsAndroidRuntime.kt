@@ -35,6 +35,13 @@ object AirPodsAndroidRuntime {
  * user opening; RECONNECTING is only an admitted attempt, never a hardware success receipt. */
 enum class ControlChannelRecovery { NONE, WAITING, RECONNECTING }
 
+private const val AUDIO_MOVED = "AUDIO_MOVED_OTHER_DEVICE"
+private const val UNSUPPORTED_NOTICE_MS = 10 * 60_000L
+private const val TRACK_GAP_MS = 2_000L
+private const val PLAY_PAUSE_GRACE_MS = 120_000L
+/** After a failed control channel, while its audio link lives. */
+private val CONTROL_RETRY_DELAYS_MS = listOf(2_000L, 10_000L)
+
 data class AndroidRuntimeState(
     val active: Boolean = false,
     val verifying: Boolean = false,
@@ -89,7 +96,10 @@ class AirPodsAndroidController internal constructor(
     private val repository = AirPodsRepository(processScope, AirPodsClock { SystemClock.elapsedRealtime() }, observer = observer,
         valueStore = if (testPermit != null || scratchStore != null || persistenceOverride != null) AirPodsPairValueStore()
         else AirPodsPairValueStore(SharedPreferencesPairValuePersistence(
-            context.getSharedPreferences("airpods_pair_values_v1", Context.MODE_PRIVATE))))
+            context.getSharedPreferences("airpods_pair_values_v1", Context.MODE_PRIVATE)))).also {
+        it.ourMusicPlays = ::ourMusicPlays
+    }
+    private fun ourMusicPlays() = media?.playing?.value == true
     override val headSamples = repository.headSamples
     val state: StateFlow<AirPodsState> = repository.state
     internal suspend fun cachedPairValues(pair: PairAddress) = repository.cachedPairValues(pair)
@@ -104,6 +114,11 @@ class AirPodsAndroidController internal constructor(
     val companionRegistry = AndroidCompanionRegistry(context, facts)
     private val presenceRegistry = registryOverride ?: companionRegistry
     private val companion = CompanionObservationPolicy(Build.VERSION.SDK_INT, context.packageName, presenceRegistry)
+    private val unsupported = kotlinx.coroutines.channels.Channel<Long>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    /** A model that nobody here knows has just answered. Said once, by the app on screen or opened
+     * shortly after; kept in memory only, never a state of the pair. */
+    internal val unsupportedModels: Flow<Unit> = unsupported.receiveAsFlow()
+        .filter { SystemClock.elapsedRealtime() - it in 0 until UNSUPPORTED_NOTICE_MS }.map { }
     private val lifetimes = ConnectionLifetimes()
     private var lastProbe: PairAddress? = null
     private val gate = AirPodsStartGate(store, exitHistoryOverride ?: AndroidExitHistoryProvider(context), RuntimeClock { System.currentTimeMillis() },
@@ -221,6 +236,8 @@ class AirPodsAndroidController internal constructor(
             pendingDiscovery = null
             reconnect = null
             failedAudio = null
+            cancelControlRetry()
+            finishWaitingService()
         }
         invalidateExplicitStart()
         invalidateAppOpening()
@@ -230,11 +247,75 @@ class AirPodsAndroidController internal constructor(
         pendingFunctionalStart?.ready?.complete(false); pendingFunctionalStart = null
         functionalReadiness?.close(); functionalReadiness = null
     }
+    /** What this audio link has already spent of [CONTROL_RETRY_DELAYS_MS]. */
+    private class ControlRetries(val pair: PairAddress, val ordinal: Long?) { var spent = 0 }
+    private var controlRetries: ControlRetries? = null
+    private var controlRetry: Job? = null
+    private fun cancelControlRetry() { controlRetry?.cancel(); controlRetry = null }
+    /** The service of the failed channel, still in the foreground during the two waits: from the
+     * background Android would refuse a new one. The rest of its session is closed as always. */
+    private var waitingService: AirPodsControlService? = null
+    private var keepServiceWaiting = false
+    private var resumedService: AirPodsControlService? = null
+    private fun finishWaitingService() { waitingService?.finishFromOwner(); waitingService = null }
+    private fun retryWait(pair: PairAddress, ordinal: Long?): Long? =
+        CONTROL_RETRY_DELAYS_MS.getOrNull(controlRetries?.takeIf { it.pair == pair && it.ordinal == ordinal }?.spent ?: 0)
+            ?.takeIf { !disposed && testPermit == null && facts.connected(pair) }
+    /** Under the gate, once the failed channel is retired. Two attempts for each audio link, however
+     * many times its channel fails; then it waits, as before, for a new link, an opening or the user.
+     * Stop, a lost link or permission and a new choice cancel it through [invalidatePresence]. */
+    private fun scheduleControlRetry(pair: PairAddress, ordinal: Long?) {
+        cancelControlRetry()
+        if (ticket != null) return
+        val wait = retryWait(pair, ordinal)?.takeIf { mutableRuntime.value.controlRecovery == ControlChannelRecovery.WAITING }
+            ?: return finishWaitingService()
+        val link = controlRetries?.takeIf { it.pair == pair && it.ordinal == ordinal }
+            ?: ControlRetries(pair, ordinal).also { controlRetries = it }
+        link.spent++
+        waitingService?.showWaiting(this)
+        controlRetry = processScope.launch {
+            delay(wait)
+            val self = coroutineContext[Job]
+            synchronized(gate) {
+                if (controlRetry !== self) return@launch
+                controlRetry = null
+                // The audio of a new link has its own first attempt.
+                if (ticket != null) return@launch
+                if (disposed || !facts.permitted() || !facts.connected(pair) ||
+                    lifetimes.ordinal(pair) != ordinal || store.snapshot().getOrNull()?.selectedPair != pair) {
+                    finishWaitingService()
+                    return@launch
+                }
+                val result = admit(StartIngress.CONTROL_RETRY, ConnectionPurpose.PRODUCT)
+                if (result == GateResult.Denied(GateReason.CLEANUP_PENDING) || result == GateResult.Denied(GateReason.START_FAILED))
+                    scheduleControlRetry(pair, ordinal)
+                else if (result is GateResult.Denied) finishWaitingService()
+            }
+            updateConnectionReceiver()
+        }
+    }
+    /** The page's own button, while the audio is connected and the controls are not. One attempt. */
+    internal suspend fun retryControls(drawn: Long? = null): GateResult = withContext(Dispatchers.IO) {
+        if (!migrate()) return@withContext GateResult.Denied(GateReason.PERSISTENCE_FAILED)
+        if (!visibility.value || !productConformance()) return@withContext GateResult.Denied(GateReason.SETUP_REQUIRED)
+        if (gate.cleanupUnconfirmed) settleMediaRetirement()
+        synchronized(gate) {
+            val data = store.snapshot().getOrNull() ?: return@withContext GateResult.Denied(GateReason.PERSISTENCE_FAILED)
+            if (drawn != null && data.start.consentGeneration != drawn) return@withContext GateResult.Denied(GateReason.STALE_GENERATION)
+            // An attempt of ours may have started between the drawing and the tap: that is what was asked.
+            ticket?.takeIf(::sessionCurrent)?.let { return@withContext GateResult.Started(it.expectedConsentGeneration) }
+            cancelControlRetry()
+            // It takes the place of the attempt in waiting: refused, nothing is left to wait for.
+            admit(StartIngress.USER_RETRY, ConnectionPurpose.PRODUCT).also { if (it is GateResult.Denied) finishWaitingService() }
+        }.also { updateConnectionReceiver() }
+    }
     private var detector = PinnedHeadGestureDetector()
     private val calls = OrdinaryCallOperations(callPort)
     private var gestureContext: Any? = null
     private val headInputLock = Any()
     private var lastHeadAt = 0L
+    /** When a gesture was last accepted. */
+    @Volatile private var gestureTakenAt: Long? = null
     private data class HeadContextKey(val host: HostSettings, val nod: HeadAction, val shake: HeadAction,
         val call: OrdinaryCallState, val callEpoch: Long, val generation: Long, val target: Any?,
         val format: HeadPacketFormat?, val visible: Boolean, val platformEpoch: Long)
@@ -242,7 +323,7 @@ class AirPodsAndroidController internal constructor(
         val port: AirPodsMediaPort?, val mediaRevision: Long)
     private val headContexts = HeadGestureContextCache<HeadContext?>({ SystemClock.elapsedRealtime() })
     private fun resetHeadInput() = synchronized(headInputLock) {
-        detector = PinnedHeadGestureDetector(); gestureContext = null; lastHeadAt = 0
+        detector = detector.fresh(); gestureContext = null; lastHeadAt = 0
     }
     /** Called by the independent session worker, at most 10Hz, never by a sensor sample. */
     internal suspend fun refreshHeadContext() {
@@ -314,7 +395,7 @@ class AirPodsAndroidController internal constructor(
         val epochKey = key
         val yes = synchronized(headInputLock) {
             if ((epochKey != null && gestureContext != epochKey) || event.atMs - lastHeadAt !in 0..1_000) {
-                detector = PinnedHeadGestureDetector()
+                detector = detector.fresh()
             }
             if (epochKey != null) gestureContext = epochKey
             lastHeadAt = event.atMs
@@ -322,16 +403,19 @@ class AirPodsAndroidController internal constructor(
             val detected = detector.detect()
             // A recognition formed without a live context is consumed: it must never
             // fire later on neutral input under a different call/media context.
-            if (detected != null && input == null) detector = PinnedHeadGestureDetector()
+            if (detected != null && input == null) detector = detector.fresh()
             detected.takeIf { input != null }
         } ?: return
         key ?: return
-        gestureFeedback(yes)
+        // Whoever nods goes on moving the head for a moment. A call is answered in any case.
+        if (key.call.state != OrdinaryCallState.RINGING &&
+            gestureTakenAt?.let { SystemClock.elapsedRealtime() - it < GESTURE_PAUSE_MS } == true) return resetHeadInput()
         if (key.call.state == OrdinaryCallState.RINGING) {
             val result = synchronized(platformLock) { calls.request(yes, key.callEpoch) {
                 sessionCurrent(a) && writable() &&
                     gate.platformAuthorization(a.address, a.expectedConsentGeneration) == null
             } }
+            if (result == PlatformResult.RequestAccepted) gestureTaken(yes)
             synchronized(platformLock) { if (platformEpoch.get() == key.platformEpoch && sessionCurrent(a)) fail("CALL_${platformCode(result)}") }
         } else if (noCallOrMix()) {
             val action = if (yes) key.nod else key.shake
@@ -341,13 +425,13 @@ class AirPodsAndroidController internal constructor(
                 HeadAction.PREVIOUS -> AirPodsMediaGesture.PREVIOUS
                 else -> null
             }
-            if (gesture != null) withContext(Dispatchers.Main.immediate) {
-                val port = media ?: return@withContext
-                val target = key.target ?: return@withContext
+            if (gesture != null && withContext(Dispatchers.Main.immediate) {
+                val port = media ?: return@withContext false
+                val target = key.target ?: return@withContext false
                 // Fresh expensive checks only for a detected action, immediately before effects.
-                if (sessionCurrent(a) && currentHeadContext()?.key == key && noCallOrMix() &&
-                    port.gestureContext() == target) port.gesture(gesture, target)
-            }
+                sessionCurrent(a) && currentHeadContext()?.key == key && noCallOrMix() &&
+                    port.gestureContext() == target && port.gesture(gesture, target)
+            }) gestureTaken(yes)
         }
         resetHeadInput()
     }
@@ -410,6 +494,11 @@ class AirPodsAndroidController internal constructor(
     suspend fun requestAudio(operation: AudioOperation, origin: AudioOrigin = AudioOrigin.MANUAL): PlatformResult = withContext(Dispatchers.IO) {
         val d = store.snapshot().getOrNull() ?: return@withContext PlatformResult.Denied(PlatformFailure.NOT_ENTITLED)
         val pair = d.selectedPair ?: return@withContext PlatformResult.Denied(PlatformFailure.NOT_SELECTED_BONDED)
+        // The ears ask on every insertion. Nothing to ask for when the audio is already here.
+        if (origin == AudioOrigin.INSERTED && operation == AudioOperation.CONNECT && facts.connected(pair))
+            return@withContext PlatformResult.RequestAccepted
+        // The page tells the outcome of what the user asked, never of what the app tried by itself.
+        val shown = origin == AudioOrigin.MANUAL
         val action = PlatformAction(pair, state.value.generation, d.start.consentGeneration, SystemClock.elapsedRealtime())
         val epoch = platformEpoch.get()
         val foreground = visibility as? AirPodsForegroundState
@@ -418,21 +507,23 @@ class AirPodsAndroidController internal constructor(
         // Called from the audio completion outside its monitor, or from here; never under the audio monitor.
         fun record(result: PlatformResult) { processScope.launch { synchronized(platformLock) {
             if (latestAudio === action && guard()) {
-                if (result == PlatformResult.Queued && mutableAudioResult.value != null && mutableAudioResult.value != PlatformResult.Queued) return@synchronized
-                mutableAudioResult.value = result
+                if (shown) {
+                    if (result == PlatformResult.Queued && mutableAudioResult.value != null && mutableAudioResult.value != PlatformResult.Queued) return@synchronized
+                    mutableAudioResult.value = result
+                }
                 observer.observe(QualificationEvent(QualificationStep.AUDIO, QualificationPhase.UNCONFIRMED,
                     action.sessionGeneration, token = action.consentGeneration, value = operation.ordinal, flags = when(result) {
                         PlatformResult.Queued -> 1; PlatformResult.RequestAccepted -> 2
                         is PlatformResult.SettingsRequired -> 3; is PlatformResult.Denied -> 4
                     }))
-                mutableRuntime.value = mutableRuntime.value.copy(failure = "AUDIO_${operation}_${platformCode(result)}")
+                if (shown) mutableRuntime.value = mutableRuntime.value.copy(failure = "AUDIO_${operation}_${platformCode(result)}")
             }
         } } }
         val result = synchronized(platformLock) {
             val previous = latestAudio
             val previousResult = mutableAudioResult.value
             latestAudio = action
-            mutableAudioResult.value = null
+            if (shown) mutableAudioResult.value = null
             audio.request(action, operation, origin, guard) { record(it) }.also {
                 if (it == PlatformResult.Denied(PlatformFailure.BUSY)) { latestAudio = previous; mutableAudioResult.value = previousResult }
             }
@@ -453,20 +544,59 @@ class AirPodsAndroidController internal constructor(
         is PlatformResult.Denied -> "DENIED_${result.reason}"
         is PlatformResult.SettingsRequired -> "SETTINGS_REQUIRED_${result.reason}"
     }
-    /** Confirmation cue on recognition. Upstream plays bundled wav sounds; a short
-     * system tone gives the same "gesture seen" feedback without ~800KB of assets. */
-    private fun gestureFeedback(yes: Boolean) {
+    /** Confirmation cue, only for an action that was accepted: a gesture with nothing assigned, or
+     * refused, is silent. Upstream plays bundled wav sounds; a short system tone says the same
+     * without ~800KB of assets. */
+    private fun gestureTaken(yes: Boolean) {
+        gestureTakenAt = SystemClock.elapsedRealtime()
         runCatching {
             val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 80)
             tone.startTone(if (yes) android.media.ToneGenerator.TONE_PROP_ACK else android.media.ToneGenerator.TONE_PROP_NACK, 150)
             processScope.launch { delay(300); runCatching { tone.release() } }
         }
     }
-    private fun armTracking() {
-        val p = ticket?.address?.let { store.snapshot().getOrNull()?.pairs?.get(it) } ?: return
+    /** The user is looking at the sensor in Diagnostics: it stays on for them while the app is open. */
+    @Volatile private var watchedTracking = false
+    /** When the music on the pair fell silent, if it did in this session. */
+    @Volatile private var silentSince: Long? = null
+    /** Music on, or only just silent. A gesture that plays as well as pauses keeps its other half
+     * for two minutes; for the rest the gap between two tracks is not worth a stop and a start. */
+    private fun musicForGestures(p: PairSettings): Boolean {
+        val port = media ?: return false
+        if (port.playing.value) return true
+        val grace = if (HeadAction.TOGGLE_PLAYBACK in listOf(p.nodAction, p.shakeAction)) PLAY_PAUSE_GRACE_MS else TRACK_GAP_MS
+        return silentSince?.let { SystemClock.elapsedRealtime() - it < grace } == true
+    }
+    /** Three decisions after the music stops, no polling: now, past a track gap, past the two minutes. */
+    internal suspend fun followMusic(port: AirPodsMediaPort) {
+        var played = false
+        port.playing.collectLatest { playing ->
+            if (media !== port) return@collectLatest
+            silentSince = if (!playing && played) SystemClock.elapsedRealtime() else null
+            played = playing || played
+            armTracking()
+            if (silentSince == null) return@collectLatest
+            delay(TRACK_GAP_MS); armTracking()
+            delay(PLAY_PAUSE_GRACE_MS - TRACK_GAP_MS); armTracking()
+        }
+    }
+    /** The sensor streams over the radio: only while a gesture could do something. A ringing call can
+     * be answered with the screen off; anything else needs the buds in, music on and an action. */
+    private fun headSensorNeeded(p: PairSettings): Boolean {
+        if (!p.host.headGestures || !p.host.automationsEnabled) return false
+        if (calls.observe().state == OrdinaryCallState.RINGING) return true
+        if (!visibility.value && !p.host.fluidifyBackgroundEnabled) return false
+        if (p.nodAction == HeadAction.NONE && p.shakeAction == HeadAction.NONE) return false
+        val ears = state.value.let { s -> s.ears?.takeIf { it.generation == s.generation } }?.value ?: return false
+        return (ears.firstRaw == 0 || ears.secondRaw == 0) && musicForGestures(p)
+    }
+    /** Ears, music, calls and settings decide from their own workers. Decided and requested in one
+     * step, the last decision is always made on the latest facts. Nothing in here takes the gate. */
+    private val trackingDecision = Any()
+    private fun armTracking() = synchronized(trackingDecision) {
+        val p = ticket?.address?.let { store.snapshot().getOrNull()?.pairs?.get(it) } ?: return@synchronized
         if (writable()) repository.setHeadTracking(if (p.headPacketAlternate) HeadPacketFormat.ALTERNATE else HeadPacketFormat.STANDARD,
-            p.host.headGestures && p.host.automationsEnabled && (visibility.value || p.host.fluidifyBackgroundEnabled ||
-                calls.observe().state == OrdinaryCallState.RINGING))
+            headSensorNeeded(p) || (watchedTracking && trackingAvailability(true).reason == null))
     }
     fun tileUnavailableReason(): String? {
         if (!writable()) return "NO_ADMITTED_SESSION"
@@ -545,7 +675,7 @@ class AirPodsAndroidController internal constructor(
         else context.registerReceiver(receiver, filter)
         processScope.launch { visibility.collect { visible -> withContext(Dispatchers.Main.immediate) { media?.setUiVisible(visible) }
             if (visible && ticket != null) refresh(StartIngress.APP_OPEN, allowAcquisition = false)
-            if (!visible && !visibility.value) invalidateAppOpening()
+            if (!visible && !visibility.value) { invalidateAppOpening(); watchedTracking = false }
             armTracking()
             if (!visible && !visibility.value) {
                 ticket?.takeIf { it.purpose == ConnectionPurpose.VERIFICATION_ONLY }?.let { finishVerification(it, left = true) }
@@ -1289,6 +1419,7 @@ class AirPodsAndroidController internal constructor(
         // Gate excludes a new admission of this pair until deletion is durable. Repository IO
         // takes neither gate nor main, and its writer mutex fences a delayed cache flush.
         val valuesRemoved = runBlocking(Dispatchers.IO) { repository.forgetPairValues(address) }.isSuccess
+        dev.lelonio.square.airpods.runtime.media.LoweredVolumeMemory.of(context).remember(address, null)
         val cleanup = performCleanup(association)
         if (cleanup !is CompanionCleanupResult.Removed && cleanup !is CompanionCleanupResult.AlreadyAbsent) {
             fail("COMPANION_CLEANUP_FAILED")
@@ -1407,7 +1538,10 @@ class AirPodsAndroidController internal constructor(
         val availability = trackingAvailability(enabled)
         if (availability.reason != null) return@synchronized false
         val p = availability.pair ?: return@synchronized false
-        repository.setHeadTracking(if (p.headPacketAlternate) HeadPacketFormat.ALTERNATE else HeadPacketFormat.STANDARD, enabled)
+        synchronized(trackingDecision) {
+            watchedTracking = enabled && visibility.value
+            repository.setHeadTracking(if (p.headPacketAlternate) HeadPacketFormat.ALTERNATE else HeadPacketFormat.STANDARD, enabled)
+        }
     }
     /** Explicit local intent; one shared STEM command, no replay on reconnect.
      * Null leaves that side unchanged, read under the same admission lock as persistence. */
@@ -1550,18 +1684,21 @@ class AirPodsAndroidController internal constructor(
             recoveryOpening = (startingAppOpening?.epoch ?: discovery?.opening)?.takeIf { it != controlFailureForegroundEpoch },
             acquisitionCurrent = { discovery?.current() != false && startingAppOpening?.let(::appOpeningCurrent) != false &&
                 startingExplicitStart?.let(::explicitStartCurrent) != false })
+        val resumed = resumedService
+        resumedService = null
         if (result == GateResult.Denied(GateReason.START_FAILED)) recordControlFailure("CONTROL_START_FAILED", foregroundAtStart)
         else if (result is GateResult.Started) {
             if (purpose == ConnectionPurpose.PRODUCT) lifetimes.setAdmitted(address, true)
             if (testPermit == null) android.util.Log.i("AirPods", "Control started reason=$ingress")
             if (mutableRuntime.value.controlRecovery == ControlChannelRecovery.WAITING)
                 mutableRuntime.value = mutableRuntime.value.copy(controlRecovery = ControlChannelRecovery.RECONNECTING)
+            resumed?.attachAgain(this)
         }
         return result
     } }
     private fun backgroundStartAllowed(ingress: StartIngress, data: AirPodsRuntimeData, address: PairAddress): Boolean {
         // The app was on screen a moment ago, with its own service running. Ask Android.
-        if (ingress == StartIngress.VERIFICATION_ENDED) return true
+        if (ingress == StartIngress.VERIFICATION_ENDED || ingress == StartIngress.CONTROL_RETRY) return true
         if (ingress !in setOf(StartIngress.COMPANION, StartIngress.RECEIVER) ||
             data.pairs[address]?.host?.fluidifyBackgroundEnabled != true || Build.VERSION.SDK_INT < 31 ||
             context.checkSelfPermission(android.Manifest.permission.REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
@@ -1669,6 +1806,11 @@ class AirPodsAndroidController internal constructor(
                 lifetimes.observe(probe, false)
                 lastProbe = null
             }
+        }
+        // The headphones left during a wait: nothing to try again, no notification to keep.
+        if (ticket == null) controlRetries?.takeIf { facts.connection(it.pair) == ProfileConnection.DISCONNECTED }?.let {
+            cancelControlRetry()
+            finishWaitingService()
         }
         // Observe a real disconnection even when there was no admitted control owner.
         if (selected != null && facts.connection(selected) == ProfileConnection.DISCONNECTED) {
@@ -1793,6 +1935,10 @@ class AirPodsAndroidController internal constructor(
             // A sticky restart already has a service. Register it before the gate
             // lets a disconnect retire this reservation, even if discovery is cancelled.
             startingSticky?.let { return it.bind(this) != null }
+            waitingService?.let { waiting ->
+                waitingService = null
+                if (waiting.bind(this) != null) { resumedService = waiting; return true }
+            }
             val action = synchronized(lock) { serviceBinding?.startAction } ?: return false
             context.startForegroundService(Intent(context, AirPodsControlService::class.java).setAction(action)); true
         }
@@ -1921,6 +2067,7 @@ class AirPodsAndroidController internal constructor(
                                 media?.onEvent(event)
                             } }
                         }
+                        if (event.value is AacpEvent.Ear) armTracking()
                         if (event.value is AacpEvent.Stem && SystemClock.elapsedRealtime() - event.atMs in 0..1_000) handleLongPress((event.value as AacpEvent.Stem).sample)
                         if (event.value is AacpEvent.Ear) {
                             // Insertion: ask the platform to (re)connect A2DP, like upstream's
@@ -1952,8 +2099,9 @@ class AirPodsAndroidController internal constructor(
                             }
                         }
                         if (event.value is AacpEvent.AudioMovedToOtherDevice) {
-                            mutableRuntime.value = mutableRuntime.value.copy(failure = "AUDIO_MOVED_OTHER_DEVICE")
+                            mutableRuntime.value = mutableRuntime.value.copy(failure = AUDIO_MOVED)
                         }
+                        if (event.value == AacpEvent.AudioBackOnThisDevice) clearAudioMoved()
                         if (event.value is AacpEvent.Ear) {
                             if (earEpoch != platformEpoch.get()) { previousEar = null; earEpoch = platformEpoch.get() }
                             val normalized = (event.value as AacpEvent.Ear).sample.normalized
@@ -1975,11 +2123,17 @@ class AirPodsAndroidController internal constructor(
             scope.launch {
                 var mediaStarted = false
                 var verifiedSetup = false
+                var unsupportedTold = false
                 repository.state.collect { s ->
                     diagnostics.record(DiagnosticKind.STAGE, s.stage)
                     if (!sessionCurrent(a)) return@collect
                     advanceBootstrap(s.stage)
                     val identity = s.identityReceived?.takeIf { it.generation == s.generation }?.value
+                    if (identity?.recognized == false && !unsupportedTold &&
+                        (discovering && !verifiedSetup || a.purpose == ConnectionPurpose.VERIFICATION_ONLY)) {
+                        unsupportedTold = true
+                        unsupported.trySend(SystemClock.elapsedRealtime())
+                    }
                     if (discovering && !verifiedSetup && identity?.recognized == false) {
                         synchronized(gate) {
                             if (ticket !== a) return@collect
@@ -2073,14 +2227,16 @@ class AirPodsAndroidController internal constructor(
     private fun stopOwner() {
         invalidatePresence()
         cancelPlatform()
+        watchedTracking = false; silentSince = null
         calls.reset()
         val oldTransport: GuardedTransport?; val oldScope: CoroutineScope?; val oldMedia: AirPodsMediaPort?; val oldService: AirPodsControlService?
         val oldLease: AirPodsTransportOwnership.Lease?
+        val waiting = keepServiceWaiting
         synchronized(lock) {
             oldLease = transportLease; transportLease = null; serviceBinding = null
             ticket = null; oldTransport = transport; transport = null; oldScope = sessionScope; sessionScope = null
             oldMedia = media; media = null; oldService = service; service = null
-            if (oldService != null) { retiringServices.add(oldService); retiringServiceCount.value = retiringServices.size }
+            if (oldService != null && !waiting) { retiringServices.add(oldService); retiringServiceCount.value = retiringServices.size }
         }
         diagnostics.record(DiagnosticKind.STOP, state.value.stage)
         val began = SystemClock.elapsedRealtime()
@@ -2099,7 +2255,7 @@ class AirPodsAndroidController internal constructor(
         }
         repository.close() // closes before cancellation; blocked Bluetooth I/O must be interrupted
         oldScope?.cancel()
-        if (oldLease != null) retireLease(oldLease, oldService != null)
+        if (oldLease != null) retireLease(oldLease, oldService != null && !waiting)
         mutableVolume.value = null
         observedSetupAt = null
         val observationStop = if (retainObservationForDisconnect) CompanionResult.Stopped else companion.stop()
@@ -2108,7 +2264,7 @@ class AirPodsAndroidController internal constructor(
             observation = null
             persisted
         } else true
-        oldService?.finishFromOwner()
+        if (waiting) waitingService = oldService else oldService?.finishFromOwner()
         if (testPermit != null && !(qualificationAuthority != null && retainObservationForDisconnect)) {
             testPermit.revoke(); audioReceipt = null; onTestStopped?.invoke()
         }
@@ -2206,6 +2362,8 @@ class AirPodsAndroidController internal constructor(
                 }
             }
         }
+        if (media === port) scope.launch(Dispatchers.Main) { followResumes(port, generation) }
+        if (media === port) scope.launch { followMusic(port) }
         if (media === port) scope.launch(Dispatchers.Main) {
             port.volume.collect { value ->
                 // On main, like the teardown and the next publication: a callback that outlived
@@ -2217,6 +2375,20 @@ class AirPodsAndroidController internal constructor(
             }
         }
         return true
+    }
+    /** The code stands only as long as it is true. */
+    private fun clearAudioMoved() {
+        mutableRuntime.update { if (it.failure == AUDIO_MOVED) it.copy(failure = null) else it }
+    }
+    /** Paused music that starts again here, on the pair, has brought the audio back. A track that
+     * merely follows another says nothing about who is listening. */
+    private suspend fun followResumes(port: AirPodsMediaPort, generation: Long) {
+        port.resumes.drop(1).collect {
+            if (media === port && state.value.let { it.generation == generation && it.audioMovedElsewhere != null }) {
+                repository.audioTakenBack(generation)
+                clearAudioMoved()
+            }
+        }
     }
     private fun ownerCleanup(): OwnerCleanup = synchronized(lock) {
         when {
@@ -2264,13 +2436,17 @@ class AirPodsAndroidController internal constructor(
         val pending = reconnectFor(admission)
         val foregroundAtFailure = (visibility as? AirPodsForegroundState)?.captureForeground()
         retainObservationForDisconnect = admission.purpose in setOf(ConnectionPurpose.PRODUCT, ConnectionPurpose.QUALIFICATION_TEST)
+        // A service that Android refused would be refused again; a channel may just have been busy.
+        val retry = code != "FGS_START_DENIED" && admission.purpose == ConnectionPurpose.PRODUCT && !admission.provisional
+        keepServiceWaiting = retry && pending == null && retryWait(admission.address, admission.connectionOrdinal) != null
         try { gate.connectionFailed(admission) }
-        finally { retainObservationForDisconnect = false }
+        finally { retainObservationForDisconnect = false; keepServiceWaiting = false }
         recordControlFailure(code, foregroundAtFailure)
         if (code == "TRANSPORT_FAILED" && admission.purpose == ConnectionPurpose.PRODUCT) {
             failedAudio = admission.address
             if (pending != null) resumeLink(pending)
         }
+        if (retry) scheduleControlRetry(admission.address, admission.connectionOrdinal)
         // The check is over, not the link that the ordinary session was using.
         if (admission.purpose == ConnectionPurpose.VERIFICATION_ONLY) resumeAfterVerification(admission.address)
     }

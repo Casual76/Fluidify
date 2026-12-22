@@ -86,7 +86,7 @@ class DownloadService : android.app.Service() {
         // may take longer than that if it has to wait for a session.
         if (!goForeground(container.downloadQueue.status.value)) {
             // A denied promotion must not start/revive native work without a foreground owner.
-            try { container.downloadQueue.stop() } finally { stop() }
+            try { container.downloadQueue.startRefused() } finally { stop() }
             return START_NOT_STICKY
         }
 
@@ -168,8 +168,11 @@ class DownloadService : android.app.Service() {
         runCatching { manager.notify(NOTIFICATION_ID, build(status)) }
     }
 
+    /** In the language chosen in the app: before Android 13 a service only knows the phone's (G2-50). */
+    private val words get() = (application as? dev.lelonio.square.SquareApplication)?.language?.wrap(this) ?: this
+
     private fun build(status: DownloadQueue.Status): Notification {
-        val words = container.words
+        val words = this.words
         val text = when (status.waiting) {
             DownloadQueue.Waiting.WIFI -> words.getString(R.string.download_waiting_wifi)
             DownloadQueue.Waiting.NETWORK -> words.getString(R.string.download_waiting_network)
@@ -190,6 +193,7 @@ class DownloadService : android.app.Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(words.getString(R.string.downloading))
+            .setContentIntent(dev.lelonio.square.ui.downloads.DownloadsPageRequest.intent(this))
             .setContentText(text)
             // Indeterminate while waiting: a bar frozen at 30% reads as a stuck
             // download, and the reason is in the text right beside it.
@@ -207,11 +211,12 @@ class DownloadService : android.app.Service() {
 
     private fun createChannel() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        // Every time: on a channel already there it only puts its name in the language chosen since.
+        // Every time and not only the first: a channel that is there keeps what the listener chose for it and takes
+        // the new name, which is how it follows the app's language (B-11).
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
-                container.words.getString(R.string.downloads),
+                words.getString(R.string.downloads),
                 // Low: this is a progress bar, not news. It should be findable
                 // in the shade and never interrupt anything.
                 NotificationManager.IMPORTANCE_LOW,
@@ -234,22 +239,25 @@ class DownloadService : android.app.Service() {
          * Safe to call whenever that might have changed — adding a playlist,
          * removing one, the app starting. A service already running simply
          * wakes its queue, which was going to ask the store again anyway.
+         *
+         * @return whether it was asked to start: Android refuses a service in
+         *   the foreground to an app that is not on screen.
          */
-        fun start(context: Context) {
+        fun start(context: Context): Boolean {
             val app = context.applicationContext as SquareApplication
-            if (app.downloadSettings.offlineMode.value) return
-            if (!PlaybackService.accountAllowsDownloads) return
-            val access = app.accountLocalData.captureOnline() ?: return
+            if (app.downloadSettings.offlineMode.value) return false
+            if (!PlaybackService.accountAllowsDownloads) return false
+            val access = app.accountLocalData.captureOnline() ?: return false
             val intent = Intent(context, DownloadService::class.java)
                 .putExtra(EXTRA_ACCOUNT_SESSION, access.requestSession)
                 .putExtra(EXTRA_NETWORK_REVISION, dev.lelonio.square.data.SpotifyNetworkPolicy.revision)
-            runCatching {
+            return runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(intent)
                 } else {
                     context.startService(intent)
                 }
-            }
+            }.isSuccess
         }
     }
 }

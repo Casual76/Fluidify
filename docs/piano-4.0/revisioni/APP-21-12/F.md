@@ -584,7 +584,7 @@ La frase di F-14 va confermata: dalla lettura i file restano, legati all'account
 
 ---
 
-## Verifica dell'orchestratore (21/12, 22:45)
+## Verifica dell'orchestratore (21/12, 22:37)
 
 Riletti nel codice e confermati: F-1, F-3, F-4, F-5, F-6, F-7, F-10, F-12, F-13, F-20, F-33. F-2 è la stessa voce di A-2.
 

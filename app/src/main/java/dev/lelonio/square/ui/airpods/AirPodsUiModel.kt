@@ -189,8 +189,13 @@ class AirPodsUiBinding(
     internal val capsule get() = if (testSession.value) state.capsuleState() else charge.value
 }
 
-private fun AirPodsUiState.capsuleState() = AirPodsCapsuleState(
-    artworkChoice(), homeVisible, testAuthorized, capsuleBatteryReading(), freshBattery(BatteryCase)?.percent)
+private fun AirPodsUiState.capsuleState(): AirPodsCapsuleState {
+    val case = capsuleCase()
+    return AirPodsCapsuleState(artworkChoice(), homeVisible, testAuthorized, capsuleBatteryReading(),
+        case?.percent, case?.live != false)
+}
+/** The pane's own reading of the case, which also knows the saved one. Only of connected earbuds. */
+private fun AirPodsUiState.capsuleCase(): CaseBatteryReading? = caseBatteryReading()?.takeIf { homeVisible }
 
 internal data class AirPodsCapsuleState(
     val choice: AirPodsArtworkChoice,
@@ -198,6 +203,7 @@ internal data class AirPodsCapsuleState(
     val testAuthorized: Boolean,
     val reading: CapsuleBatteryReading?,
     val casePercent: Int?,
+    val caseLive: Boolean = true,
 )
 
 enum class LocalToggle { AUTOMATIONS, OTHER_APPS, BACKGROUND, EAR_PAUSE, EAR_RESUME, CA_DUCK, CA_PAUSE, CA_RELATIVE, HEAD_GESTURES, ALTERNATE_PACKETS, DISCONNECT_UNWORN }
@@ -220,7 +226,7 @@ enum class GestureSide { LEFT, RIGHT, NOD, SHAKE }
 
 enum class GestureAction { NONE, PLAY_PAUSE, NEXT, PREVIOUS, NOISE_CONTROL, DIGITAL_ASSISTANT }
 
-enum class SetupAction { CALL_PERMISSION, BLUETOOTH_PERMISSION, NOTIFICATION_PERMISSION, MEDIA_ACCESS, COMPANION_ASSOCIATION, VERIFY_SELECTED, ENABLE, DISABLE, STOP, RESUME, FORGET, RETRY_CLEANUP, CONNECT, DISCONNECT, BLUETOOTH_SETTINGS, TILE_INSTRUCTIONS, INFORMATION, EXPORT_DIAGNOSTICS, DELETE_DIAGNOSTICS, START_DIAGNOSTICS, STOP_DIAGNOSTICS }
+enum class SetupAction { CALL_PERMISSION, BLUETOOTH_PERMISSION, NOTIFICATION_PERMISSION, MEDIA_ACCESS, COMPANION_ASSOCIATION, VERIFY_SELECTED, ENABLE, DISABLE, STOP, RESUME, RETRY_CONTROLS, FORGET, RETRY_CLEANUP, CONNECT, DISCONNECT, BLUETOOTH_SETTINGS, TILE_INSTRUCTIONS, INFORMATION, EXPORT_DIAGNOSTICS, DELETE_DIAGNOSTICS, START_DIAGNOSTICS, STOP_DIAGNOSTICS }
 
 sealed interface AirPodsUiAction {
 
@@ -300,6 +306,16 @@ internal fun AirPodsUiState.freshBattery(component: Int): BatteryValue? =
             value.copy(status = 2) else value
     }
 
+/** A reading as the phone shows it: past five minutes without news the last percentage stays,
+ * marked as not updated and with no charging state (Alessio, 21/12). */
+internal data class BatteryReading(val value: BatteryValue, val live: Boolean)
+
+internal fun AirPodsUiState.batteryReading(component: Int): BatteryReading? {
+    freshBattery(component)?.let { return BatteryReading(it, live = true) }
+    return domain.staleBattery(component, nowMs)?.takeIf { homeVisible }
+        ?.let { BatteryReading(BatteryValue(it, status = 2), live = false) }
+}
+
 /**
  * P5 (PRESTAZIONI.md): [next] draws exactly what this state draws.
  *
@@ -318,15 +334,22 @@ internal fun AirPodsUiState.sameScreenAs(next: AirPodsUiState): Boolean {
 }
 
 
-/** Generic charge represents fresh earbuds only. Case charge always has an explicit label. */
-internal data class CapsuleBatteryReading(val percent: Int, val component: Int? = null)
+/** Generic charge represents the earbuds only: what they say now, else what they last said. Case
+ * charge always has an explicit label. */
+internal data class CapsuleBatteryReading(val percent: Int, val component: Int? = null, val live: Boolean = true)
 internal fun AirPodsUiState.capsuleBatteryReading(): CapsuleBatteryReading? {
-    val left = freshBattery(BatteryLeft)?.percent
-    val right = freshBattery(BatteryRight)?.percent
-    return when {
-        left != null && right != null -> CapsuleBatteryReading(minOf(left, right))
-        left != null -> CapsuleBatteryReading(left, BatteryLeft)
-        right != null -> CapsuleBatteryReading(right, BatteryRight)
-        else -> freshBattery(BatteryCase)?.percent?.let { CapsuleBatteryReading(it, BatteryCase) }
+    val left = batteryReading(BatteryLeft)
+    val right = batteryReading(BatteryRight)
+    fun earbuds(live: Boolean): CapsuleBatteryReading? {
+        val l = left?.takeIf { it.live == live }?.value?.percent
+        val r = right?.takeIf { it.live == live }?.value?.percent
+        return when {
+            l != null && r != null -> CapsuleBatteryReading(minOf(l, r), live = live)
+            l != null -> CapsuleBatteryReading(l, BatteryLeft, live)
+            r != null -> CapsuleBatteryReading(r, BatteryRight, live)
+            else -> null
+        }
     }
+    return earbuds(live = true) ?: earbuds(live = false)
+        ?: capsuleCase()?.let { CapsuleBatteryReading(it.percent, BatteryCase, it.live) }
 }

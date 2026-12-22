@@ -33,8 +33,39 @@ import dev.lelonio.square.airpods.runtime.storage.PairAddress
 import dev.lelonio.square.playback.PlaybackService
 import java.io.Closeable
 
+/** Settings.System also holds brightness, rotation and ringtones, and every change of any of them
+ * reaches its observers. Only a change that names something else is skipped: without an address,
+ * or with the whole table's, it may be the volume. */
+internal fun mayConcernVolume(uri: android.net.Uri?): Boolean {
+    val key = uri?.pathSegments?.getOrNull(1) ?: return true
+    return key.contains("volume", ignoreCase = true)
+}
+
+private fun bluetoothGranted(app: Context) = Build.VERSION.SDK_INT < 31 ||
+    app.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+/** Whether the phone plays its music on this pair now: only then its media volume is the pair's. */
+internal fun AudioManager.musicGoesTo(app: Context, pair: PairAddress): Boolean {
+    if (!bluetoothGranted(app)) return false
+    return runCatching {
+        @Suppress("DEPRECATION")
+        val outputs = when {
+            Build.VERSION.SDK_INT >= 33 -> getAudioDevicesForAttributes(android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_MEDIA).build())
+            isBluetoothA2dpOn -> getDevices(AudioManager.GET_DEVICES_OUTPUTS).asList()
+            else -> emptyList()
+        }
+        outputs.any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP &&
+            (Build.VERSION.SDK_INT < 28 || it.address.equals(pair.value, true)) }
+    }.getOrDefault(false)
+}
+
 /** Android discovery with conservative per-target routing. No privileged API or media-key fallback. */
 class AndroidMediaEnvironment(context: Context, private val local: LocalAirPodsMediaBridge? = null) : MediaRuntimeEnvironment {
+    private val lowered = LoweredVolumeMemory.of(context)
+    override fun recallLoweredVolume() = pair?.let { lowered.recall(it) }
+    override fun rememberLoweredVolume(value: LoweredVolume?) { pair?.let { lowered.remember(it, value) } }
+    override fun loweredVolumeMoved() = pair?.let { lowered.recall(it) } == null
     override fun retainAutomation(target: MediaTarget?) {
         local?.retainAutomation(target?.takeIf { it.applicationId == app.packageName })
         external.retainAutomation(target?.takeUnless { it.applicationId == app.packageName })
@@ -99,8 +130,7 @@ class AndroidMediaEnvironment(context: Context, private val local: LocalAirPodsM
         else app.packageName in NotificationManagerCompat.getEnabledListenerPackages(app)
     }.getOrDefault(false)
 
-    private fun bluetoothGranted() = Build.VERSION.SDK_INT < 31 ||
-        app.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+    private fun bluetoothGranted() = bluetoothGranted(app)
 
     private fun controllers(): List<MediaController> = if (!nlsGranted()) emptyList() else
         runCatching { sessions.getActiveSessions(listener) }.getOrDefault(emptyList())
@@ -125,6 +155,16 @@ class AndroidMediaEnvironment(context: Context, private val local: LocalAirPodsM
         return runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0); true }
             .getOrDefault(false)
     }
+
+    /** Android names no app here, but we know whether our own output is on: also while our player is
+     * paused, since a renderer may leave it so. One active player is then ours, any other is not.
+     * The usage keeps sounds of the system and of the keyboard out. */
+    override fun otherMediaPlaying(): Boolean = audio.isMusicActive && audio.activePlaybackConfigurations.count {
+        it.audioAttributes.usage in setOf(android.media.AudioAttributes.USAGE_MEDIA,
+            android.media.AudioAttributes.USAGE_GAME, android.media.AudioAttributes.USAGE_UNKNOWN)
+    } > if (runCatching { local?.outputOn() }.getOrNull() == true) 1 else 0
+
+    override fun musicOnPair(): Boolean = pair?.let { audio.musicGoesTo(app, it) } == true
 
     override fun read(): List<MediaCandidate> {
         val selected = pair ?: return emptyList()
@@ -276,7 +316,9 @@ class AndroidMediaEnvironment(context: Context, private val local: LocalAirPodsM
             signal()
         }
         val volumeObserver = object : ContentObserver(handler) {
-            override fun onChange(selfChange: Boolean) = observeVolume()
+            override fun onChange(selfChange: Boolean, uri: android.net.Uri?) {
+                if (mayConcernVolume(uri)) observeVolume()
+            }
         }
         app.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volumeObserver)
         val modeListener = if (Build.VERSION.SDK_INT >= 31) AudioManager.OnModeChangedListener {

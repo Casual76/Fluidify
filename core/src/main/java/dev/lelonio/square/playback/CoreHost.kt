@@ -24,6 +24,13 @@ interface CoreHost {
      * errors. Nothing by default.
      */
     fun onPlaybackRefused(accountWide: Boolean) {}
+
+    /**
+     * The music has stopped because the songs left are not to be had with this
+     * account, one after the other: said, or the button goes back to play for
+     * no reason anybody can see (C-3). Nothing by default.
+     */
+    fun onNothingPlayable() {}
 }
 
 /** The three bitrates Spotify offers this client, in kbps. */

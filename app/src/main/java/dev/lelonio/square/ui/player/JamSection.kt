@@ -55,6 +55,10 @@ import dev.lelonio.square.playback.soloist.JamStage
 import dev.lelonio.square.playback.soloist.Soloist
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import dev.antigravity.fluidengine.ui.fluid.FluidAlert
+import dev.antigravity.fluidengine.ui.fluid.FluidAlertAction
 
 /** What the code scanner says when it does not hand back a Jam. */
 enum class JamScanProblem { NOT_A_JAM, FAILED, CANCELLED, INSTALLING }
@@ -112,6 +116,8 @@ internal fun JamSection(
     }
     var share by remember { mutableStateOf<FluidShareItem?>(null) }
     var scanProblem by remember { mutableStateOf<JamScanProblem?>(null) }
+    // Of this Jam: a question left open does not come up again over the next one (B-3).
+    var ending by remember(session?.id) { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         FluidSectionHeader(
@@ -186,8 +192,11 @@ internal fun JamSection(
                     PhosphorIcons.Regular.SignOut,
                     stringResource(if (now.ownedByMe) R.string.jam_end else R.string.jam_leave),
                     null,
+                    danger = now.ownedByMe,
                 ) {
-                    scope.launch { if (now.ownedByMe) SpotifyJam.end(accounts) else SpotifyJam.leave(accounts) }
+                    // Leaving is one's own business; ending it is everybody's, and it was one
+                    // press like any other in a list (G2-45).
+                    if (now.ownedByMe) ending = true else scope.launch { SpotifyJam.leave(accounts) }
                 }
             }
             JamStage.UNAVAILABLE -> Unit
@@ -209,6 +218,26 @@ internal fun JamSection(
             )
         }
     }
+    val endTitle = stringResource(R.string.jam_end)
+    val endMessage = stringResource(R.string.lettore_jam_end_message)
+    val cancel = stringResource(R.string.cancel)
+    FluidAlert(
+        // Gone with the Jam: somebody else can end it while the question is up. And wherever its button is,
+        // which is also with the music gone from Soloist: that stage is there for the way out (B-3).
+        item = Unit.takeIf { ending && session?.ownedByMe == true },
+        onDismissRequest = { ending = false },
+        title = { endTitle },
+        message = { endMessage },
+        actions = {
+            listOf(
+                FluidAlertAction(cancel, { ending = false }),
+                FluidAlertAction(endTitle, {
+                    ending = false
+                    scope.launch { SpotifyJam.end(accounts) }
+                }, FluidAlertAction.Emphasis.Destructive),
+            )
+        },
+    )
     // Like Wrapped, the sheet reads the app's fluid_label_viewer_share_* resources through
     // LocalFluidLabels.current.viewer.share (F8.119), including the QR actions.
     ProvideFluidQr {
@@ -220,15 +249,23 @@ internal fun JamSection(
 }
 
 @Composable
-private fun JamRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, note: String?, onClick: () -> Unit) {
+private fun JamRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    note: String?,
+    /** Written in the colour of what cannot be undone. */
+    danger: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val ink = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     FluidListRow(
-        title = title,
-        subtitle = note.orEmpty(),
+        title = AnnotatedString(title, SpanStyle(color = ink)),
+        subtitle = AnnotatedString(note.orEmpty()),
         leading = {
             Icon(
                 icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
+                tint = ink,
                 modifier = Modifier.size(22.dp),
             )
         },

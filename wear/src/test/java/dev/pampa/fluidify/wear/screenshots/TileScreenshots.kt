@@ -81,6 +81,13 @@ class TileScreenshots {
     @Test
     fun pausedNoCoverYet() = render("tile_paused_no_cover", playing.copy(isPlaying = false, liked = false), withCover = false)
 
+    /** No heart where there is nothing to like, and the ring closes over its place. */
+    @Test
+    fun episodeHasNoHeart() {
+        render("tile_episode", playing.copy(title = "Puntata 12", artist = "Voci di notte", trackUri = "spotify:episode:1", liked = null, positionMs = 170_000), withCover = true)
+        org.junit.Assert.assertTrue(resourceIds.none { "heart" in it })
+    }
+
     @Test
     fun nothingPlaying() = render(
         "tile_nothing",
@@ -107,7 +114,7 @@ class TileScreenshots {
             .setDevicePlatform(DeviceParametersBuilders.DEVICE_PLATFORM_WEAR_OS)
             .setRendererSchemaVersion(VersionInfo.Builder().setMajor(1).setMinor(500).build())
             .build()
-        val element = materialScopeWithResources(activity, scope, device, allowDynamicTheme = false, defaultColorScheme = fluidifyTileColors()) {
+        val element = materialScopeWithResources(activity, scope, device, allowDynamicTheme = false, defaultColorScheme = fluidifyTileColors(if (withCover) CoverImages.accent(art, SampleArtKey) else null)) {
             playerTileLayout(model, FakeClicks, cover, backdrop = backdrop)
         }
 
@@ -119,14 +126,19 @@ class TileScreenshots {
             }
         }
         activity.setContentView(frame, ViewGroup.LayoutParams(widthDp * 2, widthDp * 2))
+        val resources = scope.collectResources()
+        resourceIds = resources.idToImageMapping.keys.toList()
         val renderer = TileRenderer(activity, ContextCompat.getMainExecutor(activity)) { }
-        val future = renderer.inflateAsync(Layout.fromLayoutElement(element), scope.collectResources(), frame)
+        val future = renderer.inflateAsync(Layout.fromLayoutElement(element), resources, frame)
         shadowOf(Looper.getMainLooper()).idle()
         future.get(10, TimeUnit.SECONDS)
         shadowOf(Looper.getMainLooper()).idle()
         frame.captureRoboImage("screenshots/$name.png")
     }
 
+
+    /** The pictures the last render asked for, by name. */
+    private var resourceIds = emptyList<String>()
 
     private object FakeClicks : PlayerTileClicks {
         override val open: Clickable = clickable(loadAction(), "open")

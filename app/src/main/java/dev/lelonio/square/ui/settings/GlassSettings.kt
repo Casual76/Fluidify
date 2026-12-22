@@ -79,17 +79,19 @@ internal fun settingsColors(): ColorScheme {
     val page = artworkPageReference()
     val panel = artworkGroupReference(page)
     val colors = artworkGroupColors(panel, page)
-    val accent = actionAccent()
+    val accent = actionAccent(word = true)
     return remember(colors, accent, panel) {
         val ink = colors.onSurface
-        // Both the accent and the destructive colour are also used for small text.
+        // Both the accent and the destructive colour are also used for small text; on the glass of a group, and on
+        // the solid it falls back to where there is none.
+        fun weakest(color: Color) = minOf(Oklch.contrast(color, panel), Oklch.contrast(color, colors.surfaceContainerLow))
         fun readable(color: Color): Color {
-            if (Oklch.contrast(color, panel) >= 4.5f) return color
+            if (weakest(color) >= 4.5f) return color
             var low = 0f
             var high = 1f
             repeat(8) {
                 val mid = (low + high) / 2f
-                if (Oklch.contrast(lerp(color, ink, mid), panel) >= 4.5f) high = mid else low = mid
+                if (weakest(lerp(color, ink, mid)) >= 4.5f) high = mid else low = mid
             }
             return lerp(color, ink, high)
         }

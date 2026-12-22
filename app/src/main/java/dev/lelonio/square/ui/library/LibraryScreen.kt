@@ -1,5 +1,7 @@
 package dev.lelonio.square.ui.library
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.LaunchedEffect
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassButton
@@ -291,6 +293,13 @@ fun LibraryScreen(
                 mutableStateOf(Order.entries.firstOrNull { it.key == view.order } ?: Order.RECENT)
             }
             var filter by remember { mutableStateOf(Filter.ALL) }
+            // The downloads' notification asks for this page of the library; see DownloadsPageRequest.
+            val downloadsAsked by dev.lelonio.square.ui.downloads.DownloadsPageRequest.pending.collectAsStateWithLifecycle()
+            LaunchedEffect(downloadsAsked) {
+                if (!downloadsAsked) return@LaunchedEffect
+                filter = Filter.DOWNLOADS
+                dev.lelonio.square.ui.downloads.DownloadsPageRequest.consume()
+            }
             var query by remember { mutableStateOf("") }
             val matchingArtists = remember(artists, query) {
                 // C14 (Square 2993ad55): a followed artist listed twice would

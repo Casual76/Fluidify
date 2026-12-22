@@ -8,6 +8,7 @@ import dev.pampa.fluidify.wear.protocol.*
 import dev.pampa.fluidify.wear.standalone.LocalControls
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -29,7 +30,10 @@ class I12ActivePlaybackRegressionTest {
         val state = WatchState(File.createTempFile("i12-active-", ".json").apply { delete() })
         val remote = PhoneRemote(scope.backgroundScope, state, h)
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val local = LocalControls(context, scope.backgroundScope, ArtStore(context))
+        /** A player that never comes up: whatever is asked of it waits. */
+        val local = LocalControls(context, scope.backgroundScope, ArtStore(context),
+            offlineTracks = { listOf(dev.lelonio.square.data.CatalogTrack(it, "Kept", "Artist", durationMs = 1_000)) },
+            bind = { com.google.common.util.concurrent.SettableFuture.create() })
         val active = ActivePlayback(scope.backgroundScope, remote, { local },
             { error("Unconfirmed handback must not start or inspect the standalone engine") })
         val song = PlaybackSnapshot(1, System.currentTimeMillis(), source = PlaybackSource.WATCH,
@@ -40,14 +44,16 @@ class I12ActivePlaybackRegressionTest {
             // Seeding an already-playing local session is fixture setup only. Stop remains real:
             // disconnect clears its published state, making premature stops directly observable.
             localState().value = NowPlaying(ReceivedSnapshot(song, System.currentTimeMillis()), LinkStatus.CONNECTED)
-            @Suppress("UNCHECKED_CAST")
-            (ActivePlayback::class.java.getDeclaredField("_mode").apply { isAccessible = true }
-                .get(active) as MutableStateFlow<PlaybackMode>).value = PlaybackMode.WATCH
+            mode().value = PlaybackMode.WATCH
         }
 
         @Suppress("UNCHECKED_CAST")
         fun localState() = LocalControls::class.java.getDeclaredField("_nowPlaying").apply { isAccessible = true }
             .get(local) as MutableStateFlow<NowPlaying>
+
+        @Suppress("UNCHECKED_CAST")
+        fun mode() = ActivePlayback::class.java.getDeclaredField("_mode").apply { isAccessible = true }
+            .get(active) as MutableStateFlow<PlaybackMode>
 
         fun assertWatchPreserved() {
             assertEquals(PlaybackMode.WATCH, active.mode.value)
@@ -58,6 +64,28 @@ class I12ActivePlaybackRegressionTest {
             state.accept(song.copy(seq = seq, source = PlaybackSource.PHONE,
                 isPlaying = !buffering, playWhenReady = true, buffering = buffering))
         }
+    }
+
+    @Test fun aSongWaitingForTheWatchGoesToThePhoneThatTookTheMusicBack() = runTest {
+        val f = Fixture(this)
+        // The phone's first word is heard before the watch is the player: it is not what is tried here.
+        f.mode().value = PlaybackMode.PHONE
+        runCurrent()
+        f.mode().value = PlaybackMode.WATCH
+        val answer = backgroundScope.async { f.active.addToQueue("spotify:track:x") }
+        // The watch's disk is read on a thread of its own.
+        repeat(200) { runCurrent(); if (!f.local.isConnected) Thread.sleep(5) }
+        assertTrue(f.local.isConnected)
+        assertTrue(f.h.sent.isEmpty())
+        // What ActivePlayback does when the phone starts playing.
+        f.mode().value = PlaybackMode.PHONE
+        f.local.stop()
+        runCurrent()
+        assertFalse(f.local.isConnected)
+        assertEquals(Command.AddToQueue("spotify:track:x"), f.h.sent.single().command)
+        f.h.ack()
+        runCurrent()
+        assertTrue(answer.getCompleted())
     }
 
     @Test fun emissionAndBufferingCannotStopWatchBeforePositiveConsumerConfirmation() = runTest {

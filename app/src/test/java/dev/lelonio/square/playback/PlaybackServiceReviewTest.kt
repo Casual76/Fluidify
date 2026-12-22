@@ -31,6 +31,7 @@ import dev.lelonio.square.playback.soloist.SoloistQueueSender
 import dev.lelonio.square.playback.soloist.SoloistPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import dev.lelonio.square.ui.togglePlay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -59,7 +60,11 @@ import java.util.concurrent.atomic.AtomicLong
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = PlaybackServiceReviewTest.Host::class)
 class PlaybackServiceReviewTest {
-    class Host : Application(), CoreHost { override val qualityIsAutomatic = false }
+    class Host : Application(), CoreHost {
+        override val qualityIsAutomatic = false
+        var nothingPlayable = 0
+        override fun onNothingPlayable() { nothingPlayable++ }
+    }
 
     private val context get() = RuntimeEnvironment.getApplication()
     private val main get() = shadowOf(Looper.getMainLooper())
@@ -71,6 +76,36 @@ class PlaybackServiceReviewTest {
     private var pauses = 0
     private var reclaims = 0
     private var connectOwner: String? = null
+
+    /** Whether music is coming out of [connectOwner], or it was only paused there. */
+    private var ownerPlays = true
+    private var networkHere = true
+    private var sessionLost = false
+
+    /** The engine of the sequences at random, that answers as the real one: null is one that says what the test says. */
+    private var acting: ActingLibrespot? = null
+
+    /** No engine yet: whatever is loaded into it is refused. */
+    private var engineMissing = false
+
+    /** What the last load carried, for the engine to give back with its request. */
+    private var loadNonce: String? = null
+
+    /** Whether the account answers when asked who has the music, and how many times it was asked. */
+    private var accountAnswers = true
+    private var accountAsked = 0
+
+    /** How long it takes over it. */
+    private var accountTakesMs = 0L
+    private suspend fun account(): Boolean {
+        accountAsked++
+        if (accountTakesMs > 0) kotlinx.coroutines.delay(accountTakesMs)
+        return accountAnswers && accountReached()
+    }
+    @Volatile private var accountReached: () -> Boolean = { true }
+
+    /** Whether a Play for Soloist gets to the account: null is always. */
+    @Volatile private var playReached: (() -> Boolean)? = null
     private val handback = mutableListOf<String>()
     private var loads = 0
     private var lastLoad: Pair<Int, Boolean>? = null
@@ -99,21 +134,29 @@ class PlaybackServiceReviewTest {
         ReflectionHelpers.setField(app.spotifyBackend, "queue", queue)
         local = LibrespotPlayer(context, Looper.getMainLooper(), queue,
             fadeOutThen = { it() }, fadeIn = {},
-            loadQueueCommand = { _, index, play, at, _, _, _ ->
+            loadQueueCommand = { uris, index, play, at, _, _, nonce ->
+                check(!engineMissing) { "the engine is not running" }
                 handback += "load $index $play $at"
+                acting?.load(uris, index, play, at.toLong())
+                loadNonce = nonce
                 check(play || connectOwner == null) { "another device has playback" }
                 loads++
                 lastLoad = index to play
             },
-            playCommand = { localPlays++ }, pauseCommand = { pauses++ }, refreshRemoteState = {},
-            queueIsAdopted = { true }, nativeQueueSnapshot = { "{}" },
+            playCommand = { localPlays++; acting?.play() }, pauseCommand = { pauses++; acting?.pause() }, refreshRemoteState = {},
+            queueIsAdopted = { acting?.hasADevice != false }, nativeQueueSnapshot = { "{}" },
             elsewhereCommand = { connectOwner != null }, elsewhereDevice = { connectOwner },
             takeOverCommand = { reclaims++; handback += "takeOver" },
+            networkPresent = { networkHere }, sessionLost = { sessionLost },
+            accountAnew = ::account, listenerChose = {}, elsewherePlays = { ownerPlays },
+            stepCommand = { forward -> acting?.steps(forward) },
         ).also { it.shutdownEngineOnRelease = false }
         ReflectionHelpers.setField(service, "container", app)
         ReflectionHelpers.setField(service, "playbackStore", store)
         ReflectionHelpers.setField(service, "player", local)
         ReflectionHelpers.setField(service, "librespot", local)
+        val anew: suspend () -> Boolean = ::account
+        ReflectionHelpers.setField(service, "accountAnew", anew)
         SoloistProcessFlags.switches = object : SoloistProcessFlags.Switches {
             override fun keepSounding(on: Boolean) { keepSounding += on }
             override fun soloistOwns(on: Boolean) {
@@ -138,19 +181,30 @@ class PlaybackServiceReviewTest {
         local.release()
         RemoteConnect.clear()
         store.clear()
+        ReflectionHelpers.setStaticField(PlaybackService::class.java, "activeService", null)
         try {
             // Cancellation resumes the trial cleanup on Main. Keep the fake
             // installed through its finally block, including keepSounding(false).
             main.idle()
             val cleanup = ReflectionHelpers.getField<kotlinx.coroutines.Job?>(service, "soloistCleanup")
             assertFalse("trial cleanup still pending", cleanup?.isCompleted == false)
+            // The account's lock is the process's. A question on its way when the test ends gives it back on Main, and
+            // Robolectric empties Main before the next one: left locked, no test after that had Soloist any more (132
+            // fell at once, 22/12). Waited for here, and the test that keeps it falls, not the others.
+            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (accountMutex.isLocked && System.nanoTime() < until) { main.idle(); Thread.sleep(5) }
+            assertFalse("the account's lock is still held", accountMutex.isLocked)
         } finally {
             SoloistProcessFlags.switches = switches
         }
     }
 
-    private fun choose() {
-        local.setMediaItems(tracks.map { MediaItem.Builder().setMediaId(it.uri).build() }, 1, 1_000L)
+    private val accountLifecycle get() = ReflectionHelpers.getStaticField<dev.lelonio.square.auth.AccountLifecycle>(
+        PlaybackService::class.java, "accountLifecycle")
+    private val accountMutex get() = ReflectionHelpers.getField<kotlinx.coroutines.sync.Mutex>(accountLifecycle, "mutex")
+
+    private fun choose(index: Int = 1, at: Long = 1_000L) {
+        local.setMediaItems(tracks.map { MediaItem.Builder().setMediaId(it.uri).build() }, index, at)
     }
 
     @Test fun removingTaskKeepsAnAcceptedPlayDuringTheFirstLoad() {
@@ -224,14 +278,16 @@ class PlaybackServiceReviewTest {
     private fun observeSoloist(accountConfirmed: () -> Boolean = { true }) {
         context.applicationInfo.nativeLibraryDir = context.cacheDir.resolve("fixture-native").absolutePath
         link = SoloistLink(context, isDownloaded = { false }, offline = { false }, accountConfirmed = accountConfirmed,
-            anotherDevice = { localDevice -> RemoteConnect.isAnotherDevice(activeDevice, localDevice) })
+            anotherDevice = { localDevice -> RemoteConnect.isAnotherDevice(activeDevice, localDevice) },
+            elsewherePlays = { ownerPlays })
         ReflectionHelpers.setField(service, "soloistLink\$delegate", lazyOf(link))
         ReflectionHelpers.setField(link, "decision", EngineDecision(SoloistEngineChoice.SOLOIST))
         ReflectionHelpers.setField(link, "sender", object : SoloistQueueSender {
             override fun play(request: SoloistPlayRequest): Boolean {
-                requests.offer(request)
+                val reached = playReached?.invoke() ?: true
+                if (reached) requests.offer(request)
                 beforePlayReturns()
-                return true
+                return reached
             }
             override fun edit(op: String, uid: String, before: String?): Boolean = false
             override fun command(body: String): Boolean = false
@@ -311,7 +367,7 @@ class PlaybackServiceReviewTest {
     }
 
     private fun writeAudio() {
-        ReflectionHelpers.getField<AtomicLong>(link.soloist.audioBridge, "renderedPackets").incrementAndGet()
+        musicGoesOut()
         main.idleFor(Duration.ofMillis(100))
     }
 
@@ -741,9 +797,13 @@ class PlaybackServiceReviewTest {
         assertTrue(front is SoloistPlayer)
     }
 
+    /** The song that has a copy is heard to its end where it is (21/12): the copy only when the music stops. */
     @Test fun downloadOnWifiReturnsOnMeteringAndStaysLocalUntilNextTrack() {
         startMixed(1)
         networkChanged(wifi.copy(metered = true))
+        writeAudio()
+        assertTrue("the song changed player halfway", front is SoloistPlayer)
+        main.idleFor(Duration.ofMillis(3_000))
         assertSame(local, front)
         assertEquals(tracks[1].uri, local.currentMediaItem?.mediaId)
         assertTrue(local.isLocalPlaybackRequested)
@@ -1296,9 +1356,11 @@ class PlaybackServiceReviewTest {
         val status = ReflectionHelpers.getField<MutableStateFlow<dev.lelonio.square.playback.soloist.SoloistStatus>>(
             link.soloist.engine, "_status")
         status.value = status.value.copy(deviceId = "soloist")
+        // Being active, it would go and look for a real Soloist in the background: it is stopped first, or what it finds
+        // may come after what the test says of it.
+        val io = ReflectionHelpers.getField<CoroutineScope>(link, "io").apply { cancel() }
+        pumpUntil { io.coroutineContext[kotlinx.coroutines.Job]!!.isCompleted }
         ReflectionHelpers.setField(link, "active", true)
-        // Being active, it would go and look for a real Soloist in the background.
-        ReflectionHelpers.getField<CoroutineScope>(link, "io").cancel()
         ReflectionHelpers.getField<MutableStateFlow<Boolean>>(link, "_playsNow").value = true
         val items = tracks.map { dev.lelonio.square.data.RemoteQueueItem(it.uri, "", it.name, it.artist, "", "") }
         ReflectionHelpers.getField<MutableStateFlow<RemoteConnect.Projection>>(RemoteConnect, "_projection").value =
@@ -1475,4 +1537,3641 @@ class PlaybackServiceReviewTest {
         assertSame(local, front)
         assertEquals(replacement.mediaId, front.currentMediaItem?.mediaId)
     }
+
+    // ------------------------------------------------------------------
+    // The review of 21/12 (docs/piano-4.0/revisioni/APP-21-12/R.md).
+
+    /** A file of the phone's in front, librespot parked behind it as the service leaves it. */
+    private fun fileInFront(): androidx.media3.exoplayer.ExoPlayer {
+        val kind = PlaybackService::class.java.declaredClasses.first { it.simpleName == "PlayerKind" }
+            .enumConstants!!.first { it.toString() == "LOCAL" }
+        val file = androidx.media3.exoplayer.ExoPlayer.Builder(context).build()
+        file.setMediaItem(MediaItem.Builder().setMediaId("local:track:7").setUri("local:track:7").build())
+        ReflectionHelpers.setField(service, "parkedSpotify", local)
+        ReflectionHelpers.setField(service, "librespot", null)
+        ReflectionHelpers.setField(service, "player", file)
+        ReflectionHelpers.setField(service, "playerKind", kind)
+        return file
+    }
+
+    private fun bindCallbacks() {
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "bindAccountCallbacks",
+            ReflectionHelpers.ClassParameter.from(LibrespotPlayer::class.java, local),
+            ReflectionHelpers.ClassParameter.from(Long::class.javaPrimitiveType, PlaybackService.mediaAccountEpoch))
+    }
+
+    /** R-1: the last word of the song paused to make room for the file is not a song from a PC. */
+    @Test fun theEchoOfTheSongJustParkedDoesNotTakeTheFileAway() {
+        choose()
+        main.idle()
+        bindCallbacks()
+        val file = fileInFront()
+        ReflectionHelpers.setField(service, "parkedAt", android.os.SystemClock.elapsedRealtime())
+        file.playWhenReady = true
+        local.onEvent("playing", tracks[1].uri, 0L)
+        main.idle()
+        local.onEvent("paused", tracks[1].uri, 0L)
+        main.idleFor(Duration.ofSeconds(3))
+        assertSame(file, front)
+        assertTrue(file.playWhenReady)
+    }
+
+    /** R-1: a song sent from a PC starts the engine parked behind a file. */
+    @Test fun musicSentFromThePcNeverSoundsOverALocalFile() {
+        choose()
+        main.idle()
+        bindCallbacks()
+        val file = fileInFront()
+        ReflectionHelpers.setField(service, "parkedAt", -60_000L) // a while ago
+        file.playWhenReady = true
+        local.onEvent("playing", tracks[1].uri, 0L)
+        main.idle()
+        assertFalse("two players at once", front === file && local.isLocalPlaybackRequested)
+        assertSame(local, front)
+        assertTrue(local.isPlaying)
+    }
+
+    private fun failToLoad(index: Int = 1, at: Long = 1_000L) {
+        bindCallbacks()
+        choose(index, at)
+        local.play()
+        main.idle()
+        doesNotLoad()
+        handback.clear()
+    }
+
+    /** What the engine says of the song on screen when it does not come. */
+    private fun doesNotLoad() {
+        val song = local.currentMediaItem!!.mediaId
+        local.onEvent("loading", song, 0L)
+        local.onEvent("unavailable", song, 0L)
+        main.idle()
+    }
+
+    /** R-3: the engine gave up on the song; Play alone leaves it loading for ever. */
+    @Test fun playAfterAFailedLoadAsksForTheSongAgain() {
+        failToLoad()
+        local.pause()
+        local.play()
+        main.idle()
+        assertEquals(listOf("load 1 true 1000"), handback)
+    }
+
+    @Test fun aSongThatCouldNotLoadStartsByItselfWhenTheSessionIsBack() {
+        networkHere = false
+        ReflectionHelpers.setField(service, "networkWorks", false)
+        failToLoad()
+        assertTrue(local.playWhenReady)
+        assertEquals(Player.STATE_BUFFERING, local.playbackState)
+        assertTrue("nobody is told what the song waits for", NetworkWait.waiting.value)
+        networkHere = true
+        ReflectionHelpers.setField(service, "networkWorks", true)
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals(listOf("load 1 true 1000"), handback)
+        assertNull(NetworkWait.missing.value)
+    }
+
+    /** B-10: with a network there, what is missing is the song, and that is what is said. */
+    @Test fun aSongThatDoesNotLoadWithANetworkIsNotWaitingForOne() {
+        failToLoad()
+        assertFalse(NetworkWait.waiting.value)
+        assertEquals(NetworkWait.Missing.SONG, NetworkWait.missing.value)
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "onNetworkWorks",
+            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false))
+        main.idle()
+        assertEquals("the network has gone as well", NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
+    }
+
+    /** A-4: the card of a locked phone draws the title and the artist of the session, and nothing else of ours. */
+    @Test fun theSessionSaysWhatIsMissingAndKeepsTheTitle() {
+        failToLoad()
+        val shown = local.mediaMetadata.displayTitle.toString()
+        val line = context.getString(dev.lelonio.square.R.string.rete_brano_riprovo)
+        assertTrue(shown, shown.startsWith(line))
+        assertNull("the song in the queue is as it was", local.currentMediaItem!!.mediaMetadata.displayTitle)
+        assertEquals(local.currentMediaItem!!.mediaMetadata.title, local.mediaMetadata.title)
+        assertEquals(local.currentMediaItem!!.mediaMetadata.artist, local.mediaMetadata.artist)
+        local.pause()
+        main.idle()
+        assertNull(local.mediaMetadata.displayTitle)
+    }
+
+    /** A-4: the wait changes nothing else in the player, and the notification is drawn again all the same. */
+    @Test fun theNotificationIsDrawnAgainWhenOnlyTheWaitChanges() {
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 1_000L)
+        main.idle()
+        var drawn = 0
+        val media3 = androidx.media3.session.DefaultMediaNotificationProvider.Builder(context).build()
+        val counting = object : androidx.media3.session.MediaNotification.Provider by media3 {
+            override fun createNotification(
+                mediaSession: androidx.media3.session.MediaSession,
+                mediaButtonPreferences: com.google.common.collect.ImmutableList<androidx.media3.session.CommandButton>,
+                actionFactory: androidx.media3.session.MediaNotification.ActionFactory,
+                onNotificationChangedCallback: androidx.media3.session.MediaNotification.Provider.Callback,
+            ): androidx.media3.session.MediaNotification {
+                drawn++
+                return media3.createNotification(mediaSession, mediaButtonPreferences, actionFactory, onNotificationChangedCallback)
+            }
+        }
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "setMediaNotificationProvider",
+            ReflectionHelpers.ClassParameter.from(androidx.media3.session.MediaNotification.Provider::class.java, counting))
+        service.addSession(ReflectionHelpers.getField<MediaLibraryService.MediaLibrarySession>(service, "session"))
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "redrawNotificationWhenItsWordsChange")
+        main.idleFor(Duration.ofSeconds(1))
+        val before = drawn
+        assertTrue("there is no notification to draw", before > 0)
+        NetworkWait.set(NetworkWait.Missing.NETWORK)
+        main.idleFor(Duration.ofSeconds(1))
+        assertTrue("$before then $drawn", drawn > before)
+        NetworkWait.set(null)
+    }
+
+    private val awake get() = org.robolectric.shadows.ShadowPowerManager.getLatestWakeLock()
+
+    /** A-12: many tries are one wait, and the phone is kept awake for its first minutes only. */
+    @Test fun thePhoneIsNotKeptAwakeForEveryTry() {
+        failToLoad()
+        assertTrue(awake.isHeld)
+        main.idleFor(Duration.ofMinutes(11))
+        repeat(3) {
+            doesNotLoad()
+            assertFalse("awake again at try $it", awake.isHeld)
+            main.idleFor(Duration.ofMinutes(1))
+        }
+        assertEquals(NetworkWait.Missing.SONG, NetworkWait.missing.value)
+    }
+
+    /** After a quarter of an hour nothing starts by itself any more: the song is there, with Play to press. */
+    @Test fun afterAQuarterOfAnHourTheMusicIsNotWaitedForAnyLonger() {
+        failToLoad()
+        repeat(4) {
+            main.idleFor(Duration.ofMinutes(3))
+            doesNotLoad()
+        }
+        // The last try before the end, answered as the others.
+        main.idleFor(Duration.ofMinutes(2))
+        doesNotLoad()
+        assertTrue("it is not over yet", local.isLocalPlaybackRequested)
+        main.idleFor(Duration.ofMinutes(2))
+        assertStaysSilent(dev.lelonio.square.R.string.rete_brano_non_caricato)
+        assertEquals(1_000L, local.currentPosition)
+        local.play()
+        main.idle()
+        assertEquals(listOf("load 1 true 1000"), handback)
+    }
+
+    /** The wait of librespot has ended: it says how, and neither the session nor the time starts the music. */
+    private fun assertStaysSilent(line: Int) {
+        assertFalse(local.isLocalPlaybackRequested)
+        assertNull(NetworkWait.missing.value)
+        assertTrue("$shownTitle", shownTitle.orEmpty().startsWith(theLine(line)))
+        handback.clear()
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idleFor(Duration.ofMinutes(10))
+        assertEquals(emptyList<String>(), handback)
+        assertFalse(local.isLocalPlaybackRequested)
+        assertTrue("$shownTitle", shownTitle.orEmpty().startsWith(theLine(line)))
+    }
+
+    private fun failToLoadWithNoNetwork() {
+        networkHere = false
+        ReflectionHelpers.setField(service, "networkWorks", false)
+        failToLoad()
+        assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
+    }
+
+    /** Ten minutes awake, then a sleep in which the wait should have ended: the timers of a phone stand still meanwhile. */
+    private fun sleepThroughTheEnd() {
+        main.idleFor(Duration.ofMinutes(10).plusSeconds(1))
+        assertFalse("nothing lets the phone sleep", awake.isHeld)
+        handback.clear() // the tries of the first minutes
+        org.robolectric.shadows.ShadowSystemClock.simulateDeepSleep(Duration.ofHours(3))
+    }
+
+    /** Somebody turns the screen on, and the network is still away: the song says at once how the wait ended. */
+    @Test fun aPhoneThatSleptThroughTheEndSaysSoAsSoonAsItWakes() {
+        failToLoadWithNoNetwork()
+        sleepThroughTheEnd()
+        main.idleFor(Duration.ofSeconds(2))
+        assertStaysSilent(dev.lelonio.square.R.string.rete_non_tornata)
+    }
+
+    /** The network wakes it, or the session with it: whichever is first, nothing starts, and the song says why. */
+    @Test fun aPhoneWokenByTheNetworkAfterTheEndStaysSilentToo() {
+        failToLoadWithNoNetwork()
+        sleepThroughTheEnd()
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "onNetworkWorks",
+            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true))
+        main.idle()
+        assertEquals(emptyList<String>(), handback)
+        assertStaysSilent(dev.lelonio.square.R.string.rete_non_tornata)
+    }
+
+    @Test fun aPhoneWokenByTheSessionAfterTheEndStaysSilentToo() {
+        failToLoadWithNoNetwork()
+        sleepThroughTheEnd()
+        doesNotLoad()
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals(emptyList<String>(), handback)
+        assertStaysSilent(dev.lelonio.square.R.string.rete_non_tornata)
+    }
+
+    /** A Wi-Fi that brought nothing brings the song asked for hours ago, and Android has nothing to say of it. */
+    @Test fun aSongThatComesAfterTheEndDoesNotPlay() {
+        // The service follows its player, as from its first moment on a phone.
+        ReflectionHelpers.callInstanceMethod<Player>(service, "attachAirPodsPlayer")
+        failToLoad()
+        sleepThroughTheEnd()
+        local.onEvent("playing", local.currentMediaItem!!.mediaId, 1_000L)
+        main.idle()
+        assertStaysSilent(dev.lelonio.square.R.string.rete_brano_non_caricato)
+    }
+
+    /** The tries of librespot, ever further apart: the last comes before the end, and an answer after it loads nothing. */
+    @Test fun noTryComesAfterTheEndOfTheWait() {
+        failToLoad()
+        val since = android.os.SystemClock.elapsedRealtime()
+        val tries = mutableListOf<Long>()
+        repeat(30 * 60) {
+            main.idleFor(Duration.ofSeconds(1))
+            if (handback.isNotEmpty()) {
+                tries += android.os.SystemClock.elapsedRealtime() - since
+                doesNotLoad()
+                handback.clear()
+            }
+        }
+        assertTrue("$tries", tries.size >= 4 && tries.last() < NetworkWait.LIMIT_MS)
+        assertFalse(local.isLocalPlaybackRequested)
+    }
+
+    @Test fun anAnswerThatComesAfterTheEndLoadsNothing() {
+        failToLoad()
+        main.idleFor(Duration.ofMillis(NetworkWait.LIMIT_MS - 3_000))
+        accountAnswers = false
+        handback.clear()
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idleFor(Duration.ofSeconds(5))
+        accountAnswers = true
+        local.onEvent("cluster", "", 0L)
+        main.idle()
+        assertEquals(emptyList<String>(), handback)
+        assertStaysSilent(dev.lelonio.square.R.string.rete_brano_non_caricato)
+    }
+
+    /** A2-11 with librespot: the end comes during a call. After it nothing starts, and the song says why. */
+    @Test fun aCallThatOutlastsTheWaitIsFollowedByNoMusic() {
+        failToLoadWithNoNetwork()
+        main.idleFor(Duration.ofMinutes(5))
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idleFor(Duration.ofMinutes(12))
+        handback.clear()
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        main.idleFor(Duration.ofSeconds(2))
+        assertEquals(emptyList<String>(), handback)
+        assertStaysSilent(dev.lelonio.square.R.string.rete_non_tornata)
+    }
+
+    /** A-13: opened with no network, the app knows it at once. Android tells of a network lost, not of one never had. */
+    @Test fun anAppOpenedWithNoNetworkKnowsIt() {
+        val manager = context.getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(manager).setDefaultNetworkActive(false)
+        shadowOf(manager).setActiveNetworkInfo(null)
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "watchForNetwork")
+        assertFalse(ReflectionHelpers.getField(service, "networkWorks"))
+    }
+
+    /** Song 1 plays to its end by itself. */
+    private fun firstSongEnds() {
+        bindCallbacks()
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 1_000L)
+        main.idle()
+    }
+
+    /** B-1: the song that comes by itself does not load, and is asked for again like one chosen by hand. */
+    @Test fun theNextSongThatDoesNotLoadIsAskedForAgainToo() {
+        firstSongEnds()
+        local.onEvent("end_of_track", tracks[1].uri, 0L)
+        local.onEvent("loading", tracks[2].uri, 0L)
+        main.idle()
+        assertEquals("the screen shows the song that is awaited", 2, local.currentMediaItemIndex)
+        assertEquals(0L, local.currentPosition)
+        local.onEvent("unavailable", tracks[2].uri, 0L)
+        main.idle()
+        handback.clear()
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals(listOf("load 2 true 0"), handback)
+    }
+
+    /** B-1: and so is one another device skipped to, which ends no song. */
+    @Test fun aSongSkippedToFromAPcThatDoesNotLoadIsAskedForAgainToo() {
+        firstSongEnds()
+        local.onEvent("loading", tracks[2].uri, 0L)
+        main.idle()
+        assertEquals("a load alone is not a change of song", 1, local.currentMediaItemIndex)
+        local.onEvent("unavailable", tracks[2].uri, 0L)
+        main.idle()
+        assertEquals(2, local.currentMediaItemIndex)
+        handback.clear()
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals(listOf("load 2 true 0"), handback)
+    }
+
+    /** The other half of B-1: a song that could only not be fetched ahead of its turn changes nothing. */
+    @Test fun aSongFetchedAheadThatDoesNotLoadLeavesTheOnePlaying() {
+        firstSongEnds()
+        local.onEvent("position", tracks[1].uri, 30_000L)
+        local.onEvent("unavailable", tracks[2].uri, 0L)
+        main.idle()
+        assertEquals(1, local.currentMediaItemIndex)
+        assertTrue(local.isPlaying)
+        assertEquals(30_000L, local.currentPosition)
+        assertFalse(local.waitingForSong)
+        handback.clear()
+        main.idleFor(Duration.ofMinutes(10))
+        assertEquals(emptyList<String>(), handback)
+        // Its turn comes, and it loads: nothing is held against it.
+        local.onEvent("end_of_track", tracks[1].uri, 0L)
+        local.onEvent("loading", tracks[2].uri, 0L)
+        local.onEvent("playing", tracks[2].uri, 0L)
+        main.idle()
+        assertEquals(2, local.currentMediaItemIndex)
+        assertTrue(local.isPlaying)
+    }
+
+    /** B-4: a PC took the music while the phone had no network. The account is asked anew, and the PC keeps it. */
+    @Test fun aSongThatWaitedForTheNetworkLeavesTheMusicToAPc() {
+        failToLoad()
+        // What the engine knows is from before the gap; the account has not spoken yet.
+        accountAnswers = false
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals("loaded without asking who has the music", emptyList<String>(), handback)
+        assertTrue(local.isLocalPlaybackRequested)
+        connectOwner = "pc"
+        accountAnswers = true
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        main.idleFor(Duration.ofMinutes(10))
+        assertEquals(emptyList<String>(), handback)
+        assertFalse(local.isLocalPlaybackRequested)
+        assertEquals("the song is still there", 1_000L, local.currentPosition)
+    }
+
+    /** A2-8: the account takes longer than the question waits for. Its answer, when it comes, is the answer. */
+    @Test fun anAnswerThatComesLateLoadsTheSongAtOnce() {
+        failToLoad()
+        accountAnswers = false
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals(emptyList<String>(), handback)
+        local.onEvent("cluster", "", 0L)
+        main.idle()
+        assertEquals(listOf("load 1 true 1000"), handback)
+        local.onEvent("cluster", "", 0L)
+        main.idle()
+        assertEquals("once", listOf("load 1 true 1000"), handback)
+    }
+
+    /** A2-8: and if it says that a PC has the music, the PC keeps it. */
+    @Test fun anAnswerThatComesLateCanBeAPcs() {
+        failToLoad()
+        accountAnswers = false
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        connectOwner = "pc"
+        local.onEvent("cluster", "", 0L)
+        main.idle()
+        assertEquals(emptyList<String>(), handback)
+        assertFalse(local.isLocalPlaybackRequested)
+    }
+
+    /** B-4: with no session nothing is left waiting in the engine, where it would start with no question asked. */
+    @Test fun withoutASessionTheSongIsNotLeftWaitingInTheEngine() {
+        failToLoad()
+        sessionLost = true
+        main.idleFor(Duration.ofMinutes(12))
+        assertEquals(emptyList<String>(), handback)
+        sessionLost = false
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals(listOf("load 1 true 1000"), handback)
+    }
+
+    /** With no word from the session, it is asked for again after half a minute, then ever less often. */
+    @Test fun aSongThatCouldNotLoadIsAskedForAgainNowAndThen() {
+        networkHere = false
+        failToLoad()
+        main.idleFor(Duration.ofMinutes(5))
+        assertTrue("$handback", handback.isNotEmpty() && handback.all { it == "load 1 true 1000" })
+        val asked = handback.size
+        local.onEvent("unavailable", tracks[1].uri, 0L)
+        main.idleFor(Duration.ofMinutes(5))
+        assertTrue(handback.size > asked)
+    }
+
+    /** R-16: with a network, a song gets a second try and the next one its own; then the music waits. */
+    @Test fun theQueueNeverRunsPastTwoSongsThatDoNotLoad() {
+        failToLoad(index = 0, at = 0L)
+        main.idleFor(Duration.ofSeconds(5))
+        doesNotLoad()
+        assertEquals("the next song gets its try", 1, local.currentMediaItemIndex)
+        repeat(6) {
+            doesNotLoad()
+            main.idleFor(Duration.ofMinutes(2))
+        }
+        assertEquals(1, local.currentMediaItemIndex)
+        assertTrue(local.isLocalPlaybackRequested)
+    }
+
+    /** A-9: a song heard halfway is not left for the next one, however many times it does not come back. */
+    @Test fun aSongAlreadyBegunIsNeverLeftForTheNext() {
+        failToLoad(index = 0, at = 90_000L)
+        repeat(6) {
+            main.idleFor(Duration.ofMinutes(2))
+            doesNotLoad()
+        }
+        assertTrue(local.isLocalPlaybackRequested)
+        assertEquals(0, local.currentMediaItemIndex)
+        assertEquals(90_000L, local.currentPosition)
+        assertTrue("$handback", handback.isNotEmpty() && handback.all { it == "load 0 true 90000" })
+    }
+
+    /** A-9: nor is any, while there is no session to ask Spotify through: that is not about the song. */
+    @Test fun withoutASessionNoSongIsLeftForTheNext() {
+        sessionLost = true
+        failToLoad(index = 0, at = 0L)
+        repeat(6) {
+            main.idleFor(Duration.ofMinutes(2))
+            doesNotLoad()
+        }
+        assertTrue(local.isLocalPlaybackRequested)
+        assertEquals(0, local.currentMediaItemIndex)
+    }
+
+    @Test fun aSongPausedWhileTheNetworkWasAwayStaysPaused() {
+        failToLoad()
+        local.pause()
+        assertNull(NetworkWait.missing.value)
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idleFor(Duration.ofMinutes(10))
+        assertEquals(emptyList<String>(), handback)
+        assertFalse(local.isLocalPlaybackRequested)
+    }
+
+    /** R-8: the engine is up behind a file, and keeps the old quality. */
+    @Test fun aQualityChosenBehindAnotherPlayerReachesTheEngine() {
+        fileInFront()
+        ReflectionHelpers.setField(service, "engineStarted", true)
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "reconfigureEngine",
+            ReflectionHelpers.ClassParameter.from(String::class.java, "quality"))
+        assertTrue(org.robolectric.shadows.ShadowLog.getLogsForTag("PlaybackService")
+            .any { it.msg.startsWith("quality: quality changed") })
+    }
+
+    /** R-13: from a file to Soloist, the songs queued by hand on librespot come along. */
+    @Test fun aFilePlayedInBetweenDoesNotLoseTheSongsQueuedByHand() {
+        observeSoloist()
+        choose()
+        local.addMediaItem(CatalogTrack("spotify:track:manual", "manual", "Artist").toQueueItem(playNext = true))
+        main.idle()
+        fileInFront()
+        ready()
+        ReflectionHelpers.getField<CoroutineScope>(service, "scope").launch { service.ensurePlayerFor(tracks[2].uri) }
+        main.idle()
+        assertTrue(handoverDiagnostics(), front is SoloistPlayer)
+        sessionPlayer.setMediaItems(listOf(tracks[2].toQueueItem()), 0, 0L)
+        main.idle()
+        assertEquals(listOf(tracks[2].uri, "spotify:track:manual"),
+            (0 until front.mediaItemCount).map { front.getMediaItemAt(it).mediaId })
+    }
+
+    /** R-10: Spotify's video of the song Soloist is playing. */
+    @Test fun aSongOnSoloistCanBeWatched() {
+        val request = startTrial()
+        confirmTrack(request.uris[request.index])
+        writeAudio()
+        assertTrue(front is SoloistPlayer)
+        assertNotNull(ReflectionHelpers.callInstanceMethod<Any?>(service, "videoSelection"))
+    }
+
+    // Leaving home (R-5, R-6, R-3): Soloist plays in lossless, the network goes.
+
+    @get:org.junit.Rule val folder = org.junit.rules.TemporaryFolder()
+
+    private lateinit var phone: SoloistTestEngine
+    private var oldEngine: Any? = null
+
+    /** The song [copies] says is on the phone or not, playing on Soloist over Wi-Fi, by the real engine's decisions. */
+    private fun leavingHome(copies: Set<Int> = emptySet(), from: DownloadNetwork = wifi, test: () -> Unit) {
+        val holder = dev.lelonio.square.playback.soloist.Soloist.get(context)
+        oldEngine = ReflectionHelpers.getField(holder, "engineLazy")
+        phone = SoloistTestEngine(folder.newFolder(), metered = from.metered)
+        phone.engine.holdRestarts = { SoloistFront.active.value }
+        ReflectionHelpers.setField(holder, "engineLazy", lazyOf(phone.engine))
+        try {
+            observeSoloist()
+            ReflectionHelpers.setField(link, "isDownloaded", { uri: String -> copies.any { tracks[it].uri == uri } })
+            ReflectionHelpers.setField(link, "active", true)
+            // Its timers run on real threads: the test asks again itself, on the test's clock.
+            ReflectionHelpers.getField<CoroutineScope>(link, "io").cancel()
+            ReflectionHelpers.setField(link, "grace", dev.lelonio.square.playback.soloist.SoloistPlaysGrace(
+                now = android.os.SystemClock::elapsedRealtime))
+            link.soloist.settings.setDownloads(SoloistDownloads.WIFI)
+            networkIs(from)
+            // A playlist in its own order: Soloist follows it by itself, with nothing to queue song by song.
+            local.setMediaItems(tracks.map { it.toQueueItem("spotify:playlist:walk", asContext = true) }, 1, 1_000L)
+            local.play()
+            main.idle()
+            local.onEvent("playing", tracks[1].uri, 1_000L)
+            main.idle()
+            val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS), ::handoverDiagnostics)
+            confirmTrack(request.uris[request.index])
+            writeAudio()
+            assertTrue(handoverDiagnostics(), front is SoloistPlayer)
+            saysPlaying(1, 60_000)
+            handback.clear()
+            test()
+        } finally {
+            phone.close()
+            ReflectionHelpers.setField(holder, "engineLazy", oldEngine)
+        }
+    }
+
+    /** Soloist says it plays the song, and where. */
+    private fun saysPlaying(track: Int, at: Long, status: String = "playing") {
+        val events = ReflectionHelpers.getField<MutableSharedFlow<SoloistEvent>>(link.soloist.engine, "_events")
+        events.tryEmit(SoloistEvent.PlaybackState(
+            status, SoloistEntity(tracks[track].uri, "track", tracks[track].name, 200_000, null, emptyList(), null), null,
+            dev.lelonio.square.playback.soloist.SoloistPosition(at, System.currentTimeMillis(), if (status == "playing") 1.0 else 0.0),
+            null, true, null,
+        ))
+        main.idle()
+    }
+
+    /** What the link does by itself on a phone: at each change, and every so often. */
+    private fun refresh() {
+        runCatching { ReflectionHelpers.callInstanceMethod<Unit>(link, "refresh") }
+        main.idle()
+    }
+
+    private fun networkIs(network: DownloadNetwork) {
+        phone.online = network.validated
+        phone.metered = network.metered
+        networkHere = network.validated
+        ReflectionHelpers.setField(link, "downloadNetwork", network)
+        phone.engine.checkQuality() // what SoloistLink.onNetwork does, on its own thread
+        networkChanged(network)
+        refresh()
+    }
+
+    private fun musicGoesOut() {
+        ReflectionHelpers.getField<AtomicLong>(link.soloist.audioBridge, "renderedPackets").incrementAndGet()
+        ReflectionHelpers.setField(link.soloist.audioBridge, "renderedAt", android.os.SystemClock.elapsedRealtime())
+    }
+
+    /** [seconds] go by, with music coming out or in silence. */
+    private fun pass(seconds: Int, sounding: Boolean) = repeat(seconds) {
+        repeat(5) {
+            if (sounding) musicGoesOut()
+            main.idleFor(Duration.ofMillis(200))
+        }
+        refresh()
+    }
+
+    private val mobile = wifi.copy(wifi = false, metered = true)
+    private val nothing = DownloadNetwork()
+
+    /** As [saysPlaying], on Soloist's own channel: a resume goes by what it says there. */
+    private fun soloistSays(status: String, at: Long = 60_000, track: Int = 1) {
+        phone.says("""{"type":"playback_state","status":"$status","item":{"uri":"${tracks[track].uri}","decorations":{"playback":{"duration_ms":200000}}},""" +
+            """"position":{"position_ms":$at,"timestamp_ms":${System.currentTimeMillis()},"speed":${if (status == "playing") 1 else 0}}}""")
+        main.idle()
+    }
+
+    private fun theLine(id: Int) = app.language.wrap(service).getString(id)
+    private val shownTitle get() = front.mediaMetadata.displayTitle?.toString()
+
+    /** 1. A short gap: whatever the network says, the music in memory goes on. */
+    @Test fun leavingHomeTheMusicInMemoryGoesOn() = leavingHome {
+        networkIs(nothing)
+        pass(30, sounding = true)
+        assertTrue("Soloist was left while it was sounding", front is SoloistPlayer)
+        assertTrue(front.playWhenReady)
+        assertEquals(emptyList<String>(), handback)
+    }
+
+    @Test fun leavingHomeTheMusicInMemoryGoesOnWithACopyToo() = leavingHome(setOf(1)) {
+        networkIs(nothing)
+        pass(30, sounding = true)
+        assertTrue("Soloist was left while it was sounding", front is SoloistPlayer)
+        networkIs(mobile)
+        pass(5, sounding = true)
+        assertTrue("the quality changed in the middle of the song", front is SoloistPlayer)
+        assertEquals(emptyList<String>(), handback)
+    }
+
+    /** 2. The music in memory ends, and the song is on the phone: its copy, from there, and to its end. */
+    @Test fun leavingHomeTheCopyGoesOnWhereTheMusicEnds() = leavingHome(setOf(1)) {
+        networkIs(nothing)
+        pass(20, sounding = true)
+        saysPlaying(1, 81_000)
+        pass(3, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals(listOf("load 1 true 81000"), handback)
+        assertTrue(local.isLocalPlaybackRequested)
+        assertNull(NetworkWait.missing.value)
+        local.onEvent("playing", tracks[1].uri, 81_000L)
+        main.idle()
+        // Home again before the end: the song stays where it is, and so does its quality.
+        networkIs(wifi)
+        pass(10, sounding = false)
+        assertSame(local, front)
+        assertNull(requests.poll(200, TimeUnit.MILLISECONDS))
+        local.onEvent("playing", tracks[2].uri, 0L)
+        main.idle()
+        assertEquals(tracks[2].uri, requests.poll(5, TimeUnit.SECONDS)?.let { it.uris[it.index] })
+    }
+
+    private fun assertWaiting(missing: NetworkWait.Missing = NetworkWait.Missing.NETWORK) {
+        assertTrue(handoverDiagnostics(), front is SoloistPlayer)
+        assertTrue("the wish for music was lost", front.playWhenReady)
+        assertEquals(Player.STATE_BUFFERING, front.playbackState)
+        assertEquals(missing, NetworkWait.missing.value)
+        assertEquals(emptyList<String>(), handback)
+    }
+
+    /** 3. No copy, a network again after a few seconds: Soloist takes the song up by itself. */
+    @Test fun leavingHomeForAMomentSoloistGoesOnByItself() = leavingHome {
+        networkIs(nothing)
+        pass(10, sounding = true)
+        assertNull(NetworkWait.missing.value)
+        saysPlaying(1, 70_000, "buffering")
+        pass(5, sounding = false)
+        assertWaiting()
+        networkIs(mobile)
+        pass(4, sounding = false)
+        assertWaiting(NetworkWait.Missing.SONG)
+        saysPlaying(1, 70_000)
+        pass(5, sounding = true)
+        assertTrue(front is SoloistPlayer && front.isPlaying)
+        assertNull(NetworkWait.missing.value)
+        assertEquals(emptyList<String>(), handback)
+    }
+
+    /** 3. No copy, and minutes without a network: it waits, then goes on from the same place whoever plays it. */
+    @Test fun leavingHomeForMinutesTheSongGoesOnFromItsPlace() = leavingHome {
+        networkIs(nothing)
+        pass(10, sounding = true)
+        saysPlaying(1, 70_000)
+        // Out of music, Soloist says it is paused. Nobody has paused it.
+        saysPlaying(1, 70_000, "paused")
+        pass(240, sounding = false)
+        assertWaiting()
+        networkIs(mobile)
+        pass(15, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals(listOf("load 1 true 70000"), handback)
+        assertTrue(local.isLocalPlaybackRequested)
+        // Librespot's to the end of the song, although Soloist is well again.
+        local.onEvent("playing", tracks[1].uri, 70_000L)
+        pass(5, sounding = false)
+        assertSame(local, front)
+        assertNull(NetworkWait.missing.value)
+        assertNull(requests.poll(200, TimeUnit.MILLISECONDS))
+    }
+
+    /** A-1: the song has been heard to its end in the gap. What comes next is the next one, from its copy. */
+    @Test fun aSongThatEndsInTheGapGoesOnWithTheNextOnesCopy() = leavingHome(setOf(2)) {
+        networkIs(nothing)
+        pass(5, sounding = true)
+        saysPlaying(1, 199_900)
+        saysPlaying(1, 200_000, "idle")
+        pass(5, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 2 true 0", handback.last())
+        assertTrue(local.isLocalPlaybackRequested)
+    }
+
+    /** The same when Soloist never says it has stopped. */
+    @Test fun aSongThatEndsInSilenceGoesOnWithTheNextOnesCopy() = leavingHome(setOf(2)) {
+        networkIs(nothing)
+        saysPlaying(1, 199_000)
+        pass(5, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 2 true 0", handback.last())
+    }
+
+    /** A-1, with no copy of it either: the next song is the one that waits, and the one that plays when the network is back. */
+    @Test fun aSongThatEndsInTheGapWaitsForTheNextOne() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 199_900)
+        saysPlaying(1, 200_000, "paused")
+        pass(60, sounding = false)
+        assertWaiting()
+        assertEquals(tracks[2].uri, front.currentMediaItem!!.mediaId)
+        assertEquals(0L, front.currentPosition)
+        networkIs(mobile)
+        pass(2, sounding = false)
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS), ::handoverDiagnostics)
+        assertEquals(tracks[2].uri, request.uris[request.index])
+        assertEquals(0L, request.positionMs)
+        // And if Soloist does not make it, librespot plays that one.
+        pass(40, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 2 true 0", handback.last())
+    }
+
+    /** A-1 with the other ways of going on: over again, round the list, and in the order heard when it is shuffled. */
+    @Test fun aSongOnRepeatThatEndsInTheGapStartsOver() = endsInTheGap(1) { it.repeatMode = Player.REPEAT_MODE_ONE }
+    @Test fun theLastSongOfARepeatedListGoesOnWithTheFirst() = endsInTheGap(0, ending = 2) { it.repeatMode = Player.REPEAT_MODE_ALL }
+
+    private fun endsInTheGap(next: Int, ending: Int = 1, prepare: (androidx.media3.common.Player) -> Unit) =
+        leavingHome(setOf(next)) {
+            prepare(sessionPlayer)
+            main.idle()
+            if (ending != 1) saysPlaying(ending, 1_000)
+            networkIs(nothing)
+            saysPlaying(ending, 199_900)
+            saysPlaying(ending, 200_000, "idle")
+            pass(5, sounding = false)
+            assertSame(handoverDiagnostics(), local, front)
+            assertEquals("load $next true 0", handback.last())
+        }
+
+    /** The last song of a list has nothing after it: it ends, gap or not. */
+    @Test fun theLastSongThatEndsInTheGapIsTheEnd() = leavingHome(setOf(1)) {
+        saysPlaying(2, 1_000)
+        networkIs(nothing)
+        saysPlaying(2, 199_900)
+        saysPlaying(2, 200_000, "idle")
+        pass(30, sounding = false)
+        networkIs(mobile)
+        pass(30, sounding = false)
+        assertTrue("$handback", handback.none { "true" in it })
+        assertNull(NetworkWait.missing.value)
+    }
+
+    /** And with Soloist: a quarter of an hour in a tunnel, and the network does not start the music. */
+    @Test fun afterAQuarterOfAnHourSoloistIsNotWaitedForEither() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(30, sounding = false)
+        main.idleFor(Duration.ofMinutes(14))
+        assertWaiting()
+        main.idleFor(Duration.ofMinutes(1))
+        assertSoloistStaysSilent()
+    }
+
+    /** The wait of Soloist has ended: it says that the network did not come back, and its coming back starts nothing. */
+    private fun assertSoloistStaysSilent(line: Int = dev.lelonio.square.R.string.rete_non_tornata) {
+        assertFalse(front.playWhenReady)
+        assertNull(NetworkWait.missing.value)
+        assertTrue("$shownTitle", shownTitle.orEmpty().startsWith(theLine(line)))
+        networkIs(mobile)
+        pass(30, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertTrue("$handback", handback.none { "true" in it })
+        assertEquals(tracks[1].uri, front.currentMediaItem!!.mediaId)
+        assertTrue("$shownTitle", shownTitle.orEmpty().startsWith(theLine(line)))
+    }
+
+    /** The same when the phone has slept through the end, whether the screen or the network wakes it. */
+    @Test fun aPhoneThatSleptThroughTheEndDoesNotStartSoloist() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(30, sounding = false)
+        assertWaiting()
+        sleepThroughTheEnd()
+        main.idleFor(Duration.ofSeconds(2))
+        assertSoloistStaysSilent()
+    }
+
+    @Test fun aPhoneWokenByTheNetworkAfterTheEndDoesNotStartSoloist() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "buffering")
+        pass(30, sounding = false)
+        assertWaiting()
+        sleepThroughTheEnd()
+        networkIs(mobile)
+        pass(2, sounding = false)
+        assertSoloistStaysSilent()
+    }
+
+    /** A-6: during the wait the music has gone to a PC. This phone finds the network again, and leaves it there. */
+    @Test fun aSoloistThatWaitedForTheNetworkLeavesTheMusicToAPc() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(60, sounding = false)
+        assertWaiting()
+        accountAnswers = false
+        networkIs(mobile)
+        pass(5, sounding = false)
+        assertTrue("not before the account has answered", accountAsked > 0)
+        assertEquals(emptyList<String>(), handback)
+        assertNull(requests.poll(100, TimeUnit.MILLISECONDS))
+        activeDevice = "pc"
+        connectOwner = "pc"
+        accountAnswers = true
+        pass(20, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertTrue("$handback", handback.none { "true" in it })
+        assertFalse(local.isLocalPlaybackRequested)
+    }
+
+    /** 3. Whoever pauses while it waits has paused: no network starts the music again. */
+    @Test fun aPauseWhileSoloistBuffersIsAPause() = pausedWhileWaiting("buffering")
+    @Test fun aPauseAfterSoloistStoppedByItselfIsAPause() = pausedWhileWaiting("paused")
+    @Test fun aPauseAfterSoloistWentIdleIsAPause() = pausedWhileWaiting("idle")
+
+    private fun pausedWhileWaiting(said: String) = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, said)
+        pass(5, sounding = false)
+        assertWaiting()
+        sessionPlayer.pause()
+        main.idle()
+        assertNull(NetworkWait.missing.value)
+        networkIs(mobile)
+        pass(60, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertFalse(local.isLocalPlaybackRequested)
+        assertTrue("$handback", handback.none { "true" in it })
+    }
+
+    /** 3. So is the headset pulled out, and another app that has taken the audio for good. */
+    @Test fun theHeadsetPulledOutWhileWaitingIsAPause() = stoppedWhileWaiting {
+        context.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+    }
+    @Test fun anotherAppsMusicWhileWaitingIsAPause() = stoppedWhileWaiting {
+        focusListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+    }
+
+    private fun stoppedWhileWaiting(stop: () -> Unit) = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(5, sounding = false)
+        assertWaiting()
+        stop()
+        main.idle()
+        assertFalse(front.playWhenReady)
+        assertNull(NetworkWait.missing.value)
+        networkIs(mobile)
+        pass(60, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertTrue("$handback", handback.none { "true" in it })
+        assertNull(requests.poll(100, TimeUnit.MILLISECONDS))
+    }
+
+    /** 3. And so has a call: the music comes back when the call is over, not when the network does. */
+    @Test fun aCallWhileWaitingForTheNetworkHoldsTheMusic() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000, "buffering")
+        pass(3, sounding = false)
+        assertWaiting()
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        assertNull(NetworkWait.missing.value)
+        networkIs(mobile)
+        pass(20, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertTrue("$handback", handback.none { "true" in it })
+    }
+
+    /** A-2: the call is over and the network is still away, for longer than any deadline. The wait goes on. */
+    @Test fun aCallThatEndsInTheGapDoesNotEndTheWait() = interruptedInTheGap("buffering")
+    @Test fun anAlarmThatEndsInTheGapDoesNotEndTheWait() = interruptedInTheGap("idle")
+
+    private fun interruptedInTheGap(said: String) = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000, "buffering")
+        pass(3, sounding = false)
+        assertWaiting()
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        saysPlaying(1, 70_000, "paused")
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        main.idle()
+        saysPlaying(1, 70_000, said)
+        pass(90, sounding = false)
+        assertWaiting()
+        networkIs(mobile)
+        pass(20, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals(listOf("load 1 true 70000"), handback)
+    }
+
+    /** A-2: a call, and an alarm after it. */
+    @Test fun oneInterruptionAfterAnotherDoesNotEndTheWait() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(3, sounding = false)
+        repeat(3) {
+            focusListener.let { listener ->
+                listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+                pass(20, sounding = false)
+                assertFalse(front.playWhenReady)
+                listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            }
+            pass(3, sounding = false)
+            assertWaiting()
+        }
+        networkIs(mobile)
+        pass(20, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 1 true 70000", handback.last())
+    }
+
+    /** A-2: and a pause after the call is a pause. */
+    @Test fun aPauseAfterACallInTheGapIsAPause() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000, "buffering")
+        pass(3, sounding = false)
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        main.idle()
+        pass(5, sounding = false)
+        sessionPlayer.pause()
+        main.idle()
+        networkIs(mobile)
+        pass(60, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertTrue("$handback", handback.none { "true" in it })
+    }
+
+    /** A-2 with librespot: the song that did not load is asked for after the call, once the account has been asked. */
+    @Test fun aCallWhileLibrespotWaitsDoesNotEndTheWait() {
+        failToLoad()
+        networkHere = false
+        sessionLost = true
+        local.pause()
+        local.play()
+        main.idle()
+        doesNotLoad()
+        handback.clear()
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        assertFalse(local.isLocalPlaybackRequested)
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        main.idleFor(Duration.ofMinutes(5))
+        assertTrue(local.isLocalPlaybackRequested)
+        assertEquals("nobody to ask yet", emptyList<String>(), handback)
+        sessionLost = false
+        networkHere = true
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals(listOf("load 1 true 1000"), handback)
+    }
+
+    /** A-3a: the Wi-Fi is left behind and Android still believes in it. The copy does not wait for it to change its mind. */
+    @Test fun onADeadWifiTheCopyGoesOnAfterSeconds() = leavingHome(setOf(1)) {
+        pass(3, sounding = true)
+        saysPlaying(1, 64_000, "buffering")
+        pass(4, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals(listOf("load 1 true 64000"), handback)
+    }
+
+    /** A-3b: a stop nobody asked for, after a silence, is no pause, although Android says the network is there. */
+    @Test fun aStopOfItsOwnOnADeadWifiIsNoPause() = leavingHome {
+        pass(5, sounding = true)
+        accountAnswers = false
+        saysPlaying(1, 70_000, "buffering")
+        pass(2, sounding = false)
+        saysPlaying(1, 70_000, "paused")
+        pass(3, sounding = false)
+        assertTrue(front.playWhenReady)
+        networkIs(nothing)
+        pass(5, sounding = false)
+        assertWaiting()
+        accountAnswers = true
+        networkIs(mobile)
+        pass(20, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals(listOf("load 1 true 70000"), handback)
+    }
+
+    /** The other half: whoever pauses from a PC pauses music that sounds, and it stays paused whatever the network does. */
+    @Test fun aPauseFromAnotherDeviceIsNeverTakenBack() = leavingHome(setOf(1)) {
+        pass(5, sounding = true)
+        saysPlaying(1, 65_000, "paused")
+        pass(5, sounding = false)
+        assertFalse(front.playWhenReady)
+        networkIs(nothing)
+        pass(5, sounding = false)
+        networkIs(mobile)
+        pass(60, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertFalse(local.isLocalPlaybackRequested)
+        assertNull(NetworkWait.missing.value)
+        assertTrue("$handback", handback.none { "true" in it })
+    }
+
+    /** 5. Wi-Fi to mobile data: the song ends in its quality, the next one is librespot's while Soloist starts again. */
+    @Test fun leavingTheWifiTheQualityChangesBetweenTwoSongs() = qualityBetweenTwoSongs(wifi, mobile,
+        dev.lelonio.square.playback.soloist.SoloistQuality.VERY_HIGH)
+
+    /** 5. And back. */
+    @Test fun findingTheWifiTheQualityChangesBetweenTwoSongs() = qualityBetweenTwoSongs(mobile, wifi,
+        dev.lelonio.square.playback.soloist.SoloistQuality.LOSSLESS)
+
+    private fun qualityBetweenTwoSongs(from: DownloadNetwork, to: DownloadNetwork,
+                                       quality: dev.lelonio.square.playback.soloist.SoloistQuality) = leavingHome(from = from) {
+        networkIs(to)
+        pass(20, sounding = true)
+        assertTrue("the quality changed halfway through a song", front is SoloistPlayer)
+        assertEquals(1, phone.processes.size)
+        confirmTrack(tracks[2].uri)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 2 true 0", handback.last())
+        phone.engine.onReleasedFront() // what the link does when SoloistFront says so
+        phone.signIn(2)
+        assertEquals(quality, phone.engine.status.value.quality)
+        assertEquals(2, phone.processes.size)
+        refresh()
+        local.onEvent("playing", tracks[2].uri, 1_000L)
+        pass(5, sounding = false)
+        assertSame("the quality changed halfway through a song", local, front)
+        assertNull(requests.poll(200, TimeUnit.MILLISECONDS))
+        // Ready only now, well into yet another song: that one ends where it is as well.
+        ReflectionHelpers.getField<MutableStateFlow<Boolean>>(link, "_playsNow").value = false
+        local.onEvent("playing", tracks[1].uri, 0L)
+        main.idle()
+        local.onEvent("position", tracks[1].uri, 30_000L)
+        refresh()
+        pass(3, sounding = false)
+        assertNull(requests.poll(200, TimeUnit.MILLISECONDS))
+        local.onEvent("playing", tracks[0].uri, 0L)
+        main.idle()
+        assertEquals(tracks[0].uri, requests.poll(5, TimeUnit.SECONDS)?.let { it.uris[it.index] })
+    }
+
+    /** A-8: on repeat the song never changes, and its next round is Soloist's again all the same. */
+    @Test fun aSongOnRepeatGoesBackToSoloistWithItsNextRound() = leavingHome(setOf(1)) {
+        bindCallbacks()
+        sessionPlayer.repeatMode = Player.REPEAT_MODE_ONE
+        main.idle()
+        networkIs(nothing)
+        saysPlaying(1, 81_000)
+        pass(3, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals(Player.REPEAT_MODE_ONE, local.repeatMode)
+        local.onEvent("playing", tracks[1].uri, 81_000L)
+        main.idle()
+        networkIs(wifi)
+        pass(5, sounding = false)
+        assertSame("not halfway through a round", local, front)
+        assertNull(requests.poll(200, TimeUnit.MILLISECONDS))
+        local.onEvent("end_of_track", tracks[1].uri, 0L)
+        local.onEvent("playing", tracks[1].uri, 0L)
+        main.idle()
+        assertEquals(tracks[1].uri, requests.poll(5, TimeUnit.SECONDS)?.let { it.uris[it.index] })
+    }
+
+    /** A2-1: with no network, whatever stops the music for a moment, Soloist is asked for what it has in memory. */
+    @Test fun pauseAndPlayInTheGapTakeUpTheMusicInMemory() = takenUpFromMemory {
+        sessionPlayer.pause()
+        main.idle()
+        soloistSays("paused")
+        phone.sent.clear()
+        sessionPlayer.play()
+    }
+
+    @Test fun playPressedTwiceInTheGapTakesUpTheMusicInMemory() = takenUpFromMemory {
+        sessionPlayer.pause()
+        main.idle()
+        soloistSays("paused")
+        phone.sent.clear()
+        sessionPlayer.play()
+        main.idle()
+        sessionPlayer.play()
+    }
+
+    @Test fun aShortCallInTheGapGivesBackTheMusicInMemory() = takenUpFromMemory {
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        soloistSays("paused")
+        phone.sent.clear()
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+    }
+
+    /** And when Soloist takes the loss of the network for a sign-out: it is paused, and played again, all the same. */
+    @Test fun theMusicInMemoryIsTakenUpThoughSoloistSaysItIsOut() = takenUpFromMemory {
+        phone.says("""{"type":"auth_state","logged_in":false,"is_active":true}""")
+        phone.sent.clear()
+        sessionPlayer.pause()
+        main.idle()
+        pumpUntil { dev.lelonio.square.playback.soloist.SoloistMessages.pause() in phone.sent }
+        soloistSays("paused")
+        phone.sent.clear()
+        sessionPlayer.play()
+    }
+
+    private fun takenUpFromMemory(interrupt: () -> Unit) = leavingHome {
+        soloistSays("playing")
+        networkIs(nothing)
+        pass(5, sounding = true)
+        interrupt()
+        main.idle()
+        pumpUntil {
+            soloistSays("paused")
+            dev.lelonio.square.playback.soloist.SoloistMessages.play() in phone.sent
+        }
+        pumpUntil {
+            soloistSays("playing")
+            front.isPlaying
+        }
+        pass(10, sounding = true)
+        assertTrue(front is SoloistPlayer && front.isPlaying)
+        assertNull(NetworkWait.missing.value)
+        assertEquals(emptyList<String>(), handback)
+        assertNull("no Play goes through the account", requests.poll(100, TimeUnit.MILLISECONDS))
+    }
+
+    /** A2-1, the other half: with nothing in memory a Play is the wait, a moment later. */
+    @Test fun playInTheGapWithNothingInMemoryWaits() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(5, sounding = false)
+        sessionPlayer.pause()
+        main.idle()
+        pass(5, sounding = false)
+        repeat(2) {
+            sessionPlayer.play()
+            pass(5, sounding = false)
+            assertWaiting()
+        }
+        assertEquals("the artist is still there", "Artist", front.mediaMetadata.subtitle?.toString())
+        networkIs(mobile)
+        pass(20, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 1 true 70000", handback.last())
+    }
+
+    /** A2-2: the next song is awaited, and Soloist starts it by itself before the account has answered. */
+    @Test fun aSoloistThatGoesOnByItselfAfterTheEndIsFollowed() = goesOnByItself {
+        saysPlaying(2, 0)
+        tracks[2].uri
+    }
+
+    /** The same when it had some of the song before, and goes on from there. On the same network: with another
+     * quality to change to, a song that changes is given to librespot, as always. */
+    @Test fun aSoloistThatGoesBackToTheSongBeforeIsFollowedToo() = goesOnByItself(back = wifi) {
+        saysPlaying(1, 199_950)
+        assertEquals("its end, said again", tracks[2].uri, front.currentMediaItem!!.mediaId)
+        saysPlaying(1, 120_000)
+        tracks[1].uri
+    }
+
+    private fun goesOnByItself(back: DownloadNetwork = mobile, goOn: () -> String) = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 199_900)
+        pass(5, sounding = false)
+        assertEquals(tracks[2].uri, front.currentMediaItem!!.mediaId)
+        saysPlaying(1, 200_000, "paused")
+        saysPlaying(1, 200_000, "idle")
+        assertWaiting()
+        accountAnswers = false
+        networkIs(back)
+        val playing = goOn()
+        pass(5, sounding = true)
+        assertEquals(playing, front.currentMediaItem!!.mediaId)
+        assertTrue("it sounds, and the screen stands still", front.isPlaying)
+        assertNull(NetworkWait.missing.value)
+        accountAnswers = true
+        pass(3, sounding = false)
+        assertNull("the song starts over", requests.poll(200, TimeUnit.MILLISECONDS))
+        // And from here on it is followed as ever.
+        saysPlaying(0, 1_000)
+        assertEquals(tracks[0].uri, front.currentMediaItem!!.mediaId)
+    }
+
+    /** A2-2: paused here while the next song was awaited. Soloist is told, and only another device starts it again. */
+    @Test fun aPauseWhileTheNextSongIsAwaitedIsSoloistsToo() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 199_900)
+        pass(5, sounding = false)
+        phone.sent.clear()
+        sessionPlayer.pause()
+        main.idle()
+        pumpUntil { dev.lelonio.square.playback.soloist.SoloistMessages.pause() in phone.sent }
+        saysPlaying(2, 0) // on its way already
+        assertFalse(front.playWhenReady)
+        saysPlaying(2, 500, "paused")
+        networkIs(mobile)
+        pass(20, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertNull(requests.poll(100, TimeUnit.MILLISECONDS))
+        // A PC presses Play on this phone.
+        saysPlaying(2, 500)
+        assertTrue(front.playWhenReady)
+        assertEquals(tracks[2].uri, front.currentMediaItem!!.mediaId)
+    }
+
+    /** A2-3: a network that brings nothing is said, and has the same end. The song says then why it stands there. */
+    @Test fun aNetworkThatBringsNothingIsSaidAndHasItsEnd() = leavingHome {
+        pass(3, sounding = true)
+        accountAnswers = false
+        saysPlaying(1, 64_000, "buffering")
+        pass(30, sounding = false)
+        assertEquals(NetworkWait.Missing.SONG, NetworkWait.missing.value)
+        assertTrue("$shownTitle", shownTitle!!.startsWith(theLine(dev.lelonio.square.R.string.rete_brano_riprovo)))
+        assertEquals("the artist is still there", "Artist", front.mediaMetadata.subtitle?.toString())
+        main.idleFor(Duration.ofMinutes(13))
+        assertEquals(NetworkWait.Missing.SONG, NetworkWait.missing.value)
+        main.idleFor(Duration.ofMinutes(2))
+        assertFalse(front.playWhenReady)
+        assertNull(NetworkWait.missing.value)
+        assertTrue("$shownTitle", shownTitle!!.startsWith(theLine(dev.lelonio.square.R.string.rete_brano_non_caricato)))
+        accountAnswers = true
+        pass(30, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertTrue("$handback", handback.none { "true" in it })
+        sessionPlayer.play()
+        pass(1, sounding = false)
+        assertFalse("$shownTitle", shownTitle.orEmpty().startsWith(theLine(dev.lelonio.square.R.string.rete_brano_non_caricato)))
+    }
+
+    /** A2-4: as [aStopOfItsOwnOnADeadWifiIsNoPause], with Soloist's other word. */
+    @Test fun anIdleOfItsOwnOnADeadWifiIsNoStop() = leavingHome {
+        pass(5, sounding = true)
+        accountAnswers = false
+        saysPlaying(1, 70_000, "buffering")
+        pass(2, sounding = false)
+        saysPlaying(1, 70_000, "idle")
+        pass(3, sounding = false)
+        assertTrue(front.playWhenReady)
+        accountAnswers = true
+        pass(20, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 1 true 70000", handback.last())
+    }
+
+    /** Found by the sequences (22/12): the network is away for a moment, between two looks at it, and Soloist stops. */
+    @Test fun aNetworkAwayForAMomentIsNotAPauseFromAPc() = leavingHome {
+        pass(5, sounding = true)
+        saysPlaying(1, 70_000, "buffering")
+        // As Android tells it, and gone again before the service looks by itself.
+        networkHere = false
+        theServiceIsTold()
+        networkHere = true
+        theServiceIsTold()
+        pass(2, sounding = false)
+        saysPlaying(1, 70_000, "paused")
+        pass(20, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 1 true 70000", handback.last())
+    }
+
+    /** And one at the end of the song goes on with the next. */
+    @Test fun anIdleAtTheEndOnADeadWifiGoesOnWithTheNextSong() = leavingHome {
+        pass(5, sounding = true)
+        accountAnswers = false
+        saysPlaying(1, 199_500)
+        pass(1, sounding = false)
+        saysPlaying(1, 199_900, "idle")
+        pass(3, sounding = false)
+        assertTrue(front.playWhenReady)
+        accountAnswers = true
+        pass(3, sounding = false)
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS), ::handoverDiagnostics)
+        assertEquals(tracks[2].uri, request.uris[request.index])
+        assertEquals(0L, request.positionMs)
+    }
+
+    /** A2-6: a pause pressed on a PC while a song was loading. The account answers at once: it is somebody's. */
+    @Test fun aPauseFromAPcWhileASongLoadsIsAPause() = leavingHome(setOf(1)) {
+        pass(5, sounding = true)
+        saysPlaying(1, 65_000, "buffering")
+        pass(1, sounding = false)
+        saysPlaying(1, 65_000, "paused")
+        pass(10, sounding = false)
+        assertTrue(handoverDiagnostics(), front is SoloistPlayer)
+        assertFalse(front.playWhenReady)
+        networkIs(nothing)
+        pass(5, sounding = false)
+        networkIs(mobile)
+        pass(30, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertNull(NetworkWait.missing.value)
+        assertTrue("$handback", handback.none { "true" in it })
+        assertNull(requests.poll(100, TimeUnit.MILLISECONDS))
+    }
+
+    /** A2-6: and played again from there, it is followed. */
+    @Test fun aSongPausedFromAPcWhileItLoadedIsPlayedFromThereToo() = leavingHome {
+        pass(5, sounding = true)
+        saysPlaying(1, 65_000, "buffering")
+        pass(1, sounding = false)
+        saysPlaying(1, 65_000, "paused")
+        pass(5, sounding = false)
+        assertFalse(front.playWhenReady)
+        saysPlaying(1, 65_000)
+        assertTrue(front.playWhenReady)
+        pass(5, sounding = true)
+        assertTrue(front is SoloistPlayer && front.isPlaying)
+    }
+
+    /** And a Play pressed here before the account has answered is after that pause. */
+    @Test fun aPlayPressedHereRightAfterThePcsPauseStands() = leavingHome {
+        pass(5, sounding = true)
+        accountTakesMs = 1_000
+        saysPlaying(1, 65_000, "buffering")
+        pass(1, sounding = false)
+        saysPlaying(1, 65_000, "paused")
+        sessionPlayer.play()
+        main.idle()
+        saysPlaying(1, 65_000)
+        pass(5, sounding = true)
+        assertTrue(front.isPlaying)
+    }
+
+    /** The other half: an account that takes its time is a network that hardly works, and nobody has paused. */
+    @Test fun aStopTheAccountIsSlowToAnswerForIsTheGap() = leavingHome {
+        pass(5, sounding = true)
+        accountTakesMs = 4_000
+        saysPlaying(1, 65_000, "buffering")
+        pass(1, sounding = false)
+        saysPlaying(1, 65_000, "paused")
+        pass(30, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 1 true 65000", handback.last())
+    }
+
+    /** And so is one with the network gone since the last music, however soon the account answers. */
+    @Test fun aStopAfterTheNetworkWasAwayIsTheGap() = leavingHome {
+        pass(5, sounding = true)
+        networkIs(nothing)
+        saysPlaying(1, 70_000, "buffering")
+        pass(3, sounding = false)
+        networkIs(mobile)
+        saysPlaying(1, 70_000, "paused")
+        pass(20, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 1 true 70000", handback.last())
+    }
+
+    /** D-1: out of the house on a Wi-Fi that brings nothing, and on to mobile data with Android never saying «none».
+     * The account answers at once from there: it is the gap all the same. */
+    @Test fun aStopRightAfterTheMoveToMobileIsTheGap() = straightToMobile("paused", 3)
+    @Test fun anIdleRightAfterTheMoveToMobileIsTheGap() = straightToMobile("idle", 3)
+
+    /** D-1: and so is a stop after a silence nobody would have waited through, on the same network too. */
+    @Test fun aStopAfterALongSilenceIsTheGap() = straightToMobile("paused", 9, to = wifi)
+
+    private fun straightToMobile(word: String, silence: Int, to: DownloadNetwork = mobile) = leavingHome {
+        pass(5, sounding = true)
+        accountAnswers = false
+        saysPlaying(1, 70_000, "buffering")
+        pass(silence, sounding = false)
+        networkIs(to)
+        accountAnswers = true
+        accountTakesMs = 1_200
+        saysPlaying(1, 70_000, word)
+        pass(20, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 1 true 70000", handback.last())
+    }
+
+    /** D-2: music in memory, a call, the network back during it, and Soloist lets the song go. After the call it plays. */
+    @Test fun aCallOverMusicInMemoryGivesTheSongBack() = leavingHome {
+        soloistSays("playing")
+        networkIs(nothing)
+        pass(5, sounding = true)
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        soloistSays("paused", at = 65_000)
+        networkIs(mobile)
+        soloistSays("idle", at = 65_000)
+        pass(10, sounding = false)
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        pumpUntil {
+            main.idleFor(Duration.ofMillis(20))
+            soloistSays("idle", at = 65_000)
+            requests.isNotEmpty()
+        }
+        assertEquals(tracks[1].uri, requests.poll()!!.let { it.uris[it.index] })
+    }
+
+    /** D-3: the network is back, and Soloist, signed out with it, takes some seconds to sign in. Its music goes on. */
+    @Test fun theNetworkDoesNotCutTheMusicItWasWaitedFor() = leavingHome {
+        soloistSays("playing")
+        networkIs(nothing)
+        phone.says("""{"type":"auth_state","logged_in":false,"is_active":true}""")
+        pass(5, sounding = true)
+        networkIs(mobile)
+        fun seconds(count: Int) = repeat(count) {
+            pass(1, sounding = true)
+            phone.scope.testScheduler.advanceTimeBy(1_000)
+            phone.scope.runCurrent()
+        }
+        seconds(12)
+        assertTrue(handoverDiagnostics(), front is SoloistPlayer && front.isPlaying)
+        assertTrue(phone.engine.mayBeHeard())
+        assertEquals("started over with music in its memory", 1, phone.processes.size)
+        phone.says("""{"type":"auth_state","logged_in":true,"is_active":true}""")
+        refresh()
+        seconds(20)
+        assertTrue(front is SoloistPlayer && front.isPlaying)
+        assertEquals(1, phone.processes.size)
+        assertEquals(emptyList<String>(), handback)
+    }
+
+    /** D-5: with no network, Play and at once Next: the Play is for the next song, from its copy or as a wait. */
+    @Test fun nextRightAfterPlayInTheGapKeepsThePlay() = playThenNext(setOf(2)) {
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 2 true 0", handback.last())
+        assertTrue(local.isLocalPlaybackRequested)
+    }
+    @Test fun nextRightAfterPlayInTheGapIsStillWaitedFor() = playThenNext(emptySet()) {
+        assertTrue("the wish for music was lost", front.playWhenReady)
+        assertEquals(tracks[2].uri, front.currentMediaItem!!.mediaId)
+    }
+
+    /** The same after a call, with Soloist slow to answer (sequence 11313): the music that was playing goes on, from the
+     * next song. Not if a PC has taken it meanwhile. */
+    @Test fun nextRightAfterACallKeepsTheMusic() = callThenNext { request ->
+        assertFalse("the next song stands there paused", request.paused)
+        assertTrue(front.playWhenReady)
+    }
+    @Test fun nextRightAfterACallLeavesAPcItsMusic() = callThenNext(pc = true) { request ->
+        assertTrue(request.paused)
+        assertFalse(front.playWhenReady)
+    }
+
+    /** Found by the sequences (22/12): Soloist starts over during a call, and has no song after it. */
+    private fun soloistStartsOverInACall(then: (AudioManager.OnAudioFocusChangeListener) -> Unit) = leavingHome {
+        soloistSays("playing")
+        pass(3, sounding = true)
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        soloistSays("paused", at = 63_000)
+        // On a Wi-Fi left behind it is out, and Android does not know.
+        phone.says("""{"type":"auth_state","logged_in":false,"is_active":true}""")
+        pass(1, sounding = false)
+        assertEquals("it does not start over", 2, phone.processes.size)
+        phone.signIn(2)
+        phone.says("""{"type":"playback_state","status":"idle","is_active":true}""")
+        pass(5, sounding = false)
+        handback.clear()
+        requests.clear()
+        then(listener)
+    }
+
+    @Test fun theMusicComesBackAfterACallInWhichSoloistStartedOver() = soloistStartsOverInACall { listener ->
+        assertFalse(front.playWhenReady)
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertItPlaysAgain()
+    }
+
+    private fun assertItPlaysAgain() {
+        pass(15, sounding = false)
+        assertTrue("$handback", front.playWhenReady)
+        pumpUntil { requests.isNotEmpty() || handback.isNotEmpty() } // it leaves from a thread of its own
+        val request = requests.poll()
+        assertTrue("$request $handback", request?.let { it.uris[it.index] == tracks[1].uri && it.positionMs in 60_000L..66_000L } == true ||
+            handback.any { it.startsWith("load 1 true 6") })
+    }
+
+    /** It started over in a pause, and is not in yet when Play is pressed: that Play is not lost with the song. */
+    private fun playOnASoloistThatStartedOver(call: Boolean) = leavingHome {
+        soloistSays("playing")
+        pass(3, sounding = true)
+        sessionPlayer.pause()
+        main.idle()
+        soloistSays("paused", at = 63_000)
+        phone.says("""{"type":"auth_state","logged_in":false,"is_active":true}""")
+        pass(1, sounding = false)
+        assertEquals("it does not start over", 2, phone.processes.size)
+        handback.clear()
+        requests.clear()
+        sessionPlayer.play()
+        pass(2, sounding = false)
+        val listener = focusListener
+        if (call) listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        pass(2, sounding = false)
+        if (call) listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        phone.signIn(2)
+        phone.says("""{"type":"playback_state","status":"idle","is_active":true}""")
+        assertItPlaysAgain()
+    }
+
+    @Test fun aPlayOnASoloistThatStartedOverIsNotLost() = playOnASoloistThatStartedOver(call = false)
+
+    @Test fun norWithACallRightAfterIt() = playOnASoloistThatStartedOver(call = true)
+
+    /** Whoever took it meanwhile keeps it, and a pause during the call is a pause. */
+    @Test fun norDoesItTakeItFromAPc() = soloistStartsOverInACall { listener ->
+        pcIsNamed(playing = true)
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        pass(20, sounding = false)
+        assertNull(requests.poll())
+        assertTrue("$handback", handback.none { "true" in it })
+    }
+
+    @Test fun norAfterAPauseDuringTheCall() = soloistStartsOverInACall { listener ->
+        sessionPlayer.pause()
+        main.idle()
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        pass(20, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertNull(requests.poll())
+        assertTrue("$handback", handback.none { "true" in it })
+    }
+
+    private fun callThenNext(pc: Boolean = false, then: (SoloistPlayRequest) -> Unit) = leavingHome {
+        soloistSays("playing")
+        pass(3, sounding = true)
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        soloistSays("paused")
+        if (pc) pcIsNamed(playing = true)
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        sessionPlayer.seekToNextMediaItem()
+        main.idle()
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS), ::handoverDiagnostics)
+        assertEquals(tracks[2].uri, request.uris[request.index])
+        then(request)
+    }
+
+    private fun playThenNext(copies: Set<Int>, then: () -> Unit) = leavingHome(copies) {
+        soloistSays("playing")
+        pass(3, sounding = true)
+        networkIs(nothing)
+        sessionPlayer.pause()
+        main.idle()
+        soloistSays("paused")
+        pass(2, sounding = false)
+        sessionPlayer.play()
+        main.idleFor(Duration.ofMillis(700))
+        inOrder()
+        sessionPlayer.seekToNextMediaItem()
+        main.idle()
+        pass(4, sounding = false)
+        then()
+    }
+
+    /** D-6: the account still names a PC that was paused. A Play pressed here is not for the PC, with Soloist either. */
+    @Test fun aPausedPcDoesNotKeepTheMusicFromSoloist() = leavingHome {
+        soloistSays("playing")
+        pass(3, sounding = true)
+        sessionPlayer.pause()
+        main.idle()
+        soloistSays("paused")
+        pcIsNamed(playing = false)
+        phone.sent.clear()
+        sessionPlayer.play()
+        pumpUntil {
+            soloistSays("paused")
+            dev.lelonio.square.playback.soloist.SoloistMessages.play() in phone.sent
+        }
+        assertTrue(front.playWhenReady)
+    }
+
+    /** D-6: nor does it keep the phone silent at the end of a gap, whoever plays the song then. */
+    @Test fun aPausedPcDoesNotEndTheWait() = waitWithAPc(playing = false) {
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 1 true 70000", handback.last())
+    }
+
+    /** The other half: one that plays keeps its music. */
+    @Test fun aPlayingPcEndsTheWait() = waitWithAPc(playing = true) {
+        assertTrue("$handback", handback.none { "true" in it })
+        assertFalse(local.isLocalPlaybackRequested)
+    }
+
+    private fun waitWithAPc(playing: Boolean, then: () -> Unit) = leavingHome {
+        pass(5, sounding = true)
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(10, sounding = false)
+        pcIsNamed(playing)
+        networkIs(mobile)
+        pass(25, sounding = false)
+        then()
+    }
+
+    private fun pcIsNamed(playing: Boolean) {
+        activeDevice = "pc"
+        connectOwner = "pc"
+        ownerPlays = playing
+    }
+
+    /** D-8: Next twice, unanswered, in a list a PC has sent: the copy of the second song, as with a list of the app's. */
+    @Test fun twoStepsInAPcsListAreTwo() = leavingHome {
+        ReflectionHelpers.setField(link, "isDownloaded", { _: String -> true })
+        pcsList(1)
+        pass(3, sounding = true)
+        pcsList(1)
+        phone.sent.clear()
+        repeat(2) {
+            sessionPlayer.seekToNextMediaItem()
+            main.idleFor(Duration.ofMillis(300))
+        }
+        pass(6, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals(playlist[3].uri, front.currentMediaItem!!.mediaId)
+        assertTrue("$handback", handback.last().endsWith("true 0"))
+    }
+
+    private val playlist = (0..5).map { CatalogTrack("spotify:track:n$it", "n$it", "Artist") }
+
+    /** Soloist plays a playlist picked on a PC, and is at row [now]. */
+    private fun pcsList(now: Int) {
+        fun item(i: Int) = """{"uri":"${playlist[i].uri}","decorations":{"identity":{"name":"n$i"},"playback":{"duration_ms":200000}}}"""
+        fun rows(rows: Iterable<Int>) = rows.joinToString(",") { """{"uid":"u$it","source":"context","item":${item(it)}}""" }
+        phone.says("""{"type":"queue_changed","previous":[${rows((0 until now).reversed())}],"upcoming":[${rows(now + 1..5)}]}""")
+        phone.says("""{"type":"playback_state","status":"playing","item":${item(now)},"context":{"uri":"spotify:playlist:pc"},""" +
+            """"position":{"position_ms":9000,"timestamp_ms":${System.currentTimeMillis()},"speed":1}}""")
+        main.idle()
+    }
+
+    /** A2-7: the network comes back during the call, and Soloist has let the song go. After the call it plays. */
+    @Test fun aNetworkBackDuringTheCallGivesTheSongBackAfterIt() = leavingHome {
+        networkIs(nothing)
+        soloistSays("buffering", at = 70_000)
+        pass(3, sounding = false)
+        assertWaiting()
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        networkIs(mobile)
+        soloistSays("idle", at = 70_000)
+        pass(10, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertNull(requests.poll(100, TimeUnit.MILLISECONDS))
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        main.idle()
+        pumpUntil {
+            main.idleFor(Duration.ofMillis(20))
+            soloistSays("idle", at = 70_000)
+            requests.isNotEmpty()
+        }
+        val request = requests.poll()!!
+        assertEquals(tracks[1].uri, request.uris[request.index])
+        assertEquals(70_000L, request.positionMs)
+    }
+
+    /** A2-10: four seconds before its end a song is not over: it waits, and is heard to the end. */
+    @Test fun aSongSecondsFromItsEndIsNotLeftForTheNext() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 196_000)
+        pass(5, sounding = false)
+        assertWaiting()
+        assertEquals(tracks[1].uri, front.currentMediaItem!!.mediaId)
+    }
+
+    /** A2-11: a call in the middle of the wait does not begin it anew. */
+    @Test fun aCallDoesNotBeginTheWaitAnew() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(30, sounding = false)
+        assertWaiting()
+        main.idleFor(Duration.ofMinutes(9))
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idleFor(Duration.ofMinutes(3))
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        main.idleFor(Duration.ofMinutes(2))
+        assertWaiting()
+        main.idleFor(Duration.ofMinutes(1))
+        assertSoloistStaysSilent()
+    }
+
+    /** And one that outlasts the wait is followed by no music, with the network away or back meanwhile. */
+    @Test fun aCallThatOutlastsTheWaitDoesNotStartSoloist() = leavingHome { callThatOutlastsTheWait(back = false) }
+
+    @Test fun norWithTheNetworkBackDuringTheCall() = leavingHome { callThatOutlastsTheWait(back = true) }
+
+    private fun callThatOutlastsTheWait(back: Boolean) {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(30, sounding = false)
+        assertWaiting()
+        main.idleFor(Duration.ofMinutes(5))
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idleFor(Duration.ofMinutes(2))
+        if (back) networkIs(mobile)
+        main.idleFor(Duration.ofMinutes(10))
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        main.idleFor(Duration.ofSeconds(2))
+        assertSoloistStaysSilent(if (back) dev.lelonio.square.R.string.rete_brano_non_caricato
+            else dev.lelonio.square.R.string.rete_non_tornata)
+    }
+
+    /** A2-13: Next on a slow network, and Soloist says nothing of the new song: its copy plays, not the one left. */
+    @Test fun aStepSoloistDoesNotAnswerGoesOnWithTheCopyOfTheSongAskedFor() = leavingHome(setOf(1, 2)) {
+        pass(3, sounding = true)
+        inOrder()
+        phone.sent.clear()
+        sessionPlayer.seekToNextMediaItem()
+        main.idle()
+        pumpUntil { dev.lelonio.square.playback.soloist.SoloistMessages.skipNext() in phone.sent }
+        pass(5, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals(listOf("load 2 true 0"), handback.takeLast(1))
+    }
+
+    /** The other half: the music goes on, so Soloist did not take the step. Later it is its own song that is missing. */
+    @Test fun aStepLongForgottenIsNotTheSongAwaited() = leavingHome(setOf(1, 2)) {
+        pass(3, sounding = true)
+        inOrder()
+        sessionPlayer.seekToNextMediaItem()
+        main.idle()
+        pass(8, sounding = true)
+        saysPlaying(1, 80_000)
+        pass(5, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 1 true 80000", handback.last())
+    }
+
+    /** What a check of the device's queue finds a few seconds into a playlist: a step can go by a skip. */
+    private fun inOrder() {
+        ReflectionHelpers.setField(front, "unsettled", false)
+        ReflectionHelpers.setField(front, "verified", true)
+    }
+
+    /** Next in the gap, to a song that is on the phone: at once. */
+    @Test fun nextInTheGapPlaysTheCopy() = leavingHome(setOf(2)) {
+        networkIs(nothing)
+        pass(5, sounding = true)
+        sessionPlayer.seekToNextMediaItem()
+        main.idle()
+        pass(1, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 2 true 0", handback.last())
+        assertTrue(local.isLocalPlaybackRequested)
+        assertNull(NetworkWait.missing.value)
+    }
+
+    /** Next in the gap, to one that is not: it is that one that waits, and that plays when the network is back. */
+    @Test fun nextInTheGapWaitsForTheSongAskedFor() = leavingHome {
+        networkIs(nothing)
+        pass(5, sounding = true)
+        inOrder()
+        sessionPlayer.seekToNextMediaItem()
+        main.idle()
+        pass(5, sounding = false)
+        assertWaiting()
+        assertEquals(tracks[2].uri, front.currentMediaItem!!.mediaId)
+        assertEquals(0L, front.currentPosition)
+        networkIs(mobile)
+        pass(2, sounding = false)
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS), ::handoverDiagnostics)
+        assertEquals(tracks[2].uri, request.uris[request.index])
+        assertEquals(0L, request.positionMs)
+    }
+
+    /** With a network there, a Soloist that goes silent for good does not take the music with it. */
+    @Test fun aSoloistGoneSilentGivesTheSongBack() = leavingHome {
+        pass(3, sounding = true)
+        saysPlaying(1, 64_000, "buffering")
+        pass(8, sounding = false)
+        assertTrue(front is SoloistPlayer)
+        assertNull(NetworkWait.missing.value)
+        pass(5, sounding = false)
+        assertSame(local, front)
+        assertEquals(listOf("load 1 true 64000"), handback)
+    }
+
+    // ------------------------------------------------------------------ second part
+
+    /** R-4: the widget is told by whoever plays, not by librespot alone. */
+    @Test fun theWidgetFollowsSoloist() {
+        val request = startTrial()
+        confirmTrack(request.uris[request.index])
+        writeAudio()
+        assertTrue(front is SoloistPlayer)
+        confirmTrack(request.uris[request.index + 1])
+        assertEquals(request.uris[request.index + 1], front.currentMediaItem!!.mediaId)
+        val drawn = ReflectionHelpers.getField<Any>(dev.lelonio.square.widget.media.NowPlayingWidgetBridge, "last")
+        assertEquals(front.currentMediaItem!!.mediaId, ReflectionHelpers.getField<String>(drawn, "mediaId"))
+        sessionPlayer.pause()
+        main.idle()
+        val paused = ReflectionHelpers.getField<Any>(dev.lelonio.square.widget.media.NowPlayingWidgetBridge, "last")
+        assertFalse(ReflectionHelpers.getField<Boolean>(paused, "isPlaying"))
+    }
+
+    /** What the card on the home screen was told last, by the service itself. */
+    private val card: Any get() = ReflectionHelpers.getField(dev.lelonio.square.widget.media.NowPlayingWidgetBridge, "last")
+    private fun <T> told(name: String): T = ReflectionHelpers.getField(card, name)
+    private fun assertCardAt(what: String, wanted: Long, near: Long = 600) {
+        val at = told<Long>("positionMs")
+        assertTrue("$what: the card counts from $at, the song is at $wanted", kotlin.math.abs(at - wanted) <= near)
+    }
+
+    /** B-4, B-10: a place nobody asked this phone for is news for the card, which counts by itself from the last it was told. */
+    @Test fun aPlaceChosenElsewhereReachesTheCard() {
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 12_345L)
+        main.idle()
+        assertCardAt("as it starts", 12_345)
+        local.onEvent("playing", tracks[1].uri, 90_000L)
+        main.idle()
+        assertEquals("the player is there", 90_000L, front.currentPosition)
+        assertCardAt("moved from a PC", 90_000)
+        // «Repeat this song»: it starts over, and nothing else about it changes.
+        repeat(2) { round ->
+            local.onEvent("playing", tracks[1].uri, 178_000L)
+            main.idle()
+            assertCardAt("round $round, near its end", 178_000)
+            local.onEvent("playing", tracks[1].uri, 200L)
+            main.idle()
+            assertCardAt("round $round, started over", 200)
+        }
+        local.onEvent("paused", tracks[1].uri, 12_000L)
+        main.idle()
+        sessionPlayer.pause()
+        main.idle()
+        sessionPlayer.seekTo(90_000L)
+        main.idle()
+        assertFalse(told("isPlaying"))
+        assertCardAt("moved while paused", 90_000)
+    }
+
+    /** B-4 with Soloist, which says nothing of a new place: Media3 asks where the song is, and was, in one breath. */
+    @Test fun aPlaceChosenElsewhereReachesTheCardFromSoloistToo() = leavingHome {
+        fun assertCardFollows(what: String, song: LongRange) {
+            pass(2, sounding = true)
+            val here = front.currentPosition
+            val shown = (card as dev.lelonio.square.widget.media.MediaPlaybackSnapshot).at(android.os.SystemClock.elapsedRealtime()).positionMs
+            assertTrue("$what: the song is at $here", here in song)
+            assertTrue("$what: the card is at $shown, the song at $here", kotlin.math.abs(shown - here) <= 1_500)
+        }
+        assertCardFollows("as it starts", 60_000L..64_000L)
+        saysPlaying(1, 150_000)
+        assertCardFollows("moved from a PC", 150_000L..154_000L)
+        saysPlaying(1, 190_000)
+        assertCardFollows("near its end", 190_000L..194_000L)
+        // Past its end and still going: on repeat that is where it has started over, and nobody says so.
+        ReflectionHelpers.setField(front, "repeat", "track")
+        saysPlaying(1, 200_400)
+        assertCardFollows("on repeat, started over", 0L..4_000L)
+        sessionPlayer.pause()
+        main.idle()
+        saysPlaying(1, 30_000, "paused")
+        assertCardFollows("paused, and moved from a PC", 30_000L..30_000L)
+        assertFalse(told("isPlaying"))
+    }
+
+    /** B-4: whoever comes to the front, the card starts from his place, and not from where the last one left it. */
+    @Test fun aNewPlayerTellsTheCardItsOwnPlace() {
+        choose()
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "attachAirPodsPlayer")
+        main.idle()
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "detachAirPodsPlayer")
+        local.seekTo(45_000L)
+        main.idle()
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "attachAirPodsPlayer")
+        main.idle()
+        assertCardAt("the same song, further on", 45_000)
+    }
+
+    /** B-5: the app is swiped away with the music on, and the music stops: so does the clock on the card. */
+    @Test fun closingTheAppStopsTheCard() {
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 30_000L)
+        main.idle()
+        assertTrue(told("isPlaying"))
+        service.onTaskRemoved(null)
+        main.idle()
+        assertTrue(shadowOf(service).isStoppedBySelf)
+        assertFalse("a card that says it plays, with the app gone", told("isPlaying"))
+        assertEquals(0f, told<Float>("playbackSpeed"), 0f)
+        assertEquals(tracks[1].uri, told("mediaId"))
+        assertCardAt("still, where it was left", 30_000)
+    }
+
+    /** L-3: a watch or a car holds the service up after the app has gone, and what is played from there is on the card. */
+    @Test fun whatAWatchPlaysWithTheAppClosedIsOnTheCard() {
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 30_000L)
+        main.idle()
+        service.onTaskRemoved(null)
+        main.idle()
+        assertFalse(told("isPlaying"))
+        sessionPlayer.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 31_000L)
+        main.idle()
+        assertTrue("the music goes and the card does not", told("isPlaying"))
+        assertCardAt("from where it had been left", 31_000)
+        local.onEvent("end_of_track", tracks[1].uri, 0L)
+        local.onEvent("playing", tracks[2].uri, 0L)
+        main.idle()
+        assertEquals("the next song", tracks[2].uri, told("mediaId"))
+    }
+
+    /** B-5, the other way out: nobody closed the app, and the service comes to its end by itself. */
+    @Test fun aServiceThatEndsByItselfStopsTheCard() {
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 30_000L)
+        main.idle()
+        assertTrue(told("isPlaying"))
+        val session = ReflectionHelpers.getField<MediaLibraryService.MediaLibrarySession>(service, "session")
+        // What it leaves to do is to shut down an engine, and there is none in a test: it waits for the account's lock,
+        // and is called off there. Left to run it fell in the first test that looked, in another class.
+        assertTrue(accountMutex.tryLock())
+        try {
+            service.onDestroy()
+            assertFalse("a card that says it plays, with nobody playing", told("isPlaying"))
+            assertEquals(0f, told<Float>("playbackSpeed"), 0f)
+            assertCardAt("still, where it was", 30_000)
+        } finally {
+            ReflectionHelpers.getStaticField<kotlinx.coroutines.Job?>(PlaybackService::class.java, "nativeTeardownWork")?.cancel()
+            main.idle()
+            accountMutex.unlock()
+            session.release()
+        }
+    }
+
+    /** Soloist says it plays and the song stands where it was: the card stands with it, and is not drawn over and over. */
+    @Test fun aSongThatDoesNotMoveIsNotDrawnAgainAndAgain() = leavingHome {
+        pass(3, sounding = true)
+        val drawn = mutableListOf(card)
+        repeat(30) { pass(1, sounding = true); if (card !== drawn.last()) drawn += card }
+        assertTrue("drawn ${drawn.size} times in half a minute", drawn.size <= 3)
+        assertCardAt("where the song stands", front.currentPosition)
+        saysPlaying(1, 90_000)
+        pass(2, sounding = true)
+        assertCardAt("and off again with it", 90_000, near = 1_500)
+    }
+
+    /** B-20: nothing in the player changes when a wait begins, turns into another and ends; the card changes all the same. */
+    @Test fun theCardHearsOfTheWaitAsItBeginsAndAsItEnds() {
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "redrawNotificationWhenItsWordsChange")
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        val before = card
+        try {
+            NetworkWait.set(NetworkWait.Missing.NETWORK)
+            main.idle()
+            val waiting = card
+            assertTrue("the wait began and nobody drew the card again", waiting !== before)
+            assertTrue("$waiting", "NETWORK" in waiting.toString())
+            NetworkWait.set(NetworkWait.Missing.SONG)
+            main.idle()
+            assertTrue("$card", "SONG" in card.toString())
+        } finally {
+            NetworkWait.set(null)
+        }
+        main.idle()
+        assertFalse("$card", "SONG" in card.toString())
+    }
+
+    private fun videoInFront(playing: Boolean = true): androidx.media3.exoplayer.ExoPlayer {
+        val kind = PlaybackService::class.java.declaredClasses.first { it.simpleName == "PlayerKind" }
+            .enumConstants!!.first { it.toString() == "VIDEO" }
+        val video = androidx.media3.exoplayer.ExoPlayer.Builder(context).build()
+        video.setMediaItem(MediaItem.Builder().setMediaId(local.currentMediaItem!!.mediaId).setUri("file:///video.mpd").build())
+        video.playWhenReady = playing
+        ReflectionHelpers.setStaticField(PlaybackService::class.java, "activeService", service)
+        ReflectionHelpers.setField(service, "parkedSpotify", local)
+        ReflectionHelpers.setField(service, "librespot", null)
+        ReflectionHelpers.setField(service, "player", video)
+        ReflectionHelpers.setField(service, "playerKind", kind)
+        return video
+    }
+
+    private fun videoRequest(request: dev.lelonio.square.backend.spotify.SpotifyVideoMode.Request) =
+        inTheService("playVideoRequest", request)
+
+    private fun inTheService(name: String, vararg arguments: Any?) {
+        val method = PlaybackService::class.java.declaredMethods.single { it.name == name }
+        method.isAccessible = true
+        ReflectionHelpers.getField<CoroutineScope>(service, "scope").launch {
+            kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Any?> { next -> method.invoke(service, *arguments, next) }
+        }
+        main.idle()
+    }
+
+    /** R-10, the way there: Soloist gives way to the video, and its queue waits behind it. */
+    @Test fun fromSoloistToTheVideoAndBack() {
+        ReflectionHelpers.setStaticField(PlaybackService::class.java, "activeService", service)
+        val request = startTrial()
+        confirmTrack(request.uris[request.index])
+        writeAudio()
+        assertTrue(front is SoloistPlayer)
+        val soloist = front
+        // A server that never answers: the video is always about to start. One that cannot go on is for the next test.
+        val silent = java.net.ServerSocket(0, 5, java.net.InetAddress.getLoopbackAddress())
+        val video = MediaItem.Builder().setMediaId(tracks[1].uri).setUri("http://127.0.0.1:${silent.localPort}/video.mpd").build()
+        inTheService("showVideoOwned", video, null, 42_000L, false, dev.lelonio.square.data.SpotifyNetworkPolicy.capture(),
+            PlaybackService.mediaAccountEpoch, {})
+        assertTrue(handoverDiagnostics(), front is androidx.media3.exoplayer.ExoPlayer)
+        assertTrue(dev.lelonio.square.backend.spotify.SpotifyVideoMode.enabled.value)
+        assertFalse(soloist.playWhenReady)
+        assertFalse("two players at once", local.isLocalPlaybackRequested)
+        assertEquals(tracks.map { it.uri }, (0 until local.mediaItemCount).map { local.getMediaItemAt(it).mediaId })
+        assertEquals(1, local.currentMediaItemIndex)
+        assertEquals(42_000L, front.currentPosition)
+        requests.clear()
+        videoRequest(dev.lelonio.square.backend.spotify.SpotifyVideoMode.Request.Listen(42_000L))
+        assertTrue(handoverDiagnostics(), front is SoloistPlayer)
+        assertFalse(dev.lelonio.square.backend.spotify.SpotifyVideoMode.enabled.value)
+        assertEquals(tracks[1].uri, front.currentMediaItem!!.mediaId)
+        assertEquals(42_000L, front.currentPosition)
+        silent.close()
+    }
+
+    /** A-15: the network goes in the middle of a video. The song goes on from there, and it knows how to wait. */
+    @Test fun aVideoThatCannotGoOnGivesTheSongBack() {
+        ReflectionHelpers.setStaticField(PlaybackService::class.java, "activeService", service)
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 1_000L)
+        main.idle()
+        handback.clear()
+        val video = MediaItem.Builder().setMediaId(tracks[1].uri).setUri("file:///missing.mpd").build()
+        inTheService("showVideoOwned", video, null, 42_000L, true, dev.lelonio.square.data.SpotifyNetworkPolicy.capture(),
+            PlaybackService.mediaAccountEpoch, {})
+        pumpUntil {
+            main.idleFor(Duration.ofMillis(20)) // the song fades out before the video takes its place
+            front === local && org.robolectric.shadows.ShadowLog.getLogsForTag("PlaybackService")
+                .any { it.msg.startsWith("the video cannot go on") }
+        }
+        main.idle()
+        assertFalse(dev.lelonio.square.backend.spotify.SpotifyVideoMode.enabled.value)
+        assertTrue(local.isLocalPlaybackRequested)
+        assertEquals(1, local.currentMediaItemIndex)
+        // The clock of the test has gone on by a few steps of the wait above.
+        assertTrue("${local.currentPosition}", local.currentPosition in 42_000L..42_200L)
+    }
+
+    /** A-5: music sent from the PC to Soloist takes the video's place, and the screens are told so. */
+    @Test fun musicSentToSoloistOverAVideoTurnsTheVideoOff() {
+        observeSoloist()
+        choose()
+        local.onEvent("paused", tracks[1].uri, 1_000L)
+        videoInFront()
+        dev.lelonio.square.backend.spotify.SpotifyVideoMode.setEnabled(true)
+        ready()
+        setSoloistActive()
+        assertTrue(handoverDiagnostics(), front is SoloistPlayer)
+        assertFalse(dev.lelonio.square.backend.spotify.SpotifyVideoMode.enabled.value)
+    }
+
+    /** R-10: from the video back to Soloist, the same song from where the video was. */
+    @Test fun leavingTheVideoGoesBackToSoloistAtTheSamePlace() {
+        observeSoloist()
+        choose()
+        local.onEvent("paused", tracks[1].uri, 1_000L)
+        videoInFront()
+        ready()
+        videoRequest(dev.lelonio.square.backend.spotify.SpotifyVideoMode.Request.Listen(42_000L))
+        assertTrue(handoverDiagnostics(), front is SoloistPlayer)
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS), ::handoverDiagnostics)
+        assertEquals(tracks[1].uri, request.uris[request.index])
+        assertEquals(tracks.map { it.uri }, request.uris)
+        assertEquals(42_000L, request.positionMs)
+        assertFalse(local.isLocalPlaybackRequested)
+    }
+
+    @Test fun leavingAPausedVideoStaysPaused() {
+        observeSoloist()
+        choose()
+        local.onEvent("paused", tracks[1].uri, 1_000L)
+        videoInFront(playing = false)
+        ready()
+        videoRequest(dev.lelonio.square.backend.spotify.SpotifyVideoMode.Request.Listen(42_000L))
+        assertTrue(front is SoloistPlayer)
+        assertFalse(front.playWhenReady)
+        assertEquals(42_000L, front.currentPosition)
+        assertNull(requests.poll(200, TimeUnit.MILLISECONDS))
+    }
+
+    /** R-9: a video that ends is a song that ended. */
+    @Test fun theEndOfAVideoIsTheEndOfItsSong() {
+        val ended = dev.lelonio.square.backend.spotify.SpotifyVideoMode.Request.Ended()
+        fun after() = afterVideo(ended, local, 200_000, playing = true)
+        choose()
+        assertEquals(AfterVideo(2, 0, true), after())
+        local.repeatMode = Player.REPEAT_MODE_ONE
+        assertEquals("repeat one plays it again", AfterVideo(1, 0, true), after())
+        local.setMediaItems(tracks.map { it.toQueueItem() }, 2, 0L)
+        local.repeatMode = Player.REPEAT_MODE_OFF
+        assertEquals("after the last song nothing plays", AfterVideo(2, 0, false), after())
+        local.repeatMode = Player.REPEAT_MODE_ALL
+        assertEquals(AfterVideo(0, 0, true), after())
+        val next = dev.lelonio.square.backend.spotify.SpotifyVideoMode.Request.Skip(true)
+        local.repeatMode = Player.REPEAT_MODE_ONE
+        assertEquals("a skip is a skip on repeat one too", AfterVideo(2, 9_000, true), afterVideo(next, local, 9_000, true))
+    }
+
+    @Test fun theLastVideoOfAListEndsInSilence() {
+        observeSoloist()
+        choose()
+        main.idle()
+        local.setMediaItems(tracks.map { it.toQueueItem() }, 2, 0L)
+        main.idle()
+        videoInFront()
+        handback.clear()
+        videoRequest(dev.lelonio.square.backend.spotify.SpotifyVideoMode.Request.Ended())
+        assertSame(local, front)
+        assertFalse(local.isLocalPlaybackRequested)
+        assertEquals(2, local.currentMediaItemIndex)
+        assertTrue("$handback", handback.none { "true" in it })
+    }
+
+    /** R-19: back from Smart Shuffle the list is still shuffled, in the order heard. */
+    @Test fun smartShuffleHandsOverAShuffledList() {
+        choose()
+        local.shuffleModeEnabled = true
+        val items = tracks.map { it.toQueueItem() }
+        val handover = dev.lelonio.square.playback.soloist.SoloistQueue.Handover(items, 1, 5_000L, null)
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "saveHandover",
+            ReflectionHelpers.ClassParameter.from(dev.lelonio.square.playback.soloist.SoloistQueue.Handover::class.java, handover))
+        val saved = store.load()!!
+        assertEquals(listOf(0, 1, 2), saved.shuffleOrder)
+        assertEquals(1, saved.index)
+        assertEquals(tracks.map { it.uri }, saved.tracks.map { it.uri })
+    }
+
+    /** R-22: the record and the rating survive a restart and a passage between the players. */
+    @Test fun theRecordAndTheRatingAreSavedWithTheSong() {
+        val song = CatalogTrack("spotify:track:e", "E", "Artist", album = "Record", albumUri = "spotify:album:r", explicit = true)
+        local.setMediaItems(listOf(song.toQueueItem()), 0, 0L)
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "savePlayback")
+        store.load()!!.tracks.single().let { assertEquals("spotify:album:r" to true, it.albumUri to it.explicit) }
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "saveTimeline")
+        store.load()!!.tracks.single().let {
+            assertEquals("spotify:album:r" to true, it.albumUri to it.explicit)
+        }
+        val file = song.copy(uri = "local:track:7", albumUri = null, explicit = false)
+        val player = fileInFront()
+        player.setMediaItem(file.toQueueItem())
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "saveTimeline")
+        assertEquals("Record", store.load()!!.tracks.single().album)
+        player.clearMediaItems()
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "restoreTimeline")
+        assertEquals("Record", player.currentMediaItem?.mediaMetadata?.albumTitle?.toString())
+    }
+
+    /** R-20: a timer in minutes turns Soloist down before it stops it, as it does librespot. */
+    @Test fun theSleepTimerFadesSoloist() {
+        val request = startTrial()
+        confirmTrack(request.uris[request.index])
+        writeAudio()
+        val soloist = front as SoloistPlayer
+        inTheService("fadeOutAndPause")
+        main.idleFor(Duration.ofMillis(3_000))
+        assertTrue(soloist.playWhenReady)
+        assertTrue("${soloist.outputGain}", soloist.outputGain in 0.3f..0.7f)
+        main.idleFor(Duration.ofMillis(4_000))
+        assertFalse(soloist.playWhenReady)
+        assertEquals(1f, soloist.outputGain)
+    }
+
+    /** R-21: said a crossfade early, the end of the last song is not its end yet. */
+    @Test fun theLastSongIsOverOnlyWhenItIsOver() {
+        val queue = PlayQueue()
+        val player = LibrespotPlayer(context, Looper.getMainLooper(), queue,
+            fadeOutThen = { it() }, fadeIn = {},
+            loadQueueCommand = { _, _, _, _, _, _, _ -> }, playCommand = {}, pauseCommand = {}, refreshRemoteState = {},
+            queueIsAdopted = { false }, nativeQueueSnapshot = { "{}" }, elsewhereCommand = { false },
+            elsewhereDevice = { null }, takeOverCommand = {},
+        ).also { it.shutdownEngineOnRelease = false }
+        try {
+            player.setMediaItems(tracks.map { it.toQueueItem() }, 2, 0L)
+            player.play()
+            main.idle()
+            player.onEvent("playing", tracks[2].uri, 50_000L)
+            player.onEvent("end_of_track", tracks[2].uri, dev.lelonio.square.nativecore.NativeBridge.END_EARLY)
+            main.idle()
+            assertTrue(player.isPlaying)
+            player.onEvent("end_of_track", tracks[2].uri, 0L)
+            main.idle()
+            assertEquals(Player.STATE_ENDED, player.playbackState)
+            assertFalse(player.playWhenReady)
+        } finally { player.release() }
+    }
+
+    /** A player with no Connect device: the queue is this side's to move. */
+    private fun withoutADevice(test: (LibrespotPlayer, MutableList<String>) -> Unit) {
+        val asked = mutableListOf<String>()
+        val player = LibrespotPlayer(context, Looper.getMainLooper(), PlayQueue(),
+            fadeOutThen = { it() }, fadeIn = {},
+            loadQueueCommand = { _, index, play, at, _, _, _ -> asked += "load $index $play $at" },
+            playCommand = {}, pauseCommand = {}, refreshRemoteState = {},
+            queueIsAdopted = { false }, nativeQueueSnapshot = { "{}" }, elsewhereCommand = { connectOwner != null },
+            elsewhereDevice = { connectOwner }, takeOverCommand = {},
+            networkPresent = { networkHere }, sessionLost = { sessionLost }, accountAnew = ::account, listenerChose = {},
+            elsewherePlays = { ownerPlays },
+        ).also { it.shutdownEngineOnRelease = false }
+        try {
+            player.setMediaItems(tracks.map { it.toQueueItem() }, 0, 0L)
+            player.play()
+            main.idle()
+            player.onEvent("playing", tracks[0].uri, 0L)
+            main.idle()
+            asked.clear()
+            test(player, asked)
+        } finally { player.release() }
+    }
+
+    /** B-7: the early end and the real one can come close together. They are one song ended, not two. */
+    @Test fun twoEndsOfOneSongAreOneStep() = withoutADevice { player, asked ->
+        player.onEvent("end_of_track", tracks[0].uri, dev.lelonio.square.nativecore.NativeBridge.END_EARLY)
+        main.idle()
+        player.onEvent("end_of_track", tracks[0].uri, 0L)
+        main.idle()
+        assertEquals(1, player.currentMediaItemIndex)
+        assertEquals(listOf("load 1 true 0"), asked)
+    }
+
+    /** B-8: a song on repeat cannot fade into itself, and is heard to its end each time. */
+    @Test fun aSongOnRepeatPlaysToItsEnd() = withoutADevice { player, asked ->
+        player.repeatMode = Player.REPEAT_MODE_ONE
+        main.idle()
+        player.onEvent("end_of_track", tracks[0].uri, dev.lelonio.square.nativecore.NativeBridge.END_EARLY)
+        main.idle()
+        assertEquals("six seconds before the end", emptyList<String>(), asked)
+        assertTrue(player.isPlaying)
+        player.onEvent("end_of_track", tracks[0].uri, 0L)
+        main.idle()
+        assertEquals(listOf("load 0 true 0"), asked)
+    }
+
+    /** R-23: with no engine a Play is given up, and the queue is still there. */
+    @Test fun aPlayWithNoEngineIsGivenUp() {
+        local.restore(tracks.map { PlayQueue.Track(it.uri, it.name, it.artist, durationMs = 60_000, artworkUri = null) },
+            null, 1, 3_000, Player.REPEAT_MODE_OFF, null, false, "", handOverNow = false)
+        assertFalse("nobody was waiting", local.giveUpWaitingForEngine())
+        local.play()
+        main.idle()
+        assertEquals(Player.STATE_BUFFERING, local.playbackState)
+        assertTrue(local.giveUpWaitingForEngine())
+        assertFalse(local.playWhenReady)
+        assertEquals(Player.STATE_READY, local.playbackState)
+        assertEquals(1, local.currentMediaItemIndex)
+        assertEquals(0, loads)
+    }
+
+    /** B-9: the same with nothing saved, as at the first use: a song touched, and no engine to play it. */
+    @Test fun aSongChosenWithNoEngineIsGivenUpToo() {
+        engineMissing = true
+        choose()
+        assertFalse("nobody has pressed play", local.giveUpWaitingForEngine())
+        local.play()
+        main.idle()
+        assertTrue(local.isLocalPlaybackRequested)
+        assertTrue(local.giveUpWaitingForEngine())
+        assertFalse(local.playWhenReady)
+        assertEquals(Player.STATE_READY, local.playbackState)
+        assertEquals(1, local.currentMediaItemIndex)
+    }
+
+    /** B-9: the engine comes up a moment after the song was chosen: it plays, with no second Play. */
+    @Test fun aSongChosenBeforeTheEngineWasUpPlaysOnceItIs() {
+        engineMissing = true
+        choose()
+        local.play()
+        main.idle()
+        engineMissing = false
+        local.handOverToEngine()
+        main.idle()
+        assertEquals(listOf("load 1 true 1000"), handback)
+        local.handOverToEngine()
+        main.idle()
+        assertEquals("once", listOf("load 1 true 1000"), handback)
+    }
+
+    /** B-9: and one left paused meanwhile stays so. */
+    @Test fun aSongPausedBeforeTheEngineWasUpStaysPaused() {
+        engineMissing = true
+        choose()
+        local.play()
+        main.idle()
+        local.pause()
+        engineMissing = false
+        local.handOverToEngine()
+        main.idle()
+        assertFalse(handback.any { "true" in it })
+        assertFalse(local.isLocalPlaybackRequested)
+    }
+
+    private val said get() = (context as Host).nothingPlayable
+
+    /** The engine's word that the account cannot have the song on screen. */
+    private fun LibrespotPlayer.isRefused(uri: String = currentMediaItem!!.mediaId) {
+        onEvent("loading", uri, 0L)
+        onEvent("unavailable", uri, dev.lelonio.square.nativecore.NativeBridge.SONG_UNPLAYABLE)
+        main.idle()
+    }
+
+    /** C-3: a whole list the account cannot play, on repeat. It stops, and somebody says why. */
+    @Test fun aListNobodyCanPlayStopsAndSaysSo() = withoutADevice { player, asked ->
+        player.repeatMode = Player.REPEAT_MODE_ALL
+        repeat(3) { player.isRefused() }
+        assertFalse(player.playWhenReady)
+        assertEquals(Player.STATE_ENDED, player.playbackState)
+        assertEquals(1, said)
+        val before = asked.size
+        main.idleFor(Duration.ofMinutes(5))
+        assertEquals("nothing more is asked for", before, asked.size)
+    }
+
+    /** The same with a Connect device, which goes past them by itself: its last word is that it has stopped. */
+    @Test fun aListTheDeviceCannotPlaySaysSo() {
+        bindCallbacks()
+        choose(0, 0L)
+        local.play()
+        main.idle()
+        tracks.forEach { local.isRefused(it.uri) }
+        assertEquals(0, said)
+        local.onEvent("stopped", "", 0L)
+        main.idle()
+        assertEquals(1, said)
+        assertFalse(local.playWhenReady)
+        // A song that plays, and then a stop: nothing to say.
+        choose(0, 0L)
+        local.play()
+        main.idle()
+        local.isRefused(tracks[0].uri)
+        local.onEvent("playing", tracks[1].uri, 0L)
+        local.onEvent("stopped", "", 0L)
+        main.idle()
+        assertEquals(1, said)
+    }
+
+    /** C-3: a pause among songs that are refused is a pause. */
+    @Test fun aPauseAmongRefusedSongsStops() = withoutADevice { player, asked ->
+        player.pause()
+        main.idle()
+        asked.clear()
+        player.isRefused()
+        assertEquals("it went on in a pause", emptyList<Any>(), asked)
+        assertEquals(Player.STATE_READY, player.playbackState)
+        player.play()
+        main.idle()
+        player.isRefused()
+        assertEquals(1, player.currentMediaItemIndex)
+    }
+
+    /** C-4: played from a file with the session away, and a PC begins. The song after it is not to stop the PC. */
+    @Test fun theNextSongIsNotPutOverAPcsMusic() = withoutADevice { player, asked ->
+        player.onEvent("playing", player.currentMediaItem!!.mediaId, 0L)
+        main.idle()
+        asked.clear()
+        connectOwner = "pc"
+        accountAsked = 0
+        player.onEvent("end_of_track", player.currentMediaItem!!.mediaId, 0L)
+        main.idleFor(Duration.ofMinutes(10))
+        assertEquals("the PC was stopped", emptyList<Any>(), asked)
+        assertEquals("by an answer of now", 1, accountAsked)
+        assertFalse(player.playWhenReady)
+        assertEquals("the next one waits for Play", 1, player.currentMediaItemIndex)
+        // Whoever presses Play here gets the music, once the PC is done with it or not.
+        connectOwner = null
+        player.play()
+        main.idle()
+        assertEquals(1, asked.size)
+    }
+
+    /** C-4, the other side: paused there, or named by an account that does not answer, the PC keeps nothing. */
+    @Test fun theNextSongGoesOnWhenNobodyIsListeningToThePc() {
+        for (paused in listOf(true, false)) withoutADevice { player, asked ->
+            player.onEvent("playing", player.currentMediaItem!!.mediaId, 0L)
+            main.idle()
+            asked.clear()
+            connectOwner = "pc"
+            ownerPlays = !paused
+            accountAnswers = paused
+            player.onEvent("end_of_track", player.currentMediaItem!!.mediaId, 0L)
+            main.idleFor(Duration.ofSeconds(10))
+            assertEquals("paused=$paused", 1, asked.size)
+            assertEquals(1, player.currentMediaItemIndex)
+        }
+    }
+
+    /** C-5: the account still names a PC that was paused: a song chosen here, and waited for, plays here. */
+    @Test fun aPausedPcDoesNotKeepTheMusic() {
+        failToLoad()
+        connectOwner = "pc"
+        ownerPlays = false
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals(listOf("load 1 true 1000"), handback)
+    }
+
+    // The account's lock, and a list read over a network that brings nothing (REV-LETTORE-3, 22/12): up to half a
+    // minute a read, and meanwhile nobody could go to Soloist or to a file, or sign out.
+
+    /** What was asked for over the network, each answered when the test says so. */
+    private val reads = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.CompletableDeferred<List<CatalogTrack>>>()
+    private fun read(what: String) = reads.getOrPut(what) { kotlinx.coroutines.CompletableDeferred() }
+    private val theirs = CatalogTrack("spotify:track:theirs", "theirs", "Artist")
+
+    /** A PC starts [song] here, of a list this phone has never opened. */
+    private fun aPcStarts(song: CatalogTrack, list: String) {
+        val context: suspend (String) -> List<CatalogTrack> = { read(it).await() }
+        val named: suspend (List<String>, dev.lelonio.square.data.SpotifyNetworkPolicy.Permit?) -> List<CatalogTrack> =
+            { uris, _ -> if (uris.isEmpty()) emptyList() else read(uris.first()).await() }
+        val says: () -> String = { """{"trackUri":"${song.uri}","contextUri":"$list","tracks":["${song.uri}"]}""" }
+        ReflectionHelpers.setField(service, "songsOf", context)
+        ReflectionHelpers.setField(service, "songsNamed", named)
+        ReflectionHelpers.setField(service, "engineSays", says)
+        local.onEvent("playing", song.uri, 0L)
+        pumpUntil { reads.containsKey(list) }
+    }
+
+    @Test fun aListThatDoesNotComeKeepsNobodyWaiting() {
+        observeSoloist()
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        assertFalse("nothing else can be done until the list is read", accountMutex.isLocked)
+        // Soloist is asked for meanwhile, and comes.
+        ready()
+        ReflectionHelpers.getField<CoroutineScope>(service, "scope").launch { service.ensurePlayerFor(tracks[2].uri) }
+        pumpUntil { front is SoloistPlayer }
+        sessionPlayer.setMediaItems(listOf(tracks[2].toQueueItem()), 0, 0L)
+        main.idle()
+        // The list of a song left long ago comes too late.
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs))
+        pass(1)
+        assertEquals(tracks[2].uri, front.currentMediaItem!!.mediaId)
+        assertEquals(tracks[1].uri, queue.items[queue.currentIndex].uri)
+    }
+
+    private fun pass(seconds: Int) = repeat(seconds * 20) { main.idleFor(Duration.ofMillis(50)); Thread.sleep(5) }
+
+    @Test fun theListOfAPcsSongIsShownWhenItComes() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs, tracks[2]))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        assertEquals(3, local.mediaItemCount)
+        assertEquals(1, local.currentMediaItemIndex)
+        assertTrue(local.isPlaying)
+        assertFalse(accountMutex.isLocked)
+    }
+
+    /** L-1 again: paused while it is read, the engine has already said so, and does not say it twice. */
+    @Test fun aPauseWhileTheListOfAPcsSongIsReadIsAPause() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        local.pause()
+        local.onEvent("paused", theirs.uri, 5_000L)
+        main.idle()
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs, tracks[2]))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        assertFalse("the button is on Pause, and nothing plays", local.playWhenReady)
+        val plays = localPlays
+        local.togglePlay()
+        main.idle()
+        assertEquals(plays + 1, localPlays)
+    }
+
+    /** The same lock, for music handed to this phone from another device. */
+    @Test fun aListOfMusicHandedOverKeepsNobodyWaiting() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        val here = projection("").copy(uri = theirs.uri, contextUri = "spotify:playlist:handed", positionMs = 9_000)
+        inTheService("adoptRemoteQueue", here, accountLifecycle.generation)
+        pumpUntil { reads.containsKey("spotify:playlist:handed") }
+        assertFalse(accountMutex.isLocked)
+        read("spotify:playlist:handed").complete(listOf(theirs, tracks[0]))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        assertEquals(2, local.mediaItemCount)
+        assertEquals(9_000L, local.currentPosition)
+    }
+
+    /** And for the name of a song that plays elsewhere. */
+    @Test fun aNameThatDoesNotComeKeepsNobodyWaiting() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        val nameless = projection("pc").copy(uri = "spotify:track:nameless", title = "", artist = "")
+        inTheService("showElsewhere", RemoteConnect.Projection(nameless, RemoteQueue(),
+            dev.lelonio.square.data.SpotifyNetworkPolicy.capture()), accountLifecycle.generation)
+        pumpUntil { reads.containsKey("spotify:track:nameless") }
+        assertFalse(accountMutex.isLocked)
+        read("spotify:track:nameless").complete(listOf(CatalogTrack("spotify:track:nameless", "Its name", "Artist")))
+        pumpUntil { local.isRemotePlayback }
+        assertEquals("Its name", local.mediaMetadata.title.toString())
+    }
+
+    /** Two songs, one after the other: the list of the first is slower, and does not cover that of the second. */
+    @Test fun aSlowListDoesNotCoverTheOneAfterIt() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        val another = CatalogTrack("spotify:track:another", "another", "Artist")
+        aPcStarts(another, "spotify:playlist:another")
+        read("spotify:playlist:another").complete(listOf(another))
+        pumpUntil { local.currentMediaItem?.mediaId == another.uri }
+        read("spotify:playlist:theirs").complete(listOf(theirs))
+        pass(1)
+        assertEquals(another.uri, local.currentMediaItem!!.mediaId)
+    }
+
+    /** Signed out while it is read: nothing of that account is shown. */
+    @Test fun aListReadForAnAccountThatIsGoneIsNotShown() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        accountLifecycle.invalidate()
+        try {
+            read("spotify:playlist:theirs").complete(listOf(theirs))
+            pass(1)
+            assertTrue(queue.items.none { it.uri == theirs.uri })
+        } finally {
+            accountLifecycle.activate()
+        }
+    }
+
+    /** C-6: after the last song Spotify chooses one that is not in the queue, and it does not load. */
+    @Test fun aSongOfSpotifysThatDoesNotLoadIsAskedForAgain() {
+        bindCallbacks()
+        val asked = mutableListOf<String>()
+        local.onUnknownTrack = { asked += it }
+        choose(2, 1_000L)
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[2].uri, 1_000L)
+        local.onEvent("end_of_track", tracks[2].uri, 0L)
+        val theirs = "spotify:track:theirs"
+        local.onEvent("loading", theirs, 0L)
+        local.onEvent("unavailable", theirs, 0L)
+        main.idle()
+        assertEquals("a wheel with no word", NetworkWait.Missing.SONG, NetworkWait.missing.value)
+        handback.clear()
+        asked.clear()
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals(listOf(theirs), asked)
+        assertEquals("the last song does not start over", emptyList<String>(), handback)
+        // Its list has been read: now it has a row, and is loaded.
+        local.adopt(listOf(PlayQueue.Track(theirs, "Theirs", "Artist", durationMs = 60_000, artworkUri = null)),
+            0, 0L, null, "", playing = true)
+        main.idle()
+        assertEquals(listOf("load 0 true 0"), handback)
+        local.onEvent("playing", theirs, 0L)
+        main.idle()
+        assertNull(NetworkWait.missing.value)
+    }
+
+    /** C-6: paused meanwhile, its list comes and nothing plays. */
+    @Test fun aSongOfSpotifysPausedWhileAwaitedStaysPaused() {
+        bindCallbacks()
+        choose(2, 1_000L)
+        local.play()
+        main.idle()
+        local.onEvent("end_of_track", tracks[2].uri, 0L)
+        local.onEvent("loading", "spotify:track:theirs", 0L)
+        local.onEvent("unavailable", "spotify:track:theirs", 0L)
+        local.pause()
+        main.idle()
+        handback.clear()
+        local.adopt(listOf(PlayQueue.Track("spotify:track:theirs", "Theirs", "Artist", durationMs = 60_000, artworkUri = null)),
+            0, 0L, null, "", playing = true)
+        main.idle()
+        assertEquals(emptyList<String>(), handback)
+        assertFalse(local.playWhenReady)
+        local.play()
+        main.idle()
+        assertEquals(listOf("load 0 true 0"), handback)
+    }
+
+    // L-1 (22/12): the engine confirms a pause of music it has. Of a song it is loading, or could not load, it says nothing.
+
+    /** Song 1 has played, so the engine has said that it plays; and the service follows its player, as on a phone. */
+    private fun playingOnLibrespot() {
+        ReflectionHelpers.callInstanceMethod<Player>(service, "attachAirPodsPlayer")
+        firstSongEnds()
+        handback.clear()
+    }
+
+    /** The next song is asked for by the engine itself, with no network to bring it. */
+    private fun theNextIsLoading() {
+        networkHere = false
+        ReflectionHelpers.setField(service, "networkWorks", false)
+        local.onEvent("end_of_track", tracks[1].uri, 0L)
+        local.onEvent("loading", tracks[2].uri, 0L)
+        main.idle()
+        assertTrue(local.playWhenReady)
+    }
+
+    private fun theNextDoesNotLoad() {
+        local.onEvent("unavailable", tracks[2].uri, 0L)
+        main.idle()
+    }
+
+    /** The button says Play, no word of a wait is left, and the next touch of it asks for the song. */
+    private fun assertPausedForGood(asks: String? = "load 2 true 0") {
+        main.idleFor(Duration.ofSeconds(1))
+        assertFalse("the button is still on Pause", local.playWhenReady)
+        assertFalse(local.isLocalPlaybackRequested)
+        assertNull(NetworkWait.missing.value)
+        assertNull(shownTitle)
+        handback.clear()
+        val plays = localPlays
+        local.togglePlay()
+        main.idle()
+        if (asks != null) assertEquals(listOf(asks), handback) else assertEquals("a bare play", plays + 1, localPlays)
+        // Of a song that was refused in the pause, the engine goes to the next, and says so.
+        if (local.playbackState == Player.STATE_READY) local.onEvent("loading", tracks[0].uri, 0L)
+        main.idle()
+        assertTrue("the button does nothing", local.playWhenReady)
+    }
+
+    @Test fun aPauseWhileTheSongCannotLoadIsAPause() {
+        playingOnLibrespot()
+        theNextIsLoading()
+        theNextDoesNotLoad()
+        assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
+        local.togglePlay()
+        assertPausedForGood()
+    }
+
+    /** Still trying: the engine will load it paused, or say later that it could not. */
+    @Test fun aPauseWhileTheSongIsLoadingIsAPause() {
+        playingOnLibrespot()
+        theNextIsLoading()
+        local.togglePlay()
+        assertPausedForGood(asks = null)
+    }
+
+    @Test fun aSongThatFailsAfterThePauseStaysPaused() {
+        playingOnLibrespot()
+        theNextIsLoading()
+        local.togglePlay()
+        main.idle()
+        theNextDoesNotLoad()
+        assertPausedForGood()
+    }
+
+    /** The same with a song this account cannot play. */
+    @Test fun aSongRefusedAfterThePauseStaysPaused() {
+        playingOnLibrespot()
+        theNextIsLoading()
+        local.togglePlay()
+        main.idle()
+        local.onEvent("unavailable", tracks[2].uri, dev.lelonio.square.nativecore.NativeBridge.SONG_UNPLAYABLE)
+        assertPausedForGood(asks = null)
+    }
+
+    /** Pause in the moment between two songs: the first is over, and the word of the second comes after it. */
+    @Test fun aPauseBetweenTwoSongsIsAPause() {
+        playingOnLibrespot()
+        networkHere = false
+        ReflectionHelpers.setField(service, "networkWorks", false)
+        local.onEvent("end_of_track", tracks[1].uri, 0L)
+        main.idle()
+        local.pause()
+        local.onEvent("loading", tracks[2].uri, 0L)
+        local.onEvent("unavailable", tracks[2].uri, 0L)
+        assertPausedForGood()
+    }
+
+    /** C-6: a song of Spotify's own choice, which has no row yet. */
+    @Test fun aPauseWhileSpotifysSongIsAwaitedIsAPause() {
+        ReflectionHelpers.callInstanceMethod<Player>(service, "attachAirPodsPlayer")
+        bindCallbacks()
+        val asked = mutableListOf<String>()
+        local.onUnknownTrack = { asked += it }
+        choose(2, 1_000L)
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[2].uri, 1_000L)
+        local.onEvent("end_of_track", tracks[2].uri, 0L)
+        local.onEvent("loading", "spotify:track:theirs", 0L)
+        local.onEvent("unavailable", "spotify:track:theirs", 0L)
+        main.idle()
+        local.togglePlay()
+        main.idleFor(Duration.ofSeconds(1))
+        assertFalse(local.playWhenReady)
+        assertNull(NetworkWait.missing.value)
+        asked.clear()
+        local.togglePlay()
+        main.idle()
+        assertTrue(local.playWhenReady)
+        assertEquals(listOf("spotify:track:theirs"), asked)
+    }
+
+    /** A list chosen over the music, whose load waits for this device to be the active one: it goes out paused. */
+    @Test fun aPauseWhileTheQueueIsOnItsWayIsAPause() {
+        playingOnLibrespot()
+        choose(0, 0L)
+        local.play()
+        local.pause()
+        main.idle()
+        assertTrue("$handback", handback.none { "true" in it })
+        local.onEvent("loading", tracks[0].uri, 0L)
+        main.idle()
+        assertFalse(local.playWhenReady)
+        local.onEvent("unavailable", tracks[0].uri, 0L)
+        assertPausedForGood("load 0 true 0")
+    }
+
+    /** An engine with nothing in it is given the queue by a Play, and says nothing of the Pause after it. */
+    @Test fun aPauseAfterAPlayOnAnEmptyEngineIsAPause() {
+        playingOnLibrespot()
+        local.onEvent("stopped", "", 0L)
+        main.idle()
+        networkHere = false
+        local.play()
+        main.idle()
+        local.onEvent("loading", tracks[1].uri, 0L)
+        main.idle()
+        local.togglePlay()
+        main.idle()
+        local.onEvent("unavailable", tracks[1].uri, 0L)
+        assertPausedForGood("load 1 true 1000")
+    }
+
+    /** The headset taken off, or another app that takes the output for good, pause it by another road. */
+    @Test fun headphonesTakenOffWhileTheSongCannotLoadAreAPause() {
+        playingOnLibrespot()
+        theNextIsLoading()
+        theNextDoesNotLoad()
+        context.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        assertPausedForGood()
+    }
+
+    @Test fun anotherAppsMusicWhileTheSongIsLoadingIsAPause() {
+        playingOnLibrespot()
+        theNextIsLoading()
+        focusListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        main.idle()
+        theNextDoesNotLoad()
+        assertPausedForGood()
+    }
+
+    /** A call is a pause for the button as well, and after it the wait goes on with the button on Pause. */
+    @Test fun aCallWhileTheSongIsLoadingGivesTheButtonBack() {
+        playingOnLibrespot()
+        theNextIsLoading()
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        assertFalse(local.playWhenReady)
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        main.idle()
+        assertTrue(local.playWhenReady)
+        assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
+    }
+
+    /** The account's last song, taken here with no network: a Play that nothing answers can be taken back too. */
+    @Test fun aPauseWhileTheAccountsSongIsTakenHereIsAPause() {
+        ReflectionHelpers.callInstanceMethod<Player>(service, "attachAirPodsPlayer")
+        bindCallbacks()
+        local.showAccountLast(RemotePlayback(
+            "", "", "spotify:track:theirs", "Song", "Artist", "", "", "", 7_000, 60_000,
+            playing = false, shuffle = false, repeatContext = false, repeatTrack = false,
+        ))
+        assertEquals("spotify:track:theirs", local.currentMediaItem!!.mediaId)
+        local.togglePlay()
+        main.idle()
+        assertTrue(local.playWhenReady)
+        local.togglePlay()
+        main.idle()
+        assertFalse("the button is still on Pause", local.playWhenReady)
+        assertEquals("spotify:track:theirs", local.currentMediaItem!!.mediaId)
+        local.togglePlay()
+        main.idle()
+        assertTrue(local.playWhenReady)
+    }
+
+    /** What the engine says when it takes a load: whose request it is, and that it sounds. */
+    private fun engineTakes(request: String, at: Long) {
+        loadNonce?.let {
+            local.onEvent("playback_restore_bound", """{"nonce":"$it","request":"$request"}""", 0L)
+        }
+        local.onEvent("playback_request", request, 0L)
+        local.onEvent("playing", local.currentMediaItem!!.mediaId, at)
+        main.idle()
+    }
+
+    /** B-11: a song cut short by the network, and asked for again from the same place, is one listen. */
+    @Test fun aSongAskedForAgainIsTheSameListen() {
+        bindCallbacks()
+        choose()
+        local.play()
+        main.idle()
+        engineTakes("request 1", 1_000L)
+        val listen = checkNotNull(local.listeningOccurrence.id)
+        for (tryAgain in listOf<() -> Unit>(
+            { local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED) },
+            { local.pause(); local.play() },
+        )) {
+            handback.clear()
+            doesNotLoad()
+            tryAgain()
+            main.idle()
+            assertEquals(1, handback.size)
+            engineTakes("request after $handback ${loads}", 1_000L)
+            assertEquals(listen, local.listeningOccurrence.id)
+            assertFalse("read back from what was saved", local.listeningOccurrence.restored)
+        }
+        // The same song chosen anew is another.
+        choose()
+        local.play()
+        main.idle()
+        engineTakes("request of the listener's", 1_000L)
+        assertTrue(listen != local.listeningOccurrence.id)
+    }
+
+    /** B-15: a PC's song is on screen, and its place is not that of the song this phone was left at. */
+    @Test fun thePlaceOfAPcsSongIsNotSavedOnThisPhonesOwn() {
+        choose(at = 42_000L)
+        main.idle()
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "savePlayback")
+        assertEquals(42_000L, store.load()?.positionMs)
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "observeForSaving")
+        local.showRemote(RemotePlayback(
+            "pc", "PC", "spotify:track:theirs", "Song", "Artist", "", "", "", 7_000, 60_000,
+            playing = true, shuffle = false, repeatContext = false, repeatTrack = false,
+        ))
+        main.idleFor(Duration.ofSeconds(25))
+        assertTrue(local.isPlaying)
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "savePlayback")
+        store.sync()
+        assertEquals(1, store.load()?.index)
+        assertEquals(42_000L, store.load()?.positionMs)
+    }
+
+    // ------------------------------------------------------------------ sequences at random
+
+    /**
+     * A Soloist that behaves as one is known to, in steps of 200 ms: with no
+     * network it plays what it has in memory, runs dry, says one of the words
+     * it may say then, and goes on by itself, or lets the song go, or neither,
+     * once the network is back. It takes the app's commands from its channel
+     * and from the account, and has a volume of its own that a PC can see.
+     */
+    private inner class ActingSoloist(private val dice: java.util.Random) {
+        private val songMs = 200_000L
+        private val gaveUp = -2L
+        val whenDry = listOf("buffering", "paused", "idle")[dice.nextInt(3)]
+        val goesOn = dice.nextBoolean()
+        val signsOut = dice.nextInt(3) == 0
+        val letsGo = dice.nextInt(4) == 0
+        val hasTheNext = dice.nextBoolean()
+
+        /** Whether this phone's network brings anything, whatever Android says of it. */
+        @Volatile var reached = true
+            private set
+        @Volatile private var over = false
+        @Volatile private var step = 0L
+
+        var song = 3
+            private set
+        private var at = 5_000L
+        private var memoryTo = 60_000L
+        private var status = "playing"
+        private var signedIn = true
+        private var lost = false
+        private var pcWantsIt = false
+        private var dryAt = -1L
+        private var backAt = -1L
+        private var runs = 1
+        private var signsInAt = -1L
+        private var read = 0
+        private val now get() = step * 200
+
+        /** What a PC sees of the phone's volume. */
+        var volume = 0
+            private set
+        var heardMs = 0L
+            private set
+        val story = StringBuilder()
+        fun note(what: String) { story.append("\n   ${now / 1000.0}s $what") }
+
+        /** Its sound gets out of the phone. */
+        val sounds get() = status == "playing" && !lost && (reached || at < memoryTo) &&
+            !ReflectionHelpers.getField<Boolean>(link.soloist.audioBridge, "focusBlocked") && phone.engine.mayBeHeard()
+        val seenByAPc get() = reached && signedIn && !lost
+
+        /** A Play is on its way through the account. */
+        @Volatile var asked = false
+            private set
+
+        /** It gets there: with a dead network it hangs for eight seconds, and fails. */
+        fun reachedByAPlay(): Boolean {
+            if (!networkHere) return false
+            val since = step
+            asked = true
+            while (!reached && step - since < 40 && networkHere && !over) Thread.sleep(1)
+            asked = false
+            return reached
+        }
+
+        private fun item() = """"item":{"uri":"${playlist[song].uri}","decorations":{"playback":{"duration_ms":200000}}}"""
+        fun says() = phone.says("""{"type":"playback_state","status":"$status","volume":$volume,${if (lost) "" else item() + ","}""" +
+            """"position":{"position_ms":$at,"timestamp_ms":${System.currentTimeMillis()},"speed":${if (status == "playing") 1 else 0}}}""")
+        fun changes() {
+            phone.says("""{"type":"track_changed",${item()}}""")
+            phone.says("""{"type":"playback_changed","status":"$status"}""")
+        }
+        private fun becomes(what: String) { status = what; phone.says("""{"type":"playback_changed","status":"$status"}""") }
+        private fun signs(on: Boolean) { signedIn = on; phone.says("""{"type":"auth_state","logged_in":$on,"is_active":true}""") }
+
+        private fun goesTo(index: Int, from: Long = 0) {
+            song = index
+            at = from
+            lost = false
+            dryAt = -1
+            memoryTo = if (reached || hasTheNext) songMs else 0L
+            status = if (at < memoryTo) "playing" else "buffering"
+            changes()
+        }
+
+        fun network(on: Boolean) {
+            if (reached == on) return
+            reached = on
+            if (on) backAt = now + 1_000 + dice.nextInt(2_500)
+            else {
+                backAt = -1
+                memoryTo = minOf(songMs, at + if (dice.nextBoolean()) songMs else 8_000L)
+                if (signsOut) signs(false)
+            }
+        }
+
+        /** A PC takes the music: Soloist hears of it as soon as it can. */
+        fun pcTakesIt() {
+            pcWantsIt = true
+            if (reached) leavesItToThePc()
+        }
+        private fun leavesItToThePc() {
+            pcWantsIt = false
+            lost = true
+            status = "idle"
+            phone.says("""{"type":"playback_state","status":"idle","is_active":false}""")
+        }
+
+        /** Somebody turns the phone's volume from a PC, which has the one Soloist last said. */
+        fun volumeFromAPc(percent: Int) {
+            volume = percent
+            phone.says("""{"type":"volume_changed","volume":$percent}""")
+        }
+
+        fun obeys() {
+            while (read < phone.sent.size) {
+                val command = phone.sent[read++]
+                fun number(name: String) = Regex("$name\":(\\d+)").find(command)!!.groupValues[1].toLong()
+                when {
+                    "get_state" in command -> says()
+                    "set_volume" in command -> { volume = number("volume").toInt(); phone.says("""{"type":"volume_changed","volume":$volume}""") }
+                    lost -> Unit
+                    "\"pause\"" in command -> { dryAt = -1; if (status != "idle") becomes("paused") }
+                    "\"play\"" in command -> if (status != "idle") { dryAt = -1; becomes(if (reached || at < memoryTo) "playing" else "buffering") }
+                    "\"seek\"" in command -> at = number("position_ms")
+                    "skip_next" in command -> if (song < playlist.lastIndex) goesTo(song + 1)
+                    "skip_prev" in command -> if (song > 0) goesTo(song - 1)
+                }
+            }
+            while (true) {
+                val play = requests.poll() ?: break
+                val uri = play.uris[play.index]
+                note("Play of $uri at ${play.positionMs}")
+                goesTo(playlist.indexOfFirst { it.uri == uri }, play.positionMs)
+                if (play.paused) becomes("paused")
+                says()
+            }
+        }
+
+        /** The app has started it anew: it has no song, and signs in as soon as it can. */
+        private fun isAnew() {
+            runs = phone.processes.size
+            lost = true
+            status = "idle"
+            signedIn = false
+            signsInAt = now + 1_500
+        }
+
+        fun lives() {
+            step++
+            if (phone.processes.size != runs) isAnew()
+            if (reached && signsInAt in 0..now) {
+                signsInAt = -1
+                if (!signedIn) signs(true)
+            }
+            if (backAt in 0..now) {
+                backAt = -1
+                memoryTo = songMs
+                if (!signedIn) signs(true)
+                when {
+                    pcWantsIt -> return leavesItToThePc()
+                    dice.nextInt(3) == 0 && status == "buffering" -> { becomes("paused"); says() }
+                    letsGo && status != "playing" -> becomes("idle")
+                    goesOn && (status == "buffering" || dryAt == gaveUp) -> { dryAt = -1; becomes("playing"); says() }
+                }
+            }
+            when {
+                lost -> Unit
+                status == "playing" && (reached || at < memoryTo) -> {
+                    at += 200
+                    if (sounds) { musicGoesOut(); heardMs += 200 }
+                    if (at >= songMs) if (song < playlist.lastIndex) goesTo(song + 1) else becomes("idle")
+                }
+                status == "playing" -> { dryAt = now; becomes("buffering") }
+                status == "buffering" && dryAt >= 0 && now - dryAt > 3_000 && !reached -> {
+                    dryAt = gaveUp
+                    if (whenDry != "buffering") { becomes(whenDry); says() }
+                }
+            }
+            obeys()
+        }
+
+        fun ends() { over = true }
+
+        override fun toString() = "Soloist's own word: $status on n$song${if (lost) ", lost" else ""}${if (signedIn) "" else ", signed out"}, " +
+            "heard=$sounds runs=${phone.processes.size}"
+    }
+
+    /**
+     * librespot as player.rs and spirc.rs have it, in steps of 200 ms. It says
+     * what it does and no more: a pause is confirmed only of music it has. Of
+     * a song it is loading it keeps the pause for when it has it, and of one it
+     * could not load it says nothing, nor does a bare play do anything there
+     * (L-1). It tries three times, says so each time, and then stays on it.
+     */
+    private inner class ActingLibrespot(private val songMs: Long, private val reached: () -> Boolean) {
+        private var uris = emptyList<String>()
+        private var index = -1
+        private var at = 0L
+        private var memoryTo = 0L
+        private var tries = 0
+        private var steps = 0
+        private var starts = false
+        private var backAt = -1
+        var state = "empty"
+            private set
+
+        /** Its Connect device, gone a while after the network and back with the session a moment after it. */
+        var hasADevice = true
+            private set
+        val sounds get() = state == "playing"
+        val song get() = uris.getOrNull(index)
+        private val here get() = song in copiesHere || reached()
+        var copiesHere = emptyList<String>()
+
+        private fun says(what: String, position: Long = 0L) { local.onEvent(what, song.orEmpty(), position); main.idle() }
+
+        /** Paused when Soloist was heard, behind which it is parked. */
+        fun isParked(all: List<String>, which: Int, position: Long) {
+            uris = all
+            index = which
+            at = position
+            state = "paused"
+            says("paused", at)
+        }
+
+        fun load(all: List<String>, which: Int, play: Boolean, position: Long) {
+            uris = all
+            goesTo(which, play, position)
+        }
+
+        private fun goesTo(which: Int, play: Boolean, position: Long) {
+            index = which
+            at = position
+            starts = play
+            tries = 0
+            loads()
+        }
+
+        private fun loads() {
+            state = "loading"
+            steps = 0
+            says("loading")
+        }
+
+        fun play() {
+            starts = true
+            if (state == "paused") { state = "playing"; says("playing", at) }
+        }
+
+        fun pause() {
+            starts = false
+            if (state == "playing") { state = "paused"; says("paused", at) }
+        }
+
+        /** The Connect device's own Next and Previous: a song that was playing, or was to, goes on as such. */
+        fun steps(forward: Boolean) {
+            val to = index + if (forward) 1 else -1
+            if (hasADevice && to in uris.indices) goesTo(to, starts, 0L)
+        }
+
+        fun lives() {
+            steps++
+            if (reached()) {
+                if (!hasADevice && backAt < 0) backAt = steps + 10
+                if (backAt in 0..steps) {
+                    backAt = -1
+                    hasADevice = true
+                    local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+                    main.idle()
+                }
+            } else {
+                backAt = -1
+                if (steps > 25) hasADevice = false
+            }
+            // Stopped by the app, for good.
+            if (local.playbackState == Player.STATE_IDLE && state != "loading") state = "empty"
+            when (state) {
+                "loading" -> if (here && steps >= 5) {
+                    state = if (starts) "playing" else "paused"
+                    memoryTo = if (song in copiesHere) songMs else minOf(songMs, at + 20_000L)
+                    says(state, at)
+                } else if (steps >= 10) if (++tries < 3) loads() else {
+                    state = "stays there"
+                    says("unavailable")
+                }
+                "playing" -> {
+                    if (here) memoryTo = minOf(songMs, maxOf(memoryTo, at + 20_000L))
+                    at += 200
+                    if (steps % 5 == 0) says("position", at)
+                    when {
+                        at >= songMs -> ends()
+                        // A stream that runs out early is loaded again, from there.
+                        at >= memoryTo -> { tries = 0; loads() }
+                    }
+                }
+            }
+        }
+
+        private fun ends() {
+            state = "stays there"
+            says("end_of_track")
+            // The app may have answered already, with a song of its own ([hasADevice]).
+            if (state != "stays there" || !hasADevice) return
+            if (index < uris.lastIndex || local.repeatMode == Player.REPEAT_MODE_ALL) goesTo((index + 1) % uris.size, play = true, position = 0L)
+            else { state = "empty"; local.onEvent("stopped", "", 0L); main.idle() }
+        }
+
+        override fun toString() = "librespot's own word: $state on ${song?.substringAfterLast(':')}${if (hasADevice) "" else ", no device"}"
+    }
+
+    /** The service, an [ActingSoloist], an [ActingLibrespot], the phone's volume, and what must never be. */
+    private inner class Sequence(private val seed: Long) {
+        private val dice = java.util.Random(seed)
+        private val soloist = ActingSoloist(dice)
+        private var wrong: String? = null
+        private var call: AudioManager.OnAudioFocusChangeListener? = null
+        private var twoFor = 0
+        private var otherSongFor = 0
+        private var wanted = true
+        private val button = ButtonWatch { never(it) }
+
+        /** The songs that are on the phone: none, most times. */
+        private val copies = playlist.filter { dice.nextInt(3) == 0 }.takeIf { dice.nextInt(3) == 0 }.orEmpty().map { it.uri }
+
+        private val volumes = context.getSystemService(AudioManager::class.java)
+        private val loudest = volumes.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        private val volume get() = volumes.getStreamVolume(AudioManager.STREAM_MUSIC)
+        private val bridge = dev.lelonio.square.playback.soloist.SoloistVolumeBridge(context, phone.engine,
+            dev.lelonio.square.playback.soloist.SoloistAudio(context))
+        private var level = 0
+        private var raisedTo = 0
+        private var raisedFor = 0
+
+        private fun never(what: String) { if (wrong == null) { wrong = what; soloist.note("!!! $what") } }
+        private val librespot = ActingLibrespot(200_000L) { networkHere && soloist.reached }
+        private val librespotPlays get() = librespot.sounds
+        private val sounds: Boolean get() {
+            val before = soloist.heardMs
+            fun now() = librespotPlays || soloist.heardMs > before
+            repeat(10) { step() }
+            // Between two songs, a moment longer.
+            repeat(15) { if (!now()) step() }
+            return now()
+        }
+
+        private fun step() {
+            soloist.lives()
+            main.idleFor(Duration.ofMillis(200))
+            phone.scope.testScheduler.advanceTimeBy(200)
+            phone.scope.runCurrent()
+            Thread.sleep(1) // Soloist's commands leave from a thread of their own
+            main.idle()
+            soloist.obeys()
+            main.idle()
+            librespot.lives()
+            val handover = ReflectionHelpers.getField<Any?>(service, "soloistTrial") != null
+            twoFor = if (librespotPlays && soloist.sounds && !handover) twoFor + 1 else 0
+            if (twoFor > 10) never("two musics")
+            val shown = front.currentMediaItem?.mediaId
+            // While the account is being asked for the new song, over a network that brings nothing, the one before goes on.
+            otherSongFor = if (front !== local && soloist.sounds && !soloist.asked && shown != playlist[soloist.song].uri) otherSongFor + 1 else 0
+            if (otherSongFor > 25) never("$shown on the screen, ${playlist[soloist.song].uri} in the ears")
+            val louder = volume > level
+            if (louder && (raisedFor == 0 || volume > raisedTo)) never("the volume went from $level to $volume by itself")
+            level = volume
+            if (raisedFor > 0) raisedFor--
+            if (front === local) button.looks(wanted && call == null, librespot.sounds) else button.forgets()
+            tells()
+        }
+
+        /** For whoever reads the story of one that fell. */
+        private fun tells() {
+            val word = "${if (front === local) "librespot" else "Soloist"} in front, on ${front.currentMediaItem?.mediaId?.substringAfterLast(':')}, " +
+                "wants=${front.playWhenReady} missing=${NetworkWait.missing.value}; ${if (front === local) "$librespot; " else ""}$soloist, volume $volume"
+            if (word != told) soloist.note("     $word")
+            told = word
+        }
+        private var told = ""
+
+        private fun starts() {
+            ReflectionHelpers.setField(link, "isDownloaded", { uri: String -> uri in copies })
+            bindCallbacks()
+            librespot.copiesHere = copies
+            acting = librespot
+            librespot.isParked(tracks.map { it.uri }, 1, 1_000L)
+            level = volume
+            bridge.start()
+            front.setMediaItems(playlist.map { it.toQueueItem("spotify:playlist:long", asContext = true) }, 3, 5_000L)
+            front.play()
+            main.idle()
+            pumpUntil { requests.isNotEmpty() }
+            requests.clear()
+            accountTakesMs = 300
+            accountReached = { networkHere && soloist.reached }
+            playReached = soloist::reachedByAPlay
+            soloist.changes()
+            soloist.says()
+            main.idle()
+            soloist.note("dry=${soloist.whenDry} goesOn=${soloist.goesOn} signsOut=${soloist.signsOut} letsGo=${soloist.letsGo} hasTheNext=${soloist.hasTheNext} copies=$copies")
+        }
+
+        private fun ends() {
+            acting = null
+            soloist.ends()
+            bridge.stop()
+            accountReached = { true }
+            playReached = null
+        }
+
+        private fun network(what: Int) {
+            when (what) {
+                0 -> { soloist.note("no network"); soloist.network(false); networkIs(nothing) }
+                1 -> { soloist.note("mobile data"); networkIs(mobile); soloist.network(true) }
+                2 -> { soloist.note("the Wi-Fi"); networkIs(wifi); soloist.network(true) }
+                else -> { soloist.note("the network brings nothing, and Android does not know"); soloist.network(false) }
+            }
+            theServiceIsTold()
+        }
+
+        private fun callComes() {
+            soloist.note("a call")
+            call = focusListener.also { it.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) }
+        }
+
+        private fun callEnds() {
+            val listener = call ?: return
+            soloist.note("the call ends")
+            call = null
+            listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        }
+
+        private fun somebodyTurnsTheVolume() {
+            val to = dice.nextInt(loudest) + 1
+            when (dice.nextInt(3)) {
+                0 -> { soloist.note("the keys: $to"); volumes.setStreamVolume(AudioManager.STREAM_MUSIC, to, 0) }
+                1 -> {
+                    // Android goes to the headphones' own volume, and says nothing of it.
+                    soloist.note("other headphones: $to")
+                    shadowOf(volumes).setStreamVolume(to)
+                    shadowOf(volumes).addOutputDevice(org.robolectric.shadows.AudioDeviceInfoBuilder.newBuilder()
+                        .setType(android.media.AudioDeviceInfo.TYPE_USB_HEADSET).build(), true)
+                }
+                else -> {
+                    if (!soloist.seenByAPc) return
+                    val percent = dice.nextInt(101)
+                    soloist.note("a PC turns it from ${soloist.volume} to $percent, phone at $volume")
+                    if (percent > soloist.volume) {
+                        raisedTo = dev.lelonio.square.playback.soloist.SoloistVolume.indexFor(percent, loudest)
+                        raisedFor = 25
+                    }
+                    soloist.volumeFromAPc(percent)
+                    return
+                }
+            }
+            context.contentResolver.notifyChange(android.provider.Settings.System.CONTENT_URI, null)
+            level = volume
+            raisedFor = 0
+        }
+
+        /** Whatever has happened, forty seconds of peace put it right. */
+        private fun peace() {
+            callEnds()
+            accountAnswers = true
+            network(1)
+            soloist.note("peace")
+            repeat(200) { step() }
+        }
+
+        /** The listener, the network, the telephone and the account do as they like; then there is peace. Four times. */
+        fun anythingHappens(): String? = played {
+            repeat(4) {
+                repeat(2 + dice.nextInt(7)) {
+                    when (dice.nextInt(18)) {
+                        0, 1 -> network(0)
+                        2 -> network(1)
+                        3 -> network(2)
+                        4, 5 -> network(3)
+                        6 -> if (call == null) { soloist.note("Pause"); wanted = false; sessionPlayer.pause() }
+                        7, 8 -> if (call == null) { soloist.note("Play"); wanted = true; sessionPlayer.play() }
+                        9 -> if (call == null && wanted && sessionPlayer.hasNextMediaItem()) {
+                            soloist.note("Next")
+                            if (front is SoloistPlayer && dice.nextInt(3) != 0) inOrder()
+                            sessionPlayer.seekToNextMediaItem()
+                        }
+                        10, 11 -> if (call == null && wanted) callComes()
+                        12 -> callEnds()
+                        13 -> { accountAnswers = dice.nextInt(3) != 0; soloist.note("the account answers: $accountAnswers") }
+                        14 -> { accountTakesMs = listOf(300L, 1_500L, 4_000L)[dice.nextInt(3)]; soloist.note("in $accountTakesMs ms") }
+                        15, 16 -> somebodyTurnsTheVolume()
+                    }
+                    main.idle()
+                    repeat(1 + dice.nextInt(30)) { step() }
+                    if (wrong != null) return@played
+                }
+                peace()
+                val heard = sounds
+                val listOver = soloist.song == playlist.lastIndex || !front.hasNextMediaItem()
+                if (wanted && !heard && !listOver) never("silence, with the music wanted")
+                if (!wanted && heard) never("music, after a pause")
+                if (wrong != null) return@played
+            }
+        }
+
+        /** Nobody touches the phone any more, and somewhere in there a PC takes the music. It keeps it. */
+        fun aPcTakesTheMusic(): String? = played {
+            val then = 1 + dice.nextInt(8)
+            repeat(10) { turn ->
+                if (turn == then) {
+                    if (front === local) return@played // the music was librespot's: another story, for other tests
+                    soloist.note("a PC takes the music")
+                    soloist.pcTakesIt()
+                    pcIsNamed(playing = true)
+                    handback.clear()
+                }
+                when (dice.nextInt(9)) {
+                    0, 1 -> network(0)
+                    2, 3 -> network(1)
+                    4 -> network(3)
+                    5 -> if (call == null) callComes()
+                    6 -> callEnds()
+                }
+                main.idle()
+                repeat(1 + dice.nextInt(40)) { step() }
+            }
+            peace()
+            if (sounds || handback.any { "true" in it }) never("the PC's music was taken back")
+        }
+
+        private fun played(what: () -> Unit): String? {
+            try { starts(); what() } finally { ends() }
+            return wrong?.let { "sequence $seed: $it${soloist.story}" }
+        }
+    }
+
+    /** What the network's own callback tells the service on a phone. */
+    private fun theServiceIsTold() {
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "onNetworkWorks",
+            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, networkHere))
+        main.idle()
+    }
+
+    /** The button tells the truth: a pause is on it within three seconds, with no word of a wait, and so is a Play. */
+    private inner class ButtonWatch(private val never: (String) -> Unit) {
+        private var pausedFor = 0
+        private var playingFor = 0
+        private var silentFor = 0
+        fun forgets() { pausedFor = 0; playingFor = 0; silentFor = 0 }
+        fun looks(wanted: Boolean, sounds: Boolean) {
+            pausedFor = if (!wanted && (front.playWhenReady || NetworkWait.missing.value != null)) pausedFor + 1 else 0
+            silentFor = if (front.isPlaying && !sounds) silentFor + 1 else 0
+            playingFor = if (sounds && !front.playWhenReady) playingFor + 1 else 0
+            if (pausedFor > 15) never("paused, and the button says that it plays (missing=${NetworkWait.missing.value})")
+            if (silentFor > 15) never("the button says that it plays, and nothing sounds")
+            if (playingFor > 15) never("music, with the button on Play")
+        }
+    }
+
+    /**
+     * librespot alone, with no Soloist: short songs, so that most of what
+     * happens happens between two of them, where the engine says nothing of a
+     * pause. The listener has only the button, and touches it when it does not
+     * say what they want (L-1, 22/12).
+     */
+    private inner class LibrespotSequence(private val seed: Long) {
+        private val dice = java.util.Random(seed)
+        private var reached = true
+        private var step = 0
+        private var wrong: String? = null
+        private var wanted = true
+        private var call: AudioManager.OnAudioFocusChangeListener? = null
+        private val story = StringBuilder()
+        private var told = ""
+        private val button = ButtonWatch(::never)
+        private val engine = ActingLibrespot(15_000L) { networkHere && reached }
+        private fun note(what: String) { story.append("\n   ${step / 5.0}s $what") }
+        private fun never(what: String) { if (wrong == null) { wrong = what; note("!!! $what") } }
+
+        private fun step() {
+            step++
+            main.idleFor(Duration.ofMillis(200))
+            engine.lives()
+            button.looks(wanted && call == null, engine.sounds)
+            val word = "on ${front.currentMediaItem?.mediaId?.substringAfterLast(':')}, the button=${if (front.playWhenReady) "Pause" else "Play"} " +
+                "state=${front.playbackState} missing=${NetworkWait.missing.value}; $engine"
+            if (word != told) note("     $word")
+            told = word
+        }
+
+        private fun network(android: Boolean, brings: Boolean) {
+            note("Android says ${if (android) "a network" else "no network"}, and it brings ${if (brings) "music" else "nothing"}")
+            networkHere = android
+            reached = brings
+            theServiceIsTold()
+        }
+
+        /** The button is touched when it does not say what is wanted. */
+        private fun wants(music: Boolean) {
+            note(if (music) "Play" else "Pause")
+            wanted = music
+            if (front.playWhenReady != music) sessionPlayer.togglePlay()
+        }
+
+        private fun callEnds() {
+            val listener = call ?: return
+            note("the call ends")
+            call = null
+            listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        }
+
+        fun anythingHappens(): String? {
+            observeSoloist()
+            bindCallbacks()
+            accountReached = { networkHere && reached }
+            engine.copiesHere = playlist.filter { dice.nextInt(4) == 0 }.map { it.uri }
+            acting = engine
+            try {
+                val list = List(12) { playlist[it % playlist.size] }
+                local.setMediaItems(list.map { it.toQueueItem("spotify:playlist:long", asContext = true) }, 0, 0L)
+                local.repeatMode = Player.REPEAT_MODE_ALL
+                sessionPlayer.play()
+                main.idle()
+                note("copies=${engine.copiesHere}")
+                repeat(10) { step() }
+                repeat(5) {
+                    repeat(2 + dice.nextInt(7)) {
+                        when (dice.nextInt(15)) {
+                            0, 1, 2 -> network(android = false, brings = false)
+                            3 -> network(android = true, brings = true)
+                            4 -> network(android = true, brings = false)
+                            5, 6, 7 -> if (call == null) wants(false)
+                            8, 9 -> if (call == null) wants(true)
+                            10 -> if (call == null && sessionPlayer.hasNextMediaItem()) { note("Next"); sessionPlayer.seekToNextMediaItem() }
+                            11 -> if (call == null && wanted) {
+                                note("a call")
+                                call = focusListener.also { it.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) }
+                            }
+                            12 -> callEnds()
+                            13 -> if (call == null && wanted) {
+                                note("the headphones are taken off")
+                                wanted = false
+                                context.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+                            }
+                            14 -> { accountAnswers = dice.nextInt(3) != 0; note("the account answers: $accountAnswers") }
+                        }
+                        main.idle()
+                        repeat(1 + dice.nextInt(30)) { step() }
+                        if (wrong != null) return@repeat
+                    }
+                    callEnds()
+                    accountAnswers = true
+                    network(android = true, brings = true)
+                    // What is wanted now, asked for as anybody would: with the button.
+                    if (dice.nextInt(3) == 0) wants(true)
+                    note("peace")
+                    repeat(150) { step() }
+                    var heard = false
+                    repeat(15) { step(); heard = heard || engine.sounds }
+                    if (wanted && !heard) never("silence, with the music wanted")
+                    if (!wanted && heard) never("music, after a pause")
+                    if (wrong != null) return@anythingHappens told()
+                }
+            } finally {
+                acting = null
+                accountReached = { true }
+            }
+            return told()
+        }
+
+        private fun told() = wrong?.let { "librespot, sequence $seed: $it$story" }
+    }
+
+    private fun librespotSequence(seed: Long) = assertNull(LibrespotSequence(seed).anythingHappens())
+    @Test fun librespotSequence1() = librespotSequence(1)
+    @Test fun librespotSequence2() = librespotSequence(2)
+
+    /** These fell before L-1 was put right: a button on Pause for good, with a word of a wait and without, and silence. */
+    @Test fun librespotSequence9() = librespotSequence(9)
+    @Test fun librespotSequence13() = librespotSequence(13)
+    @Test fun librespotSequence14() = librespotSequence(14)
+    @Test fun librespotSequence16() = librespotSequence(16)
+    @Test fun librespotSequence18() = librespotSequence(18)
+    @Test fun librespotSequence25() = librespotSequence(25)
+    @Test fun anotherLibrespotSequence() = librespotSequence(java.lang.Long.getLong("sequence", 11L))
+
+    /**
+     * The network, calls, Play, Pause, Next, a slow account, the volume keys and
+     * a PC's slider, in any order. Never silence with the music wanted and a
+     * network to bring it, never two musics, never a song on the screen and
+     * another in the ears, never a volume that goes up with nobody turning it up,
+     * never music after a pause (D-1, 22/12: found by the reviewer in this way).
+     *
+     * The same sequences each time, a minute in all. For others, by hand:
+     * `-Dsequence=<number>` with [anotherSequence] and [anotherPcSequence]; the
+     * message of one that falls tells its story. What is not here: a step that
+     * Soloist does not take (D-7).
+     */
+    private fun sequence(seed: Long) = leavingHome { assertNull(Sequence(seed).anythingHappens()) }
+    private fun pcSequence(seed: Long) = leavingHome { assertNull(Sequence(seed).aPcTakesTheMusic()) }
+
+    @Test fun sequence1() = sequence(1)
+    @Test fun sequence2() = sequence(2)
+    @Test fun sequence3() = sequence(3)
+    @Test fun sequence4() = sequence(4)
+    @Test fun sequence5() = sequence(5)
+    @Test fun sequence6() = sequence(6)
+    @Test fun sequence7() = sequence(7)
+    @Test fun sequence8() = sequence(8)
+    @Test fun sequence9() = sequence(9)
+    @Test fun sequence10() = sequence(10)
+    @Test fun sequence11() = sequence(11)
+
+    /** These fell before: D-1 in the first three, D-2 in the next, D-4 in the last. */
+    @Test fun sequence114() = sequence(114)
+    @Test fun sequence281() = sequence(281)
+    @Test fun sequence331() = sequence(331)
+    @Test fun sequence59() = sequence(59)
+    @Test fun sequence73() = sequence(73)
+    @Test fun sequence376() = sequence(376)
+    @Test fun sequence1031() = sequence(1_031)
+
+    /** And these: Soloist that starts over with nothing playing, in a call or before a Play, and a network that blinks. */
+    @Test fun sequence28() = sequence(28)
+    @Test fun sequence1153() = sequence(1_153)
+    @Test fun sequence30328() = sequence(30_328)
+
+    @Test fun pcSequence1() = pcSequence(1)
+    @Test fun pcSequence2() = pcSequence(2)
+    @Test fun pcSequence3() = pcSequence(3)
+    @Test fun pcSequence4() = pcSequence(4)
+    @Test fun pcSequence5() = pcSequence(5)
+    @Test fun pcSequence6() = pcSequence(6)
+    @Test fun pcSequence7() = pcSequence(7)
+    @Test fun pcSequence8() = pcSequence(8)
+
+    @Test fun anotherSequence() = sequence(java.lang.Long.getLong("sequence", 12L))
+    @Test fun anotherPcSequence() = pcSequence(java.lang.Long.getLong("sequence", 9L))
 }

@@ -11,6 +11,7 @@ import dev.lelonio.square.airpods.runtime.lifecycle.*
 import dev.lelonio.square.airpods.runtime.storage.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -134,6 +135,10 @@ class S25DiscoveryTest {
                 if (scenario == Scenario.Unknown) {
                     f.transport.deliver(HostProtocolWire.INFORMATION.replace("41 33 30 36 33", "41 39 39 39 39"))
                     f.await("unknown identity retired") { !owner.hasAdmission() }
+                    runBlocking {
+                        assertNotNull("said when it happens", withTimeoutOrNull(2_000) { owner.unsupportedModels.first() })
+                        assertNull("once, not for good", withTimeoutOrNull(200) { owner.unsupportedModels.first() })
+                    }
                     destroyService()
                     f.await("released") { f.transport.closed }
                     assertNull(automaticPair(owner.store.snapshot().getOrThrow(), facts.connectedAudio()))

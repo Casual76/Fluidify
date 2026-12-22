@@ -188,6 +188,8 @@ class SoloistPlayer(
     private val retiredPlays: RetiredSoloistPlays = RetiredSoloistPlays(),
     /** A local copy is required by the current network and download preference. */
     private val preferDownload: (String) -> Boolean = { false },
+    /** Whether Android has a working network now: without one, Soloist stops only because it has no more music. */
+    private val networkPresent: () -> Boolean = { true },
 ) : SimpleBasePlayer(looper) {
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val queue = SoloistQueue<MediaItem> { it.mediaId }.also { it.manual = ::isManual }
@@ -208,7 +210,8 @@ class SoloistPlayer(
     private class Start(
         @Volatile var request: SoloistPlayRequest,
         val generation: Long,
-        private val initialTicket: Long,
+        /** The channel it was asked on; [NO_CHANNEL] until there is one (a song chosen while Soloist reconnects). */
+        @Volatile var initialTicket: Long,
         /** The chosen occurrence, whatever Soloist says meanwhile. */
         val item: MediaItem?,
         /** The song in front before this Play: its late echoes are not the new one's. */
@@ -244,6 +247,8 @@ class SoloistPlayer(
         /** Soloist's stop while the song was still to be heard: noise of the
          * start, unless music turns out to have been there. */
         var stop: SoloistEvent? = null
+        /** For how long there had been no music then: the stop is told again later ([watchStart]). */
+        var stopQuietMs = 0L
     }
     @Volatile private var selection: Start? = null
     private val starting get() = selection?.takeUnless { it.confirmed }
@@ -350,6 +355,115 @@ class SoloistPlayer(
     val resumeOnHandback: Boolean get() = resumePending && !runCatching { musicElsewhere() }.getOrDefault(true)
     private var lastTransport: Boolean? = null
     private var settledNote = ""
+
+    /** What was asked of the list while the channel was down, to be done once it is back. */
+    private val whenBack = mutableListOf<() -> Unit>()
+
+    /** The same for what only the last word counts of: a place in the song, the shuffle, the repeat (A-14). */
+    private var seekWhenBack: (() -> Unit)? = null
+    private var shuffleWhenBack: Pair<Boolean, Boolean>? = null
+    private var repeatWhenBack: Int? = null
+
+    private fun channelIsBack() {
+        if (engine.controlTicket() == null) return
+        whenBack.toList().also { whenBack.clear() }.forEach { it() }
+        repeatWhenBack?.let { repeatWhenBack = null; handleSetRepeatMode(it) }
+        shuffleWhenBack?.let { (on, smart) -> shuffleWhenBack = null; applyShuffle(on, smart) }
+        seekWhenBack?.let { seekWhenBack = null; it() }
+    }
+
+    /**
+     * Soloist has stopped by itself, with no network: its music in memory has
+     * ended. It is no pause of the listener's, nor of another device's, which
+     * would have needed the network to say so: the wish for music stays, and
+     * the service decides what plays it ([resumeStarved], or librespot).
+     */
+    var starved = false
+        private set
+
+    /** A stop nobody asked for from here, said with a network there: see [stopInDoubt]. */
+    private class Stop(val event: SoloistEvent, val at: Long)
+    private var stop: Stop? = null
+
+    /** That one, once it is known to be somebody's: taken as Soloist said it. */
+    private var believed: SoloistEvent? = null
+
+    /**
+     * When Soloist stopped by itself after a silence, with a network there: the
+     * end of what it had, on a Wi-Fi that brings nothing any more, or a pause
+     * pressed on a PC while a song was loading. The account's answer tells: an
+     * account that answers at once is reached, and so is Soloist ([believeStop]);
+     * with no answer it is the gap ([stopWasTheGap]). Null when it is settled.
+     */
+    val stopInDoubt: Long? get() = stop?.at
+
+    /** That stop was somebody's, on another device (A2-6). */
+    fun believeStop() {
+        val event = stop?.event ?: return
+        engine.queueNote("the stop was somebody's: the account answers")
+        stop = null
+        believed = event
+        follow(event)
+    }
+
+    /** It was the end of the music: [starved] stands. */
+    fun stopWasTheGap() {
+        stop = null
+    }
+
+    /** What a wait for the network was moved away from ([goToAwaitedSong]), for a Soloist that goes on by itself after all. */
+    private class Left(
+        val uri: String?,
+        /** By a step it had not answered: whatever it says of [uri] is old. */
+        val stepped: Boolean,
+        val ours: Boolean,
+        val managed: Boolean,
+        val playedContext: String?,
+        val saidContext: String?,
+        val handoverOrder: Boolean,
+    )
+    private var left: Left? = null
+
+    /** The wait for the network was on when a call or an alarm came: it goes on after it (A2-7). */
+    private var waitedBefore = false
+
+    /**
+     * Soloist has started over with a list of the app's, and has not said yet that it has a song: it will say that it
+     * has none, and nobody took it. What is wanted of it meanwhile is not lost with the song: the end of a call, or a
+     * Play pressed before the new run is in. It is had as the music of a gap: the account is asked, and the list sent.
+     */
+    private var startedOver = false
+
+    /** The last step asked of Soloist's own queue, until Soloist says it is there: its row, and the song. */
+    private class Step(val row: Int, val uri: String)
+    private var lastStep: Step? = null
+
+    /** The song a step has asked for, while Soloist is silent and still names the one before (A2-13). Not when music
+     * has gone on well after the step: then Soloist has not taken it, and what is missing is the song in front. */
+    private val stepAwaited: Step?
+        get() = lastStep?.takeIf {
+            playbackRequested && it.uri != queue.current?.uri && !queue.hasPending && starting == null && resume == null &&
+                audio != null && SystemClock.elapsedRealtime() - audio.quietMs < steppedAt + STEP_HEARD_MS
+        }
+
+    /** The output's own level, 1 but for the end of a sleep timer (R-20). */
+    var outputGain = 1f
+        set(value) {
+            field = value
+            audio?.gain(value)
+        }
+
+    /** The song in front came by itself, not by a choice or a step of this app's (R-14). */
+    var changedByItself = false
+        private set
+
+    /** Nothing is heard and the service is waiting for the network: shown as a song still loading. */
+    var waitingForNetwork = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidateState()
+        }
     val playbackRequested: Boolean get() = lastTransport ?: queue.playWhenReady
 
     /** Who asks for the audio focus, and how (the listener's play, or Soloist's echo). */
@@ -379,6 +493,7 @@ class SoloistPlayer(
                 if (running && !status.running && playbackRequested && !awaitingFocusResume && queue.shownInApp) {
                     handBack("Soloist stopped")
                 }
+                if (running && !status.running && queue.shownInApp) startedOver = true
                 running = status.running
                 if (reconnecting != status.reconnecting) {
                     reconnecting = status.reconnecting
@@ -397,8 +512,12 @@ class SoloistPlayer(
                         // A socket dropped before the worker got to this
                         // Play. Its previous ticket is no longer usable.
                         starting?.takeIf { !it.issued && !it.rejected }?.let { start ->
-                            engine.controlTicket()?.let { dispatchStart(start, it) }
+                            engine.controlTicket()?.let {
+                                if (start.initialTicket == NO_CHANNEL) start.initialTicket = it
+                                dispatchStart(start, it)
+                            }
                         }
+                        channelIsBack()
                     }
                     invalidateState()
                 }
@@ -430,10 +549,11 @@ class SoloistPlayer(
 
     private fun send(vararg some: SoloistCommand) = send(some.toList())
 
+    /** [ticket] is null while the channel is down: a song chosen then is kept, and goes once it is back (R-7). */
     private fun send(some: List<SoloistCommand>, ticket: Long? = engine.controlTicket()) {
-        if (ticket == null) return
         some.forEach { command ->
             if (command !is SoloistCommand.Play) {
+                if (ticket == null) return@forEach
                 val generation = playGeneration
                 commands.trySend {
                     if (ticket == engine.controlTicket() && playGeneration == generation) run(command, ticket)
@@ -470,7 +590,7 @@ class SoloistPlayer(
                 return
             }
             clearSelection()
-            val start = Start(request, playGeneration, ticket, queue.appItem, replaced, late)
+            val start = Start(request, playGeneration, ticket ?: NO_CHANNEL, queue.appItem, replaced, late)
             selection = start
             stepped = emptySet()
             managed = request.singleTrack
@@ -491,7 +611,16 @@ class SoloistPlayer(
                 writesBeforePlay = audio?.audioWriteRevision
                 engine.onPlaySent()
             }
-            dispatchStart(start, ticket)
+            if (ticket != null) dispatchStart(start, ticket) else awaitChannel(start)
+        }
+    }
+
+    /** Librespot plays the song chosen if Soloist cannot be reached in time. */
+    private fun awaitChannel(start: Start) {
+        if (start.request.paused) return
+        main.launch {
+            delay(CHANNEL_WAIT_MS)
+            if (starting === start && !start.issued && !start.watched) handBack("no channel for the song chosen", start)
         }
     }
 
@@ -637,8 +766,19 @@ class SoloistPlayer(
             if (heard && (start.stop == null || !sound.growing)) {
                 selection = null
                 askedAt = null
-                start.stop?.let(::follow)
+                start.stop?.let { stop ->
+                    // It came with the music still sounding: somebody's, or the end, and no silence's.
+                    if (start.stopQuietMs < QUIET_MS && networkPresent()) believed = stop
+                    follow(stop)
+                }
                 return
+            }
+            // Without a network the time does not count: there is nothing to
+            // hear, on Soloist or on librespot. The service has the song's copy
+            // played, if there is one, and waits otherwise.
+            if (!networkPresent()) {
+                second--
+                continue
             }
             if (second == 8 && starting === start && start.request.internalList) {
                 handBack("no start in 8 s", start)
@@ -676,12 +816,14 @@ class SoloistPlayer(
         watchedGeneration = generation
         audioWatch = main.launch {
             val sound = Sound()
-            repeat(AUDIO_WAIT_S) {
+            var second = 0
+            while (second < AUDIO_WAIT_S) {
                 delay(1_000)
                 if (generation != playGeneration || !playbackRequested || sound.heard()) {
                     askedAt = null
                     return@launch
                 }
+                if (networkPresent()) second++ // as in watchStart
             }
             handBack("no audio in $AUDIO_WAIT_S s", requestedAt = at, item = item)
         }
@@ -876,6 +1018,10 @@ class SoloistPlayer(
         verified = false
         askedAt = null
         steps.clear()
+        lastStep = null
+        stop = null
+        left = null
+        waitedBefore = false
         resume = null
         blockedAt = null
         awaitingPause = false
@@ -919,10 +1065,15 @@ class SoloistPlayer(
             var times = 0
             // The device has just changed it: Connect shows it within a second.
             if (window != null) delay(1_000)
-            for (second in 0..CHECK_S) {
-                if (second > 0) delay(1_000)
+            var second = 0
+            var first = true
+            while (true) {
+                if (!first) delay(1_000)
+                first = false
                 if (plan !== wanted) return@launch
-                if (second == CHECK_S) return@launch giveUp("queue not settled in $CHECK_S s, ${wanted.problem ?: "no read"}")
+                // Without a network nothing can be put right there, and the music in memory goes on meanwhile (R-6).
+                if (!networkPresent()) continue
+                if (second++ == CHECK_S) return@launch giveUp("queue not settled in $CHECK_S s, ${wanted.problem ?: "no read"}")
                 if (polling) continue
                 polling = true
                 commands.trySend {
@@ -1075,7 +1226,8 @@ class SoloistPlayer(
         // The options somebody wants, here or elsewhere.
         val wanted = said.takeIf { current && !blank }
         if (handoverWaitsForPlay) return false
-        if (queue.waitingForPlay) return false
+        if (queue.waitingForPlay && !goesOnByItself(event)) return false
+        if (ranOut(event)) return true
         val letGoNow = event is SoloistEvent.PlaybackState && isTheirs(event)
         if (letGoNow) letGo()
         // A brief playing echo followed by idle is still an unfulfilled
@@ -1087,6 +1239,7 @@ class SoloistPlayer(
             else -> null
         }
         selection?.takeIf { it.confirmed && audio != null }?.let { start ->
+            if (stopped == true && start.stop == null) start.stopQuietMs = audio?.quietMs ?: 0L
             if (stopped != null) start.stop = event.takeIf { stopped }
             if (stopped == true) return false
         }
@@ -1176,17 +1329,21 @@ class SoloistPlayer(
         val before = queue.current?.uri
         val indexBefore = queue.appIndex
         val lossesBefore = queue.losses
+        val askedBefore = playbackRequested
         val rowsBefore = queue.upcomingRows
         // A playlist librespot handed over in its order is the device's own, and our Play turned the shuffle off:
         // a device that says it is on, be it in its first word of the song, was told so by somebody. From there
         // on the order is the device's. Settled here, so the queue and the button go by the same rule.
         if (wanted?.shuffle == true && !managed && starting?.request?.internalList != true) handoverOrder = false
         val preserveOrder = handoverOrder || managed || starting?.request?.internalList == true
+        if (event is SoloistEvent.PlaybackState && event.item != null) startedOver = false
         // Where the music was, for a list Soloist turns out to have lost (SoloistQueue.lost).
         val changed = queue.onEvent(event, preserveHandoverOrder = preserveOrder || wanted == null,
             positionMs = heardAt())
         if (starting == null && (before != queue.current?.uri || indexBefore != queue.appIndex)) {
             plan = null
+            changedByItself = before != null && queue.current?.uri !in steps
+            if (queue.current?.uri == lastStep?.uri) lastStep = null
             if (queue.current?.uri != next) verified = false
             // Those on the way to it are past. One nobody asked for starts the count anew.
             steps.indexOf(queue.current?.uri).let { at -> if (at < 0) steps.clear() else repeat(at + 1) { steps.removeFirst() } }
@@ -1260,15 +1417,20 @@ class SoloistPlayer(
         // Shown as not playing, so a song Soloist plays afterwards asks for it again
         // (followFocus); left "playing", Soloist played on with no focus at all.
         if (queue.losses != lossesBefore) {
-            clearSelection()
+            val dueAfterTheCall = startedOver && awaitingFocusResume
+            val wantedNow = startedOver && (askedBefore || starved || resume != null)
+            clearSelection() // the wait of a gap, and what it left, included
             // Smart Shuffle was of the queue that is gone (SoloistQueue.lost), whatever the word that says so.
             smart = false
             SoloistShuffle.smart.value = false
+            starved = false
             resume = null
             blockedAt = null
             audio?.blockForFocusLoss()
             awaitingPause = false
-            focus?.abandon()
+            if (dueAfterTheCall) waitedBefore = true
+            else if (wantedNow) waitInstead(null)
+            else focus?.abandon()
             playingShown = false
         }
         blockedAt?.let { place ->
@@ -1286,6 +1448,182 @@ class SoloistPlayer(
             }
         }
         return changed || queue.current?.uri != before || event is SoloistEvent.PositionSync || event is SoloistEvent.OptionsChanged
+    }
+
+    /** See [starved]. Until the service has decided, whatever else Soloist says of its stop is the same stop. */
+    private fun ranOut(event: SoloistEvent): Boolean {
+        val stopped = when (event) {
+            is SoloistEvent.PlaybackState -> event.item == null || event.status in STOPPED
+            is SoloistEvent.PlaybackChanged -> event.status in STOPPED
+            is SoloistEvent.TrackChanged -> event.item == null
+            else -> return false
+        }
+        if (!stopped) {
+            starved = false
+            stop = null
+            return false
+        }
+        if (event === believed) {
+            believed = null
+            starved = false
+            return false
+        }
+        // Android goes on believing for a while in a Wi-Fi left behind, which brings nothing any more (A-3, 22/12).
+        // Whoever pauses from another device pauses music: a «paused» that comes after a silence, and that nobody
+        // here asked for, is the silence's, and so is an «idle» in the middle of a song (A2-4). What the account says
+        // decides from there ([stopInDoubt]): with no answer it is a gap.
+        val quiet = audio?.quietMs ?: 0L
+        val unasked = quiet >= QUIET_MS && (event as? SoloistEvent.PlaybackState)?.let { it.item != null } != false &&
+            when (statusOf(event)) {
+                "paused" -> true
+                // Not of a song just asked for, which has a watch of its own ([watchStart]), nor at the end of one of a
+                // list of ours whose next song the device did not have yet ([playNext]).
+                "idle" -> selection == null && !(ended && unsettled && managed)
+                else -> false
+            }
+        if (!starved && networkPresent() && !unasked) return false
+        if (!playbackRequested || resume != null || awaitingPause || starting != null || queue.current == null) return false
+        // The last song of the list has ended: there is nothing to wait for.
+        if (heardOut && nextUri == null && !goesRound) return false
+        if (!starved) engine.queueNote("no more music, status kept: said=${statusOf(event)} network=${networkPresent()} quiet_ms=$quiet")
+        // Nobody waits so long to pause a song that is loading: it is the gap (D-1).
+        if (!networkPresent() || quiet >= SILENT_FOR_LONG_MS) stop = null
+        else if (!starved && unasked) stop = Stop(event, SystemClock.elapsedRealtime())
+        starved = true
+        position = position?.let { held(it, moving = false) }
+        return true
+    }
+
+    /**
+     * Whether Soloist has gone on by itself while the app was waiting to have
+     * the next song played ([goToAwaitedSong]): then it is followed, as for a
+     * list it had lost. Its words of a stop are still not heard. Left waiting,
+     * the screen stayed on a song that was not the one that sounded, and at the
+     * first pause that song started over (A2-2, 22/12).
+     */
+    private fun goesOnByItself(event: SoloistEvent): Boolean {
+        val before = left ?: return false
+        // Paused here meanwhile: once Soloist has heard it, a song it starts is somebody's Play from another device.
+        if (awaitingPause) {
+            if (statusOf(event) in STOPPED) awaitingPause = false
+            return false
+        }
+        if (event is SoloistEvent.TrackChanged || statusOf(event) == "playing" && event !is SoloistEvent.PlaybackState) {
+            // Which song, and whether it plays, the whole state tells.
+            send(SoloistCommand.Socket(SoloistMessages.getState()))
+            return false
+        }
+        val item = (event as? SoloistEvent.PlaybackState)?.takeIf { it.status == "playing" }?.item ?: return false
+        if (item.uri == before.uri) {
+            // The end of the song that is over, said again.
+            val length = item.durationMs ?: engine.named(item.uri)?.durationMs
+            val at = event.position?.positionMs
+            if (before.stepped || at == null || length == null || at >= length - endMargin(length)) return false
+        }
+        engine.queueNote("it goes on by itself: followed")
+        left = null
+        starved = false
+        queue.standDown(before.ours)
+        managed = before.managed
+        playedContext = before.playedContext
+        saidContext = before.saidContext
+        handoverOrder = before.handoverOrder
+        return true
+    }
+
+    private fun statusOf(event: SoloistEvent): String? = when (event) {
+        is SoloistEvent.PlaybackState -> event.status
+        is SoloistEvent.PlaybackChanged -> event.status
+        else -> null
+    }
+
+    /** Soloist has stopped by itself for want of a network, and the music is still wanted: [resumeStarved] is due. */
+    val waitsToResume: Boolean get() = starved && playbackRequested
+
+    /** The network is back: the song goes on from where the music ended. False when there is nothing to resume. */
+    fun resumeStarved(): Boolean {
+        if (!starved || !playbackRequested) return false
+        goToAwaitedSong()
+        if (queue.hasPending) {
+            // The next song, moved to in the gap, or one chosen just before a call: Soloist has never played it.
+            starved = false
+            left = null
+            engine.controlTicket()?.let { playAgain(it, queue.heldAt ?: 0L) } ?: playSelection(null)
+            invalidateState()
+            return true
+        }
+        val uri = queue.current?.uri ?: return false
+        starved = false
+        beginResume(uri, heardAt(), manual = true)
+        invalidateState()
+        return true
+    }
+
+    /**
+     * The song whose music is missing when none is heard: the one in front, or
+     * the one after it when that has been heard to its end (A-1, 22/12). On a
+     * good Wi-Fi a whole song is soon in memory, and most gaps end it: with the
+     * next one on the phone, the copy was looked for under the song just over.
+     * Or the one a step has asked for, that Soloist has not got to.
+     */
+    val awaitedSong: String?
+        get() = stepAwaited?.uri ?: if (endedInTheGap && !goesRound) nextUri else queue.shown().let { it.uri(it.index) { item -> item.mediaId } }
+
+    /** The same song starts over at its end. */
+    private val goesRound: Boolean get() = repeat == "track" || deviceLoops
+
+    private val nextUri: String?
+        get() = if (queue.shownInApp) queue.nextUri else queue.shown().let { it.uri(it.index + 1) { item -> item.mediaId } }
+
+    /**
+     * Heard to its end, for whoever goes on to the next with no word of
+     * Soloist's: closer than [ended], or its last five seconds were lost, and
+     * never by the shortness of the song (A2-10).
+     */
+    private val heardOut: Boolean get() = length?.let { heardAt() >= it - endMargin(it) } == true
+    private fun endMargin(length: Long) = minOf(GAP_END_MS, length / 4)
+
+    private val endedInTheGap: Boolean
+        get() = heardOut && playbackRequested && !queue.hasPending && starting == null && resume == null &&
+            (goesRound || nextUri != null)
+
+    /**
+     * Moves to [awaitedSong], from its start: from there on what goes for any
+     * song goes for it, the copy, the wait and the resume. Nothing is asked of
+     * Soloist, which has no way to answer. False when the song has not ended.
+     */
+    fun goToAwaitedSong(): Boolean {
+        val step = stepAwaited
+        if (step == null && !endedInTheGap) return false
+        val again = step == null && goesRound
+        val from = Left(queue.current?.uri, step != null, queue.shownInApp, managed, playedContext, saidContext, handoverOrder)
+        if (!again) {
+            if (queue.shownInApp) {
+                if (!queue.stage(step?.row ?: queue.nextIndex)) return false
+            } else {
+                // Somebody else's list: from here on the rows Soloist told are the list, in the order they were in. The
+                // context goes with them only when that order is its own (A2-9).
+                val items = windowItems()
+                val next = step?.row ?: (queue.shown().index + 1)
+                if (next !in items.indices) return false
+                queue.stageHandover(items, next, 0L, contextOf(items).takeUnless { shuffle || smart }, requestedRepeat)
+                handoverOrder = shuffle || smart
+            }
+            clearSelection()
+            left = from
+        }
+        engine.queueNote(when {
+            step != null -> "no music of the song asked for: it is awaited"
+            again -> "the song ended with no music after it, from its start again"
+            else -> "the song ended with no music after it, the next one is awaited"
+        })
+        queue.wish(true)
+        lastTransport = true
+        starved = true
+        changedByItself = true
+        position = still(0L)
+        invalidateState()
+        return true
     }
 
     /** Shuffled on another device, or not any more: the button follows, and so does the next Play from here. */
@@ -1525,32 +1863,52 @@ class SoloistPlayer(
         val builder = State.Builder()
             .setAvailableCommands(when {
                 !engine.status.value.reconnecting -> COMMANDS
-                playbackRequested || awaitingFocusResume || resume != null -> PAUSE_COMMANDS
-                else -> READ_COMMANDS
+                else -> CHOICE_COMMANDS
             })
             .setPlayWhenReady(queue.playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackState(
                 when {
                     playlist.isEmpty() || shown.index < 0 -> Player.STATE_IDLE
                     queue.status == "buffering" || queue.playWhenReady &&
-                        (starting?.request?.paused == false || failed) -> Player.STATE_BUFFERING
+                        (starting?.request?.paused == false || failed || starved || waitingForNetwork) -> Player.STATE_BUFFERING
                     else -> Player.STATE_READY
                 },
             )
-            .setShuffleModeEnabled(shuffle)
+            .setShuffleModeEnabled(shuffleWhenBack?.first ?: shuffle)
             .setRepeatMode(
-                when (repeat) {
+                repeatWhenBack ?: when (repeat) {
                     "track" -> Player.REPEAT_MODE_ONE
                     "context" -> Player.REPEAT_MODE_ALL
                     else -> Player.REPEAT_MODE_OFF
                 },
             )
-            .setPlaylist(playlist)
+            .setPlaylist(withStatus(playlist, shown.index))
         if (shown.index >= 0 && playlist.isNotEmpty()) {
             builder.setCurrentMediaItemIndex(shown.index.coerceAtMost(playlist.lastIndex))
                 .setContentPositionMs(::heardAt)
         }
         return builder.build()
+    }
+
+    /** What the locked phone says while no music comes, before the title: as LibrespotPlayer.statusLine, which says why there. */
+    var statusLine: CharSequence? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidateState()
+        }
+
+    private fun withStatus(items: List<MediaItemData>, current: Int): List<MediaItemData> {
+        val line = statusLine ?: return items
+        return items.mapIndexed { index, item ->
+            if (index != current) return@mapIndexed item
+            val song = item.mediaItem.mediaMetadata
+            item.buildUpon().setMediaMetadata(song.buildUpon()
+                .setDisplayTitle(listOfNotNull(line, song.title).joinToString(" · "))
+                // Whoever draws the short description of the session (a car, the system's controls) takes the line under
+                // the title from here once there is a display title, and lost the artist (A2-14).
+                .setSubtitle(song.subtitle ?: song.artist).build()).build()
+        }
     }
 
     /** The app's own item, as it asked for it: its context and artists go with it (the queue saved, the screens). */
@@ -1641,6 +1999,10 @@ class SoloistPlayer(
     private fun pauseLocally(manual: Boolean) {
         val interrupted = starting
         retireStart()
+        waitedBefore = !manual && (starved || waitingForNetwork || waitedBefore)
+        starved = false
+        stop = null
+        lastStep = null
         awaitingAudibleEcho = false
         val uri = queue.current?.uri ?: currentMediaItem?.mediaId
         if (uri != null && blockedAt == null) {
@@ -1659,10 +2021,13 @@ class SoloistPlayer(
             blockedAt = null
             position = still(it.positionMs)
         }
-        if (pause.isNotEmpty() && !awaitingPause) {
+        // A list held for the next Play has nothing to pause, but a Soloist that may go on by itself does ([left]).
+        val goesOn = left != null && pause.isEmpty()
+        if ((pause.isNotEmpty() || goesOn) && !awaitingPause) {
             awaitingPause = true
             engine.requestFocusPause()
             commands.trySend { engine.flushFocusPause() }
+            if (goesOn) send(SoloistCommand.Socket(SoloistMessages.getState()))
         }
         if (manual) focus?.abandon()
     }
@@ -1674,12 +2039,25 @@ class SoloistPlayer(
 
     fun resumeAfterFocusLoss() {
         val uri = queue.current?.uri ?: currentMediaItem?.mediaId ?: run { focus?.abandon(); return }
+        // Nothing was in memory before the call, and the network may have come back during it: the wait takes it from
+        // here, asks the account, and has the song played as a Play pressed here would (A2-7).
+        if (waitedBefore || startedOver) {
+            waitedBefore = false
+            waitInstead(blockedAt?.takeIf { it.uri == uri }?.at)
+            return
+        }
         beginResume(uri, blockedAt?.takeIf { it.uri == uri }?.at, manual = false)
         invalidateState()
     }
 
-    /** The socket write only queues bytes. Keep the grant silent through
-     * reconnects until Soloist confirms the track, playback and seek. */
+    /**
+     * The socket write only queues bytes. Keep the grant silent through
+     * reconnects until Soloist confirms the track, playback and seek.
+     *
+     * With no network too: Soloist is on this phone, answers in a moment, and
+     * may have minutes of the song in memory (A2-1, 22/12). What it cannot take
+     * up again in [OFFLINE_RESUME_MS] is not there, and is waited for.
+     */
     private fun beginResume(uri: String, at: Long?, manual: Boolean) {
         val timeout = if (manual) MANUAL_RESUME_MS else RESUME_MS
         val wanted = Resume(uri, at, SystemClock.elapsedRealtime() + timeout, manual)
@@ -1688,8 +2066,10 @@ class SoloistPlayer(
         awaitingPause = false
         engine.cancelPendingPause()
         if (manual) queue.setPlayWhenReady(true)
+        val since = SystemClock.elapsedRealtime()
         main.launch {
             while (resume === wanted && resumePending) {
+                if (!networkPresent() && SystemClock.elapsedRealtime() - since >= OFFLINE_RESUME_MS) return@launch waitInstead(at)
                 tryResume()
                 delay(500)
                 if (resume === wanted && resumePending) {
@@ -1709,6 +2089,27 @@ class SoloistPlayer(
         }
     }
 
+    /**
+     * Music asked back with no network to bring it, and none in memory: the
+     * call or the alarm is over, or somebody pressed play in the gap (A-2,
+     * 22/12). The deadlines of a resume are of a Soloist that does not answer,
+     * and its «idle» of a song it cannot have now: neither says that nobody
+     * wants the music. It is the wait of [starved] from here on, with no
+     * deadline here, and ends as that.
+     */
+    private fun waitInstead(at: Long?) {
+        engine.queueNote("asked to resume with no network, waiting for it")
+        resume = null
+        awaitingPause = false
+        engine.cancelPendingPause()
+        blockedAt = null
+        position = at?.let(::still) ?: position?.let { held(it, moving = false) }
+        lastTransport = true
+        queue.wish(true)
+        starved = true
+        invalidateState()
+    }
+
     private fun abandonResume() {
         resume = null
         blockedAt = null
@@ -1719,7 +2120,7 @@ class SoloistPlayer(
 
     private fun tryResume() {
         val wanted = resume ?: return
-        if (!canResumeHere() || !engine.accountConfirmed() || !resumePending) return
+        if (!canResumeHere() || !engine.mayBeHeard() || !resumePending) return
         val ticket = engine.controlTicket() ?: return
         if (wanted.channel != ticket) {
             wanted.channel = ticket
@@ -1753,6 +2154,9 @@ class SoloistPlayer(
             return
         }
         if (!same) {
+            // It has let the song go, and a Play for it has to go through the account. After a call too: with music in
+            // memory before it nobody was waiting, and the network that came during it does not give the song up (D-2).
+            if (!networkPresent() || !wanted.manual && state.item?.uri == wanted.uri) return waitInstead(wanted.at)
             if (wanted.manual) {
                 // A manual Play on an idle/restarted renderer is a new Play.
                 // Do not seek on what could be a different song.
@@ -1784,7 +2188,7 @@ class SoloistPlayer(
         if (sent != null && state.status == "playing") {
             val since = wanted.offTargetSince ?: now.also { wanted.offTargetSince = it }
             if (!atTarget && now - since < SEEK_GRACE_MS) return
-            if (ticket != engine.controlTicket() || !engine.accountConfirmed()) return
+            if (ticket != engine.controlTicket() || !engine.mayBeHeard()) return
             resume = null
             blockedAt = null
             position = state.position?.let(::place)
@@ -1811,7 +2215,7 @@ class SoloistPlayer(
             var before: Long? = null
             try {
                 fun current() = resume === wanted && resumePending && canResumeHere() &&
-                    ticket == engine.controlTicket() && engine.accountConfirmed() &&
+                    ticket == engine.controlTicket() && engine.mayBeHeard() &&
                     engine.playbackOn(ticket)?.state?.item?.uri == wanted.uri &&
                     !runCatching { musicElsewhere() }.getOrDefault(true)
                 if (resume !== wanted) return@trySend
@@ -1839,7 +2243,7 @@ class SoloistPlayer(
     }
 
 
-    private fun playSelection(ticket: Long) {
+    private fun playSelection(ticket: Long?) {
         if (starting != null) return
         val resumed = !queue.hasPending
         blockedAt = null
@@ -1869,7 +2273,8 @@ class SoloistPlayer(
             pauseLocally(manual = true)
             return Futures.immediateVoidFuture()
         }
-        val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
+        // Null while the channel is down: the wish is kept, and carried out once it is back (R-7).
+        val ticket = engine.controlTicket()
         if (failed) {
             if (!playbackRequested) {
                 lastTransport = true
@@ -1891,6 +2296,8 @@ class SoloistPlayer(
             return Futures.immediateVoidFuture()
         }
         resume = null
+        stop = null // whoever's it was, this Play is after it
+        waitedBefore = false
         awaitingPause = false
         engine.cancelPendingPause()
         lastTransport = true
@@ -1901,9 +2308,20 @@ class SoloistPlayer(
             retireStart()
             queue.restage(it.request.positionMs, it.request.orderedRepeat)
         }
+        // The song a gap was waiting for is waited for again: Soloist has never had it, and a Play for it goes
+        // through the account, which nobody can reach.
+        if (left != null && queue.hasPending && !networkPresent()) {
+            waitInstead(null)
+            return Futures.immediateVoidFuture()
+        }
         val seek = blockedAt?.takeIf { it.uri == queue.current?.uri && !queue.hasPending }
         if (seek != null) {
             beginResume(seek.uri, seek.at, manual = true)
+            return Futures.immediateVoidFuture()
+        }
+        val here = queue.current?.uri
+        if (ticket == null && here != null && starting == null && !queue.hasPending) {
+            beginResume(here, null, manual = true)
             return Futures.immediateVoidFuture()
         }
         playSelection(ticket)
@@ -1916,11 +2334,27 @@ class SoloistPlayer(
     }
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
-        val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
-        if (resume != null) abandonResume()
-        blockedAt = null
+        val ticket = engine.controlTicket()
         val here = queue.shown().index
         val target = if (mediaItemIndex == C.INDEX_UNSET) null else mediaItemIndex
+        // Another song is a choice, and is kept (R-7), in a list that came from a PC too: that list is the app's from
+        // there on. A place in this one needs the channel, and is asked for when it is back (A-14).
+        if (ticket == null && (target == null || target == here)) {
+            val uri = queue.current?.uri ?: return Futures.immediateVoidFuture()
+            val at = if (positionMs == C.TIME_UNSET) 0L else positionMs.coerceAtLeast(0)
+            seekWhenBack = { if (queue.current?.uri == uri) handleSeek(C.INDEX_UNSET, at, seekCommand) }
+            return Futures.immediateVoidFuture()
+        }
+        // Another song while the music is on its way back, after a Play or a call: it comes back with that one (D-5).
+        val resuming = target != null && target != here && resume?.let {
+            if (it.manual) playbackRequested else resumePending && !runCatching { musicElsewhere() }.getOrDefault(true)
+        } == true
+        if (resuming) {
+            resume = null
+            lastTransport = true
+            queue.wish(true)
+        } else if (resume != null) abandonResume()
+        blockedAt = null
         // Decide before sending a skip. For an app list let the queue consume
         // manual rows and preserve its shuffle order exactly as for a Play.
         if (target != null && target != here && queue.shown().uri(target) { it.mediaId }?.let(preferDownload) == true) {
@@ -1936,25 +2370,29 @@ class SoloistPlayer(
             returnToDownload(at, play)
             return Futures.immediateVoidFuture()
         }
-        if (target != null && here >= 0 && !queue.shownInApp && (target !in here - 1..here + 1 || target != here && positionMs > 0)) {
+        if (target != null && here >= 0 && !queue.shownInApp &&
+            (ticket == null || target !in here - 1..here + 1 || target != here && positionMs > 0)
+        ) {
             takeWindow(target, positionMs, ticket)
             return Futures.immediateVoidFuture()
         }
         // A relative skip goes where the device's queue says: only once that
         // is known to be the list's next song.
-        val safe = starting == null && (!queue.shownInApp || verified && !unsettled && target == queue.nextIndex)
+        val safe = ticket != null && !resuming && starting == null && (!queue.shownInApp || verified && !unsettled && target == queue.nextIndex)
         val commands = queue.seek(target, if (positionMs == C.TIME_UNSET) 0L else positionMs, safe)
         send(commands, ticket)
         val at = if (positionMs == C.TIME_UNSET) 0L else positionMs.coerceAtLeast(0)
         // A step inside Soloist's queue. The song asked for is the one to go
         // back with, even if Soloist never says it got there.
         if (target != null && target != here && starting == null && commands.isNotEmpty() && playbackRequested) {
-            val app = queue.shown().app
-            // A second step before the first is answered goes one further.
-            val row = if (target == queue.nextIndex) target + steps.size else target - steps.size
-            app?.getOrNull(if (queue.cycles) row.mod(app.size) else row)?.mediaId?.let(steps::addLast)
+            val shown = queue.shown()
+            val app = shown.app
+            // A second step before the first is answered goes one further, in a list that came from a PC too (D-8).
+            val row = if (target == (if (app != null) queue.nextIndex else here + 1)) target + steps.size else target - steps.size
+            val to = if (app != null && queue.cycles) row.mod(app.size) else row
+            lastStep = shown.uri(to) { it.mediaId }?.let { steps.addLast(it); Step(to, it) }
             steppedAt = SystemClock.elapsedRealtime()
-            watchAudio(at, queue.shown().app?.getOrNull(target))
+            watchAudio(at, app?.getOrNull(target))
         }
         if (target == null || target == here) {
             // Not heard yet: if it never is, librespot takes it from here.
@@ -1969,7 +2407,7 @@ class SoloistPlayer(
     }
 
     /** A row of Soloist's own window: that queue becomes the list here, and goes from there. */
-    private fun takeWindow(target: Int, positionMs: Long, ticket: Long) {
+    private fun takeWindow(target: Int, positionMs: Long, ticket: Long?) {
         val play = playbackRequested
         val items = windowItems()
         val at = if (positionMs == C.TIME_UNSET) 0L else positionMs.coerceAtLeast(0)
@@ -2012,7 +2450,7 @@ class SoloistPlayer(
     }
 
     override fun handleSetMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
-        val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
+        val ticket = engine.controlTicket() // null while the channel is down: see send
         if (resume != null) abandonResume()
         blockedAt = null
         handoverWaitsForPlay = false
@@ -2053,7 +2491,7 @@ class SoloistPlayer(
         try {
             addMediaItems(index, mediaItems)
         } finally {
-            // The command was not available, or the channel is down: none was taken.
+            // The command was not available: none was taken.
             if (counting === added) added.told.set(0)
             counting = null
         }
@@ -2061,12 +2499,39 @@ class SoloistPlayer(
     }
 
     override fun handleAddMediaItems(index: Int, mediaItems: MutableList<MediaItem>): ListenableFuture<*> {
-        val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
+        val ticket = engine.controlTicket()
         val count = counting
         counting = null
+        if (ticket == null && !queue.shownInApp) {
+            // Soloist's own list shows a song added when Soloist says so. Whoever adds one is told that it was
+            // not after EDIT_WAIT_MS, and adds it again: past that this one is let go, or it was there twice (A-10).
+            val songs = mediaItems.toMutableList()
+            val by = SystemClock.elapsedRealtime() + EDIT_WAIT_MS
+            whenBack += {
+                if (engine.controlTicket() != null && SystemClock.elapsedRealtime() < by) {
+                    counting = count
+                    handleAddMediaItems(index, songs)
+                } else count?.told?.set(0)
+                invalidateState()
+            }
+            return Futures.immediateVoidFuture()
+        }
         val before = queue.Kept()
         val songs = mediaItems.map { occurrence(manualItem(it)) }.onEach(::isNew)
-        edited(before, queue.add(index, songs), ticket, added = songs, count = count)
+        val edits = queue.add(index, songs)
+        if (ticket != null) edited(before, edits, ticket, added = songs, count = count)
+        else {
+            // The list is the app's: the song is in it at once, and goes wherever the list goes, to librespot too.
+            // Soloist is told of it when the channel is back, unless another list has been chosen meanwhile.
+            count?.told?.set(songs.size)
+            changed = true
+            val generation = playGeneration
+            whenBack += {
+                val back = engine.controlTicket()
+                if (back != null && playGeneration == generation) edited(before, edits, back, added = songs)
+                invalidateState()
+            }
+        }
         return Futures.immediateVoidFuture()
     }
 
@@ -2198,7 +2663,17 @@ class SoloistPlayer(
 
     private fun clearSelection() {
         retireStart()
+        // Another choice, or the end of this one: what comes next is no song that followed by itself (A-17), and a
+        // place asked for in the song before is not one in this.
+        changedByItself = false
+        seekWhenBack = null
         failed = false
+        starved = false
+        stop = null
+        left = null
+        lastStep = null
+        waitedBefore = false
+        startedOver = false
         plan = null
         managed = false
         playedContext = null
@@ -2247,19 +2722,27 @@ class SoloistPlayer(
      */
     fun cycleShuffle() {
         val offered = SoloistContexts.smartShuffleOffered(queue.shuffleContext)
-        val (nextShuffle, nextSmart) = SoloistContexts.cycle(shuffle, smart, offered)
+        val (on, smartOn) = shuffleWhenBack ?: (shuffle to smart)
+        val (nextShuffle, nextSmart) = SoloistContexts.cycle(on, smartOn, offered)
         applyShuffle(nextShuffle, nextSmart)
         invalidateState()
     }
 
     private fun applyShuffle(nextShuffle: Boolean, nextSmart: Boolean) {
-        val ticket = engine.controlTicket() ?: return
-        if (nextShuffle != shuffle || nextSmart != smart) starting?.queueChanged = true
-        val wasSmart = smart
-        // A list of the app's is shuffled here: for the device it is one song, with others queued.
+        val changes = nextShuffle != shuffle || nextSmart != smart
+        // A list of the app's is shuffled here: for the device it is one song, with others queued. With no channel
+        // too: the device is told when it is back.
         if (managed || playedContext == null && queue.appItem != null && queue.contextUri.let(SoloistContexts::spotifyContext) == null && !queue.theirs) {
+            if (changes) starting?.queueChanged = true
+            shuffleWhenBack = null
             return shuffleHere(nextShuffle)
         }
+        val ticket = engine.controlTicket() ?: run {
+            shuffleWhenBack = nextShuffle to nextSmart
+            return
+        }
+        if (changes) starting?.queueChanged = true
+        val wasSmart = smart
         if (nextShuffle) queue.rememberOrder() else queue.forgetOrder()
         shuffleWord.ask(nextShuffle)
         handoverOrder = false
@@ -2301,7 +2784,8 @@ class SoloistPlayer(
         if (queue.hasPending || !managed) return invalidateState()
         changed = true
         verified = false
-        if (starting == null) check()
+        if (engine.controlTicket() == null) whenBack += { if (starting == null && managed) check() }
+        else if (starting == null) check()
         invalidateState()
     }
 
@@ -2344,7 +2828,10 @@ class SoloistPlayer(
     val showsSoloistQueue: Boolean get() = queue.shown().app == null
 
     override fun handleSetRepeatMode(repeatMode: Int): ListenableFuture<*> {
-        val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
+        val ticket = engine.controlTicket() ?: run {
+            repeatWhenBack = repeatMode
+            return Futures.immediateVoidFuture()
+        }
         requestedRepeat = repeatMode
         starting?.let { start ->
             val old = start.request
@@ -2410,6 +2897,14 @@ class SoloistPlayer(
         /** Soloist plays untouched: no speed, pitch, reverb, karaoke or crossfade of Fluidify's. */
         const val EFFECTS_OFF = true
 
+        private const val NO_CHANNEL = -1L
+
+        /** How long a song chosen while the channel is down waits for it, before librespot plays it. */
+        private const val CHANNEL_WAIT_MS = 8_000L
+
+        /** What Soloist says when it is not playing. */
+        private val STOPPED = setOf("paused", "idle")
+
         /** How long a song may take to be heard, from the Play or the step that asked for it. */
         private const val AUDIO_WAIT_S = 30
 
@@ -2421,6 +2916,24 @@ class SoloistPlayer(
 
         /** This close to its end, a song that gives way to the next one has ended. */
         private const val END_NEAR_MS = 5_000L
+
+        /** A silence this long before a stop leaves no doubt about whose it is. */
+        private const val SILENT_FOR_LONG_MS = 5_000L
+
+        /** Music this long after a step is still of the song before; any later, the step was not taken. */
+        private const val STEP_HEARD_MS = 3_000L
+
+        /** This near its end a song has been heard, when nothing follows it. */
+        private const val GAP_END_MS = 2_000L
+
+        /** How long Soloist has to take a song up again from its memory, with no network. */
+        private const val OFFLINE_RESUME_MS = 2_000L
+
+        /** No music for this long before a stop: it is the silence that stopped it, not somebody (A-3). */
+        private const val QUIET_MS = 800L
+
+        /** How long a song added to Soloist's own list is waited for by whoever adds it (i06ObserveQueueAddition), less a little. */
+        private const val EDIT_WAIT_MS = 4_500L
 
         /** A check of the queue lasts this long at most, and this many equal pictures make an order. */
         private const val CHECK_S = 20
@@ -2473,7 +2986,29 @@ class SoloistPlayer(
             .addAll(Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_TIMELINE, Player.COMMAND_GET_METADATA)
             .build()
 
-        private val PAUSE_COMMANDS = READ_COMMANDS.buildUpon().add(Player.COMMAND_PLAY_PAUSE).build()
+        /**
+         * While Soloist's channel is down: play, pause, the choice of a song,
+         * shuffle and repeat, kept for when it is back (R-7, 21/12: they were not
+         * offered, and Media3 drops in silence a command that is not). The bar is
+         * not among them. Taking a song out and moving it cannot be told from
+         * adding one here: the app's queue does not ask for them (SoloistFront).
+         */
+        private val CHOICE_COMMANDS = READ_COMMANDS.buildUpon()
+            .addAll(
+                Player.COMMAND_PLAY_PAUSE,
+                Player.COMMAND_PREPARE,
+                Player.COMMAND_SEEK_TO_MEDIA_ITEM,
+                // The headset's and the notification's own (A-14), which are not the two after them.
+                Player.COMMAND_SEEK_TO_NEXT,
+                Player.COMMAND_SEEK_TO_PREVIOUS,
+                Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                Player.COMMAND_SET_MEDIA_ITEM,
+                Player.COMMAND_CHANGE_MEDIA_ITEMS,
+                Player.COMMAND_SET_SHUFFLE_MODE,
+                Player.COMMAND_SET_REPEAT_MODE,
+            )
+            .build()
 
         private val COMMANDS = READ_COMMANDS.buildUpon()
             .addAll(

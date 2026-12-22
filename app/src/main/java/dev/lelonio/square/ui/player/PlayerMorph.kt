@@ -353,7 +353,7 @@ fun CoroutineScope.settlePlayerMorph(
  * photograph asks for.
  *
  * The dark one used to be written out here by hand, because the engine decided
- * light from dark by the luminance of `colorScheme.surface` and this app files a
+ * light from dark by the luminance of `colorScheme.surface` and this app filed a
  * translucent film in that slot. That is fixed at the root now — see
  * `LocalFluidSurfaceSide`, provided by SquareTheme — so this is a name for a
  * decision rather than a way round a wrong answer.

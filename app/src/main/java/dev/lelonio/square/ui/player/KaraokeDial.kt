@@ -58,9 +58,8 @@ import dev.antigravity.fluidengine.ui.fluid.glassControlSurface
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
 import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
 import dev.lelonio.square.R
-import dev.lelonio.square.ui.components.controlTintOnPhoto
-import dev.lelonio.square.ui.theme.LocalOnPicture
 import kotlin.math.roundToInt
+import dev.lelonio.square.ui.components.controlTintHere
 
 /**
  * How much of the singing to take away.
@@ -92,7 +91,6 @@ fun KaraokeDial(
     val density = LocalDensity.current
     val haptics = LocalFluidHaptics.current
     val reducedMotion = LocalFluidMotionPolicy.current.reducedMotion
-    val onPicture = LocalOnPicture.current
 
     // Closes itself after a moment's stillness, so nobody has to put it away.
     var lastTouch by remember { mutableLongStateOf(0L) }
@@ -228,7 +226,7 @@ fun KaraokeDial(
                 .glassControlSurface(
                     backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
                     shape = FluidCapsuleShape,
-                    tint = if (onPicture) controlTintOnPhoto() else GlassDefaults.controlTint(),
+                    tint = controlTintHere(),
                     optics = GlassDefaults.buttonOptics(),
                     // Not lit in the accent, as the translation button is not: the
                     // filled microphone says it is on, and the page's glyph on a pale

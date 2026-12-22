@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rete_in_attesa">Waiting for the network</string>
+    <string name="rete_brano_riprovo">The song won’t load, trying again</string>
+    <string name="rete_coda_file_davanti">Not added: a file on your phone is playing, and a Spotify song can’t join its queue. Play the song to switch.</string>
+    <string name="rete_coda_spotify_davanti">Not added: Spotify is playing, and a file on your phone can’t join its queue. Play the file to switch.</string>
+    <string name="rete_file_non_leggibile">Skipped: this file can’t be played</string>
+    <string name="rete_motore_non_parte">Playback can’t start. Close Fluidify and open it again.</string>
+    <string name="rete_brani_non_disponibili">These songs aren’t available with your account</string>
+    <string name="rete_non_tornata">The network didn’t come back</string>
+    <string name="rete_brano_non_caricato">The song didn’t load</string>
+</resources>

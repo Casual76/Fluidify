@@ -97,11 +97,12 @@ fun ArtistInfoView(
 
         // One line of facts rather than a stack of labelled rows: this is a
         // caption under a portrait, and a table would make it a database entry.
+        val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
         val facts = listOfNotNull(
             artist.monthlyListeners?.takeIf { it > 0 }
-                ?.let { pluralStringResource(R.plurals.monthly_listeners, it, compactCount(it)) }
+                ?.let { pluralStringResource(R.plurals.monthly_listeners, it, compactCount(it, locale)) }
                 ?: artist.followers.takeIf { it > 0 }
-                    ?.let { pluralStringResource(R.plurals.followers_count, it, compactCount(it)) },
+                    ?.let { pluralStringResource(R.plurals.followers_count, it, compactCount(it, locale)) },
             artist.genres.take(2)
                 .joinToString(" · ") { it.replaceFirstChar(Char::uppercase) }
                 .takeIf { it.isNotEmpty() },
@@ -145,16 +146,17 @@ fun ArtistInfoView(
  *
  * Thousands and millions, one decimal, and the decimal dropped when it is a
  * zero: "1.2M" and "48K" read at a glance where "1,203,914" is a number to be
- * parsed. The same shortening the artist page in the library uses.
+ * parsed. The decimal is written as the reader's language writes it: a comma
+ * in Italian, where a point is what separates the thousands.
  */
-private fun compactCount(value: Int): String = when {
-    value >= 1_000_000 -> trimZero(value / 1_000_000.0) + "M"
-    value >= 1_000 -> trimZero(value / 1_000.0) + "K"
-    else -> value.toString()
-}
-
-private fun trimZero(value: Double): String {
-    val rounded = (value * 10).toInt() / 10.0
-    return if (rounded == rounded.toInt().toDouble()) rounded.toInt().toString()
-    else rounded.toString()
+internal fun compactCount(value: Int, locale: java.util.Locale): String {
+    val number = java.text.NumberFormat.getNumberInstance(locale).apply {
+        maximumFractionDigits = 1
+        roundingMode = java.math.RoundingMode.DOWN
+    }
+    return when {
+        value >= 1_000_000 -> number.format(value / 1_000_000.0) + "M"
+        value >= 1_000 -> number.format(value / 1_000.0) + "K"
+        else -> number.format(value)
+    }
 }

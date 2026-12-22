@@ -2,7 +2,9 @@ package dev.pampa.fluidify.wear.system
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.Color
 import dev.pampa.fluidify.wear.link.ArtStore
+import dev.pampa.fluidify.wear.ui.common.accentOf
 import java.io.ByteArrayOutputStream
 
 /**
@@ -55,6 +57,13 @@ object CoverImages {
         return lastBackdrop.getOrCompute(key) { blurred(art, key) }
     }
 
+    /**
+     * The colour of the cover, the player's own choice of it. While a song's cover is on its way
+     * the last one's stays, as in the player, rather than flashing the brand between two songs.
+     */
+    fun accent(art: ArtStore, key: String?): Color? =
+        key?.let { lastAccent.getOrCompute(it) { art.fileFor(it)?.let(::accentOf) } } ?: lastAccent.last
+
     private fun blurred(art: ArtStore, key: String): ByteArray? {
         val small = bitmap(art, key, BACKDROP_PX) ?: return null
         val pixels = IntArray(BACKDROP_PX * BACKDROP_PX)
@@ -106,6 +115,7 @@ object CoverImages {
 
     private val lastCompressed = LastValue<Pair<String, Int>, ByteArray>()
     private val lastBackdrop = LastValue<String, ByteArray>()
+    private val lastAccent = LastValue<String, Color>()
 
     private const val QUALITY = 85
     private const val BACKDROP_PX = 48

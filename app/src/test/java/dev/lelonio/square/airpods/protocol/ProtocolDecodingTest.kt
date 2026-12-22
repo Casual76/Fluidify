@@ -68,8 +68,9 @@ class ProtocolDecodingTest {
         assertEquals(0x52,sample.wireVariant)
         assertTrue(AacpCodec.decodeSdu(frame.copyOf(69)).single() is AacpEvent.Unknown)
     }
-    @Test fun smartRoutingBecomesAnOpcodeWithoutAnyPayloadByte() {
+    @Test fun smartRoutingKeepsNoPayloadByteAndOnlyEvidenceBecomesASignal() {
         // Synthetic, shaped after pinned AACPManager.kt:507-559: a sender MAC then text naming a host.
+        // That shape is evidence for 0x11 alone; as a source or a list of hosts it is malformed.
         val mac=hex("a1 b2 c3 d4 e5 f6")
         val text="btName iPad SetOwnershipToFalse ShowNearbyUI".toByteArray()
         val buffer=dev.lelonio.square.airpods.runtime.AirPodsRawRxBuffer(clock={0})
@@ -79,7 +80,9 @@ class ProtocolDecodingTest {
                 val rows=mutableListOf<AacpRxFrame>()
                 val frame=byteArrayOf(4,0,4,0,opcode.toByte(),0)+mac+text
                 val events=AacpCodec.decodeSdu(frame+AacpCodec.mode(ListeningMode.ANC)) { rows.add(it) }
-                assertEquals(listOf(AacpEvent.AudioMovedToOtherDevice(opcode),AacpEvent.Mode(ListeningMode.ANC)),events)
+                assertEquals(AacpEvent.Mode(ListeningMode.ANC),events[1]); assertEquals(2,events.size)
+                if (opcode==0x11) assertEquals(AudioRouting(RoutingSignal.OwnershipTaken),events[0])
+                else assertTrue(events[0] is AacpEvent.Unknown)
                 assertTrue(rows.first().bytes.isEmpty())
                 assertEquals(frame.size,rows.first().byteCount)
             }
@@ -87,6 +90,13 @@ class ProtocolDecodingTest {
             assertFalse(text2.contains("a1b2c3"))
             assertFalse(text2.lowercase().contains("ipad"))
             assertTrue(text2.contains("op=11 id=- len="))
+            // Whoever is named stays unreadable, even printed by mistake.
+            val source=AacpCodec.decodeSdu(hex("04 00 04 00 0e 00 a1 b2 c3 d4 e5 f6 02")).single()
+            assertTrue(source is AudioRouting)
+            assertEquals("AudioRouting(signal=Source(host=<private>))",source.toString())
+            assertTrue(AacpCodec.decodeSdu(hex("04 00 04 00 0e 00 a1 b2 c3 d4 e5 f6 00")).single() is AacpEvent.Unknown)
+            // An explicit OPACK false right after the key takes nothing.
+            assertTrue(AacpCodec.decodeSdu(byteArrayOf(4,0,4,0,0x11,0)+mac+"SetOwnershipToFalse".toByteArray()+byteArrayOf(2)).single() is AacpEvent.Unknown)
         } finally { dev.lelonio.square.airpods.runtime.AirPodsRxCapture.remove(buffer) }
     }
     @Test fun eqRequiresRealReceivedLayoutAndNeverManufacturesFlatDefault() {

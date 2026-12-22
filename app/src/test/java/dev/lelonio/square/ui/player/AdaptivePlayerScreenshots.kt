@@ -1,5 +1,7 @@
 package dev.lelonio.square.ui.player
 
+import androidx.compose.ui.graphics.graphicsLayer
+import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import android.app.Application
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
@@ -66,7 +68,7 @@ class AdaptivePlayerScreenshots {
                             // Real blur over an opaque high-contrast pattern, recorded using
                             // the production stage ordering. Native rendering is an inspection
                             // fixture, not proof of RenderEffect/AGSL fidelity on Samsung.
-                            Box(Modifier.fillMaxSize().playerStageSource(ground) {
+                            Box(Modifier.fillMaxSize().glassBackdropSource(ground).graphicsLayer {
                                 val radius = 26.dp.toPx()
                                 renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
                             }.drawBehind {

@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The widget in the picker (G2-29): the card as it is with a song in it, by day and by night.
+
+  A layout of its own and not the widget's, which is drawn by the renderer and is empty until then: the picker
+  showed a cream card with a title nearly white on it, in the dark as well.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/bg_media_widget">
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+
+      <ImageView
+        android:layout_width="52dp"
+        android:layout_height="52dp"
+        android:background="@drawable/bg_media_preview_cover"
+        android:contentDescription="@null"
+        android:padding="13dp"
+        android:src="@drawable/ic_widget_music_note" />
+
+      <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:ellipsize="end"
+          android:fontFamily="sans-serif-medium"
+          android:maxLines="1"
+          android:text="@string/widget_label"
+          android:textColor="@color/widget_on_surface"
+          android:textSize="17sp"
+          android:textStyle="bold" />
+
+        <TextView
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:ellipsize="end"
+          android:maxLines="1"
+          android:text="@string/app_name"
+          android:textColor="@color/widget_on_surface_variant"
+          android:textSize="13sp" />
+      </LinearLayout>
+    </LinearLayout>
+
+    <ProgressBar
+      style="?android:attr/progressBarStyleHorizontal"
+      android:layout_width="match_parent"
+      android:layout_height="4dp"
+      android:layout_marginTop="8dp"
+      android:layout_marginBottom="10dp"
+      android:max="100"
+      android:progress="38"
+      android:progressDrawable="@drawable/bg_media_progress" />
+
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="48dp"
+      android:gravity="center"
+      android:orientation="horizontal">
+
+      <ImageView
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="@drawable/bg_media_control"
+        android:contentDescription="@null"
+        android:padding="13dp"
+        android:src="@drawable/ic_widget_previous" />
+
+      <ImageView
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginStart="14dp"
+        android:layout_marginEnd="14dp"
+        android:background="@drawable/bg_media_control_primary"
+        android:contentDescription="@null"
+        android:padding="12dp"
+        android:src="@drawable/ic_widget_pause" />
+
+      <ImageView
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="@drawable/bg_media_control"
+        android:contentDescription="@null"
+        android:padding="13dp"
+        android:src="@drawable/ic_widget_next" />
+    </LinearLayout>
+  </LinearLayout>
+</FrameLayout>

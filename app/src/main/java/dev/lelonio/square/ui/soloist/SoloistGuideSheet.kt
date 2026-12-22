@@ -415,7 +415,7 @@ internal fun SoloistPairAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = dev.lelonio.square.ui.actionAccent()
+    val accent = dev.lelonio.square.ui.actionAccent(word = false)
     FluidDropletActionButton(
         // The guide's own words (R38, FY-61); «connect» only at rest, which is only
         // before any connection (14/12).

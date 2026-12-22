@@ -53,6 +53,8 @@ object RemoteConnect {
         val id = deviceId?.trim()?.takeIf { it.isNotEmpty() }
         if (id == soloistId) return
         soloistId = id
+        // The engine keeps the last one: the account goes on naming it for a while after it has gone.
+        if (id != null) runCatching { NativeBridge.setSiblingDevice(id) }
         // The lists already drawn say which device is this phone: told again.
         _devices.value = _devices.value.map { it.copy(isThisPhone = it.id == ownId || (id != null && it.id == id)) }
         if (id == null) _soloistActive.value = false
@@ -328,6 +330,8 @@ object RemoteConnect {
             artist = artist.ifEmpty { earlier.artist },
             album = album.ifEmpty { earlier.album },
             coverUri = coverUri.ifEmpty { earlier.coverUri },
+            durationMs = if (durationMs > 0L) durationMs else earlier.durationMs,
+            explicit = explicit || earlier.explicit,
         )
     }
 
@@ -735,6 +739,10 @@ data class RemoteQueueItem(
     val album: String,
     /** As the cluster carries it: a plain URL, or a `spotify:image:` uri. */
     val coverUri: String,
+    /** Zero until it is looked up: the cluster never says it. */
+    val durationMs: Long = 0L,
+    /** Rated explicit, as far as it has been looked up. */
+    val explicit: Boolean = false,
 ) {
     val coverUrl: String
         get() = when {

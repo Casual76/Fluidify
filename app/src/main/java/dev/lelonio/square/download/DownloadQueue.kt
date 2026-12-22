@@ -20,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,12 +35,16 @@ import org.json.JSONObject
  * special handling: the next question gets the right answer. [wake] exists only
  * to say "the answer may have changed", never to hand over work.
  *
- * Two reasons to stop are kept apart, because they mean opposite things to the
+ * Three reasons to stop are kept apart, because they mean opposite things to the
  * listener:
  *
  * - **The track failed.** Recorded against the track, retried with a growing
  *   wait, and eventually given up on. One unavailable song does not stop a
  *   playlist.
+ * - **The way to Spotify failed**, song after song, with a network there (B-3).
+ *   The whole queue waits, ever longer; after about a quarter of an hour what
+ *   is missing rests and the queue ends, notification and all. It starts again
+ *   when the network changes, or when the listener presses «retry».
  * - **We cannot download at all** — no connection, mobile data while the
  *   listener asked for Wi-Fi only, or no engine yet. Nothing is recorded
  *   against any track; the queue waits and carries on where it left off. This
@@ -57,6 +62,12 @@ class DownloadQueue internal constructor(
     private val linkOverride: (() -> Link)? = null,
     private val extrasOverride: (suspend (String, String) -> Unit)? = null,
     private val transferDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * The queue has something to do again and nobody running it: through the service, which owns the foreground.
+     * False when Android does not let it start, as it does not from behind other apps.
+     */
+    private val restart: () -> Boolean = { DownloadService.start(context) },
 ) {
     constructor(context: Context, store: DownloadStore, settings: DownloadSettingsStore) : this(
         context, store, settings, CoroutineScope(SupervisorJob() + Dispatchers.IO),
@@ -90,12 +101,35 @@ class DownloadQueue internal constructor(
             accountAllowsDownloads() && store.captureOnlineAccess() != null },
         onStarting = { _status.value = Status(running = true) },
         onFinished = {
-            releaseWatch()
+            // What rests waits for another network: somebody has to see it come.
+            if (!restsOnNetwork) releaseWatch()
             _status.value = Status()
         },
         drain = { drain() },
     )
     private var watching = false
+
+    /** The queue has ended with songs that only wait for another network. */
+    @Volatile private var restsOnNetwork = false
+
+    /**
+     * That network has come, and the queue has not run on it yet. What failed is forgotten when it does, and not
+     * before: forgotten first, with the start then refused by Android, the songs were neither failed nor being
+     * fetched, with no «Retry» and nobody to try (C-2, 22/12).
+     */
+    @Volatile private var owesNetwork = false
+
+    /** The network last seen working; null when there was none. */
+    private var workingNetwork: Network? = null
+
+    /** Goes up when the network has changed, so a long wait does not outlast its reason. */
+    private val changes = MutableStateFlow(0)
+
+    /** What failed under an earlier process failed on a network nobody can compare with this one. */
+    private var firstRun = true
+
+    /** Tries in a row, of whatever songs, that found no way to Spotify. */
+    private var noWay = 0
 
     /** Set when the last attempt was turned away by the key limiter. */
     private var throttled = false
@@ -108,20 +142,48 @@ class DownloadQueue internal constructor(
     private val run = mutableSetOf<String>()
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) {
-            _link.value = link()
-        }
+        override fun onAvailable(network: Network) = seen(network)
 
         override fun onLost(network: Network) {
             _link.value = link()
+            workingNetwork = null
         }
 
         override fun onCapabilitiesChanged(
             network: Network,
             capabilities: NetworkCapabilities,
-        ) {
-            _link.value = link()
+        ) = seen(network)
+    }
+
+    private fun seen(network: Network) {
+        val now = link()
+        _link.value = now
+        val before = workingNetwork
+        workingNetwork = network.takeIf { now != Link.NONE }
+        if (workingNetwork != null && workingNetwork != before) networkChanged()
+    }
+
+    /** Another network, or the same one working again: whatever only the old one had failed is tried anew (B-3). */
+    internal fun networkChanged() {
+        val access = runningAccess ?: store.captureOnlineAccess() ?: return
+        if ((restsOnNetwork || owesNetwork) && !_status.value.running) {
+            owesNetwork = true
+            return startOwed()
         }
+        scope.launch {
+            store.networkChanged(access)
+            changes.value++
+        }
+    }
+
+    /** The app is on screen again: from here Android lets the queue start. */
+    fun appInFront() {
+        if (owesNetwork) startOwed()
+    }
+
+    private fun startOwed() {
+        if (_status.value.running) return
+        if (!runCatching(restart).getOrDefault(false)) android.util.Log.i("DownloadQueue", "a network has come, and the queue may not start now")
     }
 
     /**
@@ -139,7 +201,17 @@ class DownloadQueue internal constructor(
     }
 
     fun stop() {
+        restsOnNetwork = false
+        owesNetwork = false
+        halt()
+    }
+
+    /** The service was let start and not come to the foreground: nothing may run, and what waits for a network still does. */
+    fun startRefused() = halt()
+
+    private fun halt() {
         pump.stop()
+        if (!_status.value.running && !restsOnNetwork) releaseWatch()
         _status.value = Status()
     }
 
@@ -158,6 +230,11 @@ class DownloadQueue internal constructor(
         coversTried.clear()
         runningAccess = access
         run.clear()
+        restsOnNetwork = false
+        noWay = 0
+        if (firstRun || owesNetwork) store.networkChanged(access)
+        firstRun = false
+        owesNetwork = false
         holdWatch()
         // Progress ticks come off the engine's event channel; see DownloadEvents.
         val ticks = launch {
@@ -184,11 +261,15 @@ class DownloadQueue internal constructor(
                     // failure. Sleeping until then rather than spinning is the
                     // difference between a queue that idles and one that keeps
                     // the phone awake for a track it cannot have.
-                    val retryAt = store.read(access) { retryAt() } ?: break
-                    val wait = retryAt - System.currentTimeMillis()
+                    val retryAt = store.read(access) { retryAt() }
+                    if (retryAt == null) {
+                        restsOnNetwork = store.read(access) { restsOnNetwork() }
+                        break
+                    }
+                    val wait = retryAt - clock()
                     if (wait <= 0) continue
                     publish(access, waiting = null)
-                    delay(wait.coerceAtMost(MAX_SLEEP_MS))
+                    pause(wait.coerceAtMost(MAX_SLEEP_MS))
                     continue
                 }
 
@@ -202,7 +283,11 @@ class DownloadQueue internal constructor(
                 // there to fetch them, or Spotify asked us to slow down.
                 // Without this the pump would find them pending again
                 // immediately and spin at full speed against whatever said no.
-                if (outcomes.all { it == Outcome.NOT_NOW }) {
+                if (outcomes.all { it == Outcome.NO_WAY }) {
+                    // The next song would find the same network: the queue waits, not each song of it.
+                    if (++noWay >= DownloadStore.MAX_NETWORK_ATTEMPTS) store.restOnNetwork(access, "no way to Spotify")
+                    else pause(DownloadStore.backoff(noWay))
+                } else if (outcomes.all { it == Outcome.NOT_NOW }) {
                     publish(access, waiting = Waiting.ENGINE)
                     delay(if (throttled) THROTTLED_WAIT_MS else ENGINE_POLL_MS)
                     throttled = false
@@ -210,6 +295,7 @@ class DownloadQueue internal constructor(
                     // A breath between songs. The limiter counts requests, not
                     // bytes, so this costs a third of a second per track and
                     // buys not being made to wait half a minute.
+                    noWay = 0
                     delay(TRACK_GAP_MS)
                 }
             }
@@ -218,6 +304,12 @@ class DownloadQueue internal constructor(
             if (runningAccess === access) runningAccess = null
             if (runningPermit === permit) runningPermit = null
         }
+    }
+
+    /** Waits [ms], or until the network is another one. */
+    private suspend fun pause(ms: Long) {
+        val seen = changes.value
+        if (kotlinx.coroutines.withTimeoutOrNull(ms) { changes.first { it != seen } } != null) noWay = 0
     }
 
     /** Tracks whose extras were attempted this run, successfully or not. */
@@ -301,7 +393,7 @@ class DownloadQueue internal constructor(
         return DownloadExtras.fileOf(cover, "art") == null
     }
 
-    private enum class Outcome { DONE, FAILED, NOT_NOW }
+    private enum class Outcome { DONE, FAILED, NO_WAY, NOT_NOW }
 
     private suspend fun attempt(access: AccountLocalDataCoordinator.Access, trackUri: String): Outcome {
         ensureCurrent(access)
@@ -341,8 +433,9 @@ class DownloadQueue internal constructor(
             store.clearProgress(access, trackUri)
             return Outcome.NOT_NOW
         }
-        store.onFailed(access, trackUri, reason.ifEmpty { "download failed" })
-        return Outcome.FAILED
+        val noWay = reason.isNetwork()
+        store.onFailed(access, trackUri, reason.ifEmpty { "download failed" }, networks = noWay)
+        return if (noWay) Outcome.NO_WAY else Outcome.FAILED
     }
 
     /**
@@ -406,6 +499,16 @@ class DownloadQueue internal constructor(
             contains("engine is reconnecting") ||
             contains("cancelled") ||
             isThrottled()
+
+    /**
+     * Whether the way to Spotify failed, rather than the song (R-12): the
+     * request, the answer cut short, the server's own trouble. An answer that
+     * refuses the song itself (not on this account, no file, not found, an
+     * explicit one the account filters out) is not among these, although it
+     * comes under the same «metadata failed» (B-3).
+     */
+    private fun String.isNetwork(): Boolean =
+        NETWORK_FAILURES.any { it in this } && !REFUSED.containsMatchIn(this)
 
     /**
      * Whether Spotify is refusing to hand out keys.
@@ -587,5 +690,14 @@ class DownloadQueue internal constructor(
 
         /** So a queue asleep on a long backoff still notices a new playlist. */
         const val MAX_SLEEP_MS = 30_000L
+
+        /** The engine's own words, in downloads.rs. */
+        val NETWORK_FAILURES = listOf(
+            "CDN request failed", "CDN body failed", "the CDN did not answer in time", "metadata failed", "no CDN url",
+            "could not find the file", "the download stopped short", "CDN answered 5", "CDN answered 408", "CDN answered 429",
+        )
+        /** Answers, not silences: the status codes that refuse, and librespot's words for a song it will not give (MetadataError). */
+        val REFUSED = Regex("\\b(401|403|404|410|451)\\b|not ?found|marked as explicit|non-playable|duration can not be|empty response",
+            RegexOption.IGNORE_CASE)
     }
 }

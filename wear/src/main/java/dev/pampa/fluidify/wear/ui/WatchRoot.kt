@@ -12,9 +12,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -37,7 +39,6 @@ import androidx.wear.compose.navigation.currentBackStackEntryAsState
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
 import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
-import dev.antigravity.fluidengine.wear.components.FluidWearToast
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
 import dev.pampa.fluidify.wear.playback.PlaybackMode
@@ -53,9 +54,13 @@ import dev.pampa.fluidify.wear.ui.browse.SearchScreen
 import dev.pampa.fluidify.wear.ui.browse.SectionScreen
 import dev.pampa.fluidify.wear.ui.browse.WatchDownloadsScreen
 import dev.pampa.fluidify.wear.ui.common.ErrorMessages
+import dev.pampa.fluidify.wear.ui.common.LocalAddToQueue
 import dev.pampa.fluidify.wear.ui.common.LocalNotice
+import dev.pampa.fluidify.wear.ui.common.rememberAddToQueue
+import dev.pampa.fluidify.wear.ui.common.screenStarted
 import dev.pampa.fluidify.wear.ui.common.NoticeSink
 import dev.pampa.fluidify.wear.ui.common.NoticeWindow
+import dev.pampa.fluidify.wear.ui.common.WatchNotice
 import dev.pampa.fluidify.wear.ui.debug.FrameLog
 import dev.pampa.fluidify.wear.ui.debug.GlassMeter
 import dev.pampa.fluidify.wear.ui.more.CellularScreen
@@ -79,7 +84,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -152,6 +156,9 @@ fun WatchRoot(
     LaunchedEffect(app) {
         app.controls.errors.collect { code -> showNotice.show(resources.getString(ErrorMessages.textFor(code)), failure = true) }
     }
+    val volumeFixed = stringResource(R.string.orologio_no_volume)
+    LaunchedEffect(app, volumeFixed) { app.volume.refused.collect { showNotice.show(volumeFixed, failure = false) } }
+    val addToQueue = rememberAddToQueue(app.controls, showNotice)
     val noHeadphonePicker = stringResource(R.string.headphone_picker_unavailable)
 
     // Taking a like back asks first, from the player, the cover page and the tile alike.
@@ -194,10 +201,12 @@ fun WatchRoot(
     }
     // The Home is composed at launch (the pager keeps its neighbours ready) but asks the phone for
     // nothing until the first time it is swiped towards, and keeps what it has after that.
-    var homeWanted by remember { mutableStateOf(false) }
+    // Each return to it, from the player or from the watch face, asks again: at once with what it
+    // has, and of the phone only when that is more than a couple of minutes old (PhoneLibrary.home).
+    var homeVisits by remember { mutableIntStateOf(0) }
+    val inFront by rememberUpdatedState(screenStarted())
     LaunchedEffect(vertical) {
-        snapshotFlow { vertical.currentPage }.first { it == PAGE_HOME }
-        homeWanted = true
+        snapshotFlow { vertical.currentPage == PAGE_HOME && inFront }.collect { if (it) homeVisits++ }
     }
     // What the frame log (dev builds) says was on screen when a frame ran late.
     val backStack by nav.currentBackStackEntryAsState()
@@ -245,7 +254,7 @@ fun WatchRoot(
     ) {
         AppScaffold {
             Box(Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalNotice provides showNotice) {
+                CompositionLocalProvider(LocalNotice provides showNotice, LocalAddToQueue provides addToQueue) {
                     SwipeDismissableNavHost(navController = nav, startDestination = HOME) {
                         composable(HOME) {
                             // No page dots: the player is a full-bleed cover with things on every edge, and
@@ -311,7 +320,8 @@ fun WatchRoot(
                                             }
                                             else -> HomeScreen(
                                                 app = app,
-                                                load = homeWanted,
+                                                load = homeVisits > 0,
+                                                visit = homeVisits,
                                                 onSearch = { go(SEARCH) },
                                                 onLibrary = { go(LIBRARY) },
                                                 onOpen = open,
@@ -331,6 +341,7 @@ fun WatchRoot(
                                 onRadio = toPlayer,
                                 onAddToPlaylist = addToPlaylist,
                                 onAirPodsBattery = { go(AIRPODS_BATTERY) },
+                                status = standaloneStatus(app),
                             )
                         }
                         composable(AIRPODS_BATTERY) { AirPodsBatteryScreen(app.controls) }
@@ -414,9 +425,9 @@ fun WatchRoot(
                                 onPlaying = toPlayer,
                             )
                         }
-                        composable(SEARCH) { SearchScreen(app, onOpen = open, onPlaying = toPlayer) }
+                        composable(SEARCH) { SearchScreen(app, onOpen = open, onPlaying = toPlayer, onNothingAsked = { nav.popBackStack() }) }
                         composable(WATCH_DOWNLOADS) {
-                            WatchDownloadsScreen(app.downloads, onOpen = open)
+                            WatchDownloadsScreen(app.downloads, app.art, onOpen = open)
                         }
                         composable(CELLULAR) {
                             CellularScreen { yes ->
@@ -427,7 +438,7 @@ fun WatchRoot(
                         }
                     }
                 }
-                FluidWearToast(message = notice)
+                WatchNotice(message = notice)
                 LaunchedEffect(trackUri) {
                     if (trackUri != unlikeUri) confirmUnlike = false
                 }

@@ -111,8 +111,8 @@ internal class I06EnqueueRejected(cause: Throwable? = null) : IllegalStateExcept
 
 /** What to say of a playback request that failed: an addition used to be blamed on the connection (F-10). */
 @androidx.annotation.StringRes
-internal fun i06FailureMessage(failure: Throwable): Int = when (failure) {
-    is I06QueueSourceMismatch -> dev.lelonio.square.R.string.wf_i06_queue_source_mismatch
+internal fun i06FailureMessage(failure: Throwable, currentUri: String? = null): Int = when (failure) {
+    is I06QueueSourceMismatch -> i06SourceMismatchText(currentUri)
     is I06EnqueueRejected -> dev.lelonio.square.R.string.wf_root_queue_failed
     else -> dev.lelonio.square.R.string.wf_i06_connection_failed
 }
@@ -132,6 +132,11 @@ internal fun i06Source(uri: String): I06PlaybackSource = when {
 }
 
 internal class I06QueueSourceMismatch : IllegalArgumentException("Queue source does not accept these tracks")
+
+/** Why a song was not added, said with what is playing now, [currentUri] (R-24): the listener only sees that it was not. */
+internal fun i06SourceMismatchText(currentUri: String?): Int =
+    if (currentUri != null && dev.lelonio.square.data.LocalLibrary.isLocal(currentUri)) dev.lelonio.square.R.string.rete_coda_file_davanti
+    else dev.lelonio.square.R.string.rete_coda_spotify_davanti
 
 /** Enqueue never changes source or drops a subset of a block. */
 internal fun i06RequireEnqueueSource(currentUri: String?, items: List<MediaItem>) {

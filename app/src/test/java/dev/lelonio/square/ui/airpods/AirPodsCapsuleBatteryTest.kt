@@ -25,8 +25,9 @@ class AirPodsCapsuleBatteryTest {
     }
     @Test fun staleFutureAndOldGenerationNeverBecomeLiveCharge() {
         val s = battery(4 to 80, 2 to 70, 8 to 5)
-        for (invalid in listOf(s.copy(nowMs=301000), s.copy(nowMs=999),
-            s.copy(domain=s.domain.copy(generation=8)))) {
+        // Old: the last percentage stays, said to be old. Future or of another session: nothing.
+        assertEquals(CapsuleBatteryReading(70, live=false), s.copy(nowMs=301000).capsuleBatteryReading())
+        for (invalid in listOf(s.copy(nowMs=999), s.copy(domain=s.domain.copy(generation=8)))) {
             assertNull(invalid.capsuleBatteryReading())
         }
         // An A2DP profile drop alone no longer hides fresh AACP battery samples.

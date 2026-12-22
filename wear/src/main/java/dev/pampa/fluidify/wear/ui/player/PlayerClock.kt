@@ -1,19 +1,20 @@
 package dev.pampa.fluidify.wear.ui.player
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
+import dev.pampa.fluidify.wear.ui.common.TextNoLargerThan
 import dev.pampa.fluidify.wear.ui.theme.WearDimens
-import kotlin.math.min
 
 /**
  * Whether a screen has too little room above the player for the clock at the listener's font size:
- * a compact (192 dp) watch with a large font setting. Shared by the player and the ambient screen,
- * which put the clock in the same place.
+ * a [compact] (192 dp) watch with a large font setting, and one a little bigger ([medium]) with a
+ * very large one, whose title was cut through the middle under a clock drawn whole.
  */
 @Composable
-internal fun isTightClock(compact: Boolean): Boolean = compact && LocalDensity.current.fontScale >= WearDimens.TightFontScale
+internal fun isTightClock(compact: Boolean, medium: Boolean): Boolean {
+    val scale = LocalDensity.current.fontScale
+    return compact && scale >= WearDimens.TightFontScale || medium && scale >= WearDimens.TightFontScaleMedium
+}
 
 /**
  * Lays out [content], the clock, at the listener's font scale — but no more than
@@ -23,13 +24,5 @@ internal fun isTightClock(compact: Boolean): Boolean = compact && LocalDensity.c
  * listener asked for.
  */
 @Composable
-internal fun PlayerClock(tight: Boolean, content: @Composable () -> Unit) {
-    val density = LocalDensity.current
-    if (!tight) {
-        content()
-        return
-    }
-    CompositionLocalProvider(LocalDensity provides Density(density.density, min(density.fontScale, WearDimens.CompactClockMaxFontScale))) {
-        content()
-    }
-}
+internal fun PlayerClock(tight: Boolean, content: @Composable () -> Unit) =
+    if (tight) TextNoLargerThan(WearDimens.CompactClockMaxFontScale, content) else content()

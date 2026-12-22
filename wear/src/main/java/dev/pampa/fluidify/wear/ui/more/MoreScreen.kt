@@ -30,8 +30,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.material3.Icon
-import androidx.wear.compose.material3.SwitchButton
-import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.ListSubHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
@@ -43,13 +41,14 @@ import com.adamglin.phosphoricons.regular.DownloadSimple
 import com.adamglin.phosphoricons.regular.Info
 import com.adamglin.phosphoricons.regular.Repeat
 import com.adamglin.phosphoricons.regular.RepeatOnce
-import com.adamglin.phosphoricons.regular.Shuffle
 import com.adamglin.phosphoricons.regular.SpeakerSimpleHigh
 import com.adamglin.phosphoricons.regular.Timer
 import com.adamglin.phosphoricons.regular.UserCircle
-import dev.antigravity.fluidengine.wear.components.FluidWearListRow
+import dev.pampa.fluidify.wear.ui.common.WatchRow
+import dev.pampa.fluidify.wear.ui.common.WatchToggle
 import dev.pampa.fluidify.wear.BuildConfig
 import dev.pampa.fluidify.wear.R
+import dev.pampa.fluidify.wear.link.LinkStatus
 import dev.pampa.fluidify.wear.playback.PlaybackControls
 import dev.pampa.fluidify.wear.protocol.RepeatMode
 import dev.pampa.fluidify.wear.protocol.UpdateChannels
@@ -60,9 +59,11 @@ import dev.pampa.fluidify.wear.system.FirstRunPrefs
 import dev.pampa.fluidify.wear.system.SurfacePrefs
 import dev.pampa.fluidify.wear.ui.common.LocalNotice
 import dev.pampa.fluidify.wear.ui.theme.WearDimens
-import dev.antigravity.fluidengine.wear.components.FluidWearList
+import dev.pampa.fluidify.wear.ui.common.WatchList
 import dev.pampa.fluidify.wear.ui.debug.GlassMeterPrefs
 import dev.pampa.fluidify.wear.ui.player.deviceIcon
+import dev.pampa.fluidify.wear.ui.sheets.sleepSummary
+import dev.pampa.fluidify.wear.update.AutoUpdatePrefs
 import dev.pampa.fluidify.wear.update.UpdateChannelPrefs
 import dev.pampa.fluidify.wear.update.WatchUpdater
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -108,8 +109,13 @@ fun MoreScreen(
     // The line the phone follows, from its last hello, or from the one before that if there has not
     // been one in this run: read-only here, the setting is on the phone.
     val phoneHello by (app?.link?.phone ?: remember { MutableStateFlow<dev.pampa.fluidify.wear.protocol.Hello?>(null) }).collectAsStateWithLifecycle()
-    val channelWord = remember(phoneHello) {
-        phoneHello?.let { UpdateChannels.parse(it.updateChannel) } ?: UpdateChannelPrefs.word(context)
+    // What it decided is read where it is written down: it also comes without a hello.
+    val decided by AutoUpdatePrefs.revision.collectAsStateWithLifecycle()
+    val linkStatus by (app?.link?.status ?: remember { MutableStateFlow(LinkStatus.UNKNOWN) }).collectAsStateWithLifecycle()
+    val channelWord = remember(phoneHello, decided) { UpdateChannelPrefs.word(context) }
+    // With no phone left to change it on, the choice is offered here, from where the phone left it.
+    val phoneAuto = remember(phoneHello, decided, linkStatus) {
+        AutoUpdatePrefs.fromPhone(context)?.takeUnless { AutoUpdatePrefs.phoneIsGone(context, linkStatus) }
     }
     val check by (updater?.check ?: remember { MutableStateFlow<WatchUpdater.Check>(WatchUpdater.Check.Idle) }).collectAsStateWithLifecycle()
     val news by (updater?.news ?: remember { MutableStateFlow<WatchUpdater.News?>(null) }).collectAsStateWithLifecycle()
@@ -120,7 +126,7 @@ fun MoreScreen(
     DisposableEffect(updater) {
         onDispose { if (newsOpenNow) updater?.dismissNews() }
     }
-    var auto by remember { mutableStateOf(updater?.autoUpdate ?: true) }
+    var auto by remember(phoneAuto, decided) { mutableStateOf(updater?.autoUpdate ?: true) }
     var nowBar by remember { mutableStateOf(surfaces?.nowBar ?: NowBarMode.AUTO) }
     var bridged by remember { mutableStateOf(surfaces?.phoneNotifications ?: true) }
     var mirror by remember { mutableStateOf(surfaces?.mirrorNowBar ?: false) }
@@ -133,6 +139,17 @@ fun MoreScreen(
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notificationsAllowed = granted
         onSurfacesChanged()
+    }
+    // Refused for good, the system no longer asks: the way there is the app's page in its settings.
+    val askForNotifications: () -> Unit = {
+        val activity = context as? Activity
+        val asked = context.getSharedPreferences(FirstRunPrefs.NAME, android.content.Context.MODE_PRIVATE)
+            .getBoolean(FirstRunPrefs.KEY_ASKED_NOTIFICATIONS, false)
+        if (asked && activity != null && !activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+        } else {
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
@@ -159,23 +176,24 @@ fun MoreScreen(
     val askBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         headphonePrompt = granted
         standalone?.prefs?.headphonePrompt = granted
+        if (granted && !notificationsAllowed) askForNotifications()
     }
     var cellular by remember { mutableStateOf(standalone?.prefs?.allowCellular ?: false) }
     val watchAuth by (standalone?.auth?.state ?: remember { MutableStateFlow(dev.pampa.fluidify.wear.standalone.AuthState.NOT_YET) })
         .collectAsStateWithLifecycle()
 
-    FluidWearList(title = stringResource(R.string.more), modifier = modifier) {
+    WatchList(title = stringResource(R.string.more), modifier = modifier) {
         item { ListSubHeader { Text(stringResource(R.string.group_playback)) } }
         item {
-            FluidWearListRow(
-                title = stringResource(R.string.audio_output),
+            MoreRow(
+                title = stringResource(R.string.orologio_name_audio_output),
                 subtitle = snapshot?.device?.name,
                 onClick = onOutput,
                 leading = { Icon(deviceIcon(snapshot?.device?.kind), contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
             )
         }
         item {
-            FluidWearListRow(
+            MoreRow(
                 title = stringResource(R.string.volume),
                 subtitle = snapshot?.device?.takeIf { it.canSetVolume }?.volume?.let {
                     stringResource(R.string.volume_percent, (it * 100).roundToInt())
@@ -185,30 +203,28 @@ fun MoreScreen(
             )
         }
         item {
-            FluidWearListRow(
+            MoreRow(
                 title = stringResource(R.string.sleep_timer),
-                subtitle = if (snapshot?.sleep != null) stringResource(R.string.on) else stringResource(R.string.off),
+                subtitle = snapshot?.sleep?.let { sleepSummary(it) ?: stringResource(R.string.on) } ?: stringResource(R.string.off),
                 onClick = onSleep,
                 leading = { Icon(PhosphorIcons.Regular.Timer, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
             )
         }
         item {
-            val shuffle = snapshot?.shuffle == true
-            FluidWearListRow(
-                title = stringResource(R.string.shuffle),
-                subtitle = stringResource(if (shuffle) R.string.on else R.string.off),
-                onClick = { controls.setShuffle(!shuffle) },
-                leading = { Icon(PhosphorIcons.Regular.Shuffle, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
+            MoreSwitch(
+                label = stringResource(R.string.shuffle),
+                checked = snapshot?.shuffle == true,
+                onCheckedChange = controls::setShuffle,
             )
         }
         item {
             val repeat = snapshot?.repeat ?: RepeatMode.OFF
-            FluidWearListRow(
+            MoreRow(
                 title = stringResource(R.string.repeat),
                 subtitle = stringResource(
                     when (repeat) {
                         RepeatMode.OFF -> R.string.off
-                        RepeatMode.ALL -> R.string.on
+                        RepeatMode.ALL -> R.string.repeat_all
                         RepeatMode.ONE -> R.string.repeat_one
                     },
                 ),
@@ -234,12 +250,11 @@ fun MoreScreen(
         item {
             val prefs = (context.applicationContext as? dev.pampa.fluidify.wear.WearApp)?.audioLightPreferences
             val enabled by (prefs?.enabled ?: remember { MutableStateFlow(true) }).collectAsStateWithLifecycle()
-            SwitchButton(
+            MoreSwitch(
                 checked = enabled,
                 onCheckedChange = { prefs?.setEnabled(it) },
-                label = { Text(stringResource(R.string.audio_light_title)) },
-                secondaryLabel = { Text(stringResource(R.string.audio_light_note)) },
-                modifier = Modifier.fillMaxWidth(),
+                label = stringResource(R.string.audio_light_title),
+                secondaryLabel = stringResource(R.string.audio_light_note),
             )
         }
         item { ListSubHeader { Text(stringResource(R.string.group_watch)) } }
@@ -247,7 +262,7 @@ fun MoreScreen(
             item {
                 // One row that steps through the three choices: they are a scale, from "only when
                 // nothing else shows it" to "never", and a tap is all a wrist wants to spend on it.
-                FluidWearListRow(
+                MoreRow(
                     title = stringResource(R.string.now_bar),
                     subtitle = stringResource(
                         when {
@@ -261,14 +276,7 @@ fun MoreScreen(
                         val next = NowBarMode.entries[(nowBar.ordinal + 1) % NowBarMode.entries.size]
                         nowBar = next
                         surfaces.nowBar = next
-                        if (next != NowBarMode.NEVER && !notificationsAllowed) {
-                            val activity = context as? Activity
-                            val asked = context.getSharedPreferences(FirstRunPrefs.NAME, android.content.Context.MODE_PRIVATE)
-                                .getBoolean(FirstRunPrefs.KEY_ASKED_NOTIFICATIONS, false)
-                            if (asked && activity != null && !activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
-                                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
-                            } else askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
+                        if (next != NowBarMode.NEVER && !notificationsAllowed) askForNotifications()
                         onSurfacesChanged()
                     },
                     leading = { Icon(PhosphorIcons.Regular.Watch, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
@@ -277,7 +285,7 @@ fun MoreScreen(
         }
         if (onDownloads != null) {
             item {
-                FluidWearListRow(
+                MoreRow(
                     title = stringResource(R.string.downloads),
                     subtitle = stringResource(R.string.on_this_watch),
                     onClick = onDownloads,
@@ -287,51 +295,53 @@ fun MoreScreen(
         }
         if (standalone != null) {
             item {
-                SwitchButton(
+                MoreSwitch(
                     checked = speaker,
                     onCheckedChange = { on ->
                         speaker = on
                         standalone.prefs.speakerAllowed = on
                     },
-                    label = { Text(stringResource(R.string.speaker_allowed)) },
-                    secondaryLabel = { Text(stringResource(R.string.speaker_allowed_summary)) },
-                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.speaker_allowed),
+                    secondaryLabel = stringResource(R.string.speaker_allowed_summary),
                 )
             }
             item {
-                SwitchButton(
-                    checked = headphonePrompt,
+                MoreSwitch(
+                    // The proposal is a notification: without that permission it is not on, whatever
+                    // was chosen, and turning it on is asking for the permission.
+                    checked = headphonePrompt && notificationsAllowed,
                     onCheckedChange = { on ->
                         if (on && ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
                             askBluetooth.launch(Manifest.permission.BLUETOOTH_CONNECT)
                         } else {
                             headphonePrompt = on
                             standalone.prefs.headphonePrompt = on
+                            if (on && !notificationsAllowed) askForNotifications()
                         }
                     },
-                    label = { Text(stringResource(R.string.headphone_prompt)) },
-                    secondaryLabel = { Text(stringResource(R.string.headphone_prompt_summary)) },
-                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.headphone_prompt),
+                    secondaryLabel = stringResource(
+                        if (headphonePrompt && !notificationsAllowed) R.string.notifications_blocked else R.string.headphone_prompt_summary,
+                    ),
                 )
             }
             // Only on a watch with a mobile radio; off until the listener says otherwise.
             if (standalone.network.hasCellular) {
                 item {
-                    SwitchButton(
+                    MoreSwitch(
                         checked = cellular,
                         onCheckedChange = { on ->
                             cellular = on
                             standalone.prefs.allowCellular = on
                             standalone.prefs.cellularOffered = true
                         },
-                        label = { Text(stringResource(R.string.mobile_data)) },
-                        secondaryLabel = { Text(stringResource(R.string.mobile_data_summary)) },
-                        modifier = Modifier.fillMaxWidth(),
+                        label = stringResource(R.string.mobile_data),
+                        secondaryLabel = stringResource(R.string.mobile_data_summary),
                     )
                 }
             }
             item {
-                FluidWearListRow(
+                MoreRow(
                     title = stringResource(R.string.watch_account),
                     subtitle = when (watchAuth) {
                         dev.pampa.fluidify.wear.standalone.AuthState.SIGNED_IN -> standalone.prefs.username ?: stringResource(R.string.on)
@@ -346,7 +356,7 @@ fun MoreScreen(
         // What the version that was just installed brought: the first thing, while there is news.
         news?.let { fresh ->
             item {
-                FluidWearListRow(
+                MoreRow(
                     title = stringResource(R.string.whats_new_in, fresh.version),
                     onClick = {
                         newsOpen = !newsOpen
@@ -381,8 +391,8 @@ fun MoreScreen(
                         text
                     }
                 }
-                FluidWearListRow(
-                    title = stringResource(R.string.update),
+                MoreRow(
+                    title = stringResource(R.string.orologio_name_update),
                     subtitle = when {
                         status == null -> version
                         waiting -> stringResource(R.string.update_waiting_playback)
@@ -419,7 +429,7 @@ fun MoreScreen(
             }
             // Asks the phone, and shows what it said: up to date, on its way, or that it is not there.
             item {
-                FluidWearListRow(
+                MoreRow(
                     title = stringResource(R.string.check_updates),
                     subtitle = when (val result = check) {
                         WatchUpdater.Check.Idle -> null
@@ -438,7 +448,7 @@ fun MoreScreen(
             }
             // Read-only: the line is the phone's setting, which this watch follows.
             item {
-                FluidWearListRow(
+                MoreRow(
                     title = stringResource(R.string.update_channel),
                     subtitle = stringResource(
                         if (channelWord == UpdateChannels.BETA) R.string.update_channel_beta else R.string.update_channel_stable,
@@ -447,19 +457,33 @@ fun MoreScreen(
                 )
             }
             item {
-                SwitchButton(
-                    checked = auto,
-                    onCheckedChange = {
-                        auto = it
-                        updater.autoUpdate = it
-                    },
-                    label = { Text(stringResource(R.string.auto_update)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                val choice = phoneAuto
+                if (choice != null) {
+                    // One setting for the two, and the phone has it: said here, like the channel.
+                    MoreRow(
+                        title = stringResource(R.string.auto_update),
+                        subtitle = stringResource(
+                            R.string.two_parts,
+                            stringResource(if (choice) R.string.on else R.string.off),
+                            stringResource(R.string.orologio_on_phone_choice),
+                        ),
+                        leading = { Icon(PhosphorIcons.Regular.Info, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
+                    )
+                } else {
+                    // A phone from before it said so, or no phone at all: the switch is the watch's.
+                    MoreSwitch(
+                        label = stringResource(R.string.auto_update),
+                        checked = auto,
+                        onCheckedChange = {
+                            auto = it
+                            updater.autoUpdate = it
+                        },
+                    )
+                }
             }
         }
         item {
-            FluidWearListRow(
+            MoreRow(
                 title = stringResource(R.string.about),
                 subtitle = stringResource(R.string.about_versions, BuildConfig.VERSION_NAME, phone ?: "–"),
                 onClick = glassMeter?.takeIf { GlassMeterPrefs.available }?.let { prefs ->
@@ -475,43 +499,40 @@ fun MoreScreen(
         if (glassMeter != null && developer) {
             item { ListSubHeader { Text(stringResource(R.string.developer)) } }
             item {
-                SwitchButton(
+                MoreSwitch(
                     checked = meterOn,
                     onCheckedChange = glassMeter::set,
-                    label = { Text(stringResource(R.string.glass_diagnostics)) },
-                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.glass_diagnostics),
                 )
             }
             if (surfaces != null) {
                 item {
-                    SwitchButton(
+                    MoreSwitch(
                         checked = mirror,
                         onCheckedChange = { on ->
                             mirror = on
                             surfaces.mirrorNowBar = on
                             onMirrorChanged()
                         },
-                        label = { Text(stringResource(R.string.mirror_now_bar)) },
-                        secondaryLabel = { Text(stringResource(R.string.mirror_now_bar_summary)) },
-                        modifier = Modifier.fillMaxWidth(),
+                        label = stringResource(R.string.mirror_now_bar),
+                        secondaryLabel = stringResource(R.string.mirror_now_bar_summary),
                     )
                 }
                 item {
-                    SwitchButton(
+                    MoreSwitch(
                         checked = bridged,
                         onCheckedChange = { on ->
                             bridged = on
                             surfaces.phoneNotifications = on
                             Bridging.apply(context, on)
                         },
-                        label = { Text(stringResource(R.string.phone_notifications)) },
-                        secondaryLabel = { Text(stringResource(R.string.phone_notifications_summary)) },
-                        modifier = Modifier.fillMaxWidth(),
+                        label = stringResource(R.string.phone_notifications),
+                        secondaryLabel = stringResource(R.string.phone_notifications_summary),
                     )
                 }
             }
             item {
-                FluidWearListRow(
+                MoreRow(
                     title = stringResource(R.string.developer_leave),
                     onClick = glassMeter::leaveDeveloper,
                 )
@@ -519,3 +540,35 @@ fun MoreScreen(
         }
     }
 }
+
+/** A row of this page: whatever it explains is read to the end, however small the watch. */
+@Composable
+private fun MoreRow(
+    title: String,
+    subtitle: String? = null,
+    onClick: (() -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
+) = WatchRow(
+    title = title,
+    subtitle = subtitle,
+    onClick = onClick,
+    leading = leading,
+    titleMaxLines = WearDimens.NameLines,
+    subtitleMaxLines = WearDimens.ExplanationLines,
+)
+
+/** A switch of this page, with the same promise as [MoreRow]. */
+@Composable
+private fun MoreSwitch(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    secondaryLabel: String? = null,
+) = WatchToggle(
+    label = label,
+    checked = checked,
+    onCheckedChange = onCheckedChange,
+    secondaryLabel = secondaryLabel,
+    labelMaxLines = WearDimens.NameLines,
+    secondaryLabelMaxLines = WearDimens.ExplanationLines,
+)

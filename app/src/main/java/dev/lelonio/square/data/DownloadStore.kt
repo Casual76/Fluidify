@@ -50,6 +50,7 @@ class DownloadStore internal constructor(
     private val ioDispatcher: CoroutineDispatcher,
     private val persistIndex: (File, String) -> Unit,
     private val accounts: AccountLocalDataCoordinator,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     constructor(context: Context, accounts: AccountLocalDataCoordinator) : this(
         context, Dispatchers.IO, { file, text -> writeDownloadIndexAtomically(file, text) }, accounts,
@@ -81,7 +82,22 @@ class DownloadStore internal constructor(
     )
 
     @Serializable
-    data class Failure(val reason: String, val attempts: Int, val at: Long) {
+    data class Failure(
+        val reason: String,
+        /** In a row, and for the same cause: the song refused, or the way to Spotify ([network]). */
+        val attempts: Int,
+        val at: Long,
+        /** The way to Spotify failed, not the song (R-12, B-3). */
+        val network: Boolean = false,
+    ) {
+        /**
+         * Not tried again by itself: Spotify has refused the song [MAX_ATTEMPTS]
+         * times, or the network has brought nothing for a quarter of an hour.
+         * The first waits for the listener, the second for another network too
+         * ([networkChanged]).
+         */
+        val resting: Boolean get() = attempts >= if (network) MAX_NETWORK_ATTEMPTS else MAX_ATTEMPTS
+
         /**
          * When this track is worth trying again: two seconds, then four, then
          * eight, up to five minutes.
@@ -92,13 +108,7 @@ class DownloadStore internal constructor(
          * enough that a track Spotify genuinely will not serve stops costing
          * anything.
          */
-        fun readyAt(): Long =
-            at + (BASE_BACKOFF_MS shl (attempts - 1).coerceIn(0, 8)).coerceAtMost(MAX_BACKOFF_MS)
-
-        private companion object {
-            const val BASE_BACKOFF_MS = 2_000L
-            const val MAX_BACKOFF_MS = 5L * 60 * 1000
-        }
+        fun readyAt(): Long = at + backoff(attempts)
     }
 
     /** Position, not URI alone, identifies an occurrence (playlists allow repeats). */
@@ -366,12 +376,15 @@ class DownloadStore internal constructor(
      *
      * Failures are held back rather than dropped: a track that failed once is
      * offered again after a wait that doubles each time, and only stops being
-     * offered after [MAX_ATTEMPTS]. Without the wait a track Spotify does not
+     * offered when it is [Failure.resting]. Without the wait a track Spotify does not
      * serve on this account would be retried in a tight loop for as long as the
      * queue ran; without the ceiling it would be retried for ever, on every
      * launch, and the queue would never report itself finished.
+     *
+     * Those that have failed least come first: one song that will not come does
+     * not keep the others waiting.
      */
-    fun pending(now: Long = System.currentTimeMillis()): List<String> {
+    fun pending(now: Long = clock()): List<String> {
         if (accounts.capture() == null) return emptyList()
         val files = _files.value
         val failures = _failures.value
@@ -381,12 +394,12 @@ class DownloadStore internal constructor(
             for (uri in tracks) {
                 if (files.containsKey(uri)) continue
                 val failure = failures[uri]
-                if (failure != null && failure.attempts >= MAX_ATTEMPTS) continue
+                if (failure != null && failure.resting) continue
                 if (failure != null && failure.readyAt() > now) continue
                 ordered.add(uri)
             }
         }
-        return ordered.toList()
+        return ordered.sortedBy { failures[it]?.attempts ?: 0 }
     }
 
     /**
@@ -403,7 +416,7 @@ class DownloadStore internal constructor(
         return _failures.value
             .filterKeys { it in claimed && !files.containsKey(it) }
             .values
-            .filter { it.attempts < MAX_ATTEMPTS }
+            .filterNot { it.resting }
             .minOfOrNull { it.readyAt() }
     }
 
@@ -414,7 +427,7 @@ class DownloadStore internal constructor(
         val files = _files.value
         return _failures.value
             .filter { (uri, failure) ->
-                uri in claimed && !files.containsKey(uri) && failure.attempts >= MAX_ATTEMPTS
+                uri in claimed && !files.containsKey(uri) && failure.resting
             }
             .keys
             .toList()
@@ -690,7 +703,14 @@ class DownloadStore internal constructor(
         }
     }
 
-    suspend fun onFailed(access: AccountLocalDataCoordinator.Access, trackUri: String, reason: String) {
+    /**
+     * [networks]: the way to Spotify failed, not the song (R-12, 21/12). It is
+     * tried again ever less often, as any other, and more times; then it rests
+     * until the network changes or somebody presses «retry» (B-3, 22/12: it was
+     * asked for every sixteen seconds, with no end).
+     */
+    suspend fun onFailed(access: AccountLocalDataCoordinator.Access, trackUri: String, reason: String,
+        networks: Boolean = false) {
         mutate(access) {
             if (!isWanted(trackUri)) return@mutate
             val current = _index.value
@@ -700,8 +720,9 @@ class DownloadStore internal constructor(
                     failures = current.failures + (
                         trackUri to Failure(
                             reason = reason,
-                            attempts = (before?.attempts ?: 0) + 1,
-                            at = System.currentTimeMillis(),
+                            attempts = (before?.takeIf { it.network == networks }?.attempts ?: 0) + 1,
+                            at = clock(),
+                            network = networks,
                         )
                         ),
                 ),
@@ -709,6 +730,29 @@ class DownloadStore internal constructor(
             _progress.value = _progress.value - trackUri
             updateOwnerStates()
         }
+    }
+
+    /** The network has brought none of them for long enough: what is still missing rests until it changes. */
+    suspend fun restOnNetwork(access: AccountLocalDataCoordinator.Access, reason: String) = mutate(access) {
+        val current = _index.value
+        val missing = current.owners.filterKeys { !it.startsWith("downloads:legacy:") }.values.flatten()
+            .filter { it !in current.files && current.failures[it]?.resting != true }
+        commit(current.copy(failures = current.failures +
+            missing.associateWith { Failure(reason, MAX_NETWORK_ATTEMPTS, clock(), network = true) }))
+        updateOwnerStates()
+    }
+
+    /** Whether something is waiting only for another network. */
+    fun restsOnNetwork(): Boolean = givenUp().any { _failures.value[it]?.network == true }
+
+    /** Another network, or the same one working again: what failed for the old one starts afresh. True when there was any. */
+    suspend fun networkChanged(access: AccountLocalDataCoordinator.Access): Boolean = mutate(access) {
+        val current = _index.value
+        val left = current.failures.filterValues { !it.network }
+        if (left.size == current.failures.size) return@mutate false
+        commit(current.copy(failures = left))
+        updateOwnerStates()
+        true
     }
 
     /** Explicit collection retry without replacing membership or revoking an in-progress source read. */
@@ -901,6 +945,12 @@ class DownloadStore internal constructor(
          * downloads panel, which is what [retryFailed] is for.
          */
         const val MAX_ATTEMPTS = 5
+
+        /** The same for a network that brings nothing: about a quarter of an hour of ever longer waits. */
+        const val MAX_NETWORK_ATTEMPTS = 10
+
+        /** How long to leave alone what has failed [attempts] times in a row. */
+        fun backoff(attempts: Int): Long = (2_000L shl (attempts - 1).coerceIn(0, 8)).coerceAtMost(5L * 60 * 1000)
 
         const val DIR_NAME = "downloads"
         private const val INDEX_NAME = "index.json"

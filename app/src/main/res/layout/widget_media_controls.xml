@@ -19,6 +19,7 @@
       android:layout_width="match_parent"
       android:layout_height="match_parent"
       android:contentDescription="@null"
+      android:foreground="@drawable/fg_media_widget_press"
       android:scaleType="fitXY"
       android:src="@drawable/bg_media_widget" />
 
@@ -67,20 +68,10 @@
         android:layout_width="48dp"
         android:layout_height="48dp"
         android:layout_marginStart="14dp"
-        android:layout_marginEnd="14dp"
         android:background="@drawable/bg_media_control"
         android:contentDescription="@string/widget_open_app"
         android:padding="10dp"
         android:src="@drawable/ic_widget_open_app" />
-
-      <ImageButton
-        android:id="@+id/media_widget_open_pampa"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:background="@drawable/bg_media_control"
-        android:contentDescription="@string/widget_settings"
-        android:padding="10dp"
-        android:src="@drawable/ic_widget_settings" />
     </LinearLayout>
     <LinearLayout
       android:id="@+id/media_widget_track_row"
@@ -147,6 +138,7 @@
           android:paddingStart="9dp"
           android:paddingEnd="9dp"
           android:text="@string/app_name"
+          android:visibility="gone"
           android:textColor="@color/widget_on_surface"
           android:textSize="10sp"
           android:textStyle="bold" />
@@ -193,7 +185,7 @@
           android:ellipsize="end"
           android:maxLines="1"
           android:text="@string/widget_nothing_playing_hint"
-          android:textColor="@color/widget_accent"
+          android:textColor="@color/widget_on_surface_variant"
           android:textSize="11sp"
           android:visibility="gone" />
       </LinearLayout>
@@ -243,7 +235,8 @@
           android:textSize="12sp" />
       </FrameLayout>
 
-      <TextView
+      <!-- The system's own clock: it counts in the launcher. See MediaWidgetUpdater.applyTime. -->
+      <Chronometer
         android:id="@+id/media_widget_time"
         android:breakStrategy="simple"
         android:hyphenationFrequency="none"

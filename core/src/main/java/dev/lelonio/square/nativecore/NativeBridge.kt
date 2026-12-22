@@ -11,7 +11,7 @@ import kotlinx.serialization.json.Json
 interface NativeEvents {
     /**
      * @param type one of `loading`, `playing`, `paused`, `position`, `stopped`,
-     *   `end_of_track`, `unavailable`, `cluster`, `session`, `download_progress`,
+     *   `end_of_track`, `unavailable`, `cluster`, `session`, `connect_volume`, `download_progress`,
      *   `download_done`
      * @param uri the Spotify URI the event refers to, possibly empty
      * @param positionMs playback position, 0 for events that carry no position.
@@ -19,6 +19,8 @@ interface NativeEvents {
      *   `download_progress`, the size in bytes for `download_done`. `session`
      *   uses it for the outcome of a handshake: [NativeBridge.SESSION_CONNECTED],
      *   [NativeBridge.SESSION_FAILED] or [NativeBridge.SESSION_PREMIUM_REQUIRED].
+     *   `unavailable` says with it whether the song can ever play here:
+     *   [NativeBridge.SONG_UNPLAYABLE], or 0 when it only did not load.
      */
     fun onEvent(type: String, uri: String, positionMs: Long)
     /** Exact origin revision, retained while the receiver posts onto its own thread. */
@@ -250,6 +252,12 @@ object NativeBridge {
      */
     val isEstablished: Boolean get() = nativeIsEstablished()
 
+    /** The listener chose something to hear on this phone: for a minute that comes before a device that is playing. */
+    fun listenerChose() = nativeListenerChose()
+
+    /** Soloist's Connect id on this phone, which the engine never takes for another device. */
+    fun setSiblingDevice(id: String) = nativeSetSiblingDevice(id)
+
     /**
      * How many of this device's state updates the account has answered, ever. Read before a
      * change to the Connect state and waited on after it; see [RemoteConnect.awaitStatePublished].
@@ -339,6 +347,23 @@ object NativeBridge {
     const val SESSION_CONNECTED = 1L
     const val SESSION_PREMIUM_REQUIRED = 2L
 
+    /**
+     * An `unavailable` event's number: this account cannot play the song, now
+     * or later. 0 is a song that did not load, for the network or for want of
+     * an answer, and may at the next try.
+     */
+    const val SONG_UNPLAYABLE = 1L
+
+    /** An `end_of_track` event's number when it is said a crossfade before the end, for the next song to be ready. */
+    const val END_EARLY = 1L
+
+    /**
+     * The volume the account shows for this phone, raw 0..65535. From the first
+     * call on, the one another device asks for arrives as a `connect_volume`
+     * event and is for the app to apply (R-11).
+     */
+    fun setConnectVolume(volume: Int) = nativeSetConnectVolume(volume)
+
     // --- The account's other devices ---
     //
     // Square is a Connect device, and this is the other half of the same
@@ -368,6 +393,14 @@ object NativeBridge {
      */
     val playbackElsewhereDevice: String?
         get() = runCatching { nativePlaybackElsewhereDevice() }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    /**
+     * Whether music is coming out of the device [playbackElsewhere] is about.
+     * Spotify goes on naming one that was paused long ago. True when it cannot
+     * be known, so that nobody's music is taken away by mistake.
+     */
+    val playbackElsewherePlays: Boolean
+        get() = runCatching { nativePlaybackElsewherePlays() }.getOrDefault(true)
 
     /**
      * Republishes the queue as the playlist it came from.
@@ -807,10 +840,13 @@ object NativeBridge {
     private external fun nativeStop()
     private external fun nativeSeek(positionMs: Long)
     private external fun nativeSetVolume(volume: Int)
+    private external fun nativeSetConnectVolume(volume: Int)
     private external fun nativeVolume(): Int
     private external fun nativeIsConnected(): Boolean
     private external fun nativeIsEstablished(): Boolean
     private external fun nativeStateAcks(): Long
+    private external fun nativeListenerChose()
+    private external fun nativeSetSiblingDevice(id: String)
     private external fun nativeSpircLost(): Boolean
     private external fun nativeSetQuality(bitrateKbps: Int, crossfadeMs: Int)
 
@@ -823,6 +859,7 @@ object NativeBridge {
     private external fun nativeQueueForEdit(): String
     private external fun nativePlaybackElsewhere(): Boolean
     private external fun nativePlaybackElsewhereDevice(): String
+    private external fun nativePlaybackElsewherePlays(): Boolean
     private external fun nativePublishContext(positionMs: Int): Boolean
     private external fun nativeResumeHere(contextUri: String, trackUri: String, positionMs: Int)
     private external fun nativeTakeOver()

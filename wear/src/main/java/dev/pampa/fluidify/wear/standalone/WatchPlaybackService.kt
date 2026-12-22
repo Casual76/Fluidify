@@ -46,6 +46,7 @@ class WatchPlaybackService : MediaSessionService() {
 
     private lateinit var output: WearAudioOutput
     private lateinit var player: LibrespotPlayer
+    private val queue = PlayQueue()
     private var session: MediaSession? = null
 
     /**
@@ -73,12 +74,12 @@ class WatchPlaybackService : MediaSessionService() {
         player = LibrespotPlayer(
             this,
             Looper.getMainLooper(),
-            PlayQueue(),
-            { _, _ -> },
-            output::fadeOutThen,
-            output::fadeIn,
-            {},
-            {},
+            queue,
+            fadeOutThen = output::fadeOutThen,
+            fadeIn = output::fadeIn,
+            // Not Android's own active network: over a Wi-Fi asked for by the watch itself that one can be missing,
+            // and a song that did not load waited half a minute with a network that worked.
+            networkPresent = { app.standalone.network.route.value != Route.NONE },
         )
         // The engine is shared by leases; only WatchEngine stops it.
         player.shutdownEngineOnRelease = false
@@ -95,6 +96,11 @@ class WatchPlaybackService : MediaSessionService() {
                 // Music arriving (a handoff) with nowhere the listener allows it to sound.
                 if (isPlaying && app.standalone.router.best == null) player.pause()
             }
+
+            // Play, on an engine that did not start: asked for again, or the song would load for ever.
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady) retryLease()
+            }
         })
         // Where the listener said, and again whenever they say somewhere else or the
         // headphones come and go.
@@ -110,30 +116,42 @@ class WatchPlaybackService : MediaSessionService() {
                     output.preferredDevice = router.deviceFor(best)
                 }
         }
+        // Before the session is up, so that whoever binds finds the queue already there.
+        app.standalone.queueMemory.serviceUp(player, queue)
         session = MediaSession.Builder(this, player)
             .setSessionActivity(PlayerIntents.openPlayer(this))
             .build()
         takeLease()
         // A start that failed is tried again when the listener picks the watch again.
-        scope.launch {
-            app.standalone.engine.retries.collect {
-                val current = lease
-                if (current == null || (current.isCompleted && !current.getCompleted())) takeLease()
-            }
-        }
+        scope.launch { app.standalone.engine.retries.collect { retryLease() } }
         handler.postDelayed(idleStop, IDLE_MS)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     private fun takeLease() {
-        lease = app.scope.async { app.standalone.engine.acquire(player, output) }
+        val taken = app.scope.async { app.standalone.engine.acquire(player, output) }
+        lease = taken
+        // A queue put back before there was an engine goes over now, playing if play was pressed; and
+        // so does a list picked meanwhile, which the engine that was not there had refused. With no
+        // engine to come, a play that waited for it is given up and said, and the next one tries again.
+        scope.launch {
+            if (taken.await()) player.handOverToEngine()
+            else if (player.giveUpWaitingForEngine()) app.local.engineDidNotStart(app.standalone.engine.status.value)
+        }
+    }
+
+    /** A new try, when the last one has failed; nothing while one is under way or has worked. */
+    private fun retryLease() {
+        val current = lease
+        if (current == null || (current.isCompleted && !current.getCompleted())) takeLease()
     }
 
     override fun onDestroy() {
         lightPlayer?.close(); lightPlayer = null
         app.standalone.router.release()
         handler.removeCallbacks(idleStop)
+        app.standalone.queueMemory.serviceDown(queue)
         session?.release()
         session = null
         player.release()
@@ -157,7 +175,10 @@ class WatchPlaybackService : MediaSessionService() {
         val contextUri = playableContext(named)
         // By the name as it is given: two that Spotify can't open are still two lists.
         val key = "$named|$uri"
-        if (adopted == key) return
+        // Spotify's own choice after the last song did not load, and the player asks for it again and
+        // again: with the network back it is read anew, whatever came of it before (C-6).
+        val awaited = player.awaitedOutside == uri
+        if (adopted == key && !awaited) return
         adopted = key
         val uris = buildList {
             val array = here?.optJSONArray("tracks")
@@ -166,6 +187,8 @@ class WatchPlaybackService : MediaSessionService() {
         val tracks = runCatching { Catalog.tracks(uris.ifEmpty { listOf(uri) }) }.getOrDefault(emptyList())
         val index = tracks.indexOfFirst { it.uri == uri }
         if (index < 0) return
+        // Something else was chosen while the list was being read.
+        if (awaited && player.awaitedOutside != uri) return
         player.adopt(
             tracks = tracks.map { track ->
                 PlayQueue.Track(

@@ -78,7 +78,11 @@ internal class DisplayedPlaybackQueue(
             rows.add(QueueEntry(index, item.mediaId, metadata.title?.toString().orEmpty(),
                 metadata.artist?.toString().orEmpty(), metadata.artworkUri?.toString(),
                 metadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT) == true,
-                index == currentIndex))
+                index == currentIndex,
+                recommended = metadata.extras?.getBoolean(
+                    dev.lelonio.square.playback.soloist.SoloistContexts.RECOMMENDED_EXTRA) == true,
+                durationMs = metadata.durationMs ?: 0L,
+                explicit = metadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_EXPLICIT) == true))
         }
         timing = owner?.let { PlaybackQueueTiming.capture(it, ::add) }
         // A player may publish its rows before it has a current occurrence.
@@ -126,11 +130,24 @@ internal class DisplayedPlaybackQueue(
         }
     }
 
+    /** Neither the song that is playing nor its place: a move there would take the next songs behind the music. */
     fun move(from: Int, to: Int) {
-        if (!isCurrent() || entries.none { it.index == from } || entries.none { it.index == to } || videoOwner == null && refusesEdits()) return
+        if (!isCurrent() || entries.none { it.index == from && !it.isCurrent } ||
+            entries.none { it.index == to && !it.isCurrent } || videoOwner == null && refusesEdits()) return
         owner?.moveMediaItem(from, to)
         videoOwner?.changed?.invoke()
     }
+}
+
+/**
+ * Whether a song can be taken out of the queue on screen now, or moved: the answer [DisplayedPlaybackQueue.remove] and
+ * [DisplayedPlaybackQueue.move] will give, for whoever draws the two buttons. Behind a video the queue is the app's own.
+ */
+@Composable
+internal fun queueTakesEdits(): Boolean {
+    val video by VideoPlaybackQueue.owner.collectAsStateWithLifecycle()
+    val refused by SoloistFront.editsRefused.collectAsStateWithLifecycle(remember { SoloistFront.refusesEdits() })
+    return video != null || !refused
 }
 
 /** Observe the same player the captured actions address, even while the session hosts a video. */

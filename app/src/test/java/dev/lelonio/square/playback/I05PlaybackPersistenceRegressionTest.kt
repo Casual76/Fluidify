@@ -46,6 +46,7 @@ class I05PlaybackPersistenceRegressionTest {
         org.junit.Assert.assertSame(first, store.load())
         store.save(first.copy(index = 1))
         assertEquals(1, store.load()!!.index)
+        store.sync() // written by now, or the file edited below would not be the last word
         context.getSharedPreferences("square_playback", Context.MODE_PRIVATE).edit().putString("state", "{").apply()
         org.junit.Assert.assertNull(store.load())
         store.save(first)
