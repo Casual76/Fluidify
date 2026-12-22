@@ -3130,10 +3130,13 @@ class PlaybackService : MediaLibraryService() {
                 delay(SAVE_INTERVAL_MS)
                 // The list is as the last change left it, and may be thousands of songs long: only
                 // the place has moved (R-25).
-                if (player.isPlaying) playbackStore.savePlace(player.currentPosition.coerceAtLeast(0))
+                if (player.isPlaying && !showsAnotherDevice) playbackStore.savePlace(player.currentPosition.coerceAtLeast(0))
             }
         }
     }
+
+    /** The song and the place on screen are a PC's: they are not those of the queue of this phone (B-15). */
+    private val showsAnotherDevice: Boolean get() = (player as? LibrespotPlayer)?.isMirroring == true
 
     /**
      * Snapshots the queue.
@@ -3143,6 +3146,7 @@ class PlaybackService : MediaLibraryService() {
      * the timeline exposes just the current sequence.
      */
     private fun savePlayback() {
+        if (showsAnotherDevice) return
         // Local files own the active timeline even with Spotify parked behind it.
         // Their original timeline and effective shuffle permutation are saved together.
         val queue = queue ?: return saveTimeline()

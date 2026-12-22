@@ -2800,4 +2800,22 @@ class PlaybackServiceReviewTest {
         assertTrue(listen != local.listeningOccurrence.id)
     }
 
+    /** B-15: a PC's song is on screen, and its place is not that of the song this phone was left at. */
+    @Test fun thePlaceOfAPcsSongIsNotSavedOnThisPhonesOwn() {
+        choose(at = 42_000L)
+        main.idle()
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "savePlayback")
+        assertEquals(42_000L, store.load()?.positionMs)
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "observeForSaving")
+        local.showRemote(RemotePlayback(
+            "pc", "PC", "spotify:track:theirs", "Song", "Artist", "", "", "", 7_000, 60_000,
+            playing = true, shuffle = false, repeatContext = false, repeatTrack = false,
+        ))
+        main.idleFor(Duration.ofSeconds(25))
+        assertTrue(local.isPlaying)
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "savePlayback")
+        store.sync()
+        assertEquals(1, store.load()?.index)
+        assertEquals(42_000L, store.load()?.positionMs)
+    }
 }
