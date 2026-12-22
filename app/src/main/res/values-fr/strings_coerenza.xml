@@ -39,7 +39,7 @@
     <string name="download_clear_turns_off">« %1$s » sera aussi désactivé.</string>
     <string name="bar_folds_wide">Sans effet sur les écrans larges.</string>
     <string name="audio_light_when_off">Éteints en économie d’énergie et sans animations.</string>
-    <string name="permissions_main_sign_in">La connexion principale est à part : elle permet à Fluidify de lire de la musique, de consulter et modifier ta bibliothèque et tes playlists, et de lire ton nom, ton e-mail et ton abonnement.</string>
+    <string name="permissions_main_sign_in">La connexion principale est à part : elle permet à Fluidify de lire de la musique, de voir ce que tu écoutes, de consulter et modifier ta bibliothèque et tes playlists, de suivre des personnes et des artistes, de lire ton nom, ton e-mail et ton abonnement, et de modifier les données de ton compte.</string>
     <string name="scope_follow_read">Artistes suivis</string>
     <string name="scope_follow_modify">Suivre des artistes ou non</string>
     <string name="scope_library_read">Titres aimés et albums enregistrés</string>

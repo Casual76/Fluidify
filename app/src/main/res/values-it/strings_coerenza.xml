@@ -39,7 +39,7 @@
     <string name="download_clear_turns_off">Si spegne anche “%1$s”.</string>
     <string name="bar_folds_wide">Non vale sugli schermi larghi.</string>
     <string name="audio_light_when_off">Spenti con il risparmio energetico e senza animazioni.</string>
-    <string name="permissions_main_sign_in">L’accesso principale è a parte: permette a Fluidify di riprodurre musica, leggere e cambiare libreria e playlist, e leggere nome, email e piano.</string>
+    <string name="permissions_main_sign_in">L’accesso principale è a parte: permette a Fluidify di riprodurre musica, vedere che cosa ascolti, leggere e cambiare libreria e playlist, seguire persone e artisti, leggere nome, email e piano e modificare i dati dell’account.</string>
     <string name="scope_follow_read">Artisti che segui</string>
     <string name="scope_follow_modify">Seguire e non seguire più artisti</string>
     <string name="scope_library_read">Brani che ti piacciono e album salvati</string>

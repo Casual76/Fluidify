@@ -39,7 +39,7 @@
     <string name="download_clear_turns_off">También se desactivará “%1$s”.</string>
     <string name="bar_folds_wide">No se usa en pantallas anchas.</string>
     <string name="audio_light_when_off">Se apagan con el ahorro de batería y sin animaciones.</string>
-    <string name="permissions_main_sign_in">El inicio de sesión principal va aparte: permite a Fluidify reproducir música, leer y cambiar tu biblioteca y tus playlists, y leer tu nombre, correo y plan.</string>
+    <string name="permissions_main_sign_in">El inicio de sesión principal va aparte: permite a Fluidify reproducir música, ver lo que escuchas, leer y cambiar tu biblioteca y tus playlists, seguir a personas y artistas, leer tu nombre, correo y plan, y cambiar los datos de tu cuenta.</string>
     <string name="scope_follow_read">Artistas que sigues</string>
     <string name="scope_follow_modify">Seguir y dejar de seguir artistas</string>
     <string name="scope_library_read">Canciones que te gustan y álbumes guardados</string>

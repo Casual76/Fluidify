@@ -39,7 +39,7 @@
     <string name="download_clear_turns_off">“%1$s” will be turned off too.</string>
     <string name="bar_folds_wide">Not used on wide screens.</string>
     <string name="audio_light_when_off">Off in battery saver and when animations are off.</string>
-    <string name="permissions_main_sign_in">The main sign-in is separate: it lets Fluidify play music, read and change your library and playlists, and read your name, email and plan.</string>
+    <string name="permissions_main_sign_in">The main sign-in is separate: it lets Fluidify play music, see what you listen to, read and change your library and playlists, follow people and artists, read your name, email and plan, and change your account details.</string>
     <string name="scope_follow_read">Artists you follow</string>
     <string name="scope_follow_modify">Follow and unfollow artists</string>
     <string name="scope_library_read">Liked songs and saved albums</string>

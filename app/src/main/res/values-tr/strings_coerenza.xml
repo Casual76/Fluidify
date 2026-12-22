@@ -39,7 +39,7 @@
     <string name="download_clear_turns_off">“%1$s” de kapatılacak.</string>
     <string name="bar_folds_wide">Geniş ekranlarda kullanılmaz.</string>
     <string name="audio_light_when_off">Pil tasarrufunda ve animasyonlar kapalıyken kapanır.</string>
-    <string name="permissions_main_sign_in">Ana oturum ayrıdır: Fluidify’ın müzik çalmasına, kitaplığını ve çalma listelerini okuyup değiştirmesine, adını, e-postanı ve planını okumasına izin verir.</string>
+    <string name="permissions_main_sign_in">Ana oturum ayrıdır: Fluidify’ın müzik çalmasına, ne dinlediğini görmesine, kitaplığını ve çalma listelerini okuyup değiştirmesine, kişileri ve sanatçıları takip etmesine, adını, e-postanı ve planını okumasına ve hesap bilgilerini değiştirmesine izin verir.</string>
     <string name="scope_follow_read">Takip ettiğin sanatçılar</string>
     <string name="scope_follow_modify">Sanatçı takip etme ve bırakma</string>
     <string name="scope_library_read">Beğenilen şarkılar ve kayıtlı albümler</string>

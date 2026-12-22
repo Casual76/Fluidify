@@ -39,7 +39,7 @@
     <string name="download_clear_turns_off">„%1$s“ wird ebenfalls ausgeschaltet.</string>
     <string name="bar_folds_wide">Gilt nicht auf breiten Bildschirmen.</string>
     <string name="audio_light_when_off">Aus im Energiesparmodus und ohne Animationen.</string>
-    <string name="permissions_main_sign_in">Die Hauptanmeldung ist getrennt: Damit kann Fluidify Musik abspielen, Bibliothek und Playlists lesen und ändern sowie Name, E-Mail und Abo lesen.</string>
+    <string name="permissions_main_sign_in">Die Hauptanmeldung ist getrennt: Damit kann Fluidify Musik abspielen, sehen, was du hörst, Bibliothek und Playlists lesen und ändern, Personen und Künstlern folgen, Name, E-Mail und Abo lesen und deine Kontodaten ändern.</string>
     <string name="scope_follow_read">Künstler, denen du folgst</string>
     <string name="scope_follow_modify">Künstlern folgen und entfolgen</string>
     <string name="scope_library_read">Lieblingssongs und gespeicherte Alben</string>

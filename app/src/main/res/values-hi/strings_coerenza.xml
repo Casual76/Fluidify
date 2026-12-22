@@ -39,7 +39,7 @@
     <string name="download_clear_turns_off">“%1$s” भी बंद हो जाएगा।</string>
     <string name="bar_folds_wide">चौड़ी स्क्रीन पर लागू नहीं।</string>
     <string name="audio_light_when_off">बैटरी सेवर में और ऐनिमेशन बंद होने पर बंद रहते हैं।</string>
-    <string name="permissions_main_sign_in">मुख्य साइन-इन अलग है: इससे Fluidify संगीत चला सकता है, आपकी लाइब्रेरी और प्लेलिस्ट पढ़ और बदल सकता है, और आपका नाम, ईमेल और प्लान पढ़ सकता है।</string>
+    <string name="permissions_main_sign_in">मुख्य साइन-इन अलग है: इससे Fluidify संगीत चला सकता है, देख सकता है कि आप क्या सुनते हैं, आपकी लाइब्रेरी और प्लेलिस्ट पढ़ और बदल सकता है, लोगों और कलाकारों को फ़ॉलो कर सकता है, आपका नाम, ईमेल और प्लान पढ़ सकता है, और आपके खाते का विवरण बदल सकता है।</string>
     <string name="scope_follow_read">फ़ॉलो किए गए कलाकार</string>
     <string name="scope_follow_modify">कलाकारों को फ़ॉलो और अनफ़ॉलो करना</string>
     <string name="scope_library_read">पसंदीदा गाने और सहेजे गए एल्बम</string>

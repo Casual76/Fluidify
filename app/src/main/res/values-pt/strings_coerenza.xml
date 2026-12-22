@@ -39,7 +39,7 @@
     <string name="download_clear_turns_off">“%1$s” também será desativado.</string>
     <string name="bar_folds_wide">Não vale em telas largas.</string>
     <string name="audio_light_when_off">Desligam na economia de bateria e sem animações.</string>
-    <string name="permissions_main_sign_in">O login principal é separado: ele permite ao Fluidify tocar música, ler e alterar sua biblioteca e playlists, e ler seu nome, e-mail e plano.</string>
+    <string name="permissions_main_sign_in">O login principal é separado: ele permite ao Fluidify tocar música, ver o que você ouve, ler e alterar sua biblioteca e playlists, seguir pessoas e artistas, ler seu nome, e-mail e plano, e alterar os dados da sua conta.</string>
     <string name="scope_follow_read">Artistas que você segue</string>
     <string name="scope_follow_modify">Seguir e deixar de seguir artistas</string>
     <string name="scope_library_read">Músicas curtidas e álbuns salvos</string>
