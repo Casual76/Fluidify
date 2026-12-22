@@ -208,8 +208,6 @@ fun PlayerPanelSection(
 @Composable
 internal fun TabsGround(content: @Composable () -> Unit) {
     val defaults = dev.antigravity.fluidengine.ui.fluid.GlassDefaults
-    val ground = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current
-        ?: dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop()
     val dark = defaults.isDarkSurface()
     val amoled = dev.lelonio.square.ui.theme.LocalAmoledTheme.current
     val stacked = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasIsGlass.current
@@ -224,6 +222,14 @@ internal fun TabsGround(content: @Composable () -> Unit) {
     }
     val amount = androidx.compose.animation.core.animateFloatAsState(wanted,
         dev.antigravity.fluidengine.ui.fluid.FluidMotion.crossFade(420), label = "tabs-shade")
+    ShadedGround(Color.Black, { amount.value }, content)
+}
+
+/** The glass in [content] refracts what is behind it with [amount] of [colour] over it, seen by it and by nothing else. */
+@Composable
+internal fun ShadedGround(colour: Color, amount: () -> Float, content: @Composable () -> Unit) {
+    val ground = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current
+        ?: dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop()
     val shade = dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop(blurRadius = 0.dp)
     val shaded = dev.antigravity.fluidengine.ui.fluid.rememberCombinedGlassBackdrop(ground, shade, ground.blurRadius)
     Box {
@@ -239,7 +245,7 @@ internal fun TabsGround(content: @Composable () -> Unit) {
                 }
                 .alpha(0f)
                 .glassBackdropSource(shade)
-                .drawBehind { drawRect(Color.Black, alpha = amount.value) },
+                .drawBehind { drawRect(colour, alpha = amount().coerceIn(0f, 1f)) },
         )
         androidx.compose.runtime.CompositionLocalProvider(
             dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop provides shaded, content = content)

@@ -88,8 +88,14 @@ internal fun readableOn(ground: Color, preferred: Color): Color =
  * red accent and a white page, and a rule that imagined a red page chose a red nobody could read. All three
  * stops, because the veil is thinnest at the top, where the titles are.
  */
-internal fun coverPages(tone: PictureTone, dark: Boolean, amoled: Boolean): List<Color> =
-    dev.lelonio.square.ui.veilStops(!dark, amoled, veilFloor(!dark, tone)).flatMap { (_, veil) ->
+internal fun coverPages(
+    tone: PictureTone,
+    dark: Boolean,
+    amoled: Boolean,
+    /** The least of the veil: what the words ask for, and nothing in the player's page where it has none. */
+    floor: Float = veilFloor(!dark, tone),
+): List<Color> =
+    dev.lelonio.square.ui.veilStops(!dark, amoled, floor).flatMap { (_, veil) ->
         listOf(veil.compositeOver(tone.darkest), veil.compositeOver(tone.lightest))
     }
 
@@ -109,8 +115,9 @@ internal data class CoverAccents(val word: Color, val shape: Color, val grounds:
  * and that film is the first of the panes with a fifth of the words' accent in it: so it comes second. It is
  * [controlAlpha] dense.
  *
- * And in the player the cover's own [lights] go round over that page, as bright as they are allowed to be: each of
- * them is one more page, for as long as it takes it to go by (N-3).
+ * True in the player as well, where the page is otherwise much more alive than this: wherever it has a word, a bar or
+ * an icon it is this page and nothing moves over it, and the glass on the live part of it is given the difference
+ * (N-3, [dev.lelonio.square.ui.player.WordShade]).
  */
 internal fun coverAccents(
     seed: Color,
@@ -120,9 +127,8 @@ internal fun coverAccents(
     panes: List<Color>,
     controlAlpha: Float,
     ground: Color? = null,
-    lights: List<Color> = emptyList(),
 ): CoverAccents {
-    val pages = (if (ground != null) listOf(ground.copy(alpha = 1f)) else coverPages(tone, dark, amoled)) + lights
+    val pages = if (ground != null) listOf(ground.copy(alpha = 1f)) else coverPages(tone, dark, amoled)
     val floors = if (ground != null) emptyList()
         else listOf(schemeBackground(dark, amoled), groupFill(dark, amoled), solidSurface(dark, amoled))
     val words = floors + pages + panes.flatMap { pane -> pages.map(pane::compositeOver) }

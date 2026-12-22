@@ -196,8 +196,7 @@ fun SquareTheme(
                 LocalFluidSurfaceSide provides darkTheme,
             ) {
                 // A theme with no cover of its own has the app's accent for its bars too.
-                CompositionLocalProvider(LocalAccentShape provides Color.Unspecified, LocalAccentGrounds provides null,
-                    LocalAccentSeed provides null) {
+                CompositionLocalProvider(LocalAccentShape provides Color.Unspecified, LocalAccentGrounds provides null) {
                     AppComponentLabels { ArtworkAccentTheme(seed, ground, content) }
                 }
             }
@@ -286,9 +285,8 @@ fun ArtworkAccentTheme(
     // The cover the page stands on, which is the playing one: on a record's own page the accent is the record's
     // and the wash behind it is not. Until it is read, a cover all of the accent's colour.
     val tone = LocalPageTone.current
-    val lights = LocalPageLights.current
-    val accents = remember(seed, tone, ground, light, amoled, pane, rows, control, lights) {
-        seed?.let { coverAccents(it, tone ?: PictureTone(it, it), !light, amoled, listOf(pane, rows), control, ground, lights) }
+    val accents = remember(seed, tone, ground, light, amoled, pane, rows, control) {
+        seed?.let { coverAccents(it, tone ?: PictureTone(it, it), !light, amoled, listOf(pane, rows), control, ground) }
     }
     val accent = accents?.word ?: MaterialTheme.colorScheme.primary
     val shape = accents?.shape ?: accentShape
@@ -316,24 +314,10 @@ fun ArtworkAccentTheme(
         CompositionLocalProvider(
             LocalAccentShape provides animatedShape,
             LocalAccentGrounds provides (accents?.grounds ?: LocalAccentGrounds.current),
-            LocalAccentSeed provides (seed ?: LocalAccentSeed.current),
             content = content,
         )
     }
 }
-
-/**
- * The same accents, for a place where [lights] move over the page: made again for those too, from the colour they
- * were made of. Only the player has any. The page under the lists has none, and keeps the truer colours.
- */
-@Composable
-internal fun OverLights(lights: List<Color>, content: @Composable () -> Unit) =
-    CompositionLocalProvider(LocalPageLights provides lights) { ArtworkAccentTheme(LocalAccentSeed.current, content = content) }
-
-private val LocalPageLights = androidx.compose.runtime.compositionLocalOf { emptyList<Color>() }
-
-/** The colour the accents in force were made of; null where the theme is not a cover's. */
-private val LocalAccentSeed = androidx.compose.runtime.compositionLocalOf<Color?> { null }
 
 /** The cover the app's page is made of, measured. Provided once, at the root, beside the wash itself. */
 internal val LocalPageTone = androidx.compose.runtime.compositionLocalOf<PictureTone?> { null }

@@ -94,28 +94,6 @@ class ReadableColorTest {
     }
 
     /**
-     * The lights drifting over the veil are in the cover's colours too, and at any strength they leave the words
-     * alone: any light of 125 colours over any cover of the same. At half strength they took them to 1.8:1.
-     */
-    @Test fun theAurasLightsLeaveTheQuietWordsReadable() {
-        val steps = listOf(0, 64, 128, 191, 255)
-        val few = steps.flatMap { r -> steps.flatMap { g -> steps.map { b -> Color(r, g, b) } } }
-        for (side in sides) {
-            val lights = few.map { quietLight(!side.dark, it) }
-            for (cover in few) for ((_, veil) in veilStops(!side.dark, side.amoled, veilFloor(!side.dark, PictureTone(cover, cover)))) {
-                val page = veil.compositeOver(cover)
-                for (light in lights) for (strength in listOf(0.15f, 0.3f, 0.5f, 0.7f)) {
-                    val ground = light.copy(alpha = strength).compositeOver(page)
-                    val ink = (if (side.dark) DarkInk else LightInk).copy(alpha = QuietInk).compositeOver(ground)
-                    val ratio = Oklch.contrast(ink, ground)
-                    assertTrue("${side.name}, light $light at $strength over $cover: $ratio:1", ratio >= 4.2f)
-                }
-            }
-        }
-        assertEquals("a dark cover's light is its own", Color(0xFF303840), quietLight(false, Color(0xFF303840)))
-    }
-
-    /**
      * N-12: the smallest lines have more ink only where the page is about as light as it may get, by night, and on the
      * page and the glass alike; everywhere else it is the ink there always was.
      */

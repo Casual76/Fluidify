@@ -2796,7 +2796,7 @@ fun SquareApp(
                                 darkTheme = playerDark,
                                 amoled = themeIsAmoled && !canvasVisible,
                             ) {
-                                AppBackdrop(playback.artworkUrl, alive = playback.isPlaying)
+                                AppBackdrop(playback.artworkUrl, alive = playback.isPlaying, words = false)
                             }
                         },
                         expandedContent = {
@@ -3175,7 +3175,15 @@ fun SquareApp(
  * cover — the palette is built for a dark page.
  */
 @Composable
-internal fun AppBackdrop(artworkUrl: String?, alive: Boolean) {
+internal fun AppBackdrop(
+    artworkUrl: String?,
+    alive: Boolean,
+    /**
+     * Whether a word may stand anywhere on it, which is every page of the app. The player's own is the exception: it
+     * is left as alive as its cover, and is made darker by the player, only where its words are (see `WordShade`).
+     */
+    words: Boolean = true,
+) {
     val light = dev.lelonio.square.ui.theme.LocalLightTheme.current
     Box(
         Modifier
@@ -3260,7 +3268,7 @@ internal fun AppBackdrop(artworkUrl: String?, alive: Boolean) {
         val amoled = dev.lelonio.square.ui.theme.LocalAmoledTheme.current
         val tone by dev.lelonio.square.ui.theme.rememberArtworkTone(artworkUrl)
         val floor = androidx.compose.animation.core.animateFloatAsState(
-            targetValue = remember(tone, light) { dev.lelonio.square.ui.theme.veilFloor(light, tone) },
+            targetValue = remember(tone, light, words) { if (words) dev.lelonio.square.ui.theme.veilFloor(light, tone) else 0f },
             animationSpec = FluidMotion.crossFade(BACKDROP_FADE_MS),
             label = "backdrop-veil",
         )
@@ -3466,7 +3474,7 @@ private const val DRIFT_ZOOM_SWING = 0.035f
 private const val DRIFT_SHIFT = 0.018f
 
 /** How long one cover takes to become the next. */
-private const val BACKDROP_FADE_MS = 900
+internal const val BACKDROP_FADE_MS = 900
 
 /** Loads the playlist and shows it, from whichever tab asked. */
 private fun NavHostController.openPlaylist(viewModel: MainViewModel, playlist: CatalogPlaylist) {

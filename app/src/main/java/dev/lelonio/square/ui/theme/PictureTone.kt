@@ -96,44 +96,20 @@ internal fun clipDim(tone: PictureTone?, most: Float): Float {
 }
 
 /**
- * [colour] as a light may be under the page's quiet words: itself when they read on it, else as near to it as
- * they do. For what is painted on the page *over* the veil, in the colours of the cover: a white sleeve's own
- * light, drifting over the page the veil had just made dark enough, brought it back to a mid grey.
+ * What the aura paints in [colour], over a page made of these colours ([coverPages]); [pages] are those of each side it
+ * has to be seen on.
+ *
+ * The cover's own colour, as it is (Alessio's choice, C on `scelte-alessio/aura.png`): there are no lamps where there
+ * are words, so nothing asks them to be quieter. Only where it cannot be told from the page is it moved, by no more
+ * than it takes to be seen: a black sleeve makes a black page by night, and a white one a white page by day (A-5).
  */
-internal fun quietLight(light: Boolean, colour: Color): Color {
-    val solid = colour.copy(alpha = 1f)
-    val veil = if (light) Color.White else Color.Black
-    return veil.copy(alpha = veilFloor(light, PictureTone(solid, solid))).compositeOver(solid)
+internal fun auraLight(light: Boolean, colour: Color, pages: List<List<Color>>): Color {
+    if (pages.all { side -> side.any { page -> Oklch.distance(colour, page) >= AuraSeen } }) return colour
+    val own = Oklch.of(colour)
+    return own.copy(l = own.l + if (light) -AuraStep else AuraStep).toSrgbInGamut()
 }
 
-/**
- * What the aura paints in [colour], over a page made of these [pages] ([coverPages]).
- *
- * The cover's own light where it can be told from the page, which is [quietLight]. And where it cannot, the
- * other way: a shadow by night, a light by day. A sleeve all of one colour makes a page and a light that are the
- * same colour once both have been taken to where the small words read, and what moved behind the player was not
- * there any more (A-5). Away from the words there is all the room there is: a darker patch under white letters
- * only makes them easier to read, and so does a lighter one under dark letters.
- *
- * Unless the page is at that end already, white by day or black by night: then a little towards the words, no
- * more than it takes to be seen, and never past where they read.
- */
-internal fun auraLight(light: Boolean, colour: Color, pages: List<Color>): Color {
-    val lamp = quietLight(light, colour)
-    fun seen(it: Color) = pages.isEmpty() || pages.any { page -> Oklch.distance(it, page) >= AuraSeen }
-    if (seen(lamp)) return lamp
-    val own = Oklch.of(lamp)
-    val away = own.copy(l = if (light) own.l + (1f - own.l) * 0.9f else own.l * 0.35f).toSrgbInGamut()
-    if (seen(away)) return away
-    return quietLight(light, own.copy(l = own.l + if (light) -AuraStep else AuraStep).toSrgbInGamut())
-}
-
-/**
- * How far a lamp has to be from the page to be seen moving on it, at the half strength it is painted at. OKLab.
- *
- * **The one number to change for an aura that stays still** behind a sleeve all of one colour, as it did: zero.
- * Alessio's to choose, on `scelte-alessio/aura.png` (LETTORE-21-12.md).
- */
+/** How far a lamp has to be from the page to be seen moving on it, at the half strength it is painted at. OKLab. */
 internal const val AuraSeen = 0.10f
 private const val AuraStep = 0.16f
 

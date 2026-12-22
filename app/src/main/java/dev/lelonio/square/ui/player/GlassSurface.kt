@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Shape
 import dev.antigravity.fluidengine.ui.fluid.glassSurface
 import androidx.compose.runtime.getValue
 import dev.lelonio.square.ui.components.towards
+import androidx.compose.ui.graphics.compositeOver
 
 /**
  * Whether panes refresh what they are reflecting, or hold the last look at it.
@@ -96,6 +97,11 @@ fun PlayerPane(
      * has already settled by the time a Canvas renders its first frame.
      */
     onPicture: (() -> Boolean)? = null,
+    /**
+     * False where the shadow would be cut across: a column that scrolls lets nothing out past its own ends, and on a
+     * page alive with light the cut was a line round the slab of a tablet (aura C).
+     */
+    shadow: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val canvas = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current
@@ -124,6 +130,9 @@ fun PlayerPane(
                 tint = tint,
                 shape = shape,
                 role = dev.antigravity.fluidengine.ui.fluid.GlassRole.Floating,
+                optics = dev.antigravity.fluidengine.ui.fluid.GlassDefaults
+                    .optics(dev.antigravity.fluidengine.ui.fluid.GlassRole.Floating)
+                    .let { family -> if (shadow) family else family.copy(shadowAlpha = 0f) },
             ),
         ),
     ) {
@@ -133,6 +142,84 @@ fun PlayerPane(
 
 /** What the new glass adds to a dark page under a floating pane. Measured, over pages from black to white. */
 private val LiquidPaneVeil = androidx.compose.ui.graphics.Color(0xFF4F4F55).copy(alpha = 0.545f)
+
+/**
+ * Round the panes of the player with words in them and the page's lights behind them: what their glass refracts is
+ * the page as dark as it is where the words are, and nothing else sees it (aura C).
+ *
+ * The glass and not the page, which stays alive right up to it, and not its film either, which the new glass has none
+ * of: it goes on being the glass it was. A little more than that where the pane itself would leave its small words
+ * short, and by day the same the other way round.
+ *
+ * @param lamps what the aura paints with; see [auraLamps].
+ * @param covered how much of the lights is out because something is open over the whole page. Then the page itself
+ *   is dark, and what the glass adds goes as that comes.
+ */
+@Composable
+internal fun WordsGround(
+    lamps: List<androidx.compose.ui.graphics.Color>,
+    covered: () -> Float,
+    content: @Composable () -> Unit,
+) {
+    val dark = dev.lelonio.square.ui.theme.onDarkPage
+    val amoled = dev.lelonio.square.ui.theme.LocalAmoledTheme.current
+    val ink = dev.lelonio.square.ui.theme.Ink
+    val film = dev.antigravity.fluidengine.ui.fluid.GlassDefaults.floatingTint().overlay
+    val preference = dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassPreference.current
+    val tone = dev.lelonio.square.ui.theme.LocalPageTone.current
+    // Over a clip the pane has a film of its own, and that is measured on the clip.
+    val picture = dev.lelonio.square.ui.theme.LocalPictureBehind.current != null
+    val wanted = androidx.compose.runtime.remember(dark, amoled, ink, film, preference, tone, picture, lamps) {
+        if (tone == null || picture) return@remember 0f to 0f
+        // Half way down, which is as high as a pane comes on any window; and there the veil is thinner than under it.
+        val still = dev.lelonio.square.ui.theme.coverPages(tone, dark, amoled)[if (dark) 3 else 2]
+        val alive = livePage(tone, lamps, dark, amoled)
+        fun reads(page: androidx.compose.ui.graphics.Color) = listOf(film.compositeOver(page),
+            dev.lelonio.square.ui.theme.LiquidLook.Pane.over(page, dark, preference)).all { pane ->
+            dev.lelonio.square.ui.Oklch.contrast(ink.copy(alpha = dev.lelonio.square.ui.theme.QuietInk).compositeOver(pane), pane) >=
+                dev.lelonio.square.ui.theme.ReadableContrast
+        }
+        val least = wordsShade(still, dark, ::reads)
+        val asDark = dev.lelonio.square.ui.Oklch.luminance(still)
+        wordsShade(alive, dark) { page ->
+            val here = dev.lelonio.square.ui.Oklch.luminance(page)
+            (if (dark) here <= asDark + 0.002f else here >= asDark - 0.002f) && reads(page)
+        } to least
+    }
+    val spec = dev.antigravity.fluidengine.ui.fluid.FluidMotion.crossFade<Float>(dev.lelonio.square.ui.BACKDROP_FADE_MS)
+    val alive = androidx.compose.animation.core.animateFloatAsState(wanted.first, spec, label = "words-shade")
+    val still = androidx.compose.animation.core.animateFloatAsState(wanted.second, spec, label = "words-shade-still")
+    ShadedGround(
+        colour = if (dark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White,
+        amount = { alive.value + (still.value - alive.value) * covered() },
+        content = content,
+    )
+}
+
+/** The worst there can be behind a pane half way down the live page of a cover: its loudest patch with a lamp on it. */
+internal fun livePage(
+    tone: dev.lelonio.square.ui.theme.PictureTone,
+    lamps: List<androidx.compose.ui.graphics.Color>,
+    dark: Boolean,
+    amoled: Boolean,
+): androidx.compose.ui.graphics.Color {
+    val page = dev.lelonio.square.ui.theme.coverPages(tone, dark, amoled, floor = 0f)[if (dark) 3 else 2]
+    val all = listOf(page) + lamps.map { androidx.compose.ui.graphics.lerp(page, it, LampsMost) }
+    return if (dark) all.maxBy(dev.lelonio.square.ui.Oklch::luminance) else all.minBy(dev.lelonio.square.ui.Oklch::luminance)
+}
+
+/** The least shade over [page] that makes it one that [holds]. */
+internal fun wordsShade(
+    page: androidx.compose.ui.graphics.Color,
+    dark: Boolean,
+    holds: (androidx.compose.ui.graphics.Color) -> Boolean,
+): Float {
+    val veil = if (dark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
+    return (0..40).map { it / 40f }.firstOrNull { holds(veil.copy(alpha = it).compositeOver(page.copy(alpha = 1f))) } ?: 1f
+}
+
+/** How much of the page the lamps can take between them where a pane is, with the round of them measured. */
+private const val LampsMost = 0.6f
 
 /**
  * A control of the player's, cut from the same glass as its buttons.

@@ -2,13 +2,16 @@ package dev.lelonio.square.ui.player
 
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -16,9 +19,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.cos
 import kotlin.math.sin
+import dev.lelonio.square.ui.BACKDROP_FADE_MS
+import dev.lelonio.square.ui.theme.LocalAmoledTheme
+import dev.lelonio.square.ui.theme.LocalLightTheme
+import dev.lelonio.square.ui.theme.PictureTone
 import dev.lelonio.square.ui.theme.auraLight
+import dev.lelonio.square.ui.theme.veilFloor
+import dev.lelonio.square.ui.veilStops
 
 /**
  * Light in the cover's own colours, moving, for a track with no Canvas.
@@ -48,12 +61,15 @@ fun CoverAura(
     playing: Boolean,
     modifier: Modifier = Modifier,
     suppress: () -> Boolean = { false },
+    /** How far round the lamps have got, 0 to 1. Kept by who shows them, to find them there when they come back. */
+    pose: FloatArray = remember { floatArrayOf(0f) },
+    /** Drawn after them and in their own layer: takes them away from where the words are. See [WordShade.clear]. */
+    clear: DrawScope.() -> Unit = {},
 ) {
     if (colors.isEmpty()) return
 
-    // Never brighter than the page can carry, nor darker on paper (G2-18). These lamps are over the veil that
-    // makes the page readable, and at half their strength a white cover's took the small words back to 2.7:1.
-    // And never the page's own colour either, or there is nothing moving: see [auraLight].
+    // The cover's own colours, at their own strength: what keeps the words readable is that there are no lamps where
+    // the words are. But never the page's own colour, or there is nothing moving: see [auraLight].
     val light = dev.lelonio.square.ui.theme.LocalLightTheme.current
     val lamps = auraLamps(colors, tone)
     val pages = auraPages(tone)
@@ -65,9 +81,14 @@ fun CoverAura(
     // frame — the one moment on this screen where nothing was moving smoothly.
     // Each lamp is animated to its new colour on its own, so the whole thing
     // turns rather than switches.
-    val blended = lamps.mapIndexed { index, target ->
+    //
+    // As many as are painted with, however many colours the cover has: one per
+    // colour, a record of three after a record of one had two lamps with
+    // nothing to come from, and they were the new colour from one frame to the
+    // next.
+    val blended = (0..4).map { index ->
         androidx.compose.animation.animateColorAsState(
-            targetValue = target,
+            targetValue = lamps[index % lamps.size],
             animationSpec = FluidMotion.color(700),
             label = "aura$index",
         ).value
@@ -75,7 +96,7 @@ fun CoverAura(
 
     // An unread InfiniteTransition still schedules a frame. Remove the clock
     // entirely while paused or obscured and resume at the last drawn phase.
-    val held = remember { floatArrayOf(0f) }
+    val held = pose
     val hidden = suppress()
     val moving = playing && !hidden &&
         dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy.current.allowDecorativeMotion
@@ -114,7 +135,13 @@ fun CoverAura(
             // where the edge was, and that ridge is what the glass above has
             // something to bend. So the beams and the caustics are drawn crisp
             // and the whole thing is put out of focus afterwards.
-            .blur(BLUR),
+            //
+            // And one layer, whether there is a blur or not: [clear] takes away from what is in it.
+            .graphicsLayer {
+                compositingStrategy = CompositingStrategy.Offscreen
+                clip = true
+                if (blurs) renderEffect = BlurEffect(AuraBlur.toPx(), AuraBlur.toPx(), TileMode.Clamp)
+            },
     ) {
         if (presence.value == 0f) return@Canvas
         // Retain the last visible pose without writing observable state during draw.
@@ -124,7 +151,7 @@ fun CoverAura(
         // The bed: wide, soft, and the only part meant to be looked at
         // directly. Everything after this is for the glass.
         repeat(3) { index ->
-            val color = blended[index % blended.size]
+            val color = blended[index]
             val angle = turn * DRIFT[index] + index * (TAU / 3f)
             val centre = Offset(
                 x = size.width * (0.5f + 0.34f * cos(angle)),
@@ -144,8 +171,11 @@ fun CoverAura(
 
         // The beams. Each is a band with one soft side and one abrupt one, and
         // the abrupt side is the whole point: that is the edge the panes bend.
-        repeat(2) { index ->
-            val color = blended[(index + 1) % blended.size]
+        //
+        // Not where nothing can put them out of focus, which is below Android 12: there they are bands with a sharp
+        // side and round spots, in plain sight (N-10). The bed is as soft as it is drawn.
+        if (blurs) repeat(2) { index ->
+            val color = blended[index + 1]
             val angle = turn * BEAM[index] + index * 1.7f
             rotate(degrees = 20f * sin(angle) + index * 40f - 20f) {
                 beam(
@@ -161,8 +191,8 @@ fun CoverAura(
         // Caustics: the bright knots light makes through moving water. Small
         // and few — under a lens each one throws a highlight far larger than
         // itself, and a dozen would be glitter.
-        repeat(3) { index ->
-            val color = blended[(index + 2) % blended.size]
+        if (blurs) repeat(3) { index ->
+            val color = blended[index + 2]
             val angle = turn * CAUSTIC[index] + index * 2.1f
             val centre = Offset(
                 x = size.width * (0.5f + 0.40f * sin(angle)),
@@ -185,16 +215,22 @@ fun CoverAura(
                 center = centre,
             )
         }
+        clear()
     }
 }
 
-/** The top and the middle of the page, where the lamps go round. */
+/**
+ * The top and the middle of the page, where the lamps go round; and by night those of the dark side and of the black
+ * one, whichever this is, so that the lamps are the same on both.
+ */
 @Composable
-private fun auraPages(tone: dev.lelonio.square.ui.theme.PictureTone?): List<Color> {
+private fun auraPages(tone: dev.lelonio.square.ui.theme.PictureTone?): List<List<Color>> {
     val light = dev.lelonio.square.ui.theme.LocalLightTheme.current
-    val amoled = dev.lelonio.square.ui.theme.LocalAmoledTheme.current
-    return remember(tone, light, amoled) {
-        tone?.let { dev.lelonio.square.ui.theme.coverPages(it, !light, amoled).take(4) }.orEmpty()
+    return remember(tone, light) {
+        if (tone == null) emptyList()
+        else (if (light) listOf(false) else listOf(false, true)).map { amoled ->
+            dev.lelonio.square.ui.theme.coverPages(tone, !light, amoled, floor = 0f).take(4)
+        }
     }
 }
 
@@ -255,7 +291,10 @@ private fun DrawScope.beam(color: Color, offset: Float) {
  * the beams, and a beam three hundred points wide with twenty of blur on its
  * flank is still light rather than a shape.
  */
-private val BLUR = 20.dp
+internal val AuraBlur = 20.dp
+
+/** Whether there is any blur to be had. */
+private val blurs get() = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
 
 /** A full turn of the slowest element. Minutes, not seconds. */
 private const val CYCLE_MS = 60_000
@@ -292,3 +331,47 @@ internal fun beamOffset(index: Int, turn: Float): Float =
 private val CAUSTIC = floatArrayOf(3f, 2f, 4f)
 
 private const val TAU = (2 * Math.PI).toFloat()
+
+/**
+ * The player's page: as alive as its cover, and under the words the page of the rest of the app. Over `AppBackdrop`
+ * with no words on it, of which it knows the veil.
+ *
+ * The lamps after the shade, and the same ones on the dark side and on the black: so the dark one, which has less of a
+ * veil and comes to the same under the words, is nowhere the darker of the two (N-5).
+ */
+@Composable
+internal fun LivePage(
+    colors: List<Color>,
+    tone: PictureTone?,
+    places: WordPlaces,
+    /** How much of it has something open over it, 0 to 1: with a list there, the words are everywhere. */
+    covered: State<Float>,
+    playing: Boolean,
+    pose: FloatArray = remember { floatArrayOf(0f) },
+    /** False under a clip that hides all of it. The shade stays: a finger can still push the clip aside. */
+    lamps: Boolean = true,
+    suppress: () -> Boolean = { false },
+) {
+    val light = LocalLightTheme.current
+    val amoled = LocalAmoledTheme.current
+    val veil = remember(light, amoled) { veilStops(light, amoled).map { it.second.alpha } }
+    // With the cover it is for, which crosses over in the same time.
+    val floor = animateFloatAsState(
+        targetValue = remember(tone, light) { veilFloor(light, tone) },
+        animationSpec = FluidMotion.crossFade(BACKDROP_FADE_MS),
+        label = "pageFloor",
+    )
+    val shade = remember { WordShade() }
+    val measured: DrawScope.() -> Unit = {
+        val bands = places.bands(this)
+        with(shade) {
+            measure(bands, covered.value, List(bands.size) { floor.value }, floor.value, veil,
+                if (light) Color.White else Color.Black, soft = AuraBlur.toPx())
+        }
+    }
+    Canvas(Modifier.fillMaxSize()) { measured(); with(shade) { lay() } }
+    // Nothing is left of the lamps once all of the page is covered, and nothing has to go round.
+    val alive by remember(covered) { derivedStateOf { covered.value < 1f } }
+    if (lamps && alive) CoverAura(colors, tone, playing, suppress = suppress, pose = pose,
+        clear = { measured(); with(shade) { clear() } })
+}

@@ -500,7 +500,10 @@ fun PlayerScreen(
      * the same thing.
      */
     val panelSettled = remember { longArrayOf(System.nanoTime()) }
-    LaunchedEffect(panel) { panelSettled[0] = System.nanoTime() }
+    // And after the opening only behind a clip. The page under a cover is made darker with the panel that opens on it,
+    // and glass that did not look for that half second changed all at once at the end of it.
+    val clipThere = remember { booleanArrayOf(true) }
+    LaunchedEffect(panel) { if (clipThere[0]) panelSettled[0] = System.nanoTime() }
     val stageFrozen = remember {
         { System.nanoTime() - panelSettled[0] < STAGE_SETTLE_NS }
     }
@@ -521,9 +524,11 @@ fun PlayerScreen(
     // between the cover and the words, which is where the stutter was.
     val panelOpen = panel != PlayerPanel.NONE
 
-    // Where the words are that have no glass under them; and how much of the picture has something open over it, on the
-    // clock the panel comes and goes by, see `stageFade`.
+    // The page is as alive as its cover round the cover, and dark where the words are (aura C). With a panel over
+    // it there are words everywhere: then all of it is, on the clock the panel comes and goes by, see `stageFade`.
     val places = remember { WordPlaces() }
+    val lampsPose = remember { floatArrayOf(0f) }
+    val pageTone = dev.lelonio.square.ui.theme.LocalPageTone.current
     val pageCovered = animateFloatAsState(
         targetValue = if (panelOpen || videoOn) 1f else 0f,
         animationSpec = FluidMotion.crossFade(if (panelOpen) STAGE_FADE_MS * 2 else CLIP_FADE_MS),
@@ -564,6 +569,7 @@ fun PlayerScreen(
         label = "clipAlpha",
     )
     val clipWhole by remember(canvas?.url) { derivedStateOf { canvasReady && clipAlpha.value >= 1f } }
+    androidx.compose.runtime.SideEffect { clipThere[0] = clipWhole }
 
     Box(Modifier.fillMaxSize().then(places.window())) {
         // Capture the rendered stage, including its blur and swipe transform.
@@ -580,14 +586,7 @@ fun PlayerScreen(
         // Beside what is blurred and pushed about, and not in it. There is nothing here a blur could do anything to,
         // and the layer that blurs is empty for the first frame of its life: at every panel that opened, one frame with
         // no page under it.
-        if (!clipWhole && !videoOn) {
-            CoverAura(
-                colors = auraColors,
-                tone = dev.lelonio.square.ui.theme.LocalPageTone.current,
-                playing = state.isPlaying,
-                suppress = { audioLit },
-            )
-        }
+        LivePage(auraColors, pageTone, places, pageCovered, state.isPlaying, lampsPose, lamps = !clipWhole, suppress = { audioLit })
         Box(
             Modifier
                 .fillMaxSize()
@@ -866,8 +865,7 @@ fun PlayerScreen(
                     ?.takeIf { canvas != null && canvasReady }
                     ?.under(Color.Black.copy(alpha = CLIP_VEIL_THINNEST)),
         ) {
-            // The cover's lights go round behind all of this (N-3).
-            dev.lelonio.square.ui.theme.OverLights(auraLamps(auraColors, dev.lelonio.square.ui.theme.LocalPageTone.current)) {
+            val lamps = auraLamps(auraColors, pageTone)
             PlayerCollapseDrag(
                 onDrag = onMorphDrag,
                 onRelease = onMorphRelease,
@@ -1205,7 +1203,7 @@ fun PlayerScreen(
                         }
                             },
                             controls = {
-                        if (sideControls) {
+                        if (sideControls) WordsGround(lamps, { pageCovered.value }) {
                             TabletPlayerControls(
                                 compact = short,
                                 tight = tight,
@@ -1253,6 +1251,7 @@ fun PlayerScreen(
                                 shrinkVertically(FluidMotion.intSize()),
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         ) {
+                            WordsGround(lamps, { pageCovered.value }) {
                             PlayerPane(
                                 onPicture = { canvas != null },
                                 shape = dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape,
@@ -1289,6 +1288,7 @@ fun PlayerScreen(
                                     )
                                 }
                             }
+                            }
                         }
 
                         // The line being sung, above the name of the song it
@@ -1296,7 +1296,7 @@ fun PlayerScreen(
                         // for the same reason: the words are what a listener is
                         // following, and the panel holding all of them is a
                         // screen away.
-                        SungLineCapsule(
+                        WordsGround(lamps, { pageCovered.value }) { SungLineCapsule(
                             lyrics = lyrics,
                             positionMs = positionMs,
                             isPlaying = state.isPlaying,
@@ -1316,10 +1316,11 @@ fun PlayerScreen(
                             // asked the same way; see GlassSurface.
                             onPicture = { canvas != null },
                             onOpenLyrics = { panel = PlayerPanel.LYRICS },
-                        )
+                        ) }
 
                         // Title and artist on their own capsule, with the two
                         // per-track actions on the right.
+                        WordsGround(lamps, { pageCovered.value }) {
                         PlayerPane(
                             // On a clip, this pane is on a dark floor whatever
                             // the phone is set to — so it takes the dark-page
@@ -1408,6 +1409,7 @@ fun PlayerScreen(
                                 }
                             }
                         }
+                        }
 
                         Spacer(Modifier.height(18.dp))
 
@@ -1459,7 +1461,6 @@ fun PlayerScreen(
                     }
                 }
             }
-            }
         }
 
     }
@@ -1510,6 +1511,7 @@ private fun TabletPlayerControls(
             onPicture = onPicture,
             shape = ContinuousCornerShape(dev.antigravity.fluidengine.ui.fluid.FluidRadius.Card),
             modifier = Modifier.fillMaxWidth().testTag("tablet-player-controls"),
+            shadow = false,
         ) {
             Column(Modifier.padding(horizontal = if (tight) 14.dp else 20.dp, vertical = if (compact) 10.dp else 16.dp)) {
                 TitleBlock(state, Modifier.fillMaxWidth(), onOpenArtist, tablet = true, onOpenAlbum = onOpenAlbum,
