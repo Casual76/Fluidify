@@ -53,6 +53,9 @@ data class MediaVolume(val current: Int, val maximum: Int) {
     init { require(maximum > 0 && current in 0..maximum) }
 }
 
+/** A phone volume lowered by us and not given back yet: where it was, where we left it. */
+data class LoweredVolume(val baseline: Int, val written: Int, val maximum: Int)
+
 /**
  * Adapter observations, never optimistic command echoes. sequence strictly increases per
  * AutomationSession. Attribution IDs are supplied ONLY with reliable causal evidence; Android

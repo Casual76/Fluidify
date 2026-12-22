@@ -1359,6 +1359,7 @@ class AirPodsAndroidController internal constructor(
         // Gate excludes a new admission of this pair until deletion is durable. Repository IO
         // takes neither gate nor main, and its writer mutex fences a delayed cache flush.
         val valuesRemoved = runBlocking(Dispatchers.IO) { repository.forgetPairValues(address) }.isSuccess
+        dev.lelonio.square.airpods.runtime.media.LoweredVolumeMemory(context).remember(address, null)
         val cleanup = performCleanup(association)
         if (cleanup !is CompanionCleanupResult.Removed && cleanup !is CompanionCleanupResult.AlreadyAbsent) {
             fail("COMPANION_CLEANUP_FAILED")

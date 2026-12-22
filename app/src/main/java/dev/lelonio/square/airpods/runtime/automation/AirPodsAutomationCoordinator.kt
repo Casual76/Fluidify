@@ -64,7 +64,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
     /** A level lowered by us whose duck ended before giving it back: a call, someone else's
      * attenuation, another player, the background. It is given back at the first safe moment,
      * and only while the phone is still at exactly the level we wrote. */
-    private data class Owed(val target: MediaTarget, val baseline: Int, val written: Int, val maximum: Int)
+    private data class Owed(val target: MediaTarget?, val baseline: Int, val written: Int, val maximum: Int)
     private var owed: Owed? = null
     // From a voice start to its end, whatever happens to the player meanwhile.
     private var speaking = false
@@ -336,6 +336,18 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
 
     @get:Synchronized val owesVolume: Boolean get() = owed != null
 
+    /** What a session that died now would leave behind, for the next one on the same pair. */
+    @get:Synchronized val lowered: LoweredVolume? get() =
+        duck?.let { d -> d.written?.takeIf { it != d.initial }?.let { LoweredVolume(d.initial, it, d.maximum) } }
+            ?: owed?.let { LoweredVolume(it.baseline, it.written, it.maximum) }
+
+    /** An earlier session of this pair ended before giving the level back. It counts exactly like
+     * one of this session: only while the phone is still where that session left it. */
+    @Synchronized fun recall(value: LoweredVolume) {
+        if (session != null && duck == null && owed == null)
+            owed = Owed(null, value.baseline, value.written, value.maximum)
+    }
+
     /** The level to give back now, or null. [current] is the phone's own volume on the pair,
      * [safe] that nobody else governs it. Any other level is somebody's choice: nothing is owed.
      * While the same player goes on and the user is still talking, the level can wait,
@@ -343,7 +355,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
     @Synchronized fun settleVolume(current: MediaVolume, safe: Boolean, lastChance: Boolean = false): Int? {
         val due = owed ?: return null
         if (current.maximum != due.maximum || current.current != due.written) { yieldVolume(); return null }
-        val samePlayer = media?.target?.let { it.applicationId == due.target.applicationId &&
+        val samePlayer = media?.target?.let { it.applicationId == due.target?.applicationId &&
             it.sessionId == due.target.sessionId && it.sessionGeneration == due.target.sessionGeneration } == true
         if (!safe || duck != null || (!lastChance && speaking && config?.conversationDuck == true && eligible(media) && samePlayer)) return null
         owed = null

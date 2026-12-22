@@ -43,6 +43,9 @@ internal fun mayConcernVolume(uri: android.net.Uri?): Boolean {
 
 /** Android discovery with conservative per-target routing. No privileged API or media-key fallback. */
 class AndroidMediaEnvironment(context: Context, private val local: LocalAirPodsMediaBridge? = null) : MediaRuntimeEnvironment {
+    private val lowered = LoweredVolumeMemory(context)
+    override fun recallLoweredVolume() = pair?.let { lowered.recall(it) }
+    override fun rememberLoweredVolume(value: LoweredVolume?) { pair?.let { lowered.remember(it, value) } }
     override fun retainAutomation(target: MediaTarget?) {
         local?.retainAutomation(target?.takeIf { it.applicationId == app.packageName })
         external.retainAutomation(target?.takeUnless { it.applicationId == app.packageName })

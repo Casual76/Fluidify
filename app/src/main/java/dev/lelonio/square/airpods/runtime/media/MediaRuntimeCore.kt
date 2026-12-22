@@ -48,6 +48,9 @@ interface MediaRuntimeEnvironment {
     fun readPhoneVolume(): PhoneStreamVolume? = null
     /** Reread and reject changed domain/range or lost authority immediately before platform write. */
     fun writePhoneVolume(expected: PhoneStreamVolume, value: Int): Boolean = false
+    /** Outlives the session, the port and the process; bound to the pair of this session. */
+    fun recallLoweredVolume(): LoweredVolume? = null
+    fun rememberLoweredVolume(value: LoweredVolume?) {}
     /** Android keeps one media volume per output: the level read is the pair's only while media goes there. */
     fun musicOnPair(): Boolean = true
     /** Reconfigure/revoke before observation; implementations clear all C6 history. */
@@ -90,9 +93,14 @@ class MediaRuntimeCore(
     private var cancelledThrough = -1L
     private val cancelledEffects = mutableSetOf<Long>()
 
+    private var recalled: LoweredVolume? = null
+    private var remembered: LoweredVolume? = null
+
     fun start(value: AutomationSession, valueSettings: HostSettings) {
         stop()
         session = value
+        recalled = runCatching { environment.recallLoweredVolume() }.getOrNull()
+        remembered = recalled
         configure(valueSettings)
     }
 
@@ -118,6 +126,8 @@ class MediaRuntimeCore(
             value.conversationPause, value.conversationDuck,
             if (value.conversationRelative) VolumeMode.RELATIVE else VolumeMode.ABSOLUTE,
             value.conversationVolumePercent), s.generation)
+        recalled?.let(coordinator::recall)
+        recalled = null
         val captured = epoch
         val input = coordinator.status().inputEpoch
         // A single event (route, volume, player) often arrives on several
@@ -410,6 +420,8 @@ class MediaRuntimeCore(
         conversationSettingAt = Long.MIN_VALUE
         conversationOffAwaitingReport = false
         environment.retainAutomation(null)
+        // What this session leaves lowered stays remembered: its own rights ended before this.
+        recalled = null; remembered = null
         session = null; previous = null
         cancelledEffects.clear()
         onVolume(null)
@@ -419,6 +431,11 @@ class MediaRuntimeCore(
     }
 
     private fun publishRetention() {
+        val lowered = coordinator.lowered
+        if (lowered != remembered) {
+            remembered = lowered
+            runCatching { environment.rememberLoweredVolume(lowered) }
+        }
         val status = coordinator.status()
         val retained = status.pausePending || status.ownsPause || status.volumeOwned || status.rampActive
         environment.retainAutomation(previous?.takeIf { retained && allowed(it) }?.target)

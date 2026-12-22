@@ -54,6 +54,10 @@ class AutomationContinuitySafetyTest {
             observer = changed
             return Closeable { if (observer === changed) observer = null }
         }
+        // Outlives the core, like the file of the real environment.
+        var remembered: LoweredVolume? = null
+        override fun recallLoweredVolume() = remembered
+        override fun rememberLoweredVolume(value: LoweredVolume?) { remembered = value }
         override fun readPhoneVolume() = PhoneStreamVolume("pair", main.volume!!)
         override fun writePhoneVolume(expected: PhoneStreamVolume, value: Int): Boolean {
             if (readPhoneVolume() != expected) return false
@@ -469,6 +473,45 @@ class AutomationContinuitySafetyTest {
             r.core.conversation(false); level(8, "at the end")
             r.core.conversation(true); level(3, "the next one")
             r.core.conversation(false); level(8, "its end")
+        }
+    }
+
+    // R-2: channel, link, Stop or process may end while the level is lowered.
+    @Test fun theNextSessionGivesBackALevelLoweredByTheOneThatDied() {
+        for (external in listOf(false, true)) {
+            val r = ducked(external)
+            r.core.stop(); r.queue.drain()
+            assertEquals("a session that ended writes nothing", listOf(4), r.volumes())
+            r.core.start(AutomationSession("pair", 8), r.settings); r.queue.drain()
+            assertEquals("external=$external", listOf(4, 10), r.volumes())
+            assertNull("given back once", r.env.remembered)
+            r.core.conversation(true); r.step(300)
+            assertEquals("the next conversation starts from the real level", 4, r.env.main.volume!!.current)
+            r.core.conversation(false); r.step(300)
+            assertEquals(10, r.env.main.volume!!.current)
+            assertNull(r.env.remembered)
+        }
+    }
+    @Test fun aLevelTouchedBetweenTwoSessionsIsTheirs() {
+        for (external in listOf(false, true)) for (level in listOf(3, 6)) {
+            val r = ducked(external)
+            r.core.stop(); r.queue.drain()
+            r.env.main = r.env.main.copy(volume = MediaVolume(level, 15))
+            r.core.start(AutomationSession("pair", 8), r.settings); r.queue.drain()
+            assertEquals(listOf(4), r.volumes()); assertNull(r.env.remembered)
+        }
+    }
+    @Test fun aRememberedLevelWaitsForTheEndOfACallAndForTheConsent() {
+        for (external in listOf(false, true)) {
+            val r = ducked(external, enabled.copy(fluidifyBackgroundEnabled = false))
+            r.core.stop(); r.queue.drain(); r.core.visible(false)
+            r.env.main = r.env.main.copy(callActive = true); r.env.facts = r.env.facts.copy(callActive = true)
+            r.core.start(AutomationSession("pair", 8), r.settings); r.queue.drain()
+            r.core.visible(true); r.queue.drain()
+            assertEquals("during a call", listOf(4), r.volumes())
+            r.env.main = r.env.main.copy(callActive = false); r.env.facts = r.env.facts.copy(callActive = false)
+            r.observe()
+            assertEquals(listOf(4, 10), r.volumes())
         }
     }
 
