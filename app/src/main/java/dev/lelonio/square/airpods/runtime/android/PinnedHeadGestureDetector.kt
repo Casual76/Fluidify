@@ -117,9 +117,10 @@ internal class PinnedHeadGestureDetector(private val nowMillis: () -> Long = { a
             (recent.maxOf { it.vertical } - recent.minOf { it.vertical }) / 2))
         while (sway.isNotEmpty() && sway.first().at < now - MOVEMENT_WINDOW_MS - CALM_MS) sway.removeFirst()
     }
-    /** Steps swing the head like a nod, but one after the other: nothing was calm before them. */
-    private fun standsOut(amplitude: Double, isVertical: Boolean) = sway.isEmpty() ||
-        sway.minOf { if (isVertical) it.vertical else it.horizontal } <= amplitude * CALM_SHARE
+    /** Steps swing the head like a nod, but one after the other: nothing was calm before the first
+     * of the movements, at [since]. The calm of who stops walking comes after them. */
+    private fun standsOut(amplitude: Double, isVertical: Boolean, since: Long) = sway.isEmpty() ||
+        sway.any { it.at <= since && (if (isVertical) it.vertical else it.horizontal) <= amplitude * CALM_SHARE }
     private fun learnRest(horizontal: Double, vertical: Double) {
         val now = nowMillis()
         val since = stillSince
@@ -252,7 +253,7 @@ internal class PinnedHeadGestureDetector(private val nowMillis: () -> Long = { a
         val recent = sortedExtremes.takeLast(getRequiredExtremes())
 
         val avgAmplitude = recent.map { abs(it.second) }.average()
-        if (!standsOut(avgAmplitude, isVertical)) return 0.0
+        if (!standsOut(avgAmplitude, isVertical, recent.first().third)) return 0.0
         val amplitudeFactor = min(1.0, avgAmplitude / 600)
 
         val rhythmFactor = calculateRhythmConsistency()

@@ -92,6 +92,21 @@ class PinnedHeadGestureTimingTest {
                 assertTrue("$amplitude every $step ms, tilt $tilt: $yes", yes <= if (amplitude < 500) 0 else 1)
             }
     }
+    /** C-3: the last steps are followed by calm, not preceded by it. */
+    @Test fun stoppingAfterAWalkIsNotANod() {
+        for (tilt in listOf(0, 1_200)) for (step in listOf(450L, 550L, 650L, 800L)) for (amplitude in listOf(700, 900, 1_200))
+            for (last in 0 until step step 80) {
+                var now = 1_000L; var detector = PinnedHeadGestureDetector { now }
+                fun sample(value: Int): Boolean? {
+                    detector.processHeadOrientation(0, tilt + value); now += 40
+                    return detector.detect()?.also { detector = detector.fresh() }
+                }
+                fun walking(t: Long) = (amplitude * sin(2 * PI * t / step)).toInt()
+                repeat(75) { sample(0) }
+                for (t in 0 until 10_000L + last step 40) sample(walking(t))
+                repeat(50) { assertNull("$amplitude every $step ms, tilt $tilt, stopped at $last", sample(0)) }
+            }
+    }
     @Test fun aWideNodIsStillOneWhileWalkingLightly() {
         for (step in listOf(450L, 550L, 650L)) for (period in listOf(500L, 700L, 900L)) for (vertical in listOf(true, false)) {
             var now = 1_000L; val detector = PinnedHeadGestureDetector { now }
