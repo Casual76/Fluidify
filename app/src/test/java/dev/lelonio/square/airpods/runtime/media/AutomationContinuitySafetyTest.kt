@@ -655,6 +655,43 @@ class AutomationContinuitySafetyTest {
         }
     }
 
+    /** B-3: a nod while talking, or with the audio taken by another device, starts nothing. */
+    @Test fun aNodStartsNoMusicWhileTalkingElsewhereOrOverAnotherApp() {
+        for (external in listOf(false, true)) for (why in 0..3) {
+            val r = Rig(external, enabled.copy(conversationPause = why != 1))
+            r.core.ear(EarState.BOTH)
+            when (why) {
+                0 -> r.core.conversation(true)
+                1 -> { // the conversation pauses nothing here: the person had paused by hand
+                    r.env.main = r.env.main.copy(playback = Playback.PAUSED); r.observe()
+                    r.core.conversation(true)
+                }
+                2 -> r.core.audioMoved()
+                else -> { r.core.ear(EarState.NONE); r.env.othersPlay = true }
+            }
+            r.queue.drain()
+            val before = r.actions()
+            for (action in listOf(AirPodsMediaGesture.TOGGLE_PLAYBACK, AirPodsMediaGesture.PLAY))
+                assertFalse("external=$external why=$why $action", r.core.gesture(action))
+            assertTrue(r.env.gestures.isEmpty())
+            if (why == 0) {
+                r.core.conversation(false); r.queue.drain()
+                assertEquals("the pause still ends by itself", before + MediaAction.PLAY, r.actions())
+                continue
+            }
+            when (why) { 1 -> r.core.conversation(false); 2 -> r.core.audioReturned(); else -> r.env.othersPlay = false }
+            assertTrue("afterwards it does, external=$external why=$why", r.core.gesture(AirPodsMediaGesture.TOGGLE_PLAYBACK))
+        }
+    }
+    @Test fun aNodStillPausesAndSkipsWhileTalking() {
+        for (external in listOf(false, true)) {
+            val r = Rig(external, enabled.copy(conversationDuck = true))
+            r.core.ear(EarState.BOTH); r.core.conversation(true); r.queue.drain()
+            for (action in listOf(AirPodsMediaGesture.NEXT, AirPodsMediaGesture.TOGGLE_PLAYBACK))
+                assertTrue("external=$external $action", r.core.gesture(action))
+        }
+    }
+
     // A-4: buds taken off end the conversation, even without the message that says so.
     @Test fun removingBudsEndsAConversationThatNeverReportedItsEnd() {
         for (external in listOf(false, true)) {

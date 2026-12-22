@@ -70,7 +70,7 @@ interface MediaRuntimeEnvironment {
 class MediaRuntimeCore(
     private val environment: MediaRuntimeEnvironment,
     private val queue: MediaRuntimeQueue,
-    clock: AutomationClock,
+    private val clock: AutomationClock,
     private val trace: AirPodsQualificationObserver = AirPodsQualificationObserver.NONE,
     private val authority: () -> Boolean = { true },
     private val onPlaying: (Boolean) -> Unit = {},
@@ -92,6 +92,10 @@ class MediaRuntimeCore(
     private var tickFollowsRamp = false
     private var previous: MediaCandidate? = null
     private var wasPaused = false
+    // Two facts that no pause or manual command changes, unlike the reasons of a pause: when the
+    // detector last heard the voice, and that the pair plays from another device.
+    private var voiceAt: Long? = null
+    private var audioElsewhere = false
     // Session-local: a fresh voice start can stand in for setting RX on firmware that omits it.
     private var conversationBlocked = false
     private var conversationRequestAt = Long.MIN_VALUE
@@ -198,7 +202,7 @@ class MediaRuntimeCore(
         val playing = c != null && c.playback == Playback.PLAYING && c.permitted && c.routedToPair
         onPlaying(playing)
         if (c?.playback == Playback.PAUSED) wasPaused = true
-        else if (playing && wasPaused) { wasPaused = false; onResumed() }
+        else if (playing && wasPaused) { wasPaused = false; audioElsewhere = false; onResumed() }
         coordinator.onMedia(MediaSnapshot(s, ++sequence, c?.target,
             c?.playback ?: Playback.UNKNOWN, c?.volume, c?.let(::allowed) == true,
             c != null, c?.routedToPair == true, c?.callActive == true,
@@ -236,6 +240,7 @@ class MediaRuntimeCore(
 
     fun ear(value: EarState) {
         val s = session ?: return
+        if (value == EarState.NONE) voiceAt = null
         val input = coordinator.status().inputEpoch
         refresh(input)
         coordinator.onEar(s, value, expectedInputEpoch = input)
@@ -247,6 +252,7 @@ class MediaRuntimeCore(
     /** The pair plays from another device now. A pause of its own kind: no ear movement ends it. */
     fun audioMoved() {
         val s = session ?: return
+        audioElsewhere = true
         val input = coordinator.status().inputEpoch
         refresh(input)
         coordinator.onAudioMoved(s, input)
@@ -256,6 +262,7 @@ class MediaRuntimeCore(
 
     /** Nothing starts by itself here: the user, or the ears, may resume from now on. */
     fun audioReturned() {
+        audioElsewhere = false
         coordinator.onAudioReturned(session ?: return)
         publishRetention()
     }
@@ -264,6 +271,7 @@ class MediaRuntimeCore(
 
     private fun conversation(active: Boolean, detectorDisabled: Boolean) {
         val s = session ?: return
+        voiceAt = if (active) clock.nowMillis() else null
         val input = coordinator.status().inputEpoch
         refresh(input)
         coordinator.onConversation(s, active, expectedInputEpoch = input, detectorDisabled = detectorDisabled)
@@ -293,7 +301,10 @@ class MediaRuntimeCore(
         when (rawStatus) {
             1, 2 -> conversation(true)
             6, 8, 9 -> conversation(false)
-            else -> session?.let(coordinator::onVoiceReport)
+            else -> {
+                if (voiceAt != null) voiceAt = clock.nowMillis()
+                session?.let(coordinator::onVoiceReport)
+            }
         }
     }
 
@@ -404,6 +415,9 @@ class MediaRuntimeCore(
     fun gesture(action: AirPodsMediaGesture, expectedTarget: MediaTarget? = null): Boolean {
         val c = selected() ?: return false
         if ((expectedTarget != null && c.target != expectedTarget) || !accessible(c)) return false
+        // Refused before it counts as a command: a pause of ours keeps its own way to end.
+        if (starts(action, c) && (talking() || audioElsewhere ||
+                runCatching { environment.otherMediaPlaying() }.getOrDefault(false))) return false
         coordinator.onManualTransportIntent()
         publishRetention()
         scheduleTick()
@@ -413,6 +427,16 @@ class MediaRuntimeCore(
             session?.generation ?: 0, value = alias(now.target), flags = if (accepted) 4 else 0))
         return accepted
     }
+
+    /** Whether the gesture would start music. Our own player, when it is neither playing nor paused,
+     * is loading what was asked for: there the gesture pauses. */
+    private fun starts(action: AirPodsMediaGesture, c: MediaCandidate): Boolean = when (action) {
+        AirPodsMediaGesture.PLAY -> c.playback != Playback.PLAYING
+        AirPodsMediaGesture.TOGGLE_PLAYBACK -> c.playback == Playback.PAUSED ||
+            c.playback == Playback.UNKNOWN && (!c.local || c.knownEmptyLocal)
+        else -> false
+    }
+    private fun talking() = voiceAt?.let { clock.nowMillis() - it < AirPodsAutomationCoordinator.SPEECH_SILENCE_MILLIS } == true
 
     private fun revokeManual() {
         // Manual volume revokes pause transport authority; the duck ends only once the user's
@@ -444,6 +468,7 @@ class MediaRuntimeCore(
         onVolume(null)
         onPlaying(false)
         wasPaused = false
+        voiceAt = null; audioElsewhere = false
         targetAliases.clear()
         trace.observe(QualificationEvent(QualificationStep.MEDIA_CLOSE, QualificationPhase.COMPLETED))
     }

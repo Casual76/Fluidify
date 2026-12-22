@@ -339,6 +339,8 @@ class ConversationRecoveryMediaRuntimeTest {
     @Test fun everyManualGestureDuringConfirmedDuckKeepsVolumeAndLatestTransportIntent() {
         for (external in listOf(false, true)) for (pause in listOf(false, true))
             for (action in AirPodsMediaGesture.values()) {
+                // Paused by the conversation: these would start music in the middle of it.
+                if (pause && action in listOf(AirPodsMediaGesture.PLAY, AirPodsMediaGesture.TOGGLE_PLAYBACK)) continue
                 val r = Rig(external, pause)
                 r.conversation(true); r.step(300)
                 val target = r.env.read().single().target
