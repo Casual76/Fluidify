@@ -593,8 +593,11 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         return true
     }
 
-    internal fun stageNext(): Boolean {
-        go(nextIndex ?: return false)
+    internal fun stageNext(): Boolean = stage(nextIndex)
+
+    /** The list held for the next Play, from the start of its [row]. */
+    internal fun stage(row: Int?): Boolean {
+        go(row ?: return false)
         return restage(0)
     }
 

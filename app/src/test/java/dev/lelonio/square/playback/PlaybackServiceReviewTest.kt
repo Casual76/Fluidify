@@ -2503,6 +2503,38 @@ class PlaybackServiceReviewTest {
         assertEquals(tracks[1].uri, front.currentMediaItem!!.mediaId)
     }
 
+    /** A2-13: Next on a slow network, and Soloist says nothing of the new song: its copy plays, not the one left. */
+    @Test fun aStepSoloistDoesNotAnswerGoesOnWithTheCopyOfTheSongAskedFor() = leavingHome(setOf(1, 2)) {
+        pass(3, sounding = true)
+        inOrder()
+        phone.sent.clear()
+        sessionPlayer.seekToNextMediaItem()
+        main.idle()
+        pumpUntil { dev.lelonio.square.playback.soloist.SoloistMessages.skipNext() in phone.sent }
+        pass(5, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals(listOf("load 2 true 0"), handback.takeLast(1))
+    }
+
+    /** The other half: the music goes on, so Soloist did not take the step. Later it is its own song that is missing. */
+    @Test fun aStepLongForgottenIsNotTheSongAwaited() = leavingHome(setOf(1, 2)) {
+        pass(3, sounding = true)
+        inOrder()
+        sessionPlayer.seekToNextMediaItem()
+        main.idle()
+        pass(8, sounding = true)
+        saysPlaying(1, 80_000)
+        pass(5, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 1 true 80000", handback.last())
+    }
+
+    /** What a check of the device's queue finds a few seconds into a playlist: a step can go by a skip. */
+    private fun inOrder() {
+        ReflectionHelpers.setField(front, "unsettled", false)
+        ReflectionHelpers.setField(front, "verified", true)
+    }
+
     }
 
     /** With a network there, a Soloist that goes silent for good does not take the music with it. */

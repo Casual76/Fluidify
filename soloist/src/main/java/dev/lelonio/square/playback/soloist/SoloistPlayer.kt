@@ -377,6 +377,17 @@ class SoloistPlayer(
      */
     var starved = false
         private set
+    /** The last step asked of Soloist's own queue, until Soloist says it is there: its row, and the song. */
+    private class Step(val row: Int, val uri: String)
+    private var lastStep: Step? = null
+
+    /** The song a step has asked for, while Soloist is silent and still names the one before (A2-13). Not when music
+     * has gone on well after the step: then Soloist has not taken it, and what is missing is the song in front. */
+    private val stepAwaited: Step?
+        get() = lastStep?.takeIf {
+            playbackRequested && it.uri != queue.current?.uri && !queue.hasPending && starting == null && resume == null &&
+                audio != null && SystemClock.elapsedRealtime() - audio.quietMs < steppedAt + STEP_HEARD_MS
+        }
 
     /** The output's own level, 1 but for the end of a sleep timer (R-20). */
     var outputGain = 1f
@@ -945,6 +956,7 @@ class SoloistPlayer(
         verified = false
         askedAt = null
         steps.clear()
+        lastStep = null
         resume = null
         blockedAt = null
         awaitingPause = false
@@ -1263,6 +1275,7 @@ class SoloistPlayer(
         if (starting == null && (before != queue.current?.uri || indexBefore != queue.appIndex)) {
             plan = null
             changedByItself = before != null && queue.current?.uri !in steps
+            if (queue.current?.uri == lastStep?.uri) lastStep = null
             if (queue.current?.uri != next) verified = false
             // Those on the way to it are past. One nobody asked for starts the count anew.
             steps.indexOf(queue.current?.uri).let { at -> if (at < 0) steps.clear() else repeat(at + 1) { steps.removeFirst() } }
@@ -1424,9 +1437,10 @@ class SoloistPlayer(
      * the one after it when that has been heard to its end (A-1, 22/12). On a
      * good Wi-Fi a whole song is soon in memory, and most gaps end it: with the
      * next one on the phone, the copy was looked for under the song just over.
+     * Or the one a step has asked for, that Soloist has not got to.
      */
     val awaitedSong: String?
-        get() = if (endedInTheGap && !goesRound) nextUri else queue.shown().let { it.uri(it.index) { item -> item.mediaId } }
+        get() = stepAwaited?.uri ?: if (endedInTheGap && !goesRound) nextUri else queue.shown().let { it.uri(it.index) { item -> item.mediaId } }
 
     /** The same song starts over at its end. */
     private val goesRound: Boolean get() = repeat == "track" || deviceLoops
@@ -1452,20 +1466,26 @@ class SoloistPlayer(
      * Soloist, which has no way to answer. False when the song has not ended.
      */
     fun goToAwaitedSong(): Boolean {
-        if (!endedInTheGap) return false
-        if (!goesRound) {
+        val step = stepAwaited
+        if (step == null && !endedInTheGap) return false
+        val again = step == null && goesRound
+        if (!again) {
             if (queue.shownInApp) {
-                if (!queue.stageNext()) return false
+                if (!queue.stage(step?.row ?: queue.nextIndex)) return false
             } else {
                 // Somebody else's list: from here on the rows Soloist told are the list.
                 val items = windowItems()
-                val next = queue.shown().index + 1
+                val next = step?.row ?: (queue.shown().index + 1)
                 if (next !in items.indices) return false
                 queue.stageHandover(items, next, 0L, contextOf(items), requestedRepeat)
             }
             clearSelection()
         }
-        engine.queueNote("the song ended with no music after it, " + if (goesRound) "from its start again" else "the next one is awaited")
+        engine.queueNote(when {
+            step != null -> "no music of the song asked for: it is awaited"
+            again -> "the song ended with no music after it, from its start again"
+            else -> "the song ended with no music after it, the next one is awaited"
+        })
         queue.wish(true)
         lastTransport = true
         starved = true
@@ -1846,6 +1866,7 @@ class SoloistPlayer(
         val interrupted = starting
         retireStart()
         starved = false
+        lastStep = null
         awaitingAudibleEcho = false
         val uri = queue.current?.uri ?: currentMediaItem?.mediaId
         if (uri != null && blockedAt == null) {
@@ -2205,6 +2226,8 @@ class SoloistPlayer(
             // A second step before the first is answered goes one further.
             val row = if (target == queue.nextIndex) target + steps.size else target - steps.size
             app?.getOrNull(if (queue.cycles) row.mod(app.size) else row)?.mediaId?.let(steps::addLast)
+            val to = if (app == null) target else if (queue.cycles) row.mod(app.size) else row
+            lastStep = queue.shown().uri(to) { it.mediaId }?.let { Step(to, it) }
             steppedAt = SystemClock.elapsedRealtime()
             watchAudio(at, queue.shown().app?.getOrNull(target))
         }
@@ -2425,6 +2448,7 @@ class SoloistPlayer(
         seekWhenBack = null
         failed = false
         starved = false
+        lastStep = null
         plan = null
         managed = false
         playedContext = null
@@ -2664,6 +2688,9 @@ class SoloistPlayer(
 
         /** This close to its end, a song that gives way to the next one has ended. */
         private const val END_NEAR_MS = 5_000L
+
+        /** Music this long after a step is still of the song before; any later, the step was not taken. */
+        private const val STEP_HEARD_MS = 3_000L
 
         /** This near its end a song has been heard, when nothing follows it. */
         private const val GAP_END_MS = 2_000L
