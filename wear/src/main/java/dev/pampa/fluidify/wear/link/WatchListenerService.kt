@@ -54,6 +54,7 @@ class WatchListenerService : WearableListenerService() {
                     WearCodec.decodeOrNull(dev.pampa.fluidify.wear.protocol.AccountState.serializer(), bytes)
                         ?.let(::onAccount)
                 }
+                path == WearPaths.PHONE -> app.link.onSettings(item.uri.host.orEmpty(), item.data)
                 path.startsWith(WearPaths.ART_PREFIX) -> {
                     val key = path.removePrefix(WearPaths.ART_PREFIX)
                     val asset = runCatching { DataMapItem.fromDataItem(item).dataMap.getAsset(PhoneLink.ASSET_KEY) }.getOrNull()

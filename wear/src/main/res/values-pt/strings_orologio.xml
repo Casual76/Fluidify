@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="orologio_battery_airpods">Bateria dos AirPods</string>
+    <string name="orologio_battery_stale">desatualizada</string>
+    <string name="orologio_charging">carregando</string>
+    <string name="orologio_add_to_queue">Adicionar à fila</string>
+    <string name="orologio_added_to_queue">Na fila: %1$s</string>
+    <string name="orologio_queue_source">O telefone toca os próprios arquivos</string>
+    <string name="orologio_queue_unconfirmed">Não sei se entrou: veja a fila</string>
+    <string name="orologio_no_volume">Este aparelho não permite ajustar o volume</string>
+    <string name="orologio_no_other_devices">Nenhum outro aparelho</string>
+    <string name="orologio_preparing">Preparando</string>
+    <string name="orologio_drop_title">Apagar do relógio?</string>
+    <plurals name="orologio_drop_text">
+        <item quantity="one">%1$d música já baixada</item>
+        <item quantity="many">%1$d músicas já baixadas</item>
+        <item quantity="other">%1$d músicas já baixadas</item>
+    </plurals>
+    <string name="orologio_drop_confirm">Apagar</string>
+    <string name="orologio_unlike_question">Remover a curtida?</string>
+    <string name="orologio_on_phone_choice">Escolha no telefone</string>
+    <!-- Names of rows and switches that fit a 192 dp watch at large text: two lines, no word broken. -->
+    <string name="orologio_name_audio_output">Saída de áudio</string>
+    <string name="orologio_name_update">Atualização</string>
+    <string name="orologio_name_queue">Fila</string>
+    <string name="orologio_name_add_to_playlist">Adicionar à playlist</string>
+    <!-- The engine's own words for its dialogs and its pull to refresh: it only has English and Italian. -->
+    <string name="fluid_wear_confirm">Confirmar</string>
+    <string name="fluid_wear_cancel">Cancelar</string>
+    <string name="fluid_wear_done">Pronto</string>
+    <string name="fluid_wear_refresh">Atualizar</string>
+    <string name="fluid_wear_refreshing">Atualizando</string>
+</resources>

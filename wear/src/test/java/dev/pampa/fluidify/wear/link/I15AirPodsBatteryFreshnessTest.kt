@@ -36,8 +36,33 @@ class I15AirPodsBatteryFreshnessTest {
         assertNull(shown.left)
         assertNull(shown.case)
         val deadline = receipt.rightExpiresAtElapsedMs!!
-        assertFalse(airPodsBatteryModel(frame(s, receipt), LinkStatus.CONNECTED, "a",
-            4_041_000 + deadline - 351_000, deadline).available)
+        // Past its deadline the value stays, as the last one heard (G-4); the case, old when it came
+        // and not said to be, was never taken.
+        val old = airPodsBatteryModel(frame(s, receipt), LinkStatus.CONNECTED, "a", 4_041_000 + deadline - 351_000, deadline)
+        assertEquals(42, old.right)
+        assertEquals(setOf(AirPodsBatteryReceipt.Component.RIGHT), old.stale)
+        assertNull(old.case)
+        assertTrue(shown.stale.isEmpty())
+    }
+
+    @Test fun anOldReadingThePhoneStillVouchesForIsShownAsOldAndNeverCharging() {
+        val receiver = receiver()
+        fun late(stale: Boolean) = snapshot(seq = 2, sent = 500_000).let { it.copy(airPodsBattery = it.airPodsBattery!!.copy(
+            right = AirPodsBatteryLevel(42, 90_000, charging = true, stale = stale), left = AirPodsBatteryLevel(50, 499_000))) }
+        val said = late(stale = true)
+        val receipt = receiver.accept(said, 4_100_000, 410_000)!!
+        val shown = airPodsBatteryModel(frame(said, receipt), LinkStatus.CONNECTED, "a", 4_100_000, 410_000)
+        assertEquals(42, shown.right)
+        assertFalse(shown.rightCharging)
+        assertEquals(setOf(AirPodsBatteryReceipt.Component.RIGHT), shown.stale)
+        assertEquals(50, shown.left)
+        // As old, and not said to be: a late message, not the last word of an open connection.
+        val unsaid = late(stale = false)
+        val other = receiver().accept(unsaid, 4_100_000, 410_000)!!
+        assertNull(airPodsBatteryModel(frame(unsaid, other), LinkStatus.CONNECTED, "a", 4_100_000, 410_000).right)
+        // The connection closed: the last value goes with it.
+        assertNull(receiver.accept(snapshot(3, 501_000).copy(airPodsBattery = null), 4_101_000, 411_000))
+        assertFalse(airPodsBatteryModel(frame(said, receipt), LinkStatus.CONNECTED, "a", 4_101_000, 411_000).available)
     }
 
     @Test fun newPublishTimeCannotRenewAnOldMeasurement() {
@@ -158,6 +183,47 @@ class I15AirPodsBatteryFreshnessTest {
             assertNull(restarted.current.value!!.snapshot.airPodsBattery)
             assertNull(restarted.current.value!!.airPodsBatteryReceipt)
             assertTrue(state.current.value!!.snapshot.seq == restarted.current.value!!.snapshot.seq)
+        } finally { file.delete() }
+    }
+
+    /** A command refused six minutes later says nothing about the battery (second review, 5). */
+    @Test fun anAnswerOfThePhoneDoesNotThrowAwayAnOldReading() {
+        val file = File.createTempFile("i15-answer-", ".json").apply { delete() }
+        try {
+            val state = WatchState(file)
+            state.beginAirPodsBatteryContact("phone", 3_700_000, 10_000)
+            state.observeClock(100_000, 3_700_000, 10_000)
+            state.confirmAirPodsBatteryContact(100_000, "phone", 3_700_000, 10_000)
+            state.observeAirPodsBatteryAccount(account(), 3_700_000, 10_000)
+            state.accept(snapshot(), 3_701_000, 11_000)
+            val later = 6 * 60_000L
+            state.observeClock(101_000 + later, 3_701_000 + later, 11_000 + later)
+            val held = state.current.value!!
+            assertNotNull(held.airPodsBatteryReceipt)
+            val shown = airPodsBatteryModel(held, LinkStatus.CONNECTED, "a", 3_701_000 + later, 11_000 + later)
+            assertEquals(42, shown.right)
+            assertEquals(setOf(AirPodsBatteryReceipt.Component.RIGHT), shown.stale)
+            // The same account said again takes nothing away either; another one does.
+            state.observeAirPodsBatteryAccount(account(time = 102_000), 3_701_000 + later, 11_000 + later)
+            assertNotNull(state.current.value!!.airPodsBatteryReceipt)
+            state.observeAirPodsBatteryAccount(account(session = "b", time = 103_000), 3_701_000 + later, 11_000 + later)
+            assertNull(state.current.value!!.airPodsBatteryReceipt)
+        } finally { file.delete() }
+    }
+
+    /** The watch's clock moved under it: what was read by the old one is not kept. */
+    @Test fun aClockThatMovedDoesNotKeepTheReading() {
+        val file = File.createTempFile("i15-clock-", ".json").apply { delete() }
+        try {
+            val state = WatchState(file)
+            state.beginAirPodsBatteryContact("phone", 3_700_000, 10_000)
+            state.observeClock(100_000, 3_700_000, 10_000)
+            state.confirmAirPodsBatteryContact(100_000, "phone", 3_700_000, 10_000)
+            state.observeAirPodsBatteryAccount(account(), 3_700_000, 10_000)
+            state.accept(snapshot(), 3_701_000, 11_000)
+            assertNotNull(state.current.value!!.airPodsBatteryReceipt)
+            state.observeClock(102_000, 3_602_000, 12_000)
+            assertNull(state.current.value!!.airPodsBatteryReceipt)
         } finally { file.delete() }
     }
 

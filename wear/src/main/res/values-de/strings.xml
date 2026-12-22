@@ -16,9 +16,10 @@
     <string name="phone_outdated">Aktualisiere Fluidify auf deinem Telefon</string>
     <string name="watch_outdated">Aktualisiere Fluidify auf dieser Uhr</string>
     <string name="command_failed">Telefon nicht erreicht</string>
-    <string name="shuffle">Zufallswiedergabe</string>
+    <string name="shuffle">Zufall</string>
     <string name="repeat">Wiederholen</string>
     <string name="repeat_one">Titel wiederholen</string>
+    <string name="repeat_all">Alle Titel</string>
     <string name="off">Aus</string>
     <string name="on">An</string>
     <string name="more">Mehr</string>
@@ -39,7 +40,7 @@
     <string name="sleep_at_track_end">Ende des Titels</string>
     <string name="sleep_cancel">Timer ausschalten</string>
     <string name="sleep_ends_at">Stoppt um %1$s</string>
-    <string name="radio">Radio zu diesem Song</string>
+    <string name="radio">Radio</string>
     <string name="go_to_artist">Zum Künstler</string>
     <string name="go_to_album">Zum Album</string>
     <string name="home">Start</string>
@@ -56,7 +57,7 @@
     <string name="update_installing">Wird installiert…</string>
     <string name="update_confirm">Auf dem Bildschirm bestätigen</string>
     <string name="update_failed">Update fehlgeschlagen</string>
-    <string name="auto_update">Automatische Updates</string>
+    <string name="auto_update">Auto-Update</string>
     <string name="about">Info</string>
     <string name="about_versions">Uhr %1$s · Telefon %2$s</string>
 
@@ -76,7 +77,7 @@
     <string name="glass_diagnostics_value">%1$d insgesamt · %2$d/s</string>
 
     <!-- Playing on the watch itself -->
-    <string name="watch_speaker">Uhr-Lautsprecher</string>
+    <string name="watch_speaker">Ton der Uhr</string>
     <string name="on_this_watch">Auf dieser Uhr</string>
     <string name="connect_headphones">Kopfhörer verbinden</string>
     <string name="engine_starting">Start auf der Uhr…</string>
@@ -86,14 +87,14 @@
     <string name="engine_failed">Wiedergabe auf der Uhr konnte nicht starten</string>
     <string name="mobile_data">Mobile Daten</string>
     <string name="mobile_data_summary">Über die eigene Verbindung der Uhr hören und laden</string>
-    <string name="speaker_allowed">Uhr-Lautsprecher</string>
+    <string name="speaker_allowed">Ton der Uhr</string>
     <string name="speaker_allowed_summary">Hier abspielen, wenn keine Kopfhörer verbunden sind</string>
     <string name="watch_account">Auf der Uhr angemeldet</string>
     <string name="watch_account_none">Noch nicht: beim ersten Abspielen</string>
     <string name="radio_on_phone">Starte ein Radio auf dem Telefon</string>
     <string name="cellular_question">Mobile Daten nutzen?</string>
     <string name="cellular_question_body">Diese Uhr hat eine eigene Verbindung. Fluidify kann sie ohne WLAN nutzen, über deinen Datentarif. Änderbar unter Mehr.</string>
-    <string name="use_mobile_data">Mobile Daten nutzen</string>
+    <string name="use_mobile_data">Mobilfunk nutzen</string>
     <string name="not_now">Nicht jetzt</string>
     <!-- Downloads on the watch -->
     <string name="keep_on_watch">Auf dieser Uhr behalten</string>
@@ -112,13 +113,13 @@
     <string name="headphones_connected">Kopfhörer verbunden</string>
     <string name="headphones_listen">Hier hören</string>
     <string name="headphones_listen_on">Auf %1$s hören</string>
-    <string name="headphone_prompt">Mit Kopfhörern hören anbieten</string>
+    <string name="headphone_prompt">Kopfhörer anbieten</string>
     <string name="headphone_prompt_summary">Wenn sich Kopfhörer mit der Uhr verbinden</string>
     <string name="volume_percent">%1$d%%</string>
     <string name="developer">Entwickler</string>
     <string name="developer_unlocked">Entwickleroptionen aktiv</string>
     <string name="developer_leave">Entwickleroptionen ausschalten</string>
-    <string name="now_bar">Fluidify auf dem Zifferblatt</string>
+    <string name="now_bar">Fluidify am Zifferblatt</string>
     <string name="now_bar_auto">Wenn die Uhr die Musik des Telefons nicht zeigt</string>
     <string name="now_bar_always">Immer, neben der Steuerung der Uhr</string>
     <string name="now_bar_never">Nie</string>
@@ -143,7 +144,6 @@
     <string name="group_watch">Uhr</string>
     <string name="group_updates">Updates</string>
     <string name="add_to_playlist">Zur Playlist hinzufügen</string>
-    <string name="unlike_confirm">Aus Lieblingssongs entfernen?</string>
     <string name="added_to">Zu %1$s hinzugefügt</string>
     <string name="no_editable_playlists">Keine eigene Playlist zum Hinzufügen</string>
     <string name="error_playlist">Nicht zur Playlist hinzugefügt</string>
@@ -155,12 +155,12 @@
     <string name="unpin">Lösen</string>
     <string name="pin_failed">Angeheftete Playlist konnte nicht geändert werden</string>
     <string name="update_retry_cached">Installation fehlgeschlagen. Tippe zum erneuten Versuch mit der gespeicherten APK.</string>
-    <string name="audio_light_title">Lichteffekte zur Musik</string>
+    <string name="audio_light_title">Licht zur Musik</string>
     <string name="audio_light_note">Sanft leuchtender Fortschritt, während der Player sichtbar ist.</string>
     <string name="errors_channel">Probleme</string>
     <string name="song_options">Titeloptionen</string>
     <string name="not_updated">Nicht aktualisiert</string>
-    <string name="retry">Erneut versuchen</string>
+    <string name="retry">Nochmal</string>
     <string name="headphone_picker_unavailable">Bluetooth-Einstellungen konnten nicht geöffnet werden</string>
     <string name="two_parts">%1$s · %2$s</string>
     <string name="percent_value">%1$d%%</string>
@@ -177,7 +177,7 @@
     <string name="update_current">Aktuell (%1$s)</string>
     <string name="update_waiting_playback">Installiert, sobald die Wiedergabe endet</string>
     <string name="update_busy">Anderes Update läuft</string>
-    <string name="check_updates">Nach Updates suchen</string>
+    <string name="check_updates">Jetzt suchen</string>
     <string name="update_checking">Wird geprüft…</string>
     <string name="update_coming">Update %1$s unterwegs</string>
     <string name="update_check_failed">Das Telefon konnte nicht prüfen</string>

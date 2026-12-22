@@ -172,7 +172,7 @@ class PhoneLink(
         scope.launch {
             val node = findPhone()
             if (node == null) {
-                _status.value = if (findPhone(reachableOnly = false) != null) LinkStatus.UNREACHABLE else LinkStatus.NOT_FOUND
+                if (findPhone(reachableOnly = false) != null) _status.value = LinkStatus.UNREACHABLE else onPhoneMissing()
             } else {
                 sayHello(node.id)
             }
@@ -187,10 +187,16 @@ class PhoneLink(
      * The statuses that say something about the builds (outdated, other keys) are kept.
      */
     fun onPhoneHeard() {
+        dev.pampa.fluidify.wear.update.AutoUpdatePrefs.onHeard(context)
         when (_status.value) {
             LinkStatus.UNKNOWN, LinkStatus.UNREACHABLE, LinkStatus.NOT_FOUND, LinkStatus.NO_ANSWER -> _status.value = LinkStatus.CONNECTED
             else -> Unit
         }
+    }
+
+    /** Looked for among every device this watch is paired with, and Fluidify is on none. */
+    internal fun onPhoneMissing() {
+        _status.value = LinkStatus.NOT_FOUND
     }
 
     private val capabilityListener = CapabilityClient.OnCapabilityChangedListener {
@@ -252,6 +258,12 @@ class PhoneLink(
         }
     }
 
+    /** What the phone decided for both, found in the Data Layer: it needs no screen open to arrive. */
+    fun onSettings(fromNode: String, bytes: ByteArray?) {
+        val settings = bytes?.let { WearCodec.decodeOrNull(dev.pampa.fluidify.wear.protocol.PhoneSettings.serializer(), it) } ?: return
+        dev.pampa.fluidify.wear.update.AutoUpdatePrefs.onSettings(context, fromNode, settings)
+    }
+
     /** The phone answered a hello (or introduced itself). */
     fun onHello(hello: Hello, fromNode: String) {
         if (hello.role != Role.PHONE) return
@@ -259,12 +271,10 @@ class PhoneLink(
         if (!hello.wantsReply) state.confirmAirPodsBatteryContact(hello.sentAtEpochMs, fromNode)
         nodeId = fromNode
         _phone.value = hello
-        // The phone handles updates while it is around; see WatchSelfUpdateWorker.
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(dev.pampa.fluidify.wear.update.WatchSelfUpdateWorker.KEY_PHONE_SEEN, System.currentTimeMillis())
-            // And which release line it follows, for that updater's own checks.
-            .putString(dev.pampa.fluidify.wear.update.UpdateChannelPrefs.KEY, dev.pampa.fluidify.wear.protocol.UpdateChannels.parse(hello.updateChannel))
-            .apply()
+        // The phone handles updates while it is around (see WatchSelfUpdateWorker), and says what it
+        // decided for that updater's own checks: whether, and on which release line.
+        dev.pampa.fluidify.wear.update.AutoUpdatePrefs.onHeard(context)
+        dev.pampa.fluidify.wear.update.AutoUpdatePrefs.onHello(context, fromNode, hello)
         answerWatch?.cancel()
         _status.value = when (compatibility(ownHello(), hello)) {
             Compatibility.OK -> LinkStatus.CONNECTED
@@ -432,6 +442,11 @@ class PhoneLink(
             }
             items.release()
         }.onFailure { Log.i(TAG, "state catch-up failed: ${it.message}") }
+        runCatching {
+            val items = data.getDataItems(Uri.Builder().scheme("wear").path(WearPaths.PHONE).build()).await()
+            items.forEach { item -> onSettings(item.uri.host.orEmpty(), item.data) }
+            items.release()
+        }.onFailure { Log.i(TAG, "settings catch-up failed: ${it.message}") }
         val key = state.current.value?.snapshot?.track?.artKey ?: return
         if (!art.has(key)) fetchArt(key)
     }

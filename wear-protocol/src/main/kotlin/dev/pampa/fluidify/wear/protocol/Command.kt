@@ -141,6 +141,16 @@ object AckErrors {
     const val EMPTY = "empty"
     const val NOT_IN_QUEUE = "not-in-queue"
 
+    /** The song was not queued: the phone is playing its own files, whose queue takes no others. */
+    const val QUEUE_SOURCE = "queue-source"
+
+    /**
+     * The song was sent and nobody said whether it went in, in time or at all: neither "added" nor
+     * "not added" would be true. A watch from before it says "did not work", as for any reason it
+     * does not know, and has no button that asks.
+     */
+    const val QUEUE_UNCONFIRMED = "queue-unconfirmed"
+
     /**
      * A command (or question) this phone does not know: a newer watch's, whose type was never
      * registered here, or one whose fields it cannot read. Answered at once with this, from the

@@ -64,7 +64,12 @@ interface PlaybackControls {
     fun setLiked(liked: Boolean)
     fun playContext(contextUri: String, startTrackUri: String? = null, shuffle: Boolean = false, label: String = "")
     fun playQueueIndex(index: Int, uri: String)
-    fun addToQueue(uri: String)
+
+    /**
+     * Puts [uri] right after what is playing, and says whether it went in: suspends like
+     * [addToPlaylist], and for the same reason. A failure is also reported on [errors].
+     */
+    suspend fun addToQueue(uri: String): Boolean
     fun startRadio()
     fun transfer(deviceId: String)
     fun setVolume(level: Float, deviceId: String? = null)
@@ -217,7 +222,7 @@ class PhoneRemote(
 
     override fun playQueueIndex(index: Int, uri: String) = dispatch(Command.PlayQueueIndex(index, uri), null)
 
-    override fun addToQueue(uri: String) = dispatch(Command.AddToQueue(uri), null)
+    override suspend fun addToQueue(uri: String): Boolean = confirmed(Command.AddToQueue(uri))
 
     override fun startRadio() {
         val uri = nowPlaying.value.snapshot?.track?.uri ?: return
@@ -266,7 +271,12 @@ class PhoneRemote(
     }
 
     override suspend fun addToPlaylist(playlistUri: String, trackUri: String): Boolean {
-        val request = link.prepare(Command.AddToPlaylist(playlistUri, trackUri), I12CommandTimeouts.WRITE_ACK_MS)
+        return confirmed(Command.AddToPlaylist(playlistUri, trackUri))
+    }
+
+    /** Sends [command] and waits for the phone's word on it; anything but a yes is said on [errors]. */
+    private suspend fun confirmed(command: Command): Boolean {
+        val request = link.prepare(command, I12CommandTimeouts.forCommand(command))
         val ack = request.await()
         val current = request.ifCurrent {
             if (ack?.ok != true) _errors.tryEmit(ack?.error ?: dev.pampa.fluidify.wear.protocol.AckErrors.UNREACHABLE)

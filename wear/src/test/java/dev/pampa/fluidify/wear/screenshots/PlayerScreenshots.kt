@@ -178,6 +178,23 @@ class PlayerScreenshots {
     @Config(qualifiers = WatchSmall)
     fun playingSmallestWatch() = capture("player_playing_192dp", content = player(sampleSnapshot()))
 
+    /** What is wrong is said on the smallest watch too: it was measured, and left out (G3-01). */
+    @Test
+    @Config(qualifiers = WatchSmall)
+    fun noticeIsShownOnTheSmallestWatch() {
+        capture("player_192dp_status") {
+            PlayerScreen(FakeControls(sampleSnapshot()), art, onQueue = {}, onOutput = {}, onEssentials = {},
+                status = "Connessione in corso")
+        }
+        assertNoticeOnScreen()
+    }
+
+    /** Not through the capsule's own node, which also carries the words of a line left out. */
+    private fun assertNoticeOnScreen() {
+        val lines = compose.onAllNodesWithText("Connessione in corso", useUnmergedTree = true).fetchSemanticsNodes()
+        org.junit.Assert.assertTrue(lines.any { it.layoutInfo.isPlaced && it.boundsInRoot.height > 0 })
+    }
+
     @Test @Config(qualifiers = WatchSmall)
     fun largeFontSmallest() = largeFont("player_192dp_font130_status")
 
@@ -191,6 +208,7 @@ class PlayerScreenshots {
             PlayerScreen(FakeControls(sampleSnapshot()), art, onQueue = {}, onOutput = {}, onEssentials = {},
                 status = "Connessione in corso")
         }
+        assertNoticeOnScreen()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fun bounds(id: Int) = compose.onNodeWithContentDescription(context.getString(id)).fetchSemanticsNode().boundsInRoot
         val previous = bounds(dev.pampa.fluidify.wear.R.string.previous)
