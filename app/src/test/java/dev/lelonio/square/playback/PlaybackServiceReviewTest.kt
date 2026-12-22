@@ -2834,6 +2834,22 @@ class PlaybackServiceReviewTest {
         assertEquals("load 1 true 70000", handback.last())
     }
 
+    /** Found by the sequences (22/12): the network is away for a moment, between two looks at it, and Soloist stops. */
+    @Test fun aNetworkAwayForAMomentIsNotAPauseFromAPc() = leavingHome {
+        pass(5, sounding = true)
+        saysPlaying(1, 70_000, "buffering")
+        // As Android tells it, and gone again before the service looks by itself.
+        networkHere = false
+        theServiceIsTold()
+        networkHere = true
+        theServiceIsTold()
+        pass(2, sounding = false)
+        saysPlaying(1, 70_000, "paused")
+        pass(20, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 1 true 70000", handback.last())
+    }
+
     /** And one at the end of the song goes on with the next. */
     @Test fun anIdleAtTheEndOnADeadWifiGoesOnWithTheNextSong() = leavingHome {
         pass(5, sounding = true)
@@ -4963,9 +4979,10 @@ class PlaybackServiceReviewTest {
     @Test fun sequence376() = sequence(376)
     @Test fun sequence1031() = sequence(1_031)
 
-    /** And these: Soloist that starts over with nothing playing, in a call or before a Play. */
+    /** And these: Soloist that starts over with nothing playing, in a call or before a Play, and a network that blinks. */
     @Test fun sequence28() = sequence(28)
     @Test fun sequence1153() = sequence(1_153)
+    @Test fun sequence30328() = sequence(30_328)
 
     @Test fun pcSequence1() = pcSequence(1)
     @Test fun pcSequence2() = pcSequence(2)

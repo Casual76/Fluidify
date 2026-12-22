@@ -1419,6 +1419,9 @@ class PlaybackService : MediaLibraryService() {
     /** Since music was last heard from Soloist with a network there, there has been none for a while. */
     private var soloistSawNoNetwork = false
 
+    /** The network was lost since the last look of [watchSoloist], which may find it there again and think nothing of it. */
+    private var networkBlinked = false
+
     /** Asks the account who has the music now ([AccountWord]). A field for the tests. */
     private var accountAnew: suspend () -> Boolean = { AccountWord.anew() }
 
@@ -1481,8 +1484,9 @@ class PlaybackService : MediaLibraryService() {
                 val copy = soloistLink.trackKind(uri) == TrackKind.DOWNLOADED
                 val wantsCopy = copy && !soloistLink.canStreamDownload()
                 val heard = soloistLink.audioWriteRevision
-                if (!network) soloistSawNoNetwork = true
+                if (!network || networkBlinked) soloistSawNoNetwork = true
                 else if (heard != written) soloistSawNoNetwork = false
+                networkBlinked = false
                 if (heard != written || !network) gapAt = android.os.SystemClock.elapsedRealtime()
                 written = heard
                 if (uri != song) {
@@ -3099,6 +3103,7 @@ class PlaybackService : MediaLibraryService() {
         if (networkWorks == works) return
         networkWorks = works
         scope.launch {
+            if (!works) networkBlinked = true
             if (works && !endOverdueWait() && NetworkWait.missing.value != null) stayAwake(BACK_AWAKE_MS)
             if (works) librespot?.retryFailedLoad()
             noteWaiting()
