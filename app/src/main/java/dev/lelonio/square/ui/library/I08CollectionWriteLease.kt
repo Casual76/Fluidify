@@ -10,6 +10,9 @@ internal class CollectionWriteLease private constructor(
     private val network: SpotifyNetworkPolicy.Permit,
 ) {
     fun accountCurrent() = accounts.isOnlineCurrent(access)
+
+    /** Still the account the write was for, with or without a connection. */
+    fun sameAccount() = accounts.capture()?.binding == access.binding
     fun dispatch(write: () -> Unit) = network.dispatch {
         accounts.requireOnline(access)
         write()

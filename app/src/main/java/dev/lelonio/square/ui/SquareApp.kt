@@ -2964,7 +2964,7 @@ fun SquareApp(
                                 },
                                 onLike = playback.mediaId
                                     ?.takeIf { it.startsWith("spotify:track:") }
-                                    ?.let { uri -> { viewModel.like(uri) } },
+                                    ?.let { uri -> { viewModel.like(uri, playback.title) } },
                                 addToPlaylist = addToPlaylist,
                                 onPickPlaylist = viewModel::addToPlaylist,
                                 playlistEditAvailable = true,

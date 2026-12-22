@@ -3,7 +3,8 @@
     <!-- The player, the widget and the notifications, from the review of 21/12 (LETTORE-21-12.md). -->
     <string name="lettore_like">Like</string>
     <string name="lettore_choose_playlists">Choose playlists</string>
-    <string name="lettore_like_failed">Like not saved. Try again.</string>
+    <string name="lettore_like_failed">%1$s: like not saved. Try again.</string>
+    <string name="lettore_like_unconfirmed">%1$s: like not confirmed. It will be checked when you’re back online.</string>
     <string name="lettore_video">Video</string>
     <string name="lettore_video_controls">show or hide the controls</string>
     <string name="lettore_video_close">Leave full screen</string>

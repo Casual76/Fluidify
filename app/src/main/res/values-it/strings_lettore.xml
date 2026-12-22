@@ -2,7 +2,8 @@
 <resources>
     <string name="lettore_like">Mi piace</string>
     <string name="lettore_choose_playlists">Scegli le playlist</string>
-    <string name="lettore_like_failed">«Mi piace» non salvato. Riprova.</string>
+    <string name="lettore_like_failed">%1$s: «Mi piace» non salvato. Riprova.</string>
+    <string name="lettore_like_unconfirmed">%1$s: «Mi piace» non confermato. Si ricontrolla quando torna la rete.</string>
     <string name="lettore_video">Video</string>
     <string name="lettore_video_controls">mostrare o nascondere i comandi</string>
     <string name="lettore_video_close">Esci dallo schermo intero</string>

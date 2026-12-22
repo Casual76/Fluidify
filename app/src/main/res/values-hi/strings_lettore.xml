@@ -2,7 +2,8 @@
 <resources>
     <string name="lettore_like">पसंद करें</string>
     <string name="lettore_choose_playlists">प्लेलिस्ट चुनें</string>
-    <string name="lettore_like_failed">पसंद सेव नहीं हुई। फिर कोशिश करें।</string>
+    <string name="lettore_like_failed">%1$s: पसंद सेव नहीं हुई। फिर कोशिश करें।</string>
+    <string name="lettore_like_unconfirmed">%1$s: पसंद की पुष्टि नहीं हुई। नेटवर्क लौटने पर फिर जाँच होगी।</string>
     <string name="lettore_video">वीडियो</string>
     <string name="lettore_video_controls">कंट्रोल दिखाएँ या छिपाएँ</string>
     <string name="lettore_video_close">फ़ुल स्क्रीन से बाहर जाएँ</string>

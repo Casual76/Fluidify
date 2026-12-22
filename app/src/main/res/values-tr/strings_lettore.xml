@@ -2,7 +2,8 @@
 <resources>
     <string name="lettore_like">Beğen</string>
     <string name="lettore_choose_playlists">Çalma listelerini seç</string>
-    <string name="lettore_like_failed">Beğeni kaydedilmedi. Yeniden dene.</string>
+    <string name="lettore_like_failed">%1$s: beğeni kaydedilmedi. Yeniden dene.</string>
+    <string name="lettore_like_unconfirmed">%1$s: beğeni doğrulanmadı. Bağlantı gelince yeniden bakılacak.</string>
     <string name="lettore_video">Video</string>
     <string name="lettore_video_controls">denetimleri göster veya gizle</string>
     <string name="lettore_video_close">Tam ekrandan çık</string>
