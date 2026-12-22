@@ -50,7 +50,12 @@ Dal ramo «lettore» (capitolo 10 del suo rapporto): `FluidGlassTabs` senza ness
 
 ## Domande per Alessio, da fare di giorno
 
-- Canvas quasi bianco col tema scuro: nome della playlist e minuti, fuori dal vetro, si leggono male (2,0–2,5:1). Scurire un po' anche il filmato, o lasciarlo com'è?
+**Quattro scelte di gusto, con le immagini** (ramo `t3/fluidify-lettore-21-12`, `scelte-alessio/`, `1587de63`). Mostrate in chat il 22/12 alle 05:2x; le domande si fanno col tool, di giorno. Fra parentesi il parere dell'orchestratore:
+1. colore delle parole: più leggibile (A, adesso) o più vicino alla copertina (B). (A)
+2. luce dietro al lettore con copertina in tinta unita: ombre (A), ferma (B), viva e scura solo sotto le parole (C). (C; è una regola nuova: rischio all'apertura dei pannelli, codice di prova in `prove-temporanee/scelte-alessio/`)
+3. pagina con copertina bianca nello scuro: grigio scuro (A) o più chiara (B). (B; con C al punto 2 va riguardata insieme)
+4. Canvas quasi bianco: com'è (A), scuro tutto (B), scuro solo sopra e sotto (C). (C)
+
 - L'attesa della rete dura un'ora: va bene?
 
 ## Da guardare sul Tab S9 con la nuova `.e4`

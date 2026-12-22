@@ -62,9 +62,9 @@ class ExternalEvidenceCoordinatorTest {
         f.snapshot = f.snapshot.copy(volume = MediaVolume(3, 10), correlatedVolumeEffect = write.id)
         f.observe(); assertTrue(f.p.status().volumeOwned)
         f.p.onConversation(f.session, true); f.pause()
-        assertEquals(1, f.effects.count { it.action == MediaAction.SET_VOLUME })
+        // Taking the buds off ends the conversation and gives the level back, once.
+        assertEquals(8, f.effects.last { it.action == MediaAction.SET_VOLUME }.volume)
         f.p.onConversation(f.session, false)
-        assertEquals(8, f.effects.last().volume)
         assertEquals(2, f.effects.count { it.action == MediaAction.SET_VOLUME })
     }
     @Test fun localVolumeRequiresCorroborationAndForeignDuckForfeitsRestore() {

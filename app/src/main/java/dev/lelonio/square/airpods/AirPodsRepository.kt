@@ -52,7 +52,7 @@ data class AirPodsState(
     val diagnostic: String = "Physical compatibility and dual-channel coexistence: NV",
     /** Address of the transport that produced this state, including after it closes. */
     val sessionPair: PairAddress? = null,
-    /** A smart-routing frame (0x0E/0x11/0x2E) said the pair's audio went to another host.
+    /** The pair's audio is PROVEN to be on another host, until proven back or played here again.
      * Only the fact and when: no MAC, name or other payload byte is kept. */
     val audioMovedElsewhere: Received<Boolean>? = null,
 ) {
@@ -106,10 +106,17 @@ data class AirPodsState(
     private companion object {
         val WRITABLE_STAGES = setOf(AacpStage.CONNECTED, AacpStage.HANDSHAKE_SENT, AacpStage.SUBSCRIBED)
     }
-    fun liveBattery(component: Int, nowMs: Long): BatteryValue? = batteries[component]?.takeIf {
-        it.generation == generation && stage in setOf(AacpStage.CONNECTED, AacpStage.HANDSHAKE_SENT, AacpStage.SUBSCRIBED) &&
-            nowMs - it.atMs in 0 until 300_000
+    fun liveBattery(component: Int, nowMs: Long): BatteryValue? = sessionBattery(component)?.takeIf {
+        nowMs - it.atMs in 0 until 300_000
     }?.value
+    private fun sessionBattery(component: Int): Received<BatteryValue>? = batteries[component]?.takeIf {
+        it.generation == generation && stage in setOf(AacpStage.CONNECTED, AacpStage.HANDSHAKE_SENT, AacpStage.SUBSCRIBED)
+    }
+    /** THE mark of an old charge, for every place that shows one, the watch included: the last
+     * percentage of a session still open once [liveBattery] no longer vouches for it. Null while the
+     * reading is current, and when there is none. To be shown as not updated, never as charging. */
+    fun staleBattery(component: Int, nowMs: Long): Int? = sessionBattery(component)
+        ?.takeIf { nowMs - it.atMs >= 300_000 }?.value?.percent
 }
 
 /** Internal, inert until construct() is explicitly called. Does not own application lifecycle,
@@ -156,6 +163,10 @@ class AirPodsRepository(
     }
     private var currentPair: PairAddress? = null
     private var provisional = false
+    // One session's knowledge of who is who. Never in state, cache, diagnostics or a log.
+    private var routing = AudioRoutingTracker()
+    /** Whether this phone's music plays on the pair now. Any thread, no waiting. */
+    @Volatile internal var ourMusicPlays: () -> Boolean = { false }
 
     /** Only the owner that verified this live generation may publish its observations. */
     internal fun confirmPair(pair: PairAddress, generation: Long) = synchronized(lock) {
@@ -249,6 +260,7 @@ class AirPodsRepository(
             val retained = if (!this.provisional && pair != null && pair == currentPair) retired.cachedValues else pair?.let(pairCache::get)
             currentPair = pair
             this.provisional = provisional
+            routing = AudioRoutingTracker()
             generation = mutable.value.generation + 1
             job = SupervisorJob(scope.coroutineContext[Job])
             session = job
@@ -689,7 +701,9 @@ class AirPodsRepository(
                 observer.observe(QualificationEvent(QualificationStep.RX_SDU, QualificationPhase.OBSERVED, g, value = sdu.size))
             val diagnosticFrame: ((AacpRxFrame) -> Unit)? = if (rxDiagnostics === AirPodsRxDiagnostics.NONE) null
                 else { frame -> rxDiagnostics.observe(g, frame) }
-            AacpCodec.decodeSdu(sdu, diagnosticFrame).forEach {
+            AacpCodec.decodeSdu(sdu, diagnosticFrame).forEach { decoded ->
+                // One at a time: a loss and its return in the same packet are weighed in order.
+                val it = weighRouting(g, decoded) ?: return@forEach
                 receive(g, it, ingressAt, ordinal)
                 if (synchronized(lock) { isCurrent(g) } && !mutableEvents.tryEmit(Received(it, ingressAt, g))) {
                     // Head samples are a stream: under backlog the excess is dropped, the session lives.
@@ -699,6 +713,27 @@ class AirPodsRepository(
                     else throw IllegalStateException("EVENT_BUFFER_OVERFLOW")
                 }
             }
+        }
+    }
+    /** Turns a decoded routing frame into the fact it proves, or into nothing. */
+    private fun weighRouting(g: Long, event: AacpEvent): AacpEvent? {
+        if (event !is AudioRouting) return event
+        return synchronized(lock) {
+            if (!isCurrent(g)) return null
+            val away = mutable.value.audioMovedElsewhere != null
+            when (routing.moved(event.signal, ourMusicPlays())) {
+                true -> if (away) null else AacpEvent.AudioMovedToOtherDevice(
+                    if (event.signal is RoutingSignal.Source) 0x0e else 0x11)
+                false -> if (away) AacpEvent.AudioBackOnThisDevice else null
+                null -> null
+            }
+        }
+    }
+    /** The owner saw this phone start playing again on the pair after the audio had moved. */
+    internal fun audioTakenBack(generation: Long) = synchronized(lock) {
+        if (isCurrent(generation)) {
+            routing.takenBack()
+            mutable.value = mutable.value.copy(audioMovedElsewhere = null)
         }
     }
     internal fun receive(g: Long, event: AacpEvent, ingressAt: Long = clock.nowMs()) =
@@ -741,6 +776,8 @@ class AirPodsRepository(
                 is AacpEvent.Property -> 9; is AacpEvent.Unknown -> 0
                 // Opcode only: the frame names and addresses other hosts, none of it is exported.
                 is AacpEvent.AudioMovedToOtherDevice -> 10
+                AacpEvent.AudioBackOnThisDevice -> 11
+                is AudioRouting -> 0 // weighed before it gets here
             }, values = numbers))
     }
 
@@ -819,6 +856,9 @@ class AirPodsRepository(
             is AacpEvent.Unknown -> s = s.copy(diagnostic = "RX opcode=${event.opcode} bytes=${event.bytes}: ${event.reason}")
             is AacpEvent.AudioMovedToOtherDevice -> s = s.copy(audioMovedElsewhere = Received(true, now, g),
                 diagnostic = "RX opcode=${event.opcode}: audio moved to another device; payload not retained")
+            AacpEvent.AudioBackOnThisDevice -> s = s.copy(audioMovedElsewhere = null,
+                diagnostic = "Audio back on this device; payload not retained")
+            is AudioRouting -> return@synchronized
         }
         mutable.value = s
         if (event is AacpEvent.Property || event is AacpEvent.Mode || event is AacpEvent.ConversationSetting ||
@@ -856,7 +896,7 @@ class AirPodsRepository(
                 provisional = false
                 mutable.value = AirPodsState(generation = s.generation + 1, stage = stage, diagnostic = reason)
             } else mutable.value = uncertain(s).copy(generation = s.generation + 1, stage = stage,
-                activePacketFormat=null, head=null, pending = emptyMap(), diagnostic = reason)
+                activePacketFormat=null, head=null, pending = emptyMap(), diagnostic = reason, audioMovedElsewhere = null)
             persistLocked(mutable.value)
         }
         observer.observe(QualificationEvent(QualificationStep.CLOSE, QualificationPhase.REQUESTED, mutable.value.generation))

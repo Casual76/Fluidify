@@ -21,14 +21,15 @@ class AirPodsCapsuleInvalidationTest {
         val binding = AirPodsUiBinding(source, {}, {})
         val titles = mutableListOf<Pair<Boolean, Boolean>>()
         val readings = mutableListOf<Int?>()
+        val live = mutableListOf<Boolean?>()
         compose.setContent {
             androidx.compose.runtime.key("titles") {
                 val visible = binding.homeVisible to binding.playerVisible
                 SideEffect { titles += visible }
             }
             androidx.compose.runtime.key("capsule") {
-                val percent = binding.capsule.reading?.percent
-                SideEffect { readings += percent }
+                val reading = binding.capsule.reading
+                SideEffect { readings += reading?.percent; live += reading?.live }
             }
         }
         repeat(20) { i ->
@@ -40,7 +41,9 @@ class AirPodsCapsuleInvalidationTest {
             source.value = source.value.copy(nowMs = 301_000)
         }
         compose.runOnIdle {
-            assertEquals(listOf(80, null), readings)
+            // The same percentage, now marked as not updated: that must reach the capsule too.
+            assertEquals(listOf(80, 80), readings)
+            assertEquals(listOf(true, false), live)
             source.value = source.value.copy(bluetoothGranted = false)
         }
         compose.runOnIdle {

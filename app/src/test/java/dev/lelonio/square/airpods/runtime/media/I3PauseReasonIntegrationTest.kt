@@ -113,7 +113,10 @@ class I3PauseReasonIntegrationTest {
                 r.ca(false); r.drain()
                 // Cache input invalidates only an EAR-origin request. A live UNKNOWN is ignored, so
                 // the EAR-origin pause still lands, is owned while CA is active, and CA end resumes it.
-                val expected = if (caOrigin || !cache) listOf(MediaAction.PAUSE, MediaAction.PLAY)
+                // A conversation that began in the ears ends with the removal (A-4): from there the ear
+                // alone holds its pause, and reinsertion cancels it if queued or resumes it if owned.
+                val expected = if (caOrigin && !owned) emptyList()
+                    else if (!cache) listOf(MediaAction.PAUSE, MediaAction.PLAY)
                     else if (owned) listOf(MediaAction.PAUSE) else emptyList()
                 assertEquals("external=$external caOrigin=$caOrigin owned=$owned earReleased=$earReleasedFirst",
                     expected, r.env.sent)
@@ -143,7 +146,8 @@ class I3PauseReasonIntegrationTest {
                 else { r.ear(EarState.BOTH); r.ca(false) }
                 r.invalidate(cache); r.drain()
                 // Only cached input cancels the ear-dependent PLAY; a live UNKNOWN is ignored.
-                if (!cache || (caOrigin && !earLast)) r.assertActions(MediaAction.PAUSE, MediaAction.PLAY)
+                // The insertion ends every pause here, also one that a conversation had begun (A-4).
+                if (!cache) r.assertActions(MediaAction.PAUSE, MediaAction.PLAY)
                 else r.assertActions(MediaAction.PAUSE)
             }
     }

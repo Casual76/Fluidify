@@ -4,7 +4,8 @@ package dev.lelonio.square.airpods.runtime.automation
 /** Normalized validated RX only. Missing/invalid sides MUST map to UNKNOWN, never NONE. */
 enum class EarState { BOTH, LEFT, RIGHT, NONE, UNKNOWN }
 enum class Playback { PLAYING, PAUSED, UNKNOWN }
-enum class PauseReason { EAR, CONVERSATION }
+/** OTHER_DEVICE: another host took the pair's audio. Only the user ends that pause. */
+enum class PauseReason { EAR, CONVERSATION, OTHER_DEVICE }
 enum class VolumeMode { RELATIVE, ABSOLUTE }
 /** C6 correlations are explicitly weaker than local corroborated receipts. */
 enum class MediaEvidence { LOCAL_CORROBORATED, EXTERNAL_BEST_EFFORT }
@@ -52,6 +53,10 @@ data class MediaVolume(val current: Int, val maximum: Int) {
     init { require(maximum > 0 && current in 0..maximum) }
 }
 
+/** A phone volume lowered by us and not given back yet: where it was, where we left it, and how
+ * long ago we last had it in hand (only when it comes from an earlier session). */
+data class LoweredVolume(val baseline: Int, val written: Int, val maximum: Int, val ageMillis: Long = 0)
+
 /**
  * Adapter observations, never optimistic command echoes. sequence strictly increases per
  * AutomationSession. Attribution IDs are supplied ONLY with reliable causal evidence; Android
@@ -81,6 +86,9 @@ data class MediaSnapshot(
     val correlatedPauseEffect: Long? = null,
     val correlatedVolumeEffect: Long? = null,
     val routeEvidence: RouteEvidence = RouteEvidence.UNAVAILABLE,
+    /** The person gave a command to our own player since the last read: play, a skip, another song.
+     * [transportOverride] also covers what the player does by itself, a next track included. */
+    val personCommand: Boolean = false,
 )
 
 enum class MediaAction { PAUSE, PLAY, SET_VOLUME }
@@ -118,4 +126,12 @@ data class AutomationStatus(
     val ownsPause: Boolean,
     val volumeOwned: Boolean,
     val rampActive: Boolean,
+    /** Time left before a conversation that sends nothing more is taken as ended; null when nothing waits for it. */
+    val speechLeftMillis: Long? = null,
+    /** A level left lowered is on its way back, one step at a time. */
+    val volumeRising: Boolean = false,
+    /** Time left before a pause of ours becomes simply a pause; null when there is none. */
+    val pauseLeftMillis: Long? = null,
+    /** The awaited music has started and its pause is not accepted yet: read again soon. */
+    val pauseAwaitsRead: Boolean = false,
 )

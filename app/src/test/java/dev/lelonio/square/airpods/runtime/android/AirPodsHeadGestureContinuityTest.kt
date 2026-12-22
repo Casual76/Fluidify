@@ -37,27 +37,28 @@ import org.robolectric.util.ReflectionHelpers
 class AirPodsHeadGestureContinuityTest {
     @Before fun processIdentity() { org.robolectric.shadows.ShadowProcess.setPid(41008) }
 
-    private class SchedulingContext(base: Context) : ContextWrapper(base) {
+    internal class SchedulingContext(base: Context) : ContextWrapper(base) {
         override fun checkSelfPermission(permission: String) = PackageManager.PERMISSION_GRANTED
         override fun startForegroundService(service: Intent): ComponentName = ComponentName(this, AirPodsControlService::class.java)
     }
-    private class Facts : BluetoothRuntimeFacts {
+    internal class Facts : BluetoothRuntimeFacts {
         override val adapter: BluetoothAdapter? = null
         val reads = AtomicInteger()
         @Volatile var permission = true
         override fun permitted(): Boolean { reads.incrementAndGet(); return permission }
         override fun bond(address: PairAddress) = BondFact.BONDED
-        override fun connection(address: PairAddress) = ProfileConnection.CONNECTED
+        @Volatile var profile = ProfileConnection.CONNECTED
+        override fun connection(address: PairAddress) = profile
         override fun prepare() = Unit
         override fun audioSettingsIntent() = Intent()
         override fun whenProfileReady(ready: () -> Unit): AutoCloseable? = null
     }
-    private class Disk : RuntimePersistence {
+    internal class Disk : RuntimePersistence {
         private var bytes: ByteArray? = null
         override fun read(): ByteArray? = bytes
         override fun commit(bytes: ByteArray): Boolean { this.bytes = bytes.copyOf(); return true }
     }
-    private class Transport : AacpTransport {
+    internal class Transport : AacpTransport {
         private val rx = LinkedBlockingQueue<ByteArray>()
         override fun connect() {}
         override fun readSdu(): ByteArray? = rx.take().takeIf { it.isNotEmpty() }
@@ -65,12 +66,14 @@ class AirPodsHeadGestureContinuityTest {
         override fun close() { rx.offer(byteArrayOf()) }
     }
     /** Media port fake: counts the main-thread context reads and records effects. */
-    private class Port : AirPodsMediaPort {
+    internal class Port : AirPodsMediaPort {
         val contextReads = AtomicInteger()
         val gestures = java.util.Collections.synchronizedList(mutableListOf<AirPodsMediaGesture>())
         @Volatile var target: Any? = "fluidify-session"
+        @Volatile var accepts = true
         val rev = java.util.concurrent.atomic.AtomicLong()
         override val volume = MutableStateFlow<MediaVolume?>(null)
+        override val playing = MutableStateFlow(true)
         override fun start(session: AutomationSession, pair: PairAddress, settings: HostSettings) {}
         override fun updateSettings(settings: HostSettings) { rev.incrementAndGet() }
         override fun setUiVisible(visible: Boolean) { rev.incrementAndGet() }
@@ -79,17 +82,18 @@ class AirPodsHeadGestureContinuityTest {
         override fun gestureContext(): Any? { contextReads.incrementAndGet(); return target }
         override val gestureContextRevision: Long get() = rev.get()
         override fun gesture(action: AirPodsMediaGesture, expectedTarget: Any): Boolean {
-            if (target != expectedTarget) return false
+            if (target != expectedTarget || !accepts) return false
             gestures.add(action)
             return true
         }
         override fun stop() {}
     }
-    private class Fixture : AutoCloseable {
+    internal class Fixture(audioProfile: AudioProfilePort? = null) : AutoCloseable {
         val context = SchedulingContext(RuntimeEnvironment.getApplication())
         val facts = Facts()
         val callReads = AtomicInteger()
         val callActions = mutableListOf<Boolean>()
+        @Volatile var callResult: PlatformResult = PlatformResult.RequestAccepted
         @Volatile var callState = OrdinaryCallState(OrdinaryCallState.IDLE)
         val visible = MutableStateFlow(true)
         val pair = PairAddress("AA:BB:CC:DD:EE:08")
@@ -110,9 +114,9 @@ class AirPodsHeadGestureContinuityTest {
                 override fun state(): OrdinaryCallState { callReads.incrementAndGet(); return callState }
                 override fun dispatch(answer: Boolean): PlatformResult {
                     callActions += answer
-                    return PlatformResult.RequestAccepted
+                    return callResult
                 }
-            })
+            }, audioProfileFactory = { audioProfile ?: AndroidOrdinaryAudioProfile(RuntimeEnvironment.getApplication()) })
         val repository = ReflectionHelpers.getField<AirPodsRepository>(controller, "repository")
         val port = Port()
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -161,7 +165,9 @@ class AirPodsHeadGestureContinuityTest {
     private suspend fun Fixture.feed(values: List<Int>) { values.forEach { controller.consumeHead(head(it)) } }
     private suspend fun prepared(block: suspend (Fixture) -> Unit) {
         Fixture().use { f ->
-            f.ready(); f.gestures(true); f.tracking(true)
+            f.ready(); f.gestures(true)
+            f.repository.receive(f.repository.state.value.generation, AacpEvent.Ear(EarSample(0, 0)))
+            f.tracking(true)
             f.controller.refreshHeadContext(); assertTrue(f.fresh())
             block(f)
         }
@@ -204,11 +210,23 @@ class AirPodsHeadGestureContinuityTest {
     @Test fun twoConsecutiveFreshNodsEachDispatchExactlyOnce() = runBlocking<Unit> {
         val oneNod = nodSeq.take(nodWithBump(null) + 1)
         prepared { f ->
+            suspend fun pass(ms: Long) {
+                org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(ms))
+                f.controller.refreshHeadContext()
+            }
             repeat(2) { index ->
                 f.feed(oneNod)
                 f.feed(listOf(0, 0, 0))
                 assertEquals(List(index + 1) { AirPodsMediaGesture.NEXT }, f.port.gestures.toList())
+                // B-8: whoever nods goes on moving the head. A call is answered all the same.
+                pass(2_900); f.feed(nodSeq)
+                assertEquals(List(index + 1) { AirPodsMediaGesture.NEXT }, f.port.gestures.toList())
+                pass(101)
             }
+            f.feed(oneNod); f.feed(listOf(0, 0, 0))
+            f.callState = OrdinaryCallState(OrdinaryCallState.RINGING); f.controller.refreshHeadContext()
+            f.feed(nodSeq)
+            assertEquals(listOf(true), f.callActions)
         }
     }
 

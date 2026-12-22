@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="airpods_ear_detection_pause_only">Çıkardığında sesi duraklatır. Sürdürme kapalı.</string>
+    <string name="airpods_head_play_pause_note">Duraklattıktan sonra hareket iki dakika boyunca sürdürebilir.</string>
+    <string name="airpods_model_unsupported">Bu kulaklık modeli henüz desteklenmiyor.</string>
+</resources>

@@ -420,7 +420,7 @@ class AirPodsGiro7Test {
             f.audioOn()
             f.system()
             val service = shownService(f)
-            f.controller.controlChannelFailed(f.ticket())
+            f.controller.controlChannelFailed(f.ticket(), "FGS_START_DENIED") // this failure lets the service go at once
             assertTrue(f.gate.cleanupUnconfirmed)
             f.visible.value = true
             runBlocking { f.controller.appOpened() }
@@ -626,7 +626,7 @@ class AirPodsGiro7Test {
                 f.audioOn()
                 f.system()
                 val service = shownService(f)
-                f.controller.controlChannelFailed(f.ticket())
+                f.controller.controlChannelFailed(f.ticket(), "FGS_START_DENIED") // this failure lets the service go at once
                 f.visible.value = true
                 runBlocking {
                     if (openingFirst) { f.controller.appOpened(); f.controller.discover() }

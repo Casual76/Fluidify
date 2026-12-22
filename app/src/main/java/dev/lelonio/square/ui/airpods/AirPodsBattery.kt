@@ -95,6 +95,9 @@ private const val StatusOptimizedCharging = 5
 /** Dimming of a picture that stands for a device nobody is hearing from right now. */
 internal const val AirPodsArtworkIdleAlpha = 0.38f
 
+/** Fading of the ring and the percentage of a reading that is no longer current. Its label is not faded. */
+internal const val AirPodsStaleReadingAlpha = 0.5f
+
 /** Both earbuds read alike enough to be said once: upstream's rule, on received values only. */
 internal fun earbudsReadAsOne(left: BatteryValue?, right: BatteryValue?): Boolean {
     val l = left?.percent ?: return false
@@ -158,7 +161,7 @@ internal fun AirPodsPicture(resource: Int, modifier: Modifier = Modifier, live: 
 /**
  * The ring, the bolt and the percentage of one received reading.
  *
- * A stale case reading has a short label and can never carry a charging state.
+ * A stale reading is faded, has a short label and can never carry a charging state.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -179,8 +182,9 @@ internal fun AirPodsBatteryIndicator(
         label = "airpods battery bolt",
     )
 
+    val fade = if (stale) AirPodsStaleReadingAlpha else 1f
     Column(modifier.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.padding(bottom = 4.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(bottom = 4.dp).alpha(fade), contentAlignment = Alignment.Center) {
             val strokeWidthPx = with(LocalDensity.current) { 4.dp.toPx() }
             val gapFromCenterPx = with(LocalDensity.current) { 8.sp.toPx() }
             val optimizedLimit = 0.8f
@@ -231,7 +235,7 @@ internal fun AirPodsBatteryIndicator(
 
         Spacer(Modifier.height(4.dp))
 
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        FlowRow(Modifier.alpha(fade), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (side != null) SideMark(side)
             Text(
@@ -289,17 +293,20 @@ private fun SideMark(letter: String) {
 internal fun AirPodsBatteryView(s: AirPodsUiState, modifier: Modifier = Modifier, pictureInset: Dp = 0.dp) {
     val choice = s.artworkChoice()
     val live = choice.known && s.homeVisible
-    val left = s.freshBattery(BatteryLeft)
-    val right = s.freshBattery(BatteryRight)
+    val left = s.batteryReading(BatteryLeft)
+    val right = s.batteryReading(BatteryRight)
     val case = s.caseBatteryReading()
-    val single = earbudsReadAsOne(left, right)
-    val earbudWeight = if (LocalDensity.current.fontScale > 1.3f && !single) 2f else 1f
+    val single = left?.live == right?.live && earbudsReadAsOne(left?.value, right?.value)
+    // Room for two readings side by side when the text is large. Never by what they say: the
+    // pictures would change size by themselves as the two charges come closer or move apart.
+    val earbudWeight = if (LocalDensity.current.fontScale > 1.3f) 2f else 1f
     val leftLetter = stringResource(R.string.airpods_ui_left_short)
     val rightLetter = stringResource(R.string.airpods_ui_right_short)
     val spoken = listOf(
         R.string.airpods_feature_left to left, R.string.airpods_feature_right to right,
     ).map { (name, value) ->
-        value?.percent?.let { stringResource(R.string.airpods_feature_battery_accessibility, stringResource(name), it) }
+        value?.value?.percent?.let { stringResource(R.string.airpods_feature_battery_accessibility, stringResource(name), it) +
+            if (value.live) "" else " " + stringResource(R.string.airpods_header_not_live) }
             ?: (stringResource(name) + " " + stringResource(R.string.airpods_ui_missing))
     }.joinToString(". ") + ". " + stringResource(R.string.airpods_feature_case) + " " +
         (case?.let { stringResource(R.string.airpods_feature_percent, it.percent) +
@@ -310,7 +317,7 @@ internal fun AirPodsBatteryView(s: AirPodsUiState, modifier: Modifier = Modifier
         contentAlignment = Alignment.Center) {
         Row(
             Modifier.widthIn(max = 350.dp).height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.Center,
+            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(earbudWeight).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally,
@@ -321,8 +328,8 @@ internal fun AirPodsBatteryView(s: AirPodsUiState, modifier: Modifier = Modifier
                 Box(Modifier.fillMaxWidth().testTag("airpods-battery-earbuds"), contentAlignment = Alignment.Center) {
                     if (single && left != null && right != null) {
                         // The lower of the two, as upstream: the pair lasts as long as its weaker side.
-                        AirPodsBatteryIndicator(min(left.percent ?: 0, right.percent ?: 0), left.status,
-                            Modifier.testTag("airpods-battery-pair"))
+                        AirPodsBatteryIndicator(min(left.value.percent ?: 0, right.value.percent ?: 0), left.value.status,
+                            Modifier.testTag("airpods-battery-pair"), stale = !left.live)
                     } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                         BatteryCell(left, leftLetter, Modifier.weight(1f).testTag("airpods-battery-$BatteryLeft"))
                         Spacer(Modifier.width(16.dp))
@@ -347,8 +354,9 @@ internal fun AirPodsBatteryView(s: AirPodsUiState, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun BatteryCell(value: BatteryValue?, side: String?, modifier: Modifier = Modifier) {
-    val percent = value?.percent
-    if (value != null && percent != null) AirPodsBatteryIndicator(percent, value.status, modifier, side)
+private fun BatteryCell(reading: BatteryReading?, side: String?, modifier: Modifier = Modifier) {
+    val percent = reading?.value?.percent
+    if (reading != null && percent != null) AirPodsBatteryIndicator(percent, reading.value.status, modifier, side,
+        stale = !reading.live)
     else AirPodsBatteryUnknown(modifier, side)
 }
