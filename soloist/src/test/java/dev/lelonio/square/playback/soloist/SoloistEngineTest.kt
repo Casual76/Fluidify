@@ -1843,6 +1843,78 @@ class SoloistEngineTest {
         } finally { s.engine.stop() }
     }
 
+    /** With no network, «not signed in» does not silence the music it still has: nobody else can be in that run. */
+    @Test fun theMusicInMemoryIsHeardThoughSoloistSaysItIsOut() {
+        val s = signedOut(online = false) { true }
+        val host = s.host as Host
+        try {
+            assertFalse(s.engine.accountConfirmed())
+            assertTrue(s.engine.mayBeHeard())
+            // Another account in the app, or offline chosen by hand: not a sound more.
+            host.user = "bob"
+            assertFalse(s.engine.mayBeHeard())
+            host.user = "alice"
+            host.networkAllowed = false
+            assertFalse(s.engine.mayBeHeard())
+            host.networkAllowed = true
+            assertTrue(s.engine.mayBeHeard())
+            // With a network somebody could sign in: from there on the account has to be confirmed.
+            host.online = true
+            s.engine.checkQuality()
+            assertFalse(s.engine.mayBeHeard())
+            s.scope.advanceTimeBy(5_001)
+            waitFor("signed in again") { s.engine.accountConfirmed() }
+            assertTrue(s.engine.mayBeHeard())
+        } finally { s.engine.stop() }
+        assertFalse(s.engine.mayBeHeard())
+    }
+
+    /** The same said with a network there may be a sign-out: silence at once, and a network lost later is no excuse. */
+    @Test fun aSignOutWithANetworkIsSilence() {
+        val s = signedOut { false }
+        try {
+            assertFalse(s.engine.mayBeHeard())
+            (s.host as Host).online = false
+            s.engine.checkQuality()
+            assertFalse(s.engine.mayBeHeard())
+        } finally { s.engine.stop() }
+    }
+
+    /** The log of a gap: what Soloist says, with states and times, and nothing of the song or of the person. */
+    @Test fun aGapIsWrittenDownWithoutNames() {
+        val s = setup(listOf(running to 0), holding = true, fullLog = true)
+        val host = s.host as Host
+        try {
+            s.engine.start()
+            waitFor("signed in") { s.engine.accountConfirmed() }
+            val says = s.socket.callbacks.last().first
+            fun state(status: String) = says("""{"type":"playback_state","status":"$status","item":{"uri":"spotify:track:secret","name":"A name"}}""")
+            state("playing")
+            var quiet = 0L
+            s.engine.quietMs = { quiet }
+            host.online = false
+            s.engine.checkQuality()
+            state("playing")
+            quiet = 2_500
+            state("buffering")
+            says("""{"type":"auth_state","logged_in":false}""")
+            state("spotify:track:secret")
+            host.online = true
+            quiet = 0
+            says("""{"type":"auth_state","logged_in":true}""")
+            state("playing")
+            val lines = File(host.home, SoloistFullLog.NAME).readLines().filter { "gap:" in it }.map { it.substringAfter("gap: ") }
+            assertEquals(listOf(
+                "Soloist says (the network changes), network=no signed_in=yes quiet_ms=0",
+                "Soloist says playing, network=no signed_in=yes quiet_ms=0",
+                "Soloist says buffering, network=no signed_in=yes quiet_ms=2500",
+                "Soloist says not signed in, network=no signed_in=no quiet_ms=2500",
+                "Soloist says another state, network=no signed_in=no quiet_ms=2500",
+                "Soloist says signed in, network=yes signed_in=yes quiet_ms=0, over",
+            ), lines)
+        } finally { s.engine.stop() }
+    }
+
     /** A Soloist that was in and says it is out; [again] is what it says at its next start. */
     private fun signedOut(online: Boolean = true, again: () -> Boolean): Setup {
         var starts = 0

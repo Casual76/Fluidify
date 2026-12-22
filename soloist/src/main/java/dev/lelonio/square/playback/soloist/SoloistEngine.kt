@@ -271,6 +271,36 @@ class SoloistEngine(
     }
     internal val tracing get() = fullLog != null && playbackLogEpoch != null
 
+    /** For how long no music has gone out, for [noteGap]; the audio side knows it. */
+    @Volatile internal var quietMs: () -> Long = { 0L }
+    @Volatile private var inGap = false
+
+    /**
+     * What Soloist says from the moment the network goes, or its music stops, until it is heard again with a network:
+     * the one thing about a gap that only a phone can tell. In the private log of a test build, states and times only.
+     */
+    private fun noteGap(said: String) {
+        if (!tracing) return
+        val online = host.online()
+        val quiet = quietMs()
+        val silent = quiet >= GAP_QUIET_MS
+        if (online && !silent && !inGap) return
+        val signedIn = _status.value.loggedIn
+        inGap = !online || silent || !signedIn
+        queueNote("gap: Soloist says $said, network=${if (online) "yes" else "no"} signed_in=${if (signedIn) "yes" else "no"} " +
+            "quiet_ms=$quiet${if (inGap) "" else ", over"}")
+    }
+
+    private fun gapWord(event: SoloistEvent): String? = when (event) {
+        is SoloistEvent.AuthState -> if (event.loggedIn) "signed in" else "not signed in"
+        is SoloistEvent.PlaybackState -> gapStatus(event.status)
+        is SoloistEvent.PlaybackChanged -> gapStatus(event.status)
+        is SoloistEvent.TrackChanged -> if (event.item == null) "no song" else "a song begins"
+        else -> null
+    }
+
+    private fun gapStatus(status: String?): String = status?.takeIf { it in GAP_STATES } ?: "another state"
+
     /** The rows of the last window from the WebSocket, to set beside Connect's. */
     @Volatile internal var socketRows = -1
         private set
@@ -677,8 +707,11 @@ class SoloistEngine(
     }
 
     fun checkQuality() {
+        val online = host.online()
+        if (online) signedOutOffline = false
+        noteGap("(the network changes)")
         // No network is no choice of one: the quality of the next is known when it is there.
-        if (!host.online()) return
+        if (!online) return
         // Soloist reads its name servers from a file, and keeps the old network's otherwise (R-5).
         if (_status.value.running) runCatching { host.writeResolver() }
         qualityWatch.onNetwork(host.qualityNetwork())
@@ -1258,17 +1291,34 @@ class SoloistEngine(
         }
     }
 
-    /** Shared gate for PCM, commands, volume, Connect and Jam. */
-    fun accountConfirmed(): Boolean {
+    /** Shared gate for commands, volume, Connect and Jam, and for the sound but for [mayBeHeard]. */
+    fun accountConfirmed(): Boolean = _status.value.loggedIn && sameAccountRuns()
+
+    /** This run is of the app's account, and has been seen to be. */
+    private fun sameAccountRuns(): Boolean {
         val snapshot = _status.value
         val username = host.appUsername()
-        return !expiredSaid && username != null && username == runningUsername && snapshot.running && snapshot.loggedIn &&
+        return !expiredSaid && username != null && username == runningUsername && snapshot.running &&
             snapshot.accountMatch == AccountMatch.SAME && host.wanted() && host.networkAllowed() &&
             host.policy().allows(runningSha)
     }
 
+    /**
+     * Soloist, confirmed as the app's account, says that it is not signed in while the phone has no network. What it
+     * still has in memory is that account's: it is the same run, and nobody signs in without a network. Over when it
+     * is signed in again, or with the network, when somebody else could be.
+     */
+    @Volatile private var signedOutOffline = false
+
+    /**
+     * Whether what comes out of Soloist may be heard. The gate was [accountConfirmed] alone: a Soloist that takes the
+     * loss of the network for a sign-out was silenced with minutes of music still in its memory (R-6).
+     */
+    fun mayBeHeard(): Boolean = (_status.value.loggedIn || signedOutOffline) && sameAccountRuns()
+
     private fun onNetworkError() {
-        if (_status.value.loggedIn) return
+        // A new run would lose the music it still has in memory: it starts over with the network (see doubtSignOut).
+        if (_status.value.loggedIn || signedOutOffline && sameAccountRuns()) return
         val wait = signInRetry.onNetworkError() ?: return
         networkRetryDelay = wait
         // It cannot reach Spotify: whether it is signed in is not known (see doubtSignOut).
@@ -1452,6 +1502,7 @@ class SoloistEngine(
             onAuth(event.loggedIn, event.active)
             refreshAfterReconnect()
         }
+        gapWord(event)?.let(::noteGap)
         if (!accountConfirmed()) return
         when (event) {
             is SoloistEvent.PlaybackState -> {
@@ -1506,6 +1557,7 @@ class SoloistEngine(
     private fun onAuth(loggedIn: Boolean, active: Boolean?) {
         val was = _status.value.loggedIn
         _status.update { it.copy(loggedIn = loggedIn, active = active ?: it.active) }
+        signedOutOffline = !loggedIn && was && !host.online()
         if (loggedIn) {
             signOutJob?.cancel()
             signOutJob = null
@@ -1830,6 +1882,11 @@ class SoloistEngine(
 
         /** How long a Soloist that says it is signed out has to come back in, with a network, before it is believed. */
         const val SIGN_OUT_MS = 60_000L
+
+        /** No music for this long is a gap worth a line. */
+        private const val GAP_QUIET_MS = 800L
+        private val GAP_STATES = setOf("playing", "paused", "buffering", "idle", "loading", "stopped", "ended")
+
         private const val SIGN_OUT_STEP_MS = 5_000L
 
         /** How many times the port file is read, or a lost socket tried, before waiting for the log again. */
