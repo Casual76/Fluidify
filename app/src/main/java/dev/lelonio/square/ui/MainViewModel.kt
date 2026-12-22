@@ -40,6 +40,7 @@ import dev.lelonio.square.data.LocalLibrary
 import dev.lelonio.square.data.SearchItem
 import dev.lelonio.square.data.TransferRequestDto
 import dev.lelonio.square.data.SearchResults
+import dev.lelonio.square.data.hasKnownPlaylistAddedAt
 import dev.lelonio.square.data.toCatalogTrack
 import dev.lelonio.square.data.toResults
 import dev.lelonio.square.nativecore.NativeBridge
@@ -60,6 +61,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -462,6 +464,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val switchingTo: String? = null,
         val devices: List<SpotifyDevice> = emptyList(),
         val error: String? = null,
+        /** How many times a device did not take the volume it was given: the slider goes back at each of them. */
+        val volumeRefusals: Int = 0,
     )
 
     data class SpotifyDevice(
@@ -725,7 +729,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     devices = _devices.value.devices.map { device ->
                         if (device.id == deviceId) device.copy(volume = clamped) else device
                     }, error = null,
-                ) else _devices.value.copy(error = string(R.string.wf_i11_volume_failed))
+                ) else _devices.value.copy(error = string(R.string.wf_i11_volume_failed),
+                    volumeRefusals = _devices.value.volumeRefusals + 1)
             }
         }
     }
@@ -996,8 +1001,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             removed = if (unsaving) playlist.name else null,
                             liked = if (toLibrary) !unsaving else shown.liked,
                         ) else shown }
-                    invalidateContext(playlist.uri)
-                    if (_playlist.value.uri == playlist.uri) openPlaylist(playlist)
+                    if (toLibrary) likedListChanged(trackUri, !unsaving)
+                    else {
+                        invalidateContext(playlist.uri)
+                        if (_playlist.value.uri == playlist.uri) openPlaylist(playlist)
+                    }
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (failure: Exception) {
@@ -1017,6 +1025,173 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _addToPlaylist.update { shown -> dev.lelonio.square.ui.library.finishCollectionPickerAttempt(
                     shown, generation, playlist.uri, string(R.string.wf_root_collection_unconfirmed)) }
             }
+        }
+    }
+
+    private val pendingLikes = dev.lelonio.square.ui.player.PendingLikes(container.likedTracks.state)
+
+    /** What the player's heart shows (G2-24): what is in Liked Songs, and what has just been put there. */
+    val likedOrLiking: StateFlow<Set<String>> = pendingLikes.shown
+        .stateIn(viewModelScope, SharingStarted.Eagerly, container.likedTracks.known.value)
+
+    /** Writes nobody has answered for, being asked about again; see [confirmLikeLater]. */
+    private val unconfirmedLikes = mutableSetOf<String>()
+
+    /** The same ones on the phone, for the next time the app is opened. */
+    private val keptLikes = dev.lelonio.square.data.UnconfirmedLikes(app)
+
+    /**
+     * Puts [trackUri] in Liked Songs from the player's heart.
+     *
+     * Shown at once, unlike a playlist picked from the list ([addToPlaylist]): a heart is a gesture and not a
+     * choice, and one that fills half a second late reads as one that was not pressed. And from there on it says
+     * what is true and nothing else (B-7):
+     *
+     * - the account took it: filled, even if the connection went the moment after;
+     * - it did not: empty, and the app says of which song, since another may be playing by then (B-13);
+     * - nobody can tell, because the connection went while it was being asked: the account is asked, and if it
+     *   cannot be, the heart is empty, the app says that it will look again, and looks: now, or the next time it
+     *   is opened.
+     *
+     * Nothing is said when it is the account that has changed: the song belonged to the other one.
+     */
+    fun like(trackUri: String, title: String = "") {
+        if (!trackUri.startsWith("spotify:track:")) return
+        val lease = dev.lelonio.square.ui.library.CollectionWriteLease.capture(container.accountLocalData)
+        if (lease == null) {
+            sayOfLike(R.string.lettore_like_failed, title)
+            return
+        }
+        viewModelScope.launch {
+            var outcome: Boolean? = true
+            // To its end once begun, page or no page: a write that is on its way is not undone by leaving.
+            pendingLikes.put(trackUri) {
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    keptLikes.add(lease.owner, trackUri, title)
+                    outcome = writeLike(lease, trackUri)
+                    if (outcome == false) keptLikes.remove(lease.owner, trackUri)
+                }
+            }
+            if (outcome == true || !lease.sameAccount()) return@launch
+            if (outcome == false) sayOfLike(R.string.lettore_like_failed, title)
+            else {
+                sayOfLike(R.string.lettore_like_unconfirmed, title)
+                confirmLikeLater(lease, trackUri, title)
+            }
+        }
+    }
+
+    /** True when it is in Liked Songs, false when it is not, null when there is nobody to ask. */
+    private suspend fun writeLike(lease: dev.lelonio.square.ui.library.CollectionWriteLease, trackUri: String): Boolean? {
+        var sent = false
+        var taken = false
+        try {
+            withContext(Dispatchers.IO) {
+                lease.dispatch {
+                    sent = true
+                    NativeBridge.setLiked(trackUri, true)
+                    taken = true
+                }
+            }
+        } catch (failure: Exception) {
+            // Also a session that ended behind an answer already given, which is how a write that was taken used to
+            // empty the heart without a word.
+            android.util.Log.w(TAG, "like, taken=$taken: ${chain(failure)}", failure)
+        }
+        if (!lease.sameAccount()) return null
+        if (!sent) return false
+        if (taken) container.likedTracks.recordConfirmed(trackUri, true)
+        else container.likedTracks.reread(trackUri).let { if (it != true) return it }
+        // The playlists may already be open on this very song, from a long press meanwhile.
+        _addToPlaylist.update { shown ->
+            if (shown.trackUri == trackUri && shown.busy == null) shown.copy(liked = true) else shown
+        }
+        likedListChanged(trackUri, liked = true)
+        return true
+    }
+
+    /**
+     * Asks about [trackUri] every time there is a connection to ask over, until there is an answer. After
+     * [LIKE_RECHECKS] of them it stops for now: the song stays among [keptLikes], and is asked about again when the
+     * account next comes on line ([lookAgainAtLikes]).
+     */
+    private fun confirmLikeLater(lease: dev.lelonio.square.ui.library.CollectionWriteLease, trackUri: String, title: String) {
+        if (!unconfirmedLikes.add(trackUri)) return
+        viewModelScope.launch {
+            try {
+                var wait = LIKE_RECHECK_MS
+                repeat(LIKE_RECHECKS) {
+                    container.accountLocalData.access.first { !lease.sameAccount() || container.accountLocalData.captureOnline() != null }
+                    // Answered some other way meanwhile: pressed again and taken, or taken off from the list.
+                    if (!lease.sameAccount() || trackUri !in keptLikes.of(lease.owner)) return@launch
+                    if (trackUri in container.likedTracks.known.value) return@launch keptLikes.remove(lease.owner, trackUri)
+                    when (container.likedTracks.reread(trackUri)) {
+                        true -> return@launch likedListChanged(trackUri, liked = true)
+                        false -> {
+                            keptLikes.remove(lease.owner, trackUri)
+                            return@launch sayOfLike(R.string.lettore_like_failed, title)
+                        }
+                        null -> Unit
+                    }
+                    delay(wait)
+                    wait = (wait * 2).coerceAtMost(LIKE_RECHECK_MOST_MS)
+                }
+            } finally { unconfirmedLikes.remove(trackUri) }
+        }
+    }
+
+    /** The hearts the app was closed on, or gave up on, before anybody had answered for them (N-6). */
+    private fun lookAgainAtLikes() {
+        val lease = dev.lelonio.square.ui.library.CollectionWriteLease.capture(container.accountLocalData) ?: return
+        for ((uri, title) in keptLikes.of(lease.owner)) {
+            // Not one that is on its way at this moment: that one will say by itself.
+            if (uri in container.likedTracks.known.value || uri !in likedOrLiking.value) confirmLikeLater(lease, uri, title)
+        }
+    }
+
+    private fun sayOfLike(message: Int, title: String) = AppNotices.say(
+        getApplication(), string(message, title).trimStart(' ', '\u00a0', ':'),
+        dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Error, group = "like",
+    )
+
+    /**
+     * The copy of Liked Songs on this phone, with [trackUri] put in it or taken out.
+     *
+     * Not thrown away, as it was at every heart (B-14): it is the longest list there is, and the next time it was
+     * opened it began again from nothing. The newest is the first of it, as Spotify has it. When the song cannot be
+     * read to be written there the copy is left as it is: it has no stamp of its own, so opening it reads the list
+     * again behind it in any case.
+     */
+    private fun likedListChanged(trackUri: String, liked: Boolean) {
+        val access = container.accountLocalData.capture() ?: return
+        keptLikes.remove(access.namespace, trackUri)
+        val collection = (_state.value as? UiState.Ready)?.playlists?.firstOrNull { it.uri.endsWith(":collection") } ?: return
+        viewModelScope.launch {
+            val track = if (liked) resolveTrack(trackUri) else null
+            // Taken off again while its name was being looked for (N-4).
+            if (liked && trackUri !in container.likedTracks.known.value) return@launch
+            fun changed(tracks: List<CatalogTrack>) = when {
+                !liked -> tracks.filterNot { it.uri == trackUri }
+                track == null || tracks.any { it.uri == trackUri } -> tracks
+                // Dated like the others where they are: without a date it is the last of "recently added" (N-9).
+                hasKnownPlaylistAddedAt(tracks) -> listOf(track.copy(addedAt = java.time.Instant.now().toString())) + tracks
+                else -> listOf(track) + tracks
+            }
+            // A connection that has gone since is no other account: the copy is on this phone.
+            val now = container.accountLocalData.capture()?.takeIf { it.binding == access.binding } ?: return@launch
+            playlistEntries.invalidate(collection.uri)
+            val key = playlistContextCaches.memoryKey(collection.uri, now)
+            contextCache[key]?.let { contextCache[key] = it.copy(tracks = changed(it.tracks)) }
+            val page = _playlist.value
+            if (page.uri == collection.uri) {
+                // One that is still being read would be written over by the end of that reading, and that is also a
+                // list already whole on the screen, being read again behind it without a sign (N-1). And one kept on
+                // the phone is read again for the sake of its files: it is the reading that sends for them (N-5).
+                val reading = page.loading || page.loadingMore || playlistJob?.isActive == true
+                if (reading || (liked && track == null) || collection.uri in container.downloads.owners.value) openPlaylist(collection)
+                else _playlist.update { it.copy(tracks = changed(it.tracks)) }
+            }
+            runCatching { playlistContextCaches.disk(now).edit(collection.uri, container.accountLocalData, now, ::changed) }
         }
     }
 
@@ -1961,6 +2136,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 container.contextCache.clear()
                 previousContextAccess?.let { playlistContextCaches.disk(it).clear() }
                 container.preferences.clearLastProfile()
+                keptLikes.clear()
                 container.recentStore.clear()
                 container.recentContexts.clear()
                 container.pinnedPlaylists.clear()
@@ -2020,6 +2196,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         container.recentStore.clear()
         container.playlistOrder.clear()
         container.preferences.clearLastProfile()
+        keptLikes.clear()
         // Somebody else's library must not be sitting in the cache when the
         // next account signs in.
         contextCache.clear()
@@ -4704,6 +4881,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
+            container.accountLocalData.access.collect { access -> if (access != null) lookAgainAtLikes() }
+        }
+        viewModelScope.launch {
             SpotifyNetworkPolicy.manual.collect { offline ->
                 if (offline) {
                     feedRequests.unavailable(I07FeedAvailability.OFFLINE)
@@ -4788,6 +4968,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
+        /** How soon a like nobody answered for is asked about again, how late at the most, and how many times. */
+        const val LIKE_RECHECK_MS = 2_000L
+        const val LIKE_RECHECK_MOST_MS = 60_000L
+        const val LIKE_RECHECKS = 30
+
         const val TAG = "SquareUi"
 
         /**

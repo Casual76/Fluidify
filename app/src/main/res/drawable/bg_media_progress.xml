@@ -1,16 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Before Android 12 the bar cannot be given the card's ink from outside, so it brings its own ground:
+     white on a dark track is seen on a white cover and on a black one alike. From 12 up: drawable-v31. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
   <item android:id="@android:id/background">
     <shape android:shape="rectangle">
       <corners android:radius="2dp" />
-      <solid android:color="#DCE5DE" />
+      <solid android:color="#99000000" />
     </shape>
   </item>
   <item android:id="@android:id/progress">
     <clip>
       <shape android:shape="rectangle">
         <corners android:radius="2dp" />
-        <solid android:color="#FFFFFF" />
+        <solid android:color="#FFFFFFFF" />
       </shape>
     </clip>
   </item>

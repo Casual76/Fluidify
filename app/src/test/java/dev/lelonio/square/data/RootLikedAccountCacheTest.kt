@@ -62,4 +62,21 @@ class RootLikedAccountCacheTest {
         assertEquals(true, cache.isLiked(uri))
         assertEquals(2, reads)
     }
+
+    /** B-15: the watch asks, the heart is pressed, and the answer about before comes after the one about now. */
+    @Test fun anAnswerAboutBeforeDoesNotEmptyAHeartJustTaken() = runTest {
+        SpotifyNetworkPolicy.setManual(false)
+        val fixture = AccountLocalDataFixture()
+        fixture.connect("a")
+        val answer = CompletableDeferred<List<Boolean>>()
+        val cache = LikedTracks(gateway(), fixture.accounts) { answer.await() }
+        val asked = async { cache.isLiked(uri) }
+        runCurrent()
+        cache.recordConfirmed(uri, true)
+        answer.complete(listOf(false))
+        runCurrent()
+        assertNull("an answer to nobody's question any more", asked.await())
+        assertTrue(uri in cache.known.value)
+        assertEquals(true, cache.isLiked(uri))
+    }
 }

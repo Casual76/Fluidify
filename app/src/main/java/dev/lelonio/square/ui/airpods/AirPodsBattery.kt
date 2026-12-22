@@ -173,7 +173,7 @@ internal fun AirPodsBatteryIndicator(
     stale: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val fill = if (percent > 25) dev.lelonio.square.ui.actionAccent() else scheme.error
+    val fill = if (percent > 25) dev.lelonio.square.ui.actionAccent(word = false) else scheme.error
     val track = LocalContentColor.current.copy(alpha = 0.14f)
     val charging = !stale && (status == StatusCharging || status == StatusOptimizedCharging)
     val bolt by animateFloatAsState(

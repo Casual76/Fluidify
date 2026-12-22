@@ -162,7 +162,7 @@ class SceneWidgetTest {
         R.id.media_widget_time, R.id.media_widget_permission, R.id.media_widget_source)
     private val glyphIds = listOf(R.id.media_widget_previous, R.id.media_widget_next,
         R.id.media_widget_play_glyph, R.id.media_widget_pause_glyph, R.id.media_widget_refresh,
-        R.id.media_widget_open_media, R.id.media_widget_open_pampa, R.id.media_widget_command_pending)
+        R.id.media_widget_open_media, R.id.media_widget_command_pending)
 
     private fun nativeFrame(root: View): Bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888).also {
         root.draw(android.graphics.Canvas(it))
@@ -344,7 +344,7 @@ class SceneWidgetTest {
         val density=context.resources.displayMetrics.density
         assertEquals("Actual root direction $label",context.resources.configuration.layoutDirection,root.layoutDirection)
         for(id in listOf(R.id.media_widget_play_pause,R.id.media_widget_previous,R.id.media_widget_next,
-            R.id.media_widget_refresh,R.id.media_widget_open_media,R.id.media_widget_open_pampa)) {
+            R.id.media_widget_refresh,R.id.media_widget_open_media)) {
             val button=root.findViewById<ImageButton>(id)
             if(!button.isShown)continue
             assertTrue("Native target $label $id",button.width>=48*density && button.height>=48*density)
@@ -1006,7 +1006,7 @@ class SceneWidgetTest {
                                 put("backgroundPixelBytes", background(root).byteCount)
                                 put("targets", org.json.JSONArray().apply {
                                     for (id in listOf(R.id.media_widget_previous, R.id.media_widget_play_pause, R.id.media_widget_next,
-                                        R.id.media_widget_refresh, R.id.media_widget_open_media, R.id.media_widget_open_pampa)) {
+                                        R.id.media_widget_refresh, R.id.media_widget_open_media)) {
                                         val target = root.findViewById<View>(id)
                                         if (!target.isShown) continue
                                         val rect = nativeRect(root, target)

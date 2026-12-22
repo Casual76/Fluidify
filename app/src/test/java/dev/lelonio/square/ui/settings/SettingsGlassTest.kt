@@ -64,7 +64,10 @@ import dev.lelonio.square.ui.library.history.ListeningHistoryPage
 import dev.lelonio.square.ui.library.history.ListeningHistoryPhase
 import dev.lelonio.square.ui.library.history.ListeningHistoryRequest
 import dev.lelonio.square.ui.library.history.ListeningHistoryState
+import dev.lelonio.square.ui.theme.LocalPageTone
+import dev.lelonio.square.ui.theme.PictureTone
 import dev.lelonio.square.ui.theme.SquareTheme
+import dev.lelonio.square.ui.theme.veilFloor
 import dev.lelonio.square.ui.veilStops
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -87,6 +90,10 @@ class SettingsGlassTest {
         val dark get() = theme != Theme.Light
         val black get() = theme == Theme.Black
         val preference get() = FluidGlassPreference.fromClarity(clarity)
+
+        /** The page the app makes of this cover: the veil is as dense as the cover asks for. */
+        val tone get() = PictureTone(cover, cover)
+        val veil get() = veilStops(!dark, black, veilFloor(!dark, tone))
     }
 
     // Uniform covers survive the blur. Use the actual veil and a fresh accent for each cover.
@@ -101,11 +108,12 @@ class SettingsGlassTest {
         contrast: Float = FluidSystemContrast.Standard,
         content: @Composable () -> Unit,
     ) {
+        CompositionLocalProvider(LocalPageTone provides sample.tone) {
         SquareTheme(seed = sample.cover, darkTheme = sample.dark, amoled = sample.black, systemBars = false) {
             val ground = rememberGlassBackdrop()
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().glassBackdropSource(ground).background(sample.cover)
-                    .background(Brush.verticalGradient(*veilStops(!sample.dark, sample.black))))
+                    .background(Brush.verticalGradient(*sample.veil)))
                 CompositionLocalProvider(
                     LocalFluidCanvasBackdrop provides ground,
                     LocalFluidGlassPreference provides sample.preference,
@@ -117,6 +125,7 @@ class SettingsGlassTest {
                 }
             }
         }
+        }
     }
 
     @Test fun groupedRowsOverArtwork() {
@@ -126,6 +135,8 @@ class SettingsGlassTest {
         val current = mutableStateOf(samples.first())
         val output = File("build/settings-glass").apply { mkdirs() }
         val minima = mutableMapOf<String, Float>()
+        // The smallest line there is, on the glass over the page: in the pages' own ink (N-12).
+        val small = mutableMapOf<Theme, Float>()
         fun checkInk(name: String, ink: Color, background: Color) {
             val contrast = Oklch.contrast(ink.compositeOver(background), background)
             minima[name] = minOf(minima[name] ?: Float.MAX_VALUE, contrast)
@@ -141,7 +152,7 @@ class SettingsGlassTest {
                             val colors = MaterialTheme.colorScheme
                             val tint = GlassDefaults.contentTint()
                             // Classic and the opaque fallback. Liquid optics need a device.
-                            for ((_, veil) in veilStops(!sample.dark, sample.black)) {
+                            for ((_, veil) in sample.veil) {
                                 val page = veil.compositeOver(sample.cover)
                                 for (panel in listOf(tint.overlay.compositeOver(page), tint.fallback)) {
                                     val title = colors.onSurface.compositeOver(panel)
@@ -192,7 +203,8 @@ class SettingsGlassTest {
                 val title = measure("title pixels", 74..190, 96..125)
                 val subtitle = measure("subtitle pixels", 74..162, 144..164)
                 assertTrue("$sample: title=$title subtitle=$subtitle", title > subtitle)
-                measure("Pampa subtitle", 190..410, 866..889, 552)
+                val line = measure("Pampa subtitle", 190..410, 866..889, 552)
+                small[sample.theme] = minOf(small[sample.theme] ?: Float.MAX_VALUE, line)
                 measure("avatar", 98..126, 840..872, 92)
                 measure("chevron", 622..636, 120..144)
                 measure("check", 610..638, 249..270)
@@ -206,9 +218,10 @@ class SettingsGlassTest {
             }
         }
         println("SettingsGlass: ${samples.size} captures, minimum contrast $minima")
-        for (name in listOf("title", "subtitle", "accent", "error", "button", "title pixels", "subtitle pixels", "Pampa subtitle")) {
+        for (name in listOf("title", "subtitle", "accent", "error", "button", "title pixels", "subtitle pixels")) {
             assertTrue("$name: $minima", minima.getValue(name) >= 4.5f)
         }
+        for ((theme, line) in small) assertTrue("$theme: $small", line >= 4.5f)
         for (name in listOf("avatar", "chevron", "check", "switch on", "slider")) {
             assertTrue("$name: $minima", minima.getValue(name) >= 3f)
         }
@@ -216,6 +229,26 @@ class SettingsGlassTest {
         // survive rendering, without treating them as text or claiming 3:1 for these marks.
         for (name in listOf("divider", "switch off track", "slider track")) {
             assertTrue("$name: $minima", minima.getValue(name) >= 1.1f)
+        }
+    }
+
+    /** N-12: these pages write in the ink of all the others, and leave it only where it would not be read. */
+    @Test fun theQuietInkIsTheOneOfTheOtherPages() {
+        val sample = mutableStateOf(Sample(Theme.Light, covers.first(), 0f))
+        var here = Color.Unspecified
+        var elsewhere = Color.Unspecified
+        compose.setContent {
+            CompositionLocalProvider(LocalPageTone provides sample.value.tone) {
+                SquareTheme(seed = sample.value.cover, darkTheme = sample.value.dark, amoled = sample.value.black, systemBars = false) {
+                    elsewhere = MaterialTheme.colorScheme.onSurfaceVariant
+                    here = settingsColors().onSurfaceVariant
+                }
+            }
+        }
+        for (theme in Theme.entries) for (cover in covers) {
+            compose.runOnIdle { sample.value = Sample(theme, cover, 0f) }
+            compose.waitForIdle()
+            assertEquals("${sample.value}", elsewhere, here)
         }
     }
 

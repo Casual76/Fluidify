@@ -878,9 +878,11 @@ class LibrespotPlayer(
             } else {
                 window.items.forEachIndexed { index, item ->
                     if (index == window.index) {
-                        add(remoteItem(index, playback.uri, playback.title, playback.artist, playback.album, playback.coverUrl, playback.durationMs))
+                        add(remoteItem(index, playback.uri, playback.title, playback.artist, playback.album, playback.coverUrl,
+                            playback.durationMs, item.explicit))
                     } else {
-                        add(remoteItem(index, item.uri, item.title, item.artist, item.album, item.coverUrl, 0L))
+                        add(remoteItem(index, item.uri, item.title, item.artist, item.album, item.coverUrl,
+                            item.durationMs, item.explicit))
                     }
                 }
             }
@@ -1010,6 +1012,7 @@ class LibrespotPlayer(
         album: String,
         coverUrl: String,
         durationMs: Long,
+        explicit: Boolean = false,
     ): MediaItemData =
         MediaItemData.Builder("$index $uri")
             .setMediaItem(
@@ -1022,6 +1025,12 @@ class LibrespotPlayer(
                             .setArtist(artist)
                             .setAlbumTitle(album)
                             .setArtworkUri(coverUrl.takeIf { it.isNotEmpty() }?.let(android.net.Uri::parse))
+                            // The length and the rating a row of the queue shows, when they are known: the cluster
+                            // carries neither, and they come with the names that had to be looked up (B-18).
+                            .setDurationMs(durationMs.takeIf { it > 0 })
+                            .setExtras(if (explicit) android.os.Bundle().apply {
+                                putBoolean(dev.lelonio.square.ui.EXTRA_EXPLICIT, true)
+                            } else null)
                             .setIsBrowsable(false)
                             .setIsPlayable(true)
                             .build(),

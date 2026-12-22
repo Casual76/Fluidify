@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lettore_like">Me gusta</string>
+    <string name="lettore_choose_playlists">Elegir playlists</string>
+    <string name="lettore_like_failed">%1$s: no se guardó el «Me gusta». Inténtalo de nuevo.</string>
+    <string name="lettore_like_unconfirmed">%1$s: «Me gusta» sin confirmar. Se comprobará cuando vuelva la conexión.</string>
+    <string name="lettore_video">Vídeo</string>
+    <string name="lettore_video_controls">mostrar u ocultar los controles</string>
+    <string name="lettore_video_close">Salir de pantalla completa</string>
+    <string name="lettore_jam_end_message">Termina para todos los que escuchan.</string>
+    <string name="lettore_not_offline">no disponible sin conexión</string>
+</resources>

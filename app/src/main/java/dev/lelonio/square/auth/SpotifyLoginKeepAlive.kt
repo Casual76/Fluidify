@@ -15,6 +15,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import android.app.PendingIntent
 
 /** Keeps the process serving the loopback socket while Spotify is on screen. */
 class SpotifyLoginKeepAlive : Service() {
@@ -27,13 +28,19 @@ class SpotifyLoginKeepAlive : Service() {
             return START_NOT_STICKY
         }
 
+        val words = (application as? dev.lelonio.square.SquareApplication)?.language?.wrap(this) ?: this
         val promoted = runCatching {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, getString(R.string.spotify_login_in_progress), NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL_ID, words.getString(R.string.spotify_login_in_progress), NotificationManager.IMPORTANCE_LOW),
             )
             val notification = NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(getString(R.string.spotify_login_in_progress))
+                .setContentTitle(words.getString(R.string.spotify_login_in_progress))
+                // Back to the app, which is waiting for the answer from the browser.
+                .setContentIntent(packageManager.getLaunchIntentForPackage(packageName)?.let {
+                    PendingIntent.getActivity(this, NOTIFICATION_ID, it,
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                })
                 .setOngoing(true)
                 .setSilent(true)
                 .build()
