@@ -2749,6 +2749,25 @@ class PlaybackServiceReviewTest {
         assertEquals(tracks[1].uri, front.currentMediaItem!!.mediaId)
     }
 
+    /** A2-11: a call in the middle of the wait does not give it another hour. */
+    @Test fun aCallDoesNotGiveTheWaitAnotherHour() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(30, sounding = false)
+        assertWaiting()
+        main.idleFor(Duration.ofMinutes(40))
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idleFor(Duration.ofMinutes(5))
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        main.idleFor(Duration.ofMinutes(10))
+        assertWaiting()
+        main.idleFor(Duration.ofMinutes(10))
+        assertFalse(front.playWhenReady)
+        assertNull(NetworkWait.missing.value)
+    }
+
     /** A2-13: Next on a slow network, and Soloist says nothing of the new song: its copy plays, not the one left. */
     @Test fun aStepSoloistDoesNotAnswerGoesOnWithTheCopyOfTheSongAskedFor() = leavingHome(setOf(1, 2)) {
         pass(3, sounding = true)

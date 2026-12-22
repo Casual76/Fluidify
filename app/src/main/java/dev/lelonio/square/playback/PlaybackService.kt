@@ -1599,7 +1599,13 @@ class PlaybackService : MediaLibraryService() {
             is SoloistPlayer -> soloistLink.soloist.audioBridge.quietMs < SoloistSilence.DRY_MS
             else -> front.isPlaying
         }
-        if (!wanted || heard) endWait() else if (waits && waitingSince == 0L) beginWait()
+        // A call or an alarm holds the music, and not its hour (A2-11).
+        val interrupted = when (front) {
+            is SoloistPlayer -> front.awaitingFocusResume
+            is LibrespotPlayer -> front.awaitingFocusResume
+            else -> false
+        }
+        if (heard || !wanted && !interrupted) endWait() else if (waits && waitingSince == 0L) beginWait()
         val works = if (front is SoloistPlayer) soloistLink.networkPresent else networkWorks
         val missing = if (!waits) null else if (works) NetworkWait.Missing.SONG else NetworkWait.Missing.NETWORK
         val line = waitingLine(missing)
