@@ -574,7 +574,7 @@ class SoloistLink(
             fadeOutParked {
                 main.post {
                     if (generation == handoverGeneration && current()) {
-                        if (!parked.isMirroring) parked.pause()
+                        if (!parked.isRemotePlayback) parked.pause()
                         SoloistProcessFlags.switches.keepSounding(false)
                         if (dev.lelonio.square.BuildConfig.DEBUG) android.util.Log.i("PlaybackService", "R1 Soloist fade complete, librespot PCM muted")
                     }

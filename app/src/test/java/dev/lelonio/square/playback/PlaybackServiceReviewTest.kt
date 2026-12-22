@@ -4583,6 +4583,151 @@ class PlaybackServiceReviewTest {
         assertTrue(local.playWhenReady)
     }
 
+    /** Taken here, and nothing sounds yet: the button says Pause, and the time stays where the song was left. */
+    private fun theAccountsSongIsTakenHere() {
+        theAccountsLastSongIsShown()
+        local.togglePlay()
+        main.idle()
+        commandsHaveLeft()
+        assertTrue(local.playWhenReady)
+        assertFalse("music that is not there", local.isPlaying)
+        assertEquals(listOf("spotify:track:theirs of spotify:playlist:theirs at 7000"), taken)
+        taken.clear()
+        handback.clear()
+    }
+
+    /** The button says Play, and a touch of it takes the account's song again, never this phone's queue. */
+    private fun assertTheAccountsSongIsPaused(at: Long = 7_000) {
+        main.idleFor(Duration.ofSeconds(1))
+        assertFalse("the button is still on Pause", local.playWhenReady)
+        assertNull(NetworkWait.missing.value)
+        assertEquals(at, local.currentPosition)
+        taken.clear()
+        local.togglePlay()
+        main.idle()
+        commandsHaveLeft()
+        assertTrue("the button does nothing", local.playWhenReady)
+        assertEquals(listOf("spotify:track:theirs of spotify:playlist:theirs at $at"), taken)
+        assertEquals(emptyList<String>(), handback)
+    }
+
+    /** E-2 (22/12): every other road to a pause, for that song too. */
+    @Test fun headphonesTakenOffWhileTheAccountsSongIsTakenHereAreAPause() {
+        theAccountsSongIsTakenHere()
+        context.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        assertTheAccountsSongIsPaused()
+    }
+
+    @Test fun anotherAppsMusicWhileTheAccountsSongIsTakenHereIsAPause() {
+        theAccountsSongIsTakenHere()
+        focusListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertTheAccountsSongIsPaused()
+    }
+
+    /** After a call it is that song that is asked for again, not the queue of this phone. */
+    @Test fun aCallWhileTheAccountsSongIsTakenHereGivesTheButtonBack() {
+        theAccountsSongIsTakenHere()
+        // As a phone left alone for a while: its engine holds nothing.
+        local.onEvent("stopped", "", 0L)
+        main.idle()
+        local.play()
+        commandsHaveLeft()
+        taken.clear()
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        assertFalse("the button is still on Pause", local.playWhenReady)
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        main.idle()
+        commandsHaveLeft()
+        assertTrue(local.playWhenReady)
+        assertEquals(listOf("spotify:track:theirs of spotify:playlist:theirs at 7000"), taken)
+        assertEquals(emptyList<String>(), handback)
+    }
+
+    /** It does not come: that is said, it is asked for again with the network back, and the wait has its end. */
+    @Test fun theAccountsSongThatDoesNotComeIsWaitedForAsAnyOther() {
+        networkHere = false
+        theAccountsSongIsTakenHere()
+        theServiceIsTold()
+        assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
+        assertNotNull(shownTitle)
+        main.idleFor(Duration.ofMinutes(5))
+        assertEquals("the time runs with no music", 7_000L, local.currentPosition)
+        taken.clear()
+        networkHere = true
+        theServiceIsTold()
+        main.idleFor(Duration.ofSeconds(5))
+        commandsHaveLeft()
+        assertEquals("the network is back, and nobody asks", listOf("spotify:track:theirs of spotify:playlist:theirs at 7000"), taken)
+        networkHere = false
+        theServiceIsTold()
+        main.idleFor(Duration.ofMinutes(16))
+        assertFalse("a wait with no end", local.playWhenReady)
+        taken.clear()
+        networkHere = true
+        theServiceIsTold()
+        main.idleFor(Duration.ofMinutes(10))
+        commandsHaveLeft()
+        assertEquals("the music starts by itself", emptyList<String>(), taken)
+        assertTheAccountsSongIsPaused()
+    }
+
+    /** No engine to take it: refused, it is waited for too. And with a network it is not this phone's next song that starts. */
+    @Test fun theAccountsSongThatIsRefusedIsAskedForAgain() {
+        // This phone has a queue of its own, with songs still to come.
+        choose(0, 0L)
+        main.idleFor(Duration.ofSeconds(10))
+        engineMissing = true
+        theAccountsLastSongIsShown()
+        handback.clear()
+        local.togglePlay()
+        main.idle()
+        commandsHaveLeft()
+        main.idleFor(Duration.ofSeconds(10))
+        assertTrue(local.playWhenReady)
+        assertEquals(NetworkWait.Missing.SONG, NetworkWait.missing.value)
+        engineMissing = false
+        main.idleFor(Duration.ofSeconds(80))
+        commandsHaveLeft()
+        assertEquals(listOf("spotify:track:theirs of spotify:playlist:theirs at 7000"), taken)
+        assertEquals(emptyList<String>(), handback)
+        assertEquals("spotify:track:theirs", local.currentMediaItem!!.mediaId)
+    }
+
+    /** The account says again that nobody plays: the song that is on its way here stays on the screen. */
+    @Test fun anotherWordOfTheAccountLeavesItsSongBeingTakenHere() {
+        theAccountsSongIsTakenHere()
+        local.showRemote(null)
+        main.idle()
+        assertEquals("spotify:track:theirs", local.currentMediaItem!!.mediaId)
+        local.showAccountLast(null)
+        main.idle()
+        assertEquals("spotify:track:theirs", local.currentMediaItem!!.mediaId)
+        local.togglePlay()
+        assertTheAccountsSongIsPaused()
+    }
+
+    /** Heard here, with its list still to read: it is this phone's music, as far as anybody can tell. */
+    @Test fun theAccountsSongHeardHereIsThisPhonesMusic() {
+        theAccountsSongIsTakenHere()
+        local.onUnknownTrack = { }
+        local.onEvent("loading", "spotify:track:theirs", 0L)
+        main.idle()
+        assertFalse(local.isPlaying)
+        local.onEvent("playing", "spotify:track:theirs", 7_000L)
+        main.idle()
+        assertTrue(local.isPlaying)
+        assertTrue(local.isLocalPlaybackRequested)
+        assertEquals("spotify:track:theirs", local.currentMediaItem!!.mediaId)
+        val before = pauses
+        local.togglePlay()
+        main.idle()
+        assertEquals(before + 1, pauses)
+        local.onEvent("paused", "spotify:track:theirs", 7_000L)
+        assertTheAccountsSongIsPaused()
+    }
+
     /** What the engine says when it takes a load: whose request it is, and that it sounds. */
     private fun engineTakes(request: String, at: Long) {
         loadNonce?.let {
