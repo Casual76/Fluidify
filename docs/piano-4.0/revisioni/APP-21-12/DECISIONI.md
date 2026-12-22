@@ -25,9 +25,10 @@ Risposte date in chat la sera del 21/12/2026, con il tool delle domande. Valgono
 | Pagine AirPods | **Solo titoli e margini** come nelle Impostazioni; la struttura di LibrePods scelta il 10/11 resta |
 | Ordine delle Impostazioni | **Account, Riproduzione, Soloist, AirPods, App, Orologio, Informazioni** |
 | Colore delle parole (immagine 1) | **A**, più leggibile. Alessio il 22/12: «per le immagini vanno bene i tuoi consigli» |
-| Sfondo del lettore (immagine 2) | Scelta C, poi **corretta da Alessio il 22/12 vedendola fatta**: «farei di molto più leggera la cosa, si vede troppo così e dà fastidio, deve essere estremamente più leggero». Sfondo vivo e unico, nessuna fascia che si noti; la leggibilità si cerca nelle parole. Qui la regola del 4,5 cede |
+| Sfondo del lettore (immagine 2) | **1, quasi niente**; **2, leggerissima, con coda, testo, info o dispositivi aperti** (`leggera-*.png`, `a8c99c6a`; Alessio, 22/12 ore 16:3x). Prima aveva visto le fasce di C: «si vede troppo così e dà fastidio, deve essere estremamente più leggero». Mai fasce che si notino; la leggibilità sta nelle scritte, a inchiostro pieno. Qui la regola del 4,5 non vale: non «correggerla» |
 | Pagina con copertina bianca nello scuro (immagine 3) | **A**, com'è adesso (parole piccole a 4,6). Decisa dall'orchestratore il 22/12 sull'immagine rifatta: B scende a 3,4 e guadagna poco. Alessio può cambiarla |
-| Canvas quasi bianco (immagine 4) | Scelta C, ora **anche qui estremamente più leggera**, senza strisce; i filmati di chiarezza media non si toccano |
+| Canvas quasi bianco (immagine 4) | **1, quasi niente**; i filmati di chiarezza media non si toccano; coi pannelli aperti nessun velo |
+| Riquadro col titolo e il cuore | **A metà strada** fra com'era e il vetro scuro; nome dell'artista più pieno (Alessio, 22/12) |
 | Titolo lungo nel lettore a tutto schermo | **Scorre piano una volta** e si ferma; radio, coda e cuore restano dove sono (Alessio, 22/12) |
 
 ## Che cosa succede davvero uscendo di casa (parole di Alessio)
