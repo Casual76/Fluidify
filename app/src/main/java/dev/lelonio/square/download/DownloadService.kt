@@ -200,7 +200,7 @@ class DownloadService : android.app.Service() {
             .setOngoing(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .addAction(0, getString(android.R.string.cancel), stop)
+            .addAction(0, getString(R.string.cancel), stop)
             .build()
     }
 

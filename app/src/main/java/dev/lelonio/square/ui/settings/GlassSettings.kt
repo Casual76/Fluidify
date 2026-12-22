@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -132,6 +133,9 @@ fun GlassSection() {
         FluidListDivider()
         FluidToggleRow(
             title = stringResource(R.string.bar_folds),
+            // With what is playing in a panel beside the page the bar has nothing to fold into (F-23).
+            subtitle = if (LocalConfiguration.current.screenWidthDp.dp >= dev.lelonio.square.ui.player.NowPlayingPanelMinWindow)
+                stringResource(R.string.bar_folds_wide) else "",
             checked = folds,
             onCheckedChange = store::setBarFolds,
         )

@@ -1639,7 +1639,12 @@ fun SquareApp(
                             dev.lelonio.square.ui.library.stats.ListeningStatsRoute(
                                 repository = (context.applicationContext as dev.lelonio.square.SquareApplication).listeningHistory,
                                 onBack = { navController.popBackStack() },
-                                onSettings = { navController.navigate(Routes.SETTINGS) },
+                                // To the page with the switch, not to the top of the settings (F-24).
+                                onSettings = {
+                                    dev.lelonio.square.ui.settings.SettingsPageRequest.request(
+                                        dev.lelonio.square.ui.settings.SettingsPage.Account)
+                                    navController.navigate(Routes.SETTINGS)
+                                },
                             )
                         }
 

@@ -191,13 +191,13 @@ fun SettingsScreen(
      */
     var open by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
 
-    // The watch-update notification asks for the Watch page (see WatchPageRequest): taken here,
+    // A page asked for from outside (the watch's notifications, the statistics): taken here,
     // whether the screen was already showing or has only now been reached.
-    val watchPageRequested by WatchPageRequest.pending.collectAsStateWithLifecycle()
-    LaunchedEffect(watchPageRequested) {
-        if (watchPageRequested) {
-            open = SettingsPage.Watch
-            WatchPageRequest.consume()
+    val pageRequested by SettingsPageRequest.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(pageRequested) {
+        pageRequested?.let {
+            open = it
+            SettingsPageRequest.consume()
         }
     }
     // The same for the Soloist page (the renewal notification's tap, S6).
@@ -439,7 +439,7 @@ fun SettingsScreen(
         }
 
         if (open == SettingsPage.Playback) item("quality") {
-            QualitySection(app.quality, app.experimentLab)
+            QualitySection(app.quality, app.experimentLab, soloistOn)
 
             DownloadsSection()
         }
@@ -530,6 +530,7 @@ fun SettingsScreen(
             val enabled by prefs.enabled.collectAsStateWithLifecycle()
             Section(stringResource(R.string.audio_light_section)) {
                 FluidToggleRow(title = stringResource(R.string.audio_light_title),
+                    subtitle = stringResource(R.string.audio_light_when_off),
                     checked = enabled, onCheckedChange = prefs::setEnabled)
             }
         }
@@ -761,7 +762,7 @@ private const val RootPageKey = "root"
  * comes here for, playback is what a settled install comes back for, and the
  * rest is read once.
  */
-private enum class SettingsPage(
+internal enum class SettingsPage(
     @StringRes val title: Int,
 ) {
     Account(R.string.account),
@@ -967,7 +968,7 @@ internal fun CrossfadeSection(store: CrossfadeStore, soloistOn: Boolean) {
     Section(
         title = stringResource(R.string.crossfade),
         footnote = stringResource(R.string.crossfade_note) + " " +
-            stringResource(R.string.quality_restarts),
+            stringResource(R.string.crossfade_restarts),
     ) {
         CrossfadeSteps.forEachIndexed { index, seconds ->
             if (index > 0) FluidListDivider()
@@ -985,11 +986,12 @@ internal fun CrossfadeSection(store: CrossfadeStore, soloistOn: Boolean) {
 }
 
 @Composable
-internal fun QualitySection(store: QualityStore, lab: FluidLab) {
+internal fun QualitySection(store: QualityStore, lab: FluidLab, soloistOn: Boolean = false) {
     val chosen by store.quality.collectAsStateWithLifecycle()
 
     Section(
-        title = stringResource(R.string.quality),
+        // Two sections in a row were called «Audio quality» while Soloist is on, whose own is just above (F-19).
+        title = stringResource(if (soloistOn) R.string.quality_built_in else R.string.quality),
         footnote = stringResource(R.string.quality_restarts),
     ) {
         Quality.entries.forEachIndexed { index, quality ->
@@ -1087,6 +1089,7 @@ private fun DownloadsSection() {
                 selected = entry == quality,
             ) { settings.setQuality(entry) }
         }
+        SectionNote(stringResource(R.string.download_quality_next))
 
         FluidListDivider()
         FluidToggleRow(
@@ -1306,28 +1309,41 @@ internal fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
     FluidChoiceRow(title = label, selected = selected, onSelect = onClick)
 }
 
-/** Kept next to the request that asks for them; see MainViewModel.connectWebApi. */
-private val SCOPES = listOf(
-    "user-top-read" to R.string.scope_top_artists,
-    "user-read-recently-played" to R.string.scope_history,
-    "user-read-playback-state" to R.string.scope_devices,
-    "user-modify-playback-state" to R.string.scope_transfer,
-    "playlist-modify-private" to R.string.scope_private_playlists,
-    "playlist-modify-public" to R.string.scope_public_playlists,
-)
+/**
+ * What each permission of [dev.lelonio.square.auth.SpotifyOAuth.WEB_API_SCOPES] is for, in the listener's words.
+ *
+ * The page lists that very list: a copy of its own had been left at six of the twelve asked for (F-6).
+ */
+@StringRes
+internal fun scopeText(scope: String): Int? = when (scope) {
+    "user-top-read" -> R.string.scope_top_artists
+    "user-read-recently-played" -> R.string.scope_history
+    "user-read-playback-state" -> R.string.scope_devices
+    "user-modify-playback-state" -> R.string.scope_transfer
+    "playlist-modify-private" -> R.string.scope_private_playlists
+    "playlist-modify-public" -> R.string.scope_public_playlists
+    "user-follow-read" -> R.string.scope_follow_read
+    "user-follow-modify" -> R.string.scope_follow_modify
+    "user-library-read" -> R.string.scope_library_read
+    "user-library-modify" -> R.string.scope_library_modify
+    "playlist-read-private" -> R.string.scope_playlists_private
+    "playlist-read-collaborative" -> R.string.scope_playlists_collaborative
+    else -> null
+}
 
 @Composable
 internal fun SpotifyPermissionsSection() {
     Section(
         title = stringResource(R.string.permissions_asked),
-        footnote = stringResource(R.string.permissions_note),
+        // These are the key's; the account's own sign-in asks for others, and nothing said so.
+        footnote = stringResource(R.string.permissions_note) + "\n\n" + stringResource(R.string.permissions_main_sign_in),
     ) {
-        SCOPES.forEachIndexed { index, (scope, why) ->
+        dev.lelonio.square.auth.SpotifyOAuth.WEB_API_SCOPES.forEachIndexed { index, scope ->
             if (index > 0) FluidListDivider()
             FluidListRow(
                 // Give the identifier the whole row and allow a break after each hyphen.
                 title = scope.replace("-", "-\u200B"),
-                subtitle = stringResource(why),
+                subtitle = scopeText(scope)?.let { stringResource(it) }.orEmpty(),
                 disclosure = false,
             )
         }
@@ -1357,6 +1373,7 @@ private const val UPSTREAM_URL = "https://github.com/Lelonio/Square"
 /** Account controls share the existing grouped settings and confirmation material. */
 @Composable
 private fun ListeningHistorySection(app: dev.lelonio.square.SquareApplication) {
+    val context = LocalContext.current
     val history = app.listeningHistory
     val session by history.session.collectAsStateWithLifecycle()
     val access = session.access
@@ -1417,7 +1434,11 @@ private fun ListeningHistorySection(app: dev.lelonio.square.SquareApplication) {
                     deleteTitle,
                     {
                         confirming = null
-                        scope.launch { runCatching { history.deleteAccount(deleting) } }
+                        scope.launch {
+                            try { history.deleteAccount(deleting) }
+                            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                            catch (_: Exception) { sayFailed(context) }
+                        }
                     },
                     FluidAlertAction.Emphasis.Destructive,
                 ),
@@ -1425,3 +1446,10 @@ private fun ListeningHistorySection(app: dev.lelonio.square.SquareApplication) {
         },
     )
 }
+
+/** Something of this phone's own that did not work: nothing used to be said (F-11). */
+private fun sayFailed(context: android.content.Context) = dev.lelonio.square.ui.AppNotices.say(
+    context,
+    context.getString(R.string.action_failed_retry),
+    dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning,
+)

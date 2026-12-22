@@ -210,6 +210,16 @@ internal fun SoloistPageContent() {
     }
 }
 
+/** How the cleaning went, or what the button would delete: nothing while there is no button (G3b-18). */
+internal fun soloistCacheNote(clearing: Boolean, outcome: SoloistCacheResult?, bytes: Long?): Int? = when {
+    clearing -> R.string.soloist_cache_clearing
+    outcome == SoloistCacheResult.BUSY -> R.string.soloist_cache_busy
+    outcome == SoloistCacheResult.ERROR -> R.string.soloist_cache_error
+    outcome == SoloistCacheResult.CLEARED -> R.string.soloist_cache_cleared
+    (bytes ?: 0L) > 0 -> R.string.soloist_cache_note
+    else -> null
+}
+
 @Composable
 internal fun SoloistCacheSection() {
     val context = LocalContext.current
@@ -221,14 +231,8 @@ internal fun SoloistCacheSection() {
     LaunchedEffect(context) {
         bytes = withContext(Dispatchers.IO) { runCatching { Soloist.get(context).engine.playbackCacheBytes() }.getOrNull() }
     }
-    val note = when {
-        clearing -> R.string.soloist_cache_clearing
-        outcome == SoloistCacheResult.BUSY -> R.string.soloist_cache_busy
-        outcome == SoloistCacheResult.ERROR -> R.string.soloist_cache_error
-        outcome == SoloistCacheResult.CLEARED -> R.string.soloist_cache_cleared
-        else -> R.string.soloist_cache_note
-    }
-    Section(stringResource(R.string.soloist_cache_title), footnote = stringResource(note)) {
+    val note = soloistCacheNote(clearing, outcome, bytes)
+    Section(stringResource(R.string.soloist_cache_title), footnote = note?.let { stringResource(it) }) {
         InfoRow(stringResource(R.string.soloist_cache_used), bytes?.let {
             android.text.format.Formatter.formatShortFileSize(context, it)
         } ?: "—")
