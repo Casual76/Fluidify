@@ -234,6 +234,7 @@ class AirPodsAndroidController internal constructor(
             reconnect = null
             failedAudio = null
             cancelControlRetry()
+            finishWaitingService()
         }
         invalidateExplicitStart()
         invalidateAppOpening()
@@ -248,17 +249,27 @@ class AirPodsAndroidController internal constructor(
     private var controlRetries: ControlRetries? = null
     private var controlRetry: Job? = null
     private fun cancelControlRetry() { controlRetry?.cancel(); controlRetry = null }
+    /** The service of the failed channel, still in the foreground during the two waits: from the
+     * background Android would refuse a new one. The rest of its session is closed as always. */
+    private var waitingService: AirPodsControlService? = null
+    private var keepServiceWaiting = false
+    private var resumedService: AirPodsControlService? = null
+    private fun finishWaitingService() { waitingService?.finishFromOwner(); waitingService = null }
+    private fun retryWait(pair: PairAddress, ordinal: Long?): Long? =
+        CONTROL_RETRY_DELAYS_MS.getOrNull(controlRetries?.takeIf { it.pair == pair && it.ordinal == ordinal }?.spent ?: 0)
+            ?.takeIf { !disposed && testPermit == null && facts.connected(pair) }
     /** Under the gate, once the failed channel is retired. Two attempts for each audio link, however
      * many times its channel fails; then it waits, as before, for a new link, an opening or the user.
      * Stop, a lost link or permission and a new choice cancel it through [invalidatePresence]. */
     private fun scheduleControlRetry(pair: PairAddress, ordinal: Long?) {
         cancelControlRetry()
-        if (disposed || testPermit != null || ticket != null || !facts.connected(pair) ||
-            mutableRuntime.value.controlRecovery != ControlChannelRecovery.WAITING) return
+        if (ticket != null) return
+        val wait = retryWait(pair, ordinal)?.takeIf { mutableRuntime.value.controlRecovery == ControlChannelRecovery.WAITING }
+            ?: return finishWaitingService()
         val link = controlRetries?.takeIf { it.pair == pair && it.ordinal == ordinal }
             ?: ControlRetries(pair, ordinal).also { controlRetries = it }
-        val wait = CONTROL_RETRY_DELAYS_MS.getOrNull(link.spent) ?: return
         link.spent++
+        waitingService?.showWaiting(this)
         controlRetry = processScope.launch {
             delay(wait)
             val self = coroutineContext[Job]
@@ -266,11 +277,16 @@ class AirPodsAndroidController internal constructor(
                 if (controlRetry !== self) return@launch
                 controlRetry = null
                 // The audio of a new link has its own first attempt.
-                if (ticket != null || disposed || !facts.permitted() || !facts.connected(pair) ||
-                    lifetimes.ordinal(pair) != ordinal || store.snapshot().getOrNull()?.selectedPair != pair) return@launch
+                if (ticket != null) return@launch
+                if (disposed || !facts.permitted() || !facts.connected(pair) ||
+                    lifetimes.ordinal(pair) != ordinal || store.snapshot().getOrNull()?.selectedPair != pair) {
+                    finishWaitingService()
+                    return@launch
+                }
                 val result = admit(StartIngress.CONTROL_RETRY, ConnectionPurpose.PRODUCT)
                 if (result == GateResult.Denied(GateReason.CLEANUP_PENDING) || result == GateResult.Denied(GateReason.START_FAILED))
                     scheduleControlRetry(pair, ordinal)
+                else if (result is GateResult.Denied) finishWaitingService()
             }
             updateConnectionReceiver()
         }
@@ -1658,12 +1674,15 @@ class AirPodsAndroidController internal constructor(
             recoveryOpening = (startingAppOpening?.epoch ?: discovery?.opening)?.takeIf { it != controlFailureForegroundEpoch },
             acquisitionCurrent = { discovery?.current() != false && startingAppOpening?.let(::appOpeningCurrent) != false &&
                 startingExplicitStart?.let(::explicitStartCurrent) != false })
+        val resumed = resumedService
+        resumedService = null
         if (result == GateResult.Denied(GateReason.START_FAILED)) recordControlFailure("CONTROL_START_FAILED", foregroundAtStart)
         else if (result is GateResult.Started) {
             if (purpose == ConnectionPurpose.PRODUCT) lifetimes.setAdmitted(address, true)
             if (testPermit == null) android.util.Log.i("AirPods", "Control started reason=$ingress")
             if (mutableRuntime.value.controlRecovery == ControlChannelRecovery.WAITING)
                 mutableRuntime.value = mutableRuntime.value.copy(controlRecovery = ControlChannelRecovery.RECONNECTING)
+            resumed?.attachAgain(this)
         }
         return result
     } }
@@ -1777,6 +1796,11 @@ class AirPodsAndroidController internal constructor(
                 lifetimes.observe(probe, false)
                 lastProbe = null
             }
+        }
+        // The headphones left during a wait: nothing to try again, no notification to keep.
+        if (ticket == null) controlRetries?.takeIf { facts.connection(it.pair) == ProfileConnection.DISCONNECTED }?.let {
+            cancelControlRetry()
+            finishWaitingService()
         }
         // Observe a real disconnection even when there was no admitted control owner.
         if (selected != null && facts.connection(selected) == ProfileConnection.DISCONNECTED) {
@@ -1901,6 +1925,10 @@ class AirPodsAndroidController internal constructor(
             // A sticky restart already has a service. Register it before the gate
             // lets a disconnect retire this reservation, even if discovery is cancelled.
             startingSticky?.let { return it.bind(this) != null }
+            waitingService?.let { waiting ->
+                waitingService = null
+                if (waiting.bind(this) != null) { resumedService = waiting; return true }
+            }
             val action = synchronized(lock) { serviceBinding?.startAction } ?: return false
             context.startForegroundService(Intent(context, AirPodsControlService::class.java).setAction(action)); true
         }
@@ -2193,11 +2221,12 @@ class AirPodsAndroidController internal constructor(
         calls.reset()
         val oldTransport: GuardedTransport?; val oldScope: CoroutineScope?; val oldMedia: AirPodsMediaPort?; val oldService: AirPodsControlService?
         val oldLease: AirPodsTransportOwnership.Lease?
+        val waiting = keepServiceWaiting
         synchronized(lock) {
             oldLease = transportLease; transportLease = null; serviceBinding = null
             ticket = null; oldTransport = transport; transport = null; oldScope = sessionScope; sessionScope = null
             oldMedia = media; media = null; oldService = service; service = null
-            if (oldService != null) { retiringServices.add(oldService); retiringServiceCount.value = retiringServices.size }
+            if (oldService != null && !waiting) { retiringServices.add(oldService); retiringServiceCount.value = retiringServices.size }
         }
         diagnostics.record(DiagnosticKind.STOP, state.value.stage)
         val began = SystemClock.elapsedRealtime()
@@ -2216,7 +2245,7 @@ class AirPodsAndroidController internal constructor(
         }
         repository.close() // closes before cancellation; blocked Bluetooth I/O must be interrupted
         oldScope?.cancel()
-        if (oldLease != null) retireLease(oldLease, oldService != null)
+        if (oldLease != null) retireLease(oldLease, oldService != null && !waiting)
         mutableVolume.value = null
         observedSetupAt = null
         val observationStop = if (retainObservationForDisconnect) CompanionResult.Stopped else companion.stop()
@@ -2225,7 +2254,7 @@ class AirPodsAndroidController internal constructor(
             observation = null
             persisted
         } else true
-        oldService?.finishFromOwner()
+        if (waiting) waitingService = oldService else oldService?.finishFromOwner()
         if (testPermit != null && !(qualificationAuthority != null && retainObservationForDisconnect)) {
             testPermit.revoke(); audioReceipt = null; onTestStopped?.invoke()
         }
@@ -2397,16 +2426,17 @@ class AirPodsAndroidController internal constructor(
         val pending = reconnectFor(admission)
         val foregroundAtFailure = (visibility as? AirPodsForegroundState)?.captureForeground()
         retainObservationForDisconnect = admission.purpose in setOf(ConnectionPurpose.PRODUCT, ConnectionPurpose.QUALIFICATION_TEST)
+        // A service that Android refused would be refused again; a channel may just have been busy.
+        val retry = code != "FGS_START_DENIED" && admission.purpose == ConnectionPurpose.PRODUCT && !admission.provisional
+        keepServiceWaiting = retry && pending == null && retryWait(admission.address, admission.connectionOrdinal) != null
         try { gate.connectionFailed(admission) }
-        finally { retainObservationForDisconnect = false }
+        finally { retainObservationForDisconnect = false; keepServiceWaiting = false }
         recordControlFailure(code, foregroundAtFailure)
         if (code == "TRANSPORT_FAILED" && admission.purpose == ConnectionPurpose.PRODUCT) {
             failedAudio = admission.address
             if (pending != null) resumeLink(pending)
         }
-        // A service Android refused would be refused again; a channel may just have been busy.
-        if (code != "FGS_START_DENIED" && admission.purpose == ConnectionPurpose.PRODUCT && !admission.provisional)
-            scheduleControlRetry(admission.address, admission.connectionOrdinal)
+        if (retry) scheduleControlRetry(admission.address, admission.connectionOrdinal)
         // The check is over, not the link that the ordinary session was using.
         if (admission.purpose == ConnectionPurpose.VERIFICATION_ONLY) resumeAfterVerification(admission.address)
     }

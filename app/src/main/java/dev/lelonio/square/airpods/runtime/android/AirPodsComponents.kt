@@ -155,6 +155,31 @@ class AirPodsControlService : Service() {
         return START_STICKY
     }
 
+    /** The notification tells the wait: the channel failed, the music goes on, an attempt is due. */
+    internal fun showWaiting(owner: AirPodsAndroidController) {
+        Handler(Looper.getMainLooper()).post { if (!destroyed) runCatching { promote(owner) } }
+    }
+
+    /** The owner has reserved a new session on this same service, which never left the foreground. */
+    internal fun attachAgain(owner: AirPodsAndroidController) {
+        val session = synchronized(this) { binding } ?: return
+        val startId = latestStart
+        workers.launch {
+            try {
+                promote(owner); follow(owner, session)
+                if (!owner.attach(this@AirPodsControlService, session)) {
+                    owner.foregroundDenied(session.ticket)
+                    finishFromOwner(startId)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                owner.foregroundDenied(session.ticket)
+                finishFromOwner(startId)
+            }
+        }
+    }
+
     internal fun finishFromOwner(startId: Int = latestStart) {
         Handler(Looper.getMainLooper()).post {
             if (startId == latestStart && stopSelfResult(startId)) stopForeground(STOP_FOREGROUND_REMOVE)
