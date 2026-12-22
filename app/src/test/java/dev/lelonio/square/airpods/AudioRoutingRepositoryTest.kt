@@ -78,6 +78,35 @@ class AudioRoutingRepositoryTest {
         assertTrue(s.receive(source(other)))
         assertFalse("the source came back", s.receive(source(phone)))
     }
+    @Test fun aListWithoutTheDeviceBelievedToBeThisPhoneEndsEveryCertainty() {
+        // The first list left before our own link was counted: it named only the other device.
+        for (later in listOf(hosts(phone), hosts(phone, third))) session { s ->
+            assertFalse(s.receive(hosts(other), later, source(phone)))
+            assertFalse("nothing is learnt again in this session", s.receive(hosts(phone), hosts(phone, other), source(other)))
+        }
+    }
+    @Test fun theSameDeviceReadInTheOtherByteOrderIsStillTheSame() {
+        val reversed = phone.reversedArray()
+        session { s ->
+            assertFalse("a source that names us backwards", s.receive(hosts(phone), source(reversed)))
+            assertFalse("a list that names us backwards is no contradiction", s.receive(hosts(reversed, other), source(phone)))
+            assertTrue("in either order the other one is the other one", s.receive(source(other.reversedArray())))
+            assertFalse(s.receive(source(reversed)))
+        }
+        session { s ->
+            assertFalse(s.receive(hosts(phone), hosts(other), source(phone), source(reversed), source(other)))
+        }
+    }
+    @Test fun aLossAndItsReturnInOnePacketEndWithTheAudioHere() = session { s ->
+        // A fixed frame between them is how the decoder splits a coalesced packet.
+        val ear = byteArrayOf(4, 0, 4, 0, 6, 0, 1, 1)
+        assertFalse(s.receive(hosts(phone), hosts(phone, other)))
+        assertFalse(s.receive(source(other) + ear + source(phone)))
+    }
+    @Test fun aSourceThatNoListNamesProvesNothing() = session { s ->
+        assertFalse(s.receive(hosts(phone), source(other)))
+        assertFalse(s.receive(hosts(phone, other), source(third)))
+    }
     @Test fun aResponseThatTakesOwnershipIsALossWithoutKnowingAnyAddress() = session { s ->
         assertTrue(s.receive(response(other, "audioRoutingSetOwnershipToFalse")))
     }

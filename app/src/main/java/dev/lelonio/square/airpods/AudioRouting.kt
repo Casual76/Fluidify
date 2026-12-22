@@ -6,6 +6,9 @@ package dev.lelonio.square.airpods
 internal class HostAddress private constructor(private val bytes: List<Byte>) {
     override fun equals(other: Any?) = other is HostAddress && other.bytes == bytes
     override fun hashCode() = bytes.hashCode()
+    /** The two frames are documented with opposite byte orders, never seen on our own earbuds: an
+     * address read backwards is still the same device. */
+    fun names(other: HostAddress) = other.bytes == bytes || other.bytes == bytes.reversed()
     override fun toString() = "<private>"
     companion object {
         /** Null for an address that names nobody. */
@@ -57,22 +60,27 @@ internal sealed interface RoutingSignal {
 
 /** Decides, for one session, whether the audio left this phone. Android never tells an app the
  * phone's own Bluetooth address, so it is learnt only from certain evidence: a list with exactly
- * one connected device, which is the one receiving it. Without that certainty a named source
- * proves nothing. Nothing here is saved, traced or shown. */
+ * one connected device, which is the one receiving it. A list without that device proves the
+ * lesson wrong, and nothing more is learnt in that session. Without certainty about both, who we
+ * are and that the source is another device of the list, a named source proves nothing.
+ * Nothing here is saved, traced or shown. */
 internal class AudioRoutingTracker {
     private var self: HostAddress? = null
     private var contradicted = false
+    private var connected = emptySet<HostAddress>()
 
     /** True: the audio is on another device. False: it is on this phone. Null: no proof either way. */
     fun moved(signal: RoutingSignal): Boolean? = when (signal) {
         is RoutingSignal.Hosts -> {
-            signal.all.singleOrNull()?.let { only ->
-                if (self != null && self != only) contradicted = true
-                self = only.takeUnless { contradicted }
-            }
+            connected = signal.all
+            val known = self
+            if (known != null && signal.all.none(known::names)) contradicted = true
+            self = if (contradicted) null else known ?: signal.all.singleOrNull()
             null
         }
-        is RoutingSignal.Source -> self?.let { it != signal.host }
+        is RoutingSignal.Source -> self?.let { us ->
+            if (us.names(signal.host)) false else true.takeIf { connected.any(signal.host::names) }
+        }
         RoutingSignal.OwnershipTaken -> true
     }
 }

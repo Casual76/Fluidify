@@ -696,7 +696,9 @@ class AirPodsRepository(
                 observer.observe(QualificationEvent(QualificationStep.RX_SDU, QualificationPhase.OBSERVED, g, value = sdu.size))
             val diagnosticFrame: ((AacpRxFrame) -> Unit)? = if (rxDiagnostics === AirPodsRxDiagnostics.NONE) null
                 else { frame -> rxDiagnostics.observe(g, frame) }
-            AacpCodec.decodeSdu(sdu, diagnosticFrame).mapNotNull { weighRouting(g, it) }.forEach {
+            AacpCodec.decodeSdu(sdu, diagnosticFrame).forEach { decoded ->
+                // One at a time: a loss and its return in the same packet are weighed in order.
+                val it = weighRouting(g, decoded) ?: return@forEach
                 receive(g, it, ingressAt, ordinal)
                 if (synchronized(lock) { isCurrent(g) } && !mutableEvents.tryEmit(Received(it, ingressAt, g))) {
                     // Head samples are a stream: under backlog the excess is dropped, the session lives.
