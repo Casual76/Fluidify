@@ -325,7 +325,8 @@ class MediaRuntimeCore(
     private fun scheduleTick() {
         val status = coordinator.status()
         // One timer: close steps while something is moving, else the far bound of a conversation.
-        val moving = status.pausePending || status.rampActive || status.volumeRising
+        val moving = status.pausePending || status.rampActive || status.volumeRising ||
+            status.pauseAwaitsRead
         val delay = if (moving) 50L else status.speechLeftMillis?.coerceAtLeast(50L)
         if (delay == null) { tick?.close(); tick = null; return }
         // A far bound that has moved on meanwhile finds itself early when it fires, and waits again.

@@ -73,9 +73,13 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         if (owed?.let { clock.nowMillis() - it.since >= LOWERED_LIFETIME_MILLIS } == true) owed = null
         return owed
     }
-    // The audio moved while our player was between two tracks: the pause waits for the next one to
-    // start. Bounded, since the same UNKNOWN also means a player that stopped for good.
-    private var pauseWhenLoaded: Long? = null
+    // Reasons that arrived while the player was loading, however long that takes (it may be waiting
+    // for the network): there was nothing to pause, and the PAUSE waits for the music to start.
+    // Each one leaves as soon as it ends, and all of them with a command of the person. Another
+    // app tells no command, and its UNKNOWN also means stopped for good: there the wait is bounded.
+    private val whenLoaded = mutableSetOf<PauseReason>()
+    private var whenLoadedTarget: MediaTarget? = null
+    private var whenLoadedUntil = Long.MAX_VALUE
     private var lastKnownPlayback: Playback? = null
     // From a voice start to its end, whatever happens to the player meanwhile.
     private var speaking = false
@@ -128,7 +132,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         earManualOverride = true
         abandonTransportEffects()
         reasons.clear()
-        pauseWhenLoaded = null
+        whenLoaded.clear()
     }
 
     /**
@@ -179,7 +183,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         speaking = false
         volumeByHand = false
         resumeInEars = false
-        pauseWhenLoaded = null
+        whenLoaded.clear()
         lastKnownPlayback = null
     }
 
@@ -206,11 +210,12 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         val old = media
         media = snapshot
         if (old?.target?.applicationId != snapshot.target?.applicationId || old?.target?.sessionId != snapshot.target?.sessionId) {
-            lastKnownPlayback = null; pauseWhenLoaded = null
+            lastKnownPlayback = null
         }
         if (snapshot.playback != Playback.UNKNOWN) lastKnownPlayback = snapshot.playback
-        // What they ask for now is not what was loading when the audio left.
-        if (snapshot.personCommand || snapshot.playback == Playback.PAUSED || pauseWhenLoaded?.let { clock.nowMillis() >= it } == true) pauseWhenLoaded = null
+        // What they ask for now is not what was loading then, and pressing play by hand must stick.
+        if (snapshot.personCommand && ear == EarState.NONE) earManualOverride = true
+        if (snapshot.personCommand || waitIsOver(snapshot)) whenLoaded.clear()
         // A manual-play attestation must be latched even on a snapshot that is not
         // (or no longer) eligible: the override is exactly what invalidated it. A pending
         // PAUSE attests only once dispatched: a fenced queued effect never reached the player.
@@ -229,16 +234,17 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
             conversation = null
             return
         }
-        // Playing again on this phone is the only thing that ends a pause for moved audio. The end of
-        // a loading that was already under way is not: nobody asked for it after the audio left. The
-        // track change itself counts as a transport override, so the PAUSE waits for a clean read.
-        if (snapshot.playback == Playback.PLAYING && pauseWhenLoaded != null) {
-            reasons.add(PauseReason.OTHER_DEVICE)
-        } else if (snapshot.playback == Playback.PLAYING && (old?.playback != Playback.PLAYING || snapshot.transportOverride))
+        // Playing again on this phone is the only thing that ends a pause for moved audio, and it
+        // also ends one for the ears. The end of a loading that was already under way does neither:
+        // nobody asked for it since. The start itself counts as a transport override, so the PAUSE
+        // waits for a clean read.
+        val loaded = snapshot.playback == Playback.PLAYING && whenLoaded.isNotEmpty()
+        if (loaded) reasons.addAll(whenLoaded)
+        else if (snapshot.playback == Playback.PLAYING && (old?.playback != Playback.PLAYING || snapshot.transportOverride))
             reasons.remove(PauseReason.OTHER_DEVICE)
         if (snapshot.transportOverride) {
             abandonTransportEffects()
-            if (snapshot.playback == Playback.PLAYING) reasons.remove(PauseReason.EAR)
+            if (snapshot.playback == Playback.PLAYING && !loaded) reasons.remove(PauseReason.EAR)
         } else if (snapshot.playback == Playback.UNKNOWN) {
             // UNKNOWN can be our bounded dispatched PLAY or loading after an explicit manual
             // transport override. The latter retains volume only, never pause/resume authority.
@@ -263,7 +269,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
             }
             if (snapshot.playback == Playback.PLAYING && ownedPause != null) {
                 ownedPause = null
-                reasons.remove(PauseReason.EAR)
+                if (!loaded) reasons.remove(PauseReason.EAR)
             }
             // The first PLAYING closes the transitional window. It is not a receipt and
             // grants nothing; interventions are the adapter's transportOverride.
@@ -327,10 +333,23 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         }
         // The timer sleeps with the phone, the clock does not.
         if (speechSilent()) speechExpires()
-        if (snapshot.playback == Playback.PLAYING && pauseWhenLoaded != null && !snapshot.transportOverride) {
-            pauseWhenLoaded = null
-            acquire(PauseReason.OTHER_DEVICE)
+        if (loaded && !snapshot.transportOverride) {
+            // The one that lasts longest is the origin: only its own end may resume.
+            val reason = listOf(PauseReason.OTHER_DEVICE, PauseReason.EAR, PauseReason.CONVERSATION).firstOrNull { it in whenLoaded }
+            whenLoaded.clear()
+            reason?.let(::acquire)
         }
+    }
+
+    private fun ours(s: MediaSnapshot) = s.target != null && s.evidence == MediaEvidence.LOCAL_CORROBORATED
+
+    private fun waitIsOver(s: MediaSnapshot): Boolean = when {
+        s.target == null -> false
+        s.target.applicationId != whenLoadedTarget?.applicationId -> true
+        // The song that comes may be given to another player of ours.
+        ours(s) -> false
+        else -> s.target.sessionId != whenLoadedTarget?.sessionId || s.playback == Playback.PAUSED ||
+            clock.nowMillis() >= whenLoadedUntil
     }
 
     private fun invalidateEffects() {
@@ -505,7 +524,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         volumeByHand = false
         conversation = false
         // With the ears governing, the removal itself holds the pause from here (see onEar).
-        if (c.earEnabled) reasons.remove(PauseReason.CONVERSATION)
+        if (c.earEnabled) { reasons.remove(PauseReason.CONVERSATION); whenLoaded.remove(PauseReason.CONVERSATION) }
         else resumeInEars = PauseReason.CONVERSATION in reasons
         finishDuck()
     }
@@ -517,6 +536,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         speaking = false
         volumeByHand = false
         conversation = null // whatever comes next, a start or an end, is news
+        whenLoaded.remove(PauseReason.CONVERSATION)
         finishDuck()
     }
 
@@ -533,8 +553,6 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         val c = config ?: return
         if (expectedInputEpoch != inputEpoch || eventSession != session || !c.enabled || !c.earEnabled) return
         acquire(PauseReason.OTHER_DEVICE)
-        if (media?.playback == Playback.UNKNOWN && lastKnownPlayback == Playback.PLAYING)
-            pauseWhenLoaded = clock.nowMillis() + LOADING_MILLIS
         // Still playing with no pause of ours on its way: there is nothing to hold back later.
         if (media?.playback == Playback.PLAYING && pending == null) reasons.remove(PauseReason.OTHER_DEVICE)
     }
@@ -542,7 +560,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
     /** The audio is on this phone again. Never a PLAY: a pause made for that alone stays the user's. */
     @Synchronized fun onAudioReturned(eventSession: AutomationSession) {
         if (eventSession != session) return
-        pauseWhenLoaded = null
+        whenLoaded.remove(PauseReason.OTHER_DEVICE)
         reasons.remove(PauseReason.OTHER_DEVICE)
         if (reasons.isNotEmpty()) return
         pending?.let { host.cancelEffect(it.effect) }
@@ -553,6 +571,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
     /** Unknown/cache/baseline is cleanup, never a release that can emit PLAY. */
     private fun invalidateEarResume() {
         reasons.remove(PauseReason.EAR)
+        whenLoaded.remove(PauseReason.EAR)
         // CA cannot inherit a request originally issued by EAR. Conversely, an active
         // CA-origin pause survives ear uncertainty, even if EAR joined in the meantime.
         fun invalid(origin: PauseReason) = origin == PauseReason.EAR ||
@@ -579,6 +598,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         if (!live) {
             conversation = null // cached state cannot suppress a subsequent fresh live activation
             reasons.remove(PauseReason.CONVERSATION)
+            whenLoaded.remove(PauseReason.CONVERSATION)
             abandonEffects()
             return
         }
@@ -612,6 +632,11 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         pendingResume = null
         reasons.add(reason)
         val s = media ?: return
+        if (s.playback == Playback.UNKNOWN && (ours(s) || lastKnownPlayback == Playback.PLAYING)) {
+            if (whenLoaded.isEmpty()) whenLoadedUntil = clock.nowMillis() + LOADING_MILLIS
+            whenLoaded.add(reason)
+            whenLoadedTarget = s.target
+        }
         if (!eligible(s) || s.transportOverride || s.playback != Playback.PLAYING ||
             pending != null || ownedPause != null) return
         val e = effect(MediaAction.PAUSE) ?: return
@@ -626,6 +651,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
     }
 
     private fun release(reason: PauseReason) {
+        whenLoaded.remove(reason)
         if (!reasons.remove(reason) || reasons.isNotEmpty()) return
         val s = media
         val owner = ownedPause
@@ -736,7 +762,8 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         duck?.let { it.awaiting != null || it.lastWrite != it.goal } == true,
         (lastVoice + SPEECH_SILENCE_MILLIS - clock.nowMillis()).coerceAtLeast(0)
             .takeIf { speaking && (duck != null || owed != null || PauseReason.CONVERSATION in reasons) },
-        due()?.rising != null)
+        due()?.rising != null,
+        whenLoaded.isNotEmpty() && eligible(media) && media?.playback == Playback.PLAYING)
 
     internal companion object {
         /** Longer than a talk usually goes without the detector reporting; short enough that a lost
@@ -745,7 +772,8 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         /** Long enough for a call, a reconnection, a trip away from the phone; beyond it the level is
          * the one they have been listening at. */
         const val LOWERED_LIFETIME_MILLIS = 15 * 60_000L
-        /** The longest that a next track may take to start and still be the one already on its way. */
+        /** The longest that another app's next track may take to start and still be the one already on
+         * its way. Our own player tells when the person asks for something else. */
         const val LOADING_MILLIS = 15_000L
     }
 }

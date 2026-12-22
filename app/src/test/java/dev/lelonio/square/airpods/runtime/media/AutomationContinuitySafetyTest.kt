@@ -618,6 +618,38 @@ class AutomationContinuitySafetyTest {
             assertEquals("its own kind of pause", listOf(MediaAction.PAUSE), r.actions())
         }
     }
+    /** B-6: the wait for the network can last an hour. Whatever still holds then pauses the song that
+     * comes, and what has ended meanwhile does not. */
+    @Test fun whatHappensDuringALongWaitStillPausesTheSongThatComes() {
+        for (what in 0..2) for (over in listOf(false, true)) for (anotherPlayer in listOf(false, true)) {
+            val r = Rig(false, enabled.copy(conversationPause = true)); r.core.ear(EarState.BOTH); r.queue.drain()
+            r.env.main = r.env.main.copy(playback = Playback.UNKNOWN); r.observe()
+            when (what) { 0 -> r.core.audioMoved(); 1 -> r.core.ear(EarState.NONE); else -> r.core.conversation(true) }
+            r.queue.drain()
+            repeat(8) { r.core.conversationActivity(3, 0L); r.now += 5 * 60_000; r.observe() }
+            if (over) when (what) { 0 -> r.core.audioReturned(); 1 -> r.core.ear(EarState.BOTH); else -> r.core.conversation(false) }
+            if (anotherPlayer) r.env.main = r.env.main.copy(target = r.env.main.target.copy(sessionId = "session-9",
+                sessionGeneration = 9, routeId = "new-track"))
+            r.env.main = r.env.main.copy(playback = Playback.PLAYING, transportRevision = 3); r.observe()
+            r.step(50); r.step(50)
+            val case = "what=$what over=$over anotherPlayer=$anotherPlayer"
+            assertEquals(case, if (over) emptyList<MediaAction>() else listOf(MediaAction.PAUSE), r.actions())
+            if (over || what == 0) continue
+            if (what == 1) r.core.ear(EarState.BOTH) else r.core.conversation(false)
+            r.queue.drain()
+            assertEquals("its own end resumes, $case", listOf(MediaAction.PAUSE, MediaAction.PLAY), r.actions())
+        }
+    }
+    @Test fun aSongAskedForWithTheBudsOutPlays() {
+        val r = Rig(false); r.core.ear(EarState.BOTH); r.queue.drain()
+        r.env.main = r.env.main.copy(playback = Playback.UNKNOWN); r.observe()
+        r.core.ear(EarState.NONE); r.queue.drain()
+        r.env.main = r.env.main.copy(commandRevision = 1, transportRevision = 1); r.observe()
+        r.core.ear(EarState.NONE); r.queue.drain()
+        r.env.main = r.env.main.copy(playback = Playback.PLAYING, transportRevision = 2); r.observe(); r.step(50)
+        r.core.ear(EarState.NONE); r.queue.drain()
+        assertTrue(r.actions().isEmpty())
+    }
     /** B-10: after the loss they choose another song: that one plays. */
     @Test fun aSongChosenByHandAfterTheLossIsNotPaused() {
         for (nod in listOf(false, true)) {
@@ -641,7 +673,8 @@ class AutomationContinuitySafetyTest {
             r.env.main = r.env.main.copy(playback = Playback.UNKNOWN); r.observe()
             r.core.audioMoved(); r.queue.drain()
             if (longAfter) r.now += 60_000
-            r.env.main = r.env.main.copy(playback = Playback.PLAYING, transportRevision = 1); r.observe(); r.observe()
+            r.env.main = r.env.main.copy(playback = Playback.PLAYING, transportRevision = 1, commandRevision = 1)
+            r.observe(); r.observe()
             assertTrue("longAfter=$longAfter", r.actions().isEmpty())
         }
     }

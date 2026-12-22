@@ -130,4 +130,6 @@ data class AutomationStatus(
     val speechLeftMillis: Long? = null,
     /** A level left lowered is on its way back, one step at a time. */
     val volumeRising: Boolean = false,
+    /** The awaited music has started and one more read decides its pause. */
+    val pauseAwaitsRead: Boolean = false,
 )
