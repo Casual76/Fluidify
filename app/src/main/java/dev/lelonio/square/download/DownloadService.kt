@@ -169,11 +169,12 @@ class DownloadService : android.app.Service() {
     }
 
     private fun build(status: DownloadQueue.Status): Notification {
+        val words = container.words
         val text = when (status.waiting) {
-            DownloadQueue.Waiting.WIFI -> getString(R.string.download_waiting_wifi)
-            DownloadQueue.Waiting.NETWORK -> getString(R.string.download_waiting_network)
-            DownloadQueue.Waiting.ENGINE -> getString(R.string.download_waiting_engine)
-            null -> getString(R.string.download_progress_count, status.done, status.total)
+            DownloadQueue.Waiting.WIFI -> words.getString(R.string.download_waiting_wifi)
+            DownloadQueue.Waiting.NETWORK -> words.getString(R.string.download_waiting_network)
+            DownloadQueue.Waiting.ENGINE -> words.getString(R.string.download_waiting_engine)
+            null -> words.getString(R.string.download_progress_count, status.done, status.total)
         }
 
         val notificationSession = container.accountLocalData.capture()?.requestSession
@@ -188,7 +189,7 @@ class DownloadService : android.app.Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.downloading))
+            .setContentTitle(words.getString(R.string.downloading))
             .setContentText(text)
             // Indeterminate while waiting: a bar frozen at 30% reads as a stuck
             // download, and the reason is in the text right beside it.
@@ -200,17 +201,17 @@ class DownloadService : android.app.Service() {
             .setOngoing(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .addAction(0, getString(R.string.cancel), stop)
+            .addAction(0, words.getString(R.string.cancel), stop)
             .build()
     }
 
     private fun createChannel() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        // Every time: on a channel already there it only puts its name in the language chosen since.
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
-                getString(R.string.downloads),
+                container.words.getString(R.string.downloads),
                 // Low: this is a progress bar, not news. It should be findable
                 // in the shade and never interrupt anything.
                 NotificationManager.IMPORTANCE_LOW,

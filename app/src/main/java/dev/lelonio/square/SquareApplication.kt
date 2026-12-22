@@ -434,6 +434,14 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
     /** What language the app is read in, and what the engine asks Spotify for. */
     val language: LanguageStore by lazy { LanguageStore(this) }
 
+    /**
+     * Where the app's own words are read outside a screen: a service's notification, a message of the model.
+     *
+     * Below Android 13 only the activity is wrapped in the chosen language, so those stayed in the phone's
+     * (CA-14). Asked every time: the choice can change while they are up.
+     */
+    val words: android.content.Context get() = language.wrap(this)
+
     /** Track lists already resolved, so reopening a playlist is not a reload. */
     val contextCache: ContextCacheStore by lazy { ContextCacheStore(this) }
 

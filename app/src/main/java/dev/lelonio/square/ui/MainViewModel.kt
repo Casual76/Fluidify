@@ -197,7 +197,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The app's own text, which lives in resources so it can be translated. */
     private fun string(@StringRes id: Int, vararg args: Any): String =
-        getApplication<SquareApplication>().getString(id, *args)
+        container.words.getString(id, *args)
 
     private var inFlight: Job? = null
     private var playlistJob: Job? = null
