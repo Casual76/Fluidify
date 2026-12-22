@@ -15,6 +15,7 @@ import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionError
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
+import dev.lelonio.square.R
 import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.HistoryAccess
@@ -76,10 +77,9 @@ class I06MediaBrowseIngressTest {
         fun set(items: List<MediaItem>, index: Int = 0, position: Long = 0) =
             tree.onSetMediaItems(session, controller, items.toMutableList(), index, position)
         fun add(items: List<MediaItem>) = tree.onAddMediaItems(session, controller, items.toMutableList())
-        fun addConfirmed(item: MediaItem, destination: MediaLibrarySession = session) = tree.onCustomCommand(destination, controller,
-            SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY), Bundle().apply {
-                putBundle(I06_QUEUE_ITEM, item.toBundle())
-            })
+        fun addConfirmed(item: MediaItem, destination: MediaLibrarySession = session) = addConfirmed(listOf(item), destination)
+        fun addConfirmed(items: List<MediaItem>, destination: MediaLibrarySession = session) = tree.onCustomCommand(
+            destination, controller, SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY), i06QueueArgs(items))
         fun widget(action: String, epoch: Long = PlaybackService.mediaAccountEpoch,
             who: MediaSession.ControllerInfo = controller) = tree.onCustomCommand(session, who,
                 SessionCommand(I06_WIDGET_TRANSPORT, Bundle.EMPTY), Bundle().apply {
@@ -110,6 +110,30 @@ class I06MediaBrowseIngressTest {
             assertEquals(2, h.player.mediaItemCount)
             assertEquals(song.mediaId, h.player.getMediaItemAt(1).mediaId)
         }
+    }
+
+    /** F-10: an album is one addition, and it is confirmed only when all of it is there. */
+    @Test fun aWholeBlockIsConfirmedOnceAllOfItIsInTheQueue() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        Harness(this, fixture).use { h ->
+            h.player.setMediaItem(item("spotify:track:a"))
+            val block = (1..300).map { item("spotify:track:b$it") } + item("spotify:track:a")
+            var pending = emptyList<MediaItem>()
+            h.interceptAdd = { pending = it; h.player.addMediaItems(it.take(3)) }
+            val receipt = h.addConfirmed(block)
+            runCurrent()
+            assertFalse("three of them are not the album", receipt.isDone)
+            h.player.addMediaItems(pending.drop(3))
+            runCurrent()
+            assertEquals(SessionResult.RESULT_SUCCESS, receipt.get().resultCode)
+            assertEquals(1 + block.size, h.player.mediaItemCount)
+        }
+    }
+
+    @Test fun anAdditionThatFailsIsNotBlamedOnTheConnection() {
+        assertEquals(R.string.wf_root_queue_failed, i06FailureMessage(I06EnqueueRejected()))
+        assertEquals(R.string.wf_i06_queue_source_mismatch, i06FailureMessage(I06QueueSourceMismatch()))
+        assertEquals(R.string.wf_i06_connection_failed, i06FailureMessage(IllegalStateException()))
     }
 
     @Test fun anotherSelectionCanRouteWhileAnAdditionAwaitsItsTimeline() = runTest {
@@ -166,10 +190,12 @@ class I06MediaBrowseIngressTest {
                     player.showRemote(RemotePlayback("pc", "PC", "spotify:track:initial", "Song", "Artist",
                         "Album", "", "", 0, 60_000, playing = true, shuffle = false,
                         repeatContext = false, repeatTrack = false))
-                    val receipt = h.addConfirmed(item("spotify:track:queued"), session).await()
+                    val receipt = h.addConfirmed(listOf(item("spotify:track:queued"), item("spotify:track:then")), session).await()
                     assertEquals(SessionResult.RESULT_SUCCESS, receipt.resultCode)
                     assertEquals(1, player.mediaItemCount)
-                    val (device, body) = sent.single()
+                    assertEquals("one song at a time, in order", listOf("spotify:track:queued", "spotify:track:then"),
+                        sent.map { org.json.JSONObject(it.second).getJSONObject("command").getJSONObject("track").getString("uri") })
+                    val (device, body) = sent.first()
                     assertEquals("pc", device)
                     val command = org.json.JSONObject(body).getJSONObject("command")
                     assertEquals("add_to_queue", command.getString("endpoint"))

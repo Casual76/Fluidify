@@ -16,15 +16,40 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Correlation only: service admission must still check its current account authority. */
 internal const val I06_REQUEST_SESSION = "wf_i06_request_session"
 internal const val I06_ENQUEUE_CONFIRMED = "dev.lelonio.square.ENQUEUE_CONFIRMED"
-internal const val I06_QUEUE_ITEM = "item"
+/** Every item of the block, in order; see [i06QueueArgs]. */
+private const val I06_QUEUE_ITEMS = "items"
 // Connect allows up to 5 s to start dispatch and 30 s for the native request.
 internal const val I06_ENQUEUE_REPLY_TIMEOUT_MS = 40_000L
+// Another device takes a block one song at a time.
+internal const val I06_ENQUEUE_REPLY_PER_ITEM_MS = 2_000L
 internal const val I06_WIDGET_TRANSPORT = "dev.lelonio.square.WIDGET_TRANSPORT"
 internal const val I06_WIDGET_ACTION = "action"
 internal const val I06_WIDGET_ACCOUNT_EPOCH = "accountEpoch"
 
-internal suspend fun i06AwaitEnqueueReply(reply: ListenableFuture<SessionResult>): Boolean =
-    withTimeoutOrNull(I06_ENQUEUE_REPLY_TIMEOUT_MS) { reply.await().resultCode } == SessionResult.RESULT_SUCCESS
+internal suspend fun i06AwaitEnqueueReply(reply: ListenableFuture<SessionResult>, items: Int = 1): Boolean =
+    withTimeoutOrNull(I06_ENQUEUE_REPLY_TIMEOUT_MS + (items - 1) * I06_ENQUEUE_REPLY_PER_ITEM_MS) {
+        reply.await().resultCode
+    } == SessionResult.RESULT_SUCCESS
+
+/** The block as the command carries it: through Media3's own list binder, which a long album does not outgrow. */
+internal fun i06QueueArgs(items: List<MediaItem>) = android.os.Bundle().apply {
+    putBinder(I06_QUEUE_ITEMS, androidx.media3.common.BundleListRetriever(items.map(MediaItem::toBundle)))
+}
+
+internal fun i06QueueItems(args: android.os.Bundle): List<MediaItem> =
+    args.getBinder(I06_QUEUE_ITEMS)?.let(androidx.media3.common.BundleListRetriever::getList)
+        ?.map(MediaItem::fromBundle).orEmpty()
+
+/** The service was asked to add to the queue and did not. */
+internal class I06EnqueueRejected(cause: Throwable? = null) : IllegalStateException("Queue addition rejected", cause)
+
+/** What to say of a playback request that failed: an addition used to be blamed on the connection (F-10). */
+@androidx.annotation.StringRes
+internal fun i06FailureMessage(failure: Throwable): Int = when (failure) {
+    is I06QueueSourceMismatch -> dev.lelonio.square.R.string.wf_i06_queue_source_mismatch
+    is I06EnqueueRejected -> dev.lelonio.square.R.string.wf_root_queue_failed
+    else -> dev.lelonio.square.R.string.wf_i06_connection_failed
+}
 
 internal fun MediaItem.i06ForRequest(session: String): MediaItem {
     val extras = android.os.Bundle(mediaMetadata.extras ?: android.os.Bundle.EMPTY)
@@ -52,21 +77,23 @@ internal fun i06RequireEnqueueSource(currentUri: String?, items: List<MediaItem>
 
 /** Attach and insert together. The caller waits for the timeline outside its routing lock. */
 internal fun i06ObserveQueueAddition(
-    player: Player, uri: String, startsNewQueue: Boolean, insert: () -> Unit,
+    player: Player, uris: List<String>, startsNewQueue: Boolean, insert: () -> Unit,
 ): suspend () -> Boolean {
     check(player.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)) { "Player cannot change its queue" }
-    fun occurrences() = (0 until player.mediaItemCount).count { player.getMediaItemAt(it).mediaId == uri }
-    val before = if (startsNewQueue) 0 else occurrences()
+    val wanted = uris.toSet()
+    fun occurrences() = (0 until player.mediaItemCount).count { player.getMediaItemAt(it).mediaId in wanted }
+    // The whole block, not the first of it: an addition is never confirmed by half.
+    val after = (if (startsNewQueue) 0 else occurrences()) + uris.size
     val added = CompletableDeferred<Unit>()
     val listener = object : Player.Listener {
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-            if (occurrences() > before) added.complete(Unit)
+            if (occurrences() >= after) added.complete(Unit)
         }
     }
     player.addListener(listener)
     try {
         insert()
-        if (occurrences() > before) added.complete(Unit)
+        if (occurrences() >= after) added.complete(Unit)
     } catch (failure: Throwable) {
         player.removeListener(listener)
         throw failure

@@ -859,12 +859,12 @@ class MediaBrowseTree private constructor(
     }
 
     private fun enqueueConfirmed(session: MediaSession, args: Bundle): ListenableFuture<SessionResult> {
-        val requested = args.getBundle(I06_QUEUE_ITEM)?.let(MediaItem::fromBundle)
-            ?: return Futures.immediateFuture(SessionResult(androidx.media3.session.SessionError.ERROR_BAD_VALUE))
+        val requested = i06QueueItems(args)
+        if (requested.isEmpty()) return Futures.immediateFuture(SessionResult(androidx.media3.session.SessionError.ERROR_BAD_VALUE))
         val revision = playbackSelectionRevision
         // The reply carries only the outcome of an already authorized mutation.
         return accountFuture(validateAtCompletion = false) { access ->
-            addToQueue(access, session, listOf(requested), revision, confirm = true)
+            addToQueue(access, session, requested, revision, confirm = true)
             SessionResult(SessionResult.RESULT_SUCCESS)
         }
     }
@@ -912,21 +912,23 @@ class MediaBrowseTree private constructor(
                     }
                 }
                 if (confirm) {
-                    val uri = items.single().mediaId
+                    val uris = items.map { it.mediaId }
                     var backend = target
                     while (backend is androidx.media3.common.ForwardingPlayer) backend = backend.wrappedPlayer
-                    val remote = if (start) null else (backend as? dev.lelonio.square.playback.LibrespotPlayer)
-                        ?.enqueueOnRemote(uri) { enter ->
-                            accounts.use(access) {
-                                requirePlaybackRequest(access, requested, revision)
-                                accounts.requireOnline(access)
-                                enter()
-                            }
+                    val librespot = backend as? dev.lelonio.square.playback.LibrespotPlayer
+                    fun onRemote(uri: String) = librespot?.enqueueOnRemote(uri) { enter ->
+                        accounts.use(access) {
+                            requirePlaybackRequest(access, requested, revision)
+                            accounts.requireOnline(access)
+                            enter()
                         }
+                    }
+                    val remote = if (start) null else onRemote(uris.first())
                     confirmation = if (remote != null) {
-                        { remote.await() }
+                        // The other device takes one song at a time, and keeps the order they come in.
+                        { remote.await() && uris.drop(1).all { onRemote(it)?.await() == true } }
                     } else {
-                        i06ObserveQueueAddition(target, uri, startsNewQueue = start, insert = ::insert)
+                        i06ObserveQueueAddition(target, uris, startsNewQueue = start, insert = ::insert)
                     }
                 } else {
                     insert()

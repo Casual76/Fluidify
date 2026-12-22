@@ -23,12 +23,13 @@ import dev.lelonio.square.auth.SpotifyLoginBrowser
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.playback.PlaybackService
 import dev.lelonio.square.playback.I06PlaybackIntents
-import dev.lelonio.square.playback.I06QueueSourceMismatch
 import dev.lelonio.square.playback.i06ForRequest
 import dev.lelonio.square.playback.i06CurrentPlaybackAccess
 import dev.lelonio.square.playback.i06PlaybackSelection
 import dev.lelonio.square.playback.I06_ENQUEUE_CONFIRMED
-import dev.lelonio.square.playback.I06_QUEUE_ITEM
+import dev.lelonio.square.playback.I06EnqueueRejected
+import dev.lelonio.square.playback.i06FailureMessage
+import dev.lelonio.square.playback.i06QueueArgs
 import dev.lelonio.square.playback.i06AwaitEnqueueReply
 import dev.lelonio.square.playback.i06RequireEnqueueSource
 import kotlinx.coroutines.launch
@@ -75,10 +76,7 @@ class MainActivity : ComponentActivity() {
             lifecycleScope,
             isOwnerCurrent = { owner -> i06CurrentPlaybackAccess(playbackApp.accountLocalData,
                 owner.access, owner.accountEpoch, PlaybackService.mediaAccountEpoch) != null },
-            onFailure = { failure ->
-                showPlaybackFailure(if (failure is I06QueueSourceMismatch)
-                    R.string.wf_i06_queue_source_mismatch else R.string.wf_i06_connection_failed)
-            },
+            onFailure = { failure -> showPlaybackFailure(i06FailureMessage(failure)) },
         )
     }
 
@@ -628,19 +626,27 @@ class MainActivity : ComponentActivity() {
     private fun enqueueWrapped(track: CatalogTrack, onResult: (Boolean) -> Unit) =
         enqueueAll(listOf(track), onResult)
 
-    private fun enqueueAll(tracks: List<CatalogTrack>) = enqueueAll(tracks, null)
+    private fun enqueueAll(tracks: List<CatalogTrack>) = enqueueAll(tracks) { added ->
+        // A failure has its own words, said by the intents; see i06FailureMessage.
+        if (added) AppNotices.say(this, getString(R.string.wf_root_queue_added),
+            dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Success, group = "queue-added")
+    }
 
-    private fun enqueueAll(tracks: List<CatalogTrack>, onResult: ((Boolean) -> Unit)?) {
+    /**
+     * Adds to the queue and answers whether the service did. Everything goes through the acknowledged
+     * command: sent and forgotten, an addition that failed was not said, and one that worked was not either (F-10).
+     */
+    private fun enqueueAll(tracks: List<CatalogTrack>, onResult: (Boolean) -> Unit) {
         if (tracks.isEmpty()) return
         val block = tracks.toList()
         val owner = playbackOwner()
         if (owner == null) {
-            onResult?.invoke(false)
+            onResult(false)
             return
         }
         connectController()
         var confirmed = false
-        playbackIntents.submit(owner, onFinished = { onResult?.invoke(confirmed) }) { player, current ->
+        playbackIntents.submit(owner, onFinished = { onResult(confirmed) }) { player, current ->
             if (!current()) return@submit
             check(player.isConnected)
             val access = currentPlaybackAccess(owner)
@@ -650,22 +656,13 @@ class MainActivity : ComponentActivity() {
             // Do not switch source to make an addition appear successful: that replaces playback.
             i06RequireEnqueueSource(player.currentMediaItem?.mediaId, items)
             val reply = playbackApp.accountLocalData.use(currentPlaybackAccess(owner)) {
-                if (onResult == null) {
-                    // One block; the service handles its place in the queue and empty-queue startup.
-                    player.addMediaItems(items)
-                    null
-                } else {
-                    val command = SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY)
-                    val args = Bundle().apply { putBundle(I06_QUEUE_ITEM, items.single().toBundle()) }
-                    player.sendCustomCommand(command, args)
-                }
+                // One block; the service handles its place in the queue and empty-queue startup.
+                player.sendCustomCommand(SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY), i06QueueArgs(items))
             }
-            if (reply != null) {
-                check(i06AwaitEnqueueReply(reply)) {
-                    "Queue addition rejected by playback service"
-                }
-                confirmed = true
-            }
+            confirmed = try { i06AwaitEnqueueReply(reply, items.size) }
+                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (failure: Exception) { throw I06EnqueueRejected(failure) }
+            if (!confirmed) throw I06EnqueueRejected()
         }
     }
 
