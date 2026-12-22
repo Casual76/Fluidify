@@ -64,7 +64,7 @@ class WatchState(private val file: File) {
         _current.update { held ->
             val shown = held?.clockOffsetMs
             if (held == null) null else {
-                val receipt = airPodsBatteries.accept(held.snapshot, receivedAtMs, elapsedAtMs)
+                val receipt = receiptOf(held, receivedAtMs, elapsedAtMs)
                 val displayOffset = if (shown != null && abs(estimate - shown) < CLOCK_STEP_MS) shown else estimate
                 if (displayOffset == shown && receipt == held.airPodsBatteryReceipt) held
                 else held.copy(clockOffsetMs = displayOffset, airPodsBatteryReceipt = receipt)
@@ -89,10 +89,18 @@ class WatchState(private val file: File) {
     @Synchronized fun observeAirPodsBatteryAccount(account: dev.pampa.fluidify.wear.protocol.AccountState,
         receivedAtMs: Long = System.currentTimeMillis(), elapsedAtMs: Long = android.os.SystemClock.elapsedRealtime()) {
         airPodsBatteries.observeAccount(account)
-        _current.update { held ->
-            held?.copy(airPodsBatteryReceipt = airPodsBatteries.accept(held.snapshot, receivedAtMs, elapsedAtMs))
-        }
+        _current.update { held -> held?.copy(airPodsBatteryReceipt = receiptOf(held, receivedAtMs, elapsedAtMs)) }
     }
+
+    /**
+     * The battery of the state already held, looked at again. Read when it was new, it stays read: it
+     * is judged once more only when the clock or the account under it has changed. Judged at every
+     * answer of the phone, a state more than five minutes old was thrown away, and an old reading,
+     * which is shown as one, went with it.
+     */
+    private fun receiptOf(held: ReceivedSnapshot, wallMs: Long, elapsedMs: Long): AirPodsBatteryReceipt? =
+        held.airPodsBatteryReceipt?.takeIf { it.isCurrent(wallMs, elapsedMs) }
+            ?: airPodsBatteries.accept(held.snapshot, wallMs, elapsedMs)
 
     /**
      * Takes [snapshot] if it is newer than the one held. Synchronized: the listener's thread and
