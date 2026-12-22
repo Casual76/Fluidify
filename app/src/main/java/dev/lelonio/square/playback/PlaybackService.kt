@@ -1485,6 +1485,7 @@ class PlaybackService : MediaLibraryService() {
         val silence = SoloistSilence(android.os.SystemClock::elapsedRealtime)
         songOnSoloist = null
         soloistSawNoNetwork = false
+        networkBlinked = false
         leavingUnanswered = false
         scope.launch {
             var written = -1L

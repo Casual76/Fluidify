@@ -2940,6 +2940,24 @@ class PlaybackServiceReviewTest {
         assertEquals("load 1 true 70000", handback.last())
     }
 
+    /** But one of long ago, with librespot in front, says nothing of a pause pressed on a PC now (E-7, 22/12). */
+    @Test fun aNetworkAwayBeforeSoloistCameDoesNotUndoAPause() {
+        networkHere = false
+        theServiceIsTold()
+        networkHere = true
+        theServiceIsTold()
+        leavingHome {
+            // Its next song is loading, and nothing has been heard of it since Soloist came.
+            saysPlaying(1, 60_000, "buffering")
+            pass(1, sounding = false)
+            saysPlaying(1, 60_000, "paused")
+            pass(20, sounding = false)
+            assertFalse("the pause is undone: $handback", front.playWhenReady)
+            assertTrue("$handback", handback.none { "true" in it })
+            assertNull(requests.poll())
+        }
+    }
+
     /** And one at the end of the song goes on with the next. */
     @Test fun anIdleAtTheEndOnADeadWifiGoesOnWithTheNextSong() = leavingHome {
         pass(5, sounding = true)
