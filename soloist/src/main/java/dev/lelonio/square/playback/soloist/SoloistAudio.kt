@@ -483,7 +483,7 @@ class SoloistVolumeBridge(
     private val audio: SoloistAudio,
 ) {
     private val manager = context.applicationContext.getSystemService(AudioManager::class.java)
-    private val volume = SoloistVolume(System::currentTimeMillis)
+    private val volume = SoloistVolume(android.os.SystemClock::elapsedRealtime)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var jobs: List<Job> = emptyList()
     private var observer: ContentObserver? = null
