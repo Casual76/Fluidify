@@ -2884,7 +2884,8 @@ class PlaybackService : MediaLibraryService() {
                         }
                     }
                 }
-                if (restoreQueue) restoreQueue()
+                // Without a queue to put back there may still be one chosen before the engine was up (B-9).
+                if (restoreQueue) restoreQueue() else engine.handOverToEngine()
                 observeForSaving()
                 watchConnection()
                 phoneVolume.engineIsUp()

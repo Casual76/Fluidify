@@ -2509,11 +2509,19 @@ class LibrespotPlayer(
     }
 
     /**
+     * A queue chosen here, to be played, that has not reached the engine: with
+     * nothing saved to put back there is no [awaitingEngine], and a song touched
+     * before the engine was up was refused and left loading for ever (B-9).
+     */
+    private val refusedByNoEngine: Boolean
+        get() = engineQueueStale && wantPlay && !sounding && !queueLoadPending && !isMirroring && queue.items.isNotEmpty()
+
+    /**
      * There is no engine and none is coming: a play that was waiting for it is
      * given up, with the queue still there for the next. True when there was one.
      */
     fun giveUpWaitingForEngine(): Boolean {
-        if (!awaitingEngine && !waitsForQueueLoad) return false
+        if (!awaitingEngine && !waitsForQueueLoad && !refusedByNoEngine) return false
         val wanted = wantPlay
         stopWaiting()
         return wanted
@@ -2534,10 +2542,17 @@ class LibrespotPlayer(
      *
      * Carries [wantPlay] with it, so a listener who pressed play while the app
      * was still connecting gets the track they asked for rather than a button
-     * that did nothing.
+     * that did nothing. So does one who chose a song meanwhile.
      */
     fun handOverToEngine() {
-        if (!awaitingEngine) return
+        if (!awaitingEngine) {
+            if (!refusedByNoEngine) return
+            android.util.Log.i("SquarePlayer", "the engine is up: the queue it had refused goes to it")
+            playbackState = Player.STATE_BUFFERING
+            pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
+            invalidateState()
+            return
+        }
         awaitingEngine = false
         android.util.Log.i(
             "SquarePlayer",

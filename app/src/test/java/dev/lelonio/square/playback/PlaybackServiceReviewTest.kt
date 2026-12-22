@@ -75,6 +75,9 @@ class PlaybackServiceReviewTest {
     private var networkHere = true
     private var sessionLost = false
 
+    /** No engine yet: whatever is loaded into it is refused. */
+    private var engineMissing = false
+
     /** Whether the account answers when asked who has the music, and how many times it was asked. */
     private var accountAnswers = true
     private var accountAsked = 0
@@ -108,7 +111,8 @@ class PlaybackServiceReviewTest {
         local = LibrespotPlayer(context, Looper.getMainLooper(), queue,
             onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
             onPlaybackActive = {}, onDuckReverb = {},
-            loadQueueCommand = { _, index, play, at, _, _, _ ->
+            loadQueueCommand = { _, index, play, at, _, _, nonce ->
+                check(!engineMissing) { "the engine is not running" }
                 handback += "load $index $play $at"
                 check(play || connectOwner == null) { "another device has playback" }
                 loads++
@@ -2709,4 +2713,48 @@ class PlaybackServiceReviewTest {
         assertEquals(1, local.currentMediaItemIndex)
         assertEquals(0, loads)
     }
+
+    /** B-9: the same with nothing saved, as at the first use: a song touched, and no engine to play it. */
+    @Test fun aSongChosenWithNoEngineIsGivenUpToo() {
+        engineMissing = true
+        choose()
+        assertFalse("nobody has pressed play", local.giveUpWaitingForEngine())
+        local.play()
+        main.idle()
+        assertTrue(local.isLocalPlaybackRequested)
+        assertTrue(local.giveUpWaitingForEngine())
+        assertFalse(local.playWhenReady)
+        assertEquals(Player.STATE_READY, local.playbackState)
+        assertEquals(1, local.currentMediaItemIndex)
+    }
+
+    /** B-9: the engine comes up a moment after the song was chosen: it plays, with no second Play. */
+    @Test fun aSongChosenBeforeTheEngineWasUpPlaysOnceItIs() {
+        engineMissing = true
+        choose()
+        local.play()
+        main.idle()
+        engineMissing = false
+        local.handOverToEngine()
+        main.idle()
+        assertEquals(listOf("load 1 true 1000"), handback)
+        local.handOverToEngine()
+        main.idle()
+        assertEquals("once", listOf("load 1 true 1000"), handback)
+    }
+
+    /** B-9: and one left paused meanwhile stays so. */
+    @Test fun aSongPausedBeforeTheEngineWasUpStaysPaused() {
+        engineMissing = true
+        choose()
+        local.play()
+        main.idle()
+        local.pause()
+        engineMissing = false
+        local.handOverToEngine()
+        main.idle()
+        assertFalse(handback.any { "true" in it })
+        assertFalse(local.isLocalPlaybackRequested)
+    }
+
 }
