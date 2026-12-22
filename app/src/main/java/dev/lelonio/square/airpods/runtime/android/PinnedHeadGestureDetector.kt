@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Adapted from LibrePods contributors (2025), utils/GestureDetector.kt, pinned 89356c08.
 // Same smoothing/extrema/confidence algorithm, with two bounds upstream lacks: a movement
-// older than MOVEMENT_WINDOW_MS no longer counts, and a yes or no must swing both ways.
+// older than MOVEMENT_WINDOW_MS no longer counts, and a yes or no must swing both ways, around
+// where the head was resting and not around the sensor's zero.
 // Upstream listens only while a call rings; here the sensor can stay on for a whole session,
 // where glances minutes apart would add up to a yes. Feedback/service coupling removed;
 // caller owns explicit opt-in, packet format, timing and lifecycle. Raw units; physical NV.
@@ -23,6 +24,21 @@ internal class PinnedHeadGestureDetector(private val nowMillis: () -> Long = { a
         private const val MAX_VALID_ORIENTATION_VALUE = 6000
         /** Two swings of even a slow nod fit: a whole one takes less than two seconds. */
         private const val MOVEMENT_WINDOW_MS = 2_000L
+        /** A head still for this long, within the tolerance, is at rest: longer than any glance that
+         * could be taken for half a nod. Whether the sensor itself rests at zero is not known. */
+        private const val REST_MS = 1_500L
+        private const val REST_TOLERANCE = 150.0
+    }
+
+    /** The position the head is held in, subtracted from every sample. */
+    private var restHorizontal = 0.0
+    private var restVertical = 0.0
+    private var stillHorizontal = 0.0
+    private var stillVertical = 0.0
+    private var stillSince: Long? = null
+    /** Starts over without forgetting how the head is held. */
+    fun fresh() = PinnedHeadGestureDetector(nowMillis).also {
+        it.restHorizontal = restHorizontal; it.restVertical = restVertical
     }
 
     private val horizontalBuffer = Collections.synchronizedList(ArrayList<Double>())
@@ -64,12 +80,28 @@ internal class PinnedHeadGestureDetector(private val nowMillis: () -> Long = { a
     init { repeat(3) { horizontalAvgBuffer.add(0.0); verticalAvgBuffer.add(0.0) } }
     fun processHeadOrientation(horizontal: Int, vertical: Int) {
         if (abs(horizontal) > MAX_VALID_ORIENTATION_VALUE || abs(vertical) > MAX_VALID_ORIENTATION_VALUE) return
-        horizontalBuffer.add(applySmoothing(horizontal.toDouble(), horizontalAvgBuffer))
-        verticalBuffer.add(applySmoothing(vertical.toDouble(), verticalAvgBuffer))
+        val smoothHorizontal = applySmoothing(horizontal.toDouble(), horizontalAvgBuffer)
+        val smoothVertical = applySmoothing(vertical.toDouble(), verticalAvgBuffer)
+        learnRest(smoothHorizontal, smoothVertical)
+        horizontalBuffer.add(smoothHorizontal - restHorizontal)
+        verticalBuffer.add(smoothVertical - restVertical)
         if (horizontalBuffer.size > 100) horizontalBuffer.removeAt(0)
         if (verticalBuffer.size > 100) verticalBuffer.removeAt(0)
         detectPeaksAndTroughs()
         listOf(horizontalPeaks, horizontalTroughs, verticalPeaks, verticalTroughs).forEach { while (it.size > 100) it.removeAt(0) }
+    }
+    private fun learnRest(horizontal: Double, vertical: Double) {
+        val now = nowMillis()
+        val since = stillSince
+        if (since == null || abs(horizontal - stillHorizontal) > REST_TOLERANCE || abs(vertical - stillVertical) > REST_TOLERANCE) {
+            stillHorizontal = horizontal; stillVertical = vertical; stillSince = now
+            return
+        }
+        if (now - since < REST_MS || abs(stillHorizontal - restHorizontal) <= REST_TOLERANCE &&
+            abs(stillVertical - restVertical) <= REST_TOLERANCE) return
+        // Nothing moved for longer than a gesture lasts: start over around the new position.
+        clearData()
+        restHorizontal = stillHorizontal; restVertical = stillVertical
     }
     private fun applySmoothing(newValue: Double, buffer: MutableList<Double>): Double {
         synchronized(buffer) {

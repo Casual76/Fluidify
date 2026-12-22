@@ -293,7 +293,7 @@ class AirPodsAndroidController internal constructor(
         val port: AirPodsMediaPort?, val mediaRevision: Long)
     private val headContexts = HeadGestureContextCache<HeadContext?>({ SystemClock.elapsedRealtime() })
     private fun resetHeadInput() = synchronized(headInputLock) {
-        detector = PinnedHeadGestureDetector(); gestureContext = null; lastHeadAt = 0
+        detector = detector.fresh(); gestureContext = null; lastHeadAt = 0
     }
     /** Called by the independent session worker, at most 10Hz, never by a sensor sample. */
     internal suspend fun refreshHeadContext() {
@@ -365,7 +365,7 @@ class AirPodsAndroidController internal constructor(
         val epochKey = key
         val yes = synchronized(headInputLock) {
             if ((epochKey != null && gestureContext != epochKey) || event.atMs - lastHeadAt !in 0..1_000) {
-                detector = PinnedHeadGestureDetector()
+                detector = detector.fresh()
             }
             if (epochKey != null) gestureContext = epochKey
             lastHeadAt = event.atMs
@@ -373,7 +373,7 @@ class AirPodsAndroidController internal constructor(
             val detected = detector.detect()
             // A recognition formed without a live context is consumed: it must never
             // fire later on neutral input under a different call/media context.
-            if (detected != null && input == null) detector = PinnedHeadGestureDetector()
+            if (detected != null && input == null) detector = detector.fresh()
             detected.takeIf { input != null }
         } ?: return
         key ?: return
