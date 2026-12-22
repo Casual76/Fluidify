@@ -5,17 +5,15 @@ package dev.pampa.fluidify.wear.standalone
 import android.app.Application
 import android.content.Context
 import android.os.Looper
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.google.common.util.concurrent.Futures
-import com.google.common.util.concurrent.ListenableFuture
 import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.playback.CoreHost
+import dev.lelonio.square.playback.LibrespotPlayer
+import dev.lelonio.square.playback.PlayQueue
 import dev.pampa.fluidify.wear.link.ArtStore
 import dev.pampa.fluidify.wear.playback.ActivePlayback
 import dev.pampa.fluidify.wear.protocol.AckErrors
@@ -28,7 +26,6 @@ import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,66 +34,82 @@ import org.robolectric.annotation.Config
 import java.time.Duration
 
 /**
- * The queue of the watch playing by itself, through a real Media3 session and controller. Only the
- * player behind the session, the catalogue and the engine's "connected" are stand-ins.
+ * The queue of the watch playing by itself, through a real Media3 session, controller, player and
+ * queue. Only the native engine and the catalogue are stand-ins.
  */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [36], application = Application::class)
+@Config(sdk = [36], application = LocalQueueTest.Host::class)
 class LocalQueueTest {
+    class Host : Application(), CoreHost { override val qualityIsAutomatic = false }
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val main = shadowOf(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    /** Every service start is a new, empty player, as with the real one. */
-    private class ServicePlayer : SimpleBasePlayer(Looper.getMainLooper()) {
-        var items = listOf<MediaItem>(); var index = 0; var position = 0L; var playing = false; var prepared = false
-        var shuffle = false; var repeat = Player.REPEAT_MODE_OFF
+    /**
+     * What [WatchPlaybackService] is behind its session: the real player and the real queue, new and
+     * empty at every start. Only the engine under them is a stand-in, which plays what it is given.
+     */
+    private class ServicePlayer(context: Context, private val memory: WatchQueueMemory) {
+        val queue = PlayQueue()
+        val loads = mutableListOf<List<String>>()
+        lateinit var player: LibrespotPlayer
+        private var gone = false
 
-        override fun getState(): State = State.Builder()
-            .setAvailableCommands(Player.Commands.Builder().addAllCommands().build())
-            .setPlaylist(items.mapIndexed { i, item -> MediaItemData.Builder("$i-${item.mediaId}").setMediaItem(item).setDurationUs(200_000_000).build() })
-            .setCurrentMediaItemIndex(if (items.isEmpty()) C.INDEX_UNSET else index)
-            .setContentPositionMs(position)
-            .setPlayWhenReady(playing, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
-            .setPlaybackState(if (items.isEmpty() || !prepared) Player.STATE_IDLE else Player.STATE_READY)
-            .setShuffleModeEnabled(shuffle).setRepeatMode(repeat)
-            .build()
+        init {
+            player = LibrespotPlayer(context, Looper.getMainLooper(), queue,
+                onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {}, onPlaybackActive = {}, onDuckReverb = {},
+                loadQueueCommand = { uris, index, play, position, _, _, _ ->
+                    loads += uris
+                    player.onEvent(if (play) "playing" else "paused", uris[index], position.toLong())
+                },
+                refreshRemoteState = {},
+                playCommand = { player.onEvent("playing", current(), player.currentPosition) },
+                pauseCommand = { player.onEvent("paused", current(), player.currentPosition) },
+                elsewhereCommand = { false }, elsewhereDevice = { null }, soloistDevice = { null })
+            player.shutdownEngineOnRelease = false
+            memory.serviceUp(player, queue)
+        }
 
-        override fun handleSetMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
-            // What the real player needs of an item: an address, which a controller does not hand back.
-            check(mediaItems.all { it.localConfiguration != null })
-            items = mediaItems.toList(); index = startIndex.coerceAtLeast(0); position = startPositionMs.coerceAtLeast(0)
-            return Futures.immediateVoidFuture()
-        }
-        override fun handleAddMediaItems(index: Int, mediaItems: MutableList<MediaItem>): ListenableFuture<*> {
-            items = items.take(index) + mediaItems + items.drop(index); return Futures.immediateVoidFuture()
-        }
-        override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
-            index = mediaItemIndex; position = positionMs.coerceAtLeast(0); return Futures.immediateVoidFuture()
-        }
-        override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> { playing = playWhenReady; return Futures.immediateVoidFuture() }
-        override fun handlePrepare(): ListenableFuture<*> { prepared = true; return Futures.immediateVoidFuture() }
-        override fun handleSetShuffleModeEnabled(shuffleModeEnabled: Boolean): ListenableFuture<*> { shuffle = shuffleModeEnabled; return Futures.immediateVoidFuture() }
-        override fun handleSetRepeatMode(repeatMode: Int): ListenableFuture<*> { repeat = repeatMode; return Futures.immediateVoidFuture() }
-        override fun handleRelease(): ListenableFuture<*> = Futures.immediateVoidFuture()
+        private fun current() = queue.items[queue.currentIndex].uri
 
-        fun names() = items.map { it.mediaId.substringAfterLast(':') }
+        val playing get() = player.isPlaying
+        val index get() = queue.currentIndex
+        val position get() = player.currentPosition
+        val shuffle get() = player.shuffleModeEnabled
+        val now get() = current().substringAfterLast(':')
+        fun names() = queue.items.map { it.uri.substringAfterLast(':') }
+
+        /** The engine says the song a skip chose is the one it plays. */
+        fun engineMoved() = player.onEvent("playing", current(), 0)
+
+        /** The engine is up, some time after the service. */
+        fun engineCame() = player.handOverToEngine()
+
+        fun destroy() {
+            if (gone) return
+            gone = true
+            memory.serviceDown(queue)
+            player.release()
+        }
     }
 
+    private val memory = WatchQueueMemory()
     private val players = mutableListOf<ServicePlayer>()
     private val sessions = mutableListOf<MediaSession>()
     private val player get() = players.last()
 
     private var engineUp = true
+    private val list = ('a'..'l').map { it.toString() }
     private val asked = mutableListOf<String>()
     private fun track(name: String) = CatalogTrack("spotify:track:$name", name, "Artist", durationMs = 200_000)
 
     private val local = LocalControls(context, scope, ArtStore(context),
-        offlineTracks = { uri -> if (uri == "spotify:playlist:p") listOf("a", "b", "c").map(::track) else if (uri == "spotify:track:kept") listOf(track("kept")) else emptyList() },
+        offlineTracks = { uri -> if (uri == "spotify:playlist:p") list.map(::track) else if (uri == "spotify:track:kept") listOf(track("kept")) else emptyList() },
         fullyKept = { it == "spotify:playlist:p" },
         bind = { app ->
-            players += ServicePlayer()
-            sessions += MediaSession.Builder(app, player).setId("service-${players.size}").build()
+            players += ServicePlayer(app, memory)
+            sessions += MediaSession.Builder(app, player.player).setId("service-${players.size}").build()
             MediaController.Builder(app, sessions.last().token).buildAsync()
         },
         engineConnected = { engineUp },
@@ -104,7 +117,8 @@ class LocalQueueTest {
             asked += uris
             check(engineUp) { "no session" }
             uris.map { track(it.substringAfterLast(':')) }
-        })
+        },
+        memory = memory)
     private val errors = mutableListOf<String>()
 
     init { scope.launch { local.errors.collect { errors += it } } }
@@ -113,6 +127,7 @@ class LocalQueueTest {
         local.disconnect()
         scope.cancel()
         sessions.forEach { it.release() }
+        players.forEach { it.destroy() }
     }
 
     /**
@@ -136,7 +151,7 @@ class LocalQueueTest {
 
     private fun playTheList(at: String) {
         local.playContext("spotify:playlist:p", "spotify:track:$at", label = "Lista")
-        settle { players.isNotEmpty() && player.items.isNotEmpty() && player.playing }
+        settle { players.isNotEmpty() && player.queue.items.isNotEmpty() && player.playing }
     }
 
     /** Two minutes of pause: the watch lets its player go. */
@@ -145,18 +160,23 @@ class LocalQueueTest {
         settle { !player.playing }
         main.idleFor(Duration.ofMinutes(3))
         settle { !local.isConnected }
+        // Nothing holds the service any more, and it goes.
+        sessions.last().release()
+        player.destroy()
     }
 
     private fun playAgain() {
         val before = players.size
         local.setPlaying(true)
-        settle { players.size > before && player.playing }
+        settle { players.size > before }
+        player.engineCame()
+        settle { player.playing }
     }
 
     @Test fun aSongGoesRightAfterTheOnePlaying() {
         playTheList(at = "b")
         assertTrue(add("spotify:track:x"))
-        assertEquals(listOf("a", "b", "x", "c"), player.names())
+        assertEquals(listOf("a", "b", "x") + list.drop(2), player.names())
         assertTrue(errors.isEmpty())
     }
 
@@ -164,12 +184,12 @@ class LocalQueueTest {
         playTheList(at = "a")
         assertTrue(add("spotify:track:x"))
         local.seekTo(61_000)
-        settle { player.position == 61_000L }
+        settle { player.position in 61_000L..62_000L }
         rest()
         playAgain()
-        assertEquals(listOf("a", "x", "b", "c"), player.names())
-        assertEquals("a", player.items[player.index].mediaId.substringAfterLast(':'))
-        assertEquals(61_000.0, player.position.toDouble(), 500.0)
+        assertEquals(listOf("a", "x") + list.drop(1), player.names())
+        assertEquals("a", player.now)
+        assertEquals(62_000.0, player.position.toDouble(), 1_000.0)
     }
 
     @Test fun pausedOnASongAddedByHandItGoesOnFromThere() {
@@ -177,14 +197,91 @@ class LocalQueueTest {
         assertTrue(add("spotify:track:x"))
         local.next()
         settle { player.index == 1 }
+        player.engineMoved()
+        settle { player.playing }
         local.seekTo(42_000)
-        settle { player.position == 42_000L }
+        settle { player.position in 42_000L..43_000L }
         rest()
         playAgain()
-        assertEquals("x", player.items[player.index].mediaId.substringAfterLast(':'))
-        assertEquals(42_000.0, player.position.toDouble(), 500.0)
-        assertEquals(listOf("a", "x", "b", "c"), player.names())
+        assertEquals("x", player.now)
+        assertEquals(43_000.0, player.position.toDouble(), 1_000.0)
+        assertEquals(listOf("a", "x") + list.drop(1), player.names())
         assertEquals("spotify:track:x", local.nowPlaying.value.snapshot?.track?.uri)
+    }
+
+    /** Shuffle on, a song put up next, a rest: the same order goes on, and the playlist's own is still known. */
+    @Test fun aShuffledQueueComesBackInTheOrderItWasPlayingIn() {
+        playTheList(at = "c")
+        local.setShuffle(true)
+        settle { player.queue.isShuffled }
+        local.next()
+        settle { player.index == 1 }
+        player.engineMoved()
+        settle { player.playing }
+        assertTrue(add("spotify:track:x"))
+        settle { player.names()[2] == "x" }
+        val order = player.names()
+        rest()
+        playAgain()
+        assertEquals("the order it was playing in", order, player.names())
+        assertEquals(1, player.index)
+        assertTrue(local.nowPlaying.value.snapshot!!.shuffle)
+        // The engine is handed that same order.
+        assertEquals(order, player.loads.last().map { it.substringAfterLast(':') })
+        val playing = player.now
+        local.setShuffle(false)
+        settle { !player.queue.isShuffled }
+        assertEquals("the playlist's own order", list, player.names().filter { it != "x" })
+        assertEquals(playing, player.now)
+    }
+
+    /** Two rests in a row, the second without a Play in between. */
+    @Test fun aShuffledQueueSurvivesASecondRest() {
+        playTheList(at = "a")
+        local.setShuffle(true)
+        settle { player.queue.isShuffled }
+        val order = player.names()
+        rest()
+        local.setRepeat(dev.pampa.fluidify.wear.protocol.RepeatMode.ALL)
+        settle { players.size == 2 && player.player.repeatMode == Player.REPEAT_MODE_ALL }
+        assertEquals(order, player.names())
+        main.idleFor(Duration.ofMinutes(3))
+        settle { !local.isConnected }
+        sessions.last().release(); player.destroy()
+        playAgain()
+        assertEquals(order, player.names())
+        assertEquals(Player.REPEAT_MODE_ALL, player.player.repeatMode)
+        local.setShuffle(false)
+        settle { !player.queue.isShuffled }
+        assertEquals(list, player.names())
+    }
+
+    /** Music that came from the phone is already in the phone's order: shuffle on, nothing reordered here. */
+    @Test fun shuffleOnAListAlreadyShuffledElsewhereKeepsItsOrder() {
+        val first = ServicePlayer(context, memory)
+        first.queue.replace(list.map { PlayQueue.Track("spotify:track:$it", it, "Artist", durationMs = 200_000, artworkUri = null) }, 4)
+        assertTrue(memory.save(1_000, Player.REPEAT_MODE_OFF, shuffle = true))
+        first.destroy()
+        val next = ServicePlayer(context, memory)
+        assertEquals(list, next.names())
+        assertEquals("e", next.now)
+        assertTrue(next.shuffle)
+        next.destroy()
+    }
+
+    /** Play pressed on a rested watch, before there is an engine: the queue goes over playing, once it is up. */
+    @Test fun playPressedBeforeTheEngineIsUpPlaysWhenItComes() {
+        playTheList(at = "b")
+        rest()
+        local.setPlaying(true)
+        settle { players.size == 2 }
+        settle()
+        assertTrue("nothing is given to an engine that is not there", player.loads.isEmpty())
+        assertFalse(player.playing)
+        player.engineCame()
+        settle { player.playing }
+        assertEquals("b", player.now)
+        assertEquals(1, player.loads.size)
     }
 
     @Test fun addingToARestedPlayerWakesItAndKeepsItsPlace() {
@@ -200,7 +297,7 @@ class LocalQueueTest {
         main.idleFor(Duration.ofSeconds(5))
         settle { answer.isCompleted }
         assertTrue(answer.getCompleted())
-        assertEquals(listOf("a", "b", "x", "c"), player.names())
+        assertEquals(listOf("a", "b", "x") + list.drop(2), player.names())
         assertEquals(1, player.index)
         assertTrue(errors.isEmpty())
     }
@@ -215,7 +312,7 @@ class LocalQueueTest {
         assertFalse("the player stays bound", local.isConnected)
         // And what it was woken for is not lost with it.
         playAgain()
-        assertEquals(listOf("a", "kept", "b", "c"), player.names())
+        assertEquals(listOf("a", "kept") + list.drop(1), player.names())
     }
 
     @Test fun wokenOnlyForTheShuffleItGoesBackToSleep() {
@@ -266,6 +363,7 @@ class LocalQueueTest {
         local.playContext("spotify:track:x")
         settle { players.size == 2 }
         assertTrue(asked.isEmpty())
+        player.engineCame()
         engineUp = true
         main.idleFor(Duration.ofSeconds(5))
         settle { player.playing && player.names() == listOf("x") }
@@ -277,7 +375,7 @@ class LocalQueueTest {
         engineUp = false
         assertTrue(add("spotify:track:kept"))
         assertTrue(asked.isEmpty())
-        assertEquals(listOf("a", "kept", "b", "c"), player.names())
+        assertEquals(listOf("a", "kept") + list.drop(1), player.names())
     }
 
     @Test fun anEngineThatDoesNotComeIsSaidAsThatAndNotAsNotFound() {
@@ -290,7 +388,6 @@ class LocalQueueTest {
         assertFalse(answer.getCompleted())
         assertEquals(listOf(ActivePlayback.ENGINE_FAILED), errors)
         assertFalse(AckErrors.NOT_FOUND in errors)
-        assertEquals(listOf("a", "b", "c"), player.names())
-        assertNull(player.items.firstOrNull { it.mediaId.endsWith(":x") })
+        assertEquals(list, player.names())
     }
 }

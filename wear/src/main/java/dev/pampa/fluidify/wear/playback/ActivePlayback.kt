@@ -142,11 +142,13 @@ class ActivePlayback(
         if (_mode.value == PlaybackMode.WATCH && !fromPhone) return
         watchSelectionSeq = remote.nowPlaying.value.snapshot?.seq ?: Long.MIN_VALUE
         _mode.value = PlaybackMode.WATCH
+        val phone = remote.nowPlaying.value
+        val wasPlaying = if (handoff) phone.snapshot?.takeIf { it.track != null && (it.isPlaying || it.playWhenReady) } else null
+        // The phone's music is on its way: a queue left here by a rest must not come back over it.
+        if (wasPlaying != null) local.forgetQueueAtRest()
         local.connect()
         // A start that failed before (the phone away, no network) is tried again now.
         parts.engine.requestRetry()
-        val phone = remote.nowPlaying.value
-        val wasPlaying = if (handoff) phone.snapshot?.takeIf { it.track != null && (it.isPlaying || it.playWhenReady) } else null
         moveJob?.cancel()
         moveJob = scope.launch {
             val wait = if (parts.engine.firstSignIn) FIRST_SIGN_IN_WAIT_MS else ENGINE_WAIT_MS

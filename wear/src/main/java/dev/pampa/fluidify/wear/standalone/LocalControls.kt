@@ -83,6 +83,8 @@ class LocalControls(
     private val engineConnected: () -> Boolean = { NativeBridge.isConnected },
     /** Songs read from Spotify's catalogue, which takes the engine. */
     private val catalogue: suspend (List<String>) -> List<dev.lelonio.square.data.CatalogTrack> = Catalog::tracks,
+    /** The queue of a player at rest: kept here before it is let go, put back by the next service. */
+    private val memory: WatchQueueMemory = WatchQueueMemory(),
 ) : PlaybackControls {
 
     /** How the watch appears in its own device row: the same name as in the account's list. */
@@ -124,6 +126,9 @@ class LocalControls(
     private var sleepInfo: SleepInfo? = null
     private val pending = mutableListOf<(MediaController) -> Unit>()
 
+    /** Songs waiting for the player to take them; see [addToQueue]. */
+    private val placing = mutableSetOf<CompletableDeferred<Boolean>>()
+
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = publish(player)
 
@@ -139,25 +144,6 @@ class LocalControls(
             if (sleepAtTrackEnd && playbackState == Player.STATE_ENDED) endSleep()
         }
     }
-
-    /**
-     * Where the watch's player was when it went to sleep; see [rest]. Its queue is put back from
-     * here the next time anything asks for the player.
-     */
-    private class ResumePoint(
-        /**
-         * The queue itself, songs added by hand included. It used to be read again from its playlist,
-         * which knows nothing of those: they were gone after two minutes of pause, and when the song
-         * paused was one of them nothing started at all.
-         */
-        val items: List<MediaItem>,
-        val index: Int,
-        val positionMs: Long,
-        val shuffle: Boolean,
-        val repeat: Int,
-    )
-
-    private var resume: ResumePoint? = null
 
     private val idle = Runnable { rest() }
 
@@ -235,20 +221,12 @@ class LocalControls(
             controller = built
             built.addListener(listener)
             runCatching { context.contentResolver.registerContentObserver(android.provider.Settings.System.CONTENT_URI, true, volumeObserver) }
-            val point = resume
-            resume = null
-            if (point == null) {
-                connecting = false
-                publish(built)
-                runPending(built)
-            } else {
-                // Back from a rest: the queue as it was, at the second it was left, before
-                // whatever woke it (play, most likely) runs on it.
-                restore(built, point)
-                connecting = false
-                publish(built)
-                runPending(built)
-            }
+            // Back from a rest, the service has already put the queue back as it was, at the second it
+            // was left: whatever woke it (play, most likely) runs on that.
+            memory.forget()
+            connecting = false
+            publish(built)
+            runPending(built)
             // Woken for a song in the queue, a like or the shuffle, and never played: nothing goes
             // from playing to paused then, and the engine used to stay up for good.
             if (!built.isPlaying) restLater()
@@ -259,13 +237,6 @@ class LocalControls(
         val actions = pending.toList()
         pending.clear()
         actions.forEach { it(player) }
-    }
-
-    private fun restore(player: MediaController, point: ResumePoint) {
-        player.shuffleModeEnabled = point.shuffle
-        player.repeatMode = point.repeat
-        player.setMediaItems(point.items, point.index, point.positionMs)
-        player.prepare()
     }
 
     /**
@@ -281,26 +252,17 @@ class LocalControls(
         if (current.isPlaying) return
         // Play was pressed and the song is still on its way: not a pause, but it may come to nothing.
         if (current.playWhenReady) return restLater()
-        val item = current.currentMediaItem
-        if (item == null) {
+        if (!memory.save(current.currentPosition.coerceAtLeast(0), current.repeatMode, current.shuffleModeEnabled)) {
             disconnect()
             return
         }
-        resume = ResumePoint(
-            // A controller is shown items without the address they play from, which the session wants
-            // back: it is the song's own uri (see toQueueItem).
-            items = (0 until current.mediaItemCount).map { index ->
-                current.getMediaItemAt(index).let { it.buildUpon().setUri(it.mediaId).build() }
-            },
-            index = current.currentMediaItemIndex,
-            positionMs = current.currentPosition.coerceAtLeast(0),
-            shuffle = current.shuffleModeEnabled,
-            repeat = current.repeatMode,
-        )
         Log.i(TAG, "paused for a while: letting the engine go")
         releaseController()
         // The service has been idle as long; with nothing bound it now stops, and the engine goes.
     }
+
+    /** Other music is about to play here: what was left before a rest is not coming back. */
+    fun forgetQueueAtRest() = memory.forget()
 
     /** Lets the service go; it stops on its own once nothing plays. */
     fun disconnect() {
@@ -309,7 +271,8 @@ class LocalControls(
             return
         }
         tenure++
-        resume = null
+        placing.forEach { it.complete(false) }
+        memory.forget()
         releaseController()
         _nowPlaying.value = NowPlaying(null, LinkStatus.CONNECTED)
     }
@@ -333,7 +296,6 @@ class LocalControls(
 
     /** Stops for good: what plays stops, the controller goes and so does the service, now. */
     fun stop() {
-        resume = null
         controller?.let {
             it.pause()
             it.clearMediaItems()
@@ -348,7 +310,6 @@ class LocalControls(
      * controller.pause() can already target that remote consumer through a Connect projection.
      */
     fun stopAfterTransfer() {
-        resume = null
         pending.clear()
         disconnect()
         runCatching { context.stopService(android.content.Intent(context, WatchPlaybackService::class.java)) }
@@ -427,8 +388,6 @@ class LocalControls(
             it.lastContext = contextUri
             it.lastContextLabel = label
         }
-        // Something new to play: what was left before a rest is not coming back.
-        resume = null
         val asked = tenure
         scope.launch {
             val loaded = loadTracks(contextUri)
@@ -442,6 +401,8 @@ class LocalControls(
             val items = tracks.map { it.toQueueItem(contextUri = contextUri, asContext = true, contextLabel = label) }
             val start = startTrackUri?.let { uri -> tracks.indexOfFirst { it.uri == uri } }?.takeIf { it >= 0 }
                 ?: if (shuffle) tracks.indices.random() else 0
+            // Something new to play: what was left before a rest is not coming back.
+            memory.forget()
             withController {
                 it.shuffleModeEnabled = shuffle
                 it.setMediaItems(items, start, 0)
@@ -511,13 +472,13 @@ class LocalControls(
             _errors.tryEmit(dev.pampa.fluidify.wear.protocol.AckErrors.NOT_FOUND)
             return false
         }
-        val placed = CompletableDeferred<Unit>()
+        val placed = CompletableDeferred<Boolean>().also { placing += it }
         val place: (MediaController) -> Unit = {
             it.addMediaItem((it.currentMediaItemIndex + 1).coerceAtMost(it.mediaItemCount), track.toQueueItem(playNext = true))
-            placed.complete(Unit)
+            placed.complete(true)
         }
         withController(place)
-        val done = withTimeoutOrNull(ENGINE_WAKE_MS) { placed.await() } != null
+        val done = try { withTimeoutOrNull(ENGINE_WAKE_MS) { placed.await() } == true } finally { placing -= placed }
         if (!done) {
             // Not later either, after having said it did not.
             pending -= place
