@@ -413,6 +413,28 @@ class LocalQueueTest {
         assertTrue(errors.isEmpty())
     }
 
+    /** Play on a song that never comes: waited for a while, then the watch rests, and the song is there to play. */
+    @Test fun aSongThatNeverComesIsNotWaitedForAllNight() {
+        playTheList(at = "b")
+        rest()
+        local.setPlaying(true)
+        settle { players.size == 2 }
+        // No engine, or no network: nothing is ever heard.
+        main.idleFor(Duration.ofMinutes(8))
+        settle()
+        assertTrue("given up too soon", local.isConnected)
+        main.idleFor(Duration.ofMinutes(5))
+        settle()
+        assertFalse("still waiting", local.isConnected)
+        val shown = local.nowPlaying.value.snapshot!!
+        assertEquals("spotify:track:b", shown.track?.uri)
+        assertFalse("the button says it plays", shown.playWhenReady)
+        assertEquals(list.size, local.queue().total)
+        sessions.last().release(); player.destroy()
+        playAgain()
+        assertEquals("b", player.now)
+    }
+
     @Test fun wokenOnlyForTheShuffleItGoesBackToSleep() {
         playTheList(at = "a")
         rest()
