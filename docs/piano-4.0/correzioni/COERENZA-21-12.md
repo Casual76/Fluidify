@@ -35,6 +35,7 @@ Prove: `ui/components/CollectionContextActionsTest`, `ui/search/SearchLongPressT
 | F-1 | La guida presentava la chiave personale come necessaria; «Salta» chiudeva tutto | I due passi dicono «Facoltativo» e hanno «Salta questo passaggio», che porta all'ultima pagina. Indietro torna a dove si era | `ui/onboarding/OnboardingScreen.kt` | `ui/onboarding/OnboardingKeyStepTest` |
 | F-3 | «Rimuovi tutti i download» lasciava acceso «Brani che ti piacciono offline»: tornavano tutti | Prima spegne l'interruttore (e ferma anche una sincronizzazione già partita), poi svuota. La conferma lo dice | `download/RemoveAllDownloads.kt` | `download/RemoveAllDownloadsTest` |
 | F-4 | «Qualità degli effetti» regolava velocità e tono, che non hanno più comandi | Sezione tolta con tutto il codice di velocità, tono e riverbero, e la libreria Bungee | sotto | `playback/MediaBrowseTreeTrustTest`, `ui/settings/SettingsPagesUiTest` |
+| F-5 (solo il segno) | Nel lettore era previsto «Bit-perfect», che non poteva mai comparire | Tolto. La riga nelle impostazioni resta: dice il vero e spiega perché | `ui/player/SoloistBadge.kt`, `soloist/…/SoloistScreens.kt` | `SoloistScreensTest` |
 | F-6 | 6 permessi su 12 | L'elenco è quello vero della richiesta, con una frase per ognuno; una nota spiega l'accesso principale | `ui/settings/SettingsScreen.kt` | `ui/settings/SpotifyPermissionsUiTest` |
 | F-10 | «Aggiungi alla coda» non diceva niente | «Aggiunto alla coda» quando il servizio conferma tutto il blocco; se non riesce lo dice, senza dare la colpa alla rete | `ui/MainActivity.kt`, `playback/I06PlaybackIngress.kt`, `playback/MediaBrowseTree.kt` | `playback/I06MediaBrowseIngressTest` |
 | F-11 | Otto azioni fallivano in silenzio | Ognuna ha un avviso; il link di un brano ha anche «Riprova» | `ui/MainViewModel.kt`, `ui/SquareApp.kt`, `ui/library/PlaylistScreen.kt`, `ui/player/JamSection.kt` | `ui/library/PlaylistAnswersUiTest` (riga senza rete); le altre senza prova |
@@ -43,9 +44,10 @@ Prove: `ui/components/CollectionContextActionsTest`, `ui/search/SearchLongPressT
 | F-14, G1-06, G3-03, G3-21 | «Esci» accanto a «Riprova», subito e senza chiedere | In Home e Libreria c'è «Impostazioni»; in Impostazioni «Esci» e «Scollega» chiedono e dicono che cosa si perde | `ui/home`, `ui/library`, `ui/settings` | `ui/TransientSettingsEntryTest`, `ui/settings/AskedActionsUiTest`, `SettingsPagesUiTest` |
 | G3-04 | «Tieni sull'orologio» spento cancellava subito i brani | Se l'orologio ne ha già, chiede, con il dialogo dei download | `ui/MainViewModel.kt`, `ui/RootMenus.kt` | `ui/settings/AskedActionsUiTest` (la regola) |
 | F-15 | Togliere dalla coda e cancellare le ricerche: per sempre | Subito, con «Annulla». Il brano torna al suo posto anche se la coda è andata avanti (limiti sotto, CB-2) | `playback/QueuePutBack.kt`, `ui/search/HistoryRemoval.kt` | `playback/QueuePutBackTest`, `playback/SoloistQueueRoadTest`, `ui/search/SearchHistoryUiTest` |
+| F-15, foglio delle playlist | Togliere un brano da «Brani che ti piacciono» si poteva rimediare solo ritrovando la riga | «Rimosso da…» ha «Annulla». Rimesso, il brano è il primo della lista, come fa Spotify | `ui/player/AddToPlaylistSheet.kt` | `ui/library/I09CollectionSearchUiTest` |
 | F-16 | Senza rete, «controlla il link» | Il link sbagliato e la rete assente hanno due frasi | `ui/MainViewModel.kt`, `ui/components/FriendsPanel.kt` | `ui/player/DeviceAndJamWordsTest` |
 | F-19 | Due sezioni «Qualità audio» con Soloist | La seconda è «Qualità del player di Fluidify» | `ui/settings/SettingsScreen.kt` | senza prova |
-| F-20 | Toccando Casuale, dalla notifica spariva Radio | Ogni comando ridisegna i tasti giusti per chi li mostra | `playback/MediaBrowseTree.kt` | `playback/MediaBrowseTreeTrustTest` |
+| F-20 | Toccando Casuale, dalla notifica spariva Radio | Superata dal lettore: la notifica ha Casuale e Ripeti, senza Radio, e restano quelli | `playback/MediaBrowseTree.kt` | `playback/Lettore2112NotificationTest` |
 | F-21 | «Scegli prima una coppia» non portava da nessuna parte | Il messaggio e la riga portano a «Collega AirPods», che è anche nella pagina principale quando le AirPods non rispondono | `ui/airpods/*` | `ui/airpods/AirPodsSetupWayTest` |
 | F-22 | «CAST_VIDEO», «AVR» | Computer, Telefono, TV, Altoparlante… | `ui/player/DevicePicker.kt` | `ui/player/DeviceAndJamWordsTest` |
 | F-23 | «La barra si ritira» senza effetto sugli schermi larghi | Su quelle finestre lo dice | `ui/settings/GlassSettings.kt` | `SettingsPagesUiTest` |
@@ -130,16 +132,27 @@ riverbero: tolti con lui. La prova del tasto Pausa della playlist controlla ora 
   fra quelli messi in coda a mano, e l'app dice «è di nuovo in coda, ma non dov'era».
 - **Casuale acceso** (CB-9): il brano torna al suo posto, ma spegnendo Casuale si trova in fondo alla playlist.
 
+## L'unione col ramo principale (22 dicembre)
+
+Portato dentro `t3/fluidify-4` con orologio, AirPods, riproduzione e lettore. Conflitti in dodici file.
+
+- **Vale la base** per la musica su un altro dispositivo, il widget, la pausa detta dal lettore quando il motore tace e la
+  ripartenza di Soloist.
+- **Vale questo ramo** per la rimozione di velocità, tono, riverbero e qualità, «Annulla» nella coda e il conteggio vero
+  di «Aggiungi alla coda».
+- **Aggiungere alla coda mentre Soloist si ricollega.** Con la lista dell'app il brano c'è subito e l'app dice
+  «Aggiunto»; Soloist lo riceve al ritorno, una volta sola. Con la lista di Soloist si aspetta il ritorno per 4,5 secondi:
+  dopo, l'app dice che non è riuscito, e il brano non parte più tardi per conto suo.
+- **Orologio.** Tolto il costruttore provvisorio di `LibrespotPlayer`. La presenza della rete è quella dell'orologio
+  (`app.standalone.network.route`): su un Wi-Fi chiesto apposta, un brano non caricato si richiede subito.
+- **Menu nella coda (F-9).** La pressione lunga su un brano della coda apre lo stesso menu di ogni lista, nel lettore e nel
+  pannello del tablet. «Riproduci» va a quella riga, senza sostituire la coda. «Vai all'album» e «Vai all'artista»
+  chiudono prima il lettore. La riga non ha «…»: in fondo ci sono già la X e la maniglia.
+
 ## Lasciato ad altri
 
-- **Orologio**: `WatchPlaybackService` costruisce ancora `LibrespotPlayer` con tre funzioni vuote, per velocità e
-  riverbero. Il modulo `wear` non era da toccare, quindi `LibrespotPlayer` accetta anche quella forma: si toglie alla
-  prossima modifica dell'orologio.
-- **F-5** (segno «Bit-perfect» del lettore) e **F-15 nel foglio delle playlist** («Annulla» quando si toglie un preferito):
-  sono in `ui/player`, dove lavora il ramo `t3/fluidify-lettore-21-12`. Lì resta anche `PlayerState.pitch`, che non
-  serve più a niente.
 - **Testi esistenti da correggere** (ramo dei testi): `soloist_effects_off` parla ancora di velocità, tono e riverbero.
-  Senza più uso: le stringhe `effect_quality*`.
+  Senza più uso: `effect_quality*`, `needs_your_app`, `soloist_badge_bit_perfect`.
 - **«Condividi» nella barra di «File del telefono»**: è nella testata di `PlaylistScreen.kt`, che verrà rifatta.
 
 ## Da guardare sul telefono
@@ -154,8 +167,11 @@ riverbero: tolti con lui. La prova del tasto Pausa della playlist controlla ora 
 7. Notifica: dopo l'unione col lettore, Casuale e Ripeti (scelta di Alessio), anche dopo averli toccati.
    Con un DAC USB e Soloist, un brano a 44,1 kHz: il DAC deve segnare 44,1.
 8. Scollegare e ricollegare la chiave, annullando a metà.
-9. Riquadro rapido AirPods: il nome della modalità cambia dopo il tocco.
-10. Guida iniziale senza accesso, in chiaro e in scuro.
+9. Coda, nel lettore e nel pannello del tablet: pressione lunga su un brano, «Vai all'album», «Aggiungi a una playlist»
+   (il foglio deve stare sopra il lettore) e «Riproduci».
+10. Foglio delle playlist: togliere un brano dai preferiti, poi «Annulla».
+11. Riquadro rapido AirPods: il nome della modalità cambia dopo il tocco.
+12. Guida iniziale senza accesso, in chiaro e in scuro.
 
 ## Le corse
 
