@@ -32,6 +32,8 @@ class DeviceAndJamWordsTest {
         // The engine's spelling, and the Web API's.
         assertEquals(R.string.device_kind_tv, deviceKindName("CAST_VIDEO"))
         assertEquals(R.string.device_kind_tv, deviceKindName("CastVideo"))
+        assertEquals(R.string.device_kind_tv, deviceKindName("STB"))
+        assertEquals("the same picture as a television", iconFor("TV").name, iconFor("STB").name)
         assertEquals(R.string.device_kind_speaker, deviceKindName("AVR"))
         assertEquals(R.string.device_kind_speaker, deviceKindName("AUDIO_DONGLE"))
         assertEquals(R.string.device_kind_phone, deviceKindName("Smartphone"))

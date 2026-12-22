@@ -314,8 +314,9 @@ internal fun deviceKindName(type: String): Int = when (deviceKind(type)) {
     "computer", "chromebook" -> R.string.device_kind_computer
     "smartphone" -> R.string.device_kind_phone
     "tablet" -> R.string.device_kind_tablet
-    "speaker", "avr", "stb", "audiodongle", "castaudio", "homething" -> R.string.device_kind_speaker
-    "tv", "castvideo" -> R.string.device_kind_tv
+    "speaker", "avr", "audiodongle", "castaudio", "homething" -> R.string.device_kind_speaker
+    // STB is the box under the television.
+    "tv", "castvideo", "stb" -> R.string.device_kind_tv
     "automobile", "carthing" -> R.string.device_kind_car
     "smartwatch" -> R.string.device_kind_watch
     "gameconsole" -> R.string.device_kind_console
@@ -325,10 +326,10 @@ internal fun deviceKindName(type: String): Int = when (deviceKind(type)) {
 /** The engine spells it CAST_VIDEO, the Web API CastVideo. */
 private fun deviceKind(type: String) = type.lowercase().replace("_", "")
 
-private fun iconFor(type: String): androidx.compose.ui.graphics.vector.ImageVector =
+internal fun iconFor(type: String): androidx.compose.ui.graphics.vector.ImageVector =
     when (deviceKind(type)) {
         "computer" -> PhosphorIcons.Regular.Desktop
         "smartphone", "tablet" -> PhosphorIcons.Regular.DeviceMobile
-        "tv", "castvideo" -> PhosphorIcons.Regular.Television
+        "tv", "castvideo", "stb" -> PhosphorIcons.Regular.Television
         else -> PhosphorIcons.Regular.SpeakerHifi
     }
