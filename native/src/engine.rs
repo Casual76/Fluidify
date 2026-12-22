@@ -785,7 +785,8 @@ fn session_ready() -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<
                     log::warn!("no session after {SESSION_WAIT:?}; loading against what there is");
                 } else if !chosen_lately() {
                     let _ = tokio::time::timeout(ACCOUNT_WAIT, crate::remote::word_after(said)).await;
-                    if crate::remote::another_device().is_some() {
+                    // One that is only paused there has nothing to lose (C-5).
+                    if crate::remote::another_device().is_some_and(|(_, playing)| playing) {
                         log::info!("another device took the music while this song waited: leaving it there");
                         let _ = with_engine(|engine| engine.player.stop());
                         return None;
@@ -3257,6 +3258,15 @@ pub fn elsewhere_active() -> bool {
     elsewhere_device().is_some()
 }
 
+/// Whether music is coming out of the device [`elsewhere_active`] is about.
+///
+/// Spotify leaves the account with a device long after it was paused there. A
+/// play pressed on this phone takes nothing away from anybody then, and it used
+/// to be ignored (C-5).
+pub fn elsewhere_plays() -> bool {
+    elsewhere_active() && crate::remote::active_plays()
+}
+
 /// The device [`elsewhere_active`] says has the account's playback, by its
 /// Connect id, from the one reading that answer comes from.
 ///
@@ -3335,8 +3345,8 @@ pub fn play() -> EngineResult<()> {
     // arrives then is Android's, not the listener's: focus coming back, a
     // service waking. The listener's own play is sent to the device that is
     // actually playing, by the app, and never reaches this.
-    if soloist_active() || elsewhere_active() {
-        log::info!("play: another device has playback, ignoring");
+    if soloist_active() || elsewhere_plays() {
+        log::info!("play: another device is playing, ignoring");
         return Ok(());
     }
     // A device that is there but does not know the track is told first, so

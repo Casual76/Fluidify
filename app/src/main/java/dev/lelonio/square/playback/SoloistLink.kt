@@ -85,7 +85,11 @@ class SoloistLink(
     private val accountConfirmed: () -> Boolean = { Soloist.get(context).engine.accountConfirmed() },
     /** Whether another device has the account's music, neither librespot here nor Soloist (its id). */
     internal val anotherDevice: (String?) -> Boolean = RemoteConnect::anotherDeviceNow,
+    private val elsewherePlays: () -> Boolean = { NativeBridge.playbackElsewherePlays },
 ) {
+    /** The same, and music is coming out of it: the only one this phone gives way to (C-5). */
+    internal fun anotherDevicePlays(localDevice: String?): Boolean = anotherDevice(localDevice) && elsewherePlays()
+
     val soloist: Soloist by lazy { Soloist.get(context) }
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _playsNow = MutableStateFlow(false)

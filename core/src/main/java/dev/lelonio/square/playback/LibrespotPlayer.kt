@@ -113,6 +113,8 @@ class LibrespotPlayer(
     private val accountAnew: suspend () -> Boolean = { AccountWord.anew() },
     /** Tells the engine that the listener chose something here (engine::listener_chose). Seam for the tests. */
     private val listenerChose: () -> Unit = { NativeBridge.listenerChose() },
+    /** Whether music is coming out of [elsewhereDevice], and not only its name on the account. Seam for the tests. */
+    private val elsewherePlays: () -> Boolean = { NativeBridge.playbackElsewherePlays },
 ) : SimpleBasePlayer(looper), NativeEvents {
 
     /** Revokes a deferred load when the queue is replaced, cleared or stopped. */
@@ -1501,7 +1503,8 @@ class LibrespotPlayer(
         val permit = runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture() }.getOrNull() ?: return false
         return runCatching {
             permit.dispatch {
-                dev.lelonio.square.data.RemoteConnect.isAnotherDevice(elsewhereDevice(), soloistDevice())
+                // One that was paused there has nothing to lose, and a Play pressed here gets its music (C-5).
+                dev.lelonio.square.data.RemoteConnect.isAnotherDevice(elsewhereDevice(), soloistDevice()) && elsewherePlays()
             }
         }.getOrDefault(false)
     }
@@ -1675,7 +1678,8 @@ class LibrespotPlayer(
             queue.currentIndex < queue.items.lastIndex
         ) {
             passedOne = true
-            requestSkipTo(queue.currentIndex + 1, 0L)
+            // Nobody asked for the next one now: a PC that plays keeps its music.
+            if (musicElsewhere()) leaveTheMusicElsewhere() else requestSkipTo(queue.currentIndex + 1, 0L)
             return
         }
         if (online && failures < TRIES_PER_SONG) handler.postDelayed(retryLoad, SECOND_TRY_MS) else askLater()
@@ -1686,7 +1690,8 @@ class LibrespotPlayer(
     private fun passUnplayable() {
         val next = queue.currentIndex + 1
         when {
-            ++unplayable >= queue.items.size -> endOfQueue()
+            musicElsewhere() -> leaveTheMusicElsewhere()
+            unplayable >= queue.items.size -> nothingPlayable()
             next <= queue.items.lastIndex -> requestSkipTo(next, 0L)
             repeatMode == Player.REPEAT_MODE_ALL -> requestSkipTo(0, 0L)
             else -> nothingPlayable()
@@ -2823,24 +2828,46 @@ class LibrespotPlayer(
     /**
      * Moves to the next track with no Connect device to do it.
      *
+     * Loading a song makes this phone the device that plays, and takes the
+     * account's music with it. Playing from a file while the session was away
+     * takes nothing from anybody; the song after it stopped a PC that had begun
+     * meanwhile, and nobody had asked for it now (C-4). So with a session
+     * there, and another device playing by the account's word, the account is
+     * asked again, for that word may be from before. If it is so the music
+     * stays there, and the next song waits here for Play.
+     */
+    private fun advanceOffline() {
+        if (deviceGone || !musicElsewhere()) return goOnTo(nextOffline())
+        scope.launch {
+            val answered = accountAnew()
+            // Something was chosen meanwhile, or paused.
+            if (released || !wantPlay || !trackEnded) return@launch
+            val next = nextOffline()
+            if (next == null || !answered || !musicElsewhere()) return@launch goOnTo(next)
+            leaveTheMusicElsewhere()
+            queue.currentIndex = next
+            trackEnded = false
+            positionMs = 0
+            playWhenReady = false
+            playbackState = Player.STATE_READY
+            engineQueueStale = true
+            invalidateState()
+        }
+    }
+
+    /** The end of the queue, with nothing to repeat: stopped rather than left buffering on a track that already finished. */
+    private fun goOnTo(next: Int?) = if (next != null) requestSkipTo(next, 0L) else endOfQueue()
+
+    /**
      * Repeat is honoured here rather than left to the engine for the same
      * reason the advance is: repeat lives in the Connect state, and offline
      * there is none. What the listener set on the button is what happens.
      */
-    private fun advanceOffline() {
-        if (repeatMode == Player.REPEAT_MODE_ONE) {
-            requestSkipTo(queue.currentIndex, 0L)
-            return
-        }
-        val next = queue.currentIndex + 1
-        when {
-            next <= queue.items.lastIndex -> requestSkipTo(next, 0L)
-            repeatMode == Player.REPEAT_MODE_ALL && queue.items.isNotEmpty() ->
-                requestSkipTo(0, 0L)
-            // The end of the queue, with nothing to repeat. Stopped rather than
-            // left buffering on a track that already finished.
-            else -> endOfQueue()
-        }
+    private fun nextOffline(): Int? = when {
+        repeatMode == Player.REPEAT_MODE_ONE -> queue.currentIndex
+        queue.currentIndex < queue.items.lastIndex -> queue.currentIndex + 1
+        repeatMode == Player.REPEAT_MODE_ALL && queue.items.isNotEmpty() -> 0
+        else -> null
     }
 
     /** Whether the song on screen, when it ends by itself, gives way to a different one: nothing else can fade in under it. */

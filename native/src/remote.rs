@@ -74,7 +74,7 @@ pub fn another_device() -> Option<(String, bool)> {
     if SIBLING.lock().is_ok_and(|sibling| *sibling == active) {
         return None;
     }
-    Some((active, cluster.player_state.is_playing && !cluster.player_state.is_paused))
+    Some((active, plays(cluster)))
 }
 
 /// Forgets the last cluster. Called when the engine goes away.
@@ -192,6 +192,15 @@ pub fn elsewhere_device() -> Option<String> {
         return None;
     }
     named_elsewhere(cluster, &device_id().ok()?)
+}
+
+/// Whether music is coming out of the account's active device, by the account's word.
+pub fn active_plays() -> bool {
+    CLUSTER.lock().is_ok_and(|guard| guard.as_ref().is_some_and(plays))
+}
+
+fn plays(cluster: &Cluster) -> bool {
+    cluster.player_state.is_playing && !cluster.player_state.is_paused
 }
 
 /// The cluster's active device, unless it is none or `own`.

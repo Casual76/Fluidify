@@ -964,6 +964,15 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativePla
     engine::elsewhere_active() as jboolean
 }
 
+/// Whether music is coming out of that device; see engine::elsewhere_plays.
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativePlaybackElsewherePlays(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    engine::elsewhere_plays() as jboolean
+}
+
 /// The listener chose something to hear on this phone; see engine::listener_chose.
 #[no_mangle]
 pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeListenerChose(

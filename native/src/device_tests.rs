@@ -262,6 +262,9 @@ fn a_song_that_waited_for_the_network_leaves_the_music_to_a_pc() {
     // Soloist on this same phone is no other device.
     crate::remote::set_sibling("soloist".into());
     assert!(after("soloist", true));
+    // Nor is one that the account still names, paused there a while ago (C-5).
+    crate::remote::set_sibling(String::new());
+    assert!(after("pc", false), "nobody is listening to the PC");
     // Nor is the PC in the way of a song chosen here a moment ago.
     engine::listener_chose();
     assert!(after("pc", true), "a tap on this phone is a choice");

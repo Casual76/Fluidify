@@ -395,6 +395,14 @@ object NativeBridge {
         get() = runCatching { nativePlaybackElsewhereDevice() }.getOrNull()?.takeIf { it.isNotEmpty() }
 
     /**
+     * Whether music is coming out of the device [playbackElsewhere] is about.
+     * Spotify goes on naming one that was paused long ago. True when it cannot
+     * be known, so that nobody's music is taken away by mistake.
+     */
+    val playbackElsewherePlays: Boolean
+        get() = runCatching { nativePlaybackElsewherePlays() }.getOrDefault(true)
+
+    /**
      * Republishes the queue as the playlist it came from.
      *
      * For the moment before playback is handed to another device: a queue sent
@@ -851,6 +859,7 @@ object NativeBridge {
     private external fun nativeQueueForEdit(): String
     private external fun nativePlaybackElsewhere(): Boolean
     private external fun nativePlaybackElsewhereDevice(): String
+    private external fun nativePlaybackElsewherePlays(): Boolean
     private external fun nativePublishContext(positionMs: Int): Boolean
     private external fun nativeResumeHere(contextUri: String, trackUri: String, positionMs: Int)
     private external fun nativeTakeOver()

@@ -76,6 +76,9 @@ class PlaybackServiceReviewTest {
     private var pauses = 0
     private var reclaims = 0
     private var connectOwner: String? = null
+
+    /** Whether music is coming out of [connectOwner], or it was only paused there. */
+    private var ownerPlays = true
     private var networkHere = true
     private var sessionLost = false
 
@@ -131,7 +134,7 @@ class PlaybackServiceReviewTest {
             elsewhereCommand = { connectOwner != null }, elsewhereDevice = { connectOwner },
             takeOverCommand = { reclaims++; handback += "takeOver" },
             networkPresent = { networkHere }, sessionLost = { sessionLost },
-            accountAnew = ::account, listenerChose = {},
+            accountAnew = ::account, listenerChose = {}, elsewherePlays = { ownerPlays },
         ).also { it.shutdownEngineOnRelease = false }
         ReflectionHelpers.setField(service, "container", app)
         ReflectionHelpers.setField(service, "playbackStore", store)
@@ -250,7 +253,8 @@ class PlaybackServiceReviewTest {
     private fun observeSoloist(accountConfirmed: () -> Boolean = { true }) {
         context.applicationInfo.nativeLibraryDir = context.cacheDir.resolve("fixture-native").absolutePath
         link = SoloistLink(context, isDownloaded = { false }, offline = { false }, accountConfirmed = accountConfirmed,
-            anotherDevice = { localDevice -> RemoteConnect.isAnotherDevice(activeDevice, localDevice) })
+            anotherDevice = { localDevice -> RemoteConnect.isAnotherDevice(activeDevice, localDevice) },
+            elsewherePlays = { ownerPlays })
         ReflectionHelpers.setField(service, "soloistLink\$delegate", lazyOf(link))
         ReflectionHelpers.setField(link, "decision", EngineDecision(SoloistEngineChoice.SOLOIST))
         ReflectionHelpers.setField(link, "sender", object : SoloistQueueSender {
@@ -2670,8 +2674,10 @@ class PlaybackServiceReviewTest {
             onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {}, onPlaybackActive = {}, onDuckReverb = {},
             loadQueueCommand = { _, index, play, at, _, _, _ -> asked += "load $index $play $at" },
             playCommand = {}, pauseCommand = {}, refreshRemoteState = {},
-            queueIsAdopted = { false }, nativeQueueSnapshot = { "{}" }, elsewhereCommand = { false },
-            elsewhereDevice = { null }, takeOverCommand = {},
+            queueIsAdopted = { false }, nativeQueueSnapshot = { "{}" }, elsewhereCommand = { connectOwner != null },
+            elsewhereDevice = { connectOwner }, takeOverCommand = {},
+            networkPresent = { networkHere }, sessionLost = { sessionLost }, accountAnew = ::account, listenerChose = {},
+            elsewherePlays = { ownerPlays },
         ).also { it.shutdownEngineOnRelease = false }
         try {
             player.setMediaItems(tracks.map { it.toQueueItem() }, 0, 0L)
@@ -2821,6 +2827,52 @@ class PlaybackServiceReviewTest {
         main.idle()
         player.isRefused()
         assertEquals(1, player.currentMediaItemIndex)
+    }
+
+    /** C-4: played from a file with the session away, and a PC begins. The song after it is not to stop the PC. */
+    @Test fun theNextSongIsNotPutOverAPcsMusic() = withoutADevice { player, asked ->
+        player.onEvent("playing", player.currentMediaItem!!.mediaId, 0L)
+        main.idle()
+        asked.clear()
+        connectOwner = "pc"
+        accountAsked = 0
+        player.onEvent("end_of_track", player.currentMediaItem!!.mediaId, 0L)
+        main.idleFor(Duration.ofMinutes(10))
+        assertEquals("the PC was stopped", emptyList<Any>(), asked)
+        assertEquals("by an answer of now", 1, accountAsked)
+        assertFalse(player.playWhenReady)
+        assertEquals("the next one waits for Play", 1, player.currentMediaItemIndex)
+        // Whoever presses Play here gets the music, once the PC is done with it or not.
+        connectOwner = null
+        player.play()
+        main.idle()
+        assertEquals(1, asked.size)
+    }
+
+    /** C-4, the other side: paused there, or named by an account that does not answer, the PC keeps nothing. */
+    @Test fun theNextSongGoesOnWhenNobodyIsListeningToThePc() {
+        for (paused in listOf(true, false)) withoutADevice { player, asked ->
+            player.onEvent("playing", player.currentMediaItem!!.mediaId, 0L)
+            main.idle()
+            asked.clear()
+            connectOwner = "pc"
+            ownerPlays = !paused
+            accountAnswers = paused
+            player.onEvent("end_of_track", player.currentMediaItem!!.mediaId, 0L)
+            main.idleFor(Duration.ofSeconds(10))
+            assertEquals("paused=$paused", 1, asked.size)
+            assertEquals(1, player.currentMediaItemIndex)
+        }
+    }
+
+    /** C-5: the account still names a PC that was paused: a song chosen here, and waited for, plays here. */
+    @Test fun aPausedPcDoesNotKeepTheMusic() {
+        failToLoad()
+        connectOwner = "pc"
+        ownerPlays = false
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals(listOf("load 1 true 1000"), handback)
     }
 
     /** What the engine says when it takes a load: whose request it is, and that it sounds. */

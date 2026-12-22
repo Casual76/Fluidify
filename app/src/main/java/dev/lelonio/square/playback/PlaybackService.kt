@@ -1089,7 +1089,7 @@ class PlaybackService : MediaLibraryService() {
                     return@runCurrent
                 }
                 if (player !== expected) return@runCurrent
-                val elsewhere = soloistLink.anotherDevice(expected.localDevice)
+                val elsewhere = soloistLink.anotherDevicePlays(expected.localDevice)
                 reason?.let(::noteReturn)
                 android.util.Log.w(TAG, "S2 return selection to librespot, elsewhere=$elsewhere")
                 pendingSoloistTransfer = false
@@ -1483,7 +1483,7 @@ class PlaybackService : MediaLibraryService() {
                 written = heard
                 // A PC may have the music by now: then it stays there, and this phone shows it.
                 if (network && front.waitsToResume && accountSaidSince(gapAt)) {
-                    if (soloistLink.anotherDevice(front.localDevice)) leaveSilentSoloist(front, forCopy = false)
+                    if (soloistLink.anotherDevicePlays(front.localDevice)) leaveSilentSoloist(front, forCopy = false)
                     else front.resumeStarved()
                 }
                 // Nobody says that a song on repeat has started over: its place does.
@@ -1520,7 +1520,7 @@ class PlaybackService : MediaLibraryService() {
         accountLifecycle.runCurrent(ticket) {
             // A pause, a call or another choice may have come while waiting for the lock.
             if (player !== front || !front.playbackRequested || front.awaitingFocusResume) return@runCurrent
-            val elsewhere = soloistLink.anotherDevice(front.localDevice)
+            val elsewhere = soloistLink.anotherDevicePlays(front.localDevice)
             val song = front.currentMediaItem?.mediaId
             noteReturn((if (forCopy) "no more music, using download" else "silent") + " network=${soloistLink.networkPresent}")
             pendingSoloistTransfer = false
