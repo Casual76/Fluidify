@@ -1141,6 +1141,8 @@ class PlaybackService : MediaLibraryService() {
         val count: Int,
         val queueRevision: Long,
         val command: Long,
+        /** Which round of the song on «repeat one» (LibrespotPlayer.turn). */
+        val turn: Int,
     )
     private data class SoloistTrial(val selection: SoloistSelection, val candidate: SoloistPlayer, val device: String?)
     private var cleaningSource: LibrespotPlayer? = null
@@ -1168,7 +1170,7 @@ class PlaybackService : MediaLibraryService() {
     // A song changes neither player nor quality halfway because of the network
     // (21/12, Alessio): the one that was playing it takes it to its end.
     private data class SoloistSong(val uri: String?, val turn: Int, val choice: SoloistDownloads?)
-    private data class LibrespotSong(val uri: String, val choice: SoloistDownloads?)
+    private data class LibrespotSong(val uri: String, val turn: Int?, val choice: SoloistDownloads?)
 
     /** The song Soloist is playing by right: the network and the choices allowed it when it began. */
     private var songOnSoloist: SoloistSong? = null
@@ -1183,15 +1185,16 @@ class PlaybackService : MediaLibraryService() {
     private var awaySinceNetwork = false
 
     private fun endsOnLibrespot(uri: String?) {
-        songOnLibrespot = uri?.let { LibrespotSong(it, soloistLink.downloadChoice) }
+        songOnLibrespot = uri?.let { LibrespotSong(it, (librespot ?: parkedSpotify)?.turn, soloistLink.downloadChoice) }
         awaySinceNetwork = uri != null
     }
 
     private fun stillOnLibrespot(selection: SoloistSelection): Boolean {
-        val held = songOnLibrespot
-        if (held?.uri == selection.uri && held.choice == soloistLink.downloadChoice) return true
+        // Another round of a song on repeat is another song here: Soloist comes back with it (A-8).
+        val held = songOnLibrespot?.takeIf { it.uri == selection.uri && it.turn == selection.turn }
+        if (held != null && held.choice == soloistLink.downloadChoice) return true
         songOnLibrespot = null
-        if (held?.uri == selection.uri) {
+        if (held != null) {
             // The listener has just chosen otherwise for the songs on the phone: that counts at once.
             awaySinceNetwork = false
             return false
@@ -1242,7 +1245,7 @@ class PlaybackService : MediaLibraryService() {
     private fun sourceSelection(source: LibrespotPlayer): SoloistSelection? {
         val uri = source.currentMediaItem?.mediaId ?: return null
         return SoloistSelection(source, uri, source.currentMediaItemIndex, source.mediaItemCount,
-            source.queueRevision, commandRevision)
+            source.queueRevision, commandRevision, source.turn)
     }
 
     /** Runs with the same account lock as a user selection, transfer or logout. */
@@ -2024,6 +2027,8 @@ class PlaybackService : MediaLibraryService() {
         // Parked behind a file or a video, it may still be started from a PC (R-1).
         engine.onEnginePlaying = { uri ->
             phoneVolume.onPlaying()
+            // A song that starts over changes nothing Media3 tells of, and may be Soloist's to play.
+            if (engine === librespot) soloistChanges.trySend(Unit)
             if (engine === parkedSpotify && playerKind != PlayerKind.SOLOIST) scope.launch {
                 yield() // the event that says so is still being applied
                 // Or it is the last word of the song paused a moment ago to make room for the file.

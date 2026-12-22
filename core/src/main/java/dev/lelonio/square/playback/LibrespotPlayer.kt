@@ -1457,6 +1457,15 @@ class LibrespotPlayer(
     private var trackEnded = false
 
     /**
+     * Goes up each time a song starts because the one before it ended: with
+     * «repeat one» the song is the same, and nothing else tells one round from
+     * the next (A-8).
+     */
+    var turn = 0
+        private set
+    private var endedSincePlaying = false
+
+    /**
      * Gives an engine that holds nothing ([engineEmpty]) the queue, at the track
      * on screen and from where it was left. Callers have asked [musicElsewhere]
      * first.
@@ -1794,6 +1803,7 @@ class LibrespotPlayer(
             return
         }
 
+        if (index != queue.currentIndex) endedSincePlaying = false
         queue.currentIndex = index.coerceIn(0, maxOf(0, queue.items.lastIndex))
         trackEnded = false
         forgetFailedLoad()
@@ -2209,6 +2219,7 @@ class LibrespotPlayer(
         runCatching(listenerChose)
         cancelQueueLoad()
         trackEnded = false
+        endedSincePlaying = false
         val takeover = runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture() }.getOrNull()
         if (takeover != null && runCatching { takeover.dispatch { elsewhereCommand() } }.getOrDefault(false)) {
             android.util.Log.i("SquarePlayer", "taking playback back for this device")
@@ -2371,6 +2382,7 @@ class LibrespotPlayer(
         engineQueueStale = false
         engineEmpty = false
         trackEnded = false
+        endedSincePlaying = false
         skipPending = false
         skipInFlight = false
         handler.removeCallbacks(settleSkip)
@@ -2451,6 +2463,7 @@ class LibrespotPlayer(
         deferredSkip = false
         sounding = false
         trackEnded = false
+        endedSincePlaying = false
         shuffleOrder?.let(queue::applyShuffleOrder)
         queue.currentIndex = index.coerceIn(0, queue.items.lastIndex)
         queue.restoreCycleAnchor(cycleAnchorIndex)
@@ -2580,6 +2593,7 @@ class LibrespotPlayer(
         engineQueueStale = false
         engineEmpty = false
         trackEnded = false
+        endedSincePlaying = false
         forgetFailedLoad()
         // Whatever was held while paused belonged to the queue just replaced.
         if (deferredSkip) {
@@ -2915,6 +2929,11 @@ class LibrespotPlayer(
             queue.items.any { it.uri == uri }
         ) return
         val hadEnded = trackEnded
+        if (type == "end_of_track") endedSincePlaying = true
+        if (type == "playing" && endedSincePlaying) {
+            endedSincePlaying = false
+            turn++
+        }
         // What the engine holds is a fact about the engine, not about what the
         // listener wants, so it is read before the filter below: a stop that
         // came in before the last command emptied the player all the same.

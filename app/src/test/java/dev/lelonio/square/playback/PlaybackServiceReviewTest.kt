@@ -2370,6 +2370,28 @@ class PlaybackServiceReviewTest {
         assertEquals(tracks[0].uri, requests.poll(5, TimeUnit.SECONDS)?.let { it.uris[it.index] })
     }
 
+    /** A-8: on repeat the song never changes, and its next round is Soloist's again all the same. */
+    @Test fun aSongOnRepeatGoesBackToSoloistWithItsNextRound() = leavingHome(setOf(1)) {
+        bindCallbacks()
+        sessionPlayer.repeatMode = Player.REPEAT_MODE_ONE
+        main.idle()
+        networkIs(nothing)
+        saysPlaying(1, 81_000)
+        pass(3, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals(Player.REPEAT_MODE_ONE, local.repeatMode)
+        local.onEvent("playing", tracks[1].uri, 81_000L)
+        main.idle()
+        networkIs(wifi)
+        pass(5, sounding = false)
+        assertSame("not halfway through a round", local, front)
+        assertNull(requests.poll(200, TimeUnit.MILLISECONDS))
+        local.onEvent("end_of_track", tracks[1].uri, 0L)
+        local.onEvent("playing", tracks[1].uri, 0L)
+        main.idle()
+        assertEquals(tracks[1].uri, requests.poll(5, TimeUnit.SECONDS)?.let { it.uris[it.index] })
+    }
+
     /** With a network there, a Soloist that goes silent for good does not take the music with it. */
     @Test fun aSoloistGoneSilentGivesTheSongBack() = leavingHome {
         pass(3, sounding = true)
