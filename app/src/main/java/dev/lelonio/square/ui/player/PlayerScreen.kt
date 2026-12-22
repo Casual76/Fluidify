@@ -1,6 +1,7 @@
 package dev.lelonio.square.ui.player
 
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
+import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import androidx.compose.animation.AnimatedContent
@@ -519,6 +520,15 @@ fun PlayerScreen(
     // their captures — and the frames it cost landed exactly on the switch
     // between the cover and the words, which is where the stutter was.
     val panelOpen = panel != PlayerPanel.NONE
+
+    // Where the words are that have no glass under them; and how much of the picture has something open over it, on the
+    // clock the panel comes and goes by, see `stageFade`.
+    val places = remember { WordPlaces() }
+    val pageCovered = animateFloatAsState(
+        targetValue = if (panelOpen || videoOn) 1f else 0f,
+        animationSpec = FluidMotion.crossFade(if (panelOpen) STAGE_FADE_MS * 2 else CLIP_FADE_MS),
+        label = "pageCovered",
+    )
     val canvasBlur = animateDpAsState(
         targetValue = if (panelOpen) 26.dp else 0.dp,
         animationSpec = FluidMotion.crossFade(320),
@@ -548,17 +558,41 @@ fun PlayerScreen(
         targetValue = if (canvasReady || videoOn) 1f else 0f,
         animationSpec = FluidMotion.crossFade(420), label = "audioLightContrast")
 
-    Box(Modifier.fillMaxSize()) {
+    val clipAlpha = animateFloatAsState(
+        targetValue = if (canvasReady) 1f else 0f,
+        animationSpec = FluidMotion.crossFade(CLIP_ARRIVE_MS),
+        label = "clipAlpha",
+    )
+    val clipWhole by remember(canvas?.url) { derivedStateOf { canvasReady && clipAlpha.value >= 1f } }
+
+    Box(Modifier.fillMaxSize().then(places.window())) {
+        // Capture the rendered stage, including its blur and swipe transform.
+        // glassBackdropSource records only modifiers AFTER it: putting it
+        // inside graphicsLayer gave the glass its input before blur/transform.
+        // Chrome stays in the sibling subtree below, outside this source.
+        Box(Modifier.fillMaxSize().glassBackdropSource(stageGlass, stageFrozen)) {
+        // The stand-in for a Canvas, for the tracks that have none, and only when it has been asked for.
+        //
+        // And until there is something else to look at, not until something else is expected (N-4): a Canvas is known
+        // two seconds before its first frame, and the lights went out in one frame with nothing to take their place.
+        // It is under the clip, and its lamps are taken away once the clip hides all of it.
+        //
+        // Beside what is blurred and pushed about, and not in it. There is nothing here a blur could do anything to,
+        // and the layer that blurs is empty for the first frame of its life: at every panel that opened, one frame with
+        // no page under it.
+        if (!clipWhole && !videoOn) {
+            CoverAura(
+                colors = auraColors,
+                tone = dev.lelonio.square.ui.theme.LocalPageTone.current,
+                playing = state.isPlaying,
+                suppress = { audioLit },
+            )
+        }
         Box(
             Modifier
                 .fillMaxSize()
-                // One layer for both of the things that happen to the stage.
+                // One layer for both of the things that happen to the clip.
                 .onGloballyPositioned { lightOrigin = it.localToRoot(androidx.compose.ui.geometry.Offset.Zero) }
-                // Capture the rendered stage, including its blur and swipe transform.
-                // glassBackdropSource records only modifiers AFTER it: putting it
-                // inside graphicsLayer gave the glass its input before blur/transform.
-                // Chrome stays in the sibling subtree below, outside this source.
-                //
                 // The blur is spelled out as a render effect rather than left to
                 // `Modifier.blur`, which takes its radius as an argument and so
                 // reads the animation up in the composition; here it is read in
@@ -571,7 +605,7 @@ fun PlayerScreen(
                 // could be about. Damped, because the clip is the backdrop of
                 // everything above it and moving it one to one drags the whole
                 // screen's refraction with it.
-                .playerStageSource(stageGlass, frozen = stageFrozen) {
+                .graphicsLayer {
                     val radius = canvasBlur.value.toPx()
                     renderEffect = if (radius > 0.5f) {
                         BlurEffect(radius, radius, TileMode.Clamp)
@@ -581,7 +615,7 @@ fun PlayerScreen(
                     clip = radius > 0.5f
 
                     val shift = canvasShift.floatValue
-                    if (shift == 0f) return@playerStageSource
+                    if (shift == 0f) return@graphicsLayer
                     translationX = shift * CANVAS_SWIPE_FOLLOW
                     val travel = (abs(shift) / size.width).coerceIn(0f, 1f)
                     val shrink = 1f - travel * 0.12f
@@ -596,32 +630,6 @@ fun PlayerScreen(
             // and the panels refract. Drawn outside it they sat on top of the
             // colour without ever picking any of it up.
             AmbientLight(ambient)
-
-            // The stand-in for a Canvas, for the tracks that have none, and
-            // only when it has been asked for. In the same layer as the light
-            // above and for the same reason.
-            // The stand-in is for a screen with nothing moving on it. With a
-            // video playing there is something, and the glow above is taken
-            // from its own frames: drawing the cover's aura over that would
-            // paint the song's colours on top of the video's.
-            //
-            // And until there is something else to look at, not until something else is expected (N-4): a Canvas is
-            // known two seconds before its first frame, and the lights went out in one frame with nothing to take
-            // their place. It is under the clip, and is taken away once the clip hides all of it.
-            val clipAlpha = animateFloatAsState(
-                targetValue = if (canvasReady) 1f else 0f,
-                animationSpec = FluidMotion.crossFade(CLIP_ARRIVE_MS),
-                label = "clipAlpha",
-            )
-            val clipWhole by remember(canvas?.url) { derivedStateOf { canvasReady && clipAlpha.value >= 1f } }
-            if (!clipWhole && !videoOn) {
-                CoverAura(
-                    colors = auraColors,
-                    tone = dev.lelonio.square.ui.theme.LocalPageTone.current,
-                    playing = state.isPlaying,
-                    suppress = { audioLit },
-                )
-            }
 
 
             // The clip is held at zero until its first frame, then faded up. Without
@@ -793,6 +801,7 @@ fun PlayerScreen(
                     }, bottomMix = { lightBottom.value }, contrastColor = CanvasAudioLightColor, contrastMix = { lightContrast.value })
             }
         }
+        }
 
         // Said out loud rather than fixed here, because what has to change is the *theme*.
         //
@@ -909,6 +918,7 @@ fun PlayerScreen(
                             shrinkTowards = Alignment.Bottom,
                         ) + androidx.compose.animation.fadeOut(FluidMotion.fadeOut(CHROME_FADE_MS)),
                     ) {
+                        Box(places.here { places.top = it }) {
                         TopBar(
                             airPods = airPods,
                             panel = panel,
@@ -939,6 +949,7 @@ fun PlayerScreen(
                                 panel = PlayerPanel.LYRICS
                                 karaokeExpand++
                             }
+                        }
                         }
                     }
 
@@ -1400,7 +1411,7 @@ fun PlayerScreen(
 
                         Spacer(Modifier.height(18.dp))
 
-                        PlaybackScrubber(positionMs, state.durationMs, onSeek, resetKey = state.mediaId, enabled = state.transportAvailable)
+                        PlaybackScrubber(positionMs, state.durationMs, onSeek, places.here { places.foot = it }, resetKey = state.mediaId, enabled = state.transportAvailable)
 
                         androidx.compose.animation.AnimatedVisibility(
                             visible = !immersive,
