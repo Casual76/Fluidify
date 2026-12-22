@@ -295,7 +295,8 @@ class PlaybackCoherenceTest {
         compose.waitForIdle()
         compose.runOnIdle {
             assertTrue("drag states=$dragStates row=$row start=$start root=${compose.onRoot().fetchSemanticsNode().boundsInRoot}", dragStates.contains(true))
-            assertEquals("first drag crossing", tracks[3].uri, p.queue.items[2].uri)
+            // The rows move under the finger; the player is asked once, when the row is put down (G2-21).
+            assertEquals("nothing asked while it is held", tracks.take(5).map { it.uri }, p.queue.items.map { it.uri })
         }
         compose.onRoot().performTouchInput { moveBy(Offset(0f, row)) }
         compose.waitForIdle()

@@ -68,7 +68,11 @@ internal class DisplayedPlaybackQueue(
             rows.add(QueueEntry(index, item.mediaId, metadata.title?.toString().orEmpty(),
                 metadata.artist?.toString().orEmpty(), metadata.artworkUri?.toString(),
                 metadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT) == true,
-                index == currentIndex))
+                index == currentIndex,
+                recommended = metadata.extras?.getBoolean(
+                    dev.lelonio.square.playback.soloist.SoloistContexts.RECOMMENDED_EXTRA) == true,
+                durationMs = metadata.durationMs ?: 0L,
+                explicit = metadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_EXPLICIT) == true))
         }
         timing = owner?.let { PlaybackQueueTiming.capture(it, ::add) }
         // A player may publish its rows before it has a current occurrence.

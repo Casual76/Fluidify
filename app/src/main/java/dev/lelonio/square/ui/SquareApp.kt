@@ -938,6 +938,9 @@ fun SquareApp(
     androidx.compose.runtime.CompositionLocalProvider(
         LocalUpdateController provides updateController,
         LocalFluidNotificationHostState provides notifications,
+        dev.lelonio.square.ui.player.LocalQueueDownloads provides remember(
+            downloadedFiles, downloadProgress, downloadFailures,
+        ) { { uri: String -> viewModel.downloads.stateOf(uri) } },
         dev.lelonio.square.ui.player.LocalQueueDurationSource provides
             queueTiming?.takeIf { remote == null && displayedQueue.isCurrent() }?.let {
                 dev.lelonio.square.ui.player.QueueDurationSource(it, positionMs, playback.speed)
