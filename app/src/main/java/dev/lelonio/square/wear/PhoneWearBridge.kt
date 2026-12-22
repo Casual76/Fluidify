@@ -125,6 +125,9 @@ class PhoneWearBridge(private val app: SquareApplication) {
     /** The service's browse tree, for the radio; set by PlaybackService. */
     var browseTree: dev.lelonio.square.playback.MediaBrowseTree? = null
 
+    /** The songs of a playlist or an album chosen on the watch; a test has its own. */
+    internal var tracksOf: suspend (String) -> List<dev.lelonio.square.data.CatalogTrack> = { app.spotifyBackend.tracksOf(it) }
+
     /** Answers the watch's questions (queue, devices, library). */
     val rpc = WearRpcHandler(app, this)
 
@@ -754,7 +757,7 @@ class PhoneWearBridge(private val app: SquareApplication) {
     }
 
     /** Applies [command]; returns an error string, or null when it was applied. Main thread. */
-    private suspend fun apply(command: Command, session: I11WearRequestSession): String? {
+    internal suspend fun apply(command: Command, session: I11WearRequestSession): String? {
         val needsOnline = command is Command.SetLiked || command is Command.AddToPlaylist ||
             command is Command.PlayContext || command is Command.AddToQueue ||
             command is Command.StartRadio || command is Command.Transfer ||
@@ -865,18 +868,20 @@ class PhoneWearBridge(private val app: SquareApplication) {
                 if (!tree.startRadioNow { this.player }) return AckErrors.RADIO
             }
             is Command.PlayContext -> {
-                val tracks = withContext(Dispatchers.IO) { app.spotifyBackend.tracksOf(command.contextUri) }
+                val tree = browseTree ?: return AckErrors.PHONE_UNAVAILABLE
+                val asked = tree.selectionAsked()
+                val tracks = withContext(Dispatchers.IO) { tracksOf(command.contextUri) }
                 app.accountLocalData.requireOnline(commandAccess)
                 if (tracks.isEmpty()) return AckErrors.EMPTY
                 val start = command.startTrackUri?.let { uri -> tracks.indexOfFirst { it.uri == uri } }?.takeIf { it >= 0 } ?: 0
                 android.util.Log.i("SquarePlayer", "Wear selection: ${tracks.size} items at $start")
-                val tree = browseTree ?: return AckErrors.PHONE_UNAVAILABLE
                 // The player that can play it first: the one in front may be the phone's files or a video (R-2).
                 val taken = tree.playList(
                     { this.player },
                     tracks.map { it.toQueueItem(command.contextUri, asContext = true, contextLabel = command.label) },
                     start,
                     shuffle = command.shuffle,
+                    asked = asked,
                 )
                 if (!taken) return AckErrors.CONTEXT
             }
