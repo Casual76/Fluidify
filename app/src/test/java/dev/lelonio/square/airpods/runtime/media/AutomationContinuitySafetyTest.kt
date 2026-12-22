@@ -257,11 +257,11 @@ class AutomationContinuitySafetyTest {
         for (external in listOf(false, true)) {
             val r = Rig(external, enabled.copy(fluidifyBackgroundEnabled = false, conversationDuck = true))
             r.core.conversation(true); r.step(300)
-            r.core.visible(false); r.queue.drain()
-            assertEquals("while it is still ours", listOf(4, 10), r.volumes())
+            r.core.visible(false); r.queue.drain(); r.step(150); r.step(150)
+            assertEquals("what it lowered it undoes", listOf(4, 7, 10), r.volumes())
             r.core.conversation(false); r.step(300)
             r.core.conversation(true); r.step(300)
-            assertEquals("a hidden app without consent lowers nothing", listOf(4, 10), r.volumes())
+            assertEquals("a hidden app without consent lowers nothing", listOf(4, 7, 10), r.volumes())
             r.core.visible(true); r.step(300)
             assertEquals(10, r.env.main.volume!!.current)
         }
@@ -390,16 +390,24 @@ class AutomationContinuitySafetyTest {
         env.facts = env.facts.copy(foreignDuckActive = active)
         observe()
     }
-    @Test fun hidingDuringACallOrAnotherAttenuationWaitsForTheReturn() {
-        for (external in listOf(false, true)) {
+    /** B-2: the screen of a call covers the app. What we lowered comes back when it ends, once. */
+    @Test fun hidingDuringACallOrAnotherAttenuationGivesTheVolumeBackWhenItEnds() {
+        for (external in listOf(false, true)) for (call in listOf(false, true)) for (stillTalking in listOf(false, true)) {
             val r = ducked(external, enabled.copy(fluidifyBackgroundEnabled = false))
-            r.foreign(true); r.core.visible(false); r.queue.drain()
+            fun busy(on: Boolean) = if (call) r.call(on) else r.foreign(on)
+            busy(true); r.core.visible(false); r.queue.drain(); r.step(300)
+            if (!stillTalking) r.core.conversation(false)
             assertEquals("not over someone else's", listOf(4), r.volumes())
-            r.core.conversation(false); r.foreign(false)
-            assertEquals("hidden", listOf(4), r.volumes())
-            r.core.visible(true); r.step(300)
-            assertEquals(listOf(4, 10), r.volumes())
+            busy(false); r.step(150); r.step(150)
+            assertEquals("external=$external call=$call stillTalking=$stillTalking", listOf(4, 7, 10), r.volumes())
+            busy(true); busy(false); r.step(300); r.core.conversation(true); r.step(300)
+            assertEquals("once, and nothing new from behind", listOf(4, 7, 10), r.volumes())
         }
+    }
+    private fun Rig.call(active: Boolean) {
+        env.main = env.main.copy(callActive = active)
+        env.facts = env.facts.copy(callActive = active)
+        observe()
     }
 
     // A-3: a level lowered by us goes back once it is safe, and only while it is still ours.
@@ -411,14 +419,9 @@ class AutomationContinuitySafetyTest {
     @Test fun volumeReturnsWhenTheCallEnds() {
         for (external in listOf(false, true)) {
             val r = ducked(external)
-            fun call(active: Boolean) {
-                r.env.main = r.env.main.copy(callActive = active)
-                r.env.facts = r.env.facts.copy(callActive = active)
-                r.observe()
-            }
-            call(true); r.core.conversation(false); r.step(300)
+            r.call(true); r.core.conversation(false); r.step(300)
             assertEquals("not during the call", listOf(4), r.volumes())
-            call(false); r.step(300)
+            r.call(false); r.step(300)
             assertEquals("external=$external", listOf(4, 10), r.volumes())
         }
     }

@@ -153,18 +153,12 @@ class MediaRuntimeCore(
 
     fun visible(value: Boolean) {
         if (visible == value) return
-        // Without the consent for the background this is the last moment in which the level is
-        // ours to touch. Undoing our own change is not a new action of a hidden app.
-        if (!value && session != null && !settings.fluidifyBackgroundEnabled) {
-            refresh()
-            coordinator.interruptDuck()
-            settleVolume(lastChance = true)
-        }
         visible = value
         if (session == null) return
         // Visibility revokes media authority without discarding live sensor facts from this
         // same Bluetooth session. The ineligible refresh cancels every owned/queued effect;
-        // reopening does not replay a removal or recover the discarded C6 history.
+        // reopening does not replay a removal or recover the discarded C6 history. A volume
+        // lowered by us is given back all the same, see settleVolume.
         if (!settings.fluidifyBackgroundEnabled) environment.configureExternal(
             settings.automationsEnabled && settings.otherAppsEnabled && visible)
         refresh()
@@ -222,19 +216,18 @@ class MediaRuntimeCore(
     }
 
     /** Gives back a level that we lowered and could not raise in time. Never over a call, someone
-     * else's attenuation or a level that is no longer the one we wrote; never without the user's
-     * consent to act in the background. */
-    private fun settleVolume(lastChance: Boolean = false) {
+     * else's attenuation or a level that is no longer the one we wrote. Also from a hidden app
+     * without the consent for the background, once: undoing our own change is not a new action. */
+    private fun settleVolume() {
         if (!coordinator.owesVolume) return
         rememberLowered()
         if (runCatching { environment.loweredVolumeMoved() }.getOrDefault(true)) return coordinator.forgetLowered()
         val now = (if (runCatching { environment.musicOnPair() }.getOrDefault(false)) phoneVolume() else null)
             ?: return coordinator.holdRise() // also while a call is on
         val c = previous
-        val level = coordinator.settleVolume(now.volume, (visible || settings.fluidifyBackgroundEnabled) &&
-            c?.callActive != true && c?.foreignDuckActive != true,
-            audible = c?.playback == Playback.PLAYING || runCatching { environment.otherMediaPlaying() }.getOrDefault(true),
-            lastChance) ?: return
+        val level = coordinator.settleVolume(now.volume, safe = c?.callActive != true && c?.foreignDuckActive != true,
+            allowed = visible || settings.fluidifyBackgroundEnabled,
+            audible = c?.playback == Playback.PLAYING || runCatching { environment.otherMediaPlaying() }.getOrDefault(true)) ?: return
         val accepted = runCatching { environment.writePhoneVolume(now, level) }.getOrDefault(false)
         trace.observe(QualificationEvent(QualificationStep.MEDIA_RESULT, QualificationPhase.UNCONFIRMED,
             session?.generation ?: 0, value = level, flags = if (accepted) 8 else 0))

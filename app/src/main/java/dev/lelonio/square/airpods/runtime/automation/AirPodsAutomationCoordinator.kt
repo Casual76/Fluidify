@@ -359,9 +359,6 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         duck = null
     }
 
-    /** The host is about to lose the right to act: what is lowered must be given back now. */
-    @Synchronized fun interruptDuck() = dropDuck()
-
     @get:Synchronized val owesVolume: Boolean get() = due() != null
     /** Lowered, and still governed by a conversation of this session. */
     @get:Synchronized val holdsVolume: Boolean get() = duck != null
@@ -386,19 +383,20 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
 
     /** The next level to write now, or null. [current] is the phone's own volume on the pair,
      * [safe] that nobody else governs it. Any other level is somebody's choice: nothing is owed.
-     * While the same player goes on and the user is still talking, the level can wait,
-     * unless [lastChance]. When something [audible] is on it rises like at the end of any
+     * What this session lowered it may also undo behind the scenes; for an earlier session's the
+     * app must be [allowed] to act now. While the same player goes on and the user is still
+     * talking, the level can wait. When something [audible] is on it rises like at the end of any
      * conversation, never in one jump. */
-    @Synchronized fun settleVolume(current: MediaVolume, safe: Boolean, audible: Boolean, lastChance: Boolean = false): Int? {
+    @Synchronized fun settleVolume(current: MediaVolume, safe: Boolean, allowed: Boolean, audible: Boolean): Int? {
         val due = due() ?: return null
         if (current.maximum != due.maximum || current.current != due.written) { yieldVolume(); return null }
         val samePlayer = media?.target?.let { it.applicationId == due.target?.applicationId &&
             it.sessionId == due.target.sessionId && it.sessionGeneration == due.target.sessionGeneration } == true
-        if (!safe || duck != null || (!lastChance && speaking && config?.conversationDuck == true && eligible(media) && samePlayer)) {
+        if (!safe || duck != null || (due.target == null && !allowed) || (speaking && config?.conversationDuck == true && eligible(media) && samePlayer)) {
             holdRise()
             return null
         }
-        if (!audible || lastChance) { owed = null; return due.baseline }
+        if (!audible) { owed = null; return due.baseline }
         val began = due.rising ?: clock.nowMillis()
         val next = rampLevel(due.from, due.baseline, began)
         owed = if (next == due.baseline) null else due.copy(written = next, rising = began)
