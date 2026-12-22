@@ -442,8 +442,6 @@ fun PlayerScreen(
     // How bright the clip is, for the glass that stands on it (FY-67): seen on its own frames for a film,
     // and for a still read as every cover's is.
     var clipTone by remember(canvas?.url) { mutableStateOf<dev.lelonio.square.ui.theme.PictureTone?>(null) }
-    // As wide as this for its height; nine by sixteen until it says otherwise, which is what they nearly all are.
-    var clipAspect by remember(canvas?.url) { mutableFloatStateOf(9f / 16f) }
     val stillTone by dev.lelonio.square.ui.theme.rememberArtworkTone(canvas?.takeIf { !it.isVideo }?.url)
     // `playerOpen` is handed over as it is: it reads the morph's open fraction, and read here it
     // recomposed this whole screen on every frame of opening and dragging the player.
@@ -494,10 +492,7 @@ fun PlayerScreen(
      * the same thing.
      */
     val panelSettled = remember { longArrayOf(System.nanoTime()) }
-    // And after the opening only behind a clip. The page under a cover is made darker with the panel that opens on it,
-    // and glass that did not look for that half second changed all at once at the end of it.
-    val clipThere = remember { booleanArrayOf(true) }
-    LaunchedEffect(panel) { if (clipThere[0]) panelSettled[0] = System.nanoTime() }
+    LaunchedEffect(panel) { panelSettled[0] = System.nanoTime() }
     val stageFrozen = remember {
         { System.nanoTime() - panelSettled[0] < STAGE_SETTLE_NS }
     }
@@ -518,15 +513,19 @@ fun PlayerScreen(
     // between the cover and the words, which is where the stutter was.
     val panelOpen = panel != PlayerPanel.NONE
 
-    // The page is as alive as its cover round the cover, and dark where the words are (aura C). With a panel over
-    // it there are words everywhere: then all of it is, on the clock the panel comes and goes by, see `stageFade`.
-    val places = remember { WordPlaces() }
+    // The page is one ground, as alive as its cover; with a panel over it a little less light, all of it, on the clock the
+    // panel comes and goes by, see `stageFade` and [LivePage].
     val lampsPose = remember { floatArrayOf(0f) }
     val pageTone = dev.lelonio.square.ui.theme.LocalPageTone.current
     val pageCovered = animateFloatAsState(
-        targetValue = if (panelOpen || videoOn) 1f else 0f,
+        targetValue = if (panelOpen) 1f else 0f,
         animationSpec = FluidMotion.crossFade(if (panelOpen) STAGE_FADE_MS * 2 else CLIP_FADE_MS),
         label = "pageCovered",
+    )
+    val chromeThere = animateFloatAsState(
+        targetValue = if (immersive) 0f else 1f,
+        animationSpec = FluidMotion.crossFade(420),
+        label = "chromeThere",
     )
     val canvasBlur = animateDpAsState(
         targetValue = if (panelOpen) 26.dp else 0.dp,
@@ -563,9 +562,8 @@ fun PlayerScreen(
         label = "clipAlpha",
     )
     val clipWhole by remember(canvas?.url) { derivedStateOf { canvasReady && clipAlpha.value >= 1f } }
-    androidx.compose.runtime.SideEffect { clipThere[0] = clipWhole }
 
-    Box(Modifier.fillMaxSize().then(places.window())) {
+    Box(Modifier.fillMaxSize()) {
         // Capture the rendered stage, including its blur and swipe transform.
         // glassBackdropSource records only modifiers AFTER it: putting it
         // inside graphicsLayer gave the glass its input before blur/transform.
@@ -580,7 +578,7 @@ fun PlayerScreen(
         // Beside what is blurred and pushed about, and not in it. There is nothing here a blur could do anything to,
         // and the layer that blurs is empty for the first frame of its life: at every panel that opened, one frame with
         // no page under it.
-        LivePage(auraColors, pageTone, places, pageCovered, state.isPlaying, lampsPose, lamps = !clipWhole, suppress = { audioLit })
+        LivePage(auraColors, pageTone, pageCovered, chromeThere, state.isPlaying, lampsPose, lamps = !clipWhole, suppress = { audioLit })
         Box(
             Modifier
                 .fillMaxSize()
@@ -684,32 +682,17 @@ fun PlayerScreen(
                 animationSpec = FluidMotion.crossFade(420),
                 label = "canvasVeil",
             )
-            // And a near-white clip is darker still where there are words straight on it: at the top, for a name, and
-            // from the bar down, for the times, which are smaller and in a quieter ink. The middle of it is as it was,
-            // and so is all of any clip on which those two are read already: it is looked at where they stand, and a
-            // light sky half way down is no reason to touch either (Alessio's choice, C on
-            // `scelte-alessio/canvas-bianco.png`). With a list open there are words all over it, and all of it counts.
+            // And a clip that is white all over is a little darker at its two ends, as the page is; see [ClipVeilEnds]. Not
+            // with a panel open: it is out of focus and dimmed by then, and the ink is enough.
             //
             // Of the one that is leaving as long as it is there: this goes with the clip, like the veil.
-            val brightest = remember { arrayOfNulls<dev.lelonio.square.ui.theme.PictureTone>(1) }
-            if (canvas != null) brightest[0] = if (canvas.isVideo) clipTone else stillTone
-            val nameRows by remember(canvas?.url) { derivedStateOf { places.rowsUnder(foot = false, clipAspect) } }
-            val timesRows by remember(canvas?.url) { derivedStateOf { places.rowsUnder(foot = true, clipAspect) } }
-            @Composable
-            fun floorUnder(part: IntRange?, ink: Float): State<Float> {
-                val patch = brightest[0]?.let { if (part == null) it.lightest else it.lightestIn(part) }
-                return animateFloatAsState(
-                    targetValue = remember(patch, ink) {
-                        dev.lelonio.square.ui.theme.veilFloor(light = false,
-                            patch?.let { dev.lelonio.square.ui.theme.PictureTone(it, it) }, ink)
-                    },
-                    animationSpec = FluidMotion.crossFade(CLIP_ARRIVE_MS), label = "canvasFloor",
-                )
-            }
-            val underName = floorUnder(nameRows, ink = 1f)
-            val underTimes = floorUnder(timesRows, ink = dev.lelonio.square.ui.theme.QuietInk)
-            val underList = floorUnder(null, ink = dev.lelonio.square.ui.theme.QuietInk)
-            val clipShade = remember { WordShade() }
+            val lastTone = remember { arrayOfNulls<dev.lelonio.square.ui.theme.PictureTone>(1) }
+            if (canvas != null) lastTone[0] = if (canvas.isVideo) clipTone else stillTone
+            val clipWhite = animateFloatAsState(
+                targetValue = remember(lastTone[0]) { whiteAllOver(lastTone[0]) },
+                animationSpec = FluidMotion.crossFade(CLIP_ARRIVE_MS), label = "canvasWhite",
+            )
+            val clipEnds = remember { veilOfTheEnds(Color.Black) }
             // Black on both sides, and this one does not turn over.
             //
             // It is the odd one out and it is worth saying why. Everywhere
@@ -746,17 +729,8 @@ fun PlayerScreen(
                             )
                             val more = dim.value * PAUSED_DIM * much
                             if (more > 0f) drawRect(Color.Black, alpha = more, blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop)
-                            if (shade > 0f && underList.value > 0f) with(clipShade) {
-                                val bands = places.bands(this@drawWithContent)
-                                fun laid(veil: Float) = 1f - (1f - veil * much) * (1f - more)
-                                measure(
-                                    bands, open = pageCovered.value,
-                                    floor = bands.map { if (it.small) underTimes.value else underName.value },
-                                    openFloor = underList.value,
-                                    veil = listOf(laid(0.28f), laid(CLIP_VEIL_THINNEST), laid(0.52f)), colour = Color.Black,
-                                )
-                                lay(androidx.compose.ui.graphics.BlendMode.SrcAtop)
-                            }
+                            val ends = ClipVeilEnds * clipWhite.value * chromeThere.value * (1f - pageCovered.value) * shade
+                            if (ends > 0f) drawRect(clipEnds, alpha = ends, blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop)
                         }
                         // One picture only while something comes or goes: a clip that is all there has nothing under
                         // it to be kept apart from, and is spared a second full screen at every frame.
@@ -796,7 +770,6 @@ fun PlayerScreen(
                             isPlaying = state.isPlaying,
                             onFirstFrame = { if (current) canvasReady = true },
                             onTone = { if (current) clipTone = it },
-                            onAspectRatio = { if (current) clipAspect = it },
                             modifier = Modifier.fillMaxSize(),
                         )
 
@@ -810,14 +783,7 @@ fun PlayerScreen(
                         // A handful of canvases are stills rather than clips.
                         else -> AsyncImage(
                             model = clip.url,
-                            onSuccess = { state ->
-                                if (current) {
-                                    val picture = state.result.drawable
-                                    if (picture.intrinsicWidth > 0 && picture.intrinsicHeight > 0)
-                                        clipAspect = picture.intrinsicWidth / picture.intrinsicHeight.toFloat()
-                                    canvasReady = true
-                                }
-                            },
+                            onSuccess = { if (current) canvasReady = true },
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
@@ -897,6 +863,7 @@ fun PlayerScreen(
                     ?.takeIf { canvas != null && canvasReady }
                     ?.under(Color.Black.copy(alpha = CLIP_VEIL_THINNEST)),
         ) {
+            PlayerInks {
             val lamps = auraLamps(auraColors, pageTone)
             PlayerCollapseDrag(
                 onDrag = onMorphDrag,
@@ -948,7 +915,7 @@ fun PlayerScreen(
                             shrinkTowards = Alignment.Bottom,
                         ) + androidx.compose.animation.fadeOut(FluidMotion.fadeOut(CHROME_FADE_MS)),
                     ) {
-                        Box(places.here { places.top = it }) {
+                        Box {
                         TopBar(
                             airPods = airPods,
                             panel = panel,
@@ -1235,7 +1202,7 @@ fun PlayerScreen(
                         }
                             },
                             controls = {
-                        if (sideControls) WordsGround(lamps, { pageCovered.value }) {
+                        if (sideControls) WordsGround(lamps) {
                             TabletPlayerControls(
                                 compact = short,
                                 tight = tight,
@@ -1283,7 +1250,7 @@ fun PlayerScreen(
                                 shrinkVertically(FluidMotion.intSize()),
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         ) {
-                            WordsGround(lamps, { pageCovered.value }) {
+                            WordsGround(lamps) {
                             PlayerPane(
                                 onPicture = { canvas != null },
                                 shape = dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape,
@@ -1328,7 +1295,7 @@ fun PlayerScreen(
                         // for the same reason: the words are what a listener is
                         // following, and the panel holding all of them is a
                         // screen away.
-                        WordsGround(lamps, { pageCovered.value }) { SungLineCapsule(
+                        WordsGround(lamps) { SungLineCapsule(
                             lyrics = lyrics,
                             positionMs = positionMs,
                             isPlaying = state.isPlaying,
@@ -1352,7 +1319,7 @@ fun PlayerScreen(
 
                         // Title and artist on their own capsule, with the two
                         // per-track actions on the right.
-                        WordsGround(lamps, { pageCovered.value }) {
+                        WordsGround(lamps) {
                         PlayerPane(
                             // On a clip, this pane is on a dark floor whatever
                             // the phone is set to — so it takes the dark-page
@@ -1445,8 +1412,7 @@ fun PlayerScreen(
 
                         Spacer(Modifier.height(18.dp))
 
-                        PlaybackScrubber(positionMs, state.durationMs, onSeek, resetKey = state.mediaId, enabled = state.transportAvailable,
-                            place = places.here { places.foot = it })
+                        PlaybackScrubber(positionMs, state.durationMs, onSeek, resetKey = state.mediaId, enabled = state.transportAvailable)
 
                         androidx.compose.animation.AnimatedVisibility(
                             visible = !immersive,
@@ -1493,6 +1459,7 @@ fun PlayerScreen(
                         )
                     }
                 }
+            }
             }
         }
 
@@ -2146,7 +2113,7 @@ internal fun TopBar(
                     Box(Modifier.fillMaxWidth()
                         .then(if (open != null) Modifier.plainClickable(open) else Modifier)
                         .heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                        Text(caption, style = MaterialTheme.typography.titleMedium,
+                        Text(caption, style = MaterialTheme.typography.titleMedium.withSoftShadow(),
                             textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -2879,7 +2846,8 @@ private fun ToggleIcon(
      */
     stateLabel: String? = null,
 ) {
-    val ink = if (active) GlassInk else GlassInkDim
+    // Whole, on or off: off it stands on the bare page. What says that it is on is the disc under it.
+    val ink = GlassInk
     val reducedMotion = dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy.current.reducedMotion
     // Read only where it is drawn (ricontrollo dei componenti, minore): through `by` every frame of the change
     // recomposed this button. The disc stays still under the finger while the icon grows: the engine's own disc
@@ -2943,8 +2911,36 @@ private const val ToggleDisabledAlpha = 0.38f
 internal val GlassInk: Color
     @Composable get() = dev.lelonio.square.ui.theme.Ink
 
+/** The quiet words of the player: the theme's, and on its own page more of the ink; see [PlayerInks]. */
 internal val GlassInkDim: Color
-    @Composable get() = GlassInk.copy(alpha = 0.68f)
+    @Composable get() = dev.lelonio.square.ui.theme.InkDim
+
+/**
+ * What is written on the player's page is read by its ink and not by a darker page under it (Alessio, 22/12; see
+ * [LivePage]): the quiet words have more of it than on the other pages, and those with no glass under them all of it,
+ * see [BareInk]. As they are and not to a contrast: the numbers this comes to are in LETTORE-21-12.md.
+ */
+@Composable
+internal fun PlayerInks(content: @Composable () -> Unit) = MaterialTheme(
+    colorScheme = MaterialTheme.colorScheme.copy(onSurfaceVariant = GlassInk.copy(alpha = PlayerQuietInk)), content = content)
+
+/** The times under the bar, which are the engine's to write: with all of the ink, and the shadow of the name. */
+@Composable
+internal fun BareInk(content: @Composable () -> Unit) = MaterialTheme(
+    colorScheme = MaterialTheme.colorScheme.copy(onSurfaceVariant = GlassInk),
+    typography = MaterialTheme.typography.copy(labelMedium = MaterialTheme.typography.labelMedium.withSoftShadow()),
+    content = content)
+
+/** A shadow so far out of focus that it is not one: a little of the page's own dark behind the letters, or of its white. */
+@Composable
+internal fun androidx.compose.ui.text.TextStyle.withSoftShadow(): androidx.compose.ui.text.TextStyle {
+    val paper = if (dev.lelonio.square.ui.theme.LocalLightTheme.current) Color.White else Color.Black
+    val blur = with(androidx.compose.ui.platform.LocalDensity.current) { 10.dp.toPx() }
+    return copy(shadow = androidx.compose.ui.graphics.Shadow(paper.copy(alpha = 0.35f), blurRadius = blur))
+}
+
+/** How much of the ink the quiet words of the player have. On the other pages it is `QuietInk`, two thirds. */
+internal const val PlayerQuietInk = 0.86f
 
 /**
  * The film every glass surface is tinted with.

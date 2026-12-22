@@ -115,9 +115,8 @@ internal data class CoverAccents(val word: Color, val shape: Color, val grounds:
  * and that film is the first of the panes with a fifth of the words' accent in it: so it comes second. It is
  * [controlAlpha] dense.
  *
- * True in the player as well, where the page is otherwise much more alive than this: wherever it has a word, a bar or
- * an icon it is this page and nothing moves over it, and the glass on the live part of it is given the difference
- * (N-3, [dev.lelonio.square.ui.player.WordShade]).
+ * In the player the page is lighter than this and moves, by choice: there the colours come out as they do everywhere
+ * else and are a little less apart from it, see [dev.lelonio.square.ui.player.LivePage].
  */
 internal fun coverAccents(
     seed: Color,

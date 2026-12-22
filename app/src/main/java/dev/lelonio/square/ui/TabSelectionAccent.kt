@@ -268,9 +268,9 @@ internal fun litIcon(on: dev.lelonio.square.ui.theme.LiquidLook = dev.lelonio.sq
 }
 
 /**
- * The Canvas as it is where anything is written on it or lit: a near-white one is darker there, by what the words ask
- * for (canvas C). Null with no Canvas. Taken as light as it is in the middle, a lit icon was made for a ground lighter
- * than itself, and came out a dark blue on a button that was dark already.
+ * The Canvas as it is under a word or a lit icon: on glass, whose film is made for the clip and is as dark as the ink on
+ * it asks for. Null with no Canvas. Taken as light as the clip itself, a lit icon was made for a ground lighter than
+ * itself, and came out a dark blue on a button that was dark already.
  */
 @Composable
 private fun clipUnderWords(small: Boolean): Color? {

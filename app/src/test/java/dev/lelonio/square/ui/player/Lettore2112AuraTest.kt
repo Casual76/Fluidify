@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.antigravity.fluidengine.ui.fluid.FluidMotionPolicy
@@ -56,8 +57,12 @@ import java.io.File
 import kotlin.math.abs
 
 /**
- * The page behind the player as Alessio chose it (C on `scelte-alessio/aura.png`): alive round the cover, and dark, or
- * light by day, only where the words are. Read off the screen, frame by frame where it is a matter of time.
+ * The page behind the player as Alessio chose it on 22/12, on `scelte-alessio/leggera-*.png`: one ground as alive as its
+ * cover, on which nobody can point at a band, and words that are read by their own ink. Read off the screen, frame by
+ * frame where it is a matter of time.
+ *
+ * **The contrasts here are his choice and not a rule**, see [Chosen]: over a yellow or a white sleeve the name at the top
+ * is well under 4.5, and he was told so. Making the page darker again to put that right is what he sent back.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -91,7 +96,7 @@ class Lettore2112AuraTest {
     private fun level(color: Color) = (color.red + color.green + color.blue) / 3f
     private fun ink() = if (side == Side.Light) LightInk else DarkInk
     private fun full(ground: Color) = Oklch.contrast(ink().compositeOver(ground), ground)
-    private fun quiet(ground: Color) = Oklch.contrast(ink().copy(alpha = 0.66f).compositeOver(ground), ground)
+    private fun quiet(ground: Color) = Oklch.contrast(ink().copy(alpha = PlayerQuietInk).compositeOver(ground), ground)
 
     /** The clock by hand; and a moment of the real one too, for the pictures read on another thread. */
     private fun pass(ms: Long, really: Long = 0) {
@@ -119,9 +124,9 @@ class Lettore2112AuraTest {
     private var sleeve by mutableStateOf("gialla")
     private var round by mutableFloatStateOf(0f)
     private var over by mutableFloatStateOf(0f)
+    private var bare by mutableStateOf(false)
     private var playing by mutableStateOf(false)
     private var motion = 1f
-    private var word = Color.Unspecified
     private var shape = Color.Unspecified
 
     @androidx.compose.runtime.Composable
@@ -132,7 +137,6 @@ class Lettore2112AuraTest {
         CompositionLocalProvider(LocalPageTone provides tone, LocalFluidMotionPolicy provides FluidMotionPolicy(motion)) {
             SquareTheme(seed = remember(cover) { InventedCovers.seed(cover) }, darkTheme = side != Side.Light,
                 amoled = side == Side.Black, systemBars = false) {
-                word = androidx.compose.material3.MaterialTheme.colorScheme.primary
                 shape = dev.lelonio.square.ui.theme.accentShape
                 content(art, tone)
             }
@@ -145,9 +149,11 @@ class Lettore2112AuraTest {
             Box(Modifier.fillMaxSize()) {
                 AppBackdrop(art, alive = false, words = false)
                 val palette by dev.lelonio.square.ui.theme.rememberArtworkPalette(art)
-                val places = remember { WordPlaces().apply { top = Rect(20f, 0f, 340f, 60f); foot = Rect(20f, 545f, 340f, 600f) } }
                 key(round) {
-                    LivePage(palette, tone, places, remember { androidx.compose.runtime.derivedStateOf { over } }, playing, floatArrayOf(round))
+                    val pose = remember { floatArrayOf(round) }
+                    if (bare) CoverAura(palette, tone, playing, pose = pose)
+                    else LivePage(palette, tone, remember { androidx.compose.runtime.derivedStateOf { over } },
+                        remember { mutableFloatStateOf(1f) }, playing, pose)
                 }
             }
         }
@@ -197,15 +203,15 @@ class Lettore2112AuraTest {
         words.top.toInt()..words.bottom.toInt())
 
     /**
-     * Under every word of the page the quiet ink is read, and the cover's two colours are, wherever the lamps have got
-     * to; and away from the words the lamps are seen. Over the reviewer's forty covers and ours, on all three sides.
-     *
-     * And the dark side is never darker than the black one (N-5), at any point of the page.
+     * Over the reviewer's forty covers and ours, on all three sides and wherever the lamps have got to: what the ink of the
+     * name and of the times comes to is what was chosen, and no less; the lamps are seen; and the dark side is never darker
+     * than the black one (N-5), at any point of the page.
      */
-    @Test fun theWordsAreReadWhereverTheLampsAre() {
+    @Test fun theInkOnTheLivePageIsAsItWasChosen() {
         page()
         pass(500, really = 200)
         val wrong = mutableListOf<String>()
+        val least = sortedMapOf<String, Pair<Float, String>>()
         var seen = 0
         for (name in covers.keys) {
             compose.runOnIdle { sleeve = name }
@@ -219,12 +225,13 @@ class Lettore2112AuraTest {
                     compose.mainClock.advanceTimeByFrame()
                     compose.waitForIdle()
                     val picture = shot("pagina")
-                    fun points(ys: IntProgression) = ys.flatMap { y -> (4 until 360 step 16).map { x -> picture.at(x, y) } }
-                    val words = points(4..58 step 9) + points(548..776 step 19)
-                    fun low(what: String, ratio: Float, least: Float) { if (ratio < least) wrong += "$name, $now, $at: $what a $ratio" }
-                    low("parole", words.minOf(::quiet), 4.5f)
-                    low("parola colorata", words.minOf { Oklch.contrast(word, it) }, 4.5f)
-                    low("barra", words.minOf { Oklch.contrast(shape, it) }, 3f)
+                    fun points(ys: IntProgression, xs: Iterable<Int>) = ys.flatMap { y -> xs.map { x -> picture.at(x, y) } }
+                    fun low(what: String, ratio: Float, chosen: Float) {
+                        if (ratio < (least["$what $now"]?.first ?: 99f)) least["$what $now"] = ratio to name
+                        if (ratio < chosen) wrong += "$name, $now, $at: $what a $ratio"
+                    }
+                    low("nome", points(14..50 step 9, 96..264 step 12).minOf(::full), Chosen.NAME)
+                    low("minuti", points(560..590 step 8, (24..56 step 8) + (304..336 step 8)).minOf(::full), Chosen.TIMES)
                     // Across one line of the page, where the cover and its veil change little by little: the lamps.
                     if ((180..440 step 20).any { y ->
                             val line = (4 until 360 step 16).map { x -> picture.at(x, y) }
@@ -240,16 +247,49 @@ class Lettore2112AuraTest {
                 }
             }
         }
+        println("MISURA pagina $least")
         assertTrue(wrong.size.toString() + "\n" + wrong.take(40).joinToString("\n"), wrong.isEmpty())
         assertTrue("the lamps are seen: $seen of ${covers.size * 12}", seen >= covers.size * 12 * 9 / 10)
     }
 
+    /**
+     * No band, on a phone, on its side or on a tablet: what the player lays on the page is nothing half way down, a
+     * twentieth at the two ends, and on the way there no line takes a step the eye could find.
+     */
+    @Test fun theVeilHasNoPlaceWhereItBegins() = noBand()
+
+    @Config(qualifiers = "w780dp-h340dp-land-mdpi")
+    @Test fun norOnAPhoneOnItsSide() = noBand()
+
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    @Test fun norOnATablet() = noBand()
+
+    private fun noBand() {
+        page()
+        for (now in listOf(Side.Dark, Side.Light)) {
+            // The cover on which it does the most: the lightest by night, the darkest by day.
+            compose.runOnIdle { side = now; sleeve = if (now == Side.Light) "nera" else "bianca"; bare = false }
+            pass(2_500, really = 400)
+            val veiled = shot("velo")
+            compose.runOnIdle { bare = true }
+            pass(200)
+            val without = shot("senza-velo")
+            val height = veiled.height
+            fun line(picture: Bitmap, y: Int) = (0 until picture.width step picture.width / 60).map { level(picture.at(it, y)) }.average().toFloat()
+            val laid = (0 until height step 4).map { abs(line(veiled, it) - line(without, it)) }
+            assertTrue("$now, half way: $laid", laid[laid.size / 2] <= 0.004f)
+            assertTrue("$now, at the ends: $laid", laid.max() in 0.012f..0.05f)
+            assertTrue("$now, a step: $laid", laid.zipWithNext().all { (one, next) -> abs(next - one) <= 0.0045f })
+        }
+    }
+
     /** The same in the player itself: the wires, and the glass of the title, which has the lamps right behind it. */
-    @Test fun theNameTheTimesAndTheArtistAreReadInThePlayer() {
+    @Test fun theWordsOfThePlayerAreAsTheyWereChosen() {
         playing = true
         player()
         pass(1_000, really = 300)
         val wrong = mutableListOf<String>()
+        val least = sortedMapOf<String, Pair<Float, String>>()
         for (name in listOf("gialla", "bianca", "ciano", "rossa", "nera", "lavanda", "cornice crema, foto verde", "magenta e ciano")) for (now in Side.entries) {
             compose.runOnIdle { sleeve = name; side = now }
             pass(2_000, really = 250)
@@ -266,15 +306,19 @@ class Lettore2112AuraTest {
                 val heart = control(R.string.liked_songs).fetchSemanticsNode().boundsInRoot
                 val pill = picture.worst((heart.left + 3).toInt()..(heart.left + 7).toInt(), (heart.center.y - 6).toInt()..(heart.center.y + 6).toInt())
                 val glyph = (-5..5).flatMap { x -> (-5..5).map { y -> picture.at((heart.center.x + x).toInt(), (heart.center.y + y).toInt()) } }
-                fun low(what: String, ratio: Float, least: Float) { if (ratio < least) wrong += "$name, $now, $turn: $what a $ratio" }
-                low("nome", full(picture.beside(named(SOURCE))), 4.5f)
-                low("minuti", quiet(times), 4.5f)
-                low("barra", Oklch.contrast(shape, round), 3f)
-                low("artista", quiet(picture.beside(named("Aurora Viola"))), 4.5f)
-                low("titolo", full(picture.beside(named("Notturno sul lago"))), 4.5f)
-                low("cuore", glyph.maxOf { Oklch.contrast(it, pill) }, 3f)
+                fun low(what: String, ratio: Float, chosen: Float) {
+                    if (ratio < (least["$what $now"]?.first ?: 99f)) least["$what $now"] = ratio to name
+                    if (ratio < chosen) wrong += "$name, $now, $turn: $what a $ratio"
+                }
+                low("nome", full(picture.beside(named(SOURCE))), Chosen.NAME)
+                low("minuti", full(times), Chosen.TIMES)
+                low("barra", Oklch.contrast(shape, round), Chosen.BAR)
+                low("artista", quiet(picture.beside(named("Aurora Viola"))), Chosen.ARTIST)
+                low("titolo", full(picture.beside(named("Notturno sul lago"))), Chosen.TITLE)
+                low("cuore", glyph.maxOf { Oklch.contrast(it, pill) }, Chosen.HEART)
             }
         }
+        println("MISURA lettore $least")
         assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
     }
 
@@ -300,28 +344,47 @@ class Lettore2112AuraTest {
     private fun besideTheCover() = 6 to 300
     private fun inTheGlass() = named("Aurora Viola").let { (it.left - 6f).toInt() to it.center.y.toInt() }
 
-    /** One fade, all of the page, together with what opens on it; the glass of the title does not change on its own after. */
-    @Test fun aPanelMakesAllOfThePageDarkInOneFadeAndBack() {
+    /**
+     * A panel takes a little of the light, the same from the top to the bottom, in one fade together with what opens on it;
+     * the glass of the title does not change on its own after. Column 2 of `leggera-2-coda.png`.
+     */
+    @Test fun aPanelTakesALittleLightFromAllOfThePageInOneFadeAndBack() {
+        val least = sortedMapOf<String, Float>()
         for (now in listOf(Side.Dark, Side.Light)) {
             side = now
             sleeve = if (now == Side.Dark) "gialla" else "nera"
             if (now == Side.Dark) player()
             settle()
+            val closed = shot("chiuso-$now")
             val places = listOf(besideTheCover(), inTheGlass())
             for (button in listOf(R.string.queue, R.string.devices)) {
                 val opening = film("apre-$now", 45, places) { control(button).performClick() }
                 assertOneWay("$now, the page", opening[0], down = now == Side.Dark)
                 assertOneWay("$now, the glass", opening[1], down = now == Side.Dark, step = 0.04f)
-                assertTrue("$now, all of it: ${opening[0]}", abs(opening[0].last() - opening[0].first()) > 0.15f)
                 val open = shot("aperto-$now-$button")
-                for (y in 4 until 780 step 24) for (x in listOf(3, 356))
-                    assertTrue("$now, at $x,$y with it open: ${open.at(x, y)}", quiet(open.at(x, y)) >= 4.35f)
+                val veil = if (now == Side.Dark) 0f else 1f
+                for (y in 200 until 580 step 20) for (x in listOf(3, 356)) {
+                    val left = (level(open.at(x, y)) - veil) / (level(closed.at(x, y)) - veil)
+                    assertEquals("$now, at $x,$y: the same share of it everywhere", 0.84f, left, 0.03f)
+                }
+                val row = (4 until 580 step 24).flatMap { y -> listOf(3, 356).map { x -> quiet(open.at(x, y)) } }.min()
+                least["$now"] = minOf(least["$now"] ?: 99f, row)
+                assertTrue("$now: a small line of a list at $row", row >= Chosen.ROW)
+                if (button == R.string.devices) {
+                    val name = named(BOX)
+                    val ground = open.beside(name)
+                    val speaker = (name.top.toInt()..name.bottom.toInt()).maxOf { y -> (name.left.toInt()..name.right.toInt()).maxOf { x ->
+                        Oklch.contrast(open.at(x, y), ground) } }
+                    println("MISURA cassa $now $speaker")
+                    assertTrue("$now: the speaker that is playing at $speaker", speaker >= Chosen.ROW)
+                }
                 val closing = film("chiude-$now", 50, places) { control(button).performClick() }
                 assertOneWay("$now, the page back", closing[0], down = now != Side.Dark)
                 assertOneWay("$now, the glass back", closing[1], down = now != Side.Dark, step = 0.04f)
                 assertEquals("as it was", opening[0].first(), closing[0].last(), 0.02f)
             }
         }
+        println("MISURA righe $least")
     }
 
     /** Changed its mind half way: from where it had got to, and back to where it was. */
@@ -330,13 +393,29 @@ class Lettore2112AuraTest {
         settle()
         val before = level(shot("mezzo-prima").at(6, 300))
         val down = film("mezzo-giu", 9, listOf(besideTheCover())) { control(R.string.queue).performClick() }[0]
-        assertTrue("half way: $down", down.last() < before - 0.03f)
+        assertTrue("half way: $down", down.last() < before - 0.012f)
         val up = film("mezzo-su", 45, listOf(besideTheCover())) { control(R.string.queue).performClick() }[0]
         // The finger comes up a few frames into it.
         val lowest = up.indexOf(up.min())
         assertTrue("it turned at once: $up", lowest <= 6)
         assertOneWay("the page", up.drop(lowest), down = false)
         assertEquals("as it was", before, up.last(), 0.02f)
+    }
+
+    /** A tap on the cover takes the controls away: what is laid at the two ends for them goes with them, and not at once. */
+    @Test fun theVeilGoesAndComesWithTheControls() {
+        sleeve = "bianca"
+        player()
+        settle()
+        for (down in listOf(false, true)) {
+            // Clear of the buttons, whose own shadow is of the buttons.
+            val levels = film("comandi-$down", 40, listOf(6 to 100, 6 to 300, 6 to 770)) {
+                compose.onRoot().performTouchInput { down(androidx.compose.ui.geometry.Offset(180f, 300f)); up() }
+                compose.mainClock.advanceTimeBy(400)
+            }
+            levels.forEach { each -> assertTrue("$each", each.drop(1).zipWithNext().all { (one, next) -> abs(next - one) <= 0.012f }) }
+            assertTrue("something was laid there: $levels", abs(levels[2].last() - levels[2].first()) >= 0.015f)
+        }
     }
 
     /** With the animations off nothing moves: the lamps stand, and the page is one or the other. */
@@ -352,11 +431,19 @@ class Lettore2112AuraTest {
         for (y in 90 until 430 step 20) for (x in listOf(4, 20, 340, 356)) assertEquals("$x,$y", one.at(x, y), other.at(x, y))
         val opening = film("ferma-apre", 45, listOf(besideTheCover())) { control(R.string.queue).performClick() }[0]
         assertOneWay("the page", opening, down = true)
-        assertTrue("$opening", opening.last() < opening.first() - 0.15f)
+        assertTrue("$opening", opening.last() < opening.first() - 0.05f)
     }
 
     /** From a white sleeve to a black one and back: the page follows the cover, and is never lighter than both. */
-    @Test fun fromAWhiteCoverToABlackOneIsOneFade() {
+    @Test fun fromAWhiteCoverToABlackOneIsOneFade() = fromWhiteToBlack()
+
+    /** And with a list open over it, where the page got lighter for a moment on its way to the black one. */
+    @Test fun fromAWhiteCoverToABlackOneIsOneFadeUnderAPanel() {
+        over = 1f
+        fromWhiteToBlack()
+    }
+
+    private fun fromWhiteToBlack() {
         sleeve = "bianca"
         page()
         settle()
@@ -406,29 +493,49 @@ class Lettore2112AuraTest {
         assertTrue("${sharp.size}\n${sharp.take(10).joinToString("\n")}", sharp.isEmpty())
     }
 
-    /** On its side the words are at the top and on the slab at one end; the other end, round the cover, stays alive. */
-    private fun theShadeIsWhereTheWordsAre(name: String) {
+    /** With the controls beside the cover: the slab is half way between the glass it was and the one it became, and read. */
+    private fun theSlabIsRead(name: String) {
         player()
         pass(2_500, really = 700)
         val picture = shot(name)
-        val artist = named("Aurora Viola")
-        assertTrue("nome: ${picture.beside(named(SOURCE))}", full(picture.beside(named(SOURCE))) >= 4.5f)
-        assertTrue("artista: ${picture.beside(artist, right = false)}", quiet(picture.beside(artist, right = false)) >= 4.35f)
+        val artist = quiet(picture.beside(named("Aurora Viola"), right = false))
         val bar = control(R.string.player_seek_position).fetchSemanticsNode().boundsInRoot
-        val times = picture.worst((bar.center.x - 60).toInt()..(bar.center.x + 60).toInt(), (bar.bottom - 14).toInt()..(bar.bottom - 2).toInt())
-        assertTrue("minuti: $times", quiet(times) >= 4.35f)
-        // And only there: the page is as alive at the height of the bar as it is by the cover, right up to the slab.
-        val beyond = (slab().right + 6f).toInt().coerceAtMost(picture.width - 2)
-        val round = listOf(4, beyond).map { level(picture.at(it, bar.center.y.toInt())) }
-        val inside = level(picture.beside(artist, right = false))
-        assertTrue("$round round the slab, $inside in it", round.all { it > inside + 0.08f })
+        val times = full(picture.worst((bar.center.x - 60).toInt()..(bar.center.x + 60).toInt(), (bar.bottom - 14).toInt()..(bar.bottom - 2).toInt()))
+        val beyond = full(picture.beside(named(SOURCE)))
+        println("MISURA $name: nome $beyond, artista $artist, minuti $times")
+        assertTrue("nome: $beyond", beyond >= Chosen.NAME)
+        assertTrue("artista: $artist", artist >= Chosen.ARTIST)
+        assertTrue("minuti: $times", times >= 4.5f)
     }
 
     @Config(qualifiers = "w780dp-h340dp-land-mdpi")
-    @Test fun onItsSideTheShadeIsWhereTheWordsAre() = theShadeIsWhereTheWordsAre("orizzontale")
+    @Test fun onItsSideTheSlabIsRead() = theSlabIsRead("orizzontale")
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
-    @Test fun onATabletTheShadeIsWhereTheWordsAre() = theShadeIsWhereTheWordsAre("tablet")
+    @Test fun onATabletTheSlabIsRead() = theSlabIsRead("tablet")
+
+    /**
+     * What the words come to on the page **Alessio chose on 22/12**: the page first, and then as much contrast as the ink
+     * gives. At the worst point of the worst cover, and at the worst moment of the lamps' round, which are seconds of it:
+     * the name over a white sleeve is between 2.2 and 3.7 for the rest. Just under what is measured, so that a change which
+     * takes some away is found here. **Higher is not asked for**: a page made darker to come to 4.5 is the one he sent back.
+     */
+    private object Chosen {
+        /** On the bare page: the name at the top and the two times. */
+        const val NAME = 1.4f
+        const val TIMES = 1.6f
+
+        /** The played part of the bar is of the cover's colour, and so is the page; the knob on it is white. */
+        const val BAR = 1.15f
+
+        /** On the glass, half way to the one where the artist was read as on the other pages. */
+        const val ARTIST = 4.1f
+        const val TITLE = 4.8f
+        const val HEART = 2.55f
+
+        /** With a panel open: the small line of a row, and the name of the speaker that is playing. */
+        const val ROW = 2.7f
+    }
 
     private companion object {
         const val SOURCE = "Playlist · Estate"

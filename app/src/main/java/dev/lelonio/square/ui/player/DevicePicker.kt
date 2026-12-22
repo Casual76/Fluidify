@@ -204,8 +204,9 @@ private fun DeviceRow(
     onClick: () -> Unit,
     onSetVolume: (Int) -> Unit,
 ) {
-    // One colour for the name and the icon beside it. Never the grey a black or a white sleeve gives: the
-    // device that is playing looked switched off among the others (A-11).
+    // For the icon of the device that is playing. Never the grey a black or a white sleeve gives: it looked switched off
+    // among the others (A-11). Not for its name: that stands on the player's bare page, which is as light as the cover,
+    // and written in the cover's colour it came to 2.1 to 1 (LETTORE-21-12.md).
     val accent = dev.lelonio.square.ui.actionAccent(word = true)
     val inkDim = MaterialTheme.colorScheme.onSurfaceVariant
     val subtitleText = when {
@@ -222,13 +223,9 @@ private fun DeviceRow(
 
     Column {
         FluidListRow(
-            title = if (device.isActive) {
-                AnnotatedString(device.name, SpanStyle(color = accent))
-            } else {
-                AnnotatedString(device.name)
-            },
+            title = AnnotatedString(device.name),
             subtitle = if (playingAway && device.isThisPhone) {
-                AnnotatedString(subtitleText, SpanStyle(color = accent))
+                AnnotatedString(subtitleText, SpanStyle(color = GlassInk))
             } else {
                 AnnotatedString(subtitleText)
             },

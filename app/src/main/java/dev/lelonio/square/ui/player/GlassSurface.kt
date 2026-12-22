@@ -99,7 +99,7 @@ fun PlayerPane(
     onPicture: (() -> Boolean)? = null,
     /**
      * False where the shadow would be cut across: a column that scrolls lets nothing out past its own ends, and on a
-     * page alive with light the cut was a line round the slab of a tablet (aura C).
+     * page alive with light the cut was a line round the slab of a tablet.
      */
     shadow: Boolean = true,
     content: @Composable () -> Unit,
@@ -144,23 +144,18 @@ fun PlayerPane(
 private val LiquidPaneVeil = androidx.compose.ui.graphics.Color(0xFF4F4F55).copy(alpha = 0.545f)
 
 /**
- * Round the panes of the player with words in them and the page's lights behind them: what their glass refracts is
- * the page as dark as it is where the words are, and nothing else sees it (aura C).
+ * Round the panes of the player with words in them and the page's lights behind them: what their glass refracts is a
+ * page a little darker than there is, by day a little lighter, and nothing else sees it.
  *
  * The glass and not the page, which stays alive right up to it, and not its film either, which the new glass has none
- * of: it goes on being the glass it was. A little more than that where the pane itself would leave its small words
- * short, and by day the same the other way round.
+ * of: it goes on being the glass it was. **Half of what it would take** for the artist to be read there in the quiet ink
+ * of the other pages: half way between the glass as it was and the one with all of it, which looked like a slab
+ * (Alessio, 22/12). The artist has more ink instead, see [PlayerInks].
  *
  * @param lamps what the aura paints with; see [auraLamps].
- * @param covered how much of the lights is out because something is open over the whole page. Then the page itself
- *   is dark, and what the glass adds goes as that comes.
  */
 @Composable
-internal fun WordsGround(
-    lamps: List<androidx.compose.ui.graphics.Color>,
-    covered: () -> Float,
-    content: @Composable () -> Unit,
-) {
+internal fun WordsGround(lamps: List<androidx.compose.ui.graphics.Color>, content: @Composable () -> Unit) {
     val dark = dev.lelonio.square.ui.theme.onDarkPage
     val amoled = dev.lelonio.square.ui.theme.LocalAmoledTheme.current
     val ink = dev.lelonio.square.ui.theme.Ink
@@ -170,31 +165,30 @@ internal fun WordsGround(
     // Over a clip the pane has a film of its own, and that is measured on the clip.
     val picture = dev.lelonio.square.ui.theme.LocalPictureBehind.current != null
     val wanted = androidx.compose.runtime.remember(dark, amoled, ink, film, preference, tone, picture, lamps) {
-        if (tone == null || picture) return@remember 0f to 0f
+        if (tone == null || picture) return@remember 0f
         // Half way down, which is as high as a pane comes on any window; and there the veil is thinner than under it.
-        val still = dev.lelonio.square.ui.theme.coverPages(tone, dark, amoled)[if (dark) 3 else 2]
-        val alive = livePage(tone, lamps, dark, amoled)
-        fun reads(page: androidx.compose.ui.graphics.Color) = listOf(film.compositeOver(page),
-            dev.lelonio.square.ui.theme.LiquidLook.Pane.over(page, dark, preference)).all { pane ->
-            dev.lelonio.square.ui.Oklch.contrast(ink.copy(alpha = dev.lelonio.square.ui.theme.QuietInk).compositeOver(pane), pane) >=
-                dev.lelonio.square.ui.theme.ReadableContrast
-        }
-        val least = wordsShade(still, dark, ::reads)
-        val asDark = dev.lelonio.square.ui.Oklch.luminance(still)
-        wordsShade(alive, dark) { page ->
+        val still = dev.lelonio.square.ui.Oklch.luminance(
+            dev.lelonio.square.ui.theme.coverPages(tone, dark, amoled)[if (dark) 3 else 2])
+        HalfWay * wordsShade(livePage(tone, lamps, dark, amoled), dark) { page ->
             val here = dev.lelonio.square.ui.Oklch.luminance(page)
-            (if (dark) here <= asDark + 0.002f else here >= asDark - 0.002f) && reads(page)
-        } to least
+            (if (dark) here <= still + 0.002f else here >= still - 0.002f) &&
+                listOf(film.compositeOver(page), dev.lelonio.square.ui.theme.LiquidLook.Pane.over(page, dark, preference)).all { pane ->
+                    dev.lelonio.square.ui.Oklch.contrast(ink.copy(alpha = dev.lelonio.square.ui.theme.QuietInk).compositeOver(pane), pane) >=
+                        dev.lelonio.square.ui.theme.ReadableContrast
+                }
+        }
     }
-    val spec = dev.antigravity.fluidengine.ui.fluid.FluidMotion.crossFade<Float>(dev.lelonio.square.ui.BACKDROP_FADE_MS)
-    val alive = androidx.compose.animation.core.animateFloatAsState(wanted.first, spec, label = "words-shade")
-    val still = androidx.compose.animation.core.animateFloatAsState(wanted.second, spec, label = "words-shade-still")
+    val shade = androidx.compose.animation.core.animateFloatAsState(wanted,
+        dev.antigravity.fluidengine.ui.fluid.FluidMotion.crossFade(dev.lelonio.square.ui.BACKDROP_FADE_MS), label = "words-shade")
     ShadedGround(
         colour = if (dark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White,
-        amount = { alive.value + (still.value - alive.value) * covered() },
+        amount = { shade.value },
         content = content,
     )
 }
+
+/** Of the shade that would have the artist read as on any other page; see [WordsGround]. */
+private const val HalfWay = 0.5f
 
 /** The worst there can be behind a pane half way down the live page of a cover: its loudest patch with a lamp on it. */
 internal fun livePage(

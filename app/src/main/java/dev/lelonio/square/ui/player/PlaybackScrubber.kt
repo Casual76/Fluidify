@@ -39,8 +39,6 @@ internal fun PlaybackScrubber(
     modifier: Modifier = Modifier,
     resetKey: Any? = null,
     enabled: Boolean = true,
-    /** Of the bar with its times and, while there is one, the line of the wait under them; [modifier] is the bar's own. */
-    place: Modifier = Modifier,
 ) {
     val valuePattern = stringResource(R.string.player_seek_value)
     val duration = durationMs.coerceAtLeast(0L)
@@ -60,7 +58,7 @@ internal fun PlaybackScrubber(
                 focusRequester.requestFocus()
             }
         }
-        AccentShapes { WithWaitWords(FluidScrubbing.Total(0f, 0f..duration.toFloat()), place) {
+        AccentShapes { BareInk { WithWaitWords(FluidScrubbing.Total(0f, 0f..duration.toFloat())) {
             FluidScrubber(
                 position = { positionMs.value.toFloat() },
                 onSeek = {
@@ -84,7 +82,7 @@ internal fun PlaybackScrubber(
                     valuePattern.format(FluidScrubbing.Elapsed(value, range), FluidScrubbing.Total(value, range))
                 },
             )
-        } }
+        } } }
     }
 }
 

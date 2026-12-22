@@ -15,26 +15,14 @@ import dev.lelonio.square.ui.Oklch
  * neither of the two ever has a sharp pixel behind it: the page is blurred, and so is the glass.
  */
 @Immutable
-data class PictureTone(
-    val darkest: Color,
-    val lightest: Color,
-    /** And the lightest patch of each sixteenth of its height, from the top; none where nobody looked that closely. */
-    val rows: List<Color> = emptyList(),
-) {
+data class PictureTone(val darkest: Color, val lightest: Color) {
     /** The same picture with [veil] over it. */
-    fun under(veil: Color): PictureTone =
-        PictureTone(veil.compositeOver(darkest), veil.compositeOver(lightest), rows.map(veil::compositeOver))
-
-    /** The lightest there is in the [part] of its rows that something stands on. */
-    fun lightestIn(part: IntRange): Color =
-        rows.filterIndexed { row, _ -> row in part }.maxByOrNull(Oklch::luminance) ?: lightest
+    fun under(veil: Color): PictureTone = PictureTone(veil.compositeOver(darkest), veil.compositeOver(lightest))
 
     /** Both ends of the two: a film is as bright as its brightest moment. */
     fun and(other: PictureTone): PictureTone = PictureTone(
         darkest = if (Oklch.luminance(other.darkest) < Oklch.luminance(darkest)) other.darkest else darkest,
         lightest = if (Oklch.luminance(other.lightest) > Oklch.luminance(lightest)) other.lightest else lightest,
-        rows = if (rows.size != other.rows.size) emptyList()
-            else rows.zip(other.rows) { one, two -> if (Oklch.luminance(two) > Oklch.luminance(one)) two else one },
     )
 
     /** The patch that fights an ink of this [dark] side the most: the brightest one under light ink. */
@@ -58,9 +46,6 @@ private const val WashPasses = 2
 /** How big a picture has to be read to be measured: past this there is nothing more to see once it is blurred. */
 private const val ToneSide = 48
 
-/** How many [PictureTone.rows] a picture is read in. */
-internal const val ToneRows = 16
-
 /**
  * Reads [PictureTone] off a picture that is already in memory. Never decodes anything of its own.
  *
@@ -80,11 +65,7 @@ internal fun pictureToneOf(bitmap: Bitmap): PictureTone {
     dev.lelonio.square.ui.components.BlurTransformation.blur(pixels, width, height,
         radius = kotlin.math.round(maxOf(width, height) * WashReach).toInt().coerceAtLeast(1), passes = WashPasses)
     val colours = pixels.map { Color(it).copy(alpha = 1f) }
-    return PictureTone(colours.minBy(Oklch::luminance), colours.maxBy(Oklch::luminance), List(ToneRows) { row ->
-        val from = row * height / ToneRows
-        val to = maxOf((row + 1) * height / ToneRows, from + 1)
-        colours.subList((from * width).coerceAtMost(colours.size - width), (to * width).coerceAtMost(colours.size)).maxBy(Oklch::luminance)
-    })
+    return PictureTone(colours.minBy(Oklch::luminance), colours.maxBy(Oklch::luminance))
 }
 
 /** How much of the ink the page's quiet words are written with: `onSurfaceVariant`, [InkDim]. */
@@ -106,19 +87,24 @@ private fun inkReads(light: Boolean, ground: Color, much: Float): Boolean =
  * What the aura paints in [colour], over a page made of these colours ([coverPages]); [pages] are those of each side it
  * has to be seen on.
  *
- * The cover's own colour, as it is (Alessio's choice, C on `scelte-alessio/aura.png`): there are no lamps where there
- * are words, so nothing asks them to be quieter. Only where it cannot be told from the page is it moved, by no more
- * than it takes to be seen: a black sleeve makes a black page by night, and a white one a white page by day (A-5).
+ * The cover's own colour, as it is (Alessio's choice, 22/12): nothing asks it to be quieter, not even the words, see
+ * [dev.lelonio.square.ui.player.LivePage]. Only where it cannot be told from the page is it moved, by no more than it
+ * takes to be seen: a black sleeve makes a black page by night, and a white one a white page by day (A-5).
+ *
+ * By day no lamp is darker than [AuraDarkest]. Black ones on the page of a black sleeve were as dark as the ink, and for
+ * the seconds one took to go by the times were not there at all (1.06 to 1).
  */
 internal fun auraLight(light: Boolean, colour: Color, pages: List<List<Color>>): Color {
-    if (pages.all { side -> side.any { page -> Oklch.distance(colour, page) >= AuraSeen } }) return colour
     val own = Oklch.of(colour)
-    return own.copy(l = own.l + if (light) -AuraStep else AuraStep).toSrgbInGamut()
+    val lamp = if (light && own.l < AuraDarkest) own.copy(l = AuraDarkest).toSrgbInGamut() else colour
+    if (pages.all { side -> side.any { page -> Oklch.distance(lamp, page) >= AuraSeen } }) return lamp
+    return own.copy(l = (own.l + if (light) -AuraStep else AuraStep).coerceAtLeast(if (light) AuraDarkest else 0f)).toSrgbInGamut()
 }
 
 /** How far a lamp has to be from the page to be seen moving on it, at the half strength it is painted at. OKLab. */
 internal const val AuraSeen = 0.10f
 private const val AuraStep = 0.16f
+private const val AuraDarkest = 0.42f
 
 /**
  * The least veil under which the page's quiet words are read on the loudest patch of this cover.

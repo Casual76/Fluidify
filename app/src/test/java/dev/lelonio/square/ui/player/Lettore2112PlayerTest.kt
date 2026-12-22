@@ -876,8 +876,11 @@ class Lettore2112PlayerTest {
                         val clear = times.filter { it < bar.center.x }.max() + 6 to times.filter { it > bar.center.x }.min() - 6
                         assertTrue("$size $missing: $place between $clear", place.left >= clear.first && place.right <= clear.second)
                     }
-                    for (y in 0 until bar.bottom.toInt()) for (x in times)
-                        assertEquals("$size $missing: over the times or the bar at $x,$y", rest.getPixel(x, y), waiting.getPixel(x, y))
+                    // The words and the times have a soft shadow, and the last shade of one may reach the other.
+                    for (y in 0 until bar.bottom.toInt()) for (x in times) for (part in listOf(16, 8, 0)) {
+                        fun android.graphics.Bitmap.level() = (getPixel(x, y) shr part and 255).toFloat()
+                        assertEquals("$size $missing: over the times or the bar at $x,$y", rest.level(), waiting.level(), 6f)
+                    }
                     assertEquals("the bar has not moved", bar, compose.onNodeWithTag("bar").box())
                     if (size == 1f) assertTrue("no line of its own with letters as they are: $place", place.bottom <= bar.bottom + 0.5f)
                 }

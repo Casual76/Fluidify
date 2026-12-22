@@ -161,7 +161,9 @@ fun CanvasSurface(
                 // is read back from the graphics chip, on this thread, which is why there are three and no more.
                 val texture = surface[0]?.videoSurfaceView as? android.view.TextureView
                 val frame = runCatching { texture?.takeIf { it.isAvailable }?.getBitmap(16, 16) }.getOrNull()
-                frame?.let { pictureToneOf(it).also { _ -> it.recycle() } }
+                // Nothing at all in it, not even black: the first frame is on its way there still.
+                val there = frame != null && (0 until 16).any { frame.getPixel(it, it) != 0 }
+                (if (there) frame?.let(::pictureToneOf) else null).also { frame?.recycle() }
             },
             tell = { tone.value(it) },
         )
@@ -190,8 +192,9 @@ fun CanvasSurface(
  * How bright a clip gets, in three looks at it.
  *
  * Each of them holds the thread the app draws on until the graphics chip has answered (A-15), so there are few and
- * none while the clip is coming up, which is the half second in which a lost frame would be seen. The first is
- * taken of whatever is there, for a player opened on a paused song. The others are taken of a clip that moves:
+ * none in the middle of the clip's coming up, where a lost frame would be seen. The first is as it begins to, with
+ * nothing of it on the screen yet: later, a white clip came up light and was made darker a second time (review of
+ * 22/12). It is taken of whatever is there, for a player opened on a paused song. The others are taken of a clip that moves:
  * nine looks at the same still frame were all there were for a song started a moment later, and a clip that went
  * from dark to white kept the glass of the dark one to its end (A-7).
  */
@@ -201,31 +204,37 @@ internal class ClipLooks(
     private val tell: (PictureTone) -> Unit,
 ) {
     private var taken = 0
+    private var tries = 0
     private var seen: PictureTone? = null
 
     /** From here on the clip is [playing], or is not. Cancelled and asked again when that changes. */
     suspend fun go(playing: Boolean) {
-        if (taken == 0) {
+        // Said to be there a moment before it can be read back: asked again, for a moment.
+        while (taken == 0) {
             kotlinx.coroutines.delay(FIRST_LOOK_MS)
-            take()
+            tries++
+            if (take() || tries == FIRST_TRIES) taken = 1
         }
         while (playing && taken < LOOKS) {
             kotlinx.coroutines.delay(if (taken < LOOKS - 1) SECOND_LOOK_MS else LAST_LOOK_MS)
+            taken++
             take()
         }
     }
 
-    private fun take() {
-        taken++
-        val now = look() ?: return
+    /** False when there was nothing to see. */
+    private fun take(): Boolean {
+        val now = look() ?: return false
         val whole = seen?.and(now) ?: now
         if (whole != seen) tell(whole)
         seen = whole
+        return true
     }
 
     companion object {
         const val LOOKS = 3
-        const val FIRST_LOOK_MS = 700L
+        const val FIRST_LOOK_MS = 50L
+        const val FIRST_TRIES = 4
 
         /** A Canvas is three to eight seconds: the second look is in the middle of the short ones… */
         const val SECOND_LOOK_MS = 1_700L

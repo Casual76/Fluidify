@@ -331,56 +331,46 @@ class Lettore2112CanvasTest {
         .apply { eraseColor(android.graphics.Color.rgb((grey * 255).toInt(), (grey * 255).toInt(), (grey * 255).toInt())) })
 
     /**
-     * Alessio's choice for a near-white clip (C on `scelte-alessio/canvas-bianco.png`): the name at the top and the
-     * times are read, the middle of the clip is as it was, and a clip that is not that bright is as it was all over.
-     * Paused as well, when all of it is darker already, and with a list open over it.
+     * A clip that is white all over is a little darker at its two ends, by a curve with no edge, and as it was half way
+     * down; and any other is as it was made. Alessio's choice of 22/12, column 1 of `scelte-alessio/leggera-4-canvas.png`:
+     * the name and the times over a white one are well under 4.5, and he was told so.
      */
-    @Test fun aWhiteClipIsDarkerOnlyWhereItsWordsAre() {
+    @Test fun aWhiteClipIsALittleDarkerAtItsEnds() {
         compose.mainClock.autoAdvance = false
         clip = CanvasClip(flat(1f), false)
         sleeve = "blu notte"
         player(page = Color(0xFF202024))
         pass(2_500, really = 600)
-        fun bar() = compose.onNodeWithContentDescription(context.getString(R.string.player_seek_position)).fetchSemanticsNode().boundsInRoot
-        val title = compose.onAllNodes(androidx.compose.ui.test.hasText(context.getString(R.string.now_playing)), useUnmergedTree = true)
-            .fetchSemanticsNodes().first().boundsInRoot
-        fun reads(name: String) {
-            val picture = shot(name)
-            val beside = (title.top.toInt()..title.bottom.toInt()).flatMap { y ->
-                listOf(title.left - 6f, title.right + 6f).map { picture.at(it.toInt(), y) } }
-            val worst = beside.minOf { Oklch.contrast(DarkInk, it) }
-            assertTrue("$name: the name at $worst", worst >= 4.5f)
-            val under = ((bar().bottom - 14).toInt()..(bar().bottom + 2).toInt()).flatMap { y -> listOf(4, 14, 180, 346, 356).map { picture.at(it, y) } }
-            val small = under.minOf(::quiet)
-            assertTrue("$name: the times at $small", small >= 4.35f)
-            // And the heart that is on, on its button of glass.
-            val heart = compose.onNodeWithContentDescription(context.getString(R.string.liked_songs)).fetchSemanticsNode().boundsInRoot
-            val disc = ((heart.center.y - 6).toInt()..(heart.center.y + 6).toInt()).map { picture.at((heart.left + 5).toInt(), it) }
-            val glyph = (-5..5).flatMap { x -> (-5..5).map { y -> picture.at((heart.center.x + x).toInt(), (heart.center.y + y).toInt()) } }
-            val lit = glyph.maxOf { one -> disc.minOf { Oklch.contrast(one, it) } }
-            assertTrue("$name: the lit heart at $lit", lit >= 2.95f)
+        val picture = shot("canvas-bianco-capi")
+        for (y in (4 until 440 step 12) + (640 until 776 step 12)) {
+            val ends = 0.09f * (0.5f + 0.5f * kotlin.math.cos(2 * Math.PI.toFloat() * y / 780f))
+            org.junit.Assert.assertEquals("at $y", veiled(1f, y) * (1f - ends), level(picture.at(3, y)), 0.012f)
         }
-        reads("canvas-parole")
-        val middle = shot("canvas-centro")
-        for (y in 190..330 step 20) org.junit.Assert.assertEquals("at $y", veiled(1f, y), level(middle.at(180, y)), 0.012f)
-        // The same picture dimmed: paused, it asks for no more than it is short of.
-        compose.runOnIdle { playing = false }
-        pass(1_000, really = 100)
-        reads("canvas-parole-pausa")
-        compose.runOnIdle { playing = true }
-        pass(1_000, really = 100)
+        // The heart that is on, on its button of glass.
+        val heart = compose.onNodeWithContentDescription(context.getString(R.string.liked_songs)).fetchSemanticsNode().boundsInRoot
+        val disc = ((heart.center.y - 6).toInt()..(heart.center.y + 6).toInt()).map { picture.at((heart.left + 5).toInt(), it) }
+        val glyph = (-5..5).flatMap { x -> (-5..5).map { y -> picture.at((heart.center.x + x).toInt(), (heart.center.y + y).toInt()) } }
+        val lit = glyph.maxOf { one -> disc.minOf { Oklch.contrast(one, it) } }
+        assertTrue("the lit heart at $lit", lit >= 2.95f)
+        // With a list over it, it is out of focus and dimmed as it always was, and the ink is enough: nothing is added.
         compose.onNodeWithContentDescription(context.getString(R.string.queue)).performClick()
         pass(1_500, really = 200)
         // Twice: what is under a blur that has just come on is a frame behind when nothing asked for the frames between.
-        shot("canvas-parole-coda")
-        val open = shot("canvas-parole-coda")
-        for (y in 6 until 774 step 24) for (x in listOf(4, 356)) assertTrue("open, at $x,$y: ${open.at(x, y)}", quiet(open.at(x, y)) >= 4.35f)
+        shot("canvas-bianco-coda")
+        val open = shot("canvas-bianco-coda")
+        for (y in 6 until 774 step 24) for (x in listOf(4, 356)) {
+            org.junit.Assert.assertEquals("open, at $x,$y", veiled(1f, y) * 0.45f, level(open.at(x, y)), 0.02f)
+            val row = Oklch.contrast(DarkInk.copy(alpha = PlayerQuietInk).compositeOver(open.at(x, y)), open.at(x, y))
+            assertTrue("open, at $x,$y: $row", row >= 4.5f)
+        }
         compose.onNodeWithContentDescription(context.getString(R.string.queue)).performClick()
-        // And one of a middling grey, on which all of it was read: every point of it is as it was.
-        compose.runOnIdle { clip = CanvasClip(flat(0.35f), false) }
-        pass(3_000, really = 600)
-        val grey = shot("canvas-grigio")
-        for (y in 4 until 776 step 12) org.junit.Assert.assertEquals("grey, at $y", veiled(89f / 255f, y), level(grey.at(3, y)), 0.012f)
+        // Any other: a middling grey, and a light one that is not white.
+        for (grey in listOf(0.35f, 0.6f)) {
+            compose.runOnIdle { clip = CanvasClip(flat(grey), false) }
+            pass(3_000, really = 600)
+            val other = shot("canvas-grigio")
+            for (y in 4 until 776 step 12) org.junit.Assert.assertEquals("$grey, at $y", veiled((grey * 255).toInt() / 255f, y), level(other.at(3, y)), 0.012f)
+        }
     }
 
     /** And one that is light only where nothing is written on it, a sky over the middle, is as it was all over too. */

@@ -3180,7 +3180,7 @@ internal fun AppBackdrop(
     alive: Boolean,
     /**
      * Whether a word may stand anywhere on it, which is every page of the app. The player's own is the exception: it
-     * is left as alive as its cover, and is made darker by the player, only where its words are (see `WordShade`).
+     * is left as alive as its cover, and it is the ink of its words that is stronger (see `LivePage`).
      */
     words: Boolean = true,
 ) {

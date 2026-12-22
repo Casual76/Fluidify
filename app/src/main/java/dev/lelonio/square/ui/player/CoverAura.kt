@@ -8,7 +8,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -20,18 +19,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.cos
 import kotlin.math.sin
-import dev.lelonio.square.ui.BACKDROP_FADE_MS
-import dev.lelonio.square.ui.theme.LocalAmoledTheme
+import dev.lelonio.square.ui.Oklch
 import dev.lelonio.square.ui.theme.LocalLightTheme
 import dev.lelonio.square.ui.theme.PictureTone
 import dev.lelonio.square.ui.theme.auraLight
-import dev.lelonio.square.ui.theme.veilFloor
-import dev.lelonio.square.ui.veilStops
 
 /**
  * Light in the cover's own colours, moving, for a track with no Canvas.
@@ -63,13 +58,11 @@ fun CoverAura(
     suppress: () -> Boolean = { false },
     /** How far round the lamps have got, 0 to 1. Kept by who shows them, to find them there when they come back. */
     pose: FloatArray = remember { floatArrayOf(0f) },
-    /** Drawn after them and in their own layer: takes them away from where the words are. See [WordShade.clear]. */
-    clear: DrawScope.() -> Unit = {},
 ) {
     if (colors.isEmpty()) return
 
-    // The cover's own colours, at their own strength: what keeps the words readable is that there are no lamps where
-    // the words are. But never the page's own colour, or there is nothing moving: see [auraLight].
+    // The cover's own colours, at their own strength (Alessio's choice, see [LivePage]). But never the page's own
+    // colour, or there is nothing moving: see [auraLight].
     val light = dev.lelonio.square.ui.theme.LocalLightTheme.current
     val lamps = auraLamps(colors, tone)
     val pages = auraPages(tone)
@@ -135,10 +128,7 @@ fun CoverAura(
             // where the edge was, and that ridge is what the glass above has
             // something to bend. So the beams and the caustics are drawn crisp
             // and the whole thing is put out of focus afterwards.
-            //
-            // And one layer, whether there is a blur or not: [clear] takes away from what is in it.
             .graphicsLayer {
-                compositingStrategy = CompositingStrategy.Offscreen
                 clip = true
                 if (blurs) renderEffect = BlurEffect(AuraBlur.toPx(), AuraBlur.toPx(), TileMode.Clamp)
             },
@@ -215,7 +205,6 @@ fun CoverAura(
                 center = centre,
             )
         }
-        clear()
     }
 }
 
@@ -333,45 +322,64 @@ private val CAUSTIC = floatArrayOf(3f, 2f, 4f)
 private const val TAU = (2 * Math.PI).toFloat()
 
 /**
- * The player's page: as alive as its cover, and under the words the page of the rest of the app. Over `AppBackdrop`
- * with no words on it, of which it knows the veil.
+ * The player's page: one ground from the top to the bottom, as alive as its cover, over `AppBackdrop` with no words on it.
  *
- * The lamps after the shade, and the same ones on the dark side and on the black: so the dark one, which has less of a
- * veil and comes to the same under the words, is nowhere the darker of the two (N-5).
+ * **As light as it is by choice.** With the page darker under the words, so that they read at 4.5 on every cover, what
+ * was seen was the bands: «si vede troppo e dà fastidio, deve essere estremamente più leggero» (Alessio, 22/12, on
+ * `scelte-alessio/leggera-*.png`, where this is column 1 for the page and column 2 with a panel over it). So the words
+ * are read by their own ink ([PlayerInks]), and the ground helps them by no more than nobody notices: nothing half way
+ * down, [VeilEnds] at the two ends, and half the height to get there. Over a yellow or a white sleeve the name at the
+ * top is under 3:1, and that is known: not a number to be put right by making the page darker again.
  */
 @Composable
 internal fun LivePage(
     colors: List<Color>,
     tone: PictureTone?,
-    places: WordPlaces,
     /** How much of it has something open over it, 0 to 1: with a list there, the words are everywhere. */
     covered: State<Float>,
+    /** How much of the controls is there, 0 to 1: what is laid at the two ends is for them, and comes and goes with them. */
+    controls: State<Float>,
     playing: Boolean,
     pose: FloatArray = remember { floatArrayOf(0f) },
-    /** False under a clip that hides all of it. The shade stays: a finger can still push the clip aside. */
+    /** False under a clip that hides all of it. */
     lamps: Boolean = true,
     suppress: () -> Boolean = { false },
 ) {
-    val light = LocalLightTheme.current
-    val amoled = LocalAmoledTheme.current
-    val veil = remember(light, amoled) { veilStops(light, amoled).map { it.second.alpha } }
-    // With the cover it is for, which crosses over in the same time.
-    val floor = animateFloatAsState(
-        targetValue = remember(tone, light) { veilFloor(light, tone) },
-        animationSpec = FluidMotion.crossFade(BACKDROP_FADE_MS),
-        label = "pageFloor",
-    )
-    val shade = remember { WordShade() }
-    val measured: DrawScope.() -> Unit = {
-        val bands = places.bands(this)
-        with(shade) {
-            measure(bands, covered.value, List(bands.size) { floor.value }, floor.value, veil,
-                if (light) Color.White else Color.Black, soft = AuraBlur.toPx())
-        }
+    if (lamps) CoverAura(colors, tone, playing, suppress = suppress, pose = pose)
+    val veil = if (LocalLightTheme.current) Color.White else Color.Black
+    val ends = remember(veil) { veilOfTheEnds(veil) }
+    // Over the lamps, on the dark side as on the black: so the dark one is nowhere the darker of the two (N-5).
+    Canvas(Modifier.fillMaxSize()) {
+        val open = covered.value
+        val here = VeilEnds * controls.value * (1f - open)
+        if (here > 0f) drawRect(ends, alpha = here)
+        if (open > 0f) drawRect(veil, alpha = VeilOpen * open)
     }
-    Canvas(Modifier.fillMaxSize()) { measured(); with(shade) { lay() } }
-    // Nothing is left of the lamps once all of the page is covered, and nothing has to go round.
-    val alive by remember(covered) { derivedStateOf { covered.value < 1f } }
-    if (lamps && alive) CoverAura(colors, tone, playing, suppress = suppress, pose = pose,
-        clear = { measured(); with(shade) { clear() } })
+}
+
+/** [colour] at the top and at the bottom, none of it half way, and in between a curve with no place where it begins. */
+internal fun veilOfTheEnds(colour: Color): Brush = Brush.verticalGradient(
+    *Array(VeilSteps + 1) { step ->
+        val at = step / VeilSteps.toFloat()
+        at to colour.copy(alpha = 0.5f + 0.5f * cos(at * TAU))
+    },
+)
+
+private const val VeilSteps = 32
+
+/** The page: at its two ends, and all of it with a panel open. Alessio's, «1» and «2» on `scelte-alessio/leggera-*.png`. */
+private const val VeilEnds = 0.05f
+private const val VeilOpen = 0.16f
+
+/** And a Canvas that is white all over, at its two ends: «1» on `leggera-4-canvas.png`. */
+internal const val ClipVeilEnds = 0.09f
+
+/**
+ * How white a clip is, 0 to 1: from edge to edge and not in one place. Any other is left as it was made, a bright sky or
+ * a sun over the times included.
+ */
+internal fun whiteAllOver(clip: PictureTone?): Float {
+    if (clip == null) return 0f
+    val light = (Oklch.of(clip.darkest).l + Oklch.of(clip.lightest).l) / 2f
+    return ((light - 0.86f) / 0.06f).coerceIn(0f, 1f)
 }
