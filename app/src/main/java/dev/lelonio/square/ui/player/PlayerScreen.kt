@@ -582,7 +582,9 @@ fun PlayerScreen(
         // Beside what is blurred and pushed about, and not in it. There is nothing here a blur could do anything to,
         // and the layer that blurs is empty for the first frame of its life: at every panel that opened, one frame with
         // no page under it.
-        LivePage(auraColors, pageTone, pageCovered, chromeThere, state.isPlaying, lampsPose, lamps = !clipWhole, suppress = { audioLit })
+        LivePage(auraColors, pageTone, pageCovered, chromeThere, state.isPlaying, lampsPose, lamps = !clipWhole,
+            // Nor with a video in the cover's place, which has a light of its own (T-2): they went round under it for nothing.
+            suppress = { audioLit || videoOn })
         Box(
             Modifier
                 .fillMaxSize()

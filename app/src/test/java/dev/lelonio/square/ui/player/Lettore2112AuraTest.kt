@@ -126,6 +126,7 @@ class Lettore2112AuraTest {
     private var over by mutableFloatStateOf(0f)
     private var bare by mutableStateOf(false)
     private var playing by mutableStateOf(false)
+    private var video by mutableStateOf(false)
     private var motion = 1f
     private var shape = Color.Unspecified
 
@@ -179,7 +180,7 @@ class Lettore2112AuraTest {
                         onOpenDevices = {}, onCloseDevices = {}, onMorphDrag = {}, onMorphRelease = {}, playerOpen = { true },
                         ground = ground, artist = null, artistLoading = false, onRefreshDevices = {}, onSelectDevice = {},
                         onSetDeviceVolume = { _, _ -> }, onAddToPlaylist = {}, onLike = {}, inLikedSongs = true,
-                        addToPlaylist = MainViewModel.AddToPlaylistState(), onPickPlaylist = {},
+                        addToPlaylist = MainViewModel.AddToPlaylistState(), onPickPlaylist = {}, videoOn = video,
                     )
                 }
             }
@@ -416,6 +417,30 @@ class Lettore2112AuraTest {
             levels.forEach { each -> assertTrue("$each", each.drop(1).zipWithNext().all { (one, next) -> abs(next - one) <= 0.012f }) }
             assertTrue("something was laid there: $levels", abs(levels[2].last() - levels[2].first()) >= 0.015f)
         }
+    }
+
+    /** T-2: a video in the cover's place has a light of its own. The lamps go out behind it, little by little, and stand. */
+    @Test fun behindAVideoTheLampsGoOut() {
+        playing = true
+        player()
+        pass(2_500, really = 700)
+        val places = listOf(6 to 100, 354 to 200, 6 to 300, 354 to 420, 6 to 600)
+        fun away(name: String): Float {
+            val one = shot("$name-1")
+            compose.mainClock.advanceTimeBy(6_000, ignoreFrameDuration = true)
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            val other = shot("$name-2")
+            return places.maxOf { (x, y) -> abs(level(one.at(x, y)) - level(other.at(x, y))) }
+        }
+        assertTrue("they go round with the cover", away("video-prima") > 0.03f)
+        for (on in listOf(true, false)) {
+            val levels = film("video-$on", 45, places) { compose.runOnIdle { video = on } }
+            levels.forEach { each -> assertTrue("$on: $each", each.zipWithNext().all { (one, next) -> abs(next - one) <= 0.045f }) }
+            if (on) assertEquals("behind the video", 0f, away("video-dopo"), 0.004f)
+        }
+        assertTrue("and with the cover again", away("video-poi") > 0.03f)
     }
 
     /** With the animations off nothing moves: the lamps stand, and the page is one or the other. */
