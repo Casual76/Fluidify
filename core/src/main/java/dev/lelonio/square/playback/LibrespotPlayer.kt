@@ -1507,7 +1507,9 @@ class LibrespotPlayer(
         return runCatching {
             permit.dispatch {
                 // One that was paused there has nothing to lose, and a Play pressed here gets its music (C-5).
-                dev.lelonio.square.data.RemoteConnect.isAnotherDevice(elsewhereDevice(), soloistDevice()) && elsewherePlays()
+                // Not known: it plays, and keeps it.
+                dev.lelonio.square.data.RemoteConnect.isAnotherDevice(elsewhereDevice(), soloistDevice()) &&
+                    runCatching { elsewherePlays() }.getOrDefault(true)
             }
         }.getOrDefault(false)
     }

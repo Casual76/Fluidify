@@ -87,8 +87,9 @@ class SoloistLink(
     internal val anotherDevice: (String?) -> Boolean = RemoteConnect::anotherDeviceNow,
     private val elsewherePlays: () -> Boolean = { NativeBridge.playbackElsewherePlays },
 ) {
-    /** The same, and music is coming out of it: the only one this phone gives way to (C-5). */
-    internal fun anotherDevicePlays(localDevice: String?): Boolean = anotherDevice(localDevice) && elsewherePlays()
+    /** The same, and music is coming out of it, or it cannot be known: the only one this phone gives way to (C-5). */
+    internal fun anotherDevicePlays(localDevice: String?): Boolean =
+        anotherDevice(localDevice) && runCatching { elsewherePlays() }.getOrDefault(true)
 
     val soloist: Soloist by lazy { Soloist.get(context) }
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
