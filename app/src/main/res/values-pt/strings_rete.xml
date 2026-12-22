@@ -7,4 +7,6 @@
     <string name="rete_file_non_leggibile">Ignorado: este arquivo não pode ser reproduzido</string>
     <string name="rete_motore_non_parte">A reprodução não consegue começar. Feche o Fluidify e abra de novo.</string>
     <string name="rete_brani_non_disponibili">Estas músicas não estão disponíveis com a sua conta</string>
+    <string name="rete_non_tornata">A rede não voltou</string>
+    <string name="rete_brano_non_caricato">A música não carregou</string>
 </resources>

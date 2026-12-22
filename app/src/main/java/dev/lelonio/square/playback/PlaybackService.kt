@@ -529,7 +529,7 @@ class PlaybackService : MediaLibraryService() {
                     .build()
                     .apply { setSmallIcon(dev.lelonio.square.R.drawable.ic_notification) },
                 localOnly = { container.wearBridge.phoneMediaLocalOnly },
-                status = { waitingLine(NetworkWait.missing.value) },
+                status = { waitWords(NetworkWait.missing.value) },
             ),
         )
 
@@ -1606,9 +1606,9 @@ class PlaybackService : MediaLibraryService() {
             else -> false
         }
         if (heard || !wanted && !interrupted) endWait() else if (waits && waitingSince == 0L) beginWait()
-        val works = if (front is SoloistPlayer) soloistLink.networkPresent else networkWorks
-        val missing = if (!waits) null else if (works) NetworkWait.Missing.SONG else NetworkWait.Missing.NETWORK
-        val line = waitingLine(missing)
+        val missing = if (waits) missingNow() else null
+        gaveUp = gaveUp?.takeIf { !wanted && it.song == front.currentMediaItem?.mediaId }
+        val line = waitWords(missing)
         parkedSpotify?.statusLine = null
         when (front) {
             is SoloistPlayer -> front.statusLine = line
@@ -1616,6 +1616,15 @@ class PlaybackService : MediaLibraryService() {
         }
         NetworkWait.set(missing)
     }
+
+    private fun missingNow() =
+        if (if (player is SoloistPlayer) soloistLink.networkPresent else networkWorks) NetworkWait.Missing.SONG
+        else NetworkWait.Missing.NETWORK
+
+    /** The wait that ended by its limit, and the song it left there with Play to press: why, in the place of the
+     * wait's own words, until that Play or another song. */
+    private class GaveUp(val song: String?, val missing: NetworkWait.Missing)
+    private var gaveUp: GaveUp? = null
 
     /** Since when the music wanted has not come, on the clock that goes on while the phone sleeps; 0 when it has. */
     private var waitingSince = 0L
@@ -1644,16 +1653,25 @@ class PlaybackService : MediaLibraryService() {
     private fun endOverdueWait(): Boolean {
         if (!waitIsOver()) return false
         android.util.Log.i(TAG, "no music for ${NetworkWait.LIMIT_MS / 60_000} minutes: it is not waited for any longer")
+        val missing = NetworkWait.missing.value ?: missingNow()
         pauseApplicationPlayer()
+        gaveUp = GaveUp(player.currentMediaItem?.mediaId, missing)
         noteWaiting()
         return true
     }
 
-    private fun waitingLine(missing: NetworkWait.Missing?): String? = when (missing) {
-        null -> null
-        NetworkWait.Missing.NETWORK -> dev.lelonio.square.R.string.rete_in_attesa
-        NetworkWait.Missing.SONG -> dev.lelonio.square.R.string.rete_brano_riprovo
-    }?.let(container.language.wrap(this)::getString)
+    /** The one line about the wait, for the notification and the locked screen: the wait's, or how it ended. */
+    private fun waitWords(missing: NetworkWait.Missing?): String? {
+        val ended = gaveUp?.missing
+        val words = when (ended ?: missing) {
+            null -> return null
+            NetworkWait.Missing.NETWORK ->
+                if (ended != null) dev.lelonio.square.R.string.rete_non_tornata else dev.lelonio.square.R.string.rete_in_attesa
+            NetworkWait.Missing.SONG ->
+                if (ended != null) dev.lelonio.square.R.string.rete_brano_non_caricato else dev.lelonio.square.R.string.rete_brano_riprovo
+        }
+        return container.language.wrap(this).getString(words)
+    }
 
     /**
      * What the notification says changes with nothing changing in the player: a

@@ -7,4 +7,6 @@
     <string name="rete_file_non_leggibile">छोड़ा गया: यह फ़ाइल नहीं चल सकती</string>
     <string name="rete_motore_non_parte">प्लेबैक शुरू नहीं हो पा रहा। Fluidify बंद करके फिर खोलें।</string>
     <string name="rete_brani_non_disponibili">ये गाने आपके खाते में उपलब्ध नहीं हैं</string>
+    <string name="rete_non_tornata">नेटवर्क वापस नहीं आया</string>
+    <string name="rete_brano_non_caricato">गाना लोड नहीं हुआ</string>
 </resources>

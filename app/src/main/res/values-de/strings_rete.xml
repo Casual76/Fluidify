@@ -7,4 +7,6 @@
     <string name="rete_file_non_leggibile">Übersprungen: Diese Datei lässt sich nicht abspielen</string>
     <string name="rete_motore_non_parte">Die Wiedergabe startet nicht. Schließe Fluidify und öffne es erneut.</string>
     <string name="rete_brani_non_disponibili">Diese Titel sind mit deinem Konto nicht verfügbar</string>
+    <string name="rete_non_tornata">Das Netz ist nicht zurückgekommen</string>
+    <string name="rete_brano_non_caricato">Der Titel wurde nicht geladen</string>
 </resources>

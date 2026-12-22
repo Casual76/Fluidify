@@ -2214,11 +2214,13 @@ class PlaybackServiceReviewTest {
         main.idleFor(Duration.ofMinutes(61))
         assertFalse(front.playWhenReady)
         assertNull(NetworkWait.missing.value)
+        assertTrue("$shownTitle", shownTitle!!.startsWith(theLine(dev.lelonio.square.R.string.rete_non_tornata)))
         networkIs(mobile)
         pass(30, sounding = false)
         assertFalse(front.playWhenReady)
         assertTrue("$handback", handback.none { "true" in it })
         assertEquals(tracks[1].uri, front.currentMediaItem!!.mediaId)
+        assertTrue("$shownTitle", shownTitle!!.startsWith(theLine(dev.lelonio.square.R.string.rete_non_tornata)))
     }
 
     /** A-6: during the wait the music has gone to a PC. This phone finds the network again, and leaves it there. */
@@ -2605,12 +2607,14 @@ class PlaybackServiceReviewTest {
         main.idleFor(Duration.ofMinutes(61))
         assertFalse(front.playWhenReady)
         assertNull(NetworkWait.missing.value)
+        assertTrue("$shownTitle", shownTitle!!.startsWith(theLine(dev.lelonio.square.R.string.rete_brano_non_caricato)))
         accountAnswers = true
         pass(30, sounding = false)
         assertFalse(front.playWhenReady)
         assertTrue("$handback", handback.none { "true" in it })
         sessionPlayer.play()
         pass(1, sounding = false)
+        assertFalse("$shownTitle", shownTitle.orEmpty().startsWith(theLine(dev.lelonio.square.R.string.rete_brano_non_caricato)))
     }
 
     /** A2-4: as [aStopOfItsOwnOnADeadWifiIsNoPause], with Soloist's other word. */

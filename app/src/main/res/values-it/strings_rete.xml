@@ -7,4 +7,6 @@
     <string name="rete_file_non_leggibile">Saltato: questo file non si può riprodurre</string>
     <string name="rete_motore_non_parte">La riproduzione non riesce a partire. Chiudi Fluidify e riaprilo.</string>
     <string name="rete_brani_non_disponibili">Questi brani non sono disponibili con il tuo account</string>
+    <string name="rete_non_tornata">La rete non è tornata</string>
+    <string name="rete_brano_non_caricato">Il brano non si è caricato</string>
 </resources>
