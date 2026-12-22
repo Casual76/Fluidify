@@ -210,7 +210,7 @@ internal class ClipLooks(
             take()
         }
         while (playing && taken < LOOKS) {
-            kotlinx.coroutines.delay(LOOK_EVERY_MS)
+            kotlinx.coroutines.delay(if (taken < LOOKS - 1) SECOND_LOOK_MS else LAST_LOOK_MS)
             take()
         }
     }
@@ -227,7 +227,10 @@ internal class ClipLooks(
         const val LOOKS = 3
         const val FIRST_LOOK_MS = 700L
 
-        /** A Canvas is three to eight seconds: the second look and the third are in the middle of it. */
-        const val LOOK_EVERY_MS = 1_700L
+        /** A Canvas is three to eight seconds: the second look is in the middle of the short ones… */
+        const val SECOND_LOOK_MS = 1_700L
+
+        /** …and the third near the end of the long ones, which can be white there and nowhere else (N-13). */
+        const val LAST_LOOK_MS = 4_800L
     }
 }

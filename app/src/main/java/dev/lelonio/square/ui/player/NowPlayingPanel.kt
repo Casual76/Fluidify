@@ -204,7 +204,7 @@ fun NowPlayingPanel(
     // Held at zero until there is a picture, then faded up. Between prepare()
     // and the first decoded frame a TextureView is empty, and the cover has to
     // stand there until it is not.
-    val clipAlpha by animateFloatAsState(
+    val clipAlpha = animateFloatAsState(
         targetValue = if (canvasReady) 1f else 0f,
         animationSpec = FluidMotion.crossFade(420),
         label = "panel-clip",
@@ -345,7 +345,8 @@ fun NowPlayingPanel(
                 },
                 picture = {
                     if (picture.value > 0.001f || clip != null) {
-                        side {
+                        // On nobody's side: a picture has no words and no glass of its own. And under the side it was
+                        // put together again from nothing as the side turned, which is the moment the clip goes.
                         PanelPicture(
                             state = state,
                             clip = clip,
@@ -365,7 +366,6 @@ fun NowPlayingPanel(
                                 canvasReady = true
                             },
                         )
-                        }
                     }
                 },
                 header = {
@@ -613,7 +613,7 @@ fun NowPlayingPanel(
 private fun PanelPicture(
     state: PlaybackState,
     clip: CanvasClip?,
-    clipAlpha: Float,
+    clipAlpha: State<Float>,
     amount: State<Float>,
     scrim: () -> Float,
     stage: dev.antigravity.fluidengine.ui.fluid.GlassBackdropState,
@@ -639,36 +639,48 @@ private fun PanelPicture(
             corner = 0.dp,
         )
 
-        when {
-            clip == null -> Unit
-
-            clip.isVideo -> CanvasSurface(
-                url = clip.url,
-                isPlaying = state.isPlaying,
-                onFirstFrame = onFirstFrame,
-                onAspectRatio = onAspectRatio,
-                onTone = onTone,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = clipAlpha },
-            )
-
-            // A handful of canvases are stills rather than clips. They shape the
-            // pane the same way, from their own figure rather than a decoder's.
-            else -> AsyncImage(
-                model = clip.url,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                onSuccess = { success ->
-                    val drawable = success.result.drawable
-                    val width = drawable.intrinsicWidth
-                    val height = drawable.intrinsicHeight
-                    onStillReady(if (width > 0 && height > 0) width.toFloat() / height else 1f)
+        // It goes as it does in the player, and does not turn into the cover from one frame to the next (N-11): from
+        // where it had got to, and with nothing more to say about the song that follows it.
+        val reached = remember { floatArrayOf(1f) }
+        PictureCrossfade(
+            targetState = clip,
+            animationSpec = FluidMotion.crossFade(CLIP_LEAVE_MS),
+            label = "panel-canvas",
+            modifier = Modifier
+                .fillMaxSize()
+                .fadedInTheDrawing {
+                    if (clip != null) reached[0] = clipAlpha.value
+                    reached[0]
                 },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = clipAlpha },
-            )
+        ) { shown ->
+            val current = shown?.url == clip?.url
+            when {
+                shown == null -> Unit
+
+                shown.isVideo -> CanvasSurface(
+                    url = shown.url,
+                    isPlaying = state.isPlaying,
+                    onFirstFrame = { if (current) onFirstFrame() },
+                    onAspectRatio = { if (current) onAspectRatio(it) },
+                    onTone = { if (current) onTone(it) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                // A handful of canvases are stills rather than clips. They shape the
+                // pane the same way, from their own figure rather than a decoder's.
+                else -> AsyncImage(
+                    model = shown.url,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    onSuccess = { success ->
+                        val drawable = success.result.drawable
+                        val width = drawable.intrinsicWidth
+                        val height = drawable.intrinsicHeight
+                        if (current) onStillReady(if (width > 0 && height > 0) width.toFloat() / height else 1f)
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
 
         // Deliberately light, and only where the letters are. Clips are graded

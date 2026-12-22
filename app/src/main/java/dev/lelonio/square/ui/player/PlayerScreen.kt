@@ -188,15 +188,15 @@ private const val CLIP_FADE_MS = 460
 
 /**
  * How much darker a near-white clip may be made for the name at the top and the times, which are written straight on
- * it: nothing, today. **The one number to change to darken it**: at 0.45 they are read at 4.5:1 over a white one, and
- * a clip that is not that bright is left as it is. Alessio's to choose, on `scelte-alessio/canvas-bianco.png`
- * (LETTORE-21-12.md).
+ * it: nothing, today. **The one number to change to darken it**: at 0.45, over a white one, the name is read at 5.4:1
+ * and the times, in the quieter ink, at 4.2; a clip that is not that bright is left as it is. Alessio's to choose, on
+ * `scelte-alessio/canvas-bianco.png` (LETTORE-21-12.md).
  */
 private const val CLIP_BRIGHT_DIM = 0f
 
 /** How long a clip takes to come up over the page, and to go; the veil on it takes as long. */
 private const val CLIP_ARRIVE_MS = 420
-private const val CLIP_LEAVE_MS = 500
+internal const val CLIP_LEAVE_MS = 500
 
 /**
  * How long the stage stops re-recording itself after a panel changes.
@@ -604,7 +604,17 @@ fun PlayerScreen(
             // video playing there is something, and the glow above is taken
             // from its own frames: drawing the cover's aura over that would
             // paint the song's colours on top of the video's.
-            if (canvas == null && !videoOn) {
+            //
+            // And until there is something else to look at, not until something else is expected (N-4): a Canvas is
+            // known two seconds before its first frame, and the lights went out in one frame with nothing to take
+            // their place. It is under the clip, and is taken away once the clip hides all of it.
+            val clipAlpha = animateFloatAsState(
+                targetValue = if (canvasReady) 1f else 0f,
+                animationSpec = FluidMotion.crossFade(CLIP_ARRIVE_MS),
+                label = "clipAlpha",
+            )
+            val clipWhole by remember(canvas?.url) { derivedStateOf { canvasReady && clipAlpha.value >= 1f } }
+            if (!clipWhole && !videoOn) {
                 CoverAura(
                     colors = auraColors,
                     tone = dev.lelonio.square.ui.theme.LocalPageTone.current,
@@ -614,14 +624,13 @@ fun PlayerScreen(
             }
 
 
-            // Held at zero until the first frame, then faded up. Without this
-            // the clip's own surface appears the instant it decodes, which next
+            // The clip is held at zero until its first frame, then faded up. Without
+            // this its own surface appears the instant it decodes, which next
             // to a cover crossfading out reads as two separate events.
-            val clipAlpha = animateFloatAsState(
-                targetValue = if (canvasReady) 1f else 0f,
-                animationSpec = FluidMotion.crossFade(CLIP_ARRIVE_MS),
-                label = "clipAlpha",
-            )
+            //
+            // And one that is sent away while it is still coming up goes from where it had got to (N-9): it went to
+            // full first, for the length of one frame, under a veil that had only come half way.
+            val clipReached = remember { floatArrayOf(1f) }
 
             // Only over a Canvas, and deliberately light. Clips are graded for
             // their own sake and some are near-white; this buys the controls
@@ -732,8 +741,13 @@ fun PlayerScreen(
                         .fillMaxSize()
                         // A still comes up like a clip does: it is decoded like one, and
                         // without this it was simply there from one frame to the next.
-                        .fadedInTheDrawing { if (canvas != null) clipAlpha.value else 1f },
+                        .fadedInTheDrawing {
+                            if (canvas != null) clipReached[0] = clipAlpha.value
+                            clipReached[0]
+                        },
                 ) { clip ->
+                    // The one on its way out is still here, and still speaks: what it says is not for the next (N-14).
+                    val current = clip?.url == canvas?.url
                     when {
                         clip == null -> Unit
 
@@ -749,8 +763,8 @@ fun PlayerScreen(
                         clip.isVideo && LocalGlassEnabled.current -> CanvasSurface(
                             url = clip.url,
                             isPlaying = state.isPlaying,
-                            onFirstFrame = { canvasReady = true },
-                            onTone = { clipTone = it },
+                            onFirstFrame = { if (current) canvasReady = true },
+                            onTone = { if (current) clipTone = it },
                             modifier = Modifier.fillMaxSize(),
                         )
 
@@ -764,7 +778,7 @@ fun PlayerScreen(
                         // A handful of canvases are stills rather than clips.
                         else -> AsyncImage(
                             model = clip.url,
-                            onSuccess = { canvasReady = true },
+                            onSuccess = { if (current) canvasReady = true },
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),

@@ -120,8 +120,15 @@ fun PlayerPane(
         label = "pane-picture",
     )
     val page = dev.antigravity.fluidengine.ui.fluid.GlassDefaults.floatingTint()
+    // The new glass has no film on a page: it measures what is behind it. Over a picture it is given one all the
+    // same, for the small words, which over a white clip it leaves at 2.6:1. So the way there begins from the film
+    // that looks like what it was doing by itself, and not from the old glass's, which it has never worn: that was
+    // twelve levels darker, in the first frame of the way there and in the last of the way back (N-8).
+    val fresh = android.os.Build.VERSION.SDK_INT >= 33 && dev.lelonio.square.ui.theme.onDarkPage &&
+        dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassModel.current == dev.antigravity.fluidengine.ui.fluid.FluidGlassModel.Liquid
     val tint = if (overPicture <= 0f) page
-        else page.towards(dev.lelonio.square.ui.components.paneTintOnPhoto(), overPicture)
+        else (if (fresh) page.copy(overlay = LiquidPaneVeil) else page)
+            .towards(dev.lelonio.square.ui.components.paneTintOnPhoto(), overPicture)
     Box(
         modifier.then(
             Modifier.glassSurface(
@@ -135,6 +142,9 @@ fun PlayerPane(
         content()
     }
 }
+
+/** What the new glass adds to a dark page under a floating pane. Measured, over pages from black to white. */
+private val LiquidPaneVeil = androidx.compose.ui.graphics.Color(0xFF4F4F55).copy(alpha = 0.545f)
 
 /**
  * A control of the player's, cut from the same glass as its buttons.

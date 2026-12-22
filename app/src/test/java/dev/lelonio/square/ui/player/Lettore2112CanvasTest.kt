@@ -18,7 +18,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -95,25 +97,44 @@ class Lettore2112CanvasTest {
     private var clip by mutableStateOf<CanvasClip?>(null)
     private var playing by mutableStateOf(true)
 
+    /** The cover that is playing, if there is to be one: with its own theme and its own page, as in the app. */
+    private var sleeve by mutableStateOf<String?>(null)
+    private var devices = MainViewModel.DevicesState()
+    private var word = Color.Unspecified
+    private var shape = Color.Unspecified
+
     private fun player(page: Color) = compose.setContent {
         val ground = rememberGlassBackdrop()
-        SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
+        val cover = remember(sleeve) { sleeve?.let { InventedCovers.all.getValue(it).invoke() } }
+        val art = remember(cover) { cover?.let { file("copertina-${it.hashCode()}", it) } }
+        val seed = remember(cover) { cover?.let(InventedCovers::seed) }
+        CompositionLocalProvider(LocalPageTone provides remember(cover) { cover?.let(::pictureToneOf) }) {
+        SquareTheme(seed = seed, darkTheme = !light, amoled = false, systemBars = false) {
             CompositionLocalProvider(
                 LocalGlassBackdrop provides ground,
                 LocalAudioLightPreview provides remember { mutableStateOf<AudioLightFrame?>(null) },
             ) {
                 Box(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxSize().glassBackdropSource(ground).background(page))
+                    Box(Modifier.fillMaxSize().glassBackdropSource(ground).background(page)) {
+                        if (art != null) AppBackdrop(art, alive = false)
+                    }
+                    // What the player's words should be, and what they would be on a page with nothing moving over it.
+                    val palette by dev.lelonio.square.ui.theme.rememberArtworkPalette(art)
+                    val still = dev.lelonio.square.ui.actionAccent(word = true)
+                    dev.lelonio.square.ui.theme.OverLights(auraLamps(palette, LocalPageTone.current)) {
+                        val lit = dev.lelonio.square.ui.actionAccent(word = true)
+                        androidx.compose.runtime.SideEffect { word = still; shape = lit }
+                    }
                     PlayerScreen(
                         state = PlaybackState(hasItem = true, mediaId = "spotify:track:one", title = "Notturno sul lago",
                             artist = "Aurora Viola", isPlaying = playing, wantsPlay = playing, durationMs = 214_000,
-                            hasNext = true, hasPrevious = true),
+                            hasNext = true, hasPrevious = true, artworkUrl = art),
                         positionMs = remember { mutableLongStateOf(82_000) }, onCollapse = {}, onTogglePlay = {},
                         onNext = {}, onPrevious = {}, onSeek = {}, onToggleShuffle = {}, onCycleRepeat = {},
                         queue = emptyList(), lyrics = null, lyricsLoading = false, credits = null,
                         creditsLoading = false, onWantCredits = {}, onWantArtist = { _, _ -> }, onPlayQueueItem = {},
                         onRemoveQueueItem = {}, onMoveQueueItem = { _, _ -> }, canvas = clip,
-                        devices = MainViewModel.DevicesState(), onOpenDevices = {}, onCloseDevices = {},
+                        devices = devices, onOpenDevices = {}, onCloseDevices = {},
                         onMorphDrag = {}, onMorphRelease = {}, playerOpen = { true }, ground = ground,
                         artist = null, artistLoading = false, onRefreshDevices = {}, onSelectDevice = {},
                         onSetDeviceVolume = { _, _ -> }, onAddToPlaylist = {},
@@ -121,6 +142,7 @@ class Lettore2112CanvasTest {
                     )
                 }
             }
+        }
         }
     }
 
@@ -172,6 +194,148 @@ class Lettore2112CanvasTest {
         }
         assertTrue("it moved: $levels", levels.last() < levels.first() - 0.02f)
         assertTrue("a jump: $levels", levels.zipWithNext().all { (one, next) -> abs(next - one) <= 0.10f })
+    }
+
+    /** The loudest change of any point of the page round the cover, from one of [frames] to the next. */
+    private fun loudest(frames: List<Bitmap>): Float = frames.zipWithNext().maxOf { (one, next) ->
+        listOf(100, 200, 300, 400).flatMap { y -> listOf(8, 20, 340, 352).map { x -> x to y } }
+            .maxOf { (x, y) -> abs(level(one.at(x, y)) - level(next.at(x, y))) }
+    }
+
+    /** N-4: a Canvas is known two seconds before its first frame, and the aura does not go out for that. */
+    @Test fun aClipOnItsWayDoesNotTakeTheAuraAway() {
+        compose.mainClock.autoAdvance = false
+        sleeve = "bianca"
+        player(page = Color(0xFF202024))
+        pass(3_000, really = 900)
+        val frames = mutableListOf(shot("arrivo-prima"))
+        compose.runOnIdle { clip = CanvasClip(file("canvas-bianco", InventedCovers.all.getValue("bianca").invoke()) + ".manca", false) }
+        repeat(6) { frame ->
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            frames += shot("arrivo-$frame")
+        }
+        assertTrue("a flash of ${loudest(frames)}", loudest(frames) <= 0.03f)
+    }
+
+    /** N-9: and one sent away while it is still coming up goes from where it had got to. */
+    @Test fun aClipSentAwayHalfWayDoesNotComeUpFirst() {
+        compose.mainClock.autoAdvance = false
+        clip = CanvasClip(file("canvas-bianco", InventedCovers.all.getValue("bianca").invoke()), false)
+        player(page = Color(0xFF202024))
+        fun now(name: String) = level(shot(name).at(60, 697))
+        val dark = now("mezzo-inizio")
+        var reached = dark
+        var frame = 0
+        while (reached < dark + 0.06f) {
+            check(frame++ < 400) { "never came: $reached" }
+            compose.mainClock.advanceTimeByFrame()
+            Thread.sleep(4)
+            compose.waitForIdle()
+            reached = now("mezzo-arrivo")
+        }
+        compose.runOnIdle { clip = null }
+        val levels = mutableListOf(reached)
+        repeat(30) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            levels += now("mezzo-$it")
+        }
+        assertTrue("half way: $levels", reached < 0.45f)
+        assertTrue("it came up: $levels", levels.all { it <= levels.first() + 0.03f })
+    }
+
+    /** N-3, the wire: a word in the cover's colour is made for the cover's lights as well, which go round behind it. */
+    @Test fun theNameOfTheDeviceIsReadOverTheLightsToo() {
+        compose.mainClock.autoAdvance = false
+        devices = MainViewModel.DevicesState(open = true, devices = listOf(
+            MainViewModel.SpotifyDevice("box", "Cassa in cucina", "Speaker", isActive = true)))
+        sleeve = "blu notte"
+        player(page = Color(0xFF202024))
+        pass(600, really = 300)
+        compose.onNodeWithContentDescription(context.getString(R.string.devices)).performClick()
+        val other = mutableListOf<String>()
+        var moved = 0
+        for (side in listOf(false, true)) for (name in listOf("blu notte", "rossa", "verde bosco", "bianca", "gialla", "pastello rosa")) {
+            compose.runOnIdle { light = side; sleeve = name }
+            pass(900, really = 250)
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            compose.onNodeWithText("Cassa in cucina", useUnmergedTree = true).fetchSemanticsNode()
+                .config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+            val written = layouts.single().layoutInput.style.color
+            if (written != shape) other += "$name, ${if (side) "chiaro" else "scuro"}: $written e non $shape"
+            if (Oklch.distance(word, shape) > 0.02f) moved++
+        }
+        assertTrue(other.joinToString("\n"), other.isEmpty())
+        assertTrue("the lights change nothing: $moved", moved >= 4)
+    }
+
+    /** N-11: the side panel of a tablet, where the clip turned into the cover from one frame to the next. */
+    @Test fun aClipLeavesTheSidePanelLittleByLittle() {
+        compose.mainClock.autoAdvance = false
+        clip = CanvasClip(file("canvas-bianco", InventedCovers.all.getValue("bianca").invoke()), false)
+        val cover = file("copertina-nera", InventedCovers.all.getValue("nera").invoke())
+        compose.setContent {
+            val ground = rememberGlassBackdrop()
+            SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
+                CompositionLocalProvider(LocalGlassBackdrop provides ground,
+                    LocalAudioLightPreview provides remember { mutableStateOf<AudioLightFrame?>(null) }) {
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize().glassBackdropSource(ground).background(Color(0xFF202024)))
+                        NowPlayingPanel(
+                            state = PlaybackState(hasItem = true, mediaId = "spotify:track:one", title = "Notturno sul lago",
+                                artist = "Aurora Viola", isPlaying = true, wantsPlay = true, durationMs = 214_000, artworkUrl = cover),
+                            positionMs = remember { mutableLongStateOf(82_000) }, playingOn = null, canvas = clip,
+                            canvasLive = remember { mutableStateOf(true) }, reach = remember { mutableStateOf(1f) },
+                            geometry = PanelGeometry.of(androidx.compose.ui.platform.LocalDensity.current,
+                                androidx.compose.ui.unit.Dp(1400f), 780f, 9f / 16f),
+                            onOpen = {}, onTogglePlay = {}, onNext = {}, onPrevious = {},
+                        )
+                    }
+                }
+            }
+        }
+        pass(3_000, really = 900)
+        val before = shot("pannello-prima")
+        // Above the names, which have a pane of their own.
+        val clear = (100..480 step 40).flatMap { y -> (20..340 step 40).map { x -> x to y } }.filter { (x, y) -> level(before.at(x, y)) > 0.75f }
+        assertTrue("the clip is there: $clear", clear.size >= 5)
+        compose.runOnIdle { clip = null }
+        val frames = mutableListOf(before)
+        repeat(40) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            frames += shot("pannello-$it")
+        }
+        val jump = frames.zipWithNext().maxOf { (one, next) -> clear.maxOf { (x, y) -> abs(level(one.at(x, y)) - level(next.at(x, y))) } }
+        assertTrue("$jump in one frame", jump <= 0.2f)
+        assertTrue("it is gone", clear.all { (x, y) -> level(frames.last().at(x, y)) < 0.5f })
+    }
+
+    /** N-8: the title's capsule over a white clip: read, and no change of material on the way there or back. */
+    @Test fun theCapsuleIsOneGlassAllTheWay() {
+        compose.mainClock.autoAdvance = false
+        player(page = Color(0xFF202024))
+        pass(1_000, really = 200)
+        val name = compose.onNodeWithText("Aurora Viola", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        fun film(shot: Bitmap) = shot.at((name.left - 6f).toInt(), name.center.y.toInt())
+        val levels = mutableListOf(level(film(shot("capsula-prima"))))
+        compose.runOnIdle { clip = CanvasClip(file("canvas-bianco", InventedCovers.all.getValue("bianca").invoke()), false) }
+        repeat(90) {
+            compose.mainClock.advanceTimeByFrame()
+            Thread.sleep(4)
+            compose.waitForIdle()
+            levels += level(film(shot("capsula-$it")))
+        }
+        val there = film(shot("capsula-sopra"))
+        assertTrue("words on $there: ${quiet(there)}", quiet(there) >= 4.5f)
+        compose.runOnIdle { clip = null }
+        repeat(60) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            levels += level(film(shot("capsula-via-$it")))
+        }
+        assertTrue("a jump: $levels", levels.zipWithNext().all { (one, next) -> abs(next - one) <= 0.04f })
     }
 
     /** FY-67: a white glyph is read on the discs over a white clip. The new glass sees to it by itself. */
@@ -282,15 +446,21 @@ class Lettore2112CanvasTest {
             val tone by rememberArtworkTone(url)
             CompositionLocalProvider(LocalPageTone provides tone) {
                 SquareTheme(seed = InventedCovers.seed(cover), darkTheme = !light, amoled = false, systemBars = false) {
+                    val seeds = remember(cover) { listOf(InventedCovers.seed(cover)) }
+                    val measure = remember(cover) { pictureToneOf(cover) }
                     Box(Modifier.fillMaxSize()) {
                         AppBackdrop(url, alive = false)
-                        CoverAura(listOf(InventedCovers.seed(cover)), tone = pictureToneOf(cover), playing = true)
+                        CoverAura(seeds, tone = measure, playing = true)
+                    }
+                    dev.lelonio.square.ui.theme.OverLights(auraLamps(seeds, measure)) {
+                        word = androidx.compose.material3.MaterialTheme.colorScheme.primary
+                        shape = dev.lelonio.square.ui.theme.accentShape
                     }
                 }
             }
         }
         val faint = mutableListOf<String>()
-        for (side in listOf(false, true)) for (name in listOf("bianca", "gialla", "pastello rosa", "nera", "blu notte", "rossa", "verde bosco", "grigia")) {
+        for (side in listOf(false, true)) for (name in listOf("bianca", "gialla", "pastello rosa", "nera", "blu notte", "rossa", "verde bosco", "grigia", "neon viola e verde")) {
             compose.runOnIdle {
                 light = side
                 cover = InventedCovers.all.getValue(name).invoke()
@@ -300,6 +470,11 @@ class Lettore2112CanvasTest {
             val grounds = (20 until 780 step 20).flatMap { y -> (10 until 360 step 25).map { x -> picture.at(x, y) } }
             val words = grounds.minOf(::quiet)
             if (words < 4.2f) faint += "$name, ${if (side) "chiaro" else "scuro"}: parole a $words"
+            // N-3: and the cover's own colours, the words' and the bars'.
+            val coloured = grounds.minOf { Oklch.contrast(word, it) }
+            val bar = grounds.minOf { Oklch.contrast(shape, it) }
+            if (coloured < 4.4f) faint += "$name, ${if (side) "chiaro" else "scuro"}: parola colorata a $coloured"
+            if (bar < 2.95f) faint += "$name, ${if (side) "chiaro" else "scuro"}: barra a $bar"
             // Across one line of the page, where the veil is the same: what is not flat there is the aura.
             val seen = (60 until 560 step 20).maxOf { y ->
                 val line = (10 until 360 step 25).map { x -> picture.at(x, y) }

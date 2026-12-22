@@ -43,5 +43,7 @@ class ClipLooksTest {
         looks.go(playing = true)
         assertEquals("$at", 3, at.size)
         assertTrue("the first at ${at.first()} ms", at.first() > 420)
+        // N-13: a Canvas of eight seconds can turn white in the last of them.
+        assertTrue("the last at ${at.last()} ms", at.last() in 6_500L..8_000L)
     }
 }
