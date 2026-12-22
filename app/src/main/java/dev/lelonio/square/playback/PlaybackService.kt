@@ -2957,7 +2957,9 @@ class PlaybackService : MediaLibraryService() {
         saveJob = scope.launch {
             while (true) {
                 delay(SAVE_INTERVAL_MS)
-                if (player.isPlaying) savePlayback()
+                // The list is as the last change left it, and may be thousands of songs long: only
+                // the place has moved (R-25).
+                if (player.isPlaying) playbackStore.savePlace(player.currentPosition.coerceAtLeast(0))
             }
         }
     }
@@ -2984,7 +2986,7 @@ class PlaybackService : MediaLibraryService() {
                 tracks = queue.originalTracks.map(::toCatalogTrack),
                 manualIndices = if (librespot?.keepsManualQueue == true)
                     queue.originalTracks.indices.filter { queue.originalTracks[it].queued }.toSet() else emptySet(),
-                shuffleOrder = queue.shuffleOrder,
+                shuffleOrder = queue.shuffleOrder?.toList(),
                 index = queue.currentIndex,
                 positionMs = player.currentPosition.coerceAtLeast(0),
                 repeatMode = (librespot ?: parkedSpotify)?.repeatMode ?: player.repeatMode,
@@ -3229,7 +3231,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         // Saved first: this is the last chance to record where the track was,
         // and stopping is what makes the position worth having.
-        runCatching { savePlayback() }
+        runCatching { savePlayback(); playbackStore.sync() }
         // Swiping the app away stops it. The service used to survive a swipe
         // while something was playing, on the grounds that killing audio
         // mid-track is rude, but a player that goes on after its app has been
@@ -3294,6 +3296,7 @@ class PlaybackService : MediaLibraryService() {
         val dyingPlayer = player
         session = null
         if (!accountLifecycle.blocked) runCatching { savePlayback() }
+        runCatching { playbackStore.sync() }
         scope.cancel()
         ownershipScope.launch {
             try {
