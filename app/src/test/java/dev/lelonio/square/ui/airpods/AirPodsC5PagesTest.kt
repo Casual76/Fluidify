@@ -61,7 +61,7 @@ class AirPodsC5PagesTest {
 
     private fun assertNoApply() {
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        compose.onAllNodesWithText(context.getString(R.string.airpods_ui_apply)).assertCountEquals(0)
+        compose.onAllNodesWithText("Apply").assertCountEquals(0)
     }
 
     @Test fun eqMountsThreeSlidersAtDomainDefaultsWithoutWritingOrTextEditors() {

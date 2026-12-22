@@ -137,7 +137,7 @@
     <string name="add_failed_permission">Sua chave não tem permissão para fazer essa alteração. Conecte-a de novo em Configurações → Conta.</string>
 
     <string name="play_on">Tocar em</string>
-    <string name="no_devices">Nenhum dispositivo disponível</string>
+    <string name="no_devices">Nenhum dispositivo ainda. Abra o Spotify no outro dispositivo e atualize.</string>
     <string name="queue_empty">A fila está vazia</string>
     <string name="no_lyrics">Sem letra para esta faixa</string>
     <string name="shuffle_play">Reprodução aleatória</string>
@@ -191,7 +191,6 @@
     <string name="add_friend_hint">Link do perfil ou nome de usuário</string>
     <string name="add_friend_done">Você já segue. A pessoa aparece aqui se compartilhar o que ouve.</string>
     <string name="add_friend_failed">Esse link não leva a um perfil.</string>
-    <string name="add_friend_unsupported">Adicione sua chave pessoal para seguir alguém.</string>
     <string name="just_now">Agora</string>
     <string name="minutes_ago">há %1$d min</string>
     <string name="hours_ago">há %1$d h</string>
@@ -206,7 +205,6 @@
     <string name="web_api_regrant">Conceder as permissões que faltam</string>
     <string name="web_api_regrant_why">O Fluidify precisa de novas permissões. Entre novamente para concedê-las.</string>
     <string name="later">Mais tarde</string>
-    <string name="needs_your_app">Para ver todos os dispositivos, adicione sua chave pessoal em Configurações → Conta.</string>
 
     <string name="redirect_uri_note">No app é preciso acrescentar este Redirect URI, idêntico:</string>
 
@@ -514,7 +512,7 @@
     <string name="history_import_result">Última importação</string>
     <string name="history_import_observed">Reproduções recentes importadas.</string>
     <string name="history_import_empty">O Spotify não tinha reproduções recentes.</string>
-    <string name="history_import_error">A importação falhou. Verifique sua chave pessoal em Conta e tente novamente.</string>
+    <string name="history_import_error">A importação falhou. Verifique a conexão e sua chave pessoal e tente novamente.</string>
     <string name="history_import_partial">Algumas reproduções recentes foram importadas.</string>
     <string name="history_delete">Excluir o histórico desta conta</string>
     <string name="history_delete_confirm">Excluir todas as reproduções de %1$s salvas neste dispositivo? Não dá para desfazer.</string>

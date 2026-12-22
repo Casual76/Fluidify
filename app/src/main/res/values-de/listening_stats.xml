@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="listening_stats_title">Hörstatistik</string>
-    <string name="listening_stats_entry">Dein Musikmonat · lokaler Verlauf</string>
+    <string name="listening_stats_entry">Dein Musikmonat</string>
     <string name="listening_stats_demo">DEMO · Erfundenes Material</string>
     <string name="listening_stats_previous">Vorheriger Monat</string>
     <string name="listening_stats_next">Nächster Monat</string>
@@ -45,7 +45,7 @@
     <string name="listening_stats_receipt_error">Import abgebrochen. Versuche es erneut.</string>
     <string name="listening_stats_receipt_missing">Es wurden nur einige Wiedergaben importiert.</string>
     <string name="listening_stats_receipt_truncated">Es wurden nur einige Wiedergaben importiert.</string>
-    <string name="listening_stats_receipt_empty">Spotify hatte nichts zuletzt Gehörtes.</string>
+    <string name="listening_stats_receipt_empty">Spotify hatte keine kürzlich gehörten Titel.</string>
     <string name="listening_stats_receipt_partial">Zuletzt Gehörtes importiert.</string>
     <string name="listening_stats_reload">Aktualisieren</string>
     <string name="listening_stats_settings">Verlaufseinstellungen</string>

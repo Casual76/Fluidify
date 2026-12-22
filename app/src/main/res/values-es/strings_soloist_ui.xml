@@ -37,7 +37,7 @@
     <string name="soloist_guide_pair_account_text">Con otra cuenta, Fluidify no puede controlar Soloist.</string>
     <string name="soloist_guide_pair_name_label">El nombre que debes elegir en Spotify</string>
     <string name="soloist_guide_pair_start">Empezar a conectar</string>
-    <string name="soloist_guide_pairing">Abre Spotify en otro dispositivo y elige este en 10 minutos.</string>
+    <string name="soloist_guide_pairing">Abre Spotify en otro dispositivo y elige este en menos de 10 minutos.</string>
     <string name="soloist_guide_pair_channel">Conectado a tu cuenta. Fluidify está iniciando Soloist…</string>
     <string name="soloist_guide_pair_cancel">Dejar de esperar</string>
     <string name="soloist_guide_paired">Conectado. Soloist está listo.</string>
@@ -56,7 +56,6 @@
 
     <string name="soloist_activity_download">Descargando Soloist</string>
     <string name="soloist_activity_downloaded">Soloist descargado</string>
-    <string name="soloist_activity_pairing">Esperando a Spotify</string>
 
     <string name="soloist_page_title">Soloist</string>
     <string name="soloist_page_summary">Cuenta, versión y sonido</string>

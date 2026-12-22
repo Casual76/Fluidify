@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="listening_stats_title">Dinleme istatistikleri</string>
-    <string name="listening_stats_entry">Müzikle geçen ayınız · yerel geçmiş</string>
+    <string name="listening_stats_entry">Müzikle geçen ayın</string>
     <string name="listening_stats_demo">DEMO · Kurgusal veriler</string>
     <string name="listening_stats_previous">Önceki ay</string>
     <string name="listening_stats_next">Sonraki ay</string>
-    <string name="listening_stats_no_account">Müziğinizi bağlayın</string>
-    <string name="listening_stats_no_account_detail">Kayıtlı dinlemelerinizi görmek için Ayarlar’dan Spotify’a bağlanın.</string>
+    <string name="listening_stats_no_account">Müziğini bağla</string>
+    <string name="listening_stats_no_account_detail">Kayıtlı dinlemelerini görmek için Ayarlar’dan Spotify’a bağlan.</string>
     <string name="listening_stats_loading">Kayıtlı geçmiş okunuyor…</string>
     <string name="listening_stats_error">Bu ay şu anda kullanılamıyor</string>
-    <string name="listening_stats_error_detail">Kayıtlı dinlemelerinizi yeniden yüklemeyi deneyin.</string>
+    <string name="listening_stats_error_detail">Kayıtlı dinlemelerini yeniden yüklemeyi dene.</string>
     <string name="listening_stats_empty">Bu ay kayıtlı dinleme yok</string>
-    <string name="listening_stats_empty_detail">Başka bir ay seçin veya geçmiş ayarlarını kontrol edin. Bazı dinlemeler eksik olabilir.</string>
+    <string name="listening_stats_empty_detail">Başka bir ay seç veya geçmiş ayarlarını kontrol et. Bazı dinlemeler eksik olabilir.</string>
     <string name="listening_stats_song">Ayın şarkısı</string>
     <plurals name="listening_stats_plays_value">
         <item quantity="one">%1$s dinleme</item>

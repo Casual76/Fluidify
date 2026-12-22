@@ -5,7 +5,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.lelonio.square.R
 import dev.lelonio.square.ui.MainViewModel
 import org.junit.Assert.*
 import org.junit.Rule
@@ -41,8 +43,30 @@ class ConnectRefreshTest {
         }
     }
 
-    @Test fun unavailableWebApiRetainsClusterSelection() =
-        failedRefreshKeepsClusterSelectable("Configura la tua applicazione")
+    @Test fun withoutWebApiAFullListHasNoWarning() {
+        val speaker = MainViewModel.SpotifyDevice(
+            id = "cluster-speaker", name = "Salotto", type = "Speaker", isActive = false,
+        )
+        val state = runConnectWithoutWebApi(
+            MainViewModel.DevicesState(devices = listOf(speaker), loading = true, error = "HTTP 503"),
+        )
+        var selected: String? = null
+        compose.setContent { MaterialTheme { DeviceList(state, { selected = it }, {}) } }
+        compose.onNodeWithText("HTTP 503").assertDoesNotExist()
+        compose.onNodeWithText("Salotto").performClick()
+        compose.runOnIdle {
+            assertEquals("cluster-speaker", selected)
+            assertNull(state.error)
+            assertFalse(state.loading)
+        }
+    }
+
+    @Test fun withoutWebApiAnEmptyListSaysWhatToDo() {
+        val state = runConnectWithoutWebApi(MainViewModel.DevicesState(loading = true))
+        compose.setContent { MaterialTheme { DeviceList(state, {}, {}) } }
+        val words = ApplicationProvider.getApplicationContext<Application>().getString(R.string.no_devices)
+        compose.onNodeWithText(words).assertIsDisplayed()
+    }
 
     @Test fun httpFailureRetainsClusterSelectionWithoutFreshCluster() =
         failedRefreshKeepsClusterSelectable("HTTP 503")

@@ -56,7 +56,6 @@
 
     <string name="soloist_activity_download">Soloist डाउनलोड हो रहा है</string>
     <string name="soloist_activity_downloaded">Soloist डाउनलोड हुआ</string>
-    <string name="soloist_activity_pairing">Spotify का इंतज़ार</string>
 
     <string name="soloist_page_title">Soloist</string>
     <string name="soloist_page_summary">खाता, संस्करण और ध्वनि</string>

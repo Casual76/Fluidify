@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_refused">Spotify bloque les titres. Réessayez dans un instant.</string>
-    <string name="key_refused_account">Spotify bloque ce compte. Essayez un autre compte Premium.</string>
+    <string name="key_refused_account">Ce compte ne marche pas ici. Essayez-en un autre.</string>
 </resources>

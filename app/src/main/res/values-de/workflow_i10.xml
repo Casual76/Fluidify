@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wf_i10_home_loading">Vorschläge werden geladen…</string>
-    <string name="wf_i10_home_setup">Füge deinen persönlichen Schlüssel hinzu, um diese Vorschläge zu sehen.</string>
+    <string name="wf_i10_home_setup">Melde dich bei Spotify an, um diese Vorschläge zu sehen.</string>
     <string name="wf_i10_home_offline">Diese Vorschläge sind offline nicht verfügbar.</string>
     <string name="wf_i10_home_failed">Einige Vorschläge konnten nicht geladen werden.</string>
     <string name="wf_i10_home_pending">Diese Vorschläge wurden noch nicht geladen.</string>
     <string name="wf_i10_home_empty">Für diesen Filter gibt es noch nichts anzuzeigen.</string>
     <string name="wf_i10_show_all">Alle anzeigen</string>
-    <string name="wf_i10_setup">Schlüssel verbinden</string>
     <string name="wf_i10_search_category_empty">%1$s: keine Ergebnisse für „%2$s“.</string>
     <string name="wf_i10_cancel_wait">Anmeldung abbrechen</string>
     <string name="wf_i10_web_api_title">Persönlicher Schlüssel</string>
     <string name="wf_i10_web_api_explainer">Optional: bringt gespeicherte Alben, gefolgte Künstler und zuletzt Gehörtes dazu. Erstelle eine App auf Spotifys Entwicklerseite und füge ihre Client ID hier ein.</string>
     <string name="wf_i10_same_account">Verwende dasselbe Spotify-Konto, mit dem du Musik hörst.</string>
-    <string name="wf_i10_open_dashboard">Spotify-Dashboard öffnen</string>
+    <string name="wf_i10_open_dashboard">Entwicklerseite öffnen</string>
     <string name="wf_i10_artist_requirement">Diese Künstlerseite braucht deinen persönlichen Schlüssel. Verbinde ihn hier mit demselben Spotify-Konto und öffne dann den Künstler.</string>
+    <string name="wf_i10_artist_failed">Dieser Künstler konnte nicht geöffnet werden. Versuche es erneut.</string>
     <string name="wf_i10_open_artist">Künstler öffnen</string>
     <string name="wf_i10_identity_mismatch">Du hast ein anderes Spotify-Konto autorisiert. Verbinde deinen Schlüssel erneut mit dem Konto, mit dem du hörst.</string>
     <string name="wf_i10_identity_verify">Verbinde deinen Schlüssel erneut, damit geprüft werden kann, ob er zu dem Konto gehört, mit dem du hörst.</string>

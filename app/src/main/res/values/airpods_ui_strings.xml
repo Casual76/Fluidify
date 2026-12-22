@@ -1,9 +1,6 @@
 <resources>
     <string name="airpods_ui_unknown">Not yet known</string>
-    <string name="airpods_ui_pending">Applying… waiting for confirmation</string>
-    <string name="airpods_ui_not_confirmed">No confirmation received. Try again.</string>
     <string name="airpods_ui_unavailable">Connect your AirPods to use this setting</string>
-    <string name="airpods_ui_apply">Apply</string>
     <string name="airpods_ui_on">On</string>
     <string name="airpods_ui_off">Off</string>
     <string name="airpods_ui_automatic">Automatic</string>
@@ -19,8 +16,8 @@
     <string name="airpods_ui_verify">Verify selected pair</string>
     <string name="airpods_ui_enable">Turn on controls</string>
     <string name="airpods_ui_disable">Turn off controls</string>
-    <string name="airpods_ui_stop">Stop AirPods</string>
-    <string name="airpods_ui_resume">Resume AirPods</string>
+    <string name="airpods_ui_stop">Stop AirPods controls</string>
+    <string name="airpods_ui_resume">Resume AirPods controls</string>
     <string name="airpods_ui_notifications">Notification permission</string>
     <string name="airpods_ui_automations">Media automations</string>
     <string name="airpods_ui_other_apps">Other apps</string>

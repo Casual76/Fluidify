@@ -127,7 +127,7 @@
     <string name="remove_from_playlist">Quitar de la playlist</string>
     <string name="queued">En cola</string>
     <string name="added_to">Añadido a %1$s</string>
-    <string name="removed_from">Eliminado de %1$s</string>
+    <string name="removed_from">Quitado de %1$s</string>
     <string name="remove_from_liked">Quitar de Tus me gusta</string>
     <string name="no_playlists_in_account">No hay playlists en tu cuenta</string>
     <string name="track_cannot_be_added">Esta canción no se puede añadir.</string>
@@ -137,7 +137,7 @@
     <string name="add_failed_permission">Tu clave no tiene permiso para hacer este cambio. Vuelve a conectarla en Ajustes → Cuenta.</string>
 
     <string name="play_on">Reproducir en</string>
-    <string name="no_devices">Ningún dispositivo disponible</string>
+    <string name="no_devices">Aún no hay dispositivos. Abre Spotify en el otro dispositivo y actualiza.</string>
     <string name="queue_empty">La cola está vacía</string>
     <string name="no_lyrics">Sin letra para esta canción</string>
     <string name="shuffle_play">Reproducción aleatoria</string>
@@ -191,7 +191,6 @@
     <string name="add_friend_hint">Enlace del perfil o usuario</string>
     <string name="add_friend_done">Ya le sigues. Aparecerá aquí si comparte lo que escucha.</string>
     <string name="add_friend_failed">Ese enlace no lleva a un perfil.</string>
-    <string name="add_friend_unsupported">Añade tu clave personal para seguir a alguien.</string>
     <string name="just_now">Ahora</string>
     <string name="minutes_ago">hace %1$d min</string>
     <string name="hours_ago">hace %1$d h</string>
@@ -206,7 +205,6 @@
     <string name="web_api_regrant">Conceder los permisos que faltan</string>
     <string name="web_api_regrant_why">Fluidify necesita permisos nuevos. Inicia sesión de nuevo para concederlos.</string>
     <string name="later">Más tarde</string>
-    <string name="needs_your_app">Para ver todos los dispositivos, añade tu clave personal en Ajustes → Cuenta.</string>
 
     <string name="redirect_uri_note">En la app hay que añadir este Redirect URI, idéntico:</string>
 
@@ -440,7 +438,7 @@
     <string name="continue_on_watch">Continuar en el reloj</string>
     <string name="continue_on_watch_note">El reloj lo reproduce solo: altavoz o auriculares</string>
     <string name="watch_install">Instalar en el reloj</string>
-    <string name="watch_install_steps">En el reloj: Ajustes › Sistema › Información › toca siete veces el número de compilación; luego Opciones de desarrollador › activa Depuración ADB y Depuración inalámbrica › Vincular dispositivo. Reloj y teléfono en la misma Wi-Fi.</string>
+    <string name="watch_install_steps">En el reloj: Ajustes › Sistema › Información › toca siete veces el número de compilación; luego Opciones de desarrollador › activa Depuración ADB y Depuración inalámbrica › Vincular dispositivo nuevo. Reloj y teléfono en la misma Wi-Fi.</string>
     <string name="watch_install_address">Dirección de vinculación (IP:puerto en Vincular dispositivo nuevo)</string>
     <string name="watch_install_code">Código de vinculación</string>
     <string name="watch_install_go">Vincular e instalar</string>
@@ -514,7 +512,7 @@
     <string name="history_import_result">Última importación</string>
     <string name="history_import_observed">Escuchas recientes importadas.</string>
     <string name="history_import_empty">Spotify no tenía escuchas recientes.</string>
-    <string name="history_import_error">La importación ha fallado. Revisa tu clave personal en Cuenta e inténtalo de nuevo.</string>
+    <string name="history_import_error">La importación ha fallado. Revisa la conexión y tu clave personal e inténtalo de nuevo.</string>
     <string name="history_import_partial">Se han importado algunas escuchas recientes.</string>
     <string name="history_delete">Eliminar el historial de esta cuenta</string>
     <string name="history_delete_confirm">¿Eliminar todas las escuchas de %1$s guardadas en este dispositivo? No se puede deshacer.</string>

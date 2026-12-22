@@ -56,7 +56,6 @@
 
     <string name="soloist_activity_download">Soloist wird geladen</string>
     <string name="soloist_activity_downloaded">Soloist geladen</string>
-    <string name="soloist_activity_pairing">Warte auf Spotify</string>
 
     <string name="soloist_page_title">Soloist</string>
     <string name="soloist_page_summary">Konto, Version und Klang</string>

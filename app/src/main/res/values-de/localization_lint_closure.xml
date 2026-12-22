@@ -3,8 +3,6 @@
     <!-- Missing translations from the authoritative localization bundle. -->
 
     <!-- airpods_call_strings.xml -->
-    <string name="airpods_call_permission">Gesten für eingehende Anrufe einrichten</string>
-    <string name="airpods_call_explanation">Wenn Kopfgesten und Automationen aktiviert sind: Nicken fordert die Anrufannahme an, Kopfschütteln die Ablehnung. Erfordert Zugriff auf den Telefonstatus und die Berechtigung zum Annehmen von Anrufen. Im Hintergrund ist zusätzlich eine ausdrückliche Zustimmung nötig. Die Unterstützung durch Android variiert; das Senden bestätigt nicht das Ergebnis des Anrufs. Erkennbare anklopfende oder mehrere gleichzeitige Anrufe blockieren die Gesten; manche gehaltenen Anrufe bleiben möglicherweise unerkannt. Während Anrufen sind keine Mediengesten verfügbar.</string>
     <string name="airpods_tile_cycle">ANC / Transparenz</string>
     <string name="airpods_tile_unavailable">AirPods in Fluidify öffnen</string>
     <string name="airpods_audio_connect">Audio verbinden</string>
@@ -67,7 +65,6 @@
     <string name="airpods_host_absent">Die AirPods-Steuerung ist auf diesem Gerät nicht verfügbar.</string>
     <string name="airpods_host_storage">Deine AirPods-Einstellungen konnten nicht gelesen werden.</string>
     <string name="airpods_host_requirements">Wähle zuerst deine AirPods aus und erteile die Berechtigungen.</string>
-    <string name="airpods_host_disconnect">Die automatische Audiotrennung erfordert Systemzugriff, der gewöhnlichen Apps nicht zur Verfügung steht. Nutze die Bluetooth-Einstellungen.</string>
     <string name="airpods_host_candidate">Gekoppeltes Gerät %1$d</string>
     <string name="airpods_host_stale">Etwas hat sich geändert. Versuche es erneut.</string>
     <string name="airpods_host_rejected">Das hat nicht geklappt. Versuche es erneut.</string>
@@ -82,7 +79,7 @@
     <string name="airpods_feature_disconnected">Nicht verbunden</string>
     <string name="airpods_feature_connecting">Verbindung wird hergestellt…</string>
     <string name="airpods_feature_controls_unavailable">Steuerung nicht verfügbar</string>
-    <string name="airpods_feature_stopped">Gestoppt</string>
+    <string name="airpods_feature_stopped">Steuerung gestoppt</string>
     <string name="airpods_feature_left">Links</string>
     <string name="airpods_feature_right">Rechts</string>
     <string name="airpods_feature_case">Ladecase</string>
@@ -94,7 +91,6 @@
     <string name="airpods_feature_mode_adaptive">Adaptiv</string>
     <string name="airpods_feature_connect">Verbinden</string>
     <string name="airpods_feature_forget">Aus Fluidify entfernen</string>
-    <string name="airpods_feature_forget_summary">Entferne die AirPods-Einrichtung und die zugehörigen Einstellungen aus Fluidify. Die Android-Kopplung bleibt erhalten.</string>
     <string name="airpods_feature_open_bluetooth">Bluetooth-Einstellungen öffnen</string>
     <string name="airpods_feature_bluetooth_access">Bluetooth-Zugriff</string>
     <string name="airpods_feature_bluetooth_access_summary">Erlaube Fluidify, sich mit den ausgewählten gekoppelten AirPods zu verbinden und sie zu steuern.</string>
@@ -153,10 +149,7 @@
 
     <!-- airpods_ui_strings.xml -->
     <string name="airpods_ui_unknown">Noch unbekannt</string>
-    <string name="airpods_ui_pending">Wird angewendet… Bestätigung wird erwartet</string>
-    <string name="airpods_ui_not_confirmed">Keine Bestätigung empfangen. Versuche es erneut.</string>
     <string name="airpods_ui_unavailable">Verbinde deine AirPods, um diese Einstellung zu nutzen</string>
-    <string name="airpods_ui_apply">Anwenden</string>
     <string name="airpods_ui_on">An</string>
     <string name="airpods_ui_off">Aus</string>
     <string name="airpods_ui_automatic">Automatisch</string>
@@ -172,8 +165,8 @@
     <string name="airpods_ui_verify">Ausgewähltes Paar überprüfen</string>
     <string name="airpods_ui_enable">Steuerung aktivieren</string>
     <string name="airpods_ui_disable">Steuerung deaktivieren</string>
-    <string name="airpods_ui_stop">AirPods stoppen</string>
-    <string name="airpods_ui_resume">AirPods fortsetzen</string>
+    <string name="airpods_ui_stop">AirPods-Steuerung stoppen</string>
+    <string name="airpods_ui_resume">AirPods-Steuerung fortsetzen</string>
     <string name="airpods_ui_notifications">Benachrichtigungsberechtigung</string>
     <string name="airpods_ui_automations">Medienautomationen</string>
     <string name="airpods_ui_other_apps">Andere Apps</string>

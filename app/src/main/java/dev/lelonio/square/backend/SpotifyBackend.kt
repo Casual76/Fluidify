@@ -234,7 +234,7 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
             ?.takeIf { it.isNotEmpty() }
             ?.let { return it }
         check(container.webApi.isReady) {
-            container.getString(dev.lelonio.square.R.string.wf_i10_artist_requirement)
+            container.getString(dev.lelonio.square.R.string.wf_i10_artist_failed)
         }
         return container.api.artistTopTracks(uri.substringAfterLast(':')).tracks.map { it.toCatalogTrack() }
     }

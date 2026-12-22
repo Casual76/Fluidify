@@ -56,7 +56,6 @@
 
     <string name="soloist_activity_download">Soloist indiriliyor</string>
     <string name="soloist_activity_downloaded">Soloist indirildi</string>
-    <string name="soloist_activity_pairing">Spotify bekleniyor</string>
 
     <string name="soloist_page_title">Soloist</string>
     <string name="soloist_page_summary">Hesap, sürüm ve ses</string>

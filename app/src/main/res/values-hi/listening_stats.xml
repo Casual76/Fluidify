@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="listening_stats_title">सुनने के आँकड़े</string>
-    <string name="listening_stats_entry">संगीत में आपका महीना · स्थानीय इतिहास</string>
+    <string name="listening_stats_entry">संगीत में आपका महीना</string>
     <string name="listening_stats_demo">डेमो · काल्पनिक डेटा</string>
     <string name="listening_stats_previous">पिछला महीना</string>
     <string name="listening_stats_next">अगला महीना</string>

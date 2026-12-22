@@ -4,7 +4,6 @@
     <string name="airpods_host_absent">AirPods controls aren’t available on this device.</string>
     <string name="airpods_host_storage">Couldn’t read your AirPods settings.</string>
     <string name="airpods_host_requirements">Choose your AirPods and allow the permissions first.</string>
-    <string name="airpods_host_disconnect">Automatic audio disconnection requires platform access unavailable to ordinary apps. Use Bluetooth settings.</string>
     <string name="airpods_host_candidate">Paired device %1$d</string>
     <string name="airpods_host_stale">Something changed. Try again.</string>
     <string name="airpods_host_rejected">That didn’t work. Try again.</string>

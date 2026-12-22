@@ -4,7 +4,7 @@
     <string name="playlist_edit_rename_unconfirmed">Cambio de nombre de «%1$s» sin confirmar</string>
     <string name="playlist_edit_delete_unconfirmed">Eliminación de «%1$s» sin confirmar</string>
     <string name="playlist_edit_remove_unconfirmed">Retirada de «%1$s» sin confirmar</string>
-    <string name="playlist_edit_check_before_retry">Spotify no lo ha confirmado. Compruébalo antes de volver a intentarlo.</string>
+    <string name="playlist_edit_check_before_retry">Spotify no lo ha confirmado. Mira en tu biblioteca antes de volver a intentarlo.</string>
     <string name="playlist_edit_unavailable">No se pueden editar playlists ahora. Comprueba la conexión y la cuenta iniciada antes de intentarlo de nuevo.</string>
     <string name="playlist_edit_selection_changed">La playlist ha cambiado. Vuelve a elegir la canción.</string>
 </resources>

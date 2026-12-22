@@ -7,7 +7,7 @@
     <string name="airpods_feature_disconnected">Non collegate</string>
     <string name="airpods_feature_connecting">Collegamento…</string>
     <string name="airpods_feature_controls_unavailable">Controlli non disponibili</string>
-    <string name="airpods_feature_stopped">Fermato</string>
+    <string name="airpods_feature_stopped">Controlli fermi</string>
     <string name="airpods_feature_left">Sinistra</string>
     <string name="airpods_feature_right">Destra</string>
     <string name="airpods_feature_case">Custodia</string>
@@ -19,7 +19,6 @@
     <string name="airpods_feature_mode_adaptive">Adattiva</string>
     <string name="airpods_feature_connect">Collega</string>
     <string name="airpods_feature_forget">Dimentica in Fluidify</string>
-    <string name="airpods_feature_forget_summary">Rimuovi configurazione e preferenze AirPods da Fluidify. L’abbinamento Android viene mantenuto.</string>
     <string name="airpods_feature_open_bluetooth">Apri impostazioni Bluetooth</string>
     <string name="airpods_feature_bluetooth_access">Accesso Bluetooth</string>
     <string name="airpods_feature_bluetooth_access_summary">Consenti a Fluidify di collegarsi alle AirPods accoppiate selezionate e controllarle.</string>
@@ -53,7 +52,7 @@
     <string name="airpods_feature_setting_aacp_allow_off_option">Consenti la modalità Disattivata</string>
     <string name="airpods_feature_setting_aacp_sleep_detection_config">Pausa quando ti addormenti</string>
     <string name="airpods_feature_setting_aacp_ear_detection_config">Rilevamento automatico delle orecchie</string>
-    <string name="airpods_feature_setting_aacp_automatic_connection_config">Connessione automatica</string>
+    <string name="airpods_feature_setting_aacp_automatic_connection_config">Collegamento automatico</string>
     <string name="airpods_feature_setting_aacp_ppe_toggle_config">Protezione uditiva</string>
     <string name="airpods_feature_setting_aacp_dynamic_end_of_charge">Ricarica ottimizzata</string>
     <string name="airpods_feature_setting_device_rename">Nome delle AirPods</string>

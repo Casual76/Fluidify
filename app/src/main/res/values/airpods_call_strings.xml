@@ -1,6 +1,4 @@
 <resources>
-<string name="airpods_call_permission">Set up incoming call gestures</string>
-<string name="airpods_call_explanation">With head gestures and automations enabled: nod to request answer, shake to request reject. Requires Phone state and Answer calls access. Background also requires its explicit opt-in. Ordinary Android support varies; dispatch does not confirm a call outcome. Observable call waiting or multiple calls blocks gestures; some held calls may be invisible. No media gestures during calls.</string>
 <string name="airpods_tile_cycle">ANC / Transparency</string>
 <string name="airpods_tile_unavailable">Open AirPods in Fluidify</string>
 <string name="airpods_audio_connect">Connect audio</string>

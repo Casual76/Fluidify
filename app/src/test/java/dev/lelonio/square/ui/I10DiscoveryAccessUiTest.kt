@@ -72,26 +72,25 @@ class I10DiscoveryAccessUiTest {
         compose.runOnIdle { assertEquals(mix, opened) }
     }
 
-    @Test fun emptyArtistFilterShowsSetupCallbackAndExitToAll() {
-        var setup = 0
+    @Test fun emptyArtistFilterOffersSignInAndExitToAll() {
+        var logIns = 0
         compose.setContent {
             val ground = rememberGlassBackdrop()
             Theme {
                 CompositionLocalProvider(LocalGlassBackdrop provides ground) {
                     HomeScreen(state = MainViewModel.UiState.Ready("Fixture", emptyList()),
                         contentPadding = PaddingValues(0.dp), ground = ground,
-                        onLogIn = {}, onRetry = {}, onLogOut = {}, onOpenPlaylist = {},
+                        onLogIn = { logIns++ }, onRetry = {}, onLogOut = {}, onOpenPlaylist = {},
                         playlistOrder = emptyList(), recent = emptyList(), onPlayRecent = { _, _ -> },
                         onPlayFeed = { _, _, _ -> }, onOpenItem = {}, onOpenSettings = {},
-                        onSetupWebApi = { setup++ },
                         feed = MainViewModel.FeedState(availability = I07FeedAvailability.NEEDS_SETUP))
                 }
             }
         }
         compose.onNodeWithText(word(R.string.artists)).performScrollTo().performClick()
         compose.onNodeWithText(word(R.string.wf_i10_home_setup)).assertIsDisplayed()
-        compose.onNodeWithText(word(R.string.wf_i10_setup)).performClick()
-        compose.runOnIdle { assertEquals(1, setup) }
+        compose.onNodeWithText(word(R.string.log_in_with_spotify)).performClick()
+        compose.runOnIdle { assertEquals(1, logIns) }
         compose.onNodeWithText(word(R.string.wf_i10_show_all)).performClick()
         compose.onNodeWithText(word(R.string.feed_all)).assertIsSelected()
     }

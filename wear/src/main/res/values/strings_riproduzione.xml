@@ -2,5 +2,5 @@
 <!-- C18 on the watch: Spotify refusing the songs while the watch plays by itself (see docs/piano-4.0/correzioni/RIPRODUZIONE.md). -->
 <resources>
     <string name="key_refused">Spotify is blocking songs. Try again soon.</string>
-    <string name="key_refused_account">Spotify blocks this account. Try another Premium one.</string>
+    <string name="key_refused_account">This account can’t play here. Try another Premium.</string>
 </resources>

@@ -7,7 +7,7 @@
     <string name="airpods_feature_disconnected">Not connected</string>
     <string name="airpods_feature_connecting">Connecting…</string>
     <string name="airpods_feature_controls_unavailable">Controls unavailable</string>
-    <string name="airpods_feature_stopped">Stopped</string>
+    <string name="airpods_feature_stopped">Controls stopped</string>
     <string name="airpods_feature_left">Left</string>
     <string name="airpods_feature_right">Right</string>
     <string name="airpods_feature_case">Case</string>
@@ -19,7 +19,6 @@
     <string name="airpods_feature_mode_adaptive">Adaptive</string>
     <string name="airpods_feature_connect">Connect</string>
     <string name="airpods_feature_forget">Forget in Fluidify</string>
-    <string name="airpods_feature_forget_summary">Remove AirPods setup and preferences from Fluidify. Android pairing is kept.</string>
     <string name="airpods_feature_open_bluetooth">Open Bluetooth settings</string>
     <string name="airpods_feature_bluetooth_access">Bluetooth access</string>
     <string name="airpods_feature_bluetooth_access_summary">Allow Fluidify to connect to and control the selected paired AirPods.</string>

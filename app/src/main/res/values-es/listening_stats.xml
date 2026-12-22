@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="listening_stats_title">Estadísticas de escucha</string>
-    <string name="listening_stats_entry">Tu mes en música · historial local</string>
+    <string name="listening_stats_entry">Tu mes en música</string>
     <string name="listening_stats_demo">DEMO · Datos ficticios</string>
     <string name="listening_stats_previous">Mes anterior</string>
     <string name="listening_stats_next">Mes siguiente</string>

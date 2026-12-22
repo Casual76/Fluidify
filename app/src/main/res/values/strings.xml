@@ -148,7 +148,7 @@
 
     <!-- Player -->
     <string name="play_on">Play on</string>
-    <string name="no_devices">No devices available</string>
+    <string name="no_devices">No devices yet. Open Spotify on the other device, then refresh.</string>
     <string name="queue_empty">The queue is empty</string>
     <string name="no_lyrics">No lyrics for this song</string>
     <string name="shuffle_play">Shuffle</string>
@@ -204,14 +204,13 @@
     <string name="add_friend_hint">Profile link or username</string>
     <string name="add_friend_done">Following. They appear here when they share what they play.</string>
     <string name="add_friend_failed">That link isn’t a profile.</string>
-    <string name="add_friend_unsupported">Add your personal key to follow people.</string>
     <string name="just_now">Just now</string>
     <string name="minutes_ago">%1$d min ago</string>
     <string name="hours_ago">%1$d h ago</string>
     <string name="days_ago">%1$d d ago</string>
     <string name="shared_song">SHARED SONG</string>
     <string name="spotify_links">Spotify links</string>
-    <string name="spotify_links_note">Links to tracks, albums, playlists and artists can open here. Android asks you to allow it once, on its own screen.</string>
+    <string name="spotify_links_note">Links to songs, albums, playlists and artists can open here. Android asks you to allow it once, on its own screen.</string>
     <string name="open_by_default">Open by default</string>
     <string name="web_api_expired_title">Session expired</string>
     <string name="web_api_expired_body">Sign in again to see saved albums and followed artists.</string>
@@ -219,7 +218,6 @@
     <string name="web_api_regrant">Grant the missing permissions</string>
     <string name="web_api_regrant_why">Fluidify needs new permissions. Sign in again to grant them.</string>
     <string name="later">Later</string>
-    <string name="needs_your_app">To see every device, add your personal key in Settings → Account.</string>
 
     <!-- Web API setup -->
     <string name="redirect_uri_note">This exact Redirect URI has to be added to the app:</string>
@@ -322,7 +320,7 @@
     <string name="quality_link_unknown">unknown, so %1$d kbps audio</string>
     <string name="canvas">Canvas</string>
     <string name="canvas_show">Show a song’s Canvas</string>
-    <string name="canvas_note">The short looping clip some tracks ship instead of a cover. Off saves data and battery.</string>
+    <string name="canvas_note">The short looping clip some songs ship instead of a cover. Off saves data and battery.</string>
     <string name="play_here">Play here</string>
     <string name="playing_here">Playing here</string>
     <string name="volume">Volume</string>
@@ -359,8 +357,8 @@
     <string name="remove_all_downloads">Delete all downloads</string>
     <string name="remove_all_downloads_confirm">All downloads will be deleted and Liked Songs will stop downloading. Your playlists stay.</string>
     <plurals name="download_artist_confirm">
-        <item quantity="one">Download %1$d track by %2$s? That is about %3$s.</item>
-        <item quantity="other">Download %1$d tracks by %2$s? That is about %3$s.</item>
+        <item quantity="one">Download %1$d song by %2$s? That is about %3$s.</item>
+        <item quantity="other">Download %1$d songs by %2$s? That is about %3$s.</item>
     </plurals>
     <plurals name="download_failed_count">
         <item quantity="one">%1$d could not be downloaded</item>
@@ -429,8 +427,8 @@
     <string name="watch_downloads">On the watch</string>
     <string name="watch_downloads_none">Nothing yet: choose “Keep on watch” on a playlist</string>
     <plurals name="watch_downloads_summary">
-        <item quantity="one">%1$d of %2$d track · %3$s used, %4$s free</item>
-        <item quantity="other">%1$d of %2$d tracks · %3$s used, %4$s free</item>
+        <item quantity="one">%1$d of %2$d song · %3$s used, %4$s free</item>
+        <item quantity="other">%1$d of %2$d songs · %3$s used, %4$s free</item>
     </plurals>
     <string name="watch_downloads_paused">Paused</string>
     <string name="watch_downloads_paused_storage">The watch is almost full</string>
@@ -516,7 +514,7 @@
     <string name="history_import_result">Last import</string>
     <string name="history_import_observed">Recent plays imported.</string>
     <string name="history_import_empty">Spotify had no recent plays.</string>
-    <string name="history_import_error">Import failed. Check your personal key in Account and try again.</string>
+    <string name="history_import_error">Import failed. Check your connection and your personal key, then try again.</string>
     <string name="history_import_partial">Some recent plays imported.</string>
     <string name="history_delete">Delete this account history</string>
     <string name="history_delete_confirm">Delete all plays saved for %1$s on this device? You can’t undo this.</string>

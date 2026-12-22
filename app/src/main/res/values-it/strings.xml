@@ -138,7 +138,7 @@
     <string name="add_failed_permission">La tua chiave non può fare questa modifica. Ricollegala in Impostazioni → Account.</string>
 
     <string name="play_on">Riproduci su</string>
-    <string name="no_devices">Nessun dispositivo disponibile</string>
+    <string name="no_devices">Ancora nessun dispositivo. Apri Spotify sull’altro dispositivo e aggiorna.</string>
     <string name="queue_empty">La coda è vuota</string>
     <string name="no_lyrics">Nessun testo per questo brano</string>
     <string name="shuffle_play">Casuale</string>
@@ -192,7 +192,6 @@
     <string name="add_friend_hint">Link del profilo o username</string>
     <string name="add_friend_done">Ora lo segui. Comparirà qui se condivide cosa ascolta.</string>
     <string name="add_friend_failed">Quel link non porta a un profilo.</string>
-    <string name="add_friend_unsupported">Aggiungi la chiave personale per seguire qualcuno.</string>
     <string name="just_now">Adesso</string>
     <string name="minutes_ago">%1$d min fa</string>
     <string name="hours_ago">%1$d h fa</string>
@@ -207,7 +206,6 @@
     <string name="web_api_regrant">Concedi i permessi mancanti</string>
     <string name="web_api_regrant_why">Fluidify ha bisogno di nuovi permessi. Accedi di nuovo per concederli.</string>
     <string name="later">Più tardi</string>
-    <string name="needs_your_app">Per vedere tutti i dispositivi aggiungi la chiave personale in Impostazioni → Account.</string>
 
     <string name="redirect_uri_note">Nell’app va aggiunto questo Redirect URI, identico:</string>
 
@@ -359,7 +357,7 @@
     <string name="downloaded_tracks">Brani scaricati</string>
     <string name="offline_mode">Modalità offline</string>
     <string name="offline_banner_no_network">Offline — nessuna connessione</string>
-    <string name="offline_banner_slow">Connessione lenta: solo download. Per lo streaming scegli una qualità fissa.</string>
+    <string name="offline_banner_slow">Connessione lenta: solo download. Per ascoltare in streaming scegli una qualità fissa.</string>
     <string name="offline_banner_manual">Offline — l’hai attivato tu</string>
     <string name="theme">Tema</string>
     <string name="fluid_appearance_theme_system">Sistema</string>
@@ -433,13 +431,13 @@
     <string name="continue_on_watch">Continua sull’orologio</string>
     <string name="continue_on_watch_note">L’orologio la suona da solo: altoparlante o cuffie</string>
     <string name="watch_install">Installa sull’orologio</string>
-    <string name="watch_install_steps">Sull’orologio: Impostazioni › Sistema › Info › tocca sette volte il numero build; poi Opzioni sviluppatore › attiva Debug ADB e Debug wireless › Associa nuovo dispositivo. Tieni orologio e telefono sullo stesso Wi-Fi.</string>
+    <string name="watch_install_steps">Sull’orologio: Impostazioni › Sistema › Info › tocca sette volte il numero build; poi Opzioni sviluppatore › attiva Debug ADB e Debug wireless › Accoppia nuovo dispositivo. Tieni orologio e telefono sullo stesso Wi-Fi.</string>
     <string name="watch_install_address">Indirizzo di accoppiamento (IP:porta sotto Accoppia nuovo dispositivo)</string>
     <string name="watch_install_code">Codice di accoppiamento</string>
     <string name="watch_install_go">Accoppia e installa</string>
     <string name="watch_install_idle">In attesa dell’orologio sulla rete…</string>
     <string name="watch_install_pairing">Accoppiamento…</string>
-    <string name="watch_install_connecting">Connessione…</string>
+    <string name="watch_install_connecting">Collegamento…</string>
     <string name="watch_install_downloading">Download dell’app per orologio…</string>
     <string name="watch_install_installing">Installazione…</string>
     <string name="watch_install_finishing">Apertura di Fluidify sull’orologio…</string>
@@ -507,7 +505,7 @@
     <string name="history_import_result">Ultima importazione</string>
     <string name="history_import_observed">Ascolti recenti importati.</string>
     <string name="history_import_empty">Spotify non aveva ascolti recenti.</string>
-    <string name="history_import_error">Importazione non riuscita. Controlla la chiave personale in Account e riprova.</string>
+    <string name="history_import_error">Importazione non riuscita. Controlla la rete e la chiave personale, poi riprova.</string>
     <string name="history_import_partial">Alcuni ascolti recenti importati.</string>
     <string name="history_delete">Elimina la cronologia di questo account</string>
     <string name="history_delete_confirm">Eliminare tutti gli ascolti di %1$s salvati su questo dispositivo? Non si può annullare.</string>

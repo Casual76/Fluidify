@@ -137,7 +137,7 @@
     <string name="add_failed_permission">Votre clé n’a pas le droit d’effectuer cette modification. Reconnectez-la dans Réglages → Compte.</string>
 
     <string name="play_on">Lire sur</string>
-    <string name="no_devices">Aucun appareil disponible</string>
+    <string name="no_devices">Aucun appareil pour l’instant. Ouvrez Spotify sur l’autre appareil, puis actualisez.</string>
     <string name="queue_empty">La file est vide</string>
     <string name="no_lyrics">Pas de paroles pour ce titre</string>
     <string name="shuffle_play">Lecture aléatoire</string>
@@ -191,7 +191,6 @@
     <string name="add_friend_hint">Lien du profil ou identifiant</string>
     <string name="add_friend_done">Vous le suivez. Il apparaîtra ici s\'il partage ses écoutes.</string>
     <string name="add_friend_failed">Ce lien ne mène pas à un profil.</string>
-    <string name="add_friend_unsupported">Ajoutez votre clé personnelle pour suivre quelqu’un.</string>
     <string name="just_now">À l’instant</string>
     <string name="minutes_ago">il y a %1$d min</string>
     <string name="hours_ago">il y a %1$d h</string>
@@ -206,7 +205,6 @@
     <string name="web_api_regrant">Accorder les autorisations manquantes</string>
     <string name="web_api_regrant_why">Fluidify a besoin de nouvelles autorisations. Reconnectez-vous pour les accorder.</string>
     <string name="later">Plus tard</string>
-    <string name="needs_your_app">Pour voir tous les appareils, ajoutez votre clé personnelle dans Réglages → Compte.</string>
 
     <string name="redirect_uri_note">Ce Redirect URI doit être ajouté à l\'app, à l\'identique :</string>
 
@@ -236,7 +234,7 @@
     <string name="onboarding_paste_error">Si le navigateur affiche une erreur, revenez à l\'étape précédente : presque toujours le Redirect URI n\'a pas été ajouté à la liste.</string>
     <string name="onboarding_done_title">Tout est prêt</string>
     <string name="onboarding_done_1">L\'accueil contient vos playlists, et la loupe cherche dans tout le catalogue.</string>
-    <string name="onboarding_done_2">Dans le lecteur, balayez la pochette pour changer de titre. Les paroles et la file sont à une touche.</string>
+    <string name="onboarding_done_2">Dans le lecteur, balayez la pochette pour changer de titre. Les paroles et la file sont accessibles d’un geste.</string>
     <string name="onboarding_done_3">Vous pouvez revoir ce guide depuis les Réglages, en touchant votre photo sur l\'accueil.</string>
 
     <string name="browser_return">Vous pouvez revenir à l\'app.</string>
@@ -440,7 +438,7 @@
     <string name="continue_on_watch">Continuer sur la montre</string>
     <string name="continue_on_watch_note">La montre la lit seule : haut-parleur ou casque</string>
     <string name="watch_install">Installer sur la montre</string>
-    <string name="watch_install_steps">Sur la montre : Paramètres › Système › À propos › touchez sept fois le numéro de build ; puis Options pour les développeurs › activez Débogage ADB et Débogage sans fil › Associer un appareil. Montre et téléphone sur le même Wi-Fi.</string>
+    <string name="watch_install_steps">Sur la montre : Paramètres › Système › À propos › touchez sept fois le numéro de build ; puis Options pour les développeurs › activez Débogage ADB et Débogage sans fil › Associer un nouvel appareil. Montre et téléphone sur le même Wi-Fi.</string>
     <string name="watch_install_address">Adresse d\'association (IP:port sous Associer un nouvel appareil)</string>
     <string name="watch_install_code">Code d\'association</string>
     <string name="watch_install_go">Associer et installer</string>
@@ -514,7 +512,7 @@
     <string name="history_import_result">Dernier import</string>
     <string name="history_import_observed">Écoutes récentes importées.</string>
     <string name="history_import_empty">Spotify n’avait aucune écoute récente.</string>
-    <string name="history_import_error">Échec de l’importation. Vérifiez votre clé personnelle dans Compte et réessayez.</string>
+    <string name="history_import_error">Échec de l’importation. Vérifiez la connexion et votre clé personnelle, puis réessayez.</string>
     <string name="history_import_partial">Certaines écoutes récentes ont été importées.</string>
     <string name="history_delete">Supprimer l’historique de ce compte</string>
     <string name="history_delete_confirm">Supprimer toutes les écoutes de %1$s enregistrées sur cet appareil ? Cette action est irréversible.</string>

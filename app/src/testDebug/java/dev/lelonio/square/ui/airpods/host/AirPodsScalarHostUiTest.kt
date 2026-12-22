@@ -152,8 +152,8 @@ class AirPodsScalarHostUiTest {
             editAndSend(f, c)
             assertEquals(c.initial.number, f.observed(property))
             assertUi(c, c.requested)
-            compose.onAllNodesWithText(f.text(R.string.airpods_ui_pending)).assertCountEquals(0)
-            compose.onAllNodesWithText(f.text(R.string.airpods_ui_apply)).assertCountEquals(0)
+            compose.onAllNodesWithText("Applying… waiting for confirmation").assertCountEquals(0)
+            compose.onAllNodesWithText("Apply").assertCountEquals(0)
             val count = f.transport.commandWrites.size
             f.receiveScalar(c.different.hex, property, c.different.number)
             assertEquals(CommandOutcome.OBSERVED_OTHER, f.owner.state.value.outcomes[property])

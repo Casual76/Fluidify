@@ -4,7 +4,6 @@
     <string name="airpods_host_absent">I controlli delle AirPods non sono disponibili su questo dispositivo.</string>
     <string name="airpods_host_storage">Impossibile leggere le impostazioni delle AirPods.</string>
     <string name="airpods_host_requirements">Prima scegli le AirPods e concedi i permessi.</string>
-    <string name="airpods_host_disconnect">Lo scollegamento automatico dell’audio richiede accessi non disponibili alle app ordinarie. Usa le impostazioni Bluetooth.</string>
     <string name="airpods_host_candidate">Dispositivo accoppiato %1$d</string>
     <string name="airpods_host_stale">Qualcosa è cambiato. Riprova.</string>
     <string name="airpods_host_rejected">Non riuscito. Riprova.</string>

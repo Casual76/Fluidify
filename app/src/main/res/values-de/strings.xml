@@ -132,7 +132,7 @@
     <string name="add_failed_permission">Dein Schlüssel darf diese Änderung nicht vornehmen. Verbinde ihn unter Einstellungen → Konto neu.</string>
 
     <string name="play_on">Abspielen auf</string>
-    <string name="no_devices">Keine Geräte verfügbar</string>
+    <string name="no_devices">Noch keine Geräte. Öffne Spotify auf dem anderen Gerät und aktualisiere.</string>
     <string name="queue_empty">Die Warteschlange ist leer</string>
     <string name="no_lyrics">Kein Songtext für diesen Titel</string>
     <string name="shuffle_play">Zufallswiedergabe</string>
@@ -186,7 +186,6 @@
     <string name="add_friend_hint">Profillink oder Benutzername</string>
     <string name="add_friend_done">Du folgst jetzt. Erscheint hier, wenn geteilt wird.</string>
     <string name="add_friend_failed">Dieser Link führt zu keinem Profil.</string>
-    <string name="add_friend_unsupported">Füge deinen persönlichen Schlüssel hinzu, um jemandem zu folgen.</string>
     <string name="just_now">Gerade eben</string>
     <string name="minutes_ago">vor %1$d Min</string>
     <string name="hours_ago">vor %1$d Std</string>
@@ -201,7 +200,6 @@
     <string name="web_api_regrant">Fehlende Berechtigungen erteilen</string>
     <string name="web_api_regrant_why">Fluidify braucht neue Berechtigungen. Melde dich erneut an, um sie zu erteilen.</string>
     <string name="later">Später</string>
-    <string name="needs_your_app">Um alle Geräte zu sehen, füge deinen persönlichen Schlüssel unter Einstellungen → Konto hinzu.</string>
 
     <string name="redirect_uri_note">In der App muss genau diese Redirect URI eingetragen werden:</string>
 
@@ -231,7 +229,7 @@
     <string name="onboarding_paste_error">Zeigt der Browser einen Fehler, geh einen Schritt zurück: fast immer wurde die Redirect URI nicht in die Liste aufgenommen.</string>
     <string name="onboarding_done_title">Alles bereit</string>
     <string name="onboarding_done_1">Auf der Startseite stehen deine Playlists, mit der Lupe durchsuchst du den ganzen Katalog.</string>
-    <string name="onboarding_done_2">Im Player wischst du über das Cover, um den Titel zu wechseln. Songtext und Warteschlange sind nur einen Tipp entfernt.</string>
+    <string name="onboarding_done_2">Im Player wischst du über das Cover, um den Titel zu wechseln. Songtext und Warteschlange sind nur ein Tippen entfernt.</string>
     <string name="onboarding_done_3">Diese Anleitung findest du wieder in den Einstellungen — tippe auf der Startseite auf dein Bild.</string>
 
     <string name="browser_return">Du kannst zur App zurückgehen.</string>
@@ -502,8 +500,8 @@
     <string name="history_importing">Import läuft…</string>
     <string name="history_import_result">Letzter Import</string>
     <string name="history_import_observed">Zuletzt Gehörtes importiert.</string>
-    <string name="history_import_empty">Spotify hatte nichts zuletzt Gehörtes.</string>
-    <string name="history_import_error">Import fehlgeschlagen. Prüfe deinen persönlichen Schlüssel unter Konto und versuche es erneut.</string>
+    <string name="history_import_empty">Spotify hatte keine kürzlich gehörten Titel.</string>
+    <string name="history_import_error">Import fehlgeschlagen. Prüfe Verbindung und persönlichen Schlüssel und versuche es erneut.</string>
     <string name="history_import_partial">Einige zuletzt gehörte Titel importiert.</string>
     <string name="history_delete">Verlauf dieses Kontos löschen</string>
     <string name="history_delete_confirm">Alle auf diesem Gerät gespeicherten Wiedergaben von %1$s löschen? Das lässt sich nicht rückgängig machen.</string>

@@ -1486,7 +1486,6 @@ fun SquareApp(
                                         CatalogPlaylist(item.uri, item.title, item.artworkUrl))
                                 },
                                 shelves = homeShelves,
-                                onSetupWebApi = { i10WebApiRequest = dev.lelonio.square.ui.settings.I10WebApiRequest() },
                                 onPlayTrending = { tracks, index ->
                                     playSelection(tracks, index, null, false, trendingLabel, 0L)
                                 },

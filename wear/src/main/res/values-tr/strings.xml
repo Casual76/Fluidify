@@ -10,8 +10,8 @@
     <string name="nothing_playing">Dinlemek için bir şey seç</string>
     <string name="phone_unreachable">Telefona ulaşılamıyor</string>
     <string name="phone_not_found">Telefonuna Fluidify yükle</string>
-    <string name="phone_no_answer">Telefona ulaşılamıyor</string>
-    <string name="signature_mismatch">Fluidify’ı telefondan yeniden yükle</string>
+    <string name="phone_no_answer">Telefonda Fluidify’ı aç</string>
+    <string name="signature_mismatch">Fluidify’ı kaldırıp yeniden yükle</string>
     <string name="phone_outdated">Telefondaki Fluidify\'ı güncelle</string>
     <string name="watch_outdated">Bu saatteki Fluidify\'ı güncelle</string>
     <string name="shuffle">Karıştır</string>
@@ -25,7 +25,7 @@
     <string name="queue_empty">Sıra boş</string>
     <string name="now_playing">Çalıyor</string>
     <string name="loading">Yükleniyor…</string>
-    <string name="couldnt_load">Telefona ulaşılamıyor</string>
+    <string name="couldnt_load">Yüklenemedi</string>
     <string name="nothing_here">Burada henüz bir şey yok</string>
     <string name="no_results">Sonuç yok</string>
     <string name="this_phone">Bu telefon</string>
@@ -78,13 +78,13 @@
     <string name="engine_premium">Saatte çalmak için Spotify Premium gerekir</string>
     <string name="engine_failed">Saatte çalma başlatılamadı</string>
     <string name="mobile_data">Mobil veri</string>
-    <string name="mobile_data_summary">Saatin kendi ağını kullanır</string>
+    <string name="mobile_data_summary">Veri paketinden düşer</string>
     <string name="speaker_allowed">Saat hoparlörü</string>
     <string name="speaker_allowed_summary">Kulaklık olmadan da</string>
     <string name="watch_account">Saatte oturum açık</string>
     <string name="watch_account_none">Henüz değil: ilk çalmada</string>
     <string name="cellular_question">Mobil veri kullanılsın mı?</string>
-    <string name="cellular_question_body">Bu saatin kendi bağlantısı var. Fluidify Wi-Fi yokken onu kullanabilir; veri paketinden düşer. Daha Fazla\'dan değiştirebilirsin.</string>
+    <string name="cellular_question_body">Bu saatin kendi bağlantısı var. Fluidify Wi-Fi yokken onu kullanabilir; veri paketinden düşer. Diğer’den değiştirebilirsin.</string>
     <string name="use_mobile_data">Mobil veriyi kullan</string>
     <string name="not_now">Şimdi değil</string>
     <!-- Downloads on the watch -->
@@ -178,7 +178,7 @@
     <string name="updated_to">%1$s sürümüne güncellendi</string>
     <string name="updated_to_tap">Yeniliklere bak</string>
     <string name="update_downloading_wifi">Wi-Fi ile indiriliyor…</string>
-    <string name="watch_downloads_legacy_note">Eski indirmelerin sahibi bilinmiyor. Bunları bir hesaba atamadan saklayabilir veya bu saatte oturum açılan hesaba atayabilirsiniz.</string>
+    <string name="watch_downloads_legacy_note">Eski indirmelerin sahibi bilinmiyor. Bunları bir hesaba atamadan saklayabilir veya bu saatte oturum açılan hesaba atayabilirsin.</string>
     <string name="watch_downloads_legacy_assign">Eski indirmeleri ata…</string>
     <string name="watch_downloads_legacy_confirm">Onayla: %1$s hesabına ata</string>
     <string name="watch_downloads_legacy_later">Atamadan sakla</string>

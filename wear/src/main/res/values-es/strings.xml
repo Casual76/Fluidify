@@ -10,8 +10,8 @@
     <string name="nothing_playing">Elige algo para escuchar</string>
     <string name="phone_unreachable">Teléfono no accesible</string>
     <string name="phone_not_found">Instala Fluidify en tu teléfono</string>
-    <string name="phone_no_answer">Teléfono no accesible</string>
-    <string name="signature_mismatch">Reinstala Fluidify desde el teléfono</string>
+    <string name="phone_no_answer">Abre Fluidify en el teléfono</string>
+    <string name="signature_mismatch">Desinstala y reinstala Fluidify</string>
     <string name="phone_outdated">Actualiza Fluidify en tu teléfono</string>
     <string name="watch_outdated">Actualiza Fluidify en este reloj</string>
     <string name="shuffle">Aleatorio</string>
@@ -25,7 +25,7 @@
     <string name="queue_empty">La cola está vacía</string>
     <string name="now_playing">Reproduciendo</string>
     <string name="loading">Cargando…</string>
-    <string name="couldnt_load">Teléfono no accesible</string>
+    <string name="couldnt_load">No se pudo cargar</string>
     <string name="nothing_here">Aún no hay nada</string>
     <string name="no_results">Sin resultados</string>
     <string name="this_phone">Este teléfono</string>
@@ -78,7 +78,7 @@
     <string name="engine_premium">Reproducir en el reloj requiere Spotify Premium</string>
     <string name="engine_failed">No se pudo iniciar la reproducción en el reloj</string>
     <string name="mobile_data">Datos móviles</string>
-    <string name="mobile_data_summary">Usa la red del reloj</string>
+    <string name="mobile_data_summary">Consume tu plan de datos</string>
     <string name="speaker_allowed">Altavoz del reloj</string>
     <string name="speaker_allowed_summary">También sin auriculares</string>
     <string name="watch_account">Sesión en el reloj</string>
@@ -111,7 +111,7 @@
     <string name="developer_unlocked">Opciones de desarrollador activadas</string>
     <string name="developer_leave">Desactivar opciones de desarrollador</string>
     <string name="now_bar">Fluidify en la esfera</string>
-    <string name="now_bar_auto">Si falta la música del teléfono</string>
+    <string name="now_bar_auto">Si la música no aparece ya</string>
     <string name="now_bar_always">Siempre</string>
     <string name="now_bar_never">Nunca</string>
     <string name="mirror_now_bar">Controles de Fluidify en la esfera</string>

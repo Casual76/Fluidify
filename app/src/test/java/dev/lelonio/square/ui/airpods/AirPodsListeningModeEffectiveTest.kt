@@ -81,8 +81,8 @@ class AirPodsListeningModeEffectiveTest {
         assertEquals(listOf(ListeningMode.TRANSPARENCY, ListeningMode.ADAPTIVE, ListeningMode.OFF), writes)
         assertEquals(ListeningMode.ANC, state.value.domain.mode?.value) // intent never becomes RX
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
-        for (id in listOf(R.string.airpods_ui_pending, R.string.airpods_ui_not_confirmed)) {
-            compose.onAllNodesWithText(context.getString(id)).assertCountEquals(0)
+        for (words in listOf("Applying… waiting for confirmation", "No confirmation received. Try again.")) {
+            compose.onAllNodesWithText(words).assertCountEquals(0)
         }
     }
 

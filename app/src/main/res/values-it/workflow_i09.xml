@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wf_i09_search">Cerca raccolta</string>
-    <string name="wf_i09_clear">Cancella ricerca</string>
-    <string name="wf_i09_close">Chiudi ricerca</string>
+    <string name="wf_i09_clear">Svuota la ricerca</string>
+    <string name="wf_i09_close">Chiudi la ricerca</string>
     <string name="wf_i09_no_results">Nessuna raccolta trovata</string>
     <string name="wf_i09_download_collection">Raccolta scaricata</string>
     <plurals name="wf_i09_download_count">

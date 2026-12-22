@@ -61,7 +61,6 @@
     <!-- The pill -->
     <string name="soloist_activity_download">Downloading Soloist</string>
     <string name="soloist_activity_downloaded">Soloist downloaded</string>
-    <string name="soloist_activity_pairing">Waiting for Spotify</string>
 
     <!-- The Soloist page -->
     <string name="soloist_page_title">Soloist</string>

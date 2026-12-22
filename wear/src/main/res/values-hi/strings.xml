@@ -4,14 +4,14 @@
     <string name="pause">रोकें</string>
     <string name="next">अगला</string>
     <string name="previous">पिछला</string>
-    <string name="like">पसंदीदा गानों में जोड़ें</string>
-    <string name="unlike">पसंदीदा गानों से हटाएं</string>
+    <string name="like">पसंद किए गए गानों में जोड़ें</string>
+    <string name="unlike">पसंद किए गए गानों से हटाएँ</string>
     <string name="audio_output">ऑडियो आउटपुट</string>
     <string name="nothing_playing">सुनने के लिए कुछ चुनें</string>
     <string name="phone_unreachable">फ़ोन तक पहुँच नहीं</string>
     <string name="phone_not_found">अपने फ़ोन पर Fluidify इंस्टॉल करें</string>
-    <string name="phone_no_answer">फ़ोन तक पहुँच नहीं</string>
-    <string name="signature_mismatch">फ़ोन से Fluidify दोबारा डालें</string>
+    <string name="phone_no_answer">फ़ोन पर Fluidify खोलें</string>
+    <string name="signature_mismatch">Fluidify हटाकर दोबारा इंस्टॉल करें</string>
     <string name="phone_outdated">अपने फ़ोन पर Fluidify अपडेट करें</string>
     <string name="watch_outdated">इस घड़ी पर Fluidify अपडेट करें</string>
     <string name="shuffle">शफ़ल</string>
@@ -25,7 +25,7 @@
     <string name="queue_empty">कतार खाली है</string>
     <string name="now_playing">अभी चल रहा है</string>
     <string name="loading">लोड हो रहा है…</string>
-    <string name="couldnt_load">फ़ोन तक पहुँच नहीं</string>
+    <string name="couldnt_load">लोड नहीं हो सका</string>
     <string name="nothing_here">यहां अभी कुछ नहीं</string>
     <string name="no_results">कोई परिणाम नहीं</string>
     <string name="this_phone">यह फ़ोन</string>
@@ -78,7 +78,7 @@
     <string name="engine_premium">घड़ी पर चलाने के लिए Spotify Premium चाहिए</string>
     <string name="engine_failed">घड़ी पर प्लेबैक शुरू नहीं हो सका</string>
     <string name="mobile_data">मोबाइल डेटा</string>
-    <string name="mobile_data_summary">घड़ी का अपना नेटवर्क</string>
+    <string name="mobile_data_summary">आपका डेटा प्लान इस्तेमाल होता है</string>
     <string name="speaker_allowed">घड़ी का स्पीकर</string>
     <string name="speaker_allowed_summary">हेडफ़ोन के बिना भी</string>
     <string name="watch_account">घड़ी पर साइन इन</string>

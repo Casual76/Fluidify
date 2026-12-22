@@ -142,7 +142,7 @@
 
     <!-- Player -->
     <string name="play_on">यहाँ चलाएँ</string>
-    <string name="no_devices">कोई डिवाइस उपलब्ध नहीं</string>
+    <string name="no_devices">अभी कोई डिवाइस नहीं। दूसरे डिवाइस पर Spotify खोलें, फिर रीफ़्रेश करें।</string>
     <string name="queue_empty">कतार खाली है</string>
     <string name="no_lyrics">इस गाने के बोल नहीं हैं</string>
     <string name="shuffle_play">शफ़ल</string>
@@ -198,7 +198,6 @@
     <string name="add_friend_hint">प्रोफ़ाइल लिंक या उपयोगकर्ता नाम</string>
     <string name="add_friend_done">अब आप फ़ॉलो करते हैं। साझा करने पर यहाँ दिखेंगे।</string>
     <string name="add_friend_failed">वह लिंक किसी प्रोफ़ाइल तक नहीं ले जाता।</string>
-    <string name="add_friend_unsupported">किसी को फ़ॉलो करने के लिए अपनी निजी कुंजी जोड़ें।</string>
     <string name="just_now">अभी</string>
     <string name="minutes_ago">%1$d मिनट पहले</string>
     <string name="hours_ago">%1$d घंटे पहले</string>
@@ -213,7 +212,6 @@
     <string name="web_api_regrant">गायब अनुमतियाँ दें</string>
     <string name="web_api_regrant_why">Fluidify को नई अनुमतियाँ चाहिए। उन्हें देने के लिए फिर से साइन इन करें।</string>
     <string name="later">बाद में</string>
-    <string name="needs_your_app">सभी डिवाइस देखने के लिए सेटिंग → खाता में अपनी निजी कुंजी जोड़ें।</string>
 
     <!-- Web API setup -->
     <string name="redirect_uri_note">ठीक यही Redirect URI ऐप में जोड़ना होगा:</string>
@@ -445,7 +443,7 @@
     <string name="continue_on_watch">घड़ी पर जारी रखें</string>
     <string name="continue_on_watch_note">घड़ी खुद चलाएगी: स्पीकर या हेडफ़ोन</string>
     <string name="watch_install">घड़ी पर इंस्टॉल करें</string>
-    <string name="watch_install_steps">घड़ी पर: सेटिंग › सिस्टम › जानकारी › बिल्ड नंबर पर सात बार टैप करें; फिर डेवलपर विकल्प › ADB डीबगिंग और वायरलेस डीबगिंग चालू करें › नया डिवाइस जोड़ें। घड़ी और फ़ोन एक ही Wi-Fi पर रखें।</string>
+    <string name="watch_install_steps">घड़ी पर: सेटिंग › सिस्टम › जानकारी › बिल्ड नंबर पर सात बार टैप करें; फिर डेवलपर विकल्प › ADB डीबगिंग और वायरलेस डीबगिंग चालू करें › नया डिवाइस पेयर करें। घड़ी और फ़ोन एक ही Wi-Fi पर रखें।</string>
     <string name="watch_install_address">पेयरिंग पता (नया डिवाइस पेयर करें के नीचे IP:पोर्ट)</string>
     <string name="watch_install_code">पेयरिंग कोड</string>
     <string name="watch_install_go">जोड़ें और इंस्टॉल करें</string>
@@ -518,7 +516,7 @@
     <string name="history_import_result">पिछला आयात</string>
     <string name="history_import_observed">हाल में सुने गए गाने आयात हो गए।</string>
     <string name="history_import_empty">Spotify के पास हाल में सुना गया कुछ नहीं था।</string>
-    <string name="history_import_error">आयात विफल रहा। खाता में अपनी निजी कुंजी जाँचें और फिर कोशिश करें।</string>
+    <string name="history_import_error">आयात विफल रहा। कनेक्शन और अपनी निजी कुंजी जाँचें, फिर कोशिश करें।</string>
     <string name="history_import_partial">हाल में सुने गए कुछ गाने आयात हो गए।</string>
     <string name="history_delete">इस खाते का इतिहास मिटाएँ</string>
     <string name="history_delete_confirm">इस डिवाइस पर %1$s के सहेजे गए सभी सुनने के रिकॉर्ड मिटाएँ? इसे वापस नहीं किया जा सकता।</string>

@@ -11,8 +11,8 @@
     <string name="nothing_playing">Pick something to play</string>
     <string name="phone_unreachable">Phone not reachable</string>
     <string name="phone_not_found">Install Fluidify on your phone</string>
-    <string name="phone_no_answer">Phone not reachable</string>
-    <string name="signature_mismatch">Reinstall Fluidify from the phone</string>
+    <string name="phone_no_answer">Open Fluidify on your phone</string>
+    <string name="signature_mismatch">Uninstall and reinstall Fluidify</string>
     <string name="phone_outdated">Update Fluidify on your phone</string>
     <string name="watch_outdated">Update Fluidify on this watch</string>
     <string name="shuffle">Shuffle</string>
@@ -26,7 +26,7 @@
     <string name="queue_empty">The queue is empty</string>
     <string name="now_playing">Now playing</string>
     <string name="loading">Loading…</string>
-    <string name="couldnt_load">Phone not reachable</string>
+    <string name="couldnt_load">Couldn’t load</string>
     <string name="nothing_here">Nothing here yet</string>
     <string name="no_results">No results</string>
     <string name="this_phone">This phone</string>
@@ -79,7 +79,7 @@
     <string name="engine_premium">Playing on the watch needs Spotify Premium</string>
     <string name="engine_failed">Couldn’t start playback on the watch</string>
     <string name="mobile_data">Mobile data</string>
-    <string name="mobile_data_summary">Uses the watch’s own network</string>
+    <string name="mobile_data_summary">Uses your data plan</string>
     <string name="speaker_allowed">Watch speaker</string>
     <string name="speaker_allowed_summary">Even without headphones</string>
     <string name="watch_account">Signed in on the watch</string>

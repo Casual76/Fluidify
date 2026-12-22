@@ -10,8 +10,8 @@
     <string name="nothing_playing">Choisissez quelque chose à écouter</string>
     <string name="phone_unreachable">Téléphone injoignable</string>
     <string name="phone_not_found">Installez Fluidify sur votre téléphone</string>
-    <string name="phone_no_answer">Téléphone injoignable</string>
-    <string name="signature_mismatch">Réinstallez Fluidify via le téléphone</string>
+    <string name="phone_no_answer">Ouvrez Fluidify sur le téléphone</string>
+    <string name="signature_mismatch">Désinstallez et réinstallez Fluidify</string>
     <string name="phone_outdated">Mettez à jour Fluidify sur votre téléphone</string>
     <string name="watch_outdated">Mettez à jour Fluidify sur cette montre</string>
     <string name="shuffle">Aléatoire</string>
@@ -25,7 +25,7 @@
     <string name="queue_empty">La file est vide</string>
     <string name="now_playing">En cours</string>
     <string name="loading">Chargement…</string>
-    <string name="couldnt_load">Téléphone injoignable</string>
+    <string name="couldnt_load">Chargement impossible</string>
     <string name="nothing_here">Rien ici pour l\'instant</string>
     <string name="no_results">Aucun résultat</string>
     <string name="this_phone">Ce téléphone</string>
@@ -78,7 +78,7 @@
     <string name="engine_premium">La lecture sur la montre nécessite Spotify Premium</string>
     <string name="engine_failed">Impossible de lancer la lecture sur la montre</string>
     <string name="mobile_data">Données mobiles</string>
-    <string name="mobile_data_summary">Utilise le réseau de la montre</string>
+    <string name="mobile_data_summary">Utilise votre forfait</string>
     <string name="speaker_allowed">Haut-parleur de la montre</string>
     <string name="speaker_allowed_summary">Même sans écouteurs</string>
     <string name="watch_account">Connexion sur la montre</string>
@@ -111,7 +111,7 @@
     <string name="developer_unlocked">Options pour les développeurs activées</string>
     <string name="developer_leave">Désactiver les options pour les développeurs</string>
     <string name="now_bar">Fluidify sur le cadran</string>
-    <string name="now_bar_auto">Si la musique du téléphone manque</string>
+    <string name="now_bar_auto">Si la musique n’apparaît pas déjà</string>
     <string name="now_bar_always">Toujours</string>
     <string name="now_bar_never">Jamais</string>
     <string name="mirror_now_bar">Commandes Fluidify sur le cadran</string>

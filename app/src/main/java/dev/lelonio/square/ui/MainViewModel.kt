@@ -546,9 +546,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .onFailure { android.util.Log.d(TAG, "cluster not refreshed: ${describe(it)}") }
         }
         if (!container.webApi.isReady) {
-            _devices.value = dev.lelonio.square.ui.player.runConnectRefreshFailure(
-                _devices.value, string(R.string.needs_your_app),
-            )
+            // The cluster is the same list, so nothing is missing without a personal key.
+            _devices.value = dev.lelonio.square.ui.player.runConnectWithoutWebApi(_devices.value)
             return
         }
 
@@ -1558,7 +1557,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * closed. Following somebody is a write to the account, and a write with no
      * answer is a button people press twice.
      */
-    enum class AddFriend { IDLE, WORKING, DONE, FAILED, UNSUPPORTED }
+    enum class AddFriend { IDLE, WORKING, DONE, FAILED }
 
     private val _addFriend = MutableStateFlow(AddFriend.IDLE)
     val addFriendState: StateFlow<AddFriend> = _addFriend.asStateFlow()
@@ -3993,7 +3992,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } ?: "none"))
         if (overview != null) return artistPageFrom(uri, overview, ticket)
 
-        if (!container.webApi.isReady) error(string(R.string.wf_i10_artist_requirement))
+        if (!container.webApi.isReady) error(string(R.string.wf_i10_artist_failed))
         return webApiArtistPage(uri, ticket)
     }
 

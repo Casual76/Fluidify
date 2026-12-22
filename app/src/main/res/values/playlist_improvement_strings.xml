@@ -5,9 +5,9 @@
     <string name="playlist_title_a_to_z">A–Z</string>
     <string name="playlist_title_z_to_a">Z–A</string>
     <plurals name="playlist_search_loaded_count">
-        <item quantity="one">%1$d of %2$d loaded track</item>
-        <item quantity="other">%1$d of %2$d loaded tracks</item>
+        <item quantity="one">%1$d of %2$d loaded song</item>
+        <item quantity="other">%1$d of %2$d loaded songs</item>
     </plurals>
-    <string name="playlist_search_loading_scope">More tracks are loading. Search covers the tracks loaded so far.</string>
+    <string name="playlist_search_loading_scope">More songs are loading. Search covers the songs loaded so far.</string>
     <string name="playlist_added_dates_unavailable">Added dates aren’t available for these songs.</string>
 </resources>

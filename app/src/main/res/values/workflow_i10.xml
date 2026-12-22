@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wf_i10_home_loading">Loading suggestions…</string>
-    <string name="wf_i10_home_setup">Add your personal key to see these suggestions.</string>
+    <string name="wf_i10_home_setup">Sign in to Spotify to see these suggestions.</string>
     <string name="wf_i10_home_offline">These suggestions are unavailable offline.</string>
     <string name="wf_i10_home_failed">Some suggestions could not load.</string>
     <string name="wf_i10_home_pending">These suggestions have not loaded yet.</string>
     <string name="wf_i10_home_empty">Nothing to show in this filter yet.</string>
     <string name="wf_i10_show_all">Show all</string>
-    <string name="wf_i10_setup">Connect your key</string>
     <string name="wf_i10_search_category_empty">%1$s: no results for “%2$s”.</string>
     <string name="wf_i10_cancel_wait">Cancel sign-in</string>
     <string name="wf_i10_web_api_title">Personal key</string>
     <string name="wf_i10_web_api_explainer">Optional: adds saved albums, followed artists and recent plays. Create an app on Spotify’s developer site and paste its Client ID here.</string>
     <string name="wf_i10_same_account">Use the same Spotify account you use for playback.</string>
-    <string name="wf_i10_open_dashboard">Open Spotify dashboard</string>
+    <string name="wf_i10_open_dashboard">Open the developer site</string>
     <string name="wf_i10_artist_requirement">This artist page needs your personal key. Connect it here with the same Spotify account, then open the artist.</string>
+    <string name="wf_i10_artist_failed">Couldn’t open this artist. Try again.</string>
     <string name="wf_i10_open_artist">Open artist</string>
     <string name="wf_i10_identity_mismatch">You authorized a different Spotify account. Reconnect your key with the account you listen with.</string>
     <string name="wf_i10_identity_verify">Reconnect your key to check it belongs to the account you listen with.</string>
