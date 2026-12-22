@@ -343,7 +343,6 @@ private const val MAX_VOLUME = 65_535
 /** The coarsest a device's own scale is: sixteen steps, as a phone has. */
 private const val VOLUME_STEP = MAX_VOLUME / 32
 
-/** Spotify's device types, as far as they map onto icons worth telling apart. */
 /** What Spotify calls the device («CastVideo», «AVR»), in the listener's words (F-22). */
 @androidx.annotation.StringRes
 internal fun deviceKindName(type: String): Int = when (deviceKind(type)) {
@@ -362,6 +361,7 @@ internal fun deviceKindName(type: String): Int = when (deviceKind(type)) {
 /** The engine spells it CAST_VIDEO, the Web API CastVideo. */
 private fun deviceKind(type: String) = type.lowercase().replace("_", "")
 
+/** Spotify's device types, as far as they map onto icons worth telling apart. */
 internal fun iconFor(type: String): androidx.compose.ui.graphics.vector.ImageVector =
     when (deviceKind(type)) {
         "computer" -> PhosphorIcons.Regular.Desktop
