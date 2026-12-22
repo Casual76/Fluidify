@@ -1771,6 +1771,10 @@ class PlaybackService : MediaLibraryService() {
                     AudioEffects.speed.value,
                     AudioEffects.pitch.value,
                 )
+                built.addListener(SkipBrokenFiles(built) {
+                    android.widget.Toast.makeText(this, container.language.wrap(this)
+                        .getString(dev.lelonio.square.R.string.rete_file_non_leggibile), android.widget.Toast.LENGTH_SHORT).show()
+                })
             }
         }
 
