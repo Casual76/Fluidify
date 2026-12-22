@@ -78,9 +78,9 @@ class AudioRoutingRepositoryTest {
     }
     @Test fun aSourceOnAnotherHostIsALossOnceThisPhoneIsKnown() = session { s ->
         assertFalse(s.receive(hosts(phone), hosts(phone, other)))
-        assertFalse("a list alone does not say who we are", s.receive(source(other)))
         s.ourMusic = false
-        assertFalse("nor does a source while our music is silent", s.receive(source(phone), source(other)))
+        assertFalse("neither a list alone nor a source while our music is silent say who we are",
+            s.receive(source(other), source(phone), source(other)))
         s.ourMusic = true
         assertFalse(s.receive(source(phone)))
         assertFalse("no playback anywhere", s.receive(source(other, kind = 0)))
@@ -93,6 +93,19 @@ class AudioRoutingRepositoryTest {
             assertFalse(s.receive(hosts(other), hosts(other, phone)))
             if (otherPlaysFirst) { s.ourMusic = false; s.receive(source(other)); s.ourMusic = true }
             repeat(3) { assertFalse("otherPlaysFirst=$otherPlaysFirst", s.receive(source(phone))) }
+        }
+    }
+    /** C-2: the audio goes back and forth, and the other device takes it while our music still plays. */
+    @Test fun anotherDeviceNamedBeforeAnyConfirmationEndsEveryCertainty() {
+        for (first in listOf(hosts(other), hosts(phone))) session { s ->
+            assertFalse(s.receive(first, hosts(other, phone)))
+            if (first.contentEquals(hosts(phone))) assertFalse(s.receive(source(other)))
+            repeat(3) {
+                assertFalse(s.receive(source(phone)))
+                assertFalse(s.receive(source(other)))
+                assertFalse("round $it", s.receive(source(phone)))
+                s.play()
+            }
         }
     }
     /** The other device named while our music still played: the lesson is wrong, one Play corrects it. */

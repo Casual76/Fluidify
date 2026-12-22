@@ -63,9 +63,10 @@ internal sealed interface RoutingSignal {
  * connected device, which should be the one receiving it, and then a source that names that device
  * while our own music plays. The list alone is not enough: the first one may have left before our
  * link was counted, and name only the other device.
- * Two things prove the lesson wrong, and nothing more is learnt in that session: a list without
- * that device, or the person pressing Play after a pause made for a source, and the same source
- * being named again. Without certainty about both, who we are and that the source is another device
+ * Three things prove the lesson wrong, and nothing more is learnt in that session: a list without
+ * that device; another device of the list named while our own music plays, before any confirmation;
+ * the person pressing Play after a pause made for a source, and the same source being named again.
+ * Without certainty about both, who we are and that the source is another device
  * of the list, a named source proves nothing. Nothing here is saved, traced or shown. */
 internal class AudioRoutingTracker {
     private var self: HostAddress? = null
@@ -94,7 +95,9 @@ internal class AudioRoutingTracker {
             if (ourMusicPlays) { confirmed = true; disputed = null }
             return false.takeIf { confirmed }
         }
-        if (disputed?.names(host) == true) distrust()
+        // Our music is heard, and somebody else is named before us: that one may well be us.
+        if (disputed?.names(host) == true ||
+            !confirmed && ourMusicPlays && connected.any(host::names)) distrust()
         if (!confirmed || connected.none(host::names)) return null
         taker = host
         return true
