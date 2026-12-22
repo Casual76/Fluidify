@@ -12,5 +12,5 @@ internal suspend fun i11WearCommandResult(
     apply: suspend () -> String?,
 ): String? {
     val applied = withTimeoutOrNull(budgetMs) { I11AppliedCommand(apply()) }
-    return if (applied == null) PhoneWearBridge.commandFailure(command) else applied.error
+    return if (applied == null) PhoneWearBridge.commandTimedOut(command) else applied.error
 }

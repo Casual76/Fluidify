@@ -414,7 +414,14 @@ fun SquareApp(
     val homeShelves by viewModel.homeShelves.collectAsStateWithLifecycle()
     val remote = elsewhere?.takeIf { elsewhereActive }
     val remoteLabel = stringResource(R.string.playing_on, remote?.deviceName.orEmpty())
-    val playback = remote?.asPlaybackState(remoteLabel) ?: local
+    // The other device says which song it is playing and not how the song is rated: the player lost its
+    // «E» as soon as the music went elsewhere (G2-40). The catalogue knows, and is asked once a song.
+    val remoteExplicit by androidx.compose.runtime.produceState(false, remote?.uri) {
+        value = false
+        val uri = remote?.uri?.takeIf { it.startsWith("spotify:track:") } ?: return@produceState
+        value = viewModel.resolveTrack(uri)?.explicit == true
+    }
+    val playback = remote?.asPlaybackState(remoteLabel)?.copy(explicit = remoteExplicit) ?: local
 
     // Commands to another device are HTTP requests, so none of them may run on
     // the main thread; the screen redraws when the cluster update comes back.
@@ -461,6 +468,7 @@ fun SquareApp(
     // P12: the speed and pitch sheet is gone, and the debounced setter it used was never called
     // again (PRESTAZIONI.md, menu 8). Removed with it.
     val accent by rememberArtworkColor(playback.artworkUrl)
+    val pageTone by dev.lelonio.square.ui.theme.rememberArtworkTone(playback.artworkUrl)
 
     val recent by viewModel.recent.collectAsStateWithLifecycle()
     // The search state is collected by the search page and by the field in the bar, not here:
@@ -489,6 +497,29 @@ fun SquareApp(
         playback.copy(hasNext = displayedQueue.hasNext, hasPrevious = displayedQueue.hasPrevious)
     } else {
         playback
+    }
+
+    // The two skips, once, for every surface that has them (G2-12). The pill and the tablet's panel
+    // had a pair of their own that did not know about a video: with one playing and the player shut,
+    // Next was out and Previous could only start it over, while in the player both worked.
+    val onNextAction: () -> Unit = {
+        viewModel.cancelRadio()
+        when {
+            remote != null -> onRemote(RemoteConnect::next)
+            // Skipping is about the song: a video has
+            // nowhere of its own to go, and the queue
+            // is held by the engine parked behind it.
+            spotifyVideoOn -> dev.lelonio.square.backend.spotify.SpotifyVideoMode.skip(forward = true)
+            else -> player?.seekToNextMediaItem()
+        }
+    }
+    val onPreviousAction: () -> Unit = {
+        viewModel.cancelRadio()
+        when {
+            remote != null -> onRemote(RemoteConnect::previous)
+            spotifyVideoOn -> dev.lelonio.square.backend.spotify.SpotifyVideoMode.skip(forward = false)
+            else -> player?.seekToPreviousOrRestart()
+        }
     }
 
     // Asked once per track: almost no song has a video, and the answer is two
@@ -877,30 +908,25 @@ fun SquareApp(
     val landscapePhone = configuration.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
         configuration.screenHeightDp < 500
-    if (landscapePhone && spotifyVideoOn && player != null) {
-        SquareTheme(seed = accent) {
+    // Closed from its own button or with Back: this film stays in the player until the phone is
+    // held upright again, or another film begins.
+    var fullScreenLeft by androidx.compose.runtime.saveable.rememberSaveable(spotifyVideoGeneration) {
+        mutableStateOf(false)
+    }
+    LaunchedEffect(landscapePhone) { if (!landscapePhone) fullScreenLeft = false }
+    if (landscapePhone && spotifyVideoOn && player != null && !fullScreenLeft) {
+        // A film stands on black whatever the phone is set to, so this is a dark page: with the
+        // light theme the buttons were near-black on dark grey, and the times on black (G2-8).
+        SquareTheme(seed = accent, darkTheme = true, amoled = false) {
             dev.lelonio.square.ui.player.FullScreenVideo(
+                onClose = { fullScreenLeft = true },
                 player = player,
                 attachKey = spotifyVideoGeneration,
                 state = playerState,
                 positionMs = positionMs,
                 onTogglePlay = { player.togglePlay() },
-                onNext = {
-                    viewModel.cancelRadio()
-                    if (spotifyVideoOn) {
-                        dev.lelonio.square.backend.spotify.SpotifyVideoMode.skip(forward = true)
-                    } else {
-                        player.seekToNextMediaItem()
-                    }
-                },
-                onPrevious = {
-                    viewModel.cancelRadio()
-                    if (spotifyVideoOn) {
-                        dev.lelonio.square.backend.spotify.SpotifyVideoMode.skip(forward = false)
-                    } else {
-                        player.seekToPreviousOrRestart()
-                    }
-                },
+                onNext = onNextAction,
+                onPrevious = onPreviousAction,
                 onSeek = { player.seekTo(it) },
                 onToggleShuffle = { player.shuffleModeEnabled = !player.shuffleModeEnabled },
                 onCycleRepeat = {
@@ -938,6 +964,11 @@ fun SquareApp(
     androidx.compose.runtime.CompositionLocalProvider(
         LocalUpdateController provides updateController,
         LocalFluidNotificationHostState provides notifications,
+        dev.lelonio.square.ui.player.LocalQueueDownloads provides remember(
+            downloadedFiles, downloadProgress, downloadFailures,
+        ) { { uri: String -> viewModel.downloads.stateOf(uri) } },
+        // Not of a queue another device is playing: what is on this phone says nothing of that one.
+        dev.lelonio.square.ui.player.LocalQueueOffline provides (offlineNow && remote == null),
         dev.lelonio.square.ui.player.LocalQueueDurationSource provides
             queueTiming?.takeIf { remote == null && displayedQueue.isCurrent() }?.let {
                 dev.lelonio.square.ui.player.QueueDurationSource(it, positionMs, playback.speed)
@@ -951,6 +982,8 @@ fun SquareApp(
         // speech, it is a stack of four hundred RenderNodes and a SIGSEGV.
         dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop provides groundGlass,
         LocalFluidifyPageAmbient provides pageAmbient,
+        // And how bright and how dark the cover under all of it gets, for the colours that go on it.
+        dev.lelonio.square.ui.theme.LocalPageTone provides pageTone,
     ) {
     // What the activity and the Wrapped saver say, into the same host (AppNotices).
     NoticeRelay(notifications)
@@ -2143,7 +2176,7 @@ fun SquareApp(
                           ) {
                           dev.lelonio.square.ui.theme.ArtworkAccentTheme(seed = accent) {
                             FloatingMiniPlayer(
-                                state = playback,
+                                state = playerState,
                                 positionMs = positionMs,
                                 playingOn = remote?.deviceName?.takeIf { it.isNotEmpty() },
                                 // The vertical drag has moved out to the box
@@ -2172,16 +2205,8 @@ fun SquareApp(
                                         player?.togglePlay()
                                     }
                                 },
-                                onNext = {
-                                    viewModel.cancelRadio()
-                                    if (remote != null) onRemote(RemoteConnect::next)
-                                    else player?.seekToNextMediaItem()
-                                },
-                                onPrevious = {
-                                    viewModel.cancelRadio()
-                                    if (remote != null) onRemote(RemoteConnect::previous)
-                                    else player?.seekToPreviousOrRestart()
-                                },
+                                onNext = onNextAction,
+                                onPrevious = onPreviousAction,
                                 onSeek = { positionMillis -> player?.seekTo(positionMillis) },
                             )
                           }
@@ -2545,7 +2570,7 @@ fun SquareApp(
                     ) {
                         dev.lelonio.square.ui.theme.ArtworkAccentTheme(seed = accent) {
                             dev.lelonio.square.ui.player.NowPlayingPanel(
-                                state = playback,
+                                state = playerState,
                                 positionMs = positionMs,
                                 playingOn = remote?.deviceName?.takeIf { it.isNotEmpty() },
                                 interactive = !pillHidden,
@@ -2556,6 +2581,7 @@ fun SquareApp(
                                 // The same fetch the window reads: one request
                                 // per track, two places it is shown.
                                 lyrics = lyrics,
+                                lyricsLoading = lyricsLoading,
                                 reach = reachState,
                                 geometry = geometry,
                                 // The words and the queue, live: the full
@@ -2621,16 +2647,8 @@ fun SquareApp(
                                         player?.togglePlay()
                                     }
                                 },
-                                onNext = {
-                                    viewModel.cancelRadio()
-                                    if (remote != null) onRemote(RemoteConnect::next)
-                                    else player?.seekToNextMediaItem()
-                                },
-                                onPrevious = {
-                                    viewModel.cancelRadio()
-                                    if (remote != null) onRemote(RemoteConnect::previous)
-                                    else player?.seekToPreviousOrRestart()
-                                },
+                                onNext = onNextAction,
+                                onPrevious = onPreviousAction,
                             )
                         }
                     }
@@ -2721,12 +2739,13 @@ fun SquareApp(
                                     // glass drags the page it samples along with
                                     // it. See NowPlayingPanel.PanelGlass.
                                     dev.lelonio.square.ui.player.NowPlayingPanel(
-                                        state = playback,
+                                        state = playerState,
                                         positionMs = positionMs,
                                         playingOn = remote?.deviceName?.takeIf { it.isNotEmpty() },
                                         // Carried, where the clip and the
                                         // backdrop are not: see the parameter.
                                         lyrics = lyrics,
+                                        lyricsLoading = lyricsLoading,
                                         reach = reachState,
                                         geometry = geometry,
                                         // A still of the words and the queue:
@@ -2752,7 +2771,7 @@ fun SquareApp(
                                 // a detail, and this copy is a picture rather than
                                 // a control: the real pill is one frame away.
                                 FloatingMiniPlayer(
-                                    state = playback,
+                                    state = playerState,
                                     positionMs = positionMs,
                                     playingOn = remote?.deviceName?.takeIf { it.isNotEmpty() },
                                     modifier = Modifier.fillMaxSize(),
@@ -2776,7 +2795,7 @@ fun SquareApp(
                                 darkTheme = playerDark,
                                 amoled = themeIsAmoled && !canvasVisible,
                             ) {
-                                AppBackdrop(playback.artworkUrl, alive = playback.isPlaying)
+                                AppBackdrop(playback.artworkUrl, alive = playback.isPlaying, words = false)
                             }
                         },
                         expandedContent = {
@@ -2806,7 +2825,7 @@ fun SquareApp(
                             val artistInfo by viewModel.artistInfo.collectAsStateWithLifecycle()
                             val artistLoading by viewModel.artistLoading.collectAsStateWithLifecycle()
                             val inPlaylists by viewModel.inPlaylists.collectAsStateWithLifecycle()
-                            val likedTracks by viewModel.likedTracks.collectAsStateWithLifecycle()
+                            val likedTracks by viewModel.likedOrLiking.collectAsStateWithLifecycle()
                             // P0: how often the player is handed its parameters again.
                             RecompositionMark(PlayerSlotRecompositionName)
                             PlayerScreen(
@@ -2845,29 +2864,8 @@ fun SquareApp(
                                         player?.togglePlay()
                                     }
                                 },
-                                onNext = {
-                                    viewModel.cancelRadio()
-                                    if (remote != null) onRemote(RemoteConnect::next)
-                                    // Skipping is about the song: a video has
-                                    // nowhere of its own to go, and the queue
-                                    // is held by the engine parked behind it.
-                                    else if (spotifyVideoOn) {
-                                        dev.lelonio.square.backend.spotify
-                                            .SpotifyVideoMode.skip(forward = true)
-                                    } else {
-                                        player?.seekToNextMediaItem()
-                                    }
-                                },
-                                onPrevious = {
-                                    viewModel.cancelRadio()
-                                    if (remote != null) onRemote(RemoteConnect::previous)
-                                    else if (spotifyVideoOn) {
-                                        dev.lelonio.square.backend.spotify
-                                            .SpotifyVideoMode.skip(forward = false)
-                                    } else {
-                                        player?.seekToPreviousOrRestart()
-                                    }
-                                },
+                                onNext = onNextAction,
+                                onPrevious = onPreviousAction,
                                 onSeek = onSeekAction,
                                 onToggleShuffle = onToggleShuffleAction,
                                 onCycleRepeat = onCycleRepeatAction,
@@ -2965,6 +2963,9 @@ fun SquareApp(
                                         asSheet = false,
                                     )
                                 },
+                                onLike = playback.mediaId
+                                    ?.takeIf { it.startsWith("spotify:track:") }
+                                    ?.let { uri -> { viewModel.like(uri, playback.title) } },
                                 addToPlaylist = addToPlaylist,
                                 onPickPlaylist = viewModel::addToPlaylist,
                                 playlistEditAvailable = true,
@@ -3079,10 +3080,12 @@ fun SquareApp(
                         )
                     }
                 }
-                dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost(
-                    state = modalHost,
-                    backdrop = if (pillHidden) playerModalGlass else pageGlass,
-                )
+                dev.lelonio.square.ui.theme.ModalGround {
+                    dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost(
+                        state = modalHost,
+                        backdrop = if (pillHidden) playerModalGlass else pageGlass,
+                    )
+                }
                 dev.antigravity.fluidengine.ui.fluidphysics.FluidMorphMenuHost(
                     state = morphMenu,
                     backdrop = if (pillHidden) playerModalGlass else pageGlass,
@@ -3171,7 +3174,15 @@ fun SquareApp(
  * cover — the palette is built for a dark page.
  */
 @Composable
-private fun AppBackdrop(artworkUrl: String?, alive: Boolean) {
+internal fun AppBackdrop(
+    artworkUrl: String?,
+    alive: Boolean,
+    /**
+     * Whether a word may stand anywhere on it, which is every page of the app. The player's own is the exception: it
+     * is left as alive as its cover, and it is the ink of its words that is stronger (see `LivePage`).
+     */
+    words: Boolean = true,
+) {
     val light = dev.lelonio.square.ui.theme.LocalLightTheme.current
     Box(
         Modifier
@@ -3243,22 +3254,27 @@ private fun AppBackdrop(artworkUrl: String?, alive: Boolean) {
             )
         }
 
+        // The veil, and it is the same veil taken in two
+        // directions: down towards the floor, or up towards paper.
+        // It exists because a cover can be anything — the palette
+        // cannot be built for the page when the page is a photograph
+        // nobody chose — so the veil is what makes the ink a safe bet
+        // whatever is playing. Denser at the bottom on both sides,
+        // because that is where the bar and the pill have to stay
+        // legible; and denser everywhere over a cover the usual one
+        // cannot hold, by as much as it takes (see [veilFloor]). Read
+        // in the draw, and crossed over with the cover it is for.
+        val amoled = dev.lelonio.square.ui.theme.LocalAmoledTheme.current
+        val tone by dev.lelonio.square.ui.theme.rememberArtworkTone(artworkUrl)
+        val floor = androidx.compose.animation.core.animateFloatAsState(
+            targetValue = remember(tone, light, words) { if (words) dev.lelonio.square.ui.theme.veilFloor(light, tone) else 0f },
+            animationSpec = FluidMotion.crossFade(BACKDROP_FADE_MS),
+            label = "backdrop-veil",
+        )
         Box(
             Modifier
                 .fillMaxSize()
-                .background(
-                    // The veil, and it is the same veil taken in two
-                    // directions: down towards the floor, or up towards paper.
-                    // It exists because a cover can be anything — the palette
-                    // cannot be built for the page when the page is a photograph
-                    // nobody chose — so the veil is what makes the ink a safe bet
-                    // whatever is playing. Denser at the bottom on both sides,
-                    // because that is where the bar and the pill have to stay
-                    // legible.
-                    Brush.verticalGradient(
-                        *veilStops(light, dev.lelonio.square.ui.theme.LocalAmoledTheme.current),
-                    ),
-                ),
+                .drawBehind { drawRect(Brush.verticalGradient(*veilStops(light, amoled, floor.value))) },
         )
     }
 }
@@ -3296,10 +3312,18 @@ private val VeilLight = arrayOf(
     1f to Color.White.copy(alpha = 0.84f),
 )
 
-internal fun veilStops(light: Boolean, amoled: Boolean): Array<out Pair<Float, Color>> = when {
-    light -> VeilLight
-    amoled -> VeilAmoled
-    else -> VeilDark
+/** @param floor the least any of it may be, for the cover it is laid over: `veilFloor`. */
+internal fun veilStops(light: Boolean, amoled: Boolean, floor: Float = 0f): Array<out Pair<Float, Color>> {
+    val veil = when {
+        light -> VeilLight
+        amoled -> VeilAmoled
+        else -> VeilDark
+    }
+    if (veil.all { (_, colour) -> colour.alpha >= floor }) return veil
+    return Array(veil.size) { index ->
+        val (at, colour) = veil[index]
+        at to colour.copy(alpha = maxOf(colour.alpha, floor))
+    }
 }
 
 /**
@@ -3449,7 +3473,7 @@ private const val DRIFT_ZOOM_SWING = 0.035f
 private const val DRIFT_SHIFT = 0.018f
 
 /** How long one cover takes to become the next. */
-private const val BACKDROP_FADE_MS = 900
+internal const val BACKDROP_FADE_MS = 900
 
 /** Loads the playlist and shows it, from whichever tab asked. */
 private fun NavHostController.openPlaylist(viewModel: MainViewModel, playlist: CatalogPlaylist) {
@@ -3661,7 +3685,9 @@ internal fun AirPodsOnboardingAccess(
                 else onboarding { open = true }
             }
             // Registered after the page host: Back dismisses the innermost modal before popping.
-            dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost(modal, pageBackdrop)
+            dev.lelonio.square.ui.theme.ModalGround {
+                dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost(modal, pageBackdrop)
+            }
             dev.antigravity.fluidengine.ui.fluidphysics.FluidMorphMenuHost(menu, pageBackdrop)
         }
     }

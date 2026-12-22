@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -29,11 +30,11 @@ import dev.lelonio.square.data.AppThemeMode
 /**
  * Which side the app is on, said plainly.
  *
- * Not read off the scheme, and that is the trap this exists to avoid: every
- * surface in this design is a translucent *film*, so `surface.luminance()` is
- * 1.0 in both settings — alpha is not part of luminance. Anything keyed on that
- * test called the dark theme light, which is the bug upstream found the same
- * way and the reason the engine grew `LocalFluidSurfaceSide` to be told instead.
+ * Not read off the scheme. `surface` used to be a translucent *film* here, and
+ * `surface.luminance()` was 1.0 in both settings — alpha is not part of
+ * luminance — so anything keyed on that test called the dark theme light. The
+ * scheme files a solid colour there now (see [solidSurface]), but a side is
+ * still something to be told and not something to guess.
  */
 val LocalLightTheme = staticCompositionLocalOf { false }
 
@@ -67,10 +68,11 @@ val LocalInkOverride = compositionLocalOf<Color?> { null }
  *
  * The engine's [FluidTheme] provides the ladder — accent scale, continuous
  * shapes, the motion scheme, the typography — and what this adds on top is the
- * one thing this app's design insists on: the structural roles stay the
- * translucent films every screen here is drawn with, and `background` is the
- * page's opaque floor ([pageFloor]) — the colour the engine's veils fade towards,
- * not a paint any page lays down over the backdrop.
+ * one thing this app's design insists on: the side the ink is on, the page's
+ * opaque floor as `background` ([pageFloor]) — the colour the engine's veils fade
+ * towards, not a paint any page lays down over the backdrop — and the films every
+ * screen here is drawn with, by name ([glassFilm]) and never as `surface`, which
+ * is read as a colour and is one.
  *
  * The playing cover supplies the accent. With no artwork, the theme uses the
  * shared Pampa Store accent and falls back to Iris.
@@ -97,6 +99,8 @@ fun SquareTheme(
      * the window's glyphs, which for a patch is whichever patch happened to recompose last.
      */
     systemBars: Boolean = true,
+    /** What the page is painted with, when it is not the app's own page. See [SelfPaintedPage]. */
+    ground: Color? = null,
     content: @Composable () -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as? SquareApplication
@@ -127,27 +131,22 @@ fun SquareTheme(
         // scheme's own onSurface. So this is the only place that knows which way
         // round the app is.
         val ink = if (darkTheme) DarkInk else LightInk
-        val film = if (darkTheme) DarkFilm else LightFilm
         val filmStrong = if (darkTheme) DarkFilmStrong else LightFilmStrong
         // Keyed on all of it: rebuilding a ColorScheme allocates dozens of
         // colours and invalidates every composable that reads MaterialTheme.
-        // The grey the app's groups and cards have always been: the ink at seven per cent over the
-        // page. Handed over as an opaque colour, not a translucent one, because the engine reads
-        // surfaceContainerLow for contrast sums (a progress fill against its track) and a see-through
-        // value there would be measured against nothing. The page is the soft wash, which is close
-        // enough to a single tone for that.
-        val groupFill = androidx.compose.ui.graphics.lerp(
-            if (darkTheme) (if (amoled) Color.Black else DarkPageTone) else LightPageTone,
-            ink,
-            0.07f,
-        )
-        val scheme = remember(engine, ink, film, filmStrong, groupFill, darkTheme, amoled) {
+        val scheme = remember(engine, ink, filmStrong, darkTheme, amoled) {
             engine.copy(
-                surfaceContainerLow = groupFill,
+                surfaceContainerLow = groupFill(darkTheme, amoled),
                 onPrimary = if (darkTheme) Color(0xFF0B0D10) else Color.White,
-                primaryContainer = film,
+                // The accent as a tint, laid on the page: the fill of the engine's secondary
+                // button. It was the film as well, white on white, and by day a secondary button
+                // had no shape at all, only its word (G3b-05). Follows the cover with the accent;
+                // see [ArtworkAccentTheme].
+                primaryContainer = tintedFill(engine.primary, darkTheme, appGrounds(darkTheme, amoled)),
                 onPrimaryContainer = ink,
-                secondary = ink.copy(alpha = 0.66f),
+                // A solid colour like the two above: nothing in the app writes with it, and the
+                // engine reads it as one.
+                secondary = ink.copy(alpha = QuietInk).compositeOver(schemeBackground(darkTheme, amoled)),
                 // The page's own opaque floor, never a see-through colour. The
                 // backdrop does not show through *this*: the hosts are handed
                 // `pageFloor` explicitly, and a `FluidScreen` paints `background`
@@ -165,13 +164,20 @@ fun SquareTheme(
                 // honest answer to "what is under this page".
                 background = schemeBackground(darkTheme, amoled),
                 onBackground = ink,
-                // Glass, not a card: a translucent film is what every surface in
-                // this design is made of, and the refraction on top comes from
-                // the backdrop rather than from the colour.
-                surface = film,
+                // The film, already laid on the page: a solid colour (G2-1, G2-2, G2-3).
+                //
+                // It used to be the film itself, white at ten per cent, and nothing in the
+                // app ever drew with it. The engine does, and it reads this role as what
+                // it says it is: the colour under a bar's fill, the glass where there is
+                // no blur to be had (below Android 12), the page a sheet turns into at
+                // full height. A white at ten per cent read without its alpha is white,
+                // so the dark theme had black progress bars, white glass under white
+                // letters on Android 8 to 11, and a sheet that flashed white at the top.
+                surface = solidSurface(darkTheme, amoled),
                 onSurface = ink,
-                surfaceVariant = filmStrong,
-                onSurfaceVariant = ink.copy(alpha = 0.66f),
+                // The stronger film, by the same rule and for the same reason.
+                surfaceVariant = filmStrong.compositeOver(schemeBackground(darkTheme, amoled)),
+                onSurfaceVariant = ink.copy(alpha = QuietInk),
                 outlineVariant = if (darkTheme) {
                     Color.White.copy(alpha = 0.16f)
                 } else {
@@ -184,18 +190,34 @@ fun SquareTheme(
             CompositionLocalProvider(
                 LocalLightTheme provides !darkTheme,
                 LocalAmoledTheme provides (darkTheme && amoled),
-                // Said out loud rather than guessed: the engine asks
-                // `colorScheme.surface.luminance()`, and the surface this app
-                // files there is a translucent film. Luminance ignores alpha, so
-                // the answer came back "light" for the blackest app in the
-                // house, and every pane of engine glass took the bright branch at
-                // once.
+                // Said out loud rather than guessed: left alone the engine asks
+                // `colorScheme.surface.luminance()`, and a page that paints itself
+                // (a record, a story) is on the side of what it painted.
                 LocalFluidSurfaceSide provides darkTheme,
             ) {
-                AppComponentLabels { ArtworkAccentTheme(seed, content) }
+                // A theme with no cover of its own has the app's accent for its bars too.
+                CompositionLocalProvider(LocalAccentShape provides Color.Unspecified, LocalAccentGrounds provides null) {
+                    AppComponentLabels { ArtworkAccentTheme(seed, ground, content) }
+                }
             }
         }
     }
+}
+
+/**
+ * The theme inside the app's modals: the same, standing on the sheet instead of on the page.
+ *
+ * A sheet at full height is a page painted in `surface`, and what the engine fades towards in there (the last
+ * line of a page that goes on, the strip under a bar) is `background`. The two were one colour as long as both
+ * read as white or as black by mistake; now the sheet is the raised grey it was meant to be, and by night the
+ * fade at the foot of the Soloist guide would be a near-black band across it. Around the host, because a
+ * modal is composed there and not where it is asked for.
+ */
+@Composable
+internal fun ModalGround(content: @Composable () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val onSheet = remember(scheme) { scheme.copy(background = scheme.surface) }
+    MaterialTheme(colorScheme = onSheet, content = content)
 }
 
 /**
@@ -247,29 +269,81 @@ fun rememberThemeIsDark(): Boolean {
 fun ArtworkAccentTheme(
     /** Null while there is no artwork colour, using the surrounding theme. */
     seed: Color?,
+    /** The page's own paint, for a page that has one; null for the app's page. */
+    ground: Color? = null,
     content: @Composable () -> Unit,
 ) {
     // Pushed toward legibility rather than used raw: a cover's dominant colour
     // is as likely to be near-black as near-white, and either one vanishes
-    // against the wrong background — which way it has to be pushed depends on
-    // which background it is about to vanish against.
+    // against the wrong background. Pushed until it reads on what it will really
+    // stand on, and not by a step of a fixed size: see [readableColor].
     val light = LocalLightTheme.current
-    val accent = when {
-        seed == null -> MaterialTheme.colorScheme.primary
-        light -> seed.deepenFor(LightBase)
-        else -> seed.liftFor(DarkBase)
+    val amoled = LocalAmoledTheme.current
+    val pane = dev.antigravity.fluidengine.ui.fluid.GlassDefaults.floatingTint().overlay
+    val rows = dev.antigravity.fluidengine.ui.fluid.GlassDefaults.contentTint().overlay
+    val control = dev.antigravity.fluidengine.ui.fluid.GlassDefaults.controlTint().overlay.alpha
+    // The cover the page stands on, which is the playing one: on a record's own page the accent is the record's
+    // and the wash behind it is not. Until it is read, a cover all of the accent's colour.
+    val tone = LocalPageTone.current
+    val accents = remember(seed, tone, ground, light, amoled, pane, rows, control) {
+        seed?.let { coverAccents(it, tone ?: PictureTone(it, it), !light, amoled, listOf(pane, rows), control, ground) }
     }
+    val accent = accents?.word ?: MaterialTheme.colorScheme.primary
+    val shape = accents?.shape ?: accentShape
     val animatedAccent by animateColorAsState(accent, FluidMotion.color(600), label = "accent")
+    val animatedShape by animateColorAsState(shape, FluidMotion.color(600), label = "accent-shape")
 
     val base = MaterialTheme.colorScheme
-    val scheme = remember(base, animatedAccent) {
-        if (base.primary == animatedAccent) base else base.copy(primary = animatedAccent)
+    val preference = dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassPreference.current
+    val quiet = remember(base.onSurfaceVariant, ground, light, amoled, tone, preference) {
+        if (ground != null || tone == null) base.onSurfaceVariant else quietInk(tone, !light, amoled, preference)
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    val scheme = remember(base, animatedAccent, ground, light, amoled, tone, quiet) {
+        if (base.primary == animatedAccent && ground == null && tone == null) return@remember base
+        val fill = if (ground != null) tintedFill(animatedAccent, !light, listOf(ground.copy(alpha = 1f)))
+            else tintedFill(animatedAccent, !light, appGrounds(!light, amoled),
+                page = tone?.let { coverPages(it, !light, amoled) }.orEmpty())
+        base.copy(
+            primary = animatedAccent,
+            primaryContainer = fill,
+            onPrimaryContainer = readableColor(if (light) LightInk else DarkInk, listOf(fill)),
+            onSurfaceVariant = quiet,
+        )
+    }
+    MaterialTheme(colorScheme = scheme) {
+        CompositionLocalProvider(
+            LocalAccentShape provides animatedShape,
+            LocalAccentGrounds provides (accents?.grounds ?: LocalAccentGrounds.current),
+            content = content,
+        )
+    }
 }
 
-private val DarkBase = Color(0xFF0D0E11)
-private val LightBase = Color(0xFFF1F2F6)
+/** The cover the app's page is made of, measured. Provided once, at the root, beside the wash itself. */
+internal val LocalPageTone = androidx.compose.runtime.compositionLocalOf<PictureTone?> { null }
+
+/** The accent for what is seen and not read; see [accentShape]. */
+internal val LocalAccentShape = androidx.compose.runtime.compositionLocalOf { Color.Unspecified }
+
+/** What [ArtworkAccentTheme] made its accent for, so that another colour can be made for the same places. */
+internal val LocalAccentGrounds = androidx.compose.runtime.compositionLocalOf<AccentGrounds?> { null }
+
+/**
+ * The accent of a bar, an icon, a fill: as near to the cover as 3:1 lets it be. `colorScheme.primary` is the
+ * other one, for words, which have to reach 4.5 and go further from the cover for it.
+ */
+internal val accentShape: Color
+    @Composable @androidx.compose.runtime.ReadOnlyComposable
+    get() = LocalAccentShape.current.takeIf { it != Color.Unspecified } ?: MaterialTheme.colorScheme.primary
+
+/** Round a bar or a slider of the engine's, which reads `primary` and is not a word. */
+@Composable
+internal fun AccentShapes(content: @Composable () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = accentShape
+    val shaped = remember(scheme, shape) { if (scheme.primary == shape) scheme else scheme.copy(primary = shape) }
+    MaterialTheme(colorScheme = shaped, content = content)
+}
 
 /**
  * The film every glass surface is tinted with.
@@ -283,6 +357,76 @@ private val DarkFilm = Color.White.copy(alpha = 0.10f)
 private val DarkFilmStrong = Color.White.copy(alpha = 0.16f)
 private val LightFilm = Color.White.copy(alpha = 0.55f)
 private val LightFilmStrong = Color.White.copy(alpha = 0.72f)
+
+/**
+ * `surface`: the app's film on the app's page, as the one colour the two make together.
+ *
+ * Opaque, always. It is the role the engine reads whenever it needs to know what a thing stands on, and
+ * it does not look at the alpha of the answer; nobody who is asked "what colour is this" expects to be.
+ */
+internal fun solidSurface(darkTheme: Boolean, amoled: Boolean): Color =
+    (if (darkTheme) DarkFilm else LightFilm).compositeOver(schemeBackground(darkTheme, amoled))
+
+/**
+ * `surfaceContainerLow`: the grey the app's groups and cards have always been, the ink at seven per cent
+ * over the page. Handed over as an opaque colour, not a translucent one, because the engine reads it for
+ * contrast sums (a progress fill against its track) and a see-through value there would be measured
+ * against nothing. The page is the soft wash, which is close enough to a single tone for that.
+ *
+ * Laid over the page as a film is, and not mixed with it by `lerp`: that one mixes in OKLab, where seven
+ * per cent of the way out of black is one part in 255, and on the black theme every solid group was a
+ * black block on a black page (G3-45).
+ */
+internal fun groupFill(darkTheme: Boolean, amoled: Boolean): Color =
+    (if (darkTheme) DarkInk else LightInk).copy(alpha = 0.07f).compositeOver(
+        if (darkTheme) (if (amoled) Color.Black else DarkPageTone) else LightPageTone,
+    )
+
+/**
+ * What a thing of the app's page can stand on: the page first, a sheet or a card, a group. And with a cover
+ * under it the page is not that floor but the cover through its veil: see [coverPages] (A-6).
+ */
+internal fun appGrounds(darkTheme: Boolean, amoled: Boolean): List<Color> = listOf(
+    schemeBackground(darkTheme, amoled),
+    solidSurface(darkTheme, amoled),
+    groupFill(darkTheme, amoled),
+)
+
+/**
+ * `primaryContainer`: [accent] as a tint over the first of [grounds], solid.
+ *
+ * At the engine's own weights, seventeen per cent by day and twenty-eight by night, and more only if that
+ * is not enough to be told from every one of [grounds]: the shape is all a secondary button has to say it is
+ * a button, and it says it on the page, on a sheet and in a group alike.
+ *
+ * And on the [page], which is not one colour but all those between the ends of the cover (A-6): a tint in the middle
+ * of them is told from both ends and is the very colour of some patch between. So there it has to be past the last.
+ */
+internal fun tintedFill(accent: Color, darkTheme: Boolean, grounds: List<Color>, page: List<Color> = emptyList()): Color {
+    val base = grounds.first()
+    val low = page.minOfOrNull(dev.lelonio.square.ui.Oklch::luminance)
+    val high = page.maxOfOrNull(dev.lelonio.square.ui.Oklch::luminance)
+    fun apart(tint: Color): Float {
+        val solid = grounds.minOf { dev.lelonio.square.ui.Oklch.contrast(tint, it) }
+        if (low == null || high == null) return solid
+        val own = dev.lelonio.square.ui.Oklch.luminance(tint)
+        return minOf(solid, maxOf((own + 0.05f) / (high + 0.05f), (low + 0.05f) / (own + 0.05f)))
+    }
+    var weight = if (darkTheme) 0.28f else 0.17f
+    var best = accent.copy(alpha = weight).compositeOver(base)
+    var most = apart(best)
+    // The lightest tint that does, or the best there is.
+    while (most < TintedFillContrast && weight < 0.9f) {
+        weight += 0.02f
+        val fill = accent.copy(alpha = weight).compositeOver(base)
+        val now = apart(fill)
+        if (now > most) { most = now; best = fill }
+    }
+    return best
+}
+
+/** The least a tint stands off what it is laid on. Not a contrast for reading: a shape to be seen. */
+internal const val TintedFillContrast = 1.2f
 
 /**
  * A film of this app's material, at the weight the dark side asks for.
@@ -403,8 +547,8 @@ val onDarkPage: Boolean
 private const val LightFilmFloor = 0.45f
 
 /** Text and icons, on whichever side of the page they have to be read from. */
-private val DarkInk = Color(0xFFF7F8FA)
-private val LightInk = Color(0xFF15161A)
+internal val DarkInk = Color(0xFFF7F8FA)
+internal val LightInk = Color(0xFF15161A)
 
 /**
  * The colour text and icons are drawn in.
@@ -523,7 +667,12 @@ fun sheetScrim(alpha: Float): Color = Color.Black.copy(alpha = alpha)
  * side is then derived from the ink, so the two are the same answer by construction.
  */
 @Composable
-fun SelfPaintedPage(ground: Color, content: @Composable () -> Unit) {
+fun SelfPaintedPage(
+    ground: Color,
+    /** What that ground is at its brightest and at its darkest, when it is a picture at full strength. */
+    picture: PictureTone? = null,
+    content: @Composable () -> Unit,
+) {
     val ink = inkOn(ground)
     // Read off the ink rather than off `ground`, so this cannot disagree with `onDarkPage`, which
     // is the predicate every app-side helper below is about to ask.
@@ -540,10 +689,11 @@ fun SelfPaintedPage(ground: Color, content: @Composable () -> Unit) {
     // with the ground because an accent is derived for the side it will be read on, and this page's
     // ground *is* its accent. Never AMOLED: true black is a page with the light off, and this one
     // has a photograph on it. And it does not touch the window's bars — see `systemBars`.
-    SquareTheme(seed = ground, darkTheme = dark, amoled = false, systemBars = false) {
+    SquareTheme(seed = ground, darkTheme = dark, amoled = false, systemBars = false, ground = ground) {
         CompositionLocalProvider(
             LocalInkOverride provides ink,
             LocalOnPicture provides true,
+            LocalPictureBehind provides picture,
             content = content,
         )
     }
@@ -586,39 +736,7 @@ val InkInverse: Color
 
 /** The same, for what is said quietly. */
 val InkDim: Color
-    @Composable get() = Ink.copy(alpha = 0.66f)
-
-/** Brighten until the colour reads against a near-black background. */
-private fun Color.liftFor(background: Color): Color {
-    val floor = background.luminance() + 0.16f
-    if (luminance() >= floor) return this
-    val amount = ((floor - luminance()) * 2f).coerceIn(0f, 1f)
-    return Color(
-        red = red + (1f - red) * amount,
-        green = green + (1f - green) * amount,
-        blue = blue + (1f - blue) * amount,
-    )
-}
-
-/**
- * Darken until the colour reads against a near-white background.
- *
- * Taken a long way further than [liftFor] goes the other direction, and that is
- * not symmetry for its own sake: the accent is spent on exactly the things that
- * have to be found at a glance — the lit tab, the play button, the row that is
- * playing — so "technically darker than the page" is not enough for it. At a
- * gentler ceiling a mid-tan came out of here barely touched.
- */
-private fun Color.deepenFor(background: Color): Color {
-    val ceiling = background.luminance() - 0.62f
-    if (luminance() <= ceiling) return this
-    val amount = ((luminance() - ceiling) * 1.6f).coerceIn(0f, 0.86f)
-    return Color(
-        red = red * (1f - amount),
-        green = green * (1f - amount),
-        blue = blue * (1f - amount),
-    )
-}
+    @Composable get() = LocalInkOverride.current?.copy(alpha = QuietInk) ?: MaterialTheme.colorScheme.onSurfaceVariant
 
 /**
  * The wide, soft, low-opacity drop shadow this design leans on.

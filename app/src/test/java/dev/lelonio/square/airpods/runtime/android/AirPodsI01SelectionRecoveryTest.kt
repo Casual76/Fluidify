@@ -288,7 +288,9 @@ class AirPodsI01SelectionRecoveryTest {
             val oldService = Robolectric.buildService(AirPodsControlService::class.java).create()
             assertNotNull(oldService.get().bind(f.controller))
             try {
-                f.fail(); assertTrue(f.gate.cleanupUnconfirmed)
+                // After this failure nothing is tried again, so the service goes at once.
+                f.controller.controlChannelFailed(f.admission(), "FGS_START_DENIED")
+                assertTrue(f.gate.cleanupUnconfirmed)
                 f.facts.profile = ProfileConnection.DISCONNECTED; f.controller.refresh(StartIngress.RECEIVER)
                 f.facts.profile = ProfileConnection.CONNECTED; f.controller.refresh(StartIngress.RECEIVER)
                 assertEquals(1, f.context.starts.get()); assertFalse(f.controller.hasAdmission())

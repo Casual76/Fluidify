@@ -150,9 +150,13 @@ fun rememberRemotePositionMs(remote: dev.lelonio.square.data.RemotePlayback?): S
         position.longValue = current.positionMs.coerceAtLeast(0)
         if (!current.playing) return@LaunchedEffect
 
-        while (true) {
+        // Never past the end of the song: the other device goes on to the next one when it
+        // pleases, and until it says so the clock here went on counting (G2-52).
+        val end = current.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE
+        position.longValue = position.longValue.coerceAtMost(end)
+        while (position.longValue < end) {
             delay(250)
-            position.longValue += 250
+            position.longValue = (position.longValue + 250).coerceAtMost(end)
         }
     }
 
@@ -375,6 +379,7 @@ fun rememberPlaybackState(
  * second.
  */
 @Composable
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 fun rememberQueue(player: Player?): State<List<QueueEntry>> {
     val queue = remember { mutableStateOf(emptyList<QueueEntry>()) }
 
@@ -403,6 +408,8 @@ fun rememberQueue(player: Player?): State<List<QueueEntry>> {
                     recommended = metadata.extras?.getBoolean(
                         dev.lelonio.square.playback.soloist.SoloistContexts.RECOMMENDED_EXTRA,
                     ) == true,
+                    durationMs = metadata.durationMs ?: 0L,
+                    explicit = metadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_EXPLICIT) == true,
                 )
             }
         }

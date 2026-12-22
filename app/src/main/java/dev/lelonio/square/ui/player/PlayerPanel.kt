@@ -1,14 +1,9 @@
 package dev.lelonio.square.ui.player
 
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
-import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import com.adamglin.phosphoricons.regular.Queue
 import com.adamglin.phosphoricons.regular.Sparkle
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +17,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.lelonio.square.R
 import dev.lelonio.square.data.Lyrics
@@ -48,37 +41,49 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.fillMaxSize
 import dev.antigravity.fluidengine.ui.fluid.glassSurface
-import kotlin.math.ln
-import kotlin.math.pow
-import kotlin.math.roundToInt
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.Regular
-import com.adamglin.phosphoricons.regular.Plus
-import com.adamglin.phosphoricons.regular.SlidersHorizontal
 import com.adamglin.phosphoricons.regular.TextAlignLeft
-import com.adamglin.phosphoricons.fill.SlidersHorizontal
 import com.adamglin.phosphoricons.fill.TextAlignLeft
 import com.adamglin.phosphoricons.fill.VinylRecord
 import com.adamglin.phosphoricons.regular.VinylRecord
 import com.adamglin.phosphoricons.fill.Info
 import com.adamglin.phosphoricons.regular.Info
 import com.adamglin.phosphoricons.regular.X
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.input.pointer.pointerInput
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
-import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.graphicsLayer
 import com.adamglin.phosphoricons.regular.DotsSixVertical
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.animation.core.animateFloatAsState
+import dev.antigravity.fluidengine.ui.fluid.FluidMotion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import dev.antigravity.fluidengine.ui.fluid.fluidReorderable
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassTabsDefaults as TabsMetrics
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassTabsSize as TabsSize
+import dev.antigravity.fluidengine.ui.fluid.fluidReorderHandle
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import dev.lelonio.square.ui.components.LensAwake
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.compositeOver
+import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
+import androidx.compose.ui.graphics.Color
 
 /** Which panel is open below the transport controls. */
 enum class PlayerPanel {
@@ -112,11 +117,7 @@ fun PlayerPanelSection(
     onPlayQueueItem: (Int) -> Unit,
     onSeek: (Long) -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(top = 14.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.Center) {
         val karaoke by dev.lelonio.square.playback.AudioEffects.karaoke
             .collectAsStateWithLifecycle()
         // With Soloist in front the karaoke does not apply, and is not marked (S6).
@@ -128,42 +129,270 @@ fun PlayerPanelSection(
         val lyricsLabel = stringResource(R.string.lyrics)
 
         val infoLabel = stringResource(R.string.info_panel)
-        // The lens always selects a slot. Info is a view in its own right.
-        dev.antigravity.fluidengine.ui.fluid.FluidGlassTabs(
-            options = views,
-            selected = panel.takeIf { it in views } ?: PlayerPanel.NONE,
-            onSelect = onSelect,
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .testTag("player-panel-tabs"),
-            size = dev.antigravity.fluidengine.ui.fluid.FluidGlassTabsSize.Large,
-            icon = { option, isSelected ->
-                if (option == PlayerPanel.LYRICS) {
-                    PanelTab(
-                        icon = PhosphorIcons.Regular.TextAlignLeft,
-                        activeIcon = PhosphorIcons.Fill.TextAlignLeft,
-                        selected = isSelected,
-                        // The karaoke lives in this view and keeps working with
-                        // the panel shut, so the halo says so from outside it.
-                        marked = karaokeOn,
-                    )
-                } else if (option == PlayerPanel.INFO) {
-                    PanelTab(PhosphorIcons.Regular.Info, PhosphorIcons.Fill.Info, isSelected)
+        val label: (PlayerPanel) -> String = { when (it) {
+            PlayerPanel.LYRICS -> lyricsLabel
+            PlayerPanel.INFO -> infoLabel
+            else -> coverLabel
+        } }
+        val glyph: @Composable (PlayerPanel, Boolean) -> Unit = { option, isSelected ->
+            if (option == PlayerPanel.LYRICS) {
+                PanelTab(
+                    icon = PhosphorIcons.Regular.TextAlignLeft,
+                    activeIcon = PhosphorIcons.Fill.TextAlignLeft,
+                    selected = isSelected,
+                    // The karaoke lives in this view and keeps working with
+                    // the panel shut, so the halo says so from outside it.
+                    marked = karaokeOn,
+                )
+            } else if (option == PlayerPanel.INFO) {
+                PanelTab(PhosphorIcons.Regular.Info, PhosphorIcons.Fill.Info, isSelected)
+            } else {
+                PanelTab(
+                    icon = PhosphorIcons.Regular.VinylRecord,
+                    activeIcon = PhosphorIcons.Fill.VinylRecord,
+                    selected = isSelected,
+                )
+            }
+        }
+        // The largest of the engine's two sizes the three words fit in, and the glyphs alone, larger, where
+        // they fit in neither: the row used to run past the edge of a narrow phone at ordinary letters, and
+        // of any phone at large ones, with the last word cut (G2-42). Measured and not guessed from the font
+        // scale: «Copertina» and «Cover» are not as long as each other. The words stay the glyphs' names for
+        // TalkBack.
+        val worded = tabsThatFit(views.map(label), maxWidth)
+        val size = worded ?: TabsSize.Large
+        val glyphAlone: (@Composable (PlayerPanel, Boolean) -> Unit)? = if (worded != null) null else { option, isSelected ->
+            Box(Modifier.padding(vertical = 8.dp).size(24.dp)) { glyph(option, isSelected) }
+        }
+
+        // The queue, the devices and the playlists are not views of this row. While one of them has the
+        // middle of the screen none of these three is what is being shown, and none of them is lit (G2-41):
+        // with «Cover» lit over a list of devices the row was telling something false, and a press on it did
+        // nothing, since it was already the one chosen. The engine's tabs always light a slot, so for as
+        // long as nothing is there to light the same row is drawn at rest, one dissolving into the other.
+        var lit by remember { mutableStateOf(panel.takeIf { it in views } ?: PlayerPanel.NONE) }
+        if (panel in views) lit = panel
+        TabsGround {
+            androidx.compose.animation.AnimatedContent(
+                targetState = panel in views,
+                transitionSpec = {
+                    androidx.compose.animation.fadeIn(dev.antigravity.fluidengine.ui.fluid.FluidMotion.fadeIn(180)) togetherWith
+                        androidx.compose.animation.fadeOut(dev.antigravity.fluidengine.ui.fluid.FluidMotion.fadeOut(180)) using null
+                },
+                label = "player-tabs",
+                modifier = Modifier.testTag("player-panel-tabs"),
+            ) { choosing ->
+                if (choosing) {
+                    LensAwake {
+                        dev.antigravity.fluidengine.ui.fluid.FluidGlassTabs(
+                            options = views,
+                            selected = lit,
+                            onSelect = onSelect,
+                            size = size,
+                            icon = glyph,
+                            content = glyphAlone,
+                            label = label,
+                        )
+                    }
                 } else {
-                    PanelTab(
-                        icon = PhosphorIcons.Regular.VinylRecord,
-                        activeIcon = PhosphorIcons.Fill.VinylRecord,
-                        selected = isSelected,
-                    )
+                    TabsAtRest(views, onSelect, label, size, glyph, glyphAlone)
                 }
-            },
-            label = { when (it) {
-                PlayerPanel.LYRICS -> lyricsLabel
-                PlayerPanel.INFO -> infoLabel
-                else -> coverLabel
-            } },
-        )
+            }
+        }
     }
+}
+
+/**
+ * What the engine's glass tabs refract, darker right behind them where it has to be (A-3, A-9).
+ *
+ * The face of the chosen one is a fixed grey of the engine's, and by night the glass around it comes out that very
+ * grey over a white sleeve, now that the page under one is as dark as its words ask: the choice was left to a
+ * shade in a word. And over a white Canvas the other words were at 3:1. The page is not the engine's to change and
+ * the glass is not the app's: what is between the two is this shade, seen by the tabs and by nothing else, and as
+ * light as it can be. To be taken away when the engine keeps the two apart by itself (asked for in the report).
+ */
+@Composable
+internal fun TabsGround(content: @Composable () -> Unit) {
+    val defaults = dev.antigravity.fluidengine.ui.fluid.GlassDefaults
+    val dark = defaults.isDarkSurface()
+    val amoled = dev.lelonio.square.ui.theme.LocalAmoledTheme.current
+    val stacked = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasIsGlass.current
+    val film = (if (stacked) defaults.stackedContentTint() else defaults.contentTint()).overlay
+    val ink = MaterialTheme.colorScheme.onSurface
+    val picture = dev.lelonio.square.ui.theme.LocalPictureBehind.current
+    val cover = dev.lelonio.square.ui.theme.LocalPageTone.current
+    val wanted = remember(dark, amoled, film, ink, picture, cover) {
+        // The light end of what is there: the clip under its veil, or the cover under the middle of the page's.
+        val page = picture?.lightest ?: cover?.let { dev.lelonio.square.ui.theme.coverPages(it, dark, amoled)[3] }
+        if (dark && page != null) tabsShade(page, film, ink) else 0f
+    }
+    val amount = androidx.compose.animation.core.animateFloatAsState(wanted,
+        dev.antigravity.fluidengine.ui.fluid.FluidMotion.crossFade(420), label = "tabs-shade")
+    ShadedGround(Color.Black, { amount.value }, content)
+}
+
+/** The glass in [content] refracts what is behind it with [amount] of [colour] over it, seen by it and by nothing else. */
+@Composable
+internal fun ShadedGround(colour: Color, amount: () -> Float, content: @Composable () -> Unit) {
+    val ground = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current
+        ?: dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop()
+    val shade = dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop(blurRadius = 0.dp)
+    val shaded = dev.antigravity.fluidengine.ui.fluid.rememberCombinedGlassBackdrop(ground, shade, ground.blurRadius)
+    Box {
+        Box(
+            Modifier
+                .matchParentSize()
+                // Past the edge by as far as the lens at the rim reaches out for something to bend.
+                .layout { measurable, constraints ->
+                    val out = 28.dp.roundToPx()
+                    val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(
+                        constraints.maxWidth + out * 2, constraints.maxHeight + out * 2))
+                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-out, -out) }
+                }
+                .alpha(0f)
+                .glassBackdropSource(shade)
+                .drawBehind { drawRect(colour, alpha = amount().coerceIn(0f, 1f)) },
+        )
+        androidx.compose.runtime.CompositionLocalProvider(
+            dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop provides shaded, content = content)
+    }
+}
+
+/**
+ * The least shade over [page] with which the chosen tab stands out of the track and the others are read on it.
+ *
+ * For either glass: [film] is what the classic one paints, and the new one has a veil of its own, twice as light,
+ * which is only to be known by looking at it.
+ */
+internal fun tabsShade(page: Color, film: Color, ink: Color): Float {
+    fun holds(shade: Float): Boolean = listOf(film, TabsLiquidVeil).all { over ->
+        val track = ink.copy(alpha = TabsWell).compositeOver(
+            over.compositeOver(Color.Black.copy(alpha = shade).compositeOver(page.copy(alpha = 1f))))
+        dev.lelonio.square.ui.Oklch.contrast(TabsFace, track) >= TabsFaceContrast &&
+            dev.lelonio.square.ui.Oklch.contrast(ink.copy(alpha = 0.86f).compositeOver(track), track) >= 4.5f
+    }
+    return (0..TabsShadeSteps).map { it / 20f }.firstOrNull(::holds) ?: (TabsShadeSteps / 20f)
+}
+
+/** The engine's own, by night: the face of the chosen tab, and what its track adds over the glass. */
+private val TabsFace = Color(0xFF636366)
+private const val TabsWell = 0.09f
+private const val TabsFaceContrast = 1.25f
+
+/** Measured on the player's own tabs, over covers from black to white. */
+private val TabsLiquidVeil = Color(0xFF626266).copy(alpha = 0.47f)
+private const val TabsShadeSteps = 18
+
+/** What the engine writes the words of a tab in, at each size. */
+@Composable
+private fun tabStyle(size: TabsSize): TextStyle = when (size) {
+    TabsSize.Compact -> MaterialTheme.typography.labelMedium
+    TabsSize.Regular -> MaterialTheme.typography.bodySmall
+    TabsSize.Large -> MaterialTheme.typography.bodyMedium
+}.copy(fontWeight = FontWeight.SemiBold)
+
+/** The larger of the two sizes in which [words], each beside its glyph, are whole in [room]; null when neither will do. */
+@Composable
+private fun tabsThatFit(words: List<String>, room: Dp): TabsSize? {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val sizes = listOf(TabsSize.Large, TabsSize.Regular).map { it to tabStyle(it) }
+    return remember(words, room, density, sizes) {
+        sizes.firstOrNull { (size, style) ->
+            val letters = words.sumOf { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width }
+            val around = (size.horizontalPadding * 2 + size.iconSize + size.iconSpacing) * words.size +
+                TabsMetrics.TrackPadding * 2 + TabsMetrics.ItemSpacing * (words.size - 1)
+            with(density) { letters + around.toPx() <= room.toPx() }
+        }?.first
+    }
+}
+
+/**
+ * The engine's glass tabs with nothing chosen: the same capsule, the same measures, no lens.
+ *
+ * Only until the engine's own can be told «none of these» (asked for in the report); see the use of it.
+ */
+@Composable
+private fun TabsAtRest(
+    options: List<PlayerPanel>,
+    onSelect: (PlayerPanel) -> Unit,
+    label: (PlayerPanel) -> String,
+    size: TabsSize,
+    glyph: @Composable (PlayerPanel, Boolean) -> Unit,
+    glyphAlone: (@Composable (PlayerPanel, Boolean) -> Unit)?,
+) {
+    val metrics = TabsMetrics
+    val ink = MaterialTheme.colorScheme.onSurface
+    val resting = ink.copy(alpha = 0.86f)
+    val dark = dev.antigravity.fluidengine.ui.fluid.GlassDefaults.isDarkSurface()
+    Row(
+        Modifier
+            .horizontalScroll(rememberScrollState())
+            .contentGlass(FluidCapsuleShape)
+            .background(ink.copy(alpha = if (dark) 0.09f else 0.06f), FluidCapsuleShape)
+            .padding(metrics.TrackPadding)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(metrics.ItemSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        options.forEach { option ->
+            val name = label(option)
+            Row(
+                Modifier
+                    .semantics {
+                        role = androidx.compose.ui.semantics.Role.Tab
+                        selected = false
+                        if (glyphAlone != null) contentDescription = name
+                    }
+                    .clip(FluidCapsuleShape)
+                    .fluidPressable(
+                        onClick = { onSelect(option) },
+                        pressedScale = 1f,
+                        haptic = dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent.Tick,
+                        focusShape = FluidCapsuleShape,
+                    )
+                    .heightIn(min = size.minItemHeight)
+                    .padding(horizontal = size.horizontalPadding),
+                horizontalArrangement = Arrangement.spacedBy(size.iconSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalContentColor provides resting,
+                ) {
+                    if (glyphAlone != null) {
+                        glyphAlone(option, false)
+                    } else {
+                        Box(Modifier.size(size.iconSize), contentAlignment = Alignment.Center) { glyph(option, false) }
+                        Text(
+                            name,
+                            style = tabStyle(size),
+                            color = resting,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The engine's content glass on whatever canvas is in scope, and nothing without one. */
+@Composable
+private fun Modifier.contentGlass(shape: androidx.compose.ui.graphics.Shape): Modifier {
+    val canvas = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current ?: return this
+    val stacked = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasIsGlass.current
+    val defaults = dev.antigravity.fluidengine.ui.fluid.GlassDefaults
+    val content = dev.antigravity.fluidengine.ui.fluid.GlassRole.Content
+    return this.then(
+        Modifier.glassSurface(
+            state = canvas,
+            tint = if (stacked) defaults.stackedContentTint() else defaults.contentTint(),
+            shape = shape,
+            role = content,
+            optics = if (stacked) defaults.stackedContentOptics() else defaults.optics(content),
+        ),
+    )
 }
 
 /**
@@ -231,7 +460,19 @@ data class QueueEntry(
     val isCurrent: Boolean,
     /** Put here by Spotify's Smart Shuffle (Soloist, S7). */
     val recommended: Boolean = false,
+    /** Zero when the queue does not know it yet. */
+    val durationMs: Long = 0L,
+    val explicit: Boolean = false,
 )
+
+/** Which of the queue's songs are on the phone, by their uri. Told by the app, where the downloads are read. */
+internal val LocalQueueDownloads =
+    androidx.compose.runtime.compositionLocalOf<(String) -> dev.lelonio.square.data.DownloadState> {
+        { dev.lelonio.square.data.DownloadState.None }
+    }
+
+/** Whether only what is on the phone can be played. Told by the app, beside [LocalQueueDownloads]. */
+internal val LocalQueueOffline = androidx.compose.runtime.compositionLocalOf { false }
 
 @Composable
 internal fun QueueList(
@@ -239,7 +480,7 @@ internal fun QueueList(
     onPlay: (Int) -> Unit,
     /** Takes a track out of the queue; absent for the one playing. */
     onRemove: (Int) -> Unit,
-    /** Moves a track to another place in the queue. See [QueueDragHandleWidth]. */
+    /** Moves a track to another place in the queue: once, when the row is put down. See [QueueOrder]. */
     onMove: (from: Int, to: Int) -> Unit = { _, _ -> },
     /** Hoisted where the caller reacts to the scroll; see [PanelExtension]. */
     listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
@@ -251,28 +492,19 @@ internal fun QueueList(
      * home under a finger holding a row is the list fighting the hand.
      */
     onReorderingChange: (Boolean) -> Unit = {},
+    /** The music is going: the playing row's wave. */
+    playing: Boolean = false,
+    /** Whether a song can be taken out or moved now: not while Soloist is reconnecting (R-7). */
+    takesEdits: Boolean = dev.lelonio.square.playback.queueTakesEdits(),
+    /** The room at the sides, for a list standing in a pane with no margins of its own. */
+    inset: androidx.compose.ui.unit.Dp = 0.dp,
+    /** The menu of a song, on the long press of its row; none until it is given one. */
+    actions: (QueueEntry) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> = { emptyList() },
 ) {
     if (queue.isEmpty()) {
         EmptyPanel(stringResource(R.string.queue_empty))
         return
     }
-
-    val haptics = LocalFluidHaptics.current
-
-    // Which row is in the hand: the row, not its place, which changes while the
-    // drag happens, and not only because of the drag. See [QueueDrag].
-    val drag = remember { QueueDrag() }
-    LaunchedEffect(drag.key != null) { onReorderingChange(drag.key != null) }
-
-    val initialRowHeight = with(LocalDensity.current) { QueueRowHeight.toPx() }
-    var measuredRowHeight by remember { mutableFloatStateOf(initialRowHeight) }
-    // The drag detector survives recomposition; read the latest measured height inside it.
-    // Font scaling and the 48dp handle can both make a row taller than its artwork.
-    val rowHeight by rememberUpdatedState(measuredRowHeight)
-    val currentQueue by rememberUpdatedState(queue)
-    val moveQueueItem by rememberUpdatedState(onMove)
-    val moveUpLabel = stringResource(R.string.wf_i13_move_up)
-    val moveDownLabel = stringResource(R.string.wf_i13_move_down)
 
     // Keyed on the track, not on where it sits.
     //
@@ -282,12 +514,8 @@ internal fun QueueList(
     // track itself, the row that went is the only one that changes and the
     // rest slide up into the gap.
     //
-    // And not on the index *either*, which the key carried for a while to
-    // tell two copies of one track apart: a row dragged one place down took a
-    // new index, so a new key, so it was a new row — and the handle under
-    // the finger belonged to the old one, gone. A drag could move a row once
-    // and then held nothing. Copies are told apart by counting them instead,
-    // which a move does not change unless one copy is dragged past another.
+    // Copies of one track are told apart by counting them, which a move does
+    // not change unless one copy is dragged past another.
     val keys = remember(queue) {
         val seen = HashMap<String, Int>()
         queue.map { entry ->
@@ -296,121 +524,117 @@ internal fun QueueList(
             "${entry.uri}#$nth"
         }
     }
+    val currentQueue by rememberUpdatedState(queue)
     val currentKeys by rememberUpdatedState(keys)
-    SideEffect { drag.follow(keys, rowHeight) }
+    val moveQueueItem by rememberUpdatedState(onMove)
+    val editable by rememberUpdatedState(takesEdits)
+
+    // What is on screen while a row is in the hand, and until the queue answers; see [QueueOrder].
+    val order = remember { QueueOrder() }
+    order.fixed = if (queue.first().isCurrent) 1 else 0
+    SideEffect { order.follow(keys) }
+    val shown = order.shown(keys)
+    // A lazy list holds on to the first row on screen, by its key. When that row is one of the two that change
+    // places the list goes after it, and the row in the hand leaves the screen with the finger still down
+    // (B-2). It is told to stay where it is instead, and told here, between the new order and its first
+    // measure: asked for when the engine moves the row, the request was spent on the next step of the
+    // scrolling, which still measures the old order. To be taken away when the engine does it by itself.
+    //
+    // Under a finger only (N-3). TalkBack moves a row with no finger on it, and there the list has to go after it:
+    // held still, the first row on screen went up out of it, and the voice was left on nothing.
+    val lastMove = remember { intArrayOf(0) }
+    val byKey = remember(keys, queue) { keys.zip(queue).toMap() }
+
+    // The engine's reordering (G2-21): the row lifts over its neighbours, they make room at half a row, the
+    // list scrolls near its ends, and the row settles into place. The queue hears of it once, at the end.
+    val reorder = dev.antigravity.fluidengine.ui.fluid.rememberFluidReorderState(
+        listState = listState,
+        onMove = { from, to -> order.move(currentKeys, from, to) },
+        onDragEnd = {
+            order.drop(currentKeys)?.let { (from, to) ->
+                val rows = currentQueue
+                // Soloist went away with the row in the hand: nobody will answer, and the row goes back at once.
+                if (editable) moveQueueItem(rows[from].index, rows[to].index) else order.forget()
+            }
+        },
+        canMoveTo = { it >= order.fixed },
+    )
+    SideEffect {
+        if (lastMove[0] == order.moves) return@SideEffect
+        lastMove[0] = order.moves
+        if (order.pending && reorder.isDragging) {
+            listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+        }
+    }
+    LaunchedEffect(reorder.isDragging) { onReorderingChange(reorder.isDragging) }
+    LaunchedEffect(reorder.isDragging, order.pending) {
+        if (reorder.isDragging || !order.pending) return@LaunchedEffect
+        // A move nobody carried out (another device that did not listen, a queue that changed under it).
+        kotlinx.coroutines.delay(QueueAnswerMs)
+        order.forget()
+    }
+    val moveUpLabel = stringResource(R.string.wf_i13_move_up)
+    val moveDownLabel = stringResource(R.string.wf_i13_move_down)
+    val handleLabel = stringResource(R.string.reorder)
+    val words = remember(moveUpLabel, moveDownLabel, handleLabel) {
+        dev.antigravity.fluidengine.ui.fluid.FluidReorderStrings(moveUpLabel, moveDownLabel, handleLabel)
+    }
+    val downloads = LocalQueueDownloads.current
+    val offline = LocalQueueOffline.current
 
     Column {
         // Outside the lazy items: the extension's scroll-to-top contract stays at row zero.
-        QueueDurationLabel(Modifier.padding(horizontal = QueueBlockInset, vertical = 6.dp))
-        LazyColumn(state = listState, modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
-            itemsIndexed(
-                queue,
-                key = { at, _ -> keys[at] },
-            ) { at, entry ->
-                val held = drag.key == keys[at]
-                val rowKey by rememberUpdatedState(keys[at])
-                val startIndex by rememberUpdatedState(entry.index)
-                val positionLabel = stringResource(R.string.wf_i13_queue_position, at + 1, queue.size)
+        QueueDurationLabel(Modifier.padding(horizontal = inset + QueueRowInset, vertical = 6.dp))
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
+        ) {
+            itemsIndexed(shown, key = { _, key -> key }) { at, key ->
+                val entry = byKey[key] ?: return@itemsIndexed
+                val movable = !entry.isCurrent
+                val up = takesEdits && movable && at > order.fixed
+                val down = takesEdits && movable && at < shown.lastIndex
+                val download = downloads(entry.uri)
                 QueueRow(
                     entry = entry,
+                    playing = playing,
+                    download = download,
+                    // As in a playlist: the phone's own files were never coming over the network. And the one that
+                    // is playing is there, wherever it came from.
+                    unavailable = offline && !entry.isCurrent && !entry.uri.startsWith("local:") &&
+                        download != dev.lelonio.square.data.DownloadState.Done,
+                    state = stringResource(R.string.wf_i13_queue_position, at + 1, shown.size),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .onSizeChanged { if (it.height > 0) measuredRowHeight = it.height.toFloat() }
-                        // A block each, with air between them.
-                        //
-                        // The list was rows of text standing on the panel's own
-                        // film, which at any length reads as one slab with writing
-                        // on it: nothing says where a song ends and the next begins
-                        // except the gap in the writing. A pane each says it in the
-                        // material, and on a surface that is already glass the
-                        // engine has a recipe for exactly that; see [queueBlock].
-                        .padding(
-                            horizontal = QueueBlockInset,
-                            vertical = QueueBlockGap / 2,
-                        )
-                        // Everything but the row in the hand animates into its new
-                        // place. The held one must not: `animateItem` would be
-                        // animating a row that is already following a finger, and
-                        // the two together read as the row lagging behind the hand
-                        // rather than as the list making room for it.
-                        .then(if (held) Modifier else Modifier.animateItem())
-                        // Lifted onto the glass while it travels, which is the whole
-                        // point of a drag you can see: a row that only slides looks
-                        // like the list scrolling under it.
-                        .graphicsLayer {
-                            if (held) {
-                                translationY = drag.offset
-                                scaleX = QueueHeldScale
-                                scaleY = QueueHeldScale
-                                shadowElevation = QueueHeldElevation.toPx()
-                                shape = ContinuousCornerShape(14.dp)
-                                clip = false
-                            }
-                        }
-                        .queueBlock()
-                        // What a held row adds to the material, drawn over it
-                        // rather than instead of it: a block is still a block while
-                        // it travels.
-                        .then(
-                            if (held) {
-                                Modifier.background(
-                                    GlassInk.copy(alpha = 0.10f),
-                                    QueueBlockShape,
-                                )
-                            } else {
-                                Modifier
-                            },
-                        )
+                        .padding(horizontal = inset, vertical = 2.dp)
+                        // Only the ways there are: the engine offers both at the ends of the list too. Before
+                        // its own on the same node, which is where an outer word wins over an inner one.
                         .semantics {
-                            stateDescription = positionLabel
-                            customActions = if (entry.isCurrent) emptyList() else buildList {
-                                if (at > 0) add(CustomAccessibilityAction(moveUpLabel) {
-                                    i13MoveQueueBy(currentQueue, startIndex, -1, moveQueueItem)
-                                })
-                                if (at < queue.lastIndex) add(CustomAccessibilityAction(moveDownLabel) {
-                                    i13MoveQueueBy(currentQueue, startIndex, 1, moveQueueItem)
-                                })
+                            customActions = buildList {
+                                if (up) add(CustomAccessibilityAction(moveUpLabel) { reorder.moveBy(key, -1) })
+                                if (down) add(CustomAccessibilityAction(moveDownLabel) { reorder.moveBy(key, 1) })
                             }
                         }
-                        .clickable { onPlay(entry.index) },
+                        .then(
+                            fluidReorderable(
+                                state = reorder,
+                                key = key,
+                                enabled = movable && takesEdits,
+                                shape = dev.lelonio.square.ui.components.TrackRowDefaults.Shape,
+                                strings = words,
+                                // The row is a button and its hold is the song's menu: only the handle lifts.
+                                longPressToLift = false,
+                            ),
+                        ),
+                    onPlay = { onPlay(entry.index) },
                     onRemove = { onRemove(entry.index) },
+                    takesEdits = takesEdits,
+                    actions = actions(entry),
                     handle = {
-                        // A handle, and not the whole row.
-                        //
-                        // The row is already a button — tapping it plays that track
-                        // — and a list that reorders itself when you meant to play
-                        // something is worse than one that does not reorder at all.
-                        // A long press would have been the other answer, and it is
-                        // the wrong one here: this list is inside a panel that is
-                        // itself dragged open and shut, so half a second of holding
-                        // still before anything happens is half a second of the
-                        // panel wondering whether it is being closed.
                         QueueHandle(
-                            modifier = Modifier
-                                // Keyed on nothing: the detector must survive the
-                                // reordering it is causing. `startIndex` is read
-                                // through a state for the same reason — the row this
-                                // lambda was built for has a different index by the
-                                // second crossing.
-                                .pointerInput(Unit) {
-                                    detectVerticalDragGestures(
-                                        onDragStart = {
-                                            drag.start(rowKey, currentKeys)
-                                            haptics.play(FluidHapticEvent.GestureStart)
-                                        },
-                                        onDragEnd = drag::stop,
-                                        onDragCancel = drag::stop,
-                                    ) { change, amount ->
-                                        change.consume()
-                                        // One command per event, even when several rows were crossed.
-                                        // The next one waits for the queue that move has made.
-                                        drag.by(amount, currentKeys, rowHeight)?.let { (from, to) ->
-                                            val rows = currentQueue
-                                            moveQueueItem(rows[from].index, rows[to].index)
-                                            haptics.play(FluidHapticEvent.Tick)
-                                        }
-                                    }
-                                },
+                            if (takesEdits) Modifier.fluidReorderHandle(reorder, key, strings = words)
+                            else Modifier.outOfUse(handleLabel),
+                            takesEdits,
                         )
                     },
                 )
@@ -420,68 +644,8 @@ internal fun QueueList(
 }
 
 /**
- * A row of the queue in somebody's hand, told by its key.
- *
- * The queue can change under the finger without it: a song ends, another is
- * queued or taken out from a PC. A place kept from the press would then be
- * another song's, and the next crossing would move that one. So the place is
- * looked up in the rows shown at each event, the distance is counted from
- * where the row is now, and a row that has gone ends the drag.
- */
-internal class QueueDrag {
-    var key by mutableStateOf<String?>(null)
-        private set
-
-    /** From where the row is in the list to where the finger has it. */
-    var offset by mutableFloatStateOf(0f)
-        private set
-    private var at = -1
-
-    /** The rows a move was asked of: until there are others, where it took the row is not known. */
-    private var moved: List<String>? = null
-
-    fun start(row: String, rows: List<String>) {
-        at = rows.indexOf(row)
-        key = row.takeIf { at >= 0 }
-        offset = 0f
-        moved = null
-    }
-
-    fun stop() {
-        key = null
-        offset = 0f
-        at = -1
-        moved = null
-    }
-
-    /** [rows] are on screen now: the row may be elsewhere, and the finger is where it was. */
-    fun follow(rows: List<String>, rowHeight: Float) {
-        val held = key ?: return
-        // The same rows in another list (a name or a cover filled in meanwhile) are not the move made yet.
-        if (rows == moved) return
-        moved = null
-        val now = rows.indexOf(held)
-        if (now < 0) return stop()
-        if (now != at) offset -= (now - at) * rowHeight
-        at = now
-    }
-
-    /** The finger went [amount] further. The move to make in [rows], if it is past another row. */
-    fun by(amount: Float, rows: List<String>, rowHeight: Float): Pair<Int, Int>? {
-        if (key == null) return null
-        follow(rows, rowHeight)
-        if (key == null) return null
-        offset += amount
-        if (rows == moved) return null
-        val to = (at + (offset / rowHeight).toInt()).coerceIn(rows.indices)
-        if (to == at) return null
-        moved = rows
-        return at to to
-    }
-}
-
-/**
- * One row of the queue: the cover, the names, and the two things you can do to it.
+ * One row of the queue: the row every list of songs is made of ([dev.lelonio.square.ui.components.TrackRow]),
+ * and the two things you can do to a song that is waiting.
  *
  * On its own so that the still the morph carries — see PanelExtensionStill —
  * is a picture of *this* row and not a second drawing of it. Given [onRemove]
@@ -491,207 +655,154 @@ internal class QueueDrag {
 internal fun QueueRow(
     entry: QueueEntry,
     modifier: Modifier = Modifier,
+    playing: Boolean = false,
+    download: dev.lelonio.square.data.DownloadState = dev.lelonio.square.data.DownloadState.None,
+    /** Offline, and not on the phone. */
+    unavailable: Boolean = false,
+    /** Its place in the queue, for TalkBack. */
+    state: String? = null,
+    onPlay: (() -> Unit)? = null,
     /** Takes the track out; null on a still. Absent for the one playing either way. */
     onRemove: (() -> Unit)? = null,
+    /** False while neither that nor a move can be asked for: both look it, and say why. */
+    takesEdits: Boolean = true,
+    actions: List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> = emptyList(),
     /** The grip at the end, with whatever the list has hung on it. */
-    handle: @Composable () -> Unit = { QueueHandle() },
+    handle: @Composable () -> Unit = { QueueHandle(takesEdits = takesEdits) },
 ) {
-    Row(
-        modifier.padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        dev.lelonio.square.ui.components.Artwork(
-            url = entry.artworkUrl,
-            title = entry.title,
-            modifier = Modifier.size(44.dp),
-            corner = 8.dp,
-            decodeSize = 44.dp,
-        )
-
-        Column(
+    val waiting: @Composable RowScope.((() -> Unit)?) -> Unit = { _ ->
+        Box(
             Modifier
-                .weight(1f)
-                .padding(start = 12.dp),
+                .size(QueueTouchTarget)
+                .clip(FluidCapsuleShape)
+                .then(
+                    when {
+                        onRemove == null -> Modifier
+                        takesEdits -> Modifier.fluidPressable(onClick = onRemove, pressedScale = 0.86f)
+                        else -> Modifier.outOfUse()
+                    },
+                ),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                entry.title,
-                style = MaterialTheme.typography.titleMedium,
-                // The accent for the one playing — inside the player
-                // that is the cover's own colour — because a shade of
-                // grey was not enough to find it in a long queue.
-                color = when {
-                    entry.isCurrent -> MaterialTheme.colorScheme.primary
-                    else -> GlassInk.copy(alpha = 0.85f)
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Icon(
+                PhosphorIcons.Regular.X,
+                contentDescription = stringResource(R.string.remove_from_queue),
+                tint = editInk(takesEdits),
+                modifier = Modifier.size(16.dp),
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // The mark for a track somebody asked for by hand, the
-                // way every queue that has one draws it: a small glyph
-                // before the name, in the accent, so the difference
-                // between "next in the list" and "next because I said
-                // so" is visible without reading anything.
-                if (entry.queued) {
-                    Icon(
-                        PhosphorIcons.Regular.Queue,
-                        contentDescription = stringResource(R.string.queued),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .padding(end = 5.dp)
-                            .size(13.dp),
-                    )
-                }
-                // Smart Shuffle's recommendation, marked as Spotify marks it (S7).
-                if (entry.recommended) {
-                    Icon(
-                        PhosphorIcons.Regular.Sparkle,
-                        contentDescription = stringResource(R.string.soloist_recommended),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .padding(end = 5.dp)
-                            .size(13.dp),
-                    )
-                }
-                Text(
-                    entry.artist,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = GlassInkDim,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
-
+        handle()
+    }
+    dev.lelonio.square.ui.components.TrackRow(
+        title = entry.title,
+        artist = entry.artist,
+        artworkUrl = entry.artworkUrl,
+        onClick = onPlay,
+        modifier = modifier,
+        durationMs = entry.durationMs,
+        explicit = entry.explicit,
+        download = download,
+        unavailable = unavailable,
+        isCurrent = entry.isCurrent,
+        playing = playing,
+        actions = actions,
+        state = state,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = QueueRowInset,
+            // The targets at the end bring their own air with them.
+            end = if (entry.isCurrent) QueueRowInset else 0.dp,
+            top = 11.dp,
+            bottom = 11.dp,
+        ),
+        marks = {
+            // The mark for a track somebody asked for by hand, the way every
+            // queue that has one draws it: a small glyph before the name, so the
+            // difference between "next in the list" and "next because I said so"
+            // is visible without reading anything.
+            if (entry.queued) QueueMark(PhosphorIcons.Regular.Queue, stringResource(R.string.queued))
+            // Smart Shuffle's recommendation, marked as Spotify marks it (S7).
+            if (entry.recommended) QueueMark(PhosphorIcons.Regular.Sparkle, stringResource(R.string.soloist_recommended))
+        },
         // Not on the track being played: taking that one out is a
         // different act — it is a skip — and it already has a button.
-        if (!entry.isCurrent) {
-            Box(
-                Modifier
-                    .size(QueueTouchTarget)
-                    .clip(FluidCapsuleShape)
-                    .then(
-                        if (onRemove != null) {
-                            Modifier.fluidPressable(onClick = onRemove, pressedScale = 0.86f)
-                        } else {
-                            Modifier
-                        },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    PhosphorIcons.Regular.X,
-                    contentDescription = stringResource(R.string.remove_from_queue),
-                    tint = GlassInkDim,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            handle()
-        }
-    }
+        trailing = waiting.takeUnless { entry.isCurrent },
+    )
+}
+
+@Composable
+private fun QueueMark(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String) {
+    Icon(
+        icon,
+        contentDescription = name,
+        tint = dev.lelonio.square.ui.theme.accentShape,
+        modifier = Modifier.padding(end = 5.dp).size(13.dp),
+    )
 }
 
 /**
  * The grip: six dots drawn small, inside a target the size of a finger.
  *
- * The two were one thing for a while, and that is the whole of why reordering
- * was fiddly. A drag has to start on the grip -- the row itself is a button, and
- * a list that reorders when you meant to play something is worse than one that
- * does not reorder at all -- so the grip is the only way in, and it was
- * twenty-two points wide, which is half of what a finger asks for.
- *
- * The glyph stays the size it was. What grew is the box around it, which is also
- * what the caller hangs the detector on.
+ * A drag starts on the grip alone, because the row itself is a button and a list that
+ * reorders when you meant to play something is worse than one that does not reorder at all.
+ * Lifted at the first touch, with no wait: this list is inside a panel that is itself dragged
+ * open and shut, and half a second of holding still is half a second of the panel wondering
+ * whether it is being closed.
  */
 @Composable
-internal fun QueueHandle(modifier: Modifier = Modifier) {
+internal fun QueueHandle(modifier: Modifier = Modifier, takesEdits: Boolean = true) {
     Box(
         modifier.size(QueueTouchTarget),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             PhosphorIcons.Regular.DotsSixVertical,
-            contentDescription = stringResource(R.string.reorder),
-            tint = GlassInkDim,
-            modifier = Modifier.size(QueueDragHandleWidth),
+            // Named by the engine's handle; in the still there is nobody to hear it.
+            contentDescription = null,
+            tint = editInk(takesEdits),
+            modifier = Modifier.size(QueueHandleGlyph),
         )
     }
 }
 
-/**
- * A pane of the surface this list stands on, for one row.
- *
- * The engine's rule is that glass goes on the container and never on the row,
- * and it is a rule about cost: a group of twelve rows is one pane, not twelve,
- * because every pane is a layer recording and a chain of shaders over its own
- * bounds. What makes a queue the exception is that the rows are the point --
- * they are separate songs, they are dragged past one another, and one pane
- * behind all of them says the opposite of what the list is for.
- *
- * It is affordable here for the reason the stacked recipe exists: the canvas is
- * another pane of glass, already frosted and already still, so the capture is
- * taken once and kept -- [GlassRole.Content] does that by itself -- and a
- * gradient riding along with a row is indistinguishable from one fixed behind
- * it. Only the rows on screen are composed, which is six or seven.
- *
- * Asking is a request and not an instruction, exactly as in the engine: with no
- * canvas in scope this hands the modifier back untouched and the row is drawn on
- * whatever it was drawn on before.
- */
+/** The ink of the two things at the end of a row, and of the same two while they cannot be used. */
 @Composable
-private fun Modifier.queueBlock(): Modifier {
-    val canvas = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current ?: return this
-    val stacked = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasIsGlass.current
-    val defaults = dev.antigravity.fluidengine.ui.fluid.GlassDefaults
-    return this.then(
-        Modifier.glassSurface(
-            state = canvas,
-            tint = if (stacked) defaults.stackedContentTint() else defaults.contentTint(),
-            shape = QueueBlockShape,
-            role = dev.antigravity.fluidengine.ui.fluid.GlassRole.Content,
-            optics = if (stacked) {
-                defaults.stackedContentOptics()
-            } else {
-                defaults.optics(dev.antigravity.fluidengine.ui.fluid.GlassRole.Content)
-            },
-        ),
-    )
+private fun editInk(takesEdits: Boolean): Color {
+    val ink = GlassInkDim
+    val share by animateFloatAsState(if (takesEdits) 1f else OutOfUse, FluidMotion.crossFade(200), label = "queue-edits")
+    return ink.copy(alpha = ink.alpha * share)
 }
 
 /**
- * How tall one queue row is: a 44 dp cover with 8 dp above and below it.
- *
- * Written down rather than measured, and that is a trade made on purpose. The
- * honest way is to read each row's bounds and find which one the finger is over,
- * which is also four more pieces of state and a re-layout inside a drag. Every
- * row here is the same height by construction — the cover sets it and the two
- * lines beside it are shorter — so one number is the whole answer, and it is
- * wrong only if somebody changes the row without changing this.
+ * A button of a row that cannot be used now. TalkBack finds it where it was, off, with the reason the player gives over
+ * the cover as well; and a finger on it is not a finger on the row, which would play the song.
  */
-/** A block on its own: a 44 dp cover with 8 dp above and below it. */
-private val QueueBlockHeight = 64.dp
+@Composable
+private fun Modifier.outOfUse(name: String? = null): Modifier {
+    val why = stringResource(R.string.soloist_controls_reconnecting)
+    return this
+        .semantics(mergeDescendants = true) {
+            if (name != null) contentDescription = name
+            role = androidx.compose.ui.semantics.Role.Button
+            stateDescription = why
+            disabled()
+        }
+        .pointerInput(Unit) { detectTapGestures { } }
+}
 
-/** The air between two blocks, and what keeps them off the panel's edge. */
-private val QueueBlockGap = 6.dp
-private val QueueBlockInset = 10.dp
+/** How much is left of the ink of something out of use, as everywhere in the app. */
+private const val OutOfUse = 0.38f
 
-/** Declared after the two it adds up, because a file-level val is read in order. */
-private val QueueRowHeight = QueueBlockHeight + QueueBlockGap
-
-/** The corner a block is cut with; a held row's wash takes the same one. */
-private val QueueBlockShape = dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape(
-    dev.antigravity.fluidengine.ui.fluid.FluidRadius.Card,
-)
+/** From the row's edge to its cover, and to whatever has to line up with it. */
+private val QueueRowInset = 12.dp
 
 /** The glyph on the grip. What a finger presses is [QueueTouchTarget]. */
-private val QueueDragHandleWidth = 22.dp
+private val QueueHandleGlyph = 22.dp
 
 /** What a finger is given for the two things at the end of a row. */
 private val QueueTouchTarget = 48.dp
 
-/** How much a held row grows, and how far it stands off the list. */
-private const val QueueHeldScale = 1.02f
-private val QueueHeldElevation = 10.dp
+/** How long a row put down waits for the queue to say so before going back to what the queue says. */
+private const val QueueAnswerMs = 2_500L
 
 @Composable
 internal fun EmptyPanel(message: String) {

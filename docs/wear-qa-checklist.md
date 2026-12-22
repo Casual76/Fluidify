@@ -59,7 +59,7 @@ prossimo avvio dell'app.
 | Prova | Atteso |
 |---|---|
 | Avanti/indietro dalla tile, 10 volte di fila | ogni pressione cambia brano e la tile mostra subito quello nuovo |
-| Grafica | copertina sfocata dietro, tasti traslucidi, anello di avanzamento sul bordo che si muove da solo, varco per il titolo |
+| Grafica | copertina sfocata dietro, tasti traslucidi, anello di avanzamento sul bordo che si muove da solo, varco per il titolo; anello e cuore nel colore della copertina, indaco solo a lettore vuoto; niente cuore per puntate e file locali |
 | Riproduzione sull'orologio | tile e complicazione seguono il player dell'orologio |
 | Complicazione "valore a intervallo" su un quadrante che la supporta | barra di avanzamento che si muove durante il brano |
 
@@ -78,7 +78,7 @@ nessuna di queste prove viene dichiarata superata soltanto perché compila.
 ### Lettore, like e playlist
 
 - [ ] Lettore a 192/216/240 dp: coda più grande, tasti interi e nessun tocco intercettato da un vicino.
-- [ ] Font al 130%, titolo lungo e avviso di connessione: sparisce prima la seconda riga; titolo leggibile, dischi almeno 48 dp e separati.
+- [ ] Font al 130%, titolo lungo e avviso di connessione: titolo e avviso si alternano sulla stessa riga, l'avviso per primo e fino in fondo; toccando si legge intero in cima alle opzioni; titolo leggibile, dischi almeno 48 dp e separati.
 - [ ] Cuore vuoto → like immediato; cuore pieno → conferma. Annulla mantiene il like, conferma lo rimuove sul telefono.
 - [ ] Stessa conferma dal tocco lungo sulla copertina immersiva e dal cuore pieno della tile, anche con processo dell'app ricreato.
 - [ ] Tocco lungo sul cuore e voce Essenziali → solo playlist modificabili; aggiunta visibile sul telefono, conferma e ritorno al lettore.

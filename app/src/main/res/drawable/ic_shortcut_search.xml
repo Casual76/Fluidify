@@ -1,13 +1,12 @@
-<?xml version="1.0" encoding="utf-8"?><!-- See ic_shortcut_resume for the disc. -->
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phosphor «magnifying-glass» on a disc of Iris, the app's own colour; see ic_shortcut_resume for the disc. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="48dp" android:height="48dp"
     android:viewportWidth="256" android:viewportHeight="256">
-    <path android:fillColor="#FF8B5CF6"
+    <path android:fillColor="@color/brand_iris"
         android:pathData="M128,0A128,128 0,1,1 127.99,0Z" />
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="18"
-        android:strokeLineCap="round" android:fillColor="#00000000"
-        android:pathData="M116,60a56,56 0,1,1 -0.01,0" />
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="18"
-        android:strokeLineCap="round" android:fillColor="#00000000"
-        android:pathData="M156,156 L196,196" />
+    <group android:pivotX="128" android:pivotY="128" android:scaleX="0.56" android:scaleY="0.56">
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z" />
+    </group>
 </vector>

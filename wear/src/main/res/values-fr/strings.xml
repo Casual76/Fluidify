@@ -42,7 +42,7 @@
     <string name="search">Rechercher</string>
     <string name="library">Bibliothèque</string>
     <string name="your_library">Votre bibliothèque</string>
-    <string name="downloads">Téléchargements</string>
+    <string name="downloads">Téléchargés</string>
     <string name="playlists">Playlists</string>
     <string name="albums">Albums</string>
     <string name="artists">Artistes</string>
@@ -52,7 +52,7 @@
     <string name="update_installing">Installation…</string>
     <string name="update_confirm">Confirmez à l\'écran</string>
     <string name="update_failed">Échec de la mise à jour</string>
-    <string name="auto_update">Mises à jour automatiques</string>
+    <string name="auto_update">Mise à jour auto</string>
     <string name="about">À propos</string>
     <string name="about_versions">Montre %1$s · téléphone %2$s</string>
 
@@ -69,7 +69,7 @@
     <string name="glass_diagnostics">Recaptures du verre</string>
 
     <!-- Playing on the watch itself -->
-    <string name="watch_speaker">Haut-parleur de la montre</string>
+    <string name="watch_speaker">Haut-parleur montre</string>
     <string name="on_this_watch">Sur cette montre</string>
     <string name="connect_headphones">Connecter un casque</string>
     <string name="engine_starting">Démarrage sur la montre…</string>
@@ -79,13 +79,13 @@
     <string name="engine_failed">Impossible de lancer la lecture sur la montre</string>
     <string name="mobile_data">Données mobiles</string>
     <string name="mobile_data_summary">Utilise votre forfait</string>
-    <string name="speaker_allowed">Haut-parleur de la montre</string>
+    <string name="speaker_allowed">Haut-parleur montre</string>
     <string name="speaker_allowed_summary">Même sans écouteurs</string>
-    <string name="watch_account">Connexion sur la montre</string>
+    <string name="watch_account">Connexion montre</string>
     <string name="watch_account_none">Pas encore : à la première lecture</string>
     <string name="cellular_question">Utiliser les données mobiles ?</string>
     <string name="cellular_question_body">Cette montre a sa propre connexion. Fluidify peut l\'utiliser sans Wi-Fi, sur votre forfait. Modifiable dans Plus.</string>
-    <string name="use_mobile_data">Utiliser les données mobiles</string>
+    <string name="use_mobile_data">Utiliser les données</string>
     <string name="not_now">Plus tard</string>
     <!-- Downloads on the watch -->
     <string name="keep_on_watch">Garder sur cette montre</string>
@@ -97,14 +97,14 @@
     <string name="paused_storage">montre presque pleine</string>
     <string name="paused_offline">en attente du téléphone ou du Wi-Fi</string>
     <string name="waiting_tracks">%1$d à télécharger</string>
-    <string name="download_quality">Qualité des téléchargements</string>
+    <string name="download_quality">Qualité audio</string>
     <string name="bluetooth_first">Bluetooth d\'abord</string>
     <string name="bluetooth_first_summary">Si le téléphone a déjà le titre</string>
     <string name="headphones_channel">Casque</string>
     <string name="headphones_connected">Casque connecté</string>
     <string name="headphones_listen">Écouter ici</string>
     <string name="headphones_listen_on">Écouter sur %1$s</string>
-    <string name="headphone_prompt">Proposer d\'écouter au casque</string>
+    <string name="headphone_prompt">Proposer le casque</string>
     <string name="headphone_prompt_summary">Quand des écouteurs se connectent</string>
     <string name="volume_percent">%1$d%%</string>
     <string name="developer">Développeur</string>
@@ -136,7 +136,6 @@
     <string name="group_watch">Montre</string>
     <string name="group_updates">Mises à jour</string>
     <string name="add_to_playlist">Ajouter à une playlist</string>
-    <string name="unlike_confirm">Retirer des Titres likés ?</string>
     <string name="added_to">Ajouté à %1$s</string>
     <string name="no_editable_playlists">Aucune de vos playlists ne peut le recevoir</string>
     <string name="error_playlist">Impossible de l\'ajouter à la playlist</string>
@@ -148,7 +147,7 @@
     <string name="unpin">Désépingler</string>
     <string name="pin_failed">Impossible de modifier les épinglés</string>
     <string name="update_retry_cached">Échec. Touchez pour réessayer</string>
-    <string name="audio_light_title">Lumière réactive à la musique</string>
+    <string name="audio_light_title">Lumière et musique</string>
     <string name="audio_light_note">Lueur douce sur la progression</string>
     <string name="errors_channel">Problèmes</string>
     <string name="song_options">Options du titre</string>
@@ -171,7 +170,7 @@
     <string name="update_current">À jour (%1$s)</string>
     <string name="update_waiting_playback">S’installe à l’arrêt de la musique</string>
     <string name="update_busy">Une autre mise à jour est en cours</string>
-    <string name="check_updates">Rechercher des mises à jour</string>
+    <string name="check_updates">Vérifier</string>
     <string name="update_checking">Vérification…</string>
     <string name="update_coming">Mise à jour %1$s en route</string>
     <string name="update_check_failed">Le téléphone n&#8217;a pas pu vérifier</string>

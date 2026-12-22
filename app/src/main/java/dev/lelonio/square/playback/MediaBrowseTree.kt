@@ -72,7 +72,8 @@ class MediaBrowseTree private constructor(
      * player than either streaming service. See PlaybackService.ensurePlayerFor.
      */
     private val ensurePlayerFor: suspend (String?) -> Unit,
-    private val strings: Context,
+    /** Asked for every time: the language changes while the service goes on (N-7). */
+    private val words: () -> Context,
     private val likes: () -> SessionLikedTracks?,
     private val localAccounts: dev.lelonio.square.data.AccountLocalDataCoordinator? = null,
     private val ingressTracks: (suspend (Access, String) -> List<CatalogTrack>)? = null,
@@ -83,7 +84,7 @@ class MediaBrowseTree private constructor(
         scope: CoroutineScope,
         ensurePlayerFor: suspend (String?) -> Unit = {},
     ) : this(context, scope, ensurePlayerFor,
-        (context.applicationContext as SquareApplication).let { it.language.wrap(it) },
+        { (context.applicationContext as SquareApplication).let { it.language.wrap(it) } },
         {
             val application = context.applicationContext as SquareApplication
             val access = application.accountLocalData.captureOnline()
@@ -105,14 +106,15 @@ class MediaBrowseTree private constructor(
 
     /** Same callbacks and dispatch, with a recording account-library sink for host tests. */
     internal constructor(context: Context, scope: CoroutineScope, likes: SessionLikedTracks) :
-        this(context, scope, {}, context, { likes })
+        this(context, scope, {}, { context }, { likes })
 
     internal constructor(context: Context, scope: CoroutineScope, likes: SessionLikedTracks,
         accounts: dev.lelonio.square.data.AccountLocalDataCoordinator,
         ensurePlayerFor: suspend (String?) -> Unit = {},
         tracksForNode: (suspend (Access, String) -> List<CatalogTrack>)? = null) :
-        this(context, scope, ensurePlayerFor, context, { likes }, accounts, tracksForNode)
+        this(context, scope, ensurePlayerFor, { context }, { likes }, accounts, tracksForNode)
 
+    private val strings get() = words()
     private val app by lazy { context.applicationContext as SquareApplication }
     private val accounts get() = localAccounts ?: app.accountLocalData
     private fun <T> accountFuture(
@@ -160,29 +162,18 @@ class MediaBrowseTree private constructor(
     private val playbackStore = dev.lelonio.square.data.PlaybackStore(context)
 
     /**
-     * The buttons the car draws beside play and skip.
+     * The buttons the car and the shade draw beside play and skip.
      *
      * Android Auto shows the transport it knows about and nothing else: shuffle
      * and repeat are the player's own modes, and a session that does not offer
-     * them as commands simply has no way to say so. They are declared per
-     * controller rather than for everyone, so the phone's notification keeps
-     * its own two buttons instead of growing four.
+     * them as commands simply has no way to say so. The phone's notification has
+     * room for two as well, and has the same two.
      *
      * The icons say what pressing will show, not what pressing does: this is
      * how every other player behaves, and the alternative is a control whose
      * picture disagrees with the thing it is describing.
      */
-    @JvmOverloads
-    fun layoutFor(
-        player: androidx.media3.common.Player,
-        /**
-         * The shade has room for two buttons beside the transport and is looked
-         * at rather than operated: repeat is a setting people change once,
-         * while radio is a thing to do with the song on screen. The car keeps
-         * repeat, because there it is the mode a driver actually reaches for.
-         */
-        radioInsteadOfRepeat: Boolean = false,
-    ): ImmutableList<CommandButton> =
+    fun layoutFor(player: androidx.media3.common.Player): ImmutableList<CommandButton> =
         ImmutableList.of(
             CommandButton.Builder(
                 if (player.shuffleModeEnabled) {
@@ -194,25 +185,29 @@ class MediaBrowseTree private constructor(
                 .setSessionCommand(SessionCommand(CMD_SHUFFLE, Bundle.EMPTY))
                 .setDisplayName(strings.getString(R.string.shuffle))
                 .build(),
-            if (radioInsteadOfRepeat) {
-                CommandButton.Builder(CommandButton.ICON_RADIO)
-                    .setSessionCommand(SessionCommand(CMD_RADIO, Bundle.EMPTY))
-                    .setDisplayName(strings.getString(R.string.radio))
-                    .build()
-            } else {
-                CommandButton.Builder(
+            // Repeat, for the shade as for the car: the player's own pair, as Alessio chose on 21/12. It
+            // used to be Radio in the shade, which answered nothing with a file of the phone or without a
+            // network (G2-26), and which the first press of Shuffle turned into Repeat anyway (G2-25).
+            // CMD_RADIO is still a command of the session; it is only no longer a button here.
+            CommandButton.Builder(
+                when (player.repeatMode) {
+                    androidx.media3.common.Player.REPEAT_MODE_ONE ->
+                        CommandButton.ICON_REPEAT_ONE
+                    androidx.media3.common.Player.REPEAT_MODE_ALL ->
+                        CommandButton.ICON_REPEAT_ALL
+                    else -> CommandButton.ICON_REPEAT_OFF
+                },
+            )
+                .setSessionCommand(SessionCommand(CMD_REPEAT, Bundle.EMPTY))
+                // With what it is set to: three states, and the name is all TalkBack has of the icon.
+                .setDisplayName(strings.getString(R.string.repeat) + ": " + strings.getString(
                     when (player.repeatMode) {
-                        androidx.media3.common.Player.REPEAT_MODE_ONE ->
-                            CommandButton.ICON_REPEAT_ONE
-                        androidx.media3.common.Player.REPEAT_MODE_ALL ->
-                            CommandButton.ICON_REPEAT_ALL
-                        else -> CommandButton.ICON_REPEAT_OFF
+                        androidx.media3.common.Player.REPEAT_MODE_ONE -> R.string.repeat_state_one
+                        androidx.media3.common.Player.REPEAT_MODE_ALL -> R.string.repeat_state_all
+                        else -> R.string.repeat_state_off
                     },
-                )
-                    .setSessionCommand(SessionCommand(CMD_REPEAT, Bundle.EMPTY))
-                    .setDisplayName(strings.getString(R.string.repeat))
-                    .build()
-            },
+                ))
+                .build(),
         )
 
     override fun onConnect(
@@ -244,12 +239,7 @@ class MediaBrowseTree private constructor(
         return connection
             .setAvailableSessionCommands(commands)
             .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
-            .setMediaButtonPreferences(
-                layoutFor(
-                    session.player,
-                    radioInsteadOfRepeat = session.isMediaNotificationController(controller),
-                ),
-            )
+            .setMediaButtonPreferences(layoutFor(session.player))
             .build()
     }
 
@@ -361,10 +351,9 @@ class MediaBrowseTree private constructor(
                 session.player.seekToNextMediaItem()
             }
             "previous" -> {
-                if (!session.player.isCommandAvailable(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM) ||
-                    !session.player.hasPreviousMediaItem())
+                // With nothing before it, the song starts over, as the app's own button does (G2-31).
+                if (!PreviousSong.go(session.player))
                     return@future SessionResult(androidx.media3.session.SessionError.ERROR_NOT_SUPPORTED)
-                session.player.seekToPreviousMediaItem()
             }
             else -> return@future SessionResult(androidx.media3.session.SessionError.ERROR_BAD_VALUE)
         }
@@ -417,38 +406,72 @@ class MediaBrowseTree private constructor(
      * and this asks for it. If it will not, the queue is left alone rather than
      * replaced with something nobody chose.
      */
-    private fun startRadio(session: MediaSession) = startRadio(session.player)
+    private fun startRadio(session: MediaSession) {
+        val access = accounts.captureOnline() ?: return
+        scope.launch {
+            // A list chosen while the station was being read wins over it.
+            try { startRadioNow(session::getPlayer, access) }
+            catch (superseded: kotlinx.coroutines.CancellationException) { android.util.Log.i(TAG, "radio superseded") }
+        }
+    }
 
     /**
-     * The same station, started on [player] directly: for the watch, which
-     * reaches the player without going through a session.
+     * The same station, waited for: true once it is loaded and playing, false
+     * when there is none. For the watch, which reaches the player without going
+     * through a session. [live] is the player in front, asked for again once
+     * the right one is there.
      */
-    fun startRadio(player: androidx.media3.common.Player) {
-        val access = accounts.captureOnline() ?: return
-        scope.launch { startRadioNow(player, access) }
-    }
-
-    /** [startRadio], waited for: true once the station is loaded and playing, false when there is none. */
-    suspend fun startRadioNow(player: androidx.media3.common.Player): Boolean {
+    suspend fun startRadioNow(live: () -> androidx.media3.common.Player?): Boolean {
         val access = accounts.captureOnline() ?: return false
-        return startRadioNow(player, access)
+        return startRadioNow(live, access)
     }
-    private suspend fun startRadioNow(player: androidx.media3.common.Player, access: Access): Boolean {
+    private suspend fun startRadioNow(live: () -> androidx.media3.common.Player?, access: Access): Boolean {
         accounts.requireOnline(access)
-        val uri = player.currentMediaItem?.mediaId ?: return false
+        val revision = playbackSelectionRevision
+        val uri = live()?.currentMediaItem?.mediaId ?: return false
         if (!uri.startsWith("spotify:track:")) return false
         val station = "spotify:station:track:${uri.substringAfterLast(':')}"
         val tracks = runCatching { Catalog.tracks(Catalog.contextTrackUris(station)) }
             .onFailure { android.util.Log.w(TAG, "no station for $uri: $it") }
             .getOrDefault(emptyList())
         if (tracks.isEmpty()) return false
-        withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+        return withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
             accounts.requireOnline(access)
-            player.setMediaItems(tracks.map { queueItem(access, it, strings.getString(R.string.radio)) })
-            player.prepare()
-            player.play()
+            if (revision != playbackSelectionRevision)
+                throw kotlinx.coroutines.CancellationException("Queue selection superseded")
+            playList(live, tracks.map { queueItem(access, it, strings.getString(R.string.radio)) }, 0)
         }
-        return true
+    }
+
+    /**
+     * A list has been asked for now, and is still to be read: what is chosen
+     * from here on is newer. Without it a playlist chosen on the watch, read
+     * slowly, took the place of the one chosen on the phone meanwhile (A-11,
+     * 22/12). Any choice in progress ends here, as with one of the phone's.
+     */
+    fun selectionAsked(): Long = ++playbackSelectionRevision
+
+    /**
+     * A list chosen outside Media3's own way in (the watch, the radio): the
+     * right player first, then the list, one selection at a time with those of
+     * [resolvePlayback]. True only when the player has taken it.
+     *
+     * [asked] is the number taken with [selectionAsked] when the request came,
+     * by whoever has to read the list first.
+     */
+    suspend fun playList(live: () -> androidx.media3.common.Player?, items: List<MediaItem>, start: Int,
+        shuffle: Boolean? = null, asked: Long? = null): Boolean {
+        val revision = asked ?: ++playbackSelectionRevision
+        return playbackRouting.withLock {
+            if (revision != playbackSelectionRevision) throw kotlinx.coroutines.CancellationException("Queue selection superseded")
+            playSelection(ensurePlayerFor, live, items, start, shuffle = shuffle)
+        }
+    }
+
+    /** A song queued from the watch, with the rules of the app's own «add to queue». Throws when it is not added. */
+    suspend fun enqueue(live: () -> androidx.media3.common.Player?, item: MediaItem) {
+        val access = checkNotNull(accounts.capture()) { "No configured Spotify local authority" }
+        addToQueue(access, { checkNotNull(live()) }, listOf(item), playbackSelectionRevision, confirm = true)
     }
 
     override fun onGetLibraryRoot(
@@ -854,7 +877,7 @@ class MediaBrowseTree private constructor(
         val revision = playbackSelectionRevision
         val requested = mediaItems.toList()
         return accountFuture { access ->
-            addToQueue(access, mediaSession, requested, revision, confirm = false)
+            addToQueue(access, mediaSession::getPlayer, requested, revision, confirm = false)
         }
     }
 
@@ -864,14 +887,14 @@ class MediaBrowseTree private constructor(
         val revision = playbackSelectionRevision
         // The reply carries only the outcome of an already authorized mutation.
         return accountFuture(validateAtCompletion = false) { access ->
-            addToQueue(access, session, listOf(requested), revision, confirm = true)
+            addToQueue(access, session::getPlayer, listOf(requested), revision, confirm = true)
             SessionResult(SessionResult.RESULT_SUCCESS)
         }
     }
 
     private suspend fun addToQueue(
         access: Access,
-        session: MediaSession,
+        live: () -> androidx.media3.common.Player,
         requested: List<MediaItem>,
         revision: Long,
         confirm: Boolean,
@@ -887,13 +910,13 @@ class MediaBrowseTree private constructor(
                 if (videoOwner != null && videoOwner.accountEpoch != PlaybackService.mediaAccountEpoch) {
                     throw kotlinx.coroutines.CancellationException("Video queue account changed")
                 }
-                val initialPlayer = videoOwner?.player ?: session.player
+                val initialPlayer = videoOwner?.player ?: live()
                 i06RequireEnqueueSource(initialPlayer.currentMediaItem?.mediaId, items)
                 val start = videoOwner == null && initialPlayer.mediaItemCount == 0
                 if (start) ensurePlayerFor(items.first().mediaId)
                 requirePlaybackRequest(access, requested, revision)
 
-                val target = videoOwner?.player ?: session.player
+                val target = videoOwner?.player ?: live()
                 if (!start) i06RequireEnqueueSource(target.currentMediaItem?.mediaId, items)
                 if (!confirm && videoOwner == null && !start) return@withLock items.toMutableList()
 
@@ -934,7 +957,7 @@ class MediaBrowseTree private constructor(
                 // Insertion already happened on the destination. Media3 must not add the items again.
                 mutableListOf()
             } catch (failure: I06QueueSourceMismatch) {
-                android.widget.Toast.makeText(strings, R.string.wf_i06_queue_source_mismatch,
+                android.widget.Toast.makeText(strings, i06SourceMismatchText(live().currentMediaItem?.mediaId),
                     android.widget.Toast.LENGTH_LONG).show()
                 throw failure
             }

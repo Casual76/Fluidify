@@ -30,7 +30,7 @@
     <string name="no_results">Nessun risultato</string>
     <string name="this_phone">Questo telefono</string>
     <string name="volume">Volume</string>
-    <string name="sleep_timer">Timer di spegnimento</string>
+    <string name="sleep_timer">Timer</string>
     <string name="sleep_minutes">%1$d minuti</string>
     <string name="sleep_at_track_end">Fine del brano</string>
     <string name="sleep_cancel">Spegni timer</string>
@@ -52,7 +52,7 @@
     <string name="update_installing">Installazione…</string>
     <string name="update_confirm">Conferma sullo schermo</string>
     <string name="update_failed">Aggiornamento non riuscito</string>
-    <string name="auto_update">Aggiornamenti automatici</string>
+    <string name="auto_update">Aggiorna da solo</string>
     <string name="about">Informazioni</string>
     <string name="about_versions">Orologio %1$s · telefono %2$s</string>
 
@@ -104,7 +104,7 @@
     <string name="headphones_connected">Cuffie collegate</string>
     <string name="headphones_listen">Ascolta qui</string>
     <string name="headphones_listen_on">Ascolta su %1$s</string>
-    <string name="headphone_prompt">Proponi di ascoltare con le cuffie</string>
+    <string name="headphone_prompt">Proponi le cuffie</string>
     <string name="headphone_prompt_summary">Quando colleghi le cuffie</string>
     <string name="volume_percent">%1$d%%</string>
     <string name="developer">Sviluppatore</string>
@@ -136,7 +136,6 @@
     <string name="group_watch">Orologio</string>
     <string name="group_updates">Aggiornamenti</string>
     <string name="add_to_playlist">Aggiungi a una playlist</string>
-    <string name="unlike_confirm">Togliere dai Brani che ti piacciono?</string>
     <string name="added_to">Aggiunto a %1$s</string>
     <string name="no_editable_playlists">Nessuna tua playlist a cui aggiungerlo</string>
     <string name="error_playlist">Non è stato aggiunto alla playlist</string>
@@ -148,7 +147,7 @@
     <string name="unpin">Togli dai fissati</string>
     <string name="pin_failed">Impossibile modificare i fissati</string>
     <string name="update_retry_cached">Non installato. Tocca per riprovare</string>
-    <string name="audio_light_title">Effetti luminosi sulla musica</string>
+    <string name="audio_light_title">Luci a ritmo</string>
     <string name="audio_light_note">Luce soffusa sull’avanzamento</string>
     <string name="errors_channel">Problemi</string>
     <string name="song_options">Opzioni del brano</string>
@@ -171,7 +170,7 @@
     <string name="update_current">Aggiornato (%1$s)</string>
     <string name="update_waiting_playback">Si installa a musica ferma</string>
     <string name="update_busy">Un altro aggiornamento è in corso</string>
-    <string name="check_updates">Cerca aggiornamenti</string>
+    <string name="check_updates">Controlla ora</string>
     <string name="update_checking">Controllo…</string>
     <string name="update_coming">Aggiornamento %1$s in arrivo</string>
     <string name="update_check_failed">Il telefono non ha potuto controllare</string>

@@ -112,6 +112,27 @@ class I06MediaBrowseIngressTest {
         }
     }
 
+    /** The watch's way in: the same confirmed road, and an answer that is true in all three cases. */
+    @Test fun aSongFromTheWatchIsQueuedOnlyWhenItIsThere() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        fun answer(outcome: Result<Unit>) = outcome.exceptionOrNull()
+            ?.let { dev.lelonio.square.wear.PhoneWearBridge.queueFailure(it as Exception) }
+        Harness(this, fixture).use { h ->
+            suspend fun fromTheWatch(uri: String) = answer(runCatching { h.tree.enqueue({ h.session.player }, item(uri)) })
+
+            h.player.setMediaItem(item("local:track:1"))
+            assertEquals("queue-source", fromTheWatch("spotify:track:a"))
+            assertEquals("the phone's files are left alone", 1, h.player.mediaItemCount)
+
+            h.player.setMediaItem(item("spotify:track:initial"))
+            assertNull(fromTheWatch("spotify:track:a"))
+            assertEquals("spotify:track:a", h.player.getMediaItemAt(1).mediaId)
+
+            h.interceptAdd = { } // taken in silence, as by a link lost at that very moment
+            assertEquals("queue-unconfirmed", fromTheWatch("spotify:track:b"))
+        }
+    }
+
     @Test fun anotherSelectionCanRouteWhileAnAdditionAwaitsItsTimeline() = runTest {
         val fixture = AccountLocalDataFixture().also { it.connect() }
         Harness(this, fixture).use { h ->
@@ -281,7 +302,7 @@ class I06MediaBrowseIngressTest {
             assertEquals("spotify:track:current", h.player.currentMediaItem!!.mediaId)
             assertEquals(7_000L, h.player.currentPosition); assertFalse(h.player.playWhenReady)
             assertEquals(0, h.preparations); assertEquals(0, h.plays)
-            assertEquals(h.context.getString(dev.lelonio.square.R.string.wf_i06_queue_source_mismatch),
+            assertEquals(h.context.getString(dev.lelonio.square.R.string.rete_coda_spotify_davanti),
                 org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         }
     }

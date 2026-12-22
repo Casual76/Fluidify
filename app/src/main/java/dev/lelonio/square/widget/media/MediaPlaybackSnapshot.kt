@@ -10,6 +10,7 @@
 package dev.lelonio.square.widget.media
 
 import android.graphics.Bitmap
+import dev.lelonio.square.playback.NetworkWait
 
 enum class MediaPlaybackAvailability {
   PermissionRequired,
@@ -46,7 +47,26 @@ data class MediaPlaybackSnapshot(
   val isFromCache: Boolean = false,
   val isBuffering: Boolean = false,
   val positionKnown: Boolean = true,
+  /** What the music is waited for, while it is: said in the place of «loading» (B-20). */
+  val waitingFor: NetworkWait.Missing? = null,
 ) {
+  /** The song is going, and with it whatever counts its seconds. Not while it is being fetched. */
+  val clockRuns: Boolean get() = isPlaying && !isBuffering && playbackSpeed > 0f
+
+  /** The same song further on, at [nowMs] on the system's clock. */
+  fun at(nowMs: Long): MediaPlaybackSnapshot {
+    if (!clockRuns) return this
+    val gone = ((nowMs - lastPositionUpdateTimeMs).coerceAtLeast(0L) * playbackSpeed).toLong()
+    val end = durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
+    return copy(positionMs = (positionMs + gone).coerceAtMost(end), lastPositionUpdateTimeMs = nowMs)
+  }
+
+  /** How long until the song's end at [nowMs], in the phone's time and not in the song's; for ever when nobody knows. */
+  fun leftAt(nowMs: Long): Long {
+    if (durationMs <= 0L || playbackSpeed <= 0f) return Long.MAX_VALUE
+    return kotlin.math.ceil((durationMs - at(nowMs).positionMs).coerceAtLeast(0L) / playbackSpeed.toDouble()).toLong()
+  }
+
   /** Stable identity used to reject late artwork and cache entries from another track. */
   val trackKey: String
     get() {

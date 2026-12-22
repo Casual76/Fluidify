@@ -8,6 +8,8 @@ La copertina è sintetica; orari e posizione dinamica dipendono dal momento dell
 |---|---|
 | Lettore 240 / 216 / 192 dp | `player_playing.png`, `player_playing_40mm.png`, `player_playing_192dp.png` |
 | Font 130%, riga di stato | `player_192dp_font130_status.png`, `player_216dp_font130_status.png`, `player_240dp_font130_status.png` |
+| Riga di stato a 192 dp, testo al 100% | `player_192dp_status.png` |
+| Tile di una puntata, senza cuore | `tile_episode.png` |
 | Volume grande | `player_volume.png`, `volume.png` |
 | Ambient nero | `player_ambient.png` |
 | Conferma unlike | `unlike_dialog.png` |

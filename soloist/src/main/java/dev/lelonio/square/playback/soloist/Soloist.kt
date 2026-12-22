@@ -270,7 +270,8 @@ class Soloist private constructor(context: Context) {
     val audioBridge: SoloistAudio by lazy {
         SoloistAudio(app).also { bridge ->
             bridge.onProblem = { diagnostics.add(SoloistDiagnostics.Event.AUDIO_ERROR) }
-            bridge.accountConfirmed = { engine.accountConfirmed() }
+            bridge.accountConfirmed = { engine.mayBeHeard() }
+            engine.quietMs = { bridge.quietMs }
         }
     }
 

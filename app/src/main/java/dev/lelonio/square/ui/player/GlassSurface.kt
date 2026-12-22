@@ -4,19 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.graphicsLayer
 import dev.antigravity.fluidengine.ui.fluid.glassSurface
-import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
-import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
-
-/** Record the stage's visible effects, excluding its sibling chrome. Order matters:
- * the engine source records modifiers after it, so the effect must be inside. */
-internal fun Modifier.playerStageSource(
-    backdrop: GlassBackdropState,
-    frozen: () -> Boolean = { false },
-    effects: GraphicsLayerScope.() -> Unit,
-): Modifier = glassBackdropSource(backdrop, frozen).graphicsLayer(effects)
+import androidx.compose.runtime.getValue
+import dev.lelonio.square.ui.components.towards
+import androidx.compose.ui.graphics.compositeOver
 
 /**
  * Whether panes refresh what they are reflecting, or hold the last look at it.
@@ -106,15 +97,32 @@ fun PlayerPane(
      * has already settled by the time a Canvas renders its first frame.
      */
     onPicture: (() -> Boolean)? = null,
+    /**
+     * False where the shadow would be cut across: a column that scrolls lets nothing out past its own ends, and on a
+     * page alive with light the cut was a line round the slab of a tablet.
+     */
+    shadow: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val canvas = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current
         ?: dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop()
-    val tint = if (onPicture?.invoke() == true) {
-        dev.lelonio.square.ui.components.paneTintOnPhoto()
-    } else {
-        dev.antigravity.fluidengine.ui.fluid.GlassDefaults.floatingTint()
-    }
+    // From one film to the other on the clip's own fade: the picture takes half a second to go, and the pane
+    // over it had gone back to the page's film in the first frame of it (A-4).
+    val overPicture by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (onPicture?.invoke() == true) 1f else 0f,
+        animationSpec = dev.antigravity.fluidengine.ui.fluid.FluidMotion.crossFade(420),
+        label = "pane-picture",
+    )
+    val page = dev.antigravity.fluidengine.ui.fluid.GlassDefaults.floatingTint()
+    // The new glass has no film on a page: it measures what is behind it. Over a picture it is given one all the
+    // same, for the small words, which over a white clip it leaves at 2.6:1. So the way there begins from the film
+    // that looks like what it was doing by itself, and not from the old glass's, which it has never worn: that was
+    // twelve levels darker, in the first frame of the way there and in the last of the way back (N-8).
+    val fresh = android.os.Build.VERSION.SDK_INT >= 33 && dev.lelonio.square.ui.theme.onDarkPage &&
+        dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassModel.current == dev.antigravity.fluidengine.ui.fluid.FluidGlassModel.Liquid
+    val tint = if (overPicture <= 0f) page
+        else (if (fresh) page.copy(overlay = LiquidPaneVeil) else page)
+            .towards(dev.lelonio.square.ui.components.paneTintOnPhoto(), overPicture)
     Box(
         modifier.then(
             Modifier.glassSurface(
@@ -122,12 +130,90 @@ fun PlayerPane(
                 tint = tint,
                 shape = shape,
                 role = dev.antigravity.fluidengine.ui.fluid.GlassRole.Floating,
+                optics = dev.antigravity.fluidengine.ui.fluid.GlassDefaults
+                    .optics(dev.antigravity.fluidengine.ui.fluid.GlassRole.Floating)
+                    .let { family -> if (shadow) family else family.copy(shadowAlpha = 0f) },
             ),
         ),
     ) {
         content()
     }
 }
+
+/** What the new glass adds to a dark page under a floating pane. Measured, over pages from black to white. */
+private val LiquidPaneVeil = androidx.compose.ui.graphics.Color(0xFF4F4F55).copy(alpha = 0.545f)
+
+/**
+ * Round the panes of the player with words in them and the page's lights behind them: what their glass refracts is a
+ * page a little darker than there is, by day a little lighter, and nothing else sees it.
+ *
+ * The glass and not the page, which stays alive right up to it, and not its film either, which the new glass has none
+ * of: it goes on being the glass it was. **Half of what it would take** for the artist to be read there in the quiet ink
+ * of the other pages: half way between the glass as it was and the one with all of it, which looked like a slab
+ * (Alessio, 22/12). The artist has more ink instead, see [PlayerInks].
+ *
+ * @param lamps what the aura paints with; see [auraLamps].
+ */
+@Composable
+internal fun WordsGround(lamps: List<androidx.compose.ui.graphics.Color>, content: @Composable () -> Unit) {
+    val dark = dev.lelonio.square.ui.theme.onDarkPage
+    val amoled = dev.lelonio.square.ui.theme.LocalAmoledTheme.current
+    val ink = dev.lelonio.square.ui.theme.Ink
+    val film = dev.antigravity.fluidengine.ui.fluid.GlassDefaults.floatingTint().overlay
+    val preference = dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassPreference.current
+    val tone = dev.lelonio.square.ui.theme.LocalPageTone.current
+    // Over a clip the pane has a film of its own, and that is measured on the clip.
+    val picture = dev.lelonio.square.ui.theme.LocalPictureBehind.current != null
+    val wanted = androidx.compose.runtime.remember(dark, amoled, ink, film, preference, tone, picture, lamps) {
+        if (tone == null || picture) return@remember 0f
+        // Half way down, which is as high as a pane comes on any window; and there the veil is thinner than under it.
+        val still = dev.lelonio.square.ui.Oklch.luminance(
+            dev.lelonio.square.ui.theme.coverPages(tone, dark, amoled)[if (dark) 3 else 2])
+        HalfWay * wordsShade(livePage(tone, lamps, dark, amoled), dark) { page ->
+            val here = dev.lelonio.square.ui.Oklch.luminance(page)
+            (if (dark) here <= still + 0.002f else here >= still - 0.002f) &&
+                listOf(film.compositeOver(page), dev.lelonio.square.ui.theme.LiquidLook.Pane.over(page, dark, preference)).all { pane ->
+                    dev.lelonio.square.ui.Oklch.contrast(ink.copy(alpha = dev.lelonio.square.ui.theme.QuietInk).compositeOver(pane), pane) >=
+                        dev.lelonio.square.ui.theme.ReadableContrast
+                }
+        }
+    }
+    val shade = androidx.compose.animation.core.animateFloatAsState(wanted,
+        dev.antigravity.fluidengine.ui.fluid.FluidMotion.crossFade(dev.lelonio.square.ui.BACKDROP_FADE_MS), label = "words-shade")
+    ShadedGround(
+        colour = if (dark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White,
+        amount = { shade.value },
+        content = content,
+    )
+}
+
+/** Of the shade that would have the artist read as on any other page; see [WordsGround]. */
+private const val HalfWay = 0.5f
+
+/** The worst there can be behind a pane half way down the live page of a cover: its loudest patch with a lamp on it. */
+internal fun livePage(
+    tone: dev.lelonio.square.ui.theme.PictureTone,
+    lamps: List<androidx.compose.ui.graphics.Color>,
+    dark: Boolean,
+    amoled: Boolean,
+): androidx.compose.ui.graphics.Color {
+    val page = dev.lelonio.square.ui.theme.coverPages(tone, dark, amoled, floor = 0f)[if (dark) 3 else 2]
+    val all = listOf(page) + lamps.map { androidx.compose.ui.graphics.lerp(page, it, LampsMost) }
+    return if (dark) all.maxBy(dev.lelonio.square.ui.Oklch::luminance) else all.minBy(dev.lelonio.square.ui.Oklch::luminance)
+}
+
+/** The least shade over [page] that makes it one that [holds]. */
+internal fun wordsShade(
+    page: androidx.compose.ui.graphics.Color,
+    dark: Boolean,
+    holds: (androidx.compose.ui.graphics.Color) -> Boolean,
+): Float {
+    val veil = if (dark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
+    return (0..40).map { it / 40f }.firstOrNull { holds(veil.copy(alpha = it).compositeOver(page.copy(alpha = 1f))) } ?: 1f
+}
+
+/** How much of the page the lamps can take between them where a pane is, with the round of them measured. */
+private const val LampsMost = 0.6f
 
 /**
  * A control of the player's, cut from the same glass as its buttons.
@@ -147,16 +233,10 @@ fun Modifier.playerControlGlass(
 ): Modifier {
     val canvas = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current
         ?: dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop()
-    val defaults = dev.antigravity.fluidengine.ui.fluid.GlassDefaults
-    val onPicture = dev.lelonio.square.ui.theme.LocalOnPicture.current
     return this.then(
         Modifier.glassSurface(
             state = canvas,
-            tint = if (onPicture) {
-                dev.lelonio.square.ui.components.controlTintOnPhoto()
-            } else {
-                defaults.controlTint()
-            },
+            tint = dev.lelonio.square.ui.components.controlTintHere(),
             shape = shape,
             role = dev.antigravity.fluidengine.ui.fluid.GlassRole.Interactive,
         ),

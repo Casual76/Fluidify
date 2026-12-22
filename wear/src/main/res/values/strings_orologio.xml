@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="orologio_battery_airpods">AirPods battery</string>
+    <string name="orologio_battery_stale">not updated</string>
+    <string name="orologio_charging">charging</string>
+    <!-- What the phone's battery rings write when a value is unknown. -->
+    <string name="orologio_unknown_short" translatable="false">--</string>
+    <string name="orologio_add_to_queue">Add to queue</string>
+    <string name="orologio_added_to_queue">Queued: %1$s</string>
+    <string name="orologio_queue_source">The phone is playing its own files</string>
+    <string name="orologio_queue_unconfirmed">Not sure it went in: check the queue</string>
+    <string name="orologio_no_volume">This device has no volume control</string>
+    <string name="orologio_no_other_devices">No other devices</string>
+    <string name="orologio_preparing">Getting ready</string>
+    <string name="orologio_drop_title">Delete from this watch?</string>
+    <plurals name="orologio_drop_text">
+        <item quantity="one">%1$d song already downloaded</item>
+        <item quantity="other">%1$d songs already downloaded</item>
+    </plurals>
+    <string name="orologio_drop_confirm">Delete</string>
+    <string name="orologio_unlike_question">Remove the like?</string>
+    <string name="orologio_on_phone_choice">Set on the phone</string>
+    <!-- Names of rows and switches that fit a 192 dp watch at large text: two lines, no word broken. -->
+    <string name="orologio_name_audio_output">Audio output</string>
+    <string name="orologio_name_update">Update</string>
+    <string name="orologio_name_queue">Queue</string>
+    <string name="orologio_name_add_to_playlist">Add to playlist</string>
+    <!-- The engine's own words for its dialogs and its pull to refresh: it only has English and Italian. -->
+    <string name="fluid_wear_confirm">Confirm</string>
+    <string name="fluid_wear_cancel">Cancel</string>
+    <string name="fluid_wear_done">Done</string>
+    <string name="fluid_wear_refresh">Refresh</string>
+    <string name="fluid_wear_refreshing">Refreshing</string>
+</resources>

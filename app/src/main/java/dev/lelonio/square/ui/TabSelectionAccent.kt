@@ -21,6 +21,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
+import androidx.compose.ui.graphics.compositeOver
 
 /**
  * PILLOLA · The colour of the chosen tab in the bottom bar.
@@ -211,11 +212,76 @@ internal data class Oklch(val l: Float, val c: Float, val h: Float) {
     }
 }
 
-/** A monochrome cover can make active controls look disabled. Use the same
- * neutral-colour fallback as the tab bar and leave coloured themes unchanged. */
+/**
+ * The accent of something that is on: a lit icon, or a [word]. Every caller says which: one that did not got the
+ * icons' colour for a row of words, which is a third less of a contrast (N-2).
+ *
+ * A monochrome cover can make active controls look disabled. Use the same neutral-colour fallback as the
+ * tab bar and leave coloured themes unchanged. Either way it reads on what the theme's own accent was made
+ * for, at the measure of what it is: see [dev.lelonio.square.ui.theme.accentShape].
+ */
 @Composable
-internal fun actionAccent(): Color {
-    val primary = androidx.compose.material3.MaterialTheme.colorScheme.primary
+internal fun actionAccent(word: Boolean): Color {
+    val own = if (word) androidx.compose.material3.MaterialTheme.colorScheme.primary
+        else dev.lelonio.square.ui.theme.accentShape
     val dark = !LocalLightTheme.current
-    return remember(primary, dark) { TabSelectionAccent.of(null, primary, dark) ?: primary }
+    val grounds = dev.lelonio.square.ui.theme.LocalAccentGrounds.current
+    // A Canvas is no cover, and what the accent was made for says nothing of it: on the glass of a button over a
+    // white one a lit icon was at 1.8:1 (A-9).
+    val picture = clipUnderWords(small = word)
+    val film = if (picture == null) null else dev.lelonio.square.ui.components.controlTintHere().overlay
+    return remember(own, dark, grounds, word, picture, film) {
+        val on = if (picture != null && film != null) listOf(picture, film.compositeOver(picture))
+            else (if (word) grounds?.words else grounds?.shapes).orEmpty()
+        val hue = if (Oklch.of(own).c >= TabSelectionAccent.NeutralChroma) own
+            else TabSelectionAccent.of(null, own, dark) ?: own
+        if (hue == own && picture == null) own
+        else dev.lelonio.square.ui.theme.readableColor(hue, on,
+            if (word) dev.lelonio.square.ui.theme.CoverWordContrast else dev.lelonio.square.ui.theme.ShapeContrast)
+    }
 }
+
+/**
+ * [actionAccent] for a lit icon on the player's glass: read where it really stands, which is on the disc of its own
+ * colour that says it is on, on the glass, on the page.
+ *
+ * The accent was made for the film the classic glass paints. The new one is lighter over a dark page, and with the
+ * disc on top a red heart on a red cover was at 1.9:1, whatever moved behind it.
+ */
+@Composable
+internal fun litIcon(on: dev.lelonio.square.ui.theme.LiquidLook = dev.lelonio.square.ui.theme.LiquidLook.Control): Color {
+    val own = actionAccent(word = false)
+    val dark = !LocalLightTheme.current
+    val amoled = dev.lelonio.square.ui.theme.LocalAmoledTheme.current
+    val tone = dev.lelonio.square.ui.theme.LocalPageTone.current
+    val picture = clipUnderWords(small = false)
+    val film = dev.lelonio.square.ui.components.controlTintHere().overlay
+    val preference = dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassPreference.current
+    return remember(own, dark, amoled, tone, picture, film, preference, on) {
+        val glass = when {
+            picture != null -> listOf(film.compositeOver(picture))
+            tone == null -> emptyList()
+            else -> dev.lelonio.square.ui.theme.coverPages(tone, dark, amoled).map { on.over(it, dark, preference) }
+        }
+        dev.lelonio.square.ui.theme.readableColor(own, glass, dev.lelonio.square.ui.theme.ShapeContrast, disc = LitDisc)
+    }
+}
+
+/**
+ * The Canvas as it is under a word or a lit icon: on glass, whose film is made for the clip and is as dark as the ink on
+ * it asks for. Null with no Canvas. Taken as light as the clip itself, a lit icon was made for a ground lighter than
+ * itself, and came out a dark blue on a button that was dark already.
+ */
+@Composable
+private fun clipUnderWords(small: Boolean): Color? {
+    val dark = !LocalLightTheme.current
+    val clip = dev.lelonio.square.ui.theme.LocalPictureBehind.current?.worst(dark) ?: return null
+    return remember(clip, dark, small) {
+        val floor = dev.lelonio.square.ui.theme.veilFloor(!dark, dev.lelonio.square.ui.theme.PictureTone(clip, clip),
+            if (small) dev.lelonio.square.ui.theme.QuietInk else 1f)
+        (if (dark) Color.Black else Color.White).copy(alpha = floor).compositeOver(clip)
+    }
+}
+
+/** The engine's own, on a button of a group; the film under an icon of the tablet's rail is a lighter one. */
+private const val LitDisc = 0.16f

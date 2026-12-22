@@ -21,7 +21,7 @@ use librespot_playback::{audio_backend::{Sink, SinkResult}, convert::Converter, 
     player::{Player, PlayerEvent}};
 use crate::engine::{self, host_device};
 
-const URI: &str = "spotify:track:0000000000000000000001";
+pub(crate) const URI: &str = "spotify:track:0000000000000000000001";
 const ID: &str = "00000000000000000000000000000001";
 const CONNECTION: &str = "c1";
 const WAIT: Duration = Duration::from_secs(10);
@@ -29,7 +29,7 @@ const WAIT: Duration = Duration::from_secs(10);
 /// The synthetic track on disk, declared `duration_ms` long. The tone lasts
 /// 1.2 s; declared longer, its stream "runs out early" and the player puts it
 /// back on from where it stopped (`reload_track`), as after a network drop.
-struct Library(PathBuf);
+pub(crate) struct Library(PathBuf);
 impl Library {
     fn new(duration_ms: u64) -> Self {
         let root = std::env::temp_dir().join(format!("fluidify-let-go-{}", crate::events::random_id()));
@@ -58,7 +58,7 @@ impl Drop for Library {
 /// waits inside it and reads no command, so commands sent meanwhile are read
 /// together when it is let go.
 #[derive(Clone)]
-struct Output { hold: Arc<AtomicBool>, waiting: Arc<AtomicBool> }
+pub(crate) struct Output { hold: Arc<AtomicBool>, waiting: Arc<AtomicBool> }
 impl Output {
     fn new() -> Self { Self { hold: Arc::new(AtomicBool::new(false)), waiting: Arc::new(AtomicBool::new(false)) } }
     /// Holds the player's thread at its next packet, and returns once it is held.
@@ -85,19 +85,19 @@ impl Sink for Output {
 }
 
 /// The engine as on the phone, offline, with what it tells the app recorded.
-struct Rig {
+pub(crate) struct Rig {
     _library: Library,
-    player: Arc<Player>,
+    pub(crate) player: Arc<Player>,
     /// The player's own events, as the forwarder gets them.
-    heard: tokio::sync::mpsc::UnboundedReceiver<PlayerEvent>,
+    pub(crate) heard: tokio::sync::mpsc::UnboundedReceiver<PlayerEvent>,
     /// What the forwarder passed on, through the event pump.
-    told: mpsc::Receiver<(String, String, i64)>,
+    pub(crate) told: mpsc::Receiver<(String, String, i64)>,
     output: Output,
-    shuffle: bool,
+    pub(crate) shuffle: bool,
 }
 
 impl Rig {
-    fn new(duration_ms: u64) -> Self {
+    pub(crate) fn new(duration_ms: u64) -> Self {
         let library = Library::new(duration_ms);
         let authority = NetworkAuthority::new(Snapshot { revision:30, manual:true });
         authority.set_dispatch_observer(Arc::new(|_| Err(Error::unavailable("no network in this test"))));
@@ -112,7 +112,7 @@ impl Rig {
     }
 
     /// The next of the player's events that `pick` takes, skipping the rest.
-    fn next<T>(&mut self, what: &str, mut pick: impl FnMut(&PlayerEvent) -> Option<T>) -> T {
+    pub(crate) fn next<T>(&mut self, what: &str, mut pick: impl FnMut(&PlayerEvent) -> Option<T>) -> T {
         let deadline = Instant::now() + WAIT;
         loop {
             match self.heard.try_recv() {
@@ -128,7 +128,7 @@ impl Rig {
 
     /// Returns once the forwarder has dealt with every event sent before:
     /// one more goes through the player, and comes out of the pump after them.
-    fn settled(&mut self) {
+    pub(crate) fn settled(&mut self) {
         self.shuffle = !self.shuffle;
         self.player.emit_shuffle_changed_event(self.shuffle);
         let deadline = Instant::now() + WAIT;
@@ -140,7 +140,7 @@ impl Rig {
     }
 
     /// The tone loaded and playing, its request id; the device holds it.
-    fn playing(&mut self) -> u64 {
+    pub(crate) fn playing(&mut self) -> u64 {
         self.player.load(SpotifyUri::from_uri(URI).unwrap(), true, 0);
         let request = self.next("which request it loads", |e| match e {
             PlayerEvent::PlayRequestIdChanged { play_request_id } => Some(*play_request_id), _ => None });

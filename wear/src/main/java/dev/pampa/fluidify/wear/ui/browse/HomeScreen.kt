@@ -33,7 +33,7 @@ import com.adamglin.phosphoricons.regular.House
 import com.adamglin.phosphoricons.regular.MagnifyingGlass
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
 import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
-import dev.antigravity.fluidengine.wear.components.FluidWearListRow
+import dev.pampa.fluidify.wear.ui.common.WatchRow
 import dev.antigravity.fluidengine.wear.theme.FluidWearDimens
 import dev.pampa.fluidify.wear.protocol.LibraryKind
 import kotlinx.coroutines.launch
@@ -42,7 +42,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidPressGrip
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
 import dev.pampa.fluidify.wear.ui.common.Thumb
-import dev.antigravity.fluidengine.wear.components.FluidWearList
+import dev.pampa.fluidify.wear.ui.common.WatchList
 import dev.pampa.fluidify.wear.ui.common.LocalNotice
 import dev.pampa.fluidify.wear.ui.theme.WearDimens
 
@@ -57,12 +57,14 @@ fun HomeScreen(
     app: WearApp,
     /** Whether to ask the phone for the lists: false until the page has been swiped towards once. */
     load: Boolean,
+    /** Goes up each time the page is come back to: the lists are asked again if they have aged. */
+    visit: Int = 0,
     onSearch: () -> Unit,
     onLibrary: () -> Unit,
     onOpen: (uri: String, title: String) -> Unit,
 ) {
     var refresh by remember { mutableIntStateOf(0) }
-    val home = rememberPhoneData("home#$refresh", app.library::cachedHome, app.library::peekHome, enabled = load) { app.library.home() }
+    val home = rememberPhoneData("home#$visit#$refresh", app.library::cachedHome, app.library::peekHome, enabled = load) { app.library.home() }
     val texts = rememberPhoneDataTexts()
     val scope = rememberCoroutineScope()
     val haptics = LocalFluidHaptics.current
@@ -86,7 +88,9 @@ fun HomeScreen(
             } finally { pendingPins = pendingPins - entry.uri }
         }
     }
-    FluidWearList(title = null) {
+    // Not to be pulled down for a refresh: that gesture, on this page, is the way back to the player
+    // above it, and a list that takes the pull never lets the pager have it.
+    WatchList(title = null) {
         item {
             ListHeader { Icon(PhosphorIcons.Regular.House, contentDescription = stringResource(R.string.home), modifier = Modifier.size(WearDimens.ListIcon)) }
         }
@@ -111,7 +115,7 @@ fun HomeScreen(
                 shelf.items.forEachIndexed { index, entry ->
                     item(key = "$shelfIndex/$index:${entry.uri}") {
                         val pinnable = entry.kind == LibraryKind.PLAYLIST || entry.kind == LibraryKind.ALBUM || entry.kind == LibraryKind.LIKED
-                        FluidWearListRow(
+                        WatchRow(
                             title = entry.title,
                             modifier = if (pinnable) Modifier.semantics {
                                 customActions = listOf(CustomAccessibilityAction(if (entry.pinned) unpinLabel else pinLabel) { pin(entry); true })

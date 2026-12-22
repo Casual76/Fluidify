@@ -53,7 +53,7 @@
     <string name="update_installing">Installing…</string>
     <string name="update_confirm">Confirm on screen</string>
     <string name="update_failed">Update failed</string>
-    <string name="auto_update">Automatic updates</string>
+    <string name="auto_update">Auto-update</string>
     <string name="about">About</string>
     <string name="about_versions">Watch %1$s · phone %2$s</string>
 
@@ -105,13 +105,13 @@
     <string name="headphones_connected">Headphones connected</string>
     <string name="headphones_listen">Listen here</string>
     <string name="headphones_listen_on">Listen on %1$s</string>
-    <string name="headphone_prompt">Offer to listen with headphones</string>
+    <string name="headphone_prompt">Suggest headset</string>
     <string name="headphone_prompt_summary">When headphones connect</string>
     <string name="volume_percent">%1$d%%</string>
     <string name="developer">Developer</string>
     <string name="developer_unlocked">Developer options are on</string>
     <string name="developer_leave">Turn off developer options</string>
-    <string name="now_bar">Fluidify on the watch face</string>
+    <string name="now_bar">Fluidify on watch face</string>
     <string name="now_bar_auto">If phone music isn’t shown</string>
     <string name="now_bar_always">Always</string>
     <string name="now_bar_never">Never</string>
@@ -137,7 +137,6 @@
     <string name="group_watch">Watch</string>
     <string name="group_updates">Updates</string>
     <string name="add_to_playlist">Add to a playlist</string>
-    <string name="unlike_confirm">Remove from Liked Songs?</string>
     <string name="added_to">Added to %1$s</string>
     <string name="no_editable_playlists">None of your playlists can take songs</string>
     <string name="error_playlist">Couldn’t add it to the playlist</string>
@@ -154,7 +153,7 @@
     <string name="errors_channel">Problems</string>
     <string name="song_options">Song options</string>
     <string name="not_updated">Not updated</string>
-    <string name="retry">Try again</string>
+    <string name="retry">Retry</string>
     <string name="headphone_picker_unavailable">Couldn’t open Bluetooth settings</string>
     <string name="two_parts">%1$s · %2$s</string>
     <string name="percent_value">%1$d%%</string>

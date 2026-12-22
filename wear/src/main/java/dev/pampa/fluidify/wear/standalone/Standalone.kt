@@ -15,4 +15,5 @@ class Standalone(context: Context, link: PhoneLink) {
     val router = OutputRouter(context, prefs)
     val auth = WatchAuth(context, link, prefs)
     val engine = WatchEngine(context, auth, network, prefs)
+    val queueMemory = WatchQueueMemory()
 }

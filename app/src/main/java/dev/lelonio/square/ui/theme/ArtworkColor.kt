@@ -41,7 +41,16 @@ fun rememberArtworkColor(artworkUrl: String?): State<Color?> =
 fun rememberArtworkPalette(artworkUrl: String?): State<List<Color>> =
     rememberArtworkPart(artworkUrl) { it?.swatches.orEmpty() }
 
-private data class ArtworkColors(val seed: Color?, val swatches: List<Color>)
+/**
+ * How bright and how dark an artwork gets, for whatever has to keep letters readable over it.
+ *
+ * Off the same small bitmap as the colours, in the same read. See [PictureTone].
+ */
+@Composable
+internal fun rememberArtworkTone(artworkUrl: String?): State<PictureTone?> =
+    rememberArtworkPart(artworkUrl) { it?.tone }
+
+private data class ArtworkColors(val seed: Color?, val swatches: List<Color>, val tone: PictureTone?)
 
 private val cached = object : LinkedHashMap<String, ArtworkColors>(16, 0.75f, true) {
     override fun removeEldestEntry(eldest: Map.Entry<String, ArtworkColors>?) = size > 64
@@ -123,7 +132,8 @@ private suspend fun extractColors(context: Context, url: String): ArtworkColors?
                 ?: palette.lightVibrantSwatch?.rgb
                 ?: palette.mutedSwatch?.rgb
                 ?: palette.dominantSwatch?.rgb
-            if (swatches.isEmpty()) null else ArtworkColors(rgb?.let { Color(it) }, swatches)
+            if (swatches.isEmpty()) null
+            else ArtworkColors(rgb?.let { Color(it) }, swatches, pictureToneOf(bitmap))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

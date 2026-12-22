@@ -429,6 +429,15 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSet
 }
 
 #[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSetConnectVolume(
+    mut env: JNIEnv,
+    _class: JClass,
+    volume: jint,
+) {
+    guard(&mut env, "SetConnectVolume", || engine::set_connect_volume(volume.clamp(0, u16::MAX as jint) as u16));
+}
+
+#[no_mangle]
 pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeVolume(
     mut env: JNIEnv,
     _class: JClass,
@@ -953,6 +962,36 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativePla
     _class: JClass,
 ) -> jboolean {
     engine::elsewhere_active() as jboolean
+}
+
+/// Whether music is coming out of that device; see engine::elsewhere_plays.
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativePlaybackElsewherePlays(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    engine::elsewhere_plays() as jboolean
+}
+
+/// The listener chose something to hear on this phone; see engine::listener_chose.
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeListenerChose(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    engine::listener_chose();
+}
+
+/// Soloist's Connect id on this phone; see remote::set_sibling.
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSetSiblingDevice(
+    mut env: JNIEnv,
+    _class: JClass,
+    id: JString,
+) {
+    if let Ok(id) = env.get_string(&id) {
+        crate::remote::set_sibling(id.into());
+    }
 }
 
 /// The device the account plays on when it is not this one, or "".

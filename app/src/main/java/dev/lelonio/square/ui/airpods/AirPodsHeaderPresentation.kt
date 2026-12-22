@@ -5,8 +5,8 @@ package dev.lelonio.square.ui.airpods
 internal data class CaseBatteryReading(val percent: Int, val live: Boolean, val status: Int = 2)
 
 internal fun AirPodsUiState.caseBatteryReading(): CaseBatteryReading? {
-    freshBattery(BatteryCase)?.let { value ->
-        value.percent?.let { return CaseBatteryReading(it, live = true, status = value.status) }
+    batteryReading(BatteryCase)?.let { (value, live) ->
+        value.percent?.let { return CaseBatteryReading(it, live, status = value.status) }
     }
     return lastKnownCasePercent?.let { CaseBatteryReading(it.percent, live = false) }
 }

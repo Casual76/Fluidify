@@ -9,6 +9,7 @@ pub mod audio_backend;
 pub mod config;
 pub mod convert;
 pub mod decoder;
+pub mod load_failure;
 pub mod dither;
 mod local_file;
 pub mod mixer;

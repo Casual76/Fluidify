@@ -316,6 +316,9 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
                     SetupAction.ENABLE -> !o.isFunctionalTest && configured && base.profileConnected
                     SetupAction.RESUME -> !o.isFunctionalTest && if (base.verified) configured && base.profileConnected
                         else base.productGatePassed && base.bluetoothGranted && o.mayResumeDiscovery(data)
+                    SetupAction.RETRY_CONTROLS -> !o.isFunctionalTest && configured && !base.suppressed &&
+                        data.start.enabled && base.profileConnected && runtime.controlRecovery ==
+                            dev.lelonio.square.airpods.runtime.android.ControlChannelRecovery.WAITING
                     SetupAction.CONNECT -> configured && !base.suppressed && data.start.enabled && !base.profileConnected
                     SetupAction.DISCONNECT -> configured && !base.suppressed && data.start.enabled && base.profileConnected
                     SetupAction.DISABLE, SetupAction.STOP -> selected
@@ -462,6 +465,7 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
                     action.generation != o.state.value.generation ||
                     !s.mainToggleAllowed(action.property, enabled)) AirPodsMainToggleFailure.UNAVAILABLE
                 else coordinateMainToggle(action.property, enabled,
+                    alreadyThere = o.state.value.alreadyReads(action.property, action.value),
                     saveLocal = { update ->
                         if (closed || !ingressCurrent()) false else o.configure { pair ->
                             // configure runs on IO: selection/consent can change after host admission.
@@ -513,6 +517,11 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
                     } else true
                 }
                 SetupAction.ENABLE, SetupAction.RESUME -> o.enableOrResume(captured.consent).let {
+                    if (it is dev.lelonio.square.airpods.runtime.lifecycle.GateResult.Denied) {
+                        actionFailure = admissionFailureMessage(it.reason); false
+                    } else true
+                }
+                SetupAction.RETRY_CONTROLS -> o.retryControls(captured.consent).let {
                     if (it is dev.lelonio.square.airpods.runtime.lifecycle.GateResult.Denied) {
                         actionFailure = admissionFailureMessage(it.reason); false
                     } else true

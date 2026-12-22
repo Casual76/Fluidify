@@ -96,6 +96,7 @@ import dev.antigravity.fluidengine.ui.fluid.share.FluidShareOutcome
 import dev.antigravity.fluidengine.ui.fluid.share.FluidShareSheet
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
 import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
+import dev.lelonio.square.ui.theme.readableOn
 import dev.lelonio.square.R
 import dev.lelonio.square.playback.SoloistFront
 import dev.lelonio.square.playback.soloist.Soloist
@@ -715,15 +716,4 @@ private fun SongPill(
 internal fun blackOrWhiteOn(ground: Color): Color {
     val light = ground.luminance() + 0.05f
     return if (light / 0.05f >= 1.05f / light) Color.Black else Color.White
-}
-
-/** [preferred] if it reads on [ground] (4.5:1), otherwise black or white, whichever does. */
-internal fun readableOn(ground: Color, preferred: Color): Color {
-    fun contrast(a: Color, b: Color): Float {
-        val la = a.luminance() + 0.05f
-        val lb = b.luminance() + 0.05f
-        return if (la > lb) la / lb else lb / la
-    }
-    if (contrast(preferred.compositeOver(ground), ground) >= 4.5f) return preferred
-    return blackOrWhiteOn(ground)
 }

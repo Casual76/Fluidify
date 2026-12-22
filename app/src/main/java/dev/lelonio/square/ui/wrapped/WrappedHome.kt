@@ -95,7 +95,7 @@ fun WrappedChipMark() {
     Icon(
         PhosphorIcons.Regular.Sparkle,
         contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
+        tint = dev.lelonio.square.ui.theme.accentShape,
         modifier = Modifier.size(16.dp),
     )
 }

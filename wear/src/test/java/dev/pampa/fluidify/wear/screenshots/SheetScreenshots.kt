@@ -156,7 +156,7 @@ class SheetScreenshots {
             downloads.store.forAccount(access).setTracks("spotify:playlist:a", List(24) { "spotify:track:00000000000000000000%02d".format(it) })
             downloads.keep(access, "spotify:album:b", "Riflessi")
             downloads.changed(schedule = false)
-            capture("watch_downloads") { dev.pampa.fluidify.wear.ui.browse.WatchDownloadsScreen(downloads, onOpen = { _, _ -> }) }
+            capture("watch_downloads") { dev.pampa.fluidify.wear.ui.browse.WatchDownloadsScreen(downloads, art, onOpen = { _, _ -> }) }
         } finally {
             previewScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
         }

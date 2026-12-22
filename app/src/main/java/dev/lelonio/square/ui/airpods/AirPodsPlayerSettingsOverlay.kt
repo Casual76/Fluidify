@@ -44,7 +44,7 @@ internal fun AirPodsPlayerSettingsOverlay(
             Box(Modifier.fillMaxSize().glassBackdropSource(pageBackdrop)) {
                 settings(onDismiss, ground)
             }
-            FluidGlassModalHost(modal, pageBackdrop)
+            dev.lelonio.square.ui.theme.ModalGround { FluidGlassModalHost(modal, pageBackdrop) }
             FluidMorphMenuHost(menu, pageBackdrop)
         }
     }

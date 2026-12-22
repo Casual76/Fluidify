@@ -139,7 +139,9 @@ class AirPodsFinalProductLayoutTest {
         mount(1f) { AirPodsSettingsContent(state, {}) }
         compose.onNodeWithTag("airpods-summary-state").assertDoesNotExist()
         compose.onNodeWithTag("airpods-mode-3").performScrollTo().assertHasClickAction()
-        compose.onAllNodesWithText("80%").assertCountEquals(0)
+        // The last charge stays, marked (Alessio, 21/12).
+        compose.onAllNodesWithText("80%").assertCountEquals(1)
+        compose.onNodeWithText(label(R.string.airpods_header_not_live)).assertExists()
         capture("channel-with-expired-battery")
     }
 

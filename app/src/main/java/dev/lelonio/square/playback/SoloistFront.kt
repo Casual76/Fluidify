@@ -2,7 +2,12 @@
 package dev.lelonio.square.playback
 
 import dev.lelonio.square.nativecore.NativeBridge
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 /**
  * Whether Soloist is the session's player now, for the whole process: the
@@ -11,6 +16,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
  */
 object SoloistFront {
     val active = MutableStateFlow(false)
+
+    /**
+     * Soloist plays and its channel is down: no song can be taken out of its
+     * queue or moved, until it is back (R-7). Choosing and adding are kept.
+     */
+    internal fun refusesEdits(): Boolean = active.value &&
+        dev.lelonio.square.playback.soloist.Soloist.existing()?.let { it.engine.status.value.reconnecting } == true
+
+    /** [refusesEdits] as it changes, for whoever draws the queue. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    internal val editsRefused: Flow<Boolean> = active.flatMapLatest { front ->
+        val status = if (front) dev.lelonio.square.playback.soloist.Soloist.existing()?.engine?.status else null
+        status?.map { it.reconnecting } ?: flowOf(false)
+    }.distinctUntilChanged()
+
     /** The settings page needs a reason, never an account or media identifier. */
     @Volatile internal var localReason: dev.lelonio.square.playback.soloist.FallbackReason? = null
 }

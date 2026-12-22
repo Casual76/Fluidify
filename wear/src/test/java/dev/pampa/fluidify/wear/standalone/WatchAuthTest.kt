@@ -70,6 +70,18 @@ class WatchAuthTest {
         assertFalse(auth.hasCredential)
     }
 
+    /** "Listen" on the headphones' prompt opened the last account's playlist. */
+    @Test
+    fun anotherAccountDoesNotResumeTheLastOnesPlaylist() {
+        prefs.lastContext = "spotify:playlist:alice"
+        prefs.lastContextLabel = "Corsa"
+        auth.onAccount(AccountState(signedIn = true, username = "alice"))
+        assertEquals("spotify:playlist:alice", prefs.lastContext)
+        auth.onAccount(AccountState(signedIn = true, username = "bob"))
+        assertEquals(null, prefs.lastContext)
+        assertEquals("", prefs.lastContextLabel)
+    }
+
     @Test
     fun theSameAccountKeepsIt() {
         auth.onAccount(AccountState(signedIn = true, username = "alice"))

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rete_in_attesa">Ağ bekleniyor</string>
+    <string name="rete_brano_riprovo">Şarkı yüklenmiyor, yeniden deneniyor</string>
+    <string name="rete_coda_file_davanti">Eklenmedi: telefondaki bir dosya çalıyor ve bir Spotify şarkısı onun sırasına giremez. Değiştirmek için şarkıyı çal.</string>
+    <string name="rete_coda_spotify_davanti">Eklenmedi: Spotify çalıyor ve telefondaki bir dosya onun sırasına giremez. Değiştirmek için dosyayı çal.</string>
+    <string name="rete_file_non_leggibile">Atlandı: bu dosya çalınamıyor</string>
+    <string name="rete_motore_non_parte">Çalma başlatılamıyor. Fluidify’ı kapatıp yeniden aç.</string>
+    <string name="rete_brani_non_disponibili">Bu şarkılar hesabınla dinlenemiyor</string>
+    <string name="rete_non_tornata">Ağ geri gelmedi</string>
+    <string name="rete_brano_non_caricato">Şarkı yüklenmedi</string>
+</resources>

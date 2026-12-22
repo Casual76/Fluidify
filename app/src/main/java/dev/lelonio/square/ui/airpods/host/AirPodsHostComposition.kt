@@ -232,6 +232,7 @@ internal fun rememberAirPodsHostBinding(
     val currentPlatform = rememberUpdatedState<(SetupAction, dev.lelonio.square.airpods.runtime.storage.PairAddress?) -> Unit>(::platform)
     val currentNotify = rememberUpdatedState<(String) -> Unit>(::notify)
     val currentFailure = rememberUpdatedState(failureText)
+    val currentUnsupported = rememberUpdatedState(stringResource(R.string.airpods_model_unsupported))
     LaunchedEffect(host) { host.notices.collect { currentNotify.value(it) } }
     LaunchedEffect(host, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -242,6 +243,7 @@ internal fun rememberAirPodsHostBinding(
                     owner?.audioResult, owner?.volume?.volumeAvailable(), owner?.diagnostics?.records,
                 )) { host.refresh() }
             }
+            launch { host.owner?.unsupportedModels?.collect { currentNotify.value(currentUnsupported.value) } }
             // Battery freshness has one exact deadline per current sample. Head samples do not
             // reach this state; there is no global one-second refresh or graph history copy.
             launch {

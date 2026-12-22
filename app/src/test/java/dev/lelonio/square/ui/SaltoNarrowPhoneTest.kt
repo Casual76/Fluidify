@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -72,7 +73,8 @@ import org.robolectric.annotation.GraphicsMode
  *   pill, which wraps since engine R38 (FY-64);
  * - the droplets (download and pairing, every state) stay inside the guide's 328 dp with their words
  *   whole, wrapping when they must since engine R38 (FY-61);
- * - the player's two tabs keep whole words.
+ * - the player's three tabs keep whole words, or give them up for their glyphs when the three do not fit
+ *   (G2-42): the words are then the glyphs' names, and never a word cut by the edge.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -290,8 +292,15 @@ class SaltoNarrowPhoneTest {
         compose.waitForIdle()
         for (language in languages) {
             val words = localized(language)
-            for (label in listOf(R.string.cover, R.string.lyrics)) {
+            for (label in listOf(R.string.cover, R.string.lyrics, R.string.info_panel)) {
                 val text = words.getString(label)
+                val named = compose.onAllNodes(hasContentDescription(text) and hasAnyAncestor(hasTestTag("player-panel-tabs")))
+                    .fetchSemanticsNodes()
+                if (named.isNotEmpty()) {
+                    // The glyph alone, as wide on the screen as it was laid out.
+                    assertTrue("$language: the glyph of «$text» is cut", named.any { it.boundsInRoot.width >= it.size.width - 1f })
+                    continue
+                }
                 val nodes = compose.onAllNodes(hasText(text) and hasAnyAncestor(hasTestTag("player-panel-tabs")), useUnmergedTree = true)
                     .fetchSemanticsNodes().filter { layouts(it).isNotEmpty() }
                 assertTrue("$language: «$text» is not in the tabs", nodes.isNotEmpty())

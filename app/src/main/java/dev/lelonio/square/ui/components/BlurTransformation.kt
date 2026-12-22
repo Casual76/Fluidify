@@ -37,15 +37,26 @@ class BlurTransformation(private val radius: Int = 12, private val passes: Int =
         val pixels = IntArray(width * height)
         input.getPixels(pixels, 0, width, 0, 0, width, height)
 
+        blur(pixels, width, height, radius, passes)
+
+        // ARGB_8888 rather than the input's config: a hardware bitmap cannot be
+        // read back, and Coil hands those out unless told otherwise.
+        return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is BlurTransformation && other.radius == radius && other.passes == passes
+
+    override fun hashCode(): Int = cacheKey.hashCode()
+
+    companion object {
+    /** The same blur on pixels already read, in place: for whoever has to know what the wash will be like. */
+    internal fun blur(pixels: IntArray, width: Int, height: Int, radius: Int, passes: Int) {
         val scratch = IntArray(width * height)
         repeat(passes) {
             boxBlurHorizontal(pixels, scratch, width, height, radius)
             boxBlurVertical(scratch, pixels, width, height, radius)
         }
-
-        // ARGB_8888 rather than the input's config: a hardware bitmap cannot be
-        // read back, and Coil hands those out unless told otherwise.
-        return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
     }
 
     private fun boxBlurHorizontal(
@@ -108,9 +119,5 @@ class BlurTransformation(private val radius: Int = 12, private val passes: Int =
 
     private fun pack(a: Int, r: Int, g: Int, b: Int): Int =
         (a shl 24) or (r shl 16) or (g shl 8) or b
-
-    override fun equals(other: Any?): Boolean =
-        other is BlurTransformation && other.radius == radius && other.passes == passes
-
-    override fun hashCode(): Int = cacheKey.hashCode()
+    }
 }

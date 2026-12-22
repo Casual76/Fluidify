@@ -1523,6 +1523,37 @@ class SoloistLostListPlayerTest {
         }
     }
 
+    /** A2-9: a playlist shuffled on a PC, and a song that ends in the gap: the same songs follow, in the same order. */
+    @Test fun aShuffledListFromAPcKeepsItsOrderAcrossTheGap() = afterTheGap("shuffle") { plays, player ->
+        assertNull("asked for the playlist, Soloist would start it in its own order", plays.contextUri)
+        assertTrue("the shuffle went off", player.shuffleModeEnabled)
+    }
+
+    /** And one in its own order goes on as that playlist. */
+    @Test fun aListFromAPcGoesOnAsItsPlaylistAcrossTheGap() = afterTheGap("repeat_track") { plays, _ ->
+        assertEquals("spotify:playlist:pc", plays.contextUri)
+    }
+
+    private fun afterTheGap(option: String, then: (SoloistPlayRequest, SoloistPlayer) -> Unit) = Rig(true).use { r ->
+        val options = """{"shuffle":${option == "shuffle"},"repeat":"off"}"""
+        r.says("""{"type":"playback_state","status":"playing","item":{"uri":"${track(3)}","decorations":{"playback":{"duration_ms":200000}}},""" +
+            """"context":{"uri":"spotify:playlist:pc"},"options":$options,""" +
+            """"position":{"position_ms":199500,"timestamp_ms":${System.currentTimeMillis()},"speed":0}}""")
+        r.says("""{"type":"queue_changed","upcoming":[{"source":"context","item":{"uri":"${track(1)}"}},""" +
+            """{"source":"context","item":{"uri":"${track(2)}"}}]}""")
+        assertTrue(r.player.goToAwaitedSong())
+        r.settle()
+        assertEquals(track(1), r.player.currentMediaItem?.mediaId)
+        assertTrue(r.player.resumeStarved())
+        r.settle()
+        val play = r.plays.last()
+        assertEquals(listOf(track(3), track(1), track(2)), play.uris)
+        assertEquals(1, play.index)
+        assertEquals(0L, play.positionMs)
+        assertFalse(play.shuffleContext)
+        then(play, r.player)
+    }
+
     @Test fun aQueueEditKeepsTheOriginalPlayDeadline() {
         Rig(withFocus = false).use { r ->
             r.player.setMediaItems(items(1, 2, 3))
@@ -5181,5 +5212,213 @@ class SoloistLostListPlayerTest {
         fun state(status: String, uri: String, at: Long, speed: Double) =
             """{"type":"playback_state","status":"$status","item":{"uri":"$uri"},""" +
                 """"position":{"position_ms":$at,"timestamp_ms":${System.currentTimeMillis()},"speed":$speed}}"""
+    }
+
+    /** R-7 (21/12): the channel with Soloist is down for a moment, and a song is touched. */
+    @Test fun aSongChosenWhileReconnectingPlaysOnceBack() {
+        Rig(withFocus = false).use { r ->
+            r.pausedOnTheSecond()
+            r.disconnect()
+            val before = r.plays.size
+            assertTrue(r.player.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS))
+            r.player.setMediaItems(listOf(MediaItem.Builder().setMediaId("spotify:track:chosen").build()))
+            r.player.prepare(); r.player.play()
+            r.settle()
+            assertEquals("spotify:track:chosen", r.player.currentMediaItem?.mediaId)
+            assertTrue(r.player.playWhenReady)
+            r.reconnect(); r.settle()
+            assertEquals(before + 1, r.plays.size)
+            assertEquals(listOf("spotify:track:chosen"), r.plays.last().uris)
+        }
+    }
+
+    /** R-7: a channel that does not come back is no reason to lose the song: librespot plays it. */
+    @Test fun aSongChosenWhileReconnectingGoesToLibrespotIfTheChannelStaysDown() {
+        Rig(withFocus = false).use { r ->
+            r.pausedOnTheSecond()
+            r.disconnect()
+            r.player.setMediaItems(listOf(MediaItem.Builder().setMediaId("spotify:track:chosen").build()))
+            r.player.prepare(); r.player.play()
+            r.settle()
+            shadowOf(looper).idleFor(java.time.Duration.ofSeconds(9))
+            assertEquals(1, r.failures)
+            assertEquals("spotify:track:chosen", r.player.currentMediaItem?.mediaId)
+            assertTrue(r.player.playbackRequested)
+        }
+    }
+
+    /** R-7: a pause pressed after the choice, still without the channel, wins over it. */
+    @Test fun aPauseWhileReconnectingUndoesTheChoice() {
+        Rig(withFocus = false).use { r ->
+            r.pausedOnTheSecond()
+            r.disconnect()
+            val before = r.plays.size
+            r.player.setMediaItems(listOf(MediaItem.Builder().setMediaId("spotify:track:chosen").build()))
+            r.player.prepare(); r.player.play()
+            r.player.pause()
+            r.settle()
+            shadowOf(looper).idleFor(java.time.Duration.ofSeconds(9))
+            r.reconnect(); r.settle()
+            assertEquals(before, r.plays.size)
+            assertEquals(0, r.failures)
+            assertFalse(r.player.playWhenReady)
+            assertEquals("spotify:track:chosen", r.player.currentMediaItem?.mediaId)
+        }
+    }
+
+    /** R-7: another row of the queue is a choice as well. */
+    @Test fun aRowOfTheQueueTouchedWhileReconnectingPlaysOnceBack() {
+        Rig(withFocus = false).use { r ->
+            r.pausedOnTheSecond()
+            r.disconnect()
+            val before = r.plays.size
+            r.player.seekTo(2, 0L)
+            r.player.play()
+            r.reconnect(); r.settle()
+            assertEquals(before + 1, r.plays.size)
+            assertEquals(track(2), r.plays.last().let { it.uris[it.index] })
+        }
+    }
+
+    /** R-14: for a sleep timer «at the end of the song», what comes by itself is the end of one, and a skip is not. */
+    @Test fun onlyASongThatComesByItselfEndsTheOneBefore() {
+        Rig(withFocus = false).use { r ->
+            r.player.setMediaItems((0 until 3).map { MediaItem.Builder().setMediaId(track(it)).build() }, 0, 0L)
+            r.settle()
+            r.player.prepare(); r.player.play()
+            r.settle()
+            r.says(state("playing", track(0), 10_000, 1.0))
+            r.says(state("playing", track(1), 0, 1.0))
+            assertEquals(track(1), r.player.currentMediaItem?.mediaId)
+            assertTrue(r.player.changedByItself)
+            // A-17: a list chosen now has not come by itself, whatever came before it.
+            r.player.setMediaItems(listOf(MediaItem.Builder().setMediaId("spotify:track:chosen").build()))
+            assertFalse(r.player.changedByItself)
+        }
+    }
+
+    private fun Rig.add(id: String) = player.addMediaItem(MediaItem.Builder().setMediaId(id).build())
+
+    /** A-10: a song added while the channel is down is in the list at once, and there once when it is back. */
+    @Test fun aSongAddedWhileReconnectingIsThereAtOnceAndOnce() = live { r, d ->
+        r.touch(listOf(1, 2, 3), at = 0, context = null)
+        r.waitMs(3_000)
+        r.disconnect()
+        assertTrue(r.player.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS))
+        r.add("spotify:track:added")
+        r.settle()
+        assertEquals(1, r.shown().count { it == "spotify:track:added" })
+        r.reconnect()
+        r.waitMs(6_000)
+        assertEquals(1, r.shown().count { it == "spotify:track:added" })
+        r.agrees(d)
+    }
+
+    /** A-10: the same with a playlist, which Soloist plays from its own queue. */
+    @Test fun aSongAddedToAPlaylistWhileReconnectingIsThereAtOnceAndOnce() = live { r, d ->
+        r.touch(listOf(1, 2, 3), at = 0)
+        r.waitMs(3_000)
+        r.disconnect()
+        r.add("spotify:track:added")
+        r.settle()
+        assertEquals(1, r.shown().count { it == "spotify:track:added" })
+        r.reconnect()
+        r.waitMs(6_000)
+        assertEquals(1, r.shown().count { it == "spotify:track:added" })
+        r.agrees(d)
+    }
+
+    /** A-10: another list chosen meanwhile. A song queued by hand comes along, as it always does, and once. */
+    @Test fun aSongAddedWhileReconnectingComesAlongOnce() = live { r, d ->
+        r.touch(listOf(1, 2, 3), at = 0, context = null)
+        r.waitMs(3_000)
+        r.disconnect()
+        r.add("spotify:track:added")
+        r.settle()
+        r.touch(listOf(7, 8), at = 0, context = null)
+        r.reconnect()
+        r.waitMs(6_000)
+        assertEquals("${r.shown()}", 1, r.shown().count { it == "spotify:track:added" })
+        r.agrees(d)
+    }
+
+    /**
+     * A-10: into Soloist's own list a song goes only if the channel is back before whoever adds it is told that nobody
+     * confirmed it. The watch then says «I don't know if it went in: look at the queue», and what is there stays so.
+     */
+    @Test fun aSongAddedToThePcsListGoesInSoonOrNotAtAll() {
+        for (late in listOf(false, true)) live { r, d ->
+            val theirs = SoloistPlayRequest(tracks(21, 22, 23), 0, 0, false, "spotify:playlist:pc", repeatMode = 0)
+            r.hear(d.startLive(SoloistMessages.connectPlay(theirs)))
+            r.hear(d.live(SoloistMessages.getState()))
+            r.waitMs(3_000)
+            assertTrue(r.player.showsSoloistQueue)
+            r.disconnect()
+            r.add("spotify:track:added")
+            r.settle()
+            assertFalse("shown before Soloist has it", "spotify:track:added" in r.shown())
+            shadowOf(looper).idleFor(java.time.Duration.ofMillis(if (late) 5_000 else 1_000))
+            r.reconnect()
+            r.waitMs(6_000)
+            assertEquals("late=$late", if (late) 0 else 1, r.sent.count { "add_to_queue" in it && "spotify:track:added" in it })
+            assertEquals("late=$late", if (late) 0 else 1, d.future.count { it == "spotify:track:added" })
+        }
+    }
+
+    /** A-14: the headset's «Next», which is another command than the app's. */
+    @Test fun nextFromTheHeadsetWhileReconnectingIsKept() {
+        Rig(withFocus = false).use { r ->
+            r.pausedOnTheSecond()
+            r.disconnect()
+            assertTrue(r.player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+            assertTrue(r.player.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS))
+            val before = r.plays.size
+            r.player.seekToNext()
+            r.player.play()
+            r.reconnect(); r.settle()
+            assertEquals(before + 1, r.plays.size)
+            assertEquals(track(2), r.plays.last().let { it.uris[it.index] })
+        }
+    }
+
+    /** A-14: a row of a list that came from the PC, touched with the channel down. */
+    @Test fun aRowOfThePcsListTouchedWhileReconnectingIsKept() = live { r, d ->
+        val theirs = SoloistPlayRequest(tracks(21, 22, 23, 24), 0, 0, false, "spotify:playlist:pc", repeatMode = 0)
+        r.hear(d.startLive(SoloistMessages.connectPlay(theirs)))
+        r.hear(d.live(SoloistMessages.getState()))
+        r.waitMs(3_000)
+        assertEquals(track(21), r.player.currentMediaItem?.mediaId)
+        val row = r.shown().indexOf(track(23))
+        assertTrue("${r.shown()}", row > 0)
+        r.disconnect()
+        r.player.seekTo(row, 0L)
+        r.player.play()
+        r.settle()
+        assertEquals(track(23), r.player.currentMediaItem?.mediaId)
+        r.reconnect()
+        r.waitMs(3_000)
+        assertEquals(track(23), r.player.currentMediaItem?.mediaId)
+        assertEquals(track(23), d.uri)
+        assertEquals(track(24), r.coming().first())
+        assertEquals(track(24), d.future.first())
+    }
+
+    /** A-14: shuffle and repeat, chosen on the watch with the channel down: shown at once, told when it is back. */
+    @Test fun shuffleAndRepeatChosenWhileReconnectingAreKept() = live { r, d ->
+        r.touch(listOf(1, 2, 3, 4), at = 0)
+        r.waitMs(3_000)
+        r.disconnect()
+        assertTrue(r.player.isCommandAvailable(Player.COMMAND_SET_SHUFFLE_MODE))
+        r.player.shuffleModeEnabled = true
+        r.player.repeatMode = Player.REPEAT_MODE_ALL
+        r.settle()
+        assertTrue(r.player.shuffleModeEnabled)
+        assertEquals(Player.REPEAT_MODE_ALL, r.player.repeatMode)
+        r.reconnect()
+        r.waitMs(6_000)
+        assertTrue(d.shuffle)
+        assertTrue(d.repeatContext)
+        assertTrue(r.player.shuffleModeEnabled)
+        assertEquals(Player.REPEAT_MODE_ALL, r.player.repeatMode)
     }
 }

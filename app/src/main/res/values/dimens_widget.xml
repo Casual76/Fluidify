@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The corner of the home-screen card. From Android 12 it is the system's, the same for every widget: values-v31. -->
+    <dimen name="widget_corner">24dp</dimen>
+</resources>

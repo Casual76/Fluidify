@@ -45,6 +45,7 @@ class ListeningRecorderTest {
             when (method.name) {
                 "getCurrentMediaItem" -> item
                 "getDuration" -> 2_000L
+                "getCurrentPosition" -> 0L
                 "isPlaying" -> true
                 "getPlaybackState" -> Player.STATE_READY
                 "addListener" -> { listeners.add(args!![0] as Player.Listener); null }
@@ -73,6 +74,54 @@ class ListeningRecorderTest {
             assertEquals(4_000L, history.aggregate(access, 0, 100_000).measuredLocalMs)
             assertEquals(2L, history.aggregate(access, 0, 100_000).localCountedPlays)
             assertEquals(listOf("One" to 2L, "Two" to 2L), history.aggregate(access, 0, 100_000).artists)
+        } finally { recorder.stop(); runCurrent(); recorder.awaitCheckpoints(); db.close() }
+    }
+
+    /** R-15 (21/12): a song begun on one player and ended on another is one listen, long enough to count. */
+    @Test fun aSongThatChangesPlayerHalfwayIsOneListen() = handover(samePlace = true)
+
+    @Test fun theSameSongChosenAgainOnAnotherPlayerIsAnotherListen() = handover(samePlace = false)
+
+    private fun handover(samePlace: Boolean) = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("listening-controls", 0).edit().clear().commit()
+        val db = Room.inMemoryDatabaseBuilder(context, ListeningDatabase::class.java).build()
+        val history = ListeningRepository(context, db)
+        history.connect(HistoryAccount("recorder"))
+        val item = MediaItem.Builder().setMediaId("spotify:track:one")
+            .setMediaMetadata(MediaMetadata.Builder().setTitle("One").setArtist("One").build()).build()
+        var playing = true
+        fun player(position: () -> Long) = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
+            when (method.name) {
+                "getCurrentMediaItem" -> item
+                "getCurrentMediaItemIndex" -> 0
+                "getDuration" -> 100_000L
+                "getCurrentPosition" -> position()
+                "isPlaying" -> playing
+                "getPlaybackState" -> Player.STATE_READY
+                "addListener", "removeListener" -> null
+                else -> error("Unexpected player call ${method.name}")
+            }
+        } as Player
+        val first = player { testScheduler.currentTime }
+        val second = player { if (samePlace) testScheduler.currentTime else 0L }
+        var front = first
+        val recorder = ListeningRecorder(history, this, { front }, { testScheduler.currentTime + 1_000 },
+            { testScheduler.currentTime }, { false }, { null })
+        try {
+            runCurrent()
+            advanceTimeBy(30_001); runCurrent()
+            // The new player is there before it is heard.
+            front = second
+            playing = false
+            advanceTimeBy(3_000); runCurrent()
+            playing = true
+            advanceTimeBy(30_001); runCurrent()
+            recorder.stop(); runCurrent(); recorder.awaitCheckpoints()
+            val access = history.session.value.access!!
+            val listens = history.records(access, 0, 100_000).records
+            assertEquals(if (samePlace) 1 else 2, listens.size)
+            if (samePlace) assertTrue("$listens", listens.single().listenedMs!! >= 55_000)
         } finally { recorder.stop(); runCurrent(); recorder.awaitCheckpoints(); db.close() }
     }
 }

@@ -295,7 +295,8 @@ class PlaybackCoherenceTest {
         compose.waitForIdle()
         compose.runOnIdle {
             assertTrue("drag states=$dragStates row=$row start=$start root=${compose.onRoot().fetchSemanticsNode().boundsInRoot}", dragStates.contains(true))
-            assertEquals("first drag crossing", tracks[3].uri, p.queue.items[2].uri)
+            // The rows move under the finger; the player is asked once, when the row is put down (G2-21).
+            assertEquals("nothing asked while it is held", tracks.take(5).map { it.uri }, p.queue.items.map { it.uri })
         }
         compose.onRoot().performTouchInput { moveBy(Offset(0f, row)) }
         compose.waitForIdle()
@@ -306,9 +307,28 @@ class PlaybackCoherenceTest {
         }
     }
 
+    /** R-7: while Soloist reconnects no song is taken out or moved, and one can still be chosen. */
+    @Test fun aQueueThatRefusesEditsIsNotAskedForAny() {
+        val p = producer()
+        val before = p.queue.items.map { it.uri }
+        val displayed = DisplayedPlaybackQueue(p.player, refusesEdits = { true })
+        displayed.move(4, 2)
+        displayed.remove(3)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(before, p.queue.items.map { it.uri })
+        displayed.select(3)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(before[3], p.player.currentMediaItem?.mediaId)
+    }
+
     @Test fun ordinaryQueueRetainsSelectionRemovalAndMoveWithoutVideo() {
         val p = producer()
         DisplayedPlaybackQueue(p.player).move(4, 2)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(0, 1, 4, 2, 3).map { tracks[it].uri }, p.queue.items.map { it.uri })
+        // Neither the song that is playing, nor anything into its place (B-1).
+        DisplayedPlaybackQueue(p.player).move(1, 3)
+        DisplayedPlaybackQueue(p.player).move(3, 1)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf(0, 1, 4, 2, 3).map { tracks[it].uri }, p.queue.items.map { it.uri })
         DisplayedPlaybackQueue(p.player).remove(3)
@@ -318,5 +338,55 @@ class PlaybackCoherenceTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(tracks[3].uri, p.player.currentMediaItem?.mediaId)
         assertEquals(3, p.queue.currentIndex)
+    }
+
+    /**
+     * B-6: «previous» on the card, on the first song of the queue, with the player nearly everybody has. The proof
+     * there was asked an ExoPlayer, which declares a command this one does not.
+     */
+    @Test fun theCardsPreviousStartsTheFirstSongOverWithTheBuiltInPlayer() {
+        val p = producer(index = 0)
+        assertFalse(p.player.hasPreviousMediaItem())
+        assertEquals(12_345L, p.player.currentPosition)
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+        val tree = MediaBrowseTree(context, scope, object : SessionLikedTracks {
+            override suspend fun isLiked(uri: String) = false
+            override suspend fun set(uri: String, liked: Boolean) = Unit
+        })
+        val session = androidx.media3.session.MediaLibraryService.MediaLibrarySession.Builder(context, p.player, tree).build()
+        try {
+            assertTrue("the button is lit", PreviousSong.available(p.player))
+            val card = androidx.media3.session.MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+                "dev.pampa.fluidify", android.os.Process.myPid(), android.os.Process.myUid(), 1, 1, true, android.os.Bundle.EMPTY, true)
+            val answer = tree.onCustomCommand(session, card,
+                androidx.media3.session.SessionCommand(I06_WIDGET_TRANSPORT, android.os.Bundle.EMPTY),
+                android.os.Bundle().apply {
+                    putLong(I06_WIDGET_ACCOUNT_EPOCH, PlaybackService.mediaAccountEpoch)
+                    putString(I06_WIDGET_ACTION, "previous")
+                })
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(androidx.media3.session.SessionResult.RESULT_SUCCESS,
+                answer.get(3, java.util.concurrent.TimeUnit.SECONDS).resultCode)
+            assertEquals(0L, p.player.currentPosition)
+        } finally {
+            session.release()
+            scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        }
+    }
+
+    /** B-18: a queue on another device has the length and the rating of the songs that were looked up. */
+    @Test fun aQueueElsewhereSaysHowLongASongIsOnceItIsKnown() {
+        val p = producer()
+        p.player.showRemote(RemotePlayback("pc", "PC", "spotify:track:now", "Now", "Artist", "Album", "", "", 0, 60_000,
+            playing = true, shuffle = false, repeatContext = false, repeatTrack = false),
+            RemoteQueue(listOf(
+                RemoteQueueItem("spotify:track:now", "u0", "Now", "Artist", "Album", ""),
+                RemoteQueueItem("spotify:track:next", "u1", "Next", "Artist", "Album", "", durationMs = 185_000, explicit = true),
+                RemoteQueueItem("spotify:track:then", "u2", "Then", "Artist", "Album", ""),
+            )))
+        shadowOf(Looper.getMainLooper()).idle()
+        val rows = DisplayedPlaybackQueue(p.player).entries
+        assertEquals(listOf(60_000L, 185_000L, 0L), rows.map { it.durationMs })
+        assertEquals(listOf(false, true, false), rows.map { it.explicit })
     }
 }

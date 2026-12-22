@@ -46,6 +46,12 @@ internal class DisplayedPlaybackQueue(
     private val epoch: Long = PlaybackService.mediaAccountEpoch,
     private val currentEpoch: () -> Long = { PlaybackService.mediaAccountEpoch },
     private val currentVideoOwner: () -> VideoQueueOwner? = { VideoPlaybackQueue.owner.value },
+    /**
+     * Whether what plays cannot take a song out of its queue now, or move it: Soloist while its
+     * channel is down (R-7). The command is not sent then. Sent, the row went away or jumped at
+     * once, by the controller's own guess, and came back with the answer.
+     */
+    private val refusesEdits: () -> Boolean = { SoloistFront.refusesEdits() },
 ) {
     private val owner = videoOwner?.player ?: sessionPlayer
     private val timeline = owner?.currentTimeline ?: Timeline.EMPTY
@@ -68,7 +74,11 @@ internal class DisplayedPlaybackQueue(
             rows.add(QueueEntry(index, item.mediaId, metadata.title?.toString().orEmpty(),
                 metadata.artist?.toString().orEmpty(), metadata.artworkUri?.toString(),
                 metadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT) == true,
-                index == currentIndex))
+                index == currentIndex,
+                recommended = metadata.extras?.getBoolean(
+                    dev.lelonio.square.playback.soloist.SoloistContexts.RECOMMENDED_EXTRA) == true,
+                durationMs = metadata.durationMs ?: 0L,
+                explicit = metadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_EXPLICIT) == true))
         }
         timing = owner?.let { PlaybackQueueTiming.capture(it, ::add) }
         // A player may publish its rows before it has a current occurrence.
@@ -96,16 +106,29 @@ internal class DisplayedPlaybackQueue(
     }
 
     fun remove(index: Int) {
-        if (!isCurrent() || entries.none { it.index == index && !it.isCurrent }) return
+        if (!isCurrent() || entries.none { it.index == index && !it.isCurrent } || videoOwner == null && refusesEdits()) return
         owner?.removeMediaItem(index)
         videoOwner?.changed?.invoke()
     }
 
+    /** Neither the song that is playing nor its place: a move there would take the next songs behind the music. */
     fun move(from: Int, to: Int) {
-        if (!isCurrent() || entries.none { it.index == from } || entries.none { it.index == to }) return
+        if (!isCurrent() || entries.none { it.index == from && !it.isCurrent } ||
+            entries.none { it.index == to && !it.isCurrent } || videoOwner == null && refusesEdits()) return
         owner?.moveMediaItem(from, to)
         videoOwner?.changed?.invoke()
     }
+}
+
+/**
+ * Whether a song can be taken out of the queue on screen now, or moved: the answer [DisplayedPlaybackQueue.remove] and
+ * [DisplayedPlaybackQueue.move] will give, for whoever draws the two buttons. Behind a video the queue is the app's own.
+ */
+@Composable
+internal fun queueTakesEdits(): Boolean {
+    val video by VideoPlaybackQueue.owner.collectAsStateWithLifecycle()
+    val refused by SoloistFront.editsRefused.collectAsStateWithLifecycle(remember { SoloistFront.refusesEdits() })
+    return video != null || !refused
 }
 
 /** Observe the same player the captured actions address, even while the session hosts a video. */

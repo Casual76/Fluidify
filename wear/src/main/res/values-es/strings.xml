@@ -30,10 +30,10 @@
     <string name="no_results">Sin resultados</string>
     <string name="this_phone">Este teléfono</string>
     <string name="volume">Volumen</string>
-    <string name="sleep_timer">Temporizador</string>
+    <string name="sleep_timer">Timer</string>
     <string name="sleep_minutes">%1$d minutos</string>
     <string name="sleep_at_track_end">Fin de la canción</string>
-    <string name="sleep_cancel">Desactivar temporizador</string>
+    <string name="sleep_cancel">Quitar timer</string>
     <string name="sleep_ends_at">Se detiene a las %1$s</string>
     <string name="radio">Radio</string>
     <string name="go_to_artist">Ir al artista</string>
@@ -46,13 +46,13 @@
     <string name="playlists">Playlists</string>
     <string name="albums">Álbumes</string>
     <string name="artists">Artistas</string>
-    <string name="recent">Escuchado recientemente</string>
+    <string name="recent">Recientes</string>
     <string name="update">Actualización</string>
     <string name="update_receiving">Recibiendo del teléfono…</string>
     <string name="update_installing">Instalando…</string>
     <string name="update_confirm">Confirma en pantalla</string>
     <string name="update_failed">Error al actualizar</string>
-    <string name="auto_update">Actualizaciones automáticas</string>
+    <string name="auto_update">Se actualiza solo</string>
     <string name="about">Información</string>
     <string name="about_versions">Reloj %1$s · teléfono %2$s</string>
 
@@ -92,7 +92,7 @@
     <string name="kept_progress">%1$d de %2$d</string>
     <string name="on_the_phone">En el teléfono</string>
     <string name="watch_downloads_empty">Nada aún: activa «Guardar en este reloj» en una playlist</string>
-    <string name="storage">Almacenamiento</string>
+    <string name="storage">Espacio</string>
     <string name="storage_used_free">%1$s usados, %2$s libres</string>
     <string name="paused_storage">reloj casi lleno</string>
     <string name="paused_offline">esperando al teléfono o al Wi-Fi</string>
@@ -104,7 +104,7 @@
     <string name="headphones_connected">Auriculares conectados</string>
     <string name="headphones_listen">Escuchar aquí</string>
     <string name="headphones_listen_on">Escuchar en %1$s</string>
-    <string name="headphone_prompt">Proponer escuchar con auriculares</string>
+    <string name="headphone_prompt">Proponer auriculares</string>
     <string name="headphone_prompt_summary">Al conectar auriculares</string>
     <string name="volume_percent">%1$d%%</string>
     <string name="developer">Desarrollador</string>
@@ -136,7 +136,6 @@
     <string name="group_watch">Reloj</string>
     <string name="group_updates">Actualizaciones</string>
     <string name="add_to_playlist">Añadir a una playlist</string>
-    <string name="unlike_confirm">¿Quitar de Tus me gusta?</string>
     <string name="added_to">Añadida a %1$s</string>
     <string name="no_editable_playlists">No tienes playlists a las que añadirla</string>
     <string name="error_playlist">No se pudo añadir a la playlist</string>
@@ -148,7 +147,7 @@
     <string name="unpin">Quitar de fijados</string>
     <string name="pin_failed">No se han podido cambiar los fijados</string>
     <string name="update_retry_cached">No se instaló. Toca para reintentar</string>
-    <string name="audio_light_title">Luz que reacciona a la música</string>
+    <string name="audio_light_title">Luz con la música</string>
     <string name="audio_light_note">Brillo suave en el progreso</string>
     <string name="errors_channel">Problemas</string>
     <string name="song_options">Opciones de la canción</string>
@@ -171,7 +170,7 @@
     <string name="update_current">Actualizado (%1$s)</string>
     <string name="update_waiting_playback">Se instala al parar la música</string>
     <string name="update_busy">Hay otra actualización en curso</string>
-    <string name="check_updates">Buscar actualizaciones</string>
+    <string name="check_updates">Comprobar ahora</string>
     <string name="update_checking">Comprobando…</string>
     <string name="update_coming">Actualización %1$s en camino</string>
     <string name="update_check_failed">El teléfono no pudo comprobarlo</string>

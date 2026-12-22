@@ -87,6 +87,32 @@ data class Hello(
      * A word and with a default, so a hello from before this field reads as stable.
      */
     val updateChannel: String = UpdateChannels.STABLE,
+    /**
+     * Whether the phone updates the watch by itself: one setting for the two, like [updateChannel],
+     * so that a watch away from its phone does not do what the phone was told not to.
+     *
+     * Null from a watch, and from a phone of before this field: the watch then keeps its own setting.
+     */
+    val autoUpdate: Boolean? = null,
+    /** When the two settings above were last chosen, by the phone's clock; see [PhoneSettings]. */
+    val settingsSetAtEpochMs: Long = 0,
+)
+
+/**
+ * What the phone has decided for the two of them, kept at [WearPaths.PHONE]: the same two settings
+ * a [Hello] carries. A hello is a message, said once to a watch that is near; this waits in the
+ * Data Layer and reaches a watch that was off or away by itself, with no screen opened on either.
+ *
+ * The two can cross, so both say when the choice was made ([setAtEpochMs]) and the newer choice
+ * wins, whichever way it came. [sentAtEpochMs] is for telling two phones apart: their choices have
+ * no order between them, and the phone heard last is the one the watch has now.
+ */
+@Serializable
+data class PhoneSettings(
+    val autoUpdate: Boolean,
+    val updateChannel: String = UpdateChannels.STABLE,
+    val setAtEpochMs: Long = 0,
+    val sentAtEpochMs: Long = 0,
 )
 
 enum class Compatibility {

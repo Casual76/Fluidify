@@ -38,8 +38,7 @@ import dev.antigravity.fluidengine.ui.fluid.glassControlSurface
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
 import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
 import dev.lelonio.square.R
-import dev.lelonio.square.ui.components.controlTintOnPhoto
-import dev.lelonio.square.ui.theme.LocalOnPicture
+import dev.lelonio.square.ui.components.controlTintHere
 
 /**
  * Whether to read the song in your own language as well.
@@ -61,7 +60,6 @@ fun TranslationToggle(
     val change by rememberUpdatedState(onChange)
     val state by rememberUpdatedState(on)
     val haptics = LocalFluidHaptics.current
-    val onPicture = LocalOnPicture.current
     val label = stringResource(R.string.translation)
     val status = stringResource(
         if (busy) R.string.wf_i13_translation_loading
@@ -99,7 +97,7 @@ fun TranslationToggle(
                 .glassControlSurface(
                     backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
                     shape = FluidCapsuleShape,
-                    tint = if (onPicture) controlTintOnPhoto() else GlassDefaults.controlTint(),
+                    tint = controlTintHere(),
                     optics = GlassDefaults.buttonOptics(),
                     // Never lit in the accent: the accent comes from the cover, and a
                     // light one under the page's white glyph is a glyph nobody can
