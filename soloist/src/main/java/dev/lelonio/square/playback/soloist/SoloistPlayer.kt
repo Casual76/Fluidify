@@ -17,6 +17,7 @@ import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -2029,11 +2030,40 @@ class SoloistPlayer(
         return Futures.immediateVoidFuture()
     }
 
+    /** Told how many of the songs being added were taken; see [enqueue]. */
+    private var counting: Added? = null
+
+    private class Added(val told: SettableFuture<Int>) {
+        /** Past this whoever asked has been told that the rest did not go: it must not go later. */
+        val by = SystemClock.elapsedRealtime() + ADD_ANSWER_MS
+        val open get() = SystemClock.elapsedRealtime() < by
+    }
+
+    /**
+     * Adds [mediaItems] and says how many were taken: at once when the list is the app's, and otherwise as many
+     * as Soloist's channel was given. The rows are no proof: of its own list Soloist tells the first ten, and an
+     * album of fourteen that had all gone was called a failure (CB-3).
+     */
+    fun enqueue(mediaItems: List<MediaItem>, index: Int = mediaItemCount): ListenableFuture<Int> {
+        val added = Added(SettableFuture.create())
+        counting = added
+        try {
+            addMediaItems(index, mediaItems)
+        } finally {
+            // The command was not available, or the channel is down: none was taken.
+            if (counting === added) added.told.set(0)
+            counting = null
+        }
+        return added.told
+    }
+
     override fun handleAddMediaItems(index: Int, mediaItems: MutableList<MediaItem>): ListenableFuture<*> {
         val ticket = engine.controlTicket() ?: return Futures.immediateVoidFuture()
+        val count = counting
+        counting = null
         val before = queue.Kept()
         val songs = mediaItems.map { occurrence(manualItem(it)) }.onEach(::isNew)
-        edited(before, queue.add(index, songs), ticket, added = songs)
+        edited(before, queue.add(index, songs), ticket, added = songs, count = count)
         return Futures.immediateVoidFuture()
     }
 
@@ -2074,16 +2104,30 @@ class SoloistPlayer(
 
     private fun edited(before: SoloistQueue<MediaItem>.Kept, edits: List<SoloistCommand>, ticket: Long,
                        moved: List<MediaItem> = emptyList(), added: List<MediaItem> = emptyList(),
-                       removed: List<MediaItem> = emptyList(), remade: Boolean = false) {
+                       removed: List<MediaItem> = emptyList(), remade: Boolean = false, count: Added? = null) {
         // Whatever the moment: the next check tells the device.
         removed.forEach(::forget)
         if (queue.shown().size == 0) {
+            count?.told?.set(0)
             clearSelection()
             return
         }
-        if (!queue.shownInApp) return send(edits, ticket)
+        if (!queue.shownInApp) {
+            if (count == null) return send(edits, ticket)
+            val generation = playGeneration
+            commands.trySend {
+                count.told.set(edits.takeWhile { count.open && playGeneration == generation &&
+                    runCatching { run(it, ticket) }.getOrDefault(false) }.size)
+            }
+            return
+        }
+        // From here the list is the app's, and holds them already; only a real context can still refuse, below.
+        fun held() { count?.told?.set(added.size) }
         // Held until play, or on its way: the whole list, or the first check, carries it.
-        if (edits.any { it is SoloistCommand.Play }) return send(edits, ticket)
+        if (edits.any { it is SoloistCommand.Play }) {
+            held()
+            return send(edits, ticket)
+        }
         starting?.let { start ->
             start.queueChanged = true
             if (start.item != null && queue.appItem !== start.item &&
@@ -2095,11 +2139,12 @@ class SoloistPlayer(
                 position = still(0L)
             }
         }
-        if (queue.hasPending || starting != null) return
+        if (queue.hasPending || starting != null) return held()
         verified = false
         changed = true
         if (managed || remade || removed.isNotEmpty() || unsettled && added.isNotEmpty()) {
             unsettled = true
+            held()
             check()
             return
         }
@@ -2115,10 +2160,17 @@ class SoloistPlayer(
             if (added.isEmpty()) queue.undo(before, unsent) else queue.withdraw(unsent)
             invalidateState()
         }
-        if (edits.size < rows.size) return undo(rows)
+        if (edits.size < rows.size) {
+            count?.told?.set(0)
+            return undo(rows)
+        }
         commands.trySend {
-            if (playGeneration != generation) return@trySend
-            val sent = edits.takeWhile { runCatching { run(it, ticket) }.getOrDefault(false) }.size
+            if (playGeneration != generation) {
+                count?.told?.set(0)
+                return@trySend
+            }
+            val sent = edits.takeWhile { count?.open != false && runCatching { run(it, ticket) }.getOrDefault(false) }.size
+            count?.told?.set(sent)
             main.launch {
                 if (added.isNotEmpty()) rows.take(sent).forEach { item ->
                     marks[item] = mark(item).copy(state = ManualRow.State.SENT, sentAt = SystemClock.elapsedRealtime())
@@ -2340,6 +2392,9 @@ class SoloistPlayer(
 
         /** The list is that context in its own order (`EXTRA_CONTEXT_ORDERED` of :core, same value). */
         const val APP_CONTEXT_ORDERED_EXTRA = "dev.lelonio.square.CONTEXT_ORDERED"
+
+        /** How long the songs of an [enqueue] have to leave: whoever asked is waiting to say how it went. */
+        const val ADD_ANSWER_MS = 5_000L
 
         private const val APP_CONTEXT_LABEL_EXTRA = "dev.lelonio.square.CONTEXT_LABEL"
 

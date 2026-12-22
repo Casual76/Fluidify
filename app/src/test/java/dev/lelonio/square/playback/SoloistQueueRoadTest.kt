@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package dev.lelonio.square.playback
+
+import android.app.Application
+import android.os.Bundle
+import android.os.Looper
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaController
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import dev.lelonio.square.data.AccountLocalDataFixture
+import dev.lelonio.square.playback.soloist.MemorySoloistKeyStore
+import dev.lelonio.square.playback.soloist.SoloistAnnouncer
+import dev.lelonio.square.playback.soloist.SoloistBuildStore
+import dev.lelonio.square.playback.soloist.SoloistChannel
+import dev.lelonio.square.playback.soloist.SoloistDiagnostics
+import dev.lelonio.square.playback.soloist.SoloistEngine
+import dev.lelonio.square.playback.soloist.SoloistHost
+import dev.lelonio.square.playback.soloist.SoloistPlayer
+import dev.lelonio.square.playback.soloist.SoloistProcess
+import dev.lelonio.square.playback.soloist.SoloistQuality
+import dev.lelonio.square.playback.soloist.SoloistRemotePolicy
+import java.io.File
+import java.io.PipedInputStream
+import java.io.PipedOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
+
+/**
+ * The queue with Soloist, down the road the app takes: a [MediaController], the session with [MediaBrowseTree], and
+ * the real [SoloistPlayer] on a fake process and socket.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, manifest = Config.NONE, sdk = [35])
+@LooperMode(LooperMode.Mode.PAUSED)
+@UnstableApi
+@OptIn(ExperimentalCoroutinesApi::class)
+class SoloistQueueRoadTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private fun song(id: String, extras: Bundle? = null) = MediaItem.Builder().setMediaId("spotify:track:$id").setUri("spotify:track:$id")
+        .setMediaMetadata(MediaMetadata.Builder().setTitle("Song $id").setExtras(extras).build()).build()
+
+    private inner class Rig : AutoCloseable {
+        private val looper = Looper.getMainLooper()
+        private val scope = TestScope()
+        private val treeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        private lateinit var hear: (String) -> Unit
+        private lateinit var closed: (Throwable?) -> Unit
+        private val logFinished = CountDownLatch(1)
+        val sent = mutableListOf<String>()
+        /** The channel stops taking messages after this many. */
+        var takes = Int.MAX_VALUE
+        val engine: SoloistEngine
+        val player: SoloistPlayer
+        private val session: MediaLibrarySession
+        val controller: MediaController
+
+        init {
+            val home = folder.newFolder()
+            val build = File(home, "build").apply { writeText("test build") }
+            val store = SoloistBuildStore(home)
+            store.install(build, SoloistBuildStore.sha256(build), null)
+            File(home, "engine.json").writeText("""{"paired":true,"owner":"$OWNER"}""")
+            engine = SoloistEngine(
+                host = Host(home), keys = MemorySoloistKeyStore(), store = store,
+                launcher = { Process() },
+                connector = { _, onText, onClosed ->
+                    hear = onText
+                    closed = onClosed
+                    object : SoloistChannel {
+                        override fun send(text: String): Boolean {
+                            if (takes <= 0) return false
+                            if ("add_to_queue" in text) takes--
+                            return sent.add(text)
+                        }
+                        override fun close() = Unit
+                    }
+                },
+                announcer = object : SoloistAnnouncer {
+                    override fun announce(name: String, port: Int, path: String) = Unit
+                    override fun withdraw() = Unit
+                },
+                strays = { 0 }, diagnostics = SoloistDiagnostics(), scope = scope,
+                background = { name, work ->
+                    if (name == "soloist-log") kotlin.concurrent.thread(isDaemon = true) {
+                        try { work() } finally { logFinished.countDown() }
+                    } else work()
+                },
+            )
+            assertTrue(runBlocking { engine.setKey("fixture-key") { true } })
+            engine.start()
+            scope.runCurrent()
+            val timeout = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (engine.status.value.deviceId == null) {
+                check(System.nanoTime() < timeout) { "Soloist did not read the test process log" }
+                Thread.sleep(5)
+            }
+            hear(AUTH)
+            player = SoloistPlayer(looper, engine, audio = null, sender = { true }, io = scope)
+            val context = RuntimeEnvironment.getApplication()
+            val fixture = AccountLocalDataFixture().also { runBlocking { it.connect() } }
+            val tree = MediaBrowseTree(context, treeScope, object : SessionLikedTracks {
+                override suspend fun isLiked(uri: String) = false
+                override suspend fun set(uri: String, liked: Boolean) = Unit
+            }, fixture.accounts)
+            session = MediaLibrarySession.Builder(context, player, tree).setId(java.util.UUID.randomUUID().toString()).build()
+            controller = await(MediaController.Builder(context, session.token).buildAsync())
+        }
+
+        fun settle() = repeat(8) { scope.runCurrent(); shadowOf(looper).idle() }
+
+        fun <T> await(future: com.google.common.util.concurrent.ListenableFuture<T>): T {
+            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (!future.isDone && System.nanoTime() < until) settle()
+            return future.get(1, TimeUnit.SECONDS)
+        }
+
+        fun says(json: String) { hear(json); settle() }
+        fun disconnect() { closed(null); settle(); assertTrue(engine.status.value.reconnecting) }
+        fun ids() = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId.substringAfterLast(':') }
+        fun added() = sent.filter { "add_to_queue" in it }.map { it.substringAfter("spotify:track:").substringBefore('"') }
+
+        /** The list Soloist itself is playing, chosen elsewhere: it tells the first ten rows to come. */
+        fun itsOwnList(rows: List<String>) = says("""{"type":"queue_changed","upcoming":[""" + rows.take(10).joinToString(",") {
+            """{"item":{"uri":"spotify:track:$it"},"source":"context","uid":"u$it"}"""
+        } + "]}")
+
+        fun enqueue(items: List<MediaItem>): SessionResult = await(controller.sendCustomCommand(
+            SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY), i06QueueArgs(items)))
+
+        override fun close() {
+            controller.release()
+            session.release()
+            player.release()
+            engine.stop(force = true)
+            treeScope.cancel()
+            logFinished.await(5, TimeUnit.SECONDS)
+        }
+    }
+
+    /**
+     * CB-3: an album of fourteen while Soloist plays a list of its own. All fourteen went, Soloist names ten, and
+     * the app said it could not add them: whoever tried again had them twice.
+     */
+    @Test fun anAlbumLongerThanWhatSoloistTellsIsAddedWhenAllOfItWasTaken() = Rig().use { rig ->
+        rig.says(PLAYING)
+        rig.itsOwnList((1..6).map { "c$it" })
+        rig.sent.clear()
+        val album = (1..14).map { "a$it" }
+
+        val answer = rig.enqueue(album.map(::song))
+
+        assertEquals(album, rig.added())
+        assertEquals(SessionResult.RESULT_SUCCESS, answer.resultCode)
+    }
+
+    private class Process : SoloistProcess {
+        override val output = PipedInputStream()
+        private val writer = PipedOutputStream(output)
+        private val gone = CountDownLatch(1)
+
+        init {
+            writer.write("""
+                I [session] logged in as alice
+                I [ws] websocket server listening on 127.0.0.1:39001
+                I [connect] device_id=0123456789abcdef
+                """.trimIndent().plus("\n").toByteArray())
+        }
+
+        override val pid = 1234
+        override fun isAlive() = gone.count != 0L
+        override fun waitFor(): Int = 0.also { gone.await() }
+        override fun waitFor(ms: Long) = gone.await(ms, TimeUnit.MILLISECONDS)
+        override fun terminate() = kill()
+        override fun kill() {
+            writer.close()
+            gone.countDown()
+        }
+    }
+
+    private class Host(override val home: File) : SoloistHost {
+        override val nativeDir get() = home
+        override val tmpDir get() = home
+        override val testBuild = true
+        override fun openAudio(): File? = null
+        override fun closeAudio() = Unit
+        override fun supported() = true
+        override fun wanted() = true
+        override fun online() = true
+        override fun deviceName() = "Test"
+        override fun appUsername() = "alice"
+        override fun prepareRuntime() = Unit
+        override fun writeResolver() = Unit
+        override fun quality() = SoloistQuality.LOSSLESS
+        override fun normalize() = false
+        override fun freeBytes() = Long.MAX_VALUE
+        override fun policy() = SoloistRemotePolicy.NONE
+    }
+
+    private companion object {
+        val OWNER = java.security.MessageDigest.getInstance("SHA-256").digest("alice".toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        const val AUTH = """{"type":"auth_state","logged_in":true,"is_active":true}"""
+        const val PLAYING = """{"type":"playback_state","status":"playing","item":{"uri":"spotify:track:one","name":"One"}}"""
+    }
+}

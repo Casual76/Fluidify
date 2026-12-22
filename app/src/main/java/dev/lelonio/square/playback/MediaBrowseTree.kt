@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -943,6 +944,13 @@ class MediaBrowseTree private constructor(
                     confirmation = if (remote != null) {
                         // The other device takes one song at a time, and keeps the order they come in.
                         { remote.await() && uris.drop(1).all { onRemote(it)?.await() == true } }
+                    } else if (!start && backend is dev.lelonio.square.playback.soloist.SoloistPlayer) {
+                        val count = accounts.use(access) {
+                            requirePlaybackRequest(access, requested, revision)
+                            backend.enqueue(items)
+                        }
+                        // A little more than the songs have to leave in.
+                        suspend { (withTimeoutOrNull(dev.lelonio.square.playback.soloist.SoloistPlayer.ADD_ANSWER_MS + 1_000) { count.await() } ?: 0) == uris.size }
                     } else {
                         i06ObserveQueueAddition(target, uris, startsNewQueue = start, insert = ::insert)
                     }
