@@ -48,6 +48,8 @@ interface MediaRuntimeEnvironment {
     fun readPhoneVolume(): PhoneStreamVolume? = null
     /** Reread and reject changed domain/range or lost authority immediately before platform write. */
     fun writePhoneVolume(expected: PhoneStreamVolume, value: Int): Boolean = false
+    /** Someone else is playing media on this phone right now, known without any special access. */
+    fun otherMediaPlaying(): Boolean = false
     /** Outlives the session, the port and the process; bound to the pair of this session. */
     fun recallLoweredVolume(): LoweredVolume? = null
     fun rememberLoweredVolume(value: LoweredVolume?) {}
@@ -338,6 +340,11 @@ class MediaRuntimeCore(
             // refresh may revoke the lease on account/route/permission/target/override change.
             if (c == null || !allowed(c) || c.target != effect.target ||
                 effect.lease != coordinator.status().lease || effect.id in cancelledEffects) { coordinator.onDispatched(effect, false, input); return@post }
+            // Our music was paused by us; whatever plays now was started by the person meanwhile. A
+            // resume is spent by its attempt, so it cannot start later over it either.
+            if (effect.action == MediaAction.PLAY && runCatching { environment.otherMediaPlaying() }.getOrDefault(false)) {
+                coordinator.onDispatched(effect, false, input); publishRetention(); return@post
+            }
             if (effect.action == MediaAction.SET_VOLUME && c.foreignDuckActive) { coordinator.onDispatched(effect, false, input); return@post }
             val accepted = environment.execute(effect.target, effect.action, effect.volume, effect.id)
             trace.observe(QualificationEvent(QualificationStep.MEDIA_RESULT, QualificationPhase.UNCONFIRMED,

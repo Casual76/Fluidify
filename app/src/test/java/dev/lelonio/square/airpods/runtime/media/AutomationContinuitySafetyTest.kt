@@ -54,6 +54,8 @@ class AutomationContinuitySafetyTest {
             observer = changed
             return Closeable { if (observer === changed) observer = null }
         }
+        var othersPlay = false
+        override fun otherMediaPlaying() = othersPlay
         // Outlives the core, like the file of the real environment.
         var remembered: LoweredVolume? = null
         override fun recallLoweredVolume() = remembered
@@ -512,6 +514,22 @@ class AutomationContinuitySafetyTest {
             r.env.main = r.env.main.copy(callActive = false); r.env.facts = r.env.facts.copy(callActive = false)
             r.observe()
             assertEquals(listOf(4, 10), r.volumes())
+        }
+    }
+
+    // R-6: no special access is needed to hear that something else is on.
+    @Test fun ourMusicNeverResumesOverAnotherApp() {
+        for (external in listOf(false, true)) for (conversation in listOf(false, true)) {
+            val r = Rig(external, enabled.copy(conversationPause = true))
+            r.core.ear(EarState.BOTH)
+            if (conversation) r.core.conversation(true) else r.core.ear(EarState.NONE)
+            r.queue.drain()
+            assertEquals(listOf(MediaAction.PAUSE), r.actions())
+            r.env.othersPlay = true
+            if (conversation) r.core.conversation(false) else r.core.ear(EarState.BOTH)
+            r.queue.drain()
+            r.env.othersPlay = false; r.observe(); r.step(300)
+            assertEquals("nor later, once it stops", listOf(MediaAction.PAUSE), r.actions())
         }
     }
 

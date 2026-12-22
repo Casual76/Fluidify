@@ -137,6 +137,13 @@ class AndroidMediaEnvironment(context: Context, private val local: LocalAirPodsM
             .getOrDefault(false)
     }
 
+    /** Asked only while the player we would resume is paused: an active player is another app's.
+     * Android names no app here. The usage keeps sounds of the system and of the keyboard out. */
+    override fun otherMediaPlaying(): Boolean = audio.isMusicActive && audio.activePlaybackConfigurations.any {
+        it.audioAttributes.usage in setOf(android.media.AudioAttributes.USAGE_MEDIA,
+            android.media.AudioAttributes.USAGE_GAME, android.media.AudioAttributes.USAGE_UNKNOWN)
+    }
+
     override fun musicOnPair(): Boolean {
         val selected = pair ?: return false
         if (!bluetoothGranted()) return false
