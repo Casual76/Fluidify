@@ -2143,6 +2143,10 @@ struct Playing {
     duration_ms: u32,
     started_at: u128,
     reason_start: &'static str,
+    /// Its end has been said, a crossfade early: whatever closes this listen
+    /// from here on, the track was heard to its end. Closed at the real one
+    /// when no other track follows, or a pause in between was a second listen.
+    ending: bool,
 }
 
 impl History {
@@ -2230,6 +2234,9 @@ impl History {
             PlayerEvent::PositionChanged { position_ms, .. }
             | PlayerEvent::Seeked { position_ms, .. } => {
                 if let Some(playing) = self.current.as_mut() {
+                    if matches!(event, PlayerEvent::Seeked { .. }) && *position_ms < playing.position_ms {
+                        playing.ending = false;
+                    }
                     playing.position_ms = *position_ms;
                 }
                 // Once a second, which is what this event arrives at.
@@ -2259,13 +2266,26 @@ impl History {
                     .current
                     .as_ref()
                     .map(|playing| {
-                        playing.duration_ms > 0
-                            && playing.position_ms + END_MARGIN_MS >= playing.duration_ms
+                        playing.ending
+                            || playing.duration_ms > 0
+                                && playing.position_ms + END_MARGIN_MS >= playing.duration_ms
                     })
                     .unwrap_or(false);
                 if !at_end {
                     self.finish(EndReason::EndPlay);
                 }
+            }
+
+            // About to give way to the next, or to play on if there is none.
+            PlayerEvent::EndOfTrack { early: true, .. } => {
+                if let Some(playing) = self.current.as_mut() {
+                    playing.ending = true;
+                }
+            }
+            PlayerEvent::Loading { track_id, .. }
+                if self.current.as_ref().is_some_and(|playing| playing.ending && playing.uri != uri_string(track_id)) =>
+            {
+                self.finish(EndReason::TrackDone)
             }
 
             // Ran to the end: the one that counts as a full listen.
@@ -2279,7 +2299,8 @@ impl History {
         if let Some(playing) = self.current.as_ref() {
             // Un-pausing and seeking both arrive as `Playing` on a track that is
             // already open, and neither is a new listen.
-            if playing.uri == uri {
+            // Unless its end had been said and it starts over.
+            if playing.uri == uri && !(playing.ending && position_ms < playing.position_ms) {
                 if let Some(playing) = self.current.as_mut() {
                     playing.position_ms = position_ms;
                 }
@@ -2323,6 +2344,7 @@ impl History {
             duration_ms,
             started_at: events::now_ms(),
             reason_start: "playbtn",
+            ending: false,
         });
         self.remember();
     }
@@ -2350,6 +2372,7 @@ impl History {
         let Some(playing) = self.current.take() else {
             return;
         };
+        let reason = if playing.ending { EndReason::TrackDone } else { reason };
         // A stretch too short to have been listened to at all — a pause landing
         // in the same instant as the start, a track that failed to open.
         if playing.position_ms.saturating_sub(playing.start_ms) < MIN_LISTEN_MS
@@ -3774,6 +3797,62 @@ mod tests {
 
     fn uris(n: usize) -> Vec<String> {
         (0..n).map(|i| format!("spotify:track:{i}")).collect()
+    }
+
+    /// What went to the account of a run of events, as (first ms, last ms, why it ended).
+    fn listens(events: impl FnOnce(&str) -> Vec<PlayerEvent>) -> Vec<(u32, u32, String)> {
+        let dir = std::env::temp_dir().join(format!("fluidify-listens-{}", events::random_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let network = NetworkLease::denied();
+        let mut history = History::new(
+            Session::new_with_network(SessionConfig::default(), None, network), dir.to_str().unwrap().into());
+        let song = "spotify:track:0000000000000000000001";
+        history.durations.insert(song.into(), 200_000);
+        for event in events(song) {
+            history.observe(&event);
+        }
+        let sent = std::fs::read_to_string(dir.join("listen-outbox")).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(dir);
+        sent.lines().map(|line| {
+            let part: Vec<&str> = line.split('\t').collect();
+            (part[3].parse().unwrap(), part[4].parse().unwrap(), part[7].to_string())
+        }).collect()
+    }
+
+    /// B-14: a pause in the last seconds of the last song, after its end was
+    /// said early, was a second listen of a few seconds.
+    #[tokio::test]
+    async fn a_song_whose_end_was_said_early_is_one_listen() {
+        let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        CONNECTED.store(false, Ordering::SeqCst);
+        SOLOIST_OWNS.store(false, Ordering::SeqCst);
+        let id = |uri: &str| SpotifyUri::from_uri(uri).unwrap();
+        let playing = |uri: &str, at| PlayerEvent::Playing { play_request_id: 1, track_id: id(uri), position_ms: at };
+        let end = |uri: &str, early| PlayerEvent::EndOfTrack { play_request_id: 1, track_id: id(uri), early };
+        let at = |uri: &str, at| PlayerEvent::PositionChanged { play_request_id: 1, track_id: id(uri), position_ms: at };
+        let whole = vec![(0, 200_000, "trackdone".to_string())];
+
+        assert_eq!(listens(|song| vec![
+            playing(song, 0), at(song, 194_000), end(song, true),
+            PlayerEvent::Paused { play_request_id: 1, track_id: id(song), position_ms: 196_000 },
+            playing(song, 196_000), at(song, 199_000), end(song, false),
+        ]), whole, "paused in its last seconds");
+        // With another song coming, the early end is the end: one listen each.
+        let other = "spotify:track:0000000000000000000002";
+        assert_eq!(listens(|song| vec![
+            playing(song, 0), at(song, 194_000), end(song, true), playing(other, 0),
+        ]), whole, "given way to the next");
+        // On repeat every round is a listen of its own.
+        assert_eq!(listens(|song| vec![
+            playing(song, 0), at(song, 194_000), end(song, true), end(song, false),
+            playing(song, 0), at(song, 60_000), PlayerEvent::Stopped { play_request_id: 1, track_id: id(song) },
+        ]), [whole[0].clone(), (0, 60_000, "endplay".into())], "on repeat");
+        // Taken back from the last seconds, it is not at its end any more.
+        assert_eq!(listens(|song| vec![
+            playing(song, 0), at(song, 194_000), end(song, true),
+            PlayerEvent::Seeked { play_request_id: 1, track_id: id(song), position_ms: 30_000 }, at(song, 40_000),
+            PlayerEvent::Paused { play_request_id: 1, track_id: id(song), position_ms: 40_000 },
+        ]), [(0, 40_000, "endplay".to_string())], "sought back");
     }
 
     #[test]
