@@ -17,7 +17,7 @@ cartella sotto `app/src/test`.
 | Pressione lunga | Libreria e brani | anche Home, risultati di Cerca, ricerche recenti, artisti in Libreria, dischi nella pagina artista |
 | «Condividi» e «Copia link» | lo stesso nome per due cose diverse | «Condividi» apre il foglio di Android, «Copia link» copia e lo dice |
 | Rinomina ed Elimina | su qualunque cosa della Libreria, e spesso non facevano niente | solo sulle playlist proprie |
-| Playlist altrui | «Elimina» | «Rimuovi dalla libreria», con «Annulla» |
+| Playlist altrui | «Elimina» | «Togli dalla libreria», con «Annulla» |
 | Brano già scaricato con la sua playlist | «Scarica» | «Tieni anche da solo» |
 
 **Per il lavoro sulla grafica.** Il «…» su tutte le righe dei brani si mette con `TrackMenuButton`
@@ -42,7 +42,7 @@ Prove: `ui/components/CollectionContextActionsTest`, `ui/search/SearchLongPressT
 | F-13 | Annullare un nuovo accesso con la chiave cancellava quello buono | Resta in uso quello di prima, se è dello stesso account e della stessa chiave, finché il nuovo non riesce | `auth/WebApiAccount.kt`, `ui/MainViewModel.kt` | `auth/I10WebApiIdentityTest` |
 | F-14, G1-06, G3-03, G3-21 | «Esci» accanto a «Riprova», subito e senza chiedere | In Home e Libreria c'è «Impostazioni»; in Impostazioni «Esci» e «Scollega» chiedono e dicono che cosa si perde | `ui/home`, `ui/library`, `ui/settings` | `ui/TransientSettingsEntryTest`, `ui/settings/AskedActionsUiTest`, `SettingsPagesUiTest` |
 | G3-04 | «Tieni sull'orologio» spento cancellava subito i brani | Se l'orologio ne ha già, chiede, con il dialogo dei download | `ui/MainViewModel.kt`, `ui/RootMenus.kt` | `ui/settings/AskedActionsUiTest` (la regola) |
-| F-15 | Togliere dalla coda e cancellare le ricerche: per sempre | Subito, con «Annulla». Il brano torna al suo posto anche se la coda è andata avanti | `playback/DisplayedPlaybackQueue.kt`, `ui/search/HistoryRemoval.kt` | `playback/PlaybackCoherenceTest`, `ui/search/SearchHistoryUiTest` |
+| F-15 | Togliere dalla coda e cancellare le ricerche: per sempre | Subito, con «Annulla». Il brano torna al suo posto anche se la coda è andata avanti (limiti sotto, CB-2) | `playback/QueuePutBack.kt`, `ui/search/HistoryRemoval.kt` | `playback/QueuePutBackTest`, `playback/SoloistQueueRoadTest`, `ui/search/SearchHistoryUiTest` |
 | F-16 | Senza rete, «controlla il link» | Il link sbagliato e la rete assente hanno due frasi | `ui/MainViewModel.kt`, `ui/components/FriendsPanel.kt` | `ui/player/DeviceAndJamWordsTest` |
 | F-19 | Due sezioni «Qualità audio» con Soloist | La seconda è «Qualità del player di Fluidify» | `ui/settings/SettingsScreen.kt` | senza prova |
 | F-20 | Toccando Casuale, dalla notifica spariva Radio | Ogni comando ridisegna i tasti giusti per chi li mostra | `playback/MediaBrowseTree.kt` | `playback/MediaBrowseTreeTrustTest` |
@@ -76,12 +76,13 @@ Prima di togliere ho cercato chi poteva ancora attivare i tre effetti:
 
 Adesso quel comando non è offerto a nessuno, e i lettori per file del telefono e video rispondono sempre con la
 velocità normale. Tolti: la sezione, `EffectQualityStore`, `Stretcher`, `BungeeAudioProcessor`, `PlayerReverb`,
-`ReverbTuning`, velocità, tono e riverbero in `AudioEffects` e `AudioOutput`, tre parametri di `LibrespotPlayer`, il
-permesso `MODIFY_AUDIO_SETTINGS`, `stretch.cpp`, il compito `fetchBungee` e i sorgenti in `native-dsp`. Restano il
-karaoke, la luce e il piccolo pezzo nativo delle AirPods.
+`ReverbTuning`, velocità, tono e riverbero in `AudioEffects` e `AudioOutput`, tre parametri di `LibrespotPlayer`,
+`stretch.cpp`, il compito `fetchBungee` e i sorgenti in `native-dsp`. Restano il
+karaoke, la luce e il piccolo pezzo nativo delle AirPods. Il permesso `MODIFY_AUDIO_SETTINGS` resta: serve a Soloist
+(CB-1).
 
 Quattro controlli in `PlaybackCoherenceTest` e `I04PlaybackIntentRegressionTest` guardavano un avviso che serviva solo al
-riverbero: tolti con lui. Le stesse prove controllano ancora che la musica si fermi e riparta.
+riverbero: tolti con lui. La prova del tasto Pausa della playlist controlla ora che il tocco arrivi al motore.
 
 ## Scelte fatte
 
@@ -90,9 +91,44 @@ riverbero: tolti con lui. Le stesse prove controllano ancora che la musica si fe
 - **Artisti senza «Fissa»**: in Libreria stanno in uno scaffale loro, in ordine di nome.
 - **Niente voci a caso**: se l'app non sa ancora se una playlist è tua o salvata, la voce che dipende da quello non c'è.
 - **Scarica artista**: se anche un solo album non si legge, non propone più un download incompleto e lo dice.
-- **Coda di un altro dispositivo**: i brani partono uno alla volta, in ordine. «Annulla» lì rimette il brano come
-  prossimo, non al posto esatto: è quello che Spotify permette.
+- **Coda di un altro dispositivo**: i brani partono uno alla volta, in ordine. «Annulla» lì rimette il brano fra quelli
+  messi in coda a mano, non al posto esatto, e l'app lo dice: è quello che Spotify permette.
 - **Jam**: la frase compare solo nelle versioni che contengono Soloist.
+
+## Dopo la prima revisione (22 dicembre)
+
+| Voce | Adesso | Dove | Prova |
+|---|---|---|---|
+| CA-1 | «Esci» c'è sempre quando si è dentro, anche con la Libreria non caricata. Se non si è dentro, la pagina d'errore offre «Accedi con Spotify» | `ui/settings/SettingsScreen.kt`, `ui/home`, `ui/library` | `ui/settings/SettingsPagesUiTest`, `ui/TransientSettingsEntryTest` |
+| CA-2 | Togliere e aggiungere alla libreria muove solo la riga. «Annulla» la rimette dov'era, anche durante una rilettura lenta, e solo sullo stesso account | `ui/playlist/LibraryKeeping.kt`, `KeptItems.kt`, `PlaylistEdits.kt` | `ui/playlist/LibraryKeepingTest`, `ui/LibraryChangeTest` |
+| CA-3, CA-4 | Un elenco non ancora letto non fa dire «Aggiungi». Scollegare la chiave non svuota album e artisti. La pagina e la Libreria hanno lo stesso menu | `ui/components/CollectionContextActions.kt`, `ui/MainViewModel.kt` | `ui/components/CollectionContextActionsTest` |
+| CA-5 | Niente «Condividi» sulle raccolte dell'app | `ui/library/PlaylistScreen.kt` | `ui/library/PlaylistAnswersUiTest` |
+| CA-6 | «Cancella» le ricerche si scrive quando l'app va dietro | `ui/search/HistoryRemoval.kt` | `ui/search/SearchHistoryUiTest` |
+| CA-7 | L'avviso della Libreria chiede la chiave solo se l'elenco non è arrivato. I dispositivi si aggiornano dal motore. L'orologio elenca album e artisti senza chiave | `ui/library/LibraryScreen.kt`, `ui/player/ConnectRefreshState.kt`, `wear/WearLibrarySource.kt` | `ui/library/I09CollectionSearchUiTest`, `ui/player/ConnectRefreshTest`, `wear/WearLibraryArtistTest` |
+| CA-8, 9, 10, 13 | Frasi: che cosa si perde uscendo, brano non scaricato, link che non si apre, permessi dell'accesso | `strings_coerenza.xml` | |
+| CA-11, CA-12 | Il decoder è una TV. L'avviso AirPods sulla versione non si tocca più | `ui/player/DevicePicker.kt`, `ui/airpods/AirPodsMainPage.kt` | `ui/player/DeviceAndJamWordsTest`, `ui/airpods/AirPodsSetupWayTest` |
+| CA-14 | Sotto Android 13 la notifica dei download e i messaggi seguono la lingua dell'app | `SquareApplication.kt`, `download/DownloadService.kt` | `download/DownloadWordsTest` |
+
+## Dopo la seconda revisione (22 dicembre)
+
+| Voce | Adesso | Dove | Prova |
+|---|---|---|---|
+| CB-1 | Torna `MODIFY_AUDIO_SETTINGS`: senza, Soloist perde l'uscita «bit-perfect» verso i DAC USB e la release non si costruisce | `AndroidManifest.xml` | `ManifestPermissionsTest`, `checkReleaseManifestComponents` |
+| CB-2 | «Annulla» nella coda è un comando del servizio: aggiunge e sposta sul lettore vero, e risponde se il brano è al suo posto, altrove, non adesso (con «Riprova») o se la coda è un'altra | `playback/QueuePutBack.kt`, `playback/MediaBrowseTree.kt` | `playback/QueuePutBackTest`, `playback/SoloistQueueRoadTest` |
+| CB-3 | Con la lista di Soloist contano i brani presi dal suo canale, non le dieci righe che racconta | `SoloistPlayer.enqueue` | `playback/SoloistQueueRoadTest` |
+| CB-4 | «Aggiunti 4 brani su 14», con «Riprova» che riprende dal quinto. L'aggiunta si ferma prima che scada l'attesa | `playback/I06PlaybackIngress.kt`, `ui/MainActivity.kt` | `playback/I06MediaBrowseIngressTest`, `ui/AppNoticesTest` |
+| CB-5 | Un accesso riuscito spegne «Sessione scaduta» | `ui/MainViewModel.kt` | senza prova |
+| CB-6 | Aperta di nuovo la stessa playlist, «Annulla» non rimette il brano una seconda volta | `playback/QueuePutBack.kt` | `playback/QueuePutBackTest` |
+| CB-7 | «Rimuovi tutti i download»: prima si svuotano gli elenchi, poi si spegne l'interruttore, poi si ferma la coda e si cancellano i file | `download/RemoveAllDownloads.kt` | `download/RemoveAllDownloadsTest` |
+| CB-8 | «Aggiungi alla coda» risponde anche se l'app va dietro o l'account non è pronto | `playback/I06PlaybackIntents.kt`, `ui/MainActivity.kt` | `playback/I06PlaybackIntentsTest`, `I06MediaBrowseIngressTest` |
+| CB-10 | README e pagina della release non parlano più di velocità, tono, riverbero e Bungee | | |
+| Soloist che si ricollega | Togliere un brano dice «Non riuscito. Riprova.» | `playback/DisplayedPlaybackQueue.kt` | `playback/PlaybackCoherenceTest` |
+
+**Limiti di «Annulla» nella coda.**
+
+- **Soloist che suona una playlist o un album come tale**: tiene il suo ordine e rifiuta lo spostamento. Il brano torna
+  fra quelli messi in coda a mano, e l'app dice «è di nuovo in coda, ma non dov'era».
+- **Casuale acceso** (CB-9): il brano torna al suo posto, ma spegnendo Casuale si trova in fondo alla playlist.
 
 ## Lasciato ad altri
 
@@ -111,11 +147,12 @@ riverbero: tolti con lui. Le stesse prove controllano ancora che la musica si fe
 1. «…» e pressione lunga su un brano in Cerca, anche col telefono in orizzontale: stesse voci, tutte raggiungibili, e la
    scheda del brano accanto al menu.
 2. Pressione lunga su ogni tipo di tessera della Home: la tessera si solleva intera, senza tagliare gli angoli.
-3. Playlist altrui: «Rimuovi dalla libreria», poi «Annulla».
+3. Playlist altrui: «Togli dalla libreria», poi «Annulla».
 4. Aggiungere alla coda un brano, un album intero, e un album con la musica su un altro dispositivo.
 5. Togliere un brano dalla coda, lasciar finire quello in corso, poi «Annulla».
 6. Musica Spotify, file del telefono e video: suono normale dopo la rimozione di F-4, con pausa, salto e karaoke.
-7. Notifica: toccare Casuale, il tasto Radio resta.
+7. Notifica: dopo l'unione col lettore, Casuale e Ripeti (scelta di Alessio), anche dopo averli toccati.
+   Con un DAC USB e Soloist, un brano a 44,1 kHz: il DAC deve segnare 44,1.
 8. Scollegare e ricollegare la chiave, annullando a metà.
 9. Riquadro rapido AirPods: il nome della modalità cambia dopo il tocco.
 10. Guida iniziale senza accesso, in chiaro e in scuro.
@@ -133,6 +170,8 @@ Tutte dalla coda condivisa della VM, il 21 e 22 dicembre.
 | Pezzo nativo delle AirPods, compilazione dell'orologio, release ridotta con R8 | riuscita |
 | Riproduzione, AirPods, dati e Impostazioni, ripetute dopo l'ultima modifica al lettore | 1859 prove, tutte passate |
 | Rossa, in una copia a parte | 185 prove, 41 cadute, come doveva |
+| Dopo la prima revisione: classi nuove o toccate | 96 prove, 2 cadute per errore della prova; corrette, 9 passate su 9 |
+| Dopo la seconda revisione: classi nuove o toccate, `:wear`, `checkReleaseManifestComponents` | 320 prove, 1 caduta per errore della prova; corretta, 35 passate su 35 nelle due classi cambiate |
 
 **La corsa rossa.** Quasi tutte le prove nuove usano funzioni che prima non c'erano, quindi non si potevano eseguire sul
 codice di partenza. Ho rimesso il comportamento di prima sotto le funzioni nuove, una modifica per voce, e ho controllato
