@@ -2266,6 +2266,31 @@ class PlaybackServiceReviewTest {
         assertTrue("$handback", handback.none { "true" in it })
     }
 
+    /** 3. So is the headset pulled out, and another app that has taken the audio for good. */
+    @Test fun theHeadsetPulledOutWhileWaitingIsAPause() = stoppedWhileWaiting {
+        context.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+    }
+    @Test fun anotherAppsMusicWhileWaitingIsAPause() = stoppedWhileWaiting {
+        focusListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+    }
+
+    private fun stoppedWhileWaiting(stop: () -> Unit) = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(5, sounding = false)
+        assertWaiting()
+        stop()
+        main.idle()
+        assertFalse(front.playWhenReady)
+        assertNull(NetworkWait.missing.value)
+        networkIs(mobile)
+        pass(60, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertTrue("$handback", handback.none { "true" in it })
+        assertNull(requests.poll(100, TimeUnit.MILLISECONDS))
+    }
+
     /** 3. And so has a call: the music comes back when the call is over, not when the network does. */
     @Test fun aCallWhileWaitingForTheNetworkHoldsTheMusic() = leavingHome {
         networkIs(nothing)
@@ -2304,6 +2329,28 @@ class PlaybackServiceReviewTest {
         pass(20, sounding = false)
         assertSame(handoverDiagnostics(), local, front)
         assertEquals(listOf("load 1 true 70000"), handback)
+    }
+
+    /** A-2: a call, and an alarm after it. */
+    @Test fun oneInterruptionAfterAnotherDoesNotEndTheWait() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(3, sounding = false)
+        repeat(3) {
+            focusListener.let { listener ->
+                listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+                pass(20, sounding = false)
+                assertFalse(front.playWhenReady)
+                listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+            }
+            pass(3, sounding = false)
+            assertWaiting()
+        }
+        networkIs(mobile)
+        pass(20, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 1 true 70000", handback.last())
     }
 
     /** A-2: and a pause after the call is a pause. */
@@ -2453,6 +2500,8 @@ class PlaybackServiceReviewTest {
         local.onEvent("playing", tracks[1].uri, 0L)
         main.idle()
         assertEquals(tracks[1].uri, requests.poll(5, TimeUnit.SECONDS)?.let { it.uris[it.index] })
+    }
+
     /** A2-1: with no network, whatever stops the music for a moment, Soloist is asked for what it has in memory. */
     @Test fun pauseAndPlayInTheGapTakeUpTheMusicInMemory() = takenUpFromMemory {
         sessionPlayer.pause()
@@ -2806,6 +2855,35 @@ class PlaybackServiceReviewTest {
         ReflectionHelpers.setField(front, "verified", true)
     }
 
+    /** Next in the gap, to a song that is on the phone: at once. */
+    @Test fun nextInTheGapPlaysTheCopy() = leavingHome(setOf(2)) {
+        networkIs(nothing)
+        pass(5, sounding = true)
+        sessionPlayer.seekToNextMediaItem()
+        main.idle()
+        pass(1, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 2 true 0", handback.last())
+        assertTrue(local.isLocalPlaybackRequested)
+        assertNull(NetworkWait.missing.value)
+    }
+
+    /** Next in the gap, to one that is not: it is that one that waits, and that plays when the network is back. */
+    @Test fun nextInTheGapWaitsForTheSongAskedFor() = leavingHome {
+        networkIs(nothing)
+        pass(5, sounding = true)
+        inOrder()
+        sessionPlayer.seekToNextMediaItem()
+        main.idle()
+        pass(5, sounding = false)
+        assertWaiting()
+        assertEquals(tracks[2].uri, front.currentMediaItem!!.mediaId)
+        assertEquals(0L, front.currentPosition)
+        networkIs(mobile)
+        pass(2, sounding = false)
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS), ::handoverDiagnostics)
+        assertEquals(tracks[2].uri, request.uris[request.index])
+        assertEquals(0L, request.positionMs)
     }
 
     /** With a network there, a Soloist that goes silent for good does not take the music with it. */
