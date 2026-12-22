@@ -2,4 +2,5 @@
 <resources>
     <string name="airpods_ear_detection_pause_only">Pausiert die Wiedergabe, wenn du sie herausnimmst. Das Fortsetzen ist aus.</string>
     <string name="airpods_head_play_pause_note">Nach einer Pause kann die Geste zwei Minuten lang fortsetzen.</string>
+    <string name="airpods_model_unsupported">Dieses Kopfhörermodell wird noch nicht unterstützt.</string>
 </resources>

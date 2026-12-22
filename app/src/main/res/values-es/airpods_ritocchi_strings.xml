@@ -2,4 +2,5 @@
 <resources>
     <string name="airpods_ear_detection_pause_only">Pausa el audio cuando te los quitas. La reanudación está desactivada.</string>
     <string name="airpods_head_play_pause_note">Tras una pausa, el gesto puede reanudar durante dos minutos.</string>
+    <string name="airpods_model_unsupported">Este modelo de auriculares aún no es compatible.</string>
 </resources>

@@ -36,6 +36,7 @@ object AirPodsAndroidRuntime {
 enum class ControlChannelRecovery { NONE, WAITING, RECONNECTING }
 
 private const val AUDIO_MOVED = "AUDIO_MOVED_OTHER_DEVICE"
+private const val UNSUPPORTED_NOTICE_MS = 10 * 60_000L
 private const val TRACK_GAP_MS = 2_000L
 private const val PLAY_PAUSE_GRACE_MS = 120_000L
 /** After a failed control channel, while its audio link lives. */
@@ -110,6 +111,11 @@ class AirPodsAndroidController internal constructor(
     val companionRegistry = AndroidCompanionRegistry(context, facts)
     private val presenceRegistry = registryOverride ?: companionRegistry
     private val companion = CompanionObservationPolicy(Build.VERSION.SDK_INT, context.packageName, presenceRegistry)
+    private val unsupported = kotlinx.coroutines.channels.Channel<Long>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    /** A model that nobody here knows has just answered. Said once, by the app on screen or opened
+     * shortly after; kept in memory only, never a state of the pair. */
+    internal val unsupportedModels: Flow<Unit> = unsupported.receiveAsFlow()
+        .filter { SystemClock.elapsedRealtime() - it in 0 until UNSUPPORTED_NOTICE_MS }.map { }
     private val lifetimes = ConnectionLifetimes()
     private var lastProbe: PairAddress? = null
     private val gate = AirPodsStartGate(store, exitHistoryOverride ?: AndroidExitHistoryProvider(context), RuntimeClock { System.currentTimeMillis() },
@@ -2079,11 +2085,17 @@ class AirPodsAndroidController internal constructor(
             scope.launch {
                 var mediaStarted = false
                 var verifiedSetup = false
+                var unsupportedTold = false
                 repository.state.collect { s ->
                     diagnostics.record(DiagnosticKind.STAGE, s.stage)
                     if (!sessionCurrent(a)) return@collect
                     advanceBootstrap(s.stage)
                     val identity = s.identityReceived?.takeIf { it.generation == s.generation }?.value
+                    if (identity?.recognized == false && !unsupportedTold &&
+                        (discovering && !verifiedSetup || a.purpose == ConnectionPurpose.VERIFICATION_ONLY)) {
+                        unsupportedTold = true
+                        unsupported.trySend(SystemClock.elapsedRealtime())
+                    }
                     if (discovering && !verifiedSetup && identity?.recognized == false) {
                         synchronized(gate) {
                             if (ticket !== a) return@collect
