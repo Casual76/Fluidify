@@ -199,7 +199,9 @@ fn a_refused_song_costs_no_repeats_and_a_lost_one_does() {
     for refusal in [MetadataError::ExplicitContentFiltered, MetadataError::NonPlayable, MetadataError::InvalidDuration(0)] {
         assert!(refused_by_the_catalogue(&Error::unavailable(refusal)));
     }
-    for lost in [Error::unavailable(MetadataError::Empty), Error::unavailable("the server is down"),
+    // C-7: a song taken out of the catalogue.
+    assert!(refused_by_the_catalogue(&librespot_core::spclient::SpClientError::NotFound.into()));
+    for lost in [Error::unavailable(MetadataError::Empty), librespot_core::spclient::SpClientError::ExpectedEntry("data").into(), Error::unavailable("the server is down"),
         Error::deadline_exceeded("no answer"), Error::permission_denied("403"), AudioKeyError::Timeout.into()] {
         assert!(!refused_by_the_catalogue(&lost), "{lost}");
     }

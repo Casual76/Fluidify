@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use librespot_core::Error;
+use librespot_core::{Error, spclient::SpClientError};
 use librespot_metadata::MetadataError;
 
 /// How many times a failed load is tried again before the track is called
@@ -74,7 +74,7 @@ pub fn refused_by_the_catalogue(error: &Error) -> bool {
                 | MetadataError::NonPlayable
                 | MetadataError::InvalidDuration(_)
         )
-    )
+    ) || matches!(error.error.downcast_ref::<SpClientError>(), Some(SpClientError::NotFound))
 }
 
 /// What one of the `alternatives` of a song without files of its own answered.

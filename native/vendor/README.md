@@ -154,6 +154,15 @@ accounts (librespot#1649), and for those waiting a few minutes is the wrong
 advice. `native/src/engine.rs` hands the report to the app as a `key_refused`
 event (0 over, 1 refused, 2 the account's).
 
+#### 10. `src/spclient.rs` — a song that is not there is an answer
+
+Fluidify (C-7, 22/12). `get_metadata` threw the status of the item away, so a
+song taken out of the catalogue came back as an entry that was expected and
+missing, which is what a bad network gives, and was asked for again and again.
+A 404 in the item's own header is now `SpClientError::NotFound`, and
+`librespot-playback/src/load_failure.rs` counts it among the refusals. What
+Spotify really answers for such a song has not been seen live.
+
 ### Maintenance
 
 Re-apply this patch when bumping `librespot-core`. If the whole file is replaced,

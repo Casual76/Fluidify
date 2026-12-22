@@ -71,6 +71,9 @@ pub enum SpClientError {
     NoData,
     #[error("expected an entry to exist in {0}")]
     ExpectedEntry(&'static str),
+    /// LOCAL PATCH (Fluidify): Spotify answered, and has no such item.
+    #[error("404, the item was not found")]
+    NotFound,
 }
 
 impl From<SpClientError> for Error {
@@ -650,6 +653,12 @@ impl SpClient {
             .extension_data
             .pop()
             .ok_or(SpClientError::ExpectedEntry("extension_data"))?;
+
+        // LOCAL PATCH: a song taken out of the catalogue is an answer, not a
+        // missing one, which is asked for again and again (C-7).
+        if data.header.status_code == 404 {
+            return Err(SpClientError::NotFound.into());
+        }
 
         match data.extension_data.take() {
             None => Err(SpClientError::ExpectedEntry("data").into()),
