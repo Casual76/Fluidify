@@ -128,7 +128,12 @@ internal fun auraLight(light: Boolean, colour: Color, pages: List<Color>): Color
     return quietLight(light, own.copy(l = own.l + if (light) -AuraStep else AuraStep).toSrgbInGamut())
 }
 
-/** How far a lamp has to be from the page to be seen moving on it, at the half strength it is painted at. OKLab. */
+/**
+ * How far a lamp has to be from the page to be seen moving on it, at the half strength it is painted at. OKLab.
+ *
+ * **The one number to change for an aura that stays still** behind a sleeve all of one colour, as it did: zero.
+ * Alessio's to choose, on `scelte-alessio/aura.png` (LETTORE-21-12.md).
+ */
 internal const val AuraSeen = 0.10f
 private const val AuraStep = 0.16f
 

@@ -236,6 +236,6 @@ internal fun actionAccent(word: Boolean = false): Color {
             else TabSelectionAccent.of(null, own, dark) ?: own
         if (hue == own && picture == null) own
         else dev.lelonio.square.ui.theme.readableColor(hue, on,
-            if (word) dev.lelonio.square.ui.theme.ReadableContrast else dev.lelonio.square.ui.theme.ShapeContrast)
+            if (word) dev.lelonio.square.ui.theme.CoverWordContrast else dev.lelonio.square.ui.theme.ShapeContrast)
     }
 }

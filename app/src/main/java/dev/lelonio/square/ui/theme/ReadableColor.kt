@@ -21,6 +21,13 @@ internal const val ReadableContrast = 4.6f
 internal const val ShapeContrast = 3.1f
 
 /**
+ * What a word in the cover's colour is taken to. **The one number to change for words truer to their cover**, and
+ * harder to read: at [ShapeContrast] they are of the colour of the bars, and a red is a red and not a pink. Alessio's
+ * to choose, on `scelte-alessio/colore.png` (LETTORE-21-12.md).
+ */
+internal const val CoverWordContrast = ReadableContrast
+
+/**
  * [preferred], taken only as far as it has to go to be read on every one of [grounds].
  *
  * The one rule for a colour that comes out of a cover (G1-13, G2-7). The accent used to be lightened or
@@ -111,7 +118,7 @@ internal fun coverAccents(
     val floors = if (ground != null) emptyList()
         else listOf(schemeBackground(dark, amoled), groupFill(dark, amoled), solidSurface(dark, amoled))
     val words = floors + pages + panes.flatMap { pane -> pages.map(pane::compositeOver) }
-    val word = readableColor(seed, words)
+    val word = readableColor(seed, words, CoverWordContrast)
     val control = androidx.compose.ui.graphics.lerp(panes.first().copy(alpha = 1f), word, 0.20f).copy(alpha = controlAlpha)
     val shapes = words + pages.map(control::compositeOver)
     return CoverAccents(word, readableColor(seed, shapes, ShapeContrast), AccentGrounds(words, shapes))
