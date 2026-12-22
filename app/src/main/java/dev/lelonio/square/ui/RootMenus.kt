@@ -43,7 +43,18 @@ internal data class TrackMenuRequest(
     val removeOccurrence: (() -> Unit)? = null,
     /** A recent search: the menu can take it out of the list too (L10). */
     val removeFromHistory: (() -> Unit)? = null,
+    /** A row of the queue: «Play» goes to it, as a tap does, and does not put a list of one song in place of the queue. */
+    val playHere: (() -> Unit)? = null,
+    /** It is what is playing: it can be heard, connection or not. */
+    val current: Boolean = false,
 )
+
+/** What the menu of a row of the queue is asked with; [play] goes to a row, as a tap on it does. */
+internal fun queueMenuRequest(
+    queue: dev.lelonio.square.playback.DisplayedPlaybackQueue,
+    entry: dev.lelonio.square.ui.player.QueueEntry,
+    play: (Int) -> Unit,
+) = TrackMenuRequest(queue.song(entry), playHere = { play(entry.index) }, current = entry.isCurrent)
 
 /**
  * What is open above the app. Written by the root and its screens, read only by the menus below.

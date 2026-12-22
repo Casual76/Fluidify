@@ -104,6 +104,24 @@ internal class DisplayedPlaybackQueue(
         currentVideoOwner() === videoOwner && owner.currentTimeline == timeline &&
         owner.currentMediaItemIndex == currentIndex
 
+    /**
+     * The song of a row, with the album and the artists the queue knows it by. Read when a row's menu is made and
+     * not for every row: a queue can be hundreds of songs. A row the queue has moved on from is what it says it is.
+     */
+    fun song(entry: QueueEntry): dev.lelonio.square.data.CatalogTrack {
+        val metadata = owner?.takeIf { isCurrent() && entry.index < it.mediaItemCount }
+            ?.getMediaItemAt(entry.index)?.takeIf { it.mediaId == entry.uri }?.mediaMetadata
+        val extras = metadata?.extras
+        return dev.lelonio.square.data.CatalogTrack(
+            uri = entry.uri, name = entry.title, artist = entry.artist,
+            artistUri = extras?.getString(dev.lelonio.square.ui.EXTRA_ARTIST_URI),
+            artists = creditedArtists(extras),
+            album = metadata?.albumTitle?.toString().orEmpty(),
+            albumUri = extras?.getString(dev.lelonio.square.ui.EXTRA_ALBUM_URI),
+            durationMs = entry.durationMs, explicit = entry.explicit, artworkUrl = entry.artworkUrl,
+        )
+    }
+
     fun select(index: Int) {
         if (!isCurrent() || entries.none { it.index == index }) return
         if (videoOwner != null) videoOwner.select(this, index) else owner?.seekTo(index, 0L)

@@ -205,6 +205,50 @@ class PlaybackCoherenceTest {
         }
     }
 
+    /**
+     * F-9: holding a song of the queue opens the menu it has everywhere else, on the album and the artist the queue
+     * knows. «Play» goes to that row: from a list it starts a list of its own, and here it would have thrown away
+     * the queue it was pressed in.
+     */
+    @Test fun aSongOfTheQueueHasTheMenuOfEveryListAndPlayGoesToItsRow() {
+        val p = producer()
+        p.player.restore(tracks.take(5).map { PlayQueue.Track(it.uri, it.name, it.artist, artistUri = "spotify:artist:a",
+            albumUri = "spotify:album:r", durationMs = it.durationMs, artworkUri = null) }, null, 1, 12_345, 0, null, false, "")
+        shadowOf(Looper.getMainLooper()).idle()
+        val opened = mutableListOf<String>()
+        fun menu(asked: dev.lelonio.square.ui.TrackMenuRequest) = dev.lelonio.square.ui.components.trackContextActions(
+            track = asked.track, word = { id, name -> if (name == null) context.getString(id) else context.getString(id, name) },
+            kept = false, onPlay = asked.playHere ?: { fail("a list of one song in place of the queue") },
+            onQueue = {}, onAddToPlaylist = {}, onOpen = { opened += it.uri }, onFindAlbum = { opened += "looked up" },
+            onDownload = {}, onShare = {}, onCopyLink = {})
+        compose.setContent {
+            SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
+                val backdrop = rememberGlassBackdrop()
+                val modal = rememberFluidGlassModalHostState()
+                val displayed = rememberDisplayedPlaybackQueue(p.player)
+                CompositionLocalProvider(LocalGlassBackdrop provides backdrop, LocalFluidGlassModalHostState provides modal,
+                    LocalFluidMotionPolicy provides FluidMotionPolicy(0f),
+                    dev.lelonio.square.ui.player.LocalQueueActions provides { entry ->
+                        menu(dev.lelonio.square.ui.queueMenuRequest(displayed, entry, displayed::select))
+                    }) {
+                    androidx.compose.foundation.layout.Box {
+                        QueueList(displayed.entries, displayed::select, { displayed.remove(it) }, displayed::move)
+                        FluidGlassModalHost(modal, backdrop)
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Song 3").performTouchInput { longClick() }
+        compose.onNodeWithText(context.getString(R.string.go_to_album)).performClick()
+        compose.runOnIdle { assertEquals(listOf("spotify:album:r"), opened) }
+        compose.onNodeWithText("Song 3").performTouchInput { longClick() }
+        compose.onNodeWithText(context.getString(R.string.play)).performClick()
+        compose.runOnIdle {
+            assertEquals(3, p.queue.currentIndex)
+            assertEquals("the queue is the one it was", tracks.take(5).map { it.uri }, p.queue.items.map { it.uri })
+        }
+    }
+
     @Test fun videoQueueRemovalChangesSpotifyAndRefreshesTheDisplayedRows() {
         val p = producer()
         val video = video(p)

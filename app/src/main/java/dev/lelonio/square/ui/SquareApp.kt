@@ -1099,8 +1099,13 @@ fun SquareApp(
                         } else navController.openPlaylist(viewModel, requested)
                     }
                 }
-                // One list for a song, whatever raised it: the long press on a page, in Home or in Cerca, and the
-                // dots at the end of its row (F-9).
+                // From the queue the player is over the page: it folds away, and the page is there.
+                val openFromSong: (CatalogPlaylist) -> Unit = { requested ->
+                    if (expand.value > 0f) scope.launch { expand.animateTo(0f, PlayerMorphSpec) }
+                    openPlaylist(requested)
+                }
+                // One list for a song, whatever raised it: the long press on a page, in Home, in Cerca or in the
+                // queue, and the dots at the end of its row (F-9).
                 val trackActions: (TrackMenuRequest) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> = { asked ->
                     val track = asked.track
                     dev.lelonio.square.ui.components.trackContextActions(
@@ -1110,19 +1115,19 @@ fun SquareApp(
                         albumPage = asked.albumPage,
                         kept = downloadSingles.contains(track.uri),
                         downloaded = downloadedFiles.containsKey(track.uri),
-                        unavailable = dev.lelonio.square.ui.components.trackUnavailable(
+                        unavailable = !asked.current && dev.lelonio.square.ui.components.trackUnavailable(
                             track.uri, offlineNow, downloadedFiles.containsKey(track.uri)),
                         onUnavailable = { AppNotices.say(context, context.getString(R.string.track_not_on_phone)) },
-                        onPlay = { playSelection(listOf(track), 0, null, false, "", 0L) },
+                        onPlay = asked.playHere ?: { playSelection(listOf(track), 0, null, false, "", 0L) },
                         onQueue = { onEnqueue(track) },
                         onAddToPlaylist = { openAddToPlaylist(track.uri, track.name) },
-                        onOpen = openPlaylist,
+                        onOpen = openFromSong,
                         onFindAlbum = {
                             scope.launch {
                                 val album = viewModel.resolveTrack(track.uri)?.let {
                                     dev.lelonio.square.ui.components.trackMenuDestinations(it).album
                                 }
-                                if (album != null) openPlaylist(album) else sayAlbumNotFound()
+                                if (album != null) openFromSong(album) else sayAlbumNotFound()
                             }
                         },
                         onDownload = { viewModel.toggleTrackDownload(track) },
@@ -2326,6 +2331,10 @@ fun SquareApp(
                     viewModel.cancelRadio()
                     displayedQueue.select(index)
                 }
+                val queueActions: (dev.lelonio.square.ui.player.QueueEntry) ->
+                    List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> = { entry ->
+                    trackActions(queueMenuRequest(displayedQueue, entry, onPlayQueueItemAction))
+                }
                 val onRemoveQueueItemAction: (Int) -> Unit = { index ->
                     // At once, and offered back: a swipe is easily one row off (F-15).
                     val removed = displayedQueue.remove(index)
@@ -2514,18 +2523,22 @@ fun SquareApp(
                                 // The words and the queue, live: the full
                                 // player's own stage and list.
                                 extension = {
-                                    dev.lelonio.square.ui.player.PanelExtension(
-                                        lyrics = lyrics,
-                                        lyricsLoading = lyricsLoading,
-                                        positionMs = positionMs,
-                                        isPlaying = playback.isPlaying,
-                                        onSeek = onSeekAction,
-                                        queue = queue,
-                                        onPlayQueueItem = onPlayQueueItemAction,
-                                        onRemoveQueueItem = onRemoveQueueItemAction,
-                                        onMoveQueueItem = onMoveQueueItemAction,
-                                        interactive = !pillHidden && reach.value >= 2f,
-                                    )
+                                    androidx.compose.runtime.CompositionLocalProvider(
+                                        dev.lelonio.square.ui.player.LocalQueueActions provides queueActions,
+                                    ) {
+                                        dev.lelonio.square.ui.player.PanelExtension(
+                                            lyrics = lyrics,
+                                            lyricsLoading = lyricsLoading,
+                                            positionMs = positionMs,
+                                            isPlaying = playback.isPlaying,
+                                            onSeek = onSeekAction,
+                                            queue = queue,
+                                            onPlayQueueItem = onPlayQueueItemAction,
+                                            onRemoveQueueItem = onRemoveQueueItemAction,
+                                            onMoveQueueItem = onMoveQueueItemAction,
+                                            interactive = !pillHidden && reach.value >= 2f,
+                                        )
+                                    }
                                 },
                                 onSeek = onSeekAction,
                                 onToggleShuffle = onToggleShuffleAction,
@@ -2740,6 +2753,7 @@ fun SquareApp(
                               dev.lelonio.square.ui.player.LocalGlassEnabled provides
                                   (playerGlassEnabled &&
                                       dev.lelonio.square.ui.player.LocalGlassEnabled.current),
+                              dev.lelonio.square.ui.player.LocalQueueActions provides queueActions,
                           ) {
                             // What only the player shows, collected here and not in the app's
                             // body (P3): the devices, the credits, the artist, the add-to-playlist

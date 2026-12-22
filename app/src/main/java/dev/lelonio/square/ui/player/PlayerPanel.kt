@@ -474,6 +474,12 @@ internal val LocalQueueDownloads =
 /** Whether only what is on the phone can be played. Told by the app, beside [LocalQueueDownloads]. */
 internal val LocalQueueOffline = androidx.compose.runtime.compositionLocalOf { false }
 
+/** The menu of a song of the queue. Told by the app, where every list's is made (F-9); none until it is. */
+internal val LocalQueueActions =
+    androidx.compose.runtime.compositionLocalOf<(QueueEntry) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>> {
+        { emptyList() }
+    }
+
 @Composable
 internal fun QueueList(
     queue: List<QueueEntry>,
@@ -498,8 +504,8 @@ internal fun QueueList(
     takesEdits: Boolean = dev.lelonio.square.playback.queueTakesEdits(),
     /** The room at the sides, for a list standing in a pane with no margins of its own. */
     inset: androidx.compose.ui.unit.Dp = 0.dp,
-    /** The menu of a song, on the long press of its row; none until it is given one. */
-    actions: (QueueEntry) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> = { emptyList() },
+    /** The menu of a song, on the long press of its row. */
+    actions: (QueueEntry) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> = LocalQueueActions.current,
 ) {
     if (queue.isEmpty()) {
         EmptyPanel(stringResource(R.string.queue_empty))
