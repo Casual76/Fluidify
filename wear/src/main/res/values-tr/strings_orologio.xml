@@ -23,6 +23,12 @@
     <string name="orologio_name_update">Güncelleme</string>
     <string name="orologio_name_queue">Sıra</string>
     <string name="orologio_name_add_to_playlist">Listeye ekle</string>
+    <string name="rete_in_attesa">Ağ bekleniyor</string>
+    <string name="rete_brano_riprovo">Şarkı yüklenmiyor, yeniden deneniyor</string>
+    <string name="rete_non_tornata">Ağ geri gelmedi</string>
+    <string name="rete_brano_non_caricato">Şarkı yüklenmedi</string>
+    <string name="rete_brani_non_disponibili">Bu şarkılar hesabınla dinlenemiyor</string>
+    <string name="orologio_music_elsewhere">Müzik başka bir cihazda çalıyor</string>
     <!-- The engine's own words for its dialogs and its pull to refresh: it only has English and Italian. -->
     <string name="fluid_wear_confirm">Onayla</string>
     <string name="fluid_wear_cancel">İptal</string>

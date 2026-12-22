@@ -64,6 +64,8 @@ class PlaybackServiceReviewTest {
         override val qualityIsAutomatic = false
         var nothingPlayable = 0
         override fun onNothingPlayable() { nothingPlayable++ }
+        var keptElsewhere = 0
+        override fun onMusicKeptElsewhere() { keptElsewhere++ }
     }
 
     private val context get() = RuntimeEnvironment.getApplication()
@@ -1910,6 +1912,23 @@ class PlaybackServiceReviewTest {
         main.idle()
         assertEquals(2, local.currentMediaItemIndex)
         assertTrue(local.isPlaying)
+    }
+
+    /** The watch says why its Play did nothing; the phone shows the other device, and says nothing. */
+    @Test fun aPlayLeftToAnotherDeviceIsSaidToTheApp() {
+        bindCallbacks()
+        choose()
+        local.play()
+        main.idle()
+        local.pause()
+        local.onEvent("stopped", local.currentMediaItem!!.mediaId, 0L)
+        main.idle()
+        assertEquals(0, (context as Host).keptElsewhere)
+        connectOwner = "pc"
+        local.play()
+        main.idle()
+        assertFalse(local.playWhenReady)
+        assertEquals(1, (context as Host).keptElsewhere)
     }
 
     /** B-4: a PC took the music while the phone had no network. The account is asked anew, and the PC keeps it. */

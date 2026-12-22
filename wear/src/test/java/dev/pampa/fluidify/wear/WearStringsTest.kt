@@ -74,9 +74,20 @@ class WearStringsTest {
         assertEquals(emptyList<String>(), read("values").keys.filterNot { it in used }.sorted())
     }
 
+    /** The wait for a song is one thing on the two screens: said in the same words. */
+    @Test
+    fun `the wait for a song is said as on the phone`() {
+        val names = listOf("rete_in_attesa", "rete_brano_riprovo", "rete_non_tornata", "rete_brano_non_caricato", "rete_brani_non_disponibili")
+        for (folder in listOf("values") + languages.map { "values-$it" }) {
+            val phone = read(folder, module.resolveSibling("app"))
+            val watch = read(folder)
+            for (name in names) assertEquals("$folder $name", phone.getValue(name), watch.getValue(name))
+        }
+    }
+
     /** Translatable sentences of one folder: name to quantity (empty for a plain string) to text. */
-    private fun read(folder: String): Map<String, Map<String, String>> {
-        val files = module.resolve("src/main/res/$folder").listFiles { file -> file.extension == "xml" }
+    private fun read(folder: String, of: File = module): Map<String, Map<String, String>> {
+        val files = of.resolve("src/main/res/$folder").listFiles { file -> file.extension == "xml" }
         assertTrue("No $folder", !files.isNullOrEmpty())
         val factory = DocumentBuilderFactory.newInstance()
         return buildMap {

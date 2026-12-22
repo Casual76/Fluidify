@@ -31,6 +31,13 @@ interface CoreHost {
      * no reason anybody can see (C-3). Nothing by default.
      */
     fun onNothingPlayable() {}
+
+    /**
+     * Play was pressed and went nowhere: the player holds nothing and the music is on another
+     * device, which keeps it. The button goes back to play; an app whose screen does not show
+     * that device says why. Nothing by default.
+     */
+    fun onMusicKeptElsewhere() {}
 }
 
 /** The three bitrates Spotify offers this client, in kbps. */

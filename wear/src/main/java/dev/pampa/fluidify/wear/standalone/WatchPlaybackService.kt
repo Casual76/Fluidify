@@ -97,11 +97,15 @@ class WatchPlaybackService : MediaSessionService() {
                 if (isPlaying && app.standalone.router.best == null) player.pause()
             }
 
+            override fun onEvents(player: Player, events: Player.Events) = noteWaiting()
+
             // Play, on an engine that did not start: asked for again, or the song would load for ever.
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (playWhenReady) retryLease()
             }
         })
+        player.onWaitingForSong = ::noteWaiting
+        scope.launch { app.standalone.network.route.collect { noteWaiting() } }
         // Where the listener said, and again whenever they say somewhere else or the
         // headphones come and go.
         scope.launch {
@@ -125,6 +129,23 @@ class WatchPlaybackService : MediaSessionService() {
         // A start that failed is tried again when the listener picks the watch again.
         scope.launch { app.standalone.engine.retries.collect { retryLease() } }
         handler.postDelayed(idleStop, IDLE_MS)
+    }
+
+    /**
+     * The music wanted does not come: said on the player and by the system's controls, or the
+     * button stays on pause over silence with no word of why (see [WatchWait]).
+     */
+    private fun noteWaiting() {
+        val wanted = player.isLocalPlaybackRequested
+        val online = app.standalone.network.route.value != Route.NONE
+        val wait = app.standalone.wait
+        wait.update(
+            wanted = wanted,
+            waits = wanted && (player.waitingForSong || !online && player.playbackState == Player.STATE_BUFFERING),
+            online = online,
+            song = player.currentMediaItem?.mediaId,
+        )
+        player.statusLine = wait.words.value?.let(::getString)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -163,6 +184,7 @@ class WatchPlaybackService : MediaSessionService() {
         if (lease != null) app.scope.launch { if (lease.await()) engine.release(player) }
         output.release()
         scope.cancel()
+        app.standalone.wait.stop()
         super.onDestroy()
     }
 

@@ -10,10 +10,12 @@ import androidx.media3.session.MediaSession
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lelonio.square.data.CatalogTrack
+import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
 import dev.pampa.fluidify.wear.playback.ActivePlayback
 import dev.pampa.fluidify.wear.testing.NativeBridgeShadow
 import dev.pampa.fluidify.wear.testing.QuietFileObserverShadow
+import dev.pampa.fluidify.wear.ui.common.ErrorMessages
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,7 +59,8 @@ class WatchPlaybackServiceTest {
             MediaController.Builder(context, service.get().onGetSession(MediaSession.ControllerInfo.createTestOnlyControllerInfo(
                 app.packageName, 0, 0, 0, 0, true, android.os.Bundle.EMPTY, true))!!.token).buildAsync()
         },
-        memory = app.standalone.queueMemory)
+        memory = app.standalone.queueMemory,
+        wait = app.standalone.wait)
     private val errors = mutableListOf<String>()
 
     private fun track(name: String) = CatalogTrack("spotify:track:$name", name, "Artist", durationMs = 200_000)
@@ -169,6 +172,41 @@ class WatchPlaybackServiceTest {
         local.togglePlay()
         settle { shown?.isPlaying == true }
         assertEquals("c", song())
+    }
+
+    /** The button stays on pause over silence: a line says what is waited for, and then how the wait ended. */
+    @Test fun aSongThatDoesNotLoadIsSaidAndSoIsTheEndOfTheWait() {
+        playTheList(at = "b")
+        val engine = NativeBridgeShadow.events!!
+        NativeBridgeShadow.silent = true
+        local.playContext("spotify:playlist:p", "spotify:track:c", label = "Lista")
+        settle { song() == "c" }
+        engine.onEvent("loading", "spotify:track:c", 0L)
+        engine.onEvent("unavailable", "spotify:track:c", 0L)
+        val waiting = setOf(R.string.rete_in_attesa, R.string.rete_brano_riprovo)
+        settle { app.standalone.wait.words.value in waiting }
+        val ended = if (app.standalone.wait.words.value == R.string.rete_in_attesa) R.string.rete_non_tornata
+            else R.string.rete_brano_non_caricato
+        main.idleFor(Duration.ofMinutes(13))
+        settle { !local.isConnected }
+        goes(services.lastIndex)
+        settle()
+        assertEquals(ended, app.standalone.wait.words.value)
+        NativeBridgeShadow.silent = false
+        local.setPlaying(true)
+        settle { shown?.isPlaying == true }
+        assertEquals(null, app.standalone.wait.words.value)
+    }
+
+    /** What the player has no words for on the watch: the app says it as its other failures. */
+    @Test fun theSongsNotToBeHadAndThePlayLeftToAnotherDeviceAreSaid() {
+        app.local
+        app.onNothingPlayable()
+        app.onMusicKeptElsewhere()
+        settle { errors.size == 2 }
+        assertEquals(listOf(ActivePlayback.NOTHING_PLAYABLE, ActivePlayback.MUSIC_ELSEWHERE), errors)
+        assertEquals(R.string.rete_brani_non_disponibili, ErrorMessages.textFor(ActivePlayback.NOTHING_PLAYABLE))
+        assertEquals(R.string.orologio_music_elsewhere, ErrorMessages.textFor(ActivePlayback.MUSIC_ELSEWHERE))
     }
 
     @Test fun anEngineThatDoesNotStartIsSaidAndTheNextPlayTriesAgain() {

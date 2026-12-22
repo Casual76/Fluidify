@@ -24,6 +24,12 @@
     <string name="orologio_name_update">App del reloj</string>
     <string name="orologio_name_queue">Cola</string>
     <string name="orologio_name_add_to_playlist">Añadir a playlist</string>
+    <string name="rete_in_attesa">Esperando la red</string>
+    <string name="rete_brano_riprovo">La canción no carga, reintentando</string>
+    <string name="rete_non_tornata">La red no ha vuelto</string>
+    <string name="rete_brano_non_caricato">La canción no se ha cargado</string>
+    <string name="rete_brani_non_disponibili">Estas canciones no están disponibles con tu cuenta</string>
+    <string name="orologio_music_elsewhere">La música suena en otro dispositivo</string>
     <!-- The engine's own words for its dialogs and its pull to refresh: it only has English and Italian. -->
     <string name="fluid_wear_confirm">Confirmar</string>
     <string name="fluid_wear_cancel">Cancelar</string>
