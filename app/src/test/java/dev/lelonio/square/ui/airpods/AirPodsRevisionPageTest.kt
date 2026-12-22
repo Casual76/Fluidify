@@ -61,12 +61,12 @@ class AirPodsRevisionPageTest {
         show(base.copy(enabled = false, controlRecovery = ControlChannelRecovery.WAITING,
             domain = base.domain.copy(stage = AacpStage.ERROR),
             availability = mapOf("setup.RETRY_CONTROLS" to UiAvailability(true))))
-        compose.onNodeWithText(context.getString(R.string.airpods_feature_retry)).performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(R.string.retry)).performScrollTo().performClick()
         assertEquals(listOf("RETRY_CONTROLS"), actions.map { (it as AirPodsUiAction.Setup).action.name })
     }
     @Test fun withNothingToTryAgainThereIsNoButton() {
         show(uiFixture())
-        compose.onNodeWithText(context.getString(R.string.airpods_feature_retry)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.retry)).assertDoesNotExist()
     }
 
     private fun earSwitchOn(host: dev.lelonio.square.airpods.runtime.storage.HostSettings): AirPodsUiState = uiFixture().let { base ->

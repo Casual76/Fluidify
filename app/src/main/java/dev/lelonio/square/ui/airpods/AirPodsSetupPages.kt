@@ -42,7 +42,7 @@ import dev.lelonio.square.airpods.protocol.*
     StatusLine(stringResource(state.connectionSummary()), state.connectionKind(),
         style = MaterialTheme.typography.bodyMedium)
     if (state.allowed("setup.RETRY_CONTROLS")) {
-        Pane { SetupButton(state, SetupAction.RETRY_CONTROLS, R.string.airpods_feature_retry, dispatch) }
+        Pane { SetupButton(state, SetupAction.RETRY_CONTROLS, R.string.retry, dispatch) }
     }
     FluidSectionFootnote(stringResource(R.string.airpods_feature_exclusive_summary),
         modifier = Modifier.testTag("airpods-exclusive-notice"))
