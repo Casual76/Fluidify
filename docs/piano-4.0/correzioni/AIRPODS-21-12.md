@@ -4,7 +4,7 @@ Ramo `t3/fluidify-airpods-21-12`, da `48bffa51`. Difetti in [A.md](../revisioni/
 Alessio in `DECISIONI.md`. Un commit per voce. Nessuna prova con cuffie vere: per ogni voce c'è scritto che cosa guardare.
 
 Il 22/12 una revisione indipendente (REV-AIRPODS) ha chiesto dei ritocchi: sono in fondo, in «Dopo la revisione». Dove cambiano una
-voce qui sotto, il testo è già quello nuovo.
+voce qui sotto, il testo è già quello nuovo. Un secondo giro (REV-AIRPODS-2) è in «Secondo giro».
 
 Abbreviazioni: «Coordinatore» = `airpods/runtime/automation/AirPodsAutomationCoordinator.kt`, «Nucleo» =
 `airpods/runtime/media/MediaRuntimeCore.kt`, «Runtime» = `airpods/runtime/android/AirPodsAndroidRuntime.kt`.
@@ -17,9 +17,10 @@ Abbreviazioni: «Coordinatore» = `airpods/runtime/automation/AirPodsAutomationC
   dell'orecchio la fa ripartire. Riparte quando premi Play; da lì le orecchie funzionano come prima. Vale anche se l'audio si perde
   fra due brani (R-7).
 - **Come decide.** 0x2E è solo un elenco: nessuna azione. 0x11 conta solo se il testo dice che la proprietà è persa (e non è
-  seguito da un «no» esplicito). 0x0E conta solo se nomina un dispositivo diverso dal telefono, e il telefono è conosciuto solo
-  grazie a un elenco con un unico dispositivo collegato. L'indirizzo vale nei due versi, e la fonte deve essere un altro dispositivo
-  dell'elenco. Un elenco che non ci contiene cancella ogni certezza per quella sessione (R-4).
+  seguito da un «no» esplicito). 0x0E conta solo se nomina un dispositivo diverso dal telefono, e per sapere chi è il telefono servono
+  due cose: un elenco con un unico dispositivo collegato, poi un 0x0E che lo nomini mentre la nostra musica va (B-4). L'indirizzo vale
+  nei due versi, e la fonte deve essere un altro dispositivo dell'elenco. Ogni certezza cade per quella sessione se un elenco non ci
+  contiene (R-4), o se dopo la pausa la persona preme Play e torna lo stesso indirizzo (B-4).
 - **Riservatezza.** Gli indirizzi vivono in memoria per la sessione; stampati per errore danno `<private>`.
 - **Diagnostica.** `AUDIO_MOVED_OTHER_DEVICE` compare solo con una prova e si cancella quando l'audio torna.
 - **File.** `airpods/AudioRouting.kt` (nuovo), `AacpCodec.kt`, `AirPodsRepository.kt`, Coordinatore, Nucleo, Runtime, `AirPodsComponents.kt`, `AirPodsMainPage.kt`.
@@ -29,10 +30,10 @@ Abbreviazioni: «Coordinatore» = `airpods/runtime/automation/AirPodsAutomationC
 
 ### A-3 — Volume che restava basso
 - **Per chi le usa.** Dopo una chiamata, il navigatore, il blocco del telefono, un cambio di player o di impostazioni, il volume
-  abbassato da noi torna al livello di partenza. Solo se è ancora esattamente quello scritto da noi, se la musica va alle cuffie
-  e, col telefono in tasca, se il funzionamento in background è acceso; se è spento, torna nel momento in cui l'app si nasconde (R-1).
+  abbassato da noi torna al livello di partenza. Solo se è ancora esattamente quello scritto da noi, se la musica va alle cuffie.
+  Torna anche ad app nascosta e sfondo spento, una volta sola (R-1, B-2). Se qualcosa suona risale a passi, mai di colpo (B-1).
   Se stai ancora parlando con lo stesso player, torna a fine conversazione.
-- **Fine della sessione.** «Arresta», cuffie staccate, canale caduto o processo ucciso: il livello torna alla sessione dopo, entro un giorno (R-2).
+- **Fine della sessione.** «Arresta», cuffie staccate o canale caduto: il livello torna alla sessione dopo, entro 15 minuti (R-2, B-1).
 - **File.** Coordinatore, Nucleo, `AndroidMediaEnvironment.kt`. **Prove.** `AutomationContinuitySafetyTest`, `CorrectiveMediaRuntimeTest`, `LocalResumeAuthorityRuntimeTest`.
 - **Prove cambiate.** Oltre alle due indicate, altre due fissavano che il livello non tornasse (spegnendo le automazioni; dopo un permesso,
   un player o un'attenuazione che cambia e torna).
@@ -41,7 +42,7 @@ Abbreviazioni: «Coordinatore» = `airpods/runtime/automation/AirPodsAutomationC
 ### A-4 — Conversazione che non finiva mai
 - **Per chi le usa.** Togliere le cuffie chiude la conversazione, senza mai suonare a orecchie vuote: rimettendole la musica
   riprende e il volume torna. Se il messaggio di fine si perde, dopo 10 minuti senza notizie torna il volume. Da sola la musica non riparte, ma la pausa
-  resta nostra: la fine vera, o le cuffie tolte e rimesse, la fanno ripartire (R-10).
+  resta nostra per un'ora: la fine vera, o le cuffie tolte e rimesse, la fanno ripartire (R-10, B-7).
 - **File.** Coordinatore, `AutomationModel.kt`, Nucleo. **Prove.** `AutomationContinuitySafetyTest`.
 - **Prove cambiate.** Alcune tenevano viva una conversazione a cuffie tolte: ora ne tolgono una sola, o si aspettano la fine.
 - **Con le cuffie vere.** Vedere se durante una conversazione lunga arrivano messaggi intermedi: ogni messaggio allunga i 10 minuti.
@@ -57,6 +58,7 @@ Abbreviazioni: «Coordinatore» = `airpods/runtime/automation/AirPodsAutomationC
 
 ### A-6 — Sguardi letti come «sì»
 - **Per chi le usa.** Tre sguardi in basso lontani fra loro non fanno più niente. Contano solo gli ultimi due secondi e il verso deve alternarsi, attorno a dove la testa sta ferma (R-11).
+  Camminare non vale più «sì» (B-8).
 - **File.** `PinnedHeadGestureDetector.kt`. **Prove.** `PinnedHeadGestureTimingTest`: sì e no da 400 a 1.100 ms, sguardi isolati e ravvicinati, mezzo cenno.
 - **Con le cuffie vere.** La scala del sensore non è verificata, né se a riposo dà zero: provare sì e no lenti e veloci, a testa dritta e inclinata.
 
@@ -68,6 +70,7 @@ Abbreviazioni: «Coordinatore» = `airpods/runtime/automation/AirPodsAutomationC
 - **Per chi le usa.** Meno batteria coi gesti accesi: il sensore trasmette per una chiamata in arrivo, oppure con cuffie indossate,
   musica attiva e un'azione assegnata. Si spegne due secondi dopo la musica.
 - **Play/Pausa.** Con questa azione il sensore resta acceso due minuti dopo una pausa, così il cenno fa anche ripartire; la pagina lo dice (R-8).
+  Mentre si parla, con l'audio altrove o se suona un'altra app, non fa ripartire (B-3).
 - **Sulla revisione.** L'avviso dello squillo richiamava già l'accensione anche a schermo spento: quella parte del difetto non c'era.
   Una prova ora la fissa.
 - **File.** Runtime, `AirPodsMediaPort.kt`. **Prove.** `AirPodsHeadSensorNeedTest`.
@@ -129,13 +132,62 @@ Le sigle sono quelle di `REV-AIRPODS.md`.
 | R-12 | Pillola e pannello dicono lo stesso della custodia | `AirPodsUiModel.kt` | Chiudere la custodia con le cuffie addosso |
 | A-11 | Un modello sconosciuto lo si dice una volta, quando succede | Runtime, `AirPodsHostComposition.kt` | Collegare un modello fuori elenco |
 
-- **Quanto dura il ricordo (R-2).** Un giorno dall'ultima scrittura nostra. Copre le cuffie scariche la sera e riprese al mattino; oltre, chi ha
-  ascoltato sempre a quel livello l'ha fatto suo. Sparisce anche se il volume è diverso alla prima lettura utile, o con «Dimentica».
+- **Quanto dura il ricordo (R-2).** Quindici minuti, vedi B-1.
 - **Il valore a riposo del sensore (R-11).** Non lo sappiamo: LibrePods non lo dice. Ho rifatto la copia del revisore: a testa inclinata il cenno si
   perdeva davvero. Ora si impara dove la testa sta ferma; se il sensore a riposo dà già zero non cambia niente. Una camminata regolare può ancora valere un «sì».
 - **Da provare (R-6).** Che Android smetta subito di contare la nostra musica dopo la nostra pausa: altrimenti la ripresa rinuncerebbe a torto.
 - **Sensore.** Le decisioni si prendono una alla volta: una vecchia non può più lasciarlo acceso.
 - **Prove rimesse.** I due auricolari tolti insieme mentre si parla, col ponte vero, e una conversazione oltre i 10 minuti.
+
+## Secondo giro
+
+Le sigle sono quelle di `REV-AIRPODS-2.md`. Le sue sette prove passano parola per parola.
+
+| Voce | Che cosa cambia per chi usa le cuffie | Dove | Con le cuffie vere |
+|---|---|---|---|
+| B-1 | Il volume non salta più in alto ore dopo. Il ricordo vale 15 minuti e la risalita è a passi | `LoweredVolumeMemory.kt`, Coordinatore, Nucleo | Parlare, allontanarsi, tornare entro e dopo 15 minuti |
+| B-2 | Finita la chiamata o il navigatore, il volume torna anche se l'app è coperta | Coordinatore, Nucleo | Sfondo spento: parlare, rispondere, chiudere |
+| B-3 | Annuire non fa partire la musica mentre si parla, con l'audio altrove o sopra un'altra app | Nucleo | Il Mac prende l'audio, poi annuire |
+| B-4 | La nostra musica non viene più scambiata per quella del Mac | `AudioRouting.kt`, `AirPodsRepository.kt` | Mac collegato per primo, poi dieci minuti di musica |
+| B-5 | La ripresa non si ferma più per la nostra stessa uscita rimasta accesa. `SoloistOutput` è dell'altro agente | `AndroidMediaEnvironment.kt`, `PlaybackAirPodsMediaBridge.kt` | Soloist: togliere e rimettere dieci volte |
+| B-6 | Dopo una lunga attesa il brano che arriva si ferma, se nel frattempo hai tolto le cuffie, stai parlando o l'audio è altrove | Coordinatore | Senza rete, togliere le cuffie, ridare la rete |
+| B-7 | Una pausa nostra riparte da sola al massimo entro un'ora, qualunque cosa l'abbia fatta | Coordinatore | Togliere le cuffie e rimetterle dopo un'ora: resta ferma |
+| B-8 | Camminare non fa più partire una fila di «sì» | `PinnedHeadGestureDetector.kt`, Runtime | 15 minuti di cammino, poi 10 sì e 10 no |
+| B-9 | Accendere il rilevamento su cuffie nuove non dà più un avviso falso | `AirPodsMainToggle.kt`, `AirPodsHost.kt` | Prima volta da zero |
+| B-10 | Il brano scelto a mano dopo la perdita suona | Coordinatore, `PlaybackAirPodsMediaBridge.kt` | Farsi rubare l'audio al cambio di brano, scegliere un'altra canzone |
+| B-11 | «Riprova» rifiutato toglie la notifica di errore | Runtime | Staccare le cuffie e toccare «Riprova» |
+
+- **Come vale il ricordo del volume (B-1).** I 15 minuti partono da quando la conversazione lo lascia, e si controllano prima di ogni scrittura. Sparisce
+  appena il volume delle cuffie si muove, anche a sessione chiusa. Per saperlo bisogna aver guardato sempre: per questo ora sta in memoria e non su
+  disco. **Se Android uccide il processo a volume abbassato, il volume resta basso**: nel dubbio non si alza niente.
+- **Per l'unione (B-6).** Vale per qualunque attesa in cui il lettore non sta né suonando né in pausa, anche se cambia lettore. I comandi della persona si
+  riconoscono da `sessionPlayer`: se l'attesa della rete riparte chiamando il lettore direttamente, come ora, non passa per un comando.
+- **Provato a caso.** 60.000 sequenze sul volume (parole, chiamate, navigatore, blocchi, altre uscite, arresti, tasti, ore di attesa): mai sopra il
+  livello scelto, mai dopo una mano sul volume, mai oltre i 15 minuti, mai più di tre gradini in un colpo con la musica accesa.
+
+Un minuto di cammino, media dei «sì» su 40 prove per riga con passi da 450 a 800 ms, regolari e no. Conti sulla classe vera; la scala del sensore resta
+da provare. A testa dritta e inclinata viene lo stesso numero.
+
+| Oscillazione del passo | Prima | Solo l'attesa di 3 secondi | Attesa e testa ferma prima |
+|---|---|---|---|
+| fino a 400 | 0 | 0 | 0 |
+| 500 | 4 | 3 | 0,2 |
+| 600 | 27 | 12 | 0,7 |
+| 700 | 48 | 16 | 1 |
+| 1.200 | 58 | 17 | 1,2 |
+
+I cenni voluti da fermi restano: 100% da 1.000 in su, prima e dopo; a 800 dal 95 al 92%. Camminando con oscillazione 500, un «sì» da 1.500 passa dal 100 al
+96%, da 1.000 dal 93 all'84%. Per questo ho tenuto tutti e due i rimedi. Il «sì» rimasto è quello di quando ci si mette a camminare.
+
+### Limiti che restano
+- **Ripresa persa per poco.** Un video muto che scorre o un vocale che finisce, mentre rimetti le cuffie, annullano quella ripresa.
+- **Dentro e fuori mentre parli.** Con lo sfondo spento, anche una finestra di permesso o il riquadro video nascondono l'app: il volume risale e resta
+  alto finché le cuffie non segnalano di nuovo la voce.
+- **Sfondo spento e pausa attiva.** La riga è spenta, ma ad app aperta la pausa funziona. Per toglierla servono due tocchi, e lo sfondo resta acceso.
+- **Chiamata lunga.** Oltre i 15 minuti il volume non torna da solo.
+- **Cenni a testa inclinata camminando.** Se la testa si inclina mentre si cammina, un «sì» piccolo non è riconosciuto. Era già così.
+- **Altre app che caricano.** Non dicono i comandi della persona: per loro l'attesa resta di 15 secondi.
+- **Il motivo rimasto appeso** segnalato dalla revisione non c'è più: appena la musica parte si rilegge dopo un attimo.
 
 ## Lasciate
 - **A-13 (altra app in stato ambiguo).** `unknownOrDuplicatePausedTargetIsAmbiguousAndCannotRecoverOwnership` lo fissa come voluto: un'app in
@@ -147,6 +199,9 @@ Le sigle sono quelle di `REV-AIRPODS.md`.
 
 | Corsa | Che cosa | Esito |
 |---|---|---|
+| `fy-ap2112-s_finale` | **Dopo il secondo giro**: le stesse prove di `:app` sul codice finale (`2c2a24d2`) | **2.289 prove, 0 cadute, 0 saltate** |
+| `fy-ap2112-s_rosse` | Prove su Android coi rimedi del secondo giro spenti (B-5, B-8, B-9, B-10, B-11) | 5 cadute su 57, una per voce |
+| Copia senza Gradle | Prove di volume, conversazione, indirizzi e cenni coi rimedi del secondo giro spenti | 20 cadute su 313, ognuna per il difetto che descrive |
 | `fy-ap2112-r_finale2` | **Dopo la revisione**: le stesse prove di `:app` sul codice finale (`dd8ea2e7`) | **2.262 prove, 0 cadute, 0 saltate** |
 | `fy-ap2112-r_rosse`, `-r_rossa10` | Prove dei ritocchi col rimedio spento | 23 cadute su 126, più quella della scadenza col telefono addormentato (R-10), corretta perché prima non poteva cadere |
 | `fy-ap2112-r_finale` | Primo giro completo, fermato da me | Tre prove davano per scontato che il servizio si chiudesse a ogni caduta del canale: con R-5 non è più così, e le ho adeguate. Le altre cadute erano a catena |
