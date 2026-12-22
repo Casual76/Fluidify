@@ -48,6 +48,7 @@ import dev.pampa.fluidify.wear.ui.common.WatchRow
 import dev.pampa.fluidify.wear.ui.common.WatchToggle
 import dev.pampa.fluidify.wear.BuildConfig
 import dev.pampa.fluidify.wear.R
+import dev.pampa.fluidify.wear.link.LinkStatus
 import dev.pampa.fluidify.wear.playback.PlaybackControls
 import dev.pampa.fluidify.wear.protocol.RepeatMode
 import dev.pampa.fluidify.wear.protocol.UpdateChannels
@@ -108,10 +109,14 @@ fun MoreScreen(
     // The line the phone follows, from its last hello, or from the one before that if there has not
     // been one in this run: read-only here, the setting is on the phone.
     val phoneHello by (app?.link?.phone ?: remember { MutableStateFlow<dev.pampa.fluidify.wear.protocol.Hello?>(null) }).collectAsStateWithLifecycle()
-    val channelWord = remember(phoneHello) {
-        phoneHello?.let { UpdateChannels.parse(it.updateChannel) } ?: UpdateChannelPrefs.word(context)
+    // What it decided is read where it is written down: it also comes without a hello.
+    val decided by AutoUpdatePrefs.revision.collectAsStateWithLifecycle()
+    val linkStatus by (app?.link?.status ?: remember { MutableStateFlow(LinkStatus.UNKNOWN) }).collectAsStateWithLifecycle()
+    val channelWord = remember(phoneHello, decided) { UpdateChannelPrefs.word(context) }
+    // With no phone left to change it on, the choice is offered here, from where the phone left it.
+    val phoneAuto = remember(phoneHello, decided, linkStatus) {
+        AutoUpdatePrefs.fromPhone(context)?.takeUnless { AutoUpdatePrefs.phoneIsGone(context, linkStatus) }
     }
-    val phoneAuto = remember(phoneHello) { phoneHello.let { if (it != null) it.autoUpdate else AutoUpdatePrefs.fromPhone(context) } }
     val check by (updater?.check ?: remember { MutableStateFlow<WatchUpdater.Check>(WatchUpdater.Check.Idle) }).collectAsStateWithLifecycle()
     val news by (updater?.news ?: remember { MutableStateFlow<WatchUpdater.News?>(null) }).collectAsStateWithLifecycle()
     // What the update just installed brought is folded away until asked for, and counts as read
@@ -121,7 +126,7 @@ fun MoreScreen(
     DisposableEffect(updater) {
         onDispose { if (newsOpenNow) updater?.dismissNews() }
     }
-    var auto by remember(phoneAuto) { mutableStateOf(updater?.autoUpdate ?: true) }
+    var auto by remember(phoneAuto, decided) { mutableStateOf(updater?.autoUpdate ?: true) }
     var nowBar by remember { mutableStateOf(surfaces?.nowBar ?: NowBarMode.AUTO) }
     var bridged by remember { mutableStateOf(surfaces?.phoneNotifications ?: true) }
     var mirror by remember { mutableStateOf(surfaces?.mirrorNowBar ?: false) }
@@ -465,7 +470,7 @@ fun MoreScreen(
                         leading = { Icon(PhosphorIcons.Regular.Info, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
                     )
                 } else {
-                    // A phone from before it said so: the watch keeps the switch of its own.
+                    // A phone from before it said so, or no phone at all: the switch is the watch's.
                     MoreSwitch(
                         label = stringResource(R.string.orologio_name_auto_update),
                         checked = auto,

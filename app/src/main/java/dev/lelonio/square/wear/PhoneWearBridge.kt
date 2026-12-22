@@ -382,6 +382,7 @@ class PhoneWearBridge(private val app: SquareApplication) {
         // the state twice. Not when this is that scheduled one.
         publishJob?.takeIf { it !== kotlinx.coroutines.currentCoroutineContext()[Job] }?.cancel()
         if (!force && !link.hasWatch()) return seq.get()
+        updates.publishPendingSettings()
         val snapshot = withContext(Dispatchers.Main.immediate) {
             buildSnapshot().let { built ->
                 if (requestedPlaying == null || built.phoneEngine == PhoneEngine.SOLOIST) built else built.copy(
@@ -657,6 +658,8 @@ class PhoneWearBridge(private val app: SquareApplication) {
             link.send(nodeId, WearPaths.HELLO, WearCodec.encode(Hello.serializer(), ownHello(wantsReply = false)))
         }
         withContext(Dispatchers.Main.immediate) { publishNow(force = true) }
+        // The same choices the hello just carried, where they will still be when the watch is away.
+        updates.publishSettings()
         // Who is signed in, so a watch that missed a sign-out still hears of it.
         auth.publishAccount(force = true)
         // Download requests made while the watch was away.
@@ -677,6 +680,7 @@ class PhoneWearBridge(private val app: SquareApplication) {
         // The one setting for both: the watch's own checks, when the phone is away, follow it.
         updateChannel = app.preferences.updateChannel.value.word,
         autoUpdate = updates.autoUpdate,
+        settingsSetAtEpochMs = updates.settingsSetAt,
     )
 
     /** A command from the watch at [nodeId]. Applies it and acknowledges it. */

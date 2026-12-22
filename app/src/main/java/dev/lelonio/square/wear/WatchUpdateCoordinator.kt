@@ -30,6 +30,7 @@ import dev.antigravity.fluidengine.update.UpdateSource
 import dev.lelonio.square.BuildConfig
 import dev.lelonio.square.update.word
 import dev.pampa.fluidify.wear.protocol.Hello
+import dev.pampa.fluidify.wear.protocol.PhoneSettings
 import dev.pampa.fluidify.wear.protocol.UpdateChangelog
 import dev.pampa.fluidify.wear.protocol.UpdateCheckReply
 import dev.pampa.fluidify.wear.protocol.UpdateOffer
@@ -75,8 +76,13 @@ class WatchUpdateCoordinator(
      * checks (see PreferencesStore.updateChannel). Stable when nothing says otherwise.
      */
     private val channel: () -> UpdateChannel = { UpdateChannel.STABLE },
-    /** [autoUpdate] changed: the watch follows it too, and has to hear of it. */
+    /** [autoUpdate] changed: a watch that is near hears of it at once. */
     private val onAutoUpdateChanged: suspend () -> Unit = {},
+    /** Leaves [PhoneSettings] in the Data Layer; true when it is there. */
+    private val putSettings: suspend (PhoneSettings) -> Boolean = { settings ->
+        link.put(com.google.android.gms.wearable.PutDataRequest.create(WearPaths.PHONE)
+            .setData(WearCodec.encode(PhoneSettings.serializer(), settings)).setUrgent())
+    },
 ) {
     sealed interface State {
         data object Idle : State
@@ -188,9 +194,40 @@ class WatchUpdateCoordinator(
         set(value) {
             if (value == autoUpdate) return
             prefs.edit().putBoolean(KEY_AUTO, value).apply()
-            // The watch follows the same choice when it is on its own: told now, not at the next hello.
+            // The watch follows the same choice when it is on its own: told now if it is near, and
+            // left where it will find it if it is not.
+            settingsChanged()
             scope.launch { onAutoUpdateChanged() }
         }
+
+    /**
+     * When [autoUpdate] or the channel was last chosen. A phone that never chose has chosen its
+     * defaults the first time it is asked: a reinstalled one is then newer than what it said before.
+     */
+    val settingsSetAt: Long
+        get() = prefs.getLong(KEY_SETTINGS_AT, 0).takeIf { it > 0 }
+            ?: System.currentTimeMillis().also { prefs.edit().putLong(KEY_SETTINGS_AT, it).apply() }
+
+    private fun settingsChanged() {
+        val last = prefs.getLong(KEY_SETTINGS_AT, 0)
+        prefs.edit().putLong(KEY_SETTINGS_AT, maxOf(System.currentTimeMillis(), last + 1)).putBoolean(KEY_SETTINGS_PENDING, true).apply()
+        scope.launch { publishSettings() }
+    }
+
+    /**
+     * Leaves the settings for the watch. Whatever keeps them from getting there (no Play Services at
+     * that moment, no watch known yet) they stay pending, and go with the next thing said to a watch
+     * ([publishPendingSettings]). Pending to begin with: what was chosen before there was this.
+     */
+    suspend fun publishSettings() {
+        val at = settingsSetAt
+        val settings = PhoneSettings(autoUpdate, channel().word, setAtEpochMs = at, sentAtEpochMs = System.currentTimeMillis())
+        if (putSettings(settings) && at == settingsSetAt) prefs.edit().putBoolean(KEY_SETTINGS_PENDING, false).apply()
+    }
+
+    suspend fun publishPendingSettings() {
+        if (prefs.getBoolean(KEY_SETTINGS_PENDING, true)) publishSettings()
+    }
 
     /** A watch said hello. Checks for a newer build now and then, and pushes it when allowed. */
     fun onWatchHello(nodeId: String, hello: Hello) {
@@ -266,6 +303,7 @@ class WatchUpdateCoordinator(
      * the channel, and an APK already on the watch's way is still a newer build.
      */
     fun onChannelChanged() {
+        settingsChanged()
         prefs.edit().remove(KEY_CHECKED).remove(KEY_OUTCOME_VERSION).remove(KEY_OUTCOME_AT).remove(KEY_OUTCOME_NOTES).apply()
         _state.update { current ->
             when (current) {
@@ -830,6 +868,8 @@ class WatchUpdateCoordinator(
 
         private const val TAG = "WatchUpdate"
         private const val KEY_AUTO = "auto_update"
+        private const val KEY_SETTINGS_AT = "settings_set_at"
+        private const val KEY_SETTINGS_PENDING = "settings_pending"
         private const val KEY_CHECKED = "checked_at"
         private const val KEY_OFFER = "offer"
         private const val KEY_OFFER_NODE = "offer_node"

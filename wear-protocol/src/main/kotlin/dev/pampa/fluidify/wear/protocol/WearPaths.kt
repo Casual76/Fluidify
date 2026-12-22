@@ -58,7 +58,7 @@ object WearPaths {
     /** DataItem, phone to watch. Who is signed in, so a watch offline at logout still learns of it. */
     const val ACCOUNT = "$V/account"
 
-    /** DataItem, phone to watch. The phone's version, features and download quality. */
+    /** DataItem, phone to watch. [PhoneSettings]: what the phone decides for both. */
     const val PHONE = "$V/phone"
 
     /** DataItem, watch to phone. [WatchSurfaces]: how the watch wants the phone's notifications. */

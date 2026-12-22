@@ -8,6 +8,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
@@ -23,13 +25,16 @@ import dev.antigravity.fluidengine.wear.theme.liftForBlack
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
 import dev.pampa.fluidify.wear.downloads.WatchDownloadAuthority
+import dev.pampa.fluidify.wear.link.LinkStatus
 import dev.pampa.fluidify.wear.link.PhoneLink
 import dev.pampa.fluidify.wear.protocol.AccountState
 import dev.pampa.fluidify.wear.protocol.ContextPage
 import dev.pampa.fluidify.wear.protocol.Hello
 import dev.pampa.fluidify.wear.protocol.LibraryItem
 import dev.pampa.fluidify.wear.protocol.LibraryKind
+import dev.pampa.fluidify.wear.protocol.PhoneSettings
 import dev.pampa.fluidify.wear.protocol.Role
+import dev.pampa.fluidify.wear.protocol.WearCodec
 import dev.pampa.fluidify.wear.screenshots.FakeControls
 import dev.pampa.fluidify.wear.screenshots.Watch44
 import dev.pampa.fluidify.wear.screenshots.WatchFrame
@@ -48,6 +53,7 @@ import dev.pampa.fluidify.wear.ui.player.AirPodsBatteryContent
 import dev.pampa.fluidify.wear.ui.player.AirPodsBatteryModel
 import dev.pampa.fluidify.wear.ui.sheets.EssentialsScreen
 import dev.pampa.fluidify.wear.ui.theme.FluidifyWearBrand
+import dev.pampa.fluidify.wear.update.AutoUpdatePrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -229,20 +235,54 @@ class OrologioBehaviourTest {
 
     // --- F-38: one choice for automatic updates -----------------------------------------
 
-    private fun hello(autoUpdate: Boolean?) = app.link.onHello(
-        Hello(Role.PHONE, "4.0.0", 40, wantsReply = false, autoUpdate = autoUpdate), "synthetic-phone")
+    private fun hello(autoUpdate: Boolean?, setAt: Long = 1_000, node: String = "phone") = app.link.onHello(
+        Hello(Role.PHONE, "4.0.0", 40, wantsReply = false, autoUpdate = autoUpdate, settingsSetAtEpochMs = setAt, sentAtEpochMs = setAt), node)
+
+    /** The same choice as the Data Layer brings it, by itself. */
+    private fun left(autoUpdate: Boolean, setAt: Long, node: String = "phone", sentAt: Long = setAt, channel: String = "stable") =
+        app.link.onSettings(node, WearCodec.encode(PhoneSettings.serializer(), PhoneSettings(autoUpdate, channel, setAt, sentAt)))
 
     @Test fun f_38_theWatchFollowsThePhonesChoice() {
         val updater = app.updater
         assertTrue(updater.autoUpdate)
         hello(false)
         assertFalse(updater.autoUpdate)
-        hello(true)
-        updater.autoUpdate = false // the watch's own, from before the phone could say
+        hello(true, setAt = 2_000)
         assertTrue(updater.autoUpdate)
         // A phone of before the field: the watch's own choice counts again.
+        app.getSharedPreferences("watch_update", Context.MODE_PRIVATE).edit().putBoolean("auto", false).commit()
         hello(null)
         assertFalse(updater.autoUpdate)
+    }
+
+    @Test fun f_38_aChoiceMadeWhileTheWatchWasAwayArrivesWithoutAHello() {
+        hello(true, setAt = 1_000)
+        left(false, setAt = 2_000, channel = "beta")
+        assertFalse(app.updater.autoUpdate)
+        assertEquals("beta", dev.pampa.fluidify.wear.update.UpdateChannelPrefs.word(app))
+    }
+
+    @Test fun f_38_whicheverWayItCameTheLaterChoiceWins() {
+        // Old news from the Data Layer, after a newer hello.
+        hello(false, setAt = 5_000)
+        left(true, setAt = 3_000, sentAt = 9_000)
+        assertFalse(app.updater.autoUpdate)
+        // A hello written before the last choice, and delivered after it.
+        left(true, setAt = 7_000)
+        hello(false, setAt = 6_000)
+        assertTrue(app.updater.autoUpdate)
+        // The same choice again changes nothing.
+        left(true, setAt = 7_000)
+        assertTrue(app.updater.autoUpdate)
+    }
+
+    @Test fun f_38_anotherPhoneIsFollowedFromTheMomentItSpeaks() {
+        hello(false, setAt = 5_000, node = "old phone")
+        // Its settings are older than the other's, and it is the one the watch has now.
+        hello(true, setAt = 1_000, node = "new phone")
+        assertTrue(app.updater.autoUpdate)
+        left(false, setAt = 5_000, node = "old phone", sentAt = 900)
+        assertTrue("what the old one had left behind", app.updater.autoUpdate)
     }
 
     @Test fun f_38_thePageShowsThePhonesChoiceAndKeepsItsSwitchForAnOldPhone() {
@@ -254,6 +294,32 @@ class OrologioBehaviourTest {
         compose.runOnIdle { hello(null) }
         scrollTo(R.string.orologio_name_auto_update)
         compose.onNode(hasText(text(R.string.orologio_name_auto_update)) and isToggleable()).assertExists()
+    }
+
+    @Test fun f_38_withThePhoneGoneTheChoiceIsMadeHereAndGivenBackWhenItReturns() {
+        hello(false)
+        app.link.onPhoneMissing()
+        assertFalse("nothing changes by itself", app.updater.autoUpdate)
+        show { MoreScreen(FakeControls(sampleSnapshot()), onOutput = {}, updater = app.updater) }
+        scrollTo(R.string.orologio_name_auto_update)
+        val switch = compose.onNode(hasText(text(R.string.orologio_name_auto_update)) and isToggleable())
+        switch.assertIsOff().performClick()
+        compose.waitForIdle()
+        switch.assertIsOn()
+        assertTrue(app.updater.autoUpdate)
+        compose.runOnIdle { hello(false) }
+        assertFalse(app.updater.autoUpdate)
+        compose.onNode(hasText(text(R.string.orologio_name_auto_update)) and isToggleable()).assertDoesNotExist()
+    }
+
+    @Test fun f_38_aPhoneNotHeardForAWeekIsGoneAndOneAwayForADayIsNot() {
+        val now = System.currentTimeMillis()
+        val day = 24 * 60 * 60_000L
+        AutoUpdatePrefs.onHeard(app, now - 6 * day)
+        assertFalse(AutoUpdatePrefs.phoneIsGone(app, LinkStatus.UNREACHABLE, now))
+        app.getSharedPreferences(PhoneLink.PREFS, Context.MODE_PRIVATE).edit().putLong(AutoUpdatePrefs.KEY_HEARD, now - 8 * day).commit()
+        assertTrue(AutoUpdatePrefs.phoneIsGone(app, LinkStatus.UNREACHABLE, now))
+        assertFalse(AutoUpdatePrefs.phoneIsGone(app, LinkStatus.CONNECTED, now))
     }
 
     // --- The tile's colour --------------------------------------------------------------
