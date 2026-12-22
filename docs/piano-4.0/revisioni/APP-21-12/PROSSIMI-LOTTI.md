@@ -36,6 +36,10 @@ Lista unica, per non perdere niente. Base di partenza: `t3/fluidify-4` dopo l'un
 
 **Chiuso solo in parte per scelta dell'autore della riproduzione:** a Spotify arrivano ancora due ascolti parziali quando un brano cambia lettore (R-15); con DAC «bit-perfect» il timer si ferma di colpo (R-20); togliere o spostare brani mentre Soloist si ricollega non ha effetto (R-7).
 
+## Giro breve sull'orologio, dopo l'unione della riproduzione
+
+Da [REV-OROLOGIO-3](REV-OROLOGIO-3.md), nessuno blocca: 1 playlist scaricata scelta a orologio fermo che resta in attesa (medio); 2 brani in coda che passano nella playlist nuova dopo un riposo; 3 conto dei due minuti da far ripartire a ogni richiesta; 4 limite di dieci minuti con Play premuto e nessun suono (pesa di più con l'attesa della rete della riproduzione); 5 posizione persa al secondo riposo senza rete; 6 `headphone_picker_unavailable` più corta in tedesco e portoghese; 7 `last_context` da cancellare al cambio di account. Più una prova che passi dal vero `WatchPlaybackService`.
+
 ## Richieste all'engine da mandare insieme (dopo le revisioni)
 
 - Orologio: margine in fondo a `FluidWearList` e 48 dp minimi in `FluidWearListRow` toccabile (G3b-01, 02, 13); sillabazione nei titoli delle righe (G3b-12); icona di `FluidWearToggleRow` a 24 invece di 40; nomi per TalkBack della pressione lunga in `FluidGlassDisc`; `enabled` in `FluidWearPill`; parole di dialoghi e «tira per aggiornare» in tutte le lingue.

@@ -19,6 +19,8 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 | Orologio | `t3/fluidify-orologio-21-12` | Opus 5.6 high |
 | Testi in otto lingue | `t3/fluidify-testi-21-12` | Sonnet 5.6 high |
 
+**Unioni in `t3/fluidify-4`:** orologio il 22/12 alle 03:21 (`61a8b0b5`, tre revisioni). Rapporti delle revisioni: `REV-*.md` nella cartella `APP-21-12`; lavori che seguono in [PROSSIMI-LOTTI](revisioni/APP-21-12/PROSSIMI-LOTTI.md).
+
 Dopo ogni lotto: revisione di un agente nuovo, ritocchi, unione `--no-ff`. Il settimo lotto (grafica delle pagine del telefono: resto di `G1` e `G3`, ordine delle Impostazioni, titoli e margini AirPods) parte dopo l'unione di «coerenza» e «lettore», che toccano gli stessi file. Poi corsa completa sulla VM, nuova `.e4`, immagini vere sul Tab S9 e infine l'S25, quando lo dà Alessio. Richieste per l'engine (superficie trasparente letta come piena, popover che non scorre, ST-07) mandate al suo thread alle 22:5x.
 
 **Risposta dell'engine:** tutto nella lista della R40, niente prima. FY-89 superficie trasparente (36 punti in 23 file; la corregge posando `surface` su `background`; la nostra `surface` piena resta), FY-90 `legibleFill`, FY-91 popover con scorrimento di serie e piede fisso, FY-92 puntini nel toast dell'orologio e codice accanto agli errori di aggiornamento, più le aggiunte a ST-07. **Quando si aggancia la R40:** guardare i due popover che scorrono già da soli (`FriendsPanel.kt`, pannello rapido AirPods) e togliere lo scorrimento eventualmente messo da noi nel menu del brano. Per il Tab S9 l'engine vuole APK, SHA-256 e passi.
