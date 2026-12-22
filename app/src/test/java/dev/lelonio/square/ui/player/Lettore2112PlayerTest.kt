@@ -659,7 +659,7 @@ class Lettore2112PlayerTest {
     @Test fun theVolumeIsAskedOnceAndStaysWhereItWasLeft() {
         val raw = mutableStateOf(26_214) // 40%
         val asked = mutableListOf<Int>()
-        compose.setContent { Host(360, 200, motion = 0f) { DeviceVolume(raw.value) { asked += it } } }
+        compose.setContent { Host(360, 200, motion = 0f) { DeviceVolume(raw.value, onSetVolume = { asked += it }) } }
         val slider = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
         fun shown() = slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
         val box = slider.box()
@@ -685,6 +685,62 @@ class Lettore2112PlayerTest {
         assertEquals(0.1f, shown(), 0.03f)
         pass(8_000)
         assertEquals(left, shown(), 0.03f)
+    }
+
+    private fun levelOf(slider: SemanticsNodeInteraction) =
+        slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+
+    /** B-9: up, and at once back to where it was. And a device that refuses gets its own level back at once. */
+    @Test fun theVolumeGoesStraightBackDownAndARefusalPutsItBack() {
+        val raw = mutableStateOf(0)
+        val refusals = mutableStateOf(0)
+        val asked = mutableListOf<Int>()
+        compose.setContent { Host(360, 200, motion = 0f) { DeviceVolume(raw.value, refusals.value) { asked += it } } }
+        val slider = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
+        compose.mainClock.autoAdvance = false
+        fun ask(level: Float) { slider.performSemanticsAction(SemanticsActions.SetProgress) { it(level) }; pass(300) }
+        ask(0.7f)
+        ask(0f)
+        assertEquals("both asked: $asked", 2, asked.size)
+        assertEquals(0, asked.last())
+        // The answer to the first, after the second was asked.
+        compose.runOnIdle { raw.value = asked.first() }
+        pass(300)
+        assertEquals("it does not jump up again", 0f, levelOf(slider), 0.01f)
+        compose.runOnIdle { raw.value = 0 }
+        pass(300)
+        ask(0.6f)
+        assertEquals(0.6f, levelOf(slider), 0.02f)
+        compose.runOnIdle { refusals.value++ }
+        pass(300)
+        assertEquals("refused", 0f, levelOf(slider), 0.01f)
+    }
+
+    /** B-8: the music goes to another speaker with a finger on the volume of the first. */
+    @Test fun aLevelIsForTheDeviceTheFingerWasOn() {
+        fun device(id: String, active: Boolean, phone: Boolean = false) =
+            MainViewModel.SpotifyDevice(id, id, "Speaker", isActive = active, volume = 13_107, isThisPhone = phone)
+        val state = mutableStateOf(MainViewModel.DevicesState(devices = listOf(
+            device("phone", false, phone = true), device("pc", true), device("box", false))))
+        val asked = mutableListOf<Pair<String, Int>>()
+        compose.setContent {
+            Host(400, 800, motion = 0f) { DeviceList(state.value, {}, {}, onSetVolume = { id, level -> asked += id to level }) }
+        }
+        compose.mainClock.autoAdvance = false
+        val box = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).box()
+        compose.onRoot().performTouchInput {
+            down(Offset(box.left + box.width * 0.2f, box.center.y))
+            repeat(8) { moveBy(Offset(box.width * 0.08f, 0f), delayMillis = 16) }
+        }
+        pass(200)
+        compose.runOnIdle {
+            state.value = state.value.copy(devices = listOf(
+                device("phone", false, phone = true), device("pc", false), device("box", true)))
+        }
+        pass(300)
+        compose.onRoot().performTouchInput { repeat(3) { moveBy(Offset(box.width * 0.02f, 0f), delayMillis = 16) }; up() }
+        pass(500)
+        assertTrue("$asked", asked.none { it.first == "box" })
     }
 
     // ------------------------------------------------------------------ G2-46

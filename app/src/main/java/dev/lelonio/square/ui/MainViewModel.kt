@@ -463,6 +463,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val switchingTo: String? = null,
         val devices: List<SpotifyDevice> = emptyList(),
         val error: String? = null,
+        /** How many times a device did not take the volume it was given: the slider goes back at each of them. */
+        val volumeRefusals: Int = 0,
     )
 
     data class SpotifyDevice(
@@ -726,7 +728,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     devices = _devices.value.devices.map { device ->
                         if (device.id == deviceId) device.copy(volume = clamped) else device
                     }, error = null,
-                ) else _devices.value.copy(error = string(R.string.wf_i11_volume_failed))
+                ) else _devices.value.copy(error = string(R.string.wf_i11_volume_failed),
+                    volumeRefusals = _devices.value.volumeRefusals + 1)
             }
         }
     }

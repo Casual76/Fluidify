@@ -155,13 +155,19 @@ fun DeviceList(
                 // that was under their thumb.
                 val away = ordered.any { it.isActive && !it.isThisPhone }
                 ordered.forEach { device ->
-                    DeviceRow(
-                        device = device,
-                        switching = state.switchingTo == device.id,
-                        playingAway = away,
-                        onClick = { onSelect(device.id) },
-                        onSetVolume = { onSetVolume(device.id, it) },
-                    )
+                    // A row is a device and not a place in the list: the one playing is always the second, and
+                    // music that went to another speaker with a finger on the volume gave the finger to that one,
+                    // with the level meant for the first (B-8).
+                    androidx.compose.runtime.key(device.id) {
+                        DeviceRow(
+                            device = device,
+                            switching = state.switchingTo == device.id,
+                            playingAway = away,
+                            volumeRefusals = state.volumeRefusals,
+                            onClick = { onSelect(device.id) },
+                            onSetVolume = { onSetVolume(device.id, it) },
+                        )
+                    }
                 }
             }
         }
@@ -194,6 +200,7 @@ private fun DeviceRow(
     switching: Boolean,
     /** Whether the account is playing on a device that is not this phone. */
     playingAway: Boolean,
+    volumeRefusals: Int,
     onClick: () -> Unit,
     onSetVolume: (Int) -> Unit,
 ) {
@@ -254,7 +261,7 @@ private fun DeviceRow(
         // silent, and turning one of those up does nothing you can hear until
         // the music arrives, by which point you have forgotten you did it.
         if (device.isActive && device.volume >= 0 && !switching) {
-            DeviceVolume(device.volume, onSetVolume)
+            DeviceVolume(device.volume, volumeRefusals, onSetVolume)
         }
     }
 }
@@ -265,15 +272,21 @@ private fun DeviceRow(
  * Held locally while the finger is down, sent once when it lifts, and kept where it was left until the
  * device says so. The cluster answers a beat after each change: the slider used to go back to the old level
  * in the meantime, and then jump to the one asked for; and every point it passed through was a request of
- * its own over the network (G2-33). An answer that never comes puts it back to what the device last said.
+ * its own over the network (G2-33). An answer that never comes puts it back to what the device last said, and
+ * a refusal at once.
+ *
+ * @param refusals how many times a level was refused so far.
  */
 @Composable
-internal fun DeviceVolume(raw: Int, onSetVolume: (Int) -> Unit) {
+internal fun DeviceVolume(raw: Int, refusals: Int = 0, onSetVolume: (Int) -> Unit) {
     /** Under the finger. */
     var held by remember { mutableStateOf<Float?>(null) }
     /** Asked for, and not answered yet. */
     var asked by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(raw) { asked = null }
+    // The answer to this level, and not to the one asked before it: turned up and at once back down, the first
+    // answer comes after the second was asked. To the nearest step, since not every device has sixty-five thousand.
+    LaunchedEffect(raw) { asked?.let { if (kotlin.math.abs(it - raw) <= VOLUME_STEP) asked = null } }
+    LaunchedEffect(refusals) { asked = null }
     LaunchedEffect(asked) {
         if (asked == null) return@LaunchedEffect
         kotlinx.coroutines.delay(VOLUME_ANSWER_MS)
@@ -294,22 +307,26 @@ internal fun DeviceVolume(raw: Int, onSetVolume: (Int) -> Unit) {
             modifier = Modifier.size(16.dp),
         )
         Spacer(Modifier.width(10.dp))
-        FluidSlider(
-            value = fraction.coerceIn(0f, 1f),
-            onValueChange = { held = it },
-            onValueChangeFinished = {
-                held?.let { level ->
-                    val wanted = (level * MAX_VOLUME).toInt()
-                    if (wanted != raw) {
-                        asked = wanted
-                        onSetVolume(wanted)
+        AccentShapes {
+            FluidSlider(
+                value = fraction.coerceIn(0f, 1f),
+                onValueChange = { held = it },
+                onValueChangeFinished = {
+                    held?.let { level ->
+                        val wanted = (level * MAX_VOLUME).toInt()
+                        // Than what was asked last, which may not have been answered yet: against what the device had
+                    // said, going back to where it was a moment ago was no change, and was never sent (B-9).
+                    if (wanted != (asked ?: raw)) {
+                            asked = wanted
+                            onSetVolume(wanted)
+                        }
                     }
-                }
-                held = null
-            },
-            modifier = Modifier.weight(1f),
-            contentDescription = stringResource(R.string.volume),
-        )
+                    held = null
+                },
+                modifier = Modifier.weight(1f),
+                contentDescription = stringResource(R.string.volume),
+            )
+        }
         Spacer(Modifier.width(10.dp))
         Icon(
             PhosphorIcons.Regular.SpeakerHigh,
@@ -325,6 +342,9 @@ private const val VOLUME_ANSWER_MS = 5_000L
 
 /** librespot's volume scale, which is the one the cluster speaks. */
 private const val MAX_VOLUME = 65_535
+
+/** The coarsest a device's own scale is: sixteen steps, as a phone has. */
+private const val VOLUME_STEP = MAX_VOLUME / 32
 
 /** Spotify's device types, as far as they map onto icons worth telling apart. */
 private fun iconFor(type: String): androidx.compose.ui.graphics.vector.ImageVector =
