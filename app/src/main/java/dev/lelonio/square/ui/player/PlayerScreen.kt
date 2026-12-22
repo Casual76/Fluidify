@@ -843,6 +843,8 @@ fun PlayerScreen(
                     ?.takeIf { canvas != null && canvasReady }
                     ?.under(Color.Black.copy(alpha = CLIP_VEIL_THINNEST)),
         ) {
+            // The cover's lights go round behind all of this (N-3).
+            dev.lelonio.square.ui.theme.OverLights(auraLamps(auraColors, dev.lelonio.square.ui.theme.LocalPageTone.current)) {
             PlayerCollapseDrag(
                 onDrag = onMorphDrag,
                 onRelease = onMorphRelease,
@@ -1432,6 +1434,7 @@ fun PlayerScreen(
                     }
                 }
             }
+            }
         }
 
     }
@@ -1600,7 +1603,7 @@ private fun TabletPlayerAction(
             .background(if (active == true) dev.lelonio.square.ui.theme.glassFilm(0.10f) else Color.Transparent),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, label, tint = if (active == true) dev.lelonio.square.ui.actionAccent() else GlassInk,
+        Icon(icon, label, tint = if (active == true) dev.lelonio.square.ui.actionAccent(word = false) else GlassInk,
             modifier = Modifier.size(22.dp))
     }
 }
@@ -2732,7 +2735,7 @@ private fun PlayerGlassButton(
 /** A control that opened the panel currently showing is coloured, not just lit. */
 @Composable
 private fun panelTint(active: Boolean) =
-    if (active) dev.lelonio.square.ui.actionAccent() else GlassInk
+    if (active) dev.lelonio.square.ui.actionAccent(word = false) else GlassInk
 
 
 /**

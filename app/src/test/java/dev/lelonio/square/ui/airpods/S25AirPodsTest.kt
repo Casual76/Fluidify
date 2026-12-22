@@ -214,11 +214,34 @@ class S25AirPodsTest {
         assertEquals(1, state.domain.batteries[4]?.value?.status)
     }
 
+    /** N-2: what a row of the setup says is read, and has the words' accent and not the icons'. */
+    @Test fun aSetupActionIsWrittenInTheWordsAccent() {
+        var word = androidx.compose.ui.graphics.Color.Unspecified
+        var shape = word
+        val lavender = androidx.compose.ui.graphics.Color(0xFFB9A7E8)
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(dev.lelonio.square.ui.theme.LocalPageTone provides
+                dev.lelonio.square.ui.theme.PictureTone(lavender, lavender)) {
+                dev.lelonio.square.ui.theme.SquareTheme(seed = lavender, darkTheme = false, amoled = false, systemBars = false) {
+                    word = dev.lelonio.square.ui.actionAccent(word = true)
+                    shape = dev.lelonio.square.ui.actionAccent(word = false)
+                    SetupButton(uiFixture().copy(availability = mapOf("setup.INFORMATION" to UiAvailability(true))),
+                        SetupAction.INFORMATION, R.string.airpods_feature_connect) {}
+                }
+            }
+        }
+        compose.waitForIdle()
+        val text = compose.onNodeWithTag("airpods-setup-INFORMATION").fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsProperties.Text].first()
+        assertTrue("two colours", dev.lelonio.square.ui.Oklch.distance(word, shape) > 0.02f)
+        assertEquals(word, text.spanStyles.first().item.color)
+    }
+
     @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
     @Test fun nearlyFullRingsPaintTheArcInsideTheCanvas() {
         var ink = 0
         mount {
-            ink = dev.lelonio.square.ui.actionAccent().toArgb()
+            ink = dev.lelonio.square.ui.actionAccent(word = false).toArgb()
             Row {
                 AirPodsBatteryIndicator(97, 2)
                 AirPodsBatteryIndicator(95, 2)

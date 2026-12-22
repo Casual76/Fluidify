@@ -104,6 +104,9 @@ internal data class CoverAccents(val word: Color, val shape: Color, val grounds:
  * glass over it: a floating pane and a group of rows ([panes]). An icon goes on a button of glass as well (A-10),
  * and that film is the first of the panes with a fifth of the words' accent in it: so it comes second. It is
  * [controlAlpha] dense.
+ *
+ * And in the player the cover's own [lights] go round over that page, as bright as they are allowed to be: each of
+ * them is one more page, for as long as it takes it to go by (N-3).
  */
 internal fun coverAccents(
     seed: Color,
@@ -113,8 +116,9 @@ internal fun coverAccents(
     panes: List<Color>,
     controlAlpha: Float,
     ground: Color? = null,
+    lights: List<Color> = emptyList(),
 ): CoverAccents {
-    val pages = if (ground != null) listOf(ground.copy(alpha = 1f)) else coverPages(tone, dark, amoled)
+    val pages = (if (ground != null) listOf(ground.copy(alpha = 1f)) else coverPages(tone, dark, amoled)) + lights
     val floors = if (ground != null) emptyList()
         else listOf(schemeBackground(dark, amoled), groupFill(dark, amoled), solidSurface(dark, amoled))
     val words = floors + pages + panes.flatMap { pane -> pages.map(pane::compositeOver) }

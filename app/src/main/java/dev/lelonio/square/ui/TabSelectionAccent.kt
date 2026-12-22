@@ -213,14 +213,15 @@ internal data class Oklch(val l: Float, val c: Float, val h: Float) {
 }
 
 /**
- * The accent of something that is on: a lit icon, or with [word] a lit name.
+ * The accent of something that is on: a lit icon, or a [word]. Every caller says which: one that did not got the
+ * icons' colour for a row of words, which is a third less of a contrast (N-2).
  *
  * A monochrome cover can make active controls look disabled. Use the same neutral-colour fallback as the
  * tab bar and leave coloured themes unchanged. Either way it reads on what the theme's own accent was made
  * for, at the measure of what it is: see [dev.lelonio.square.ui.theme.accentShape].
  */
 @Composable
-internal fun actionAccent(word: Boolean = false): Color {
+internal fun actionAccent(word: Boolean): Color {
     val own = if (word) androidx.compose.material3.MaterialTheme.colorScheme.primary
         else dev.lelonio.square.ui.theme.accentShape
     val dark = !LocalLightTheme.current

@@ -85,7 +85,7 @@ class AccentOnRealCoversTest {
                         val scheme = MaterialTheme.colorScheme
                         colours = Colours(
                             scheme.primary, accentShape, dev.lelonio.square.ui.actionAccent(word = true),
-                            dev.lelonio.square.ui.actionAccent(), scheme.primaryContainer, scheme.onPrimaryContainer,
+                            dev.lelonio.square.ui.actionAccent(word = false), scheme.primaryContainer, scheme.onPrimaryContainer,
                             GlassDefaults.floatingTint().overlay, GlassDefaults.controlTint().overlay,
                         )
                     }

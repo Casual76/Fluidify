@@ -55,12 +55,8 @@ fun CoverAura(
     // makes the page readable, and at half their strength a white cover's took the small words back to 2.7:1.
     // And never the page's own colour either, or there is nothing moving: see [auraLight].
     val light = dev.lelonio.square.ui.theme.LocalLightTheme.current
-    val amoled = dev.lelonio.square.ui.theme.LocalAmoledTheme.current
-    val pages = remember(tone, light, amoled) {
-        // The top and the middle of the page, where the lamps go round.
-        tone?.let { dev.lelonio.square.ui.theme.coverPages(it, !light, amoled).take(4) }.orEmpty()
-    }
-    val lamps = remember(colors, light, pages) { colors.map { auraLight(light, it, pages) } }
+    val lamps = auraLamps(colors, tone)
+    val pages = auraPages(tone)
 
     // The colours cross over rather than cut.
     //
@@ -190,6 +186,24 @@ fun CoverAura(
             )
         }
     }
+}
+
+/** The top and the middle of the page, where the lamps go round. */
+@Composable
+private fun auraPages(tone: dev.lelonio.square.ui.theme.PictureTone?): List<Color> {
+    val light = dev.lelonio.square.ui.theme.LocalLightTheme.current
+    val amoled = dev.lelonio.square.ui.theme.LocalAmoledTheme.current
+    return remember(tone, light, amoled) {
+        tone?.let { dev.lelonio.square.ui.theme.coverPages(it, !light, amoled).take(4) }.orEmpty()
+    }
+}
+
+/** What the aura paints with: the cover's [colors], as they may be on its page. See [auraLight]. */
+@Composable
+internal fun auraLamps(colors: List<Color>, tone: dev.lelonio.square.ui.theme.PictureTone?): List<Color> {
+    val light = dev.lelonio.square.ui.theme.LocalLightTheme.current
+    val pages = auraPages(tone)
+    return remember(colors, light, pages) { colors.map { auraLight(light, it, pages) } }
 }
 
 /**

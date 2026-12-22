@@ -159,7 +159,7 @@ private val leavingActions = setOf(SetupAction.BLUETOOTH_PERMISSION, SetupAction
     val scheme = MaterialTheme.colorScheme
     // An available action is written in the accent, like every plain button of the app; a blocked
     // one steps back and leaves the row to its reason.
-    val ink = if (allowed) dev.lelonio.square.ui.actionAccent() else scheme.onSurface.copy(alpha = 0.38f)
+    val ink = if (allowed) dev.lelonio.square.ui.actionAccent(word = true) else scheme.onSurface.copy(alpha = 0.38f)
     FluidListRow(AnnotatedString(stringResource(label), SpanStyle(color = ink,
         fontWeight = if (allowed) androidx.compose.ui.text.font.FontWeight.SemiBold else null)), if (allowed) ""
         else s.availability["setup.$action"]?.reason ?: stringResource(R.string.airpods_ui_unavailable),
