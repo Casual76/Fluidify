@@ -114,7 +114,11 @@ class SearchHistoryUiTest {
                 val entries = entriesHolder.value
                 val accountHolder = remember { accountState ?: mutableStateOf<String?>("account-a") }
                 val currentSession = accountHolder.value
-                removal = rememberHistoryRemoval(notices, entries, currentSession) { uri, owner ->
+                removal = rememberHistoryRemoval(notices, entries, currentSession, commitAll = { uris, owner ->
+                    commitAccounts += owner
+                    entriesHolder.value = entriesHolder.value.filterNot { it.uri in uris }
+                    Job().apply { complete() }
+                }) { uri, owner ->
                     commitAccounts += owner
                     if (onCommit != null) onCommit(uri)
                     else {
@@ -131,8 +135,8 @@ class SearchHistoryUiTest {
                             onPlayTrack = { list, index -> played = list to index },
                             history = removal.visible(entries),
                             historySession = currentSession,
-                            onClearHistory = {}, onEnqueue = {},
-                            onTrackMenu = {}, onOpenContext = { opened = it },
+                            onClearHistory = { removal.clear(currentSession) }, onEnqueue = {},
+                            onOpenContext = { opened = it },
                             onRemoveHistory = { removal.remove(it, currentSession) },
                             hasPendingHistoryRemoval = removal.hasPending,
                         )
@@ -153,6 +157,29 @@ class SearchHistoryUiTest {
         SearchHistoryEntry.of(album),
         SearchHistoryEntry.of(second),
     )
+
+    /** F-15: «Clear» emptied the list at once and for good. */
+    @Test fun clearingEverythingCanBeUndoneAndASearchMadeMeanwhileStays() {
+        val entries = androidx.compose.runtime.mutableStateOf(mixed)
+        show(mixed, entriesState = entries)
+        compose.onNodeWithText(word(R.string.clear)).performClick()
+        compose.onNodeWithText("Some Artist").assertDoesNotExist()
+        compose.runOnIdle { assertTrue(commitAccounts.isEmpty()) }
+        compose.onNodeWithText(word(R.string.undo)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Some Artist").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(mixed, entries.value) }
+
+        compose.onNodeWithText(word(R.string.clear)).performClick()
+        val meanwhile = SearchHistoryEntry.of(first.copy(uri = "spotify:track:new", name = "Meanwhile"))
+        compose.runOnIdle { entries.value = listOf(meanwhile) + entries.value }
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.waitForIdle()
+        compose.runOnIdle {
+            assertEquals(listOf(meanwhile), entries.value)
+            assertEquals(listOf<String?>("account-a"), commitAccounts)
+        }
+    }
 
     @Test fun pagesAreNamedByKindAndOpenAgain() {
         show(mixed)

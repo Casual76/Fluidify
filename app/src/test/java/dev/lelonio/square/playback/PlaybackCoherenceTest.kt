@@ -313,4 +313,48 @@ class PlaybackCoherenceTest {
         assertEquals(tracks[3].uri, p.player.currentMediaItem?.mediaId)
         assertEquals(3, p.queue.currentIndex)
     }
+
+    /** F-15: a song swiped out of the queue goes back where it was, though the queue has moved meanwhile. */
+    @Test fun aSongTakenOutGoesBackWhereItWas() {
+        val p = producer()
+        val removed = checkNotNull(DisplayedPlaybackQueue(p.player).remove(3))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Song 3", removed.title)
+        assertEquals(listOf(0, 1, 2, 4).map { tracks[it].uri }, p.queue.items.map { it.uri })
+        DisplayedPlaybackQueue(p.player).move(3, 2)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(removed.putBack())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("before the song it stood before", listOf(0, 1, 3, 4, 2).map { tracks[it].uri }, p.queue.items.map { it.uri })
+    }
+
+    /** One queued by hand asks to play next: put back, it must not jump the others. */
+    @Test fun aSongQueuedByHandGoesBackToItsOwnPlace() {
+        val p = producer(tracks.take(3), index = 0)
+        listOf(10, 11, 12).forEach {
+            p.player.addMediaItem(tracks[it].toQueueItem(playNext = true))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val queued = p.queue.items.map { it.uri }
+        val at = queued.indexOf(tracks[10].uri)
+        val removed = checkNotNull(DisplayedPlaybackQueue(p.player).remove(at))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(removed.putBack())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(queued, p.queue.items.map { it.uri })
+    }
+
+    @Test fun aSongIsNotPutBackIntoAnotherQueueOrAnotherAccount() {
+        val p = producer()
+        val removed = checkNotNull(DisplayedPlaybackQueue(p.player).remove(3))
+        restore(p.player, SavedPlayback(tracks.drop(100).take(5), index = 1, positionMs = 0))
+        assertFalse(removed.putBack())
+        assertEquals(5, p.queue.items.size)
+
+        var epoch = 7L
+        val again = checkNotNull(DisplayedPlaybackQueue(p.player, null, epoch, { epoch }, { null }).remove(3))
+        epoch = 8L
+        assertFalse(again.putBack())
+        assertEquals(4, p.queue.items.size)
+    }
 }

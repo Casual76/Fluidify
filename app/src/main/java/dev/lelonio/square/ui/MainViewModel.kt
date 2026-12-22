@@ -1869,9 +1869,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return viewModelScope.async { container.searchHistory.remove(access, uri) }
     }
 
-    fun clearSearchHistory(): Job? {
+    /** The same for all of [uris] at once: «Clear», once its Undo has passed (F-15). */
+    fun forgetSearchPlays(uris: Set<String>, session: String?): Job? {
         val access = container.accountLocalData.capture() ?: return null
-        return viewModelScope.launch { container.searchHistory.clear(access) }
+        if (session == null || access.binding.lineage != session) return null
+        return viewModelScope.async { container.searchHistory.remove(access, uris) }
     }
 
     init {

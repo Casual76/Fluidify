@@ -925,7 +925,8 @@ fun SquareApp(
         notifications,
         searchHistory,
         searchHistorySession,
-        viewModel::forgetSearchPlay,
+        commitAll = viewModel::forgetSearchPlays,
+        commit = viewModel::forgetSearchPlay,
     )
     androidx.compose.runtime.CompositionLocalProvider(
         LocalUpdateController provides updateController,
@@ -1557,8 +1558,7 @@ fun SquareApp(
                                 history = historyRemoval.visible(searchHistory),
                                 historySession = searchHistorySession,
                                 onClearHistory = {
-                                    historyRemoval.clearPending()
-                                    viewModel.clearSearchHistory()
+                                    historyRemoval.clear(searchHistorySession)
                                 },
                                 // L10 (Square a08d90bb, 9d6f7d33).
                                 onLoadMore = viewModel::loadMoreSearch,
@@ -2289,7 +2289,18 @@ fun SquareApp(
                     viewModel.cancelRadio()
                     displayedQueue.select(index)
                 }
-                val onRemoveQueueItemAction: (Int) -> Unit = displayedQueue::remove
+                val onRemoveQueueItemAction: (Int) -> Unit = { index ->
+                    // At once, and offered back: a swipe is easily one row off (F-15).
+                    displayedQueue.remove(index)?.let { removed ->
+                        scope.launch {
+                            val said = context.getString(R.string.queue_removed,
+                                removed.title.ifBlank { context.getString(R.string.unnamed) })
+                            if (notifications.offerUndo(context, said, "queue-removal") && !removed.putBack()) {
+                                say(R.string.action_failed_retry, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning, "queue-removal")
+                            }
+                        }
+                    }
+                }
                 val onMoveQueueItemAction: (Int, Int) -> Unit = displayedQueue::move
 
                 // The panel's natural height at rest, for the run upwards:

@@ -380,7 +380,7 @@ class AccountLocalDataTest {
         val reopened = SearchHistoryStore(context, fixture.accounts, StandardTestDispatcher(testScheduler))
         assertEquals(listOf(t), reopened.tracks.value)
         val b = fixture.connect("account-b")
-        reopened.record(b, u); reopened.clear(b)
+        reopened.record(b, u); reopened.remove(b, u.uri)
         fixture.connect()
         assertEquals(listOf(t), reopened.tracks.value)
     }
