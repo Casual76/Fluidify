@@ -115,6 +115,25 @@ class ReadableColorTest {
         assertEquals("a dark cover's light is its own", Color(0xFF303840), quietLight(false, Color(0xFF303840)))
     }
 
+    /**
+     * N-12: the smallest lines have more ink only where the page is about as light as it may get, by night, and on the
+     * page and the glass alike; everywhere else it is the ink there always was.
+     */
+    @Test fun theQuietInkIsStrongerOnlyUnderTheLightestCovers() {
+        for (side in sides) for (cover in covers) {
+            val tone = PictureTone(cover, cover)
+            val share = quietInk(tone, side.dark, side.amoled, 0.5f).alpha
+            val page = coverPages(tone, side.dark, side.amoled)[if (side.dark) 1 else 0]
+            val ink = if (side.dark) DarkInk else LightInk
+            fun reads(on: Color, much: Float) = Oklch.contrast(ink.copy(alpha = much).compositeOver(on), on)
+            val grounds = listOf(page, LiquidLook.Rows.over(page, side.dark, 0.5f))
+            val least = if (side.dark) 4.9f else 4.5f
+            for (on in grounds) assertTrue("${side.name}, $cover on $on: ${reads(on, share)}", reads(on, share) >= least)
+            if (grounds.all { reads(it, QuietInk) >= 5f }) assertEquals("${side.name}, $cover", QuietInk, share, 0.004f)
+            assertTrue("${side.name}, $cover: a step below the title, $share", share <= 0.80f)
+        }
+    }
+
     @Test fun anOrdinaryCoverKeepsTheVeilItHad() {
         val dark = PictureTone(Color(0xFF101820), Color(0xFF6A7480))
         assertEquals(veilStops(false, false).toList(), veilStops(false, false, veilFloor(false, dark)).toList())

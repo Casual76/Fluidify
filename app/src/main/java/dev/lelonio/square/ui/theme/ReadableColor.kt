@@ -12,20 +12,22 @@ import dev.lelonio.square.ui.Oklch
 internal const val ReadableContrast = 4.6f
 
 /**
- * And for what is seen and not read: a bar, an icon, a fill. WCAG's 3:1, with the same hair.
+ * And for what is seen and not read: a bar, an icon, a fill. WCAG's 3:1, with a wider hair: the shadow of the button or
+ * the pane beside it takes a twentieth of a light page away, and the bar of the player was at 2.99.
  *
  * Two of the cover's colour and no more: the words want so much light on a dark page that a red ends up a pink,
  * and a bar or a heart has no need to. Which of the two a thing takes is said where it is drawn, see
  * [AccentShapes] and `actionAccent`.
  */
-internal const val ShapeContrast = 3.1f
+internal const val ShapeContrast = 3.2f
 
 /**
  * What a word in the cover's colour is taken to. **The one number to change for words truer to their cover**, and
- * harder to read: at [ShapeContrast] they are of the colour of the bars, and a red is a red and not a pink. Alessio's
- * to choose, on `scelte-alessio/colore.png` (LETTORE-21-12.md).
+ * harder to read: at [ShapeContrast] they are of the colour of the bars, and a red is a red and not a pink. Chosen
+ * by Alessio as it is, on `scelte-alessio/colore.png` (LETTORE-21-12.md). A hair wider than [ReadableContrast], since
+ * the page is drawn from many pixels and this colour from two: at 4.6 a word on the lamps was read at 4.497.
  */
-internal const val CoverWordContrast = ReadableContrast
+internal const val CoverWordContrast = 4.65f
 
 /**
  * [preferred], taken only as far as it has to go to be read on every one of [grounds].
@@ -44,9 +46,11 @@ internal fun readableColor(
     preferred: Color,
     grounds: List<Color>,
     contrast: Float = ReadableContrast,
+    /** How much of the colour itself lies under it as a disc, for what says that it is on with one. */
+    disc: Float = 0f,
 ): Color {
     if (grounds.isEmpty()) return preferred
-    fun weakest(ink: Color) = grounds.minOf { Oklch.contrast(ink, it) }
+    fun weakest(ink: Color) = grounds.minOf { Oklch.contrast(ink, if (disc == 0f) it else ink.copy(alpha = disc).compositeOver(it)) }
     val start = preferred.copy(alpha = 1f)
     if (weakest(start) >= contrast) return start
 
@@ -127,3 +131,30 @@ internal fun coverAccents(
     val shapes = words + pages.map(control::compositeOver)
     return CoverAccents(word, readableColor(seed, shapes, ShapeContrast), AccentGrounds(words, shapes))
 }
+
+/**
+ * How much of [ink] the quiet words of these [grounds] are written with: [QuietInk], and by night as much more as the
+ * smallest of them ask for where the page or the glass on it is as light as it may get (N-12).
+ *
+ * A light letter on a dark ground loses more of itself at the edges than a dark one on paper: over the lightest covers
+ * a colour that reads at 4.6 was drawn, in the smallest line there is, at 4.3. One ink for the whole of a page, and the
+ * same on every page.
+ */
+internal fun quietInkOver(ink: Color, grounds: List<Color>, dark: Boolean): Float {
+    val least = if (dark) SmallLightLetters else ReadableContrast
+    fun reads(share: Float) = grounds.all { Oklch.contrast(ink.copy(alpha = share).compositeOver(it), it) >= least }
+    return (0..20).map { QuietInk + (MostQuietInk - QuietInk) * it / 20f }.firstOrNull(::reads) ?: MostQuietInk
+}
+
+/** The quiet ink of a page that stands on a cover, for its loudest patch and for the rows of glass over that. */
+internal fun quietInk(tone: PictureTone, dark: Boolean, amoled: Boolean, glass: Float): Color {
+    val ink = if (dark) DarkInk else LightInk
+    val page = coverPages(tone, dark, amoled)[if (dark) 1 else 0]
+    return ink.copy(alpha = quietInkOver(ink, listOf(page, LiquidLook.Rows.over(page, dark, glass)), dark))
+}
+
+/** What the smallest light letters have to be written at to be drawn at 4.5. Measured on the settings' rows. */
+private const val SmallLightLetters = 4.95f
+
+/** Still a step below the title: the engine's own for a second line over a busy ground. */
+private const val MostQuietInk = 0.85f

@@ -296,7 +296,11 @@ fun ArtworkAccentTheme(
     val animatedShape by animateColorAsState(shape, FluidMotion.color(600), label = "accent-shape")
 
     val base = MaterialTheme.colorScheme
-    val scheme = remember(base, animatedAccent, ground, light, amoled, tone) {
+    val preference = dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassPreference.current
+    val quiet = remember(base.onSurfaceVariant, ground, light, amoled, tone, preference) {
+        if (ground != null || tone == null) base.onSurfaceVariant else quietInk(tone, !light, amoled, preference)
+    }
+    val scheme = remember(base, animatedAccent, ground, light, amoled, tone, quiet) {
         if (base.primary == animatedAccent && ground == null && tone == null) return@remember base
         val fill = if (ground != null) tintedFill(animatedAccent, !light, listOf(ground.copy(alpha = 1f)))
             else tintedFill(animatedAccent, !light, appGrounds(!light, amoled),
@@ -305,6 +309,7 @@ fun ArtworkAccentTheme(
             primary = animatedAccent,
             primaryContainer = fill,
             onPrimaryContainer = readableColor(if (light) LightInk else DarkInk, listOf(fill)),
+            onSurfaceVariant = quiet,
         )
     }
     MaterialTheme(colorScheme = scheme) {
@@ -747,7 +752,7 @@ val InkInverse: Color
 
 /** The same, for what is said quietly. */
 val InkDim: Color
-    @Composable get() = Ink.copy(alpha = QuietInk)
+    @Composable get() = LocalInkOverride.current?.copy(alpha = QuietInk) ?: MaterialTheme.colorScheme.onSurfaceVariant
 
 /**
  * The wide, soft, low-opacity drop shadow this design leans on.

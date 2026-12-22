@@ -484,4 +484,40 @@ class Lettore2112CanvasTest {
         }
         assertTrue(faint.joinToString("\n"), faint.isEmpty())
     }
+
+    /**
+     * N-12 on the bare page, which is Home's and Search's: the smallest line there is, in the ink of the pages, as it
+     * is drawn. Over the lightest covers, whose page is as light as it may get.
+     */
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    @Test fun theSmallestLineIsReadOnTheBarePage() {
+        compose.mainClock.autoAdvance = false
+        var cover by mutableStateOf("bianca")
+        var black by mutableStateOf(false)
+        compose.setContent {
+            val picture = remember(cover) { InventedCovers.all.getValue(cover).invoke() }
+            CompositionLocalProvider(LocalPageTone provides remember(picture) { pictureToneOf(picture) }) {
+                SquareTheme(seed = InventedCovers.seed(picture), darkTheme = true, amoled = black, systemBars = false) {
+                    Box(Modifier.fillMaxSize()) {
+                        AppBackdrop(remember(cover) { file("riga-$cover", picture) }, alive = false)
+                        androidx.compose.material3.Text("Millimetri illimitati", color = dev.lelonio.square.ui.theme.InkDim,
+                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+        val faint = mutableListOf<String>()
+        for (night in listOf(false, true)) for (name in listOf("bianca", "crema, volto scuro", "gialla", "lime", "pastello menta", "ciano")) {
+            compose.runOnIdle { black = night; cover = name }
+            pass(2_500, really = 500)
+            val words = compose.onNodeWithText("Millimetri illimitati").fetchSemanticsNode().boundsInRoot
+            val picture = shot("riga-$name")
+            val read = (words.top.toInt()..words.bottom.toInt()).maxOf { y ->
+                val ground = picture.at((words.right + 40).toInt(), y)
+                (words.left.toInt()..words.right.toInt()).maxOf { x -> Oklch.contrast(picture.at(x, y), ground) }
+            }
+            if (read < 4.5f) faint += "$name, ${if (night) "nero" else "scuro"}: $read"
+        }
+        assertTrue(faint.joinToString("\n"), faint.isEmpty())
+    }
 }

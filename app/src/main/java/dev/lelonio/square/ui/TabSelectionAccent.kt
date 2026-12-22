@@ -240,3 +240,32 @@ internal fun actionAccent(word: Boolean): Color {
             if (word) dev.lelonio.square.ui.theme.CoverWordContrast else dev.lelonio.square.ui.theme.ShapeContrast)
     }
 }
+
+/**
+ * [actionAccent] for a lit icon on the player's glass: read where it really stands, which is on the disc of its own
+ * colour that says it is on, on the glass, on the page.
+ *
+ * The accent was made for the film the classic glass paints. The new one is lighter over a dark page, and with the
+ * disc on top a red heart on a red cover was at 1.9:1, whatever moved behind it.
+ */
+@Composable
+internal fun litIcon(on: dev.lelonio.square.ui.theme.LiquidLook = dev.lelonio.square.ui.theme.LiquidLook.Control): Color {
+    val own = actionAccent(word = false)
+    val dark = !LocalLightTheme.current
+    val amoled = dev.lelonio.square.ui.theme.LocalAmoledTheme.current
+    val tone = dev.lelonio.square.ui.theme.LocalPageTone.current
+    val picture = dev.lelonio.square.ui.theme.LocalPictureBehind.current?.worst(dark)
+    val film = dev.lelonio.square.ui.components.controlTintHere().overlay
+    val preference = dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassPreference.current
+    return remember(own, dark, amoled, tone, picture, film, preference, on) {
+        val glass = when {
+            picture != null -> listOf(film.compositeOver(picture))
+            tone == null -> emptyList()
+            else -> dev.lelonio.square.ui.theme.coverPages(tone, dark, amoled).map { on.over(it, dark, preference) }
+        }
+        dev.lelonio.square.ui.theme.readableColor(own, glass, dev.lelonio.square.ui.theme.ShapeContrast, disc = LitDisc)
+    }
+}
+
+/** The engine's own, on a button of a group; the film under an icon of the tablet's rail is a lighter one. */
+private const val LitDisc = 0.16f

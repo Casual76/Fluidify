@@ -1617,7 +1617,7 @@ private fun TabletPlayerAction(
             .background(if (active == true) dev.lelonio.square.ui.theme.glassFilm(0.10f) else Color.Transparent),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, label, tint = if (active == true) dev.lelonio.square.ui.actionAccent(word = false) else GlassInk,
+        Icon(icon, label, tint = if (active == true) dev.lelonio.square.ui.litIcon(dev.lelonio.square.ui.theme.LiquidLook.Pane) else GlassInk,
             modifier = Modifier.size(22.dp))
     }
 }
@@ -2749,7 +2749,7 @@ private fun PlayerGlassButton(
 /** A control that opened the panel currently showing is coloured, not just lit. */
 @Composable
 private fun panelTint(active: Boolean) =
-    if (active) dev.lelonio.square.ui.actionAccent(word = false) else GlassInk
+    if (active) dev.lelonio.square.ui.litIcon() else GlassInk
 
 
 /**

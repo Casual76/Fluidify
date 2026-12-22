@@ -135,8 +135,7 @@ class SettingsGlassTest {
         val current = mutableStateOf(samples.first())
         val output = File("build/settings-glass").apply { mkdirs() }
         val minima = mutableMapOf<String, Float>()
-        // The smallest line there is, on the glass over a dark page: the pages' own ink there too, as decided on 22/12
-        // (N-12), and over the lightest covers the new glass leaves it a hair under.
+        // The smallest line there is, on the glass over the page: in the pages' own ink (N-12).
         val small = mutableMapOf<Theme, Float>()
         fun checkInk(name: String, ink: Color, background: Color) {
             val contrast = Oklch.contrast(ink.compositeOver(background), background)
@@ -222,7 +221,7 @@ class SettingsGlassTest {
         for (name in listOf("title", "subtitle", "accent", "error", "button", "title pixels", "subtitle pixels")) {
             assertTrue("$name: $minima", minima.getValue(name) >= 4.5f)
         }
-        for ((theme, line) in small) assertTrue("$theme: $small", line >= if (theme == Theme.Dark) 4.3f else 4.5f)
+        for ((theme, line) in small) assertTrue("$theme: $small", line >= 4.5f)
         for (name in listOf("avatar", "chevron", "check", "switch on", "slider")) {
             assertTrue("$name: $minima", minima.getValue(name) >= 3f)
         }

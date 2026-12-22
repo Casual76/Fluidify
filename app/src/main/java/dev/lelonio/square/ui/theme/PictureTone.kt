@@ -75,7 +75,7 @@ internal const val QuietInk = 0.66f
 /**
  * How well the page's quiet words read over the loudest cover there is, and so how dark a white sleeve's page is by
  * night and how light a black one's by day. **The one number to change for a page nearer to its cover**, at the cost
- * of those words: at 4.6 a white sleeve is a page of #4d4d4d, at 3.4 one of #656565. Alessio's to choose, on
+ * of those words: at 4.6 a white sleeve is a page of #4d4d4d, at 3.4 one of #656565. Chosen as it is, on
  * `scelte-alessio/pagina-bianca.png` (LETTORE-21-12.md).
  */
 private const val PageWordsContrast = ReadableContrast
