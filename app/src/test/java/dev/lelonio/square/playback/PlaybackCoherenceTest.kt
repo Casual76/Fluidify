@@ -329,6 +329,19 @@ class PlaybackCoherenceTest {
         assertEquals("before the song it stood before", listOf(0, 1, 3, 4, 2).map { tracks[it].uri }, p.queue.items.map { it.uri })
     }
 
+    /** Soloist reconnecting takes nothing out: it is refused here, and the app says so instead of nothing. */
+    @Test fun aQueueThatCannotBeEditedNowAnswersThatNothingWasTakenOut() {
+        val p = producer()
+        var refuses = true
+        fun displayed() = DisplayedPlaybackQueue(p.player, refusesEdits = { refuses })
+        assertNull(displayed().remove(3))
+        displayed().move(3, 2)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals((0..4).map { tracks[it].uri }, p.queue.items.map { it.uri })
+        refuses = false
+        assertNotNull(displayed().remove(3))
+    }
+
     /** One queued by hand asks to play next: put back, it must not jump the others. */
     @Test fun aSongQueuedByHandGoesBackToItsOwnPlace() {
         val p = producer(tracks.take(3), index = 0)

@@ -2303,7 +2303,10 @@ fun SquareApp(
                 }
                 val onRemoveQueueItemAction: (Int) -> Unit = { index ->
                     // At once, and offered back: a swipe is easily one row off (F-15).
-                    displayedQueue.remove(index)?.let { removed ->
+                    val removed = displayedQueue.remove(index)
+                    // Soloist reconnecting, or a row that has moved on meanwhile: the swipe ended in silence.
+                    if (removed == null) say(R.string.action_failed_retry, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning, "queue-refused")
+                    else {
                         scope.launch {
                             val title = removed.title.ifBlank { context.getString(R.string.unnamed) }
                             val group = "queue-removal"
