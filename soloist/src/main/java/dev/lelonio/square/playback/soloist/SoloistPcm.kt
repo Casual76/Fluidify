@@ -354,6 +354,8 @@ class MusicClock(private val now: () -> Long, private val historyMs: Long = 8_00
  *   Android's;
  * - for the first seconds of a stream ([onStream]), a word of Soloist's
  *   raises Android's volume by at most [capSteps] steps (lowering is free);
+ * - what the cap cut off is taken back ([cut]): the other side is told where
+ *   the phone stopped, or it went on asking for the rest of it later;
  * - the echo of a change made here is not taken for a new one.
  */
 class SoloistVolume(
@@ -410,8 +412,15 @@ class SoloistVolume(
         if (index == androidIndex) return Action.None
         lastSetIndex = index
         lastSetAt = now()
+        // What was sent last is no longer what the other side is at: going back there is news to it.
+        lastSentPercent = null
         return Action.SetAndroid(index)
     }
+
+    /** Whether the phone, now at [androidIndex], stopped short of the [percent] asked for: then the other side is told. */
+    @Synchronized
+    fun cut(percent: Int, androidIndex: Int, maxIndex: Int): Action =
+        if (indexFor(percent, maxIndex) == androidIndex) Action.None else send(percentFor(androidIndex, maxIndex), force = true)
 
     /** Android's media volume changed (keys, the system's slider). */
     @Synchronized

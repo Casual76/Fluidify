@@ -527,7 +527,10 @@ class SoloistVolumeBridge(
     private fun onSoloist(percent: Int) {
         if (!engine.accountConfirmed()) return
         val m = manager ?: return
-        perform(volume.onSoloist(percent, m.getStreamVolume(AudioManager.STREAM_MUSIC), m.getStreamMaxVolume(AudioManager.STREAM_MUSIC)))
+        val max = m.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val action = volume.onSoloist(percent, m.getStreamVolume(AudioManager.STREAM_MUSIC), max)
+        perform(action)
+        if (action is SoloistVolume.Action.SetAndroid) perform(volume.cut(percent, m.getStreamVolume(AudioManager.STREAM_MUSIC), max))
     }
 
     private fun perform(action: SoloistVolume.Action) {

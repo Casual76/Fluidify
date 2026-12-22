@@ -564,3 +564,9 @@ player says it again, not early, when the track has really run out.
 another device asks for is told to the app, which moves the phone's own volume
 as it does for Soloist, and the app tells Spirc what the phone is at. Without
 it, as on the watch, nothing changes.
+
+`PlayerEvent::VolumeChanged` says whether another device asked for it (`remote`,
+22/12). Spirc also sends it when this device becomes active, with its own
+volume, and the app took that for a request: a phone whose account still said
+87% turned the headphones up to it at the first play. The app's word is taken
+while the device is not the active one too, where every other command is dropped.

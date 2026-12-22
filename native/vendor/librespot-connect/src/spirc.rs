@@ -954,6 +954,13 @@ impl SpircTask {
             SpircCommand::RefreshCluster => {
                 return self.handle_refresh_cluster().await;
             }
+            // LOCAL PATCH: what the phone's volume is, is so whether or not this
+            // is the account's active device. Dropped while it was not, the
+            // account went on showing the old one (B-2). `update_volume` says it.
+            SpircCommand::SetVolume(volume) if crate::APP_OWNS_VOLUME.load(Ordering::Relaxed) => {
+                self.set_volume(volume);
+                return Ok(());
+            }
             // Do not fall through to notify for an ignored, revoked load
             // even if the device has also become inactive in the meantime.
             SpircCommand::Load(_, _) if !self.connect_state.is_active() => return Ok(()),
@@ -1834,8 +1841,11 @@ impl SpircTask {
             self.session.client_model_name(),
         );
 
+        // LOCAL PATCH: false, nobody asked for this volume. The app that keeps
+        // the phone's took it for a request, and a phone left at 87% on its
+        // speaker put the headphones there at the first play (B-2, 22/12).
         self.player
-            .emit_volume_changed_event(self.connect_state.device_info().volume as u16);
+            .emit_volume_changed_event(self.connect_state.device_info().volume as u16, false);
 
         self.player
             .emit_auto_play_changed_event(self.session.autoplay());
@@ -2505,17 +2515,23 @@ impl SpircTask {
     ///
     /// With APP_OWNS_VOLUME the volume of this device is the phone's own, moved
     /// by the app: the samples stay at full scale, the account is told what the
-    /// phone is at, and what another device asks for goes to the app (R-11).
+    /// phone is at, and what another device asks for goes to the app (R-11). A
+    /// phone that is not the active device is not moved: the account is told
+    /// again what it is at.
     fn set_volume_asked(&mut self, volume: u16, remote: bool) {
         debug!("SpircTask::set_volume({volume}, remote={remote})");
 
         if crate::APP_OWNS_VOLUME.load(Ordering::Relaxed) {
+            if remote && !self.connect_state.is_active() {
+                self.update_volume = true;
+                return;
+            }
             if self.connect_state.device_info().volume != volume as u32 {
                 self.update_volume = true;
                 self.connect_state.set_volume(volume as u32);
             }
-            if remote && self.connect_state.is_active() {
-                self.player.emit_volume_changed_event(volume);
+            if remote {
+                self.player.emit_volume_changed_event(volume, true);
             }
             return;
         }
@@ -2531,7 +2547,7 @@ impl SpircTask {
                 cache.save_volume(volume)
             }
             if self.connect_state.is_active() {
-                self.player.emit_volume_changed_event(volume);
+                self.player.emit_volume_changed_event(volume, remote);
             }
         }
     }
@@ -2607,6 +2623,34 @@ impl OfflineCommands {
         assert!(matches!(command, SpircCommand::Activate(_)));
         let _ = self.0.handle_command(command).await;
         assert!(self.0.connect_state.is_active());
+    }
+
+    /// What the player has said since, taken one by one as the loop takes it.
+    #[doc(hidden)]
+    pub fn listen(&mut self) -> Vec<PlayerEvent> {
+        let mut heard = Vec::new();
+        while let Ok(event) = self.0.player_events.as_mut().unwrap().try_recv() {
+            heard.push(event.clone());
+            let _ = self.0.handle_player_event(event);
+        }
+        heard
+    }
+
+    /// The account's word that somebody moved this device's volume.
+    #[doc(hidden)]
+    pub fn volume_from_the_account(&mut self, volume: u16) {
+        self.0.set_volume_asked(volume, true);
+    }
+
+    /// The volume the account shows for this device.
+    #[doc(hidden)]
+    pub fn shown_volume(&self) -> u32 {
+        self.0.connect_state.device_info().volume
+    }
+
+    #[doc(hidden)]
+    pub fn current_uri(&self) -> String {
+        self.0.connect_state.current_track(|t| t.uri.clone())
     }
 
     #[doc(hidden)]

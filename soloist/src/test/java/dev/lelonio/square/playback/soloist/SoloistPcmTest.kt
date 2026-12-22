@@ -207,6 +207,12 @@ class SoloistPcmTest {
         // The phone's keys: Soloist is told.
         t = 9_000
         assertEquals(SoloistVolume.Action.SetSoloist(27), volume.onAndroid(4, maxIndex = 15))
+        // Turned down from the PC and put back with the keys: news to the PC, the same number as before or not.
+        t = 12_000
+        assertEquals(SoloistVolume.Action.SetAndroid(3), volume.onSoloist(20, androidIndex = 4, maxIndex = 15))
+        assertEquals(SoloistVolume.Action.None, volume.cut(20, androidIndex = 3, maxIndex = 15))
+        t = 15_000
+        assertEquals(SoloistVolume.Action.SetSoloist(27), volume.onAndroid(4, maxIndex = 15))
         assertEquals(50, SoloistVolume.percentOfPulse(32768))
         assertEquals(15, SoloistVolume.indexFor(100, 15))
     }
@@ -221,6 +227,9 @@ class SoloistPcmTest {
         volume.onStream()
         t = 11_000
         assertEquals(SoloistVolume.Action.SetAndroid(6), volume.onSoloist(100, androidIndex = 4, maxIndex = 15))
+        // And the PC is told so (B-2): left at 100%, it was obeyed a moment later.
+        assertEquals(SoloistVolume.Action.SetSoloist(40), volume.cut(100, androidIndex = 6, maxIndex = 15))
+        assertEquals(SoloistVolume.Action.None, volume.onSoloist(40, androidIndex = 6, maxIndex = 15))
         // Lowering is never held back.
         assertEquals(SoloistVolume.Action.SetAndroid(1), volume.onSoloist(6, androidIndex = 6, maxIndex = 15))
         // Past the first seconds, the listener's word from a PC is followed.

@@ -1579,6 +1579,11 @@ fn install_device(
             old.set_cluster_listener(None);
         }
         engine.session = session.clone();
+        // The phone's volume may have moved while this device was being made,
+        // with the volume of before (B-2).
+        if librespot_connect::APP_OWNS_VOLUME.load(Ordering::Relaxed) {
+            let _ = spirc.set_volume(engine.recipe.connect_config.initial_volume);
+        }
         engine.spirc = Some(spirc);
         SPIRC_KNOWS.store(false, Ordering::SeqCst);
         INSTALLED_AT_MS.store(uptime_ms(), Ordering::SeqCst);
@@ -2053,7 +2058,7 @@ fn spawn_event_pump(
                         ("end_of_track", uri_string(&track_id), early as i64)
                     }
                     // Another device of the account moved this one's volume.
-                    PlayerEvent::VolumeChanged { volume }
+                    PlayerEvent::VolumeChanged { volume, remote: true }
                         if librespot_connect::APP_OWNS_VOLUME.load(Ordering::Relaxed) =>
                     {
                         ("connect_volume", String::new(), volume as i64)

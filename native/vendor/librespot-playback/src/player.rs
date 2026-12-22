@@ -204,7 +204,7 @@ enum PlayerCommand {
     SetSession(Session),
     AddEventSender(mpsc::UnboundedSender<PlayerEvent>),
     SetSinkEventCallback(Option<SinkEventCallback>),
-    EmitVolumeChangedEvent(u16),
+    EmitVolumeChangedEvent(u16, bool),
     SetAutoNormaliseAsAlbum(bool),
     /// LOCAL PATCH: the quality to ask for from the next load onwards.
     SetBitrate(Bitrate),
@@ -303,6 +303,9 @@ pub enum PlayerEvent {
     // The mixer volume was set to a new level.
     VolumeChanged {
         volume: u16,
+        // LOCAL PATCH: another device of the account asked for it. False when
+        // this device only says what it is at, as it does on becoming active.
+        remote: bool,
     },
     PositionCorrection {
         play_request_id: u64,
@@ -712,8 +715,8 @@ impl Player {
         self.command(PlayerCommand::SetSinkEventCallback(callback));
     }
 
-    pub fn emit_volume_changed_event(&self, volume: u16) {
-        self.command(PlayerCommand::EmitVolumeChangedEvent(volume));
+    pub fn emit_volume_changed_event(&self, volume: u16, remote: bool) {
+        self.command(PlayerCommand::EmitVolumeChangedEvent(volume, remote));
     }
 
     pub fn set_auto_normalise_as_album(&self, setting: bool) {
@@ -3265,8 +3268,8 @@ impl PlayerInternal {
 
             PlayerCommand::SetSinkEventCallback(callback) => self.sink_event_callback = callback,
 
-            PlayerCommand::EmitVolumeChangedEvent(volume) => {
-                self.send_event(PlayerEvent::VolumeChanged { volume })
+            PlayerCommand::EmitVolumeChangedEvent(volume, remote) => {
+                self.send_event(PlayerEvent::VolumeChanged { volume, remote })
             }
 
             PlayerCommand::EmitRepeatChangedEvent { context, track } => {
@@ -3577,7 +3580,7 @@ impl fmt::Debug for PlayerCommand {
             PlayerCommand::SetSinkEventCallback(_) => {
                 f.debug_tuple("SetSinkEventCallback").finish()
             }
-            PlayerCommand::EmitVolumeChangedEvent(volume) => f
+            PlayerCommand::EmitVolumeChangedEvent(volume, _) => f
                 .debug_tuple("EmitVolumeChangedEvent")
                 .field(&volume)
                 .finish(),
