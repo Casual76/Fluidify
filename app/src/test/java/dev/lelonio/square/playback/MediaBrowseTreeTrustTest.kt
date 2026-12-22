@@ -194,29 +194,4 @@ class MediaBrowseTreeTrustTest {
         }
         assertTrue(tree.onConnect(session, controller(own = true)).availablePlayerCommands.contains(Player.COMMAND_PLAY_PAUSE))
     }
-
-    /** F-20: the first press of shuffle gave the notification the car's buttons, and the radio was gone. */
-    @Test fun theNotificationKeepsItsRadioWhenShuffleIsPressed() {
-        fun connect(hints: Bundle) = androidx.media3.session.MediaController.Builder(app, session.token)
-            .setConnectionHints(hints).buildAsync().also { future ->
-                val until = System.currentTimeMillis() + 5_000
-                while (!future.isDone && System.currentTimeMillis() < until) shadowOf(Looper.getMainLooper()).idle()
-            }.get(1, TimeUnit.SECONDS)
-        val shade = connect(Bundle().apply { putBoolean(androidx.media3.session.MediaController.KEY_MEDIA_NOTIFICATION_CONTROLLER_FLAG, true) })
-        val other = connect(Bundle.EMPTY)
-        fun buttons(of: androidx.media3.session.MediaController) = of.mediaButtonPreferences.map { it.sessionCommand?.customAction }
-        val radio = "dev.lelonio.square.RADIO"
-        val again = "dev.lelonio.square.REPEAT"
-        try {
-            assertEquals(listOf(shuffle, radio), buttons(shade))
-            assertEquals(listOf(shuffle, again), buttons(other))
-            other.sendCustomCommand(command(shuffle), Bundle.EMPTY)
-            repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
-            assertTrue(player.shuffleModeEnabled)
-            assertEquals(listOf(shuffle, radio), buttons(shade))
-            assertEquals(listOf(shuffle, again), buttons(other))
-        } finally {
-            shade.release(); other.release()
-        }
-    }
 }

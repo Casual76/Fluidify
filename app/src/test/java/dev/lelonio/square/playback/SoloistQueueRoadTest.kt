@@ -165,6 +165,13 @@ class SoloistQueueRoadTest {
 
         fun says(json: String) { hear(json); settle() }
         fun disconnect() { closed(null); settle(); assertTrue(engine.status.value.reconnecting) }
+        /** The channel opens again, and Soloist says who is signed in. */
+        fun reconnect() {
+            scope.advanceTimeBy(501)
+            hear(AUTH)
+            settle()
+            assertTrue(!engine.status.value.reconnecting)
+        }
         fun ids() = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId.substringAfterLast(':') }
         fun added() = sent.filter { "add_to_queue" in it }.map { it.substringAfter("spotify:track:").substringBefore('"') }
 
@@ -173,8 +180,9 @@ class SoloistQueueRoadTest {
             """{"item":{"uri":"spotify:track:$it"},"source":"context","uid":"u$it"}"""
         } + "]}")
 
-        fun enqueue(items: List<MediaItem>): SessionResult = await(controller.sendCustomCommand(
-            SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY), i06QueueArgs(items)))
+        fun ask(items: List<MediaItem>) = controller.sendCustomCommand(
+            SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY), i06QueueArgs(items))
+        fun enqueue(items: List<MediaItem>): SessionResult = await(ask(items))
 
         override fun close() {
             controller.release()
@@ -214,6 +222,49 @@ class SoloistQueueRoadTest {
 
         assertEquals((1..4).map { "a$it" }, rig.added())
         assertEquals(4, answer.extras.getInt(I06_QUEUE_ADDED))
+    }
+
+    /** The app's own list: the song is in it at once, and Soloist hears of it once the channel is back, one time. */
+    @Test fun aSongAddedToTheAppsListWhileSoloistReconnectsIsThereAtOnce() = Rig().use { rig ->
+        rig.controller.setMediaItems((0..2).map { song("$it") }, 0, 0)
+        rig.settle()
+        rig.disconnect()
+        rig.sent.clear()
+        val answer = rig.enqueue(listOf(song("new")))
+        assertEquals(SessionResult.RESULT_SUCCESS, answer.resultCode)
+        assertEquals(1, answer.extras.getInt(I06_QUEUE_ADDED))
+        assertEquals(1, rig.ids().count { it == "new" })
+        rig.reconnect()
+        assertEquals("not twice", 1, rig.ids().count { it == "new" })
+    }
+
+    /** Soloist's own list, and the channel back in time: the answer is Soloist's, and the song goes once. */
+    @Test fun aSongAddedToSoloistsListWhileItReconnectsGoesWhenTheChannelIsBack() = Rig().use { rig ->
+        rig.says(PLAYING)
+        rig.itsOwnList((1..6).map { "c$it" })
+        rig.disconnect()
+        rig.sent.clear()
+        val answer = rig.ask(listOf(song("new")))
+        rig.settle()
+        assertTrue("nobody has taken it yet", !answer.isDone)
+        rig.reconnect()
+        assertEquals(1, rig.await(answer).extras.getInt(I06_QUEUE_ADDED))
+        assertEquals(listOf("new"), rig.added())
+    }
+
+    /** Back too late: it was called a failure, so it does not go afterwards, or whoever tried again has it twice. */
+    @Test fun aSongCalledAFailureDoesNotGoWhenTheChannelIsBack() = Rig().use { rig ->
+        rig.says(PLAYING)
+        rig.itsOwnList((1..6).map { "c$it" })
+        rig.disconnect()
+        rig.sent.clear()
+        val answer = rig.ask(listOf(song("new")))
+        rig.settle()
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(6))
+        rig.reconnect()
+        val told = rig.await(answer)
+        assertTrue("$told", told.resultCode != SessionResult.RESULT_SUCCESS && told.extras.getInt(I06_QUEUE_ADDED) == 0)
+        assertEquals(emptyList<String>(), rig.added())
     }
 
     private fun Rig.undo(removed: RemovedQueueItem): QueuePutBack {
