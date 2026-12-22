@@ -2494,6 +2494,66 @@ class PlaybackServiceReviewTest {
         assertEquals("load 1 true 70000", handback.last())
     }
 
+    /** A2-2: the next song is awaited, and Soloist starts it by itself before the account has answered. */
+    @Test fun aSoloistThatGoesOnByItselfAfterTheEndIsFollowed() = goesOnByItself {
+        saysPlaying(2, 0)
+        tracks[2].uri
+    }
+
+    /** The same when it had some of the song before, and goes on from there. On the same network: with another
+     * quality to change to, a song that changes is given to librespot, as always. */
+    @Test fun aSoloistThatGoesBackToTheSongBeforeIsFollowedToo() = goesOnByItself(back = wifi) {
+        saysPlaying(1, 199_950)
+        assertEquals("its end, said again", tracks[2].uri, front.currentMediaItem!!.mediaId)
+        saysPlaying(1, 120_000)
+        tracks[1].uri
+    }
+
+    private fun goesOnByItself(back: DownloadNetwork = mobile, goOn: () -> String) = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 199_900)
+        pass(5, sounding = false)
+        assertEquals(tracks[2].uri, front.currentMediaItem!!.mediaId)
+        saysPlaying(1, 200_000, "paused")
+        saysPlaying(1, 200_000, "idle")
+        assertWaiting()
+        accountAnswers = false
+        networkIs(back)
+        val playing = goOn()
+        pass(5, sounding = true)
+        assertEquals(playing, front.currentMediaItem!!.mediaId)
+        assertTrue("it sounds, and the screen stands still", front.isPlaying)
+        assertNull(NetworkWait.missing.value)
+        accountAnswers = true
+        pass(3, sounding = false)
+        assertNull("the song starts over", requests.poll(200, TimeUnit.MILLISECONDS))
+        // And from here on it is followed as ever.
+        saysPlaying(0, 1_000)
+        assertEquals(tracks[0].uri, front.currentMediaItem!!.mediaId)
+    }
+
+    /** A2-2: paused here while the next song was awaited. Soloist is told, and only another device starts it again. */
+    @Test fun aPauseWhileTheNextSongIsAwaitedIsSoloistsToo() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 199_900)
+        pass(5, sounding = false)
+        phone.sent.clear()
+        sessionPlayer.pause()
+        main.idle()
+        pumpUntil { dev.lelonio.square.playback.soloist.SoloistMessages.pause() in phone.sent }
+        saysPlaying(2, 0) // on its way already
+        assertFalse(front.playWhenReady)
+        saysPlaying(2, 500, "paused")
+        networkIs(mobile)
+        pass(20, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertNull(requests.poll(100, TimeUnit.MILLISECONDS))
+        // A PC presses Play on this phone.
+        saysPlaying(2, 500)
+        assertTrue(front.playWhenReady)
+        assertEquals(tracks[2].uri, front.currentMediaItem!!.mediaId)
+    }
+
     /** A2-10: four seconds before its end a song is not over: it waits, and is heard to the end. */
     @Test fun aSongSecondsFromItsEndIsNotLeftForTheNext() = leavingHome {
         networkIs(nothing)

@@ -601,6 +601,15 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         return restage(0)
     }
 
+    /** Soloist plays by itself, and nobody has to press Play on the list held for it any more: its word is
+     * followed. [ours] is false for a list made of the rows it had told: its own are shown again. */
+    internal fun standDown(ours: Boolean) {
+        pending = null
+        resend = false
+        orderedRepeat = null
+        if (!ours) letGo()
+    }
+
     fun updateStagedRepeat(repeatMode: Int): Boolean {
         if (orderedRepeat == null || pending == null) return false
         orderedRepeat = repeatMode

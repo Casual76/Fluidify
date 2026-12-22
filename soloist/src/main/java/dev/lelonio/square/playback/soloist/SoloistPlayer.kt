@@ -377,6 +377,19 @@ class SoloistPlayer(
      */
     var starved = false
         private set
+    /** What a wait for the network was moved away from ([goToAwaitedSong]), for a Soloist that goes on by itself after all. */
+    private class Left(
+        val uri: String?,
+        /** By a step it had not answered: whatever it says of [uri] is old. */
+        val stepped: Boolean,
+        val ours: Boolean,
+        val managed: Boolean,
+        val playedContext: String?,
+        val saidContext: String?,
+        val handoverOrder: Boolean,
+    )
+    private var left: Left? = null
+
     /** The last step asked of Soloist's own queue, until Soloist says it is there: its row, and the song. */
     private class Step(val row: Int, val uri: String)
     private var lastStep: Step? = null
@@ -957,6 +970,7 @@ class SoloistPlayer(
         askedAt = null
         steps.clear()
         lastStep = null
+        left = null
         resume = null
         blockedAt = null
         awaitingPause = false
@@ -1161,7 +1175,7 @@ class SoloistPlayer(
         // The options somebody wants, here or elsewhere.
         val wanted = said.takeIf { current && !blank }
         if (handoverWaitsForPlay) return false
-        if (queue.waitingForPlay) return false
+        if (queue.waitingForPlay && !goesOnByItself(event)) return false
         if (ranOut(event)) return true
         val letGoNow = event is SoloistEvent.PlaybackState && isTheirs(event)
         if (letGoNow) letGo()
@@ -1349,7 +1363,7 @@ class SoloistPlayer(
         // Shown as not playing, so a song Soloist plays afterwards asks for it again
         // (followFocus); left "playing", Soloist played on with no focus at all.
         if (queue.losses != lossesBefore) {
-            clearSelection()
+            clearSelection() // the wait of a gap, and what it left, included
             // Smart Shuffle was of the queue that is gone (SoloistQueue.lost), whatever the word that says so.
             smart = false
             SoloistShuffle.smart.value = false
@@ -1406,6 +1420,43 @@ class SoloistPlayer(
         return true
     }
 
+    /**
+     * Whether Soloist has gone on by itself while the app was waiting to have
+     * the next song played ([goToAwaitedSong]): then it is followed, as for a
+     * list it had lost. Its words of a stop are still not heard. Left waiting,
+     * the screen stayed on a song that was not the one that sounded, and at the
+     * first pause that song started over (A2-2, 22/12).
+     */
+    private fun goesOnByItself(event: SoloistEvent): Boolean {
+        val before = left ?: return false
+        // Paused here meanwhile: once Soloist has heard it, a song it starts is somebody's Play from another device.
+        if (awaitingPause) {
+            if (statusOf(event) in STOPPED) awaitingPause = false
+            return false
+        }
+        if (event is SoloistEvent.TrackChanged || statusOf(event) == "playing" && event !is SoloistEvent.PlaybackState) {
+            // Which song, and whether it plays, the whole state tells.
+            send(SoloistCommand.Socket(SoloistMessages.getState()))
+            return false
+        }
+        val item = (event as? SoloistEvent.PlaybackState)?.takeIf { it.status == "playing" }?.item ?: return false
+        if (item.uri == before.uri) {
+            // The end of the song that is over, said again.
+            val length = item.durationMs ?: engine.named(item.uri)?.durationMs
+            val at = event.position?.positionMs
+            if (before.stepped || at == null || length == null || at >= length - endMargin(length)) return false
+        }
+        engine.queueNote("it goes on by itself: followed")
+        left = null
+        starved = false
+        queue.standDown(before.ours)
+        managed = before.managed
+        playedContext = before.playedContext
+        saidContext = before.saidContext
+        handoverOrder = before.handoverOrder
+        return true
+    }
+
     private fun statusOf(event: SoloistEvent): String? = when (event) {
         is SoloistEvent.PlaybackState -> event.status
         is SoloistEvent.PlaybackChanged -> event.status
@@ -1421,6 +1472,7 @@ class SoloistPlayer(
         if (queue.hasPending) {
             // The next song, moved to in the gap, or one chosen just before a call: Soloist has never played it.
             starved = false
+            left = null
             engine.controlTicket()?.let { playAgain(it, queue.heldAt ?: 0L) } ?: playSelection(null)
             invalidateState()
             return true
@@ -1469,6 +1521,7 @@ class SoloistPlayer(
         val step = stepAwaited
         if (step == null && !endedInTheGap) return false
         val again = step == null && goesRound
+        val from = Left(queue.current?.uri, step != null, queue.shownInApp, managed, playedContext, saidContext, handoverOrder)
         if (!again) {
             if (queue.shownInApp) {
                 if (!queue.stage(step?.row ?: queue.nextIndex)) return false
@@ -1482,6 +1535,7 @@ class SoloistPlayer(
                 handoverOrder = shuffle || smart
             }
             clearSelection()
+            left = from
         }
         engine.queueNote(when {
             step != null -> "no music of the song asked for: it is awaited"
@@ -1887,10 +1941,13 @@ class SoloistPlayer(
             blockedAt = null
             position = still(it.positionMs)
         }
-        if (pause.isNotEmpty() && !awaitingPause) {
+        // A list held for the next Play has nothing to pause, but a Soloist that may go on by itself does ([left]).
+        val goesOn = left != null && pause.isEmpty()
+        if ((pause.isNotEmpty() || goesOn) && !awaitingPause) {
             awaitingPause = true
             engine.requestFocusPause()
             commands.trySend { engine.flushFocusPause() }
+            if (goesOn) send(SoloistCommand.Socket(SoloistMessages.getState()))
         }
         if (manual) focus?.abandon()
     }
@@ -2160,6 +2217,12 @@ class SoloistPlayer(
         starting?.takeIf { it.request.paused }?.let {
             retireStart()
             queue.restage(it.request.positionMs, it.request.orderedRepeat)
+        }
+        // The song a gap was waiting for is waited for again: Soloist has never had it, and a Play for it goes
+        // through the account, which nobody can reach.
+        if (left != null && queue.hasPending && !networkPresent()) {
+            waitInstead(null)
+            return Futures.immediateVoidFuture()
         }
         val seek = blockedAt?.takeIf { it.uri == queue.current?.uri && !queue.hasPending }
         if (seek != null) {
@@ -2450,6 +2513,7 @@ class SoloistPlayer(
         seekWhenBack = null
         failed = false
         starved = false
+        left = null
         lastStep = null
         plan = null
         managed = false
