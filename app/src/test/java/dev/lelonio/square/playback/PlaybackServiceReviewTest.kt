@@ -2836,6 +2836,61 @@ class PlaybackServiceReviewTest {
         assertEquals(emptyList<String>(), handback)
     }
 
+    /** D-5: with no network, Play and at once Next: the Play is for the next song, from its copy or as a wait. */
+    @Test fun nextRightAfterPlayInTheGapKeepsThePlay() = playThenNext(setOf(2)) {
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 2 true 0", handback.last())
+        assertTrue(local.isLocalPlaybackRequested)
+    }
+    @Test fun nextRightAfterPlayInTheGapIsStillWaitedFor() = playThenNext(emptySet()) {
+        assertTrue("the wish for music was lost", front.playWhenReady)
+        assertEquals(tracks[2].uri, front.currentMediaItem!!.mediaId)
+    }
+
+    /** The same after a call, with Soloist slow to answer (sequence 11313): the music that was playing goes on, from the
+     * next song. Not if a PC has taken it meanwhile. */
+    @Test fun nextRightAfterACallKeepsTheMusic() = callThenNext { request ->
+        assertFalse("the next song stands there paused", request.paused)
+        assertTrue(front.playWhenReady)
+    }
+    @Test fun nextRightAfterACallLeavesAPcItsMusic() = callThenNext(pc = true) { request ->
+        assertTrue(request.paused)
+        assertFalse(front.playWhenReady)
+    }
+
+    private fun callThenNext(pc: Boolean = false, then: (SoloistPlayRequest) -> Unit) = leavingHome {
+        soloistSays("playing")
+        pass(3, sounding = true)
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        soloistSays("paused")
+        if (pc) pcIsNamed(playing = true)
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        sessionPlayer.seekToNextMediaItem()
+        main.idle()
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS), ::handoverDiagnostics)
+        assertEquals(tracks[2].uri, request.uris[request.index])
+        then(request)
+    }
+
+    private fun playThenNext(copies: Set<Int>, then: () -> Unit) = leavingHome(copies) {
+        soloistSays("playing")
+        pass(3, sounding = true)
+        networkIs(nothing)
+        sessionPlayer.pause()
+        main.idle()
+        soloistSays("paused")
+        pass(2, sounding = false)
+        sessionPlayer.play()
+        main.idleFor(Duration.ofMillis(700))
+        inOrder()
+        sessionPlayer.seekToNextMediaItem()
+        main.idle()
+        pass(4, sounding = false)
+        then()
+    }
+
     /** A2-7: the network comes back during the call, and Soloist has let the song go. After the call it plays. */
     @Test fun aNetworkBackDuringTheCallGivesTheSongBackAfterIt() = leavingHome {
         networkIs(nothing)

@@ -2330,7 +2330,15 @@ class SoloistPlayer(
             seekWhenBack = { if (queue.current?.uri == uri) handleSeek(C.INDEX_UNSET, at, seekCommand) }
             return Futures.immediateVoidFuture()
         }
-        if (resume != null) abandonResume()
+        // Another song while the music is on its way back, after a Play or a call: it comes back with that one (D-5).
+        val resuming = target != null && target != here && resume?.let {
+            if (it.manual) playbackRequested else resumePending && !runCatching { musicElsewhere() }.getOrDefault(true)
+        } == true
+        if (resuming) {
+            resume = null
+            lastTransport = true
+            queue.wish(true)
+        } else if (resume != null) abandonResume()
         blockedAt = null
         // Decide before sending a skip. For an app list let the queue consume
         // manual rows and preserve its shuffle order exactly as for a Play.
@@ -2355,7 +2363,7 @@ class SoloistPlayer(
         }
         // A relative skip goes where the device's queue says: only once that
         // is known to be the list's next song.
-        val safe = ticket != null && starting == null && (!queue.shownInApp || verified && !unsettled && target == queue.nextIndex)
+        val safe = ticket != null && !resuming && starting == null && (!queue.shownInApp || verified && !unsettled && target == queue.nextIndex)
         val commands = queue.seek(target, if (positionMs == C.TIME_UNSET) 0L else positionMs, safe)
         send(commands, ticket)
         val at = if (positionMs == C.TIME_UNSET) 0L else positionMs.coerceAtLeast(0)
