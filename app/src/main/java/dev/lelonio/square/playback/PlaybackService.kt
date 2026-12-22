@@ -1440,6 +1440,9 @@ class PlaybackService : MediaLibraryService() {
     private var accountSaidAt = 0L
     private var accountQuestion: Job? = null
 
+    /** Soloist is to be left, and the account has not said yet that the music may go on here: a wait like the others (A2-3). */
+    private var leavingUnanswered = false
+
     /**
      * Whether the account has said who has the music after [since]; asked if it
      * has not. Nothing starts by itself after a gap before that (A-6).
@@ -1462,6 +1465,7 @@ class PlaybackService : MediaLibraryService() {
         val silence = SoloistSilence(android.os.SystemClock::elapsedRealtime)
         songOnSoloist = null
         soloistSawNoNetwork = false
+        leavingUnanswered = false
         scope.launch {
             var written = -1L
             // The last moment with music, or without a network: what the account said before it is old.
@@ -1503,11 +1507,10 @@ class PlaybackService : MediaLibraryService() {
                 ))
                 if (step == SoloistSilence.Step.LEAVE || step == SoloistSilence.Step.WAIT && !network) front.goToAwaitedSong()
                 front.waitingForNetwork = step == SoloistSilence.Step.WAIT
+                // The copy needs nobody's leave: it is this phone's, and the engine does not put it over a PC.
+                leavingUnanswered = step == SoloistSilence.Step.LEAVE && !copy && !accountSaidSince(gapAt)
                 noteWaiting()
-                if (step == SoloistSilence.Step.LEAVE) {
-                    // The copy needs nobody's leave: it is this phone's, and the engine does not put it over a PC.
-                    if (copy || accountSaidSince(gapAt)) leaveSilentSoloist(front, forCopy = copy)
-                }
+                if (step == SoloistSilence.Step.LEAVE && !leavingUnanswered) leaveSilentSoloist(front, forCopy = copy)
                 val closely = front.playbackRequested && (!network || wantsCopy || step != SoloistSilence.Step.NOTHING)
                 delay(if (closely) SOLOIST_WATCH_MS else SOLOIST_WATCH_IDLE_MS)
             }
@@ -1561,7 +1564,7 @@ class PlaybackService : MediaLibraryService() {
             else -> false
         }
         val waits = wanted && when (front) {
-            is SoloistPlayer -> front.waitingForNetwork || front.waitsToResume
+            is SoloistPlayer -> front.waitingForNetwork || front.waitsToResume || leavingUnanswered
             is LibrespotPlayer -> front.waitingForSong ||
                 !networkWorks && front.playbackState == Player.STATE_BUFFERING
             else -> false

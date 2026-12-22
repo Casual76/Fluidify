@@ -2006,6 +2006,9 @@ class PlaybackServiceReviewTest {
         main.idle()
     }
 
+    private fun theLine(id: Int) = app.language.wrap(service).getString(id)
+    private val shownTitle get() = front.mediaMetadata.displayTitle?.toString()
+
     /** 1. A short gap: whatever the network says, the music in memory goes on. */
     @Test fun leavingHomeTheMusicInMemoryGoesOn() = leavingHome {
         networkIs(nothing)
@@ -2552,6 +2555,25 @@ class PlaybackServiceReviewTest {
         saysPlaying(2, 500)
         assertTrue(front.playWhenReady)
         assertEquals(tracks[2].uri, front.currentMediaItem!!.mediaId)
+    }
+
+    /** A2-3: a network that brings nothing is said, and has its hour. At the end the song says why it stands there. */
+    @Test fun aNetworkThatBringsNothingIsSaidAndHasItsHour() = leavingHome {
+        pass(3, sounding = true)
+        accountAnswers = false
+        saysPlaying(1, 64_000, "buffering")
+        pass(30, sounding = false)
+        assertEquals(NetworkWait.Missing.SONG, NetworkWait.missing.value)
+        assertTrue("$shownTitle", shownTitle!!.startsWith(theLine(dev.lelonio.square.R.string.rete_brano_riprovo)))
+        main.idleFor(Duration.ofMinutes(61))
+        assertFalse(front.playWhenReady)
+        assertNull(NetworkWait.missing.value)
+        accountAnswers = true
+        pass(30, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertTrue("$handback", handback.none { "true" in it })
+        sessionPlayer.play()
+        pass(1, sounding = false)
     }
 
     /** A2-10: four seconds before its end a song is not over: it waits, and is heard to the end. */
