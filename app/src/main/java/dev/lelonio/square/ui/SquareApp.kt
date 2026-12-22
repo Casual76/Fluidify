@@ -1102,7 +1102,7 @@ fun SquareApp(
                     // own menu, which knows more than a tile does and says it in [page] (F-7, F-8).
                     dev.lelonio.square.ui.components.collectionContextActions(
                         uri = item.uri,
-                        standing = if (page == null) known else known.copy(saved = page.saved, mine = page.mine),
+                        standing = if (page == null) known else known.onPage(page.saved, page.mine),
                         word = context::getString,
                         onQueue = page?.onQueue,
                         onAddAll = page?.onAddAll,

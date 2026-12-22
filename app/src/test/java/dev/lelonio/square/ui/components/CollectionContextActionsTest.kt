@@ -77,6 +77,14 @@ class CollectionContextActionsTest {
         assertEquals(false, standing(ARTIST, album = true, artist = false).saved)
     }
 
+    /** CA-4: a page opened from a link, or without a connection, knows less of its playlist than the library does. */
+    @Test fun aPageThatDoesNotKnowKeepsTheWordOfTheLibrary() {
+        val library = CollectionStanding(saved = true, mine = true, writable = true)
+        assertEquals(ids(PLAYLIST, library), ids(PLAYLIST, library.onPage(saved = null, mine = null)))
+        assertEquals(CollectionStanding(saved = false, mine = false, writable = true), library.onPage(saved = false, mine = false))
+        assertEquals(library, CollectionStanding(writable = true).onPage(saved = true, mine = true))
+    }
+
     /** The shelves of the app have no page of Spotify's: the link that was copied for them opened nothing. */
     @Test fun theAppsOwnShelvesArePinnedAndNothingElse() {
         for (uri in listOf("spotify:user:someone:collection", "downloads:tracks", "local:library")) {

@@ -52,7 +52,14 @@ internal data class CollectionStanding(
     val pinned: Boolean = false,
     /** The library can be written to now: a source that allows it, and a connection. */
     val writable: Boolean = false,
-)
+) {
+    /**
+     * With what the open page knows of itself on top. Where the page knows nothing the library's word stands:
+     * the same playlist had two menus, one in the library and a shorter one on its own page (CA-4).
+     */
+    fun onPage(saved: Boolean?, mine: Boolean?): CollectionStanding =
+        copy(saved = saved ?: this.saved, mine = mine ?: this.mine)
+}
 
 /**
  * What the library says of [uri]. Whose a playlist is comes from its row there; one that is not there is not
