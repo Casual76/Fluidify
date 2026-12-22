@@ -75,11 +75,14 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
     }
     // Reasons that arrived while the player was loading, however long that takes (it may be waiting
     // for the network): there was nothing to pause, and the PAUSE waits for the music to start.
+    // A player can say «playing» before its output is on, and is then not on the pair yet: they stay
+    // until a PAUSE is accepted, for [LOADED_MILLIS] from there ([loadedAt]).
     // Each one leaves as soon as it ends, and all of them with a command of the person. Another
     // app tells no command, and its UNKNOWN also means stopped for good: there the wait is bounded.
     private val whenLoaded = mutableSetOf<PauseReason>()
     private var whenLoadedTarget: MediaTarget? = null
     private var whenLoadedUntil = Long.MAX_VALUE
+    private var loadedAt: Long? = null
     private var lastKnownPlayback: Playback? = null
     // From a voice start to its end, whatever happens to the player meanwhile.
     private var speaking = false
@@ -150,7 +153,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         // instead of lingering until a deadline abandons unrelated effects.
         pending?.takeIf { it.effect.id == effect.id }?.let { p ->
             pending = if (accepted) p.copy(dispatched = true) else null
-            if (!accepted) forgetUnlandedMove(p)
+            if (accepted) whenLoaded.clear() else forgetUnlandedMove(p)
         }
         if (accepted && effect.action == MediaAction.SET_VOLUME)
             duck?.takeIf { effect.id in it.stepIds }?.written = effect.volume
@@ -216,6 +219,12 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         // What they ask for now is not what was loading then, and pressing play by hand must stick.
         if (snapshot.personCommand && ear == EarState.NONE) earManualOverride = true
         if (snapshot.personCommand || waitIsOver(snapshot)) whenLoaded.clear()
+        loadedAt = if (snapshot.playback == Playback.PLAYING) loadedAt ?: clock.nowMillis() else null
+        if (whenLoaded.isNotEmpty() && loadedAt?.let { clock.nowMillis() - it >= LOADED_MILLIS } == true) {
+            // It plays somewhere else, or cannot be paused: it is theirs, like any other.
+            whenLoaded.clear()
+            reasons.remove(PauseReason.OTHER_DEVICE)
+        }
         // A manual-play attestation must be latched even on a snapshot that is not
         // (or no longer) eligible: the override is exactly what invalidated it. A pending
         // PAUSE attests only once dispatched: a fenced queued effect never reached the player.
@@ -334,11 +343,10 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         // The timer sleeps with the phone, the clock does not.
         if (speechSilent()) speechExpires()
         forgetOldPause()
-        if (loaded && !snapshot.transportOverride) {
+        if (loaded && !snapshot.transportOverride && snapshot.routedToPair) {
             // The one that lasts longest is the origin: only its own end may resume.
-            val reason = listOf(PauseReason.OTHER_DEVICE, PauseReason.EAR, PauseReason.CONVERSATION).firstOrNull { it in whenLoaded }
-            whenLoaded.clear()
-            reason?.let(::acquire)
+            listOf(PauseReason.OTHER_DEVICE, PauseReason.EAR, PauseReason.CONVERSATION).firstOrNull { it in whenLoaded }
+                ?.let(::acquire)
         }
     }
 
@@ -784,6 +792,8 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         const val LOWERED_LIFETIME_MILLIS = 15 * 60_000L
         /** How long a pause of ours can still end by itself. */
         const val PAUSE_LIFETIME_MILLIS = 60 * 60_000L
+        /** How late the output of awaited music may start and its PAUSE still be worth sending. */
+        const val LOADED_MILLIS = 5_000L
         /** The longest that another app's next track may take to start and still be the one already on
          * its way. Our own player tells when the person asks for something else. */
         const val LOADING_MILLIS = 15_000L

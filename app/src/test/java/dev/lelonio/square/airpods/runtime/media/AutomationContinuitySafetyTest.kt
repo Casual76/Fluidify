@@ -56,6 +56,7 @@ class AutomationContinuitySafetyTest {
         }
         var onPair = true
         override fun musicOnPair() = onPair
+        var refuse = false
         var othersPlay = false
         override fun otherMediaPlaying() = othersPlay
         // Outlives the core, like the file of the real environment.
@@ -76,7 +77,7 @@ class AutomationContinuitySafetyTest {
         }
         override fun execute(target: MediaTarget, action: MediaAction, value: Int?, effectId: Long?): Boolean {
             val current = read().singleOrNull { it.target == target } ?: return false
-            if (!current.permitted || !current.routedToPair || current.callActive) return false
+            if (!current.permitted || !current.routedToPair || current.callActive || refuse) return false
             val command = Sent(target, action, value, effectId)
             sent.add(command)
             if (externalTarget) provider.requested(current, action, value, effectId)
@@ -638,6 +639,27 @@ class AutomationContinuitySafetyTest {
             if (what == 1) r.core.ear(EarState.BOTH) else r.core.conversation(false)
             r.queue.drain()
             assertEquals("its own end resumes, $case", listOf(MediaAction.PAUSE, MediaAction.PLAY), r.actions())
+        }
+    }
+    /** C-1: after the wait the player says «playing» before its output is on. */
+    @Test fun thePauseAfterAWaitSurvivesAnOutputThatStartsLate() {
+        for (what in 0..2) for (delay in listOf(0, 1, 2, 6, 40, 120)) for (refused in listOf(false, true)) {
+            val r = Rig(false, enabled.copy(conversationPause = true)); r.core.ear(EarState.BOTH); r.queue.drain()
+            r.env.main = r.env.main.copy(playback = Playback.UNKNOWN); r.observe()
+            when (what) { 0 -> r.core.audioMoved(); 1 -> r.core.ear(EarState.NONE); else -> r.core.conversation(true) }
+            r.queue.drain(); r.now += 60_000; r.observe()
+            fun output(on: Boolean) {
+                r.env.main = r.env.main.copy(playback = Playback.PLAYING, routedToPair = on || refused,
+                    target = r.env.main.target.copy(routeId = if (on) "pair-route" else "unavailable"),
+                    transportRevision = r.env.main.transportRevision + 1)
+                r.env.refuse = !on
+                r.observe()
+            }
+            output(false); repeat(delay) { r.step(50) }
+            output(true); repeat(4) { r.step(50) }
+            val case = "what=$what delay=${delay * 50} refused=$refused"
+            assertEquals(case, if (delay == 120) emptyList<MediaAction>() else listOf(MediaAction.PAUSE), r.actions())
+            if (delay == 120) assertEquals("$case: nothing keeps reading", 0, r.queue.timers.size)
         }
     }
     @Test fun aSongAskedForWithTheBudsOutPlays() {

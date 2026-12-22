@@ -132,6 +132,6 @@ data class AutomationStatus(
     val volumeRising: Boolean = false,
     /** Time left before a pause of ours becomes simply a pause; null when there is none. */
     val pauseLeftMillis: Long? = null,
-    /** The awaited music has started and one more read decides its pause. */
+    /** The awaited music has started and its pause is not accepted yet: read again soon. */
     val pauseAwaitsRead: Boolean = false,
 )
