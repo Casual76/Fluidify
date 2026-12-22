@@ -5311,6 +5311,29 @@ class SoloistLostListPlayerTest {
         r.agrees(d)
     }
 
+    /**
+     * A-10: into Soloist's own list a song goes only if the channel is back before whoever adds it is told that nobody
+     * confirmed it. The watch then says «I don't know if it went in: look at the queue», and what is there stays so.
+     */
+    @Test fun aSongAddedToThePcsListGoesInSoonOrNotAtAll() {
+        for (late in listOf(false, true)) live { r, d ->
+            val theirs = SoloistPlayRequest(tracks(21, 22, 23), 0, 0, false, "spotify:playlist:pc", repeatMode = 0)
+            r.hear(d.startLive(SoloistMessages.connectPlay(theirs)))
+            r.hear(d.live(SoloistMessages.getState()))
+            r.waitMs(3_000)
+            assertTrue(r.player.showsSoloistQueue)
+            r.disconnect()
+            r.add("spotify:track:added")
+            r.settle()
+            assertFalse("shown before Soloist has it", "spotify:track:added" in r.shown())
+            shadowOf(looper).idleFor(java.time.Duration.ofMillis(if (late) 5_000 else 1_000))
+            r.reconnect()
+            r.waitMs(6_000)
+            assertEquals("late=$late", if (late) 0 else 1, r.sent.count { "add_to_queue" in it && "spotify:track:added" in it })
+            assertEquals("late=$late", if (late) 0 else 1, d.future.count { it == "spotify:track:added" })
+        }
+    }
+
     /** A-14: the headset's «Next», which is another command than the app's. */
     @Test fun nextFromTheHeadsetWhileReconnectingIsKept() {
         Rig(withFocus = false).use { r ->

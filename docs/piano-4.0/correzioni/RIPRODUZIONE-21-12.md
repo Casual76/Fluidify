@@ -136,6 +136,18 @@ La decisione sta in una classe sola, senza Android: [NetworkWait.kt](../../../ap
 |---|---|---|---|
 | Svuotare l'uscita di Soloist mentre era in pausa la faceva ripartire a vuoto. Per il telefono «suonava qualcuno», e la ripresa automatica delle AirPods lo prendeva per un'altra app | Chi era in pausa ci resta, chi suonava riparte. La musica del punto nuovo si prepara in silenzio e parte con l'ordine di Soloist, o da sola se continua ad arrivare | `SoloistOutput.flush` | `SoloistOutputTest` (4) |
 
+### Unione con l'orologio (22/12)
+
+`t3/fluidify-4` è dentro questo ramo, con le correzioni dell'orologio. Dei due commit che l'orologio aveva preso da qui vale la versione di adesso. Le risposte che l'orologio mostra per la coda ([OROLOGIO-21-12.md](OROLOGIO-21-12.md)) restano vere mentre Soloist si ricollega:
+
+| «Aggiungi alla coda» dall'orologio | Che cosa succede | Che cosa si legge |
+|---|---|---|
+| Soloist si sta già ricollegando | Non si manda niente | «Soloist si sta ricollegando» |
+| Il canale cade subito dopo, con una lista dell'app | Il brano è in coda subito | «In coda: …» |
+| Il canale cade subito dopo, con una lista di Soloist | Entra se il canale torna entro 4,5 s. Dopo, non entra più | «Non so se è entrato: guarda la coda», e quello che si vede lì non cambia dopo |
+
+Prova: `aSongAddedToThePcsListGoesInSoonOrNotAtAll`. Play, playlist, Casuale e Ripeti dall'orologio ora si accettano anche in quel momento, e partono quando il canale torna.
+
 `not_loaded.rs` è tolto: le sue due prove passavano comunque. Al loro posto ci sono prove sullo Spirc vero (`native/src/device_tests.rs`).
 
 ### Il registro di un buco
