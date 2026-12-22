@@ -2738,7 +2738,7 @@ fun SquareApp(
                                     // glass drags the page it samples along with
                                     // it. See NowPlayingPanel.PanelGlass.
                                     dev.lelonio.square.ui.player.NowPlayingPanel(
-                                        state = playback,
+                                        state = playerState,
                                         positionMs = positionMs,
                                         playingOn = remote?.deviceName?.takeIf { it.isNotEmpty() },
                                         // Carried, where the clip and the
@@ -2770,7 +2770,7 @@ fun SquareApp(
                                 // a detail, and this copy is a picture rather than
                                 // a control: the real pill is one frame away.
                                 FloatingMiniPlayer(
-                                    state = playback,
+                                    state = playerState,
                                     positionMs = positionMs,
                                     playingOn = remote?.deviceName?.takeIf { it.isNotEmpty() },
                                     modifier = Modifier.fillMaxSize(),
@@ -3676,7 +3676,9 @@ internal fun AirPodsOnboardingAccess(
                 else onboarding { open = true }
             }
             // Registered after the page host: Back dismisses the innermost modal before popping.
-            dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost(modal, pageBackdrop)
+            dev.lelonio.square.ui.theme.ModalGround {
+                dev.antigravity.fluidengine.ui.fluid.FluidGlassModalHost(modal, pageBackdrop)
+            }
             dev.antigravity.fluidengine.ui.fluidphysics.FluidMorphMenuHost(menu, pageBackdrop)
         }
     }
