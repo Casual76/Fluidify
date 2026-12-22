@@ -2938,6 +2938,35 @@ class PlaybackServiceReviewTest {
         ownerPlays = playing
     }
 
+    /** D-8: Next twice, unanswered, in a list a PC has sent: the copy of the second song, as with a list of the app's. */
+    @Test fun twoStepsInAPcsListAreTwo() = leavingHome {
+        ReflectionHelpers.setField(link, "isDownloaded", { _: String -> true })
+        pcsList(1)
+        pass(3, sounding = true)
+        pcsList(1)
+        phone.sent.clear()
+        repeat(2) {
+            sessionPlayer.seekToNextMediaItem()
+            main.idleFor(Duration.ofMillis(300))
+        }
+        pass(6, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals(playlist[3].uri, front.currentMediaItem!!.mediaId)
+        assertTrue("$handback", handback.last().endsWith("true 0"))
+    }
+
+    private val playlist = (0..5).map { CatalogTrack("spotify:track:n$it", "n$it", "Artist") }
+
+    /** Soloist plays a playlist picked on a PC, and is at row [now]. */
+    private fun pcsList(now: Int) {
+        fun item(i: Int) = """{"uri":"${playlist[i].uri}","decorations":{"identity":{"name":"n$i"},"playback":{"duration_ms":200000}}}"""
+        fun rows(rows: Iterable<Int>) = rows.joinToString(",") { """{"uid":"u$it","source":"context","item":${item(it)}}""" }
+        phone.says("""{"type":"queue_changed","previous":[${rows((0 until now).reversed())}],"upcoming":[${rows(now + 1..5)}]}""")
+        phone.says("""{"type":"playback_state","status":"playing","item":${item(now)},"context":{"uri":"spotify:playlist:pc"},""" +
+            """"position":{"position_ms":9000,"timestamp_ms":${System.currentTimeMillis()},"speed":1}}""")
+        main.idle()
+    }
+
     /** A2-7: the network comes back during the call, and Soloist has let the song go. After the call it plays. */
     @Test fun aNetworkBackDuringTheCallGivesTheSongBackAfterIt() = leavingHome {
         networkIs(nothing)

@@ -2370,14 +2370,14 @@ class SoloistPlayer(
         // A step inside Soloist's queue. The song asked for is the one to go
         // back with, even if Soloist never says it got there.
         if (target != null && target != here && starting == null && commands.isNotEmpty() && playbackRequested) {
-            val app = queue.shown().app
-            // A second step before the first is answered goes one further.
-            val row = if (target == queue.nextIndex) target + steps.size else target - steps.size
-            app?.getOrNull(if (queue.cycles) row.mod(app.size) else row)?.mediaId?.let(steps::addLast)
-            val to = if (app == null) target else if (queue.cycles) row.mod(app.size) else row
-            lastStep = queue.shown().uri(to) { it.mediaId }?.let { Step(to, it) }
+            val shown = queue.shown()
+            val app = shown.app
+            // A second step before the first is answered goes one further, in a list that came from a PC too (D-8).
+            val row = if (target == (if (app != null) queue.nextIndex else here + 1)) target + steps.size else target - steps.size
+            val to = if (app != null && queue.cycles) row.mod(app.size) else row
+            lastStep = shown.uri(to) { it.mediaId }?.let { steps.addLast(it); Step(to, it) }
             steppedAt = SystemClock.elapsedRealtime()
-            watchAudio(at, queue.shown().app?.getOrNull(target))
+            watchAudio(at, app?.getOrNull(target))
         }
         if (target == null || target == here) {
             // Not heard yet: if it never is, librespot takes it from here.
