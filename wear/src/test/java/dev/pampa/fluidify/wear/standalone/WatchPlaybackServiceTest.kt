@@ -171,6 +171,31 @@ class WatchPlaybackServiceTest {
         assertEquals("c", song())
     }
 
+    /** A song sent from another device, its list read before it loads: nothing sounds, and a pause of it is one (E-1). */
+    @Test fun aSongSentHereThatIsStillLoadingDoesNotPlayAndIsPaused() {
+        playTheList(at = "b")
+        val engine = NativeBridgeShadow.events!!
+        NativeBridgeShadow.playingHere = """{"contextUri":"","tracks":["spotify:track:x","spotify:track:y"]}"""
+        NativeBridgeShadow.names = """[{"uri":"spotify:track:x","name":"x","artist":"A"},{"uri":"spotify:track:y","name":"y","artist":"A"}]"""
+        NativeBridgeShadow.silent = true
+        engine.onEvent("loading", "spotify:track:x", 0L)
+        settle { song() == "x" }
+        assertTrue(shown!!.playWhenReady)
+        assertFalse("music that is not there", shown!!.isPlaying)
+        local.togglePlay()
+        settle { shown?.playWhenReady == false }
+        engine.onEvent("unavailable", "spotify:track:x", 0L)
+        settle()
+        assertFalse(shown!!.playWhenReady)
+        // Asked for again by the button, and it plays.
+        NativeBridgeShadow.silent = false
+        val loaded = NativeBridgeShadow.loads.size
+        local.togglePlay()
+        settle { shown?.isPlaying == true }
+        assertEquals(loaded + 1, NativeBridgeShadow.loads.size)
+        assertEquals("x", song())
+    }
+
     @Test fun anEngineThatDoesNotStartIsSaidAndTheNextPlayTriesAgain() {
         playTheList(at = "b")
         rest()
