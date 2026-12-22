@@ -251,6 +251,24 @@ class SoloistPcmTest {
         assertEquals(SoloistVolume.Action.SetSoloist(40), volume.cut(87, androidIndex = 6, maxIndex = 15))
     }
 
+    /** Found by the sequences at random (22/12): the keys, and headphones at once after them. */
+    @Test
+    fun `what was told for the output before comes back and moves nothing on the new one`() {
+        var t = 60_000L
+        val volume = SoloistVolume({ t })
+        volume.sync(13, 15)
+        volume.sent(true)
+        t += 20
+        volume.onOutput()
+        assertEquals(SoloistVolume.Action.SetSoloist(27), volume.sync(4, 15))
+        volume.sent(true)
+        t += 20
+        assertEquals("the echo of 13", SoloistVolume.Action.None, volume.onSoloist(87, androidIndex = 4, maxIndex = 15))
+        assertEquals("the echo of 4", SoloistVolume.Action.None, volume.onSoloist(27, androidIndex = 4, maxIndex = 15))
+        t += 6_000
+        assertEquals("somebody, later", SoloistVolume.Action.SetAndroid(13), volume.onSoloist(87, androidIndex = 4, maxIndex = 15))
+    }
+
     @Test
     fun `at the start of a stream a word of 100 percent raises the phone two steps at most`() {
         var t = 0L

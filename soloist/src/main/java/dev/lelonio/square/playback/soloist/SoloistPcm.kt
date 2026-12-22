@@ -449,10 +449,12 @@ class SoloistVolume(
     /**
      * The music may have another output, with a volume of its own: the other side is told again before it is obeyed.
      * What it asks for in the next moments may have been meant for the output before: two steps up at most (C-8).
+     * What it was told a moment ago still comes back, and is nobody's wish for the new one: [echoes] stay.
      */
     @Synchronized
     fun onOutput() {
-        reset()
+        synced = false
+        lastSentPercent = null
         onStream()
     }
 
