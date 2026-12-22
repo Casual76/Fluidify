@@ -831,6 +831,42 @@ class Lettore2112PlayerTest {
         assertEquals(listOf(2), removed)
     }
 
+    /**
+     * The channel goes with a row in somebody's hand: it goes back to its place, nothing is sent and nothing is played,
+     * whether the finger was moving, had not moved yet, or let go after the channel had come back.
+     */
+    @Test fun aRowInTheHandGoesBackWhenTheQueueCanNoLongerBeChanged() = soloist(reconnecting = false) { say ->
+        val moved = mutableListOf<Pair<Int, Int>>()
+        val others = mutableListOf<Int>()
+        compose.setContent { Host(400, 800) {
+            QueueList(queue(10), { others += it }, { others += it }, onMove = { a, b -> moved += a to b })
+        } }
+        compose.waitForIdle()
+        fun order() = (1..6).sortedBy { compose.onNodeWithText("Brano $it", useUnmergedTree = true).box().top }
+        fun grip() = compose.onAllNodes(hasContentDescription(context.getString(R.string.reorder)))[2].box().center
+        for ((name, moves, back) in listOf(Triple("moving", 6, false), Triple("still", 0, false), Triple("back at once", 6, true))) {
+            val from = grip()
+            compose.onRoot().performTouchInput { down(from) }
+            compose.onRoot().performTouchInput { repeat(moves) { moveBy(Offset(0f, 22f), delayMillis = 16) } }
+            compose.waitForIdle()
+            compose.runOnIdle { say(true) }
+            compose.waitForIdle()
+            if (back) compose.runOnIdle { say(false) }
+            compose.waitForIdle()
+            compose.onRoot().performTouchInput { repeat(moves / 2) { moveBy(Offset(0f, 22f), delayMillis = 16) }; up() }
+            compose.waitForIdle()
+            assertEquals("$name: every row in its place", (1..6).toList(), order())
+            assertEquals("$name: nothing sent", emptyList<Pair<Int, Int>>(), moved)
+            assertEquals("$name: nothing played or taken out", emptyList<Int>(), others)
+            compose.runOnIdle { say(false) }
+            compose.waitForIdle()
+        }
+        val from = grip()
+        compose.onRoot().performTouchInput { down(from); repeat(6) { moveBy(Offset(0f, 22f), delayMillis = 16) }; up() }
+        compose.waitForIdle()
+        assertEquals("and the next one is moved as ever", 1, moved.size)
+    }
+
     private fun waits(missing: dev.lelonio.square.playback.NetworkWait.Missing?) {
         compose.runOnIdle { dev.lelonio.square.playback.NetworkWait.set(missing) }
         compose.waitForIdle()
