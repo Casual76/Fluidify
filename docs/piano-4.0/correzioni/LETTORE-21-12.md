@@ -7,8 +7,8 @@ riproduzione, seconda azione della notifica, tinte sopra le foto).
 **Stato: finito. Rivisto tre volte, con le scelte definitive di Alessio e la riproduzione unita dentro.** Le voci
 assegnate e quelle dei cinque rapporti di revisione sono corrette o hanno una spiegazione (capitoli 0 e 9). La base
 `t3/fluidify-4` è unita qui fino a `9d849aba`. Le prove passano (capitolo 13). Niente è stato guardato su un telefono
-vero: la lista è nel capitolo 11. **Da rivedere: tutto quello che c'è dopo `8b333141`.** Prima dell'unione Alessio
-guarda le immagini [`dopo-*.png`](../revisioni/APP-21-12/scelte-alessio/LEGGIMI.md).
+vero: la lista è nel capitolo 11. **Da rivedere: tutto quello che c'è dopo `8b333141`.** Alessio ha
+guardato le immagini [`dopo-*.png`](../revisioni/APP-21-12/scelte-alessio/LEGGIMI.md) il 22 dicembre: vanno bene così.
 
 *Dove sono i file.* `P/` = `app/src/main/java/dev/lelonio/square/ui/player/`; `U/` = `…/ui/`; `A/` = `…/square/`.
 Le immagini sono in `/home/builder/verifiche-private/fluidify-revisione-app-21-12/lettore-dopo/`, cartelle `prima/` e
@@ -225,7 +225,8 @@ secondi in cui una luce passa proprio lì dietro.
 - Il resto del giro va meglio. `dopo-momenti.png` mostra quattro momenti dello stesso brano: con la copertina bianca in
   Scuro il nome sta fra 2,2 e 3,7, con la gialla fra 2,6 e 2,8.
 - **La barra** è del colore della copertina, e adesso lo è anche lo sfondo. Con una copertina tutta di un colore chiaro la
-  parte già suonata si distingue poco; il pallino bianco si vede sempre. Se non piace, la si fa a inchiostro pieno.
+  parte già suonata si distingue poco; il pallino bianco si vede sempre. **Resta colorata, sempre: è una
+  scelta di Alessio** del 22 dicembre, fatta vedendo la lavanda.
 - **Il nome della cassa che suona**, nei dispositivi, era del colore della copertina: con la gialla sarebbe sceso a 2,1.
   Ora è a inchiostro pieno, come il brano in corso nella coda; il colore resta sull'icona e sul volume.
 - Sul tablet e sul telefono girato la lastra dei comandi sta a 6 per l'artista e a 7 per i minuti.

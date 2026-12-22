@@ -58,6 +58,9 @@ internal fun PlaybackScrubber(
                 focusRequester.requestFocus()
             }
         }
+        // The played part is always of the cover's colour, **by Alessio's choice (22/12)**: also over a sleeve all of one
+        // light colour, a lavender one, where the page is of that colour too and it is hard to tell from it (1.2 to 1).
+        // The knob is white and always seen. Not to be put right with the ink.
         AccentShapes { BareInk { WithWaitWords(FluidScrubbing.Total(0f, 0f..duration.toFloat())) {
             FluidScrubber(
                 position = { positionMs.value.toFloat() },

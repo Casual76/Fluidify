@@ -28,16 +28,17 @@ Immagini disegnate dal codice del ramo, non da un telefono. Copertine e titoli s
 | `dopo-momenti.png` | Le luci fanno un giro in un minuto: quattro momenti di cinque copertine, le più difficili |
 | `dopo-titolo.png` | Il titolo lungo: fermo, mentre scorre, mentre torna, di nuovo fermo |
 
-**Da guardare prima dell'unione.**
-- **Il nome su una copertina bianca, in Scuro** (prima riga di `dopo-momenti.png`). Nei quattro momenti è fra 2,2 e
-  3,7, come nell'immagine scelta. Per qualche secondo, mentre una luce gli passa dietro, con una copertina tutta bianca
+**Alessio le ha guardate il 22 dicembre: va bene così.** Da sapere:
+- **Il nome su una copertina bianca, in Scuro** (prima riga di `dopo-momenti.png`). Nei quattro momenti è fra 2,2 e 3,7,
+  come nell'immagine scelta. Per qualche secondo, mentre una luce gli passa dietro, con una copertina tutta bianca
   scende a 1,7.
-- **La barra con una copertina tutta di un colore chiaro** (quarta riga). È del colore della copertina, come lo sfondo:
-  la parte già suonata si distingue poco. Il pallino bianco si vede sempre. Si può fare a inchiostro pieno.
+- **La barra resta sempre colorata, per sua scelta,** anche con una copertina tutta di un colore chiaro (quarta riga).
+  Lì la parte già suonata si distingue poco dallo sfondo (1,2); il pallino bianco si vede sempre. Non farla a inchiostro
+  pieno.
 - **Il nome della cassa che suona** (`dopo-aura-2.png`, dispositivi) è a inchiostro pieno, non più del colore della
   copertina: con la gialla sarebbe sceso a 2,1.
-- **Copertina nera nel tema chiaro** (terza riga). Non era fra le immagini della scelta. Le luci nere coprivano del
-  tutto i minuti per qualche secondo: ora in Chiaro non sono più scure di un grigio.
+- **Copertina nera nel tema chiaro** (terza riga). Le luci nere coprivano del tutto i minuti per qualche secondo: ora in
+  Chiaro non sono più scure di un grigio.
 
 I contrasti misurati sono in [`LETTORE-21-12.md`](../../../correzioni/LETTORE-21-12.md), capitolo 0.
 

@@ -526,7 +526,7 @@ class Lettore2112AuraTest {
         const val NAME = 1.4f
         const val TIMES = 1.6f
 
-        /** The played part of the bar is of the cover's colour, and so is the page; the knob on it is white. */
+        /** The played part of the bar is of the cover's colour, and so is the page: his choice too, seen on a lavender sleeve. */
         const val BAR = 1.15f
 
         /** On the glass, half way to the one where the artist was read as on the other pages. */
