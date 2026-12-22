@@ -12,6 +12,7 @@ import androidx.annotation.RequiresApi
 import dev.lelonio.square.R
 import dev.lelonio.square.airpods.*
 import dev.lelonio.square.airpods.protocol.PropertyValue
+import dev.lelonio.square.airpods.protocol.propertyEffective
 import dev.lelonio.square.airpods.runtime.lifecycle.ConnectionAdmission
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -192,6 +193,15 @@ class AirPodsCompanionService : CompanionDeviceService() {
     override fun onDevicePresenceEvent(event: DevicePresenceEvent) { presence(null, event.associationId) }
 }
 
+/** The tile says the mode in use: it goes round all of them, and «ANC / Transparency» named two (F-26). */
+internal fun tileModeLabel(mode: ListeningMode?): Int = when (mode) {
+    ListeningMode.OFF -> R.string.airpods_feature_mode_off
+    ListeningMode.ANC -> R.string.airpods_feature_mode_anc
+    ListeningMode.TRANSPARENCY -> R.string.airpods_feature_mode_transparency
+    ListeningMode.ADAPTIVE -> R.string.airpods_feature_mode_adaptive
+    null -> R.string.airpods_tile_cycle
+}
+
 /** Listening is inert. Click only writes on an existing admitted session, never clears suppress. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AirPodsQuickSettingsTile : TileService() {
@@ -208,14 +218,19 @@ class AirPodsQuickSettingsTile : TileService() {
             val tile = qsTile
             tile?.apply {
                 state = if (available) Tile.STATE_ACTIVE else Tile.STATE_UNAVAILABLE
-                if (Build.VERSION.SDK_INT >= 29) subtitle = getString(if (state == Tile.STATE_ACTIVE) R.string.airpods_tile_cycle else R.string.airpods_tile_unavailable)
+                if (Build.VERSION.SDK_INT >= 29) subtitle = getString(if (state == Tile.STATE_ACTIVE) tileModeLabel(shownMode()) else R.string.airpods_tile_unavailable)
                 label = if (AirPodsIngressResolver.selection.value?.current?.invoke() == true) "TEST / NV AirPods" else getString(R.string.airpods_feature_title); updateTile()
             }
             tile != null
         },
-        presentationIdentity = { AirPodsIngressResolver.selection.value?.takeIf { it.current() } },
+        // The mode too: it is what the tile says, and a tap changes it.
+        presentationIdentity = { AirPodsIngressResolver.selection.value?.takeIf { it.current() } ?: shownMode() },
         reads = Dispatchers.IO,
     )
+    /** What the AirPods are doing now, as last reported. */
+    private fun shownMode(): ListeningMode? =
+        (AirPodsIngressResolver.resolve()?.state?.value?.propertyEffective(CommandProperty.MODE)?.value as? PropertyValue.Number)
+            ?.let { mode -> ListeningMode.entries.firstOrNull { it.wire == mode.value } }
     override fun onStartListening() { availability.start() }
     override fun onStopListening() {
         availability.stop()
