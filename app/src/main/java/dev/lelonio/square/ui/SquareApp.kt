@@ -1,5 +1,6 @@
 package dev.lelonio.square.ui
 
+import dev.lelonio.square.ui.components.shareLink
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -131,15 +132,9 @@ import dev.lelonio.square.update.FluidifyUpdates
 import dev.lelonio.square.update.LocalUpdateController
 import dev.lelonio.square.update.UpdatePrompt
 import dev.lelonio.square.ui.library.openLink
-import com.adamglin.phosphoricons.regular.PencilSimple
-import com.adamglin.phosphoricons.regular.PushPin
 import com.adamglin.phosphoricons.regular.DotsThree
-import com.adamglin.phosphoricons.regular.Export
-import com.adamglin.phosphoricons.regular.Plus
-import com.adamglin.phosphoricons.regular.Queue
 import com.adamglin.phosphoricons.regular.SpotifyLogo
 import com.adamglin.phosphoricons.regular.YoutubeLogo
-import com.adamglin.phosphoricons.regular.Trash
 import dev.lelonio.square.data.RemoteConnect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -651,16 +646,21 @@ fun SquareApp(
     // «Album not found» as the app's own notice, not the system's toast (COMPONENTI.md, the seven
     // toasts): the same card, glass and place as every other message of the app, the sentence said once
     // (no title: revisione, grave 3), and a second one in place of the first.
-    val albumNotFound = stringResource(R.string.album_not_found)
+    val say: (Int, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone, String) -> Unit = { text, tone, group ->
+        scope.launch { notifications.show(AppNotices.notification(context.getString(text), tone, group)) }
+    }
     val sayAlbumNotFound: () -> Unit = {
-        scope.launch {
-            notifications.show(
-                AppNotices.notification(
-                    albumNotFound,
-                    dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning,
-                    group = "album-not-found",
-                ),
-            )
+        say(R.string.album_not_found, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning, "album-not-found")
+    }
+    val trackReleaseDate: suspend (String) -> String? = remember(viewModel) {
+        { uri -> viewModel.resolveTrack(uri)?.releaseDate }
+    }
+    val linkClipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    // «Copy link» copies, everywhere (F-8). Android 13 says so by itself; before it, the app does.
+    val copyLink: (String) -> Unit = { link ->
+        linkClipboard.setText(AnnotatedString(link))
+        if (dev.lelonio.square.ui.components.copyNeedsNotice()) {
+            say(R.string.link_copied, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Success, "link-copied")
         }
     }
 
@@ -821,14 +821,6 @@ fun SquareApp(
     val trendingLabel = stringResource(R.string.trending_now)
     val searchLabel = stringResource(R.string.search)
     val radioLabel = stringResource(R.string.radio)
-
-    // For the library rows' context menus, whose actions are built in
-    // long-press lambdas where composable calls are out of reach.
-    val rowShareLabel = stringResource(R.string.copy_link)
-    val rowPinLabel = stringResource(R.string.pin)
-    val rowUnpinLabel = stringResource(R.string.unpin)
-    val rowRenameLabel = stringResource(R.string.rename)
-    val rowDeleteLabel = stringResource(R.string.delete)
 
     val inPip by dev.lelonio.square.backend.spotify.SpotifyVideoMode.pictureInPicture
         .collectAsStateWithLifecycle()
@@ -1071,16 +1063,17 @@ fun SquareApp(
                         } else navController.openPlaylist(viewModel, requested)
                     }
                 }
-                val trackClipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-                // The long press on a song, on a list's page and among the results of Cerca alike.
-                val trackActions: (CatalogTrack, String?, Boolean, (() -> Unit)?) ->
-                    List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> = { track, page, isAlbum, remove ->
+                // One list for a song, whatever raised it: the long press on a page, in Home or in Cerca, and the
+                // dots at the end of its row (F-9).
+                val trackActions: (TrackMenuRequest) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> = { asked ->
+                    val track = asked.track
                     dev.lelonio.square.ui.components.trackContextActions(
                         track = track,
                         word = { id, name -> if (name == null) context.getString(id) else context.getString(id, name) },
-                        page = page,
-                        albumPage = isAlbum,
+                        page = asked.page,
+                        albumPage = asked.albumPage,
                         kept = downloadSingles.contains(track.uri),
+                        downloaded = downloadedFiles.containsKey(track.uri),
                         onPlay = { playSelection(listOf(track), 0, null, false, "", 0L) },
                         onQueue = { onEnqueue(track) },
                         onAddToPlaylist = { openAddToPlaylist(track.uri, track.name) },
@@ -1094,9 +1087,39 @@ fun SquareApp(
                             }
                         },
                         onDownload = { viewModel.toggleTrackDownload(track) },
-                        onCopyLink = { trackClipboard.setText(AnnotatedString(track.openLink())) },
-                        onRemove = remove,
+                        onShare = { context.shareLink(track.openLink()) },
+                        onCopyLink = { copyLink(track.openLink()) },
+                        onRemoveFromHistory = asked.removeFromHistory,
+                        onRemove = asked.removeOccurrence.takeIf { asked.removable },
                     )
+                }
+
+                val collectionActions: (CatalogPlaylist, CollectionPageActions?) ->
+                    List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> = { item, page ->
+                    val known = viewModel.collectionStanding(item.uri)
+                    // One list for a playlist, an album or an artist: the long press everywhere, and the page's
+                    // own menu, which knows more than a tile does and says it in [page] (F-7, F-8).
+                    dev.lelonio.square.ui.components.collectionContextActions(
+                        uri = item.uri,
+                        standing = if (page == null) known else known.copy(saved = page.saved, mine = page.mine),
+                        word = context::getString,
+                        onQueue = page?.onQueue,
+                        onAddAll = page?.onAddAll,
+                        onLibrary = { keep ->
+                            scope.launch {
+                                changeLibrary(context, notifications, item.uri, item.name, keep, viewModel::setInLibrary)
+                            }
+                        },
+                        onShare = { context.shareLink(dev.lelonio.square.ui.library.openLinkOf(item.uri)) },
+                        onCopyLink = { copyLink(dev.lelonio.square.ui.library.openLinkOf(item.uri)) },
+                        onPin = { viewModel.togglePinned(item.uri) },
+                        onRename = { menus.askName(NamingRequest(item)) },
+                        onDelete = { menus.askDelete(item) },
+                    )
+                }
+                val itemActions: (dev.lelonio.square.data.SearchItem) ->
+                    List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> = { item ->
+                    collectionActions(CatalogPlaylist(item.uri, item.title, item.artworkUrl), null)
                 }
                 dev.lelonio.square.ui.settings.I10WebApiAccess(
                     request = i10WebApiRequest, state = webApi,
@@ -1485,6 +1508,8 @@ fun SquareApp(
                                     openPlaylist(
                                         CatalogPlaylist(item.uri, item.title, item.artworkUrl))
                                 },
+                                trackActions = { track -> trackActions(TrackMenuRequest(track)) },
+                                collectionActions = { item -> collectionActions(item, null) },
                                 shelves = homeShelves,
                                 onSetupWebApi = { i10WebApiRequest = dev.lelonio.square.ui.settings.I10WebApiRequest() },
                                 onPlayTrending = { tracks, index ->
@@ -1504,6 +1529,13 @@ fun SquareApp(
 
                         fluidifyComposable(Routes.SEARCH) {
                             val search by viewModel.search.collectAsStateWithLifecycle()
+                            val historyMenu: (CatalogTrack) -> TrackMenuRequest = { track ->
+                                val menuSession = searchHistorySession
+                                TrackMenuRequest(track, removeFromHistory = {
+                                    historyRemoval.remove(
+                                        dev.lelonio.square.data.SearchHistoryEntry.of(track), menuSession)
+                                })
+                            }
                             SearchScreen(
                                 state = search,
                                 webApi = webApi,
@@ -1530,28 +1562,19 @@ fun SquareApp(
                                     historyRemoval.remove(entry, searchHistorySession)
                                 },
                                 hasPendingHistoryRemoval = historyRemoval.hasPending,
-                                onHistoryMenu = { track ->
-                                    val menuSession = searchHistorySession
-                                    menus.openTrack(TrackMenuRequest(
-                                        track = track,
-                                        removable = false,
-                                        removeFromHistory = {
-                                            historyRemoval.remove(
-                                                dev.lelonio.square.data.SearchHistoryEntry.of(track),
-                                                menuSession,
-                                            )
-                                        },
-                                    ))
-                                },
                                 onEnqueue = onEnqueue,
-                                trackActions = { track -> trackActions(track, null, false, null) },
-                                onTrackMenu = { track ->
-                                    menus.openTrack(TrackMenuRequest(
-                                        track = track,
-                                        // Nothing to take a search result out
-                                        // of: it belongs to no playlist here.
-                                        removable = false,
-                                    ))
+                                // Nothing to take a search result out of: it belongs to no playlist here.
+                                trackActions = { track -> trackActions(TrackMenuRequest(track)) },
+                                releaseDate = trackReleaseDate,
+                                historyTrackActions = { track -> trackActions(historyMenu(track)) },
+                                itemActions = itemActions,
+                                historyItemActions = { item ->
+                                    val menuSession = searchHistorySession
+                                    itemActions(item) + dev.lelonio.square.ui.components.removeFromHistoryAction(
+                                        context.getString(R.string.remove_from_recent_searches)) {
+                                        historyRemoval.remove(
+                                            dev.lelonio.square.data.SearchHistoryEntry.of(item), menuSession)
+                                    }
                                 },
                                 onOpenContext = { item ->
                                     // Remembered among the recent searches, as Square does (Alessio, 4/12).
@@ -1579,60 +1602,9 @@ fun SquareApp(
                                 pinned = pinnedPlaylists,
                                 canEdit = viewModel.canEditPlaylists,
                                 onCreatePlaylist = { menus.askName(NamingRequest(null)) },
-                                onPlaylistMenu = { menus.openPlaylist(it) },
-                                playlistActions = actions@{ playlist ->
-                                    // The phone's own shelf and Liked Songs are
-                                    // fixtures: pinnable at most, never renamed
-                                    // or deleted, and with no link to share.
-                                    val fixture = playlist.uri.endsWith(":collection") ||
-                                        dev.lelonio.square.data.LocalLibrary.isLocalContext(playlist.uri)
-                                    val isPinned = playlist.uri in pinnedPlaylists
-                                    buildList {
-                                        if (!fixture) add(
-                                            dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                                                label = rowShareLabel,
-                                                icon = PhosphorIcons.Regular.Export,
-                                            ) {
-                                                context.startActivity(
-                                                    android.content.Intent.createChooser(
-                                                        android.content.Intent(
-                                                            android.content.Intent.ACTION_SEND,
-                                                        )
-                                                            .setType("text/plain")
-                                                            .putExtra(
-                                                                android.content.Intent.EXTRA_TEXT,
-                                                                dev.lelonio.square.ui.library
-                                                                    .openLinkOf(playlist.uri),
-                                                            ),
-                                                        null,
-                                                    ),
-                                                )
-                                            },
-                                        )
-                                        add(
-                                            dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                                                label = if (isPinned) rowUnpinLabel else rowPinLabel,
-                                                icon = PhosphorIcons.Regular.PushPin,
-                                            ) { viewModel.togglePinned(playlist.uri) },
-                                        )
-                                        if (!fixture && viewModel.canEditPlaylists) {
-                                            add(
-                                                dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                                                    label = rowRenameLabel,
-                                                    icon = PhosphorIcons.Regular.PencilSimple,
-                                                ) { menus.askName(NamingRequest(playlist)) },
-                                            )
-                                            add(
-                                                dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                                                    label = rowDeleteLabel,
-                                                    icon = PhosphorIcons.Regular.Trash,
-                                                    destructive = true,
-                                                ) { menus.askDelete(playlist) },
-                                            )
-                                        }
-                                    }
-                                },
+                                playlistActions = { playlist -> collectionActions(playlist, null) },
                                 artists = followedArtists,
+                                artistActions = itemActions,
                                 albums = savedAlbums,
                                 downloaded = downloadMembership.keys,
                                 downloadedSongs = downloadedSongsShelf,
@@ -1725,18 +1697,6 @@ fun SquareApp(
                             // wrong here: an album page tinted by an unrelated
                             // track reads as belonging to something else.
                             val detailAccent by rememberArtworkColor(playlist.artworkUrl)
-                            // Resolved here because the menu is built in a click
-                            // lambda, where composable calls are out of reach.
-                            val shareLabel = stringResource(R.string.copy_link)
-                            val queueCollectionLabel = stringResource(
-                                if (playlist.kind == MainViewModel.DetailKind.ALBUM)
-                                    R.string.wf_root_enqueue_album else R.string.wf_root_enqueue_collection,
-                            )
-                            // L5: the whole page into another playlist.
-                            val addAllLabel = stringResource(
-                                if (playlist.kind == MainViewModel.DetailKind.ALBUM)
-                                    R.string.add_album_to_playlist else R.string.add_playlist_to_playlist,
-                            )
                             // Only the songs that go in: no local files, no
                             // episodes, each once (L5).
                             val addAllCount = remember(playlist.tracks) {
@@ -1745,10 +1705,6 @@ fun SquareApp(
                             val addAllTitle = playlist.name + " · " + androidx.compose.ui.res.pluralStringResource(
                                 R.plurals.release_song_count, addAllCount, addAllCount,
                             )
-                            val pinLabel = stringResource(R.string.pin)
-                            val unpinLabel = stringResource(R.string.unpin)
-                            val renameLabel = stringResource(R.string.rename)
-                            val deleteLabel = stringResource(R.string.delete)
                             // Resolved here rather than inside the play
                             // callbacks: those are not composables.
                             val source = playlist.sourceLabel()
@@ -1807,18 +1763,6 @@ fun SquareApp(
                                     onAddToPlaylist = { track ->
                                         openAddToPlaylist(track.uri, track.name)
                                     },
-                                    onTrackMenu = { track ->
-                                        menus.openTrack(TrackMenuRequest(
-                                            track = track,
-                                            // Only a playlist can have
-                                            // something taken out of it.
-                                            // Taking a track out goes through
-                                            // the Spotify access point, so only a
-                                            // Spotify playlist can offer it.
-                                            removable = playlist.canRemovePlaylistTrack(viewModel.canEditPlaylists && !offlineNow, track.uri, -1),
-                                            removeOccurrence = viewModel.playlistRemovalAction(playlist, track, -1),
-                                        ))
-                                    },
                                     // L11 (Square d188e86a): this page's own
                                     // order, not one shared by every page.
                                     storedSort = (playlist.uri?.let { trackOrders[it] } ?: viewModel.unsortedTrackOrder()).sort,
@@ -1835,18 +1779,9 @@ fun SquareApp(
                                     onToggleSaved = viewModel::toggleSaved,
                                     onShare = {
                                         val uri = playlist.uri ?: return@PlaylistScreen
-                                        context.startActivity(
-                                            android.content.Intent.createChooser(
-                                                android.content.Intent(android.content.Intent.ACTION_SEND)
-                                                    .setType("text/plain")
-                                                    .putExtra(
-                                                        android.content.Intent.EXTRA_TEXT,
-                                                        dev.lelonio.square.ui.library.openLinkOf(uri),
-                                                    ),
-                                                null,
-                                            ),
-                                        )
+                                        context.shareLink(dev.lelonio.square.ui.library.openLinkOf(uri))
                                     },
+                                    itemActions = itemActions,
                                     downloadState = playlist.uri
                                         ?.let { downloadOwners[it] }
                                         ?: dev.lelonio.square.data.OwnerState.None,
@@ -1891,18 +1826,17 @@ fun SquareApp(
                                         }
                                     },
                                     trackActionsAt = { track, sourceIndex ->
-                                        val remove = viewModel.playlistRemovalAction(playlist, track, sourceIndex)
-                                        trackActions(
-                                            track,
-                                            playlist.uri,
-                                            playlist.kind == MainViewModel.DetailKind.ALBUM,
+                                        trackActions(TrackMenuRequest(
+                                            track = track,
+                                            page = playlist.uri,
+                                            albumPage = playlist.kind == MainViewModel.DetailKind.ALBUM,
                                             // Taking a track out goes through the
                                             // Spotify access point, so only a playlist
                                             // can offer it.
-                                            remove.takeIf {
-                                                playlist.canRemovePlaylistTrack(viewModel.canEditPlaylists && !offlineNow, track.uri, sourceIndex)
-                                            },
-                                        )
+                                            removable = playlist.canRemovePlaylistTrack(
+                                                viewModel.canEditPlaylists && !offlineNow, track.uri, sourceIndex),
+                                            removeOccurrence = viewModel.playlistRemovalAction(playlist, track, sourceIndex),
+                                        ))
                                     },
                                     // The rows of the menu the bar's dots become; the page
                                     // with nothing open has no dots.
@@ -1910,77 +1844,27 @@ fun SquareApp(
                                         // What the menu is allowed to offer, from
                                         // the page that knows: whose list this is,
                                         // and whether it is in the library at all.
-                                        val target = CatalogPlaylist(
-                                            uri = uri,
-                                            name = playlist.name,
-                                            artworkUrl = playlist.artworkUrl,
-                                        )
-                                        val editable = playlist.isEditablePlaylist(viewModel.canEditPlaylists && !offlineNow)
-                                        buildList {
-                                            if (playlist.collectionQueueTracks() != null) add(
-                                                dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                                                    label = queueCollectionLabel,
-                                                    icon = PhosphorIcons.Regular.Queue,
-                                                ) {
+                                        val whole = playlist.collectionQueueTracks()
+                                        collectionActions(
+                                            CatalogPlaylist(uri = uri, name = playlist.name, artworkUrl = playlist.artworkUrl),
+                                            CollectionPageActions(
+                                                saved = if (playlist.kind == MainViewModel.DetailKind.ARTIST)
+                                                    playlist.following else playlist.saved,
+                                                mine = playlist.mine,
+                                                onQueue = whole?.let { {
                                                     viewModel.enqueueReadyCollection(entry.id, onEnqueueAll)
-                                                },
-                                            )
-                                            // L5 (Square 08efc670): the same
-                                            // readiness as the queue above: the
-                                            // whole list has arrived.
-                                            playlist.collectionQueueTracks()?.let { tracks ->
-                                                add(
-                                                    dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                                                        label = addAllLabel,
-                                                        icon = PhosphorIcons.Regular.Plus,
-                                                    ) {
-                                                        if (viewModel.isCurrentPlaylistEntry(entry.id)) {
-                                                            FluidifyTrace.menuOpening(RootMenus.ADD_TO_PLAYLIST)
-                                                            viewModel.openAddAllToPlaylist(tracks, addAllTitle, uri)
-                                                        }
-                                                    },
-                                                )
-                                            }
-                                            add(
-                                                dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                                                    label = shareLabel,
-                                                    icon = PhosphorIcons.Regular.Export,
-                                                ) {
-                                                    context.startActivity(
-                                                        android.content.Intent.createChooser(
-                                                            android.content.Intent(
-                                                                android.content.Intent.ACTION_SEND,
-                                                            )
-                                                                .setType("text/plain")
-                                                                .putExtra(
-                                                                    android.content.Intent.EXTRA_TEXT,
-                                                                    dev.lelonio.square.ui.library.openLinkOf(uri),
-                                                                ),
-                                                            null,
-                                                        ),
-                                                    )
-                                                },
-                                            )
-                                            if (playlist.saved != false) add(
-                                                dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                                                    label = if (uri in pinnedPlaylists) unpinLabel else pinLabel,
-                                                    icon = PhosphorIcons.Regular.PushPin,
-                                                ) { viewModel.togglePinned(uri) },
-                                            )
-                                            if (editable) add(
-                                                dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                                                    label = renameLabel,
-                                                    icon = PhosphorIcons.Regular.PencilSimple,
-                                                ) { menus.askName(NamingRequest(target)) },
-                                            )
-                                            if (editable) add(
-                                                dev.antigravity.fluidengine.ui.fluid.FluidContextAction(
-                                                    label = deleteLabel,
-                                                    icon = PhosphorIcons.Regular.Trash,
-                                                    destructive = true,
-                                                ) { menus.askDelete(target) },
-                                            )
-                                        }
+                                                } },
+                                                // L5 (Square 08efc670): the same
+                                                // readiness as the queue above: the
+                                                // whole list has arrived.
+                                                onAddAll = whole?.let { tracks -> {
+                                                    if (viewModel.isCurrentPlaylistEntry(entry.id)) {
+                                                        FluidifyTrace.menuOpening(RootMenus.ADD_TO_PLAYLIST)
+                                                        viewModel.openAddAllToPlaylist(tracks, addAllTitle, uri)
+                                                    }
+                                                } },
+                                            ),
+                                        )
                                     } },
                                 )
                             }
@@ -2989,12 +2873,6 @@ fun SquareApp(
                 // reason they live here instead of in the screen that asked for
                 // them. Each reads its own state (RootMenus.kt): opening one wakes
                 // that one, not this body (P3).
-                RootPlaylistMenu(
-                    menus = menus,
-                    pinned = { pinnedPlaylists },
-                    onTogglePinned = viewModel::togglePinned,
-                )
-
                 // A new release, offered in a sheet. Here and not at the top: the sheet is a modal
                 // and opens in the host, which the root does not have yet.
                 UpdatePrompt()
@@ -3007,35 +2885,6 @@ fun SquareApp(
                 // The engine's alerts and prompt, in the modal host: real glass over
                 // the page, and an exit that is seen after the question is gone.
                 RootPlaylistAlerts(menus, viewModel)
-
-                RootTrackMenu(
-                    menus = menus,
-                    resolveReleaseDate = { uri -> viewModel.resolveTrack(uri)?.releaseDate },
-                    onPlay = { track -> playSelection(listOf(track), 0, null, false, "", 0L) },
-                    onEnqueue = onEnqueue,
-                    onAddToPlaylist = { track -> openAddToPlaylist(track.uri, track.name) },
-                    // L1 (Square 067fe5d5): the player folds away first, so the page
-                    // arrives in front of it; when the album cannot be found the player
-                    // stays as it was.
-                    onOpenAlbum = { track, known ->
-                        scope.launch {
-                            val album = known ?: viewModel.resolveTrack(track.uri)
-                                ?.let { dev.lelonio.square.ui.components.trackMenuDestinations(it).album }
-                            if (album != null) {
-                                if (expand.value > 0f) expand.animateTo(0f, PlayerMorphSpec)
-                                openPlaylist(album)
-                            } else {
-                                sayAlbumNotFound()
-                            }
-                        }
-                    },
-                    onOpenArtist = { artist ->
-                        scope.launch {
-                            if (expand.value > 0f) expand.animateTo(0f, PlayerMorphSpec)
-                            openPlaylist(artist)
-                        }
-                    },
-                )
 
                 RootFriends(menus, viewModel)
 

@@ -24,7 +24,6 @@ import dev.antigravity.fluidengine.ui.fluid.rememberFluidCollapseScroll
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidTitleCollapse
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidEdgeOverscroll
-import dev.antigravity.fluidengine.ui.fluid.fluidContextMenuAnchor
 import androidx.compose.animation.togetherWith
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
@@ -89,9 +88,9 @@ import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.loadingSemantics
 import dev.lelonio.square.ui.components.Artwork
 import dev.lelonio.square.ui.components.PlaylistCover
+import dev.lelonio.square.ui.components.menuTile
 import dev.lelonio.square.ui.components.accountButton
 import dev.lelonio.square.ui.components.panelRoom
-import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.lelonio.square.ui.player.GlassFilm
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.InkDim
@@ -182,8 +181,6 @@ fun LibraryScreen(
     /** False when the source cannot be written to; see MusicBackend. */
     canEdit: Boolean = false,
     onCreatePlaylist: () -> Unit = {},
-    /** Long press: rename and delete live in a sheet, like a track's actions. */
-    onPlaylistMenu: (CatalogPlaylist) -> Unit = {},
     /**
      * What a long press on a playlist offers. Built by the caller — it owns
      * the pin store and the rename/delete plumbing — and served here through
@@ -194,6 +191,9 @@ fun LibraryScreen(
     /** The artists the account follows; empty leaves the shelf out entirely. */
     artists: List<dev.lelonio.square.data.SearchItem> = emptyList(),
     onOpenArtist: (dev.lelonio.square.data.SearchItem) -> Unit = {},
+    /** What a long press on one of them offers, as on a playlist. */
+    artistActions: (dev.lelonio.square.data.SearchItem) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> =
+        { emptyList() },
     /** The albums the account has saved; see MainViewModel.savedAlbums. */
     albums: List<CatalogPlaylist> = emptyList(),
     /** Which pages are kept offline, for the Downloads chip. */
@@ -541,7 +541,7 @@ fun LibraryScreen(
 
                         if (matchingArtists.isNotEmpty() && shownFilter == Filter.ALL) {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "artists") {
-                                ArtistShelf(matchingArtists, onOpenArtist)
+                                ArtistShelf(matchingArtists, artistActions, onOpenArtist)
                             }
                         }
 
@@ -553,7 +553,7 @@ fun LibraryScreen(
                                 playlist,
                                 pinned = playlist.uri in pinned,
                                 onClick = { open(playlist, artists, onOpenPlaylist, onOpenArtist) },
-                                contextActions = playlistActions(playlist),
+                                contextActions = { playlistActions(playlist) },
                             )
                         }
                     }
@@ -620,7 +620,7 @@ fun LibraryScreen(
                         }
 
                         if (matchingArtists.isNotEmpty() && shownFilter == Filter.ALL) {
-                            item(key = "artists") { ArtistShelf(matchingArtists, onOpenArtist) }
+                            item(key = "artists") { ArtistShelf(matchingArtists, artistActions, onOpenArtist) }
                         }
 
                         // An empty search says so inside the glass that opened under the bar.
@@ -630,7 +630,7 @@ fun LibraryScreen(
                                 playlist,
                                 pinned = playlist.uri in pinned,
                                 onClick = { open(playlist, artists, onOpenPlaylist, onOpenArtist) },
-                                contextActions = playlistActions(playlist),
+                                contextActions = { playlistActions(playlist) },
                             )
                         }
                     }
@@ -911,30 +911,13 @@ private fun GridTile(
     playlist: CatalogPlaylist,
     pinned: Boolean,
     onClick: () -> Unit,
-    contextActions: List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
+    contextActions: () -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
 ) {
     // The engine's context menu: a long press lifts this very tile in place
     // and grows the actions from its nearest corner. The anchor form, because
     // the tile already answers taps of its own.
-    val contextMenu = dev.antigravity.fluidengine.ui.fluid.rememberFluidContextMenu(
-        actions = { contextActions },
-    )
-    // The menu's own word, the engine's Open, and only if it opens: the
-    // platform LongPress that was here came on top of it, outside the 70 ms
-    // net, and read as a knock-knock.
-    val haptics = dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics.current
     Column(
-        Modifier
-            .fluidContextMenuAnchor(contextMenu)
-            .fluidPressable(
-                onClick = onClick,
-                onLongClick = {
-                    if (contextMenu.open()) {
-                        haptics.play(dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent.Open)
-                    }
-                },
-                longClickHaptic = null,
-            ),
+        Modifier.menuTile(onClick = onClick, actions = contextActions),
     ) {
         PlaylistCover(
             playlist = playlist,
@@ -965,7 +948,7 @@ private fun ListRow(
     playlist: CatalogPlaylist,
     pinned: Boolean,
     onClick: () -> Unit,
-    contextActions: List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
+    contextActions: () -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
 ) {
     FluidListRow(
         title = playlist.name,
@@ -985,7 +968,7 @@ private fun ListRow(
         disclosure = false,
         badge = if (pinned) ({ PinMark() }) else null,
         onClick = onClick,
-        contextActions = { contextActions },
+        contextActions = contextActions,
     )
 }
 
@@ -1107,6 +1090,7 @@ private fun Centered(content: @Composable () -> Unit) {
 @Composable
 private fun ArtistShelf(
     artists: List<dev.lelonio.square.data.SearchItem>,
+    actions: (dev.lelonio.square.data.SearchItem) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
     onOpen: (dev.lelonio.square.data.SearchItem) -> Unit,
 ) {
     Column(Modifier.padding(bottom = 18.dp)) {
@@ -1121,7 +1105,7 @@ private fun ArtistShelf(
                 Column(
                     Modifier
                         .width(76.dp)
-                        .fluidPressable(onClick = { onOpen(artist) }),
+                        .menuTile(onClick = { onOpen(artist) }) { actions(artist) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Artwork(

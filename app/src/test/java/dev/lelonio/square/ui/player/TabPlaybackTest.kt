@@ -93,7 +93,7 @@ class TabPlaybackTest {
                 PlaylistScreen(state = page, contentPadding = PaddingValues(0.dp),
                     nowPlayingUri = playback.mediaId, playing = playback.isPlaying,
                     onBack = {}, onPlay = { _, _, _ -> }, onEnqueue = {}, shuffleOn = false,
-                    onToggleShuffle = {}, onAddToPlaylist = {}, onTrackMenu = {})
+                    onToggleShuffle = {}, onAddToPlaylist = {})
             }
         }
         fun weight(track: CatalogTrack): FontWeight? {

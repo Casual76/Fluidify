@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Testi nuovi della coerenza funzionale (revisione F del 21/12/2026). -->
+<resources>
+    <!-- Azioni di brano, playlist, album e artista -->
+    <string name="action_share">शेयर करें</string>
+    <string name="action_unfollow">अनफ़ॉलो करें</string>
+    <string name="action_keep_download">अलग से भी रखें</string>
+    <string name="link_copied">लिंक कॉपी हो गया</string>
+    <string name="library_now_in">%1$s अब आपकी लाइब्रेरी में है।</string>
+    <string name="library_no_longer_in">%1$s अब आपकी लाइब्रेरी में नहीं है।</string>
+    <string name="artist_now_followed">अब आप %1$s को फ़ॉलो करते हैं।</string>
+    <string name="artist_no_longer_followed">अब आप %1$s को फ़ॉलो नहीं करते।</string>
+    <!-- Risposte quando un’azione non riesce -->
+    <string name="action_failed">यह नहीं हो पाया। कनेक्शन जाँचें और फिर कोशिश करें।</string>
+    <string name="action_failed_retry">यह नहीं हो पाया। फिर कोशिश करें।</string>
+    <string name="download_list_incomplete">सूची अभी पूरी लोड नहीं हुई है। थोड़ी देर में फिर कोशिश करें।</string>
+    <string name="link_failed">यह लिंक नहीं खुला। कनेक्शन जाँचें।</string>
+    <string name="track_not_on_phone">डाउनलोड नहीं है। चलाने के लिए ऑनलाइन आएँ।</string>
+    <string name="jam_not_ready">Soloist अभी तैयार नहीं है। थोड़ी देर में फिर कोशिश करें।</string>
+    <string name="add_friend_error">जोड़ नहीं पाए। कनेक्शन जाँचें और फिर कोशिश करें।</string>
+    <!-- Annulla e conferme -->
+    <string name="queue_removed">कतार से हटाया गया: %1$s</string>
+    <string name="search_history_cleared">हाल की खोजें हटा दी गईं।</string>
+    <string name="log_out_question">लॉग आउट करें?</string>
+    <string name="log_out_keeps">आपके डाउनलोड इस फ़ोन पर रहेंगे। पिन की गई प्लेलिस्ट और हाल में सुना हुआ हट जाएगा।</string>
+    <string name="download_removal_watch">“%1$s” को घड़ी से हटाएँ? फ़ोन के बिना वहाँ सुनने के लिए इसे फिर डाउनलोड करना होगा।</string>
+    <string name="disconnect_key_question">अपनी कुंजी डिस्कनेक्ट करें?</string>
+    <string name="disconnect_key_keeps">सहेजे गए एल्बम, फ़ॉलो किए गए कलाकार और आयात किए गए प्ले शायद अपडेट न हों। संगीत चलता रहेगा, और आप इसे फिर जोड़ सकते हैं।</string>
+    <!-- Guida iniziale -->
+    <string name="onboarding_missing_title">Spotify में साइन इन बाकी है</string>
+    <string name="onboarding_missing_body">संगीत चलाने के लिए Fluidify को इसकी ज़रूरत है। आप बाद में होम से भी साइन इन कर सकते हैं।</string>
+    <string name="onboarding_later">बाद में</string>
+    <string name="onboarding_key_optional">वैकल्पिक। खोज, होम और प्लेलिस्ट इसके बिना भी चलते हैं।</string>
+    <string name="onboarding_key_skip">यह चरण छोड़ें</string>
+    <!-- Impostazioni -->
+    <string name="quality_built_in">Fluidify प्लेयर की क्वालिटी</string>
+    <string name="crossfade_restarts">अवधि बदलने पर चल रहा गाना फिर से लोड होता है।</string>
+    <string name="download_quality_next">नए डाउनलोड पर लागू होता है।</string>
+    <string name="download_clear_turns_off">“%1$s” भी बंद हो जाएगा।</string>
+    <string name="bar_folds_wide">चौड़ी स्क्रीन पर लागू नहीं।</string>
+    <string name="audio_light_when_off">बैटरी सेवर में और ऐनिमेशन बंद होने पर बंद रहते हैं।</string>
+    <string name="permissions_main_sign_in">मुख्य साइन-इन अलग है: इससे Fluidify संगीत चला सकता है, आपकी लाइब्रेरी और प्लेलिस्ट पढ़ और बदल सकता है, और आपका नाम, ईमेल और प्लान पढ़ सकता है।</string>
+    <string name="scope_follow_read">फ़ॉलो किए गए कलाकार</string>
+    <string name="scope_follow_modify">कलाकारों को फ़ॉलो और अनफ़ॉलो करना</string>
+    <string name="scope_library_read">पसंदीदा गाने और सहेजे गए एल्बम</string>
+    <string name="scope_library_modify">पसंदीदा गाने और सहेजे गए एल्बम बदलना</string>
+    <string name="scope_playlists_private">आपकी निजी प्लेलिस्ट पढ़ना</string>
+    <string name="scope_playlists_collaborative">साझा प्लेलिस्ट पढ़ना</string>
+    <!-- Dispositivi -->
+    <string name="device_kind_computer">कंप्यूटर</string>
+    <string name="device_kind_phone">फ़ोन</string>
+    <string name="device_kind_tablet">टैबलेट</string>
+    <string name="device_kind_speaker">स्पीकर</string>
+    <string name="device_kind_tv">टीवी</string>
+    <string name="device_kind_car">कार</string>
+    <string name="device_kind_watch">घड़ी</string>
+    <string name="device_kind_console">गेम कंसोल</string>
+    <string name="device_kind_other">डिवाइस</string>
+    <!-- AirPods -->
+    <string name="airpods_automations_what">जब आप AirPods निकालते हैं या बोलते हैं, तब Fluidify संगीत रोक और फिर चला सकता है।</string>
+</resources>

@@ -106,7 +106,8 @@ import dev.lelonio.square.ui.components.FluidifyWordmark
 import dev.lelonio.square.ui.components.accountButton
 import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.layout
-import dev.antigravity.fluidengine.ui.fluid.fluidPressable
+import dev.antigravity.fluidengine.ui.fluid.FluidContextAction
+import dev.lelonio.square.ui.components.menuTile
 import dev.lelonio.square.ui.player.GlassFilm
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.InkDim
@@ -192,6 +193,9 @@ fun HomeScreen(
     onPlayFeed: (List<CatalogTrack>, Int, String) -> Unit,
     feed: MainViewModel.FeedState,
     onOpenItem: (SearchItem) -> Unit,
+    /** What a long press on a song, or on a playlist, an album or an artist, offers: the lists of the Library. */
+    trackActions: (CatalogTrack) -> List<FluidContextAction> = { emptyList() },
+    collectionActions: (CatalogPlaylist) -> List<FluidContextAction> = { emptyList() },
     onOpenSettings: () -> Unit,
     /** Friend activity, for the faces beside the account picture. */
     friends: List<dev.lelonio.square.data.FriendListen> = emptyList(),
@@ -211,6 +215,9 @@ fun HomeScreen(
     onEnqueueWrapped: (CatalogTrack, (Boolean) -> Unit) -> Unit = { _, complete -> complete(false) },
     onSaveWrappedFile: (dev.antigravity.fluidengine.ui.fluid.share.FluidShareItem) -> Boolean = { false },
 ) {
+    val itemActions: (SearchItem) -> List<FluidContextAction> = { item ->
+        collectionActions(CatalogPlaylist(item.uri, item.title, item.artworkUrl))
+    }
     when (state) {
         MainViewModel.UiState.LoggedOut -> Centered {
             AppIcon(84.dp)
@@ -593,7 +600,7 @@ fun HomeScreen(
                         item(contentType = "shelf") { Heading(shelf.title) }
                         item(contentType = "shelf") {
                             Carousel(shelf.items, key = { it.uri }) { entry ->
-                                PlaylistTile(entry) { onOpenPlaylist(entry) }
+                                PlaylistTile(entry, collectionActions) { onOpenPlaylist(entry) }
                             }
                         }
                     }
@@ -609,7 +616,7 @@ fun HomeScreen(
                         item(contentType = "shelf") { Heading(shelf.title) }
                         item(contentType = "shelf") {
                             Carousel(shelf.items, key = { it.uri }) { entry ->
-                                PlaylistTile(entry) { onOpenPlaylist(entry) }
+                                PlaylistTile(entry, collectionActions) { onOpenPlaylist(entry) }
                             }
                         }
                     }
@@ -625,7 +632,7 @@ fun HomeScreen(
                 if (showForYou && feed.topTracks.isNotEmpty()) {
                     item(contentType = Feed.FOR_YOU.name) { Heading(stringResource(R.string.on_repeat)) }
                     item(contentType = Feed.FOR_YOU.name) {
-                        TrackRow(feed.topTracks) { index ->
+                        TrackRow(feed.topTracks, trackActions) { index ->
                             onPlayFeed(feed.topTracks, index, onRepeatLabel)
                         }
                     }
@@ -642,7 +649,7 @@ fun HomeScreen(
                     item(contentType = Feed.FOR_YOU.name) { Heading(stringResource(R.string.jump_back_in)) }
                     item(contentType = Feed.FOR_YOU.name) {
                         Carousel(feed.jumpBackIn, key = { it.uri }) { item ->
-                            FeedTile(item) { onOpenItem(item) }
+                            FeedTile(item, itemActions) { onOpenItem(item) }
                         }
                     }
                 }
@@ -654,7 +661,7 @@ fun HomeScreen(
                             playlists.take(if (showLibrary) LIBRARY_SIZE else CAROUSEL_SIZE),
                             key = { it.uri },
                         ) { playlist ->
-                            PlaylistTile(playlist) { onOpenPlaylist(playlist) }
+                            PlaylistTile(playlist, collectionActions) { onOpenPlaylist(playlist) }
                         }
                     }
                 }
@@ -677,7 +684,7 @@ fun HomeScreen(
                         key = { it.uri },
                         contentType = { Feed.RELEASES.name },
                     ) { item ->
-                        FeedCard(item) { onOpenItem(item) }
+                        FeedCard(item, itemActions) { onOpenItem(item) }
                     }
                 }
 
@@ -688,7 +695,7 @@ fun HomeScreen(
                     item(contentType = Feed.FOR_YOU.name) { Heading(stringResource(R.string.new_from_your_artists)) }
                     item(contentType = Feed.FOR_YOU.name) {
                         Carousel(feed.fromYourArtists, key = { it.uri }) { item ->
-                            FeedTile(item) { onOpenItem(item) }
+                            FeedTile(item, itemActions) { onOpenItem(item) }
                         }
                     }
                 }
@@ -719,7 +726,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             row.forEach { artist ->
-                                ArtistCell(artist, Modifier.weight(1f)) { onOpenItem(artist) }
+                                ArtistCell(artist, itemActions, Modifier.weight(1f)) { onOpenItem(artist) }
                             }
                             // The last row keeps the others\' spacing instead of
                             // stretching two artists across the page.
@@ -748,7 +755,7 @@ fun HomeScreen(
                             modifier = Modifier.padding(top = 14.dp),
                         ) {
                             itemsIndexed(recent, key = { _, track -> track.uri }) { index, track ->
-                                TrackTile(track) { onPlayRecent(recent, index) }
+                                TrackTile(track, trackActions) { onPlayRecent(recent, index) }
                             }
                         }
                     }
@@ -759,7 +766,7 @@ fun HomeScreen(
                 if (showForYou && feed.allTimeTracks.isNotEmpty()) {
                     item(contentType = Feed.FOR_YOU.name) { Heading(stringResource(R.string.all_time_favourites)) }
                     item(contentType = Feed.FOR_YOU.name) {
-                        TrackRow(feed.allTimeTracks) { index ->
+                        TrackRow(feed.allTimeTracks, trackActions) { index ->
                             onPlayFeed(feed.allTimeTracks, index, classicsLabel)
                         }
                     }
@@ -1193,7 +1200,7 @@ private fun FilterRow(selected: Feed, chips: List<Feed>, onSelect: (Feed) -> Uni
  * ends up dimming the picture it is supposed to be showing.
  */
 @Composable
-private fun FeedCard(item: SearchItem, onClick: () -> Unit) {
+private fun FeedCard(item: SearchItem, actions: (SearchItem) -> List<FluidContextAction>, onClick: () -> Unit) {
     val shape = ContinuousCornerShape(28.dp)
     Box(
         Modifier
@@ -1201,7 +1208,7 @@ private fun FeedCard(item: SearchItem, onClick: () -> Unit) {
             .fillMaxWidth()
             .softShadow(shape, elevation = 26.dp, spot = 0.55f)
             .clip(shape)
-            .fluidPressable(onClick = onClick, pressedScale = 0.98f),
+            .menuTile(onClick, pressedScale = 0.98f) { actions(item) },
     ) {
         // The same cover twice, and that is the point.
         //
@@ -1287,14 +1294,16 @@ private const val ARTIST_CELL_MIN = 132
 
 /**
  * One cell of the artist grid: the same round portrait, sized by its column.
- *
- * Separate from [ArtistTile], which is fixed at the carousel's width because a
- * horizontal row has no column to take its width from.
  */
 @Composable
-private fun ArtistCell(artist: SearchItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun ArtistCell(
+    artist: SearchItem,
+    actions: (SearchItem) -> List<FluidContextAction>,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     Column(
-        modifier.fluidPressable(onClick = onClick),
+        modifier.menuTile(onClick) { actions(artist) },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Artwork(
@@ -1318,41 +1327,12 @@ private fun ArtistCell(artist: SearchItem, modifier: Modifier = Modifier, onClic
     }
 }
 
-/** Round, because that is how every music app has drawn an artist for a decade. */
 @Composable
-private fun ArtistTile(artist: SearchItem, onClick: () -> Unit) {
-    Column(
-        Modifier
-            .width(110.dp)
-            .fluidPressable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Artwork(
-            url = artist.artworkUrl,
-            title = artist.title,
-            modifier = Modifier
-                .size(110.dp)
-                .softShadow(CircleShape, elevation = 14.dp),
-            corner = 55.dp,
-            decodeSize = 110.dp,
-        )
-        Text(
-            artist.title,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 10.dp),
-        )
-    }
-}
-
-@Composable
-private fun PlaylistTile(playlist: CatalogPlaylist, onClick: () -> Unit) {
+private fun PlaylistTile(playlist: CatalogPlaylist, actions: (CatalogPlaylist) -> List<FluidContextAction>, onClick: () -> Unit) {
     Column(
         Modifier
             .width(152.dp)
-            .fluidPressable(onClick = onClick),
+            .menuTile(onClick) { actions(playlist) },
     ) {
         PlaylistCover(
             playlist = playlist,
@@ -1372,13 +1352,13 @@ private fun PlaylistTile(playlist: CatalogPlaylist, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TrackTile(track: CatalogTrack, onClick: () -> Unit) {
+private fun TrackTile(track: CatalogTrack, actions: (CatalogTrack) -> List<FluidContextAction>, onClick: () -> Unit) {
     Column(
         // No clip on the column: it would cut off the artwork's drop shadow,
         // which spreads wider than the tile itself.
         Modifier
             .width(128.dp)
-            .fluidPressable(onClick = onClick),
+            .menuTile(onClick) { actions(track) },
     ) {
         Artwork(
             url = track.artworkUrl,
@@ -1554,7 +1534,11 @@ private fun SkeletonBlock(
 }
 
 @Composable
-private fun TrackRow(tracks: List<CatalogTrack>, onPlay: (Int) -> Unit) {
+private fun TrackRow(
+    tracks: List<CatalogTrack>,
+    actions: (CatalogTrack) -> List<FluidContextAction>,
+    onPlay: (Int) -> Unit,
+) {
     LazyRow(
         // The panel's room to the contents, not to the row; see Carousel.
         contentPadding = PaddingValues(
@@ -1565,18 +1549,18 @@ private fun TrackRow(tracks: List<CatalogTrack>, onPlay: (Int) -> Unit) {
         modifier = Modifier.padding(top = 14.dp),
     ) {
         itemsIndexed(tracks, key = { _, track -> track.uri }) { index, track ->
-            TrackTile(track) { onPlay(index) }
+            TrackTile(track, actions) { onPlay(index) }
         }
     }
 }
 
 /** An album or a playlist in a carousel: square art, name, who it is by. */
 @Composable
-private fun FeedTile(item: SearchItem, onClick: () -> Unit) {
+private fun FeedTile(item: SearchItem, actions: (SearchItem) -> List<FluidContextAction>, onClick: () -> Unit) {
     Column(
         Modifier
             .width(152.dp)
-            .fluidPressable(onClick = onClick),
+            .menuTile(onClick) { actions(item) },
     ) {
         Artwork(
             url = item.artworkUrl,

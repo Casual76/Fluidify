@@ -130,7 +130,7 @@ class MorphAirPods8ReviewTest {
                             when (shown) {
                                 Page.Home -> HomeScreen(
                                     state = ready, contentPadding = PaddingValues(0.dp), ground = ground,
-                                    onLogIn = {}, onRetry = {}, onLogOut = {}, onOpenPlaylist = {}, playlistOrder = emptyList(),
+                                    onLogIn = {}, onRetry = {}, onOpenPlaylist = {}, playlistOrder = emptyList(),
                                     recent = emptyList(), onPlayRecent = { _, _ -> }, onPlayFeed = { _, _, _ -> },
                                     feed = MainViewModel.FeedState(newReleases = List(8) {
                                         SearchItem("fixture:album:$it", "Album $it", "Fixture", art)
@@ -139,7 +139,7 @@ class MorphAirPods8ReviewTest {
                                 )
                                 Page.Library -> LibraryScreen(
                                     ready, PaddingValues(bottom = 80.dp), ground,
-                                    onLogIn = {}, onRetry = {}, onLogOut = {}, onOpenPlaylist = {},
+                                    onLogIn = {}, onRetry = {}, onOpenPlaylist = {},
                                     playlistOrder = emptyList(), canEdit = true, onOpenSettings = {},
                                 )
                                 Page.Record -> PlaylistScreen(
@@ -151,7 +151,7 @@ class MorphAirPods8ReviewTest {
                                     PaddingValues(0.dp), null, onBack = { stack = stack.dropLast(1) },
                                     onPlay = { _, _, _ -> }, onPlayPrimary = { _, _ -> },
                                     onEnqueue = {}, shuffleOn = shuffle, onToggleShuffle = {}, onAddToPlaylist = {},
-                                    onTrackMenu = {}, canDownload = true, downloadState = download, watchKept = false,
+                                    canDownload = true, downloadState = download, watchKept = false,
                                     pageActions = { listOf(FluidContextAction("Voce del menu") {}) },
                                 )
                             }

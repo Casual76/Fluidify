@@ -52,7 +52,7 @@ class I09DownloadStatusUiTest {
                     LocalFluidGlassModalHostState provides modal, LocalFluidMotionPolicy provides FluidMotionPolicy(0f)) {
                     Box(Modifier.fillMaxSize()) {
                         PlaylistScreen(detail.value, PaddingValues(0.dp), null, onBack = {}, onPlay = { _, _, _ -> },
-                            onEnqueue = {}, shuffleOn = false, onToggleShuffle = {}, onAddToPlaylist = {}, onTrackMenu = {},
+                            onEnqueue = {}, shuffleOn = false, onToggleShuffle = {}, onAddToPlaylist = {},
                             downloadState = owner.value, downloadSourceIncomplete = incomplete.value,
                             downloadFailures = failures.value, onRetryDownload = { retry++ }, onToggleDownload = { remove++ },
                             onRetryDownloadSource = { sourceRetry++ },

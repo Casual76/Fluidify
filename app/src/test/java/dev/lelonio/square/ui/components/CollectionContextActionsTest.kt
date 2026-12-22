@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package dev.lelonio.square.ui.components
+
+import dev.lelonio.square.R
+import dev.lelonio.square.data.CatalogTrack
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * One list for a playlist, an album or an artist (F-7, F-8, G1-03): «Rename» and «Delete» used to be offered on
+ * albums, artists and the downloaded songs, asked «Delete this playlist?», and then did nothing.
+ */
+class CollectionContextActionsTest {
+    private val done = mutableListOf<String>()
+
+    private fun ids(uri: String, standing: CollectionStanding, page: Boolean = false): List<Int> =
+        actions(uri, standing, page).map { it.label.toInt() }
+
+    private fun actions(uri: String, standing: CollectionStanding, page: Boolean = false) = collectionContextActions(
+        uri = uri, standing = standing, word = { it.toString() },
+        onQueue = if (page) ({ done += "queue" }) else null, onAddAll = if (page) ({ done += "all" }) else null,
+        onLibrary = { done += "library $it" }, onShare = { done += "share" }, onCopyLink = { done += "link" },
+        onPin = { done += "pin" }, onRename = { done += "rename" }, onDelete = { done += "delete" },
+    )
+
+    private val links = listOf(R.string.action_share, R.string.copy_link)
+
+    @Test fun onlyTheAccountsOwnPlaylistIsRenamedAndDeleted() {
+        val mine = CollectionStanding(saved = true, mine = true, writable = true)
+        assertEquals(links + listOf(R.string.pin, R.string.rename, R.string.delete), ids(PLAYLIST, mine))
+        for (other in listOf(ALBUM, ARTIST, "spotify:user:someone:collection", "downloads:tracks", "local:library")) {
+            val offered = ids(other, mine)
+            assertFalse(other, R.string.rename in offered)
+            assertFalse(other, R.string.delete in offered)
+        }
+    }
+
+    @Test fun somebodyElsesPlaylistIsTakenOutOfTheLibraryAndNotDeleted() {
+        val offered = ids(PLAYLIST, CollectionStanding(saved = true, mine = false, writable = true))
+        assertEquals(listOf(R.string.remove_from_library) + links + R.string.pin, offered)
+    }
+
+    @Test fun whatIsNotInTheLibraryCanBePutThere() {
+        val unknown = CollectionStanding(saved = false, mine = false, writable = true)
+        assertEquals(listOf(R.string.add_to_library) + links, ids(PLAYLIST, unknown))
+        assertEquals(listOf(R.string.add_to_library) + links, ids(ALBUM, unknown))
+        assertEquals(listOf(R.string.follow) + links, ids(ARTIST, unknown))
+        assertEquals(listOf(R.string.action_unfollow) + links, ids(ARTIST, unknown.copy(saved = true)))
+    }
+
+    /** An entry offered on a guess is the one that does the wrong thing. */
+    @Test fun nothingIsOfferedOnAGuessOrWithoutAConnection() {
+        assertEquals(links, ids(PLAYLIST, CollectionStanding(writable = true)))
+        assertEquals(links + R.string.pin, ids(PLAYLIST, CollectionStanding(saved = true, mine = true, writable = false)))
+    }
+
+    /** The shelves of the app have no page of Spotify's: the link that was copied for them opened nothing. */
+    @Test fun theAppsOwnShelvesArePinnedAndNothingElse() {
+        for (uri in listOf("spotify:user:someone:collection", "downloads:tracks", "local:library")) {
+            assertEquals(uri, listOf(R.string.pin), ids(uri, CollectionStanding(writable = true)))
+        }
+    }
+
+    @Test fun thePageAddsWhatNeedsTheWholeListAndKeepsTheOrder() {
+        val saved = CollectionStanding(saved = true, writable = true, pinned = true)
+        assertEquals(
+            listOf(R.string.wf_root_enqueue_album, R.string.add_album_to_playlist, R.string.remove_from_library) + links + R.string.unpin,
+            ids(ALBUM, saved, page = true),
+        )
+        assertEquals(ids(ALBUM, saved), ids(ALBUM, saved, page = true).drop(2))
+    }
+
+    @Test fun eachEntryDoesWhatItSays() {
+        actions(PLAYLIST, CollectionStanding(saved = true, mine = true, writable = true), page = true).forEach { it.onClick() }
+        actions(ARTIST, CollectionStanding(saved = true, writable = true)).first().onClick()
+        actions(ALBUM, CollectionStanding(saved = false, writable = true)).first().onClick()
+        assertEquals(listOf("queue", "all", "share", "link", "pin", "rename", "delete", "library false", "library true"), done)
+    }
+
+    private fun song(uri: String, kept: Boolean = false, downloaded: Boolean = false) = trackContextActions(
+        track = CatalogTrack(uri, "Song", "Band"), word = { id, _ -> id.toString() }, kept = kept, downloaded = downloaded,
+        onPlay = {}, onQueue = {}, onAddToPlaylist = {}, onOpen = {}, onFindAlbum = {}, onDownload = {}, onShare = {},
+        onCopyLink = {},
+    ).map { it.label.toInt() }
+
+    /** F-31: a song here because its playlist is offered «Download», which it already was. */
+    @Test fun aSongHeldByAListIsOfferedOnItsOwn() {
+        assertTrue(R.string.download in song("spotify:track:a"))
+        val held = song("spotify:track:a", downloaded = true)
+        assertTrue(R.string.action_keep_download in held)
+        assertFalse(R.string.download in held)
+        assertTrue(R.string.remove_download in song("spotify:track:a", kept = true, downloaded = true))
+    }
+
+    @Test fun aFileOfThePhoneHasNothingToShareNorToDownload() {
+        val local = song("local:track:5")
+        for (id in listOf(R.string.action_share, R.string.copy_link, R.string.download, R.string.add_to_playlist)) {
+            assertFalse(id in local)
+        }
+    }
+
+    private companion object {
+        const val PLAYLIST = "spotify:playlist:p"
+        const val ALBUM = "spotify:album:a"
+        const val ARTIST = "spotify:artist:r"
+    }
+}

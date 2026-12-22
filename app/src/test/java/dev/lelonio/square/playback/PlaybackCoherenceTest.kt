@@ -95,7 +95,7 @@ class PlaybackCoherenceTest {
                         contentPadding = PaddingValues(0.dp), nowPlayingUri = tracks[1].uri,
                         onBack = {}, onPlay = actions::select, onPlayPrimary = actions::primary,
                         onEnqueue = {}, shuffleOn = false, onToggleShuffle = {}, playingThis = current,
-                        onAddToPlaylist = {}, onTrackMenu = {})
+                        onAddToPlaylist = {})
                 }
             }
         }

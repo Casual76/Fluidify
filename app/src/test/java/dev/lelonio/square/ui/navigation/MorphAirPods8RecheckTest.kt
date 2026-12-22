@@ -135,7 +135,7 @@ class MorphAirPods8RecheckTest {
                         FluidifyPageHost(stack = stack, onBack = { stack = stack.dropLast(1) }) { shown ->
                             if (shown == Page.Library) LibraryScreen(
                                 ready, PaddingValues(bottom = 80.dp), ground,
-                                onLogIn = {}, onRetry = {}, onLogOut = {}, onOpenPlaylist = {},
+                                onLogIn = {}, onRetry = {}, onOpenPlaylist = {},
                                 playlistOrder = emptyList(), canEdit = true, onOpenSettings = {},
                             ) else PlaylistScreen(
                                 MainViewModel.PlaylistState(
@@ -147,7 +147,7 @@ class MorphAirPods8RecheckTest {
                                 PaddingValues(0.dp), null, onBack = { stack = stack.dropLast(1) },
                                 onPlay = { _, _, _ -> }, onPlayPrimary = { _, _ -> },
                                 onEnqueue = {}, shuffleOn = false, onToggleShuffle = {}, onAddToPlaylist = {},
-                                onTrackMenu = {}, canDownload = canDownload, downloadState = download, watchKept = watch,
+                                canDownload = canDownload, downloadState = download, watchKept = watch,
                                 playingThis = playing,
                                 pageActions = { listOf(FluidContextAction("Voce") {}) },
                             )
@@ -411,9 +411,9 @@ class MorphAirPods8RecheckTest {
         val list = compose.onNodeWithTag("playlist-track-list")
         list.performTouchInput { down(Offset(center.x, bottom - 20f)); moveBy(Offset(0f, -viewConfiguration.touchSlop)); moveBy(Offset(0f, -500 * px)) }
         compose.mainClock.advanceTimeBy(500); shot("tenuta-1-dito")
-        println("RECHECK held share=${all(R.string.copy_link).size} search=${all(R.string.search_in_tracks).size} play=${all(R.string.play).size}")
+        println("RECHECK held share=${all(R.string.action_share).size} search=${all(R.string.search_in_tracks).size} play=${all(R.string.play).size}")
         list.performTouchInput { advanceEventTime(400); up() }
         compose.waitForIdle(); shot("tenuta-2-lasciata")
-        println("RECHECK let go share=${all(R.string.copy_link).size} search=${all(R.string.search_in_tracks).size} play=${all(R.string.play).size}")
+        println("RECHECK let go share=${all(R.string.action_share).size} search=${all(R.string.search_in_tracks).size} play=${all(R.string.play).size}")
     }
 }

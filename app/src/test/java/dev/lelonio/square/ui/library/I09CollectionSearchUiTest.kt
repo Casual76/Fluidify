@@ -56,7 +56,7 @@ class I09CollectionSearchUiTest {
         compose.setContent { Host {
             LibraryScreen(MainViewModel.UiState.Ready("Synthetic", if (empty) emptyList() else rows),
                 PaddingValues(top = 24.dp, bottom = 80.dp), rememberGlassBackdrop(),
-                onLogIn = {}, onRetry = {}, onLogOut = {}, onOpenPlaylist = { selected = it },
+                onLogIn = {}, onRetry = {}, onOpenPlaylist = { selected = it },
                 playlistOrder = emptyList(),
                 onOpenListeningHistory = { historyOpened++ },
                 downloaded = setOf("spotify:album:orphan"),

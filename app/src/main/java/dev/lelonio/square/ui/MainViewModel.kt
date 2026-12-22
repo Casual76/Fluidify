@@ -2381,6 +2381,62 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun togglePinned(uri: String) = container.pinnedPlaylists.toggle(uri)
 
     /**
+     * How a playlist, an album or an artist stands with this account, for the menu a long press raises on
+     * it anywhere (F-7): a tile in Home or a result of Cerca carries its address and little else.
+     *
+     * Whose a playlist is comes from its row in the library. One that is not there is not kept and not
+     * the account's, whose own playlists always are.
+     */
+    internal fun collectionStanding(uri: String): dev.lelonio.square.ui.components.CollectionStanding {
+        val online = container.accountLocalData.captureOnline() != null &&
+            !dev.lelonio.square.playback.OfflineMode.active.value
+        val accountId = container.accountLocalData.capture()?.account?.id.orEmpty()
+        val rows = (_state.value as? UiState.Ready)?.playlists
+        val row = rows?.firstOrNull { it.uri == uri }
+        return dev.lelonio.square.ui.components.CollectionStanding(
+            saved = when (dev.lelonio.square.ui.components.CollectionKind.of(uri)) {
+                dev.lelonio.square.ui.components.CollectionKind.PLAYLIST -> rows?.let { row != null }
+                dev.lelonio.square.ui.components.CollectionKind.ALBUM -> _savedAlbums.value.any { it.uri == uri }
+                dev.lelonio.square.ui.components.CollectionKind.ARTIST -> _followedArtists.value.any { it.uri == uri }
+                else -> null
+            },
+            mine = when {
+                rows == null -> null
+                row == null -> false
+                else -> playlistOwnedBy(row.owner, accountId)
+            },
+            pinned = container.pinnedPlaylists.isPinned(uri),
+            writable = online && canEditPlaylists,
+        )
+    }
+
+    /**
+     * Keeps a playlist, an album or an artist, or lets it go, from wherever it is shown; true once Spotify
+     * has taken it. The open page follows, if it is this one.
+     *
+     * In the model's scope: the menu that asked is gone by the time the answer comes.
+     */
+    internal suspend fun setInLibrary(uri: String, keep: Boolean): Boolean = viewModelScope.async {
+        val access = container.accountLocalData.captureOnline() ?: return@async false
+        try {
+            libraryWrites(access).set(uri, keep)
+            container.accountLocalData.use(access) {
+                val artist = kindOf(uri) == DetailKind.ARTIST
+                _playlist.update { page ->
+                    if (page.uri != uri) page else if (artist) page.copy(following = keep) else page.copy(saved = keep)
+                }
+                if (artist) loadFollowedArtists() else refresh()
+            }
+            true
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            android.util.Log.e(TAG, "library change failed: ${chain(failure)}", failure)
+            false
+        }
+    }.await()
+
+    /**
      * A station built from one track, as the official client's radio button does.
      *
      * `spotify:station:track:…` is a context like any other to the access

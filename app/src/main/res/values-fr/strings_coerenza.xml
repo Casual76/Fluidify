@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Testi nuovi della coerenza funzionale (revisione F del 21/12/2026). -->
+<resources>
+    <!-- Azioni di brano, playlist, album e artista -->
+    <string name="action_share">Partager</string>
+    <string name="action_unfollow">Ne plus suivre</string>
+    <string name="action_keep_download">Garder à part</string>
+    <string name="link_copied">Lien copié</string>
+    <string name="library_now_in">%1$s est maintenant dans ta bibliothèque.</string>
+    <string name="library_no_longer_in">%1$s n’est plus dans ta bibliothèque.</string>
+    <string name="artist_now_followed">Tu suis maintenant %1$s.</string>
+    <string name="artist_no_longer_followed">Tu ne suis plus %1$s.</string>
+    <!-- Risposte quando un’azione non riesce -->
+    <string name="action_failed">Échec. Vérifie la connexion et réessaie.</string>
+    <string name="action_failed_retry">Échec. Réessaie.</string>
+    <string name="download_list_incomplete">La liste n’est pas encore complète. Réessaie dans un instant.</string>
+    <string name="link_failed">Impossible d’ouvrir ce lien. Vérifie la connexion.</string>
+    <string name="track_not_on_phone">Non téléchargé. Repasse en ligne pour l’écouter.</string>
+    <string name="jam_not_ready">Soloist n’est pas encore prêt. Réessaie dans un instant.</string>
+    <string name="add_friend_error">Ajout impossible. Vérifie la connexion et réessaie.</string>
+    <!-- Annulla e conferme -->
+    <string name="queue_removed">Retiré de la file : %1$s</string>
+    <string name="search_history_cleared">Recherches récentes effacées.</string>
+    <string name="log_out_question">Se déconnecter ?</string>
+    <string name="log_out_keeps">Tes téléchargements restent sur ce téléphone. Les playlists épinglées et les écoutes récentes sont effacées.</string>
+    <string name="download_removal_watch">Retirer « %1$s » de la montre ? Pour l’écouter sans le téléphone, il faudra la télécharger de nouveau.</string>
+    <string name="disconnect_key_question">Déconnecter ta clé ?</string>
+    <string name="disconnect_key_keeps">Les albums enregistrés, les artistes suivis et les écoutes importées pourraient ne plus se mettre à jour. La musique continue et tu peux la reconnecter.</string>
+    <!-- Guida iniziale -->
+    <string name="onboarding_missing_title">Connexion à Spotify manquante</string>
+    <string name="onboarding_missing_body">Fluidify en a besoin pour lire la musique. Tu peux aussi te connecter plus tard, depuis l’accueil.</string>
+    <string name="onboarding_later">Plus tard</string>
+    <string name="onboarding_key_optional">Facultatif. La recherche, l’accueil et les playlists marchent sans.</string>
+    <string name="onboarding_key_skip">Passer cette étape</string>
+    <!-- Impostazioni -->
+    <string name="quality_built_in">Qualité du lecteur Fluidify</string>
+    <string name="crossfade_restarts">Changer la durée recharge le titre en cours.</string>
+    <string name="download_quality_next">Vaut pour les prochains téléchargements.</string>
+    <string name="download_clear_turns_off">« %1$s » sera aussi désactivé.</string>
+    <string name="bar_folds_wide">Sans effet sur les écrans larges.</string>
+    <string name="audio_light_when_off">Éteints en économie d’énergie et sans animations.</string>
+    <string name="permissions_main_sign_in">La connexion principale est à part : elle permet à Fluidify de lire de la musique, de consulter et modifier ta bibliothèque et tes playlists, et de lire ton nom, ton e-mail et ton abonnement.</string>
+    <string name="scope_follow_read">Artistes suivis</string>
+    <string name="scope_follow_modify">Suivre des artistes ou non</string>
+    <string name="scope_library_read">Titres aimés et albums enregistrés</string>
+    <string name="scope_library_modify">Modifier les titres aimés et les albums enregistrés</string>
+    <string name="scope_playlists_private">Lire tes playlists privées</string>
+    <string name="scope_playlists_collaborative">Lire les playlists collaboratives</string>
+    <!-- Dispositivi -->
+    <string name="device_kind_computer">Ordinateur</string>
+    <string name="device_kind_phone">Téléphone</string>
+    <string name="device_kind_tablet">Tablette</string>
+    <string name="device_kind_speaker">Enceinte</string>
+    <string name="device_kind_tv">TV</string>
+    <string name="device_kind_car">Voiture</string>
+    <string name="device_kind_watch">Montre</string>
+    <string name="device_kind_console">Console</string>
+    <string name="device_kind_other">Appareil</string>
+    <!-- AirPods -->
+    <string name="airpods_automations_what">Permet à Fluidify de mettre en pause et de reprendre quand tu retires les AirPods ou que tu parles.</string>
+</resources>

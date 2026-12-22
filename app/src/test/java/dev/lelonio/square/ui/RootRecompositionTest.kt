@@ -27,7 +27,6 @@ import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassModalHostState
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.lelonio.square.data.CatalogPlaylist
-import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.ui.airpods.host.AirPodsHostBinding
 import dev.lelonio.square.ui.airpods.host.AirPodsHostQuick
 import dev.lelonio.square.ui.airpods.host.rememberAirPodsHostBinding
@@ -51,7 +50,7 @@ import org.robolectric.shadows.ShadowTrace
  *
  * The harness is built like `SquareApp`: the menus' state is held in the body that stands for the root
  * ([RootMenus], the earbuds' host binding, the modal host's «something is open» flag behind a
- * [ReadGate]) and the menus are the real ones the app draws (the track and playlist menus, the earbuds'
+ * [ReadGate]) and the menus are the real ones the app draws (the alert that deletes a playlist, the earbuds'
  * quick pane on the real `rememberAirPodsHostBinding`). The body carries the same counter as the app's
  * root ([RecompositionMark]); every test opens something and asserts the body ran once, at the start.
  *
@@ -67,12 +66,10 @@ import org.robolectric.shadows.ShadowTrace
 class RootRecompositionTest {
     @get:Rule val compose = createComposeRule()
 
-    private val track = CatalogTrack(uri = "spotify:track:fixture", name = "Fixture song", artist = "Fixture artist")
     private val playlist = CatalogPlaylist("spotify:playlist:fixture", "Fixture playlist")
     private lateinit var menus: RootMenus
     private lateinit var airPods: AirPodsHostBinding
-    private var enqueued = 0
-    private var pinned = 0
+    private var deleted = 0
 
     @Before fun reset() {
         FluidifyTrace.resetCounts()
@@ -99,26 +96,17 @@ class RootRecompositionTest {
                     menus = remember { RootMenus() }
                     airPods = rememberAirPodsHostBinding(notices = null)
                     val playerBack = remember { derivedStateOf { !modal.isPresenting } }
-                    if (readsMenuInBody) Text("open: ${menus.track.value?.track?.name}")
+                    if (readsMenuInBody) Text("open: ${menus.deleting.value?.name}")
                     Box(Modifier.fillMaxSize()) {
                         Box(Modifier.fillMaxSize().glassBackdropSource(ground))
                         Column {
-                            Text("Track", Modifier.testTag("open-track").clickable {
-                                menus.openTrack(TrackMenuRequest(track, removable = false))
-                            })
-                            Text("Playlist", Modifier.testTag("open-playlist").clickable { menus.openPlaylist(playlist) })
+                            Text("Open", Modifier.testTag("open-delete").clickable { menus.askDelete(playlist) })
                             ReadGate({ playerBack.value }) { enabled ->
                                 RecompositionMark("gate")
                                 Text(if (enabled) "player back on" else "player back off")
                             }
                         }
-                        RootTrackMenu(
-                            menus = menus,
-                            resolveReleaseDate = { null },
-                            onPlay = {}, onEnqueue = { enqueued++ }, onAddToPlaylist = {},
-                            onOpenAlbum = { _, _ -> }, onOpenArtist = {},
-                        )
-                        RootPlaylistMenu(menus, pinned = { emptySet() }, onTogglePinned = { pinned++ })
+                        DeletePlaylistAlert(menus, onDelete = { deleted++ })
                         AirPodsHostQuick(airPods) {}
                         FluidGlassModalHost(modal, ground)
                     }
@@ -128,30 +116,27 @@ class RootRecompositionTest {
         compose.waitForIdle()
     }
 
+    /** The alert's own words about one playlist, and the button that says yes. */
+    private fun question(name: String = "Fixture playlist") =
+        compose.onAllNodesWithText(label(dev.lelonio.square.R.string.delete_playlist_message, name))
+    private fun deleteButton() = compose.onAllNodesWithText(label(dev.lelonio.square.R.string.delete)).onFirst()
+
     private fun rootRuns() = FluidifyTrace.count(RootRecompositionName)
 
-    @Test fun openingTheTrackMenuDoesNotRecomposeTheRoot() {
+    @Test fun openingAnAlertDoesNotRecomposeTheRoot() {
         root()
         assertEquals("the root composed once", 1, rootRuns())
-        compose.onNodeWithTag("open-track").performClick()
+        compose.onNodeWithTag("open-delete").performClick()
         compose.waitForIdle()
-        compose.onAllNodesWithText("Fixture song").onFirst().assertIsDisplayed()
+        question().onFirst().assertIsDisplayed()
         // The modal host's flag changed, and only its gate woke for it.
         compose.onNodeWithText("player back off").assertIsDisplayed()
         assertTrue("the gate ran again", FluidifyTrace.count("gate") >= 2)
-        assertEquals("opening the track menu ran the root again", 1, rootRuns())
+        assertEquals("opening the alert ran the root again", 1, rootRuns())
         // And closing it.
-        compose.runOnIdle { menus.track.value = null }
+        compose.runOnIdle { menus.deleting.value = null }
         compose.waitForIdle()
         compose.onNodeWithText("player back on").assertIsDisplayed()
-        assertEquals(1, rootRuns())
-    }
-
-    @Test fun openingThePlaylistMenuDoesNotRecomposeTheRoot() {
-        root()
-        compose.onNodeWithTag("open-playlist").performClick()
-        compose.waitForIdle()
-        compose.onAllNodesWithText("Fixture playlist").onFirst().assertIsDisplayed()
         assertEquals(1, rootRuns())
     }
 
@@ -186,24 +171,24 @@ class RootRecompositionTest {
     @Test fun theOpeningIsTracedFromTheTapToTheMenusFirstDrawnFrame() {
         ShadowTrace.setEnabled(true)
         root()
-        val section = FluidifyTrace.sectionName(RootMenus.TRACK)
+        val section = FluidifyTrace.sectionName(RootMenus.DELETE)
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("open-track").performClick()
+        compose.onNodeWithTag("open-delete").performClick()
         // Before any frame: the section is open and the counts of what wakes are kept.
-        assertNotNull("the section did not start at the tap", FluidifyTrace.sinceOpening(RootMenus.TRACK, "root"))
+        assertNotNull("the section did not start at the tap", FluidifyTrace.sinceOpening(RootMenus.DELETE, "root"))
         assertTrue("no section in the trace", ShadowTrace.getCurrentAsyncSections().any { it.sectionName == section })
         // Frame by frame, up to the one in which the host composes the menu: not drawn yet, still open.
         var frames = 0
-        while (compose.onAllNodesWithText("Fixture song").fetchSemanticsNodes().isEmpty()) {
+        while (question().fetchSemanticsNodes().isEmpty()) {
             compose.mainClock.advanceTimeByFrame()
             assertTrue("the menu never came", ++frames < 20)
         }
-        assertTrue("closed before the host's frame was drawn", FluidifyTrace.isOpen(RootMenus.TRACK))
+        assertTrue("closed before the host's frame was drawn", FluidifyTrace.isOpen(RootMenus.DELETE))
         // And closed once that frame has been drawn.
-        repeat(3) { if (FluidifyTrace.isOpen(RootMenus.TRACK)) compose.mainClock.advanceTimeByFrame() }
+        repeat(3) { if (FluidifyTrace.isOpen(RootMenus.DELETE)) compose.mainClock.advanceTimeByFrame() }
         compose.mainClock.autoAdvance = true
-        assertFalse("still open after the menu's first frame", FluidifyTrace.isOpen(RootMenus.TRACK))
-        assertEquals(null, FluidifyTrace.sinceOpening(RootMenus.TRACK, "root"))
+        assertFalse("still open after the menu's first frame", FluidifyTrace.isOpen(RootMenus.DELETE))
+        assertEquals(null, FluidifyTrace.sinceOpening(RootMenus.DELETE, "root"))
         assertTrue(ShadowTrace.getCurrentAsyncSections().none { it.sectionName == section })
         assertEquals(1, ShadowTrace.getPreviousAsyncSections().count { it.sectionName == section })
     }
@@ -212,16 +197,16 @@ class RootRecompositionTest {
     @Test fun aSecondOpeningOfAMenuAlreadyOnScreenIsClosedToo() {
         ShadowTrace.setEnabled(true)
         root()
-        val section = FluidifyTrace.sectionName(RootMenus.TRACK)
+        val section = FluidifyTrace.sectionName(RootMenus.DELETE)
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("open-track").performClick()
-        framesUntilClosed(RootMenus.TRACK)
-        val other = CatalogTrack(uri = "spotify:track:other", name = "Other song", artist = "Fixture artist")
-        compose.runOnIdle { menus.openTrack(TrackMenuRequest(other, removable = false)) }
-        assertTrue(FluidifyTrace.isOpen(RootMenus.TRACK))
-        framesUntilClosed(RootMenus.TRACK)
+        compose.onNodeWithTag("open-delete").performClick()
+        framesUntilClosed(RootMenus.DELETE)
+        val other = CatalogPlaylist("spotify:playlist:other", "Other playlist")
+        compose.runOnIdle { menus.askDelete(other) }
+        assertTrue(FluidifyTrace.isOpen(RootMenus.DELETE))
+        framesUntilClosed(RootMenus.DELETE)
         compose.mainClock.autoAdvance = true
-        compose.onAllNodesWithText("Other song").onFirst().assertIsDisplayed()
+        question("Other playlist").onFirst().assertIsDisplayed()
         assertTrue("the second opening was left open", ShadowTrace.getCurrentAsyncSections().none { it.sectionName == section })
         assertEquals(2, ShadowTrace.getPreviousAsyncSections().count { it.sectionName == section })
     }
@@ -243,83 +228,68 @@ class RootRecompositionTest {
     /** A row of a menu on its way out does nothing: the first tap closed it (revisione, medio). */
     @Test fun aMenuOnItsWayOutIgnoresTheSecondTap() {
         root()
-        compose.onNodeWithTag("open-track").performClick()
+        compose.onNodeWithTag("open-delete").performClick()
         compose.waitForIdle()
-        val queue = compose.onAllNodesWithText(androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>().getString(dev.lelonio.square.R.string.add_to_queue)).onFirst()
+        val delete = deleteButton()
         compose.mainClock.autoAdvance = false
-        queue.performClick()
+        delete.performClick()
         // The pane is still there, sliding out: a second tap on the same row.
-        queue.performClick()
+        delete.performClick()
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
-        assertEquals("added to the queue twice", 1, enqueued)
+        assertEquals("deleted twice", 1, deleted)
     }
 
-    private fun label(id: Int) = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>().getString(id)
+    private fun label(id: Int, vararg args: Any) =
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>().getString(id, *args)
 
     /**
-     * The same track's menu opened a second time (ricontrollo, grave). The app makes a new request for every
+     * The same playlist's alert opened a second time (ricontrollo, grave). The app makes a new request for every
      * opening, equal to the one before but not the same object; the engine's portal keeps the item it had when
      * the new one is equal, so the rows were handed the old request while the state held the new one, and a
      * check by identity made every row of the reopened menu do nothing. Each action must run, and close it.
      */
-    @Test fun theSameTracksMenuOpenedAgainStillActs() {
+    @Test fun theSameAlertOpenedAgainStillActs() {
         root()
-        val first = TrackMenuRequest(track, removable = false)
-        compose.runOnIdle { menus.openTrack(first) }
+        val first = playlist.copy()
+        compose.runOnIdle { menus.askDelete(first) }
         compose.waitForIdle()
-        compose.onAllNodesWithText(label(dev.lelonio.square.R.string.add_to_queue)).onFirst().performClick()
+        deleteButton().performClick()
         compose.waitForIdle()
-        assertEquals(1, enqueued)
-        assertEquals("the first tap closes the menu", null, menus.track.value)
+        assertEquals(1, deleted)
+        assertEquals("the first tap closes the menu", null, menus.deleting.value)
         // Gone from the screen, then opened again on the same track: equal, and a new object.
-        val second = TrackMenuRequest(track, removable = false)
+        val second = playlist.copy()
         assertTrue(second == first && second !== first)
-        compose.runOnIdle { menus.openTrack(second) }
+        compose.runOnIdle { menus.askDelete(second) }
         compose.waitForIdle()
-        compose.onAllNodesWithText(label(dev.lelonio.square.R.string.add_to_queue)).onFirst().performClick()
+        deleteButton().performClick()
         compose.waitForIdle()
-        assertEquals("the reopened menu's row did nothing", 2, enqueued)
-        assertEquals("the reopened menu did not close", null, menus.track.value)
-    }
-
-    /** The same for a playlist: the library reloaded hands an equal playlist, a new object. */
-    @Test fun theSamePlaylistsMenuOpenedAgainStillActs() {
-        root()
-        compose.runOnIdle { menus.openPlaylist(playlist.copy()) }
-        compose.waitForIdle()
-        compose.onAllNodesWithText(label(dev.lelonio.square.R.string.pin)).onFirst().performClick()
-        compose.waitForIdle()
-        assertEquals(1, pinned)
-        compose.runOnIdle { menus.openPlaylist(playlist.copy()) }
-        compose.waitForIdle()
-        compose.onAllNodesWithText(label(dev.lelonio.square.R.string.pin)).onFirst().performClick()
-        compose.waitForIdle()
-        assertEquals("the reopened playlist menu's row did nothing", 2, pinned)
-        assertEquals(null, menus.playlist.value)
+        assertEquals("the reopened menu's row did nothing", 2, deleted)
+        assertEquals("the reopened menu did not close", null, menus.deleting.value)
     }
 
     /** And the double tap stays stopped on the reopened menu too: the second tap is on a menu on its way out. */
     @Test fun theReopenedMenuStillIgnoresTheSecondTap() {
         root()
-        compose.runOnIdle { menus.openTrack(TrackMenuRequest(track, removable = false)) }
+        compose.runOnIdle { menus.askDelete(playlist.copy()) }
         compose.waitForIdle()
-        compose.onAllNodesWithText(label(dev.lelonio.square.R.string.add_to_queue)).onFirst().performClick()
+        deleteButton().performClick()
         compose.waitForIdle()
-        compose.runOnIdle { menus.openTrack(TrackMenuRequest(track, removable = false)) }
+        compose.runOnIdle { menus.askDelete(playlist.copy()) }
         compose.waitForIdle()
-        val queue = compose.onAllNodesWithText(label(dev.lelonio.square.R.string.add_to_queue)).onFirst()
+        val delete = deleteButton()
         compose.mainClock.autoAdvance = false
-        queue.performClick()
-        queue.performClick()
+        delete.performClick()
+        delete.performClick()
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
-        assertEquals("once for each opening, not twice for the second", 2, enqueued)
+        assertEquals("once for each opening, not twice for the second", 2, deleted)
     }
 
     @Test fun rootThatReadsTheMenuIsCounted() {
         root(readsMenuInBody = true)
-        compose.onNodeWithTag("open-track").performClick()
+        compose.onNodeWithTag("open-delete").performClick()
         compose.waitForIdle()
         assertTrue("the control must see the root run again (${rootRuns()})", rootRuns() >= 2)
     }

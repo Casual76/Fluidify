@@ -79,7 +79,7 @@ class AirPodsUiScreenshots {
                         dev.lelonio.square.ui.home.HomeScreen(
                             state=dev.lelonio.square.ui.MainViewModel.UiState.Ready("Fixture",emptyList()),
                             contentPadding=PaddingValues(0.dp),ground=ground,
-                            onLogIn={},onRetry={},onLogOut={},onOpenPlaylist={},playlistOrder=emptyList(),
+                            onLogIn={},onRetry={},onOpenPlaylist={},playlistOrder=emptyList(),
                             recent=emptyList(),onPlayRecent={_,_->},onPlayFeed={_,_,_->},
                             feed=dev.lelonio.square.ui.MainViewModel.FeedState(newReleases=List(8) { dev.lelonio.square.data.SearchItem("fixture:album:$it","Album $it","Fixture",null) }),onOpenItem={},onOpenSettings={},
                             friends=if(friends) listOf(dev.lelonio.square.data.FriendListen("fixture","Friend",null,"track","Song","Artist",null,"Album",0)) else emptyList(),

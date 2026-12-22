@@ -48,7 +48,7 @@ class OfflineLibraryNoticeLayoutTest {
                     LibraryScreen(state = MainViewModel.UiState.Ready("DEMO", listOf(
                         CatalogPlaylist("demo:offline", "Downloaded playlist")), offline = true),
                         contentPadding = PaddingValues(top = 24.dp, bottom = 80.dp),
-                        ground = rememberGlassBackdrop(), onLogIn = {}, onRetry = { retries++ }, onLogOut = {},
+                        ground = rememberGlassBackdrop(), onLogIn = {}, onRetry = { retries++ },
                         manualOffline = manual,
                         onOpenPlaylist = {}, playlistOrder = emptyList())
                 }
