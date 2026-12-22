@@ -22,21 +22,13 @@ class AppStringsTest {
      * sentence that is no longer shown is otherwise deleted, in every language.
      */
     private val unusedOnPurpose = mapOf(
-        // Named only by tests: the debug harness shows the first two, the others are asserted absent.
-        "airpods_call_permission" to "shown by the debug AirPods harness",
-        "airpods_call_explanation" to "shown by the debug AirPods harness",
-        "airpods_feature_forget_summary" to "tests assert it is not shown",
-        "airpods_ui_pending" to "tests assert it is not shown",
-        "airpods_ui_not_confirmed" to "tests assert it is not shown",
-        "airpods_ui_apply" to "tests assert it is not shown",
-        // Kept for the functional fixes of the 21/12 review (branch t3/fluidify-coerenza-21-12).
+        // Kept for the functional fixes of the 21/12 review (branches coerenza and AirPods).
         "wf_root_queue_added" to "F-10: says that an album went into the queue",
         "wf_root_queue_failed" to "F-10: says that an album did not go into the queue",
-        "airpods_audio_moved_other_device" to "kept for the AirPods fixes",
+        "airpods_audio_moved_other_device" to "shown by the AirPods fixes",
         "airpods_feature_companion_summary" to "explains a request that has no explanation yet",
         "airpods_feature_media_access_summary" to "explains a request that has no explanation yet",
         "airpods_feature_bluetooth_access_summary" to "explains a request that has no explanation yet",
-        "airpods_host_disconnect" to "kept for the AirPods fixes",
     )
 
     private val root by lazy {
@@ -86,14 +78,56 @@ class AppStringsTest {
     }
 
     @Test
+    fun `every plural has the one and the other form`() {
+        val problems = mutableListOf<String>()
+        for (module in modules) {
+            for (folder in listOf("values") + languages.map { "values-$it" }) {
+                for ((name, forms) in read(module, folder)) {
+                    if ("" in forms) continue
+                    val missing = listOf("one", "other") - forms.keys
+                    if (missing.isNotEmpty()) problems += "$module $folder $name misses $missing"
+                }
+            }
+        }
+        assertEquals(emptyList<String>(), problems.sorted())
+    }
+
+    /** A lone `%` in a sentence that takes arguments closes the app when the sentence is shown. */
+    @Test
+    fun `a percent sign beside arguments is written twice`() {
+        val problems = mutableListOf<String>()
+        for (module in modules) {
+            for (folder in listOf("values") + languages.map { "values-$it" }) {
+                for ((name, forms) in read(module, folder)) {
+                    for (text in forms.values) {
+                        if (arguments(text).isNotEmpty() && '%' in ARGUMENT.replace(text, "")) problems += "$module $folder $name"
+                    }
+                }
+            }
+        }
+        assertEquals(emptyList<String>(), problems.sorted())
+    }
+
+    @Test
     fun `no sentence is left that nothing shows`() {
-        // Production sources only: a sentence that only a test names reaches nobody.
-        val folders = modules + root.resolve("engine").listFiles().orEmpty()
-            .filter { it.resolve("src/main").isDirectory }.map { "engine/${it.name}" }
-        val used = folders.flatMap(::referencedNames).toSet()
-        assertTrue("No references found: are the sources where this test looks?", used.size > 500)
         val unused = modules.flatMap { read(it, "values").keys }.filterNot { it in used || it in unusedOnPurpose }
         assertEquals(emptyList<String>(), unused.sorted())
+    }
+
+    /** The list of exceptions only shrinks: an entry goes once its sentence is shown, or deleted. */
+    @Test
+    fun `every exception is a sentence that exists and that nothing shows yet`() {
+        val written = modules.flatMap { read(it, "values").keys }.toSet()
+        assertEquals("no such sentence", emptyList<String>(), unusedOnPurpose.keys.filterNot { it in written }.sorted())
+        assertEquals("already shown", emptyList<String>(), unusedOnPurpose.keys.filter { it in used }.sorted())
+    }
+
+    /** Names the production sources ask for: a sentence that only a test names reaches nobody. */
+    private val used by lazy {
+        val folders = modules + root.resolve("engine").listFiles().orEmpty()
+            .filter { it.resolve("src/main").isDirectory }.map { "engine/${it.name}" }
+        folders.flatMap(::referencedNames).toSet()
+            .also { assertTrue("No references found: are the sources where this test looks?", it.size > 500) }
     }
 
     /** Translatable sentences of one folder: name to quantity (empty for a plain string) to text. */

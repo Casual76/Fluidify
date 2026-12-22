@@ -43,6 +43,26 @@ class WearStringsTest {
     }
 
     @Test
+    fun `every plural has the one and the other form`() {
+        val problems = (listOf("values") + languages.map { "values-$it" }).flatMap { folder ->
+            read(folder).filter { (_, forms) -> "" !in forms && !forms.keys.containsAll(listOf("one", "other")) }
+                .keys.map { "$folder $it" }
+        }
+        assertEquals(emptyList<String>(), problems.sorted())
+    }
+
+    /** A lone `%` in a sentence that takes arguments closes the app when the sentence is shown. */
+    @Test
+    fun `a percent sign beside arguments is written twice`() {
+        val problems = (listOf("values") + languages.map { "values-$it" }).flatMap { folder ->
+            read(folder).filter { (_, forms) ->
+                forms.values.any { arguments(it).isNotEmpty() && '%' in ARGUMENT.replace(it, "") }
+            }.keys.map { "$folder $it" }
+        }
+        assertEquals(emptyList<String>(), problems.sorted())
+    }
+
+    @Test
     fun `no sentence is left that nothing shows`() {
         val sources = module.resolve("src").listFiles().orEmpty()
             .filterNot { it.name.startsWith("test") || it.name.startsWith("androidTest") }
