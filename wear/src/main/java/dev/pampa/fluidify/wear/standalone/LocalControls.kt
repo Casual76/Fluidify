@@ -75,6 +75,14 @@ class LocalControls(
     private val prefs: StandalonePrefs? = null,
     /** Whether a song is in Liked Songs, asked of the phone; null when it cannot say. */
     private val likedLookup: suspend (String) -> Boolean? = { null },
+    /** Binds to the watch's player, starting it. */
+    private val bind: (Context) -> ListenableFuture<MediaController> = { app ->
+        MediaController.Builder(app, SessionToken(app, ComponentName(app, WatchPlaybackService::class.java))).buildAsync()
+    },
+    /** Whether the engine has a session with Spotify. Asked off the main thread. */
+    private val engineConnected: () -> Boolean = { NativeBridge.isConnected },
+    /** Songs read from Spotify's catalogue, which takes the engine. */
+    private val catalogue: suspend (List<String>) -> List<dev.lelonio.square.data.CatalogTrack> = Catalog::tracks,
 ) : PlaybackControls {
 
     /** How the watch appears in its own device row: the same name as in the account's list. */
@@ -128,12 +136,17 @@ class LocalControls(
      * Where the watch's player was when it went to sleep; see [rest]. Its queue is put back from
      * here the next time anything asks for the player.
      */
-    private data class ResumePoint(
-        val contextUri: String?,
-        val label: String,
-        val trackUri: String,
+    private class ResumePoint(
+        /**
+         * The queue itself, songs added by hand included. It used to be read again from its playlist,
+         * which knows nothing of those: they were gone after two minutes of pause, and when the song
+         * paused was one of them nothing started at all.
+         */
+        val items: List<MediaItem>,
+        val index: Int,
         val positionMs: Long,
         val shuffle: Boolean,
+        val repeat: Int,
     )
 
     private var resume: ResumePoint? = null
@@ -184,8 +197,7 @@ class LocalControls(
         if (controller != null || connecting) return
         connecting = true
         val asked = generation
-        val token = SessionToken(context, ComponentName(context, WatchPlaybackService::class.java))
-        val future = MediaController.Builder(context, token).buildAsync()
+        val future = bind(context)
         building = future
         future.addListener({
             if (asked != generation) {
@@ -219,12 +231,10 @@ class LocalControls(
             } else {
                 // Back from a rest: the queue as it was, at the second it was left, before
                 // whatever woke it (play, most likely) runs on it.
-                scope.launch {
-                    restore(built, point)
-                    connecting = false
-                    publish(built)
-                    runPending(built)
-                }
+                restore(built, point)
+                connecting = false
+                publish(built)
+                runPending(built)
             }
         }, MoreExecutors.directExecutor())
     }
@@ -235,12 +245,10 @@ class LocalControls(
         actions.forEach { it(player) }
     }
 
-    private suspend fun restore(player: MediaController, point: ResumePoint) {
-        val tracks = loadTracks(point.contextUri ?: point.trackUri) ?: return
-        val index = tracks.indexOfFirst { it.uri == point.trackUri }.takeIf { it >= 0 } ?: return
-        val items = tracks.map { it.toQueueItem(contextUri = point.contextUri ?: point.trackUri, asContext = true, contextLabel = point.label) }
+    private fun restore(player: MediaController, point: ResumePoint) {
         player.shuffleModeEnabled = point.shuffle
-        player.setMediaItems(items, index, point.positionMs)
+        player.repeatMode = point.repeat
+        player.setMediaItems(point.items, point.index, point.positionMs)
         player.prepare()
     }
 
@@ -260,13 +268,16 @@ class LocalControls(
             disconnect()
             return
         }
-        val extras = item.mediaMetadata.extras
         resume = ResumePoint(
-            contextUri = extras?.getString(EXTRA_CONTEXT_URI),
-            label = extras?.getString(EXTRA_CONTEXT_LABEL).orEmpty(),
-            trackUri = item.mediaId,
+            // A controller is shown items without the address they play from, which the session wants
+            // back: it is the song's own uri (see toQueueItem).
+            items = (0 until current.mediaItemCount).map { index ->
+                current.getMediaItemAt(index).let { it.buildUpon().setUri(it.mediaId).build() }
+            },
+            index = current.currentMediaItemIndex,
             positionMs = current.currentPosition.coerceAtLeast(0),
             shuffle = current.shuffleModeEnabled,
+            repeat = current.repeatMode,
         )
         Log.i(TAG, "paused for a while: letting the engine go")
         releaseController()
@@ -368,7 +379,7 @@ class LocalControls(
      */
     private suspend fun engineReady(): Boolean {
         // Asked of the engine off the main thread, and less and less often while it starts.
-        suspend fun connected() = withContext(Dispatchers.IO) { runCatching { NativeBridge.isConnected }.getOrDefault(false) }
+        suspend fun connected() = withContext(Dispatchers.IO) { runCatching { engineConnected() }.getOrDefault(false) }
         if (connected()) return true
         if (controller == null) withController { }
         return withTimeoutOrNull(ENGINE_WAKE_MS) {
@@ -433,7 +444,7 @@ class LocalControls(
         }
         val online = runCatching {
             val uris = if (contextUri.startsWith("spotify:track:")) listOf(contextUri) else Catalog.contextTrackUris(contextUri)
-            Catalog.tracks(uris)
+            catalogue(uris)
         }.getOrNull()?.takeIf { it.isNotEmpty() }
         if (online != null) return online
         if (preferDisk) return null
@@ -455,18 +466,30 @@ class LocalControls(
     }
 
     override suspend fun addToQueue(uri: String): Boolean {
-        val track = loadTracks(uri)?.firstOrNull()
+        // On the watch already: no need of the engine. Otherwise it is woken first, as for a like: a
+        // rested watch has let it go, and the song asked for then was "not found".
+        val kept = withContext(Dispatchers.IO) { offlineTracks(uri) }.firstOrNull()
+        if (kept == null && !engineReady()) {
+            _errors.tryEmit(ActivePlayback.ENGINE_FAILED)
+            return false
+        }
+        val track = kept ?: loadTracks(uri)?.firstOrNull()
         if (track == null) {
             _errors.tryEmit(dev.pampa.fluidify.wear.protocol.AckErrors.NOT_FOUND)
             return false
         }
         val placed = CompletableDeferred<Unit>()
-        withController {
+        val place: (MediaController) -> Unit = {
             it.addMediaItem((it.currentMediaItemIndex + 1).coerceAtMost(it.mediaItemCount), track.toQueueItem(playNext = true))
             placed.complete(Unit)
         }
-        val done = withTimeoutOrNull(QUEUE_WAIT_MS) { placed.await() } != null
-        if (!done) _errors.tryEmit(dev.pampa.fluidify.wear.playback.ActivePlayback.ENGINE_FAILED)
+        withController(place)
+        val done = withTimeoutOrNull(ENGINE_WAKE_MS) { placed.await() } != null
+        if (!done) {
+            // Not later either, after having said it did not.
+            pending -= place
+            _errors.tryEmit(ActivePlayback.ENGINE_FAILED)
+        }
         return done
     }
 
@@ -682,9 +705,6 @@ class LocalControls(
 
         /** How long a write waits for a resting engine to come back. */
         private const val ENGINE_WAKE_MS = 15_000L
-
-        /** How long a song waits for the watch's player to take it into the queue. */
-        private const val QUEUE_WAIT_MS = 5_000L
 
         /** Past this far into a song, "previous" starts it again rather than going back. */
         private const val RESTART_AFTER_MS = 3_000L
