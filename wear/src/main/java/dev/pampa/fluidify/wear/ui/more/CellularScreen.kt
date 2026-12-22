@@ -31,7 +31,7 @@ fun CellularScreen(onAnswer: (Boolean) -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
-        item { WatchRow(title = stringResource(R.string.orologio_name_use_mobile_data), onClick = { onAnswer(true) }) }
+        item { WatchRow(title = stringResource(R.string.use_mobile_data), onClick = { onAnswer(true) }) }
         item { WatchRow(title = stringResource(R.string.not_now), onClick = { onAnswer(false) }) }
     }
 }

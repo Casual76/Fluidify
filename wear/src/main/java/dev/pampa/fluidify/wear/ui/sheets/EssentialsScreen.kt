@@ -63,7 +63,7 @@ fun EssentialsScreen(
         }
         item {
             WatchRow(
-                title = stringResource(R.string.orologio_name_sleep_timer),
+                title = stringResource(R.string.sleep_timer),
                 titleMaxLines = WearDimens.NameLines,
                 onClick = onSleep,
                 leading = { Icon(PhosphorIcons.Regular.Timer, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
@@ -88,7 +88,7 @@ fun EssentialsScreen(
             }
             item {
                 WatchRow(
-                    title = stringResource(R.string.orologio_name_radio),
+                    title = stringResource(R.string.radio),
                     titleMaxLines = WearDimens.NameLines,
                     onClick = {
                         controls.startRadio()

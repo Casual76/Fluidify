@@ -19,6 +19,7 @@
     <string name="shuffle">Aleatório</string>
     <string name="repeat">Repetir</string>
     <string name="repeat_one">Repetir faixa</string>
+    <string name="repeat_all">Todas as músicas</string>
     <string name="off">Desativado</string>
     <string name="on">Ativado</string>
     <string name="more">Mais</string>
@@ -34,12 +35,12 @@
     <string name="no_results">Sem resultados</string>
     <string name="this_phone">Este telefone</string>
     <string name="volume">Volume</string>
-    <string name="sleep_timer">Temporizador</string>
+    <string name="sleep_timer">Timer</string>
     <string name="sleep_minutes">%1$d minutos</string>
     <string name="sleep_at_track_end">Fim da faixa</string>
-    <string name="sleep_cancel">Desativar temporizador</string>
+    <string name="sleep_cancel">Desligar timer</string>
     <string name="sleep_ends_at">Para às %1$s</string>
-    <string name="radio">Rádio desta música</string>
+    <string name="radio">Rádio</string>
     <string name="go_to_artist">Ir para o artista</string>
     <string name="go_to_album">Ir para o álbum</string>
     <string name="home">Início</string>
@@ -50,13 +51,13 @@
     <string name="playlists">Playlists</string>
     <string name="albums">Álbuns</string>
     <string name="artists">Artistas</string>
-    <string name="recent">Ouvidas recentemente</string>
+    <string name="recent">Recentes</string>
     <string name="update">Atualização</string>
     <string name="update_receiving">Recebendo do telefone…</string>
     <string name="update_installing">Instalando…</string>
     <string name="update_confirm">Confirme na tela</string>
     <string name="update_failed">A atualização falhou</string>
-    <string name="auto_update">Atualizações automáticas</string>
+    <string name="auto_update">Atualizar sozinho</string>
     <string name="about">Sobre</string>
     <string name="about_versions">Relógio %1$s · telefone %2$s</string>
 
@@ -100,7 +101,7 @@
     <string name="kept_progress">%1$d de %2$d</string>
     <string name="on_the_phone">No telefone</string>
     <string name="watch_downloads_empty">Nada ainda: ative \"Manter neste relógio\" numa playlist</string>
-    <string name="storage">Armazenamento</string>
+    <string name="storage">Espaço</string>
     <string name="storage_used_free">%1$s usados, %2$s livres</string>
     <string name="paused_storage">relógio quase cheio</string>
     <string name="paused_offline">esperando o telefone ou o Wi-Fi</string>
@@ -112,7 +113,7 @@
     <string name="headphones_connected">Fones conectados</string>
     <string name="headphones_listen">Ouvir aqui</string>
     <string name="headphones_listen_on">Ouvir em %1$s</string>
-    <string name="headphone_prompt">Propor ouvir com fones</string>
+    <string name="headphone_prompt">Sugerir os fones</string>
     <string name="headphone_prompt_summary">Quando fones se conectam ao relógio</string>
     <string name="volume_percent">%1$d%%</string>
     <string name="developer">Desenvolvedor</string>
@@ -143,7 +144,6 @@
     <string name="group_watch">Relógio</string>
     <string name="group_updates">Atualizações</string>
     <string name="add_to_playlist">Adicionar à playlist</string>
-    <string name="unlike_confirm">Remover das Músicas Curtidas?</string>
     <string name="added_to">Adicionada a %1$s</string>
     <string name="no_editable_playlists">Nenhuma playlist sua pode recebê-la</string>
     <string name="error_playlist">Não foi possível adicionar à playlist</string>
@@ -155,7 +155,7 @@
     <string name="unpin">Desafixar</string>
     <string name="pin_failed">Não foi possível alterar a playlist fixada</string>
     <string name="update_retry_cached">A instalação falhou. Toque para tentar com o APK salvo.</string>
-    <string name="audio_light_title">Luz que reage à música</string>
+    <string name="audio_light_title">Luz com a música</string>
     <string name="audio_light_note">Progresso com brilho suave enquanto o player está visível.</string>
     <string name="errors_channel">Problemas</string>
     <string name="song_options">Opções da música</string>

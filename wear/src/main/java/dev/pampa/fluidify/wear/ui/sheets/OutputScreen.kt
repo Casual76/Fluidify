@@ -70,7 +70,7 @@ fun OutputScreen(
         refreshing = true
         attempt++
     }
-    val notUpdated = stringResource(R.string.orologio_name_not_updated)
+    val notUpdated = stringResource(R.string.not_updated)
     val noOthers = stringResource(R.string.orologio_no_other_devices)
     val loadingText = stringResource(R.string.loading)
     val failedText = stringResource(R.string.couldnt_load)
@@ -82,7 +82,7 @@ fun OutputScreen(
         watchOutputs.forEach { output ->
             item(key = "watch-${output.id}") {
                 WatchRow(
-                    title = if (output.kind == LocalOutput.Kind.SPEAKER) stringResource(R.string.orologio_name_watch_speaker) else output.name,
+                    title = if (output.kind == LocalOutput.Kind.SPEAKER) stringResource(R.string.watch_speaker) else output.name,
                     selected = watchActive && output == activeOutput,
                     onClick = {
                         // Closed first: choosing the watch may open a question of its own.

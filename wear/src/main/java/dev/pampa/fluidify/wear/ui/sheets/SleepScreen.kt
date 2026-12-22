@@ -27,11 +27,11 @@ internal fun sleepSummary(sleep: SleepInfo): String? = when {
 fun SleepScreen(controls: PlaybackControls, onSet: () -> Unit) {
     val now by controls.nowPlaying.collectAsStateWithLifecycle()
     val sleep = now.snapshot?.sleep
-    WatchList(title = stringResource(R.string.orologio_name_sleep_timer)) {
+    WatchList(title = stringResource(R.string.sleep_timer)) {
         if (sleep != null) {
             item {
                 WatchRow(
-                    title = stringResource(R.string.orologio_name_sleep_cancel),
+                    title = stringResource(R.string.sleep_cancel),
                     subtitle = sleepSummary(sleep),
                     subtitleMaxLines = WearDimens.ExplanationLines,
                     onClick = {

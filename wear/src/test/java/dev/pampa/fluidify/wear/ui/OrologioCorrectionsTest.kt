@@ -264,15 +264,15 @@ class OrologioCorrectionsTest {
     @Test fun g3_15_noBatteryRowForWhoHasNoAirPods() {
         show { essentials(FakeControls(sampleSnapshot())) }
         compose.onNodeWithText(text(R.string.orologio_name_queue)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.wf_i15_headphones)).assertDoesNotExist()
+        compose.onNodeWithText("Cuffie").assertDoesNotExist()
     }
 
     // --- G3-16, repeat, G3-41, F-27: "More" ---------------------------------------------
 
     @Test fun g3_16_shuffleIsASwitch() {
         show { MoreScreen(FakeControls(sampleSnapshot()), onOutput = {}) }
-        scrollTo(hasText(text(R.string.orologio_name_shuffle)))
-        compose.onNode(hasText(text(R.string.orologio_name_shuffle)) and isToggleable()).assertIsOn()
+        scrollTo(hasText(text(R.string.shuffle)))
+        compose.onNode(hasText(text(R.string.shuffle)) and isToggleable()).assertIsOn()
     }
 
     @Test fun repeatNamesWhatItRepeats() {
@@ -285,17 +285,17 @@ class OrologioCorrectionsTest {
         val end = Now + 25 * 60_000L
         show { MoreScreen(FakeControls(sampleSnapshot().copy(sleep = SleepInfo(endsAtEpochMs = end))), onOutput = {}) }
         val hour = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(end))
-        scrollTo(hasText(text(R.string.orologio_name_sleep_timer)))
-        compose.onNode(hasText(text(R.string.orologio_name_sleep_timer)) and hasText(app.getString(R.string.sleep_ends_at, hour))).assertExists()
+        scrollTo(hasText(text(R.string.sleep_timer)))
+        compose.onNode(hasText(text(R.string.sleep_timer)) and hasText(app.getString(R.string.sleep_ends_at, hour))).assertExists()
     }
 
     @Test fun f_27_theHeadphonesProposalIsNotOnWithoutNotifications() {
         shadowOf(app as Application).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT)
         shadowOf(app as Application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
         show { MoreScreen(FakeControls(sampleSnapshot()), onOutput = {}, standalone = app.standalone) }
-        scrollTo(hasText(text(R.string.orologio_name_headphone_prompt)))
-        compose.onNode(hasText(text(R.string.orologio_name_headphone_prompt))).assertIsOff()
-        compose.onNode(hasText(text(R.string.orologio_name_headphone_prompt)) and hasText(text(R.string.notifications_blocked))).assertExists()
+        scrollTo(hasText(text(R.string.headphone_prompt)))
+        compose.onNode(hasText(text(R.string.headphone_prompt))).assertIsOff()
+        compose.onNode(hasText(text(R.string.headphone_prompt)) and hasText(text(R.string.notifications_blocked))).assertExists()
     }
 
     // --- G3-17: the engine's dialogs ----------------------------------------------------
@@ -394,7 +394,7 @@ class OrologioCorrectionsTest {
     @Test fun g3_41_anEmptyListCannotBePlayed() {
         openContext(page())
         compose.onNodeWithContentDescription(text(R.string.play)).assertIsNotEnabled()
-        compose.onNodeWithContentDescription(text(R.string.orologio_name_shuffle)).assertIsNotEnabled()
+        compose.onNodeWithContentDescription(text(R.string.shuffle)).assertIsNotEnabled()
     }
 
     @Test fun m_3_anUnavailableListCanBeAskedForAgain() {

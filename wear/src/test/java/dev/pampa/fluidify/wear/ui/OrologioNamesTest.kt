@@ -46,18 +46,18 @@ class OrologioNamesTest(private val language: String) {
     @get:Rule(order = 1) val compose = createComposeRule()
 
     private val rows = listOf(
-        R.string.orologio_name_audio_output, R.string.volume, R.string.orologio_name_sleep_timer, R.string.repeat,
-        R.string.orologio_name_now_bar, R.string.orologio_name_downloads, R.string.orologio_name_watch_account,
-        R.string.orologio_name_update, R.string.orologio_name_check_updates, R.string.update_channel,
-        R.string.orologio_name_auto_update, R.string.about, R.string.orologio_name_queue, R.string.orologio_add_to_queue,
-        R.string.orologio_name_add_to_playlist, R.string.orologio_name_radio, R.string.go_to_artist, R.string.go_to_album,
-        R.string.orologio_battery_airpods, R.string.orologio_name_storage, R.string.orologio_name_download_quality,
-        R.string.on_the_phone, R.string.playlists, R.string.albums, R.string.artists, R.string.orologio_name_recent,
-        R.string.orologio_name_watch_speaker, R.string.connect_headphones, R.string.orologio_name_not_updated, R.string.retry,
+        R.string.orologio_name_audio_output, R.string.volume, R.string.sleep_timer, R.string.repeat,
+        R.string.now_bar, R.string.downloads, R.string.watch_account,
+        R.string.orologio_name_update, R.string.check_updates, R.string.update_channel,
+        R.string.auto_update, R.string.about, R.string.orologio_name_queue, R.string.orologio_add_to_queue,
+        R.string.orologio_name_add_to_playlist, R.string.radio, R.string.go_to_artist, R.string.go_to_album,
+        R.string.orologio_battery_airpods, R.string.storage, R.string.download_quality,
+        R.string.on_the_phone, R.string.playlists, R.string.albums, R.string.artists, R.string.recent,
+        R.string.watch_speaker, R.string.connect_headphones, R.string.not_updated, R.string.retry,
     )
     private val switches = listOf(
-        R.string.orologio_name_shuffle, R.string.orologio_name_audio_light_title, R.string.orologio_name_watch_speaker,
-        R.string.orologio_name_headphone_prompt, R.string.mobile_data, R.string.orologio_name_auto_update, R.string.bluetooth_first,
+        R.string.shuffle, R.string.audio_light_title, R.string.watch_speaker,
+        R.string.headphone_prompt, R.string.mobile_data, R.string.auto_update, R.string.bluetooth_first,
     )
 
     @Test fun everyNameFitsTheSmallestWatchAtLargeText() {

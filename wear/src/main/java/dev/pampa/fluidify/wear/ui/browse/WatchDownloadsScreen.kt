@@ -67,7 +67,7 @@ fun WatchDownloadsScreen(downloads: WatchDownloads, art: ArtStore, onOpen: (Stri
     var quality by remember(account) { mutableIntStateOf(downloads.qualityKbps) }
     var bluetoothFirst by remember(account) { mutableStateOf(downloads.preference == TransferPreference.BLUETOOTH_FIRST) }
 
-    WatchList(title = stringResource(R.string.orologio_name_downloads)) {
+    WatchList(title = stringResource(R.string.downloads)) {
         if (legacy && account != null) {
             noticeItem(legacyNote)
             item {
@@ -107,7 +107,7 @@ fun WatchDownloadsScreen(downloads: WatchDownloads, art: ArtStore, onOpen: (Stri
         }
         item {
             WatchRow(
-                title = stringResource(R.string.orologio_name_storage),
+                title = stringResource(R.string.storage),
                 subtitle = storageText,
                 subtitleMaxLines = WearDimens.ExplanationLines,
                 leading = { Icon(PhosphorIcons.Regular.HardDrives, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
@@ -115,7 +115,7 @@ fun WatchDownloadsScreen(downloads: WatchDownloads, art: ArtStore, onOpen: (Stri
         }
         item {
             WatchRow(
-                title = stringResource(R.string.orologio_name_download_quality),
+                title = stringResource(R.string.download_quality),
                 subtitle = stringResource(R.string.quality_kbps, quality),
                 onClick = {
                     val captured = displayedAccount

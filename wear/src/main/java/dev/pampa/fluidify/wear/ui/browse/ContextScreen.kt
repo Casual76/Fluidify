@@ -124,7 +124,7 @@ fun ContextScreen(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PlayPill(PhosphorIcons.Fill.Play, stringResource(R.string.play), playable) { play(shuffle = false) }
-                PlayPill(PhosphorIcons.Regular.Shuffle, stringResource(R.string.orologio_name_shuffle), playable) { play(shuffle = true) }
+                PlayPill(PhosphorIcons.Regular.Shuffle, stringResource(R.string.shuffle), playable) { play(shuffle = true) }
             }
         }
         // Playlists, albums and Liked Songs only: an artist has no fixed list of tracks to keep.

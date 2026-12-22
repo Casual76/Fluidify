@@ -54,7 +54,7 @@ class OrologioPermissionTest {
             override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) { asked += input }
         }
     }
-    private val switch get() = compose.onNode(hasText(text(R.string.orologio_name_headphone_prompt)) and isToggleable())
+    private val switch get() = compose.onNode(hasText(text(R.string.headphone_prompt)) and isToggleable())
 
     @Before fun setUp() {
         shadowOf(app as Application).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT)
@@ -67,7 +67,7 @@ class OrologioPermissionTest {
                 WatchFrame { MoreScreen(FakeControls(sampleSnapshot()), onOutput = {}, standalone = app.standalone) }
             }
         }
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(text(R.string.orologio_name_headphone_prompt)))
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(text(R.string.headphone_prompt)))
     }
 
     @Test fun turningItOnAsksForThePermissionTheFirstTime() {

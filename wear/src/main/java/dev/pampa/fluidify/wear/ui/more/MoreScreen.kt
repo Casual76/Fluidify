@@ -204,7 +204,7 @@ fun MoreScreen(
         }
         item {
             MoreRow(
-                title = stringResource(R.string.orologio_name_sleep_timer),
+                title = stringResource(R.string.sleep_timer),
                 subtitle = snapshot?.sleep?.let { sleepSummary(it) ?: stringResource(R.string.on) } ?: stringResource(R.string.off),
                 onClick = onSleep,
                 leading = { Icon(PhosphorIcons.Regular.Timer, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
@@ -212,7 +212,7 @@ fun MoreScreen(
         }
         item {
             MoreSwitch(
-                label = stringResource(R.string.orologio_name_shuffle),
+                label = stringResource(R.string.shuffle),
                 checked = snapshot?.shuffle == true,
                 onCheckedChange = controls::setShuffle,
             )
@@ -224,7 +224,7 @@ fun MoreScreen(
                 subtitle = stringResource(
                     when (repeat) {
                         RepeatMode.OFF -> R.string.off
-                        RepeatMode.ALL -> R.string.orologio_repeat_all
+                        RepeatMode.ALL -> R.string.repeat_all
                         RepeatMode.ONE -> R.string.repeat_one
                     },
                 ),
@@ -253,7 +253,7 @@ fun MoreScreen(
             MoreSwitch(
                 checked = enabled,
                 onCheckedChange = { prefs?.setEnabled(it) },
-                label = stringResource(R.string.orologio_name_audio_light_title),
+                label = stringResource(R.string.audio_light_title),
                 secondaryLabel = stringResource(R.string.audio_light_note),
             )
         }
@@ -263,7 +263,7 @@ fun MoreScreen(
                 // One row that steps through the three choices: they are a scale, from "only when
                 // nothing else shows it" to "never", and a tap is all a wrist wants to spend on it.
                 MoreRow(
-                    title = stringResource(R.string.orologio_name_now_bar),
+                    title = stringResource(R.string.now_bar),
                     subtitle = stringResource(
                         when {
                             nowBar != NowBarMode.NEVER && !notificationsAllowed -> R.string.notifications_blocked
@@ -286,7 +286,7 @@ fun MoreScreen(
         if (onDownloads != null) {
             item {
                 MoreRow(
-                    title = stringResource(R.string.orologio_name_downloads),
+                    title = stringResource(R.string.downloads),
                     subtitle = stringResource(R.string.on_this_watch),
                     onClick = onDownloads,
                     leading = { Icon(PhosphorIcons.Regular.DownloadSimple, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
@@ -301,7 +301,7 @@ fun MoreScreen(
                         speaker = on
                         standalone.prefs.speakerAllowed = on
                     },
-                    label = stringResource(R.string.orologio_name_watch_speaker),
+                    label = stringResource(R.string.speaker_allowed),
                     secondaryLabel = stringResource(R.string.speaker_allowed_summary),
                 )
             }
@@ -319,7 +319,7 @@ fun MoreScreen(
                             if (on && !notificationsAllowed) askForNotifications()
                         }
                     },
-                    label = stringResource(R.string.orologio_name_headphone_prompt),
+                    label = stringResource(R.string.headphone_prompt),
                     secondaryLabel = stringResource(
                         if (headphonePrompt && !notificationsAllowed) R.string.notifications_blocked else R.string.headphone_prompt_summary,
                     ),
@@ -342,7 +342,7 @@ fun MoreScreen(
             }
             item {
                 MoreRow(
-                    title = stringResource(R.string.orologio_name_watch_account),
+                    title = stringResource(R.string.watch_account),
                     subtitle = when (watchAuth) {
                         dev.pampa.fluidify.wear.standalone.AuthState.SIGNED_IN -> standalone.prefs.username ?: stringResource(R.string.on)
                         dev.pampa.fluidify.wear.standalone.AuthState.NOT_YET -> stringResource(R.string.watch_account_none)
@@ -430,7 +430,7 @@ fun MoreScreen(
             // Asks the phone, and shows what it said: up to date, on its way, or that it is not there.
             item {
                 MoreRow(
-                    title = stringResource(R.string.orologio_name_check_updates),
+                    title = stringResource(R.string.check_updates),
                     subtitle = when (val result = check) {
                         WatchUpdater.Check.Idle -> null
                         WatchUpdater.Check.Asking -> stringResource(R.string.update_checking)
@@ -461,7 +461,7 @@ fun MoreScreen(
                 if (choice != null) {
                     // One setting for the two, and the phone has it: said here, like the channel.
                     MoreRow(
-                        title = stringResource(R.string.orologio_name_auto_update),
+                        title = stringResource(R.string.auto_update),
                         subtitle = stringResource(
                             R.string.two_parts,
                             stringResource(if (choice) R.string.on else R.string.off),
@@ -472,7 +472,7 @@ fun MoreScreen(
                 } else {
                     // A phone from before it said so, or no phone at all: the switch is the watch's.
                     MoreSwitch(
-                        label = stringResource(R.string.orologio_name_auto_update),
+                        label = stringResource(R.string.auto_update),
                         checked = auto,
                         onCheckedChange = {
                             auto = it

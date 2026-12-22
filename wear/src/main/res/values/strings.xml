@@ -20,6 +20,7 @@
     <string name="shuffle">Shuffle</string>
     <string name="repeat">Repeat</string>
     <string name="repeat_one">Repeat track</string>
+    <string name="repeat_all">All songs</string>
     <string name="off">Off</string>
     <string name="on">On</string>
     <string name="more">More</string>
@@ -40,7 +41,7 @@
     <string name="sleep_at_track_end">End of track</string>
     <string name="sleep_cancel">Turn off timer</string>
     <string name="sleep_ends_at">Stops at %1$s</string>
-    <string name="radio">Radio from this song</string>
+    <string name="radio">Radio</string>
     <string name="go_to_artist">Go to artist</string>
     <string name="go_to_album">Go to album</string>
     <string name="home">Home</string>
@@ -57,7 +58,7 @@
     <string name="update_installing">Installing…</string>
     <string name="update_confirm">Confirm on screen</string>
     <string name="update_failed">Update failed</string>
-    <string name="auto_update">Automatic updates</string>
+    <string name="auto_update">Auto-update</string>
     <string name="about">About</string>
     <string name="about_versions">Watch %1$s · phone %2$s</string>
 
@@ -113,13 +114,13 @@
     <string name="headphones_connected">Headphones connected</string>
     <string name="headphones_listen">Listen here</string>
     <string name="headphones_listen_on">Listen on %1$s</string>
-    <string name="headphone_prompt">Offer to listen with headphones</string>
+    <string name="headphone_prompt">Suggest headset</string>
     <string name="headphone_prompt_summary">When headphones connect to the watch</string>
     <string name="volume_percent">%1$d%%</string>
     <string name="developer">Developer</string>
     <string name="developer_unlocked">Developer options are on</string>
     <string name="developer_leave">Turn off developer options</string>
-    <string name="now_bar">Fluidify on the watch face</string>
+    <string name="now_bar">Fluidify on watch face</string>
     <string name="now_bar_auto">When the watch doesn\'t show the phone\'s music</string>
     <string name="now_bar_always">Always, next to the watch\'s controls</string>
     <string name="now_bar_never">Never</string>
@@ -145,7 +146,6 @@
     <string name="group_watch">Watch</string>
     <string name="group_updates">Updates</string>
     <string name="add_to_playlist">Add to playlist</string>
-    <string name="unlike_confirm">Remove from Liked Songs?</string>
     <string name="added_to">Added to %1$s</string>
     <string name="no_editable_playlists">None of your playlists can take songs</string>
     <string name="error_playlist">Couldn\'t add it to the playlist</string>

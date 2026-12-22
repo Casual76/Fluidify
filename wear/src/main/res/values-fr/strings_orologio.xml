@@ -7,7 +7,6 @@
     <string name="orologio_added_to_queue">En file : %1$s</string>
     <string name="orologio_queue_source">Le téléphone lit ses propres fichiers</string>
     <string name="orologio_queue_unconfirmed">Ajout non confirmé : voir la file</string>
-    <string name="orologio_repeat_all">Tous les titres</string>
     <string name="orologio_no_volume">Volume non réglable sur cet appareil</string>
     <string name="orologio_no_other_devices">Aucun autre appareil</string>
     <string name="orologio_preparing">En préparation</string>
@@ -21,27 +20,10 @@
     <string name="orologio_unlike_question">Retirer le J’aime ?</string>
     <string name="orologio_on_phone_choice">Se choisit sur le téléphone</string>
     <!-- Names of rows and switches that fit a 192 dp watch at large text: two lines, no word broken. -->
-    <string name="orologio_name_sleep_timer">Minuterie de veille</string>
-    <string name="orologio_name_sleep_cancel">Désactiver la minuterie</string>
-    <string name="orologio_name_radio">Radio de ce titre</string>
     <string name="orologio_name_audio_output">Sortie audio</string>
-    <string name="orologio_name_now_bar">Fluidify sur le cadran</string>
-    <string name="orologio_name_check_updates">Vérifier</string>
     <string name="orologio_name_update">Mise à jour</string>
-    <string name="orologio_name_auto_update">Installation auto</string>
     <string name="orologio_name_queue">File d\'attente</string>
-    <string name="orologio_name_watch_speaker">Haut-parleur montre</string>
-    <string name="orologio_name_shuffle">Aléatoire</string>
-    <string name="orologio_name_audio_light_title">Lumière et musique</string>
-    <string name="orologio_name_headphone_prompt">Proposer le casque</string>
-    <string name="orologio_name_storage">Stockage</string>
-    <string name="orologio_name_recent">Écoutés récemment</string>
-    <string name="orologio_name_downloads">Hors ligne</string>
-    <string name="orologio_name_download_quality">Qualité audio</string>
-    <string name="orologio_name_watch_account">Connexion montre</string>
     <string name="orologio_name_add_to_playlist">Ajouter à une playlist</string>
-    <string name="orologio_name_not_updated">Pas à jour</string>
-    <string name="orologio_name_use_mobile_data">Utiliser les données</string>
     <!-- The engine's own words for its dialogs and its pull to refresh: it only has English and Italian. -->
     <string name="fluid_wear_confirm">Confirmer</string>
     <string name="fluid_wear_cancel">Annuler</string>

@@ -309,12 +309,12 @@ class OrologioBehaviourTest {
     @Test fun f_38_thePageShowsThePhonesChoiceAndKeepsItsSwitchForAnOldPhone() {
         hello(false)
         show { MoreScreen(FakeControls(sampleSnapshot()), onOutput = {}, updater = app.updater) }
-        scrollTo(R.string.orologio_name_auto_update)
-        compose.onNode(hasText(text(R.string.orologio_name_auto_update)) and hasText("Disattivato · Si sceglie sul telefono")).assertExists()
-        compose.onNode(hasText(text(R.string.orologio_name_auto_update)) and isToggleable()).assertDoesNotExist()
+        scrollTo(R.string.auto_update)
+        compose.onNode(hasText(text(R.string.auto_update)) and hasText("Disattivato · Si sceglie sul telefono")).assertExists()
+        compose.onNode(hasText(text(R.string.auto_update)) and isToggleable()).assertDoesNotExist()
         compose.runOnIdle { hello(null) }
-        scrollTo(R.string.orologio_name_auto_update)
-        compose.onNode(hasText(text(R.string.orologio_name_auto_update)) and isToggleable()).assertExists()
+        scrollTo(R.string.auto_update)
+        compose.onNode(hasText(text(R.string.auto_update)) and isToggleable()).assertExists()
     }
 
     @Test fun f_38_withThePhoneGoneTheChoiceIsMadeHereAndGivenBackWhenItReturns() {
@@ -322,15 +322,15 @@ class OrologioBehaviourTest {
         app.link.onPhoneMissing()
         assertFalse("nothing changes by itself", app.updater.autoUpdate)
         show { MoreScreen(FakeControls(sampleSnapshot()), onOutput = {}, updater = app.updater) }
-        scrollTo(R.string.orologio_name_auto_update)
-        val switch = compose.onNode(hasText(text(R.string.orologio_name_auto_update)) and isToggleable())
+        scrollTo(R.string.auto_update)
+        val switch = compose.onNode(hasText(text(R.string.auto_update)) and isToggleable())
         switch.assertIsOff().performClick()
         compose.waitForIdle()
         switch.assertIsOn()
         assertTrue(app.updater.autoUpdate)
         compose.runOnIdle { hello(false) }
         assertFalse(app.updater.autoUpdate)
-        compose.onNode(hasText(text(R.string.orologio_name_auto_update)) and isToggleable()).assertDoesNotExist()
+        compose.onNode(hasText(text(R.string.auto_update)) and isToggleable()).assertDoesNotExist()
     }
 
     @Test fun f_38_aPhoneNotHeardForAWeekIsGoneAndOneAwayForADayIsNot() {

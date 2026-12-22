@@ -3,11 +3,10 @@
     <string name="orologio_battery_airpods">AirPods बैटरी</string>
     <string name="orologio_battery_stale">अपडेट नहीं</string>
     <string name="orologio_charging">चार्ज हो रहा है</string>
-    <string name="orologio_add_to_queue">क्यू में जोड़ें</string>
-    <string name="orologio_added_to_queue">क्यू में: %1$s</string>
+    <string name="orologio_add_to_queue">कतार में जोड़ें</string>
+    <string name="orologio_added_to_queue">कतार में: %1$s</string>
     <string name="orologio_queue_source">फ़ोन अपनी फ़ाइलें चला रहा है</string>
-    <string name="orologio_queue_unconfirmed">पक्का नहीं कि जुड़ा: क्यू देखें</string>
-    <string name="orologio_repeat_all">सभी गाने</string>
+    <string name="orologio_queue_unconfirmed">पक्का नहीं कि जुड़ा: कतार देखें</string>
     <string name="orologio_no_volume">इस डिवाइस का वॉल्यूम नहीं बदल सकता</string>
     <string name="orologio_no_other_devices">कोई और डिवाइस नहीं</string>
     <string name="orologio_preparing">तैयारी हो रही है</string>
@@ -20,27 +19,10 @@
     <string name="orologio_unlike_question">पसंद हटाएँ?</string>
     <string name="orologio_on_phone_choice">फ़ोन पर चुनें</string>
     <!-- Names of rows and switches that fit a 192 dp watch at large text: two lines, no word broken. -->
-    <string name="orologio_name_sleep_timer">स्लीप टाइमर</string>
-    <string name="orologio_name_sleep_cancel">टाइमर बंद करें</string>
-    <string name="orologio_name_radio">इस गाने से रेडियो</string>
     <string name="orologio_name_audio_output">ऑडियो आउटपुट</string>
-    <string name="orologio_name_now_bar">वॉच फ़ेस पर Fluidify</string>
-    <string name="orologio_name_check_updates">अपडेट देखें</string>
     <string name="orologio_name_update">अपडेट</string>
-    <string name="orologio_name_auto_update">स्वचालित अपडेट</string>
     <string name="orologio_name_queue">कतार</string>
-    <string name="orologio_name_watch_speaker">घड़ी का स्पीकर</string>
-    <string name="orologio_name_shuffle">शफ़ल</string>
-    <string name="orologio_name_audio_light_title">संगीत के साथ प्रकाश प्रभाव</string>
-    <string name="orologio_name_headphone_prompt">हेडफ़ोन सुझाएँ</string>
-    <string name="orologio_name_storage">स्टोरेज</string>
-    <string name="orologio_name_recent">हाल ही में सुना</string>
-    <string name="orologio_name_downloads">डाउनलोड</string>
-    <string name="orologio_name_download_quality">डाउनलोड क्वालिटी</string>
-    <string name="orologio_name_watch_account">घड़ी पर साइन इन</string>
     <string name="orologio_name_add_to_playlist">प्लेलिस्ट में जोड़ें</string>
-    <string name="orologio_name_not_updated">अपडेट नहीं हुआ</string>
-    <string name="orologio_name_use_mobile_data">मोबाइल डेटा इस्तेमाल करें</string>
     <!-- The engine's own words for its dialogs and its pull to refresh: it only has English and Italian. -->
     <string name="fluid_wear_confirm">पुष्टि करें</string>
     <string name="fluid_wear_cancel">रद्द करें</string>

@@ -27,7 +27,7 @@ fun LibraryScreen(onSection: (LibrarySection, String) -> Unit, onWatchDownloads:
         if (onWatchDownloads != null) {
             item(key = "watch-downloads") {
                 WatchRow(
-                    title = stringResource(R.string.orologio_name_downloads),
+                    title = stringResource(R.string.downloads),
                     titleMaxLines = WearDimens.NameLines,
                     subtitle = stringResource(R.string.on_this_watch),
                     subtitleMaxLines = WearDimens.ExplanationLines,
@@ -41,7 +41,7 @@ fun LibraryScreen(onSection: (LibrarySection, String) -> Unit, onWatchDownloads:
             Triple(LibrarySection.PLAYLISTS, R.string.playlists, PhosphorIcons.Regular.Playlist),
             Triple(LibrarySection.ALBUMS, R.string.albums, PhosphorIcons.Regular.Disc),
             Triple(LibrarySection.ARTISTS, R.string.artists, PhosphorIcons.Regular.User),
-            Triple(LibrarySection.RECENT, R.string.orologio_name_recent, PhosphorIcons.Regular.ClockCounterClockwise),
+            Triple(LibrarySection.RECENT, R.string.recent, PhosphorIcons.Regular.ClockCounterClockwise),
         )
         rows.forEach { (section, label, icon) ->
             item(key = section.name) {

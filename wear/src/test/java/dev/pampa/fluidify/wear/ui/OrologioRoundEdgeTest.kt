@@ -197,7 +197,7 @@ class OrologioRoundEdgeTest(private val size: Int, private val scale: Float) {
         app.library.seed(sections = mapOf(LibrarySection.PLAYLISTS to LibraryPage(listOf(LibraryShelf("",
             List(12) { LibraryItem("spotify:playlist:$it", "Elenco $it") })))))
         show { SectionScreen(app, LibrarySection.PLAYLISTS, "Le mie", onOpen = { _, _ -> }, onPlayTrack = {}) }
-        fun said() = compose.onAllNodesWithText(text(R.string.orologio_name_not_updated)).fetchSemanticsNodes().isNotEmpty()
+        fun said() = compose.onAllNodesWithText(text(R.string.not_updated)).fetchSemanticsNodes().isNotEmpty()
         compose.waitUntil(10_000) { said() }
         compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeDown(startY = height * 0.25f, endY = height * 0.95f, durationMillis = 400) }
         compose.waitForIdle()
@@ -221,7 +221,7 @@ class OrologioRoundEdgeTest(private val size: Int, private val scale: Float) {
         app.library.seed(sections = mapOf(LibrarySection.PLAYLISTS to LibraryPage(listOf(LibraryShelf("",
             List(12) { LibraryItem("spotify:playlist:$it", "Elenco $it") })))))
         show { SectionScreen(app, LibrarySection.PLAYLISTS, "Le mie", onOpen = { _, _ -> }, onPlayTrack = {}) }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText(text(R.string.orologio_name_not_updated)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(text(R.string.not_updated)).fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
         val title = compose.onNodeWithText("Le mie").assertIsDisplayed().fetchSemanticsNode()
         assertTrue("the title at ${title.boundsInRoot}", title.boundsInRoot.top > size * 2 * 0.05f)

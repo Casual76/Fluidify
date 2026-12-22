@@ -7,7 +7,6 @@
     <string name="orologio_added_to_queue">In coda: %1$s</string>
     <string name="orologio_queue_source">Il telefono sta suonando i suoi file</string>
     <string name="orologio_queue_unconfirmed">Non so se è entrato: guarda la coda</string>
-    <string name="orologio_repeat_all">Tutti i brani</string>
     <string name="orologio_no_volume">Questo dispositivo non fa regolare il volume</string>
     <string name="orologio_no_other_devices">Nessun altro dispositivo</string>
     <string name="orologio_preparing">In preparazione</string>
@@ -21,27 +20,10 @@
     <string name="orologio_unlike_question">Togliere il Mi piace?</string>
     <string name="orologio_on_phone_choice">Si sceglie sul telefono</string>
     <!-- Names of rows and switches that fit a 192 dp watch at large text: two lines, no word broken. -->
-    <string name="orologio_name_sleep_timer">Timer</string>
-    <string name="orologio_name_sleep_cancel">Disattiva timer</string>
-    <string name="orologio_name_radio">Radio del brano</string>
     <string name="orologio_name_audio_output">Uscita audio</string>
-    <string name="orologio_name_now_bar">Fluidify sul quadrante</string>
-    <string name="orologio_name_check_updates">Controlla ora</string>
     <string name="orologio_name_update">App orologio</string>
-    <string name="orologio_name_auto_update">Installa da solo</string>
     <string name="orologio_name_queue">Coda</string>
-    <string name="orologio_name_watch_speaker">Altoparlante dell\'orologio</string>
-    <string name="orologio_name_shuffle">Casuale</string>
-    <string name="orologio_name_audio_light_title">Luci a ritmo</string>
-    <string name="orologio_name_headphone_prompt">Proponi le cuffie</string>
-    <string name="orologio_name_storage">Spazio</string>
-    <string name="orologio_name_recent">Ascoltati di recente</string>
-    <string name="orologio_name_downloads">Download</string>
-    <string name="orologio_name_download_quality">Qualità dei download</string>
-    <string name="orologio_name_watch_account">Accesso sull\'orologio</string>
     <string name="orologio_name_add_to_playlist">Aggiungi a playlist</string>
-    <string name="orologio_name_not_updated">Non aggiornato</string>
-    <string name="orologio_name_use_mobile_data">Usa i dati mobili</string>
     <!-- The engine's own words for its dialogs and its pull to refresh: it only has English and Italian. -->
     <string name="fluid_wear_confirm">Conferma</string>
     <string name="fluid_wear_cancel">Annulla</string>
